@@ -1,0 +1,42 @@
+{
+  "name": "@scream-code/memory",
+  "version": "0.21.7",
+  "private": true,
+  "description": "Persistent memory memo store for cross-session knowledge sharing",
+  "license": "MIT",
+  "author": "ScreamCli AI",
+  "homepage": "https://github.com/LIUTod/sccode/tree/main/sccodecli/packages/memory#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LIUTod/sccode.git",
+    "directory": "sccodecli/packages/memory"
+  },
+  "bugs": {
+    "url": "https://github.com/LIUTod/sccode/issues"
+  },
+  "type": "module",
+  "imports": {
+    "#/*": [
+      "./src/*.ts",
+      "./src/*/index.ts"
+    ]
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@huggingface/tokenizers": "^0.2.0",
+    "onnxruntime-web": "1.21.0",
+    "pathe": "^2.0.3",
+    "tar": "^7.5.13"
+  }
+}

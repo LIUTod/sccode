@@ -10,14 +10,14 @@
 <p align="center"><b>A 24/7 coding agent that runs on your own computer.</b><br/>Hand it the problem. Go about your day; it keeps working. Your data stays on your machine. Enterprise-grade security.</p>
 
 <p align="center">
-  <a href="https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-MAC.dmg"><img src="assets/readme/download-macos.svg" alt="Download for macOS" height="44" /></a>
-  <a href="https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-WINDOWS.exe"><img src="assets/readme/download-windows.svg" alt="Download for Windows" height="44" /></a>
-  <a href="https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-LINUX.deb"><img src="assets/readme/download-linux.svg" alt="Download for Linux" height="44" /></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-MAC.dmg"><img src="assets/readme/download-macos.svg" alt="Download for macOS" height="44" /></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-WINDOWS.exe"><img src="assets/readme/download-windows.svg" alt="Download for Windows" height="44" /></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-LINUX.deb"><img src="assets/readme/download-linux.svg" alt="Download for Linux" height="44" /></a>
   <a href="#command-line"><img src="assets/readme/download-cli.svg" alt="Install the command line" height="44" /></a>
 </p>
 
 <p align="center">
-  Desktop <a href="https://github.com/LIUTod/scream-code/releases/tag/v0.22.4"><b>v0.22.4</b></a> (2026-12-15) ·
+  Desktop <a href="https://github.com/LIUTod/sccode/releases/tag/v0.22.4"><b>v0.22.4</b></a> (2026-12-15) ·
   English · <a href="README.zh.md">简体中文</a> ·
   <a href="https://scream.chat">scream.chat</a>
 </p>
@@ -54,21 +54,21 @@ That changes what the agent can do: **unattended working time** is no longer cut
 
 | | Installer | Runs on |
 | --- | --- | --- |
-| **macOS** | [`SCCODE-V0.22.4-MAC.dmg`](https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-MAC.dmg), or the one-liner below | Apple silicon |
-| **Windows** | [`SCCODE-V0.22.4-WINDOWS.exe`](https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-WINDOWS.exe) | Windows 10 / 11, x64 |
-| **Linux** | [`SCCODE-V0.22.4-LINUX.deb`](https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-LINUX.deb) | Debian / Ubuntu, x64 |
+| **macOS** | [`SCCODE-V0.22.4-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-MAC.dmg), or the one-liner below | Apple silicon |
+| **Windows** | [`SCCODE-V0.22.4-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-WINDOWS.exe) | Windows 10 / 11, x64 |
+| **Linux** | [`SCCODE-V0.22.4-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-LINUX.deb) | Debian / Ubuntu, x64 |
 | **Command line** | `npm install -g scream-code` | Node.js >= 22.19 |
 
 Install on macOS in one line (recommended, no security prompt):
 
 ```bash
-curl -fsSL https://github.com/LIUTod/scream-code/releases/latest/download/install-mac.sh | bash
+curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
 ```
 
 > [!NOTE]
 > The desktop builds are not yet signed by a platform vendor. A `.dmg` downloaded in the browser opens the first time with right-click → **Open**; on Windows, choose **More info → Run anyway** in SmartScreen. The desktop app ships its own runtime (no Node.js needed); [Git](https://git-scm.com/downloads) is recommended (background coding uses worktrees).
 
-The command line and the desktop app run the same engine on the same `~/.scream-code` home: sessions, memory, skills and the background service are shared. Every version is on [Releases](https://github.com/LIUTod/scream-code/releases).
+The command line and the desktop app run the same engine on the same `~/.scream-code` home: sessions, memory, skills and the background service are shared. Every version is on [Releases](https://github.com/LIUTod/sccode/releases).
 
 ## Command line
 
@@ -159,7 +159,9 @@ Skills work as commands too: `/skill:<name>`. For example, after image setup, `/
 
 ## Documentation
 
-[Background service](docs/host.md) · [Feishu / WeChat](docs/line.md) · [Configuration](docs/configuration.md) · [Skills](docs/skills.md) · [Plugins](docs/plugins.md) · [MCP](docs/mcp.md) · [Sessions](docs/sessions.md) · [Architecture](docs/architecture.md)
+Source: [`sccodecli/`](sccodecli) is the command line, [`sccodedesktop/`](sccodedesktop) the desktop app.
+
+[Background service](sccodecli/docs/host.md) · [Feishu / WeChat](sccodecli/docs/line.md) · [Configuration](sccodecli/docs/configuration.md) · [Skills](sccodecli/docs/skills.md) · [Plugins](sccodecli/docs/plugins.md) · [MCP](sccodecli/docs/mcp.md) · [Sessions](sccodecli/docs/sessions.md) · [Architecture](sccodecli/docs/architecture.md)
 
 ---
 

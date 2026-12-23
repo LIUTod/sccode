@@ -10,14 +10,14 @@
 <p align="center"><b>装在你自己电脑上的 7×24 编程 Agent。</b><br/>有问题交给他。你去忙，他接着干。数据不出本机。企业级安全。</p>
 
 <p align="center">
-  <a href="https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-MAC.dmg"><img src="assets/readme/download-macos.svg" alt="macOS 下载" height="44" /></a>
-  <a href="https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-WINDOWS.exe"><img src="assets/readme/download-windows.svg" alt="Windows 下载" height="44" /></a>
-  <a href="https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-LINUX.deb"><img src="assets/readme/download-linux.svg" alt="Linux 下载" height="44" /></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-MAC.dmg"><img src="assets/readme/download-macos.svg" alt="macOS 下载" height="44" /></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-WINDOWS.exe"><img src="assets/readme/download-windows.svg" alt="Windows 下载" height="44" /></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-LINUX.deb"><img src="assets/readme/download-linux.svg" alt="Linux 下载" height="44" /></a>
   <a href="#命令行"><img src="assets/readme/download-cli.svg" alt="命令行安装" height="44" /></a>
 </p>
 
 <p align="center">
-  桌面版 <a href="https://github.com/LIUTod/scream-code/releases/tag/v0.22.4"><b>v0.22.4</b></a>（2026-12-15）·
+  桌面版 <a href="https://github.com/LIUTod/sccode/releases/tag/v0.22.4"><b>v0.22.4</b></a>（2026-12-15）·
   <a href="README.md">English</a> · 简体中文 ·
   <a href="https://scream.chat">scream.chat</a>
 </p>
@@ -54,21 +54,21 @@
 
 | | 安装包 | 运行环境 |
 | --- | --- | --- |
-| **macOS** | [`SCCODE-V0.22.4-MAC.dmg`](https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-MAC.dmg)，或用下面一行命令 | Apple 芯片 |
-| **Windows** | [`SCCODE-V0.22.4-WINDOWS.exe`](https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-WINDOWS.exe) | Windows 10 / 11，x64 |
-| **Linux** | [`SCCODE-V0.22.4-LINUX.deb`](https://github.com/LIUTod/scream-code/releases/download/v0.22.4/SCCODE-V0.22.4-LINUX.deb) | Debian / Ubuntu，x64 |
+| **macOS** | [`SCCODE-V0.22.4-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-MAC.dmg)，或用下面一行命令 | Apple 芯片 |
+| **Windows** | [`SCCODE-V0.22.4-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-WINDOWS.exe) | Windows 10 / 11，x64 |
+| **Linux** | [`SCCODE-V0.22.4-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v0.22.4/SCCODE-V0.22.4-LINUX.deb) | Debian / Ubuntu，x64 |
 | **命令行** | `npm install -g scream-code` | Node.js >= 22.19 |
 
 macOS 一行命令安装（推荐，不会弹安全提示）：
 
 ```bash
-curl -fsSL https://github.com/LIUTod/scream-code/releases/latest/download/install-mac.sh | bash
+curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
 ```
 
 > [!NOTE]
 > 桌面版暂未经平台厂商签名。从浏览器下载的 `.dmg` 第一次打开需要右键“打开”；Windows 弹出 SmartScreen 时点**更多信息 → 仍要运行**。桌面版自带运行环境，不用另装 Node.js；建议装 [Git](https://git-scm.com/downloads)（后台改代码用 worktree）。
 
-命令行和桌面版是同一个引擎、同一个 `~/.scream-code` 家目录：会话、记忆、技能和后台服务彼此共用。历次版本见 [Releases](https://github.com/LIUTod/scream-code/releases)。
+命令行和桌面版是同一个引擎、同一个 `~/.scream-code` 家目录：会话、记忆、技能和后台服务彼此共用。历次版本见 [Releases](https://github.com/LIUTod/sccode/releases)。
 
 ## 命令行
 
@@ -159,7 +159,9 @@ scream -p "修好 lint"  # 不进界面，跑一句就退出
 
 ## 文档
 
-[后台与常驻](docs/host.md) · [飞书 / 微信](docs/line.md) · [配置](docs/configuration.md) · [技能](docs/skills.md) · [插件](docs/plugins.md) · [MCP](docs/mcp.md) · [会话](docs/sessions.md) · [架构](docs/architecture.md)
+源码：[`sccodecli/`](sccodecli) 是命令行，[`sccodedesktop/`](sccodedesktop) 是桌面端。
+
+[后台与常驻](sccodecli/docs/host.md) · [飞书 / 微信](sccodecli/docs/line.md) · [配置](sccodecli/docs/configuration.md) · [技能](sccodecli/docs/skills.md) · [插件](sccodecli/docs/plugins.md) · [MCP](sccodecli/docs/mcp.md) · [会话](sccodecli/docs/sessions.md) · [架构](sccodecli/docs/architecture.md)
 
 ---
 

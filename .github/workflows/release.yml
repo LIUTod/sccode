@@ -10,6 +10,11 @@ on:
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
+# The command line is in sccodecli/: every command runs there.
+defaults:
+  run:
+    working-directory: sccodecli
+
 jobs:
   ci-check:
     name: Pre-release checks
@@ -20,12 +25,15 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
+        with:
+          package_json_file: sccodecli/package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version-file: .nvmrc
+          node-version-file: sccodecli/.nvmrc
           cache: 'pnpm'
+          cache-dependency-path: sccodecli/pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -51,12 +59,15 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
+        with:
+          package_json_file: sccodecli/package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version-file: .nvmrc
+          node-version-file: sccodecli/.nvmrc
           cache: 'pnpm'
+          cache-dependency-path: sccodecli/pnpm-lock.yaml
 
       # The RLM kernel tests spawn a real python interpreter (python3 on
       # POSIX, python on Windows). Windows runners do not ship python, so it
@@ -98,12 +109,15 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
+        with:
+          package_json_file: sccodecli/package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version-file: .nvmrc
+          node-version-file: sccodecli/.nvmrc
           cache: 'pnpm'
+          cache-dependency-path: sccodecli/pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -115,6 +129,7 @@ jobs:
         id: changesets
         uses: changesets/action@v1
         with:
+          cwd: sccodecli
           version: pnpm run version:release
           commit: 'ci: release packages'
           title: 'ci: release packages'

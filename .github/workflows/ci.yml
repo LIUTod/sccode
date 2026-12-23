@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# The command line is in sccodecli/: every command runs there.
+defaults:
+  run:
+    working-directory: sccodecli
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,11 +24,14 @@ jobs:
       - uses: actions/checkout@v6
 
       - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: sccodecli/package.json
 
       - uses: actions/setup-node@v6
         with:
-          node-version-file: .nvmrc
+          node-version-file: sccodecli/.nvmrc
           cache: pnpm
+          cache-dependency-path: sccodecli/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
@@ -37,11 +45,14 @@ jobs:
       - uses: actions/checkout@v6
 
       - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: sccodecli/package.json
 
       - uses: actions/setup-node@v6
         with:
-          node-version-file: .nvmrc
+          node-version-file: sccodecli/.nvmrc
           cache: pnpm
+          cache-dependency-path: sccodecli/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build:packages
@@ -58,11 +69,14 @@ jobs:
       - uses: actions/checkout@v6
 
       - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: sccodecli/package.json
 
       - uses: actions/setup-node@v6
         with:
-          node-version-file: .nvmrc
+          node-version-file: sccodecli/.nvmrc
           cache: pnpm
+          cache-dependency-path: sccodecli/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
@@ -77,11 +91,14 @@ jobs:
       - uses: actions/checkout@v6
 
       - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: sccodecli/package.json
 
       - uses: actions/setup-node@v6
         with:
-          node-version-file: .nvmrc
+          node-version-file: sccodecli/.nvmrc
           cache: pnpm
+          cache-dependency-path: sccodecli/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build:packages
@@ -96,11 +113,14 @@ jobs:
       - uses: actions/checkout@v6
 
       - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: sccodecli/package.json
 
       - uses: actions/setup-node@v6
         with:
-          node-version-file: .nvmrc
+          node-version-file: sccodecli/.nvmrc
           cache: pnpm
+          cache-dependency-path: sccodecli/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
       - name: Typecheck

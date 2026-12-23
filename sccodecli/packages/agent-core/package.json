@@ -1,0 +1,81 @@
+{
+  "name": "@scream-code/agent-core",
+  "version": "0.21.7",
+  "private": true,
+  "description": "The unified agent engine for Scream",
+  "license": "MIT",
+  "author": "ScreamCli AI",
+  "homepage": "https://github.com/LIUTod/sccode/tree/main/sccodecli/packages/agent-core#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LIUTod/sccode.git",
+    "directory": "sccodecli/packages/agent-core"
+  },
+  "bugs": {
+    "url": "https://github.com/LIUTod/sccode/issues"
+  },
+  "type": "module",
+  "imports": {
+    "#/*": [
+      "./src/*.ts",
+      "./src/*/index.ts"
+    ]
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./agent/records/migration": {
+      "types": "./src/agent/records/migration/index.ts",
+      "default": "./src/agent/records/migration/index.ts"
+    },
+    "./session/store": {
+      "types": "./src/session/store/index.ts",
+      "default": "./src/session/store/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "test:baseline": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@antfu/utils": "^9.3.0",
+    "@ast-grep/napi": "^0.51.2",
+    "@earendil-works/pi-codemode": "^1.1.0",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@mozilla/readability": "^0.6.0",
+    "@scream-code/jian": "workspace:^",
+    "@scream-code/knowledge": "workspace:*",
+    "@scream-code/ltod": "workspace:^",
+    "@scream-code/memory": "workspace:*",
+    "ajv": "^8.18.0",
+    "ajv-formats": "^3.0.1",
+    "diff": "^9.0.0",
+    "fast-xml-parser": "^5.10.1",
+    "js-tiktoken": "^1.0.21",
+    "js-yaml": "^4.1.1",
+    "linkedom": "^0.18.12",
+    "nunjucks": "^3.2.4",
+    "open": "^10.2.0",
+    "pathe": "^2.0.3",
+    "picomatch": "^4.0.4",
+    "regexp.escape": "^2.0.1",
+    "smol-toml": "^1.6.1",
+    "tar": "^7.5.13",
+    "yauzl": "^3.3.0",
+    "yazl": "^3.3.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/nunjucks": "^3.2.6",
+    "@types/picomatch": "^4.0.3",
+    "@types/regexp.escape": "^2.0.0",
+    "@types/yauzl": "^2.10.3",
+    "@types/yazl": "^2.4.6"
+  }
+}
