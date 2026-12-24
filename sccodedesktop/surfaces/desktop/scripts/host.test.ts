@@ -62,9 +62,8 @@ describe('the relay and the service, bundled', () => {
     const { stamp, files } = await bundleHost({ out: folder });
     // The programs, and what the sources read beside themselves: a new one appears here by itself.
     expect(files).toEqual(expect.arrayContaining(['relay.mjs', 'service.mjs', 'python-driver.py', 'sccode.mjs', 'seed.md', 'thread.mjs']));
-    // The other agents a conversation can be brought in from, when the folder that names them is here: without its tests.
-    if (existsSync(new URL('../../../session/agents/agents.json', import.meta.url))) expect(files).toContain('agents/agents.json');
-    expect(files.filter((file) => file.startsWith('agents/') && file.endsWith('.ts'))).toEqual([]);
+    // The other agents a conversation can be brought in from, with their marks.
+    expect(files).toEqual(expect.arrayContaining(['agents/agents.json', 'agents/marks/tree.svg']));
     // It says the version of the app's package to every service it asks something of.
     const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
     expect(readFileSync(join(folder, 'service.mjs'), 'utf8')).toContain(`sccode/v${version}`);

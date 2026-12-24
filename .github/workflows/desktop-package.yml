@@ -38,14 +38,6 @@ jobs:
       - uses: ./.github/actions/desktop-setup
         with:
           window: true
-      # Kept out of the repository: the list of applications conversations can be brought in from, with their marks.
-      - name: the list of sources for the import
-        working-directory: sccodedesktop
-        env:
-          IMPORT_SOURCES: ${{ secrets.IMPORT_SOURCES }}
-        run: |
-          test -n "$IMPORT_SOURCES" || { echo "::error::The secret IMPORT_SOURCES is not set."; exit 1; }
-          printf %s "$IMPORT_SOURCES" | base64 -d | tar -xz -C session
       - name: package
         run: node scripts/package.mjs
         env:

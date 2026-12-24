@@ -7,7 +7,7 @@
 export const REPOSITORY: string = 'LIUTod/sccode';
 
 /** The public half of the key releases are signed with, as `node scripts/release.mjs --make-key <file>` prints it. */
-export const PUBLIC_KEY: string = '';
+export const PUBLIC_KEY: string = 'MCowBQYDK2VwAyEAEEM42SkjljRgcDwHcE8JQdmP25uHT8f2N2yp4QXQSDI=';
 
 /** Whether previews are released: until then there is nothing to choose, and everyone is on the stable ones. */
 export const PREVIEWS: boolean = false;

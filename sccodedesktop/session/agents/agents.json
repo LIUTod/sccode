@@ -1,0 +1,16 @@
+{
+  "agents": [
+    { "id": "projects", "name": "Claude Code", "format": "projects", "home": [".claude"], "moved": { "by": "CLAUDE_CONFIG_DIR" }, "sessions": ["projects"], "mark": "projects.svg" },
+    { "id": "rollout", "name": "Codex", "format": "rollout", "home": [".codex"], "moved": { "by": "CODEX_HOME" }, "sessions": ["sessions"], "names": ["session_index.jsonl"], "mark": "rollout.svg" },
+    { "id": "event-log", "name": "DeepSeek Harness", "format": "event-log", "home": [".dsh"], "moved": { "by": "DSH_HOME" }, "sessions": ["sessions"], "mark": "event-log.png" },
+    { "id": "tree", "name": "Pi", "format": "tree", "home": [".pi", "agent"], "sessions": ["sessions"], "mark": "tree.svg", "light": true },
+    { "id": "chats", "name": "Gemini CLI", "format": "chats", "home": [".gemini"], "moved": { "by": "GEMINI_CLI_HOME", "then": [".gemini"] }, "sessions": ["tmp"], "answers": "gemini", "mark": "chats.png" },
+    { "id": "steps", "name": "Antigravity", "format": "steps", "home": [".gemini"], "sessions": [], "places": ["antigravity-cli", "antigravity", "antigravity-ide"], "mark": "steps.svg" },
+    { "id": "wire", "name": "Kimi Code", "format": "wire", "home": [".kimi-code"], "moved": { "by": "KIMI_CODE_HOME" }, "sessions": ["sessions"], "mark": "wire.png" },
+    { "id": "items", "name": "CodeBuddy Code", "format": "items", "home": [".codebuddy"], "moved": { "by": "CODEBUDDY_CONFIG_DIR" }, "sessions": ["projects"], "summary": "cb_summary", "mark": "items.svg" },
+    { "id": "items-desktop", "name": "WorkBuddy", "format": "items", "home": [".workbuddy"], "moved": { "by": "WORKBUDDY_CONFIG_DIR" }, "sessions": ["projects"], "summary": "cb_summary", "mark": "items-desktop.svg" },
+    { "id": "message-parts", "name": "OpenCode", "format": "message-parts", "home": [".local", "share", "opencode"], "moved": { "by": "XDG_DATA_HOME", "then": ["opencode"] }, "elsewhere": [{ "os": "win32", "under": "APPDATA", "path": ["opencode"] }], "sessions": [], "databases": "^opencode(?:-[\\w.-]*)?\\.db$", "mark": "message-parts.png" },
+    { "id": "state-db", "name": "Hermes", "format": "state-db", "home": [".hermes"], "moved": { "by": "HERMES_HOME" }, "elsewhere": [{ "os": "win32", "under": "LOCALAPPDATA", "path": ["hermes"], "first": true }], "sessions": [], "databases": "^state\\.db$", "mark": "state-db.png" },
+    { "id": "agent-trees", "name": "OpenClaw", "format": "tree", "layout": "owners", "home": [".openclaw"], "moved": { "by": "OPENCLAW_STATE_DIR" }, "elsewhere": [{ "path": [".clawdbot"] }, { "path": [".moltbot"] }], "sessions": ["agents"], "mark": "agent-trees.svg" }
+  ]
+}
