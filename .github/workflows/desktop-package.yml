@@ -47,15 +47,11 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      # What goes out has no self-test in it: it is opened with an empty home, and the same app with the self-test walks.
+      # What goes out has no self-test in it: it is opened with an empty home. Kept from then on.
       - name: the app that goes out opens
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node scripts/opens.mjs dist/packages/${{ matrix.app }}
         env:
           SCCODE_SELFTEST_NO_SANDBOX: ${{ runner.os == 'Linux' && '1' || '' }}
-      - name: self-test of the packed app
-        uses: ./.github/actions/desktop-self-test
-        with:
-          packed: true
       - uses: actions/upload-artifact@v4
         with:
           name: packages-${{ runner.os }}
@@ -67,6 +63,12 @@ jobs:
             sccodedesktop/surfaces/desktop/dist/packages/*.deb
           if-no-files-found: error
           retention-days: 14
+      # What only a packed app can get wrong; the whole walk is done on `main` before a tag.
+      - name: self-test of the packed app
+        uses: ./.github/actions/desktop-self-test
+        with:
+          areas: terminal,browser,settings,least
+          packed: true
 
   draft:
     needs: package
