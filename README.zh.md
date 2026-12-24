@@ -69,7 +69,7 @@
 | **Linux** | [`SCCODE-V1.0.0-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb) | Debian / Ubuntu, x64 |
 | **命令行** | [`npm install -g scream-code`](sccodecli/README.zh.md) | macOS、Windows、Linux，需要 Node.js 22.19 或更高版本 |
 
-macOS 也可以用一行命令：
+macOS 用这一行命令安装，打开时不会被系统拦下：
 
 ```bash
 curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
@@ -78,7 +78,11 @@ curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac
 已安装旧版桌面端的，可在应用内更新；旧版的模型连接、MCP 服务、定时任务和会话在“设置 → 导入”中带入。更新内容见 [v1.0.0](https://github.com/LIUTod/sccode/releases/tag/v1.0.0)。
 
 > [!NOTE]
-> 安装包暂未经平台厂商签名。macOS 用上面的一行命令安装，打开时没有提示；从 `.dmg` 安装的，第一次打开后到“系统设置 → 隐私与安全性”点**仍要打开**。Windows 弹出 SmartScreen 时点**更多信息 → 仍要运行**。桌面版不需要另装 Node.js；建议安装 [Git](https://git-scm.com/downloads)。
+> 安装包暂未经平台厂商签名，第一次打开时系统会拦一次，文件没有损坏。
+> - **macOS**（从 `.dmg` 安装的）：提示无法打开、可“移到废纸篓”时，点**完成**，再到“系统设置 → 隐私与安全性”点**仍要打开**。
+> - **Windows**：弹出 SmartScreen 时，点**更多信息 → 仍要运行**。
+>
+> 桌面版不需要另装 Node.js；建议安装 [Git](https://git-scm.com/downloads)。
 
 ## 命令行
 

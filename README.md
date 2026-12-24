@@ -69,7 +69,7 @@ Also: skills (SKILL.md), MCP servers, and sessions brought in from other agents.
 | **Linux** | [`SCCODE-V1.0.0-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb) | Debian / Ubuntu, x64 |
 | **Command line** | [`npm install -g scream-code`](sccodecli/README.md) | macOS, Windows, Linux; Node.js 22.19 or later |
 
-On macOS, in one line:
+On macOS, installed with this line, it opens without being stopped by the system:
 
 ```bash
 curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
@@ -78,7 +78,11 @@ curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac
 An older desktop version updates from inside the app; its model connections, MCP servers, schedules and sessions can be brought in under Settings → Import. What is new: [v1.0.0](https://github.com/LIUTod/sccode/releases/tag/v1.0.0).
 
 > [!NOTE]
-> The installers are not signed by a platform vendor yet. On macOS the one-line install opens without a prompt; an app from the `.dmg` is allowed once in System Settings → Privacy & Security → **Open Anyway**. On Windows choose **More info → Run anyway**. The desktop app needs no Node.js; [Git](https://git-scm.com/downloads) is recommended.
+> The installers are not signed by a platform vendor yet: the system stops the first start once. The file is not damaged.
+> - **macOS** (installed from the `.dmg`): when it says the app was not opened and offers “Move to Trash”, choose **Done**, then System Settings → Privacy & Security → **Open Anyway**.
+> - **Windows**: in SmartScreen, choose **More info → Run anyway**.
+>
+> The desktop app needs no Node.js; [Git](https://git-scm.com/downloads) is recommended.
 
 ## Command line
 

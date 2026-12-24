@@ -22,7 +22,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { APP_ID } from '../src/main/platform/programs.ts';
-import { PUBLIC_KEY } from '../src/main/platform/updates/source.ts';
+import { PUBLIC_KEY, REPOSITORY } from '../src/main/platform/updates/source.ts';
 import { named } from './files.mjs';
 import { FUSES, wrongFuses } from './fuses.mjs';
 import { bundleHost, keepMap } from './host.mjs';
@@ -44,6 +44,9 @@ export const TARGETS = {
   win32: { arch: ['x64', 'arm64'], kinds: ['nsis'] },
   linux: { arch: ['x64'], kinds: ['AppImage', 'deb'] },
 };
+
+/** The app's own package.json. The home page: a deb is not made without one. */
+export const ABOUT = { name: 'sccode', productName: 'sccode', version, description: 'sccode', author: 'sccode', homepage: `https://github.com/${REPOSITORY}`, type: 'module', main: 'out/main.js', desktopName: 'sccode.desktop' };
 
 /** The package of the app before this one (SC CODE), on Linux. */
 const FORMER_DEB = 'scream-desktop';
@@ -71,7 +74,7 @@ function stageWindow(checks) {
     const bare = text.replace(/\n?\/\/# sourceMappingURL=\S+\s*$/, '\n').replace(/\n?\/\*# sourceMappingURL=\S+ \*\/\s*$/, '\n');
     if (bare !== text) writeFileSync(file, bare);
   }
-  writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'sccode', productName: 'sccode', version, description: 'sccode', author: 'sccode', type: 'module', main: 'out/main.js', desktopName: 'sccode.desktop' }, null, 2));
+  writeFileSync(join(app, 'package.json'), JSON.stringify(ABOUT, null, 2));
   return app;
 }
 
@@ -123,7 +126,8 @@ const config = (platform, arch, host, { names, checks, output }) => ({
   nsis: { oneClick: true, perMachine: false, allowElevation: false, deleteAppDataOnUninstall: false, differentialPackage: false, packElevateHelper: false, multiLanguageInstaller: true, installerLanguages: ['zh_CN', 'en_US'], include: join(here, 'scripts/installer.nsh'), shortcutName: 'sccode' },
   linux: { icon: join(dist, 'icons/icons'), executableName: 'sccode', category: 'Development', synopsis: 'sccode', maintainer: 'sccode <noreply@sccode.invalid>', vendor: 'sccode' },
   // The package of the app before this one goes when this one comes.
-  deb: { fpm: ['--replaces', FORMER_DEB, '--conflicts', FORMER_DEB, '--provides', FORMER_DEB] },
+  // What a tray icon needs goes by a new name in newer systems: either will do.
+  deb: { recommends: ['libayatana-appindicator3-1 | libappindicator3-1'], fpm: ['--replaces', FORMER_DEB, '--conflicts', FORMER_DEB, '--provides', FORMER_DEB] },
 });
 
 const bytes = (path) => (statSync(path).isDirectory() ? readdirSync(path, { withFileTypes: true }).reduce((sum, entry) => sum + (entry.isSymbolicLink() ? 0 : bytes(join(path, entry.name))), 0) : statSync(path).size);

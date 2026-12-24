@@ -25,6 +25,7 @@ const { makeKey, makeReady } = (await import(new URL('./release.mjs', import.met
   makeKey: (file: string) => string;
   makeReady: (asked: Asked) => Promise<{ channel: string; files: string[]; missing: string[] }>;
 };
+const { ABOUT } = (await import(new URL('./package.mjs', import.meta.url).href)) as { ABOUT: Readonly<Record<string, string>> };
 
 const root = mkdtempSync(join(tmpdir(), 'sccode-release-test-'));
 afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
@@ -142,5 +143,12 @@ describe.runIf(process.platform === 'darwin')('the macOS zip, opened again', () 
     expect(existsSync(one.to)).toBe(false);
     await expect(makeReady({ ...ask('1.2.0', 'like Somebody'), names: ['somebody'] })).rejects.toThrow(/the name somebody/);
     await expect(makeReady(ask('1.2.1', 'the window'))).rejects.toThrow(/1\.2\.0/);
+  });
+});
+
+describe('the app’s own package.json', () => {
+  it('has a home page: the Linux package is not made without one', () => {
+    expect(ABOUT['homepage']).toBe('https://github.com/LIUTod/sccode');
+    expect(ABOUT['version']).toMatch(/^\d+\.\d+\.\d+/);
   });
 });
