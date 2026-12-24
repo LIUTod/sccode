@@ -1,0 +1,95 @@
+/* The first run: as wide as the input under it, so both have the same edges. On the left the words and the three steps,
+   on the page itself; on the right the step, on the one surface there is, of one height for all. What is to be done now
+   is the only thing at full strength. */
+
+.overview.center { display: flex; flex-direction: column; justify-content: safe center; }
+.welcome { width: min(100%, var(--wide)); margin: auto; display: grid; grid-template-columns: minmax(0, 264px) minmax(0, 1fr); gap: 40px; --w-high: clamp(340px, calc(100vh - 330px), 520px); }
+
+/* ---------- What it is, and the three steps ---------- */
+.w-side { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: var(--w-high); }
+/* Its arc begins where the words do: the drawing has room of its own on the left and above */
+.w-mark { width: 40px; height: 40px; margin: -4px 0 12px -6px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.w-mark circle { fill: currentColor; stroke: none; }
+.w-side h2 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; text-wrap: balance; }
+.w-lead { margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--fg-3); text-wrap: pretty; }
+.w-steps { list-style: none; width: calc(100% + 16px); margin: 24px -8px 0; padding: 0; display: grid; }
+.w-steps button { width: 100%; display: flex; align-items: flex-start; gap: 12px; min-height: 52px; padding: 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); text-align: left; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.w-steps button:not(:disabled, [aria-current]):hover { background: var(--hover); color: var(--fg); }
+.w-steps li > button:not([aria-current]):active { background: var(--hover-strong); transform: none; }
+.w-steps button[aria-current] { color: var(--fg); }
+.w-steps button:disabled { opacity: 1; }
+.w-steps button:focus-visible { outline-offset: -2px; }
+.w-n { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--edge); font-size: 11px; font-style: normal; font-variant-numeric: tabular-nums; }
+.w-steps [aria-current] .w-n { box-shadow: none; background: var(--fg); color: var(--on-fg); font-weight: 600; }
+.w-steps .done:not([aria-current]) .w-n { box-shadow: none; color: var(--ok); }
+.w-n svg { width: 12px; height: 12px; }
+.w-steps .done:not([aria-current]) .w-n svg { width: 16px; height: 16px; }
+.w-words { min-width: 0; display: grid; font-size: 13px; line-height: 20px; }
+.w-steps [aria-current] .w-words > span { font-weight: 500; }
+.w-words small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+/* A step not done yet says what it is in full; one that is done names what was chosen, on one line. */
+.w-steps button:not(.done) .w-words small { white-space: normal; }
+.w-foot { margin-top: auto; padding-top: 16px; display: grid; justify-items: start; gap: 12px; }
+/* Which language is on is a small thing here: said by a step of lightness, not by the brightest spot of the page. */
+.w-foot .segmented { min-width: 168px; box-shadow: none; --thumb: var(--hover-strong); --on-thumb: var(--fg); }
+.w-foot .segmented .thumb { box-shadow: none; }
+.w-foot .segmented button { height: 24px; padding: 0 12px; font-size: 12px; }
+.w-foot .w-import { min-height: 24px; border-radius: var(--r-chip); font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.w-foot .w-import:hover { color: var(--fg); text-decoration: none; }
+.w-foot .w-import svg { width: 12px; height: 12px; }
+
+/* ---------- The step itself ---------- */
+.w-sheet { --sheet-solid: color-mix(in srgb, var(--fg) 4%, var(--mat-page)); height: var(--w-high); overflow: auto; overscroll-behavior: contain; padding: 12px 16px 16px; border-radius: var(--r-float); background: var(--sheet-solid); container: set / inline-size; animation: w-in var(--t-slide) var(--ease-out); }
+@keyframes w-in { from { opacity: 0; transform: translateX(8px); } }
+.w-before { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 12px; }
+.w-before .btn { flex: none; margin-left: auto; }
+.w-page { min-height: 100%; display: flex; flex-direction: column; gap: 12px; }
+.w-page h4 { margin: 0; min-height: var(--h-m); display: flex; align-items: center; font-size: 14px; font-weight: 600; }
+.w-drop { flex: 1; min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin: 0 -4px; padding: 16px; border-radius: var(--r-well); font-size: 14px; line-height: 20px; text-align: center; transition: background var(--t-press) linear, box-shadow var(--t-press) linear; }
+.w-drop[data-over] { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.w-drop > * { pointer-events: none; max-width: 100%; }
+.w-drop > svg { width: 24px; height: 24px; margin-bottom: 8px; color: var(--fg-3); }
+.w-drop small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.w-drop small.bad { color: var(--bad); }
+.w-drop .btn { margin-top: 12px; pointer-events: auto; }
+.w-path { font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.w-tasks { display: grid; margin: 0 -8px; }
+.w-tasks button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; }
+.w-tasks button:hover { background: var(--hover); }
+.w-tasks > button:active:not(:disabled) { background: var(--hover-strong); transform: none; }
+.w-tasks button:focus-visible { outline-offset: -2px; }
+.w-name { min-width: 0; display: grid; font-size: 13px; line-height: 20px; }
+.w-name small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.w-tasks .w-go { flex: none; margin-left: auto; font-size: 12px; color: var(--fg-3); }
+.w-tasks button:hover .w-go { color: var(--fg); }
+.w-page > :last-child { margin-top: auto; }
+
+/* ---------- A narrow window: one under the other, the page scrolls to the sheet ---------- */
+@container page (max-width: 699px) {
+  .welcome { grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 520px; }
+  .w-side { min-height: 0; }
+  .w-mark { display: none; }
+  .w-foot { margin-top: 0; padding-top: 12px; width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .w-sheet { height: 420px; }
+}
+/* A low one: the words give way to the steps. */
+@media (max-height: 640px) {
+  .w-mark, .w-lead { display: none; }
+  .w-steps { margin-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .w-sheet { animation: none; } }
+
+/* On the workbench they are rows as those around them, their words under the heading's */
+.sec .w-tasks button { min-height: 44px; padding: 4px 8px; font-size: 14px; }
+.sec .w-name { font-size: 14px; }
+
+/* A new session's page (newpage.tsx): from one height down, so that what is offered comes under the words without moving them. */
+.new-page { width: min(440px, 100%); margin: clamp(12px, 14vh, 160px) auto auto; display: grid; gap: 4px; color: var(--fg-3); font-size: 12px; line-height: 16px; }
+.w-project { justify-self: start; display: flex; align-items: center; gap: 8px; max-width: calc(100% + 8px); height: var(--h-m); margin: 0 0 4px -8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 17px; line-height: 24px; font-weight: 600; text-align: left; transition: background var(--t-press) linear; }
+.w-project:is(:hover, [aria-expanded="true"]) { background: var(--hover); }
+.w-project svg { flex: none; width: 16px; height: 16px; color: var(--fg-3); }
+.w-project svg:last-child { width: 12px; height: 12px; }
+.new-page > .auto-notes { justify-content: flex-start; margin-top: 8px; text-align: left; }
+.new-page .w-tasks button { color: var(--fg); animation: offered var(--t-open) var(--ease-out); }
+@keyframes offered { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .new-page .w-tasks button { animation: none; } }

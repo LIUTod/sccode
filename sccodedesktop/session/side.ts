@@ -1,0 +1,215 @@
+/**
+ * The side question: asked at any time, also while the agent works, answered on
+ * its own, never part of the conversation it was asked beside.
+ *
+ * It goes on from that conversation as a fork does: the same system text, the
+ * same tools, the same messages up to now, so a model service's cache serves all of it; a call still running there is
+ * given a result that says so. What it can do is read: files, records, and commands the operating system keeps from
+ * writing. Everything else its tools offer is refused, and no one is ever asked anything.
+ *
+ * Its record is kept inside the session it was asked beside (`sessions/<id>/sides/`), so nothing that goes through the
+ * person's sessions meets it. Kept by the person, it moves out and is a session like any other.
+ */
+
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+import type { Fact, Line, Read, ToolDeclaration } from '@sccode/home/format';
+import { listSessions, openWriter, readRecord, sessionFolder, sessionId, type Home, type Rule, type Search } from '@sccode/home/store';
+import { fileHands, lockOf, shellHand, type Confinement, type Environment, type Places } from '@sccode/hands';
+import { runTurn, type Hand, type HandResult, type Live, type Model, type Request, type TurnEnd, type World } from '@sccode/kernel';
+
+import { copyAt, copyFact } from './copies.ts';
+import { renameOver } from './over.ts';
+import { recallHand, type RecallSetup } from './recall.ts';
+
+/** What a side question starts from, given by the session it is asked beside (`Session.aside`). */
+export interface AsideGround {
+  readonly home: Home;
+  readonly project: string;
+  readonly app: string;
+  /** Where the conversation stood: its record up to this line. */
+  readonly from: { readonly session: string; readonly turn: number; readonly line: number };
+  /** Calls of that conversation still running. */
+  readonly pending: readonly string[];
+  /** What the model is shown first, when that conversation has not asked it anything yet. */
+  readonly shown?: { readonly system: string; readonly here: string; readonly tools: readonly ToolDeclaration[] };
+  /** The request a record that goes on from there makes: the head of it is that conversation's own. */
+  readonly request: (read: Read) => Request;
+  readonly model: Model;
+  /** Whose words the answers are, as records write it; and the model with its thinking level, as a session is set to it. */
+  readonly speaking?: string;
+  readonly label?: string;
+  readonly places: Places;
+  readonly confinement: Confinement;
+  readonly rules: () => readonly Rule[];
+  readonly shell: string;
+  readonly env?: Environment;
+  /** What recall asks: the index of what was said, and that conversation's record as it stands (what it set aside). */
+  readonly search: Search;
+  readonly meant?: RecallSetup['meant'];
+  readonly lines: () => readonly Line[];
+}
+
+/** Said to the model with the first question: where it is asked and what it can do there. */
+export const ASIDE =
+  'Asked aside, beside the conversation above: that conversation stands as it is, and its work goes on if it is running. Here you can only read; what would change something, ask the person or reach a service is refused. ' +
+  'Neither the question nor the answer enters that conversation. The person reads the answer on a small card over the input.';
+/** The result of a call that was running in the conversation when the question was asked. */
+export const STILL_RUNNING = 'Still running: no result yet.';
+/** Said once the person makes a session of it: the limits were the side question's. */
+export const ASIDE_KEPT = 'The person made a session of its own of this: it goes on as any session does, and what you may do is as they set it here.';
+
+/** Seconds a command of a side question may take. */
+const TIMEOUT_S = 60;
+
+export type SideEvent = { readonly kind: 'line'; readonly line: Line } | { readonly kind: 'live'; readonly live: Live };
+
+export interface Side {
+  readonly id: string;
+  /** The session it was asked beside. */
+  readonly session: string;
+  readonly running: boolean;
+  lines(): readonly Line[];
+  /** A question, or one that follows; while it answers, the words go to it before its next step. */
+  ask(text: string): Promise<TurnEnd>;
+  stop(): void;
+  /** Makes it a session of its own; gives its id. */
+  keep(): string;
+  close(): Promise<void>;
+}
+
+/** The side questions of a session, as a home of their own: the same store reads and writes them. */
+export const sidesOf = (home: Home, session: string): Home => ({ ...home, sessions: join(home.sessions, session, 'sides') });
+
+/** Tokens the side questions of a session spent at or after a moment (an ISO time; empty: ever). */
+export function sidesSpentSince(home: Home, session: string, at: string): number {
+  const sides = sidesOf(home, session);
+  if (!existsSync(sides.sessions)) return 0;
+  let total = 0;
+  for (const id of listSessions(sides)) {
+    for (const line of readRecord(sessionFolder(sides, id)).lines) if (line.kind === 'model' && line.at >= at) total += (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
+  }
+  return total;
+}
+
+type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> : never) : never;
+
+export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, now: () => Date = () => new Date()): Side {
+  const home = sidesOf(ground.home, ground.from.session);
+  // Never the id of another side question, nor of a session: kept, it becomes one.
+  let id = sessionId(now());
+  while (existsSync(sessionFolder(home, id).dir) || existsSync(sessionFolder(ground.home, id).dir)) id = sessionId(now());
+  const copy = copyAt(ground.home, ground.project);
+  const writer = openWriter(home, id, { kind: 'session', at: now().toISOString(), format: 1, id, project: ground.project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), app: ground.app, parent: null, from: ground.from });
+  const { files } = writer.folder;
+  let last = writer.lines()[0]!.at;
+  const record = (fact: Draft & { readonly at?: string }): void => {
+    const at = [fact.at ?? '', now().toISOString(), last].sort().at(-1)!;
+    last = at;
+    const whole = { ...fact, at, ...(fact.kind === 'said' && fact.who === 'agent' && ground.speaking !== undefined ? { model: ground.speaking } : {}) } as Fact;
+    const line = writer.append(whole);
+    hear({ kind: 'line', line });
+    // The conversation's own calls, still running as this begins: the step they are in needs a result for each.
+    if (fact.kind === 'turn-start' && fact.after === 0) {
+      for (const call of ground.pending) record({ kind: 'result', call, ok: true, text: STILL_RUNNING });
+      if (ground.shown !== undefined) record({ kind: 'shown', system: ground.shown.system, here: ground.shown.here, tools: [...ground.shown.tools] });
+    }
+  };
+  if (ground.label !== undefined) writer.append({ kind: 'set', at: last, what: 'model', to: ground.label, by: 'person' });
+
+  const lock = lockOf({ places: ground.places, confinement: ground.confinement, mode: () => 'read-only', ask: async () => undefined, rules: ground.rules });
+  const shell = shellHand({ lock, project: ground.project, files, shell: ground.shell, ...(ground.env === undefined ? {} : { env: ground.env }), defaultTimeout: TIMEOUT_S });
+  const { read } = fileHands({ lock, project: ground.project, files });
+  const recall = recallHand({ home: ground.home, project: ground.project, session: ground.from.session, lines: ground.lines, search: ground.search, ...(ground.meant === undefined ? {} : { meant: ground.meant }) });
+  const run: Hand = {
+    ...shell,
+    async run(raw, ctx) {
+      if (!ground.confinement.working) return { ok: false, text: 'Not run: commands cannot be kept from writing on this computer, so a side question runs none. Files can be read with read.' };
+      const { command, cwd, timeout } = raw as { command?: unknown; cwd?: unknown; timeout?: unknown };
+      return shell.run({ command, cwd, timeout: Math.min(typeof timeout === 'number' ? timeout : TIMEOUT_S, TIMEOUT_S) }, ctx);
+    },
+  };
+  const able = new Map<string, Hand>([run, read, recall].map((hand) => [hand.name, hand]));
+  const refuse = (tool: ToolDeclaration): Hand => ({
+    ...tool,
+    concurrent: true,
+    run: async (): Promise<HandResult> => ({ ok: false, text: `Not done: this is a side question, and here only ${[...able.keys()].join(', ')} work, for reading.` }),
+  });
+
+  const context = (): Request => ground.request({ lines: writer.lines(), torn: false, unknown: [], broken: [] });
+  let running: Promise<TurnEnd> | undefined;
+  let stop: AbortController | undefined;
+  let waiting: { readonly who: 'person' | 'app'; readonly text: string; readonly typedAt?: string }[] = [];
+
+  const world = (signal: AbortSignal): World => ({
+    model: ground.model,
+    // The same tools as the conversation's, so the head of the request is the same; what each does is this one's.
+    hands: { offered: () => context().tools.map((tool) => able.get(tool.name) ?? refuse(tool)), find: () => undefined },
+    context,
+    // It goes on from another conversation: setting that aside is not its to do. Too long: the service says so.
+    makeRoom: async () => undefined,
+    record,
+    live: (live) => hear({ kind: 'live', live }),
+    person: {
+      signal,
+      interjections: () => waiting.splice(0),
+      // Asked by the person: answered, and counted, whatever is left of a budget.
+      canSpend: () => true,
+    },
+    now,
+  });
+
+  const side: Side = {
+    id,
+    session: ground.from.session,
+    get running() {
+      return running !== undefined;
+    },
+    lines: () => writer.lines(),
+    ask(text) {
+      if (running !== undefined) {
+        waiting.push({ who: 'person', text, typedAt: now().toISOString() });
+        return running;
+      }
+      const lines = writer.lines();
+      const before = lines.findLast((line) => line.kind === 'turn-start');
+      const after = before?.kind === 'turn-start' ? before.n : 0;
+      // Numbered on from the conversation's turns: its calls and these are in one request, and no two may share an id.
+      const n = after === 0 ? ground.from.turn + 1 : after + 1;
+      if (after === 0) waiting = [{ who: 'app', text: ASIDE }];
+      stop = new AbortController();
+      const its = stop;
+      running = runTurn({ n, after, by: 'person', said: { who: 'person', text } }, world(its.signal)).finally(() => {
+        its.abort();
+        running = undefined;
+        // Nothing it started outlives its answer.
+        shell.close('the side question was answered');
+        // Words that came as it ended reached no step: they are the next question.
+        const late = waiting.splice(0);
+        if (late.length > 0) void side.ask(late.map((one) => one.text).join('\n\n'));
+      });
+      return running;
+    },
+    stop: () => stop?.abort(),
+    keep() {
+      if (running !== undefined) throw new Error('it is still answering');
+      const lines = writer.lines();
+      const before = lines.findLast((line) => line.kind === 'turn-start');
+      if (before?.kind !== 'turn-start') throw new Error('nothing was asked yet');
+      record({ kind: 'turn-start', n: before.n + 1, after: before.n, by: 'app' });
+      record({ kind: 'said', who: 'app', text: ASIDE_KEPT });
+      record({ kind: 'turn-end', n: before.n + 1, reason: 'done' });
+      writer.close();
+      renameOver(writer.folder.dir, sessionFolder(ground.home, id).dir);
+      return id;
+    },
+    async close() {
+      stop?.abort();
+      await running;
+      shell.close();
+      writer.close();
+    },
+  };
+  return side;
+}

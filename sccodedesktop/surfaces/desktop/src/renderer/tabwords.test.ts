@@ -1,0 +1,80 @@
+/** What a tab says when others are called the same. */
+
+import { describe, expect, it } from 'vitest';
+
+import type { Line } from './store.ts';
+import { called, firstWords, startOf, tabNames, type TabOf } from './tabwords.ts';
+
+// Moments in the zone the test runs in, so that what is said of them is the same everywhere.
+const id = (day: number, hour: number, minute: number, second = 0): string => `${new Date(2026, 11, day, hour, minute, second).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}-7f3a`;
+const now = new Date(2026, 11, 23, 18, 0);
+const tab = (at: string, title: string, project = '/w/shop'): TabOf => ({ id: at, title, project });
+const said = (tabs: readonly TabOf[]): (string | undefined)[] => tabs.map((one) => tabNames(tabs, now).get(one.id)!.beside);
+
+describe('the first words', () => {
+  const line = (text: string, who = 'person'): Line => ({ kind: 'said', who, text }) as unknown as Line;
+  it('the person\'s, and those that say something before a greeting', () => {
+    expect(firstWords(undefined)).toBe('');
+    expect(firstWords([line('Done.', 'agent'), line('你好')])).toBe('你好');
+    expect(firstWords([line('你好'), line('你好，有什么要做？', 'agent'), line('hi'), line('修复 登录\n超时'), line('再看注册')])).toBe('修复 登录 超时');
+  });
+});
+
+describe('tabs of one name', () => {
+  it('a name of its own needs nothing beside it', () => {
+    expect(said([tab(id(23, 9, 0), '修复登录超时'), tab(id(23, 9, 1), '新会话')])).toEqual([undefined, undefined]);
+  });
+  it('in different projects: the project; two of those with one folder name, the folder above too', () => {
+    expect(said([tab(id(23, 9, 0), '新会话'), tab(id(23, 9, 1), '新会话', '/w/api')])).toEqual(['shop', 'api']);
+    expect(said([tab(id(23, 9, 0), '新会话', '/a/web'), tab(id(23, 9, 1), '新会话', '/b/web')])).toEqual(['web — a', 'web — b']);
+  });
+  it('one folder written in two ways, by a link in its path: as in one project', () => {
+    expect(said([tab(id(23, 9, 0), '新会话', '/var/tmp/web'), tab(id(20, 8, 0), '新会话', '/private/var/tmp/web')])).toEqual(['09:00', '12-20']);
+  });
+  it('in one project: when each began, the day where it was not today', () => {
+    expect(said([tab(id(23, 9, 5), '新会话'), tab(id(23, 14, 32), '新会话'), tab(id(20, 8, 0), '新会话')])).toEqual(['09:05', '14:32', '12-20']);
+    expect(said([tab(id(23, 9, 5), '新会话'), tab(id(23, 14, 32), '新会话'), tab(id(23, 15, 0), '新会话', '/w/api')])).toEqual(['09:05', '14:32', 'api']);
+  });
+  it('one of them in a copy of the project: that, before when it began', () => {
+    expect(said([{ ...tab(id(23, 9, 5), '修复登录超时'), copy: true }, tab(id(23, 14, 32), '修复登录超时')])).toEqual(['副本', '14:32']);
+    expect(said([{ ...tab(id(23, 9, 5), '新会话'), copy: true }, { ...tab(id(23, 14, 32), '新会话'), copy: true }])).toEqual(['09:05', '14:32']);
+  });
+  it('named alike, begun with other words: those, cut short; words that are the name, or begin alike, tell nothing', () => {
+    const with_ = (at: string, words: string, more: object = {}): TabOf => ({ ...tab(at, '修复登录超时'), said: words, ...more });
+    expect(said([with_(id(23, 9, 5), '登录页一直转圈'), with_(id(23, 14, 32), '会话过期后没有提示，需要刷新页面才能重新登录')])).toEqual(['登录页一直转圈', '会话过期后没有提示，需要刷新…']);
+    expect(said([with_(id(23, 9, 5), '修复登录超时'), with_(id(23, 14, 32), '登录页一直转圈')])).toEqual(['09:05', '登录页一直转圈']);
+    const long = '登录页在弱网环境下一直转圈的问题，';
+    expect(said([with_(id(23, 9, 5), `${long}先看客户端`), with_(id(23, 14, 32), `${long}先看服务端`)])).toEqual(['09:05', '14:32']);
+    expect(said([with_(id(23, 9, 5), '登录页一直转圈'), with_(id(23, 14, 32), '别的话', { project: '/w/api' })])).toEqual(['shop', 'api']);
+  });
+  it('begun in one minute, or on one day long ago: down to what tells them apart', () => {
+    expect(said([tab(id(23, 9, 5, 1), '新会话'), tab(id(23, 9, 5, 40), '新会话')])).toEqual(['09:05:01', '09:05:40']);
+    expect(said([tab(id(20, 8, 0), '新会话'), tab(id(20, 9, 30), '新会话')])).toEqual(['12-20 08:00', '12-20 09:30']);
+  });
+  it('begun in the same second: told apart by their order', () => {
+    const other = `${id(23, 9, 5, 1)}2`;
+    expect(said([tab(id(23, 9, 5, 1), '新会话'), tab(other, '新会话'), tab(id(23, 9, 5, 2), '新会话')])).toEqual(['09:05 · 1', '09:05 · 2', '09:05:02']);
+    const two = `${id(23, 9, 5, 2)}2`;
+    expect(said([tab(id(23, 9, 5, 1), '新会话'), tab(other, '新会话'), tab(id(23, 9, 5, 2), '新会话', '/w/api'), tab(two, '新会话', '/w/api'), tab(id(20, 8, 0), '新会话')])).toEqual(['09:05 · 1', '09:05 · 2', '09:05 · 3', '09:05 · 4', '12-20']);
+  });
+  it('the same time in two projects is not left as it is', () => {
+    const four = [tab(id(23, 9, 5, 1), '新会话'), tab(id(23, 10, 0), '新会话'), tab(id(23, 9, 5, 30), '新会话', '/w/api'), tab(id(23, 11, 0), '新会话', '/w/api')];
+    expect(new Set(said(four)).size).toBe(4);
+  });
+  it('a fork nothing was said in yet is called after the one it came from, and says it is a fork; several of them, when each began', () => {
+    const fork = (at: string, title: string, project?: string): TabOf => ({ ...tab(at, title, project), fork: true });
+    expect(said([tab(id(23, 9, 0), '修复登录超时'), fork(id(23, 10, 0), '修复登录超时')])).toEqual([undefined, '另开']);
+    expect(said([fork(id(23, 10, 0), '修复登录超时')])).toEqual(['另开']);
+    expect(said([fork(id(23, 10, 0), '修复登录超时'), fork(id(23, 11, 30), '修复登录超时')])).toEqual(['另开 10:00', '另开 11:30']);
+  });
+  it('what a list calls a session: its title, a fork as one, nothing said yet as new', () => {
+    expect(called({ title: '修复登录超时' })).toBe('修复登录超时');
+    expect(called({ title: '修复登录超时', titleBy: 'fork' })).toBe('修复登录超时 · 另开');
+    expect(called({ title: '' })).toBe('新会话');
+    expect(called(undefined)).toBe('新会话');
+  });
+  it('a session whose name says no time is still told by its project', () => {
+    expect(startOf('imported')).toBeUndefined();
+    expect(said([tab('imported', '新会话'), tab('other', '新会话')])).toEqual(['shop', 'shop']);
+  });
+});

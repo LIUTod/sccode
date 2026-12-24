@@ -1,0 +1,151 @@
+/**
+ * What the input's commands do (`slash.ts` says what there is and what is typed). A command does what a button of the
+ * window does, or puts the person's own sentence to the agent; what only the input can do (a mark in it, the goal's
+ * form) it is asked for through `Input`.
+ */
+
+import { transcript } from '@sccode/session/transcript';
+
+import { projectOf } from './belongs.ts';
+import { asides } from './asides.ts';
+import { bridge } from './bridge.ts';
+import { showPart } from './extending.ts';
+import { openFind } from './findbar.tsx';
+import { addFolder } from './folders.tsx';
+import { t } from './i18n.ts';
+import { copyText } from './copying.tsx';
+import { LEVEL_NAMES, levelsFor } from './levels.ts';
+import { toggleSmallWindow } from './panels.tsx';
+import { getPrefs, setPrefs, type Theme } from './prefs.ts';
+import { exportOne } from './sessionacts.ts';
+import { openSettings } from './settings/nav.ts';
+import { chipWords, type Chip, type Fn, type Lists } from './slash.ts';
+import { actions, getState, modelIn, type Mode, type SessionState, type Tool } from './store.ts';
+
+export interface Input {
+  /** A mark at the head of the input; the words typed after it are the command's. */
+  mark(chip: Chip): void;
+  /** The goal's form, with these words in it. */
+  goal(words: string): void;
+  /** Sends words as the person's. */
+  send(text: string): void;
+  /** A command of the person's own: run, or (without one yet) begun in the input. */
+  run(command: string): void;
+  /** Every command, listed. */
+  list(): void;
+}
+
+/** Commands that only open one of the small windows. */
+const WINDOWS: Readonly<Record<string, Tool>> = { undo: 'turns', context: 'budget', changes: 'changes', files: 'files', members: 'members', usage: 'usage', memory: 'memory', skills: 'skills', mcp: 'skills', tasks: 'tasks' };
+
+/** Opens one, or leaves it open: a command never closes what it names. */
+function openWindow(tool: Tool): void {
+  const { active, panels, docks } = getState();
+  if (panels[active]?.tool === tool || docks[active]?.open === tool) return;
+  toggleSmallWindow(tool);
+}
+
+/** The last answer with words in it, as its Markdown. */
+export function lastAnswer(session: SessionState | undefined): string | undefined {
+  const words = transcript(session?.lines ?? []).turns.flatMap((turn) => turn.items.flatMap((item) => (item.kind === 'words' && item.who === 'agent' ? [item.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')] : [])));
+  return words.findLast((text) => text.trim() !== '');
+}
+
+async function startOver(id: string): Promise<void> {
+  const running = getState().sessions[id]?.running === true;
+  if ((await actions.startOver(id)) === undefined) return;
+  actions.done(running ? t('已开始新会话。原会话仍在运行，可在「会话」中打开') : t('已开始新会话。原会话可在「会话」中打开'));
+}
+
+/** Does what a row stands for, with the words typed after it. */
+export function runCommand(item: Fn, words: string, input: Input): void {
+  const { active, sessions } = getState();
+  const id = item.of?.id ?? item.id;
+  const value = item.of?.value;
+  const tool = WINDOWS[id];
+  // One window for both, at the part that was named.
+  if (tool === 'skills') showPart(id === 'mcp' ? 'services' : 'skills');
+  if (tool !== undefined) return openWindow(tool);
+  if (item.group === 'skills') {
+    const chip: Chip = { kind: 'skill', name: item.name };
+    return words === '' ? input.mark(chip) : input.send(chipWords(chip, words));
+  }
+  switch (id) {
+    case 'goal':
+      return value === undefined ? input.goal(words) : void actions.goalState(value === 'pause' ? 'paused' : value === 'resume' ? 'active' : 'ended');
+    case 'aside':
+      // The mark stays: what is written next follows the question, until it is taken away or the card closed.
+      input.mark({ kind: 'aside', name: '' });
+      if (words !== '') return void asides.ask(active, words);
+      return void asides.show(active, true);
+    case 'remember':
+    case 'schedule':
+      return words === '' ? input.mark({ kind: id, name: '' }) : input.send(chipWords({ kind: id, name: '' }, words));
+    case 'settings':
+      return openSettings();
+    case 'models':
+    case 'computer':
+      return openSettings(id);
+    case 'keys':
+      return openSettings('keys');
+    case 'run':
+      return input.run(words);
+    case 'find':
+      return openFind(active, words);
+    case 'compact':
+      return void actions.compact(words);
+    case 'fork':
+      return void actions.fork();
+    case 'new':
+      return void actions.newSession(sessions[active] === undefined ? undefined : projectOf(sessions[active]));
+    case 'folder':
+      return void addFolder(active);
+    case 'clear':
+      return void startOver(active);
+    case 'resume':
+      return value === undefined ? openWindow('sessions') : void actions.open(value);
+    case 'copy': {
+      const answer = lastAnswer(sessions[active]);
+      return answer === undefined ? actions.say(t('暂无回复')) : void copyText(answer).then(() => actions.done(t('已复制上一条回复')));
+    }
+    case 'export':
+      return void exportOne(active, getState().summaries.find((one) => one.id === active)?.title ?? '');
+    case 'stop':
+      return actions.stop();
+    case 'init':
+      return input.send(t('在项目里写一份 AGENTS.md：这个项目做什么、目录怎么分、怎么构建和测试、代码的约定。先看代码再写；已经有的就核对并更新。'));
+    case 'model':
+    case 'thinking':
+      return value === undefined ? actions.setPop('model') : void actions.choose(id, value);
+    case 'mode':
+      return value === undefined ? actions.setPop('mode') : void actions.choose('mode', value as Mode);
+    case 'theme':
+      return value === undefined ? openSettings('look', 'theme') : setPrefs({ theme: value as Theme });
+    case 'help':
+      return input.list();
+  }
+}
+
+/** What the commands' words are chosen from now. */
+export function listsNow(names: { readonly modes: readonly { readonly value: Mode; readonly name: string }[]; readonly goal: boolean }): Lists {
+  const { settings, summaries, active, tabs, sessions } = getState();
+  const { name: model } = modelIn(getState(), active);
+  // This project's first, then the others', each the latest first.
+  const project = sessions[active] === undefined ? undefined : projectOf(sessions[active]);
+  const others = summaries.filter((one) => one.id !== active).sort((a, b) => Number(projectOf(b) === project) - Number(projectOf(a) === project) || (a.updated < b.updated ? 1 : -1));
+  return {
+    ...(names.goal ? { goal: [{ value: 'pause', name: t('暂停') }, { value: 'resume', name: t('继续') }, { value: 'end', name: t('结束'), also: ['stop', 'clear'] }] } : {}),
+    models: Object.entries(settings?.models ?? {}).map(([name, entry]) => ({ value: name, name: entry.model, hint: settings?.default === name ? `${name} · ${t('默认')}` : name })),
+    thinking: levelsFor(settings?.models[model], undefined).offered.map((value) => ({ value, name: t(LEVEL_NAMES[value]), also: [value] })),
+    modes: names.modes.map(({ value, name }) => ({ value, name: t(name), also: value === 'careful' ? ['default'] : value === 'ask' ? ['auto'] : ['full', 'yolo'] })),
+    themes: [
+      { value: 'light', name: t('浅色') },
+      { value: 'dark', name: t('深色') },
+      { value: 'system', name: t('跟随系统'), also: ['auto'] },
+    ].map((one) => (one.value === getPrefs().theme ? { ...one, hint: t('当前') } : one)),
+    sessions: others.map((one) => ({ value: one.id, name: one.title === '' ? t('会话') : one.title, hint: tabs.includes(one.id) ? t('已打开') : '' })),
+  };
+}
+
+/** ⌘F here, Ctrl+F elsewhere. */
+export const isFind = (event: KeyboardEvent): boolean => (bridge.platform === 'darwin' ? event.metaKey && !event.ctrlKey : event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f';

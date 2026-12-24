@@ -1,0 +1,126 @@
+/** What the host says of how it grows, in English and in marks, as the person reads it. */
+
+import type { AgainstView, AsideView, GrowthStep, GrowthView, SkillTrialView, TrialView } from '@sccode/session/protocol';
+
+import { everyWords } from './every.ts';
+import { grownLine } from './grown.ts';
+import { phrase, t } from './i18n.ts';
+import { tokens } from './meters.ts';
+
+/** Why a draft was not used, as the host says it, in the window's words; the model's own reason is kept as it wrote it. */
+export function refusedWords(why: string): string {
+  let found: RegExpExecArray | null;
+  if ((found = /^nothing in the notes belongs in it(?:: (.*))?$/s.exec(why)) !== null) return found[1] === undefined ? t('笔记中没有需要修改工作方式的内容') : t('笔记中没有需要修改工作方式的内容：{why}', { why: found[1] });
+  if (why.startsWith('the model did not answer')) return t('模型没有回复');
+  if (why.startsWith('it takes out a line the person wrote')) return t('删除了手动编写的内容');
+  if (why.startsWith('it puts back a line taken back before')) return t('与试用后恢复原样的改动相同');
+  if (why.startsWith('a new line names')) return t('部分内容没有笔记依据');
+  if (why.startsWith('it holds what looks like a key')) return t('内容疑似包含密钥或密码');
+  if (why === 'it changes nothing') return t('没有改动');
+  if (/^it (?:changes|adds) \d+|^the seed would be/.test(why)) return t('改动过大');
+  if (why === 'the seed changed while the draft was made') return t('起草期间工作方式被手动修改');
+  if (/^stopped before|^sccode closed|^the person paused/.test(why)) return t('起草中断');
+  return t('内容无法读取');
+}
+
+/** Whether a skill's file was made in this change: all of it is put in, from the marks it begins with. */
+export const madeNow = (file: GrowthStep['files'][number]): boolean => file.lines[0]?.text.startsWith('---') === true && file.lines.every((line) => line.kind === 'add');
+
+const DID: Readonly<Record<NonNullable<GrowthStep['did']>, string>> = { installed: phrase('安装技能 {name}'), on: phrase('启用技能 {name}|step'), off: phrase('手动停用技能 {name}'), removed: phrase('移除技能 {name}'), back: phrase('恢复技能 {name}') };
+
+/** What became of a skill of the agent's that did harm. */
+export const asideTitle = ({ skill, former }: Pick<AsideView, 'skill' | 'former'>): string => (former === undefined ? t('技能 {name} 已自动停用', { name: skill }) : t('技能 {name} 已恢复到之前的版本', { name: skill }));
+
+/** What was held against a skill of the agent's when it was taken out of use. */
+export const harmWords = ({ why, used, against }: Pick<AsideView, 'why' | 'used' | 'against'>): string =>
+  why === 'broke' ? t('脚本连续 {n} 轮出错', { n: against.length }) : t('使用该技能的 {n} 轮中，撤销、停止或更正 {bad} 次', { n: used.turns, bad: used.bad });
+
+/** Where a skill of the agent's stands; undefined once it was used often enough and nothing is wrong. */
+export function trialWords({ used, of, broke }: Pick<SkillTrialView, 'used' | 'of' | 'broke'>): string | undefined {
+  if (broke > 0) return t('试用中 · 脚本最近 {n} 轮出错', { n: broke });
+  return used.turns < of ? t('试用中 · 已使用 {n} / {of} 轮', { n: used.turns, of }) : undefined;
+}
+
+/** A sentence that goes on: without the mark it ended with. */
+const open = (text: string): string => text.replace(/[.;,\u3002\uff0e\uff1b\uff0c]+$/, '');
+
+/** With which turn a change of the notes or the seed was found, where whose doing it was is not known. */
+export function foundWhen({ kind, by, message }: Pick<GrowthStep, 'kind' | 'by' | 'message'>): string | undefined {
+  const found = by === undefined && (kind === 'note' || kind === 'seed') ? /(found after|found during|made in|found changed after) turn (\d+) of session /.exec(message) : null;
+  if (found === null) return undefined;
+  const n = Number(found[2]);
+  return found[1]!.endsWith('after') ? t('第 {n} 轮后发现', { n }) : t('第 {n} 轮期间发现', { n });
+}
+
+/** What a step says it changed, in one line. */
+export function stepTitle(step: GrowthStep): string {
+  switch (step.kind) {
+    case 'began':
+      return t('开始使用|step');
+    case 'stopped':
+      return t('自动起草已停止');
+    case 'note': {
+      const [first] = step.notes ?? [];
+      if (first === undefined) return t('手动修改笔记');
+      const text = step.message.startsWith('the person forgot') ? t('删除笔记：{note}', { note: first.text }) : step.message.startsWith('the person put a note back') ? t('恢复笔记：{note}', { note: first.text }) : first.text;
+      return (step.notes?.length ?? 0) > 1 ? t('{text}，等 {n} 条', { text: open(text), n: step.notes!.length }) : text;
+    }
+    case 'seed': {
+      if (step.trial === undefined) return step.by === 'person' ? t('手动修改工作方式') : foundWhen(step) === undefined ? grownLine(step.message) : t('工作方式有变更');
+      const put = step.trial.lines.flatMap((line) => (line.put === undefined ? [] : [plain(line.put)]));
+      const all = put.length > 0 ? put : step.trial.lines.map((line) => t('删除：{line}', { line: plain(line.take ?? '') }));
+      if (all.length === 0) return step.trial.why;
+      return all.length > 1 ? t('{text}，等 {n} 处', { text: open(all[0]!), n: all.length }) : all[0]!;
+    }
+    case 'skill': {
+      if (step.did !== undefined) return t(DID[step.did], { name: step.skill ?? '' });
+      return step.files.some((file) => file.path.endsWith('/SKILL.md') && madeNow(file)) ? t('新增技能 {name}', { name: step.skill ?? '' }) : t('修改技能 {name}', { name: step.skill ?? '' });
+    }
+    case 'aside':
+      return step.aside === undefined ? '' : asideTitle(step.aside);
+    case 'schedule':
+      return step.offer === undefined ? '' : t('{when}：{task}', { when: everyWords(step.offer.every), task: step.offer.task });
+    default:
+      return grownLine(step.message);
+  }
+}
+
+/** A line of the notes as its kind and what it says; undefined for any other line. */
+export function noteLine(line: string): { readonly kind: string; readonly text: string } | undefined {
+  const [, kind, text] = /^- \d{4}-\d{2}-\d{2} · ([^·]+) · (.*?)(?: · (?:said |from |files: |by (?:review|the person)$).*)?$/.exec(line) ?? [];
+  return kind === undefined || text === undefined ? undefined : { kind, text };
+}
+
+/** A line of the seed without its list mark. */
+export const plain = (line: string): string => line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').replace(/^#+\s+/, '');
+
+/** What began a trial, when it was not the words themselves that asked for it. */
+export function beganWords({ began }: Pick<TrialView, 'began'>): string {
+  return began === 'again' ? t('同一更正再次出现后自动起草') : began === 'gathered' ? t('更正和决定累积后自动起草') : t('在对话中提出');
+}
+
+/** The turns that counted, those of one thing side by side; `with`: it counts together with the one before it here. */
+export function together(against: readonly AgainstView[]): (AgainstView & { readonly with: boolean })[] {
+  const things = new Map<string, AgainstView[]>();
+  for (const one of against) {
+    const thing = `${one.session}#${String(one.same ?? one.turn)}`;
+    things.set(thing, [...(things.get(thing) ?? []), one]);
+  }
+  return [...things.values()].flatMap((turns) => turns.map((one, at) => ({ ...one, with: at > 0 })));
+}
+
+/** How a trial ended and why: both sides, as the ruler counted them. */
+export function endedWords({ ended, before, after, of }: Pick<TrialView, 'ended' | 'before' | 'after' | 'of'>): string | undefined {
+  if (ended === undefined || after === undefined) return undefined;
+  const n = after.turns;
+  if (ended.to === 'changed') return t('试用到第 {n} 轮时，发现工作方式有变更，来源未知，以变更后的版本为准。', { n });
+  if (ended.to === 'person') return t('试用到第 {n} 轮时，工作方式被手动修改，以手动修改的为准。', { n });
+  if (ended.by === 'person') return n === 0 ? t('试用尚无计入的轮次，已手动恢复原样。') : t('试用到第 {n} 轮时，已手动恢复原样。', { n });
+  const was = before === undefined || before.turns === 0 ? t('试用前没有可比较的轮次') : t('试用前 {n} 轮 {bad} 次', { n: before.turns, bad: before.bad });
+  const words = { n, bad: after.bad, was };
+  if (ended.to === 'kept') return t('试用 {n} 轮，撤销、停止或更正 {bad} 次（{was}），未达到恢复标准，已保留。', words);
+  return n < of ? t('试用到第 {n} 轮，已撤销、停止或更正 {bad} 次（{was}），达到恢复标准，提前恢复原样。', words) : t('试用 {n} 轮，撤销、停止或更正 {bad} 次（{was}），达到恢复标准，已恢复原样。', words);
+}
+
+export const percentOf = (count: { readonly bad: number; readonly turns: number }): string => `${String(count.turns === 0 ? 0 : Math.round((count.bad / count.turns) * 100))}%`;
+export const costWords = (spent: number): string => t('起草用量 {n} token', { n: tokens(spent) });

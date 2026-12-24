@@ -1,0 +1,191 @@
+/**
+ * What the program says to the model when it asks for a handoff (`session.ts`): when working memory is nearly full, and
+ * when the person asks for it now. Here on their own, so a face can tell such a request in the record (`transcript.ts`).
+ * And what stands beside the handoff from the record itself (`carried`): what a retelling loses.
+ */
+
+import type { Line, Message, Part, Source } from '@sccode/home/format';
+
+import { itemsOf } from './todo.ts';
+import { messageTokens, roughTokens } from './tokens.ts';
+import { chainOf } from './undo.ts';
+
+const NEARLY_FULL =
+  'Your working memory is nearly full. Write a handoff for yourself to carry on from: what the person asked, what you have done and found, what is left, and anything you would need to know. Answer with the handoff only, without calling tools. ';
+/** What the program says to the model when its working memory is nearly full. */
+export const HANDOFF = `${NEARLY_FULL}Everything before it but the last steps, where they are short, will be set aside; the whole record stays on disk, and recall finds anything in it.`;
+/** The same in older records, from when no step was kept. */
+const HANDOFF_BEFORE = `${NEARLY_FULL}Everything before it will be set aside; the whole record stays on disk, and recall finds anything in it.`;
+
+/** What the program says to the model when the person asks for its working memory to be set aside now. */
+export const HANDOFF_ASKED =
+  'The person asked for your working memory to be set aside now. Write a handoff for yourself to carry on from: what the person asked, what you have done and found, what is left, and anything you would need to know. ' +
+  'Answer with the handoff only, without calling tools. Everything before it will be set aside; the whole record stays on disk, and recall finds anything in it.';
+
+/** What the program says to the model when the person chose one whose window this conversation does not fit. */
+export const HANDOFF_SMALLER =
+  'The person chose another model to go on from here, and this conversation is too long for it. Write a handoff for it to carry on from: what the person asked, what you have done and found, what is left, and anything it would need to know. ' +
+  'Answer with the handoff only, without calling tools. Everything before it but the last steps, where they are short, will be set aside; the whole record stays on disk, and recall finds anything in it.';
+
+/** The same, with what the person said to keep: their words, given as theirs. */
+export const handoffAsked = (words?: string): string => (words === undefined || words.trim() === '' ? HANDOFF_ASKED : `${HANDOFF_ASKED}\nThe person said of it: ${words.trim()}`);
+
+/** Whether the program's words are such a request, and why it asked. */
+export const handoffRequest = (text: string): 'full' | 'asked' | undefined => (text === HANDOFF || text === HANDOFF_BEFORE ? 'full' : text === HANDOFF_ASKED || text === HANDOFF_SMALLER || text.startsWith(`${HANDOFF_ASKED}\n`) ? 'asked' : undefined);
+
+/** What was done last stays word for word beside a handoff, within this many tokens and this part of the window. */
+const KEPT_TOKENS = 20_000;
+const KEPT_PART = 8;
+
+/**
+ * Where the messages kept as they are begin: whole steps from the end (what the model said, its calls and their
+ * results), or what was said between them, never the program's words first. `since`: only those after it are this
+ * stretch's own. `pictures`: false where they may be what did not fit. Undefined when even the last step is larger.
+ */
+export function keptFrom(messages: readonly Message[], window: number, since: Source | undefined, session: string, pictures: boolean): number | undefined {
+  let left = Math.min(KEPT_TOKENS, window / KEPT_PART);
+  let from: number | undefined;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i]!;
+    const { source } = message;
+    if (source.session !== session || (since?.session === session && source.line <= since.line)) break;
+    left -= messageTokens(message);
+    if (left < 0 || (!pictures && message.parts.some((part) => part.type === 'image'))) break;
+    if (message.role === 'assistant' || (message.role === 'user' && message.who !== 'app')) from = source.line;
+  }
+  return from;
+}
+
+/** What the program says when the answer to it was a call and no words. */
+export const NO_HANDOFF = 'That answer was a call and no words: the call was not run, and there is no handoff yet.';
+
+/** Of the conversation told in short: a call's arguments and a result, each at most this many characters. */
+const CALL_CHARACTERS = 500;
+const RESULT_CHARACTERS = 2_000;
+/** Never half of a character that takes two. */
+const wholeCharacters = (text: string): string => text.replace(/^[\udc00-\udfff]|[\ud800-\udbff]$/g, '');
+/** A text whole, or its start and its end, with how much is between them. */
+const ends = (text: string, most: number): string => (text.length <= most ? text : `${wholeCharacters(text.slice(0, most * 0.7))}\n[… ${(text.length - most).toLocaleString('en-US')} characters …]\n${wholeCharacters(text.slice(-most * 0.3))}`);
+const SAID_BY = { person: 'the person', lead: 'the lead agent', app: 'sccode' } as const;
+const inWords = (parts: readonly Part[]): string => parts.flatMap((part) => (part.type === 'text' ? [part.text] : part.type === 'think' ? [] : [`[${part.type}: ${part.name ?? part.path}]`])).join('\n').trim();
+
+/** One message in short, or undefined when nothing of it is left. */
+function inShort(message: Message): string | undefined {
+  const text = inWords(message.parts);
+  if (message.role === 'user') return text === '' ? undefined : `[${SAID_BY[message.who]}] ${text}`;
+  if (message.role === 'tool') return `[result${message.ok ? '' : ', failed'}] ${ends(text, RESULT_CHARACTERS)}`;
+  const said = [...(text === '' ? [] : [`[you] ${text}`]), ...message.calls.map((call) => `[you called ${call.tool}] ${ends(call.argsText ?? JSON.stringify(call.args ?? {}), CALL_CHARACTERS)}`)];
+  return said.length === 0 ? undefined : said.join('\n');
+}
+
+/**
+ * The conversation in short, within `most` tokens, for a handoff to be written of one that no longer fits: the words
+ * of both, each call and its result cut, no thinking, pictures and files by name. The oldest is left out first, and
+ * that is said; `noted`: the first message is the handoff before this one, which holds all before it, and stays.
+ */
+export function retold(messages: readonly Message[], most: number, noted = false): string {
+  const short = messages.flatMap((message) => inShort(message) ?? []).map((text) => shortened(text, most / ONE_PART));
+  const first = noted ? short.slice(0, 1) : [];
+  const rest = short.slice(first.length);
+  let left = most - first.reduce((sum, text) => sum + roughTokens(text), 0);
+  let from = rest.length;
+  while (from > 0 && (left -= roughTokens(rest[from - 1]!) + 1) >= 0) from -= 1;
+  const without = from === 0 ? '' : ` ${noted ? 'After the first, the' : 'The'} oldest ${from.toLocaleString('en-US')} of its ${short.length.toLocaleString('en-US')} messages are left out.`;
+  return [`The conversation so far, in short: as it stands it no longer fits. Thinking is left out, arguments and results are cut, pictures and files stand by name.${without}`, ...first, ...rest.slice(from)].join('\n\n');
+}
+
+/** Of the words of a turn, at most this many characters are told again; of longer ones, the start. */
+const WORDS_CHARACTERS = 4_000;
+
+/**
+ * What the person said in the turns before it is told again within this many tokens, and within this part of the
+ * model's window (which is that many for the window of 128,000 taken when none is known): each question until the next
+ * handoff carries them, and at such a size a stretch of the work costs a few hundredths more, most of it from a cache.
+ */
+export const EARLIER_TOKENS = 4_000;
+const EARLIER_PART = 32;
+/** One message takes at most this part of that; of a longer one, the start. */
+const ONE_PART = 4;
+
+/** Words said to the model in a turn by someone: the person, a lead agent, the program. */
+interface Words {
+  readonly turn: number;
+  readonly who: string;
+  readonly text: string;
+}
+
+/** What was said to the model in these turns, in order. */
+function heardIn(lines: readonly Line[], turns: readonly number[]): Words[] {
+  const heard: Words[] = [];
+  let turn: number | undefined;
+  for (const line of lines) {
+    if (line.kind === 'turn-start') turn = line.n;
+    if (line.kind !== 'said' || line.who === 'agent' || turn === undefined || !turns.includes(turn)) continue;
+    const text = (line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : 'path' in part ? [`[${part.type}: ${part.path}]`] : [])).join('\n')).trim();
+    if (text !== '') heard.push({ turn, who: line.who, text });
+  }
+  return heard;
+}
+
+/** Whose words these are: a member's session has its lead's. */
+const whose = (words: readonly Words[]): string => (words.some((one) => one.who === 'person') ? 'the person' : 'the lead agent');
+
+/** A message whole, or its start when it takes more than `most` tokens, and how much more there is. */
+function shortened(text: string, most: number): string {
+  if (roughTokens(text) <= most) return text;
+  let start = '';
+  let size = 0;
+  for (const character of text) {
+    size += roughTokens(character);
+    if (size > most) break;
+    start += character;
+  }
+  return `${start}\n[… ${(text.length - start.length).toLocaleString('en-US')} more characters; recall finds the rest]`;
+}
+
+/** The newest of them that fit within `most` tokens, in the order they were said, each with its turn; undefined when none does. */
+function newest(words: readonly Words[], most: number): string | undefined {
+  const said: string[] = [];
+  let left = most;
+  for (const one of words.toReversed()) {
+    const text = `[turn ${String(one.turn)}] ${shortened(one.text, most / ONE_PART)}`;
+    left -= roughTokens(text);
+    if (left < 0) break;
+    said.unshift(text);
+  }
+  if (said.length === 0) return undefined;
+  const some = said.length === words.length ? '' : ` (the last ${String(said.length)} of ${String(words.length)} messages; recall finds the others)`;
+  return `What ${whose(words)} said in earlier turns, word for word${some}:\n${said.join('\n\n')}`;
+}
+
+/**
+ * What the model goes on with besides its handoff, told from the record when its memory was set aside, for a handoff
+ * retells it: what the person said in earlier turns, the newest of it; the words the turn is about, exactly as they were
+ * said (with them goes the language they were in, and what was asked for in passing); and the steps it last showed the
+ * person, when some are left. Worked out from the whole record each time, so that nothing is told twice or lost at the
+ * handoff after this one. `until`: the lines before it are set aside; what stands after them is not told again.
+ * Undefined when there is none of these.
+ */
+export function carried(lines: readonly Line[], until: number, window = Infinity): string | undefined {
+  const aside = lines.filter((line) => line.line < until);
+  const start = lines.findLast((line) => line.kind === 'turn-start');
+  if (start?.kind !== 'turn-start') return undefined;
+  // A turn that carries on another, or asks it again, is about the words of that one.
+  const about = [start.n, ...[start.continues, start.again].filter((n) => n !== undefined)];
+  const heard = heardIn(aside, about);
+  const theirs = heard.filter((one) => one.who !== 'app');
+  // A turn no one spoke in (a schedule, a goal) is about the program's words that began it.
+  const words = (theirs.length > 0 ? theirs : start.by === 'schedule' || start.by === 'app' ? heard.slice(0, 1) : []).map((one) => one.text).join('\n\n');
+  const parts: string[] = [];
+  const before = heardIn(aside, chainOf(lines, start.n).filter((n) => !about.includes(n))).filter((one) => one.who !== 'app');
+  const earlier = newest(before, Math.min(EARLIER_TOKENS, window / EARLIER_PART));
+  if (earlier !== undefined) parts.push(earlier);
+  if (words !== '') {
+    const what = theirs.length === 0 ? 'What this turn began with' : `What ${whose(theirs)} said in this turn before that`;
+    parts.push(`${what}, word for word${words.length > WORDS_CHARACTERS ? ` (its first ${WORDS_CHARACTERS.toLocaleString('en-US')} characters; recall finds the rest)` : ''}:\n${words.slice(0, WORDS_CHARACTERS)}`);
+  }
+  const shown = lines.findLast((line) => line.kind === 'call' && line.tool === 'todo' && itemsOf(line.args) !== undefined);
+  const items = (shown?.kind === 'call' && (shown.line < until || shown.parent !== undefined) ? itemsOf(shown.args) : undefined) ?? [];
+  if (items.some((item) => item.state !== 'done')) parts.push(`The steps as you last showed them to the person (todo):\n${items.map((item) => `- ${item.state}: ${item.text}`).join('\n')}`);
+  return parts.length === 0 ? undefined : parts.join('\n\n');
+}

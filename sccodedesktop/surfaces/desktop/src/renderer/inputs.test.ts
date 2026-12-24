@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+
+import { drafted, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, handedOver, isLong, lasting, pasteNames, pressOf, saidMore, splitQuotes, withQuotes, type Draft, type Said } from './inputs.ts';
+
+describe('drafts', () => {
+  it('one a session; an empty one is not kept; the oldest go when there are too many', () => {
+    let all: Readonly<Record<string, Draft>> = drafted({}, 'a', { text: 'half a sentence' });
+    all = drafted(all, 'b', { text: '  ', chip: { kind: 'aside', name: '' } });
+    expect(Object.keys(all)).toEqual(['a', 'b']);
+    expect(drafted(all, 'a', { text: ' ' })).not.toHaveProperty('a');
+    for (let i = 0; i < DRAFTS + 5; i += 1) all = drafted(all, `s${String(i)}`, { text: 'x' });
+    expect(Object.keys(all)).toHaveLength(DRAFTS);
+    expect(Object.keys(all).at(-1)).toBe(`s${String(DRAFTS + 4)}`);
+    // Very long, it is there while the window is, and not written down.
+    const long = drafted({}, 'a', { text: '', pastes: [{ key: '1', text: 'x'.repeat(DRAFT_CHARACTERS + 1) }] });
+    expect(Object.keys(long)).toEqual(['a']);
+    expect(lasting({ ...long, b: { text: 'short' } })).toEqual({ b: { text: 'short' } });
+  });
+});
+
+describe('words said before', () => {
+  it('↑ brings this session’s first, the latest first, then the project’s; each once', () => {
+    let said: readonly Said[] = [];
+    for (const [session, text] of [['a', 'one'], ['b', 'two'], ['a', 'three'], ['b', 'two'], ['a', 'one']] as const) said = saidMore(said, { session, text });
+    expect(earlier(said, 'a', [])).toEqual(['one', 'three', 'two']);
+    expect(earlier(said, 'b', ['from the record', 'two'])).toEqual(['two', 'from the record', 'one', 'three']);
+    expect(earlier([], 'c', ['old', 'older', ' '])).toEqual(['older', 'old']);
+  });
+});
+
+describe('a long paste', () => {
+  it('by its lines or its length', () => {
+    expect(isLong('a line\nand another')).toBe(false);
+    expect(isLong(Array.from({ length: 21 }, () => 'x').join('\n'))).toBe(true);
+    expect(isLong('x'.repeat(2001))).toBe(true);
+  });
+
+  it('one handed over goes by its own name, and the next of that name takes its place', () => {
+    const one = { key: '1', text: 'a' };
+    expect(pasteNames([one])).toEqual(['pasted text']);
+    const both = handedOver([one, { key: '2', text: 'b' }], 'failed checks #7', 'old');
+    expect(pasteNames(both)).toEqual(['pasted text 1', 'pasted text 2', 'failed checks #7']);
+    const again = handedOver(both, 'failed checks #7', 'new');
+    expect(again.map((each) => each.text)).toEqual(['a', 'b', 'new']);
+    expect(pasteNames(handedOver([one], 'review comments #7', 'c'))).toEqual(['pasted text', 'review comments #7']);
+  });
+});
+
+describe('quotes', () => {
+  it('go before the words as Markdown quotes them, and are read back', () => {
+    const sent = withQuotes([{ text: '刷新令牌时没有设超时\n\n第二段', turn: 3 }, { text: 'two' }], '有日志能证明吗？');
+    expect(sent).toBe('> 刷新令牌时没有设超时\n>\n> 第二段\n\n> two\n\n有日志能证明吗？');
+    expect(splitQuotes(sent)).toEqual({ quotes: ['刷新令牌时没有设超时\n\n第二段', 'two'], rest: '有日志能证明吗？' });
+    expect(withQuotes([{ text: 'only this' }], '')).toBe('> only this');
+  });
+
+  it('words that only have a quote in them later are not split', () => {
+    expect(splitQuotes('see this:\n> not a quote of an answer')).toEqual({ quotes: [], rest: 'see this:\n> not a quote of an answer' });
+    expect(splitQuotes('a > b')).toEqual({ quotes: [], rest: 'a > b' });
+  });
+});
+
+describe('what Enter means', () => {
+  const key = { kind: 'key' as const, rule: true, danger: false };
+  const plain = { text: '', command: false, writing: false, aside: false };
+
+  it('with nothing waiting it sends; on a card it approves, and words are why not', () => {
+    expect(enterMeans({ ...plain, text: 'go on' })).toBe('send');
+    expect(enterMeans({ ...plain, waiting: key })).toBe('approve');
+    expect(enterMeans({ ...plain, waiting: key, command: true })).toBe('approve-session');
+    expect(enterMeans({ ...plain, waiting: { ...key, rule: false }, command: true })).toBe('approve');
+    expect(enterMeans({ ...plain, waiting: key, text: 'use pnpm' })).toBe('refuse');
+    // A page that asks for a person is taken; words are for the agent.
+    expect(enterMeans({ ...plain, waiting: { ...key, kind: 'page' } })).toBe('take');
+    expect(enterMeans({ ...plain, waiting: { ...key, kind: 'page' }, text: 'try another site' })).toBe('send');
+  });
+
+  it('which presses send, as the person set it: Enter alone, or with the command key', () => {
+    const presses = (sends: 'enter' | 'command') => [[false, false], [false, true], [true, false], [true, true]].map(([command, shift]) => pressOf(sends, command!, shift!));
+    expect(presses('enter')).toEqual(['send', 'line', 'later', 'line']);
+    expect(presses('command')).toEqual(['line', 'line', 'send', 'later']);
+  });
+
+  it('what cannot be taken back is not approved by Enter', () => {
+    expect(enterMeans({ ...plain, waiting: { ...key, danger: true } })).toBe('nothing');
+    expect(enterMeans({ ...plain, waiting: { ...key, danger: true }, text: 'no' })).toBe('refuse');
+  });
+
+  it('words being written as the card came up, and a question asked aside, go where they were going', () => {
+    expect(enterMeans({ ...plain, waiting: key, text: 'and the docs', writing: true })).toBe('send');
+    expect(enterMeans({ ...plain, waiting: key, text: 'what is this for', aside: true })).toBe('send');
+    // Cleared again, the card has the key.
+    expect(enterMeans({ ...plain, waiting: key, writing: true })).toBe('approve');
+  });
+});

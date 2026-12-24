@@ -1,0 +1,153 @@
+/* The systems it runs on: the frame of the window on each, the word before quitting, and the
+   window under a system's forced colours. */
+
+/* ---------- The frame ---------- */
+/* The buttons are the system's, over this bar. Where they are, how wide and on which side is what the system says
+   (`titlebar-area-*`, in the page's own size at any zoom); 150 where it does not say. */
+html { --sys-start: 0px; --sys-end: 0px; --sys-height: 40px; }
+html[data-platform="darwin"] { --sys-start: calc(76px / var(--zoom, 1)); }
+html[data-platform="win32"], html[data-platform="linux"] {
+  --sys-start: env(titlebar-area-x, 0px);
+  --sys-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 150px)));
+  --sys-height: env(titlebar-area-height, 40px);
+}
+/* Filling the screen, macOS takes its buttons away; in a bar the system draws itself they lie over nothing of the app. */
+html[data-platform="darwin"][data-full], html[data-bar="system"] { --sys-start: 0px; --sys-end: 0px; }
+html[data-platform="win32"] .titlebar, html[data-platform="linux"] .titlebar { height: var(--sys-height); padding-left: calc(var(--sys-start) + 16px); padding-right: var(--sys-end); }
+/* What stands over the whole window (`.modal`, `.picture-view`, `.diagram-view`, `.text-view`) is over the bar too, and
+   the system's buttons stay over it: its first row begins and ends beside them, or what it holds begins below them.
+   Where the bar is, a press moves the window unless what is over it says otherwise (`-webkit-app-region`). */
+/* Linux: the desktop's own font, and the names its Chinese fonts are installed by, so an English window's Chinese does
+   not come out in another language's shapes. */
+html[data-platform="linux"] { --font: system-ui, "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif; }
+html[data-platform="darwin"][data-full] .titlebar { padding-left: 16px; }
+
+/* The system draws the bar: the app draws none. The wordmark goes to the start of the sessions' row, over the rail;
+   the project and its git state to the row's end. */
+html[data-bar="system"] .titlebar { position: absolute; z-index: 2; top: 0; left: 0; height: 38px; padding: 0 0 0 16px; }
+html[data-bar="system"] :is(.titlebar, .tabs) { -webkit-app-region: no-drag; }
+html[data-bar="system"] .rail { padding-top: 40px; }
+html[data-bar="system"] .tabs { padding-left: 48px; }
+/* With little room the tabs narrow first, then scroll in their own part of the row, faded where they are cut; the
+   project's name gives way only after that. */
+html[data-bar="system"] .tab-list { flex: 1 1 0; min-width: 208px; mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 12px), transparent); }
+html[data-bar="system"] .tab { min-width: 84px; }
+html[data-bar="system"] .where { position: static; transform: none; flex: 0 1 auto; min-width: 0; align-self: center; max-width: 36%; margin-right: 2px; }
+html[data-bar="system"] .where button:not(.branch) { flex-shrink: 1000; min-width: 62px; }
+@media (max-width: 639px) {
+  html[data-bar="system"] .titlebar { display: none; }
+  html[data-bar="system"] .tabs { padding-left: 0; }
+  html[data-bar="system"] .tab-list { min-width: 0; }
+}
+
+/* ---------- Updates ---------- */
+.update { display: grid; gap: 4px; padding: 10px 10px 10px 12px; border-radius: var(--r-well); background: var(--sunk); }
+.update .line { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 28px; font-size: 13px; }
+.update .line .grow { flex: 1; min-width: 0; }
+.update .line .num { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.update .why { padding-left: 24px; font-size: 12px; color: var(--fg-3); line-height: 1.5; }
+.update .meter { margin: 2px 2px 4px 24px; }
+.update .meter i { transition: transform var(--t-slide) linear; }
+.update .notes { margin-left: 24px; justify-self: start; }
+.update .prose { padding: 2px 2px 2px 24px; font-size: 13px; max-height: 220px; overflow-y: auto; }
+@media (max-width: 479px) {
+  .update .line { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .update .meter i { transition: none; }
+}
+
+/* ---------- Before quitting ---------- */
+.modal { -webkit-app-region: no-drag; position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: calc(var(--sys-height) + 8px) 20px 20px; background: color-mix(in srgb, var(--solid-window) 58%, transparent); animation: picture-in var(--t-open) ease-out; }
+.modal-panel { width: min(480px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-float); background: var(--mat-sheet); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-open) var(--ease-out); }
+.quit .panel-head { touch-action: auto; }
+.quit .list strong { font-weight: inherit; }
+.quit .list .body { gap: 2px; }
+.quit .hint { font-size: 12px; line-height: 1.6; color: var(--fg-3); }
+/* A state that is told, not one that is watched: it does not move. */
+.dot.still, .dot.still::after { animation: none; }
+.dot.still.waiting::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .modal, .modal-panel { animation: none; }
+}
+
+/* ---------- Forced colours (Windows' contrast themes) ---------- */
+/* The system leaves only its few colours, and draws no shadow. Everything here that was said by a ground, a shadow or
+   a colour is said by a line or a shape: grounds and edges are its own colours, what is chosen has a thick line, and
+   each state's dot is a shape of its own. */
+@media (forced-colors: active) {
+  :root {
+    --fg: CanvasText; --fg-2: CanvasText; --fg-3: CanvasText; --on-fg: Canvas; --on-strong: Canvas;
+    --accent: Highlight; --wait: CanvasText; --ok: CanvasText; --bad: CanvasText;
+    --thumb: CanvasText; --on-thumb: CanvasText; --edge: CanvasText; --shine: Canvas; --shadow: Canvas;
+    --sunk: Canvas; --hover: Canvas; --hover-strong: Canvas; --bubble: Canvas;
+    --solid-window: Canvas; --mat-window: Canvas; --mat-page: Canvas; --mat-bar: Canvas; --mat-float: Canvas; --mat-pop: Canvas; --mat-sheet: Canvas;
+  }
+  html body { background: Canvas; }
+  :is(.app, .tools, .to-latest, .modal, .modal-panel, .panel, .pop), .capsule::before { }
+  :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+
+  /* What stands on the page has an edge. */
+  :is(.panel, .modal-panel, .pop, .rail-pop, .capsule, .banner, .to-latest, .bubble, .asked-card, .side-dock, .side-strip, .segmented, .switch, .btn, .update, .meter, .badge, .count, .rail-btn .tip, .msg.work) { border: 1px solid CanvasText; }
+  .modal { background: none; }
+  :is(.badge, .count, .rail-btn .count) { background: Canvas; color: CanvasText; line-height: 14px; }
+  .tools, .panel-head, .dock-head { border-bottom: 1px solid CanvasText; }
+  :is(button, [role="tab"], [role="menuitem"], [role="option"]):hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+  :is(button, input, textarea):disabled { opacity: 1; color: GrayText; }
+  .tool.idle:not(.on) { color: GrayText; }
+  .btn.primary { background: ButtonText; color: ButtonFace; forced-color-adjust: none; }
+  .btn.primary:focus-visible { outline: 3px solid Highlight; }
+  .btn.primary:disabled { background: Canvas; color: GrayText; border-color: GrayText; }
+  /* A field's edge and its focus are shadows in every area's sheet: here they are lines. */
+  :is(input:not([type="range"], [type="file"]), textarea) { outline: 1px solid CanvasText !important; outline-offset: -1px; }
+  :is(input:not([type="range"], [type="file"]), textarea):focus { outline: 3px solid Highlight !important; outline-offset: -3px; }
+  .capsule textarea, .capsule textarea:focus { outline: 0 !important; }
+  .capsule:focus-within { border-color: Highlight; }
+
+  /* What is chosen or open: a thick line, taking no room. */
+  .lens { display: none; }
+  .tabs { border-bottom: 1px solid CanvasText; }
+  .tab { border: 1px solid CanvasText; border-bottom: 0; }
+  .tab.on { border-width: 3px 3px 0; padding: 0 28px 0 10px; font-weight: 600; }
+  :is(.tool, .where button).on { border: 3px solid CanvasText; margin: -4px; font-weight: 600; }
+  .rail-btn.on .face { outline: 3px solid CanvasText; }
+  :is(.fn-item.on, .choice.on, .menu-row[aria-checked="true"], .option[aria-checked="true"], [role="option"][aria-selected="true"]) { outline: 3px solid Highlight; outline-offset: -3px; }
+  .segmented .thumb { background: none; border: 3px solid Highlight; }
+  .segmented button[aria-checked="true"] { font-weight: 700; }
+  .switch, .switch[aria-checked="true"] { background: Canvas; }
+  .switch::after { width: 14px; height: 14px; top: 3px; left: 3px; background: Canvas; border: 1px solid CanvasText; forced-color-adjust: none; }
+  .switch[aria-checked="true"] { border: 3px solid Highlight; }
+  .switch[aria-checked="true"]::after { top: 1px; left: 1px; background: CanvasText; }
+  :is(.notch-knob, .slider-fill, .meter i, .wave i) { background: CanvasText; forced-color-adjust: none; }
+  .swatch { forced-color-adjust: none; }
+  .swatch[aria-checked="true"] { outline: 3px solid Highlight; outline-offset: 3px; }
+  .wall-thumb { border: 1px solid CanvasText; forced-color-adjust: none; }
+  .wall-thumb.none { background: linear-gradient(to top right, transparent calc(50% - 0.75px), CanvasText calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px)), Canvas; }
+  .wall-pick button[aria-checked="true"] .wall-thumb { outline: 3px solid Highlight; outline-offset: 2px; }
+  /* On the picture of a page: what is outlined, an agent's press, and the words beside either. */
+  :is(.bpick .spot, .bhand .on, .bhand .ring) { outline: 2px solid Highlight; }
+  :is(.bpick .size, .bhand .does) { border: 1px solid CanvasText; line-height: 18px; }
+  .set-tick { border: 1px solid CanvasText; forced-color-adjust: none; }
+  .set-tick:not([data-on="false"]) { background: CanvasText; color: Canvas; }
+  .opt-mark { border: 1px solid CanvasText; forced-color-adjust: none; }
+  .opt-mark:not(:empty) { background: CanvasText; color: Canvas; }
+  .opt-mark > i { background: Canvas; }
+  .capsule .q-own { border: 1px solid CanvasText; }
+  .capsule .q-own:focus-within { border-color: Highlight; }
+
+  /* The states: an arc under way, a full diamond waiting for a yes and an empty one for an answer, a ring not yet
+     looked at, a tick done, a cross failed. Their words are beside them or in the name the pointer and the reader get. */
+  .dot { width: 11px; height: 11px; background: none; border-radius: 0; forced-color-adjust: none; }
+  .dot::after { display: none; }
+  .dot.running { border: 2px solid CanvasText; border-right-color: transparent; border-radius: 50%; background: none; }
+  .dot.waiting { width: 9px; height: 9px; margin: 1px; background: CanvasText; border: 2px solid CanvasText; transform: rotate(45deg); }
+  .dot.waiting.answer { background: Canvas; }
+  .dot:is(.unread, .news-new) { border: 2px solid CanvasText; border-radius: 50%; }
+  .dot.missed { border: 1.5px dashed CanvasText; border-radius: 50%; }
+  .dot.hold { width: 8px; height: 10px; border: solid CanvasText; border-width: 0 2.5px; }
+  .dot:is(.idle, .unknown) { width: 8px; height: 8px; border: 1px solid GrayText; border-radius: 50%; opacity: 1; }
+  .dot.ok { width: 6px; height: 10px; margin: 0 4px 2px; border: solid CanvasText; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .dot:is(.bad, .failed) { background: linear-gradient(45deg, transparent 43%, CanvasText 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, CanvasText 43% 57%, transparent 57%); }
+  .spin { border-color: CanvasText; border-right-color: transparent; forced-color-adjust: none; }
+  .tool .live { background: CanvasText; forced-color-adjust: none; }
+}

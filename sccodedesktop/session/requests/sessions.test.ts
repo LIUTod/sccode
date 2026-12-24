@@ -1,0 +1,486 @@
+/** History, projects, schedules and what is going on, through the protocol a face speaks. */
+
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { keepSession, openHome, sessionFolder } from '@sccode/home/store';
+import type { Confinement } from '@sccode/hands';
+import type { Answer, Model, Request as ModelRequest } from '@sccode/kernel';
+
+import { foundOf } from '../found.ts';
+import { openHost, type Host } from '../host.ts';
+import { MEANT_ASKED } from '../meant.ts';
+import type { Notice, Request, Response, SessionSummary } from '../protocol.ts';
+import { posixShell, until } from '../testing.ts';
+import { TITLE_ASKED } from '../titles.ts';
+
+const made: string[] = [];
+const hosts: Host[] = [];
+afterAll(async () => {
+  for (const host of hosts) await host.close();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
+const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });
+
+async function setup(answering: (request: ModelRequest, signal: AbortSignal) => Answer | Promise<Answer>, { named = '修复登录超时', ...more }: { now?: () => Date; face?: 'window'; named?: string } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'sccode-sessions-'));
+  made.push(root);
+  const project = join(root, 'project');
+  mkdirSync(project);
+  const notices: Notice[] = [];
+  const titled: ModelRequest[] = [];
+  /** The names of the models asked, in order. */
+  const asked: string[] = [];
+  const modelNamed = (name: string): Model => ({
+    ask: async (request, signal) => {
+      asked.push(name);
+      if (request.system !== TITLE_ASKED) return answering(request, signal);
+      titled.push(request);
+      return { ...said(named), cost: { in: 50, out: 6 } };
+    },
+  });
+  const open = (): Host => {
+    const host = openHost({ home: join(root, '.sccode'), confinement: notShutIn, connect: (name) => ({ model: modelNamed(name) }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0, ...more }, (notice) => notices.push(notice));
+    hosts.push(host);
+    return host;
+  };
+  const host = open();
+  let id = 0;
+  const asking = (to: Host) => async <R = Response>(request: Record<string, unknown>): Promise<R> => (await to.handle({ id: (id += 1), ...request } as Request)) as R;
+  const ask = asking(host);
+  await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+  const list = async (): Promise<readonly SessionSummary[]> => (await ask<Extract<Response, { sessions: unknown }>>({ kind: 'sessions' })).sessions;
+  /** A new session, with one turn done in it. */
+  const begin = async (text: string, where = project): Promise<string> => {
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project: where });
+    const before = notices.length;
+    await ask({ kind: 'send', session, text });
+    await until(() => notices.slice(before).some((notice) => notice.notice === 'turn' && notice.session === session && !notice.running));
+    return session;
+  };
+  return { root, project, host, open, asking, ask, list, begin, notices, titled, asked, home: openHome(join(root, '.sccode'), '') };
+}
+/** A model that answers only when let go, or stopped. */
+const held = () => {
+  let letGo!: () => void;
+  const gone = new Promise<void>((done) => (letGo = done));
+  return { letGo, answering: async (_: ModelRequest, signal: AbortSignal): Promise<Answer> => (await Promise.race([gone, new Promise((done) => signal.addEventListener('abort', done, { once: true }))]), said('Done.')) };
+};
+
+describe('sessions kept in order', () => {
+  it('a fork is called after the one it came from until something is said in it, and a fork of that one too; told at once', async () => {
+    const { ask, list, begin, notices } = await setup(() => said('Done.'));
+    const first = await begin('Fix the login timeout');
+    await ask({ kind: 'keep-session', session: first, title: '修复登录超时' });
+    const before = notices.length;
+    const { forked } = await ask<{ forked: string }>({ kind: 'fork', session: first, turn: 1 });
+    expect(notices.slice(before)).toContainEqual(expect.objectContaining({ notice: 'listed', session: forked, summary: expect.objectContaining({ title: '修复登录超时', titleBy: 'fork' }) as unknown }));
+    const of = async (id: string) => (({ title, titleBy }) => [title, titleBy])((await list()).find((one) => one.id === id)!);
+    expect(await of(forked)).toEqual(['修复登录超时', 'fork']);
+    // By what it says itself from then on.
+    await ask({ kind: 'send', session: forked, text: 'Try it with a longer wait' });
+    await until(async () => (await of(forked))[1] !== 'fork');
+    expect((await of(forked))[0]).toMatch(/Try it with a longer wait|修复登录超时/);
+    // Its source renamed: the name follows, as nothing else was ever given to it.
+    const second = await ask<{ forked: string }>({ kind: 'fork', session: first, turn: 1 });
+    await ask({ kind: 'keep-session', session: first, title: '登录' });
+    expect(await of(second.forked)).toEqual(['登录', 'fork']);
+  });
+
+  it('named by the first words; renamed, pinned, archived and back; each change told; kept over a restart', async () => {
+    const { ask, asking, list, begin, notices, host, open, home } = await setup(() => said('Done.'));
+    const id = await begin('修一下登錄');
+    expect(await list()).toMatchObject([{ id, title: '修一下登錄', running: false, turn: 1, last: { n: 1, by: 'person', state: 'done' } }]);
+    expect((await list())[0]).not.toHaveProperty('pinned');
+    expect(await ask({ kind: 'keep-session', session: id, title: '  登录  超时 ', pinned: true })).toMatchObject({ ok: true, summary: { id, title: '登录 超时', titleBy: 'person', pinned: expect.any(String) as unknown } });
+    await until(() => notices.some((notice) => notice.notice === 'listed' && notice.summary?.title === '登录 超时'));
+    expect(notices.filter((notice) => notice.notice === 'listed').at(-1)).toMatchObject({ session: id, summary: { title: '登录 超时' } });
+    await ask({ kind: 'keep-session', session: id, archived: true, pinned: false });
+    await host.close();
+    const again = asking(open());
+    const after = (await again<Extract<Response, { sessions: unknown }>>({ kind: 'sessions' })).sessions;
+    expect(after).toMatchObject([{ id, title: '登录 超时', archived: expect.any(String) as unknown }]);
+    expect(after[0]).not.toHaveProperty('pinned');
+    // An empty name takes the person's away: the first words again.
+    expect(await again({ kind: 'keep-session', session: id, title: '', archived: false })).toMatchObject({ summary: { title: '修一下登錄' } });
+    expect(JSON.parse(readFileSync(join(home.root, 'shelf.json'), 'utf8'))).toEqual({ sessions: {}, projects: {} });
+    expect(await again({ kind: 'keep-session', session: 'nope', pinned: true })).toMatchObject({ ok: false, error: 'there is no session nope' });
+  });
+
+  it('one at work is listed from the first moment', async () => {
+    const wait = held();
+    const { ask, list, project } = await setup((request, signal) => wait.answering(request, signal));
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: 'go' });
+    expect(await list()).toMatchObject([{ id: session, running: true }]);
+    wait.letGo();
+  });
+
+  it('one opened and left with nothing said is not listed', async () => {
+    const { ask, list, project } = await setup(() => said('Done.'));
+    await ask({ kind: 'open', project });
+    expect(await list()).toEqual([]);
+  });
+
+  it('one short line from the model once the first turn is done, in the window\'s sessions; the person\'s name stands', async () => {
+    const { ask, list, begin, titled, notices } = await setup(() => said('Done.'), { face: 'window' });
+    const id = await begin('帮我看看登录为什么会超时');
+    await until(() => notices.some((notice) => notice.notice === 'listed' && notice.summary?.titleBy === 'model'));
+    expect(await list()).toMatchObject([{ id, title: '修复登录超时', titleBy: 'model' }]);
+    await ask({ kind: 'send', session: id, text: 'and again' });
+    await until(() => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length === 2);
+    await new Promise((wait) => setTimeout(wait, 30));
+    expect(titled).toHaveLength(1);
+    // Named by the person before the first turn ended: not asked.
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project: (await list())[0]!.project });
+    await ask({ kind: 'keep-session', session, title: '我的名字' });
+    await ask({ kind: 'send', session, text: 'x' });
+    await until(() => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length === 3);
+    await new Promise((wait) => setTimeout(wait, 30));
+    expect(titled).toHaveLength(1);
+    // What it cost is counted with the rest.
+    const { usage } = await ask<Extract<Response, { usage: unknown }>>({ kind: 'usage', span: 7 });
+    expect(usage.total.tokens).toBe(3 * 11 + 56);
+    expect(usage.days).toHaveLength(7);
+  });
+
+  it('begun with a greeting: called by the first words that say what it is about, and named from that turn; the greeting is not asked about', async () => {
+    let letGo = (): void => undefined;
+    const held = new Promise<void>((done) => (letGo = done));
+    const { ask, list, begin, titled, notices } = await setup(async (request) => (JSON.stringify(request.messages.at(-1)).includes('登录') && (await held), said('Done.')), { face: 'window' });
+    const id = await begin('你好');
+    await new Promise((wait) => setTimeout(wait, 30));
+    expect(titled).toHaveLength(0);
+    expect(await list()).toMatchObject([{ id, title: '你好' }]);
+    await ask({ kind: 'send', session: id, text: '帮我看看登录为什么会超时' });
+    // While the work goes on already.
+    await until(async () => (await list())[0]!.title === '帮我看看登录为什么会超时');
+    letGo();
+    await until(() => notices.some((notice) => notice.notice === 'listed' && notice.summary?.titleBy === 'model'));
+    expect(titled).toHaveLength(1);
+    expect(JSON.stringify(titled[0]!.messages)).toContain('登录');
+    expect(JSON.stringify(titled[0]!.messages)).not.toContain('你好');
+    expect(await list()).toMatchObject([{ id, title: '修复登录超时', titleBy: 'model' }]);
+  });
+
+  it('a name a model once made from a greeting is made again, once; the person\'s own, from whatever turn, is not', async () => {
+    const { ask, list, begin, titled, notices, home } = await setup(() => said('Done.'), { face: 'window' });
+    const ended = (): number => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length;
+    const [greeted, own] = [await begin('你好'), await begin('hello')];
+    // As the versions before kept it: without the turn it was made from.
+    keepSession(home, greeted!, { title: '问候与开场', titleBy: 'model' });
+    keepSession(home, own!, { title: '闲聊', titleBy: 'person' });
+    for (const session of [greeted, own]) await ask({ kind: 'send', session, text: '帮我看看登录为什么会超时' });
+    await until(async () => (await list()).some((one) => one.title === '修复登录超时'));
+    await until(() => ended() === 4);
+    await ask({ kind: 'send', session: greeted, text: '再看看注册' });
+    await until(() => ended() === 5);
+    await new Promise((wait) => setTimeout(wait, 30));
+    expect(titled).toHaveLength(1);
+    expect((await list()).map((one) => [one.id, one.title]).sort()).toEqual([[greeted, '修复登录超时'], [own, '闲聊']].sort());
+  });
+
+  it('a turn the model finds nothing to name in is asked about once, the next one that says more again, three at most', async () => {
+    const { ask, begin, titled, notices } = await setup(() => said('Done.'), { face: 'window', named: '-' });
+    const ended = (): number => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length;
+    const id = await begin('在忙吗，有件事');
+    for (const [at, text] of ['是这样的', '你先听我说', '然后呢', '再说吧'].entries()) {
+      await until(() => titled.length === Math.min(3, at + 1));
+      await ask({ kind: 'send', session: id, text });
+      await until(() => ended() === at + 2);
+    }
+    await new Promise((wait) => setTimeout(wait, 30));
+    expect(titled).toHaveLength(3);
+    expect(new Set(titled.map((request) => JSON.stringify(request.messages))).size).toBe(3);
+  });
+});
+
+describe('a new session looks for the earlier ones it is about', () => {
+  it('asks a model, beside the first turn; told before the next question; its cost counted; not once the person turned it off', async () => {
+    const looked: ModelRequest[] = [];
+    const { ask, begin, notices } = await setup((request) => {
+      if (!request.system.startsWith(MEANT_ASKED)) return said('Done.');
+      looked.push(request);
+      return { ...said('[1]'), cost: { in: 200, out: 3 } };
+    });
+    const ended = () => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length;
+    const first = await begin('以后每周二和周四上午发版');
+    // Nothing earlier to be about.
+    expect(looked).toEqual([]);
+    const second = await begin('礼拜几可以上线');
+    await until(() => looked.length === 1);
+    expect(looked[0]!.system).toContain('· 以后每周二和周四上午发版');
+    await new Promise((wait) => setTimeout(wait, 30));
+    await ask({ kind: 'send', session: second, text: '那就按这个来' });
+    await until(() => ended() === 3);
+    const { lines } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', session: second });
+    const told = lines.flatMap((line) => (line.kind === 'said' && line.who === 'app' ? (foundOf(line.text ?? '') ?? []) : []));
+    expect(told).toMatchObject([{ session: first, text: '以后每周二和周四上午发版' }]);
+    const { usage } = await ask<Extract<Response, { usage: unknown }>>({ kind: 'usage', span: 7 });
+    expect(usage.total.tokens).toBe(3 * 11 + 203);
+    await ask({ kind: 'memory-settings', look: false });
+    await begin('发版的日子是哪几天');
+    await new Promise((wait) => setTimeout(wait, 30));
+    expect(looked).toHaveLength(1);
+  });
+});
+
+it('a session with a model at hand is named, and its earlier ones looked for, by that model alone', async () => {
+  const { ask, begin, notices, project, asked } = await setup(() => said('[]'), { face: 'window' });
+  await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' }, here: { protocol: 'openai', model: 'h', baseUrl: 'http://localhost:11434/v1' } } } });
+  await begin('以后每周二发版');
+  await until(() => notices.some((notice) => notice.notice === 'listed' && notice.summary?.titleBy === 'model'));
+  expect(new Set(asked)).toEqual(new Set(['main']));
+  asked.length = 0;
+  const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+  await ask({ kind: 'model', session, name: 'here' });
+  await ask({ kind: 'send', session, text: '礼拜几可以上线' });
+  await until(() => notices.some((notice) => notice.notice === 'listed' && notice.session === session && notice.summary?.titleBy === 'model'));
+  // The turn, the look, the name.
+  expect(asked).toEqual(['here', 'here', 'here']);
+});
+
+describe('a session deleted', () => {
+  it('is not found by what was said in it, and is again once it is back; its side questions go with it', async () => {
+    const { ask, begin, notices, home } = await setup(() => said('The login times out.'));
+    const id = await begin('look at the login');
+    await ask({ kind: 'aside', session: id, text: 'and the cookie?' });
+    await until(() => notices.some((notice) => notice.notice === 'aside' && notice.line?.kind === 'turn-end'));
+    const found = async (): Promise<number> => (await ask<Extract<Response, { hits: unknown }>>({ kind: 'search', query: 'login' })).hits.length;
+    await until(async () => (await found()) > 0);
+    expect(await ask({ kind: 'delete-session', session: id })).toMatchObject({ removed: true });
+    await until(async () => (await found()) === 0);
+    expect(existsSync(join(home.root, 'trash', id, 'sides'))).toBe(true);
+    await ask({ kind: 'restore-session', session: id });
+    await until(async () => (await found()) > 0);
+  });
+
+  it('moved aside with its members, out of the list, and back when asked', async () => {
+    const { ask, list, begin, home } = await setup((request) => (request.messages[0]?.role === 'user' && request.messages[0].who === 'lead' ? said('Looked.') : request.messages.at(-1)?.role === 'tool' ? said('Done.') : said('', [{ tool: 'member', args: { name: 'api', task: 'Look.' } }])));
+    const id = await begin('split it');
+    const { members } = await ask<Extract<Response, { members: unknown }>>({ kind: 'members', session: id });
+    const member = members[0]!.session;
+    const finds = async () => (await ask<Extract<Response, { hits: unknown }>>({ kind: 'search', query: 'split' })).hits.map((hit) => hit.session);
+    expect(await finds()).toContain(id);
+    expect(await ask({ kind: 'delete-session', session: id })).toMatchObject({ ok: true, removed: true });
+    expect(await list()).toEqual([]);
+    expect(await finds()).toEqual([]);
+    expect(existsSync(sessionFolder(home, id).dir)).toBe(false);
+    expect(existsSync(join(home.root, 'trash', member, 'records.jsonl'))).toBe(true);
+    const gone = await ask<{ deleted: unknown[] }>({ kind: 'deleted-sessions' });
+    expect(gone).toMatchObject({ deleted: [{ id, title: 'split it', deleted: expect.any(String) as unknown, until: expect.any(String) as unknown }] });
+    expect(gone.deleted).toHaveLength(1);
+    // Its tokens were spent all the same.
+    const { usage } = await ask<Extract<Response, { usage: unknown }>>({ kind: 'usage' });
+    expect(usage.total.tokens).toBeGreaterThan(0);
+    expect(await ask({ kind: 'restore-session', session: id })).toMatchObject({ ok: true, summary: { id, title: 'split it' } });
+    expect(await list()).toMatchObject([{ id }]);
+    // Read again for the index in its own time.
+    await until(async () => (await finds()).length > 0);
+    expect(await finds()).toContain(id);
+    expect((await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', session: id })).lines.length).toBeGreaterThan(5);
+  });
+
+  it('a side question still being answered beside it ends first, and is moved with it', async () => {
+    const wait = held();
+    const { ask, begin, home } = await setup((request, signal) => (JSON.stringify(request.messages).includes('by the way') ? wait.answering(request, signal) : said('Done.')));
+    const id = await begin('the first');
+    const { aside } = await ask<{ aside: string }>({ kind: 'aside', session: id, text: 'by the way' });
+    expect(await ask({ kind: 'delete-session', session: id })).toMatchObject({ removed: true });
+    expect(existsSync(sessionFolder(home, id).dir)).toBe(false);
+    const record = readFileSync(join(home.root, 'trash', id, 'sides', aside, 'records.jsonl'), 'utf8');
+    expect(record).toContain('"reason":"stopped"');
+    expect(await ask({ kind: 'aside-stop', aside })).toMatchObject({ ok: false });
+  });
+
+  it('not one at work, nor one another session carries on from: said why, nothing moved', async () => {
+    const wait = held();
+    const { ask, list, begin, project, notices, home } = await setup((request, signal) => (JSON.stringify(request.messages).includes('hold on') ? wait.answering(request, signal) : said('Done.')));
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: 'hold on' });
+    await until(() => notices.some((notice) => notice.notice === 'turn' && notice.running));
+    expect(await ask({ kind: 'delete-session', session })).toMatchObject({ ok: true, removed: false, why: 'running' });
+    wait.letGo();
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+    const first = await begin('the first');
+    const { forked } = await ask<{ forked: string }>({ kind: 'fork', session: first, turn: 1 });
+    expect(await ask({ kind: 'delete-session', session: first })).toMatchObject({ ok: true, removed: false, why: 'carried', by: [{ id: forked }] });
+    expect(existsSync(sessionFolder(home, first).dir)).toBe(true);
+    expect((await list()).map((one) => one.id)).toContain(first);
+    // With the other gone, it goes.
+    expect(await ask({ kind: 'delete-session', session: forked })).toMatchObject({ removed: true });
+    expect(await ask({ kind: 'delete-session', session: first })).toMatchObject({ removed: true });
+  });
+
+  it('one at work, when the person said to stop it: its turn is over by their hand, and it is back as it stopped', async () => {
+    const wait = held();
+    const { ask, begin, project, notices, home } = await setup((request, signal) => (JSON.stringify(request.messages).includes('hold on') ? wait.answering(request, signal) : said('Done.')));
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: 'hold on' });
+    await until(() => notices.some((notice) => notice.notice === 'turn' && notice.running));
+    expect(await ask({ kind: 'delete-session', session, stop: true })).toMatchObject({ ok: true, removed: true });
+    expect(existsSync(sessionFolder(home, session).dir)).toBe(false);
+    await ask({ kind: 'restore-session', session });
+    const { lines } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', session });
+    expect(lines.findLast((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'stopped' });
+    // One that stays all the same goes on with what it does.
+    const first = await begin('the first');
+    await ask({ kind: 'fork', session: first, turn: 1 });
+    const turns = (): number => notices.filter((notice) => notice.notice === 'turn' && notice.session === first).length;
+    await ask({ kind: 'send', session: first, text: 'hold on' });
+    const before = turns();
+    expect(await ask({ kind: 'delete-session', session: first, stop: true })).toMatchObject({ removed: false, why: 'carried' });
+    expect(turns()).toBe(before);
+    wait.letGo();
+  });
+});
+
+describe('projects', () => {
+  it('the folders added beside one are said with it, as the last session in it has them', async () => {
+    const { root, project, ask, begin } = await setup(() => said('Done.'));
+    const [api, docs] = ['api', 'docs'].map((name) => join(root, name));
+    for (const folder of [api!, docs!]) mkdirSync(folder);
+    const folders = async () => (await ask<{ projects: readonly { folders?: readonly string[] }[] }>({ kind: 'projects' })).projects[0]!.folders?.map((path) => basename(path));
+    const one = await begin('one', project);
+    expect(await folders()).toBeUndefined();
+    await ask({ kind: 'folders', session: one, add: api });
+    await ask({ kind: 'folders', session: one, add: docs });
+    expect(await folders()).toEqual(['api', 'docs']);
+    await ask({ kind: 'folders', session: one, remove: realpathSync.native(api!) });
+    expect(await folders()).toEqual(['docs']);
+  });
+
+  it('those worked in, the latest first; pinned; taken out until worked in again; a folder that is gone is said', async () => {
+    const { root, project, ask, begin } = await setup(() => said('Done.'));
+    const other = join(root, '商店 2');
+    mkdirSync(other);
+    await begin('one', project);
+    await begin('two', other);
+    const projects = async () => (await ask<{ projects: readonly { path: string; there: boolean; sessions: number; last?: string; pinned?: string }[] }>({ kind: 'projects' })).projects;
+    const names = async () => (await projects()).map((one) => basename(one.path));
+    expect(await names()).toEqual(['商店 2', 'project']);
+    expect((await projects())[0]).toMatchObject({ there: true, sessions: 1, last: expect.any(String) as unknown });
+    const path = (await projects())[1]!.path;
+    await ask({ kind: 'keep-project', project: path, pinned: true });
+    expect(await names()).toEqual(['project', '商店 2']);
+    await ask({ kind: 'keep-project', project: path, removed: true });
+    expect(await names()).toEqual(['商店 2']);
+    await begin('three', project);
+    expect(await names()).toEqual(['project', '商店 2']);
+    rmSync(other, { recursive: true });
+    expect((await projects()).find((one) => one.path.endsWith('商店 2'))).toMatchObject({ there: false });
+    // Chosen through a link: the folder itself, once.
+    const fresh = join(root, 'fresh');
+    mkdirSync(fresh);
+    symlinkSync(fresh, join(root, 'link'), 'junction');
+    const kept = await ask<{ project: string }>({ kind: 'keep-project', project: join(root, 'link'), added: true });
+    expect(kept.project).toBe(realpathSync.native(fresh));
+    await ask({ kind: 'keep-project', project: fresh, pinned: true });
+    expect((await projects()).filter((one) => /fresh|link/.test(one.path))).toMatchObject([{ path: realpathSync.native(fresh), there: true, sessions: 0, pinned: expect.any(String) as unknown }]);
+  });
+});
+
+describe('schedules, from a face', () => {
+  const now = new Date('2026-12-17T10:00:00Z');
+  it('made, changed, set aside; when it runs next said; what cannot be used refused with why', async () => {
+    const { ask, project } = await setup(() => said('Done.'), { now: () => now });
+    const saved = await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { name: '夜间测试', task: 'Run the tests.', project, every: { kind: 'day', at: '03:00' }, budget: 5000, timeZone: 'Asia/Shanghai' } });
+    expect(saved).toMatchObject({ ok: true, schedule: { name: '夜间测试', when: 'every day at 03:00', next: '2026-12-17T19:00:00.000Z', timeZone: 'Asia/Shanghai' } });
+    const { id } = saved.schedule;
+    expect(await ask({ kind: 'save-schedule', schedule: id, set: { every: { kind: 'day', at: '09:00' }, lateHours: 3 } })).toMatchObject({ schedule: { id, name: '夜间测试', next: '2026-12-18T01:00:00.000Z', lateHours: 3 } });
+    // Read-only, or as every other: the one is kept, the other is nothing kept.
+    expect(await ask({ kind: 'save-schedule', schedule: id, set: { mode: 'read-only' } })).toMatchObject({ schedule: { id, mode: 'read-only' } });
+    expect((await ask<{ schedule: object }>({ kind: 'save-schedule', schedule: id, set: { mode: null } })).schedule).not.toHaveProperty('mode');
+    expect(await ask({ kind: 'save-schedule', set: { task: 'Look.', project, every: { kind: 'day', at: '03:00' }, budget: 5000, mode: 'read-only' } })).toMatchObject({ schedule: { mode: 'read-only' } });
+    const aside = await ask<{ schedule: object }>({ kind: 'save-schedule', schedule: id, set: { paused: true } });
+    expect(aside).toMatchObject({ schedule: { paused: now.toISOString() } });
+    expect(aside.schedule).not.toHaveProperty('next');
+    const bad = async (set: object) => (await ask<{ error: string }>({ kind: 'save-schedule', set: { task: 't', project, every: { kind: 'day', at: '03:00' }, budget: 1, ...set } })).error;
+    expect(await bad({ task: ' ' })).toBe('say what each run is to do');
+    expect(await bad({ project: '/nowhere/at/all' })).toBe('the project /nowhere/at/all is not there');
+    expect(await bad({ every: { kind: 'day', at: '25:00' } })).toBe('at is a time of day, like 09:00');
+    expect(await bad({ every: { kind: 'once', at: '2026-12-17T09:00' }, timeZone: 'UTC' })).toBe('by that it never runs from now on');
+    expect(await bad({ budget: 0 })).toBe('the budget is a whole number of tokens above zero');
+    expect(await bad({ timeZone: 'Mars/Base' })).toBe('there is no time zone Mars/Base');
+    expect(await bad({ mode: 'trust' })).toBe('a schedule may be set read-only, nothing else');
+    expect(await ask({ kind: 'when-next', every: { kind: 'rule', rule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0' }, timeZone: 'UTC' })).toMatchObject({ next: ['2026-12-18T09:00:00.000Z', '2026-12-21T09:00:00.000Z', '2026-12-22T09:00:00.000Z'] });
+    expect(await ask({ kind: 'when-next', every: { kind: 'rule', rule: 'FREQ=DAILY;BYHOUR=9' } })).toMatchObject({ next: [], bad: 'say the minute: BYMINUTE' });
+  });
+
+  it('run now: a session of its own, by its name, its times left as they are; its runs with how each ended', async () => {
+    const { ask, project, notices, host, list } = await setup((request) => (request.messages.at(-1)?.role === 'tool' ? said('Done.') : said('', [{ tool: 'shell', args: { command: 'true', unconfined: true } }])), { now: () => now });
+    const { schedule } = await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task: 'Run the tests.\nAll of them.', project, every: { kind: 'day', at: '03:00' }, budget: 5000 } });
+    const { ran } = await ask<{ ran: string }>({ kind: 'run-schedule', schedule: schedule.id });
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+    expect(await list()).toMatchObject([{ id: ran, title: 'Run the tests.', titleBy: 'schedule', last: { by: 'schedule', state: 'done' } }]);
+    expect((await ask<Extract<Response, { schedules: unknown }>>({ kind: 'schedules' })).schedules[0]).not.toHaveProperty('last');
+    rmSync(project, { recursive: true });
+    await host.tick(new Date('2026-12-18T04:00:00Z'));
+    const { runs } = await ask<{ runs: readonly object[] }>({ kind: 'schedule-runs', schedule: schedule.id });
+    expect(runs).toMatchObject([
+      { schedule: schedule.id, due: '2026-12-18T03:00:00.000Z', why: `the project ${project} is not there` },
+      { schedule: schedule.id, session: ran, state: 'done', tokens: 22, ms: expect.any(Number) as unknown, refused: 1 },
+    ]);
+    expect(runs[1]).not.toHaveProperty('due');
+    expect(await ask({ kind: 'run-schedule', schedule: 'nope' })).toMatchObject({ ok: false, error: 'there is no schedule nope' });
+  });
+
+  it('the last run of every schedule in one answer: none for one that never ran, none of one taken away', async () => {
+    const { ask, project, notices } = await setup(() => said('Done.'), { now: () => now });
+    const add = async (task: string): Promise<string> => (await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task, project, every: { kind: 'day', at: '03:00' }, budget: 5000 } })).schedule.id;
+    const [tests, links, never, gone] = [await add('Run the tests.'), await add('Look at the links.'), await add('Not yet.'), await add('Taken away.')];
+    const run = async (schedule: string): Promise<string> => {
+      const ended = (): number => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length;
+      const before = ended();
+      const { ran } = await ask<{ ran: string }>({ kind: 'run-schedule', schedule });
+      await until(() => ended() > before);
+      return ran;
+    };
+    await run(tests);
+    await run(gone);
+    const first = await run(links);
+    const last = await run(tests);
+    await ask({ kind: 'remove-schedule', schedule: gone });
+    const lasts = async () => (await ask<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs' })).runs;
+    const answered = await lasts();
+    expect(answered.map((one) => [one.schedule, one.session, one.state, one.tokens])).toEqual([[tests, last, 'done', 11], [links, first, 'done', 11]]);
+    expect(answered.some((one) => one.schedule === never)).toBe(false);
+    // Gone on with by the person since: how the run itself went stays as it was.
+    await ask({ kind: 'open', session: last });
+    const before = notices.length;
+    expect(await ask({ kind: 'send', session: last, text: 'And the other ones?' })).toMatchObject({ ok: true });
+    await until(() => notices.slice(before).some((notice) => notice.notice === 'turn' && !notice.running));
+    expect(await lasts()).toEqual(answered);
+  });
+});
+
+describe('what is going on', () => {
+  it('a session at work: its turn and step, told as it goes on; nothing once it is done', async () => {
+    const wait = held();
+    let asked = 0;
+    const { ask, project, notices } = await setup((request, signal) => ((asked += 1) === 1 ? said('', [{ tool: 'shell', args: { command: 'true' } }]) : wait.answering(request, signal)));
+    expect(await ask({ kind: 'doing' })).toMatchObject({ ok: true, doing: {} });
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: 'go' });
+    await until(() => notices.some((notice) => notice.notice === 'doing' && notice.doing?.step !== undefined));
+    expect(await ask({ kind: 'doing' })).toMatchObject({ doing: { [session]: { turn: { n: 1, by: 'person' }, step: { tool: 'shell', args: { command: 'true' } } } } });
+    wait.letGo();
+    await until(() => notices.some((notice) => notice.notice === 'doing' && notice.doing === null));
+    expect(notices.filter((notice) => notice.notice === 'doing').at(-1)).toEqual({ notice: 'doing', session, doing: null });
+    expect(await ask({ kind: 'doing' })).toMatchObject({ doing: {} });
+  });
+});
+
+describe('a file of the person\'s that cannot be read', () => {
+  it('the sessions are listed all the same, and a change says why it was not made', async () => {
+    const { ask, begin, list, home } = await setup(() => said('Done.'));
+    const id = await begin('hello');
+    writeFileSync(join(home.root, 'shelf.json'), 'broken');
+    expect(await list()).toMatchObject([{ id, title: 'hello' }]);
+    expect(await ask({ kind: 'keep-session', session: id, pinned: true })).toMatchObject({ ok: false, error: expect.stringContaining('shelf.json is not valid JSON') as unknown });
+  });
+});

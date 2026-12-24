@@ -1,0 +1,383 @@
+/* the sessions, projects, schedules, usage, the workbench */
+
+/* ---------- A session opened at a turn (place.ts) ---------- */
+/* The words looked for, marked where they are; the turn's first row lit for a moment, to see where one arrived. */
+::highlight(found) { background-color: color-mix(in srgb, var(--wait) 34%, transparent); color: inherit; }
+.msg.arrived { position: relative; }
+.msg.arrived::before { content: ""; position: absolute; inset: -6px -10px; border-radius: var(--r-well); background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; opacity: 0; animation: arrived 1400ms var(--ease-out); }
+@keyframes arrived { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .msg.arrived::before { animation: none; } }
+
+/* ---------- Shared by the area's lists ---------- */
+.slot { width: 12px; height: 12px; flex: none; display: grid; place-items: center; }
+/* In a list on a page: one column of 16 for the mark, the words 8 after it. */
+:is(.bench, .task-rows, .projects, .runs) .slot { width: 16px; height: 16px; }
+/* Nothing to say of it yet. */
+.dot.none { background: var(--fg-3); opacity: 0.4; }
+/* Not going on now: it failed; it was passed over (a hollow ring); it waits for the person, though nothing is held on it. */
+.dot.hold { background: var(--wait); }
+/* Said to screen readers only. */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+
+/* Said only when it takes a while: most of the time the list is there before this shows. */
+.slow { justify-self: center; align-self: center; color: var(--fg-3); font-size: 13px; animation: slow var(--t-slide) linear 600ms backwards; }
+@keyframes slow { from { opacity: 0; } }
+
+/* ---------- Opened over a row: its menu, a question before it is removed (floating.tsx) ---------- */
+/* 可能蓋在標題欄或標籤上，那裡一按就拖動窗口 */
+.floating { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; border: 0; color: var(--fg); border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); transform-origin: var(--from-x, 0) var(--from-y, 0); animation: pop-in var(--t-press) var(--ease-out); }
+.floating.menu { width: 216px; padding: 8px; font-size: 13px; }
+.menu-item { display: flex; align-items: center; gap: 8px; width: 100%; height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; white-space: nowrap; }
+.menu-item svg { width: 16px; height: 14px; color: var(--fg-3); }
+.menu-item:hover, .menu-item:focus { background: var(--hover); outline: none; }
+:is(.menu-item:hover, .menu-item:focus) svg { color: var(--fg); }
+.menu-item:active { background: var(--hover-strong); transform: none; }
+.menu-item.danger, .menu-item.danger svg { color: var(--bad); }
+.menu-key { margin-left: auto; padding-left: 16px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.floating.menu:has(.menu-key) { width: max-content; min-width: 216px; }
+.menu-sep { height: 1px; margin: 4px 8px; background: var(--edge); }
+.floating.confirm { width: min(var(--confirm-w, 360px), calc(100vw - 16px)); padding: 16px; }
+.floating.confirm > b { display: block; font-size: 13px; font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
+.floating.confirm > p { margin: 4px 0 0; font-size: 13px; line-height: 20px; color: var(--fg-3); }
+.floating.confirm .row { margin-top: 16px; }
+.btn.danger { color: var(--bad); }
+.btn.danger:hover { background: color-mix(in srgb, var(--bad) 16%, transparent); }
+@media (prefers-reduced-motion: reduce) { .floating { animation: none; } }
+
+/* ---------- The sessions, and what is looked for among them ---------- */
+.windowed { position: relative; }
+.windowed > div { position: absolute; left: 0; right: 0; }
+/* The field, the row under it and what can be done to those chosen stay where they are; the list alone scrolls. */
+.panel-body:has(> .ses) { display: block; padding: 0; overflow: hidden; container: ses / inline-size; -webkit-mask-image: none; mask-image: none; animation: none; }
+.ses { height: 100%; display: flex; flex-direction: column; }
+/* Everything in the window stands on two lines: marks at 28, words at 52; the grounds begin at 16. The head keeps the room of a scroll bar as the list does, so both hold everywhere. */
+.ses-head { flex: none; display: grid; gap: 8px; padding: 16px 16px 8px; overflow: hidden; scrollbar-gutter: stable both-edges; }
+.ses-find { position: relative; display: flex; align-items: center; min-width: 0; height: var(--h-m); padding: 0 4px 0 36px; border-radius: var(--r-pill); background: var(--sunk); }
+.ses-find:has(input:focus) { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ses-find > svg { position: absolute; left: 12px; width: 16px; height: 16px; color: var(--fg-3); pointer-events: none; }
+.ses-find .search { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; box-shadow: none; font-size: 13px; }
+.ses-find .search:focus { box-shadow: none; }
+.ses-within { flex: none; height: 28px; max-width: 40%; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.ses-within:hover { background: var(--hover-strong); color: var(--fg); }
+.ses-within[aria-pressed="true"] { background: var(--thumb); color: var(--on-thumb); }
+.ses-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ses-show { margin-right: auto; min-width: 0; }
+.ses-show.few { display: none; }
+/* Shown where it groups something; its place stays, so what is beside it does not move. */
+.ses-by { flex: none; }
+.ses-by[inert] { visibility: hidden; }
+.ses-bar .segmented { padding: 2px; grid-auto-columns: auto; }
+.ses-bar .segmented .thumb { top: 2px; bottom: 2px; }
+.ses-bar .segmented button { height: 24px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+.segmented .num { display: inline-block; margin-left: 4px; min-width: 2ch; text-align: left; font-variant-numeric: tabular-nums; font-family: inherit; font-size: inherit; font-weight: 400; color: var(--fg-3); }
+.segmented button[aria-checked="true"] > .num { color: inherit; opacity: 0.7; }
+.ses-bar .segmented button:has(> .num) { padding-right: 6px; }
+.segmented button:not([aria-checked="true"]):has(> .num.none) { color: var(--fg-3); }
+.ses-choose { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 12px; font-weight: 500; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.ses-choose:hover { background: var(--hover); color: var(--fg); }
+.ses-choose[aria-pressed="true"] { background: var(--thumb); color: var(--on-thumb); }
+.ses-list { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 0 16px 16px; scrollbar-gutter: stable both-edges; }
+
+.day { display: flex; align-items: baseline; gap: 8px; height: 100%; padding: 12px 12px 0 36px; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--fg); }
+.day .time { font-weight: 400; }
+.day small { margin-left: auto; min-width: 0; font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.fold-row { position: relative; height: 36px; }
+.fold { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; font-weight: 500; text-align: left; }
+.fold.block { font-size: 14px; font-weight: 600; }
+.fold:hover { background: var(--hover); }
+.fold:active { background: var(--hover-strong); transform: none; }
+.fold:focus-visible { outline-offset: -2px; }
+.fold svg { flex: none; width: 16px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.fold .n { flex: none; font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.fold small { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.fold-row .icon { position: absolute; right: 6px; top: 4px; opacity: 0; }
+.fold-row:is(:hover, :focus-within) .icon { opacity: 1; }
+
+/* The names stand under the name of their group; in the space before them is the box that chooses one. */
+.hist-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; padding: 0 12px 0 36px; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; }
+.windowed > [aria-selected="true"] > :is(.hist-row, .fold-row) { background: var(--hover); border-radius: var(--r-row); }
+.hist-row:hover, .hist-row.hot { background: var(--hover); }
+.hist-row:has(> .title:active) { background: var(--hover-strong); }
+.hist-row > .title:active { transform: none; }
+.hist-row.here .title .ell { font-weight: 600; }
+.hist-row.off { color: var(--fg-3); }
+.hist-row > svg { position: absolute; left: 12px; width: 16px; height: 14px; color: var(--fg-3); }
+.hist-row .row-box { position: absolute; left: 12px; z-index: 1; opacity: 0; }
+.hist-row .row-box svg { width: 12px; height: 12px; color: var(--on-fg); }
+.hist-row.can:is(:hover, :has(> .title:focus-visible)) .row-box, .picking .row-box { opacity: 1; }
+.hist-row.picked, .hist-row.picked:hover { background: var(--hover-strong); }
+.picking .hist-row { user-select: none; }
+.hist-row .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; overflow: hidden; }
+.hist-row.two .title { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; }
+.hist-row.two .title .line { line-height: 20px; }
+.hist-row .title b { font-weight: 600; }
+.hist-row .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hist-row .title small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.hist-row .title small b { color: var(--fg); }
+.hist-row .path-of { color: var(--fg-3); }
+/* The whole row opens it; what can be done to it lies above. */
+.hist-row button.title::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.hist-row button.title:focus-visible { outline: none; }
+.hist-row:has(> .title:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hist-row .kind { flex: none; margin: 0; padding: 0; background: none; font-size: 12px; color: var(--fg-3); }
+/* What stands under one name: how many, and how the last one ended; opened, each of them set in under it */
+.hist-row .times { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.hist-row .times svg { width: 12px; height: 12px; transition: transform var(--t-open) var(--ease-out); }
+.hist-row [aria-expanded="true"] .times svg { transform: rotate(90deg); }
+.hist-row .last { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.hist-row .title:has(> .last) > .ell { flex: 0 0 auto; max-width: 60%; }
+.hist-row.run { padding-left: 60px; color: var(--fg-2); }
+.hist-row.run .row-box { left: 36px; }
+.hist-row .link-like { color: var(--fg-3); }
+.hist-row:hover .link-like { color: var(--fg); }
+.hist-row .proj, .hist-row .meta { flex: none; max-width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+/* The time, how it stands and what can be done share one place of one width: only what is in it changes. */
+.hist-row .end { position: relative; flex: none; width: 76px; display: flex; justify-content: flex-end; min-width: 0; }
+html[lang="en"] .hist-row .end { width: 116px; }
+.hist-row .stand { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--fg-3); }
+.hist-row .stand:has(.waiting, .hold) { color: var(--wait); font-weight: 500; }
+.hist-row .stand:has(.bad) { color: var(--bad); }
+.hist-row .more-acts { position: absolute; right: -6px; top: 50%; display: flex; transform: translateY(-50%); opacity: 0; pointer-events: none; }
+.hist-row .more-acts .icon { width: 28px; height: 28px; }
+.hist-row:is(:hover, .hot, :has(> .title:focus-visible)) .more-acts { opacity: 1; pointer-events: auto; }
+.hist-row:is(:hover, .hot, :has(> .title:focus-visible)):has(.more-acts) .end > :is(.time, .stand) { opacity: 0; }
+.hist-row > .also { position: relative; flex: none; margin-right: -4px; }
+.rename { position: relative; flex: 1; min-width: 0; height: 28px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-chip); background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--fg); font-size: 13px; }
+.rename:focus { outline: none; }
+.tab .rename { height: 24px; margin: 0 0 0 -4px; padding: 0 6px; font-size: inherit; }
+
+.chosen-bar { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 48px; padding: 0 16px 0 28px; box-shadow: 0 -1px 0 var(--edge); animation: chosen-in var(--t-open) var(--ease-out); }
+.chosen-bar .said { flex: 1; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.chosen-bar .btn.bad:not(:disabled) { color: var(--bad); }
+@keyframes chosen-in { from { opacity: 0; } }
+
+@container ses (max-width: 699px) { .ses-show:not(.few) { display: none; } .ses-show.few { display: block; } }
+@container ses (max-width: 479px) {
+  .ses-head { padding: 12px 12px 8px; }
+  .ses-list { padding: 0 12px 12px; }
+  .chosen-bar { padding: 0 8px 0 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .fold svg, .hist-row .times svg { transition: none; } .chosen-bar { animation: none; } }
+
+/* ---------- 1.3 What tells a tab from others of its name, and the card under it ---------- */
+/* Both are read: the name keeps its first three words' width, and all the rest is for what tells it from the others. The whole
+   of both is in the card under the tab. */
+.tab:has(> .beside) { min-width: 156px; }
+.tab.on:has(> .beside) { min-width: 180px; }
+.tab:has(> .beside) .name { flex: 0 1 auto; min-width: 46px; }
+.beside { flex: 1 0 auto; max-width: calc(100% - 53px); font-size: 11px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tab:not(.on):is(:hover, :has(.x:focus-visible)) .name:has(+ .beside) { -webkit-mask-image: none; mask-image: none; }
+.tab:not(.on):is(:hover, :has(.x:focus-visible)) .beside { -webkit-mask-image: linear-gradient(to left, transparent 14px, #000 34px); mask-image: linear-gradient(to left, transparent 14px, #000 34px); }
+.tab-card { position: fixed; inset: auto; margin: 0; padding: 12px; border: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); display: none; gap: 4px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg-2); font-size: 12px; pointer-events: none; animation: pop-in var(--t-press) var(--ease-out); }
+.tab-card:popover-open { display: grid; }
+.tab-card b { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.tab-card > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tab-card svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); }
+.tab-card small { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .tab-card { animation: none; } }
+
+/* ---------- The tabs last used, while ⌃Tab is held ---------- */
+.switching { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100vw - 32px)); height: fit-content; max-height: min(420px, calc(100vh - 96px)); padding: 0; border: 0; border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), 0 24px 56px -12px var(--shadow); color: var(--fg); font-size: 13px; animation: switch-in var(--t-press) var(--ease-out); }
+.switching:popover-open { display: flex; }
+@keyframes switch-in { from { opacity: 0; transform: scale(0.985); } }
+.switch-list { flex: 1; min-width: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.switch-row { display: flex; align-items: center; gap: 8px; min-height: var(--h-m); padding: 0 8px; border-radius: var(--r-row); cursor: default; }
+.switch-row .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switch-row .proj { flex: none; max-width: 40%; font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switch-row:hover { background: var(--hover); }
+.switch-row[aria-selected="true"] { background: var(--hover-strong); }
+@media (prefers-reduced-motion: reduce) { .switching { animation: none; } }
+
+/* ---------- A file, opened outside of this window ---------- */
+.open-in { flex: none; display: inline-flex; align-items: center; gap: 1px; }
+.open-in .btn { border-radius: var(--r-pill) 0 0 var(--r-pill); padding-right: 8px; }
+.open-in-more { display: grid; place-items: center; width: 22px; height: 26px; padding: 0 4px 0 0; border: 0; border-radius: 0 var(--r-pill) var(--r-pill) 0; background: var(--sunk); color: var(--fg-2); transition: background var(--t-press) linear; }
+.open-in-more:hover, .open-in-more[aria-expanded="true"] { background: var(--hover-strong); color: var(--fg); }
+.open-in-more svg { width: 12px; height: 12px; }
+.open-in.compact .open-in-more { width: 16px; height: 24px; padding: 0; margin-left: -4px; border-radius: var(--r-chip); background: transparent; color: var(--fg-3); }
+.open-in.compact .open-in-more:is(:hover, [aria-expanded="true"]) { background: var(--hover-strong); color: var(--fg); }
+/* The names of applications are of any length. */
+.floating.menu:has([data-item^="open-"], [data-item^="project:"]) { width: max-content; min-width: 208px; max-width: min(380px, calc(100vw - 16px)); }
+
+/* ---------- Over the input: another session at work in this project ---------- */
+.alongside { position: absolute; left: 16px; bottom: calc(100% + 6px); pointer-events: auto; max-width: calc(100% - 32px); height: var(--h-s); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; border: 0; border-radius: var(--r-pill); background: var(--mat-float); box-shadow: var(--ring); color: var(--fg-2); font-size: 12px; animation: pop-in var(--t-slide) var(--ease-out); transition: color var(--t-press) linear; }
+.alongside:hover { color: var(--fg); }
+/* 「回到最新」在同一條的右端：讓出它的寬 */
+.page-main:has(.to-latest) .alongside { max-width: calc(100% - 180px); }
+.alongside > svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); }
+.alongside .dot.running { width: 9px; height: 9px; border-width: 1.5px; }
+@media (prefers-reduced-motion: reduce) { .alongside { animation: none; } }
+
+/* ---------- 5.2 The projects ---------- */
+.projects { list-style: none; margin: 0 -8px; padding: 0; min-width: 0; }
+.project-row { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; height: 56px; padding: 0 8px; border-radius: var(--r-row); }
+.project-row:is(:hover, .hot):not(.missing), .project-row.missing.hot { background: var(--hover); }
+.projects .slot svg { width: 14px; height: 14px; color: var(--fg-3); }
+.proj-name { flex: 1; min-width: 0; display: grid; gap: 0; padding: 0; border: 0; background: transparent; color: var(--fg); text-align: left; }
+.proj-name::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.proj-name:focus-visible { outline: none; }
+.proj-name:active { transform: none; }
+.project-row:has(> .proj-name:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.project-row:has(> .proj-name:active:not(:disabled)) { background: var(--hover-strong); }
+.proj-name b { font-size: 13px; line-height: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-name .path { line-height: 16px; color: var(--fg-3); }
+.proj-name:disabled { opacity: 1; }
+.missing .proj-name > b { color: var(--fg-2); }
+.proj-name small.wait { font-size: 12px; line-height: 16px; color: var(--wait); }
+.projects .end { position: relative; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.projects .end > .time { display: grid; justify-items: end; line-height: 20px; }
+.projects .end > .time small { font-size: 12px; line-height: 16px; }
+/* What can be done with one, in place of when it was used: of the one in front always, of another while it is pointed at. Both have one place, as wide as the wider of them, so nothing runs under the buttons. */
+.others .end:has(> .more-acts) { display: grid; }
+.others .end > :is(.time, .more-acts) { grid-area: 1 / 1; align-self: center; justify-self: end; }
+.others .more-acts { opacity: 0; }
+.projects .end > .more-acts { margin-right: -6px; }
+.project-row:is(:hover, .hot, :focus-within) .more-acts { opacity: 1; }
+.others .project-row:is(:hover, .hot, :focus-within) .end .time { opacity: 0; }
+.more-acts { display: flex; align-items: center; gap: 4px; }
+
+/* ---------- 5.3 Tokens spent ---------- */
+.usage > * { transition: opacity var(--t-open) linear; }
+.usage.stale > :not(.use-failed) { opacity: 0.45; }
+.use-failed { display: flex; align-items: center; gap: 12px; margin: 0; }
+/* One line of figures: all of them first and strongest, then a day's. */
+.use-numbers { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+.use-numbers .reading { min-width: 104px; gap: 0; }
+.use-numbers .reading b { line-height: 28px; }
+.use-numbers .reading:not(:first-child) b { font-weight: 500; }
+.use-numbers .reading small { line-height: 16px; }
+.use-numbers .warn { color: var(--wait); }
+/* The scale in a column of its own at the left, two hairlines behind the columns, the days under them. */
+.use-days { margin: 0; padding: 12px 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 8px; }
+.use-scale { position: relative; height: 112px; min-width: 34px; text-align: right; font-size: 11px; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.use-scale span { display: block; line-height: 14px; }
+.use-scale span:first-child { margin-top: -8px; }
+.use-scale span:last-child { position: absolute; right: 0; top: calc(50% - 7px); }
+.use-bars { position: relative; display: flex; align-items: stretch; height: 112px; cursor: default; background: linear-gradient(var(--edge), var(--edge)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--edge), var(--edge)) 0 50% / 100% 1px no-repeat, linear-gradient(var(--edge), var(--edge)) 0 100% / 100% 1px no-repeat; }
+.use-bars > span { flex: 1 1 0; min-width: 0; padding: 0 2px; display: flex; align-items: flex-end; justify-content: center; }
+.use-bars.many > span { padding: 0 1px; }
+.use-bars i { display: block; width: 100%; max-width: 24px; border-radius: var(--r-hair) var(--r-hair) 0 0; background: color-mix(in srgb, var(--fg-3) 55%, transparent); transform-origin: 50% 100%; animation: use-grow var(--t-slide) var(--ease-out) backwards; transition: background var(--t-press) linear; }
+.use-bars i.now { background: var(--fg); }
+.use-bars .on { background: var(--hover); }
+.use-bars .on i:not(.now) { background: var(--fg-2); }
+@keyframes use-grow { from { transform: scaleY(0); } }
+.use-days figcaption { position: relative; grid-column: 2; height: 14px; font-size: 11px; line-height: 14px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.use-days figcaption span { position: absolute; white-space: nowrap; }
+.use-scroll { overflow-x: auto; }
+.use-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.use-table :is(th, td) { height: 28px; padding: 0 0 0 8px; text-align: right; font-weight: 400; color: var(--fg-3); white-space: nowrap; }
+.use-table :is(th, td):first-child { padding-left: 0; text-align: left; }
+.use-table thead th { border-bottom: 1px solid var(--edge); }
+.use-table tbody tr:first-child > * { height: 32px; padding-top: 4px; }
+.use-table tbody th { color: var(--fg-2); }
+.use-table td b { font-weight: 500; color: var(--fg); }
+.use-made { display: grid; gap: 12px; padding: 4px 0 0; }
+.use-parts { display: flex; gap: 2px; height: 8px; border-radius: var(--r-pill); overflow: hidden; }
+.use-parts i { flex: 0 1 0; min-width: 3px; }
+.use-made [data-part] { background: color-mix(in srgb, var(--fg) var(--of, 60%), transparent); }
+.use-made [data-part="cached"] { --of: 84%; }
+.use-made [data-part="kept"] { --of: 60%; }
+.use-made [data-part="read"] { --of: 40%; }
+.use-made [data-part="written"] { --of: 22%; }
+.use-made ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 12px; color: var(--fg-3); }
+.use-made li { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.use-made li i { width: 8px; height: 8px; border-radius: var(--r-hair); }
+.use-made li b { font-weight: 500; color: var(--fg); font-variant-numeric: tabular-nums; }
+.use-made li small { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.use-shares { min-width: 0; }
+.use-only { margin: 0; padding: 6px 0; font-size: 12px; color: var(--fg-3); }
+.use-shares ul { list-style: none; margin: 0 -8px; padding: 0; display: grid; }
+/* One grid for all of them: the names have the room the longest needs, up to half, and the bars one beginning. */
+.use-shares ul { grid-template-columns: fit-content(50%) minmax(40px, 1fr) max-content max-content; column-gap: 12px; }
+.use-shares li, .split { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.split { align-items: center; min-height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; }
+button.split:hover { background: var(--hover); }
+button.split:active { background: var(--hover-strong); transform: none; }
+button.split:focus-visible { outline-offset: -2px; }
+.split .num { white-space: nowrap; text-align: right; font-family: inherit; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--fg-2); }
+.split .pct { min-width: 32px; text-align: right; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.split .split-note { font-size: 12px; color: var(--fg-3); text-align: right; }
+.use-shares ul.plain { grid-template-columns: minmax(0, 1fr) fit-content(40%) max-content max-content; }
+.split-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.use-shares .plain .split.rest { display: flex; }
+.split.rest { color: var(--fg-3); }
+@container set (max-width: 479px) { .projects.now .time { display: none; } }
+@container set (max-width: 479px) { .use-numbers { gap: 12px 24px; } .use-numbers .reading { min-width: 80px; } .use-shares ul.plain { grid-template-columns: minmax(0, 1fr) max-content max-content; } .use-shares .plain .split-note { display: none; } }
+@media (prefers-reduced-motion: reduce) { .use-bars i { animation: none; } .usage > * { transition: none; } }
+
+/* ---------- 5.4, 5.9 Scheduled tasks and goals (windows/tasks.tsx) ---------- */
+.task-rows { list-style: none; margin: 0 -8px; padding: 0; }
+.task-row { position: relative; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px; border-radius: var(--r-row); transition: background var(--t-press) linear; }
+.task-row:hover { background: var(--hover); }
+.task-row:has(> .task-name:active) { background: var(--hover-strong); }
+.task-row:has(> .task-name:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.task-row .slot svg { width: 12px; height: 12px; color: var(--fg-3); }
+.task-name { flex: 1; min-width: 0; align-self: stretch; display: grid; gap: 0; align-content: center; padding: 0; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; font-weight: 500; line-height: 20px; text-align: left; }
+.task-name:is(:active, :focus-visible) { transform: none; outline: none; }
+.task-name small { font-size: 12px; font-weight: 400; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.task-name small.bad, .run .bad, .task-fact small.bad { color: var(--bad); }
+.task-row > .time { flex: none; display: grid; justify-items: end; line-height: 20px; color: var(--fg-2); }
+.task-row > .time:not(:has(small)) { color: var(--fg-3); }
+.task-row > .time small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.task-does { flex: none; display: flex; gap: 8px; }
+/* Why none runs by itself now; a form begun and not saved: a line over the page. */
+.all-held, .task-draft { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: var(--r-well); background: var(--sunk); font-size: 13px; }
+.all-held > :nth-child(2), .task-draft > .ell { flex: 1; }
+.all-held > .dot { flex: none; }
+.task-draft .link { flex: none; min-height: 24px; }
+/* The day's limit for all of them, and what is used of it. */
+.day-cap { display: grid; gap: 8px; max-width: 320px; }
+.day-cap .warn { color: var(--wait); }
+/* One task: what can be done with it, then what is said of it, each under its name. */
+.task-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: -8px; }
+.task-fact { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0 12px; align-items: baseline; padding: 6px 0; font-size: 13px; line-height: 20px; }
+.task-fact > span { color: var(--fg-3); }
+.task-fact > div { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; user-select: text; }
+.task-fact b { margin-right: 8px; font-weight: 600; }
+.task-fact small { font-size: 12px; line-height: 20px; color: var(--fg-3); }
+.task-fact > div > small { flex-basis: 100%; }
+.task-text { max-height: 260px; overflow: auto; padding: 4px 0 8px; font-size: 13px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+/* The first column holds the padding of the row it stands in. */
+.runs { display: grid; grid-template-columns: 16px max-content minmax(0, 1fr) max-content max-content max-content; column-gap: 12px; margin: 0 -8px; }
+.runs > [role="row"] > :nth-child(2) { margin-left: -4px; }
+.runs > [role="row"] { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 36px; padding: 0 8px; border-radius: var(--r-row); font-size: 13px; }
+.runs > .run:hover { background: var(--hover); }
+.runs > .runs-head { min-height: var(--h-s); font-size: 12px; color: var(--fg-3); }
+.runs .link { min-height: 28px; color: var(--fg-3); font-weight: 400; }
+.runs .run:hover .link, .runs .link:focus-visible { color: var(--fg); }
+.runs .r { text-align: right; }
+.run .st { display: grid; min-width: 0; padding: 4px 0; }
+.run .st small { font-size: 12px; line-height: 16px; color: var(--fg-3); user-select: text; }
+/* The form: one field under the other, those of the time and of what is folded beside each other. */
+.task-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 600px; }
+.task-when { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* The time, and beside it what that comes to; under it where there is no room. */
+.task-at { display: flex; flex-wrap: wrap; gap: 12px; }
+.task-at > .say { flex: 1 1 260px; }
+.task-form input { font-variant-numeric: tabular-nums; }
+.task-form input.mono { font-family: var(--mono); font-size: 12px; }
+.task-form .segmented button { padding: 0 8px; }
+.task-form .choose { padding: 0 10px 0 12px; border-radius: var(--r-row); font-size: 13px; font-weight: 400; }
+.task-pair { flex: none; display: flex; gap: 12px; }
+.task-pair > * { width: 110px; }
+.task-pair > :first-child:not(:last-child) { width: 150px; }
+.week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.week-days .btn { padding: 0; justify-content: center; }
+.week-days .btn[aria-pressed="true"] { background: var(--fg); color: var(--on-fg); }
+/* When it runs, read back; what it may do with nobody there. */
+.say, .task-alone { display: grid; gap: 0; margin: 0; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.say { align-self: end; }
+.task-alone { padding: 8px 12px; border-radius: var(--r-well); background: var(--sunk); }
+.say b, .task-alone b { font-size: 13px; font-weight: 500; }
+.say span, .task-alone span { font-size: 12px; color: var(--fg-3); }
+.say.wrong span { color: var(--bad); }
+.task-form .part-more-body > .task-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 12px; align-items: start; padding: 4px 0 0; }
+@container set (max-width: 479px) {
+  .task-does > button:not(:last-child) { display: none; }
+  .task-form .part-more-body > .task-more { grid-template-columns: minmax(0, 1fr); }
+  .task-form .segmented { grid-auto-columns: auto; }
+  .runs { grid-template-columns: 16px max-content minmax(0, 1fr) max-content; }
+  .runs [role="row"] > .r { display: none; }
+}

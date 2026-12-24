@@ -1,0 +1,1010 @@
+/**
+ * What the window knows, and what the person can do. One store; components read it with `useStore`. Records come from
+ * the host whole when a session is opened, then fact by fact by line number (a gap means: fetch it whole again). The
+ * model's words are held as they come until they are written as a fact. What the window itself remembers between
+ * launches (the tabs, where the small window sits, the choices for new sessions) is kept in the page's own storage.
+ */
+
+import { useSyncExternalStore } from 'react';
+
+import type { FolderNow } from '@sccode/session/requests/folders';
+import { spokenAfter, type Spoken } from '@sccode/session/spoken';
+import type { Asked, Attachment, Carried, GivenAnswer, MemberView, Notice, Request, Response, SessionSummary, SettingsView, Thinking } from '@sccode/session/protocol';
+
+import { transcript } from '@sccode/session/transcript';
+
+import { letGoOf, together } from './answering.ts';
+import { giveBack, takeOver } from './inputs.ts';
+import { projectOf } from './belongs.ts';
+import { KEY_WHAT } from './approving.ts';
+import { bridge } from './bridge.ts';
+import { keyOf } from './keyed.ts';
+import { docks, folded, openAt, putAt, putDown, standsAt, takenFrom, waits, type Side } from './dock.ts';
+import { back, closed, lately, putBack, type Closed } from './lasttabs.ts';
+import { getPrefs } from './prefs.ts';
+import { connectClient, cutOff, failure, type Asking } from './client.ts';
+import { whyOf } from './problems.ts';
+import { t } from './i18n.ts';
+import { HANDOFF } from './meters.ts';
+
+export type Line = Extract<Notice, { notice: 'fact' }>['line'];
+export type Mode = Extract<Request, { kind: 'mode' }>['mode'];
+export type Tool = 'changes' | 'turns' | 'members' | 'jobs' | 'browser' | 'terminal' | 'files' | 'budget' | 'skills' | 'memory' | 'tasks' | 'usage' | 'grown' | 'sessions' | 'projects' | 'settings';
+export type Pick = 'model' | 'thinking' | 'mode';
+export type Corner = 'tl' | 'tr' | 'bl' | 'br';
+export const BENCH = 'bench';
+
+export interface SessionState {
+  readonly id: string;
+  readonly project: string;
+  /** `project` is a copy of the project `of`, made for a session to work in (`copies.tsx`). */
+  readonly copy?: Extract<Line, { kind: 'session' }>['copy'] | undefined;
+  /** The folders worked in beside the project (`folders.tsx`). */
+  readonly folders?: readonly FolderNow[] | undefined;
+  readonly lines: readonly Line[];
+  /** What was said to it and is not in the record yet, in order. */
+  readonly spoken: readonly Spoken[];
+  readonly running: boolean;
+  readonly mode: Mode;
+  /** The model in use as the host names it: `main (model-large)`. */
+  readonly model: string;
+  /** Its context window, in tokens. */
+  readonly window: number;
+  readonly thinking?: Thinking | undefined;
+  /** The model's words as they come, until they are written as a fact. */
+  readonly live: string;
+  /** The model's thinking as it comes, until its words are written as a fact (shown, so it is not taken for stuck). */
+  readonly liveThought: string;
+  /** The answer broke off and is asked again: what came of it stays in view until the new one begins, and goes then. */
+  readonly broken?: boolean | undefined;
+  /** A turn ended while the person was looking elsewhere. */
+  readonly unread: boolean;
+  /** For a fork: the records it carries on from, oldest first (`protocol.ts`, `Carried`). */
+  readonly carried?: readonly Carried[] | undefined;
+  /** This is a member's session: whose, and what that session calls it. */
+  readonly member?: { readonly lead: string; readonly name: string } | undefined;
+}
+
+/** What waits for the person, as the host told it (`protocol.ts`, `Asked`). */
+export type Question = Asked;
+
+/** A session's members, and what it and they spent since its budget was set. */
+export interface CrewState {
+  readonly members: readonly MemberView[];
+  readonly spent: number;
+}
+
+export interface Panel {
+  readonly tool: Tool;
+  readonly full: boolean;
+  /** For the changes: one turn's only. */
+  readonly turn?: number | undefined;
+}
+
+/** Where a conversation is to be shown: at one of its turns, with words marked in it (`place.ts`). */
+export interface Place {
+  readonly session: string;
+  readonly turn: number;
+  readonly words?: readonly string[] | undefined;
+  /** Each asking has its own number: the same place asked for again is gone to again. */
+  readonly asked: number;
+}
+
+/** What can be done about a message, in one button. */
+export interface MessageAct {
+  readonly label: string;
+  run(): void;
+}
+
+/** Said at the top for a moment: a fact, or (`ok`) that something asked for was done; `path`: where, set in type of its own. */
+export interface Message {
+  readonly text: string;
+  readonly ok?: true | undefined;
+  readonly path?: string | undefined;
+  readonly act?: MessageAct | undefined;
+}
+/** What could not be done, until it is closed: what, why when that is known, the words as they came, what holds all the same. */
+export interface Problem {
+  readonly what: string;
+  readonly why?: string | undefined;
+  readonly raw: readonly string[];
+  readonly note?: string | undefined;
+}
+
+/** What new sessions start with beside the model, which is the settings' default. */
+export interface Defaults {
+  /** From an earlier version, which kept a model here: until it is handed to the settings (`handOverModel`). */
+  readonly model?: string | undefined;
+  readonly thinking?: Thinking | undefined;
+  readonly mode: Mode;
+}
+
+export interface State {
+  readonly connected: boolean;
+  /** The host stopped and is being started again. */
+  readonly hostDown: boolean;
+  /** The service ended without meaning to: said, once it runs again, until the person closes it. */
+  readonly fell: boolean;
+  readonly summaries: readonly SessionSummary[];
+  /** They have been listed: none there means there are none. */
+  readonly listedOnce: boolean;
+  readonly tabs: readonly string[];
+  readonly active: string;
+  /** Tabs in the order they were last in front, the latest first; and those closed, the latest last (`lasttabs.ts`). */
+  readonly used: readonly string[];
+  readonly closed: readonly Closed[];
+  readonly sessions: Readonly<Record<string, SessionState>>;
+  readonly questions: readonly Question[];
+  /** By session: the members it gave tasks, once asked for or told of. */
+  readonly members: Readonly<Record<string, CrewState | undefined>>;
+  readonly settings?: SettingsView | undefined;
+  readonly panels: Readonly<Record<string, Panel | undefined>>;
+  readonly pop?: Pick | 'goal' | undefined;
+  readonly corner: Corner;
+  /** By tab: the windows docked at its right. */
+  readonly docks: Readonly<Record<string, Side | undefined>>;
+  /** By tab: the windows the person closed since they were last open. What is in them and at rest has no mark at the right. */
+  readonly away: Readonly<Record<string, readonly Tool[] | undefined>>;
+  /** The width docked windows were last given, and the tools last used docked: they open docked again. */
+  readonly dockWidth?: number | undefined;
+  readonly docked: readonly Tool[];
+  /** Projects worked in, the latest first. */
+  readonly projects: readonly string[];
+  /** The same as the host keeps them: pinned first, whether each folder is there, how many sessions. */
+  readonly projectViews: readonly ProjectView[];
+  /** What a new session starts with. */
+  readonly defaults: Defaults;
+  readonly message?: Message | undefined;
+  readonly problem?: Problem | undefined;
+  /** Words to put back in the input (taken back to be changed). */
+  readonly draft?: string | undefined;
+  /** The turn last asked for (`actions.openAt`). */
+  readonly place?: Place | undefined;
+}
+
+// ---------- what the window remembers between launches
+
+interface Saved {
+  tabs?: readonly string[];
+  used?: readonly string[];
+  closed?: readonly Closed[];
+  corner?: Corner;
+  dockWidth?: number;
+  docked?: readonly Tool[];
+  projects?: readonly string[];
+  defaults?: Defaults;
+  seen?: string;
+}
+const SAVED = 'sccode.window';
+const saved: Saved = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED) ?? '{}') as Saved;
+  } catch {
+    return {};
+  }
+})();
+let saveTimer: number | undefined;
+const saveNow = (): void => {
+  window.clearTimeout(saveTimer);
+  saveTimer = undefined;
+  try {
+    localStorage.setItem(SAVED, JSON.stringify({ tabs: state.tabs, used: state.used, closed: state.closed, corner: state.corner, docked: state.docked, ...(state.dockWidth === undefined ? {} : { dockWidth: state.dockWidth }), projects: state.projects, defaults: state.defaults, ...(saved.seen === undefined ? {} : { seen: saved.seen }) } satisfies Saved));
+  } catch {
+    // A window that cannot keep this starts fresh next time; nothing else depends on it.
+  }
+};
+const save = (): void => {
+  window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(saveNow, 300);
+};
+/** The moment the person last looked: what happened after it is told on the workbench (`bench.ts`). */
+const markSeen = (): void => {
+  saved.seen = new Date().toISOString();
+  save();
+};
+/** As it was when the window opened: from there on it is the window's to follow. */
+export const seenBefore: string | undefined = saved.seen;
+window.addEventListener('beforeunload', () => {
+  if (document.hasFocus()) markSeen();
+  // Closing, there is no moment later.
+  if (saveTimer !== undefined) saveNow();
+});
+window.addEventListener('blur', markSeen);
+
+// ---------- the store
+
+let state: State = {
+  connected: false,
+  hostDown: false,
+  fell: false,
+  summaries: [],
+  listedOnce: false,
+  tabs: saved.tabs ?? [],
+  // Opened: first what happened while the person was away, so the workbench.
+  active: BENCH,
+  used: saved.used ?? [],
+  closed: saved.closed ?? [],
+  sessions: {},
+  questions: [],
+  members: {},
+  panels: {},
+  corner: saved.corner ?? 'tr',
+  docks: {},
+  away: {},
+  dockWidth: saved.dockWidth,
+  docked: (saved.docked ?? []).filter(docks),
+  projects: saved.projects ?? [],
+  projectViews: [],
+  // A new session starts in the first tier, which asks each time.
+  defaults: saved.defaults ?? { mode: 'careful' },
+};
+const listeners = new Set<() => void>();
+/** What the window keeps between launches; only a change to one of these is saved. */
+const KEPT = ['tabs', 'used', 'closed', 'corner', 'dockWidth', 'docked', 'projects', 'defaults'] as const;
+const set = (patch: Partial<State>): void => {
+  state = { ...state, ...patch };
+  for (const listener of listeners) listener();
+  if (KEPT.some((key) => key in patch)) save();
+};
+const patchSession = (id: string, patch: Partial<SessionState>): void => {
+  const session = state.sessions[id];
+  if (session !== undefined) set({ sessions: { ...state.sessions, [id]: { ...session, ...patch } } });
+};
+/** Hears of every change, for what follows the window's state outside the views. */
+export const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+export const getState = (): State => state;
+/** A session's name for a notification: its title, or the first thing the person said in it. */
+function titleFor(id: string): string {
+  const summary = state.summaries.find((one) => one.id === id)?.title;
+  if (summary !== undefined && summary !== '') return summary;
+  const first = state.sessions[id]?.lines.find((line) => line.kind === 'said' && line.who === 'person');
+  return first?.kind === 'said' && first.text !== undefined && first.text !== '' ? first.text.slice(0, 60) : t('会话');
+}
+
+/**
+ * A system notification, when the person allows them and the window is not in front: clicked, the window comes to the
+ * front with that session.
+ */
+function tell(what: 'tellKey' | 'tellAnswer' | 'tellDone', session: string, body: string): void {
+  if (!getPrefs()[what] || bridge.shot || document.hasFocus() || typeof Notification === 'undefined') return;
+  const shown = new Notification(titleFor(session), { body: body.length > 140 ? `${body.slice(0, 140)}…` : body });
+  shown.onclick = () => {
+    void bridge.focus();
+    void actions.open(session);
+  };
+}
+
+export function useStore<T>(select: (state: State) => T): T {
+  return useSyncExternalStore(subscribe, () => select(state));
+}
+
+/** The record's `main (model-large) thinking=high`, as a session holds it. */
+function modelOf(label: string): { readonly model: string; readonly thinking: Thinking | undefined } {
+  const thinking = / thinking=(\S+)$/.exec(label);
+  return { model: thinking === null ? label : label.slice(0, thinking.index), thinking: thinking?.[1] as Thinking | undefined };
+}
+
+/** Changes a session's goal, and with it the permission it is worked on in, at once: the record says so only between turns. */
+async function changeGoal(session: string, change: Omit<Extract<Request, { kind: 'goal' }>, 'id' | 'kind' | 'session'>): Promise<boolean> {
+  const answer = await ask({ kind: 'goal', session, ...change });
+  if ('goal' in answer) patchSession(session, { mode: answer.mode });
+  fail(t('未能更改目标'), failure(answer));
+  return 'goal' in answer;
+}
+
+/** A model's name in the settings, from the host's label `main (model-large)`. */
+export const modelName = (label: string): string => label.replace(/ \(.*$/, '');
+/**
+ * The model asked next in a session, by its name in the settings; on the workbench, the one new sessions begin with.
+ * `gone`: it is not there any more, or none was chosen: the person chooses before anything is asked.
+ */
+export function modelIn({ settings, sessions }: { readonly settings?: SettingsView | undefined; readonly sessions: State['sessions'] }, id: string): { readonly name: string; readonly gone: boolean } {
+  const session = sessions[id];
+  const name = session === undefined ? (settings?.default ?? '') : modelName(session.model);
+  // A member's is its lead's to choose; and nothing is known of any while the settings cannot be read.
+  const known = settings !== undefined && settings.problem === undefined && session?.member === undefined && (session !== undefined || id === BENCH);
+  return { name, gone: known && settings.models[name] === undefined };
+}
+
+const say = (text: string, act?: MessageAct): void => set({ message: { text, act } });
+/** `what` could not be done, `error` being the cause as it came; undefined: it was done, and what was said of it before goes. */
+const fail = (what: string, error: string | undefined, note?: string): void => {
+  const before = state.problem?.what === what ? state.problem : undefined;
+  if (error === undefined) {
+    if (before !== undefined) set({ problem: undefined });
+    return;
+  }
+  const { why, raw } = whyOf(error);
+  // The same thing tried again: one notice, with every cause that came.
+  set({ problem: { what, why, raw: [...new Set([...(before?.raw ?? []), ...(raw === undefined ? [] : [raw])])], note } });
+};
+
+const remember = (project: string): void => set({ projects: [project, ...state.projects.filter((known) => known !== project)] });
+
+// ---------- talking to the host
+
+const client = connectClient({
+  notice: (notice) => heard(notice),
+  connected: () => void connected(),
+  host: (host) => set({ hostDown: !host.running, ...(host.fell === true ? { fell: true } : {}) }),
+});
+const ask = (request: Asking): Promise<Response> => client.ask(request);
+
+/** Tells the service whether it goes on with no window (设置 → 后台服务); a service started since does not know. */
+export const setStay = (on: boolean): void => client.stay(on);
+
+/** How many times the service was reached: what was asked before the last of them is not answered any more. */
+let reached = 0;
+async function connected(): Promise<void> {
+  const now = (reached += 1);
+  set({ connected: true, hostDown: false });
+  setStay(getPrefs().stay);
+  await Promise.all([refreshSummaries(), refreshProjects(), refreshSettings().then(handOverModel), refreshQuestions()]);
+  for (const listener of whenConnected) listener();
+  for (const id of readFirst()) if (now === reached) await load(id);
+}
+
+/** So many of the tabs used last are read as the window opens. */
+const READ_FIRST = 3;
+/**
+ * The tabs whose sessions are read once the service is reached; the others are read when they are gone to (`activate`),
+ * or when something happens in them. Each one read is held whole here and in the service, and many tabs are never
+ * gone to again. Read before: those there were, those in which something runs or waits, the ones used last, and what
+ * the list does not know (a member's session, or one that is gone and leaves the tabs).
+ */
+function readFirst(): readonly string[] {
+  const listed = new Map(state.summaries.map((one) => [one.id, one]));
+  const last = new Set([state.active, ...state.used.filter((id) => state.tabs.includes(id)).slice(0, READ_FIRST)]);
+  const first = (id: string): boolean => last.has(id) || state.sessions[id] !== undefined || (listed.get(id)?.running ?? true) || state.questions.some((question) => question.session === id);
+  return state.tabs.filter(first).sort((a, b) => Number(last.has(b)) - Number(last.has(a)));
+}
+
+async function refreshSummaries(): Promise<void> {
+  const answer = await ask({ kind: 'sessions' });
+  if ('sessions' in answer) set({ summaries: answer.sessions, listedOnce: true });
+}
+
+/** One session's line changed, or left the list: told by the host, so the whole of it is not fetched again. */
+function listed(id: string, summary: SessionSummary | undefined): void {
+  const rest = state.summaries.filter((one) => one.id !== id);
+  if (summary === undefined) return set({ summaries: rest });
+  // In its place by when it last grew: the others keep theirs.
+  const at = rest.findIndex((one) => one.updated <= summary.updated);
+  set({ summaries: at < 0 ? [...rest, summary] : [...rest.slice(0, at), summary, ...rest.slice(at)] });
+}
+
+/**
+ * The projects as the host keeps them (`shelf.json`), in the order this window last used them. Ones only this window
+ * remembers (chosen before they were kept there) are handed over once.
+ */
+async function refreshProjects(): Promise<void> {
+  let answer = await ask({ kind: 'projects' });
+  if (!('projects' in answer)) return;
+  const known = new Set(answer.projects.map((project) => project.path));
+  for (const path of handedOver ? [] : state.projects.filter((one) => !known.has(one))) answer = await ask({ kind: 'keep-project', project: path, added: true });
+  handedOver = true;
+  if ('projects' in answer) takeProjects(answer.projects);
+}
+let handedOver = false;
+export type ProjectView = Extract<Response, { projects: unknown }>['projects'][number];
+function takeProjects(all: readonly ProjectView[]): void {
+  const there = new Set(all.map((project) => project.path));
+  const latest = [...all].sort((a, b) => ((a.last ?? '') < (b.last ?? '') ? 1 : -1)).map((project) => project.path);
+  set({ projectViews: all, projects: [...new Set([...state.projects.filter((path) => there.has(path)), ...latest])] });
+}
+
+export async function refreshSettings(): Promise<void> {
+  const answer = await ask({ kind: 'settings' });
+  if ('settings' in answer) set({ settings: answer.settings });
+}
+
+/** The default model for new sessions, in the settings; why not, when it could not be set. */
+async function setDefaultModel(name: string): Promise<string | undefined> {
+  const answer = await ask({ kind: 'connections', change: { default: name } });
+  if ('settings' in answer) set({ settings: answer.settings });
+  return failure(answer);
+}
+/** An earlier version kept the model of new sessions in the window: the settings have it from now on, if it is still there. */
+async function handOverModel(): Promise<void> {
+  const { settings, defaults: { model, ...defaults } } = state;
+  if (model === undefined || settings === undefined || settings.problem !== undefined) return;
+  if (settings.models[model] === undefined || settings.default === model || (await setDefaultModel(model)) === undefined) set({ defaults });
+}
+
+/** The model settings as an answer to a change of them gave them. */
+export const setSettings = (settings: SettingsView): void => set({ settings });
+
+/** The questions waiting now: after a reconnect the ones asked meanwhile are fetched, not lost. */
+async function refreshQuestions(): Promise<void> {
+  const answer = await ask({ kind: 'questions' });
+  if (!('questions' in answer)) return;
+  set({ questions: answer.questions });
+  toInput(letGoOf((question) => !answer.questions.some((one) => one.question === question)));
+}
+/** What was written for questions that were not answered with it is in the input again, by session. */
+function toInput(words: ReadonlyMap<string, string>): void {
+  for (const [session, text] of words) {
+    if (state.active === session) set({ draft: state.draft === undefined ? text : `${state.draft}\n${text}` });
+    else giveBack(session, text);
+  }
+}
+
+/** How often the person said just this in a session, with what is on its way into the record. */
+const timesSaid = (session: { readonly lines: readonly Line[]; readonly spoken?: readonly Spoken[] } | undefined, text: string): number =>
+  [...(session?.lines ?? []).flatMap((line) => (line.kind === 'said' && line.who === 'person' ? [line.text ?? line.parts] : [])), ...(session?.spoken ?? []).map((one) => one.parts)].filter((said) => (typeof said === 'string' ? said : said?.find((part) => part.type === 'text')?.text) === text).length;
+
+const fromOpen = (answer: Extract<Response, { lines: unknown }>, unread = false): SessionState => {
+  const head = answer.lines.find((line) => line.kind === 'session');
+  return {
+    id: answer.session,
+    project: head?.kind === 'session' ? head.project : '',
+    copy: head?.kind === 'session' ? head.copy : undefined,
+    folders: answer.folders,
+    lines: answer.lines,
+    spoken: answer.spoken ?? [],
+    running: answer.running,
+    mode: answer.mode,
+    model: answer.model,
+    window: answer.window,
+    thinking: answer.thinking,
+    carried: answer.carried,
+    member: answer.member,
+    live: answer.live?.text ?? '',
+    liveThought: answer.live?.thought ?? '',
+    unread,
+  };
+};
+
+/** What the host says of a session that is not there any more. */
+const GONE = /^there is no session |^session \S+ is not one of /;
+
+/**
+ * Fetches a session's record whole; undefined, or why it could not be. A session that is gone leaves the tabs. One that
+ * cannot be read now (another sccode has it, the settings cannot be used) keeps its tab, and is read when it is gone to.
+ */
+function load(id: string): Promise<string | undefined> {
+  const its = loading.get(id) ?? read(id);
+  loading.set(id, its);
+  return its;
+}
+/** Asked for and not answered yet: whoever asks meanwhile gets the same answer. */
+const loading = new Map<string, Promise<string | undefined>>();
+async function read(id: string): Promise<string | undefined> {
+  const from = reached;
+  const answer = await ask({ kind: 'open', session: id });
+  // The service went away before it answered, and is back.
+  if (!('lines' in answer) && from !== reached) return read(id);
+  loading.delete(id);
+  // Its tab was closed meanwhile: nothing of it is kept, so that it is read again when it is opened again.
+  if (!state.tabs.includes(id)) return undefined;
+  if (!('lines' in answer)) {
+    const error = failure(answer) ?? '';
+    const gone = GONE.test(error);
+    set({ ...(gone ? { tabs: state.tabs.filter((tab) => tab !== id) } : {}), ...(state.active === id && (gone || state.sessions[id] === undefined) ? { active: BENCH } : {}) });
+    return error;
+  }
+  set({ sessions: { ...state.sessions, [id]: fromOpen(answer, state.sessions[id]?.unread ?? false) } });
+  // What is known of it besides its record may be from before the service came back.
+  if (state.members[id] !== undefined) void actions.refreshMembers(id);
+  for (const listener of whenRead) listener(id);
+  // Nothing was done in it yet (a conversation brought in, a new one left as it was): it begins as a new one does. One
+  // carried on from another session goes on with what that one had.
+  const head = answer.lines[0];
+  const carriedOn = head?.kind === 'session' && head.from != null && 'session' in head.from;
+  if (!answer.running && !carriedOn && !answer.lines.some((line) => line.kind === 'turn-start')) await asNew(id, answer);
+  return undefined;
+}
+
+/** What new sessions start with, where it is not what the session has and no one chose that in it. */
+async function asNew(id: string, answer: { readonly lines: readonly Line[]; readonly mode: Mode }): Promise<void> {
+  const chosen = new Set(answer.lines.flatMap((line) => (line.kind === 'set' ? [line.what] : [])));
+  const { thinking, mode } = state.defaults;
+  if (!chosen.has('model') && !modelIn(state, id).gone && thinking !== undefined) await actions.choose('thinking', thinking, id);
+  if (!chosen.has('permission') && mode !== answer.mode) await actions.choose('mode', mode, id);
+}
+
+/** Areas that ask the host for something of their own once connected, and again after it came back. */
+const whenConnected = new Set<() => void>();
+export const onConnected = (listener: () => void): void => void whenConnected.add(listener);
+
+/** Areas that hold something of a session's own, told once its record was fetched whole. */
+const whenRead = new Set<(session: string) => void>();
+export const onRead = (listener: (session: string) => void): void => void whenRead.add(listener);
+
+/** Areas that listen to the host's notices for themselves (`live.ts`). */
+const listening = new Set<(notice: Notice) => void>();
+export const onNotice = (listener: (notice: Notice) => void): (() => void) => {
+  listening.add(listener);
+  return () => listening.delete(listener);
+};
+
+function heard(notice: Notice): void {
+  for (const listener of listening) listener(notice);
+  switch (notice.notice) {
+    case 'fact': {
+      const session = state.sessions[notice.session];
+      if (session === undefined) return;
+      const last = session.lines.at(-1)?.line ?? -1;
+      if (notice.line.line <= last) return;
+      // A line missed: the record is fetched whole again rather than shown with a hole.
+      if (notice.line.line !== last + 1) {
+        void load(notice.session);
+        return;
+      }
+      const answered = notice.line.kind === 'said' && notice.line.who === 'agent';
+      // A picture did not go: what is known of its model may have changed with the service's answer.
+      if (notice.line.kind === 'model' && notice.line.unseen !== undefined) void refreshSettings();
+      // A goal changes the permission by itself, and gives it back (`session/goal.ts`).
+      const mode = notice.line.kind === 'set' && notice.line.what === 'permission' ? { mode: notice.line.to as Mode } : {};
+      // The service changes the model by itself where the session's own was taken away and one is left.
+      const model = notice.line.kind === 'set' && notice.line.what === 'model' && typeof notice.line.to === 'string' ? modelOf(notice.line.to) : {};
+      patchSession(notice.session, { lines: [...session.lines, notice.line], spoken: spokenAfter(session.spoken, notice.line), ...mode, ...model, ...(answered ? { live: '', liveThought: '', broken: false } : {}) });
+      return;
+    }
+    case 'folders':
+      return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { folders: notice.folders });
+    case 'spoken':
+      return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { spoken: notice.spoken });
+    case 'model': {
+      if (state.sessions[notice.session] === undefined) return;
+      if (notice.model !== undefined && notice.window !== undefined) return patchSession(notice.session, { model: notice.model, window: notice.window });
+      const named = state.settings?.models[notice.name]?.model ?? notice.name;
+      if (notice.stays === 'stopped') return say(t('已停止生成交接摘要，模型未更换'));
+      return fail(t('未能切换模型'), notice.error ?? t('发生错误'), t('当前模型未能生成交接摘要，模型未更换。再次选择 {model} 时，由它根据缩略的对话生成。', { model: named }));
+    }
+    case 'live': {
+      const session = state.sessions[notice.session];
+      if (session === undefined) return;
+      if (notice.live.kind === 'retry') return patchSession(notice.session, { broken: true });
+      if (notice.live.kind !== 'delta') return;
+      const from = session.broken === true ? { live: '', liveThought: '' } : session;
+      if (notice.live.part.type === 'think') patchSession(notice.session, { live: from.live, liveThought: from.liveThought + notice.live.part.text, broken: false });
+      else if (notice.live.part.type === 'text') patchSession(notice.session, { live: from.live + notice.live.part.text, liveThought: from.liveThought, broken: false });
+      return;
+    }
+    case 'turn':
+      // In a tab not read yet: from now on it is followed as the others are.
+      if (state.sessions[notice.session] === undefined && state.tabs.includes(notice.session)) void load(notice.session).then(() => !notice.running && state.active !== notice.session && patchSession(notice.session, { unread: true }));
+      patchSession(notice.session, notice.running ? { running: true } : { running: false, live: '', liveThought: '', broken: false, unread: state.active !== notice.session });
+      // A turn the person stopped needs no word; one that ended by itself does, if they are elsewhere.
+      // A member's end is its lead's news.
+      if (!notice.running && notice.end !== undefined && notice.end.reason !== 'stopped' && state.sessions[notice.session]?.member === undefined) {
+        const end = notice.end;
+        tell('tellDone', notice.session, end.reason === 'done' ? t('已完成') : end.reason === 'budget' ? t('预算已用完，已停止') : end.reason === 'cut' ? t('回复被截断，已停止') : t('未完成：{error}', { error: end.error ?? t('发生错误') }));
+      }
+      return;
+    case 'question': {
+      const { notice: _notice, ...asked } = notice;
+      // One card is told of once, with the first of its questions.
+      const told = state.questions.some((question) => together(question, asked));
+      set({ questions: [...state.questions.filter((question) => question.question !== asked.question), asked] });
+      if (told) return;
+      const key = keyOf(notice.text);
+      tell(notice.kind === 'key' ? 'tellKey' : 'tellAnswer', notice.session, notice.kind === 'key' ? t('待批准：{text}', { text: `${t(KEY_WHAT[key.what])} ${key.subject}` }) : notice.kind === 'page' ? t('网页要求人工验证：{text}', { text: notice.text }) : t('待回答：{text}', { text: notice.text }));
+      return;
+    }
+    case 'settled':
+      set({ questions: state.questions.filter((question) => question.question !== notice.question) });
+      // Answered here, there is nothing left of it.
+      toInput(letGoOf((question) => question === notice.question));
+      return;
+    case 'listed':
+      listed(notice.session, notice.summary);
+      return;
+    case 'members':
+      set({ members: { ...state.members, [notice.session]: { members: notice.members, spent: notice.spent } } });
+      return;
+  }
+}
+
+/** The questions that wait in a session: its own and its members'; in a member's own session, those it asks. */
+export const questionsIn = (from: { readonly questions: readonly Question[]; readonly sessions: State['sessions'] }, id: string): Question[] => {
+  const member = from.sessions[id]?.member;
+  return from.questions.filter((one) => one.session === id || (member !== undefined && one.session === member.lead && one.member === member.name));
+};
+
+// ---------- what the person does
+
+/** A window opened again is not closed any more; one closed leaves the right. */
+const seen = (id: string, tool: Tool): Partial<State> => ({ away: { ...state.away, [id]: state.away[id]?.filter((one) => one !== tool) } });
+/** The tab that comes to the front. */
+const front = (id: string): Partial<State> => ({ active: id, ...(id === BENCH ? {} : { used: lately(state.used, id) }) });
+/** Where the person asked to go last: a session read since then gets its tab, and the page stays where they are. */
+let going = 0;
+/** Tabs come back one after another, however quickly they are asked for: the last asked for ends in front. */
+let reopening: Promise<void> = Promise.resolve();
+const shut = (id: string, tool: Tool): Partial<State> => (docks(tool) ? { docks: { ...state.docks, [id]: takenFrom(state.docks[id], tool) }, away: { ...state.away, [id]: [...new Set([...(state.away[id] ?? []), tool])] } } : {});
+
+export const actions = {
+  /** The pointer is on a tab whose session was not read yet: it is, so that it is there when the tab is pressed. */
+  ready(id: string): void {
+    if (state.connected && state.sessions[id] === undefined && state.tabs.includes(id)) void load(id);
+  },
+  activate(id: string): void {
+    going += 1;
+    if (id === state.active) return;
+    set({ ...front(id), pop: undefined });
+    if (id === BENCH) return;
+    if (state.sessions[id] === undefined) void load(id).then((error) => fail(t('未能打开会话'), error));
+    else patchSession(id, { unread: false });
+  },
+
+  async open(id: string): Promise<void> {
+    const asked = (going += 1);
+    const had = state.tabs.includes(id);
+    if (!had) set({ tabs: [...state.tabs, id] });
+    if (state.sessions[id] === undefined) {
+      const error = await load(id);
+      fail(t('未能打开会话'), error);
+      if (error !== undefined) return had ? undefined : set({ tabs: state.tabs.filter((tab) => tab !== id) });
+      if (!state.tabs.includes(id)) return;
+    }
+    if (asked === going) actions.activate(id);
+  },
+
+  /** Opens a session at one of its turns, the words marked in it if any are given (a search result, a note's source). */
+  async openAt(id: string, turn: number, words?: readonly string[]): Promise<void> {
+    set({ place: { session: id, turn, words, asked: (state.place?.asked ?? 0) + 1 } });
+    await actions.open(id);
+  },
+
+  /** Closing a tab keeps the session: it stays in the history, and one at work goes on working. */
+  close(...ids: readonly string[]): void {
+    const gone = new Set(ids);
+    const stays = (id: string): boolean => !gone.has(id);
+    const tabs = state.tabs.filter(stays);
+    // In place of the one in front: the nearest before it that stays, else the first.
+    const active = gone.has(state.active) ? (state.tabs.slice(0, state.tabs.indexOf(state.active)).findLast(stays) ?? tabs[0] ?? BENCH) : state.active;
+    const used = (active === BENCH ? state.used : lately(state.used, active)).filter(stays);
+    set({ tabs, active, used, closed: closed(state.closed, state.tabs, ids), sessions: Object.fromEntries(Object.entries(state.sessions).filter(([id]) => stays(id))) });
+    for (const id of ids) void ask({ kind: 'close', session: id });
+  },
+
+  /** The tab last closed, back where it stood; one whose session is gone is passed over. */
+  reopen(): Promise<void> {
+    const one = async (): Promise<void> => {
+      for (let last = back(state.closed, state.tabs); last !== undefined; last = back(state.closed, state.tabs)) {
+        const { tab } = last;
+        set({ closed: last.closed, tabs: putBack(state.tabs, tab) });
+        if ((await load(tab.id)) !== undefined) {
+          set({ tabs: state.tabs.filter((one) => one !== tab.id) });
+          continue;
+        }
+        if (state.tabs.includes(tab.id)) actions.activate(tab.id);
+        return;
+      }
+      say(t('没有可重新打开的标签'));
+    };
+    reopening = reopening.then(one, one);
+    return reopening;
+  },
+
+  /** A new session in a project: the latest one, unless another is given; a folder is asked for when none is known. */
+  async newSession(project?: string, /** What is typed in that one comes along. */ from?: string): Promise<string | undefined> {
+    const where = project ?? state.projects[0] ?? (await bridge.pickFolder());
+    if (where === undefined) return undefined;
+    const answer = await ask({ kind: 'open', project: where });
+    if (!('lines' in answer)) {
+      fail(t('未能新建会话'), failure(answer));
+      return undefined;
+    }
+    const id = answer.session;
+    // By the folder's own name, as the record has it: a link to it is the same project.
+    const head = answer.lines[0];
+    remember(head?.kind === 'session' ? projectOf(head) : where);
+    if (from !== undefined) takeOver(from, id);
+    going += 1;
+    set({ sessions: { ...state.sessions, [id]: fromOpen(answer) }, tabs: [...state.tabs, id], ...front(id), panels: { ...state.panels, [state.active]: undefined } });
+    await asNew(id, answer);
+    return id;
+  },
+
+  /** A new session in place of this one's tab, with its model, thinking and permission; this one stays in the history. In another folder when one is given, and then with what is typed. */
+  async startOver(id: string, project?: string): Promise<string | undefined> {
+    const was = state.sessions[id];
+    const at = state.tabs.indexOf(id);
+    if (was === undefined || at < 0) return undefined;
+    const made = await (project === undefined ? actions.newSession(was.project) : actions.newSession(project, id));
+    if (made === undefined) return undefined;
+    const now = state.sessions[made]!;
+    if (modelName(was.model) !== modelName(now.model) && !modelIn(state, id).gone) await actions.choose('model', modelName(was.model), made);
+    if (was.thinking !== now.thinking) await actions.choose('thinking', was.thinking ?? null, made);
+    if (was.mode !== now.mode) await actions.choose('mode', was.mode, made);
+    const others = state.tabs.filter((tab) => tab !== made);
+    const place = others.indexOf(id);
+    set({ tabs: [...others.slice(0, place), made, ...others.slice(place)] });
+    actions.close(id);
+    return made;
+  },
+
+  async pickProject(): Promise<void> {
+    const folder = await bridge.pickFolder();
+    if (folder === undefined) return;
+    await actions.newSession(folder);
+  },
+
+  /** A project folder to work in, chosen now unless it is given; the session begins with the first words. The project, as the list has it. */
+  async addProject(given?: string): Promise<string | undefined> {
+    const folder = given ?? (await bridge.pickFolder());
+    if (folder === undefined) return undefined;
+    const answer = await ask({ kind: 'keep-project', project: folder, added: true });
+    if (!('projects' in answer)) {
+      fail(t('未能更改项目列表'), failure(answer));
+      return undefined;
+    }
+    takeProjects(answer.projects);
+    if (answer.project !== undefined) remember(answer.project);
+    return answer.project ?? folder;
+  },
+
+  /** What the person sets about a project: pinned, or taken out of the list (its files and sessions stay). */
+  async keepProject(project: string, change: { readonly pinned?: boolean; readonly removed?: true }): Promise<void> {
+    const answer = await ask({ kind: 'keep-project', project, ...change });
+    if ('projects' in answer) takeProjects(answer.projects);
+    else fail(t('未能更改项目列表'), failure(answer));
+  },
+
+  /** Words for the input: what is typed there already stays, before them. */
+  putDraft(text: string): void {
+    set({ draft: text });
+  },
+
+  /** Puts words in the input, for the person to finish. */
+  write(text: string): void {
+    set({ draft: text });
+  },
+
+  takeDraft(): string | undefined {
+    const draft = state.draft;
+    if (draft !== undefined) set({ draft: undefined });
+    return draft;
+  },
+
+  /** Says words in a session, the one in front unless another is named (from the workbench, in a new one); false: they did not get there. */
+  async send(text: string, attachments: readonly Attachment[] = [], to = state.active): Promise<boolean> {
+    if (to === state.active && actions.lacksModel()) return false;
+    const id = to === BENCH ? await actions.newSession() : to;
+    if (id === undefined) return false;
+    const before = timesSaid(state.sessions[id], text);
+    const answer = await ask({ kind: 'send', session: id, text, ...(attachments.length === 0 ? {} : { attachments }) });
+    // Given back though they arrived, they would be sent a second time.
+    const arrived = async (): Promise<boolean> => {
+      const now = await ask({ kind: 'open', session: id });
+      return 'lines' in now && timesSaid(now as Extract<Response, { lines: unknown }>, text) > before;
+    };
+    const problem = cutOff(answer) && (await arrived()) ? undefined : failure(answer);
+    fail(t('消息未发送'), problem);
+    return problem === undefined;
+  },
+
+  /** No model to ask here (`modelIn`): the choice is opened. */
+  lacksModel(): boolean {
+    const { gone } = modelIn(state, state.active);
+    if (gone) set({ pop: 'model' });
+    return gone;
+  },
+
+  stop(): void {
+    if (state.active !== BENCH) void ask({ kind: 'stop', session: state.active });
+  },
+
+  async refreshMembers(session: string): Promise<void> {
+    const answer = await ask({ kind: 'members', session });
+    if ('members' in answer) set({ members: { ...state.members, [session]: { members: answer.members, spent: answer.spent } } });
+  },
+
+  /** The person says more to a member: into the turn it is at, or a new one. */
+  async tellMember(lead: string, member: string, text: string): Promise<void> {
+    const problem = failure(await ask({ kind: 'send', session: member, text }));
+    fail(t('消息未发送'), problem);
+    if (problem === undefined) void actions.refreshMembers(lead);
+  },
+
+  /** A new session carrying this one's conversation up to the turn it stands at, in a tab of its own. */
+  async fork(): Promise<void> {
+    const id = state.active;
+    const lines = state.sessions[id]?.lines;
+    if (id === BENCH || lines === undefined) return;
+    const answer = await ask({ kind: 'fork', session: id, turn: transcript(lines).current });
+    const problem = failure(answer);
+    if (problem !== undefined) return fail(t('未能另开会话'), problem);
+    await actions.open((answer as { forked: string }).forked);
+  },
+
+  /** A new session that carries this one up to the turn a message was said after, with that message to say again (`then`); this one and the files stay. */
+  async forkBefore(id: string, after: number, then: () => void): Promise<void> {
+    if (after === 0) {
+      // Said first: there is nothing before it to carry.
+      if ((await actions.newSession(state.sessions[id]?.project)) !== undefined) then();
+      return;
+    }
+    const answer = await ask({ kind: 'fork', session: id, turn: after });
+    const problem = failure(answer);
+    if (problem !== undefined) return fail(t('未能另开会话'), problem);
+    const { forked } = answer as { forked: string };
+    await actions.open(forked);
+    if (state.active === forked) then();
+  },
+
+  /** The person sets the session's working memory aside now; a turn of its own, or before the running one's next question. `words`: what to keep. */
+  async compact(words?: string): Promise<void> {
+    if (state.active === BENCH) return;
+    const answer = await ask({ kind: 'compact', session: state.active, ...(words === undefined || words === '' ? {} : { words }) });
+    const problem = failure(answer);
+    if (problem !== undefined) return fail(t('未能压缩上下文'), problem);
+    const compacting = (answer as { compacting?: string }).compacting;
+    if (compacting === 'nothing') say(t('暂无可压缩的内容'));
+    else if (compacting === 'next') say(t('将在下一次请求模型前压缩'));
+  },
+
+  /**
+   * `remember` with a yes: the rule the key offered holds for this session, or always (`rules.json`); `words`: said with
+   * it, the reason of a no, or what was written beside the options chosen.
+   */
+  answer(question: number, value: GivenAnswer, remember?: 'session' | 'always', words?: string): void {
+    const its = state.questions.find((waiting) => waiting.question === question);
+    set({ questions: state.questions.filter((waiting) => waiting.question !== question) });
+    const written = letGoOf((one) => one === question);
+    if (value === null) toInput(written);
+    void ask({ kind: 'answer', question, value, ...(remember === undefined ? {} : { remember }), ...(words === undefined || words === '' ? {} : { words }) }).then(async (answer) => {
+      const why = failure(answer);
+      if (why === undefined || its === undefined) return;
+      // Still waiting there: it did not arrive.
+      await refreshQuestions();
+      if (!state.questions.some((one) => one.question === question)) return;
+      if (words !== undefined && words !== '') toInput(new Map([[its.session, words]]));
+      fail(t('回答未送达'), why);
+    });
+  },
+
+  /**
+   * The three choices in the input: for the session in front, or (on the workbench) for new sessions, whose model is the
+   * settings' default. A model chosen
+   * closes its menu; a level or a permission leaves it open, so the slide to the new place can be seen.
+   */
+  async choose(pick: Pick, value: string | null, session: string = state.active): Promise<void> {
+    if (pick === 'model') set({ pop: undefined });
+    if (session === BENCH && pick === 'model') return fail(t('未能切换模型'), await setDefaultModel(value ?? ''));
+    if (session === BENCH) {
+      set({ defaults: { ...state.defaults, ...(pick === 'thinking' ? { thinking: (value ?? undefined) as Thinking | undefined } : { mode: value as Mode }) } });
+      return;
+    }
+    const answer =
+      pick === 'model'
+        ? await ask({ kind: 'model', session, name: value ?? '' })
+        : pick === 'thinking'
+          ? await ask({ kind: 'thinking', session, level: value as Thinking | null })
+          : await ask({ kind: 'mode', session, mode: value as Mode });
+    const problem = failure(answer);
+    if (problem !== undefined) return fail(pick === 'model' ? t('未能切换模型') : pick === 'thinking' ? t('未能更改思考强度') : t('未能更改权限'), problem);
+    const model = state.settings?.models[value ?? ''];
+    if ('waits' in answer) return say(t('当前对话超过 {model} 上下文的 {n}%：先由当前模型生成交接摘要，再切换', { model: model?.model ?? value ?? '', n: HANDOFF * 100 }));
+    patchSession(session, pick === 'model' ? { model: `${value ?? ''} (${model?.model ?? ''})`, ...('window' in answer ? { window: answer.window } : {}) } : pick === 'thinking' ? { thinking: (value ?? undefined) as Thinking | undefined } : { mode: value as Mode });
+  },
+
+  /** Sets the session's goal with its budget; begun at once, or when the turn running now ends. `auto`: worked on in `ask` where the session is `careful`, which it goes back to after. */
+  async setGoal(text: string, budget: { turns?: number; tokens?: number; minutes?: number }, auto = false): Promise<boolean> {
+    if (state.active === BENCH) return false;
+    return changeGoal(state.active, { set: { text, budget, ...(auto ? { auto } : {}) } });
+  },
+
+  /** Pauses the goal, sets it going again, or ends it. */
+  async goalState(to: 'active' | 'paused' | 'ended'): Promise<void> {
+    if (state.active !== BENCH) await changeGoal(state.active, { state: to });
+  },
+
+  setPop(pop: Pick | 'goal' | undefined): void {
+    set({ pop: state.pop === pop ? undefined : pop });
+  },
+
+  /** `room`: whether the page has room to dock it, should that be how it was last used. */
+  togglePanel(tool: Tool, turn?: number, room = false): void {
+    const side = state.docks[state.active];
+    if (side?.open === tool) {
+      set({ pop: undefined, docks: { ...state.docks, [state.active]: turn === undefined ? folded(side) : putAt(side, { tool, turn }) } });
+      return;
+    }
+    const open = state.panels[state.active];
+    if (room && open?.tool !== tool && state.docked.includes(tool)) {
+      set({ pop: undefined, docks: { ...state.docks, [state.active]: putAt(side, { tool, turn }) }, ...seen(state.active, tool) });
+      return;
+    }
+    const same = open?.tool === tool && turn === undefined;
+    set({ pop: undefined, panels: { ...state.panels, [state.active]: same ? undefined : { tool, full: open?.full ?? false, turn } }, ...seen(state.active, tool) });
+  },
+
+  /** Shows a tool in a session's page if it is not there yet: the way it was last used, beside the conversation or in its small window. */
+  showTool(id: string, tool: Tool): void {
+    const side = state.docks[id];
+    if (side?.open === tool) return;
+    if (standsAt(side, tool) && state.docked.includes(tool)) set({ docks: { ...state.docks, [id]: putAt(side, { tool }) }, ...seen(id, tool) });
+    else if (state.panels[id]?.tool !== tool) set({ panels: { ...state.panels, [id]: { tool, full: false } }, ...seen(id, tool) });
+  },
+
+  /** Its mark stands at the right again, where the person had closed it; no window opens. */
+  markTool(id: string, tool: Tool): void {
+    if (state.away[id]?.includes(tool) === true) set(seen(id, tool));
+  },
+
+  /** Closed: nothing of it stays at the right, but for what goes on in it by itself. */
+  closePanel(): void {
+    const open = state.panels[state.active];
+    set({ panels: { ...state.panels, [state.active]: undefined }, ...(open === undefined ? {} : shut(state.active, open.tool)) });
+  },
+
+  /** Out of sight and kept: its mark is in the strip until it is closed. Members and commands have theirs while they are at work. */
+  suspendPanel(): void {
+    const open = state.panels[state.active];
+    if (open === undefined) return;
+    set({ panels: { ...state.panels, [state.active]: undefined }, ...(waits(open.tool) ? { docks: { ...state.docks, [state.active]: putDown(state.docks[state.active], { tool: open.tool }) } } : {}) });
+  },
+
+  toggleFull(): void {
+    const open = state.panels[state.active];
+    if (open !== undefined) set({ panels: { ...state.panels, [state.active]: { ...open, full: !open.full } } });
+  },
+
+  /** The small window open goes to the right and stands open there; those there before it stay in the strip. */
+  dockPanel(): void {
+    const open = state.panels[state.active];
+    if (open === undefined) return;
+    set({ panels: { ...state.panels, [state.active]: undefined }, docks: { ...state.docks, [state.active]: putAt(state.docks[state.active], { tool: open.tool, turn: open.turn }) }, docked: [...new Set([...state.docked, open.tool])] });
+  },
+
+  /** The one open at the right becomes a small window again; `keep`: only because there is no room now, so it docks again next time. */
+  undock(keep = false): void {
+    const side = state.docks[state.active];
+    const dock = openAt(side);
+    if (dock === undefined) return;
+    set({ docks: { ...state.docks, [state.active]: takenFrom(side, dock.tool) }, panels: { ...state.panels, [state.active]: { tool: dock.tool, full: false, turn: dock.turn } }, ...(keep ? {} : { docked: state.docked.filter((tool) => tool !== dock.tool) }) });
+  },
+
+  /** One of those at the right opened beside the conversation; none: all of them in the strip. */
+  openDock(tool: Tool | undefined): void {
+    const side = state.docks[state.active];
+    if (tool !== undefined) set({ docks: { ...state.docks, [state.active]: putAt(side, { tool }) }, ...seen(state.active, tool) });
+    else if (side !== undefined) set({ docks: { ...state.docks, [state.active]: folded(side) } });
+  },
+
+  /** The one open at the right fills the page; made small, it is a small window. It opens at the right again next time. */
+  growDock(): void {
+    const side = state.docks[state.active];
+    const dock = openAt(side);
+    if (dock !== undefined) set({ docks: { ...state.docks, [state.active]: takenFrom(side, dock.tool) }, panels: { ...state.panels, [state.active]: { tool: dock.tool, full: true, turn: dock.turn } } });
+  },
+
+  /** The one open at the right closed, as a small window is (`closePanel`). */
+  closeDock(): void {
+    const open = state.docks[state.active]?.open;
+    if (open !== undefined) set(shut(state.active, open));
+  },
+
+  setDockWidth(dockWidth: number): void {
+    set({ dockWidth });
+  },
+
+  setCorner(corner: Corner): void {
+    set({ corner });
+  },
+
+  say,
+  /** The same, for something that was asked for and is done. */
+  done: (text: string, rest: { readonly path?: string; readonly act?: MessageAct } = {}): void => set({ message: { text, ok: true, ...rest } }),
+  unsay(message: Message): void {
+    if (state.message === message) set({ message: undefined });
+  },
+  fail,
+  closeFell(): void {
+    set({ fell: false });
+  },
+  closeProblem(): void {
+    set({ problem: undefined });
+  },
+  ask,
+  listed,
+  refreshSummaries,
+  refreshProjects,
+};

@@ -1,0 +1,132 @@
+/** What stands beside a handoff, from the record: what the person said, in this turn and before it, and the steps left. */
+
+import type { Line, Message } from '@sccode/home/format';
+import { describe, expect, it } from 'vitest';
+
+import { carried, EARLIER_TOKENS, HANDOFF, handoffRequest, keptFrom, retold } from './handoff.ts';
+import { roughTokens } from './tokens.ts';
+
+const at = '2026-12-23T08:00:00.000Z';
+const lines = (...facts: readonly object[]): Line[] => facts.map((fact, line) => ({ line, at, ...fact }) as Line);
+const start = (n: number, by: string, more: object = {}): object => ({ kind: 'turn-start', n, after: n - 1, by, ...more });
+const said = (who: string, text: string): object => ({ kind: 'said', who, text });
+const todo = (...states: readonly string[]): object => ({ kind: 'call', id: 'c1.1', tool: 'todo', args: { items: states.map((state, n) => ({ text: `step ${String(n + 1)}`, state })) } });
+
+describe('what goes on beside a handoff', () => {
+  it('this turn\'s words, with what was said meanwhile, after those of earlier turns; the program\'s and the model\'s own are left out', () => {
+    const record = lines(start(1, 'person'), said('person', 'Before.'), start(2, 'person'), said('person', '把八個都做完'), said('app', 'Working memory: about 52%'), said('agent', 'Yes.'), said('person', '用華文回答'));
+    const before = 'What the person said in earlier turns, word for word:\n[turn 1] Before.\n\n';
+    expect(carried(record, 99)).toBe(`${before}What the person said in this turn before that, word for word:\n把八個都做完\n\n用華文回答`);
+    // Words after the line kept from are still there as they are.
+    expect(carried(record, 6)).toBe(`${before}What the person said in this turn before that, word for word:\n把八個都做完`);
+  });
+
+  it('a turn that carries on another, or asks it again, is about that one\'s words; a member\'s, about its lead\'s', () => {
+    expect(carried(lines(start(1, 'person'), said('person', 'Fix it.'), start(2, 'app', { continues: 1 }), said('app', 'sccode stopped')), 99)).toBe('What the person said in this turn before that, word for word:\nFix it.');
+    expect(carried(lines(start(1, 'person'), said('person', 'Fix it.'), start(2, 'person', { again: 1 })), 99)).toBe('What the person said in this turn before that, word for word:\nFix it.');
+    expect(carried(lines(start(1, 'lead'), said('lead', 'Write the tests.')), 99)).toBe('What the lead agent said in this turn before that, word for word:\nWrite the tests.');
+  });
+
+  it('a turn no one spoke in is about what began it; one the person began to set memory aside, about nothing', () => {
+    expect(carried(lines(start(1, 'schedule'), said('app', 'A scheduled task: check the links.'), said('app', 'Budget: 5')), 99)).toBe('What this turn began with, word for word:\nA scheduled task: check the links.');
+    expect(carried(lines(start(1, 'person'), said('app', 'The person asked for your working memory to be set aside now.')), 99)).toBeUndefined();
+  });
+
+  it('earlier words: oldest first, each with its turn; not those of turns undone; a member\'s lead\'s are told as the lead\'s', () => {
+    const record = lines(start(1, 'person'), said('person', 'Use tabs.'), said('person', 'And no semicolons.'), start(2, 'person'), said('person', 'Undone.'), { kind: 'undo', to: 1 }, start(3, 'person', { after: 1 }), said('person', 'Add a test.'), start(4, 'schedule'), said('app', 'A scheduled task: check the links.'));
+    expect(carried(record, 99)).toBe('What the person said in earlier turns, word for word:\n[turn 1] Use tabs.\n\n[turn 1] And no semicolons.\n\n[turn 3] Add a test.\n\nWhat this turn began with, word for word:\nA scheduled task: check the links.');
+    expect(carried(lines(start(1, 'lead'), said('lead', 'Write it.'), start(2, 'lead'), said('lead', 'Again.')), 99)).toBe('What the lead agent said in earlier turns, word for word:\n[turn 1] Write it.\n\nWhat the lead agent said in this turn before that, word for word:\nAgain.');
+  });
+
+  it('many earlier words: the newest that fit, whole, and how many there were; a very long one by its start, saying so', () => {
+    const turns = Array.from({ length: 200 }, (_, i) => [start(i + 1, 'person'), said('person', `Message ${String(i + 1)}: ${'word '.repeat(40)}`.trim())]).flat();
+    const text = carried(lines(...turns, start(201, 'person'), said('person', 'Now.')), 999)!;
+    const earlier = text.slice(0, text.indexOf('\n\nWhat the person said in this turn'));
+    const told = [...earlier.matchAll(/^\[turn (\d+)\] Message \1: (?:word ){39}word$/gm)].map((one) => Number(one[1]));
+    expect(told.length).toBeGreaterThan(40);
+    expect(told).toEqual(Array.from({ length: told.length }, (_, i) => 201 - told.length + i));
+    expect(earlier).toContain(`What the person said in earlier turns, word for word (the last ${String(told.length)} of 200 messages; recall finds the others):\n`);
+    expect(roughTokens(earlier)).toBeLessThan(EARLIER_TOKENS + 60);
+    // A smaller window has less room for them, and one far too small none.
+    const small = carried(lines(...turns, start(201, 'person'), said('person', 'Now.')), 999, 32_000)!;
+    expect(roughTokens(small)).toBeLessThan(1_100);
+    expect(carried(lines(...turns, start(201, 'person'), said('person', 'Now.')), 999, 100)).toBe('What the person said in this turn before that, word for word:\nNow.');
+    // One message does not take the room of the others.
+    const long = carried(lines(start(1, 'person'), said('person', 'Keep the old name.'), start(2, 'person'), said('person', '長'.repeat(9_000)), start(3, 'person')), 99)!;
+    expect(long).toContain('[turn 1] Keep the old name.\n\n[turn 2] 長長');
+    expect(long).toMatch(/長\n\[… 8,0\d\d more characters; recall finds the rest\]$/);
+    // Never half a character.
+    expect(carried(lines(start(1, 'person'), said('person', '😀'.repeat(9_000)), start(2, 'person')), 99)).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+  });
+
+  it('the steps last shown while some are left; long words by their start, saying so', () => {
+    expect(carried(lines(start(1, 'person'), todo('done', 'doing', 'todo')), 99)).toBe('The steps as you last showed them to the person (todo):\n- done: step 1\n- doing: step 2\n- todo: step 3');
+    expect(carried(lines(start(1, 'person'), todo('todo'), todo('done')), 99)).toBeUndefined();
+    const long = carried(lines(start(1, 'person'), said('person', 'x'.repeat(5_000))), 99)!;
+    expect(long).toContain('(its first 4,000 characters; recall finds the rest):\n');
+    expect(long.length).toBeLessThan(4_200);
+  });
+});
+
+describe('a conversation in short', () => {
+  const source = { session: 's', line: 1 };
+  const person = (text: string): Message => ({ role: 'user', who: 'person', parts: [{ type: 'text', text }, { type: 'image', path: 'files/a.png', name: 'a.png' }], source });
+  const work = (n: number): Message[] => [
+    { role: 'assistant', parts: [{ type: 'think', text: 'hm' }], calls: [{ id: `c1.${String(n)}`, tool: 'shell', args: { command: `echo ${String(n)}` } }], source },
+    { role: 'tool', call: `c1.${String(n)}`, ok: n % 2 === 0, parts: [{ type: 'text', text: '😀'.repeat(3_000) }], source },
+  ];
+
+  it('the words of both, calls and results cut, pictures by name; the oldest left out first, and that said', () => {
+    const all = [person('Look at this.'), ...work(1), ...work(2)];
+    const whole = retold(all, 100_000);
+    expect(whole).toContain('[the person] Look at this.\n[image: a.png]\n\n[you called shell] {"command":"echo 1"}\n\n[result, failed] 😀');
+    expect(whole).toContain('\n[… 4,000 characters …]\n');
+    expect(whole).not.toMatch(/left out\.\n\n.*left out/);
+    expect(whole).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+    const less = retold(Array.from({ length: 200 }, (_, n) => person(`Message ${String(n)}`)), 1_000);
+    expect(roughTokens(less)).toBeLessThan(1_100);
+    expect(less).toContain('Message 199');
+    const [, left] = /The oldest (\d+) of its 200 messages are left out\./.exec(less)!;
+    expect(less).not.toContain(`Message ${String(Number(left) - 1)}\n`);
+    expect(less).toContain(`Message ${left!}\n`);
+  });
+
+  it('the handoff before this one stays, for it holds all before it; one very long message does not take the room of the others', () => {
+    const note: Message = { role: 'user', who: 'app', parts: [{ type: 'text', text: 'Handoff: the goal is X.' }], source };
+    const text = retold([note, ...Array.from({ length: 100 }, (_, n) => person(`Message ${String(n)}`)), person('長'.repeat(50_000))], 1_000, true);
+    expect(text).toContain('After the first, the oldest ');
+    expect(text).toContain('[sccode] Handoff: the goal is X.');
+    expect(text).toContain('Message 99');
+    expect(roughTokens(text)).toBeLessThan(1_100);
+  });
+});
+
+describe('what stays word for word beside a handoff', () => {
+  const at = (line: number, session = 's') => ({ session, line });
+  const user = (who: 'person' | 'app', text: string, line: number, session?: string): Message => ({ role: 'user', who, parts: [{ type: 'text', text }], source: at(line, session) });
+  const step = (line: number, size: number, picture = false): Message[] => [
+    { role: 'assistant', parts: [], calls: [{ id: `c1.${String(line)}`, tool: 'shell', args: {} }, { id: `c1.${String(line)}b`, tool: 'shell', args: {} }], source: at(line) },
+    { role: 'tool', call: `c1.${String(line)}`, ok: true, parts: [{ type: 'text', text: 'x'.repeat(size * 3) }], source: at(line + 3) },
+    { role: 'tool', call: `c1.${String(line)}b`, ok: true, parts: picture ? [{ type: 'image', path: 'files/a.png' }] : [], source: at(line + 4) },
+  ];
+
+  it('whole steps from the end within an eighth of the window, 20,000 tokens at most; nothing when the last is larger', () => {
+    const all = [user('person', 'Go.', 3), ...step(10, 5_000), ...step(20, 5_000), ...step(30, 5_000)];
+    expect(keptFrom(all, 1_000_000, undefined, 's', true)).toBe(3);
+    expect(keptFrom(all, 110_000, undefined, 's', true)).toBe(20);
+    expect(keptFrom(all, 60_000, undefined, 's', true)).toBe(30);
+    expect(keptFrom(all, 30_000, undefined, 's', true)).toBeUndefined();
+    expect(keptFrom([...step(1, 9_000), ...all], 1_000_000, undefined, 's', true)).toBe(3);
+  });
+
+  it('not what an earlier handoff kept or another session said, nor the program\'s words first, nor a picture where it may be what did not fit', () => {
+    expect(keptFrom([user('app', 'Handoff.', 15), ...step(10, 10), user('app', 'Carried.', 17), ...step(20, 10)], 128_000, at(15), 's', true)).toBe(20);
+    expect(keptFrom([user('person', 'Theirs.', 90, 'parent'), user('person', 'Ours.', 3)], 128_000, at(80, 'parent'), 's', true)).toBe(3);
+    expect(keptFrom([...step(10, 10), ...step(20, 10, true), ...step(30, 10)], 128_000, undefined, 's', false)).toBe(30);
+    expect(keptFrom([...step(10, 10), ...step(20, 10, true), ...step(30, 10)], 128_000, undefined, 's', true)).toBe(10);
+  });
+
+  it('a request in the words of older records is still known for one', () => {
+    expect(handoffRequest(HANDOFF.replace('Everything before it but the last steps, where they are short, will', 'Everything before it will'))).toBe('full');
+  });
+});

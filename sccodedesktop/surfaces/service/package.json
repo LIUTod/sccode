@@ -1,0 +1,13 @@
+{
+  "name": "@sccode/service",
+  "private": true,
+  "type": "module",
+  "description": "The face without a window: the host of sessions in a process of its own, behind a local socket.",
+  "exports": {
+    ".": "./service.ts",
+    "./client": "./client.ts"
+  },
+  "dependencies": {
+    "@sccode/session": "workspace:*"
+  }
+}

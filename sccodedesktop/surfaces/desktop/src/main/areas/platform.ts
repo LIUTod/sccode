@@ -1,0 +1,214 @@
+/**
+ * The main process's part of one area: the systems it runs on. Here: the icon in the menu bar or the tray and the
+ * number on the app's icon, what closing the window does, and the word before quitting. The page says
+ * how the work stands when it changes; nothing here asks for it, so nothing runs while all is still.
+ */
+
+import { execFile } from 'node:child_process';
+import { existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { app, nativeTheme, Notification, powerMonitor, type BrowserWindow } from 'electron';
+
+import { asksFirst, closing, standingFrom, trayTip, type Language } from '../platform/standing.ts';
+import { systemTheme } from '../platform/systemtheme.ts';
+import { showBadge, TrayIcon, trayMenu } from '../platform/tray.ts';
+import { updates, type Updates } from '../platform/updates/index.ts';
+import { emulate } from './emulated.ts';
+import type { MainKit } from './kit.ts';
+
+/** False in a build that goes out (`build.mjs`). */
+declare const CHECKS: boolean;
+
+const linux = process.platform === 'linux';
+
+/** Whether a Linux desktop shows tray icons at all: whether anything on the session's bus takes them. GNOME does not without an extension, and an app hidden there would be gone. */
+export async function traysShown(run: (command: string, args: readonly string[]) => Promise<string>): Promise<boolean> {
+  const name = 'org.kde.StatusNotifierWatcher';
+  const ways: readonly (readonly [string, readonly string[]])[] = [
+    ['dbus-send', ['--session', '--print-reply', '--dest=org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus.NameHasOwner', `string:${name}`]],
+    ['gdbus', ['call', '--session', '--dest', 'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus', '--method', 'org.freedesktop.DBus.NameHasOwner', name]],
+  ];
+  for (const [command, args] of ways) {
+    try {
+      return /\btrue\b/.test(await run(command, args));
+    } catch {
+      // Not on this computer: the other one.
+    }
+  }
+  return false;
+}
+const ran = (command: string, args: readonly string[]): Promise<string> => new Promise((done, failed) => execFile(command, args, { timeout: 3000, encoding: 'utf8' }, (error, out) => (error === null ? done(out) : failed(error))));
+
+/** WM_SETTINGCHANGE. */
+const SETTING_CHANGED = 0x001a;
+
+/** How long the page has to draw the word before quitting; one that does not answer must not keep the app open. */
+const ANSWERS_MS = 2000;
+
+let updating: Updates | undefined;
+/** For the main process, before it opens a window: whether it is leaving for a new version instead. */
+export const beforeWindow = async (): Promise<boolean> => (await updating?.beforeWindow()) ?? false;
+
+export function platform(kit: MainKit): void {
+  /** Nothing of the system's is touched while the window is only drawn for a picture. */
+  const real = kit.selftest === undefined && !(CHECKS && process.env['SCCODE_SHOT'] !== undefined);
+  let standing = standingFrom(undefined);
+  let language: Language = 'zh';
+  let leaving = false;
+  /** Set once known: a tray icon can be seen here. */
+  let trays = !linux;
+  let unanswered: NodeJS.Timeout | undefined;
+
+  const does = {
+    open: () => kit.show(),
+    session: (session: string) => {
+      kit.show();
+      kit.tell('platform.open', session);
+    },
+    fresh: () => {
+      kit.show();
+      kit.tell('platform.new', true);
+    },
+    quit: () => app.quit(),
+  };
+  const icon = new TrayIcon(does);
+  /** The person's choice (`tray`; on unless turned off): on macOS the icon in the menu bar, elsewhere whether closing leaves the app in the tray. */
+  const look = (): void => {
+    if (!real || leaving) return;
+    if (trays && kit.prefs()['tray'] !== false) icon.show(standing, language);
+    else icon.hide();
+    showBadge(standing, language, kit.window());
+  };
+
+  kit.answer('platform.state', (said: unknown) => {
+    standing = standingFrom(said);
+    language = (said as { language?: unknown } | null)?.language === 'en' ? 'en' : 'zh';
+    look();
+    updating?.settled();
+  });
+  // A setting of this area changed (`tray`).
+  kit.answer('platform.look', look);
+  kit.answer('platform.reopen', () => real && kit.reopen());
+  kit.answer('platform.trays', () => trays);
+
+  // ---------- closing the window
+
+  const told = (): string => join(app.getPath('userData'), 'tray-told');
+  const hide = (window: BrowserWindow): void => {
+    // A window hidden while it fills the screen leaves an empty one behind on macOS: out of it first.
+    if (window.isFullScreen()) {
+      window.once('leave-full-screen', () => window.hide());
+      window.setFullScreen(false);
+    } else window.hide();
+    if (process.platform === 'darwin' || existsSync(told())) return;
+    // Said once: the window is gone from the taskbar, the app is not.
+    const zh = language === 'zh';
+    const [title, body] = zh ? ['sccode 仍在运行', '窗口已关闭，可从托盘图标打开或退出。关闭窗口后是否继续运行可在设置中更改。'] : ['sccode is still running', 'The window is closed. Open or quit sccode from the tray icon. Whether it keeps running can be changed in Settings.'];
+    if (linux) new Notification({ title, body }).show();
+    else icon.say(title, body);
+    try {
+      writeFileSync(told(), '');
+    } catch {
+      // Said again next time.
+    }
+  };
+  updating = updates(
+    kit,
+    () => standing.waiting.length > 0,
+    () => {
+      leaving = true;
+      icon.hide();
+      app.quit();
+    },
+  );
+  app.on('browser-window-created', (_created, window) => {
+    window.once('ready-to-show', () => {
+      updating?.drawn();
+      updating?.front();
+    });
+    window.on('focus', () => updating?.front());
+    // Windows tells every window that a setting of its own changed; that the taskbar's shade did, it says in no other way.
+    if (process.platform === 'win32') window.hookWindowMessage(SETTING_CHANGED, () => icon.look());
+    // Windows makes a new taskbar button for a window that was hidden or made again, without the number.
+    window.on('show', () => window === kit.window() && look());
+    window.on('close', (event) => {
+      if (!real || leaving || window !== kit.window()) return;
+      event.preventDefault();
+      // Quitting goes the same way as from the menu, with the window still there to say what happens.
+      if (closing(process.platform, icon.shown) === 'hide') hide(window);
+      else app.quit();
+    });
+    window.on('enter-full-screen', () => window === kit.window() && kit.tell('platform.full', true));
+    window.on('leave-full-screen', () => window === kit.window() && kit.tell('platform.full', false));
+    // Windows is being shut down or signed out of: nothing is asked.
+    window.on('query-session-end', () => (leaving = true));
+  });
+  app.on('activate', () => real && kit.show());
+
+  // ---------- quitting
+
+  /** Whether the page is there to say it: shown what is asked of it, and drawing. */
+  const ask = (): boolean => {
+    const page = kit.window()?.webContents;
+    if (page === undefined || page.isDestroyed() || page.isCrashed() || page.isLoading()) return false;
+    kit.show();
+    kit.tell('platform.quitting', { stays: kit.prefs()['stay'] === true });
+    return true;
+  };
+  app.on('before-quit', (event) => {
+    if (!real || leaving) return;
+    if (asksFirst(standing, kit.prefs()['stay'] === true) && ask()) {
+      event.preventDefault();
+      clearTimeout(unanswered);
+      unanswered = setTimeout(() => {
+        leaving = true;
+        app.quit();
+      }, ANSWERS_MS);
+      return;
+    }
+    leaving = true;
+    icon.hide();
+  });
+  kit.answer('platform.asking', () => clearTimeout(unanswered));
+  kit.answer('platform.quit', () => {
+    if (!real) return;
+    leaving = true;
+    icon.hide();
+    app.quit();
+  });
+
+  void app.whenReady().then(async () => {
+    // The computer is shutting down: no question holds it up.
+    powerMonitor.on('shutdown', () => (leaving = true));
+    if (linux) trays = await traysShown(ran);
+    look();
+  });
+
+  if (kit.selftest === undefined) return;
+  // Only for the self-test: what the icon would say and list, the word before quitting, and the system's high contrast.
+  kit.answer('platform.tray', () => ({ tip: trayTip(standing, language), lines: trayMenu(standing, language, does).items.map((item) => (item.type === 'separator' ? '-' : `${item.label}${item.sublabel === undefined || item.sublabel === '' ? '' : ` / ${item.sublabel}`}`)) }));
+  kit.answer('platform.press', (at: unknown) => trayMenu(standing, language, does).items[Number(at)]?.click());
+  kit.answer('platform.ask', ask);
+  kit.answer('platform.size', (width: unknown, height: unknown) => kit.window()?.setSize(Number(width), Number(height)));
+  kit.answer('platform.contrast', (on: unknown) => emulate(kit.window()?.webContents, on === true ? [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-color-scheme', value: 'dark' }] : []));
+  // The theme as each part has it (`selftest/theme.ts`): the page by its own look, the icon and the system's buttons by
+  // what they were last given. The system's own is changed only where `systemTheme` may.
+  if (CHECKS) {
+    let ink: string | undefined;
+    kit.answer('platform.theme', () => ({ dark: nativeTheme.shouldUseDarkColors, source: nativeTheme.themeSource, tray: icon.shade, ink, began: process.env['SCCODE_SELFTEST_SYSTEM'] === 'dark' }));
+    kit.answer('platform.turn', async (dark: unknown) => {
+      const [system, window] = [await systemTheme(), kit.window()];
+      if (system === undefined || window === undefined) return false;
+      if (process.platform !== 'darwin' && icon.shade === undefined) {
+        icon.show(standing, language);
+        const give = window.setTitleBarOverlay.bind(window);
+        window.setTitleBarOverlay = (look) => {
+          ink = look.symbolColor;
+          give(look);
+        };
+      }
+      return system.turn(dark === true);
+    });
+  }
+}

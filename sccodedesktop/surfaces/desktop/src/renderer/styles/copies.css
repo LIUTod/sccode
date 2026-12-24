@@ -1,0 +1,36 @@
+/* 項目的獨立副本（`copies.tsx`）：新會話頁上的選擇、標題列的標記、帶回與移除的框 */
+
+/* ---------- 新會話頁 ---------- */
+.copy-choice { display: grid; margin-top: 12px; padding: 8px 0; text-align: left; }
+.copy-choice label { display: flex; align-items: center; gap: 8px; min-height: 20px; font-size: 13px; line-height: 20px; color: var(--fg); }
+.copy-choice label > span:first-child { flex: 1; min-width: 0; }
+.copy-choice p { margin: 0; max-width: calc(100% - 48px); font-size: 12px; line-height: 16px; color: var(--fg-3); overflow-wrap: anywhere; }
+.copy-choice .switch:disabled { opacity: 0.45; }
+
+/* ---------- 標題列：項目後面 ---------- */
+.where .copy-mark { flex: none; padding: 0 8px; font-size: 12px; }
+.where .copy-mark::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+/* ---------- 副本裡有什麼，能做什麼 ---------- */
+.copy-box { width: min(400px, calc(100vw - 16px)); padding: 12px; overflow-y: auto; overscroll-behavior: contain; font-size: 13px; }
+.copy-box:focus { outline: none; }
+.copy-box p { margin: 0; line-height: 1.55; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.copy-page { display: grid; gap: 12px; min-width: 0; }
+.copy-page > b { font-size: 13px; font-weight: 600; }
+.copy-head { display: grid; gap: 2px; min-width: 0; }
+.copy-head b { font-size: 13px; font-weight: 600; }
+.copy-head .mono { font-family: var(--mono); font-size: 12px; color: var(--fg-3); user-select: text; }
+.copy-box p.copy-note { font-size: 12px; color: var(--fg-3); }
+.copy-box p.copy-note + p.copy-note { margin-top: -8px; }
+.copy-files { user-select: text; list-style: none; margin: 0; padding: 8px 0; max-height: 168px; overflow: auto; overscroll-behavior: contain; border-radius: var(--r-well); background: var(--sunk); }
+.copy-files li { display: flex; align-items: baseline; gap: 12px; padding: 2px 12px; }
+.copy-files li > span { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--fg); overflow-wrap: anywhere; }
+.copy-files li > small { flex: none; font-size: 12px; color: var(--fg-3); }
+.copy-files .rest { color: var(--fg-3); }
+.copy-page .row { flex-wrap: wrap; justify-content: flex-end; margin: 0; }
+.copy-page .row .spacer { flex: 1; }
+
+
+/* 圖標和這一行的字一樣大 */
+.copy-gone .slot svg { width: 14px; height: 14px; color: var(--fg-3); }
+.copy-gone:disabled { opacity: 0.45; }

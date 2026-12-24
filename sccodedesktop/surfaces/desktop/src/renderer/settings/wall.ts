@@ -1,0 +1,395 @@
+/**
+ * What lies behind the window (设置 → 外观 → 壁纸): one still picture under everything, drawn outside
+ * React, with a thin sheet and the parts' own papers over it. The picture is measured once; how much paper each part
+ * needs, and the inks that go with it, come from `legible.ts` for the window's size, and are set as variables the
+ * styles read (`styles/settings.css`, `data-wall`).
+ *
+ * While the blur or the colours are being dragged the picture as it is shown is filtered by the compositor; once they
+ * rest, the same is worked into a small copy, so nothing is filtered while the window is drawn. Idle, nothing here runs.
+ */
+
+import { useEffect, useState } from 'react';
+
+import { bridge } from '../bridge.ts';
+import { live } from '../live.ts';
+import { getPrefs, onPrefs, type Backing } from '../prefs.ts';
+import { DRAWN, drawnUrl, type DrawnId } from './drawn.ts';
+import { coversFor, cssOf, extremesOf, partsOf, saturated, type Covers, type Extremes, type Size } from './legible.ts';
+import { ACCENT_INKS, THEMES } from './themes.ts';
+
+/** Why the window shows no wallpaper although one is chosen. */
+export type WallWhy = 'solid' | 'contrast' | 'forced' | 'gone';
+/** `covers`: the papers in use, while one is shown. */
+export const wallState = live<{ readonly shown: boolean; readonly why?: WallWhy | undefined; readonly covers?: Covers | undefined }>({ shown: false });
+
+export interface Look extends Size {
+  readonly url: string;
+  /** Its middle colour: under it until it is there, and around it. */
+  readonly tone: string;
+  /** The picture it is of: while another is being measured, the last look stays. */
+  readonly of: string;
+  readonly covers: Covers;
+}
+
+/** How wide a picture is measured, how wide when it is blurred, and how wide while the blur is being dragged; at most how wide a blurred copy is made. */
+const MEASURED = 1024;
+const MEASURED_SMALL = 480;
+const MEASURED_QUICK = 240;
+const SOFT = 960;
+/** From this blur on no single point of a picture stands out any more, and a small measure sees as much as a large one. */
+const SOFT_FROM = 2;
+/** How long the blur or the colours must rest before a copy is made, and between two measures while they move. */
+const REST_MS = 260;
+const MEASURE_MS = 70;
+
+const darkNow = matchMedia('(prefers-color-scheme: dark)');
+const solidNow = matchMedia('(prefers-reduced-transparency: reduce)');
+const contrastNow = matchMedia('(prefers-contrast: more)');
+const forcedNow = matchMedia('(forced-colors: active)');
+
+/** Loaded and decoded: put on the page, it is drawn in the same frame. */
+const picture = async (url: string): Promise<HTMLImageElement> => {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return image;
+};
+
+/** The person's pictures as addresses the page can show; the bytes come from the main process, which keeps them. */
+const own = new Map<string, Promise<string | undefined>>();
+export const ownUrl = (id: string, small = false): Promise<string | undefined> => {
+  const key = `${id}${small ? '-small' : ''}`;
+  const found = own.get(key) ?? bridge.call('settings.picture', id, small).then((bytes) => (bytes instanceof Uint8Array ? URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/jpeg' })) : undefined));
+  own.set(key, found);
+  return found;
+};
+/** A picture taken away: its address is let go. */
+export function forgetPicture(id: string): void {
+  plains.delete(`own:${id}`);
+  known.delete(`own:${id}`);
+  for (const key of [id, `${id}-small`]) {
+    void own.get(key)?.then((url) => url !== undefined && URL.revokeObjectURL(url));
+    own.delete(key);
+  }
+}
+
+const canvasOf = (width: number, height: number, read: boolean): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } => {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return { canvas, context: canvas.getContext('2d', { willReadFrequently: read })! };
+};
+const highFor = (image: HTMLImageElement | HTMLCanvasElement, width: number): number => {
+  const [wide, high] = image instanceof HTMLImageElement ? [image.naturalWidth, image.naturalHeight] : [image.width, image.height];
+  return Math.max(1, Math.round((width * high) / wide));
+};
+
+/** How much larger a blurred picture is drawn, so its edges, which fade, are outside; the same for the filter and for the copy. */
+const enlarged = (blur: number, width: number): number => 1 + (4 * blur) / Math.max(width, 1);
+const filterOf = ({ blur, saturation }: Pick<Backing, 'blur' | 'saturation'>, share = 1): string => [blur > 0 ? `blur(${String(blur * share)}px)` : '', saturation === 1 ? '' : `saturate(${String(saturation)})`].filter((one) => one !== '').join(' ');
+
+/** The picture `width` points wide, blurred and coloured as asked; the blur is in the window's points, a window taken as wide as the picture is shown. */
+function treated(image: HTMLImageElement | HTMLCanvasElement, back: Backing, width: number, read: boolean): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } {
+  const height = highFor(image, width);
+  const made = canvasOf(width, height, read);
+  const larger = enlarged(back.blur, window.innerWidth);
+  const filter = filterOf(back, width / Math.max(window.innerWidth, 1));
+  if (filter !== '') made.context.filter = filter;
+  made.context.drawImage(image, (width * (1 - larger)) / 2, (height * (1 - larger)) / 2, width * larger, height * larger);
+  return made;
+}
+
+/** A picture as it was made or given, and what is known of it by how it is treated. */
+interface Plain {
+  readonly url: string;
+  readonly image: HTMLImageElement;
+  /** Drawn small once: what is measured again and again starts from here, not from the picture, which may be drawn from shapes each time. */
+  small?: HTMLCanvasElement;
+  /** What was measured of it, by how it was treated. */
+  readonly known: Map<string, Extremes>;
+  /** The copies with their treatment worked in, as addresses; the latest last. */
+  readonly copies: Map<string, string>;
+}
+const treatment = ({ blur, saturation }: Backing): string => `${String(blur)}/${String(saturation)}`;
+const AS_IT_IS = '0/1';
+
+const plains = new Map<string, Promise<Plain | undefined>>();
+/** Measures outlast the pictures: a few numbers each, and chosen again a picture is not measured again. */
+const known = new Map<string, Map<string, Extremes>>();
+/** At most this many pictures are kept loaded, and this many copies of each. */
+const KEPT = 6;
+const COPIES = 2;
+const letGo = (plain: Plain | undefined): void => plain?.copies.forEach((url) => setTimeout(() => URL.revokeObjectURL(url), 2000));
+
+function plainOf(back: Backing, dark: boolean): Promise<Plain | undefined> {
+  const key = `${back.kind}:${back.id}${back.kind === 'drawn' && dark ? ':dark' : ''}`;
+  const had = plains.get(key);
+  if (had !== undefined) {
+    // The latest used is the last to go.
+    plains.delete(key);
+    plains.set(key, had);
+    return had;
+  }
+  const made = (async (): Promise<Plain | undefined> => {
+    const url = back.kind === 'drawn' ? (DRAWN.includes(back.id as DrawnId) ? drawnUrl(back.id as DrawnId, dark) : undefined) : await ownUrl(back.id);
+    if (url === undefined) return undefined;
+    const measures = known.get(key) ?? new Map<string, Extremes>();
+    known.set(key, measures);
+    return { url, image: await picture(url), known: measures, copies: new Map() };
+  })().catch(() => undefined);
+  plains.set(key, made);
+  const oldest = plains.size > KEPT ? plains.keys().next().value : undefined;
+  if (oldest !== undefined) {
+    void plains.get(oldest)?.then(letGo);
+    plains.delete(oldest);
+  }
+  return made;
+}
+
+// A slight blur is measured as none: what it would spare is not worth a point missed.
+const asMeasured = (back: Backing): Backing => (back.blur >= SOFT_FROM ? back : { ...back, blur: 0 });
+const isMeasured = (plain: Plain, back: Backing): boolean => plain.known.has(treatment(asMeasured(back)));
+
+/** The darkest and lightest points as the picture is treated: kept, or measured now; `quick`, for a slider on its way: nearly right, and not kept. */
+function extremesFor(plain: Plain, back: Backing, quick = false): Extremes {
+  const asked = asMeasured(back);
+  const key = treatment(asked);
+  const found = plain.known.get(key);
+  if (found !== undefined) return found;
+  const plainly = quick ? plain.known.get(treatment({ ...asked, saturation: 1 })) : undefined;
+  if (plainly !== undefined) return saturated(plainly, asked.saturation);
+  const small = Math.min(MEASURED_SMALL, plain.image.naturalWidth);
+  const { canvas, context } =
+    quick || asked.blur > 0 ? treated((plain.small ??= treated(plain.image, { ...asked, blur: 0, saturation: 1 }, small, true).canvas), asked, quick ? Math.min(MEASURED_QUICK, small) : small, true) : treated(plain.image, asked, Math.min(MEASURED, plain.image.naturalWidth), true);
+  const now = extremesOf(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+  if (quick) return now;
+  if (plain.known.size > 60) plain.known.clear();
+  plain.known.set(key, now);
+  return now;
+}
+
+/** A copy with the blur and the colours in it, as an address, loaded. */
+async function copyOf(plain: Plain, back: Backing): Promise<string> {
+  const key = treatment(back);
+  const had = plain.copies.get(key);
+  if (had !== undefined) return had;
+  const sharp = Math.ceil(window.innerWidth * window.devicePixelRatio);
+  const { canvas } = treated(plain.image, back, Math.min(plain.image.naturalWidth, back.blur >= SOFT_FROM ? SOFT : Math.max(sharp, SOFT)), false);
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.94));
+  if (blob === null) return plain.url;
+  const url = URL.createObjectURL(blob);
+  await picture(url);
+  plain.copies.set(key, url);
+  for (const old of [...plain.copies.keys()].slice(0, -COPIES)) {
+    const gone = plain.copies.get(old)!;
+    plain.copies.delete(old);
+    setTimeout(() => URL.revokeObjectURL(gone), 2000);
+  }
+  return url;
+}
+
+/** The least paper the tools lay over the picture. */
+const TOOLS_PAPER = 0.56;
+
+function coversOf(extremes: Extremes, size: Size, back: Backing, dark: boolean, view: Size): Covers {
+  const { accent } = getPrefs();
+  const name = dark ? 'dark' : 'light';
+  const theme = { ...THEMES[name], inks: { ...THEMES[name].inks, accent: (ACCENT_INKS[accent] ?? ACCENT_INKS['blue']!)[name] } };
+  return coversFor(extremes, size, back, partsOf(view), theme, dark, back, TOOLS_PAPER);
+}
+const sizeOf = ({ image }: Plain): Size => ({ width: image.naturalWidth, height: image.naturalHeight });
+
+/** What one theme shows with this wallpaper, in a window of this size: the picture as it is, the paper over it, the inks. */
+export async function lookOf(back: Backing, dark: boolean, view: Size): Promise<Look | undefined> {
+  if (back.kind === 'none') return undefined;
+  const plain = await plainOf(back, dark);
+  if (plain === undefined) return undefined;
+  const extremes = extremesFor(plain, back);
+  return { ...sizeOf(plain), url: plain.url, of: back.id, tone: cssOf(extremes.middle), covers: coversOf(extremes, sizeOf(plain), back, dark, view) };
+}
+
+export const viewNow = (): Size => ({ width: window.innerWidth, height: window.innerHeight });
+
+/** Why no wallpaper is shown now, whatever is chosen: the system asks for solid surfaces. */
+export const hiddenBy = (): WallWhy | undefined => (forcedNow.matches ? 'forced' : solidNow.matches ? 'solid' : contrastNow.matches ? 'contrast' : undefined);
+
+const share = (value: number): string => String(Math.round(value * 1000) / 1000);
+/** The variables the papers and inks set, for the window or for a preview of it. */
+export function variablesOf(covers: Covers): Record<string, string> {
+  return {
+    '--wall-frame': share(covers.frame),
+    '--wall-page': share(covers.page),
+    '--wall-bar': share(covers.bar),
+    '--wall-tab': share(covers.tab),
+    ...Object.fromEntries(Object.entries(covers.inks).map(([name, ink]) => [`--${name}`, cssOf(ink)])),
+  };
+}
+const NAMES = ['--wall-frame', '--wall-page', '--wall-bar', '--wall-tab', '--fg-2', '--fg-3', '--accent', '--wait', '--ok', '--bad'];
+/** How a wallpaper lies in its box: filling it, the chosen part of it, enlarged about that part; or in one of the other ways. */
+export function placedStyle(back: Backing, larger = 1): { readonly backgroundSize: string; readonly backgroundRepeat: string; readonly backgroundPosition: string; readonly transform: string; readonly transformOrigin: string } {
+  const cover = back.fit === 'cover';
+  const point = cover ? `${String(Math.round(back.x * 1000) / 10)}% ${String(Math.round(back.y * 1000) / 10)}%` : '50% 50%';
+  const scale = (cover ? back.zoom : 1) * larger;
+  return {
+    backgroundSize: cover ? 'cover' : back.fit === 'contain' ? 'contain' : 'auto',
+    backgroundRepeat: back.fit === 'tile' ? 'repeat' : 'no-repeat',
+    backgroundPosition: point,
+    transform: scale === 1 ? 'none' : `scale(${String(Math.round(scale * 10_000) / 10_000)})`,
+    transformOrigin: point,
+  };
+}
+/** The thin sheet and the dimming over a picture, in a theme. */
+export const shadeOf = ({ veil, dim }: Pick<Backing, 'veil' | 'dim'>, dark: boolean): string => {
+  const over = ([r, g, b]: readonly number[], much: number): string => `linear-gradient(rgb(${String(r)} ${String(g)} ${String(b)} / ${share(much)}) 0 0)`;
+  return `${over(THEMES[dark ? 'dark' : 'light'].veil, veil)}, ${over([0, 0, 0], dim)}`;
+};
+/** The blur and the colours as a filter, in a box `width` wide where the window would be `view` wide. */
+export const softStyle = (back: Backing, width: number, view: number): string => filterOf(back, width / Math.max(view, 1)) || 'none';
+
+/** Sets only what changed: every one of these is read by the whole window. */
+const set = new Map<string, string>();
+function dress(root: HTMLElement, variables: Record<string, string>): void {
+  for (const [name, value] of Object.entries(variables)) {
+    if (set.get(name) === value) continue;
+    set.set(name, value);
+    root.style.setProperty(name, value);
+  }
+}
+function undress(root: HTMLElement): void {
+  for (const name of set.keys()) root.style.removeProperty(name);
+  set.clear();
+  root.removeAttribute('data-wall');
+}
+
+const FADE_MS = 200;
+
+/** Puts the wallpaper under the page, and keeps it with the settings, the theme, the system's wishes and the window's size. */
+export function hangWall(): void {
+  const layer = document.createElement('div');
+  layer.className = 'wall';
+  layer.setAttribute('aria-hidden', 'true');
+  // Two sheets: another picture comes up over the one that is there, which goes only then. The last is the shade.
+  const sheets = [document.createElement('div'), document.createElement('div')] as const;
+  const shade = document.createElement('i');
+  layer.append(...sheets, shade);
+  document.body.prepend(layer);
+
+  let front = 0;
+  let turn = 0;
+  let wasDark: boolean | undefined;
+  let measuredAt = 0;
+  let last: { readonly plain: Plain; readonly extremes: Extremes } | undefined;
+  let later: number | undefined;
+  let rests: number | undefined;
+  let gone: number | undefined;
+
+  /** Shows an address, on the sheet in front when it is there already. */
+  const put = (url: string, style: Record<string, string>, atOnce: boolean): void => {
+    let sheet = sheets[front]!;
+    if (sheet.dataset['url'] !== url) {
+      const old = sheet;
+      const fresh = old.dataset['url'] === undefined;
+      front = 1 - front;
+      sheet = sheets[front]!;
+      window.clearTimeout(gone);
+      sheet.classList.remove('on');
+      sheet.style.backgroundImage = `url("${url}")`;
+      sheet.dataset['url'] = url;
+      Object.assign(sheet.style, style);
+      sheet.style.zIndex = '1';
+      old.style.zIndex = '0';
+      const still = atOnce || fresh;
+      sheet.classList.toggle('still', still);
+      // Begun from nothing in this frame, so the change to full is a movement of its own.
+      void sheet.offsetWidth;
+      sheet.classList.add('on');
+      gone = window.setTimeout(
+        () => {
+          old.classList.remove('on');
+          old.style.backgroundImage = '';
+          delete old.dataset['url'];
+        },
+        still ? 60 : FADE_MS + 60,
+      );
+      return;
+    }
+    Object.assign(sheet.style, style);
+  };
+
+  const show = async (): Promise<void> => {
+    const mine = (turn += 1);
+    const root = document.documentElement;
+    const dark = darkNow.matches;
+    const prefs = getPrefs();
+    const back = dark ? prefs.backDark : prefs.backLight;
+    const why = back.kind === 'none' ? undefined : hiddenBy();
+    const plain = back.kind === 'none' || why !== undefined ? undefined : await plainOf(back, dark);
+    if (mine !== turn) return;
+    window.clearTimeout(rests);
+    if (plain === undefined) {
+      layer.classList.remove('there');
+      undress(root);
+      wallState.set({ shown: false, why: back.kind === 'none' ? undefined : (why ?? 'gone'), covers: undefined });
+      return;
+    }
+    // While a slider moves the picture follows it at once, and is measured a few times a second.
+    const key = treatment(back);
+    const copy = key === AS_IT_IS ? plain.url : plain.copies.get(key);
+    let extremes: Extremes;
+    window.clearTimeout(later);
+    if (last?.plain === plain && !isMeasured(plain, back) && performance.now() - measuredAt < MEASURE_MS) {
+      extremes = last.extremes;
+      later = window.setTimeout(soon, MEASURE_MS);
+    } else {
+      extremes = extremesFor(plain, back, copy === undefined);
+      measuredAt = performance.now();
+      last = { plain, extremes };
+    }
+    const covers = coversOf(extremes, sizeOf(plain), back, dark, viewNow());
+    dress(root, variablesOf(covers));
+    root.setAttribute('data-wall', '');
+    layer.style.backgroundColor = cssOf(extremes.middle);
+    shade.style.background = shadeOf(back, dark);
+    const themeTurned = wasDark !== undefined && wasDark !== dark;
+    wasDark = dark;
+    if (copy !== undefined) put(copy, { filter: 'none', ...placedStyle(back) }, themeTurned || !wallState.get().shown);
+    else {
+      put(plain.url, { filter: filterOf(back), ...placedStyle(back, enlarged(back.blur, window.innerWidth)) }, themeTurned || !wallState.get().shown);
+      rests = window.setTimeout(() => {
+        extremesFor(plain, back);
+        void copyOf(plain, back).then(() => mine === turn && soon());
+      }, REST_MS);
+    }
+    layer.classList.add('there');
+    wallState.set({ shown: true, why: undefined, covers });
+  };
+
+  let waiting = false;
+  const soon = (): void => {
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(() => {
+      waiting = false;
+      void show();
+    });
+  };
+  onPrefs(soon);
+  for (const query of [darkNow, solidNow, contrastNow, forcedNow]) query.addEventListener('change', soon);
+  // Only while there is one: a window without a wallpaper does nothing when its size changes.
+  window.addEventListener('resize', () => wallState.get().shown && soon());
+  void show();
+}
+
+/** A look for a preview, worked out again when what it depends on changes; undefined until it is there, or when there is none. */
+export function useLook(back: Backing | undefined, dark: boolean, again: unknown): Look | undefined {
+  const [look, setLook] = useState<Look | undefined>();
+  useEffect(() => {
+    let mounted = true;
+    if (back === undefined) setLook(undefined);
+    else void lookOf(back, dark, viewNow()).then((found) => mounted && setLook(found));
+    return () => {
+      mounted = false;
+    };
+  }, [back, dark, again]);
+  return look;
+}

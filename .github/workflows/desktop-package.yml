@@ -1,0 +1,97 @@
+# On a tag (v1.2.0, v1.2.0-preview.1): the packages of the three systems, on a draft release that nobody sees until it
+# is published. The key that signs latest.json is never here: that is
+# signed on the computer of who makes the release.
+name: desktop package
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, app: mac-arm64/sccode.app }
+          - { os: windows-latest, app: win-unpacked/sccode.exe }
+          - { os: ubuntu-latest, app: linux-unpacked/sccode }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: sccodedesktop/surfaces/desktop
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v4
+      - name: the tag is the version, and its notes are written
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "v$version" = "$GITHUB_REF_NAME"
+          test -s "changes/$version.zh.md"
+          test -s "changes/$version.en.md"
+      - uses: ./.github/actions/desktop-setup
+        with:
+          window: true
+      # Kept out of the repository: the list of applications conversations can be brought in from, with their marks.
+      - name: the list of sources for the import
+        working-directory: sccodedesktop
+        env:
+          IMPORT_SOURCES: ${{ secrets.IMPORT_SOURCES }}
+        run: |
+          test -n "$IMPORT_SOURCES" || { echo "::error::The secret IMPORT_SOURCES is not set."; exit 1; }
+          printf %s "$IMPORT_SOURCES" | base64 -d | tar -xz -C session
+      - name: package
+        run: node scripts/package.mjs
+        env:
+          # Certificates, once there are any. Not set: signed for no one.
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE || secrets.WINDOWS_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE_PASSWORD || secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # What goes out has no self-test in it: it is opened with an empty home, and the same app with the self-test walks.
+      - name: the app that goes out opens
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node scripts/opens.mjs dist/packages/${{ matrix.app }}
+        env:
+          SCCODE_SELFTEST_NO_SANDBOX: ${{ runner.os == 'Linux' && '1' || '' }}
+      - name: self-test of the packed app
+        uses: ./.github/actions/desktop-self-test
+        with:
+          packed: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ runner.os }}
+          path: |
+            sccodedesktop/surfaces/desktop/dist/packages/*.dmg
+            sccodedesktop/surfaces/desktop/dist/packages/*.zip
+            sccodedesktop/surfaces/desktop/dist/packages/*.exe
+            sccodedesktop/surfaces/desktop/dist/packages/*.AppImage
+            sccodedesktop/surfaces/desktop/dist/packages/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  draft:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          # Not the self-test's pictures.
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - name: a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tail=()
+          case "$GITHUB_REF_NAME" in *-*) tail=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" "${tail[@]}"

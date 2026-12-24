@@ -1,0 +1,99 @@
+/* The windows about the whole app: sections down the left, each page made of parts (`sections.tsx`). */
+
+/* ---------- The window: in the middle of the page, as high for every section, so nothing jumps between them ---------- */
+.panel.wide { left: 0; right: 0; top: calc(var(--tools-h) + 10px); width: min(var(--wide), calc(100% - 24px)); height: min(700px, calc(100% - var(--tools-h) - var(--composer-h) - 44px)); max-height: none; margin-inline: auto; }
+/* What is under a window as large as this is not drawn: its words would show through and in the gap below. */
+.stage:has(> .panel.wide) > :is(.chat, .to-latest, .overview) { visibility: hidden; }
+.stage.full .panel.wide { width: auto; height: auto; margin-inline: 12px; }
+.panel.wide > .panel-head { padding-left: 16px; touch-action: auto; }
+/* A choice of a few, in every one of these windows: as high as a field. */
+:is(.is-settings, .is-tasks, .is-usage) .segmented { padding: 2px; }
+:is(.is-settings, .is-tasks, .is-usage) .segmented .thumb { top: 2px; bottom: 2px; }
+:is(.is-settings, .is-tasks, .is-usage) .segmented button { height: 28px; padding: 0 12px; white-space: nowrap; }
+.panel-body:has(> .sectioned) { display: block; padding: 0; overflow: hidden; container: sectioned / inline-size; -webkit-mask-image: none; mask-image: none; animation: none; }
+
+.sectioned { height: 100%; display: grid; grid-template-columns: 160px minmax(0, 1fr); }
+.sectioned.alone { grid-template-columns: minmax(0, 1fr); }
+.sections { display: flex; flex-direction: column; gap: 2px; padding: 16px 8px; overflow-y: auto; scrollbar-width: none; box-shadow: 1px 0 0 var(--edge); }
+.sections button { flex: none; display: flex; align-items: center; gap: 8px; height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.sections button:hover { background: var(--hover); color: var(--fg); }
+.sections button:active { transform: none; background: var(--hover-strong); }
+.sections button:focus-visible { outline-offset: -2px; }
+.sections button[aria-selected="true"] { background: var(--hover-strong); color: var(--fg); font-weight: 500; }
+.sections svg { flex: none; width: 16px; height: 16px; color: var(--fg-3); }
+.sections button:is(:hover, [aria-selected="true"]) svg { color: inherit; }
+.sections .num { margin-left: auto; font-family: inherit; font-size: 12px; color: var(--fg-3); font-weight: 400; }
+.sectioned-main { container: set / inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.sectioned-page { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px 24px; scrollbar-gutter: stable; }
+.sectioned.alone .sectioned-page { padding-inline: 16px; }
+.sectioned-page:focus { outline: none; }
+.page-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: var(--h-m); margin: 0 0 16px; }
+.page-name h3 { margin: 0; font-size: 17px; font-weight: 600; line-height: 24px; overflow-wrap: anywhere; }
+.page-name .link { grid-column: 1 / -1; justify-self: start; }
+.page-name .link { margin-left: -2px; min-height: 24px; color: var(--fg-3); font-weight: 400; }
+.page-name .link:hover { color: var(--fg); text-decoration: none; }
+.page-name .link svg { width: 12px; height: 12px; }
+.page-foot { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 24px; box-shadow: 0 -1px 0 var(--edge); }
+.sectioned.alone .page-foot { padding-inline: 16px; }
+.page-top > .search { flex: 1 1 180px; width: auto; max-width: 360px; }
+:is(.page-top, .page-foot) > .grow { flex: 1; min-width: 0; }
+/* Over a page and not scrolled with it: what holds for all of it. */
+.page-top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 48px; padding: 8px 24px; box-shadow: 0 1px 0 var(--edge); }
+.sectioned.alone .page-top { padding-inline: 16px; }
+/* The parts of a page, one under the other; no wider than a line is read. */
+.page-parts { display: grid; gap: 24px; align-content: start; }
+.page-parts > * { min-width: 0; }
+.page-parts, .page-name:has(+ .page-parts) { max-width: 860px; }
+/* Nothing there yet: one sentence and one thing to press. */
+.page-none { display: grid; justify-items: center; gap: 12px; padding: 64px 0 32px; text-align: center; }
+.page-none p { margin: 0; font-size: 13px; color: var(--fg-2); }
+.page-none small { font-size: 12px; color: var(--fg-3); }
+
+/* ---------- A part ---------- */
+.part { display: grid; gap: 8px; min-width: 0; }
+.part-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; }
+.part-head h4 { margin: 0; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--fg); }
+.part-head h4 .num { margin-left: 8px; font-family: inherit; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.part-head > p { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.part-body { min-width: 0; padding: 4px 12px; border-radius: var(--r-well); background: var(--sunk); }
+.part-body.bare { padding: 0; background: none; }
+/* Notes and skills stand on the window itself, told apart by space. */
+:is(.is-memory, .is-skills) .part-body { padding: 0; background: none; }
+:is(.is-memory, .is-skills) :is(.part-body:not(.bare) > * + *, .part-more-body > *) { border-top: 0; }
+/* Between two lines of one part. */
+.part-body:not(.bare) > * + *, .part-more-body > * { border-top: 1px solid var(--edge); }
+/* Lists stand on the window itself, told apart by space; only a group of settings has a quiet ground of its own. */
+:is(.is-tasks, .is-usage, .is-projects) .part-body { padding: 0; background: none; }
+:is(.is-tasks, .is-usage, .is-projects) :is(.part-body > * + *, .part-more-body > *) { border-top: 0; }
+.part-none { margin: 0; padding: 8px 0; font-size: 13px; color: var(--fg-3); }
+.part-foot { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+
+.part-way { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 8px 0; border: 0; background: transparent; text-align: left; }
+.part-way:active { transform: none; }
+.part-way > :first-child { flex: 1; }
+.part-way > svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out), color var(--t-press) linear; }
+.part-way:hover > svg { transform: translateX(2px); color: var(--fg); }
+
+.show-all { justify-content: center; gap: 4px; min-height: var(--h-m); padding: 4px 0; color: var(--fg-3); font-size: 12px; }
+.show-all:hover { color: var(--fg); }
+.show-all > :first-child { flex: none; }
+.show-all:hover > svg { transform: none; }
+
+.part-more > button { width: 100%; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: color var(--t-press) linear; }
+.part-more > button:active { transform: none; }
+.part-more > button > .ell { flex: 1; font-size: 12px; color: var(--fg-3); }
+.part-more > button:hover { color: var(--fg); }
+.part-more > button svg { width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.part-more > button[aria-expanded="true"] svg { transform: rotate(90deg); }
+
+/* ---------- Too narrow for two columns: the sections in a row, their names alone ---------- */
+@container sectioned (max-width: 599px) {
+  .sectioned { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .sections { flex-direction: row; gap: 2px; padding: 8px 12px; overflow: auto hidden; box-shadow: 0 1px 0 var(--edge); }
+  .sections button { height: var(--h-s); padding: 0 12px; border-radius: var(--r-pill); }
+  .sections svg { display: none; }
+  .sectioned.alone { grid-template-rows: minmax(0, 1fr); }
+  .sectioned-page { padding: 12px 16px 24px; }
+  :is(.page-foot, .page-top) { padding-inline: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .part-way > svg, .part-more > button svg { transition: none; } }

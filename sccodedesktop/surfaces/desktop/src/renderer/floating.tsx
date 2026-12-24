@@ -1,0 +1,196 @@
+/**
+ * What opens over a list, at the row it is about: a menu of what can be done, and a question before something is
+ * removed. In the page's top layer, so no panel cuts it off; one press outside or Escape closes it, and the focus goes
+ * back to where it was. Every question before something is lost is this one: at what it is about, inside the window that
+ * is in, 取消 first and the deed after it.
+ */
+
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+
+import { placed, type Room } from './floatplace.ts';
+import { t } from './i18n.ts';
+import { Icon, type IconName } from './icons.tsx';
+
+/** Where it opens: at the pointer, or under an element. */
+export type At = { readonly x: number; readonly y: number } | Element;
+
+interface Props {
+  readonly at: At;
+  readonly onClose: () => void;
+  readonly className: string;
+  readonly role: 'menu' | 'alertdialog';
+  readonly label: string;
+  /** Which of its buttons begins with the focus. */
+  readonly first: string;
+  readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  /** All of it inside the small window of what it is about, not only inside the page. */
+  readonly inside?: boolean;
+  readonly children: ReactNode;
+}
+
+const PAGE = (): Room => ({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight });
+/** The small window an element is in, as far as it is on the page. */
+const windowOf = (at: At): Room | undefined => {
+  const its = at instanceof Element ? at.closest('.panel, .side-dock')?.getBoundingClientRect() : undefined;
+  const page = PAGE();
+  return its === undefined ? undefined : { left: Math.max(its.left, page.left), top: Math.max(its.top, page.top), right: Math.min(its.right, page.right), bottom: Math.min(its.bottom, page.bottom) };
+};
+
+function Floating({ at, onClose, className, role, label, first, onKeyDown, inside = false, children }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const back = useRef<Element | null>(document.activeElement);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (element === null) return;
+    const its = inside ? windowOf(at) : undefined;
+    // Narrower than it is wide: as wide as the window lets it.
+    if (its !== undefined) element.style.maxWidth = `${String(its.right - its.left - 16)}px`;
+    element.showPopover();
+    const { offsetWidth: width, offsetHeight: height } = element;
+    // A window lower than the question itself holds none of it: then the page does.
+    const room = its !== undefined && its.bottom - its.top >= height + 16 ? its : PAGE();
+    const pointer = !(at instanceof Element);
+    const from: Room = pointer ? { left: at.x, top: at.y, right: at.x, bottom: at.y } : at.getBoundingClientRect();
+    const { x, y } = placed({ from, size: { width, height }, room, pointer });
+    element.style.left = `${String(x)}px`;
+    element.style.top = `${String(y)}px`;
+    // It grows out of what it is about.
+    const out = pointer ? from.left : (from.left + from.right) / 2;
+    element.style.setProperty('--from-x', `${String(Math.round(Math.max(0, Math.min(width, out - x))))}px`);
+    element.style.setProperty('--from-y', y < from.top ? '100%' : '0');
+    element.querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
+    const away = (): void => onClose();
+    window.addEventListener('resize', away);
+    return () => {
+      window.removeEventListener('resize', away);
+      // Gone while the focus was in it: it goes back to the row, unless something else has taken it.
+      if (back.current instanceof HTMLElement && back.current.isConnected && (document.activeElement === document.body || document.activeElement === null)) back.current.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <div
+      ref={box}
+      popover="auto"
+      className={`floating ${className}`}
+      role={role}
+      aria-label={label}
+      onToggle={(event) => event.newState === 'closed' && onClose()}
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        // The keys are its own while it is open: Escape closes it, not the window under it.
+        event.stopPropagation();
+        event.nativeEvent.stopImmediatePropagation();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        } else onKeyDown?.(event);
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+export interface MenuItem {
+  readonly id: string;
+  readonly icon: IconName;
+  readonly name: string;
+  readonly run: () => void;
+  readonly danger?: true;
+  /** The keys that do the same, as this system writes them. */
+  readonly key?: string;
+  /** What comes of it, in a word, where that is not in its name. */
+  readonly note?: string;
+  /** More of it, while the pointer rests on it. */
+  readonly hint?: string;
+}
+
+/** `null`: a line between groups. */
+export function Menu({ at, label, items, onClose }: { readonly at: At; readonly label: string; readonly items: readonly (MenuItem | null)[]; readonly onClose: () => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  const move = (event: KeyboardEvent): void => {
+    const buttons = [...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const now = buttons.indexOf(document.activeElement as HTMLElement);
+    const to = event.key === 'ArrowDown' ? now + 1 : event.key === 'ArrowUp' ? now - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : undefined;
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      onClose();
+    }
+    if (to === undefined) return;
+    event.preventDefault();
+    buttons[(to + buttons.length) % buttons.length]?.focus();
+  };
+  return (
+    <Floating at={at} label={label} role="menu" className="menu" first={'[role="menuitem"]'} onClose={onClose} onKeyDown={move}>
+      <div ref={list} role="none">
+        {items.map((item, index) =>
+          item === null ? (
+            <div key={`line-${String(index)}`} className="menu-sep" role="separator" />
+          ) : (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              data-item={item.id}
+              title={item.hint}
+              className={`menu-item${item.danger === true ? ' danger' : ''}`}
+              onPointerMove={(event) => event.currentTarget.focus({ preventScroll: true })}
+              onClick={() => {
+                onClose();
+                item.run();
+              }}
+            >
+              <Icon name={item.icon} />
+              {item.name}
+              {item.note === undefined ? null : <span className="menu-key">{item.note}</span>}
+              {item.key === undefined ? null : <span className="menu-key">{item.key}</span>}
+            </button>
+          ),
+        )}
+      </div>
+    </Floating>
+  );
+}
+
+interface Question {
+  readonly at: At;
+  readonly title: string;
+  readonly text: string;
+  readonly yes: string;
+  /** Nothing is lost by a yes. */
+  readonly harmless?: true;
+  readonly className?: string;
+  /** What it is about, between the words and the buttons. */
+  readonly children?: ReactNode;
+  readonly onYes: () => void;
+  readonly onClose: () => void;
+}
+
+/** Asked before something is removed, or run that the person has not seen; it begins on 取消. */
+export function Confirm({ at, title, text, yes, harmless, className, children, onYes, onClose }: Question) {
+  const id = useId();
+  return (
+    <Floating at={at} label={title} role="alertdialog" className={className === undefined ? 'confirm' : `confirm ${className}`} first='[data-act="no"]' inside onClose={onClose}>
+      <b>{title}</b>
+      <p id={id}>{text}</p>
+      {children}
+      <div className="row">
+        <button type="button" className="btn quiet small" data-act="no" aria-describedby={id} onClick={onClose}>
+          {t('取消')}
+        </button>
+        <button
+          type="button"
+          className={`btn quiet small${harmless === true ? '' : ' danger'}`}
+          data-act="yes"
+          onClick={() => {
+            onClose();
+            onYes();
+          }}
+        >
+          {yes}
+        </button>
+      </div>
+    </Floating>
+  );
+}

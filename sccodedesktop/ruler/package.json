@@ -1,0 +1,14 @@
+{
+  "name": "@sccode/ruler",
+  "private": true,
+  "type": "module",
+  "description": "The ruler: how each turn went, from the record alone.",
+  "exports": {
+    "./outcomes": "./outcomes/outcomes.ts",
+    "./memory": "./memory.ts",
+    "./skills": "./skills.ts"
+  },
+  "dependencies": {
+    "@sccode/home": "workspace:*"
+  }
+}

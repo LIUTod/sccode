@@ -1,0 +1,537 @@
+/**
+ * What the model is told, in four layers: the floor, the seed, what it knows (notes), and
+ * where it is. It is told in two pieces: the system text, the same in every session of this person's, and what holds
+ * for this project and this session, before the conversation. Services keep the beginning of a request only as far as
+ * it is the same, and the tools come after the system text: one path in it, and each new session paid for all of it.
+ * `systemSections` is pure; `layersFor` reads this computer and the home.
+ */
+
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { arch, release, version } from 'node:os';
+import { basename, dirname, isAbsolute, join } from 'node:path';
+
+import type { Mode } from '@sccode/hands';
+import { readNote, type SessionFact } from '@sccode/home/format';
+import { readGrowth, type Home } from '@sccode/home/store';
+import { sameSentence } from '@sccode/ruler/memory';
+
+import { copyAt } from './copies.ts';
+import { FLOOR } from './floor.ts';
+import { INSTRUCTION_NAMES, instructedWords } from './instructed.ts';
+import { notesShown, type NotesFile } from './known.ts';
+import { findSkills, skillsChanged, skillsText, type FoundSkill } from './skills.ts';
+import { tidiedSince, type TidyOp } from './tidy.ts';
+import { foundWords, seedHash } from './trial.ts';
+
+/** Where the agent is: facts it cannot know by itself. */
+export interface Surroundings {
+  readonly today: Date;
+  readonly timeZone: string;
+  /** `macOS 26.5 (arm64)`, as said to the model. */
+  readonly computer: string;
+  readonly shell: string;
+  readonly project: string;
+  /** The branch, when the project is a git repository; `null` when it is not one. */
+  readonly git: { readonly branch?: string } | null;
+  /** The project is a copy of another folder's, made for this session (`copies.ts`). */
+  readonly copy?: NonNullable<SessionFact['copy']>;
+  /** What is in it (`inFolder`), as this part of the conversation begins. */
+  readonly inProject?: string;
+  /** Files of instructions for agents in folders below it (`instructed.ts`), as this part of the conversation begins. */
+  readonly instructed?: readonly string[];
+  /** The folders worked in beside it (`folders.ts`); what is in one (`inFolder`) and below it, as when it was first told. */
+  readonly folders?: readonly { readonly path: string; readonly git: { readonly branch?: string } | null; readonly holds?: string; readonly instructed?: readonly string[] }[];
+  readonly lock: {
+    readonly confined: boolean;
+    /** Why commands are not shut in, when they are not. */
+    readonly why?: string;
+    readonly mode: Mode;
+  };
+  readonly home: string;
+  /** The skills there are (`skills.ts`): the home's, the project's, the person's shared ones. */
+  readonly skills: readonly FoundSkill[];
+  /** Instructions for agents the person and the project wrote, when there are any. */
+  readonly instructions?: Instructions;
+  /** What code can call through the sccode command, a line each. */
+  readonly library?: readonly string[];
+  /** Of the outside services this project names (`.mcp.json`), in a line. */
+  readonly services?: string;
+  /** This session is a member's: its task came from the lead agent, which calls it `name`; who else works as it begins. */
+  readonly member?: { readonly name: string; readonly others: readonly { readonly name: string; readonly task: string }[] };
+  /** Where the person reads the session: the sccode window, which draws the answers (`surfaces/desktop`). */
+  readonly face?: 'window';
+  /** The models set up that a member can be given (`member`'s `model`): said when there is more than one. */
+  readonly models?: readonly { readonly name: string; readonly model: string; readonly window?: number }[];
+}
+
+export interface Layers {
+  readonly seed: string;
+  /** The notes as the model is given them (`known.ts`). */
+  readonly notes: Notes;
+  /** The notes as their files have them: what came and went is told from these. */
+  readonly noted?: Notes;
+  /** What sccode did as it tidied them, from a moment on: told of a line that came or went. */
+  readonly tidied?: (since: string) => readonly TidyOp[];
+  /** Who made the seed what it is, from a moment on, where that is kept. */
+  readonly seeded?: (since: string) => string | undefined;
+  readonly surroundings: Surroundings;
+}
+interface Notes {
+  readonly person?: string;
+  readonly self?: string;
+  readonly project?: string;
+}
+
+/** Instructions for agents, all together, are kept within this many characters: the broadest go first, and it is said. */
+export const INSTRUCTIONS_CHARACTERS = 64_000;
+
+export interface Instructions {
+  /** Broadest first: the person's own, then each folder from the repository's root down to the project; then the same for each folder beside it. */
+  readonly files: readonly { readonly path: string; readonly text: string }[];
+  /** Files left out because together they were too long. */
+  readonly left?: readonly string[];
+}
+
+export const stripComments = (text: string): string => text.replace(/<!--[\s\S]*?-->/g, '').trim();
+
+function day(today: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone }).format(today);
+}
+
+const NO_GIT = ' (not a git repository)';
+const GIT = ', a git repository';
+const BESIDE = '- Beside the project: ';
+
+/** The modes as the window calls them, in its two languages: the lock's own names for them are not the person's words, and the model passes on the name it is given. */
+export const MODE_NAMES: Readonly<Record<Mode, string>> = {
+  careful: '默认 / Default',
+  ask: '自动 / Auto',
+  trust: '完全放行 / Full access',
+  'read-only': '只读 / Read-only',
+};
+
+/** The project, the folders beside it, and how the person has set this session. */
+function project(s: Surroundings): string {
+  const at = (path: string, git: Surroundings['git']): string => `${path}${git === null ? NO_GIT : `${GIT}${git.branch === undefined ? '' : ` on branch ${git.branch}`}`}.`;
+  const lines = [`- The project: ${at(s.project, s.git)}`];
+  if (s.copy !== undefined) {
+    const { of, left = [], more = 0, waiting } = s.copy;
+    const lacks = [...(left.length === 0 ? [] : [`what git ignores there (${left.join(', ')}${more === 0 ? '' : `, and ${String(more)} more`})`]), ...(waiting === undefined ? [] : [`what was not committed there (${String(waiting)} ${waiting === 1 ? 'file' : 'files'})`])];
+    lines.push(`- That folder is a copy of ${of} made for this session: a git worktree with a branch of its own, written like any project though it lies in sccode's home. The person and other sessions work in ${of} itself; what is done here stays here until the person brings it over.${lacks.length === 0 ? '' : ` The copy began without ${lacks.join(' and without ')}.`}`);
+  }
+  for (const { path, git } of s.folders ?? []) lines.push(`${BESIDE}${at(path, git)} This session works in it as in the project.${s.copy === undefined ? '' : ' It is the folder itself, not a copy.'}`);
+  // Of one beginning in every mode, so that a change of mode is told as one line in place of another (`linesSince`).
+  const lost = '(deleting what an undo does not bring back, a force push, a dropped database, publishing)';
+  const keys = 'A file that holds keys (.env, a private key) is opened only with their yes; a search passes over it.';
+  const its = (mode: Mode): string => `The mode is 「${MODE_NAMES[mode]}」`;
+  const MODES: Readonly<Record<Mode, string>> = {
+    'read-only': `${its('read-only')}: the project and caches are not written, and nothing leaves this computer. ${keys}`,
+    trust: `${its('trust')}: what would need the person's yes runs without asking them (sccode's home stays closed).`,
+    careful: `${its('careful')}: every change, command and action on a page waits for the person's yes, unless one of their rules answers; reading does not${s.lock.confined ? ', nor do commands that only look (ls, rg, git status)' : ''}. No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
+    ask: `${its('ask')}: the person is asked each time about a command that cannot be taken back ${lost}; no rule answers for it. ${keys}`,
+  };
+  lines.push(`- ${MODES[s.lock.mode]}`);
+  if (s.services !== undefined) lines.push(`- ${s.services}`);
+  return lines.join('\n');
+}
+
+function where(s: Surroundings): string {
+  const lines: string[] = [
+    `- This computer: ${s.computer}; commands run in ${s.shell}.`,
+    s.lock.confined
+      ? '- Commands are shut in by the system: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused; a command can be run again with unconfined, which asks the person first.'
+      : `- Commands are not shut in on this computer (${s.lock.why ?? 'no sandbox'}): nothing but the rules stops a command from writing anywhere.`,
+    ...(s.face === 'window' && s.member === undefined
+      ? ['- The person reads this session in the sccode window, where answers are drawn as Markdown: tables, task lists, alerts (> [!NOTE], > [!TIP], > [!WARNING], > [!CAUTION]), math in $…$ and $$…$$; mermaid code blocks are drawn as diagrams. A question put with ask comes up as a card, its options chosen with one key; one written in an answer is only text.',
+          '- The person can open terminals in that window, numbered in one row with yours (terminal.open). Theirs you can read, not type into; yours they see, and take over by typing in them.',
+          '- Pages you work on in the browser (browser.* from code) are shown to the person as they change, in a window beside the conversation, once they open it. They can take them into their own hands (to sign in, say) and give them back; what you ask of a page meanwhile waits.']
+      : []),
+    `- sccode's home is ${s.home}; nothing there can be written except your skills folder.`,
+  ];
+  if (s.models !== undefined && s.models.length > 1) {
+    lines.push(`- Models a member can be given (member's model): ${s.models.map((one) => `${one.name} (${one.model}${one.window === undefined ? '' : `, ${one.window.toLocaleString('en-US')} tokens`})`).join(', ')}.`);
+  }
+  if (s.library !== undefined && s.library.length > 0) {
+    lines.push("- The `sccode` command, in the shell, reaches the library: `sccode call <name> '<json arguments>'` calls one, `sccode list <name, or how it begins>` shows its arguments. In Python: sccode.call(name, args). Only what is printed comes back to you.");
+    for (const entry of s.library) lines.push(`  - ${entry}`);
+  }
+  return lines.join('\n');
+}
+
+/** What differs from one session of a project to the next, a member's too: last of all, after what is the same in each. */
+function now(s: Surroundings): string {
+  const lines = [`- Today is ${day(s.today, s.timeZone)} (${s.timeZone}).`];
+  if (s.member !== undefined) {
+    lines.push(
+      `- You are a member named ${s.member.name}: the lead agent gave you the task (in <lead>…</lead>), and your last answer is all it sees of your work, with the names of the files you edited. It can come back to you with more; you will have all of this in front of you then. The person may be watching, but the lead is who reads your answer.`,
+    );
+    if (s.member.others.length > 0) lines.push(`- Other members at work in this project as you begin: ${s.member.others.map((one) => `${one.name} (${one.task})`).join('; ')}`);
+  }
+  if (s.inProject !== undefined) lines.push(`${BEGAN_WITH}${s.inProject}`);
+  const instructed = instructedWords(s.instructed ?? []);
+  if (instructed !== undefined) lines.push(`${INSTRUCTED}${instructed}`);
+  const beside = s.folders ?? [];
+  for (const { path, holds, instructed: below = [] } of beside) {
+    const named = instructedWords(below, among(BESIDE_INSTRUCTED, beside.length));
+    if (holds !== undefined) lines.push(`- In ${path} as work there began: ${holds}`);
+    if (named !== undefined) lines.push(`${instructedIn(path)}${named}`);
+  }
+  return lines.join('\n');
+}
+
+const NOW = '# Now';
+/** True of the moment they were said: what came and went since is not told. */
+const BEGAN_WITH = '- In the project as this began: ';
+const instructedIn = (place: string): string => `- Folders of ${place} with instructions for agents of their own, named here, not shown: `;
+const INSTRUCTED = instructedIn('the project');
+/** Such a line up to what it says was there; undefined for any other. */
+const momentOf = (line: string): string | undefined => /^- (?:In .+? as (?:this|work there) began|Folders of .+? with instructions for agents of their own, named here, not shown): /.exec(line)?.[0];
+
+/**
+ * The parts a conversation opened again was told, when all that differs from `now` is in the last of them: that one as
+ * it stands in the text it was told. So its requests can go on beginning as they did. Undefined otherwise.
+ */
+export function asTold(told: { readonly system: string; readonly here: string }, now: readonly Section[]): Section[] | undefined {
+  const at = `\n\n${told.here}`.lastIndexOf(`\n\n${NOW}\n\n`);
+  const rest = now.slice(0, -1);
+  if (at === -1 || told.system !== systemText(rest) || told.here.slice(0, Math.max(0, at - 2)) !== hereText(rest)) return undefined;
+  return [...rest, { ...now.at(-1)!, text: told.here.slice(at) }];
+}
+
+/** One part of what the model is told after the floor: its heading line (`# …`), and the whole of it, heading included. */
+export interface Section {
+  readonly heading: string;
+  readonly text: string;
+  /** Of this project or this session: told before the conversation, not in the system text. */
+  readonly here?: true;
+  /** For a file of instructions: the file, which holds what it says. */
+  readonly file?: string;
+  /** For a list: what is different in it from an earlier telling of it, instead of the whole; undefined, nothing. */
+  readonly since?: (before: Section, mine: readonly string[]) => string | undefined;
+  /** For the notes: their lines as the files have them, each with what it is about; and when they were read. The text is empty with none. */
+  readonly lines?: readonly { readonly about: string; readonly line: string }[];
+  readonly at?: string;
+  /** For the seed: who changed it since it was told. */
+  readonly whose?: (before: Section) => string | undefined;
+}
+
+const ABOUT = { person: 'About the person', self: 'About how you work together', project: 'About this project' } as const;
+
+/** What the model is told after the floor, part by part, each only when it has something in it: first what holds in every session, then what is of this project and this session. */
+export function sectionsOf(layers: Layers): Section[] {
+  const { surroundings: s, notes, noted = notes } = layers;
+  const sections: Section[] = [];
+  const add = (heading: string, body: string, more: Omit<Section, 'heading' | 'text'> = {}): void => {
+    sections.push({ heading, text: `${heading}\n\n${body}`, ...more });
+  };
+  const facts = (heading: string, body: string, here?: true): void => add(heading, body, { ...(here === undefined ? {} : { here }), since: (before) => linesSince(before.text, body) });
+  const known = (heading: string, about: readonly (readonly ['person' | 'self' | 'project', string])[], here?: true): void => {
+    const bodies = about.flatMap(([key, title]) => ((body) => (body === '' ? [] : [here === true ? body : `## ${title}\n\n${body}`]))(stripComments(notes[key] ?? '')));
+    const lines = about.flatMap(([key, title]) => stripComments(noted[key] ?? '').split('\n').filter((line) => line.trim() !== '').map((line) => ({ about: title, line })));
+    const since = (before: Section, mine: readonly string[]): string | undefined => cameAndWent(before.lines ?? [], lines, mine, () => layers.tidied?.(before.at ?? '') ?? []);
+    sections.push({ heading, text: bodies.length === 0 ? '' : `${heading}\n\n${bodies.join('\n\n')}`, ...(here === undefined ? {} : { here }), lines, at: s.today.toISOString(), since });
+  };
+  // Of its own: a list that may be long is not told again whole because a mode or a day changed, nor for one skill.
+  const skills = (heading: string, body: string, here?: true): void => add(heading, body, { ...(here === undefined ? {} : { here }), since: (before) => skillsChanged(before.text, `${heading}\n\n${body}`) });
+
+  const seed = stripComments(layers.seed);
+  if (seed !== '') add('# How you work (your seed, grown with this person)', seed, { at: s.today.toISOString(), whose: (before) => layers.seeded?.(before.at ?? '') });
+  known('# What you know', [['person', ABOUT.person], ['self', ABOUT.self]]);
+  facts('# Where you are', where(s));
+  const own = join(s.home, 'skills');
+  skills('# Skills', skillsText(own, s.skills.filter((one) => one.place !== 'project')));
+
+  const instructions = s.instructions;
+  if (instructions !== undefined) {
+    if (instructions.left !== undefined) add('# Instructions for agents', `Left out, the instructions together being longer than ${String(INSTRUCTIONS_CHARACTERS)} characters: ${instructions.left.join(', ')}`, { here: true });
+    for (const file of instructions.files) add(`# Instructions for agents (${file.path})`, file.text, { here: true, file: file.path });
+  }
+  known('# What you know about this project', [['project', ABOUT.project]], true);
+  const its = s.skills.filter((one) => one.place === 'project');
+  if (its.length > 0) skills('# Skills of this project', skillsText(own, its), true);
+  facts('# This project', project(s), true);
+  facts(NOW, now(s), true);
+  return sections;
+}
+
+const joined = (texts: readonly string[]): string => texts.filter((text) => text !== '').join('\n\n');
+/** The system text: the floor, then what holds in every session. */
+export const systemText = (sections: readonly Section[]): string => joined([FLOOR, ...sections.filter((one) => one.here !== true).map((one) => one.text)]);
+/** What is told of this project and this session, before the conversation. */
+export const hereText = (sections: readonly Section[]): string => joined(sections.filter((one) => one.here === true).map((one) => one.text));
+
+/**
+ * The lines of a part that are new or changed, and those gone with none in their place (one that begins with the same
+ * words): the day, the mode or the branch is told in its own line, not with the whole library again. Undefined when
+ * nothing differs.
+ */
+function linesSince(before: string, now: string): string | undefined {
+  const [had, has] = [before.split('\n').slice(2), now.split('\n')];
+  const told = new Set([BEGAN_WITH, INSTRUCTED, ...had.map(momentOf)]);
+  const was = had.filter((line) => momentOf(line) === undefined);
+  // Of a folder beside the project, once: with the folder.
+  const is = has.filter((line) => ((moment) => moment === undefined || !told.has(moment))(momentOf(line)));
+  // Of such a folder, the whole of its path: several begin alike.
+  const about = (line: string): string => (line.startsWith(BESIDE) ? line.slice(0, Math.max(line.lastIndexOf(GIT), line.lastIndexOf(NO_GIT))) : line.trim().split(/\s+/, 3).join(' '));
+  const came = is.filter((line) => !was.includes(line));
+  const went = was.filter((line) => !is.includes(line) && !came.some((one) => about(one) === about(line)));
+  const parts = [...(came.length === 0 ? [] : [came.join('\n')]), ...(went.length === 0 ? [] : [`No longer so:\n${went.join('\n')}`])];
+  return parts.length === 0 ? undefined : parts.join('\n\n');
+}
+
+/**
+ * The notes that came and that went, under what each is about and whose doing it was, where that is known; undefined
+ * when none did. Told from the lines as the files have them: a file under a note that changed meanwhile, or which notes
+ * fit, is no change of the notes. `mine`: lines the model kept itself since, each maybe in place of an older one.
+ */
+function cameAndWent(before: NonNullable<Section['lines']>, after: NonNullable<Section['lines']>, mine: readonly string[], tidied: () => readonly TidyOp[]): string | undefined {
+  const without = (from: typeof before, other: typeof before): typeof before => {
+    const there = new Set(other.map((one) => `${one.about}\0${one.line}`));
+    return from.filter((one) => !there.has(`${one.about}\0${one.line}`));
+  };
+  const said = mine.map((line) => readNote(line)?.text ?? line);
+  const came = without(after, before).filter((one) => !mine.includes(one.line));
+  const went = without(before, after).filter((one) => !said.some((text) => sameSentence(text, readNote(one.line)?.text ?? one.line)));
+  if (came.length === 0 && went.length === 0) return undefined;
+  const ops = tidied();
+  const groups = new Map<string, string[]>();
+  for (const [lines, whose] of [[came, cameBy], [went, wentBy]] as const) {
+    for (const { about, line } of lines) {
+      const head = `${about}, ${whose(line, about, ops)}`;
+      groups.set(head, [...(groups.get(head) ?? []), line]);
+    }
+  }
+  return [...groups].map(([head, lines]) => `${head}:\n${lines.join('\n')}`).join('\n\n');
+}
+/** Whether a file of notes, by its path in their folder, is the one about this. */
+const isAbout = (file: string, about: string): boolean => (file === 'person.md' ? about === ABOUT.person : file === 'self.md' ? about === ABOUT.self : about === ABOUT.project);
+function cameBy(line: string, about: string, ops: readonly TidyOp[]): string {
+  if (ops.some((op) => op.op === 'move' && op.line === line && isAbout(op.to, about))) return 'moved here by sccode, tidying the notes';
+  const by = readNote(line)?.by;
+  return by === 'review' ? 'kept by sccode, looking back over a session' : by === 'person' ? 'written by the person' : 'new';
+}
+function wentBy(line: string, about: string, ops: readonly TidyOp[]): string {
+  const op = ops.find((one) => (one.op === 'move' ? one.line === line && isAbout(one.from, about) : isAbout(one.file, about) && (one.op === 'merge' ? one.drop.includes(line) : one.line === line)));
+  if (op === undefined) return 'no longer there';
+  return op.op === 'move' ? 'moved to other notes by sccode, tidying the notes' : `let go by sccode, tidying the notes${op.op === 'merge' ? ' (another says the same)' : ''}`;
+}
+
+/**
+ * What changed in what the model was told since a stretch began, said after the conversation instead:
+ * each section that changed, whole, as it is now; of a list (the notes, the skills) only what is different; a
+ * file of instructions only named, since the file holds it; a section gone, named. Sections whose heading is in `own`
+ * changed by the model's own doing and are not said, nor are the notes it kept (`noted`, their lines). Undefined when nothing is to
+ * be said.
+ */
+export function changedSections(before: readonly Section[], after: readonly Section[], own: readonly string[] = [], noted: readonly string[] = []): string | undefined {
+  const said: string[] = [];
+  const mine = (heading: string): boolean => own.some((start) => heading.startsWith(start));
+  for (const section of after) {
+    if (mine(section.heading)) continue;
+    const was = before.find((one) => one.heading === section.heading);
+    if (was !== undefined && was.text === section.text) continue;
+    if (section.file !== undefined) said.push(`${section.heading}: ${was === undefined ? 'new' : 'changed'}; the file holds what it says now.`);
+    else if (was !== undefined && section.since !== undefined) {
+      const different = section.since(was, noted);
+      if (different !== undefined) said.push(`${section.heading}, what is different:\n\n${different}`);
+    }
+    else {
+      const whose = was === undefined ? undefined : section.whose?.(was);
+      said.push(whose === undefined ? section.text : `${section.heading}, ${whose}:${section.text.slice(section.heading.length)}`);
+    }
+  }
+  for (const section of before) {
+    if (!mine(section.heading) && !after.some((one) => one.heading === section.heading)) said.push(`${section.heading}: no longer there.`);
+  }
+  if (said.length === 0) return undefined;
+  return `Since this part of the conversation began, some of what you were told at its start has changed. As it is now:\n\n${said.join('\n\n')}`;
+}
+
+/** The file that holds what the agent knows about a project, also when asked from a copy of it: `notes/projects/<name>-<hash8>.md`. */
+export function projectNotesFile(home: Home, folder: string): string {
+  const project = copyAt(home, folder)?.of ?? folder;
+  return join(home.notes, 'projects', `${basename(project)}-${createHash('sha256').update(project).digest('hex').slice(0, 8)}.md`);
+}
+
+const readIfThere = (path: string): string | undefined => (existsSync(path) ? readFileSync(path, 'utf8') : undefined);
+
+/** The branch of the git repository that holds `project`, read from `.git/HEAD`; `null` when there is none. */
+export function gitOf(project: string): { branch?: string } | null {
+  for (let at = project; ; at = dirname(at)) {
+    const dotGit = join(at, '.git');
+    if (existsSync(dotGit)) {
+      let head: string | undefined;
+      try {
+        // A worktree or submodule has a file pointing at its git folder.
+        const gitDir = statSync(dotGit).isFile() ? readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+)$/m)?.[1]?.trim() : dotGit;
+        head = gitDir === undefined ? undefined : readIfThere(join(isAbsolute(gitDir) ? gitDir : join(at, gitDir), 'HEAD'));
+      } catch {
+        head = undefined;
+      }
+      const branch = head?.match(/^ref: refs\/heads\/(.+)$/m)?.[1]?.trim();
+      return branch === undefined ? {} : { branch };
+    }
+    if (dirname(at) === at) return null;
+  }
+}
+
+/** The folders from the root of the repository the project is in (the project itself when in none) down to it. */
+export function foldersTo(project: string): string[] {
+  const chain: string[] = [];
+  for (let at = project; ; at = dirname(at)) {
+    chain.unshift(at);
+    if (existsSync(join(at, '.git'))) return chain;
+    if (dirname(at) === at) return [project];
+  }
+}
+
+/**
+ * Instructions for agents, as other agents read them too, so what a person wrote for them applies here: their own
+ * (`~/.agents/AGENTS.md`, when `user` is given), then in each folder from the repository's root down to the project
+ * the first of `AGENTS.md` and `CLAUDE.md`; so too for each of the `folders` worked in beside it. Those of folders below
+ * these are only named (`instructed.ts`). Too long together: those of the folders beside it are left out first, then the
+ * broadest; one file alone too long is cut, saying where the rest is.
+ */
+export function instructionsFor(project: string, user?: string, folders: readonly string[] = []): Instructions | undefined {
+  const named = (folder: string): string[] =>
+    foldersTo(folder).flatMap((at) => {
+      const name = INSTRUCTION_NAMES.find((candidate) => existsSync(join(at, candidate)));
+      return name === undefined ? [] : [join(at, name)];
+    });
+  const read = (paths: readonly string[]): { path: string; text: string }[] =>
+    paths.flatMap((path) => {
+      const text = readIfThere(path)?.trim();
+      return text === undefined || text === '' ? [] : [{ path, text }];
+    });
+  const ofProject = [...(user !== undefined && existsSync(join(user, '.agents', 'AGENTS.md')) ? [join(user, '.agents', 'AGENTS.md')] : []), ...named(project)];
+  const own = read(ofProject);
+  // Folders of one repository share what is above them.
+  const beside = read([...new Set(folders.flatMap(named))].filter((path) => !ofProject.includes(path)));
+  const left: string[] = [];
+  let total = [...own, ...beside].reduce((sum, file) => sum + file.text.length, 0);
+  while (own.length + beside.length > 1 && total > INSTRUCTIONS_CHARACTERS) {
+    const gone = (beside.length > 0 ? beside : own).shift()!;
+    left.push(gone.path);
+    total -= gone.text.length;
+  }
+  const files = [...own, ...beside];
+  if (files.length === 0) return undefined;
+  const last = files[0]!;
+  if (last.text.length > INSTRUCTIONS_CHARACTERS) {
+    files[0] = { path: last.path, text: `${last.text.slice(0, INSTRUCTIONS_CHARACTERS)}\n\n[… ${String(last.text.length - INSTRUCTIONS_CHARACTERS)} more characters; the whole file is ${last.path}]` };
+  }
+  return { files, ...(left.length === 0 ? {} : { left }) };
+}
+
+/** What is in a folder is said within this many characters; of a folder in it with more entries than this, how many. */
+const IN_FOLDER_CHARACTERS = 1_200;
+const IN_FOLDER_NAMED = 8;
+/** The same for the folders beside the project all together, and for the instructions named in them. */
+const BESIDE_CHARACTERS = 900;
+const BESIDE_INSTRUCTED = 600;
+/** What each of so many has of it: a third at least. */
+const among = (characters: number, many: number): number => Math.floor(characters / Math.min(3, Math.max(1, many)));
+/** What is in one of so many folders beside the project. */
+export const besideHolds = (folder: string, many: number): string | undefined => inFolder(folder, among(BESIDE_CHARACTERS, many));
+
+/**
+ * What is in a folder, in one line: `package.json, src/ (server.js, store/), test/ (31 entries)`. So the model sees what
+ * a small project is made of, or which parts a large one has, without spending a step on it. Undefined when it cannot
+ * be read. Hidden folders and `node_modules` are only named; the repository's own `.git` is left out. In less room than
+ * a project has, so is one that does not fit with what it holds.
+ */
+export function inFolder(folder: string, characters = IN_FOLDER_CHARACTERS): string | undefined {
+  // A name with a line break in it would read as a line of its own.
+  const entries = (path: string): { name: string; dir: boolean }[] =>
+    readdirSync(path, { withFileTypes: true })
+      .filter((entry) => entry.name !== '.git' && entry.name !== '.DS_Store' && !/[\p{Cc}\u2028\u2029]/u.test(entry.name))
+      .map((entry) => ({ name: entry.isDirectory() ? `${entry.name}/` : entry.name, dir: entry.isDirectory() }))
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
+  let all: { name: string; dir: boolean }[];
+  try {
+    all = entries(folder);
+  } catch {
+    return undefined;
+  }
+  if (all.length === 0) return 'nothing.';
+  const said: string[] = [];
+  let length = 0;
+  for (const { name, dir } of all) {
+    let inside = '';
+    if (dir && !name.startsWith('.') && name !== 'node_modules/') {
+      try {
+        const its = entries(join(folder, name));
+        inside = its.length === 0 ? ' (empty)' : its.length > IN_FOLDER_NAMED ? ` (${String(its.length)} entries)` : ` (${its.map((entry) => entry.name).join(', ')})`;
+      } catch {
+        // Not to be read: only named.
+      }
+    }
+    const whole = `${name}${inside}`;
+    const next = characters < IN_FOLDER_CHARACTERS && length + whole.length > characters ? name : whole;
+    if (length + next.length > characters) break;
+    said.push(next);
+    length += next.length + 2;
+  }
+  const more = all.length - said.length;
+  return `${said.join(', ')}${more === 0 ? '' : `, and ${String(more)} more`}.`;
+}
+
+/** What a system says of itself; `file`: where macOS keeps its version. */
+interface SystemSays {
+  readonly platform: string;
+  readonly release: string;
+  readonly version: string;
+  readonly arch: string;
+  readonly file: string | undefined;
+}
+
+const systemSays = (): SystemSays => ({ platform: process.platform, release: release(), version: version(), arch: arch(), file: process.platform === 'darwin' ? readIfThere('/System/Library/CoreServices/SystemVersion.plist') : undefined });
+
+/** This computer, as said to the model: the version its system goes by, which on macOS and Windows is not the kernel's. */
+export function computerName(says: SystemSays = systemSays()): string {
+  const macOS = /<key>ProductVersion<\/key>\s*<string>([^<]+)<\/string>/.exec(says.file ?? '')?.[1];
+  const name = says.platform === 'darwin' ? (macOS === undefined ? `Darwin ${says.release}` : `macOS ${macOS}`) : says.platform === 'win32' ? (says.version.startsWith('Windows') ? says.version : `Windows ${says.release}`) : `${says.platform === 'linux' ? 'Linux' : says.platform} ${says.release}`;
+  return `${name} (${says.arch})`;
+}
+
+/** The files of notes a session in `project` is told of, each as it is and as the model is given it (`known.ts`). */
+export function notesOf(home: Home, project: string): { readonly key: keyof Notes; readonly file: NotesFile; readonly shown: string }[] {
+  const files = ([['person', join(home.notes, 'person.md')], ['self', join(home.notes, 'self.md')], ['project', projectNotesFile(home, project)]] as const).flatMap(([key, path]) => {
+    const text = readIfThere(path);
+    return text === undefined ? [] : [{ key, file: { path, text, ...(key === 'project' ? { base: project } : {}) } satisfies NotesFile }];
+  });
+  const shown = notesShown(files.map(({ file }) => file));
+  return files.map((one, at) => ({ ...one, shown: shown[at]! }));
+}
+
+/** Who made the seed what it is now, by the last line about it in `growth.jsonl` since then. */
+function seededBy(home: Home, since: string): string | undefined {
+  const hash = seedHash(readIfThere(home.seed) ?? '');
+  const line = readGrowth(home).findLast((one) => 'hash' in one && one.hash === hash && one.at >= since);
+  if (line?.kind === 'trial') return `changed by ${line.by === 'program' ? 'sccode from the notes' : 'you in a conversation'}, on trial`;
+  if (line?.kind === 'verdict' && line.to === 'back') return `the one before, ${line.by === 'person' ? 'put back by the person' : 'back by itself: more went badly on trial'}`;
+  if ((line?.kind === 'verdict' || line?.kind === 'seed') && line.found !== undefined) return foundWords(line.found);
+  return (line?.kind === 'verdict' && line.to === 'person') || (line?.kind === 'seed' && line.by === 'person') ? 'changed by the person' : undefined;
+}
+
+/** The layers for a session, read from the home and this computer. */
+export function layersFor(home: Home, surroundings: Omit<Surroundings, 'skills' | 'git' | 'instructions'>, user?: string): Layers {
+  const instructions = instructionsFor(surroundings.project, user, surroundings.folders?.map((one) => one.path));
+  const files = notesOf(home, surroundings.project);
+  const notes: Notes = Object.fromEntries(files.map(({ key, shown }) => [key, shown]));
+  const noted: Notes = Object.fromEntries(files.map(({ key, file }) => [key, file.text]));
+  return {
+    seed: readIfThere(home.seed) ?? '',
+    notes,
+    noted,
+    tidied: (since) => tidiedSince(home, since),
+    seeded: (since) => seededBy(home, since),
+    surroundings: {
+      ...surroundings,
+      git: gitOf(surroundings.project),
+      skills: findSkills({ home, folders: foldersTo(surroundings.project), user }),
+      ...(instructions === undefined ? {} : { instructions }),
+    },
+  };
+}

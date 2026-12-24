@@ -1,0 +1,167 @@
+/**
+ * What a window about the whole app is made of. `Sectioned`: its sections down the left, each an icon and its name, the
+ * one in front on the right under its own name; where the window is too narrow for that, the sections stand in a row
+ * above; with none, a page alone. `Part`: one thing on a page, its name above, what belongs to it on one surface, so
+ * that it is seen where it begins and ends. `More`: what is seldom changed, under one line that says what it is.
+ */
+
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+
+import { Icon, type IconName } from './icons.tsx';
+
+export interface SectionOf<T extends string> {
+  readonly value: T;
+  readonly name: string;
+  readonly icon: IconName;
+  readonly count?: number | undefined;
+}
+
+const NO_SECTIONS: readonly never[] = [];
+
+export function Sectioned<T extends string>({ label, options = NO_SECTIONS, value, onChange, top, page, back, name, side, foot, children }: {
+  readonly label: string;
+  readonly options?: readonly SectionOf<T>[];
+  /** None: what is shown belongs to no section (what a search found). */
+  readonly value?: T | undefined;
+  readonly onChange?: (value: T) => void;
+  /** Above the page, not scrolled with it. */
+  readonly top?: ReactNode;
+  readonly page?: Ref<HTMLDivElement>;
+  /** A page that belongs to a section: the way back to it, with Escape as well. */
+  readonly back?: { readonly name: string; readonly run: () => void } | undefined;
+  readonly name?: string | undefined;
+  /** Beside the page's name: the one main thing to do there. */
+  readonly side?: ReactNode;
+  /** Under the page, not scrolled with it: what ends a form. */
+  readonly foot?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const at = options.findIndex((one) => one.value === value);
+  const alone = options.length === 0;
+  // What was pressed to come here is gone with its page: the keys go on in this one.
+  useEffect(() => {
+    if (document.activeElement === document.body) document.getElementById(id)?.focus({ preventScroll: true });
+  }, [name]);
+  return (
+    <div
+      className={alone ? 'sectioned alone' : 'sectioned'}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || back === undefined || event.nativeEvent.isComposing) return;
+        event.stopPropagation();
+        event.preventDefault();
+        back.run();
+      }}
+    >
+      {alone ? null : (
+        <div
+          className="sections"
+          role="tablist"
+          aria-label={label}
+          ref={box}
+          onKeyDown={(event) => {
+            const from = Math.max(at, 0);
+            const to = ['ArrowDown', 'ArrowRight'].includes(event.key) ? from + 1 : ['ArrowUp', 'ArrowLeft'].includes(event.key) ? from - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : undefined;
+            if (to === undefined) return;
+            event.preventDefault();
+            const next = (to + options.length) % options.length;
+            onChange?.(options[next]!.value);
+            box.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+          }}
+        >
+          {options.map((one, index) => (
+            <button key={one.value} type="button" role="tab" data-section={one.value} aria-selected={index === at} aria-controls={id} tabIndex={index === Math.max(at, 0) ? 0 : -1} onClick={() => onChange?.(one.value)}>
+              <Icon name={one.icon} />
+              <span className="ell">{one.name}</span>
+              {one.count === undefined || one.count === 0 ? null : <span className="num">{one.count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="sectioned-main">
+        {top}
+        <div className="sectioned-page soft-end" id={id} tabIndex={-1} role={alone ? undefined : 'tabpanel'} aria-label={name} ref={page}>
+          {name === undefined ? null : (
+            <header className="page-name">
+              {back === undefined ? null : (
+                <button type="button" className="link" data-act="back" onClick={back.run}>
+                  <Icon name="left" />
+                  {back.name}
+                </button>
+              )}
+              <h3>{name}</h3>
+              {side}
+            </header>
+          )}
+          {children}
+        </div>
+        {foot === undefined ? null : <footer className="page-foot">{foot}</footer>}
+      </div>
+    </div>
+  );
+}
+
+/** `note`: said of it, under its name; `foot`: said under all of it; `bare`: what is in it has surfaces of its own. */
+export function Part({ name, count, note, side, foot, bare = false, children }: {
+  readonly name: string;
+  readonly count?: number | undefined;
+  readonly note?: ReactNode;
+  readonly side?: ReactNode;
+  readonly foot?: ReactNode;
+  readonly bare?: boolean;
+  readonly children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className="part" aria-labelledby={id}>
+      <header className="part-head">
+        <h4 id={id}>
+          {name}
+          {count === undefined || count === 0 ? null : <span className="num">{count}</span>}
+        </h4>
+        {side}
+        {note === undefined ? null : <p>{note}</p>}
+      </header>
+      <div className={bare ? 'part-body bare' : 'part-body'}>{children}</div>
+      {foot === undefined ? null : <p className="part-foot">{foot}</p>}
+    </section>
+  );
+}
+
+/** `open`: something in it was asked for; `now`: how what is in it stands, read without opening it. */
+export function More({ name, now, open = false, children }: { readonly name: string; readonly now?: string; readonly open?: boolean; readonly children: ReactNode }) {
+  const [shown, setShown] = useState(open);
+  const id = useId();
+  useEffect(() => {
+    if (open) setShown(true);
+  }, [open]);
+  return (
+    <div className="part-more">
+      <button type="button" aria-expanded={shown} aria-controls={id} onClick={() => setShown(!shown)}>
+        <Icon name="right" />
+        {name}
+        {now === undefined ? null : <span className="ell">{now}</span>}
+      </button>
+      {shown ? (
+        <div className="part-more-body" id={id}>
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A line that leads to a page of its own; `value`: how it stands. */
+export function Way({ name, note, value, wait = false, act, onPress }: { readonly name: string; readonly note?: string | undefined; readonly value?: string | undefined; /** The value needs the person. */ readonly wait?: boolean; readonly act?: string; readonly onPress: () => void }) {
+  return (
+    <button type="button" className="part-way" data-act={act} onClick={onPress}>
+      <span className="set-name">
+        <span>{name}</span>
+        {note === undefined ? null : <small>{note}</small>}
+      </span>
+      {value === undefined ? null : <span className={wait ? 'st wait' : 'st'}>{value}</span>}
+      <Icon name="right" />
+    </button>
+  );
+}

@@ -1,0 +1,115 @@
+/** The self-test's part of one area: members given tasks at the same time, a branch each in the conversation. */
+
+import { bridge } from '../bridge.ts';
+import { setPrefs } from '../prefs.ts';
+import { actions, BENCH, getState } from '../store.ts';
+import { approveAll, atEnd, pause, present, running, setField, show, sizeTo, until, type AreaWalk } from './kit.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
+const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
+const limb = (name: string): string => `.crew .limb[data-member="${name}"]`;
+const text = (selector: string): string => $(selector)?.textContent ?? '';
+
+export const walk: AreaWalk = {
+  titles: {
+    crew: '四個成員同時：各一條分支', 'crew-four': '四條分支', 'crew-steps': '分支下面是它最近的幾步', 'crew-not-waiting': '不寫「正在等待模型」', 'crew-three': '每條最多三行', 'crew-lit': '一條分支最多亮一步',
+    'crew-waits': '一個成員等人批准：原地說明', 'crew-asks': '分支上寫著待批准，不是運行中', 'crew-head-waits': '總行數得出待處理', 'crew-to-card': '點它到輸入框上的那張卡',
+    'crew-still': '分支只往下長：前面的不動', 'crew-firm': '第一條分支的位置沒變',
+    'crew-telling': '正在給一個成員寫補充，它做完了', 'crew-tell-ended': '它從進行中到了已結束', 'crew-tell-kept': '寫到一半的字還在', 'crew-tell-keys': '焦點還在輸入框裡',
+    'crew-done': '做完：步驟收起，各剩一句結果', 'crew-said': '寫著結果的第一句', 'crew-folded': '步驟都收起了', 'crew-failed': '做不成的寫著未完成和原因', 'crew-named': '沒起名的也對得上', 'crew-plain': '沒有給模型看的英文報告', 'crew-end': '仍在最底部',
+    'crew-open': '展開一條：任務、改了哪些文件、完整回答', 'crew-table': '回答按格式畫', 'crew-files': '列出文件',
+    'crew-shut': '整組收成一行', 'crew-one-line': '只剩一行',
+    'crew-narrow': '480 寬', 'crew-fits': '不出框', 'crew-light': '淺色', 'crew-again': '重新打開會話：還是同樣的結果', 'crew-kept': '四條都在',
+  },
+  async run({ step }) {
+    await actions.newSession(bridge.selftestProject);
+    await sizeTo(1000, 860);
+    await actions.choose('mode', 'ask');
+    await actions.send('并行：四件事');
+    await until(() => all('.crew .limb').length === 4, 15_000);
+    const top = (): number => Math.round(($(limb('接口'))?.getBoundingClientRect().top ?? 0) - ($('.crew')?.getBoundingClientRect().top ?? 0));
+    const began = top();
+    /** At most this many steps shown, and lit, in one branch, looked at as it goes. */
+    let most = 0;
+    let lit = 0;
+    const look = setInterval(() => {
+      for (const one of all('.crew .limb')) {
+        most = Math.max(most, one.querySelectorAll('.lately li').length);
+        lit = Math.max(lit, one.querySelectorAll('.lately li.now').length);
+      }
+    }, 60);
+    await until(() => all(`${limb('接口')} .lately li[data-state]`).length >= 2, 10_000);
+    await step('crew', [['crew-four', () => all('.crew .limb').length === 4], ['crew-steps', () => all('.crew .lately li[data-state]').length >= 3], ['crew-not-waiting', () => !present('.waiting-row')]]);
+    const waits = await until(() => present(`${limb('文档')} .branch-ask`), 10_000);
+    await step('crew-waits', [
+      ['crew-asks', () => waits && present(`${limb('文档')} .dot.waiting`) && !present(`${limb('文档')} .dot.running`)],
+      ['crew-head-waits', () => present('.crew-head .crew-count.wait')],
+    ]);
+    const fold = $('.capsule .q-fold');
+    fold?.click();
+    await until(() => present('.capsule .ask-fold'), 2000);
+    $(`${limb('文档')} .branch-ask`)?.click();
+    const there = await until(() => present('.capsule .ask'), 2000);
+    await until(() => all(`${limb('接口')} .lately li[data-state]`).length === 3, 10_000);
+    await step('crew-still', [['crew-to-card', () => there], ['crew-firm', () => top() === began]]);
+    // Words being written to a member as it ends stay where they are written.
+    const its = '.panel [data-member="文档"]';
+    $('.tools [data-tool="members"]')?.click();
+    await until(() => present(`${its} [data-act="tell"]`), 3000);
+    $(`${its} [data-act="tell"]`)?.click();
+    await until(() => present(`${its} textarea`), 2000);
+    setField(`${its} textarea`, '再补上限流的说明');
+    const works = present(`${its} .dot.waiting, ${its} .dot.running`);
+    await until(() => (approveAll(), !running()), 60_000);
+    await until(() => present(`${its} .dot.ok`), 5000);
+    await step('crew-telling', [
+      ['crew-tell-ended', () => works && present(`${its} .dot.ok`)],
+      ['crew-tell-kept', () => $<HTMLTextAreaElement>(`${its} textarea`)?.value === '再补上限流的说明'],
+      ['crew-tell-keys', () => document.activeElement === $(`${its} textarea`)],
+    ]);
+    $('.panel [aria-label="关闭"]')?.click();
+    await until(() => !present('.panel'), 3000);
+    clearInterval(look);
+    await until(() => all('.crew .limb[data-state="running"], .crew .limb[data-state="waiting"]').length === 0, 5000);
+    await pause(400);
+    await step('crew-done', [
+      ['crew-said', () => text(`${limb('接口')} .branch-said`) === '两处请求没有设超时，已按 5 秒和 10 秒补上。'],
+      ['crew-folded', () => !present('.crew .lately')],
+      ['crew-three', () => most === 3],
+      ['crew-lit', () => lit === 1],
+      ['crew-failed', () => /未完成/.test(text(`${limb('依赖')} .branch-meta`)) && text(`${limb('依赖')} .branch-said`).includes('密钥') && !/401/.test(text(`${limb('依赖')} .branch-said`))],
+      ['crew-named', () => all('.crew .limb').every((one) => (one.dataset['member'] ?? '') !== '' && ['done', 'failed'].includes(one.dataset['state'] ?? ''))],
+      ['crew-plain', () => !/Member |, \d+ steps?/.test(text('.crew'))],
+      ['crew-end', atEnd],
+    ]);
+    $(`${limb('接口')} .branch-line`)?.click();
+    await pause(400);
+    show('.crew');
+    await step('crew-open', [['crew-table', () => present('.branch-whole table')], ['crew-files', () => /crew\/timeouts\.md/.test(text('.branch-whole')) && /crew\/retries\.md/.test(text('.branch-whole'))]]);
+
+    await sizeTo(480, 860);
+    await pause(300);
+    show('.crew');
+    await step('crew-narrow', [['crew-fits', () => all('.crew .branch-row, .crew .branch-said').every((one) => one.getBoundingClientRect().right <= window.innerWidth + 1)]]);
+    setPrefs({ theme: 'light' });
+    await pause(300);
+    await step('crew-light', []);
+    setPrefs({ theme: 'dark' });
+    await sizeTo(1000, 860);
+    $(`${limb('接口')} .branch-line`)?.click();
+    $('.crew-head')?.click();
+    await pause(400);
+    await step('crew-shut', [['crew-one-line', () => !present('.crew .limb')]]);
+    $('.crew-head')?.click();
+    await pause(300);
+
+    // Shut and opened again: what each came to is read from the record.
+    const at = getState().active;
+    await actions.close(at);
+    await until(() => getState().active !== at, 3000);
+    await actions.open(at);
+    await until(() => getState().active === at && getState().active !== BENCH && present('.crew .limb'), 8000);
+    await pause(300);
+    await step('crew-again', [['crew-kept', () => all('.crew .limb[data-state="done"]').length === 3 && all('.crew .limb[data-state="failed"]').length === 1]]);
+  },
+};

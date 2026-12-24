@@ -1,0 +1,15 @@
+{
+  "name": "@sccode/home",
+  "private": true,
+  "type": "module",
+  "description": "The home: the format of the person's records, notes, seed and skills (format/), and the home on disk (store/).",
+  "exports": {
+    "./format": "./format/index.ts",
+    "./store": "./store/index.ts",
+    "./place": "./store/place.ts",
+    "./over": "./store/over.ts",
+    "./closed": "./store/closed.ts",
+    "./within": "./store/within.ts",
+    "./identity": "./identity.ts"
+  }
+}

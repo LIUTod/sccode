@@ -1,0 +1,23 @@
+/* The window's styles: the whole of it, then each area's own (tokens and shared parts are in app.css). */
+@import './app.css';
+@import './memory.css';
+@import './growth.css';
+@import './extend.css';
+@import './terminal.css';
+@import './browser.css';
+@import './sections.css';
+@import './settings.css';
+@import './changes.css';
+@import './edit.css';
+@import './copies.css';
+@import './folders.css';
+@import './sessions.css';
+@import './side.css';
+@import './talk.css';
+@import './work.css';
+@import './depth.css';
+@import './crew.css';
+@import './panels.css';
+@import './platform.css';
+@import './welcome.css';
+@import './import.css';

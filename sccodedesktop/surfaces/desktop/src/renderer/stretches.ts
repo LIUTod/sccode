@@ -1,0 +1,126 @@
+/**
+ * The steps of a turn in the stretches they are drawn in. The model thinks before each step, and most of those
+ * thoughts come with no words: they are of the work, and stand in its stretch before the step they led to, so work
+ * that goes on without a word is one line, however many steps it takes. Thoughts with nothing shown between them are one. Words, a question to the person, members given
+ * tasks together, and anything the window says in between end a stretch. Pure.
+ */
+
+import type { CallView, Item } from '@sccode/session/transcript';
+
+import { crewsIn } from './crewview.ts';
+
+export interface Thinking {
+  readonly key: string;
+  readonly text: string;
+  readonly ms?: number;
+}
+
+/** The two as one: its words after those before it, for as long as both took. */
+export const joined = (before: Thinking | undefined, more: Thinking): Thinking => {
+  if (before === undefined) return more;
+  const ms = before.ms === undefined && more.ms === undefined ? undefined : (before.ms ?? 0) + (more.ms ?? 0);
+  return { key: before.key, text: `${before.text}\n\n${more.text}`, ...(ms === undefined ? {} : { ms }) };
+};
+
+export type Piece =
+  /** `thoughts`: by the call each came before; under `''`, what no step has followed yet. */
+  | { readonly kind: 'steps'; readonly key: string; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking> }
+  | { readonly kind: 'crew'; readonly key: string; readonly calls: readonly CallView[] }
+  /** The questions asked one after another: they were on one card. */
+  | { readonly kind: 'ask'; readonly key: string; readonly calls: readonly CallView[] }
+  | { readonly kind: 'thought'; readonly key: string; readonly thinking: Thinking };
+
+export interface Run {
+  /** The last of the turn's items in it. */
+  readonly to: number;
+  readonly pieces: readonly Piece[];
+}
+
+type Words = Extract<Item, { kind: 'words' }>;
+
+/** What was thought, of words that are nothing else; undefined for any other item. */
+function thoughtIn(item: Item): string | undefined {
+  if (item.kind !== 'words' || item.who !== 'agent' || item.parts.length === 0) return undefined;
+  if (item.parts.some((part) => part.type !== 'think' && !(part.type === 'text' && part.text.trim() === ''))) return undefined;
+  return item.parts.flatMap((part) => (part.type === 'think' ? [part.text] : [])).join('\n').trim();
+}
+
+function piecesOf(items: readonly Item[], keys: readonly string[]): Piece[] {
+  const pieces: Piece[] = [];
+  let calls: CallView[] = [];
+  let thoughts = new Map<string, Thinking>();
+  let waiting: Thinking | undefined;
+  let key = '';
+  const flush = (): void => {
+    if (calls.length > 0) {
+      if (waiting !== undefined) thoughts.set('', waiting);
+      pieces.push({ kind: 'steps', key, calls, thoughts });
+    } else if (waiting !== undefined) pieces.push({ kind: 'thought', key: waiting.key, thinking: waiting });
+    calls = [];
+    thoughts = new Map();
+    waiting = undefined;
+  };
+  for (const [at, item] of items.entries()) {
+    if (item.kind !== 'work') {
+      const text = thoughtIn(item) ?? '';
+      const { thinkMs } = item as Words;
+      if (text !== '') waiting = joined(waiting, { key: keys[at]!, text, ...(thinkMs === undefined ? {} : { ms: thinkMs }) });
+      continue;
+    }
+    const crews = crewsIn(item.calls);
+    let drawn = 0;
+    for (const [n, call] of item.calls.entries()) {
+      if (drawn > 0) {
+        drawn -= 1;
+        continue;
+      }
+      const crew = crews.get(call);
+      if (crew !== undefined) {
+        flush();
+        pieces.push({ kind: 'crew', key: `${keys[at]!}:${call.id}`, calls: crew });
+        drawn = crew.length - 1;
+      } else if (call.tool === 'ask') {
+        flush();
+        const others = item.calls.slice(n);
+        const end = others.findIndex((one) => one.tool !== 'ask');
+        const asked = end === -1 ? others : others.slice(0, end);
+        pieces.push({ kind: 'ask', key: `${keys[at]!}:${call.id}`, calls: asked });
+        drawn = asked.length - 1;
+      } else if (call.tool !== 'todo' || call.result?.ok === false) {
+        // The to-do list is kept in view over the input (`todo.tsx`), not told step by step here.
+        if (calls.length === 0) key = waiting?.key ?? (n === 0 ? keys[at]! : `${keys[at]!}.${call.id}`);
+        if (waiting !== undefined) thoughts.set(call.id, waiting);
+        waiting = undefined;
+        calls.push(call);
+      }
+    }
+  }
+  flush();
+  return pieces;
+}
+
+/** The pieces last made of a run, by its first item: the same objects while nothing in it changed, so what is drawn of them stays. */
+const made = new WeakMap<Item, { readonly items: readonly Item[]; readonly pieces: readonly Piece[] }>();
+
+/**
+ * The run of work that begins at `from`, if one does. `parted`: whether something the window says stands between two of
+ * the record's lines. `live`: the turn is under way, and a thought at its end is followed by a step in a moment.
+ */
+export function runAt(items: readonly Item[], keys: readonly string[], from: number, parted: (after: number, before: number) => boolean, live: boolean): Run | undefined {
+  let to = -1;
+  let at = from;
+  for (; at < items.length; at += 1) {
+    const item = items[at]!;
+    if (at > from && parted(items[at - 1]!.line, item.line)) break;
+    if (item.kind === 'work') to = at;
+    else if (thoughtIn(item) === undefined) break;
+  }
+  if (to < 0) return undefined;
+  if (live && at === items.length) to = at - 1;
+  const its = items.slice(from, to + 1);
+  const had = made.get(items[from]!);
+  if (had !== undefined && had.items.length === its.length && had.items.every((item, n) => item === its[n])) return { to, pieces: had.pieces };
+  const pieces = piecesOf(its, keys.slice(from, to + 1));
+  made.set(items[from]!, { items: its, pieces });
+  return { to, pieces };
+}

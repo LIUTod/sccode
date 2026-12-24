@@ -1,0 +1,125 @@
+/* The window of skills and MCP servers (the frame and the parts: `sections.css`) */
+.ext { container: ext / inline-size; }
+.ext .row { flex-wrap: wrap; }
+.ext .spacer { flex: 1; }
+.ext .row > .btn.plain:first-child { margin-left: -12px; }
+.ext .btn svg { width: 14px; height: 14px; }
+.ext code { padding: 1px 4px; border-radius: var(--r-chip); background: var(--hover); font-family: var(--mono); font-size: 12px; color: var(--fg-2); user-select: text; }
+.ext p.why { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg-2); overflow-wrap: anywhere; }
+.ext .why.bad { color: var(--bad); user-select: text; }
+.ext-row > .text > .why.bad { white-space: normal; overflow-wrap: anywhere; }
+.ext .spin { display: inline-block; vertical-align: -2px; }
+.ext > .search { margin-bottom: -4px; }
+
+/* A row: what it is and how it stands, its switch; opened, the rest stands under it. The name alone is at full strength. */
+.ext-list { list-style: none; margin: 0; padding: 0; }
+.ext-list .line { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ext-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; margin-left: -8px; padding: 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); text-align: left; font-size: 13px; line-height: 20px; }
+.ext-row:hover { background: var(--hover); }
+.line > .ext-row:active { background: var(--hover-strong); transform: none; }
+.ext-row:focus-visible { outline-offset: -2px; }
+.ext-row > .text { flex: 1; min-width: 0; display: grid; }
+.ext-row > .text > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-row .why { font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.ext-row .why > .dot { margin-right: 6px; vertical-align: 1px; }
+.ext-row .why > .dot.running { width: 9px; height: 9px; border-width: 1.5px; vertical-align: -1px; }
+.ext .kind { margin: 0 0 0 8px; padding: 0; background: none; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.ext-row > svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.ext-row[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.ext-list li.off .ext-row .name { color: var(--fg-3); }
+.ext-list li.open .ext-row .why { white-space: normal; overflow-wrap: anywhere; }
+.ext-list li > .indent { display: grid; gap: 8px; min-width: 0; padding: 4px 0 16px; animation: swap var(--t-open) var(--ease-out); }
+.ext-list li > .indent > .row { margin-top: 4px; }
+.ext .dot.still::after { content: none; }
+.ext .dot.unknown { background: var(--fg-3); opacity: 0.6; }
+.ext .file-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--fg-3); }
+.ext .file-head .path { min-width: 0; color: var(--fg-3); }
+.ext .file-head .calls { flex: none; }
+.ext .file-head.scripts { flex-wrap: wrap; gap: 4px 8px; }
+.ext .well-text { margin: 0; padding: 12px; max-height: 260px; overflow: auto; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 12px; line-height: 20px; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ext .well-text .h { color: var(--fg-3); }
+
+/* What a skill was before, and those that were removed */
+.ext .ext-versions { display: grid; gap: 4px; min-width: 0; }
+.ext .ext-versions ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.ext .ext-versions li { display: flex; align-items: center; gap: 4px 8px; min-height: 32px; font-size: 12px; color: var(--fg-3); }
+.ext .ext-versions li > :nth-child(2) { flex: 1; }
+.ext .ext-versions li > :last-child { flex: none; }
+.ext-gone { list-style: none; margin: 0; padding: 0; }
+.ext-gone li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; }
+.ext-gone li > :first-child { flex: 1; }
+
+/* The tools of a service, and whether each is asked about */
+.ext .tools-in { display: grid; gap: 4px; min-width: 0; }
+.ext .tool-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.ext .tool-rows li { display: flex; align-items: center; gap: 12px; min-height: 28px; padding: 0; margin: 0; border: 0; background: none; font-size: 13px; }
+.ext .tool-rows .grow { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
+.ext .tool-rows .grow .path { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
+.ext .tool-rows .grow .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.ext .tool-rows .how { flex: none; font-size: 12px; color: var(--fg-2); }
+.ext .tool-rows .how.free { color: var(--fg-3); }
+.ext .more { justify-self: start; min-height: 24px; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent; font-size: 12px; color: var(--fg-3); }
+.ext .more:hover { color: var(--fg); }
+
+/* What waits for the person: a skill to be installed */
+.ext-card { display: grid; gap: 12px; min-width: 0; animation: swap var(--t-open) var(--ease-out); }
+.ext .card-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.ext .card-head > span { flex: none; }
+.ext .card-head .path { flex: 1; min-width: 0; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: 13px; line-height: 20px; }
+.ext-facts dt { font-size: 12px; color: var(--fg-3); }
+.ext-facts dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+.ext .risk { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 20px; color: var(--fg-3); }
+.ext .risk svg { width: 14px; height: 14px; margin-top: 2px; flex: none; }
+/* A project's own servers, waiting for the person's word */
+.ext-asks { display: grid; gap: 12px; padding: 4px 0 8px; margin: 0; }
+
+/* Several to choose from */
+.ext .picks { list-style: none; margin: 0 -8px; padding: 0; display: grid; max-height: 280px; overflow: auto; }
+.ext .picks > li.why { padding: 8px; font-size: 12px; line-height: 16px; }
+.ext .tick-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); text-align: left; font-size: 13px; line-height: 20px; }
+.ext .tick-row:hover { background: var(--hover); }
+.ext .picks .tick-row:active { background: var(--hover-strong); transform: none; }
+.ext .tick-row:focus-visible { outline-offset: -2px; }
+.ext .tick-row .grow { flex: 1; min-width: 0; display: grid; }
+.ext .tick-row .why { font-size: 12px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext .tick-row .why.bad { color: var(--bad); }
+.ext .tick-box { width: 16px; height: 16px; margin-top: 2px; flex: none; display: grid; place-items: center; border-radius: var(--r-chip); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg-3) 80%, transparent); transition: background var(--t-press) linear; }
+.ext .tick-row[aria-checked="true"] .tick-box { background: var(--fg); color: var(--on-fg); box-shadow: none; }
+.ext .tick-box svg { width: 12px; height: 12px; }
+
+/* One server as it is written */
+.ext-add { display: grid; gap: 16px; }
+.ext-add > .segmented { justify-self: start; min-width: 280px; }
+.ext-add .segmented button { height: 24px; padding: 0 12px; white-space: nowrap; }
+.ext-form { display: grid; gap: 16px; min-width: 0; }
+.ext .form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.ext .form-grid.two { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.ext .form-grid.name-one { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); }
+.ext .form-grid.name-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr); }
+.ext .form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ext .field input.mono, .ext .key-in input { font-family: var(--mono); font-size: 13px; }
+.ext .field input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--bad); }
+.ext textarea { width: 100%; min-height: 120px; padding: 8px 12px; resize: vertical; border: 0; border-radius: var(--r-row); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--edge); color: var(--fg); font-family: var(--mono); font-size: 12px; line-height: 20px; }
+.ext textarea:focus, .ext .key-in input:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ext .keys-in { display: grid; gap: 8px; }
+.ext .field-name { font-size: 12px; color: var(--fg-2); }
+.ext .key-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; align-items: center; gap: 8px; }
+.ext .key-in input { width: 100%; height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-row); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--edge); color: var(--fg); }
+.ext .key-in input[readonly] { background: transparent; box-shadow: none; padding-left: 0; color: var(--fg-2); }
+.ext .setting.toggle { grid-template-columns: minmax(0, 1fr) auto; padding: 0; }
+@container ext (max-width: 400px) {
+  .ext .form-grid.name-one, .ext .form-grid.name-two, .ext .form-grid.three, .ext .form-grid.two { grid-template-columns: minmax(0, 1fr); }
+  .ext .file-head .calls { display: none; }
+  .ext .ext-versions li { flex-wrap: wrap; justify-content: space-between; row-gap: 0; padding-bottom: 8px; }
+  .ext .ext-versions li > :nth-child(2):not(.spacer) { order: 1; flex: 1 0 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ext-card, .ext-list li > .indent { animation: none; }
+  .ext-row > svg { transition: none; }
+}
+
+/* A path on one line (`midpath.tsx`): what comes before its last part gives way first */
+.mid-path { display: flex; min-width: 0; max-width: 100%; white-space: pre; user-select: text; }
+.mid-path > span { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.mid-path > :first-child:not(:last-child) { flex-shrink: 10000; max-width: calc(round(down, 100% - var(--end) + 0.05px, 1ch) + 0.5px); }

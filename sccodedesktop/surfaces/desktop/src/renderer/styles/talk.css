@@ -1,0 +1,98 @@
+/* 輸入框和對話：附件、拖進來、鍵盤焦點、窄的時候、展開編輯（原型 ComposerMenus） */
+
+/* 字的上面一條：圖片 56 方的縮略圖，文件是寫明類型和大小的卡片；多了換行，兩行以上在裡面滾 */
+.with-rail { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 12px 0; max-height: 132px; user-select: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.with-picture { position: relative; width: 56px; height: 56px; flex: none; border-radius: var(--r-row); overflow: hidden; background: var(--sunk); }
+.with-picture::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--edge); pointer-events: none; }
+.with-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.with-file { position: relative; display: flex; align-items: center; gap: 8px; width: 210px; height: 56px; flex: none; padding: 0 32px 0 12px; border-radius: var(--r-row); background: var(--sunk); }
+.with-file .ic { min-width: 24px; height: 24px; flex: none; border-radius: var(--r-chip); display: grid; place-items: center; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--fg-3); }
+.with-file .ic svg { width: 16px; height: 16px; }
+.with-element .ic img { width: 32px; height: 32px; border-radius: inherit; object-fit: contain; }
+.with-file .t { display: grid; gap: 2px; min-width: 0; }
+.with-file .t > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.with-file .t span { font-size: 13px; }
+.with-file .t small { font-size: 11px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.with-picture .off, .with-file .off { position: absolute; z-index: 1; top: 4px; right: 4px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / 0.55); color: #fff; }
+.with-picture .off::before, .with-file .off::before { content: ""; position: absolute; inset: -4px; }
+.with-file .off { background: transparent; color: var(--fg-3); }
+.with-picture .off:hover { background: rgb(0 0 0 / 0.8); }
+.with-file .off:hover { background: var(--hover-strong); color: var(--fg); }
+.with-picture .off svg, .with-file .off svg { width: 12px; height: 12px; }
+.shrink-note { margin: 0; padding: 8px 16px 0; font-size: 12px; line-height: 1.5; color: var(--fg-3); overflow-wrap: anywhere; }
+
+/* 發出去之後，在氣泡裡（原型 2.1）：圖片 160×100，取來前後一樣大；文件寫名字和大小 */
+.bubble .attached { align-items: flex-end; gap: 8px; }
+.bubble .said-words:empty + .attached { margin-top: 0; }
+.bubble .attached :is(.picture, .picture-box) { width: 160px; height: 100px; max-width: none; border-radius: var(--r-row); object-fit: cover; }
+.element-said { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+.element-said .chip { min-width: 0; }
+.bubble .attached .element-said :is(.picture, .picture-box) { width: auto; min-width: 40px; max-width: 200px; height: auto; min-height: 28px; max-height: 72px; object-fit: contain; background: var(--sunk); }
+.bubble .attached .picture-open { position: relative; border-radius: var(--r-row); }
+.bubble .attached .picture-open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--edge); }
+.chip.sent { height: var(--h-s); max-width: 240px; padding: 0 12px 0 8px; white-space: nowrap; }
+.chip.sent small { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
+/* 拖着文件經過窗口：整窗蓋一層，鬆開就加進輸入框。它自己不接指針，網頁也不接，事件都到窗口 */
+.drop-veil { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; background: color-mix(in srgb, var(--solid-window) 72%, transparent); animation: fade var(--t-press) linear; }
+.drop-box { width: 72%; height: 152px; border-radius: var(--r-float); border: 1.5px dashed color-mix(in srgb, var(--accent) 70%, transparent); display: grid; place-items: center; align-content: center; gap: 8px; padding: 0 12px; text-align: center; color: var(--fg); font-size: 14px; font-weight: 500; }
+.drop-box svg { width: 16px; height: 16px; color: var(--accent); }
+.drop-box small { font-size: 12px; font-weight: 400; color: var(--fg-3); }
+body:has(> .drop-veil) webview { pointer-events: none; }
+
+/* 用鍵盤走到輸入框：外面一圈強調色；鼠標點進去只把邊加深 */
+.capsule[data-keys] { box-shadow: inset 0 1px 0 var(--shine), inset 0 0 0 1px color-mix(in srgb, var(--fg) 30%, transparent), 0 0 0 2px var(--solid-window), 0 0 0 4px var(--accent); }
+
+/* 四行起，右上角可以展開成大的編輯框 */
+.field-words .expand { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--fg-3); }
+.field-words .expand:hover { background: var(--hover); color: var(--fg); }
+.field-words .expand svg { width: 14px; height: 14px; }
+.field-words.tall :is(textarea, .mention-marks) { padding-right: 44px; }
+
+/* 變窄時怎麼收：卡寬小於 460，權限只留盾牌；小於 400，模型去掉「思考」兩字。加號和發送不收 */
+@container dock (max-width: 459.9px) { .pick.mode > span { display: none; } }
+@container dock (max-width: 399.9px) { .pick.model .dim { display: none; } }
+
+/* 2.5 腳註：藍色上標，內容在回答末尾；點號到內容，點 ↩ 回正文 */
+.note-mark { margin-left: 1px; font-size: 11px; line-height: 0; }
+.note-mark button { padding: 0 1px; border: 0; background: transparent; color: var(--accent); font: inherit; font-variant-numeric: tabular-nums; border-radius: var(--r-hair); }
+.note-mark button:not(:disabled):hover { text-decoration: underline; text-underline-offset: 2px; }
+.note-mark button:focus-visible, .note-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.md .notes { margin: 0 0 12px; padding-left: 24px; font-size: 13px; color: var(--fg-2); }
+.notes li { border-radius: var(--r-chip); outline: none; }
+.notes li > p { display: inline; margin: 0; }
+.note-back { margin-left: 4px; padding: 0 4px; border: 0; border-radius: var(--r-hair); background: transparent; color: var(--fg-3); font: inherit; font-size: 11px; }
+.note-back:hover { color: var(--accent); }
+.gone-to { animation: gone-to 1200ms ease-out; }
+@keyframes gone-to { 0%, 30% { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+
+/* 2.5 <details>：和步驟一樣高的一行，默認收起；打開的內容直接在頁面上，對齊標題的字 */
+.details { margin: 0 0 12px; }
+.details-head { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--h-m); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-well); background: var(--sunk); color: var(--fg-2); font-size: 13px; text-align: left; user-select: none; transition: background var(--t-press) linear; }
+.details-head:active { background: var(--hover-strong); }
+button.details-head:active:not(:disabled) { transform: none; }
+.details-head:hover { color: var(--fg); }
+.details-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.details-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details-head > .chev { flex: none; width: 14px; height: 14px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.details.open .details-head > .chev { transform: rotate(90deg); }
+.details > .inner { padding: 8px 0 0 28px; }
+/* 減少動態：不閃，底色留著，到點別處為止 */
+:root[data-still] .gone-to:focus { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* 目標表單：會話是「默认」時，一行事實和一個開關 */
+.goal-auto { display: flex; align-items: center; gap: 12px; }
+.goal-auto > div { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; color: var(--fg); }
+.goal-auto small { font-size: 12px; line-height: 1.5; color: var(--fg-3); }
+.goal-auto .switch { flex: none; }
+/* 三個名字字體不同（漢字和 token），行高定死，三格才在一條線上 */
+.goal-budget .field { line-height: 18px; }
+
+/* 回答裡項目自己的圖片：不寬於一列、不高於 400，點開放大；大小在取來時就定了，載入前後不跳。太大的、取不到的是一行名字 */
+.md .picture-open.in-words { display: inline-block; max-width: 100%; vertical-align: top; border-radius: var(--r-row); }
+.md-img { display: block; max-width: 100%; height: auto; border-radius: var(--r-row); outline: 1px solid var(--edge); outline-offset: -1px; }
+.md-img-link { display: inline-flex; vertical-align: middle; align-items: center; gap: 8px; height: var(--h-m); max-width: 100%; padding: 0 12px; border: 0; border-radius: var(--r-row); background: var(--sunk); color: var(--fg); font-size: 13px; }
+.md-img-link > svg { width: 14px; height: 14px; color: var(--fg-3); }
+.md-img-link small { color: var(--fg-3); font-size: 12px; }
+.md-img-link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-img-link :is(svg, small) { flex: none; }
+.picture-view:focus { outline: none; }

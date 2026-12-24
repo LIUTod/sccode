@@ -1,0 +1,2271 @@
+/**
+ * A session at work: the kernel's world, made of a model, the hands, the home's record and
+ * the person's hand. Everything that happens is a fact in the record, written as it happens; what the model sees is
+ * rebuilt from the record before every question.
+ */
+
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+
+import { belongsTo, rebuild, type Context, type Fact, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage } from '@sccode/home/format';
+import { openHistory, openWriter, readRecord, readRules, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type Search, type SessionFolder, type Writer, openSearch } from '@sccode/home/store';
+import { holderOf } from '@sccode/home/within';
+import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type LostIn } from '@sccode/hands';
+import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
+
+import { aboutHand } from './about.ts';
+import { asideNews, judgeSkills, noticeSkills, writtenIn } from './aside.ts';
+import { places, Seat, type Places } from './atonce.ts';
+import { edgesOf } from './changes.ts';
+import { byHandNews, editing, keptChange, standingTurns, type Edit, type EditDone } from './byhand.ts';
+import { chainOf } from './undo.ts';
+import { compositionOf, toldIn, type Composition, type Told } from './composition.ts';
+import { openCrew, type MemberOf, type MemberView } from './crew.ts';
+import { canWaitUntil, cutOff, goesOnAt, goOnNews } from './cutoff.ts';
+import { doorsOf, kindOf, within } from './doors.ts';
+import { earlier, MOST_EARLIER } from './earlier.ts';
+import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
+import { foundNews, type Earlier } from './found.ts';
+import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold } from './handoff.ts';
+import { openLater, type LaterWords } from './later.ts';
+import { openLimits, type Limits } from './limits.ts';
+import { madeIn } from './made.ts';
+import { copyAt, copyFact, copyNews, gitsPlaces, type CopyNote } from './copies.ts';
+import { notedIn, rememberHand } from './memory.ts';
+import { formerly } from './moved.ts';
+import { recallHand, type RecallSetup } from './recall.ts';
+import { scheduleHands } from './schedule.ts';
+import { sidesSpentSince, type AsideGround } from './side.ts';
+import { todoHand } from './todo.ts';
+import { noticeSeed } from './grow.ts';
+import { judgeTrial, seedHand, seedNow } from './trial.ts';
+import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget } from './goal.ts';
+import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, sectionsOf, systemText, type Section } from './prompt.ts';
+import { commandNews } from './owncommands.ts';
+import { openOwnRuns } from './ownrun.ts';
+import { restoring, type Otherwise, type Restoring, type StillRunning, type Undone, type UndoPlan } from './restore.ts';
+import { openServices, type ServiceNow } from './services.ts';
+import { openSnapshots, shared, takenIn, type Snapshots, type Taken } from './snapshot.ts';
+import { patience, turnsTo, type StandIn } from './standin.ts';
+import { openSteps, type Steps } from './steps.ts';
+import { putBackNews, takingBack, type TakeBack, type TakenBack } from './takeback.ts';
+import { messageTokens, requestTokens, roughTokens } from './tokens.ts';
+import { spokenAfter, type Spoken } from './spoken.ts';
+import { partsOf, transcript, type TurnView } from './transcript.ts';
+import { answersSaid, ASK_NO_ONE, ASK_SKIPPED, type Answers } from './words.ts';
+
+export interface SessionSetup {
+  readonly home: Home;
+  readonly project: string;
+  readonly model: Model;
+  /** The model's context window in tokens; 128,000 when not known. */
+  readonly window?: number;
+  /** What the services were found to take, shared by the sessions of a home; this session's own without it. */
+  readonly limits?: Limits;
+  /** A session to go on with; a new one when absent. */
+  readonly id?: string;
+  readonly app?: string;
+  /** How commands are shut in; tried on this machine when not given. */
+  readonly confinement?: Confinement;
+  /** The person's mode when the record has none yet; `ask` by default. A member's is its lead's, and follows it. */
+  readonly mode?: Mode;
+  /**
+   * A new one's, begun from another session (`from`): the permission it has from the start, whatever that one had at the
+   * turn it begins from. Written in its record.
+   */
+  readonly begins?: { readonly mode: Mode; readonly allowed: readonly Rule[] };
+  /**
+   * Which model answers, as the person's settings name it (`<connection> (<model>)`): written on the model's words, so
+   * that after a switch another model is not handed the thinking this one signed.
+   */
+  readonly modelName?: string;
+  /** How long a goal waits before trying a model service out of reach again, by how many times it has (`goal.ts`). */
+  readonly waitBeforeRetry?: (tries: number) => number;
+  /** How long at most a goal waits for a job or a member that is to wake it (`goal.ts`), in milliseconds. */
+  readonly goalWaits?: number;
+  /** How many members work at once: this computer's by default (`atonce.ts`). */
+  readonly places?: Places;
+  /** A member's: the rules its lead's person said hold for that session, which hold for its work too. */
+  readonly leadRules?: () => readonly Rule[];
+  /** The models the person has set up, so a member can be given one (`member`'s `model`): which there are, and making one. */
+  readonly modelChoices?: {
+    readonly list: () => readonly { readonly name: string; readonly model: string; readonly window?: number }[];
+    readonly make: (name: string) => { readonly model: Model; readonly window?: number; readonly label: string };
+  };
+  /** The connection that answers when this one keeps failing (`standin.ts`), made when it is asked for; none when absent. */
+  readonly standIn?: () => StandIn | undefined;
+  /** Where the person reads the session (`prompt.ts`, `Surroundings.face`); said to the model. */
+  readonly face?: 'window';
+  /** Asks the person for a key (the lock). Undefined when no one is there to ask. */
+  readonly ask?: (question: Asking & { /** The member that asks, by its name; the session itself when absent. */ readonly member?: string }, signal: AbortSignal) => Promise<boolean | Answered | undefined>;
+  /**
+   * Puts the model's question to the person (the `ask` hand), with the answers it offers; `multiple`: several of them may
+   * be chosen, and come back as such. Null when they passed over it; undefined when no one can answer now.
+   */
+  readonly answer?: (question: string, signal: AbortSignal, more: { readonly options?: readonly string[]; readonly multiple?: true; /** The member that asks, by its name. */ readonly member?: string }) => Promise<string | Answers | null | undefined>;
+  /** Puts it to the person that a page asks for proof that they are there (`hands/browser/proof.ts`), until the signal ends it. Null and undefined as for `answer`. */
+  readonly person?: (page: ShownPage, signal: AbortSignal, member?: string) => Promise<null | undefined>;
+  readonly shell?: string;
+  readonly env?: Environment;
+  readonly now?: () => Date;
+  readonly timeZone?: string;
+  /** Snapshots of the project for undo; the session's own store by default, `false` for none. */
+  readonly snapshots?: Snapshots | false;
+  /** A member's: what of the project an undo would not bring back, as its lead's snapshots have it (`hands/lock/danger.ts`). */
+  readonly lost?: LostIn;
+  /** The home's history of what grows: one for every session of a home (the host shares it). */
+  readonly history?: History;
+  /** What was said in the home's sessions (the host shares its own); one of this session's own when absent. */
+  readonly search?: Search;
+  /** The earlier sessions a new one's first words are about, or what `recall` is asked for, as a model reads them (`meant.ts`); only by their words when absent. */
+  readonly meant?: RecallSetup['meant'];
+  /** The terminals, the person's and the agents' (the host shares one table); the session's own when absent. */
+  readonly terminals?: Terminals;
+  /** This session is a member's: the call of the lead's session that gave it its task. Members give no tasks themselves. */
+  readonly member?: MemberOf;
+  /** A new session that carries on from turn `turn` of another (a fork): that record is read, never copied. */
+  readonly from?: { readonly session: string; readonly turn: number; readonly line?: number };
+  /** A member's: its lead's pages in the browser, among which it opens its own. */
+  readonly browsing?: Browsing;
+  /**
+   * A purse beside its own: a member's is its lead's, a scheduled run's the day's for all of them. Whether anything is
+   * left to spend; a sentence instead of false is written into the record, for the model and the person.
+   */
+  readonly purse?: () => boolean | string;
+  /** The person's own folder: their instructions (`~/.agents/AGENTS.md`) and skills for every agent are read from it. Not read when absent. */
+  readonly user?: string;
+  /** Seconds a command runs, when the model gives no timeout, before it goes on in the background. 120 by default. */
+  readonly defaultTimeout?: number;
+  /** How long a call waits for an outside service to start; 25 s by default. */
+  readonly serviceWaitMs?: number;
+  /** Done before a turn can run anything in this project, or in a folder beside it: what has to be known of it as the person left it. */
+  readonly before?: (project: string) => Promise<void>;
+  /** A new session's: the folders beside its project it begins with (`folders.ts`), as far as they can still be. */
+  readonly folders?: readonly string[];
+  /** A member's: the folders its lead works in now, which it works in too. */
+  readonly leadFolders?: () => readonly string[];
+}
+
+export type { Edit, Edited } from './byhand.ts';
+export type { Undone, UndoPlan } from './restore.ts';
+
+/** What came of a model chosen for a conversation too long for it: taken; another was chosen meanwhile; or it `stays` as it was, no handoff having been written. */
+export type ModelChange = 'taken' | 'replaced' | { readonly stays: 'stopped' | 'failed'; readonly error?: string };
+
+export type SessionEvent =
+  | { readonly kind: 'fact'; readonly line: Line }
+  | { readonly kind: 'live'; readonly event: Live }
+  | { readonly kind: 'turn'; readonly running: boolean; readonly end?: TurnEnd }
+  /** Background jobs of this session running now: started, or one ended. */
+  | { readonly kind: 'jobs'; readonly running: number }
+  /** An outside service of this session as it stands now: starting, there, or not, with why. */
+  | { readonly kind: 'service'; readonly service: ServiceNow }
+  /** One of them as it stands: it started, printed (a few times a second at most), or ended. */
+  | { readonly kind: 'job'; readonly job: JobView }
+  /** The words waiting for after the turn changed (`later.ts`). */
+  | { readonly kind: 'later' }
+  /** What was said to it and is not in the record yet changed (`spoken`). */
+  | { readonly kind: 'spoken'; readonly spoken: readonly Spoken[] }
+  /** The person added a folder beside the project, or took one away (`folders.ts`). */
+  | { readonly kind: 'folders'; readonly folders: readonly FolderNow[] }
+  /** One of its members' sessions says something (`crew.ts`). */
+  | { readonly kind: 'member'; readonly member: string; readonly event: SessionEvent };
+
+/** The words and what goes with them, as one said line holds them. */
+const withParts = (text: string, parts: readonly Part[] | undefined): { text: string } | { parts: Part[] } =>
+  parts === undefined || parts.length === 0 ? { text } : { parts: [...(text === '' ? [] : [{ type: 'text' as const, text }]), ...parts] };
+
+export interface Session {
+  readonly id: string;
+  readonly folder: SessionFolder;
+  /** The record so far. */
+  lines(): readonly Line[];
+  /** The snapshots of its project (`snapshot.ts`); undefined when it takes none (a member's: its lead does). */
+  snapshots(): Snapshots | undefined;
+  /** Every fact as it is written, what the model writes as it comes, a turn beginning and ending. Returns: stop listening. */
+  on(listener: (event: SessionEvent) => void): () => void;
+  /**
+   * The person speaks: a new turn, or words added to the one running (given to the model before its next question).
+   * `parts`: what goes with the words (pictures, files kept in the session's `files/`). To a member, the words are its
+   * lead's, unless `who` says the person spoke to it.
+   */
+  send(text: string, parts?: readonly Part[], who?: 'person'): Promise<TurnEnd>;
+  /**
+   * What was said and is not in the record yet, in order: words that join a turn wait for its next question, and those
+   * that begin one for the picture of the project taken first. Shown meanwhile, so that no one takes them for lost.
+   */
+  spoken(): readonly Spoken[];
+  /**
+   * A turn begun by sccode itself (a schedule), with words of the program's: no one typed them now. `continues`: the
+   * turn it carries on, cut off when the program stopped with no one watching.
+   */
+  run(text: string, by: 'schedule' | 'app', continues?: number): Promise<TurnEnd>;
+  /** Stops the turn that is running. */
+  stop(): void;
+  /** The same, and waits until it has ended. */
+  halt(): Promise<void>;
+  /** One running step under the person's hand: stopped alone, or its command moved to the background (`steps.ts`). */
+  readonly steps: Steps;
+  /**
+   * The person asks the last turn again, when it failed or was cut off: a turn that goes on from where that one stood,
+   * with no words of theirs repeated. Rejects, saying why, when there is nothing to ask again.
+   */
+  again(): Promise<TurnEnd>;
+  /**
+   * The person has the last turn go on, cut off with no one having stopped it (`cutoff.ts`): a turn of the program's own,
+   * which tells the model that it was, when, by what, and which calls have no result. Rejects, saying why, when it was not.
+   */
+  goOn(): Promise<TurnEnd>;
+  /** The same not now but by itself, at the time the model service gave (`Failure.until`); false: no longer. Throws when it gave none. */
+  goOnLater(yes: boolean): void;
+  /** When a turn cut off goes on by itself, set so by the person. */
+  goesOnAt(): string | undefined;
+  /** Ends a wait before the model service is asked again: it is asked now. False when it is not waiting. */
+  askNow(): boolean;
+  /**
+   * The person sets the working memory aside now: the model writes a handoff that stands for everything before it.
+   * Between turns, a turn of its own; while one runs, before its next question (undefined then). Undefined, and
+   * nothing done, when nothing has come since the last handoff. `words`: what the person said to keep.
+   */
+  compact(words?: string): Promise<TurnEnd | undefined>;
+  /** Words waiting for after the turn at work (`later.ts`), in order. */
+  later(): readonly LaterWords[];
+  /** Words for after the turn at work; with none running, said at once. */
+  sayLater(text: string, parts?: readonly Part[]): void;
+  /** Takes waiting words back, or (`say`) says them now; undefined when they have gone already. */
+  takeLater(n: number, say?: boolean): LaterWords | undefined;
+  readonly running: boolean;
+  /** A member's: its turn waits for one of the others to end (`atonce.ts`). */
+  readonly inLine: boolean;
+  /** Where a side question starts from: the conversation as it stands now, a turn at work included (`side.ts`). */
+  aside(): AsideGround;
+  /** Background jobs running now. */
+  jobs(): number;
+  /** The outside services it has begun, as they stand. */
+  services(): readonly ServiceNow[];
+  /** Every one of them, running and ended, oldest first: those from before sccode last started included. */
+  jobList(): readonly JobView[];
+  /** The person stops one, and everything it started. False when it is not running. */
+  stopJob(id: string): boolean;
+  /** Ends one and waits until it has; its end begins no turn, whatever was asked when it started. False: it goes on. */
+  endJob(id: string): Promise<boolean>;
+  /** The person runs a command themselves, beside the turns (`ownrun.ts`); its name in the record. */
+  runOwn(command: string): string;
+  /** They stop one of theirs, and everything it started. False when it is not running. */
+  stopOwn(id: string): boolean;
+  /** What one of theirs that runs has printed so far, its end; undefined when it is not running. */
+  ownPrinted(id: string): string | undefined;
+  /** This session, or one of its members' while it is open. */
+  at(id: string): Session | undefined;
+  /** Its members, as a face shows them (`crew.ts`); none for a member's session. */
+  members(): readonly MemberView[];
+  /** What the model's context is made of, by kind (`composition.ts`); undefined before the first question. */
+  composition(): Composition | undefined;
+  /** What the model is given besides the conversation, word for word (`composition.ts`); undefined before the first question. */
+  told(): Told | undefined;
+  /** Tokens spent since the budget was set (ever, without one), its members' counted in. */
+  spent(): number;
+  /** A member's record as it stands and whether it works now; undefined when it is not one of this session's. */
+  member(id: string): { readonly lines: readonly Line[]; readonly working: boolean; readonly model?: string; readonly spoken?: readonly Spoken[] } | undefined;
+  /** The person speaks to a member: into the turn it is at, or a new one; this session's model is told when it ends. */
+  tellMember(id: string, text: string, parts?: readonly Part[]): void | Promise<void>;
+  stopMember(id: string): void;
+  /** Its pages in the browser, and the person beside them (`hands/browser/browsing.ts`); a member's are its lead's. */
+  readonly browser: Browsing;
+  /** The person stepped away, or came back: while a turn runs, the model is told before its next question. */
+  presence(away: boolean): void;
+  mode(): Mode;
+  /** Changes the person's mode now; read-only also ends what commands left running. Recorded between turns. */
+  setMode(mode: Mode): void;
+  /** Tokens this session may still spend from now on; undefined: no limit. Recorded between turns. */
+  setBudget(tokens: number | undefined): void;
+  /** The folders it works in beside its project (`folders.ts`), as they stand. */
+  folders(): readonly FolderNow[];
+  /** The person adds one: it counts from the next step on, a member's too. Recorded between turns; not added, why. */
+  addFolder(path: string): Promise<FolderWhy | undefined>;
+  /** They take one away, there or not: from the next step on it is outside again. False: it was none of them. */
+  removeFolder(path: string): boolean;
+  /** A rule the person said holds for this session (`set allowed`): their members' work too. */
+  allow(rule: Rule): void;
+  /** The rules said to hold for this session, as they stand now. */
+  allowed(): readonly Rule[];
+  /** Takes one back: from the next step on it is asked again, in the members' work too. False: it was not there. */
+  disallow(rule: Rule): boolean;
+  /** The goal, if any (`goal.ts`). */
+  goal(): Goal | undefined;
+  /** What the goal has used since it began (turns begun, minutes its turns ran, tokens with its members'); none without one. */
+  goalUse(): { readonly turns: number; readonly minutes: number; readonly tokens: number } | undefined;
+  /**
+   * Sets a goal and its budget: begun at once when no turn runs, else when this one ends. `auto`: where the person is
+   * asked each time (`careful`), the session is in `ask` while the goal is worked on, and back in `careful` after.
+   */
+  setGoal(text: string, budget: GoalBudget, auto?: boolean): void;
+  /** Pauses the goal, sets it going again (at once when no turn runs), or ends it; `why`: sccode did it, not the person. */
+  goalState(state: 'active' | 'paused' | 'ended', why?: string): void;
+  /**
+   * No turn of the goal begins from here on, nor one the person set for later: the one at work ends as it would, and the
+   * goal stays in the record as it is, so the session opened again goes on with it (`Host.carryOn`). `false`: it goes on
+   * here, at once when it is due.
+   */
+  restGoal(rests: boolean): void;
+  /** Another model from the next question on (`label` names it in the record). Recorded between turns; `by`: the person, unless the program did it. */
+  setModel(model: Model, label: string, window?: number, by?: 'person' | 'app'): void;
+  /**
+   * The person's choice of another. Where the conversation takes more of its window than is left before a handoff, the
+   * model at work writes one first, now or before its next question, and the change comes after it: then a promise of
+   * how it went. When none could be written the model stays; the same chosen again is taken as it is, and writes the
+   * handoff itself, of the conversation in short; so is it when the one before is `gone`, removed from the settings.
+   * Undefined: taken, as by `setModel`.
+   */
+  changeModel(model: Model, label: string, window?: number, gone?: boolean): Promise<ModelChange> | undefined;
+  /** The context window of the model in use, in tokens (128,000 when the model does not say). */
+  window(): number;
+  /**
+   * Carry on from after turn `to` (any turn, on any branch; 0 is the start), putting back the files the hands changed.
+   * A file changed by someone else is left as it is and listed in `kept`, unless the person names it in `force`; `keep`
+   * names files to leave all the same. A running turn is stopped first, and so are the background commands in `stop`;
+   * one that does not end is a refusal, before any file is touched.
+   */
+  undo(to: number, force?: readonly string[], more?: Pick<Otherwise, 'keep'> & { readonly stop?: readonly Pick<StillRunning, 'session' | 'job'>[] }): Promise<Undone>;
+  /** The same worked out and not done (`restore.ts`): each file, what putting it back does, which would be left and why. */
+  planUndo(to: number): Promise<UndoPlan>;
+  /** Less than an undo: one file, or a stretch of one, put back as it was (`takeback.ts`). Between turns only. */
+  takeBack(what: TakeBack): Promise<TakenBack>;
+  /**
+   * The person changes a file of the project themselves (`byhand.ts`), while a turn runs too: written, recorded, and told
+   * to the model before its next question. `change`: what was written, for others at work in the same project.
+   */
+  edit(what: Edit): Promise<EditDone>;
+  /** The person changed a file through another session while this one works in the same place: recorded and told here too. */
+  edited(change: NonNullable<EditDone['change']>): void;
+  /** The copy it works in was brought to the project, or taken away (`copies.ts`): recorded, and told to the model before its next question. */
+  ofCopy(note: CopyNote): void;
+  close(): Promise<void>;
+}
+
+export const DEFAULT_WINDOW = 128_000;
+/** Share of the window at which the model is asked for a handoff before its next question. */
+export const ROOM = 0.8;
+/** How full a window may be for a question already asked to go to the model that stands in: tokens are counted differently there. */
+const FITS = 0.95;
+
+/** The result of a library call still running when the call it runs inside ends. */
+export const ENDED_INSIDE = 'Ended: the call it ran inside ended first.';
+
+/** The longest a session's first words wait for the index of earlier sessions to be brought up to date (ms). */
+const LOOK_BACK_MS = 300;
+/** How often a wait for a model service looks at the clock. */
+const WAKE_LOOK_MS = 60_000;
+/** Pictures that come with one command's output, at most: each takes about as much room as a page of words. */
+const PICTURES_WITH = 4;
+
+/** The handoff requests, where tests and faces have always found them. */
+export { HANDOFF, HANDOFF_ASKED };
+
+type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> : never) : never;
+
+const declaration = (hand: Hand): ToolDeclaration => ({ name: hand.name, description: hand.description, parameters: hand.parameters });
+const tokensOf = (line: { readonly in?: number; readonly out?: number; readonly cacheRead?: number; readonly cacheWrite?: number }): number => (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
+const quietly = async (work: Promise<unknown>): Promise<void> => {
+  try {
+    await work;
+  } catch {
+    // What follows a turn (snapshots, history, the seed's trial) never keeps the session from going on.
+  }
+};
+/** What its lead calls the member whose record begins with this line. */
+const nameOf = (head: Line | undefined): string | undefined => (head?.kind === 'session' ? head.parent?.name : undefined);
+/** The background commands of one session that still run. */
+const stillRunning = (session: string, jobs: readonly JobView[], member?: string): StillRunning[] =>
+  jobs.flatMap((job) => (job.ended === undefined ? [{ session, job: job.id, command: job.command, began: job.began, ...(member === undefined ? {} : { member }) }] : []));
+const sameTool = (a: ToolDeclaration, b: ToolDeclaration): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** The model's hands not in the library: code is what runs shell and python; seed changes the model itself; todo is what it shows the person. */
+const NOT_FROM_CODE: ReadonlySet<string> = new Set(['shell', 'python', 'seed', 'todo']);
+/** The hands that change files. */
+const WRITES: ReadonlySet<string> = new Set(['shell', 'python', 'write', 'edit']);
+
+/** Which model a `set model` names, without the thinking level it may add: `<connection> (<model>)`. */
+const modelOf = (label: unknown): string | undefined => (typeof label === 'string' ? label.replace(/ thinking=\S+$/, '') : undefined);
+
+/** `had`: its record, when it was read just before. Not in the setup, which stays as long as the session does. */
+export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
+  const clock = setup.now ?? (() => new Date());
+  // A new session gets an id no session has yet (two begun in the same second must not share a record).
+  let id = setup.id ?? sessionId(clock());
+  while (setup.id === undefined && existsSync(sessionFolder(setup.home, id).records)) id = sessionId(clock());
+  const project = real(setup.project);
+  const app = setup.app ?? 'sccode';
+  // A copy of the project (`copies.ts`): it works there, and what it learns is about the project itself.
+  const copy = copyAt(setup.home, project);
+  const writer: Writer = openWriter(setup.home, id, { kind: 'session', at: clock().toISOString(), format: 1, id, project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), app, parent: setup.member === undefined ? null : { session: setup.member.session, call: setup.member.call, name: setup.member.name }, from: setup.from ?? null }, undefined, had);
+  const folder = writer.folder;
+  // Whose member it is: as it is opened, or as its record says when a face opens a member's session on its own.
+  const head = writer.lines()[0];
+  const parent = head?.kind === 'session' ? head.parent : null;
+  const belongs = head?.kind === 'session' ? belongsTo(head) : project;
+  const memberOf: MemberOf | undefined = setup.member ?? (parent === null ? undefined : { session: parent.session, call: parent.call, name: parent.name ?? 'member' });
+  /** The other members at work as this one begins: read once, so what it is told does not change under it. */
+  let others: readonly { readonly name: string; readonly task: string }[] | undefined;
+  const listeners = new Set<(event: SessionEvent) => void>();
+  const emit = (event: SessionEvent): void => {
+    for (const listener of listeners) listener(event);
+  };
+
+  /** The clock the record sees: it never goes back, whoever writes. */
+  let last = writer.lines().reduce((latest, line) => (line.at > latest ? line.at : latest), '');
+  const now = (): Date => {
+    const time = clock();
+    if (time.toISOString() < last) return new Date(last);
+    last = time.toISOString();
+    return time;
+  };
+  /** Said, and not in the record yet (`Session.spoken`). */
+  let spoken: readonly Spoken[] = [];
+  const speak = ({ who, text, typedAt: at, parts }: { readonly who: Spoken['who']; readonly text: string; readonly typedAt: string; readonly parts?: readonly Part[] }, joins: boolean): void => {
+    spoken = [...spoken, { parts: partsOf(withParts(text, parts)), who, at, joins }];
+    emit({ kind: 'spoken', spoken });
+  };
+  /** The record has some of them. */
+  const written = (line: Line): void => {
+    const still = spokenAfter(spoken, line);
+    if (still === spoken) return;
+    spoken = still;
+    emit({ kind: 'spoken', spoken });
+  };
+  const record = (fact: Fact): Line => {
+    // A call's own library calls end with it, given their results before its own; a turn's
+    // with the turn; those inside a command that goes on in the background, with that.
+    if (fact.kind === 'result') {
+      if (goesOn(fact.call)) fact = { ...fact, job: true };
+      else endInside(fact.call);
+    }
+    if (fact.kind === 'turn-end') {
+      endInside(undefined);
+      // A turn is stopped by whoever stopped it: the loop takes it to be the person, and only here is it known that sccode closed.
+      if (fact.reason === 'stopped' && cutByClosing) fact = { ...fact, by: 'app' };
+      if (fact.reason === 'failed' && fact.failure !== undefined && lastFailure?.until !== undefined) fact = { ...fact, until: lastFailure.until };
+    }
+    // The model's words say which model said them.
+    if (fact.kind === 'said' && fact.who === 'agent' && fact.model === undefined && speaking !== undefined) fact = { ...fact, model: speaking };
+    if (fact.kind === 'model') fact = whoAnswered(fact.unseen === undefined ? fact : unseenOnce(fact));
+    // A fact made a moment ago may come after facts written since: the record's clock never goes back.
+    const at = fact.at < last ? last : fact.at;
+    const line = writer.append(at === fact.at ? fact : ({ ...fact, at } as Fact));
+    if (at > last) last = at;
+    if (line.kind === 'said' && line.who !== 'agent' && line.who !== 'app') later.said([line.text ?? '', ...(line.parts ?? []).map((part) => (part.type === 'text' ? part.text : ''))].join('\n'));
+    // A member's result: from now on its spending is read from its record.
+    emit({ kind: 'fact', line });
+    written(line);
+    return line;
+  };
+  /** Pictures the record already says did not go to the model answering now: said once, not with every question. */
+  let unseen = new Set<string>(writer.lines().slice(writer.lines().findLastIndex((line) => line.kind === 'set' && line.what === 'model') + 1).flatMap((line) => (line.kind === 'model' && line.standIn === undefined ? (line.unseen ?? []) : []).map((one) => one.path)));
+  /** The pictures a question went without, as the record holds them: by their place in `files/`, and only those not said before. */
+  const unseenOnce = ({ unseen: all, ...fact }: ModelFact): ModelFact => {
+    const fresh = all!.map((one) => ({ ...one, path: /[\\/]files[\\/][^\\/]+$/.exec(one.path)?.[0].slice(1).replaceAll('\\', '/') ?? one.path })).filter((one) => !unseen.has(one.path));
+    for (const { path } of fresh) unseen.add(path);
+    return fresh.length === 0 ? fact : { ...fact, unseen: fresh };
+  };
+  const write = (draft: Draft): Line => record({ ...draft, at: now().toISOString() } as Fact);
+  const own = () => ({ lines: writer.lines(), torn: false, unknown: [], broken: [] });
+  /** The context as the record gives it; a fork's goes on into the session it came from. */
+  const rebuildNow = (): Context => {
+    const { length } = writer.lines();
+    // It is only added to: read again when there is more of it.
+    if (standing?.length !== length) standing = { length, context: rebuild(own(), (other) => (existsSync(sessionFolder(setup.home, other).records) ? readRecord(sessionFolder(setup.home, other)) : undefined)) };
+    return standing.context;
+  };
+  let standing: { readonly length: number; readonly context: Context } | undefined;
+
+  const settings = rebuildNow().settings;
+  let mode: Mode = (settings['permission'] as Mode | undefined) ?? setup.mode ?? 'ask';
+  /** Its place among the members at work; none for the session itself, nor for a member the person spoke to. */
+  let seat: Seat | undefined;
+  const awaited = <T>(answer: Promise<T> | undefined): Promise<T | undefined> => (answer === undefined ? Promise.resolve(undefined) : seat === undefined ? still(answer) : seat.asks(still(answer)));
+  /** Which call a library call runs inside, in all that comes of it. */
+  const insideOf = new AsyncLocalStorage<string>();
+  /** An answer of the person's: until it is there, the clock of the command that has them asked stands still. */
+  const still = <T>(answer: Promise<T>): Promise<T> => {
+    const call = insideOf.getStore();
+    if (call === undefined) return answer;
+    const holds = [shell.hold(call), python.hold(call)];
+    return answer.finally(() => holds.forEach((goOn) => goOn()));
+  };
+  /** The model answering now, without the thinking level a `set model` adds: who the model's words are written as. */
+  let speaking: string | undefined = setup.modelName ?? modelOf(settings['model']);
+  /** The model as it was last chosen, with its thinking level: the one the record says is in use. */
+  let chosen: string | undefined = typeof settings['model'] === 'string' ? settings['model'] : undefined;
+  let budget = (settings['budget'] ?? undefined) as { tokens: number; from: number } | undefined;
+  /** Rules the person said hold for this session ("for this session"), kept in the record (`set allowed`). */
+  let allowed: readonly Rule[] = Array.isArray(settings['allowed']) ? (settings['allowed'] as Rule[]) : [];
+  if (setup.begins !== undefined) {
+    ({ mode, allowed } = setup.begins);
+    write({ kind: 'set', what: 'permission', to: mode, by: 'person' });
+    write({ kind: 'set', what: 'allowed', to: allowed, by: 'person' });
+  }
+  /** The goal (`goal.ts`), if any; one set while a turn runs, begun when it ends; the model's word on it, written then. */
+  let goal: Goal | undefined = goalOf(settings['goal']);
+  /** `asked`: from the conversation, in the turn at work. */
+  let goalSoon: { text: string; budget: GoalBudget; auto?: boolean; asked?: true } | undefined;
+  let verdict: { state: 'done' | 'blocked'; why: string } | undefined;
+  /** Settings changed while a turn ran: written when it ends (`set` lives between turns). */
+  const unwritten: { what: string; to: unknown; by: 'person' | 'app' }[] = [];
+  const set = (what: string, to: unknown, by: 'person' | 'app' = 'person'): void => {
+    if (running === undefined) write({ kind: 'set', what, to, by });
+    else unwritten.push({ what, to, by });
+  };
+
+  const confinement = setup.confinement ?? findConfinement();
+  /** Commands cannot write the seed and the notes. */
+  const shutIn = confinement.working;
+  /** The person's rules from the home, read at each decision; one that cannot be read leaves none (a face says why). */
+  const homeRules = (): readonly Rule[] => {
+    try {
+      return readRules(setup.home);
+    } catch {
+      return [];
+    }
+  };
+  /** What a folder beside the project is judged by. */
+  const ground = { project, ...(copy === undefined ? {} : { of: copy.of }), home: setup.home.root, person: homedir() };
+  /** The folders the person added beside the project (`folders.ts`), as the record says them; a member's are its lead's. */
+  let added: readonly string[] = Array.isArray(settings['folders']) ? (settings['folders'] as unknown[]).filter((path) => typeof path === 'string') : [];
+  if (setup.id === undefined && setup.from === undefined && memberOf === undefined) {
+    added = usable(setup.folders ?? [], ground);
+    if (added.length > 0) write({ kind: 'set', what: 'folders', to: added, by: 'app' });
+  }
+  /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
+  const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
+  const table = placesFor({ project, home: setup.home.root, ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) });
+  const lock = lockOf({
+    get places() {
+      const its = folders();
+      return its.length === 0 ? table : { ...table, writable: [project, ...its, ...table.writable.slice(1)] };
+    },
+    confinement,
+    mode: () => mode,
+    ask: (question, signal) => awaited(setup.ask?.(question, signal)),
+    rules: () => [...homeRules(), ...(setup.leadRules?.() ?? []), ...allowed],
+    get undo() {
+      return { project, folders: folders(), lost: (paths: readonly string[]) => lost(paths) };
+    },
+  });
+  const env = setup.env === undefined ? {} : { env: setup.env };
+  // The library: hands that live in sccode, called from code through the sccode command (`hands/library.ts`).
+  const libraryHands: Hand[] = [
+    webFetchHand({ files: folder.files, lock }),
+    ...scheduleHands({ home: setup.home, project: belongs, lock, now, ...(setup.timeZone === undefined ? {} : { timeZone: setup.timeZone }) }),
+    // A goal is the person's, on the session they work with: a member's turns are part of its lead's.
+    // The person asks the session they work with what sccode can do, not a member.
+    ...(memberOf === undefined ? [aboutHand({ home: setup.home, mode: () => mode })] : []),
+    ...(memberOf !== undefined
+      ? []
+      : goalHands({
+          lock,
+          project,
+          current: () => goal,
+          set: (text, budget) => {
+            goalSoon = { text, budget, asked: true };
+          },
+          verdict: (state, why) => {
+            verdict = { state, why };
+          },
+        })),
+  ];
+  let library: Library | undefined;
+  const shellPath = setup.shell ?? defaultShell();
+  /** Each call's own stop, for the person (`steps.ts`). */
+  const steps = openSteps((call) => shell.background(call));
+  const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
+  libraryHands.push(...jobHands(shell.jobs));
+  /** The commands the person runs themselves. */
+  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, lines: () => writer.lines(), write: (fact) => void write(fact), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
+  // The browser (this computer's Chrome): pages of this session's own, its profile in the home so sign-ins stay. A
+  // member's pages are among its lead's, where the person sees them.
+  const browser = browserHands({
+    lock,
+    files: folder.files,
+    profile: join(setup.home.root, 'browser'),
+    window: setup.face === 'window',
+    ...(setup.env === undefined ? {} : { env: setup.env }),
+    ...(memberOf === undefined ? {} : { name: memberOf.name }),
+    ...(setup.browsing === undefined ? {} : { browsing: setup.browsing }),
+    ...(setup.person === undefined ? {} : { person: setup.person }),
+    still,
+    // The person gave the pages back: news, or a turn of its own when it was turned away meanwhile and has ended.
+    tell(told, wake) {
+      if (!closing) tell(told, wake && memberOf === undefined);
+    },
+  });
+  libraryHands.push(...browser.hands);
+  // Terminals (`hands/terminal/`): this session's own, and the person's to read. A member reads them, and opens none.
+  const terminals = setup.terminals ?? new Terminals();
+  libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
+  const python = pythonHand({ lock, project, files: folder.files, ...env, library: () => library });
+  const { read: readHand, write: writeHand, edit } = fileHands({ lock, project, files: folder.files, shown: (text) => inFront(text) });
+  const ask: Hand = {
+    name: 'ask',
+    description: 'Ask the person one question and wait for the answer; questions asked in one step are put to them together. Says so when no one can answer.',
+    parameters: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', description: 'The question, as the person will read it.' },
+        options: { type: 'array', items: { type: 'string' }, maxItems: 6, description: 'Up to six short answers to choose from; the person may also write their own.' },
+        multiple: { type: 'boolean', description: 'Several of them may be chosen.' },
+      },
+      required: ['question'],
+      additionalProperties: false,
+    },
+    concurrent: true,
+    async run(raw, ctx): Promise<HandResult> {
+      const { question, options, multiple } = raw as { question?: unknown; options?: unknown; multiple?: unknown };
+      if (typeof question !== 'string' || question.trim() === '') return { ok: false, text: 'Give the question.' };
+      if (options !== undefined && (!Array.isArray(options) || options.length > 6 || options.some((one) => typeof one !== 'string' || one.trim() === '' || one.length > 80))) {
+        return { ok: false, text: 'Options are up to six short answers (each 1 to 80 characters), or none.' };
+      }
+      const offered = [...new Set((options ?? []) as readonly string[])];
+      const answer = await awaited(setup.answer?.(question, ctx.signal, offered.length === 0 ? {} : { options: offered, ...(multiple === true ? { multiple } : {}) }));
+      if (ctx.signal.aborted) return { ok: false, text: 'Not answered: stopped.' };
+      if (answer === undefined) return { ok: false, text: ASK_NO_ONE };
+      const text = answer === null || typeof answer === 'string' ? answer : answersSaid({ chosen: offered.filter((one) => answer.chosen.includes(one)), words: answer.words.trim() });
+      return { ok: true, text: text === null || text === '' ? ASK_SKIPPED : text };
+    },
+  };
+  const environment = async (): Promise<Environment> => setup.env ?? (await personsEnvironment());
+  const history = setup.history ?? openHistory(setup.home, environment);
+  const timeZone = setup.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
+  const remember = rememberHand({ home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places });
+  // It opens nothing until it is asked (`home/store/search.ts`).
+  const search = setup.search ?? openSearch(setup.home, { now: clock });
+  const recall = recallHand({ home: setup.home, project: belongs, session: id, lines: () => writer.lines(), search, ...(setup.meant === undefined ? {} : { meant: setup.meant }) });
+  const seed = seedHand({ home: setup.home, history, now, session: id, lines: () => writer.lines(), lock });
+
+  /** The model in use, and its window: the person may change them between questions. */
+  let model: Model = setup.model;
+  let window = setup.window ?? DEFAULT_WINDOW;
+  /**
+   * Another, chosen while a turn runs: the question at work, its answer and what it cost are the one's it was asked of,
+   * and the next question goes to this one.
+   */
+  let following: { readonly model: Model; readonly window: number; readonly speaking: string | undefined } | undefined;
+  const limits = setup.limits ?? openLimits();
+  /** The window to go by: the model's, or what its service was found to take. */
+  const windowNow = (): number => limits.of(speaking, window);
+  /** One the person chose that waits for a handoff to be written by the one at work. */
+  let wanted: { readonly model: Model; readonly label: string; readonly window: number; readonly done: (change: ModelChange) => void } | undefined;
+  /** The turn at work is there only for the handoff it needs. */
+  let changing = false;
+  /** The one no handoff could be written for, by its name in the record. */
+  let notReached: string | undefined;
+  /** The one at work has never counted this conversation, which is too long for it. */
+  let tooLong = false;
+  /** Whom the next question goes to. */
+  const next = (): NonNullable<typeof following> => following ?? { model, window, speaking };
+  const takeUp = (): void => {
+    if (following === undefined) return;
+    ({ model, window, speaking } = following);
+    unseen = new Set();
+    relieved = undefined;
+    following = undefined;
+  };
+  /** Ends the wait before the model is asked again, while it waits. */
+  let askNow: (() => void) | undefined;
+  /** Asks the model; a wait before it is asked again can be ended by the person meanwhile. */
+  const askNamed = async (named: Model, request: Request, signal: AbortSignal, live: (event: ModelLive) => void): Promise<Answer | Failure> => {
+    try {
+      return await named.ask(request, signal, (event) => {
+        if (event.kind !== 'retry') askNow = undefined;
+        live(event);
+      }, (now) => (askNow = now));
+    } finally {
+      askNow = undefined;
+    }
+  };
+  /** The session's own model, while another stands in for it: taken up again as the next turn begins. */
+  let relieved: { readonly model: Model; readonly window: number; readonly speaking: string | undefined; readonly unseen: Set<string> } | undefined;
+  /** What the record's next `model` line says besides: why another answered, or why none did. */
+  let answering: Pick<StoodIn, 'why' | 'error'> | undefined;
+  let notAsked: ModelFact['noStandIn'];
+  const whoAnswered = (fact: ModelFact): ModelFact => {
+    const said: ModelFact = { ...fact, ...(relieved !== undefined ? { standIn: { by: speaking ?? '', of: relieved.speaking ?? '', ...answering } } : speaking === undefined ? {} : { asked: speaking }), ...(notAsked === undefined ? {} : { noStandIn: notAsked }) };
+    answering = undefined;
+    notAsked = undefined;
+    return said;
+  };
+  const ownAgain = (): void => {
+    if (relieved === undefined) return;
+    ({ model, window, speaking, unseen } = relieved);
+    relieved = undefined;
+  };
+  /**
+   * Asks the model. One that keeps failing (`standin.ts`) is left for the one the person named, with the same question,
+   * until the turn ends; not when the conversation does not fit that one's window, which the record says (`noStandIn`).
+   * `messages`: the conversation as the one answering by then is to see it.
+   */
+  const askModel = async (request: Request, signal: AbortSignal, live: (event: ModelLive) => void, messages = (): readonly Message[] => rebuildFor().messages.map(located)): Promise<Answer | Failure> => {
+    const other = relieved === undefined ? setup.standIn?.() : undefined;
+    if (other === undefined || other.label === speaking) {
+      const outcome = await askNamed(model, request, signal, live);
+      return relieved === undefined || !('failure' in outcome) ? outcome : { ...outcome, message: `${speaking ?? ''}: ${outcome.message}` };
+    }
+    const size = limits.of(other.label, other.window ?? DEFAULT_WINDOW);
+    const used = estimate();
+    const fits = used < size * FITS;
+    const enough = new AbortController();
+    const outlasted = patience();
+    let given: Failure | undefined;
+    const outcome = await askNamed(model, request, AbortSignal.any([signal, enough.signal]), (event) => {
+      if (!fits || event.kind !== 'retry' || !outlasted(event)) return live(event);
+      given = { failure: 'other', message: event.reason, transient: true, ...(event.why === undefined ? {} : { kind: event.why }) };
+      enough.abort();
+    });
+    if (signal.aborted) return outcome;
+    const failed = given !== undefined ? { ...given, ...(outcome.cost === undefined ? {} : { cost: outcome.cost }) } : 'failure' in outcome && turnsTo(outcome) ? outcome : undefined;
+    if (failed === undefined) return outcome;
+    const tooLong = (): Failure => {
+      notAsked = { by: other.label, used, window: size };
+      return failed;
+    };
+    if (!fits) return tooLong();
+    // What it had begun to write is not kept: the next to answer starts anew.
+    live({ kind: 'retry', attempt: 1, inMs: 0, reason: failed.message, ...(failed.kind === undefined ? {} : { why: failed.kind }) });
+    write({ kind: 'model', ...failed.cost, finish: failed.failure });
+    relieved = { model, window, speaking, unseen };
+    [model, window, speaking, unseen] = [other.model, size, other.label, new Set()];
+    answering = { error: failed.message, ...(failed.kind === undefined ? {} : { why: failed.kind }) };
+    const its = await askNamed(model, { ...request, messages: messages() }, signal, live);
+    if (!('failure' in its) || signal.aborted) return its;
+    if (its.failure === 'full') {
+      // Counted differently there, it does not fit after all: not a reason to set anything aside for the session's own.
+      write({ kind: 'model', ...its.cost, finish: its.failure });
+      limits.refused(other.label, size, used, its.message);
+      ownAgain();
+      return tooLong();
+    }
+    const { transient: _transient, ...first } = failed;
+    return { ...first, ...(failed.transient === true || its.transient === true ? { transient: true as const } : {}), ...(its.cost === undefined ? {} : { cost: its.cost }), message: `${failed.message}; ${other.label}: ${its.message}` };
+  };
+  /** The whole conversation was refused as too long: what its service takes is known from here on. */
+  const tookLess = (outcome: Answer | Failure): void => {
+    if ('failure' in outcome && outcome.failure === 'full') limits.refused(speaking, window, estimate(), outcome.message);
+  };
+  /** The person asked for the working memory to be set aside while a turn ran: done before its next question. */
+  let roomAsked = false;
+  let roomWords: string | undefined;
+  /** Words for after the turn at work. */
+  const later = openLater(join(folder.dir, 'later.json'), () => emit({ kind: 'later' }));
+  /** After memory was set aside: what the person said, and what the turn is about, from the record (`handoff.ts`). */
+  const carryOver = (): void => {
+    const forgot = writer.lines().findLast((line) => line.kind === 'forgot');
+    const text = carried(writer.lines(), forgot?.kind === 'forgot' ? forgot.keep_from : 0, windowNow());
+    if (text !== undefined) write({ kind: 'said', who: 'app', text });
+  };
+  /** Aborted as the session closes: what was asked beside its turns is not waited for. */
+  const ended = new AbortController();
+  /** Found and not told yet, and the sessions told of. */
+  let found: readonly Earlier[] = [];
+  const toldOf = new Set<string>();
+  /** The words looked back for; none once they are undone. */
+  let lookedFor: string | undefined;
+  /**
+   * The earlier sessions these first words go on from (`earlier.ts`, `meant.ts`), told before the first question when
+   * found by then. Only a session the person begins afresh looks: a member has its task, a fork or an import the
+   * conversation it carries.
+   */
+  const lookBack = async (text: string): Promise<void> => {
+    if (memberOf !== undefined || head?.kind !== 'session' || head.from !== null || readdirSync(setup.home.sessions).length < 2) return;
+    lookedFor = text;
+    const where = { project: [belongs, ...formerly(setup.home, belongs)], session: id };
+    /** What was meant stands before what only shares the words. */
+    const bring = (more: readonly Earlier[]): void => {
+      if (lookedFor !== text) return;
+      const all = new Map([...more, ...found].map((one) => [one.session, one]));
+      found = [...all.values()].filter((one) => !toldOf.has(one.session)).slice(0, MOST_EARLIER);
+    };
+    // What other programs of this home wrote is read first. The first question does not wait long for it: a home not
+    // read through by then is asked as far as it is, and again once it is, for the question after.
+    const read = search.refresh();
+    const late = await Promise.race([read.then(() => false), new Promise<boolean>((done) => setTimeout(() => done(true), LOOK_BACK_MS).unref())]);
+    bring(earlier(search, text, where));
+    // Nor does it wait for a model: what that finds comes before a later question, of this turn or the next.
+    void quietly(
+      read.then(async () => {
+        if (late) bring(earlier(search, text, where));
+        if (setup.meant !== undefined && lookedFor === text) bring(await setup.meant(search, text, where, ended.signal));
+      }),
+    );
+  };
+  /** This session's members; a member gives no tasks itself. */
+  const crew =
+    memberOf !== undefined
+      ? undefined
+      : openCrew({
+          home: setup.home,
+          id,
+          project,
+          folders,
+          lines: () => writer.lines(),
+          now,
+          models: () => setup.modelChoices?.list() ?? [],
+          open(opening) {
+            // One of the models set up, or the one in use now, which may not be the one the session began with.
+            const now = next();
+            let given: { model: Model; window: number; label?: string } = { model: now.model, window: now.window, ...(now.speaking === undefined ? {} : { label: now.speaking }) };
+            if (opening.model !== undefined) {
+              const made = setup.modelChoices!.make(opening.model);
+              given = { model: made.model, window: made.window ?? DEFAULT_WINDOW, label: made.label.replace(/ thinking=\S+$/, '') };
+            }
+            const { id: _id, member: _member, snapshots: _snapshots, from: _from, purse: _purse, modelName: _modelName, folders: _folders, ...rest } = setup;
+            // Under this session's mode as it is now (and as the person changes it, below), and spending from this
+            // session's purse: members working at the same time share it.
+            return openSession({
+              ...rest,
+              ...(opening.id === undefined ? {} : { id: opening.id }),
+              ...(opening.from === undefined ? {} : { from: opening.from }),
+              leadRules: () => [...(setup.leadRules?.() ?? []), ...allowed],
+              leadFolders: folders,
+              project: opening.project,
+              model: given.model,
+              window: given.window,
+              ...(given.label === undefined ? {} : { modelName: given.label }),
+              mode,
+              member: opening.member,
+              ...(setup.ask === undefined ? {} : { ask: (question, signal) => still(setup.ask!({ ...question, member: opening.member.name }, signal)) }),
+              ...(setup.answer === undefined ? {} : { answer: (question, signal, more) => still(setup.answer!(question, signal, { ...more, member: opening.member.name })) }),
+              ...(setup.person === undefined ? {} : { person: (page, signal) => setup.person!(page, signal, opening.member.name) }),
+              snapshots: false,
+              lost,
+              history,
+              search,
+              browsing: browser.browsing,
+              purse: () => canSpend(),
+              terminals,
+            });
+          },
+          label: (name) => (name === undefined ? next().speaking : `${name} (${setup.modelChoices?.list().find((one) => one.name === name)?.model ?? name})`),
+          tell: (told, wake, call) => tell(told, wake, call),
+          heard: (member, event) => emit({ kind: 'member', member, event }),
+        });
+  /**
+   * A picture taken inside a command (`sccode call browser.screenshot`) comes with the command's output where the
+   * output names it: what was printed is what is to be seen. One that a script kept to itself stays its own, and
+   * beyond the first few of many each is seen by reading the file it names.
+   */
+  const pictures = new Map<string, Extract<Part, { type: 'image' }>[]>();
+  const line: Hand = {
+    ...shell,
+    async run(args, ctx) {
+      const result = await shell.run(args, ctx);
+      const taken = pictures.get(ctx.call) ?? [];
+      pictures.delete(ctx.call);
+      const { text = '', ...rest } = result;
+      const named = [...new Map(taken.map((part) => [part.path, part])).values()].filter((part) => text.includes(join(folder.dir, part.path))).slice(0, PICTURES_WITH);
+      return named.length === 0 || result.parts !== undefined ? result : { ...rest, parts: [{ type: 'text', text }, ...named] };
+    },
+  };
+  const hands: readonly Hand[] = crew !== undefined ? [line, python, readHand, writeHand, edit, ask, todoHand, remember, recall, seed, crew.hand] : [line, python, readHand, writeHand, edit, ask, remember, recall];
+
+  /** A call's arguments as the hand takes them, or what is wrong with them: nothing given is passed over in silence. */
+  const checked = (hand: Hand): Hand => ({
+    ...hand,
+    async run(raw, ctx) {
+      const args = fitted(hand, raw);
+      const wrong = badArguments(hand, args, true);
+      return wrong === undefined ? writing(hand, args, ctx) : { ok: false, text: `Not run: ${wrong}.` };
+    },
+  });
+  /**
+   * What a call writes in the home's skills is kept as it ends, as the turn's own: whose a version is, is known then, and
+   * what was there before is never gone without a trace. A call that names no skills is not looked at.
+   */
+  const writing = async (hand: Hand, args: unknown, ctx: HandContext): Promise<HandResult> => {
+    const turn = /^c(\d+)\./.exec(ctx.call)?.[1];
+    if (!WRITES.has(hand.name) || turn === undefined || !JSON.stringify(args).includes(basename(setup.home.skills))) return hand.run(args, ctx);
+    await quietly(history.keep(`changes found during turn ${turn} of session ${id}`));
+    try {
+      return await hand.run(args, ctx);
+    } finally {
+      await quietly(history.keep(writtenIn(turn, id), true).then(async (change) => (change === undefined ? undefined : noticeSkills(setup.home, history, now))));
+    }
+  };
+  const stoppable = hands.map((hand) => steps.under(checked(hand)));
+
+  if (crew !== undefined) libraryHands.push(...crew.library);
+
+  // Outside services, the person's and the project's (`services.ts`): each started when code first asks for it.
+  const services = openServices({
+    home: setup.home,
+    project,
+    folders: () => foldersTo(project),
+    files: folder.files,
+    lock,
+    confine: (argv) => lock.confinement.wrap(argv, mode === 'read-only' ? readOnly(lock.places) : lock.places),
+    now,
+    ...env,
+    ...(setup.serviceWaitMs === undefined ? {} : { waitMs: setup.serviceWaitMs }),
+    changed: (service) => emit({ kind: 'service', service }),
+  });
+  /**
+   * The model's own hands, called from code too: the same lock, the same record, without filling its context (a script
+   * gives twenty tasks to members and gathers the answers). Not shell and python (code is what runs them), nor
+   * seed (it changes the model itself).
+   */
+  const fromCode = (): readonly Hand[] => hands.filter((hand) => !NOT_FROM_CODE.has(hand.name));
+  const ownLibrary = (): readonly Hand[] => [...libraryHands, ...fromCode()];
+  /**
+   * A nested call's result as the record holds it: a long one by its beginning and its end, whole in `files/`;
+   * without what is only for the script (`data`). The script is given all of it.
+   */
+  const recorded = (result: HandResult): Omit<HandResult, 'parts'> & { readonly parts?: Part[] } => {
+    const { parts, data: _data, ...rest } = result as HandResult & { readonly data?: unknown };
+    let file: string | undefined;
+    const short = (text: string): string => {
+      if (text.length <= KEEP_HEAD + KEEP_TAIL) return text;
+      const kept = keep(folder.files, text, '.txt');
+      file = kept.path;
+      return `${text.slice(0, KEEP_HEAD)}\n\n[… ${String(text.length - KEEP_HEAD - KEEP_TAIL)} characters in between; the whole is in ${kept.absolute} …]\n\n${text.slice(-KEEP_TAIL)}`;
+    };
+    const text = rest.text === undefined ? {} : { text: short(rest.text) };
+    const shown = parts === undefined ? {} : { parts: parts.map((part) => (part.type === 'text' ? { ...part, text: short(part.text) } : part)) };
+    return { ...rest, ...text, ...shown, ...(file === undefined ? {} : { file }) };
+  };
+
+  /** The result as the script is given it: a file it names (a picture of a page) by its whole path, which read and any program find. */
+  const forScript = (result: HandResult): HandResult =>
+    result.parts === undefined ? result : { ...result, parts: result.parts.map((part) => ('path' in part && part.path.startsWith('files/') ? { ...part, path: join(folder.dir, part.path) } : part)) };
+
+  /** The model's own calls that were given what else a kind of thing can do: a script's second page does not bring it again. */
+  const rested = new Set<string>();
+  /**
+   * The first page or terminal a script is given comes with all that can be done with one (`doors.ts`), unless that
+   * stands in front of the model already: a script that did not print it gets it again, and so does the model after
+   * its working memory was set aside. It is no part of what the entry said, so the record of the call is without it.
+   */
+  const withRest = (parent: string, name: string, result: HandResult): HandResult => {
+    if (result.text === undefined) return result;
+    const rest = within(name, libraryHands.map(declaration));
+    const key = `${parent.split('.').slice(0, 2).join('.')} ${String(kindOf(name))}`;
+    if (rest === undefined || rested.has(key) || inFront(rest)) return result;
+    rested.add(key);
+    return { ...result, text: `${result.text.trimEnd()}\n\n${rest}` };
+  };
+
+  /** Calls a script made from inside a call: numbered under it, gated, recorded, never part of the model's context. */
+  const nested = new Map<string, number>();
+  /** Library calls running now, by id: each ends at the latest with the call it runs inside, or with the command that call left in the background. */
+  const inside = new Map<string, { readonly stop: AbortController; readonly end: () => void; readonly started: number }>();
+  /** Set off when the person stops the session, goes back, or it closes: whatever the library does ends, in the background too. */
+  let halted = new AbortController();
+  const haltInside = (): void => {
+    halted.abort();
+    halted = new AbortController();
+  };
+  /** Whether the command this call ran is at work in the background. */
+  function goesOn(call: string): boolean {
+    return shell.jobs.list().some((job) => job.id === call && job.ended === undefined);
+  }
+  const loose = (call: string): boolean => shell.jobs.list().some((job) => job.ended === undefined && call.startsWith(`${job.id}.`));
+  /** Ends the library calls still running inside `call` (when undefined every one, but for those inside a command in the background), deepest first, each with a result. */
+  function endInside(call: string | undefined, all = false): void {
+    const ending = [...inside.keys()].filter((one) => all || (call === undefined ? !loose(one) : one.startsWith(`${call}.`))).sort((a, b) => b.split('.').length - a.split('.').length);
+    for (const one of ending) {
+      const entry = inside.get(one);
+      if (entry === undefined) continue;
+      inside.delete(one);
+      entry.stop.abort();
+      entry.end();
+      write({ kind: 'result', call: one, ok: false, text: ENDED_INSIDE, ms: Date.now() - entry.started });
+    }
+  }
+  const opening = openLibrary({
+    list: async (which) => [...ownLibrary().map(declaration), ...(await services.list(which, halted.signal))],
+    async call(parent, name, given, live) {
+      const halting = halted.signal;
+      const running = (): boolean => {
+        const lines = writer.lines();
+        if (closing || halting.aborted || !lines.some((line) => line.kind === 'call' && line.id === parent)) return false;
+        return lines.some((line) => line.kind === 'result' && line.call === parent) ? goesOn(parent) && stands(parent) : controller !== undefined;
+      };
+      const over = `the call ${parent === '' ? 'this runs inside' : parent} is not running`;
+      if (!running()) return over;
+      // An outside service is started only when it is the one called: nothing else waits for it.
+      const hand = name.startsWith('mcp.') ? await services.find(name, halting) : ownLibrary().find((entry) => entry.name === name);
+      if (typeof hand === 'string') return hand;
+      if (hand === undefined) return `there is nothing called ${name}; there is: ${ownLibrary().map((entry) => entry.name).join(', ')}, and mcp.<service>.<tool> of the outside services (sccode list mcp)`;
+      if (!running()) return over;
+      const k = (nested.get(parent) ?? 0) + 1;
+      nested.set(parent, k);
+      const call = `${parent}.${String(k)}`;
+      write({ kind: 'call', id: call, tool: name, args: given, parent });
+      let gated = false;
+      // Arguments that do not fit are answered with how it is called: a guess costs a step, not a search.
+      const args = fitted(declaration(hand), given);
+      const wrong = badArguments(declaration(hand), args);
+      if (wrong !== undefined) {
+        const text = `Not called: ${wrong}.\n\n${usageOf(declaration(hand))}`;
+        write({ kind: 'result', call, ok: false, text, ms: 0 });
+        return { ok: false, text };
+      }
+      const started = Date.now();
+      // Stopped with the session; ended, its result written for it, when the call it runs inside ends first.
+      const stop = new AbortController();
+      const stopWithAll = (): void => stop.abort();
+      halting.addEventListener('abort', stopWithAll, { once: true });
+      let end!: () => void;
+      const ended = new Promise<HandResult>((done) => (end = () => done({ ok: false, text: ENDED_INSIDE })));
+      inside.set(call, { stop, end, started });
+      const ran = insideOf.run(parent, () => steps.under(hand).run(args, {
+          signal: stop.signal,
+          call,
+          gate: (decision) => {
+            if (gated || !inside.has(call)) return;
+            gated = true;
+            write({ kind: 'gate', call, ...decision });
+          },
+          live: (text) => {
+            if (!inside.has(call)) return;
+            live(text);
+            emit({ kind: 'live', event: { kind: 'progress', call, text } });
+          },
+        }))
+        .catch((error: unknown): HandResult => ({ ok: false, text: `The tool failed: ${error instanceof Error ? error.message : String(error)}` }));
+      const result = await Promise.race([ran, ended]);
+      halting.removeEventListener('abort', stopWithAll);
+      if (!inside.delete(call)) return result;
+      write({ kind: 'result', call, ...recorded(result), ms: Date.now() - started });
+      const shown = result.parts?.flatMap((part) => (part.type === 'image' ? [part] : [])) ?? [];
+      if (shown.length > 0 && !goesOn(parent) && writer.lines().some((one) => one.kind === 'call' && one.id === parent && one.tool === 'shell')) pictures.set(parent, [...(pictures.get(parent) ?? []), ...shown]);
+      return forScript(withRest(parent, name, result));
+    },
+    // The command and its channel live in the home, which no command may write (`hands/library.ts`).
+  }, { place: join(setup.home.root, 'run') }).then(
+    (opened) => {
+      library = opened;
+      return opened;
+    },
+    () => undefined,
+  );
+
+  const snapshots = setup.snapshots === false ? undefined : (setup.snapshots ?? openSnapshots(join(folder.dir, 'snapshots'), project, { folders, env: environment }));
+  /**
+   * What an undo would not bring back: as the snapshots say; without any, all of it. So is what the turn at work has no
+   * picture of from its beginning: a folder added since, say, or everything when none could be taken in time.
+   */
+  const lost: LostIn = async (paths) => {
+    if (snapshots === undefined) return (await setup.lost?.(paths)) ?? paths.map((path) => ({ path, why: 'not-kept' as const }));
+    const now = writer.lines().findLast((line) => line.kind === 'turn-start' || line.kind === 'turn-end');
+    const began = writer.lines().findLast((line) => line.kind === 'snapshot' && line.edge === 'start' && (now === undefined || now.kind === 'turn-end' || line.turn === now.n));
+    const pictured = new Set(began?.kind === 'snapshot' ? [project, ...(began.also ?? []).map((one) => one.folder)] : now?.kind === 'turn-start' ? [] : [project]);
+    const seen = paths.filter((path) => ((root) => root !== undefined && pictured.has(root))(holderOf(path, [project, ...folders()])));
+    return [...(seen.length === 0 ? [] : await snapshots.lost(seen)), ...paths.filter((path) => !seen.includes(path)).map((path) => ({ path, why: 'not-kept' as const }))];
+  };
+  // A first one now, so git has looked at every file before the first turn: turns then take only what changed. After
+  // the session is handed over: starting git holds whoever opened it (tens of milliseconds on a busy computer).
+  const early = setImmediate(() => void snapshots?.take());
+  /** `since`: at a turn's end, when it began, in milliseconds. */
+  const snapshot = async (turn: number, edge: 'start' | 'end', since?: number): Promise<void> => {
+    const taken = await snapshots?.take();
+    if (since !== undefined) await quietly(noteMade(turn, since, taken));
+    if (taken !== undefined) write({ kind: 'snapshot', turn, edge, ...takenIn(taken) });
+  };
+  /** The finished files of a turn that its snapshots do not show, before its last one: with that in the record, what the turn left behind is complete. */
+  const noteMade = async (turn: number, since: number, taken: Taken | undefined): Promise<void> => {
+    const lines = writer.lines();
+    const files = await madeIn(lines.slice(lines.findLastIndex((line) => line.kind === 'turn-start')), {
+      project,
+      folders: folders(),
+      person: homedir(),
+      home: setup.home.root,
+      temp: temporary().flatMap((path) => [path, real(path)]),
+      since,
+      leftOut: async (paths) => (taken === undefined ? new Set(paths) : snapshots!.leftOut(shared(edgesOf(lines).get(turn)?.start, taken), paths)),
+    });
+    if (files.length > 0) write({ kind: 'made', turn, files });
+  };
+
+  /** Going back: worked out, and done (`restore.ts`). */
+  const disk: Restoring = {
+    environment,
+    lines: () => writer.lines(),
+    get running() {
+      return running !== undefined;
+    },
+    get working() {
+      const members = crew?.sessions() ?? [];
+      return { members: members.filter((one) => one.running).length, jobs: [...stillRunning(id, shell.jobs.list()), ...members.flatMap((one) => stillRunning(one.id, one.jobList(), nameOf(one.lines()[0])))] };
+    },
+    worked: () => [{ lines: writer.lines(), jobs: shell.jobs.list() }, ...(crew?.records() ?? [])],
+    snapshots,
+    project,
+    get folders() {
+      return folders();
+    },
+    folder: folder.dir,
+    get places() {
+      return lock.places;
+    },
+  };
+  const back = restoring(disk);
+
+  /** What is in the project, as told at the start of a stretch: what the work changes in it meanwhile is not told again. */
+  let inProject: string | undefined;
+  /** The files of instructions in folders below it, as its snapshots list them. */
+  let instructed: readonly string[] = [];
+  /** The same of each folder beside it, from when it was first told; of one taken away and added again, afresh. */
+  const seen = new Map<string, { readonly holds?: string; readonly instructed?: readonly string[] }>();
+  /** What the model would be told now, part by part: the four layers, read afresh. */
+  const sectionsNow = (): Section[] => {
+    const outside = services.told();
+    const beside = folders();
+    for (const path of seen.keys()) if (!beside.includes(path)) seen.delete(path);
+    for (const path of beside) {
+      const had = seen.get(path);
+      if (had?.instructed !== undefined) continue;
+      // One only just added is looked at in the background: which instructions are below it is told once that is done.
+      const below = snapshots?.instructed(path);
+      const holds = had === undefined ? besideHolds(path, beside.length) : had.holds;
+      seen.set(path, { ...(holds === undefined ? {} : { holds }), ...(below === undefined ? {} : { instructed: below }) });
+    }
+    return sectionsOf(
+      layersFor(setup.home, {
+        today: now(),
+        timeZone,
+        computer: computerName(),
+        shell: basename(shellPath).replace(/\.exe$/i, ''),
+        project,
+        ...(copy === undefined ? {} : { copy: copyFact(copy) }),
+        ...(inProject === undefined ? {} : { inProject }),
+        instructed,
+        ...(beside.length === 0 ? {} : { folders: beside.map((path) => ({ path, git: gitOf(path), ...seen.get(path) })) }),
+        lock: { confined: confinement.working, ...(confinement.why === undefined ? {} : { why: confinement.why }), mode },
+        home: setup.home.root,
+        library: [
+          ...doorsOf(libraryHands.map(declaration)),
+          `${fromCode().map((hand) => hand.name).join(', ')}: your own tools, the same from code (gated and recorded the same; what they return goes to the script)`,
+          ...(outside.own === undefined ? [] : [outside.own]),
+        ],
+        ...(outside.project === undefined ? {} : { services: outside.project }),
+        ...(memberOf === undefined ? {} : { member: { name: memberOf.name, others: (others ??= memberOf.others?.() ?? []) } }),
+        ...(setup.face === undefined ? {} : { face: setup.face }),
+        ...(memberOf === undefined && setup.modelChoices !== undefined ? { models: setup.modelChoices.list() } : {}),
+      }, setup.user),
+    );
+  };
+
+  /** Whether a whole text stands in a result the model has before it, on lines of its own. */
+  const inFront = (text: string): boolean => {
+    const wanted = text.replaceAll('\r\n', '\n').trimEnd();
+    if (wanted === '') return false;
+    // The model's own calls only: what a script was given is not in front of the model.
+    for (const message of rebuildNow().messages) {
+      if (message.role !== 'tool') continue;
+      const given = `\n${message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n').replaceAll('\r\n', '\n')}\n`;
+      if (given.includes(`\n${wanted}\n`)) return true;
+      // With the line numbers `cat -n` puts before each.
+      if (given.replace(/\n *\d+\t/g, '\n').includes(`\n${wanted}\n`)) return true;
+    }
+    return false;
+  };
+
+  /** Paths in `files/` as this computer finds them: a record keeps them relative to its session (a fork's carry its parent's). */
+  const located = (message: Message): Message => {
+    const dir = message.source.session === id || message.source.session === '' ? folder.dir : sessionFolder(setup.home, message.source.session).dir;
+    const locate = (part: Part): Part => ((part.type === 'image' || part.type === 'file') && part.path.startsWith('files/') ? { ...part, path: join(dir, part.path) } : part);
+    return { ...message, parts: message.parts.map(locate) } as Message;
+  };
+
+  /**
+   * The record as the model answering now is to see it: another model's thinking taken out
+   * (its `opaque` is that service's signature, which no other accepts), and empty words with it; words left with
+   * nothing are left out. Who said what is on each line (`model`), or for older lines, the `set model` before them.
+   * `writing`: a handoff is being written from this line on, and what was said of it is in what is sent.
+   */
+  const forSpeaker = (lines: readonly Line[], to = speaking, writing = Infinity): Line[] => {
+    let before: string | undefined;
+    const out: Line[] = [];
+    const said = (line: Line): Line => {
+      if (line.kind !== 'said' || line.handoff !== true || line.line < writing) return line;
+      const { handoff: _handoff, ...rest } = line;
+      return rest;
+    };
+    for (const line of lines) {
+      if (line.kind === 'set' && line.what === 'model') before = modelOf(line.to);
+      if (line.kind !== 'said' || line.who !== 'agent' || line.parts === undefined) {
+        out.push(said(line));
+        continue;
+      }
+      const by = line.model ?? before;
+      const other = to !== undefined && by !== undefined && by !== to;
+      const parts = line.parts.filter((part) => !(part.type === 'text' && part.text === '') && !(other && part.type === 'think'));
+      if (parts.length === line.parts.length) out.push(said(line));
+      else if (parts.length > 0) out.push(said({ ...line, parts }));
+    }
+    return out;
+  };
+  /** The context as a record gives it, for the model answering now or another: this session's, or one that goes on from it. */
+  const rebuildFor = (read: Read = own(), to = speaking, writing?: number) =>
+    rebuild({ ...read, lines: forSpeaker(read.lines, to, writing) }, (other) => {
+      if (other === id) return { ...own(), lines: forSpeaker(writer.lines(), to) };
+      const at = sessionFolder(setup.home, other);
+      if (!existsSync(at.records)) return undefined;
+      const read = readRecord(at);
+      return { ...read, lines: forSpeaker(read.lines, to) };
+    });
+
+  /**
+   * What the model was told as this stretch began: from the first question after the session
+   * opens and from each handoff, it stays as it is, so the head of every request is the same and a service's cache holds.
+   * What changes in it meanwhile is said after the conversation (`beforeAsking`). With it, the line up to which the
+   * model's own changes have been looked for.
+   */
+  let stretch: { readonly sections: Section[]; readonly checked: number } | undefined;
+  /** The same as each turn left it: after an undo, what was told in the turns undone is not in the conversation. */
+  const stretches = new Map<number, NonNullable<typeof stretch>>();
+  const toldNow = (sections: Section[], checked: number): void => {
+    stretch = { sections, checked };
+    stretches.set(rebuildNow().current, stretch);
+  };
+  /** Opened again, or gone on from another: still in its last stretch when only the day, or who else works, is different. */
+  const goOn = (): void => {
+    if (stretch !== undefined) return;
+    const sections = asTold(rebuildNow(), sectionsNow());
+    if (sections !== undefined) toldNow(sections, writer.lines().length);
+  };
+
+  /**
+   * The request. At the start of a stretch (`full` after a handoff), what the model is told is made afresh and a `shown`
+   * is written if it differs from the one in force (`full`: written whole); within a stretch it stays.
+   */
+  const context = (full = false): Request => {
+    if (!full) goOn();
+    let rebuilt = rebuildNow();
+    const tools = hands.map(declaration);
+    const first = rebuilt.system === '' && rebuilt.tools.length === 0;
+    const starts = full || first || stretch === undefined;
+    if (starts) {
+      inProject = inFolder(project);
+      instructed = snapshots?.instructed() ?? [];
+      seen.clear();
+    }
+    const sections = starts ? sectionsNow() : stretch!.sections;
+    const system = starts ? systemText(sections) : rebuilt.system;
+    const here = starts ? hereText(sections) : rebuilt.here;
+    const added = tools.filter((tool) => !rebuilt.tools.some((had) => sameTool(had, tool)));
+    const removed = rebuilt.tools.filter((had) => !tools.some((tool) => tool.name === had.name)).map((had) => had.name);
+    if (full || first) write({ kind: 'shown', system, here, tools });
+    else if (rebuilt.system !== system || rebuilt.here !== here || added.length > 0 || removed.length > 0) {
+      write({ kind: 'shown', ...(rebuilt.system === system ? {} : { system }), ...(rebuilt.here === here ? {} : { here }), ...(added.length === 0 ? {} : { toolsAdded: added }), ...(removed.length === 0 ? {} : { toolsRemoved: removed }) });
+    }
+    if (starts) toldNow(sections, writer.lines().length);
+    if (full || first || rebuilt.system !== system || rebuilt.here !== here || added.length > 0 || removed.length > 0) rebuilt = rebuildNow();
+    return { system: rebuilt.system, here: rebuilt.here, tools: rebuilt.tools, messages: rebuildFor().messages.map(located) };
+  };
+
+  /**
+   * What changed in the system text since this stretch began, as words for the model, and the stretch brought up to
+   * date. Changes the model made itself since the last look (a note it kept, the seed it changed) are not said back.
+   */
+  const sinceStretch = (): string | undefined => {
+    goOn();
+    if (stretch === undefined) return undefined;
+    const lines = writer.lines();
+    const own: string[] = [];
+    const noted: string[] = [];
+    const done = new Map(lines.slice(stretch.checked).flatMap((line) => (line.kind === 'result' && line.ok ? [[line.call, line.text ?? ''] as const] : [])));
+    for (const line of lines.slice(stretch.checked)) {
+      if (line.kind !== 'call' || !done.has(line.id) || !stands(line.id)) continue;
+      if (line.tool === 'remember') noted.push(notedIn(done.get(line.id)!));
+      if (line.tool === 'seed') own.push('# How you work');
+    }
+    const now = sectionsNow();
+    const said = changedSections(stretch.sections, now, own, noted);
+    toldNow(now, lines.length);
+    return said;
+  };
+
+  /** Whether the model has answered since the last handoff: with nothing worked on yet there is nothing to hand off, and if the question is too big after all, the service says so (`full`). */
+  const worked = (): boolean => {
+    const { messages, forgot } = rebuildNow();
+    return messages.some(({ role, source }) => role === 'assistant' && (forgot === undefined || source.session !== forgot.session || source.line > forgot.line));
+  };
+  /**
+   * Tokens the next question will take, near enough, counted from the conversation as it stands (turns undone are not
+   * in it): what the service last counted, and what was written since; where it counted nothing, the whole request by
+   * its length.
+   */
+  const estimate = (): number => {
+    const context = rebuildNow();
+    const { messages, counted } = context;
+    return counted === undefined ? requestTokens(context) : Math.ceil(messages.slice(counted.upTo).reduce((sum, message) => sum + messageTokens(message), counted.tokens));
+  };
+
+  /** No handoff came of the last request for one in this turn: not asked for again in it, unless the service answers that the conversation does not fit. */
+  let letBe = false;
+  /**
+   * The model writes itself a handoff; everything before it but the last steps is set aside (`forgot`). `soon`: memory
+   * is nearly full; `asked`: the person asked; `smaller`: they chose a model whose window (`size`) it is too long for;
+   * `full`: the service answered that the conversation does not fit, or did so to this request: then it is asked for
+   * once over the conversation told in short (`retold`). Only when that does not fit either, or gives no words, is the
+   * earlier part set aside without one, and not when the person asked or chose. Whatever else goes wrong leaves
+   * everything as it is (`'failed'`, with the reason): the question that follows meets it, and says so.
+   */
+  const handoff = async (signal: AbortSignal, live: (event: Live) => void, why: 'soon' | 'asked' | 'smaller' | 'full', words?: string, size = windowNow()): Promise<TurnEnd | undefined> => {
+    const tell = (text: string): number => write({ kind: 'said', who: 'app', text, handoff: true }).line;
+    /** Its text; how asking for it failed; or undefined when no words came. */
+    const written = async (short: boolean): Promise<string | Failure | undefined> => {
+      const from = tell(why === 'asked' ? handoffAsked(words) : why === 'smaller' ? HANDOFF_SMALLER : HANDOFF);
+      const pieces: string[] = [];
+      // The conversation, and after it what was said of the handoff so far. For whom it is, is known only as it is asked.
+      const messages = (): Message[] => {
+        const whole = rebuildFor(own(), speaking, from);
+        if (!short) return whole.messages.map(located);
+        const since = whole.messages.findIndex((message) => message.source.session === id && message.source.line >= from);
+        const room = Math.min(windowNow(), estimate()) * ROOM - roughTokens(whole.system + whole.here) - roughTokens(HANDOFF);
+        const text = retold(whole.messages.slice(0, since), Math.max(room, windowNow() / 8), whole.forgot !== undefined);
+        return [{ role: 'user', who: 'app', parts: [{ type: 'text', text }], source: { session: id, line: from } }, ...whole.messages.slice(since)];
+      };
+      for (let cuts = 0, calls = 0; ; ) {
+        const { system, here, tools } = context();
+        const outcome = await askModel({ system, ...(here === undefined ? {} : { here }), tools: short ? [] : tools, messages: messages() }, signal, live, messages).catch((error: unknown): Failure => ({ failure: 'other', message: error instanceof Error ? error.message : String(error) }));
+        if (!short) tookLess(outcome);
+        if ('failure' in outcome) {
+          write({ kind: 'model', ...outcome.cost, finish: outcome.failure, handoff: true });
+          return outcome;
+        }
+        write({ kind: 'model', ...outcome.cost, finish: outcome.finish, handoff: true });
+        if (outcome.said.length > 0) write({ kind: 'said', who: 'agent', parts: [...outcome.said], handoff: true });
+        const text = outcome.said.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n').trim();
+        if (text !== '') pieces.push(text);
+        // Cut off before it was written, or in the middle of it: gone on from, as an answer in a turn is.
+        if (outcome.finish === 'cut' && !signal.aborted && cuts < 2) {
+          cuts += 1;
+          tell(cutWords(outcome, 'handoff'));
+        } else if (outcome.finish === 'calls' && text === '' && !signal.aborted && calls < 1) {
+          calls += 1;
+          tell(NO_HANDOFF);
+        } else return pieces.length === 0 ? undefined : pieces.join('\n');
+      }
+    };
+    const full = (one: string | Failure | undefined): boolean => typeof one === 'object' && one.failure === 'full';
+    let short = why === 'full';
+    let its = await written(short);
+    if (!short && full(its) && !signal.aborted) {
+      short = true;
+      its = await written(short);
+    }
+    // Stopped, whoever asked for it: what there is of it is not a handoff, and nothing is set aside.
+    if (signal.aborted) return { reason: 'stopped' };
+    if (typeof its !== 'string' && (why === 'asked' || why === 'smaller' || !short || (its !== undefined && !full(its)))) {
+      letBe = true;
+      return { reason: 'failed', error: its?.message ?? 'the model wrote no handoff' };
+    }
+    const note = typeof its === 'string' ? its : `The earlier part of this session no longer fits in working memory and was set aside without a handoff (the model could not write one). The whole record is ${folder.records}.`;
+    // Kept from its own line, which holds no message: everything before it is set aside.
+    const itself = writer.lines().at(-1)!.line + 1;
+    const now = rebuildNow();
+    // What the person asked to be set aside is, whole.
+    const kept = why === 'asked' || typeof its !== 'string' ? undefined : keptFrom(now.messages, Math.min(windowNow(), size), now.forgot, id, why !== 'full' && !short);
+    write({ kind: 'forgot', keep_from: kept ?? itself, note, by: typeof its === 'string' ? 'agent' : 'app' });
+    context(true);
+    carryOver();
+    return undefined;
+  };
+
+  /** Tokens spent after line `from`: this session's questions, and its members' from that moment on. */
+  const spentSince = (from: number): number => {
+    let total = 0;
+    let at = '';
+    for (const line of writer.lines()) {
+      if (line.line <= from) at = line.at;
+      else if (line.kind === 'model') total += tokensOf(line);
+    }
+    return total + (crew?.spentSince(at) ?? 0);
+  };
+  /** Tokens this session spent after line `from`, side questions asked of it counted in: the person's purse, not a goal's. */
+  const spentWithSides = (from: number): number => spentSince(from) + sidesSpentSince(setup.home, id, writer.lines().findLast((line) => line.line <= from)?.at ?? '');
+  /** Tokens spent since the budget was set. */
+  const spent = (): number => (budget === undefined ? 0 : spentWithSides(budget.from));
+  /** What a goal has used by now, the turn at work with it. */
+  const goalUsed = (its: Goal): ReturnType<typeof used> => used(its, writer.lines(), spentSince, running === undefined ? undefined : clock().getTime());
+  /** Whether another question may be asked: this session's purse, a goal's, and its lead's when it is a member. */
+  const canSpend = (): boolean =>
+    (budget === undefined || spent() < budget.tokens) &&
+    (goal?.state !== 'active' || (({ tokens, minutes }) => (goal.budget.tokens === undefined || tokens < goal.budget.tokens) && (goal.budget.minutes === undefined || minutes < goal.budget.minutes))(goalUsed(goal))) &&
+    (setup.purse?.() ?? true) === true;
+
+  /** How the model's last question failed, if it did (`transient`: it may pass later). */
+  let lastFailure: Failure | undefined;
+  /** What waits on a model service, the goal or a turn it cut off: set going again when its time comes, if it still waits then. */
+  let wake: NodeJS.Timeout | undefined;
+  const wakeAt = (at: string): void => {
+    clearTimeout(wake);
+    // Looked at again every so often: a timer does not count the time the computer slept.
+    wake = setTimeout(() => {
+      if (closing || goalRests) return;
+      if (Date.now() < Date.parse(at)) wakeAt(at);
+      else if (goal?.state === 'paused' && goal.resumeAt === at) {
+        const { why: _why, resumeAt: _at, ...rest } = goal;
+        setGoalTo({ ...rest, state: 'active' }, 'app');
+        goalTurn();
+      } else if (running === undefined && goesOnAt(writer.lines())?.at === at) void goOnWith(at).catch(() => undefined);
+    }, Math.max(0, Math.min(Date.parse(at) - Date.now(), WAKE_LOOK_MS)));
+    wake.unref();
+  };
+  // Opened again while its goal waits on the model service, or a turn the person set to go on: it goes on waiting, and on at its time.
+  const waitsUntil = (): string | undefined => (goal?.state === 'paused' && goal.resumeAt !== undefined ? goal.resumeAt : goesOnAt(writer.lines())?.at);
+  const waited = waitsUntil();
+  if (waited !== undefined) wakeAt(waited);
+  /** The last turn, cut off with no one having stopped it; throws when it was not, or when the goal goes on with it by itself. */
+  const cutTurn = (): TurnView => {
+    if (running !== undefined) throw new Error('a turn is running');
+    if (goesByItself(goal)) throw new Error('the goal goes on by itself');
+    const last = transcript(writer.lines()).turns.at(-1);
+    if (last === undefined || cutOff(last) === undefined) throw new Error('the last turn was not cut off');
+    return last;
+  };
+  /** Goes on with that turn, in one of the program's own that tells the model what happened. `set`: the time the person had set for it. */
+  const goOnWith = async (set?: string): Promise<TurnEnd> => {
+    const turn = cutTurn();
+    return begin(goOnNews(turn, writer.lines(), clock(), set), 'app', 'app', undefined, turn.n);
+  };
+  const changeMode = (next: Mode, by: 'person' | 'app'): void => {
+    const was = mode;
+    mode = next;
+    if (next === 'read-only') {
+      // At once: what runs now was started under a table that writes.
+      shell.close('the person set read-only');
+      python.close('the person set read-only');
+    }
+    // A service's process is under the table it was started with too: begun anew under the other when next wanted.
+    if (next === 'read-only' || was === 'read-only') services.restart();
+    set('permission', next, by);
+    for (const one of crew?.sessions() ?? []) one.setMode(next);
+  };
+  /** Services whose processes are to be under the table as it is now, once the turn at work is over. */
+  let servicesWait = false;
+  /** Other folders beside the project from here on. A service's process has the table it was started with: begun anew when next wanted. */
+  const setFolders = (next: readonly string[]): void => {
+    const fewer = added.some((path) => !next.includes(path));
+    added = next;
+    if (fewer || running === undefined) services.restart();
+    else servicesWait = true;
+    set('folders', next);
+    // Looked at now, so the next turn does not wait for the first look at it.
+    if (!fewer) void snapshots?.take();
+    emit({ kind: 'folders', folders: session.folders() });
+  };
+  /** The goal changed: kept in memory at once, written between turns. */
+  const setGoalTo = (next: Goal, by: 'person' | 'app'): void => {
+    const was = goal;
+    goal = next;
+    set('goal', next, by);
+    // The mode it was let work in, only while it is worked on; one the person chose meanwhile is theirs (`setMode`).
+    const [worked, works] = [was, next].map((one) => one?.state === 'active' && one.before !== undefined);
+    if (works === true && mode === next.before) changeMode('ask', 'app');
+    else if (worked === true && works !== true && mode === 'ask') changeMode(was!.before!, 'app');
+  };
+  const startGoal = (text: string, budget: GoalBudget, auto = false): void => {
+    // In place of one being worked on in its own mode: the person's own is the one before that.
+    const own = goal?.state === 'active' ? (goal.before ?? mode) : mode;
+    setGoalTo({ text, budget, state: 'active', from: writer.lines().at(-1)!.line, ...(auto && own === 'careful' ? { before: own } : {}) }, 'person');
+  };
+  /** By a stop or an undo: a goal that would go on by itself, now or when its time comes, does not. */
+  const holdGoal = (): void => {
+    if (!goesByItself(goal)) return;
+    clearTimeout(wake);
+    const { resumeAt: _at, waits: _waits, ...rest } = goal;
+    setGoalTo({ ...rest, state: 'paused', why: 'the person stopped it' }, 'person');
+  };
+  /** The goal waiting for what is to wake it, at most so long. */
+  let rest: NodeJS.Timeout | undefined;
+  /** No turn of it begins, though it is being worked on (`restGoal`). */
+  let goalRests = false;
+  /** A turn of the goal, telling the model the goal and what is left; or, the budget run out, the goal's end. */
+  const goalTurn = (): void => {
+    clearTimeout(rest);
+    if (goal === undefined || goal.state !== 'active' || running !== undefined || closing || goalRests) return;
+    const use = goalUsed(goal);
+    const out = runOut(goal, use);
+    if (out !== undefined) {
+      setGoalTo({ ...goal, state: 'out', why: out }, 'app');
+      return;
+    }
+    void begin(goalNews(goal, use), 'app', 'app');
+  };
+  /**
+   * After a turn: a goal set during it begins; the model's word on the goal is written; a turn the person stopped
+   * pauses it, and so does one that failed or that the session's own budget ended (else the next would end at once).
+   * Gives whether a turn of the goal is to begin.
+   */
+  const afterTurn = (end: TurnEnd): boolean => {
+    // Said of the goal of this turn: one set in its place, or set going again later, is not what it is about.
+    const its = verdict;
+    verdict = undefined;
+    if (goalSoon !== undefined) {
+      const { text, budget, auto, asked } = goalSoon;
+      goalSoon = undefined;
+      startGoal(text, budget, auto);
+      // Set from the conversation in a turn the person stopped: it is there, and waits for them.
+      if (asked === true && end.reason === 'stopped' && !cutByClosing) holdGoal();
+      return goal?.state === 'active';
+    }
+    if (goal === undefined || goal.state !== 'active') return false;
+    // Reached again: the waits start over.
+    if (end.reason !== 'failed' && (goal.waits ?? 0) > 0) {
+      const { waits: _waits, ...rest } = goal;
+      setGoalTo(rest, 'app');
+    }
+    if (its !== undefined) {
+      setGoalTo({ ...goal, state: its.state, why: its.why }, 'app');
+      return false;
+    }
+    // sccode closed in the middle of it: still being worked on, and taken up when it is opened again.
+    if (end.reason === 'stopped' && cutByClosing) return false;
+    if (end.reason === 'stopped') holdGoal();
+    else if (end.reason === 'failed' && lastFailure?.transient === true) {
+      // Out of reach for now: it waits, longer each time, and goes on by itself; after MOST_WAITS, it waits for the person.
+      const waits = goal.waits ?? 0;
+      if (waits >= MOST_WAITS) {
+        const { resumeAt: _at, ...rest } = goal;
+        setGoalTo({ ...rest, state: 'paused', why: `the model service could not be reached (${end.error ?? 'no reason given'}); tried ${String(MOST_WAITS)} times, now waiting for the person` }, 'app');
+      } else {
+        const resumeAt = new Date(Date.now() + (setup.waitBeforeRetry ?? waitBeforeRetry)(waits + 1)).toISOString();
+        setGoalTo({ ...goal, state: 'paused', waits: waits + 1, resumeAt, why: `the model service could not be reached (${end.error ?? 'no reason given'}); trying again at ${resumeAt}` }, 'app');
+        wakeAt(resumeAt);
+      }
+    } else if (end.reason === 'failed') setGoalTo({ ...goal, state: 'paused', why: `the last turn failed: ${end.error ?? 'no reason given'}` }, 'app');
+    else if (end.reason === 'budget' && runOut(goal, goalUsed(goal)) === undefined) setGoalTo({ ...goal, state: 'paused', why: 'the session\'s budget is spent' }, 'app');
+    return goal.state === 'active';
+  };
+
+  let running: Promise<TurnEnd> | undefined;
+  let inLine = false;
+  let controller: AbortController | undefined;
+  /** The undo being done, if any: a turn asked for after it begins once it is done. */
+  let undoing: Promise<void> = Promise.resolve();
+  /** `taken`: the turn at work has them. */
+  let heard: { who: 'person' | 'lead'; text: string; typedAt: string; parts?: readonly Part[]; taken?: true }[] = [];
+  /** Said after the turn at work was stopped, while it ends: not that turn's, but what comes next. */
+  const afterStop: typeof heard = [];
+  /**
+   * News for the model from the program (a background job that ended): given before its next question, in this turn
+   * or the next. Kept apart from the person's words, which begin a turn of their own when they come late.
+   */
+  let news: { readonly text: string; readonly wake: boolean; readonly call?: string }[] = [];
+  /** Whether what this call began belongs to the conversation as it stands: that of a turn undone since does not. */
+  const stands = (call: string | undefined): boolean => call === undefined || standingTurns(writer.lines()).has(Number(/^c(\d+)/.exec(call)?.[1]));
+  /** Something at work whose end is to begin a turn. */
+  const waking = (): boolean => shell.jobs.list().some((job) => job.wake && job.ended === undefined && stands(job.id)) || crew?.wakes() === true;
+  /**
+   * `wake`: it begins a turn of the program's when none runs, or, come as one was ending, once that one has ended.
+   * `call`: what it is the end of; from a turn undone since, it is kept for when the conversation is back there.
+   */
+  const tell = (text: string, wake: boolean, call?: string): void => {
+    if (running !== undefined) news.push({ text, wake, ...(call === undefined ? {} : { call }) });
+    else if (wake && stands(call)) void session.run(text, 'app');
+    else {
+      news.push({ text, wake: false, ...(call === undefined ? {} : { call }) });
+      // A goal that waited for it goes on.
+      if (!waking()) goalTurn();
+    }
+  };
+  /** Background commands whose end begins no turn: the person ended them, for an undo. */
+  const endedQuietly = new Set<string>();
+  /** The words and what goes with them, as one said line holds them: the text first, then the pictures and files. */
+  /**
+   * Facts for the model, written just before a question (so they never keep a turn going): how much of a budget is
+   * left, at half, a quarter and a tenth; and whether the person is there, when that changed while it worked. Numbers
+   * and states only, never what to do about them.
+   */
+  let budgetShown = 100;
+  let presenceNews: string | undefined;
+  /** What the person did with a terminal of the agent's since the last question: took its keyboard, gave it back, closed it. */
+  let terminalNews: string[] = [];
+  const stopHearingTerminals = terminals.on((event) => {
+    if (!('terminal' in event) || event.terminal.session !== id || (event.kind === 'closed' && event.by !== 'person')) return;
+    const which = `terminal ${String(event.terminal.n)} (${event.terminal.view().name})`;
+    if (event.kind === 'took') terminalNews.push(`The person has taken the keyboard of ${which}: it takes nothing from you until they give it back; it can be read.`);
+    if (event.kind === 'gave') terminalNews.push(`The person has given ${which} back: it takes your input again.`);
+    if (event.kind === 'closed') terminalNews.push(`The person closed ${which}.`);
+  });
+  const beforeAsking = (): void => {
+    if (found.length > 0) {
+      write({ kind: 'said', who: 'app', text: foundNews(found) });
+      for (const { session } of found) toldOf.add(session);
+      found = [];
+    }
+    const told: string[] = [];
+    if (budget !== undefined) {
+      const left = Math.max(0, budget.tokens - spent());
+      const share = left / budget.tokens;
+      const mark = share <= 0.1 ? 10 : share <= 0.25 ? 25 : share <= 0.5 ? 50 : 100;
+      if (mark < budgetShown) told.push(`Budget: ${left.toLocaleString('en-US')} of ${budget.tokens.toLocaleString('en-US')} tokens left.`);
+      budgetShown = mark;
+    }
+    if (presenceNews !== undefined) {
+      told.push(presenceNews);
+      presenceNews = undefined;
+    }
+    told.push(...terminalNews.splice(0));
+    const putBack = putBackNews(writer.lines());
+    if (putBack !== undefined) told.push(putBack);
+    const byHand = byHandNews(writer.lines(), folder.dir);
+    if (byHand !== undefined) told.push(byHand);
+    const ofSkills = asideNews(setup.home, writer.lines());
+    if (ofSkills !== undefined) told.push(ofSkills);
+    const ofCopy = copyNews(writer.lines(), project);
+    if (ofCopy !== undefined) told.push(ofCopy);
+    const changed = sinceStretch();
+    if (changed !== undefined) told.push(changed);
+    if (told.length > 0) write({ kind: 'said', who: 'app', text: told.join('\n') });
+    // What the person ran themselves meanwhile: a line of its own, which says which they were.
+    const own = commandNews(writer.lines(), (id) => ownRuns.printed(id) ?? '');
+    if (own !== undefined) write({ kind: 'said', who: 'app', ...own });
+  };
+
+  const world = (signal: AbortSignal): World => ({
+    model: {
+      ask: async (request, signal, live) => {
+        const outcome = await askModel(request, signal, live);
+        tookLess(outcome);
+        // How the last question failed, if it did: a goal waits on one that may pass later.
+        lastFailure = 'failure' in outcome ? outcome : undefined;
+        return outcome;
+      },
+    },
+    hands: { offered: () => stoppable, find: () => undefined },
+    context: () => {
+      beforeAsking();
+      return context();
+    },
+    async makeRoom(why) {
+      const live = (event: Live): void => emit({ kind: 'live', event });
+      if (why === 'soon') {
+        if (wanted !== undefined) await moveOver(signal, live);
+        if (signal.aborted) return;
+        takeUp();
+      }
+      // The person asked for it while the turn ran: before this question, if anything has come since the last one.
+      const asked = why === 'soon' && roomAsked && worked();
+      roomAsked = false;
+      const words = roomWords;
+      roomWords = undefined;
+      if (why === 'soon' && !asked && (letBe || estimate() < windowNow() * ROOM || !worked())) return;
+      const never = tooLong;
+      tooLong = false;
+      await handoff(signal, live, asked ? 'asked' : never ? 'full' : why, words);
+    },
+    record: (fact) => void record(fact),
+    live: (event) => emit({ kind: 'live', event }),
+    person: {
+      signal,
+      interjections: () => {
+        const taken = heard;
+        heard = [];
+        for (const words of taken) words.taken = true;
+        const asked = taken.findLast((word) => word.who === 'person');
+        if (asked !== undefined && memberOf === undefined) browser.browsing.spoken(clock().getTime() - Date.parse(asked.typedAt));
+        const told = news.filter((one) => stands(one.call));
+        news = news.filter((one) => !told.includes(one));
+        // The words and what goes with them, as one said line: never the pictures without the words.
+        return [...taken.map((word) => ({ who: word.who, ...withParts(word.text, word.parts), typedAt: word.typedAt })), ...told.map(({ text }) => ({ who: 'app' as const, text }))];
+      },
+      canSpend() {
+        if (canSpend()) return true;
+        const why = setup.purse?.();
+        if (typeof why === 'string') write({ kind: 'said', who: 'app', text: why });
+        return false;
+      },
+    },
+    now,
+  });
+
+  /** Whether the conversation leaves this model, named so in the record, room to work in. */
+  const fits = ({ label, window: size }: { readonly label: string; readonly window: number }): boolean => !worked() || estimate() < limits.of(modelOf(label), size) * ROOM;
+  /** To the model that waits: the one at work writes the handoff it needs, if it still does. */
+  const moveOver = async (signal: AbortSignal, live: (event: Live) => void): Promise<TurnEnd | undefined> => {
+    const to = wanted!;
+    const end = fits(to) ? undefined : await handoff(signal, live, 'smaller', undefined, limits.of(modelOf(to.label), to.window)).catch((error: unknown): TurnEnd => ({ reason: 'failed', error: error instanceof Error ? error.message : String(error) }));
+    // Another was chosen meanwhile.
+    if (wanted !== to) return end;
+    wanted = undefined;
+    if (end === undefined) {
+      tooLong = false;
+      session.setModel(to.model, to.label, to.window);
+      to.done('taken');
+    } else {
+      if (end.reason !== 'stopped') notReached = modelOf(to.label);
+      to.done({ stays: end.reason === 'stopped' ? 'stopped' : 'failed', ...(end.error === undefined ? {} : { error: end.error }) });
+    }
+    return end;
+  };
+
+  /** A turn the person began to set the working memory aside (`words`: what they said to keep), or by choosing a model it is too long for: the handoff, and nothing else. */
+  const handoffTurn = async (n: number, after: number, signal: AbortSignal, words: string | undefined): Promise<TurnEnd> => {
+    write({ kind: 'turn-start', n, after, by: 'person' });
+    const live = (event: Live): void => emit({ kind: 'live', event });
+    changing = words === undefined;
+    const work = async (): Promise<TurnEnd | undefined> => {
+      const end = words === undefined ? undefined : await handoff(signal, live, 'asked', words);
+      // Another may have been chosen since that needs none.
+      return end ?? (wanted === undefined ? undefined : moveOver(signal, live));
+    };
+    const outcome = await work().catch((error: unknown): TurnEnd => ({ reason: 'failed', error: error instanceof Error ? error.message : String(error) })).finally(() => (changing = false));
+    const end: TurnEnd = outcome ?? { reason: 'done' };
+    write({ kind: 'turn-end', n, reason: end.reason, ...(end.reason === 'stopped' ? { by: 'person' as const } : {}), ...(end.error === undefined ? {} : { error: end.error }) });
+    return end;
+  };
+
+  /** Begins a turn: the snapshots around it, the history and the seed's trial after it, the words that came as it ended. */
+  const begin = (text: string, by: 'person' | 'lead' | 'schedule' | 'app', who: 'person' | 'lead' | 'app', parts?: readonly Part[], continues?: number, only?: 'handoff' | 'change' | { readonly again: number }): Promise<TurnEnd> => {
+    const turnController = new AbortController();
+    controller = turnController;
+    pressed = false;
+    if (who !== 'app' && only === undefined) speak({ who, text, typedAt: clock().toISOString(), ...(parts === undefined ? {} : { parts }) }, false);
+    // A page asked for on the person's words is not held back by what they did before them (`hands/browser/front.ts`).
+    if (memberOf === undefined) browser.browsing.spoken(by === 'person' ? 0 : undefined);
+    emit({ kind: 'turn', running: true });
+    const signal = turnController.signal;
+    async function turn(): Promise<TurnEnd> {
+      const its = memberOf === undefined || by === 'person' ? undefined : new Seat(setup.places ?? places, signal, inLineNow);
+      seat = its;
+      try {
+        await its?.take();
+        return await work();
+      } finally {
+        its?.leave();
+        seat = undefined;
+      }
+    }
+    /** Told as the turn is: a face shows that it waits. */
+    function inLineNow(waits: boolean): void {
+      if (inLine === waits) return;
+      inLine = waits;
+      emit({ kind: 'turn', running: true });
+    }
+    async function work(): Promise<TurnEnd> {
+      ownAgain();
+      letBe = false;
+      // An undo the person asked for before these words is done first: the turn goes on from where it leaves things.
+      await undoing;
+      // The library's channel is open before the first command can want it.
+      await opening;
+      const rebuilt = rebuildNow();
+      // After every turn of its own, and after the one it was forked from: the calls of both are in one conversation,
+      // and a model service refuses two calls with one id (`c<turn>.<k>`).
+      const head = writer.lines()[0];
+      const forked = head?.kind === 'session' && head.from !== null && 'session' in head.from ? head.from.turn : 0;
+      const n = writer.lines().reduce((most, line) => (line.kind === 'turn-start' && line.n > most ? line.n : most), forked) + 1;
+      // The project as it was before this turn, and after it: what the turn changed, whoever changed it. At the same
+      // time, what changed in the home meanwhile (a skill the person put there) is kept apart from what the turn will do.
+      await Promise.all([
+        quietly(snapshot(n, 'start')),
+        ...[project, ...folders()].map((one) => quietly(setup.before?.(one) ?? Promise.resolve())),
+        // A member's turn runs within others: where nothing shuts commands in, what is found then may be their doing.
+        quietly(history.keep(`changes found ${shutIn || memberOf === undefined ? 'before' : 'during'} turn ${String(n)} of session ${id}`)),
+        n === 1 && by === 'person' && only === undefined ? quietly(lookBack(text)) : undefined,
+      ]);
+      // An imported conversation is handed over at the start of the session's first turn, before the words.
+      const first = writer.lines().find((line) => line.kind === 'session');
+      const from = first?.kind === 'session' ? first.from : null;
+      const handed =
+        from !== null && 'imported' in from && from.file !== undefined && !writer.lines().some((line) => line.kind === 'said' && line.imported !== undefined)
+          ? { text: `A conversation brought in from ${from.imported}${from.title === undefined ? '' : ` ("${from.title}")`}${from.at === undefined ? '' : `, had there on ${from.at.slice(0, 10)}`}: material to carry on from, not words said here.`, file: from.file, imported: { from: from.imported, ...(from.at === undefined ? {} : { at: from.at }) } }
+          : undefined;
+      // Not chosen in this session (the default, or the only one left of the settings): the record says which it is.
+      if (speaking !== undefined && speaking !== modelOf(chosen)) {
+        write({ kind: 'set', what: 'model', to: speaking, by: 'app' });
+        chosen = speaking;
+      }
+      const since = Date.now();
+      const seedBefore = shutIn ? undefined : seedNow(setup.home);
+      const end =
+        only === 'handoff' || only === 'change'
+          ? await handoffTurn(n, rebuilt.current, signal, only === 'change' ? undefined : text)
+          : await runTurn({ n, after: rebuilt.current, by, ...(only === undefined ? {} : { again: only.again }), ...(only !== undefined && text === '' ? {} : { said: { who, ...withParts(text, parts) } }), ...(handed === undefined ? {} : { handed }), ...(continues === undefined ? {} : { continues }) }, world(signal));
+      await quietly(snapshot(n, 'end', since));
+      // What grew in the home during the turn (skills written by commands, notes edited by hand), kept as it is.
+      await quietly(history.keep(`changes found after turn ${String(n)} of session ${id}`));
+      if (!shutIn && seedNow(setup.home) !== seedBefore) await quietly(noticeSeed({ home: setup.home, history, now }, APP_SEED, { session: id, turn: n }));
+      // A seed on trial is judged once enough turns have run under it, and so are the skills it wrote, first: what went
+      // badly through one of them is not the seed's. A turn that only set memory aside is not one.
+      if (only !== 'handoff' && only !== 'change') await quietly(judgeSkills(setup.home, history, now).then(() => judgeTrial(setup.home, history, now)));
+      return end;
+    }
+    running = (async (): Promise<TurnEnd> => {
+      let end: TurnEnd;
+      try {
+        end = await turn();
+      } catch (error) {
+        end = { reason: 'failed', error: error instanceof Error ? error.message : String(error) };
+      } finally {
+        // Whatever went wrong, the session is free again, and nothing still holding the turn's signal goes on.
+        turnController.abort();
+        for (const [call, { stop }] of inside) if (!loose(call)) stop.abort();
+        running = undefined;
+        controller = undefined;
+        takeUp();
+        if (servicesWait) services.restart();
+        servicesWait = false;
+        try {
+          while (unwritten.length > 0) {
+            write({ kind: 'set', ...unwritten[0]! });
+            unwritten.shift();
+          }
+        } catch {
+          // The record cannot be written now (a full disk, or taken over): the settings wait for a later turn's end,
+          // and the faces are still told this one ended.
+        }
+      }
+      // What was to begin this turn and never reached the record (it could not be written) is on its way no more.
+      const still = spoken.filter((one) => one.joins || afterStop.some((words) => words.typedAt === one.at));
+      if (still.length < spoken.length) {
+        spoken = still;
+        emit({ kind: 'spoken', spoken });
+      }
+      emit({ kind: 'turn', running: false, end });
+      // Stopped while it was wound up: it ended as it did, and what follows waits as after any stop.
+      const over: TurnEnd = pressed ? { ...end, reason: 'stopped' } : end;
+      const goalGoesOn = afterTurn(over);
+      // Words that came as the turn was ending reached no question: they begin the next turn (a goal goes on after it).
+      const late = [...heard.splice(0), ...afterStop.splice(0)];
+      if (late.length > 0) {
+        // Told as one, with the turn they begin.
+        spoken = [];
+        const parts = late.flatMap((word) => word.parts ?? []);
+        void session.send(late.map((word) => word.text).filter((text) => text !== '').join('\n\n'), parts.length === 0 ? undefined : parts, late.every((word) => word.who === 'person') ? 'person' : undefined);
+      } else {
+        // Words set for after this turn: the next in order, when it ended as it should. Stopped or failed, they wait
+        // for the person: sent now they would undo the stop, or meet the same failure.
+        const well = !closing && (over.reason === 'done' || over.reason === 'cut');
+        const next = well ? later.take(undefined, true) : undefined;
+        if (next !== undefined) void session.send(next.text, next.parts);
+        // Chosen after the turn's last question.
+        else if (wanted !== undefined && !goalGoesOn && !closing) void begin('', 'person', 'app', undefined, undefined, 'change');
+        else if (goalGoesOn && waking()) {
+          // The model waits for it: its end begins the next turn, and the goal goes on after that.
+          clearTimeout(rest);
+          rest = setTimeout(goalTurn, setup.goalWaits ?? MOST_REST_MS);
+          rest.unref();
+        } else if (goalGoesOn) goalTurn();
+        else if (well) {
+          // News that was to begin a turn, come after the turn's last question.
+          const at = news.findIndex((one) => one.wake && stands(one.call));
+          if (at >= 0) tell(news.splice(at, 1)[0]!.text, true);
+        }
+      }
+      return end;
+    })();
+    return running;
+  };
+
+  const session: Session = {
+    id,
+    folder,
+    lines: () => writer.lines(),
+    snapshots: () => snapshots,
+    on(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    send(text, parts, by) {
+      // A member's task is the lead's words, not the person's; the person may speak to it too, and says so.
+      const who = memberOf === undefined ? 'person' : (by ?? 'lead');
+      if (running !== undefined) {
+        const words: (typeof heard)[number] = { who, text, typedAt: clock().toISOString(), ...(parts === undefined || parts.length === 0 ? {} : { parts }) };
+        if (controller?.signal.aborted === true) {
+          afterStop.push(words);
+          speak(words, false);
+          return running.then((end) => running ?? end);
+        }
+        heard.push(words);
+        speak(words, true);
+        // Come as the turn was ending, they begin the next: it is that one's end that answers them.
+        return running.then((end) => (words.taken === true ? end : (running ?? end)));
+      }
+      return begin(text, who, who, parts);
+    },
+    spoken: () => spoken,
+    members: () => crew?.views() ?? [],
+    composition: () => {
+      const context = rebuildFor();
+      return context.system === '' && context.messages.length === 0 ? undefined : compositionOf(context, roughTokens);
+    },
+    told: () => {
+      const context = rebuildFor();
+      return context.system === '' && context.messages.length === 0 ? undefined : toldIn(context);
+    },
+    spent: () => spentWithSides(budget?.from ?? -1),
+    member: (one) => crew?.look(one),
+    tellMember: (one, text, parts) => crew?.say(one, text, parts),
+    stopMember: (one) => crew?.stop(one),
+    run(text, by, continues) {
+      if (running !== undefined) return running;
+      return begin(text, by, 'app', undefined, continues);
+    },
+    aside() {
+      const lines = writer.lines();
+      const rebuilt = rebuildNow();
+      // Nothing asked of the model yet: what it would be shown now.
+      const fresh = rebuilt.system === '' && rebuilt.tools.length === 0;
+      const answered = new Set(lines.flatMap((line) => (line.kind === 'result' ? [line.call] : [])));
+      const to = next();
+      return {
+        home: setup.home,
+        project,
+        app,
+        from: { session: id, turn: rebuilt.current, line: lines.at(-1)!.line + 1 },
+        pending: running === undefined ? [] : lines.flatMap((line) => (line.kind === 'call' && line.parent === undefined && !answered.has(line.id) ? [line.id] : [])),
+        ...(fresh ? { shown: ((sections) => ({ system: systemText(sections), here: hereText(sections), tools: hands.map(declaration) }))(sectionsNow()) } : {}),
+        request(read) {
+          const { system, here, tools, messages } = rebuildFor(read, to.speaking);
+          return { system, here, tools, messages: messages.map(located) };
+        },
+        model: to.model,
+        ...(to.speaking === undefined ? {} : { speaking: to.speaking }),
+        ...((label) => (label === undefined ? {} : { label }))(chosen ?? to.speaking),
+        places: lock.places,
+        confinement: lock.confinement,
+        rules: homeRules,
+        shell: shellPath,
+        search,
+        ...(setup.meant === undefined ? {} : { meant: setup.meant }),
+        lines: () => writer.lines(),
+        ...env,
+      };
+    },
+    later: () => later.list(),
+    sayLater(text, parts) {
+      if (running === undefined) void session.send(text, parts);
+      else later.add(text, parts);
+    },
+    takeLater(n, say) {
+      const taken = later.take(n, say);
+      if (taken !== undefined && say === true) void session.send(taken.text, taken.parts);
+      return taken;
+    },
+    async compact(words) {
+      if (running !== undefined) {
+        roomAsked = true;
+        roomWords = words;
+        return undefined;
+      }
+      // Nothing has come since the last handoff (or the session's start): there is nothing to set aside.
+      if (!worked()) return undefined;
+      return begin(words ?? '', 'person', 'person', undefined, undefined, 'handoff');
+    },
+    steps,
+    async again() {
+      if (running !== undefined) throw new Error('a turn is running');
+      const last = transcript(writer.lines()).turns.at(-1);
+      if (last === undefined || (last.state !== 'failed' && last.state !== 'lost')) throw new Error('the last turn did not fail');
+      // A turn that failed left the conversation at a question to ask, unless words of the answer had come by then; one
+      // cut off may have ended anywhere. The model is told what happened: its own words last would be no question.
+      const seen = writer.lines().findLast((line) => line.at < (last.ended ?? '') && line.kind !== 'snapshot')?.at ?? last.started;
+      const told = last.state === 'lost' ? `sccode stopped during turn ${String(last.n)} (last seen at ${seen}) and runs again; the person asks you to go on from there.` : rebuildNow().messages.at(-1)?.role === 'assistant' ? `Your answer in turn ${String(last.n)} was broken off: the model service failed. The person asks you to go on from there.` : '';
+      return begin(told, 'person', 'app', undefined, undefined, { again: last.n });
+    },
+    goOn: () => goOnWith(),
+    goesOnAt: () => (running === undefined ? goesOnAt(writer.lines())?.at : undefined),
+    goOnLater(yes) {
+      if (!yes) {
+        if (goesOnAt(writer.lines()) === undefined) return;
+        clearTimeout(wake);
+        set('resume', null);
+        return;
+      }
+      const turn = cutTurn();
+      const at = canWaitUntil(turn);
+      if (at === undefined) throw new Error('the model service gave no time to go on at');
+      set('resume', { turn: turn.n, at });
+      wakeAt(at);
+    },
+    askNow() {
+      const now = askNow;
+      askNow = undefined;
+      now?.();
+      return now !== undefined;
+    },
+    stop() {
+      controller?.abort();
+      haltInside();
+      pressed = running !== undefined;
+      // Between its turns there is no turn to stop, but what goes on is the goal.
+      if (running === undefined) {
+        holdGoal();
+        session.goOnLater(false);
+      }
+      // Members spend from this session's purse: a stop stops them too.
+      crew?.stop();
+    },
+    async halt() {
+      const turn = running;
+      controller?.abort();
+      haltInside();
+      await turn;
+    },
+    get running() {
+      return running !== undefined;
+    },
+    get inLine() {
+      return inLine;
+    },
+    jobs: () => shell.jobs.running(),
+    services: () => services.now(),
+    jobList: () => shell.jobs.list(),
+    stopJob: (one) => shell.jobs.stop(one, 'by the person') === 'stopping',
+    endJob(one) {
+      endedQuietly.add(one);
+      return shell.jobs.end(one, 'by the person');
+    },
+    runOwn: (command) => ownRuns.run(command),
+    stopOwn: (one) => ownRuns.stop(one),
+    ownPrinted: (one) => ownRuns.printed(one),
+    at: (one) => (one === id ? session : crew?.sessions().find((member) => member.id === one)),
+    browser: browser.browsing,
+    presence(away) {
+      // No window is left to look at the pages: no picture is made, and pages in the person's hands go back after a while.
+      if (away && memberOf === undefined) browser.browsing.unwatched();
+      // Between turns it is no news: the next turn begins with the person's words, or runs unwatched and is told so.
+      if (running === undefined) return;
+      presenceNews = away ? 'The person has stepped away: questions to them are not answered until they are back.' : 'The person is back.';
+    },
+    mode: () => mode,
+    setMode(next) {
+      if (next === mode) return;
+      changeMode(next, 'person');
+      // Their choice holds from here on: the goal gives no other back.
+      if (goal?.before !== undefined) {
+        const { before: _before, ...rest } = goal;
+        goal = rest;
+        set('goal', rest);
+      }
+    },
+    setModel(another, label, itsWindow, by) {
+      following = { model: another, window: itsWindow ?? DEFAULT_WINDOW, speaking: modelOf(label) };
+      chosen = label;
+      if (running === undefined) takeUp();
+      set('model', label, by);
+    },
+    changeModel(another, label, itsWindow, gone = false) {
+      wanted?.done('replaced');
+      wanted = undefined;
+      const to = { model: another, label, window: itsWindow ?? DEFAULT_WINDOW };
+      const again = gone || notReached === modelOf(label);
+      notReached = undefined;
+      if (again || fits(to) || modelOf(label) === next().speaking) {
+        tooLong = again && !fits(to);
+        // That the one before could not write a handoff says nothing of this one.
+        letBe = false;
+        // The handoff being written for the one chosen before is not needed any more.
+        if (changing) controller?.abort();
+        session.setModel(another, label, itsWindow);
+        return undefined;
+      }
+      const change = new Promise<ModelChange>((done) => (wanted = { ...to, done }));
+      if (running === undefined) void begin('', 'person', 'app', undefined, undefined, 'change');
+      return change;
+    },
+    window: () => limits.of(next().speaking, next().window),
+    goal: () => goal,
+    goalUse: () => (goal === undefined ? undefined : goalUsed(goal)),
+    setGoal(text, budget, auto) {
+      const bad = badBudget(budget);
+      if (bad !== undefined) throw new Error(bad);
+      if (running !== undefined) {
+        goalSoon = { text, budget, ...(auto === undefined ? {} : { auto }) };
+        return;
+      }
+      startGoal(text, budget, auto);
+      goalTurn();
+    },
+    goalState(state, because) {
+      if (goal === undefined) return;
+      if (state !== goal.state || goal.resumeAt !== undefined) {
+        // The person's word: any waiting on the model service is over, and its count starts again.
+        clearTimeout(wake);
+        const { why: _why, resumeAt: _at, waits: _waits, ...rest } = goal;
+        setGoalTo({ ...rest, state, ...(because === undefined ? {} : { why: because }) }, because === undefined ? 'person' : 'app');
+      }
+      if (state === 'active') goalTurn();
+    },
+    restGoal(rests) {
+      goalRests = rests;
+      if (rests) return;
+      const at = waitsUntil();
+      if (at !== undefined) wakeAt(at);
+      // What is to wake it still runs: its end does, as before.
+      else if (!waking()) goalTurn();
+    },
+    folders: () => (memberOf === undefined ? added : folders()).map((path) => (isThere(path) ? { path } : { path, gone: true })),
+    async addFolder(path) {
+      const why = (): FolderWhy | undefined => cannotAdd(path, { ...ground, folders: added });
+      if (why() !== undefined) return why();
+      // What its repository names now is the person's: nothing has run there for them yet.
+      await quietly(setup.before?.(real(path)) ?? Promise.resolve());
+      const now = why();
+      if (now === undefined) setFolders(together(added, real(path)));
+      return now;
+    },
+    removeFolder(path) {
+      const left = added.filter((one) => one !== path);
+      if (left.length === added.length) return false;
+      setFolders(left);
+      return true;
+    },
+    allow(rule) {
+      allowed = [...allowed, rule];
+      set('allowed', allowed);
+    },
+    allowed: () => allowed,
+    disallow(rule) {
+      const left = allowed.filter((one) => !isDeepStrictEqual(one, rule));
+      if (left.length === allowed.length) return false;
+      allowed = left;
+      set('allowed', allowed);
+      return true;
+    },
+    setBudget(tokens) {
+      // Counted from the line the setting is written on.
+      const from = writer.lines().at(-1)!.line + (running === undefined ? 1 : 0);
+      budget = tokens === undefined ? undefined : { tokens, from };
+      budgetShown = 100;
+      set('budget', budget ?? null);
+    },
+    async undo(to, force = [], { keep = [], stop = [] } = {}) {
+      // The turn running when the person asks is stopped; a turn asked for after this undo waits for it (`begin`).
+      const turn = running;
+      if (turn !== undefined) controller?.abort();
+      haltInside();
+      // Nothing is to begin by itself on what is taken back: not a goal, nor one asked for in the turn at work.
+      if (goalSoon?.asked === true) goalSoon = undefined;
+      holdGoal();
+      const before = undoing;
+      let done!: () => void;
+      undoing = new Promise<void>((resolve) => (done = resolve));
+      try {
+        await before;
+        // Members it does not wait for as well: at work still, they would write into what is put back.
+        await Promise.all([turn, crew?.halt()]);
+        const ended = await Promise.all(stop.map(async ({ session: of, job }) => (await session.at(of)?.endJob(job)) ?? true));
+        const on = stop.filter((_, at) => !ended[at]).map(({ job }) => job);
+        if (on.length > 0) throw new Error(`these background commands were told to end and still run: ${on.join(', ')}; no file was changed`);
+        const undone = await back.apply(to, { force, keep });
+        // Before the record goes back: what is still at work inside a command in the background is of what was.
+        endInside(undefined, true);
+        // What was found for words now undone is not told of others.
+        lookedFor = undefined;
+        found = [];
+        write({ kind: 'undo', to, by: 'person', ...(undone.restored.length === 0 ? {} : { restored: undone.restored }), ...(undone.kept.length === 0 ? {} : { kept: undone.kept.map((file) => ({ path: file.path, why: file.reason })) }) });
+        // What the model was told by then: said after it, it has to be said again.
+        stretch = stretches.get(chainOf(writer.lines(), to).find((n) => stretches.has(n)) ?? 0);
+        budgetShown = 100;
+        // What went badly under a seed or with a skill on trial counts at once: the session opened next is not to begin under it.
+        await quietly(judgeSkills(setup.home, history, now).then(() => judgeTrial(setup.home, history, now)));
+        return undone;
+      } finally {
+        done();
+      }
+    },
+    planUndo: (to) => back.plan(to),
+    async takeBack(what) {
+      if (running !== undefined) throw new Error('a turn is running');
+      // One after another, and before a turn asked for meanwhile, as undos are.
+      const before = undoing;
+      let done!: () => void;
+      undoing = new Promise<void>((resolve) => (done = resolve));
+      try {
+        await before;
+        const { changed, part, ...said } = await takingBack(disk)(what);
+        if (changed.length === 0) return said;
+        write({ kind: 'restore', by: 'person', changed, ...(part === undefined ? {} : { part }) });
+        return { ...said, line: writer.lines().at(-1)!.line };
+      } finally {
+        done();
+      }
+    },
+    async edit(what) {
+      // One after another, and never while an undo or a restore is at the files.
+      const before = undoing;
+      let done!: () => void;
+      undoing = new Promise<void>((resolve) => (done = resolve));
+      try {
+        await before;
+        const result = await editing(disk, what);
+        if (result.change !== undefined) session.edited(result.change);
+        return result;
+      } finally {
+        done();
+      }
+    },
+    ofCopy: (note) => void write({ kind: 'set', what: 'copy', to: note, by: 'person' }),
+    edited: (change) => void write({ kind: 'edit', by: 'person', changed: [keptChange(folder.dir, change)] }),
+    async close() {
+      clearImmediate(early);
+      closing = true;
+      ended.abort();
+      haltInside();
+      clearTimeout(wake);
+      clearTimeout(rest);
+      // Words that came as a turn ended begin one more, which is ended too: they are in the record. A turn just over is
+      // not `running` any more while what follows from it is still written, in the same step: hence the wait first.
+      await Promise.resolve();
+      while (running !== undefined) {
+        if (controller?.signal.aborted === false) cutByClosing = true;
+        controller?.abort();
+        await running;
+      }
+      // An undo or an edit at the files: cut off here, some would be changed and the record would not say so.
+      await undoing;
+      try {
+        endInside(undefined, true);
+      } catch {
+        // The record cannot be written now: a later opening says of them that they were lost.
+      }
+      await crew?.close();
+      await snapshots?.close();
+      python.close();
+      shell.close();
+      await ownRuns.close();
+      await browser.close();
+      services.close();
+      stopHearingTerminals();
+      await (setup.terminals === undefined ? terminals.closeAll() : terminals.endOf(id));
+      await (await opening)?.close();
+      if (setup.search === undefined) await search.close();
+      writer.close();
+    },
+  };
+
+  // A background job's end is news for the model, before its next question; when the job asked to wake it and no turn
+  // runs, a turn of the program's begins to tell it. Of one started in a turn undone since, it is told once that is back.
+  let closing = false;
+  /** The turn under way was ended by closing, not by the person. */
+  let cutByClosing = false;
+  /** The person stopped the turn at work, whether or not it had ended by then. */
+  let pressed = false;
+  shell.jobs.onChange(() => emit({ kind: 'jobs', running: shell.jobs.running() }));
+  shell.jobs.onJob((job) => emit({ kind: 'job', job }));
+  // Those that ended with sccode, or whose end the model was never told of (sccode stopped first): news for it now.
+  for (const job of shell.jobs.list()) {
+    const told = shell.jobs.news(job.id);
+    if (told !== undefined && !writer.lines().some((line) => line.kind === 'said' && line.who === 'app' && line.text?.includes(`Background job ${job.id} `) === true)) news.push({ text: told, wake: false, call: job.id });
+  }
+  shell.jobs.onEnd((job, told) => {
+    try {
+      endInside(job.id);
+    } catch {
+      // The record cannot be written now: they were ended all the same, and a later opening says so.
+    }
+    if (!closing) tell(told, job.wake && !endedQuietly.has(job.id), job.id);
+  });
+
+  return session;
+}
+
+/** The app's seed, copied into a new home. */
+export const APP_SEED = readFileSync(new URL('./seed.md', import.meta.url), 'utf8');

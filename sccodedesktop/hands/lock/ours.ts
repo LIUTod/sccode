@@ -1,0 +1,89 @@
+/**
+ * Where a command names something in sccode's own home. Where the system shuts commands in, the home is closed to them
+ * and nothing here is asked; elsewhere a command could write the record, the settings and the keys like any other file,
+ * so the person is asked first (`lock.ts`). It goes by what the line names, so it is a rule and not a wall: a program
+ * that finds its own way there is not noticed.
+ */
+
+import { homedir } from 'node:os';
+import { join, relative, sep } from 'node:path';
+
+import { looksOnly } from './looks.ts';
+import { inside, readable, real, writeVerdict, type Places } from './places.ts';
+import { commandsIn, type Dialect, type Word } from './reading.ts';
+import { pathOf } from './secrets.ts';
+
+interface Named {
+  readonly path: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Between the parts of a path, as shells and programs write it; a quote may end or begin there. */
+const STEP = String.raw`["']?[\\/]+["']?`;
+/** The person's folder, as shells name it. */
+const USER = String.raw`(?<![\w.~\\/-])~|\$\{?HOME\}?|%USERPROFILE%|\$\{?(?:env:)?USERPROFILE\}?`;
+/** Where a file goes that a command's output is sent to. */
+const INTO = />{1,2}[|&]?[ \t]*(?:'([^'\n]+)'|"([^"$`\n]+)"|([^\s;&|<>()'"$`]+))/g;
+
+/** A whole path as it may be written: a drive also as Git's bash (`/c/…`) names it. */
+const written = (path: string): string => {
+  const [root = '', ...parts] = path.split(sep);
+  const drive = /^([A-Za-z]):$/.exec(root)?.[1];
+  return [drive === undefined ? escape(root) : `(?:${drive}:|/${drive}(?=/))`, ...parts.filter((part) => part !== '').map(escape)].join(STEP);
+};
+
+/** The places of the home named in a text, whichever language it is in: written whole, or from the person's folder. */
+function inText(text: string, wall: string, user: string, code: boolean): readonly Named[] {
+  const from = [user, real(user)].map((one) => ({ one, to: relative(one, wall) })).find(({ one }) => inside(wall, one));
+  const forms = [written(wall), ...(from === undefined || from.to === '' ? [] : [`(?:${USER}|${written(user)})${STEP}${from.to.split(sep).map(escape).join(STEP)}`])];
+  const name = wall.slice(wall.lastIndexOf(sep) + 1);
+  // Code puts a path together from its parts (`home / ".sccode"`).
+  if (code && name.startsWith('.')) forms.push(`(?<=["'])${escape(name)}(?=["'\\\\/])`);
+  const all = new RegExp(`(?:${forms.join('|')})(?![\\w.-])((?:${STEP}[^\\s"'\`;|&<>()$,\\\\/]+)*)`, process.platform === 'linux' ? 'g' : 'gi');
+  return [...text.matchAll(all)].map((one) => ({ path: join(wall, ...one[1]!.split(/["'\\/]+/)), start: one.index, end: one.index + one[0].length }));
+}
+
+/** The names that lead there from where the command stands, or where it goes on the way (`cd`). */
+function inWords(line: string, shell: { readonly cwd: string; readonly dialect?: Dialect }, user: string): readonly Named[] {
+  const named: Named[] = [];
+  const stood = [shell.cwd];
+  const look = (word: Pick<Word, 'text' | 'open' | 'tilde' | 'start' | 'end'>): void => {
+    // An option may have the path in it (`--output=…`), and so may a variable set for the command.
+    const value = /^[\w-]+=(.*)$/s.exec(word.text)?.[1];
+    for (const text of value === undefined ? [word.text] : [word.text, value]) {
+      for (const cwd of stood) {
+        const path = text.includes('\0') ? undefined : pathOf({ text, open: word.open, tilde: word.tilde || (text === value && text.startsWith('~')) }, cwd, user);
+        if (path !== undefined) named.push({ path, start: word.start, end: word.end });
+      }
+    }
+  };
+  for (const { words } of commandsIn(line, shell.dialect) ?? []) {
+    words.forEach(look);
+    const to = /^(?:cd|pushd|set-location|sl)$/i.test(words[0]!.text) && words[1] !== undefined ? pathOf(words.at(-1)!, stood.at(-1)!, user) : undefined;
+    if (to !== undefined) stood.push(to);
+  }
+  for (const one of line.matchAll(INTO)) {
+    const text = one[1] ?? one[2] ?? one[3]!;
+    look({ text, open: false, tilde: one[3]?.startsWith('~') === true, start: one.index, end: one.index + one[0].length });
+  }
+  return named;
+}
+
+/**
+ * Where a command names a path in the home that no tool writes to; none for a command that only looks, at what the read
+ * hand would give too. `shell`: absent for code of another kind (Python).
+ */
+export function homeNamed(text: string, shell: { readonly cwd: string; readonly dialect?: Dialect } | undefined, places: Places, user = homedir()): readonly { readonly start: number; readonly end: number }[] {
+  const found = [...(shell === undefined ? [] : inWords(text, shell, user)), ...places.walls.flatMap((wall) => inText(text, wall, user, shell === undefined))]
+    .map((one) => ({ ...one, path: real(one.path) }))
+    .filter(({ path }) => places.walls.some((wall) => inside(path, wall)) && writeVerdict(path, places) === 'wall');
+  if (found.length === 0) return [];
+  const looks = shell === undefined ? undefined : looksOnly(text, { ...shell, user });
+  const mayRead = (path: string): boolean => readable(path, places) && !places.unreadable.some((one) => inside(one, path));
+  if (looks !== undefined && [...found.map(({ path }) => path), ...looks.unnamed.map(real)].every(mayRead)) return [];
+  const marks: { start: number; end: number }[] = [];
+  for (const { start, end } of [...found].sort((a, b) => a.start - b.start || b.end - a.end)) if (start >= (marks.at(-1)?.end ?? 0)) marks.push({ start, end });
+  return marks;
+}

@@ -1,0 +1,85 @@
+/** The environment's proxy: used when one is named, left alone otherwise or when Node was already told. And the system's, address by address. */
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { failureKind, wordsOf } from './failures.ts';
+import { systemProxies, unusableProxy, useEnvironmentProxy, useSystemProxy, wayOf, type Dispatcher } from './proxy.ts';
+import { APIConnectionError } from './wire/errors.ts';
+
+describe('the environment\'s proxy', () => {
+  it('named: set once from it; none named, or Node already told: nothing done', () => {
+    const calls: unknown[] = [];
+    const set = (env: unknown): void => void calls.push(env);
+    expect(useEnvironmentProxy({ HTTPS_PROXY: 'http://127.0.0.1:7890' }, set)).toBe(true);
+    expect(useEnvironmentProxy({ http_proxy: 'http://127.0.0.1:7890' }, set)).toBe(true);
+    expect(useEnvironmentProxy({}, set)).toBe(false);
+    expect(useEnvironmentProxy({ HTTPS_PROXY: '' }, set)).toBe(false);
+    expect(useEnvironmentProxy({ HTTPS_PROXY: 'http://127.0.0.1:7890', NODE_USE_ENV_PROXY: '1' }, set)).toBe(false);
+    expect(calls).toHaveLength(2);
+    // A Node that cannot: nothing done, and said so by the answer.
+    expect(useEnvironmentProxy({ HTTPS_PROXY: 'http://127.0.0.1:7890' }, null)).toBe(false);
+  });
+});
+
+describe('the system\'s proxy', () => {
+  afterEach(() => useSystemProxy({}));
+
+  it('is read as the system says it: the first that can be used, and one that cannot is named', () => {
+    expect(wayOf('PROXY 127.0.0.1:7890; DIRECT')).toEqual({ proxy: 'http://127.0.0.1:7890' });
+    expect(wayOf('HTTPS proxy.example:443')).toEqual({ proxy: 'https://proxy.example:443' });
+    expect(wayOf('SOCKS5 127.0.0.1:1080; PROXY 127.0.0.1:7890')).toEqual({ proxy: 'http://127.0.0.1:7890' });
+    expect(wayOf('DIRECT; PROXY 127.0.0.1:7890')).toEqual({});
+    expect(wayOf('SOCKS5 127.0.0.1:1080; DIRECT')).toEqual({ unusable: 'socks5://127.0.0.1:1080' });
+    expect(wayOf('SOCKS 127.0.0.1:1080')).toEqual({ unusable: 'socks://127.0.0.1:1080' });
+    expect(wayOf('')).toEqual({});
+  });
+
+  it('each address goes its own way, from the next request on; this computer itself always directly', async () => {
+    const went: string[] = [];
+    const stopped = (by: string): Dispatcher => ({
+      dispatch({ origin }) {
+        went.push(`${String(origin)} ${by}`);
+        throw new Error('gone no further');
+      },
+      close: async () => void went.push(`${by} closed`),
+    });
+    const ask = (url: string): Promise<unknown> => fetch(url).catch(() => undefined);
+    const use = (ways: Record<string, string>): void => useSystemProxy(ways, (url) => stopped(url), stopped('direct'));
+    use({ '*': 'DIRECT', 'https://one.example': 'PROXY a.example:1' });
+    await ask('https://one.example/v1');
+    await ask('https://two.example/v1');
+    use({ '*': 'PROXY b.example:2', 'https://one.example': 'DIRECT' });
+    await ask('https://one.example/v1');
+    await ask('https://two.example/v1');
+    await ask('http://127.0.0.1:4999/v1');
+    await ask('http://localhost:4999/v1');
+    expect(went).toEqual(['https://one.example http://a.example:1', 'https://two.example direct', 'http://a.example:1 closed', 'https://one.example direct', 'https://two.example http://b.example:2', 'http://127.0.0.1:4999 direct', 'http://localhost:4999 direct']);
+    expect(systemProxies()).toEqual(['http://b.example:2']);
+  });
+
+  it('Node gives an agent for a proxy, and is left as it was', () => {
+    const GLOBAL = Symbol.for('undici.globalDispatcher.1');
+    const held = globalThis as unknown as Record<symbol, unknown>;
+    useSystemProxy({});
+    const before = held[GLOBAL];
+    useSystemProxy({ '*': 'PROXY 127.0.0.1:7890' });
+    expect(held[GLOBAL]).not.toBe(before);
+    useSystemProxy({});
+    expect(held[GLOBAL]).toBe(before);
+  });
+
+  it('a connection that failed on it is the proxy\'s, and so is one that failed where the system names only one that cannot be used', () => {
+    const refused = Object.assign(new APIConnectionError('Connection error.'), { cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:7890'), { code: 'ECONNREFUSED', address: '127.0.0.1', port: 7890 }) });
+    const lost = Object.assign(new APIConnectionError('Connection error.'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND one.example'), { code: 'ENOTFOUND' }) });
+    expect(failureKind(refused, false, {})).toBe('unreachable');
+    useSystemProxy({ '*': 'PROXY 127.0.0.1:7890' });
+    expect(failureKind(refused, false, {})).toBe('proxy');
+    expect(failureKind(lost, false, {})).toBe('unreachable');
+    useSystemProxy({ '*': 'SOCKS5 127.0.0.1:1080; DIRECT' });
+    expect(unusableProxy()).toBe('socks5://127.0.0.1:1080');
+    expect(failureKind(lost, false, {})).toBe('proxy');
+    expect(wordsOf(lost)).toContain('the system\'s proxy is SOCKS (socks5://127.0.0.1:1080), which sccode cannot use');
+    // One it had reached and that broke later is not of it.
+    expect(failureKind(lost, true, {})).toBe('unreachable');
+  });
+});

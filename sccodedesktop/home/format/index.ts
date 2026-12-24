@@ -1,0 +1,10 @@
+/**
+ * The home's format: the types of a session's facts, reading and writing their lines, rebuilding what the model
+ * sees, and checking what must hold. Pure: nothing here touches the disk.
+ */
+
+export * from './facts.ts';
+export { isKind, readLines, writeLine, type Line, type Read } from './lines.ts';
+export { KEPT_STEPS, LOST_RESULT, rebuild, type Context, type ContextCall, type Loader, type Message, type Source } from './context.ts';
+export { check, type Checked } from './check.ts';
+export { NOTE_KINDS, readNote, writeNote, type Note, type NoteKind } from './notes.ts';

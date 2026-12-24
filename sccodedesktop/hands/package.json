@@ -1,0 +1,19 @@
+{
+  "name": "@sccode/hands",
+  "private": true,
+  "type": "module",
+  "description": "The hands: this computer (shell, Python, files) and the lock at the edge of the world.",
+  "exports": {
+    ".": "./index.ts",
+    "./encoding": "./encoding.ts",
+    "./shell": "./shell.ts"
+  },
+  "dependencies": {
+    "@sccode/home": "workspace:*",
+    "@sccode/kernel": "workspace:*",
+    "@xterm/addon-serialize": "0.14.0",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/headless": "6.0.0",
+    "node-pty": "1.1.0"
+  }
+}

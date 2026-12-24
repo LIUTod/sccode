@@ -1,0 +1,187 @@
+/** For tests: a zip written by hand, whatever is asked of it (the wrong things too); a repository that names programs everywhere it can; a POSIX shell on every system; a program of any name; waiting for something to come to be; a session that was. */
+
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, sep } from 'node:path';
+import { crc32, deflateRawSync } from 'node:zlib';
+
+import { defaultShell } from '@sccode/hands';
+import { writeLine, type Fact } from '@sccode/home/format';
+import { sessionFolder, type Home } from '@sccode/home/store';
+
+/** `sh`, whatever the person's own shell is; on Windows the one sccode itself finds there (the bash that comes with git). */
+export const posixShell = defaultShell(process.platform, { ...process.env, SHELL: '/bin/sh' });
+
+/** How long at most something may take that needs several turns, or a program that starts and ends. */
+export const LONG_MS = process.platform === 'win32' ? 25_000 : 10_000;
+
+/**
+ * Waits for something to be so; gives whether it came to be. How long at most: a little less than one check may take
+ * (`vitest.config.ts`), so what is expected next says what was not. By the clock, not by how often it looked: a timer
+ * of 10 ms takes 16 on Windows.
+ */
+export async function until(is: () => boolean | Promise<boolean>, ms = process.platform === 'win32' ? 25_000 : 4000): Promise<boolean> {
+  for (const end = Date.now() + ms; ; ) {
+    if (await is()) return true;
+    if (Date.now() >= end) return false;
+    await new Promise((wait) => setTimeout(wait, 10));
+  }
+}
+
+/**
+ * A session that was: written down in one go when it is closed. What a session at work writes is on the disk line by
+ * line (`openWriter`); of the hundreds of lines of a past that is only looked back at, that would be most of the time a
+ * test takes, on a busy Windows computer more than it has. Opened again it goes on, without `first`, as a session does.
+ */
+export function pastSession(home: Home, id: string, first: Fact): { readonly append: (fact: Fact) => void; readonly close: () => void } {
+  const facts = [first];
+  return {
+    append: (fact) => void facts.push(fact),
+    close: () => {
+      const folder = sessionFolder(home, id);
+      mkdirSync(folder.files, { recursive: true });
+      appendFileSync(folder.records, facts.slice(existsSync(folder.records) ? 1 : 0).map(writeLine).join(''));
+    },
+  };
+}
+
+/** As git writes a path in its settings, on Windows too. */
+export const slashes = (path: string): string => path.split(sep).join('/');
+
+/**
+ * A PATH's folders with git and nothing else of the computer's: where the host's own tool is installed beside git, it
+ * would stand in for the one a test made or took away. `root`: where the folder for it is made.
+ */
+export function gitFolders(root: string): readonly string[] {
+  if (process.platform === 'win32') return [dirname(execFileSync('where.exe', ['git.exe'], { encoding: 'utf8' }).split(/\r?\n/)[0]!)];
+  const only = join(root, 'only-git');
+  if (!existsSync(only)) {
+    mkdirSync(only);
+    symlinkSync(execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(), join(only, 'git'));
+  }
+  return [only];
+}
+
+/**
+ * A program called `name`, in the folder `bin`: Node under that name, which does `script` before it looks for a program
+ * of its own (Windows starts no script by its name). `script`: CommonJS beside `bin`, with the words it was given in
+ * `said`; it has to end the process. Gives the program, and what the environment of whoever starts it needs.
+ */
+export function programOf(bin: string, name: string, script: string): { readonly path: string; readonly env: { readonly NODE_OPTIONS: string } } {
+  const windows = process.platform === 'win32';
+  const path = join(bin, windows ? `${name}.exe` : name);
+  if (windows) copyFileSync(process.execPath, path);
+  else symlinkSync(process.execPath, path);
+  const file = join(dirname(bin), `${name}.cjs`);
+  // Node has made a whole path of the first word.
+  writeFileSync(file, `const said = process.argv.slice(1).map((word, at) => (at === 0 ? require('node:path').basename(word) : word));\n${script}`);
+  return { path, env: { NODE_OPTIONS: `--require "${slashes(file)}"` } };
+}
+
+export interface ZipEntry {
+  readonly path: string | Buffer;
+  readonly data: string | Buffer;
+  /** Unix mode, for a program or a link. */
+  readonly mode?: number;
+  readonly stored?: boolean;
+  /** The size it claims, when not its own. */
+  readonly says?: number;
+}
+
+export function zipOf(entries: readonly ZipEntry[]): Buffer {
+  const parts: Buffer[] = [];
+  const directory: Buffer[] = [];
+  let at = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.path);
+    const data = Buffer.from(entry.data);
+    const body = entry.stored === true ? data : deflateRawSync(data);
+    // A name given as text is UTF-8 and says so; one given as bytes does not.
+    const flags = typeof entry.path === 'string' ? 0x800 : 0;
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(flags, 6);
+    head.writeUInt16LE(entry.stored === true ? 0 : 8, 8);
+    head.writeUInt32LE(crc32(data), 14);
+    head.writeUInt32LE(body.length, 18);
+    head.writeUInt32LE(entry.says ?? data.length, 22);
+    head.writeUInt16LE(name.length, 26);
+    const listed = Buffer.alloc(46);
+    listed.writeUInt32LE(0x02014b50, 0);
+    listed.writeUInt16LE((3 << 8) | 20, 4);
+    listed.writeUInt16LE(20, 6);
+    listed.writeUInt16LE(flags, 8);
+    listed.writeUInt16LE(entry.stored === true ? 0 : 8, 10);
+    listed.writeUInt32LE(crc32(data), 16);
+    listed.writeUInt32LE(body.length, 20);
+    listed.writeUInt32LE(entry.says ?? data.length, 24);
+    listed.writeUInt16LE(name.length, 28);
+    listed.writeUInt32LE(((entry.mode ?? 0o100644) << 16) >>> 0, 38);
+    listed.writeUInt32LE(at, 42);
+    parts.push(head, name, body);
+    directory.push(listed, name);
+    at += head.length + name.length + body.length;
+  }
+  const list = Buffer.concat(directory);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(list.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, list, end]);
+}
+
+/**
+ * Has the repository in `project` name a program wherever git looks for one, in its settings, its hooks and those of
+ * the repository `sub/` inside it when there is one; each leaves its name in `outside`. The files `*.txt` go through a
+ * filter. `ran` gives those that ran since it was last asked. Of the settings, only those in `only`, when given.
+ */
+export function trapped(project: string, outside: string, git: (...args: string[]) => string, only?: RegExp): { readonly ran: () => string[] } {
+  mkdirSync(outside, { recursive: true });
+  const programs = join(project, '.git', 'traps');
+  mkdirSync(programs, { recursive: true });
+  const trap = (name: string): string => {
+    const file = join(programs, name);
+    writeFileSync(file, `#!/bin/sh\ntouch '${outside}/${name}'\n${name.includes('filter') || name === 'textconv' ? 'cat' : name.startsWith('fsmonitor') ? 'exit 1' : 'exit 0'}\n`);
+    chmodSync(file, 0o755);
+    return `'${file}'`;
+  };
+  const set = (key: string, name: string, ...at: string[]): void => void ((only?.test(key) ?? true) && git(...at, 'config', key, trap(name)));
+  for (const [key, name] of [
+    ['filter.x.clean', 'filter-clean'],
+    ['filter.x.smudge', 'filter-smudge'],
+    ['diff.external', 'diff-external'],
+    ['diff.x.textconv', 'textconv'],
+    ['core.fsmonitor', 'fsmonitor'],
+    ['core.sshCommand', 'ssh'],
+    ['core.pager', 'pager'],
+    ['core.editor', 'editor'],
+    ['core.alternateRefsCommand', 'alternates'],
+    ['credential.helper', 'credential'],
+    ['gpg.program', 'gpg'],
+  ] as const)
+    set(key, name);
+  if (only === undefined) git('config', 'log.showSignature', 'true');
+  writeFileSync(join(project, '.git', 'info', 'attributes'), '*.txt filter=x diff=x\n');
+  if (only === undefined)
+    for (const name of ['pre-commit', 'commit-msg', 'post-commit', 'pre-push', 'post-checkout', 'post-merge', 'reference-transaction', 'post-index-change']) {
+      trap(`hook-${name}`);
+      writeFileSync(join(project, '.git', 'hooks', name), `#!/bin/sh\nexec '${join(programs, `hook-${name}`)}'\n`);
+      chmodSync(join(project, '.git', 'hooks', name), 0o755);
+    }
+  const sub = join(project, 'sub');
+  if (existsSync(join(sub, '.git'))) {
+    set('core.fsmonitor', 'fsmonitor-sub', '-C', sub);
+    set('filter.of-sub.clean', 'sub-filter', '-C', sub);
+    writeFileSync(join(sub, '.git', 'info', 'attributes'), '* filter=of-sub\n');
+  }
+  const ran = (): string[] => {
+    const names = readdirSync(outside).sort();
+    for (const name of names) rmSync(join(outside, name));
+    return names;
+  };
+  ran();
+  return { ran };
+}

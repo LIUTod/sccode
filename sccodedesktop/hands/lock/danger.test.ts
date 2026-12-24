@@ -1,0 +1,304 @@
+/**
+ * What a command does that cannot be taken back (`danger.ts`). It has to be right when it speaks: half of this is what
+ * it must not say anything about.
+ */
+
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, sep } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { dangersIn, dropped, outwardIn, type Ground, type Lost } from './danger.ts';
+import { placesFor, real } from './places.ts';
+import { random, written } from './testing.ts';
+
+const made: string[] = [];
+afterAll(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+});
+
+/** A project with files an undo keeps, files it ignores, folders made again, and a person's folder beside it. */
+function world(confined = true) {
+  const root = real(mkdtempSync(join(tmpdir(), 'sccode-danger-')));
+  made.push(root);
+  const project = join(root, 'project');
+  const user = join(root, 'person');
+  const file = (path: string, text = 'x'): void => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  };
+  for (const path of ['src/a.ts', 'src/b.ts', '.env.local', 'data/shop.sqlite', 'data/uploads/1.png', 'dist/app.js', 'node_modules/x/index.js', 'debug.log', 'web/src/a.ts', 'web/.env', '.git/HEAD', 'kept.sqlite']) file(join(project, path));
+  file(join(project, 'package.json'), JSON.stringify({ name: 'shop', version: '0.4.0' }));
+  file(join(project, 'web', 'package.json'), JSON.stringify({ name: 'web', version: '1.0.0', private: true }));
+  file(join(user, 'notes', 'a.md'));
+  const ignored = ['.env.local', 'data', 'dist', 'node_modules', 'debug.log', 'web/.env'].map((path) => join(project, path));
+  const ground: Ground = {
+    project,
+    cwd: project,
+    places: { ...placesFor({ project, home: join(root, 'home'), user }), scratch: [] },
+    confined,
+    user,
+    lost: async (paths) =>
+      paths.flatMap((path): Lost[] => {
+        if (ignored.some((one) => path === one || path.startsWith(`${one}${sep}`))) return [{ path, why: 'ignored' }];
+        return ignored.filter((one) => one.startsWith(`${path}${sep}`)).map((one) => ({ path: one, why: 'ignored' }));
+      }),
+  };
+  return { ground, project, user, root };
+}
+
+describe('deleting', () => {
+  const { ground, user } = world();
+  const what = async (line: string, on: Ground = ground): Promise<unknown> => (await dangersIn(line, on)).map((one) => [one.kind, ...one.what]);
+
+  it('what the project ignores is not brought back by an undo; what it keeps is', async () => {
+    expect(await dangersIn('rm -rf data', ground)).toEqual([{ kind: 'delete', start: 0, end: 11, what: ['data/'], why: 'ignored' }]);
+    expect(await what('rm .env.local')).toEqual([['delete', '.env.local']]);
+    expect(await what('rm -rf src')).toEqual([]);
+    expect(await what('rm src/a.ts src/b.ts')).toEqual([]);
+  });
+
+  it('a folder that is kept, with something in it that is not', async () => {
+    expect(await what('rm -rf web')).toEqual([['delete', 'web/.env']]);
+    expect(await what('git rm -r web')).toEqual([]);
+  });
+
+  it('what a build, a test run or an install makes again is everyday work', async () => {
+    expect(await what('rm -rf dist node_modules && pnpm install && pnpm build')).toEqual([]);
+    expect(await what('rm -rf node_modules/.cache; rm -f *.log')).toEqual([]);
+    expect(await what('find . -name node_modules -prune -exec rm -rf {} +')).toEqual([]);
+  });
+
+  it('what is not there loses nothing; what only the shell knows is not guessed at', async () => {
+    expect(await what('rm -rf no-such-folder')).toEqual([]);
+    expect(await what('rm -rf "$SOMEWHERE"')).toEqual([]);
+    expect(await what('rm -rf "$(mktemp -d)"')).toEqual([]);
+  });
+
+  it('follows the folder the line goes to, the variables it sets, patterns and braces', async () => {
+    expect(await what('cd web && rm .env')).toEqual([['delete', 'web/.env']]);
+    expect(await what('(cd web); rm .env')).toEqual([]);
+    expect(await what('(cd web && ls); cd web; rm .env')).toEqual([['delete', 'web/.env']]);
+    expect(await what('D=data; rm -rf "$D/uploads"')).toEqual([['delete', 'data/uploads/']]);
+    expect(await what('rm -rf data/*')).toEqual([['delete', 'data/shop.sqlite', 'data/uploads/']]);
+    expect(await what('rm -rf {data,dist}')).toEqual([['delete', 'data/']]);
+    expect(await what('cd "$X" && rm -rf data')).toEqual([]);
+    expect(await what('pushd web >/dev/null && ls && popd && rm .env.local')).toEqual([['delete', '.env.local']]);
+    expect(await what('pushd web; pushd src; popd; rm .env; popd; rm .env.local; popd; rm .env.local')).toEqual([['delete', 'web/.env'], ['delete', '.env.local']]);
+  });
+
+  it('a folder of many files, all of them named by a pattern', async () => {
+    const many = world();
+    mkdirSync(join(many.project, 'data', 'many'));
+    for (let n = 0; n < 600; n += 1) writeFileSync(join(many.project, 'data', 'many', `${String(n)}.png`), 'x');
+    const [found] = await dangersIn('rm data/many/*', many.ground);
+    expect(found).toMatchObject({ kind: 'delete', why: 'ignored' });
+    expect(found!.what).toContain('data/many/0.png');
+  });
+
+  it('outside the project: only when nothing shuts the command in', async () => {
+    expect(await what('rm -rf ~/notes')).toEqual([]);
+    expect(await dangersIn('rm -rf ~/notes', { ...ground, confined: false })).toEqual([{ kind: 'delete', start: 0, end: 14, what: ['~/notes/'], why: 'outside' }]);
+    expect(await what(`sudo rm -rf "${user}/notes"`, { ...ground, confined: false })).toEqual([['delete', '~/notes/']]);
+    // As Git's bash writes it: `C:\a` is `/c/a`.
+    const printed = process.platform === 'win32' ? `/${user[0]!.toLowerCase()}${user.slice(2).replaceAll('\\', '/')}` : user;
+    expect(await what(`cd "${printed}" && rm -rf notes`, { ...ground, confined: false })).toEqual([['delete', '~/notes/']]);
+  });
+
+  it('a folder worked in beside the project is judged as the project is, and said by its name', async () => {
+    const beside = world();
+    const api = join(beside.root, 'api');
+    for (const path of ['src/a.ts', 'dist/app.js', 'data/1.png', '.git/HEAD']) {
+      mkdirSync(dirname(join(api, path)), { recursive: true });
+      writeFileSync(join(api, path), 'x');
+    }
+    const both: Ground = {
+      ...beside.ground,
+      folders: [api],
+      places: placesFor({ project: beside.project, home: join(beside.root, 'home'), user: beside.user, alsoWritable: [api] }),
+      lost: async (paths) => paths.flatMap((path): Lost[] => (path === join(api, 'dist') || path.startsWith(join(api, 'data')) ? [{ path, why: 'ignored' }] : path === api ? [{ path: join(api, 'data'), why: 'ignored' }] : [])),
+    };
+    expect(await what('rm ../api/src/a.ts; rm -rf ../api/dist', both)).toEqual([]);
+    expect(await what('rm -rf ../api/data', both)).toEqual([['delete', 'api/data/']]);
+    expect(await what('cd ../api && rm -rf .git', both)).toEqual([['history', 'api/.git/']]);
+    expect(await what('rm -rf ../api', both)).toEqual([['history', 'api/.git/'], ['delete', 'api/data/']]);
+    expect(await what('git -C ../api clean -fdx', both)).toEqual([['delete', 'api/data/']]);
+    // Without it, a command shut in cannot reach it at all.
+    expect(await what('rm -rf ../api', beside.ground)).toEqual([]);
+  });
+
+  it('no snapshots here: nothing deleted comes back', async () => {
+    const { lost: _lost, ...bare } = ground;
+    expect(await dangersIn('rm src/a.ts', bare)).toMatchObject([{ kind: 'delete', what: ['src/a.ts'], why: 'not-kept' }]);
+    expect(await dangersIn('rm -rf dist', bare)).toEqual([]);
+  });
+
+  it('a repository’s own folder is its history', async () => {
+    expect(await what('rm -rf .git')).toEqual([['history', '.git/']]);
+  });
+
+  it('and goes with the project itself', async () => {
+    for (const line of ['cd .. && rm -rf project', 'rm -rf "$PWD"', 'rm -rf ../project/']) expect(await what(line), line).toEqual([['history', '.git/'], ['delete', '.env.local', 'data/', 'web/.env']]);
+  });
+
+  it('git clean with ignored files, and find on a folder that is not kept', async () => {
+    expect(await what('git clean -fdx')).toEqual([['delete', '.env.local', 'data/', 'web/.env']]);
+    expect(await what('git clean -fd')).toEqual([]);
+    expect(await what('git clean -ndx')).toEqual([]);
+    expect(await what('find data -type f -delete')).toEqual([['delete', 'data/']]);
+    expect(await what("find . -name '*.tmp' -delete")).toEqual([]);
+  });
+
+  it('git clean says what it takes, not what it leaves: only where it looks, without what it is told to leave, no folders unless asked', async () => {
+    expect(await what('git clean -fdx web')).toEqual([['delete', 'web/.env']]);
+    expect(await what('git clean -fdx -- src web')).toEqual([['delete', 'web/.env']]);
+    expect(await what('git -C web clean -fdx')).toEqual([['delete', 'web/.env']]);
+    expect(await what('git clean -fdx -e .env.local -e /data/')).toEqual([['delete', 'web/.env']]);
+    expect(await what("git clean -fdx --exclude='.env*' --exclude=data")).toEqual([]);
+    expect(await what('git clean -fdx -e "$KEEP"')).toEqual([]);
+    expect(await what('git clean -fdx "$WHERE"')).toEqual([]);
+    expect(await what('git clean -fx')).toEqual([['delete', '.env.local', 'web/.env']]);
+    expect(await what('git clean -fx data')).toEqual([['delete', 'data/']]);
+  });
+
+  it('PowerShell', async () => {
+    expect(await what('Remove-Item -Recurse -Force .\\data', { ...ground, dialect: 'powershell' })).toEqual(process.platform === 'win32' ? [['delete', 'data/']] : []);
+    expect(await what('Remove-Item -Recurse -Force data', { ...ground, dialect: 'powershell' })).toEqual([['delete', 'data/']]);
+    expect(await what('Remove-Item -Recurse data -WhatIf', { ...ground, dialect: 'powershell' })).toEqual([]);
+  });
+});
+
+describe('everything else', () => {
+  const { ground } = world();
+  const cases: readonly (readonly [string, readonly (readonly string[])[]])[] = [
+    ['git push --force origin main', [['force-push', 'main']]],
+    ['git push -f', [['force-push']]],
+    ['git push origin +feature:main', [['force-push', 'main']]],
+    ['git -C web push --force-with-lease=main origin main', [['force-push', 'main']]],
+    ['git push origin --delete old', [['remote', 'old']]],
+    ['git push origin :old', [['remote', 'old']]],
+    ['git push origin main', []],
+    ['git push --force --dry-run', []],
+    ['git filter-branch --tree-filter "rm -f x" HEAD', [['history']]],
+    ['git reflog expire --expire=now --all && git gc --prune=now', [['history'], ['history']]],
+    ['git gc', []],
+    ['git rebase -i HEAD~3', []],
+    ['git commit --amend --no-edit', []],
+    ['git reset --hard HEAD~1', []],
+    ['git stash push -m wip && git stash pop', []],
+    ['git stash clear', [['stash']]],
+    ['git stash drop stash@{1}', [['stash', 'stash@{1}']]],
+    ['psql shop -c "DROP TABLE IF EXISTS orders CASCADE"', [['database', 'orders']]],
+    ["psql shop <<'SQL'\nBEGIN;\nTRUNCATE TABLE a, b;\nCOMMIT;\nSQL", [['database', 'a']]],
+    ['echo "drop database shop;" | mysql -u root', [['database', 'shop']]],
+    ['psql shop -c "SELECT * FROM t WHERE note = \'drop table x\'"', []],
+    ['mysql -e "DELETE FROM orders"', [['database', 'orders']]],
+    ['mysql -e "DELETE FROM orders WHERE id = 3"', []],
+    ['sqlite3 data/shop.sqlite "DROP TABLE orders"', [['database', 'orders']]],
+    ['sqlite3 kept.sqlite "DROP TABLE orders"', []],
+    ['sqlite3 :memory: "DROP TABLE orders"', []],
+    ['dropdb shop', [['database', 'shop']]],
+    ['npx prisma migrate reset --force', [['database']]],
+    ['pnpm exec prisma migrate dev', []],
+    ['bin/rails db:drop', [['database']]],
+    ['php artisan migrate:fresh --seed', [['database']]],
+    ['redis-cli -n 2 FLUSHDB', [['database']]],
+    ['docker compose down -v', [['volume']]],
+    ['docker compose down', []],
+    ['docker volume rm shop_db', [['volume', 'shop_db']]],
+    ['npm publish --access public', [['publish', 'shop@0.4.0']]],
+    ['pnpm publish --dry-run', []],
+    ['pnpm run publish-docs', []],
+    ['cd web && npm publish', []],
+    ['cargo publish', [['publish']]],
+    ['gh release create v1.0 --notes x', [['publish', 'v1.0']]],
+    ['gh release create v1.0 --draft', []],
+    ['gh repo delete me/shop --yes', [['remote', 'me/shop']]],
+    ['terraform destroy -auto-approve', [['remote']]],
+    ['terraform plan -destroy', []],
+    ['kubectl delete ns shop', [['remote', 'ns', 'shop']]],
+    ['kubectl get pods', []],
+    ['aws s3 rm s3://bucket/x --recursive', [['remote', 's3://bucket/x']]],
+    ['sudo mkfs.ext4 /dev/sdb1', [['disk', '/dev/sdb1']]],
+    ['dd if=a.iso of=/dev/disk2 bs=1m', [['disk', '/dev/disk2']]],
+    ['dd if=/dev/zero of=/dev/null count=1', []],
+    ['bash -c "git push --force"', [['force-push']]],
+    ['env CI=1 timeout 60 git push --force origin main', [['force-push', 'main']]],
+    ['for t in a b; do dropdb shop; done', [['database', 'shop']]],
+  ];
+  it.each(cases)('%s', async (line, expected) => {
+    expect((await dangersIn(line, ground)).map((one) => [one.kind, ...one.what])).toEqual(expected);
+  });
+
+  it('only what a command does, not what it mentions: any of these said, searched for or written down is nothing', async () => {
+    const dangerous = cases.filter(([line, found]) => found.length > 0 && !line.includes('\n')).map(([line]) => line);
+    const mentions = [(text: string) => `git commit -m ${text}`, (text: string) => `echo ${text}`, (text: string) => `grep -rn ${text} src`, (text: string) => `printf '%s\\n' ${text} >> notes.md`, (text: string) => `gh pr create --title ${text}`];
+    for (let seed = 1; seed <= 300; seed += 1) {
+      const next = random(seed);
+      const line = dangerous[Math.floor(next() * dangerous.length)]!;
+      const mention = mentions[Math.floor(next() * mentions.length)]!(written(line, next));
+      expect(await dangersIn(mention, ground), `seed ${String(seed)}: ${mention}`).toEqual([]);
+    }
+  });
+
+  it('found in text the shell fills in, and not in text it leaves as it is', async () => {
+    const danger = 'git stash clear';
+    for (const line of [`cat <<EOF > notes.md\nkept: $(${danger})\nEOF`, `cat <<-EOF\n\t\`${danger}\`\n\tEOF`, `echo "\${A:-$(${danger})}"`]) {
+      const found = await dangersIn(line, ground);
+      expect(found.map(({ kind, start, end }) => [kind, line.slice(start, end)]), line).toEqual([['stash', danger]]);
+    }
+    expect(await dangersIn(`cat <<'EOF' > notes.md\nkept: $(${danger})\nEOF`, ground)).toEqual([]);
+  });
+
+  it('found wherever it stands in a line, and marked exactly there', async () => {
+    const around = ['pnpm test', 'echo done', 'ls -la', 'git status', 'true'];
+    const dangerous = cases.filter(([line, found]) => found.length === 1 && !/[\n|;]|&&|^(?:bash|env|sudo|npx) /.test(line));
+    for (let seed = 1; seed <= 300; seed += 1) {
+      const next = random(seed);
+      const [line, found] = dangerous[Math.floor(next() * dangerous.length)]!;
+      const parts = Array.from({ length: 1 + Math.floor(next() * 3) }, () => around[Math.floor(next() * around.length)]!);
+      const at = Math.floor(next() * (parts.length + 1));
+      const all = [...parts.slice(0, at), line, ...parts.slice(at)];
+      const text = all.join(next() < 0.5 ? ' && ' : '; ');
+      const dangers = await dangersIn(text, ground);
+      expect(dangers.map((one) => [one.kind, ...one.what]), `seed ${String(seed)}: ${text}`).toEqual(found);
+      expect(text.slice(dangers[0]!.start, dangers[0]!.end)).toBe(line);
+    }
+  });
+
+  it('any text at all is answered, and nothing is said of what cannot be read', async () => {
+    const pieces = ['rm', '-rf', ' ', '"', "'", '\\', '$(', ')', '`', 'data', '\n', ';', '&&', '|', '(', '{', '}', '*', '$X', 'git push -f', '~', '中'];
+    for (let seed = 1; seed <= 400; seed += 1) {
+      const next = random(seed);
+      const line = Array.from({ length: Math.floor(next() * 12) }, () => pieces[Math.floor(next() * pieces.length)]!).join('');
+      const found = await dangersIn(line, ground);
+      for (const one of found) expect(one.end, `seed ${String(seed)}: ${line}`).toBeLessThanOrEqual(line.length);
+    }
+    expect(await dangersIn('git push --force "', ground)).toEqual([]);
+  });
+
+  it('SQL: names, comments and quoted text', () => {
+    expect(dropped('/* drop table a */ -- drop table b\nDROP TABLE "public"."c";')).toEqual(['public.c']);
+    expect(dropped('ALTER TABLE users DROP COLUMN email')).toEqual(['users']);
+    expect(dropped('ALTER TABLE users DROP CONSTRAINT x')).toEqual([]);
+    expect(dropped('INSERT INTO log VALUES (\'truncate table x\')')).toEqual([]);
+  });
+});
+
+describe('reaching beyond this computer', () => {
+  it('by what runs, not by the words in it', () => {
+    const part = (line: string): string[] | undefined => outwardIn(line)?.map((one) => line.slice(one.start, one.end));
+    expect(part('pnpm build && git push origin main')).toEqual(['git push origin main']);
+    expect(part('git commit -m "fix the push button"')).toEqual([]);
+    expect(part('git stash push -m wip')).toEqual([]);
+    expect(part('grep -rn ssh src; cat docs/scp.md')).toEqual([]);
+    expect(part('ssh box uptime')).toEqual(['ssh box uptime']);
+    expect(part('rsync -a a/ b/')).toEqual([]);
+    expect(part('rsync -a a/ box:b/')).toEqual(['rsync -a a/ box:b/']);
+    expect(part('git -c user.name=x push')).toEqual(['git -c user.name=x push']);
+    expect(part('sh -c "git push"')).toEqual(['sh -c "git push"']);
+    expect(part('npm run publish')).toEqual([]);
+    expect(part('git push "')).toBeUndefined();
+  });
+});

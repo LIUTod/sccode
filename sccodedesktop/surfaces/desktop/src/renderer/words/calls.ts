@@ -1,0 +1,25 @@
+/** English of the phrases of one area: how a session reaches its model. */
+
+export const words: Readonly<Record<string, string>> = {
+  '当前模型不支持读取图片，{n} 张图片未发送': 'This model does not support images; {n} {n|image was|images were} not sent',
+  '当前模型不支持读取图片，发送时以文件名和路径代替': 'This model does not support images; their names and paths are sent instead',
+  '{n} 张图片被模型服务拒绝，未发送': '{n} {n|image was|images were} rejected by the model service and not sent',
+  '图片 {name} 被模型服务拒绝，未发送': '{name} was rejected by the model service and not sent',
+  '{n} 张图片超过模型服务的大小上限，未发送': '{n} {n|image exceeds|images exceed} the model service’s size limit and {n|was|were} not sent',
+  '图片 {name} 超过模型服务的大小上限，未发送': '{name} exceeds the model service’s size limit and was not sent',
+  '{n} 张图片的文件已不存在，未发送': '{n} image {n|file no longer exists and was|files no longer exist and were} not sent',
+  '图片 {name} 的文件已不存在，未发送': 'The file of {name} no longer exists; it was not sent',
+  '{n} 张图片的格式不受模型服务支持，未发送': '{n} {n|image is|images are} in a format the model service does not support and {n|was|were} not sent',
+  '图片 {name} 的格式不受模型服务支持，未发送': '{name} is in a format the model service does not support and was not sent',
+  发送图片: 'Send images',
+  '对话中的图片随请求发送给模型': 'Images in the conversation are sent to the model with each request',
+  '图片不发送，以文件名和路径代替': 'Images are not sent; their names and paths are sent instead',
+  备用模型: 'Fallback model',
+  '当前模型持续无法使用时，本轮由备用模型继续': 'Continues the turn when the current model keeps failing',
+  '后备 故障 繁忙 切换模型': 'fallback backup outage overloaded switch',
+  '无|fallback': 'None',
+  '备用|model': 'Fallback',
+  '{of} 无法使用（{why}），本轮由备用模型 {by} 继续': '{of} was unavailable ({why}); the fallback model {by} continues this turn',
+  '{of} 无法使用（{why}），备用模型 {by} 也未能回复': '{of} was unavailable ({why}); the fallback model {by} did not reply either',
+  '备用模型 {by} 的上下文为 {window}，当前对话约 {used}，未能使用': 'The fallback model {by} was not used: its context is {window}, and this conversation takes about {used}',
+};

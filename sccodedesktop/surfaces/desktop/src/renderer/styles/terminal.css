@@ -1,0 +1,221 @@
+/* Terminals. The drawing engine's own rules first; it asks for them to be there before it draws. */
+@import '@xterm/xterm/css/xterm.css';
+
+/* The small window with terminals in it: wide enough for a line of a program, and a height of its own, for the screen
+   takes what it is given. Down to 360×240 inside, up to the whole page. */
+.panel:has(.terminal) { height: min(440px, calc(100% - var(--tools-h) - var(--composer-h) - 44px)); }
+.stage.full .panel:has(.terminal) { height: auto; }
+.panel-body:has(> .terminal) { display: flex; padding: 0; overflow: hidden; -webkit-mask-image: none; mask-image: none; animation: none; }
+
+.terminal {
+  flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: terminal / size;
+  --term-background: color-mix(in srgb, var(--solid-window) 30%, #fff);
+  --term-foreground: var(--fg);
+  /* The sixteen colours programs name. States keep the window's own; blue, violet and cyan are the steps the accents
+     have, not the accent chosen: a program's blue stays blue. */
+  --term-black: var(--fg);
+  --term-red: var(--bad);
+  --term-green: var(--ok);
+  --term-yellow: var(--wait);
+  --term-blue: #2563eb;
+  --term-magenta: #7c3aed;
+  --term-cyan: #0e7490;
+  --term-white: color-mix(in srgb, var(--fg-3) 40%, var(--term-background));
+  --term-bright-black: var(--fg-3);
+  --term-bright-white: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  .terminal {
+    --term-background: color-mix(in srgb, var(--solid-window) 70%, #000);
+    --term-black: color-mix(in srgb, var(--fg) 14%, var(--term-background));
+    --term-blue: #6b9bff;
+    --term-magenta: #a78bfa;
+    --term-cyan: #22d3ee;
+    --term-white: var(--fg-2);
+    --term-bright-white: var(--fg);
+  }
+}
+.terminal {
+  --term-bright-red: color-mix(in oklab, var(--term-red) 82%, var(--fg));
+  --term-bright-green: color-mix(in oklab, var(--term-green) 82%, var(--fg));
+  --term-bright-yellow: color-mix(in oklab, var(--term-yellow) 82%, var(--fg));
+  --term-bright-blue: color-mix(in oklab, var(--term-blue) 82%, var(--fg));
+  --term-bright-magenta: color-mix(in oklab, var(--term-magenta) 82%, var(--fg));
+  --term-bright-cyan: color-mix(in oklab, var(--term-cyan) 82%, var(--fg));
+  --term-cursor: var(--fg);
+  --term-cursor-accent: var(--term-background);
+  --term-selection-background: color-mix(in srgb, var(--accent) 32%, transparent);
+  --term-selection-inactive-background: color-mix(in srgb, var(--accent) 22%, transparent);
+  --term-scrollbar-slider-background: var(--hover-strong);
+  --term-scrollbar-slider-hover-background: color-mix(in srgb, var(--fg-3) 45%, transparent);
+  --term-scrollbar-slider-active-background: color-mix(in srgb, var(--fg-3) 60%, transparent);
+}
+
+/* In the head of a window that holds many: whether the one in front follows the agent. */
+.follow { display: inline-flex; align-items: center; gap: 6px; flex: none; height: var(--h-s); padding: 0 10px 0 8px; margin: 0 4px 0 auto; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 12px; white-space: nowrap; }
+.follow:hover { background: var(--hover); color: var(--fg); }
+.follow.pinned { background: var(--hover-strong); color: var(--fg); }
+.follow svg { width: 14px; height: 14px; }
+
+/* The row: everyone's in one, numbered; it scrolls when there are many, fading out at the side where there is more,
+   and adding one stays in reach. */
+.ttabs { display: flex; align-items: center; gap: 2px; padding: 6px 8px 6px 4px; flex: none; box-shadow: 0 1px 0 var(--edge); }
+.ttab-list { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.ttab-list::-webkit-scrollbar { display: none; }
+.ttab-list.more-before { --before: 28px; }
+.ttab-list.more-after { --after: 28px; }
+.ttab-list:is(.more-before, .more-after) { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--before, 0px), #000 calc(100% - var(--after, 0px)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--before, 0px), #000 calc(100% - var(--after, 0px)), transparent); }
+.ttabs [data-act="more"] { margin-left: auto; flex: none; }
+.ttab-more { display: inline-flex; align-items: center; gap: 4px; height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ttab-more:hover { background: var(--hover); color: var(--fg); }
+.ttab-more svg { width: 12px; height: 12px; }
+.ttab { position: relative; flex: none; display: inline-flex; align-items: center; height: var(--h-s); border-radius: var(--r-row); color: var(--fg-3); font-size: 13px; font-variant-numeric: tabular-nums; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.ttab:hover { background: var(--hover); color: var(--fg); }
+.ttab.on { background: var(--hover-strong); color: var(--fg); }
+/* What it begins with stands under the window's name: 4 to the row, 8 in it. */
+.ttab [role="tab"] { display: inline-flex; align-items: center; gap: 8px; height: 100%; max-width: 230px; padding: 0 10px 0 8px; border: 0; border-radius: inherit; background: transparent; }
+.ttab [role="tab"]:active { transform: none; }
+.ttab [role="tab"]:focus-visible { outline-offset: -2px; }
+.ttab .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ttab .kind { flex: none; height: 18px; line-height: 18px; padding: 0 8px; margin: 0; white-space: nowrap; transition: background var(--t-open) linear, color var(--t-open) linear; }
+.ttab .kind.taken { background: color-mix(in srgb, var(--wait) 18%, transparent); color: var(--wait); }
+/* The agent is at work in it now. */
+.ttab.used .kind:not(.taken) { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.ttab .acting { width: 14px; height: 14px; flex: none; color: var(--accent); }
+.ttab .pinned { width: 12px; height: 12px; }
+/* Something in it not seen yet: the page or terminal itself, or only what it printed. */
+.fresh { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+.fresh.printed { background: var(--fg-3); }
+.terminal .dot { width: 6px; height: 6px; }
+/* It takes the room of the one that rests, so the name beside it stays; and for the first 150ms it looks like that one:
+   a command that is over by then changes nothing in the row. */
+.terminal .dot.running { width: 10px; height: 10px; margin: -2px; border-width: 1.5px; animation: turn 0.8s steps(16) infinite, resting 1ms linear 150ms backwards; }
+@keyframes resting { from { transform: scale(0.6); border-color: var(--fg-3); background: var(--fg-3); } }
+.terminal .dot.idle { background: var(--fg-3); }
+/* Closing one: over the end of its tab when the pointer or the keys are on it. */
+.ttab .x { position: absolute; right: 2px; top: 2px; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-chip); color: var(--fg-2); background: color-mix(in srgb, var(--mat-sheet) 86%, var(--fg-3)); opacity: 0; pointer-events: none; transition: opacity var(--t-press) linear; }
+.ttab .x svg { width: 12px; height: 12px; }
+.ttab:hover .x, .ttab .x:focus-visible { opacity: 1; pointer-events: auto; }
+.ttab .x:hover { color: var(--fg); }
+.ttab-name { flex: none; width: 160px; height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-row); background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent); font-size: 13px; }
+.ttab-name:focus { outline: none; }
+
+/* The agent at work in another, while this one stays in front: a line of its own, in the agent's colour. */
+.telsewhere { display: flex; align-items: center; gap: 8px; flex: none; height: var(--h-m); margin: 4px 4px 0; padding: 0 4px 0 8px; border-radius: var(--r-row); font-size: 13px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.telsewhere > svg { width: 14px; height: 14px; flex: none; color: var(--accent); }
+.telsewhere span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.telsewhere .btn { flex: none; height: 24px; padding: 0 10px; border-radius: var(--r-chip); font-size: 12px; }
+.tfacts .reading .dot { background: var(--accent); }
+
+/* One line of facts: whose, shut in or not, what is in front; at the end what the agent does with it now. */
+.tfacts { display: flex; align-items: center; min-height: 32px; padding: 0 12px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; flex: none; overflow: hidden; }
+.tfacts .fact { flex: none; white-space: nowrap; }
+.tfacts .fact.long { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tfacts .fact:empty { display: none; }
+.tfacts .fact + .fact::before { content: "·"; margin: 0 8px; color: color-mix(in srgb, var(--fg-3) 60%, transparent); }
+.tfacts .reading { margin-left: auto; padding-left: 12px; flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--accent); white-space: nowrap; }
+
+/* One screen, or two: the one in front above, the other under a line of its own; side by side where the window is wide.
+   4 from the window's edge and 8 inside, so what a program writes begins under the window's name. */
+.tscreens { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0 4px; }
+.panel:has(.tscreens.two) { height: min(680px, calc(100% - var(--tools-h) - var(--composer-h) - 44px)); }
+/* No line round it: its own ground tells it from the window, and a line comes only with something to say. */
+.tscreen { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; border-radius: var(--r-well); background: var(--term-background); overflow: hidden; transition: box-shadow var(--t-open) linear; }
+.tscreen .tbox { position: absolute; inset: 8px 2px 8px 8px; }
+.tscreen .tbox :focus-visible { outline: none; }
+/* Of two, the one the cursor is in. */
+.two > .tscreen:has(.tbox :focus) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg-3) 55%, transparent); }
+.tscreen.agent-reading { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+/* The person has the keyboard: the same ring as a page they took over, the agent waits for it back. */
+.tscreen.taken { box-shadow: inset 0 0 0 2px var(--wait); }
+.tscreen .handback { position: absolute; top: 8px; right: 14px; background: var(--mat-pop); box-shadow: var(--ring); }
+.tscreen .handback:hover { background: color-mix(in srgb, var(--mat-pop) 90%, var(--fg)); }
+.terminal .xterm { height: 100%; }
+/* The ground is the screen's own (above): the engine's is black, and would show under the last row. */
+.terminal .xterm .xterm-viewport, .terminal .xterm .xterm-scrollable-element { background-color: transparent !important; }
+.terminal .xterm .xterm-scrollable-element > .scrollbar > .slider { border-radius: var(--r-pill); }
+/* Words an input method is still composing. */
+.terminal .xterm .composition-view { background: var(--term-background); color: var(--fg); text-decoration: underline; }
+
+.sel-pop { position: absolute; z-index: 3; display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-press) var(--ease-out); }
+.sel-pop button { display: inline-flex; align-items: center; gap: 6px; height: var(--h-s); padding: 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; font-size: 12px; white-space: nowrap; }
+.sel-pop button:hover { background: var(--hover-strong); }
+.sel-pop svg { width: 14px; height: 14px; }
+
+.tfind { position: absolute; z-index: 4; top: 8px; right: 12px; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 24px); padding: 4px 4px 4px 12px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-press) var(--ease-out); }
+.tfind input { flex: 1 1 130px; width: 130px; min-width: 60px; height: 24px; padding: 0; border: 0; background: transparent; font-size: 13px; }
+.tfind input:focus { outline: none; }
+.tfind .num { min-width: 40px; margin-right: 4px; font-family: inherit; text-align: right; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tfind .icon { width: 24px; height: 24px; }
+
+.tveil { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 12px; border-radius: inherit; background: color-mix(in srgb, var(--term-background) 62%, transparent); overflow: auto; }
+.tconfirm { width: min(340px, 100%); display: grid; gap: 12px; padding: 16px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); font-size: 13px; animation: pop-in var(--t-open) var(--ease-out); }
+.tconfirm p { margin: 0; color: var(--fg-2); line-height: 1.6; overflow-wrap: anywhere; }
+.tconfirm .row { display: flex; gap: 8px; justify-content: flex-end; }
+
+.tmenu { position: fixed; inset: auto; margin: 0; border: 0; color: var(--fg); width: 264px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 8px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); font-size: 13px; transform-origin: 100% 0; animation: pop-in var(--t-press) var(--ease-out); }
+.tmenu button:active { transform: none; }
+.tmenu > button, .tmenu-line > button:first-child { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; }
+.tmenu-line { display: flex; align-items: center; gap: 2px; }
+.tmenu-line > button:first-child { flex: 1; min-width: 0; }
+.tmenu-line > button[aria-checked="true"] { background: var(--hover-strong); font-weight: 500; }
+.tmenu-line > .icon { flex: none; color: var(--fg-3); }
+.tmenu-line > .icon:is(:hover, [aria-pressed="true"]) { background: var(--hover-strong); color: var(--fg); }
+.tmenu :is(.dot, .fresh) { flex: none; width: 6px; height: 6px; }
+.tmenu .dot.running { width: 9px; height: 9px; border-width: 1.5px; }
+.tmenu .dot.idle { background: var(--fg-3); }
+.tmenu button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tmenu > button:hover, .tmenu > button:focus-visible, .tmenu-line > button:first-child:is(:hover, :focus-visible) { background: var(--hover-strong); outline: none; }
+.tmenu > button[aria-checked="true"] { font-weight: 500; }
+.tmenu kbd, .tmenu small { flex: none; min-width: 0; padding: 0; background: none; box-shadow: none; font: inherit; font-size: 12px; color: var(--fg-3); }
+.tmenu svg { width: 14px; height: 14px; }
+.tmenu hr { height: 1px; margin: 4px 8px; border: 0; background: var(--edge); }
+.tmenu-head { padding: 4px 8px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.tmenu-row { display: flex; align-items: center; gap: 2px; min-height: var(--h-s); padding: 0 0 0 8px; }
+.tmenu-row > span { flex: 1; }
+.tmenu-row .num { min-width: 40px; height: 24px; padding: 0 6px; border: 0; border-radius: var(--r-chip); background: transparent; font-variant-numeric: tabular-nums; }
+.tmenu-row .num:hover { background: var(--hover); }
+.tmenu-row .icon { font-size: 14px; line-height: 1; color: var(--fg-3); }
+.tmenu-row .icon:hover { color: var(--fg); }
+
+.tfoot { display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 0 12px; flex: none; font-size: 12px; color: var(--fg-3); }
+.tfoot span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tfoot span + .hand { margin-left: auto; flex: none; }
+
+/* Those that ended with the service: what each was, its folder, and the way to one there again. */
+.tended { flex: none; margin: 4px; padding: 4px 4px 4px 8px; border-radius: var(--r-well); background: var(--sunk); font-size: 12px; color: var(--fg-3); }
+.tended header, .tended li { display: flex; align-items: center; gap: 12px; min-height: var(--h-s); }
+.tended .grow { flex: 1; min-width: 0; }
+.tended ul { margin: 0; padding: 0; list-style: none; max-height: 112px; overflow-y: auto; }
+.tended .name { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--fg); }
+.tended li { --name: var(--fg-3); }
+.tended .lk { flex: none; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 12px; }
+.tended .lk:hover { background: var(--hover-strong); color: var(--fg); }
+
+.term-none { flex: 1; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 16px; text-align: center; }
+.term-none svg { width: 16px; height: 16px; color: var(--fg-3); }
+.term-none p { margin: 0; font-size: 13px; font-weight: 500; }
+.term-none small { max-width: 300px; font-size: 12px; line-height: 1.55; color: var(--fg-3); text-wrap: balance; }
+.term-none .btn { margin-top: 8px; }
+.term-none.over { position: absolute; inset: 0; background: var(--term-background); }
+
+/* Small: the screen comes first. */
+@container terminal (max-height: 290px) {
+  .tfoot { display: none; }
+  .tscreens { margin-bottom: 4px; }
+  .tfacts { min-height: 24px; }
+  .ttabs { padding: 4px 8px 4px 4px; }
+}
+@container terminal (min-width: 860px) {
+  .tscreens.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 4px; }
+  .tscreens.two .tscreen { grid-row: 1 / 3; }
+  .tscreens.two .split-bar { grid-column: 2; grid-row: 1; }
+  .tscreens.two .split-bar + .tscreen { grid-column: 2; grid-row: 2; }
+}
+@container terminal (max-width: 420px) {
+  .tfoot span + .hand { display: none; }
+  .ttab [role="tab"] { max-width: 170px; padding: 0 8px; gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sel-pop, .tfind, .tconfirm, .tmenu, .terminal .dot.running { animation: none; }
+}

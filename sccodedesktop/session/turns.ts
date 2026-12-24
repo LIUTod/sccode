@@ -1,0 +1,196 @@
+/**
+ * The person's turns, over every session of the home, as the records tell them: how each went (`ruler/outcomes`), when,
+ * with which words, and which skills it used. What the seed, the skills and the habits are judged by.
+ *
+ * Reading every record each time would cost more with every week of use: what a record gave is kept in memory for as
+ * long as the file has not grown. Corrections come from the notes, which change by themselves, so they are put on
+ * after.
+ */
+
+import { existsSync, statSync } from 'node:fs';
+import { basename } from 'node:path';
+
+import { belongsTo, type Line } from '@sccode/home/format';
+import { listSessions, localZone, readRecord, sessionFolder, type Against, type Home, type TurnCount } from '@sccode/home/store';
+import { correctedTurns, notesIn, type Note } from '@sccode/ruler/memory';
+import { badly, badThings, outcomes, type Outcome } from '@sccode/ruler/outcomes';
+import { skillTouches } from '@sccode/ruler/skills';
+
+import { dayIn } from './digest.ts';
+import { skillRuns, type SkillRun } from './skillruns.ts';
+
+export interface PersonTurn extends Outcome {
+  readonly session: string;
+  readonly project: string;
+  /** When it began, and when it ended (its last fact, for one still running). */
+  readonly at: string;
+  readonly endedAt: string;
+  /** The person's words it began with. */
+  readonly words: string;
+  /** The first turn of a session that carries nothing on: its words stand alone. */
+  readonly opening: boolean;
+  /** Nothing went with the words (a picture, a file). */
+  readonly plain: boolean;
+  /** The skills it used, by folder. */
+  readonly used: readonly string[];
+  /** It went badly: the turn that thing is called by, the same for every turn it took in (`ruler/outcomes`). */
+  readonly thing?: number;
+}
+
+/** What one record gives: the person's turns in it, when the turns began that wrote each skill, and how its scripts ran there. */
+interface Told {
+  readonly turns: readonly PersonTurn[];
+  readonly wrote: ReadonlyMap<string, readonly { readonly turn: number; readonly at: string }[]>;
+  readonly ran: readonly SkillRun[];
+  /** For a member's: the turn of the lead's it worked in. */
+  readonly within?: { readonly session: string; readonly turn: number };
+  /** The record's last moment. */
+  readonly last: string;
+}
+
+function toldBy(lines: readonly Line[], id: string, marker: string): Told {
+  const first = lines.find((line) => line.kind === 'session');
+  const touches = skillTouches(lines, marker);
+  const ran = skillRuns(lines, marker);
+  const wrote = new Map<string, { turn: number; at: string }[]>();
+  const at = new Map<number, { began: string; ended: string; words: string; plain: boolean }>();
+  let turn: { began: string; ended: string; words: string; plain: boolean } | undefined;
+  for (const line of lines) {
+    if (line.kind === 'turn-start') {
+      turn = { began: line.at, ended: line.at, words: '', plain: true };
+      at.set(line.n, turn);
+      for (const skill of touches.get(line.n)?.wrote ?? []) wrote.set(skill, [...(wrote.get(skill) ?? []), { turn: line.n, at: line.at }]);
+    }
+    if (turn === undefined) continue;
+    if (line.kind === 'said' && line.who === 'person' && line.typedAt === undefined && turn.words === '') {
+      turn.words = line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+      turn.plain = (line.parts ?? []).every((part) => part.type === 'text');
+    }
+    turn.ended = line.at;
+    if (line.kind === 'turn-end') turn = undefined;
+  }
+  const head = first?.kind === 'session' ? first : undefined;
+  const usedIn = (n: number): string[] => {
+    const touch = touches.get(n);
+    return [...new Set([...(touch?.used ?? []), ...ran.flatMap((run) => (run.turn === n && touch?.wrote.has(run.skill) !== true ? [run.skill] : []))])];
+  };
+  // A member's turns are work inside a turn of the lead's, not turns with the person.
+  const turns =
+    head === undefined || head.parent !== null
+      ? []
+      : outcomes(lines)
+          .filter((one) => one.by === 'person')
+          .map((one): PersonTurn => {
+            const its = at.get(one.turn);
+            return { ...one, session: id, project: belongsTo(head), at: its?.began ?? '', endedAt: its?.ended ?? '', words: its?.words ?? '', plain: its?.plain ?? false, opening: one.after === 0 && head.from === null, used: usedIn(one.turn) };
+          });
+  const within = head?.parent === undefined || head.parent === null ? undefined : { session: head.parent.session, turn: Number(/^c(\d+)\./.exec(head.parent.call)?.[1] ?? 0) };
+  return { turns, wrote, ran, ...(within === undefined ? {} : { within }), last: lines.at(-1)?.at ?? '' };
+}
+
+const kept = new Map<string, { readonly mark: string; readonly told: Told }>();
+
+/** What a session's record gives; `until`: as it stood then. */
+function told(home: Home, id: string, until?: string): Told {
+  const folder = sessionFolder(home, id);
+  const marker = `${basename(home.root)}/skills/`;
+  if (!existsSync(folder.records)) return { turns: [], wrote: new Map(), ran: [], last: '' };
+  const { size, mtimeMs } = statSync(folder.records);
+  const mark = `${String(size)} ${String(mtimeMs)}`;
+  let known = kept.get(folder.records);
+  if (known?.mark !== mark) {
+    known = { mark, told: toldBy(readRecord(folder).lines, id, marker) };
+    kept.set(folder.records, known);
+  }
+  if (until === undefined || known.told.last < until) return known.told;
+  return toldBy(readRecord(folder).lines.filter((line) => line.at < until), id, marker);
+}
+
+/** The person's turns, in the order they began. `until`: as the records and the notes stood then. */
+export function personTurns(home: Home, until?: string): PersonTurn[] {
+  // Notes are dated by the day where the person is, moments are kept in UTC.
+  const day = until === undefined ? undefined : dayIn(localZone(), new Date(until));
+  const notes: readonly Note[] = notesIn(home.notes).filter((note) => day === undefined || note.date <= day);
+  return listSessions(home)
+    .flatMap((id) => {
+      const { turns } = told(home, id, until);
+      if (turns.length === 0) return [];
+      const corrected = correctedTurns(notes, id);
+      const all = corrected.size === 0 ? turns : turns.map((turn) => (corrected.has(turn.turn) ? { ...turn, corrected: true } : turn));
+      const things = badThings(all);
+      return things.size === 0 ? all : all.map((turn) => (things.has(turn.turn) ? { ...turn, thing: things.get(turn.turn)! } : turn));
+    })
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
+export interface Wrote {
+  readonly session: string;
+  readonly turn: number;
+  /** When the turn began. */
+  readonly at: string;
+}
+
+/** The turns whose calls say they wrote each skill, by folder, in order: in any session, a member's or a schedule's too. */
+export function skillsWritten(home: Home): Map<string, readonly Wrote[]> {
+  const found = new Map<string, Wrote[]>();
+  for (const session of listSessions(home)) for (const [skill, turns] of told(home, session).wrote) found.set(skill, [...(found.get(skill) ?? []), ...turns.map((one) => ({ session, ...one }))]);
+  for (const turns of found.values()) turns.sort((a, b) => a.at.localeCompare(b.at));
+  return found;
+}
+
+export interface Ran extends SkillRun {
+  readonly session: string;
+  /** The turn with the person it ran in: its own, or for a member's the lead's. */
+  readonly under: { readonly session: string; readonly turn: number };
+}
+
+/** Every run of a skill's script, in any session, in order. */
+export function skillsRan(home: Home): Ran[] {
+  return listSessions(home)
+    .flatMap((session) => {
+      const { ran, within } = told(home, session);
+      let lead = within;
+      for (let up = lead; up !== undefined && up.session !== session; up = told(home, up.session).within) lead = up;
+      return ran.map((run) => ({ ...run, session, under: lead ?? { session, turn: run.turn } }));
+    })
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** One of the person's turns, by its session and number. */
+export const turnOf = (home: Home, session: string, turn: number): PersonTurn | undefined => told(home, session).turns.find((one) => one.turn === turn);
+
+/**
+ * The turns that say how the agent's way of working did: ended, and not by a failure (the model service or the
+ * computer failed; that is no verdict on it), nor by sccode as it stopped or was closed.
+ */
+export const judged = (turn: PersonTurn): boolean => !['running', 'failed', 'lost'].includes(turn.ended) && (turn.ended !== 'stopped' || turn.stopped);
+
+/**
+ * The turns begun since a change, without a correction that is about one before it: said in the turn right after the
+ * person stopped that one, or went back from it, it is one thing with it (`badThings`), and that one ran under what
+ * was there before. What else went badly in such a turn stays. `all`: every turn, these among them.
+ */
+export function ofTheirOwn(turns: readonly PersonTurn[], all: readonly PersonTurn[], since: string): PersonTurn[] {
+  const began = new Map(all.map((turn) => [`${turn.session}#${String(turn.turn)}`, turn.at]));
+  return turns.map((turn) => {
+    const { thing, ...rest } = turn;
+    if (thing === undefined || began.get(`${turn.session}#${String(thing)}`)! >= since) return turn;
+    // Taken away itself: that is the going back's, called by the last turn it took.
+    const last = turn.undoneBy === undefined ? undefined : all.findLast((one) => one.session === turn.session && one.undoneBy === turn.undoneBy);
+    return { ...rest, corrected: false, ...(last === undefined ? {} : { thing: last.turn }) };
+  });
+}
+
+/** Turns counted: how many things went badly in them (`bad`), and how many of the turns were undone, stopped, corrected. */
+export function countOf(turns: readonly PersonTurn[]): TurnCount {
+  const having = (way: 'undone' | 'stopped' | 'corrected'): number => turns.filter((turn) => turn[way]).length;
+  const things = new Set(turns.flatMap((turn) => (turn.thing === undefined ? [] : [`${turn.session}#${String(turn.thing)}`])));
+  return { turns: turns.length, bad: things.size, undone: having('undone'), stopped: having('stopped'), corrected: having('corrected') };
+}
+
+/** How it went, in words for the history and the model. */
+export const timesIn = (count: { readonly bad: number; readonly turns: number }): string => `${String(count.bad)} in ${String(count.turns)} turns`;
+
+/** The turns that count against what they ran under, each with why, and which it is one thing with. */
+export const against = (turns: readonly PersonTurn[]): Against[] =>
+  turns.flatMap((turn) => (turn.thing === undefined ? [] : [{ session: turn.session, turn: turn.turn, why: badly(turn), ...(turn.thing === turn.turn ? {} : { same: turn.thing }) }]));

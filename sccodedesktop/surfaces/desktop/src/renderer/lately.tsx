@@ -1,0 +1,45 @@
+/** The latest steps of a member at work (`crewtree.tsx`, `steps.tsx`): three rows at most, the one under way last. */
+
+import { useLayoutEffect, useRef } from 'react';
+
+import type { CallView } from '@sccode/session/transcript';
+import { step } from '@sccode/session/words';
+
+import { t } from './i18n.ts';
+import { OUT, reducedMotion } from './motion.ts';
+import { getPrefs } from './prefs.ts';
+import { stateOf } from './stepview.ts';
+
+const ROW = 22;
+
+/** `asking`: the last of them waits for the person. Rows come in at the bottom; the fourth moves the others up by one. */
+export function Lately({ steps, project, asking }: { readonly steps: readonly CallView[]; readonly project: string; readonly asking: boolean }) {
+  const list = useRef<HTMLOListElement>(null);
+  const was = useRef<string | undefined>(undefined);
+  const first = steps[0]?.id;
+  useLayoutEffect(() => {
+    if (was.current !== undefined && first !== was.current && !reducedMotion()) list.current?.animate([{ transform: `translateY(${String(ROW)}px)` }, { transform: 'none' }], { duration: 180, easing: OUT });
+    was.current = first;
+  }, [first]);
+  return (
+    <div className="lately">
+      <ol ref={list}>
+        {steps.length === 0 ? <li className="now">{t('正在开始')}</li> : null}
+        {steps.map((call) => {
+          const state = stateOf(call, true, asking);
+          const going = state === 'running' || state === 'waiting';
+          const { verb, object } = step(call, project, getPrefs().language, !going);
+          return (
+            <li key={call.id} className={going ? 'now' : undefined} data-state={state}>
+              <i className={state === 'waiting' ? (call.tool === 'ask' ? 'dot waiting answer' : 'dot waiting') : state === 'failed' ? 'dot bad' : 'mark'} />
+              <span className="verb">{verb}</span>
+              <span className="on" title={object}>
+                {object}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}

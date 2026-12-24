@@ -1,0 +1,408 @@
+/** The window's store against a service that answers when the test says so: sessions opened, closed and lost, and what is kept between launches. */
+
+import { describe, expect, it, vi } from 'vitest';
+
+import { answers, attach, eachAlone, heard, kept, opening, settle, type Asked } from './storekit.ts';
+
+eachAlone();
+
+/** `used`: the ones used last, the latest first. */
+const opened = async (tabs: readonly string[], used = tabs): Promise<typeof import('./store.ts')> => {
+  kept.set('sccode.window', JSON.stringify({ tabs, used }));
+  return import('./store.ts');
+};
+
+describe('the tabs', () => {
+  it('a session whose reading was cut off by the service coming back keeps its tab', async () => {
+    const { getState } = await opened(['a', 'b']);
+    const first = attach();
+    await answers(first, { held: opening('a') });
+    expect(first.asked.filter(opening('a'))).toHaveLength(1);
+    const second = attach();
+    await answers(second);
+    expect(getState().tabs).toEqual(['a', 'b']);
+    expect(Object.keys(getState().sessions).sort()).toEqual(['a', 'b']);
+  });
+
+  it('of many, the ones used last are read, and those at work, waiting or not in the list; another when it is gone to, or when something happens in it', async () => {
+    const tabs = ['a', 'b', 'c', 'd', 'works', 'asks', 'gone', 'e'];
+    const summary = (id: string) => ({ id, project: '/work', title: id, updated: '2026-01-01T00:00:00Z', running: id === 'works', turn: 1 });
+    const { actions, getState } = await opened(tabs, ['e', 'elsewhere', 'b', 'c', 'a']);
+    const port = attach();
+    const read = (): string[] => Object.keys(getState().sessions).sort();
+    const said = { sessions: { sessions: tabs.filter((id) => id !== 'gone').map(summary) }, questions: { questions: [{ session: 'asks', question: 'q', kind: 'answer', text: '?' }] } };
+    await answers(port, { said, wrong: ({ kind, session }) => (kind === 'open' && session === 'gone' ? 'there is no session gone' : undefined) });
+    expect(read()).toEqual(['asks', 'b', 'c', 'e', 'works']);
+    expect(getState().tabs).toEqual(tabs.filter((id) => id !== 'gone'));
+    actions.activate('a');
+    await answers(port);
+    expect(getState().sessions['a']?.lines).toHaveLength(2);
+    // Its turn ended while the person was elsewhere.
+    port.give({ notice: 'turn', session: 'd', running: false });
+    await answers(port);
+    expect(getState().sessions['d']).toMatchObject({ running: false, unread: true });
+    // The service comes back: what was read is read again.
+    actions.close('e');
+    const second = attach();
+    await answers(second, { said });
+    expect(read()).toEqual(['a', 'asks', 'b', 'c', 'd', 'works']);
+  });
+
+  it('a session that is gone leaves them; one that cannot be read now stays, and says why when it is gone to', async () => {
+    const { actions, BENCH, getState } = await opened(['gone', 'busy', 'c']);
+    const port = attach();
+    const wrong = ({ kind, session }: Asked): string | undefined => (kind !== 'open' ? undefined : session === 'gone' ? 'there is no session gone' : session === 'busy' ? 'another sccode (process 4 on here) is writing this session' : undefined);
+    await answers(port, { wrong });
+    expect(getState().tabs).toEqual(['busy', 'c']);
+    expect(getState().problem).toBeUndefined();
+    actions.activate('busy');
+    await answers(port, { wrong });
+    expect(getState().active).toBe(BENCH);
+    expect(getState().tabs).toEqual(['busy', 'c']);
+    expect(getState().problem).toMatchObject({ what: '未能打开会话', why: '另一个 sccode 正在使用此会话' });
+    // Free again.
+    actions.activate('busy');
+    await answers(port);
+    expect(getState().active).toBe('busy');
+    expect(getState().sessions['busy']?.lines).toHaveLength(2);
+    expect(getState().problem).toBeUndefined();
+  });
+
+  it('a session opened that cannot be read adds no tab, and says why', async () => {
+    const { actions, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port);
+    const opening = actions.open('b');
+    await answers(port, { wrong: () => 'another sccode (process 4 on here) is writing this session' });
+    await opening;
+    expect(getState().tabs).toEqual(['a']);
+    expect(getState().problem).toMatchObject({ what: '未能打开会话' });
+  });
+
+  it('gone elsewhere while a session is read: it gets its tab, and the page stays where the person went', async () => {
+    const { actions, BENCH, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port);
+    actions.activate('a');
+    const opening = actions.open('b');
+    actions.activate(BENCH);
+    await answers(port);
+    await opening;
+    expect(getState().tabs).toEqual(['a', 'b']);
+    expect(getState().active).toBe(BENCH);
+    // Pressed again where one is already.
+    const again = actions.open('c');
+    actions.activate(BENCH);
+    await answers(port);
+    await again;
+    expect(getState().active).toBe(BENCH);
+  });
+
+  it('several opened at once: the last asked for ends in front, whichever is read first', async () => {
+    const { actions, getState } = await opened([]);
+    const port = attach();
+    await answers(port);
+    const all = Promise.all(['a', 'b'].map((id) => actions.open(id)));
+    await answers(port, { held: opening('a') });
+    expect(getState().active).toBe('b');
+    await answers(port);
+    await all;
+    expect([getState().tabs, getState().active]).toEqual([['a', 'b'], 'b']);
+  });
+
+  it('a tab closed while its session is read stays closed, and is read again when it is opened again', async () => {
+    const { actions, BENCH, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port, { held: opening('a') });
+    // The one the row begins with, and one the person opens.
+    actions.close('a');
+    void actions.open('b');
+    actions.close('b');
+    await answers(port);
+    expect(getState()).toMatchObject({ tabs: [], active: BENCH });
+    expect(Object.keys(getState().sessions)).toEqual([]);
+    void actions.reopen();
+    void actions.reopen();
+    await answers(port);
+    expect([...getState().tabs].sort()).toEqual(['a', 'b']);
+    expect(Object.keys(getState().sessions).sort()).toEqual(['a', 'b']);
+    expect(getState().active).toBe('a');
+  });
+
+  it('a session opened in the middle of an answer shows it from its beginning, and goes on from there', async () => {
+    const { getState } = await opened(['a']);
+    const port = attach();
+    await answers(port, { said: { open: { running: true, live: { text: 'Hello, ', thought: 'hmm' } } } });
+    expect(getState().sessions['a']).toMatchObject({ live: 'Hello, ', liveThought: 'hmm' });
+    port.give({ notice: 'live', session: 'a', live: { kind: 'delta', part: { type: 'text', text: 'world' } } });
+    expect(getState().sessions['a']?.live).toBe('Hello, world');
+  });
+
+  it('a session asked for twice is read once', async () => {
+    const { actions } = await opened(['a', 'b']);
+    const port = attach();
+    await answers(port, { held: opening('a') });
+    actions.activate('a');
+    await settle();
+    expect(port.asked.filter(opening('a'))).toHaveLength(1);
+  });
+});
+
+describe('what is kept between launches', () => {
+  const quit = (inFront: boolean): void => {
+    vi.stubGlobal('document', { hasFocus: () => inFront });
+    for (const listener of heard.get('beforeunload') ?? []) listener({});
+  };
+  const now = (): { readonly tabs: readonly string[]; readonly seen?: string } => JSON.parse(kept.get('sccode.window') ?? '{}') as never;
+
+  it('closing the window writes down that the person was there until then, and the last change to the row', async () => {
+    const { actions } = await opened(['a', 'b']);
+    await answers(attach());
+    actions.close('b');
+    quit(true);
+    expect(now().tabs).toEqual(['a']);
+    expect(Date.now() - Date.parse(now().seen ?? '')).toBeLessThan(5000);
+  });
+
+  it('closed while another window is in front, the row is written down and the time they left stays', async () => {
+    kept.set('sccode.window', JSON.stringify({ tabs: ['a', 'b'], seen: '2026-01-01T00:00:00.000Z' }));
+    const { actions } = await import('./store.ts');
+    await answers(attach());
+    actions.close('b');
+    quit(false);
+    expect(now()).toMatchObject({ tabs: ['a'], seen: '2026-01-01T00:00:00.000Z' });
+  });
+});
+
+describe('the model', () => {
+  const models = (usual: string, ...names: readonly string[]) => ({ settings: { default: usual, models: Object.fromEntries(names.map((name) => [name, { protocol: 'openai', model: `m${name}`, hasKey: true }])) } });
+  const changes = (port: ReturnType<typeof attach>) => port.asked.filter(({ kind }) => kind === 'connections').map((one) => (one as unknown as { change: object }).change);
+  const window = (more: object): void => void kept.set('sccode.window', JSON.stringify({ tabs: [], used: [], ...more }));
+  const saved = (): { defaults: object } => JSON.parse(kept.get('sccode.window')!) as { defaults: object };
+  /** A new session as the service opens it: nothing done in it. */
+  const fresh = (id: string, head: object = {}, model = 'a (ma)') => ({ session: id, lines: [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project: '/work', from: null, ...head }], running: false, mode: 'ask', model, window: 1000 });
+
+  it('of new sessions is the settings\u2019 default: chosen on the workbench it is changed there, and no copy is kept', async () => {
+    window({ defaults: { mode: 'careful' } });
+    const { actions, BENCH, getState } = await import('./store.ts');
+    const port = attach();
+    await answers(port, { said: { settings: models('a', 'a', 'b') } });
+    const chosen = actions.choose('model', 'b', BENCH);
+    await settle();
+    expect(changes(port)).toEqual([{ default: 'b' }]);
+    await answers(port, { said: { connections: models('b', 'a', 'b') } });
+    await chosen;
+    expect(getState().settings?.default).toBe('b');
+    expect(getState().defaults).not.toHaveProperty('model');
+  });
+
+  it('a copy an earlier version kept is taken over once when it is still there, and gone either way', async () => {
+    for (const [old, asked] of [['b', [{ default: 'b' }]], ['a', []], ['gone', []]] as const) {
+      vi.resetModules();
+      window({ defaults: { model: old, thinking: 'high', mode: 'ask' } });
+      const { getState } = await import('./store.ts');
+      const port = attach();
+      const at = answers(port, { held: ({ kind }) => kind === 'connections', said: { settings: models('a', 'a', 'b') } });
+      await at;
+      expect(changes(port), old).toEqual(asked);
+      await answers(port, { said: { settings: models('b', 'a', 'b'), connections: models('b', 'a', 'b') } });
+      expect(getState().defaults, old).toEqual({ thinking: 'high', mode: 'ask' });
+      await new Promise((done) => setTimeout(done, 320));
+      expect(saved().defaults, old).toEqual({ thinking: 'high', mode: 'ask' });
+    }
+  });
+
+  it('one that cannot be judged yet, the settings not readable: kept until they are', async () => {
+    window({ defaults: { model: 'b', mode: 'ask' } });
+    const { getState } = await import('./store.ts');
+    const port = attach();
+    await answers(port, { said: { settings: { settings: { default: '', models: {}, problem: 'not valid JSON' } } } });
+    expect(changes(port)).toEqual([]);
+    expect(getState().defaults).toMatchObject({ model: 'b' });
+  });
+
+  it('what new sessions start with is not put on one carried on from another', async () => {
+    window({ defaults: { thinking: 'high', mode: 'trust' }, tabs: ['new', 'fork'], used: ['new', 'fork'] });
+    await import('./store.ts');
+    const port = attach();
+    const asked: string[] = [];
+    const chosen = ({ kind, session }: Asked): undefined => void (['model', 'thinking', 'mode'].includes(kind) && asked.push(`${kind} ${session!}`));
+    const heads: Record<string, object> = { new: {}, fork: { from: { session: 'x', turn: 2 } } };
+    for (let left = 40; left > 0; left -= 1) {
+      const at = port.asked.findIndex(({ kind }) => kind === 'open');
+      if (at >= 0) {
+        const [{ id, session }] = port.asked.splice(at, 1) as [Asked];
+        port.give({ id, ok: true, ...fresh(session!, heads[session!]) });
+      }
+      await answers(port, { held: ({ kind }) => kind === 'open', wrong: chosen, said: { settings: models('a', 'a') } });
+    }
+    expect(asked).toEqual(['thinking new', 'mode new']);
+  });
+
+  it('taken away: the next words open the choice, and nothing goes out', async () => {
+    const { actions, BENCH, getState, modelIn } = await opened(['a']);
+    const port = attach();
+    await answers(port, { said: { settings: models('', 'b', 'c') } });
+    actions.activate('a');
+    expect(modelIn(getState(), 'a')).toEqual({ name: 'main', gone: true });
+    expect(await actions.send('Hello.')).toBe(false);
+    expect(getState().pop).toBe('model');
+    actions.setPop(undefined);
+    actions.activate(BENCH);
+    expect(modelIn(getState(), BENCH)).toEqual({ name: '', gone: true });
+    expect(await actions.send('Hello.')).toBe(false);
+    expect(getState().pop).toBe('model');
+    expect(port.asked.filter(({ kind }) => kind !== undefined)).toEqual([]);
+  });
+
+  it('changed by the service: the window follows the record', async () => {
+    const { getState } = await opened(['a']);
+    const port = attach();
+    await answers(port, { said: { settings: models('b', 'b') } });
+    port.give({ notice: 'fact', session: 'a', line: { line: 2, at: '2026-01-01T00:00:02Z', kind: 'set', what: 'model', to: 'b (mb) thinking=low', by: 'app' } });
+    expect(getState().sessions['a']).toMatchObject({ model: 'b (mb)', thinking: 'low' });
+  });
+
+  it('one whose window is too small waits for the handoff: the window keeps the old one, and says so, until the service has changed it', async () => {
+    const { actions, getState } = await opened(['a']);
+    const port = attach();
+    const waits = { model: { waits: true } };
+    await answers(port, { said: { settings: models('main', 'main', 'b') } });
+    const was = getState().sessions['a']!.model;
+    const choose = async (): Promise<void> => {
+      const chosen = actions.choose('model', 'b', 'a');
+      await settle();
+      await answers(port, { said: waits });
+      await chosen;
+    };
+    await choose();
+    expect(getState().sessions['a']!.model).toBe(was);
+    expect(getState().message?.text).toContain('先由当前模型生成交接摘要，再切换');
+
+    port.give({ notice: 'model', session: 'a', name: 'b', stays: 'stopped' });
+    expect(getState().message?.text).toBe('已停止生成交接摘要，模型未更换');
+    expect(getState().sessions['a']!.model).toBe(was);
+
+    port.give({ notice: 'model', session: 'a', name: 'b', stays: 'failed', error: 'the key was refused' });
+    expect(getState().problem).toMatchObject({ what: '未能切换模型', note: expect.stringContaining('再次选择 mb 时') as string });
+    expect(getState().sessions['a']!.model).toBe(was);
+
+    await choose();
+    port.give({ notice: 'model', session: 'a', name: 'b', model: 'b (mb)', window: 500 });
+    expect(getState().sessions['a']).toMatchObject({ model: 'b (mb)', window: 500 });
+  });
+});
+
+describe('questions of the model', () => {
+  const put = (question: number, more: object = {}): object => ({ notice: 'question', question, session: 'a', kind: 'answer', text: `question ${String(question)}`, ...more });
+
+  it('those of one step are told of once, a key and a member’s each by itself', async () => {
+    const said: string[] = [];
+    const { getState } = await opened(['a']);
+    vi.stubGlobal('document', { hasFocus: () => false });
+    vi.stubGlobal('Notification', class { constructor(_title: string, { body }: { readonly body: string }) { said.push(body); } });
+    const port = attach();
+    await answers(port);
+    for (const notice of [put(1), put(2), put(3, { member: 'api' }), put(4), put(5, { kind: 'key', text: 'run: ls' })]) port.give(notice);
+    expect(getState().questions).toHaveLength(5);
+    expect(said).toEqual(['待回答：question 1', '待回答：question 3', '待批准：运行命令 ls']);
+  });
+
+  it('what was written for one that is over without it goes to its session’s input; sent, it does not', async () => {
+    const { actions, getState } = await opened(['a', 'b']);
+    const { give, givenTo } = await import('./answering.ts');
+    const { draftOf } = await import('./inputs.ts');
+    vi.stubGlobal('document', { hasFocus: () => true });
+    const port = attach();
+    await answers(port);
+    actions.activate('a');
+    for (const notice of [put(1), put(2, { session: 'b' }), put(3), put(4, { session: 'b' }), put(5)]) port.give(notice);
+    const [one, two, three, four, five] = getState().questions;
+    give(one!, { chosen: [], words: 'the first' });
+    give(two!, { chosen: ['x'], words: 'the second' });
+    give(three!, { chosen: ['x'], words: 'sent' });
+    give(five!, { chosen: [], words: 'the fifth' });
+    // Answered from here: what follows is no news.
+    actions.answer(3, ['x'], undefined, 'sent');
+    port.give({ notice: 'settled', question: 3 });
+    expect(port.asked.find((request) => request.kind === 'answer')).toMatchObject({ question: 3, value: ['x'], words: 'sent' });
+    expect(getState().draft).toBeUndefined();
+    // Stopped, or answered in another window.
+    port.give({ notice: 'settled', question: 1 });
+    port.give({ notice: 'settled', question: 2 });
+    port.give({ notice: 'settled', question: 5 });
+    expect(getState().draft).toBe('the first\nthe fifth');
+    expect(draftOf('b').text).toBe('the second');
+    expect(givenTo(one!)).toEqual({ chosen: [], words: '' });
+    // Gone while the service was away.
+    give(four!, { chosen: [], words: 'the fourth' });
+    await answers(attach());
+    expect(getState().questions).toEqual([]);
+    expect(draftOf('b').text).toBe('the second\nthe fourth');
+  });
+});
+
+describe('the way to the service falls', () => {
+  const key = { question: 7, session: 'a', kind: 'key', text: 'run git push' };
+
+  it('before an approval arrived: its card is there again, with why not in the input, and it is said', async () => {
+    const { actions, getState } = await opened(['a']);
+    vi.stubGlobal('document', { hasFocus: () => true });
+    const port = attach();
+    await answers(port);
+    await actions.open('a');
+    port.give({ notice: 'question', ...key });
+    actions.answer(7, false, undefined, 'not today');
+    expect(getState().questions).toEqual([]);
+    await answers(attach(), { said: { questions: { questions: [key] } } });
+    expect(getState().questions).toEqual([key]);
+    expect(getState().draft).toBe('not today');
+    expect(getState().problem?.what).toBe('回答未送达');
+  });
+
+  it('after it arrived: nothing is said, and no card comes back', async () => {
+    const { actions, getState } = await opened(['a']);
+    vi.stubGlobal('document', { hasFocus: () => true });
+    const port = attach();
+    await answers(port);
+    port.give({ notice: 'question', ...key });
+    actions.answer(7, true);
+    await answers(attach());
+    expect(getState().questions).toEqual([]);
+    expect(getState().problem).toBeUndefined();
+  });
+
+  it('after words arrived: they are sent, and not given back to be sent again; before: they are given back', async () => {
+    const said = (line: number, text: string) => ({ line, at: '2026-01-01T00:00:02Z', kind: 'said', who: 'person', parts: [{ type: 'text', text }] });
+    const head = [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project: '/work' }, { line: 1, at: '2026-01-01T00:00:01Z', kind: 'turn-start', n: 1 }, said(2, 'Go on.')];
+    const { actions } = await opened(['a']);
+    await answers(attach(), { said: { open: { lines: head }, settings: { settings: { default: 'main', models: { main: {} } } } } });
+    await actions.open('a');
+    let sent = actions.send('Go on.');
+    // The same words as before, and the record holds them once: they did not arrive.
+    await answers(attach(), { said: { open: { lines: head } } });
+    expect(await sent).toBe(false);
+    sent = actions.send('Go on.');
+    await answers(attach(), { said: { open: { lines: [...head, said(3, 'Go on.')] } } });
+    expect(await sent).toBe(true);
+    // Not in the record yet: on their way into it.
+    sent = actions.send('More.');
+    await answers(attach(), { said: { open: { lines: [...head, said(3, 'Go on.')], spoken: [{ parts: [{ type: 'text', text: 'More.' }], who: 'person', at: '', joins: true }] } } });
+    expect(await sent).toBe(true);
+  });
+});
+
+describe('a terminal the agent shows', () => {
+  it('has its mark at the right again where the person had closed the window, and opens none', async () => {
+    const { actions, getState } = await opened(['a']);
+    await import('./terminals.ts');
+    const port = attach();
+    await answers(port);
+    await actions.open('a');
+    actions.showTool('a', 'terminal');
+    actions.closePanel();
+    expect([getState().away['a'], getState().panels['a']]).toEqual([['terminal'], undefined]);
+    port.give({ notice: 'terminal-front', session: 'a', front: 't1', pinned: false, show: true });
+    expect([getState().away['a'], getState().panels['a']]).toEqual([[], undefined]);
+  });
+});

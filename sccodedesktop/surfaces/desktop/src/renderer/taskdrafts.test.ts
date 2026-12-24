@@ -1,0 +1,48 @@
+/** What is typed for a scheduled task and not saved: read back as written, whatever a version before had written. */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const kept = new Map<string, string>();
+vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
+vi.mock('./bench.ts', async () => ({ bench: (await import('./live.ts')).live<{ schedules: readonly unknown[] }>({ schedules: [] }) }));
+
+const { bench } = await import('./bench.ts');
+const { differs, draftOf, drafts, draftsIn, keepDraft } = await import('./taskdrafts.ts');
+
+const had = { id: 's-1', task: '检查链接', project: '/w/shop', every: { kind: 'day', at: '03:00' }, when: 'every day at 03:00', budget: 80_000, created: '2026-12-20T00:00:00.000Z', mode: 'read-only' } as const;
+
+describe('drafts of scheduled tasks', () => {
+  beforeEach(() => (kept.clear(), drafts.set({ of: {} })));
+
+  it('a form left with nothing changed in it is not one', () => {
+    const first = draftOf(undefined, '/w/shop');
+    expect(differs({ ...first }, first)).toBe(false);
+    expect(differs({ ...first, task: 'x' }, first)).toBe(true);
+    expect(differs({ ...first, every: { ...first.every } }, first)).toBe(false);
+    expect(differs({ ...first, every: { ...first.every, time: '10:00' } }, first)).toBe(true);
+    expect(draftOf(had)).toMatchObject({ task: '检查链接', budget: '80,000', lateHours: '12', mode: 'read-only' });
+  });
+
+  it('is written down until let go of, and those of tasks no longer there go with it', () => {
+    bench.set({ schedules: [had] });
+    keepDraft('', { ...draftOf(undefined), task: 'a new one' });
+    keepDraft('s-1', { ...draftOf(had), task: 'changed' });
+    expect(Object.keys(draftsIn(kept.get('sccode.task-drafts')!))).toEqual(['', 's-1']);
+    bench.set({ schedules: [] });
+    keepDraft('', { ...draftOf(undefined), task: 'a new one, longer' });
+    expect(Object.entries(drafts.get().of).map(([id, one]) => [id, one.task])).toEqual([['', 'a new one, longer']]);
+    keepDraft('', undefined);
+    expect(kept.get('sccode.task-drafts')).toBe('{}');
+  });
+
+  it('a field emptied and left so is still empty', () => {
+    const { every } = draftOf(undefined);
+    keepDraft('', { ...draftOf(undefined), every: { ...every, kind: 'hours', minute: Number.NaN } });
+    expect(draftsIn(kept.get('sccode.task-drafts')!)['']!.every).toEqual({ ...every, kind: 'hours', minute: Number.NaN });
+  });
+
+  it('what an earlier version did not write is as in a new form; what cannot be read is none', () => {
+    expect(draftsIn('{"":{"task":"half","every":{"kind":"week"}},"s-2":{"name":"no task"}}')).toEqual({ '': { ...draftOf(undefined), task: 'half', every: { ...draftOf(undefined).every, kind: 'week' } } });
+    expect([draftsIn(null), draftsIn('not json'), draftsIn('null'), draftsIn('[]')]).toEqual([{}, {}, {}, {}]);
+  });
+});

@@ -1,0 +1,313 @@
+/* steps as they run, background commands, failures and retries */
+
+/* A stretch of steps: one line on a sunk well; its steps are rows in it, with no box of their own. A stretch, the thinking
+   and the members are heads of one height with their words on one line, 28 from the edge; so are the words of the steps
+   under it, what they gave back, and the thinking read whole. */
+.stretch { min-width: 0; }
+.step-row { display: flex; align-items: center; min-width: 0; position: relative; }
+.stretch-line, .step-line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--fg-2); text-align: left; font-size: 13px; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.stretch-line { height: var(--h-m); padding: 0 12px 0 8px; border-radius: var(--r-well); }
+.step-line { height: var(--h-s); padding: 0 8px 0 4px; border-radius: var(--r-row); }
+.stretch-line:hover { color: var(--fg); }
+.step-line:hover { background: var(--hover); color: var(--fg); }
+.step-line:active { background: var(--hover-strong); }
+.stretch-line:focus-visible, .step-line:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.stretch .chev { width: 14px; height: 14px; flex: none; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.stretch-line[aria-expanded="true"] > .chev, .step-line[aria-expanded="true"] > .chev, .chev.open { transform: rotate(90deg); }
+/* 能點開的都有：畫在空著的狀態槽裡，指著、或開著時才有；改了文件和失敗的命令寫成字 */
+.step-line .slot > .chev { opacity: 0; }
+.step-line:hover .slot > .chev, .step-line:focus-visible .slot > .chev, .step.open > .step-row > .step-line .slot > .chev { opacity: 1; }
+/* 行尾的字鏈：平時輕，指著這一行時亮起 */
+.step-line > .link { flex: none; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.step-row > .beyond { flex: none; margin-right: 8px; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.step-row:hover :is(.step-line > .link, .beyond) { color: var(--fg); }
+.stretch > .step-row > .beyond { margin-right: 12px; }
+.stretch-did { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 前面 14 的狀態槽，和展開的箭頭同一條中線：在跑、等人、失敗才有東西 */
+.step .slot { width: 14px; height: 14px; flex: none; display: grid; place-items: center; }
+/* 做了什麼在左，佔滿；結果、行數、用時在行的右端 */
+.step-what { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+/* 一行裡先看到對象：文件、命令；動詞輕一級 */
+.step-verb { flex: none; color: var(--fg-3); }
+.step-kind { flex: none; color: var(--fg-3); font-size: 12px; }
+.stretch .object, .meanwhile .object { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+:is(.stretch-line, .step-line):hover .object, .stretch.running > .step-row .object, .meanwhile .object { color: var(--fg); }
+.stretch .object.said, .meanwhile .object.said { font-family: inherit; font-size: inherit; }
+.step-what.bad, .stretch .step-what.bad .object { color: var(--bad); }
+.step-meta { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.step-meta:empty { display: none; }
+.step-meta .step-counts + .step-time { margin-left: 4px; }
+.step-counts { flex: none; display: inline-flex; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.step-counts i { font-style: normal; }
+.step-word { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); font-size: 12px; }
+.step-word.bad { color: var(--bad); }
+.step-yes { flex: none; color: var(--fg-3); font-size: 12px; }
+.step-yes:not(:last-child)::after { content: " ·"; }
+.step-time { flex: none; color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* What is said last stands at the right: the time, and the spinner of the line. */
+.stretch-line > .step-time, .stretch-line > .spin, .stretch-line > .step-wait { margin-left: auto; }
+.stretch-line > .step-time + .spin { margin-left: 0; }
+.stretch-line > .step-time + .step-time { margin-left: 0; }
+.stretch-line > .so-far:has(+ .step-time)::after { content: " ·"; }
+.stretch-line > .so-far + .step-time { margin-left: -2px; }
+/* A clock that runs has the room of its longest word: the seconds go on and nothing beside them moves. */
+:is(.stretch.running .stretch-line, .thought.active .thought-head) > .step-time:not(.so-far) { min-width: 32px; text-align: right; }
+/* 步驟之間：模型在做什麼寫在同一行，位置不動；思考時字上一道細光。一輪的第一段思考自成一行，寫法相同 */
+.meanwhile .object.said, .stretch .meanwhile .object.said, .stretch .thinks .object.said { color: var(--fg-3); }
+.meanwhile.thinking .step-verb { background: linear-gradient(90deg, var(--fg-3) 0%, var(--fg) 45%, var(--fg-3) 90%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.6s steps(32) infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -120% 0; } }
+.meanwhile .step-word { flex: none; }
+.meanwhile .slow-said { animation: acts-in var(--t-slide) var(--ease-out); }
+.thinks > .step-fold .thought-body { margin: 0 8px 8px 24px; padding: 0; }
+/* 等人處理：一顆不動的橙點和兩個字，在行的右端 */
+.step-wait { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--wait); font-size: 12px; }
+.step-wait.answer { --wait: var(--accent); }
+.step-wait .dot::after { display: none; }
+
+/* 在跑的一步：最後幾行下面兩顆按鈕 */
+.step-acts { display: flex; gap: 8px; margin: 0 12px 12px 28px; animation: acts-in var(--t-open) var(--ease-out); }
+.step .step-acts { margin: 0 8px 8px 24px; }
+@keyframes acts-in { from { opacity: 0; } }
+
+.stretch ol { list-style: none; margin: 0; padding: 0 4px 4px; display: grid; grid-template-columns: minmax(0, 1fr); }
+/* 腳本裡調用的庫：掛在調用它的那一步下面 */
+.stretch ol.steps-in { margin: 0 0 4px 12px; padding: 0 0 0 8px; box-shadow: inset 1px 0 0 var(--edge); }
+.steps-in .more { height: var(--h-s); margin-left: 24px; font-size: 12px; }
+.step { min-width: 0; }
+
+/* The last lines a command prints, as it prints them. */
+.tail-box { margin: 0 12px 8px 28px; padding: 8px 12px; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--fg-2); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+/* In a stretch the well is there already: what a command was given and what it printed are words on it. */
+.stretch :is(.tail-box, .output pre, .given) { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.stretch :is(.output pre, .given):focus-visible { outline-offset: 4px; }
+.step .tail-box { margin: 4px 8px 8px 24px; }
+.job .tail-box { margin: 0; }
+
+/* Opening by hand: to the height of what is in it. */
+.step-fold { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; }
+.step-fold > div { min-height: 0; min-width: 0; }
+.step-fold.opens { animation: fold-open var(--t-open) var(--ease-out); }
+.step-fold.closes { animation: fold-open var(--t-open) var(--ease-out) reverse forwards; }
+.step-fold.opens > div, .step-fold.closes > div { overflow: hidden; }
+@keyframes fold-open { from { grid-template-rows: 0fr; opacity: 0; } }
+
+.step-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 4px 12px 12px 28px; font-size: 13px; user-select: text; }
+.step .step-detail { margin: 4px 8px 8px 24px; }
+.step-diff { max-height: 360px; overflow: auto; }
+.step-note { margin: 0; color: var(--fg-3); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 8px; }
+.step-note.words { display: block; white-space: pre-wrap; max-height: 160px; overflow: auto; }
+.step-words { color: var(--fg-2); max-height: 320px; overflow: auto; overscroll-behavior: contain; }
+.step-words .md > :last-child { margin-bottom: 0; }
+.given { margin: 0; padding: 8px 12px; max-height: 260px; overflow: auto; border-radius: var(--r-well); box-shadow: inset 0 0 0 1px var(--edge); font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.given code, .output code { font: inherit; }
+.given.python { white-space: pre; overflow-wrap: normal; }
+
+.output { position: relative; min-width: 0; }
+.output pre { margin: 0; padding: 8px 12px; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.output.all pre { max-height: min(480px, 60vh); overflow: auto; overscroll-behavior: contain; }
+.output.all pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.output.folded pre { -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.35), #000 44px); mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.35), #000 44px); }
+.output > button { position: absolute; top: 4px; right: 4px; color: var(--fg-3); opacity: 0; transition: opacity var(--t-press) linear; }
+.stretch .output > button { top: -4px; right: 0; background: var(--solid-window); }
+.output:hover > button, .output > button:focus-visible { opacity: 1; }
+.output .earlier { display: block; margin: 0 0 8px; font-family: var(--font); }
+.output-foot { display: flex; gap: 12px; align-items: center; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* The colours a command chose for its words: the theme's own hues, so they can be read on both. */
+:is(.output, .tail-box) .bold { font-weight: 600; }
+:is(.output, .tail-box) .dim { opacity: 0.7; }
+:is(.output, .tail-box) .italic { font-style: italic; }
+:is(.output, .tail-box) .underline { text-decoration: underline; }
+:is(.output, .tail-box) .hue-red { color: var(--bad); }
+:is(.output, .tail-box) .hue-green { color: var(--ok); }
+:is(.output, .tail-box) .hue-yellow { color: var(--wait); }
+:is(.output, .tail-box) .hue-blue { color: var(--accent); }
+:is(.output, .tail-box) .hue-magenta { color: color-mix(in oklab, var(--accent) 50%, var(--bad)); }
+:is(.output, .tail-box) .hue-cyan { color: color-mix(in oklab, var(--accent) 55%, var(--ok)); }
+:is(.output, .tail-box) .hue-gray { color: var(--fg-3); }
+
+.given-args { margin: 0; display: grid; gap: 4px; font-size: 12px; }
+.given-args > div { display: grid; grid-template-columns: minmax(64px, max-content) minmax(0, 1fr); gap: 12px; }
+.given-args dt { color: var(--fg-3); }
+.given-args dd { margin: 0; font-family: var(--mono); font-size: 12px; line-height: 18px; max-height: 108px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.hits { list-style: none; margin: 0 -8px; padding: 0; display: grid; }
+.hits button { width: 100%; display: grid; gap: 2px; padding: 6px 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); text-align: left; font-size: 13px; }
+.hits button:hover { background: var(--hover); }
+.hits button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hits small { font-size: 12px; color: var(--fg-3); }
+.hits span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.5; }
+.hits i { font-style: normal; color: var(--fg-3); margin-right: 8px; }
+
+.member-card { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--h-s); font-size: 13px; color: var(--fg-3); }
+.member-card b { font-weight: 500; color: var(--fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-card .link { margin-left: auto; flex: none; }
+
+/* Pictures: one as large as before; several in a row of equal height that wraps. */
+.kept-pictures { display: flex; flex-wrap: wrap; gap: 8px; }
+.kept-pictures.several .picture { height: 96px; max-width: 180px; object-fit: cover; }
+.kept-pictures.several .picture-box { width: 120px; height: 96px; }
+.picture-go { position: absolute; top: 50%; width: 40px; height: 40px; margin-top: -20px; display: grid; place-items: center; border: 0; border-radius: var(--r-pill); background: rgb(0 0 0 / 0.45); color: #fff; }
+.picture-go:hover { background: rgb(0 0 0 / 0.65); }
+.picture-go:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.picture-go svg { width: 16px; height: 16px; }
+.picture-go.left { left: 24px; }
+.picture-go.right { right: 24px; }
+.picture-save { position: absolute; top: calc(var(--sys-height) + 8px); right: 24px; display: inline-flex; align-items: center; gap: 6px; height: var(--h-m); padding: 0 12px; border: 0; border-radius: var(--r-pill); background: rgb(0 0 0 / 0.45); color: #fff; font-size: 13px; }
+.picture-save:hover { background: rgb(0 0 0 / 0.65); }
+.picture-save:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.picture-save svg { width: 14px; height: 14px; }
+.picture-at { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
+.picture-none { color: #fff; font-size: 13px; }
+
+/* What the person said */
+.said-words.folded { max-height: 276px; overflow: hidden; -webkit-mask-image: linear-gradient(to top, rgb(0 0 0 / 0.2), #000 56px); mask-image: linear-gradient(to top, rgb(0 0 0 / 0.2), #000 56px); }
+.unfold-words { margin-top: 8px; }
+.acts > time { flex: none; white-space: nowrap; padding: 0 6px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
+/* The model is asked, or asked again: the same quiet line whatever it says. */
+.waiting-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 8px; min-width: 0; max-width: 100%; padding-left: 8px; font-size: 12px; line-height: 20px; color: var(--fg-3); }
+.waiting-row .spin { margin-top: 4px; }
+.waiting-row .words { min-width: 0; font-variant-numeric: tabular-nums; }
+.waiting-row code { margin-left: 8px; font-family: var(--mono); font-size: 12px; color: var(--fg); }
+.waiting-row .step-time { display: inline-block; min-width: 32px; margin-left: 8px; }
+.waiting-row .slow-said { margin-left: 8px; color: var(--fg-3); animation: acts-in var(--t-slide) var(--ease-out); }
+/* 重試：第幾次、幾秒後，服務的原話在旁，按鈕在右 */
+.retry-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: var(--h-m); padding: 0 4px 0 8px; font-size: 13px; color: var(--fg-2); }
+.retry-row .words { flex: none; font-variant-numeric: tabular-nums; }
+.retry-row code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
+.retry-row .spacer { flex: 1; }
+.retry-row .btn { flex: none; }
+/* What had come before the answer broke off: it stays to be read, and goes when the new one begins. */
+.broken { opacity: 0.55; transition: opacity var(--t-slide) linear; }
+.broken .md.streaming > *:last-child::after, .broken .md.streaming > :is(ul, ol):last-child > li:last-child::after { display: none !important; }
+.link.quiet { color: var(--fg-3); }
+.link.quiet:hover { color: var(--fg-2); }
+.msg.live { justify-content: flex-start; }
+
+/* How a turn ended */
+/* 離它說的那個回答近，離下一句話遠 */
+.msg.ended { padding-bottom: 8px; font-size: 12px; color: var(--fg-3); user-select: none; }
+.foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; min-height: 20px; font-variant-numeric: tabular-nums; }
+.foot-line { grid-column: 2; min-width: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; }
+.msg.note code { padding: 1px 4px; border-radius: var(--r-chip); background: var(--sunk); font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+.foot-line > .ell { min-width: 0; max-width: 100%; }
+.foot .more { grid-column: 3; justify-self: end; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; opacity: 0; transition: opacity var(--t-press) linear; }
+.msg.ended:hover .more, .foot:focus-within .more, .msg.agent:hover + .msg.ended .more { opacity: 1; }
+.foot .more button { height: 20px; padding: 0 8px; margin-left: -8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; }
+.foot .more button:hover { background: var(--hover); color: var(--fg); }
+.foot .more button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.failure { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-well); background: var(--sunk); color: var(--fg); font-size: 13px; }
+.failure header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.failure header .slot { width: 12px; height: 12px; flex: none; display: grid; place-items: center; }
+.failure header b { font-weight: 600; }
+.failure header .when { margin-left: auto; font-size: 12px; color: var(--fg-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.failure p { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--fg-2); }
+.failure p code { font-family: var(--mono); font-size: 12px; color: var(--fg); overflow-wrap: anywhere; }
+.failure .row { flex-wrap: wrap; gap: 8px; padding-left: 20px; margin-top: 4px; }
+.failure .failure-raw { font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--fg-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.failure-raw.folded > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.failure-raw.open > span { display: block; max-height: 220px; overflow: auto; }
+.failure-raw .link { font-family: var(--font); font-size: 12px; }
+.failure-said { margin: 0; flex-basis: 100%; max-height: 220px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Background commands */
+.list li.job { padding: 12px 0; }
+.job .object { font-family: var(--mono); font-size: 12px; color: var(--fg); }
+.job .row { gap: 8px; }
+.st.bad { color: var(--bad); }
+.btn.sure { background: var(--bad); color: var(--on-strong); }
+.btn.sure:hover { background: color-mix(in srgb, var(--bad) 86%, var(--fg)); }
+
+/* Rows that are not drawn: the room they take. */
+.undrawn { flex: none; pointer-events: none; }
+
+@media (max-width: 620px) {
+  .stretch :is(.step-detail, .tail-box, .step-acts) { margin-left: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meanwhile.thinking .step-verb { animation: none; background: none; color: inherit; }
+  .step-fold.opens, .step-fold.closes, .step-acts, .waiting-row .slow-said { animation: none; }
+  .stretch .chev { transition: none; }
+}
+
+/* ---------- 上下文和預算（windows/budget.tsx） ---------- */
+.budget { display: grid; gap: 24px; align-content: start; min-width: 0; max-width: 720px; padding: 4px 0 8px; }
+.purse-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; padding: 12px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.purse-now b { font-size: 17px; font-weight: 600; }
+.purse-now > span:not(.meter) { color: var(--fg-3); }
+.purse-now .meter { flex-basis: 100%; margin-top: 8px; }
+.purse-set { padding: 12px 0; }
+.ctx-whole { padding-bottom: 8px; }
+.ctx-whole .purse-now { padding-bottom: 4px; }
+/* 每類一段，寬度按佔窗口的比例；段間 2px；剩下的是軌道；80% 處一道標記 */
+.split-gauge { position: relative; height: 36px; }
+.gauge { position: absolute; left: 0; right: 0; top: 6px; display: flex; gap: 2px; height: 8px; }
+.gauge i { display: block; height: 100%; min-width: 2px; border-radius: var(--r-hair); flex: none; }
+.gauge i.rest { flex: 1; min-width: 0; background: var(--hover-strong); }
+.split-gauge .tick { position: absolute; top: 2px; width: 2px; height: 16px; margin-left: -1px; border-radius: var(--r-hair); background: var(--fg-2); }
+.split-gauge .tick-label { position: absolute; top: 20px; transform: translateX(-80%); font-size: 11px; color: var(--fg-3); white-space: nowrap; }
+.split-gauge.warn .tick { background: var(--wait); }
+.split-gauge.warn .tick-label { color: var(--wait); }
+/* 五類只用墨色的深淺和強調色；對話用強調色，是壓縮會變小的那一段 */
+.c-system { background: var(--fg); }
+.c-tools { background: var(--fg-2); }
+.c-talk { background: var(--accent); }
+.c-known { background: var(--fg-3); }
+.c-files { background: color-mix(in srgb, var(--fg-3) 45%, transparent); }
+.ctx-parts { list-style: none; margin: 0; padding: 0; display: grid; }
+.ctx-parts li { display: grid; grid-template-columns: 12px minmax(0, 1fr) 64px 48px; align-items: center; column-gap: 8px; min-height: 32px; border-top: 1px solid var(--edge); font-size: 13px; }
+.ctx-parts li:first-child { border-top: 0; }
+.ctx-parts li.head { min-height: 24px; font-size: 12px; color: var(--fg-3); }
+.ctx-parts .sw { width: 8px; height: 8px; border-radius: var(--r-hair); }
+.ctx-parts .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-parts .nm small { margin-left: 8px; font-size: 12px; color: var(--fg-3); }
+.ctx-parts button.nm { display: flex; align-items: center; gap: 4px; height: var(--h-s); margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: inherit; font: inherit; text-align: left; }
+.ctx-parts button.nm:hover { background: var(--hover); }
+.ctx-parts button.nm:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ctx-parts button.nm > svg { flex: none; width: 14px; height: 14px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.ctx-parts button.nm[aria-expanded="true"] > svg { transform: rotate(90deg); }
+/* What the model is given, word for word, under its row */
+.ctx-given { grid-column: 1 / -1; padding: 0 0 12px; }
+.ctx-given > p { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--h-m); margin: 0; font-size: 12px; color: var(--fg-3); }
+.ctx-given pre { margin: 0; max-height: 280px; overflow: auto; padding: 12px; border-radius: var(--r-well); background: var(--sunk); color: var(--fg-2); font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.ctx-given pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .ctx-parts button.nm > svg { transition: none; } }
+.ctx-parts .tk, .ctx-parts .pc { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ctx-parts .tk { color: var(--fg-3); }
+.ctx-parts li.head .tk, .ctx-parts li.head .pc { color: var(--fg-3); }
+.readings-which .segmented { width: 160px; }
+
+/* ---------- 人自己運行的命令：輸入框裡的樣子，和對話裡的一塊 ---------- */
+.capsule textarea.own-command { font-family: var(--mono); font-size: 13px; line-height: 21px; }
+.capsule .own-typed svg { color: var(--fg-2); }
+.own-run { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.own-head { display: flex; align-items: flex-start; gap: 8px; min-height: var(--h-s); }
+.own-head > svg { width: 14px; height: var(--h-s); flex: none; color: var(--fg-3); }
+.own-command { flex: 1; min-width: 0; max-height: 128px; overflow: auto; padding: 4px 0; font-family: var(--mono); font-size: 13px; line-height: 20px; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.own-meta { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: var(--h-s); }
+.own-run .acts { margin: 0 0 -8px 16px; }
+.own-run:hover .acts, .own-run:focus-within .acts, .own-run.failed .acts { opacity: 1; }
+
+
+/* ---------- 思考：和步驟同一種底、同一種高，字在同一條線上 ---------- */
+/* 在話前面的；兩步之間的寫在工作行裡。思考時最後想到的一句跟在後面、右邊是秒數；答了以後收成「已思考 N 秒」 */
+.thought { margin: 0 0 12px; border-radius: var(--r-well); background: var(--sunk); font-size: 13px; }
+.thought:last-child { margin-bottom: 0; }
+.thought-head { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--h-m); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-well); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; user-select: none; transition: color var(--t-press) linear; }
+.thought-head:hover { color: var(--fg); }
+.thought-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.thought-head > svg { width: 14px; height: 14px; flex: none; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.thought.open .thought-head > svg { transform: rotate(90deg); }
+.thought-head .word { flex: none; }
+.thought-head .secs { flex: none; color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.thought-body { padding: 0 12px 12px 28px; font-size: 12px; line-height: 1.6; color: var(--fg-3); white-space: pre-wrap; max-height: 320px; overflow: auto; overscroll-behavior: contain; user-select: text; }
+
+/* A whole row that is pressed darkens and keeps its size: its words stay on their line. */
+button:is(.stretch-line, .step-line, .thought-head, .todo-head, .fn-item, .menu-row, .choose, .opt, .q-line):active:not(:disabled) { transform: none; }
+button:is(.stretch-line, .thought-head):active { color: var(--fg); }
+
+/* What is not content is not picked up by the mouse; words, code, commands, paths and output are. */
+:is(.stretch-line, .step-line, .step-acts, .output-foot, .output .earlier, .code-head, .unfold, .alert-title, .waiting-row, .retry-row, .acts, .asked-more, .failure header, .own-meta, .table-menu) { user-select: none; }
+:is(.capsule .controls, .capsule .ask .row, .q-head, .capsule .ask .opt kbd, .q-n, .fn-list, .fn-foot, .pop, .menu-row, .choices, .notch, .slider, .banner) { user-select: none; }
+:is(.waiting-row code, .retry-row code, .own-command, .pop textarea, .pop input, .banner-raw, .banner .path) { user-select: text; }

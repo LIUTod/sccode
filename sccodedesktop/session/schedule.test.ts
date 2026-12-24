@@ -1,0 +1,292 @@
+/** Schedules: set up with the person's yes; run by the host when due, unwatched, with their purse, never twice. */
+
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { addSchedule, changeSettings, openHome, readRecord, readSchedules, sessionFolder } from '@sccode/home/store';
+import { lockOf, placesFor, type Confinement, type Mode } from '@sccode/hands';
+import type { Answer, HandContext, Model } from '@sccode/kernel';
+
+import { openHost, type Host } from './host.ts';
+import type { Notice } from './protocol.ts';
+import { scheduleHands } from './schedule.ts';
+import { APP_SEED } from './session.ts';
+import { posixShell, until } from './testing.ts';
+import { ASK_NO_ONE } from './words.ts';
+
+const made: string[] = [];
+const hosts: Host[] = [];
+afterAll(async () => {
+  for (const host of hosts) await host.close();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
+const root = (): string => {
+  const dir = mkdtempSync(join(tmpdir(), 'sccode-schedule-'));
+  made.push(dir);
+  return dir;
+};
+function context() {
+  const gates: unknown[] = [];
+  const ctx: HandContext = { signal: new AbortController().signal, call: 'c1.1.1', gate: (decision) => gates.push(decision), live: () => {} };
+  return { ctx, gates };
+}
+
+function hands(mode: Mode, answer: boolean | undefined) {
+  const dir = root();
+  const home = openHome(join(dir, '.sccode'), APP_SEED);
+  const asked: string[] = [];
+  const lock = lockOf({ places: placesFor({ project: join(dir, 'p'), home: home.root }), confinement: notShutIn, mode: () => mode, ask: async (question) => (asked.push(question.why), answer) });
+  const [add, list, remove] = scheduleHands({ home, project: join(dir, 'p'), lock, now: () => new Date(2026, 11, 17, 10) });
+  return { home, asked, add: add!, list: list!, remove: remove!, project: join(dir, 'p') };
+}
+
+describe('setting schedules up', () => {
+  it('needs the person\'s yes; then it is kept, and listed', async () => {
+    const { home, asked, add, list, project } = hands('ask', true);
+    const { ctx, gates } = context();
+    const result = await add.run({ task: 'Check for dependency updates.', every: { kind: 'day', at: '09:00' } }, ctx);
+    expect(result.text).toMatch(/^Scheduled s-[0-9a-f]{6}: every day at 09:00 \(.+\), in .*, each run spending at most 200000 tokens\. First run: .+\.$/);
+    expect(asked).toEqual([`set up work that runs when no one is watching: every day at 09:00 in ${project}, each run spending at most 200000 tokens: Check for dependency updates.`]);
+    expect(gates).toMatchObject([{ allow: true, by: 'person' }]);
+    expect(readSchedules(home)).toMatchObject([{ task: 'Check for dependency updates.', every: { kind: 'day', at: '09:00' }, budget: 200_000, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }]);
+    expect((await list.run({}, context().ctx)).text).toMatch(/^s-[0-9a-f]{6} · every day at 09:00 · .* · Check for dependency updates\.$/);
+  });
+
+  it('a calendar rule, kept with the person\'s time zone; one that never runs from now on, or is written wrong, says so', async () => {
+    const dir = root();
+    const home = openHome(join(dir, '.sccode'), APP_SEED);
+    const lock = lockOf({ places: placesFor({ project: join(dir, 'p'), home: home.root }), confinement: notShutIn, mode: () => 'trust', ask: async () => true });
+    // 2026-12-17 10:00 in Tokyo (a Thursday).
+    const [add] = scheduleHands({ home, project: join(dir, 'p'), lock, now: () => new Date('2026-12-17T01:00:00Z'), timeZone: 'Asia/Tokyo' });
+    const weekdays = await add!.run({ task: 'Sum up the day.', every: { kind: 'rule', rule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=18;BYMINUTE=0' } }, context().ctx);
+    expect(weekdays.text).toMatch(/^Scheduled s-[0-9a-f]{6}: by the rule FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=18;BYMINUTE=0 \(Asia\/Tokyo\), .* First run: Thursday 2026-12-17 18:00\.$/);
+    expect(readSchedules(home)).toMatchObject([{ every: { kind: 'rule' }, timeZone: 'Asia/Tokyo' }]);
+    const over = await add!.run({ task: 'x', every: { kind: 'rule', rule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0;UNTIL=20261201' } }, context().ctx);
+    expect(over).toEqual({ ok: false, text: 'Not scheduled: by that rule it never runs from now on.' });
+    const wrong = await add!.run({ task: 'x', every: { kind: 'rule', rule: 'FREQ=DAILY;BYHOUR=9' } }, context().ctx);
+    expect(wrong).toEqual({ ok: false, text: 'Not scheduled: say the minute: BYMINUTE.' });
+  });
+
+  it('once, at a time already passed: not set up, and said why', async () => {
+    const trusting = hands('trust', undefined);
+    expect((await trusting.add.run({ task: 't', every: { kind: 'once', at: '2026-12-17T09:30' } }, context().ctx)).text).toBe('Not scheduled: 2026-12-17 09:30 has passed (it is 2026-12-17 10:00 here).');
+    expect((await trusting.add.run({ task: 't', every: { kind: 'once', at: '2026-12-17T10:00' } }, context().ctx)).ok).toBe(true);
+  });
+
+  it('no, no one to ask, read-only: not set up; trust: set up without asking; what is wrong with when, said', async () => {
+    expect((await hands('ask', false).add.run({ task: 't', every: { kind: 'day', at: '09:00' } }, context().ctx)).text).toMatch(/^Not scheduled\. The person said no/);
+    expect((await hands('ask', undefined).add.run({ task: 't', every: { kind: 'day', at: '09:00' } }, context().ctx)).text).toMatch(/^Not scheduled\. Needs the person's yes, and no one can be asked now/);
+    expect((await hands('read-only', true).add.run({ task: 't', every: { kind: 'day', at: '09:00' } }, context().ctx)).text).toBe('Not scheduled. Read-only: nothing is set up to run later.');
+    const trusting = hands('trust', undefined);
+    expect((await trusting.add.run({ task: 't', every: { kind: 'week', day: 1, at: '08:30' }, budget: 5000 }, context().ctx)).ok).toBe(true);
+    expect(trusting.asked).toEqual([]);
+    expect((await trusting.add.run({ task: 't', every: { kind: 'day', at: '9am' } }, context().ctx)).text).toBe('Not scheduled: at is a time of day, like 09:00.');
+  });
+
+  it('all paused by the person: said beside what would run', async () => {
+    const { home, add, list } = hands('trust', undefined);
+    changeSettings(home, { schedules: { paused: '2026-12-17T00:00:00.000Z' } });
+    expect((await add.run({ task: 't', every: { kind: 'day', at: '09:00' } }, context().ctx)).text).toMatch(/First run: .+\. The person has paused all schedules: none runs until they go on\.$/);
+    expect((await list.run({}, context().ctx)).text).toMatch(/^The person has paused all schedules: none runs until they go on\.\ns-/);
+    changeSettings(home, { schedules: { paused: undefined } });
+    expect((await list.run({}, context().ctx)).text).toMatch(/^s-/);
+  });
+
+  it('taking one of this project\'s away asks nothing; another project\'s is the person\'s to take away', async () => {
+    const { home, remove, asked, project } = hands('ask', false);
+    const schedule = addSchedule(home, { project, task: 't', every: { kind: 'hour', minute: 0 }, budget: 1 }, new Date());
+    const elsewhere = addSchedule(home, { project: '/elsewhere', task: 't', every: { kind: 'hour', minute: 0 }, budget: 1 }, new Date());
+    expect((await remove.run({ id: elsewhere.id }, context().ctx)).text).toBe(`Not removed: ${elsewhere.id} runs in /elsewhere, not in this project; the person can take it away.`);
+    expect((await remove.run({ id: schedule.id }, context().ctx)).text).toBe(`Removed ${schedule.id}: every hour at :00, each run spending at most 1 tokens: t`);
+    expect((await remove.run({ id: schedule.id }, context().ctx)).text).toBe(`There is no schedule ${schedule.id}.`);
+    expect(asked).toEqual([]);
+    expect(readSchedules(home).map((entry) => entry.id)).toEqual([elsewhere.id]);
+  });
+});
+
+describe('the host runs them', () => {
+  it('when due: a session of its own, begun by the schedule, unwatched, with its purse; never twice for one time', async () => {
+    const dir = root();
+    const project = join(dir, 'project');
+    mkdirSync(project);
+    const answers: Answer[] = [{ said: [], calls: [{ tool: 'shell', args: { command: 'true', unconfined: true } }], cost: { in: 10, out: 1 }, finish: 'calls' }, { said: [{ type: 'text', text: 'Checked.' }], calls: [], cost: { in: 10, out: 1 }, finish: 'end' }];
+    const model: Model = { ask: async () => answers.shift() ?? { failure: 'other', message: 'the script ran out' } };
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    hosts.push(host);
+    await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    const schedule = addSchedule(host.home, { project, task: 'Check the dependencies.', every: { kind: 'day', at: '09:00' }, budget: 5000 }, new Date(2026, 11, 16, 12));
+
+    await host.tick(new Date(2026, 11, 17, 8));
+    expect(notices.some((notice) => notice.notice === 'scheduled')).toBe(false);
+    await host.tick(new Date(2026, 11, 17, 9, 1));
+    const ran = notices.find((notice) => notice.notice === 'scheduled');
+    expect(ran).toMatchObject({ notice: 'scheduled', schedule: schedule.id, session: expect.any(String) as unknown });
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+    const lines = readRecord(sessionFolder(host.home, ran?.notice === 'scheduled' ? ran.session! : '')).lines;
+    expect(lines.find((line) => line.kind === 'set')).toMatchObject({ what: 'budget', to: { tokens: 5000 } });
+    expect(lines.find((line) => line.kind === 'turn-start')).toMatchObject({ by: 'schedule' });
+    expect(lines.find((line) => line.kind === 'said')).toMatchObject({ who: 'app', text: expect.stringContaining('No one is watching this run. Check the dependencies.') as unknown });
+    // Unwatched: the yes it needed was refused, never asked.
+    expect(notices.some((notice) => notice.notice === 'question')).toBe(false);
+    expect(lines.find((line) => line.kind === 'gate')).toMatchObject({ allow: false, rule: 'no-one-to-ask' });
+    // The same time again: not a second run.
+    await host.tick(new Date(2026, 11, 17, 9, 30));
+    expect(notices.filter((notice) => notice.notice === 'scheduled')).toHaveLength(1);
+    expect(readSchedules(host.home)[0]).toMatchObject({ last: new Date(2026, 11, 17, 9, 0).toISOString() });
+    // Its work done, it is closed: its hold on the record let go.
+    const id = ran?.notice === 'scheduled' ? ran.session! : '';
+    await until(() => !existsSync(sessionFolder(host.home, id).lock));
+    expect(existsSync(sessionFolder(host.home, id).lock)).toBe(false);
+    // Opened by a face later, the person is asked again.
+    answers.push({ said: [], calls: [{ tool: 'shell', args: { command: 'true', unconfined: true } }], cost: { in: 10, out: 1 }, finish: 'calls' }, { said: [{ type: 'text', text: 'Ran.' }], calls: [], cost: { in: 10, out: 1 }, finish: 'end' });
+    await host.handle({ id: 2, kind: 'open', session: id });
+    await host.handle({ id: 3, kind: 'budget', session: id, tokens: null });
+    await host.handle({ id: 4, kind: 'send', session: id, text: 'Run it again.' });
+    await until(() => notices.some((notice) => notice.notice === 'question'));
+    expect(notices.some((notice) => notice.notice === 'question')).toBe(true);
+    await host.handle({ id: 5, kind: 'stop', session: id });
+  });
+
+  it('one the person set read-only: its session is read-only from the first turn on, and nothing is written', async () => {
+    const dir = root();
+    const project = join(dir, 'project');
+    mkdirSync(project);
+    const answers: Answer[] = [{ said: [], calls: [{ tool: 'write', args: { path: 'made.txt', content: 'x' } }], cost: { in: 10, out: 1 }, finish: 'calls' }, { said: [{ type: 'text', text: 'Looked.' }], calls: [], cost: { in: 10, out: 1 }, finish: 'end' }];
+    const model: Model = { ask: async () => answers.shift() ?? { failure: 'other', message: 'the script ran out' } };
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model }), shell: '/bin/sh', env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    hosts.push(host);
+    await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    addSchedule(host.home, { project, task: 'Check the dependencies.', every: { kind: 'day', at: '09:00' }, budget: 5000, mode: 'read-only' }, new Date(2026, 11, 16, 12));
+    await host.tick(new Date(2026, 11, 17, 9, 1));
+    const ran = notices.find((notice) => notice.notice === 'scheduled');
+    for (let i = 0; i < 200 && !notices.some((notice) => notice.notice === 'turn' && !notice.running); i += 1) await new Promise((wait) => setTimeout(wait, 10));
+    const { lines } = readRecord(sessionFolder(host.home, ran?.notice === 'scheduled' ? ran.session! : ''));
+    const set = lines.findIndex((line) => line.kind === 'set' && line.what === 'permission');
+    expect(lines[set]).toMatchObject({ to: 'read-only', by: 'person' });
+    expect(set).toBeLessThan(lines.findIndex((line) => line.kind === 'turn-start'));
+    expect(lines.find((line) => line.kind === 'gate')).toMatchObject({ allow: false, rule: 'read-only' });
+    expect(existsSync(join(project, 'made.txt'))).toBe(false);
+  });
+
+  it('several questions in one step of a schedule\'s run: none is put, each is told that no one can answer, and the run goes on', async () => {
+    const dir = root();
+    const project = join(dir, 'project');
+    mkdirSync(project);
+    const several = { question: 'Which systems?', options: ['macOS', 'Linux'], multiple: true };
+    const calls = [several, { question: 'Kept where?', options: ['here', 'home'] }, { question: 'Which name?' }].map((args) => ({ tool: 'ask', args }));
+    const answers: Answer[] = [{ said: [], calls, cost: { in: 10, out: 1 }, finish: 'calls' }, { said: [{ type: 'text', text: 'Went on without.' }], calls: [], cost: { in: 10, out: 1 }, finish: 'end' }];
+    const model: Model = { ask: async () => answers.shift() ?? { failure: 'other', message: 'the script ran out' } };
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    hosts.push(host);
+    await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    addSchedule(host.home, { project, task: 'Release it.', every: { kind: 'day', at: '09:00' }, budget: 5000 }, new Date(2026, 11, 16, 12));
+    await host.tick(new Date(2026, 11, 17, 9, 1));
+    const ran = notices.find((notice) => notice.notice === 'scheduled');
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+    const { lines } = readRecord(sessionFolder(host.home, ran?.notice === 'scheduled' ? ran.session! : ''));
+    expect(lines.flatMap((line) => (line.kind === 'result' ? [[line.ok, line.text]] : []))).toEqual([[false, ASK_NO_ONE], [false, ASK_NO_ONE], [false, ASK_NO_ONE]]);
+    expect(notices.some((notice) => notice.notice === 'question')).toBe(false);
+    expect(lines.findLast((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'done' });
+  });
+
+  it('a face that opens a schedule\'s session while it runs: from then on its questions reach the person', async () => {
+    const dir = root();
+    const project = join(dir, 'project');
+    mkdirSync(project);
+    let opened!: () => void;
+    const faceOpened = new Promise<void>((done) => (opened = done));
+    const answers: Answer[] = [{ said: [], calls: [{ tool: 'shell', args: { command: 'true', unconfined: true } }], cost: { in: 10, out: 1 }, finish: 'calls' }];
+    const model: Model = {
+      ask: async (_request, signal) => {
+        await faceOpened;
+        return answers.shift() ?? (await new Promise((done) => signal.addEventListener('abort', () => done({ said: [], calls: [], cost: {}, finish: 'stopped' }), { once: true })));
+      },
+    };
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    hosts.push(host);
+    await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    addSchedule(host.home, { project, task: 'Run the check.', every: { kind: 'day', at: '09:00' }, budget: 5000 }, new Date(2026, 11, 16, 12));
+    await host.tick(new Date(2026, 11, 17, 9, 1));
+    const ran = notices.find((notice) => notice.notice === 'scheduled');
+    const id = ran?.notice === 'scheduled' ? ran.session! : '';
+    await host.handle({ id: 2, kind: 'open', session: id });
+    opened();
+    await until(() => notices.some((notice) => notice.notice === 'question'));
+    expect(notices.some((notice) => notice.notice === 'question')).toBe(true);
+    await host.handle({ id: 3, kind: 'stop', session: id });
+  });
+
+  it('a schedule whose time is none (written by hand) never runs, and the others still do', async () => {
+    const dir = root();
+    const project = join(dir, 'project');
+    mkdirSync(project);
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model: { ask: async () => ({ said: [], calls: [], cost: {}, finish: 'end' }) } }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    hosts.push(host);
+    await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    addSchedule(host.home, { project, task: 'bad', every: { kind: 'day', at: '9am' }, budget: 1000 }, new Date(2026, 11, 16, 12));
+    const good = addSchedule(host.home, { project, task: 'good', every: { kind: 'day', at: '09:00' }, budget: 1000 }, new Date(2026, 11, 16, 12));
+    await host.tick(new Date(2026, 11, 17, 9, 1));
+    expect(notices.filter((notice) => notice.notice === 'scheduled')).toMatchObject([{ schedule: good.id }]);
+  });
+
+  it('more than twelve hours late (sccode was not running): not run, noted as missed, and the reason told', async () => {
+    const dir = root();
+    const project = join(dir, 'project');
+    mkdirSync(project);
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model: { ask: async () => ({ failure: 'other', message: 'not to be asked' }) } }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    hosts.push(host);
+    await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    const schedule = addSchedule(host.home, { project, task: 'Check the dependencies.', every: { kind: 'day', at: '09:00' }, budget: 5000 }, new Date(2026, 11, 10, 12));
+    await host.tick(new Date(2026, 11, 17, 21, 30));
+    expect(notices.filter((notice) => notice.notice === 'scheduled')).toEqual([{ notice: 'scheduled', schedule: schedule.id, error: 'sccode was not running then' }]);
+    expect(readSchedules(host.home)).toMatchObject([{ id: schedule.id, missed: { at: new Date(2026, 11, 17, 9, 0).toISOString(), why: 'sccode was not running then' } }]);
+  });
+
+  it('a project that is gone: no run, and the reason told', async () => {
+    const dir = root();
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model: { ask: async () => ({ failure: 'other', message: 'x' }) } }), scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    hosts.push(host);
+    const schedule = addSchedule(host.home, { project: join(dir, 'gone'), task: 't', every: { kind: 'hour', minute: 0 }, budget: 1 }, new Date(2026, 11, 17, 8));
+    await host.tick(new Date(2026, 11, 17, 10));
+    expect(notices).toEqual([{ notice: 'scheduled', schedule: schedule.id, error: `the project ${join(dir, 'gone')} is not there` }]);
+    // Kept with the time it did not run and why, for the person to see later; not tried again for that time.
+    expect(readSchedules(host.home)).toMatchObject([{ id: schedule.id, missed: { at: new Date(2026, 11, 17, 10).toISOString(), why: `the project ${join(dir, 'gone')} is not there` } }]);
+    await host.tick(new Date(2026, 11, 17, 10, 30));
+    expect(notices).toHaveLength(1);
+    // A one-time schedule whose project is gone stays too, rather than vanishing without a trace.
+    const once = addSchedule(host.home, { project: join(dir, 'gone'), task: 'once', every: { kind: 'once', at: '2026-12-17T11:00' }, budget: 1 }, new Date(2026, 11, 17, 10, 40));
+    await host.tick(new Date(2026, 11, 17, 11, 5));
+    expect(readSchedules(host.home).find((entry) => entry.id === once.id)).toMatchObject({ missed: { why: `the project ${join(dir, 'gone')} is not there` } });
+    // And the report of what happened while the person was away says so.
+    const reported = await host.handle({ id: 1, kind: 'report', since: new Date(2026, 11, 17, 9).toISOString() });
+    expect(reported).toMatchObject({ ok: true, missed: [{ schedule: schedule.id }, { schedule: once.id, task: 'once' }] });
+  });
+
+  it('a run that could not begin (no model set up): kept with why, a one-time schedule too, and not tried again for that time', async () => {
+    const dir = root();
+    const project = join(dir, 'project');
+    mkdirSync(project);
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model: { ask: async () => ({ failure: 'other', message: 'x' }) } }), scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    hosts.push(host);
+    const daily = addSchedule(host.home, { project, task: 'daily', every: { kind: 'day', at: '11:00' }, budget: 1 }, new Date(2026, 11, 17, 10));
+    const once = addSchedule(host.home, { project, task: 'once', every: { kind: 'once', at: '2026-12-17T11:00' }, budget: 1 }, new Date(2026, 11, 17, 10));
+    await host.tick(new Date(2026, 11, 17, 11, 5));
+    await host.tick(new Date(2026, 11, 17, 11, 6));
+    const why = expect.stringContaining('say which model services to use') as unknown;
+    expect(notices.filter((notice) => notice.notice === 'scheduled')).toEqual([{ notice: 'scheduled', schedule: daily.id, error: why }, { notice: 'scheduled', schedule: once.id, error: why }]);
+    expect(readSchedules(host.home)).toMatchObject([{ id: daily.id, missed: { why } }, { id: once.id, missed: { why } }]);
+    expect(await host.handle({ id: 1, kind: 'report', since: new Date(2026, 11, 17, 9).toISOString() })).toMatchObject({ ok: true, missed: [{ schedule: daily.id, times: 1 }, { schedule: once.id, times: 1 }] });
+  });
+});

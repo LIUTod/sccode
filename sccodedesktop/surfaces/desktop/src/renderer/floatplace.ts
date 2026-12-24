@@ -1,0 +1,24 @@
+/** Where something opens over the page: beside what it is about, all of it inside the room it is given. */
+
+export interface Room {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/** From the edges of its room. */
+const EDGE = 8;
+/** From what it is about. */
+const GAP = 4;
+
+/** Under `from`, right edges in line, or from the pointer down and right; over it where there is no room under it. */
+export function placed({ from, size, room, pointer = false }: { readonly from: Room; readonly size: { readonly width: number; readonly height: number }; readonly room: Room; readonly pointer?: boolean }): { readonly x: number; readonly y: number } {
+  const gap = pointer ? 0 : GAP;
+  const within = (at: number, low: number, high: number): number => Math.max(low, Math.min(at, high));
+  const x = within(pointer ? from.left : from.right - size.width, room.left + EDGE, room.right - size.width - EDGE);
+  const lowest = room.bottom - size.height - EDGE;
+  const under = from.bottom + gap;
+  const over = from.top - gap - size.height;
+  return { x, y: under <= lowest ? under : over >= room.top + EDGE ? over : within(under, room.top + EDGE, lowest) };
+}

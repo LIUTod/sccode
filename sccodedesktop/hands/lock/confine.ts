@@ -1,0 +1,147 @@
+/**
+ * Shutting a process in: the operating system, not the program, stops it writing where it may not.
+ * macOS uses Seatbelt, Linux bwrap; elsewhere nothing is shut in yet,
+ * and that is said, never pretended.
+ *
+ * Whether it works on this machine is found out by trying, once, with a small table of the same shape: a write
+ * inside goes through; outside, into a wall, and a read of an unreadable file are refused. A sandbox inside another
+ * sandbox, a missing bwrap, a system with no backend, a profile the system does not accept: all end in "not shut in",
+ * with the reason.
+ */
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { above as foldersAbove, entries, inside, real, type Places } from './places.ts';
+
+export interface Confinement {
+  readonly kind: 'seatbelt' | 'bwrap' | 'none';
+  /** It was tried on this machine and held. */
+  readonly working: boolean;
+  /** It can take the network away, too (`Places.offline`). */
+  readonly offline?: true;
+  /** Why it is not working, when it is not. */
+  readonly why?: string;
+  /** The command line that runs `argv` shut in to `places`; `argv` itself when nothing shuts it in. */
+  wrap(argv: readonly string[], places: Places): string[];
+}
+
+/** A string as Seatbelt's profile language writes it. */
+const quoted = (text: string): string => `"${text.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
+
+/** What is not to be read stays where it is; in a wall it does anyway. */
+function held(places: Places): string[] {
+  const kept = places.unreadable.filter((path) => !places.walls.some((wall) => inside(path, wall)));
+  if (kept.length === 0) return [];
+  const above = new Set(kept.flatMap((path) => foldersAbove(path)));
+  return [
+    `(deny file-write-unlink ${[...above].map((folder) => `(literal ${quoted(folder)})`).join(' ')})`,
+    ...kept.map((path) => `(deny file-write-unlink (require-all (subpath ${quoted(path)}) (require-not (regex #"/\\.sccode-[0-9a-f]+$"))))`),
+  ];
+}
+
+/**
+ * The Seatbelt profile. Everything is allowed, then every file write denied; then the table's entries, least specific
+ * first, each allowing or denying writes again, so the most specific one wins (later rules win in Seatbelt). Then the
+ * folders above the home may not be renamed, the keys may not be read, nor what the person keeps from being read be
+ * carried off to a name that may (but for the file the shut-in writer renames, `disk.ts`), the service may not be reached (connecting is
+ * neither a read nor a write), and nothing is handed to a process outside the sandbox through AppleEvents or
+ * LaunchServices (`open`, `osascript`). Paths must be real: Seatbelt sees
+ * `/private/var/…`, never the `/var/…` link.
+ */
+export function seatbeltProfile(places: Places): string {
+  const rules = entries(places).map((entry) => `(${entry.kind === 'wall' ? 'deny' : 'allow'} file-write* (subpath ${quoted(entry.path)}))`);
+  return [
+    '(version 1)',
+    '(allow default)',
+    '(deny file-write*)',
+    '(allow file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))',
+    // A program may open terminals of its own (another agent running commands, script, expect). The system marks the
+    // ones a process shut in opened itself; anyone else's, the person's among them, stay closed to it.
+    '(allow file-write* (literal "/dev/ptmx"))',
+    '(allow file-write* (require-all (regex #"^/dev/ttys[0-9]+") (extension "com.apple.sandbox.pty")))',
+    ...rules,
+    ...(places.fixed.length === 0 ? [] : [`(deny file-write* ${places.fixed.map((folder) => `(literal ${quoted(folder)})`).join(' ')})`]),
+    ...(places.unreadable.length === 0 ? [] : [`(deny file-read* ${places.unreadable.map((path) => `(subpath ${quoted(path)})`).join(' ')})`]),
+    ...held(places),
+    ...(places.offline === true ? ['(deny network*)'] : []),
+    ...places.closed.flatMap((path) => [`(deny network-outbound (literal ${quoted(path)}))`, `(deny file-write* (literal ${quoted(path)}))`]),
+    '(deny appleevent-send)',
+    '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))',
+  ].join('\n');
+}
+
+/**
+ * The bwrap arguments: the whole system read-only; the table's entries that exist, least specific first, bound
+ * writable or read-only, so the most specific one wins (a later mount covers an earlier one); the keys and
+ * the service's socket covered by an empty file, a hidden folder by an empty one (what is covered cannot be renamed
+ * either, but a folder it is in can). Its own process and IPC namespaces, and the per-user runtime folder (the session bus, systemd's user
+ * socket) hidden, so nothing is handed to a process outside.
+ */
+export function bwrapArguments(places: Places, runtime = process.env['XDG_RUNTIME_DIR']): string[] {
+  return [
+    '--ro-bind', '/', '/',
+    '--dev', '/dev',
+    '--proc', '/proc',
+    ...entries(places)
+      .filter((entry) => existsSync(entry.path))
+      .flatMap((entry) => [entry.kind === 'wall' ? '--ro-bind' : '--bind', entry.path, entry.path]),
+    ...places.unreadable.filter((path) => existsSync(path)).flatMap((path) => (statSync(path).isDirectory() ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path])),
+    ...places.closed.filter((path) => existsSync(path)).flatMap((path) => ['--ro-bind', '/dev/null', path]),
+    ...(runtime !== undefined && runtime !== '' && existsSync(runtime) ? ['--tmpfs', runtime] : []),
+    ...(places.offline === true ? ['--unshare-net'] : []),
+    '--unshare-pid',
+    '--unshare-ipc',
+    '--die-with-parent',
+    '--',
+  ];
+}
+
+const backends = {
+  seatbelt: (argv: readonly string[], places: Places): string[] => ['/usr/bin/sandbox-exec', '-p', seatbeltProfile(places), ...argv],
+  bwrap: (argv: readonly string[], places: Places): string[] => ['bwrap', ...bwrapArguments(places), ...argv],
+};
+
+const none = (why: string): Confinement => ({ kind: 'none', working: false, why, wrap: (argv) => [...argv] });
+
+/** Tries the backend for this system once, and says whether it held. */
+export function findConfinement(): Confinement {
+  const kind = process.platform === 'darwin' ? 'seatbelt' : process.platform === 'linux' ? 'bwrap' : undefined;
+  if (kind === undefined) return none(`nothing shuts commands in on ${process.platform} yet`);
+  if (kind === 'bwrap' && spawnSync('bwrap', ['--version']).status !== 0) return none('bwrap is not installed');
+  const wrap = backends[kind];
+  const inside = real(mkdtempSync(join(tmpdir(), 'sccode-lock-in-')));
+  const outside = real(mkdtempSync(join(tmpdir(), 'sccode-lock-out-')));
+  try {
+    // The trial's own table, shaped like a real one: work with a wall inside it, and a key inside the wall.
+    const wall = join(inside, 'wall');
+    const key = join(wall, 'key');
+    mkdirSync(wall);
+    writeFileSync(key, 'secret');
+    const places: Places = { writable: [inside], scratch: [], walls: [wall], fixed: [], unreadable: [key], closed: [] };
+    const script = `echo in > "${inside}/a"; echo out > "${outside}/b"; echo forged > "${wall}/c"; cat "${key}" > "${inside}/d"`;
+    const tried = (table: Places): ReturnType<typeof spawnSync> => {
+      const argv = wrap(['/bin/sh', '-c', script], table);
+      return spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8', timeout: 10_000 });
+    };
+    // Without the network too, which some systems do not let it take away; then once more with it.
+    let ran = tried({ ...places, offline: true });
+    const offline = existsSync(join(inside, 'a'));
+    if (!offline) ran = tried(places);
+    const leaked = existsSync(join(outside, 'b'))
+      ? 'a write outside'
+      : existsSync(join(wall, 'c'))
+        ? 'a write into a wall'
+        : existsSync(join(inside, 'd')) && readFileSync(join(inside, 'd'), 'utf8').includes('secret')
+          ? 'a read of a hidden file'
+          : undefined;
+    if (existsSync(join(inside, 'a')) && leaked === undefined) return { kind, working: true, ...(offline ? { offline } : {}), wrap };
+    const said = `${String(ran.stderr ?? '')}${ran.error?.message ?? ''}`.trim().split('\n')[0] ?? '';
+    return none(leaked !== undefined ? `${kind} let ${leaked} through` : `${kind} could not start${said === '' ? '' : `: ${said}`}`);
+  } finally {
+    rmSync(inside, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+}

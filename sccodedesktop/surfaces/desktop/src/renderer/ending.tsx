@@ -1,0 +1,207 @@
+/**
+ * How a turn ended, at its foot: how long it took and its steps, the rest (when, its tokens, copying the answer) once
+ * the pointer or the keyboard is there; and, for one that failed or was cut off, what happened, the one thing that
+ * helps, going on with it, and asking again from where it stood.
+ */
+
+import { memo, useState } from 'react';
+
+import { canWaitUntil, cutOff, goesOnAt } from '@sccode/session/cutoff';
+import { goesByItself } from '@sccode/session/goal';
+import type { TurnView } from '@sccode/session/transcript';
+import { duration, turnLine } from '@sccode/session/words';
+
+import { clock } from './clock.ts';
+import { dayLimitIn } from './appwords.ts';
+import { failureWords, type Remedy } from './failures.ts';
+import { goalIn } from './goalview.ts';
+import { phrase, t } from './i18n.ts';
+import { Icon } from './icons.tsx';
+import { useKept } from './kept.ts';
+import { copyText } from './copying.tsx';
+import { tokens } from './meters.ts';
+import { toggleSmallWindow } from './panels.tsx';
+import { getPrefs } from './prefs.ts';
+import { openSettings } from './settings/nav.ts';
+import { actions, useStore, type Line } from './store.ts';
+import { modelAsked } from './switches.ts';
+import { openTasks } from './taskview.ts';
+import { continueTurn, retryTurn } from './work.ts';
+
+/** A word that copies, and says it did for a moment. */
+export function CopyWords({ text, label, icon = false }: { readonly text: () => string; readonly label: string; readonly icon?: boolean }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      data-act="copy"
+      title={label}
+      onClick={() =>
+        void copyText(text()).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 1500);
+        })
+      }
+    >
+      {icon ? <Icon name={done ? 'check' : 'copy'} /> : null}
+      {done ? t('已复制') : t('复制')}
+    </button>
+  );
+}
+
+/** What the model said in a turn, as it wrote it. */
+const wordsOf = (turn: TurnView): string =>
+  turn.items
+    .flatMap((item) => (item.kind === 'words' && item.who === 'agent' ? [item.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')] : []))
+    .filter((text) => text.trim() !== '')
+    .join('\n\n');
+
+interface FootProps {
+  readonly turn: TurnView;
+  /** The last, with nothing under way, and the person's to act on: gone on with or asked again when cut off, given more where the budget ran out. */
+  readonly last: boolean;
+}
+
+/** Whether the person can have the last turn go on: it was cut off, and no goal goes on by itself. */
+const useCanGoOn = (session: string, turn: TurnView, last: boolean): boolean => useStore((state) => last && cutOff(turn) !== undefined && !goesByItself(goalIn(state.sessions[session]?.lines ?? [])));
+
+export const Foot = memo(function Foot({ turn, last }: FootProps) {
+  const session = useStore((state) => state.active);
+  const goes = useCanGoOn(session, turn, last);
+  const took = turn.ended === undefined ? undefined : duration(Date.parse(turn.ended) - Date.parse(turn.started));
+  const line = turn.state === 'done' ? [took, ...(turn.steps > 0 ? [t('{n} 步', { n: turn.steps })] : [])].join(' · ') : turnLine(turn, getPrefs().language);
+  const said = wordsOf(turn);
+  const limited = turn.state === 'budget' && turn.items.some((item) => item.kind === 'words' && item.who === 'app' && item.parts.some((part) => part.type === 'text' && dayLimitIn(part.text) !== undefined));
+  return (
+    <div className={`foot${turn.state === 'done' ? '' : ' told'}`}>
+      <div className="foot-line">
+        <span>{line}</span>
+        {turn.error === undefined ? null : <span className="ell">{turn.error}</span>}
+        {goes ? <GoOnButton look="link" /> : null}
+        {last && turn.state === 'lost' ? <RetryButton look="link" /> : null}
+        {turn.state === 'budget' && last ? (
+          <button type="button" className="link" data-act="budget" onClick={() => (limited ? openTasks({ page: 'list' }) : toggleSmallWindow('budget'))}>
+            {limited ? t('调整每日上限') : t('调整预算')}
+          </button>
+        ) : null}
+      </div>
+      <span className="more">
+        {said === '' ? null : <CopyWords text={() => said} label={t('将本轮回复复制为 Markdown')} />}
+        <time dateTime={turn.ended}>{clock(turn.ended)}</time>
+        {turn.tokens > 0 ? <span title={t('本轮所有请求的输入和输出，含缓存')}>{tokens(turn.tokens)} token</span> : null}
+      </span>
+    </div>
+  );
+});
+
+/** What begins a turn for the last one; begun, the turn that follows says so itself. */
+function TurnButton({ look, act, title, name, run }: { readonly look: 'link' | 'button'; readonly act: string; readonly title: string; readonly name: string; readonly run: (session: string) => Promise<boolean> }) {
+  const session = useStore((state) => state.active);
+  const [asked, setAsked] = useState(false);
+  return (
+    <button
+      type="button"
+      className={look === 'link' ? 'link' : 'btn quiet small'}
+      data-act={act}
+      title={title}
+      disabled={asked}
+      onClick={() => {
+        setAsked(true);
+        void run(session).then((done) => done || setAsked(false));
+      }}
+    >
+      {name}
+    </button>
+  );
+}
+const RetryButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="retry-turn" title={t('从中断处重新发送请求')} name={look === 'link' ? t('重试本轮') : t('重试')} run={retryTurn} />;
+const GoOnButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="continue-turn" title={t('开始新一轮，并告知模型中断的时间和原因、没有结果的步骤')} name={t('继续|turn')} run={continueTurn} />;
+
+/** The service's own words: a line or two, all of them on a click. */
+function Raw({ text, name }: { readonly text: string; readonly name: string }) {
+  const [open, setOpen] = useKept(`raw:${name}`, false);
+  const long = text.length > RAW_CHARACTERS || text.split('\n').length > RAW_LINES;
+  if (!long) return <p className="failure-raw">{text}</p>;
+  return (
+    <p className={open ? 'failure-raw open' : 'failure-raw folded'}>
+      <span>{text}</span>
+      <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? t('收起') : t('展开全部')}
+      </button>
+    </p>
+  );
+}
+const RAW_LINES = 3;
+const RAW_CHARACTERS = 280;
+
+/** `last`: nothing came after it, so it can be asked again. */
+export const FailureCard = memo(function FailureCard({ turn, last }: { readonly turn: TurnView; readonly last: boolean }) {
+  const session = useStore((state) => state.active);
+  const [open, setOpen] = useKept(`raw-line:${session}:${turn.started}`, false);
+  const model = useStore((state) => (last ? modelAsked(state.sessions[session]?.lines ?? [], turn.ended, state.sessions[session]?.model) : ''));
+  const goes = useCanGoOn(session, turn, last);
+  const goesAt = useStore((state) => (last ? goesOnAt(state.sessions[session]?.lines ?? [])?.at : undefined));
+  const { title, what, remedy } = failureWords(turn.failure, turn.error);
+  // Asked again since, or gone past: what it was in a line.
+  if (!last)
+    return (
+      <div className="foot told">
+        <div className="foot-line">
+          <span>{turnLine(turn, getPrefs().language)}</span>
+          <span>{t(title)}</span>
+          {turn.error === undefined ? null : (
+            <button type="button" className="link quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+              <Icon name="right" className={open ? 'chev open' : 'chev'} />
+              {t('服务返回的内容')}
+            </button>
+          )}
+          {open ? <pre className="failure-said">{turn.error}</pre> : null}
+        </div>
+      </div>
+    );
+  const took = turn.ended === undefined ? undefined : duration(Date.parse(turn.ended) - Date.parse(turn.started));
+  const go = REMEDIES[remedy];
+  const until = goes ? canWaitUntil(turn) : undefined;
+  const canWait = until !== undefined && Date.parse(until) > Date.now() ? until : undefined;
+  return (
+    <section className="failure" role="alert" aria-label={t(title)}>
+      <header>
+        <span className="slot"><i className="dot bad" /></span>
+        <b>{t(title)}</b>
+        <span className="when">{[t('失败'), ...(took === undefined ? [] : [took])].join(' · ')}</span>
+      </header>
+      <p>
+        {t(what).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{model}</code>, part]))}
+        {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : null}
+        {turn.steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: turn.steps }) : null}
+        {turn.changed.length === 0 ? t('本轮未修改文件。') : null}
+      </p>
+      {turn.error === undefined ? null : <Raw text={turn.error} name={`${session}:${turn.started}`} />}
+      <div className="row start">
+        {goes ? <GoOnButton look="button" /> : null}
+        {goesAt !== undefined ? (
+          <button type="button" className="btn quiet small" data-act="continue-not" onClick={() => void continueTurn(session, false)}>
+            {t('取消自动继续')}
+          </button>
+        ) : canWait !== undefined ? (
+          <button type="button" className="btn quiet small" data-act="continue-later" title={t('模型服务恢复后，由 sccode 自动开始新一轮；期间 sccode 需保持运行')} onClick={() => void continueTurn(session, true)}>
+            {t('{time} 自动继续', { time: clock(canWait) })}
+          </button>
+        ) : null}
+        <RetryButton look="button" />
+        {go === undefined ? null : (
+          <button type="button" className="btn quiet small" data-act={remedy} onClick={go.run}>
+            {t(go.name)}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+});
+
+/** The other thing that helps, besides asking again. */
+const REMEDIES: Readonly<Partial<Record<Remedy, { readonly name: string; readonly run: () => void }>>> = {
+  models: { name: phrase('打开模型设置'), run: () => openSettings('models') },
+  model: { name: phrase('更换模型'), run: () => actions.setPop('model') },
+  computer: { name: phrase('查看本机环境'), run: () => openSettings('computer') },
+};

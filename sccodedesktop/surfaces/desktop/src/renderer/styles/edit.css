@@ -1,0 +1,30 @@
+/* 改項目裡的文件（onefile.tsx、filepaper.tsx）：字鋪在上色的紙上，未保存的、磁盤上變了的 */
+
+.fs-body { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.fs-body:has(> .fs-clash) { grid-template-rows: auto minmax(0, 1fr); }
+.fs-words { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+.fs-words[hidden] { display: none; }
+/* 會話的查找條，擺在文件的右上角 */
+.fs-finder { --tools-h: -8px; position: absolute; top: 8px; right: 0; z-index: 2; width: min(388px, 100%); }
+
+/* 輸入框在紙（.fs-text）下面，同一套字、同一個位置，一個字都不能錯開：選中的底色、輸入法的底色都在字的後面 */
+.fs-sheet { position: relative; }
+.typing > .fs-sheet { z-index: 1; pointer-events: none; }
+.fs-field {
+  position: absolute; top: 10px; left: var(--no); display: block; box-sizing: border-box;
+  margin: 0; padding: 0 16px; border: 0; border-radius: 0; outline: none; resize: none; overflow: hidden;
+  background: transparent; color: transparent; caret-color: var(--fg); font: inherit; font-variant-ligatures: none; letter-spacing: inherit; tab-size: inherit; white-space: pre;
+}
+.fs-field::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); color: transparent; }
+::highlight(file-find) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit; }
+::highlight(file-find-now) { background-color: color-mix(in srgb, var(--accent) 62%, transparent); color: var(--fg); }
+
+.fs-foot { min-width: 0; display: grid; gap: 8px; }
+.fs-save { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--fg-3); }
+.fs-save .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-clash { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: var(--r-row); background: color-mix(in srgb, var(--wait) 8%, transparent); color: var(--fg); font-size: 13px; line-height: 1.5; animation: fs-clash var(--t-open) var(--ease-out); }
+.fs-clash p { flex: 1 1 220px; min-width: 0; margin: 0; }
+.fs-ways { display: flex; flex-wrap: wrap; gap: 8px; }
+.fs-compare { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--r-well); outline-offset: -2px; }
+@keyframes fs-clash { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .fs-clash { animation: none; } }

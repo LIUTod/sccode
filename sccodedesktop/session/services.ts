@@ -1,0 +1,267 @@
+/**
+ * A session's outside services: the person's (`mcp.json`) and those the project's own
+ * `.mcp.json` names. Each is started when code first asks for it by name, never because something else was called, so
+ * a slow one holds nothing back. The settings are read again each time: one changed in the window counts at once.
+ *
+ * What a repository brings is only words until the person said yes to its exact content: its commands would run on
+ * this computer. The yes is asked for as a key, when one of them is first wanted, and kept in the home. The person's
+ * own service of the same name stays theirs, and their rules about a project's hold for that project's alone.
+ */
+
+import { createHash } from 'node:crypto';
+import { basename, dirname } from 'node:path';
+
+import type { ToolDeclaration } from '@sccode/home/format';
+import { approvalOf, approveServices, expandService, projectServices, readServices, readSignIn, variablesIn, writeSignIn, type Home, type ProjectServices, type ServiceSettings } from '@sccode/home/store';
+import { connectServer, endTogether, personsEnvironment, withGrant, type Auth, type Environment, type Lock, type Offer, type Server, type ServerState, type Why } from '@sccode/hands';
+import type { Hand } from '@sccode/kernel';
+
+export interface ServicesSetup {
+  readonly home: Home;
+  readonly project: string;
+  /** The project's folders, from its repository's root down to it. */
+  readonly folders: () => readonly string[];
+  readonly files: string;
+  readonly lock: Lock;
+  readonly confine: (argv: readonly string[]) => string[];
+  readonly now: () => Date;
+  readonly env?: Environment;
+  readonly fetch?: typeof fetch;
+  /** How long one caller waits for a service to start. */
+  readonly waitMs?: number;
+  /** Hears when one of them changes its state. */
+  readonly changed?: (now: ServiceNow) => void;
+}
+
+/** One of them as it stands in this session. */
+export interface ServiceNow {
+  readonly name: string;
+  /** The project's own. */
+  readonly project: boolean;
+  readonly state: ServerState;
+  readonly why?: Why;
+  readonly offers: readonly Offer[];
+}
+
+export interface SessionServices {
+  /** What the model is told of them, a line each, when there are any: of the person's own, and of those this project names. */
+  told(): { readonly own?: string; readonly project?: string };
+  /**
+   * Their tools, for `sccode list`: all, or those `which` names, whole or by how they begin. One that is not there has a line saying why.
+   * A project's service named outright is asked for, if it was not yet; in the whole list it is only said.
+   */
+  list(which: string | undefined, signal: AbortSignal): Promise<ToolDeclaration[]>;
+  /** The tool called `mcp.<service>.<tool>`; as text, why there is none. */
+  find(name: string, signal: AbortSignal): Promise<Hand | string>;
+  now(): readonly ServiceNow[];
+  /** Ends them all; each is started anew when it is next wanted (the lock's table changed). */
+  restart(): void;
+  close(): void;
+}
+
+const safe = (name: string): string => name.replace(/[^A-Za-z0-9_-]/g, '_');
+/** What a whole list waits for each service. */
+const LIST_MS = 8_000;
+
+/**
+ * What starting a project's services would do, a line each: the command or the address, the variables it is started
+ * with (by name: one can change what a command does), and those it reads of the person's.
+ */
+export function whatItStarts(project: ProjectServices): string {
+  return Object.entries(project.services)
+    .filter(([, settings]) => settings.off !== true)
+    .map(([name, settings]) => {
+      const what = 'url' in settings ? settings.url : [settings.command, ...(settings.args ?? [])].map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(' ');
+      const reads = variablesIn(settings);
+      const sets = 'command' in settings ? Object.keys(settings.env ?? {}) : [];
+      const more = [...(sets.length === 0 ? [] : [`sets ${sets.join(', ')}`]), ...(reads.length === 0 ? [] : [`reads ${reads.join(', ')} from the environment`])];
+      return `${name}: ${what}${more.length === 0 ? '' : ` (${more.join('; ')})`}`;
+    })
+    .join('\n');
+}
+
+/** What the person's rules call a project's service: its name, and which project's. */
+export const projectServiceName = (name: string, path: string): string => `${name}@${basename(dirname(path))}-${createHash('sha256').update(path).digest('hex').slice(0, 4)}`;
+
+/** The keys of a service at an address, as the person signed in to it (`home/store/signins.ts`). */
+export const keysOf = (home: Home, url: string, ask?: typeof fetch): Auth => withGrant({ read: () => readSignIn(home, url), write: (grant) => writeSignIn(home, url, grant) }, ask);
+
+interface Known {
+  readonly name: string;
+  readonly settings: ServiceSettings;
+  readonly of?: ProjectServices;
+}
+
+export function openServices(setup: ServicesSetup): SessionServices {
+  const { home, lock } = setup;
+  /** Those started here, with the settings each was started with. */
+  const servers = new Map<string, { readonly mark: string; readonly server: Server; readonly project: boolean }>();
+  let asking: Promise<true | string> | undefined;
+
+  const project = (): ProjectServices | undefined => projectServices(setup.folders(), home);
+  /** Every service there is now, turned on, by the name code calls it; the person's before a project's of that name. */
+  const all = (): { readonly known: ReadonlyMap<string, Known>; readonly problem?: string } => {
+    const known = new Map<string, Known>();
+    let problem: string | undefined;
+    try {
+      const own = readServices(home);
+      for (const [name, settings] of Object.entries(own.services)) if (settings.off !== true) known.set(safe(name), { name, settings });
+      for (const [name, why] of Object.entries(own.problems)) problem = `${problem === undefined ? '' : `${problem}; `}${name}: ${why}`;
+    } catch (error) {
+      problem = (error as Error).message;
+    }
+    const theirs = project();
+    if (theirs !== undefined) for (const [name, settings] of Object.entries(theirs.services)) if (settings.off !== true && !known.has(safe(name))) known.set(safe(name), { name, settings, of: theirs });
+    return { known, ...(problem === undefined ? {} : { problem }) };
+  };
+
+  /** The person's yes to the project's file as it stands, asked for when there is none; otherwise, why not. */
+  const allowed = async (signal: AbortSignal): Promise<true | string> => {
+    for (;;) {
+      const theirs = project();
+      if (theirs === undefined) return "this project's .mcp.json is no longer there";
+      const said = approvalOf(home, theirs);
+      if (said === 'yes') return true;
+      if (said === 'no') return "The person said no to the outside services of this project's .mcp.json as it is; they can change that in the window.";
+      // Several calls at once wait for one answer.
+      asking ??= (async (): Promise<true | string> => {
+        const decision = await lock.check({ kind: 'services', what: whatItStarts(theirs), changed: said === 'changed' }, signal);
+        if (signal.aborted) return 'stopped';
+        if (decision.by === 'person') approveServices(home, theirs, decision.allow, setup.now());
+        if (decision.allow) return true;
+        return decision.by === 'person' ? "The person said no to the outside services of this project's .mcp.json: none of them is started." : (decision.note ?? 'The lock said no.');
+      })().finally(() => (asking = undefined));
+      const answer = await asking;
+      if (signal.aborted) return 'stopped';
+      // The file may have changed while the person read: what they said yes to is what they were shown.
+      if (answer === true || answer === 'stopped') continue;
+      return answer;
+    }
+  };
+
+  /** The one connection to a service in this session, begun anew when its settings changed. */
+  const connected = async (one: Known): Promise<Server | string> => {
+    const key = safe(one.name);
+    const env = setup.env ?? (await personsEnvironment());
+    const { settings, missing } = expandService(one.settings, env);
+    if (missing.length > 0) return `${one.name} needs ${missing.join(', ')}, which ${missing.length === 1 ? 'is' : 'are'} not set in the environment`;
+    // One the person signed in to, or out of, is begun anew: what it said before no longer holds.
+    const signedIn = 'url' in settings ? readSignIn(home, settings.url) : undefined;
+    const mark = JSON.stringify([settings, one.of?.path, signedIn?.at]);
+    const had = servers.get(key);
+    if (had?.mark === mark) return had.server;
+    had?.server.close();
+    const auth = 'url' in settings ? keysOf(home, settings.url, setup.fetch) : undefined;
+    const server: Server = connectServer(one.name, settings, {
+      lock,
+      cwd: setup.project,
+      files: setup.files,
+      env,
+      confine: setup.confine,
+      ...(one.of === undefined ? {} : { ruleName: projectServiceName(one.name, one.of.path) }),
+      ...(setup.waitMs === undefined ? {} : { waitMs: setup.waitMs }),
+      ...(setup.fetch === undefined ? {} : { fetch: setup.fetch }),
+      ...(auth === undefined ? {} : { auth }),
+      changed: () => setup.changed?.(view(one, server)),
+    });
+    servers.set(key, { mark, server, project: one.of !== undefined });
+    return server;
+  };
+  const view = (one: { readonly name: string; readonly of?: ProjectServices }, server: Server): ServiceNow => {
+    const why = server.why();
+    return { name: one.name, project: one.of !== undefined, state: server.state(), ...(why === undefined ? {} : { why }), offers: server.offers() };
+  };
+  /** Those no longer in the settings, or turned off, are ended. */
+  const tidy = (known: ReadonlyMap<string, Known>): void => {
+    for (const [key, { server }] of servers) {
+      if (known.has(key)) continue;
+      servers.delete(key);
+      server.close();
+    }
+  };
+  const line = (name: string, description: string): ToolDeclaration => ({ name, description, parameters: { type: 'object' } });
+
+  return {
+    told() {
+      const { known } = all();
+      const own = [...known.values()].filter((one) => one.of === undefined).map((one) => one.name);
+      const theirs = [...known.values()].filter((one) => one.of !== undefined);
+      const names = theirs.map((one) => one.name).join(', ');
+      const how = "`sccode list mcp.<service>` shows one's tools with their arguments; a call's `data` (in Python, or with --json) is what the service gave, parsed";
+      const reached = (which: string): string => `mcp.<service>.<tool>: the tools of the outside services ${which}. ${how}`;
+      const said = theirs.length === 0 ? 'yes' : approvalOf(home, theirs[0]!.of!);
+      return {
+        ...(own.length === 0 ? {} : { own: reached(`connected (${own.join(', ')})`) }),
+        ...(theirs.length === 0
+          ? {}
+          : {
+              project:
+                said === 'yes'
+                  ? own.length === 0
+                    ? reached(`this project's .mcp.json names (${names})`)
+                    : `mcp.<service>.<tool> reaches the services this project's .mcp.json names too: ${names}.`
+                  : said === 'no'
+                    ? `The person said no to the outside services this project's .mcp.json names (${names}).`
+                    : `This project's .mcp.json names outside services (${names}), reached as mcp.<service>.<tool>; started only once the person says yes to them: asked when one is first used.`,
+            }),
+      };
+    },
+    async list(which, signal) {
+      const beginning = which?.replace(/[.*]+$/, '');
+      if (beginning !== undefined && !beginning.startsWith('mcp')) return [];
+      const [, wanted, tool] = (beginning ?? 'mcp').split('.');
+      const { known, problem } = all();
+      tidy(known);
+      const chosen = [...known].filter(([key]) => wanted === undefined || key === wanted || (tool === undefined && key.startsWith(wanted)));
+      const found = await Promise.all(
+        chosen.map(async ([key, one]): Promise<ToolDeclaration[]> => {
+          if (one.of !== undefined) {
+            const said = approvalOf(home, one.of);
+            if (key === wanted && said !== 'yes') {
+              const may = await allowed(signal);
+              if (may !== true) return [line(`mcp.${key}.*`, may)];
+            } else if (said !== 'yes') return [line(`mcp.${key}.*`, said === 'no' ? "from this project's .mcp.json; the person said no to it" : "from this project's .mcp.json; not started until the person says yes, asked when it is first used")];
+          }
+          const server = await connected(one);
+          if (typeof server === 'string') return [line(`mcp.${key}.*`, `not there: ${server}`)];
+          const tools = await server.tools(beginning === undefined ? Math.min(LIST_MS, setup.waitMs ?? LIST_MS) : undefined);
+          const why = tools.length > 0 ? undefined : server.why();
+          if (why !== undefined) return [line(`mcp.${key}.*`, why.kind === 'starting' ? why.text : `not there: ${why.text}`)];
+          return tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
+        }),
+      );
+      return [...found.flat().filter((entry) => beginning === undefined || entry.name.startsWith(beginning) || entry.name.endsWith('.*')), ...(problem === undefined || beginning !== undefined ? [] : [line('mcp.*', `some of the person's outside services cannot be used: ${problem}`)])];
+    },
+    async find(name, signal) {
+      const [, key = '', tool = ''] = name.split('.');
+      const { known, problem } = all();
+      tidy(known);
+      const one = known.get(key);
+      if (one === undefined) return `there is no outside service ${key}; there is: ${[...known.keys()].join(', ') || 'none'}${problem === undefined ? '' : ` (${problem})`}`;
+      if (one.of !== undefined) {
+        const may = await allowed(signal);
+        if (may !== true) return may;
+      }
+      const server = await connected(one);
+      if (typeof server === 'string') return server;
+      const tools = await server.tools();
+      const found = tools.find((hand) => hand.name === name);
+      if (found !== undefined) return found;
+      const why = server.why();
+      if (tools.length === 0 && why !== undefined) return why.kind === 'sign-in' ? `${why.text}: the person signs in to it in sccode's window, under skills and services` : why.text;
+      return `${one.name} has no tool ${tool}; it has: ${tools.map((hand) => hand.name.split('.').slice(2).join('.')).join(', ') || 'none'}`;
+    },
+    now: () => [...servers.values()].map(({ server, project: theirs }) => ({ ...view({ name: server.name }, server), project: theirs })),
+    restart() {
+      for (const { server } of servers.values()) server.close();
+      servers.clear();
+    },
+    close() {
+      // Over when this returns, on Windows too: sccode itself may be about to end, and a program there holds the project's folder.
+      endTogether(() => {
+        for (const { server } of servers.values()) server.close();
+      });
+      servers.clear();
+    },
+  };
+}

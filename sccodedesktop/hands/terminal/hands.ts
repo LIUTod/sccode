@@ -1,0 +1,573 @@
+/**
+ * The agent's terminals, in the library: `terminal.list`, `open`, `type`, `press`, `read`,
+ * `wait`, `show`, `close`. What comes back is the screen as a person sees it, and facts the program measured — what
+ * runs in front, how it ended, for how long nothing was printed. Whether a program waits for an answer is for the
+ * model to read off the screen.
+ *
+ * A terminal is no way around the lock. The whole shell is shut in as a command is, and each line entered at its
+ * prompt is asked about as a command (`run`), read off the prompt itself. Typing into a program that runs is `type`.
+ * The person's terminals are not shut in, so they are only read; and one the person has taken over takes nothing from
+ * the agent.
+ */
+
+import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+
+import type { Hand, HandContext, HandResult } from '@sccode/kernel';
+
+import { fenced } from '../fence.ts';
+import { toGate } from '../gate.ts';
+import { asWindows, withItsTools } from '../gitbash.ts';
+import type { Decision, Lock } from '../lock/lock.ts';
+import { real, writeVerdict } from '../lock/places.ts';
+import { dialectOf, type Dialect } from '../lock/reading.ts';
+import { firstOf, lastOf } from '../output.ts';
+import { personsEnvironment, type Environment } from '../shell.ts';
+import { KEY_NAMES, keyBytes, pasted } from './keys.ts';
+import type { Mark } from './screen.ts';
+import { Sent } from './sent.ts';
+import { agentsStart, shellName, terminalEnvironment } from './shells.ts';
+import type { Settled, Terminal, Terminals, Using } from './terminals.ts';
+
+export interface TerminalHandsSetup {
+  readonly lock: Lock;
+  readonly terminals: Terminals;
+  readonly project: string;
+  readonly session: string;
+  /** The shell commands run in; the agent's terminals run the same, without the person's start-up files. */
+  readonly shell: string;
+  readonly env?: Environment;
+  /** Where the start-up files of the agent's shells are kept: a folder no command can write. */
+  readonly place: string;
+  /** Only reads (a member's). */
+  readonly reads?: boolean;
+}
+
+/** The most of a screen or of what was printed that is handed over at once. */
+const MOST_CHARACTERS = 16_000;
+/** Lines a read gives when asked for more than the screen, and the most. */
+const MOST_LINES = 2000;
+/** After typing: settled when nothing was printed for this long; at most this long is waited. */
+const QUIET_MS = 300;
+const SETTLE_MS = 2000;
+/** A shell just opened has this long to show its prompt. */
+const PROMPT_MS = 5000;
+/** Escape alone is a key; right before other bytes it begins a sequence. It is given time to be taken as itself. */
+const ESCAPE_MS = 100;
+/** Enter comes this long after the text at most: programs that watch for pasted text take both together as one paste. */
+const ENTER_MS = 150;
+/**
+ * A program that takes pasted text as such takes an Enter close behind other keys for a line break in it, and may draw
+ * what it was given only a moment later: Enter comes once that has been still for a while, within these bounds.
+ */
+const BOX_STILL_MS = 100;
+const BOX_LEAST_MS = 200;
+const BOX_MOST_MS = 600;
+/** What was typed has this long to show on the line before it is entered. */
+const SHOWN_MS = 1000;
+const WAIT_S = 30;
+const MOST_WAIT_S = 600;
+
+/** Programs that take lines as a prompt does: what is entered in them is asked about as a command. */
+const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'ash', 'ksh', 'mksh', 'tcsh', 'csh', 'nu', 'pwsh', 'powershell', 'cmd', 'ssh', 'su']);
+
+/** How a shell reads a line, and where: the lock tells by it what a line does (`lock/danger.ts`). */
+const readBy = (shell: string, cwd: string): { readonly cwd: string; readonly dialect?: Dialect } => {
+  const dialect = dialectOf(shell);
+  return { cwd, ...(dialect === undefined ? {} : { dialect }) };
+};
+
+/** Characters that are keys, not text. */
+const CONTROL = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/;
+
+const COMPLETES = 'it has a tab in it, which completes the line at this prompt as the key does.';
+
+const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
+const terminalParameter = { type: 'number', description: 'Its number, as terminal.list shows it.' };
+const seconds = (ms: number): string => `${String(Math.round(ms / 1000))} s`;
+
+/** `text` as the model gave it: words to find, or a pattern between slashes. */
+function finder(text: string): ((lines: string) => boolean) | undefined {
+  const pattern = /^\/(.+)\/([imsu]*)$/s.exec(text);
+  if (pattern === null) return (lines) => lines.includes(text);
+  try {
+    const found = new RegExp(pattern[1]!, pattern[2]!.includes('m') ? pattern[2] : `${pattern[2]!}m`);
+    return (lines) => found.test(lines);
+  } catch {
+    return undefined;
+  }
+}
+
+export function terminalHands(setup: TerminalHandsSetup): Hand[] {
+  const { lock, terminals } = setup;
+  /** Where the agent's last input in each terminal was made, and whether it was a line entered. */
+  const inputs = new WeakMap<Terminal, { readonly mark: Mark; readonly entered: boolean }>();
+  const escaped = new WeakMap<Terminal, number>();
+  /** What was sent to each and not entered yet; begun anew once the person has had the keyboard. */
+  const lines = new WeakMap<Terminal, { readonly sent: Sent; readonly takes: number }>();
+  const sentTo = (one: Terminal): Sent => {
+    const had = lines.get(one);
+    if (had?.takes === one.takes) return had.sent;
+    const sent = new Sent(one.takes === 0);
+    lines.set(one, { sent, takes: one.takes });
+    return sent;
+  };
+
+  const whose = (one: Terminal): string => (one.by === 'person' ? "the person's" : one.session === setup.session ? 'yours' : "another session's");
+  /** The facts about a terminal, in one line. */
+  const facts = (one: Terminal): string => {
+    const view = one.view();
+    const at = relative(setup.project, view.cwd);
+    return [
+      `Terminal ${String(one.n)}, ${whose(one)}`,
+      view.exited !== undefined
+        ? `its shell ended${view.exited.signal === undefined ? ` with exit code ${String(view.exited.code)}` : ` by signal ${String(view.exited.signal)}`}`
+        : view.busy
+          ? `running ${(one.front ?? 'a program').split('\n')[0]!}`
+          : `at the prompt${view.code === undefined ? '' : `, the last command ended with exit code ${String(view.code)}`}`,
+      ...(view.exited === undefined && view.full ? [`full-screen, ${String(view.cols)}×${String(view.rows)}, the cursor at row ${String(one.screen.cursor.row)}, column ${String(one.screen.cursor.col)}`] : []),
+      ...(view.exited === undefined && one.quiet >= 1500 ? [`nothing printed for ${seconds(one.quiet)}`] : []),
+      ...(at === '' ? [] : [`in ${at.startsWith('..') || isAbsolute(at) ? view.cwd : at}`]),
+      ...(view.title === undefined || view.title === view.name ? [] : [`its title: ${view.title}`]),
+      ...(view.taken ? ['the person has its keyboard'] : []),
+    ].join(' · ');
+  };
+
+  const cut = (lines: readonly string[]): string => {
+    let text = lines.join('\n');
+    if (text.length <= MOST_CHARACTERS) return text;
+    text = lastOf(text, MOST_CHARACTERS);
+    text = text.slice(text.indexOf('\n') + 1);
+    const left = lines.length - text.split('\n').length;
+    return `[… ${String(left)} lines before these: terminal.read with lines and skip gives them …]\n${text}`;
+  };
+  const words = (one: Terminal, lines: readonly string[]): string => (lines.every((line) => line.trim() === '') ? '(nothing on it)' : fenced(`terminal ${String(one.n)}`, cut(lines)));
+
+  /** The screen as it is, with the facts, and what is drawn as the chosen line of a menu. */
+  const screenOf = (one: Terminal, first?: string): HandResult => {
+    const marked = one.exited === undefined && one.busy ? one.screen.marked() : [];
+    return {
+      ok: true,
+      text: [
+        ...(first === undefined ? [] : [first]),
+        facts(one),
+        ...(marked.length === 0 ? [] : [`Drawn reversed or on a colour: ${marked.map((run) => `row ${String(run.row)} ${JSON.stringify(run.text.trim())}`).join(', ')}`]),
+        words(one, one.screen.text()),
+      ].join('\n'),
+    };
+  };
+  /** After typing: what was printed since; the whole screen when a program has it. */
+  const after = (one: Terminal, first?: string): HandResult => {
+    const input = inputs.get(one);
+    if (one.screen.full || input === undefined) return screenOf(one, first);
+    const { lines, lost, redrawn } = one.screen.since(input.mark);
+    if (lost || redrawn) return screenOf(one, first);
+    const printed = lines.some((line) => line.trim() !== '');
+    return { ok: true, text: [...(first === undefined ? [] : [first]), facts(one), ...(printed ? ['Since then:', words(one, lines)] : ['Nothing was printed since.'])].join('\n') };
+  };
+
+  const find = (raw: unknown): Terminal | HandResult => {
+    const n = (raw as { terminal?: unknown }).terminal;
+    if (typeof n !== 'number') return { ok: false, text: 'Give the number of the terminal.' };
+    return terminals.find(setup.project, n) ?? { ok: false, text: `There is no terminal ${String(n)} in this project now; terminal.list shows those there are.` };
+  };
+  /** One the agent may type into now, or why not. */
+  const own = (raw: unknown, what: string): Terminal | HandResult => {
+    const one = find(raw);
+    if ('ok' in one) return one;
+    if (one.by === 'person') return { ok: false, text: `${what}: terminal ${String(one.n)} is the person's: it can be read, not typed into or closed. terminal.open opens one of yours.` };
+    if (one.session !== setup.session) return { ok: false, text: `${what}: terminal ${String(one.n)} is another session's: it can be read, not typed into or closed.` };
+    return heldBack(one, what) ?? one;
+  };
+  const heldBack = (one: Terminal, what: string, signal?: AbortSignal): HandResult | undefined => {
+    if (signal?.aborted === true) return { ok: false, text: `${what}: stopped.` };
+    if (one.exited !== undefined) return { ok: false, text: `${what}: the shell of terminal ${String(one.n)} has ended.` };
+    if (one.taken) return { ok: false, text: `${what}: the person has taken the keyboard of terminal ${String(one.n)}. It can still be read; it takes your input again once they give it back.` };
+    return undefined;
+  };
+  const refused = (what: string, decision: Decision): HandResult => ({ ok: false, text: `${what}. ${decision.note ?? 'The lock said no.'}` });
+  const reads = (ctx: HandContext): void => ctx.gate({ allow: true, by: 'rule', rule: 'reads' });
+
+  /** Whether lines entered now are commands: the shell stands at its prompt, or what runs in it is a shell itself. */
+  const atPrompt = (one: Terminal): boolean => !one.busy || (!one.screen.full && (one.front ?? '').split(/\s+/).some((word) => SHELLS.has(shellName(word))));
+
+  /** Whether the shell would take a tab in the text for the key that completes: what is entered would then be another line. */
+  const completes = (one: Terminal, text: string): boolean => text.includes('\t') && atPrompt(one) && !one.screen.bracketedPaste;
+
+  /**
+   * What would be entered with `text`: as the screen shows the line, and as it was sent, which is the same unless
+   * history, completion, a program or something printed over it had a part in it. Undefined when nothing is entered.
+   */
+  const lineIn = async (one: Terminal, text: string, enters: boolean, prompt: boolean, signal: AbortSignal): Promise<{ readonly command: string; readonly also: readonly string[]; readonly unread?: true } | undefined> => {
+    const sent = sentTo(one);
+    const marked = one.screen.at === 'prompt';
+    sent.at(marked ? one.screen.prompts : undefined, one.screen.typed(prompt));
+    if (!enters) return undefined;
+    const shown = (): string => (marked || !prompt ? one.screen.typed(prompt) : sent.after(one.screen.typed(true)));
+    if (prompt && !sent.shownIn(shown())) await one.settled({ until: () => sent.shownIn(shown()), maxMs: SHOWN_MS, signal });
+    const there = shown();
+    const known = sent.with(text).trim();
+    const read = `${there}${text}`.trim();
+    if (known === '' && read === '') return undefined;
+    // After Escape the first letter may be a key that enters what stands there without it.
+    const without = text !== '' && sent.enters([...text][0]!) ? [sent.with('').trim(), there.trim()] : [];
+    const either = (first: string, second: string) => ({ command: first === '' ? second : first, also: [second, ...without] });
+    if (!prompt) return either(known, read);
+    if (!sent.shownIn(there)) return { command: [...new Set([known, read])].filter((line) => line !== '').join('\n'), also: [known, read, ...without], unread: true };
+    if (sent.is(there)) return { command: known, also: without };
+    return sent.goesOn ? either(known, read) : either(read, known);
+  };
+
+  /** Asks the lock about typing `text` (entered, or only typed) or a key, and records the answer. */
+  const allowed = async (one: Terminal, text: string, enters: boolean, said: string, ctx: HandContext, stops = false): Promise<HandResult | undefined> => {
+    const what = `${one.view().name} (terminal ${String(one.n)}): ${said.length > 200 ? `${firstOf(said, 199)}…` : said}`;
+    const prompt = atPrompt(one);
+    const line = await lineIn(one, text, enters, prompt, ctx.signal);
+    const { unconfined } = one;
+    // A shell run inside this one may read lines in another way: nothing is vouched for by how this one would.
+    const its = readBy(one.shell, one.view().cwd);
+    const shell = one.busy && its.dialect === 'posix' ? { cwd: its.cwd } : its;
+    const decision =
+      prompt && line !== undefined
+        ? await lock.check({ kind: 'run', ...line, unconfined, shell, typed: true }, ctx.signal)
+        : // Stopping what it started itself is no more than closing it.
+          await lock.check({ kind: 'type', what, ...(prompt || stops ? {} : { program: one.front ?? one.view().name }), ...(line === undefined ? {} : { line: line.command, also: line.also, unconfined, shell }) }, ctx.signal);
+    if (ctx.signal.aborted) return { ok: false, text: 'Not typed: stopped.' };
+    ctx.gate(toGate(decision));
+    if (!decision.allow) return refused('Not typed', decision);
+    // The person may have been asked, and typed in it themselves meanwhile.
+    return heldBack(one, 'Not typed');
+  };
+
+  /**
+   * Puts bytes in, once a lone Escape before them has been taken as a key. Not when the call was stopped by then, or
+   * the person has the keyboard: what is given back then says so, beginning with `otherwise`.
+   */
+  const put = async (one: Terminal, bytes: string, ctx: HandContext, otherwise: string): Promise<HandResult | undefined> => {
+    const since = performance.now() - (escaped.get(one) ?? -Infinity);
+    if (since < ESCAPE_MS) await new Promise((done) => setTimeout(done, ESCAPE_MS - since));
+    const no = heldBack(one, otherwise, ctx.signal);
+    if (no !== undefined) return no;
+    one.enter(bytes);
+    if (bytes === '\x1b') escaped.set(one, performance.now());
+    return undefined;
+  };
+
+  /** `shows`: a prompt draws what it is given. On a busy computer that comes later than what is still for a moment is taken for done: it is waited for first. */
+  const settle = async (one: Terminal, ended: number, ctx: HandContext, shows = false): Promise<void> => {
+    const began = performance.now();
+    if (shows) await one.settled({ until: () => one.quiet < performance.now() - began, maxMs: SHOWN_MS, signal: ctx.signal });
+    await one.settled({ until: () => one.screen.ended > ended && one.screen.at === 'prompt', quietMs: QUIET_MS, maxMs: SETTLE_MS, signal: ctx.signal });
+  };
+
+  const using = async (one: Terminal, how: Using, work: () => Promise<HandResult>): Promise<HandResult> => {
+    const done = one.use(how);
+    try {
+      return await work();
+    } finally {
+      done();
+    }
+  };
+
+  /** Until Enter may follow text given to a program that takes pastes. */
+  const shownInBox = async (one: Terminal, signal: AbortSignal): Promise<void> => {
+    const began = performance.now();
+    const passed = (): number => performance.now() - began;
+    await one.settled({ until: () => one.quiet < passed(), maxMs: BOX_MOST_MS, signal });
+    await one.settled({ quietMs: BOX_STILL_MS, maxMs: Math.max(0, BOX_MOST_MS - passed()), signal });
+    if (passed() < BOX_LEAST_MS && !signal.aborted) await new Promise((done) => setTimeout(done, BOX_LEAST_MS - passed()));
+  };
+
+  /** Types text, with Enter after it or not, and gives back what came of it. `otherwise`: what is said when nothing went in. */
+  const typeInto = async (one: Terminal, text: string, enter: boolean, ctx: HandContext, otherwise = 'Not typed', first?: string): Promise<HandResult> => {
+    terminals.tell({ kind: 'acts', terminal: one, session: setup.session });
+    const { ended } = one.screen;
+    inputs.set(one, { mark: one.mark(), entered: enter });
+    const sent = sentTo(one);
+    const prompt = atPrompt(one);
+    /** A program of its own is in front, not a shell at its prompt, and takes pastes. */
+    const box = !prompt && one.screen.bracketedPaste;
+    if (text !== '') {
+      // A tab goes in as a paste too: typed, it is the key that completes.
+      const paste = /[\t\r\n]/.test(text);
+      const whole = paste && one.screen.bracketedPaste;
+      // Lines given to a program were judged as they went in; a shell keeps them at its prompt until Enter.
+      const lasts = whole && box && /[\r\n]/.test(text);
+      const no = await put(one, paste ? pasted(text, one.screen.bracketedPaste) : text, ctx, otherwise);
+      if (no !== undefined) return no;
+      if (lasts) sent.forget();
+      else sent.typed(text, whole);
+      if (enter) await (box ? shownInBox(one, ctx.signal) : one.settled({ quietMs: 30, maxMs: ENTER_MS, signal: ctx.signal }));
+    }
+    if (enter) {
+      const no = await put(one, '\r', ctx, text === '' ? otherwise : `${first === undefined ? '' : `${first} `}The text was typed into terminal ${String(one.n)}; Enter was not pressed`);
+      if (no !== undefined) return no;
+      sent.pressed('\r');
+    }
+    await settle(one, ended, ctx, prompt);
+    // Whether the program took it, or the text still stands in its box, is read off all of its screen.
+    return box && enter && one.busy ? screenOf(one, first) : after(one, first);
+  };
+
+  const list: Hand = {
+    name: 'terminal.list',
+    description: "The terminals of this project, the person's and yours: number, name, what runs in it and how it stands.",
+    parameters: object({}),
+    concurrent: true,
+    async run(_raw, ctx) {
+      reads(ctx);
+      const all = terminals.list(setup.project);
+      return { ok: true, text: all.length === 0 ? 'No terminals are open in this project.' : all.map(facts).join('\n') };
+    },
+  };
+
+  const read: Hand = {
+    name: 'terminal.read',
+    description: "The screen of a terminal as it is now, as text: yours or the person's. With lines, the last lines it printed instead, further back with skip (not of a full-screen program, which has only its screen).",
+    parameters: object({ terminal: terminalParameter, lines: { type: 'number', description: `How many of the last lines, at most ${String(MOST_LINES)}.` }, skip: { type: 'number', description: 'Leave out this many of the last ones.' } }, ['terminal']),
+    concurrent: true,
+    async run(raw, ctx) {
+      const one = find(raw);
+      if ('ok' in one) return one;
+      reads(ctx);
+      return using(one, 'reading', async () => {
+        // What was written before this moment is on it.
+        await new Promise<void>((done) => one.screen.write('', done));
+        const { lines, skip } = raw as { lines?: unknown; skip?: unknown };
+        if (typeof lines !== 'number' || one.screen.full) return screenOf(one);
+        const part = one.screen.lines(Math.max(1, Math.min(MOST_LINES, Math.floor(lines))), typeof skip === 'number' ? Math.max(0, Math.floor(skip)) : 0);
+        return { ok: true, text: `${facts(one)}\nLines ${String(part.from)} to ${String(part.to)} of the ${String(part.of)} kept:\n${words(one, part.lines)}` };
+      });
+    },
+  };
+
+  const wait: Hand = {
+    name: 'terminal.wait',
+    description: "Wait in a terminal, yours or the person's, until a text appears, nothing has been printed for a while, or the program in front ends; then its screen. The time running out is no failure: the screen comes back as it is.",
+    parameters: object(
+      {
+        terminal: terminalParameter,
+        until: { type: 'string', description: 'A text on the screen (in one of yours, printed since you last typed), between slashes a regular expression (/passed|failed/); or "quiet": nothing printed for `quiet` seconds; or "ended": the program in front has ended. "quiet" by default.' },
+        text: { type: 'string', description: 'The text, instead of in until.' },
+        quiet: { type: 'number', description: 'Seconds without anything printed. 2 by default.' },
+        timeout: { type: 'number', description: `Seconds at most, up to ${String(MOST_WAIT_S)}. ${String(WAIT_S)} by default.` },
+      },
+      ['terminal'],
+    ),
+    concurrent: true,
+    async run(raw, ctx) {
+      const one = find(raw);
+      if ('ok' in one) return one;
+      const { until: asked, text, quiet, timeout } = raw as { until?: unknown; text?: unknown; quiet?: unknown; timeout?: unknown };
+      // The text may stand in either: `until: "ready"`, `text: "ready"`, `until: "text", text: "ready"`.
+      const given = typeof text === 'string' && text !== '' ? text : typeof asked === 'string' && !['', 'text', 'quiet', 'ended'].includes(asked) ? asked : undefined;
+      const until = asked === 'quiet' || asked === 'ended' ? asked : given !== undefined || asked === 'text' ? 'text' : 'quiet';
+      const appears = until === 'text' && given !== undefined ? finder(given) : undefined;
+      if (until === 'text' && appears === undefined) return { ok: false, text: given === undefined ? 'Give the text to wait for.' : `${given} is not a regular expression.` };
+      // More than there can be is mostly milliseconds: waiting so long for nothing helps no one.
+      if (typeof timeout === 'number' && timeout > MOST_WAIT_S) return { ok: false, text: `Not waited: timeout is in seconds, ${String(MOST_WAIT_S)} at most.` };
+      const within = typeof timeout === 'number' && Number.isFinite(timeout) ? timeout : WAIT_S;
+      if (until === 'quiet' && typeof quiet === 'number' && quiet > within) return { ok: false, text: `Not waited: quiet is in seconds, and ${String(quiet)} of them do not pass within the timeout of ${String(within)}.` };
+      reads(ctx);
+      const most = (typeof timeout === 'number' && Number.isFinite(timeout) ? Math.max(0.1, Math.min(MOST_WAIT_S, timeout)) : WAIT_S) * 1000;
+      const silence = (typeof quiet === 'number' && Number.isFinite(quiet) ? Math.max(0.1, quiet) : 2) * 1000;
+      const seen = (): boolean => {
+        const input = one.by === 'agent' ? inputs.get(one) : undefined;
+        if (one.screen.full || input === undefined) return appears!(one.screen.text().join('\n'));
+        const { lines, lost, redrawn } = one.screen.since(input.mark);
+        // The line it entered is on the screen too, as typed: not what is waited for.
+        const since = input.entered && !lost ? lines.slice(1) : lines;
+        // Marked in a full-screen program that has gone since: what the buffer holds may all be from before it.
+        if (input.mark.marker === undefined) return appears!(one.screen.text().join('\n'));
+        return appears!([...(redrawn ? one.screen.text() : []), ...since].join('\n'));
+      };
+      const began = performance.now();
+      return using(one, 'waiting', async () => {
+        const came: Settled = await one.settled({
+          ...(until === 'text' ? { until: seen } : until === 'ended' ? { until: () => !one.busy } : {}),
+          ...(until === 'quiet' ? { quietMs: silence } : {}),
+          maxMs: most,
+          signal: ctx.signal,
+        });
+        if (came === 'stopped') return { ok: false, text: 'Stopped waiting.' };
+        const took = `${String(Math.round((performance.now() - began) / 100) / 10)} s`;
+        const said =
+          came === 'time' ? `Not yet after ${took}.` : came === 'ended' ? `The terminal's shell ended after ${took}.` : until === 'text' ? `The text is there, after ${took}.` : until === 'quiet' ? `Nothing was printed for ${seconds(silence)}.` : `No program is in front, after ${took}.`;
+        return screenOf(one, said);
+      });
+    },
+  };
+  if (setup.reads === true) return [list, read, wait];
+
+  const open: Hand = {
+    name: 'terminal.open',
+    description: `Open a terminal of your own, for what needs one: a program that asks, a full-screen program, a server to watch, another agent. A shell starts in it, and your command is typed into it. It stays open, numbered beside the person's, who can see it and type into it. Commands that only run and end are simpler with shell.`,
+    parameters: object({
+      command: { type: 'string', description: 'Typed at its prompt and entered. Without one, only the shell.' },
+      cwd: { type: 'string', description: 'The folder it starts in, in the project (relative) or absolute. The project by default.' },
+      name: { type: 'string', description: 'What to call it for the person. What runs in it, by default.' },
+      writable: { type: 'array', items: { type: 'string' }, description: 'Folders outside the project a program in it must write (its own settings, say). Asks the person.' },
+      unconfined: { type: 'boolean', description: "Without the lock (it may then write anywhere except sccode's own record and settings). Asks the person, for it and for each line entered in it." },
+    }),
+    concurrent: false,
+    async run(raw, ctx) {
+      const args = raw as { command?: unknown; cwd?: unknown; name?: unknown; writable?: unknown; unconfined?: unknown };
+      const command = typeof args.command === 'string' ? args.command.trim() : '';
+      if (CONTROL.test(command)) return { ok: false, text: 'Not opened: the command has control characters in it; keys are pressed with terminal.press.' };
+      const cwd = typeof args.cwd === 'string' ? resolve(setup.project, asWindows(args.cwd)) : setup.project;
+      if (!existsSync(cwd) || !statSync(cwd).isDirectory()) return { ok: false, text: `Not opened: there is no folder ${cwd}.` };
+      const unconfined = args.unconfined === true;
+      const wanted = (Array.isArray(args.writable) ? args.writable : []).filter((folder): folder is string => typeof folder === 'string' && folder !== '').map((folder) => real(folder.startsWith('~') ? join(homedir(), folder.slice(1)) : resolve(setup.project, asWindows(folder))));
+      // One decision is recorded for the call: the refusal, or the person's word when they were asked, or the rule.
+      let decided: Decision | undefined;
+      const asks = async (action: Parameters<Lock['check']>[0]): Promise<Decision> => {
+        const decision = await lock.check(action, ctx.signal);
+        if (decided?.by !== 'person' || !decision.allow) decided = decision;
+        return decision;
+      };
+      const steps: Parameters<Lock['check']>[0][] = [
+        { kind: 'type', what: 'open a terminal' },
+        ...wanted.filter((folder) => !['writable', 'scratch'].includes(writeVerdict(folder, lock.places))).map((path) => ({ kind: 'write', path, folder: true }) as const),
+        { kind: 'run', command: command === '' ? shellName(setup.shell) : command, unconfined, shell: readBy(setup.shell, cwd), typed: true },
+      ];
+      let within = lock.places;
+      for (const step of steps) {
+        const decision = await asks(step);
+        if (ctx.signal.aborted) return { ok: false, text: 'Not opened: stopped.' };
+        if (!decision.allow) {
+          ctx.gate(toGate(decision));
+          return refused('Not opened', decision);
+        }
+        if (step.kind === 'run') within = decision.within ?? lock.places;
+      }
+      ctx.gate(toGate(decided!));
+      // The system's sandbox lets a folder that is not there yet be made; bwrap can only open one that is.
+      if (process.platform === 'linux') for (const folder of wanted) mkdirSync(folder, { recursive: true });
+      const { confinement } = lock;
+      let one: Terminal;
+      try {
+        const env = terminalEnvironment(withItsTools(setup.shell, setup.env ?? (await personsEnvironment(setup.shell))));
+        const start = agentsStart(setup.shell, setup.place, env);
+        one = terminals.open({
+          project: setup.project,
+          cwd,
+          by: 'agent',
+          session: setup.session,
+          shell: start.argv[0]!,
+          start: { argv: confinement.wrap(start.argv, wanted.length === 0 ? within : { ...within, writable: [...within.writable, ...wanted] }), env: start.env },
+          ...(typeof args.name === 'string' && args.name.trim() !== '' ? { name: args.name } : {}),
+          confined: confinement.working && !unconfined,
+          ...(unconfined ? { why: 'opened without the lock' } : confinement.working ? {} : { why: confinement.why ?? 'nothing shuts commands in here' }),
+          ...(unconfined ? { unconfined: true } : {}),
+        });
+      } catch (error) {
+        return { ok: false, text: `Not opened: ${error instanceof Error ? error.message : String(error)}.` };
+      }
+      terminals.tell({ kind: 'acts', terminal: one, session: setup.session });
+      return using(one, 'typing', async () => {
+        // Its prompt: marked, or for a shell without marks, the first thing it printed, once it has stopped printing.
+        const prompted = (): boolean => one.screen.at === 'prompt';
+        let ready = await one.settled({ until: () => prompted() || one.screen.text().length > 0, maxMs: PROMPT_MS, signal: ctx.signal });
+        if (ready === 'until' && !prompted()) ready = await one.settled({ until: prompted, quietMs: 150, maxMs: PROMPT_MS, signal: ctx.signal });
+        const { confined, why } = one.view();
+        const first = `Opened terminal ${String(one.n)}${confined ? '' : `; what runs in it is not shut in${why === undefined ? '' : `: ${why}`}`}.`;
+        if (ready === 'ended') return screenOf(one, first);
+        if (command === '') return screenOf(one, first);
+        if (completes(one, command)) return { ok: false, text: `${first} Its command was not typed: ${COMPLETES}` };
+        return typeInto(one, command, true, ctx, `${first} Its command was not typed`, first);
+      });
+    },
+  };
+
+  const type: Hand = {
+    name: 'terminal.type',
+    description: 'Type text into a terminal of yours, and press Enter after it if asked. Several lines go in as one paste where the program takes that. Comes back once it has settled, with what was printed since, or the screen of a full-screen program.',
+    parameters: object({ terminal: terminalParameter, text: { type: 'string' }, enter: { type: 'boolean', description: 'Press Enter after.' } }, ['terminal', 'text']),
+    concurrent: false,
+    async run(raw, ctx) {
+      const { text, enter } = raw as { text?: unknown; enter?: unknown };
+      if (typeof text !== 'string') return { ok: false, text: 'Give the text to type.' };
+      if (CONTROL.test(text)) return { ok: false, text: 'Not typed: the text has control characters in it; keys are pressed with terminal.press.' };
+      const one = own(raw, 'Not typed');
+      if ('ok' in one) return one;
+      const enters = enter === true || sentTo(one).enters(text);
+      if (enters && completes(one, text)) return { ok: false, text: `Not typed: ${COMPLETES}` };
+      const no = await allowed(one, text, enters, `${text}${enter === true ? ' ⏎' : ''}`, ctx);
+      return no ?? using(one, 'typing', () => typeInto(one, text, enter === true, ctx));
+    },
+  };
+
+  const press: Hand = {
+    name: 'terminal.press',
+    description: 'Press a key in a terminal of yours. Comes back as terminal.type does.',
+    parameters: object({ terminal: terminalParameter, key: { type: 'string', description: `${KEY_NAMES}.` }, times: { type: 'number', description: 'How often, up to 50.' } }, ['terminal', 'key']),
+    concurrent: false,
+    async run(raw, ctx) {
+      const { key, times } = raw as { key?: unknown; times?: unknown };
+      const often = typeof times === 'number' && Number.isFinite(times) ? Math.max(1, Math.min(50, Math.floor(times))) : 1;
+      const one = own(raw, 'Not pressed');
+      if ('ok' in one) return one;
+      const bytes = typeof key === 'string' ? keyBytes(key, one.screen.applicationCursor) : undefined;
+      if (bytes === undefined) return { ok: false, text: `Give a key: ${KEY_NAMES}.` };
+      // What enters the line at a prompt: Enter, and the keys that do the same.
+      const sent = sentTo(one);
+      const enters = sent.enters(bytes);
+      if (enters && often > 1 && atPrompt(one) && !/[\r\n]/.test(bytes)) return { ok: false, text: `Not pressed: ${String(key)} enters another line each time, and each is asked about; press it once at a time.` };
+      const no = await allowed(one, '', enters, `${String(key)}${often === 1 ? '' : ` ×${String(often)}`}`, ctx, bytes === '\x03');
+      if (no !== undefined) return no;
+      return using(one, 'typing', async () => {
+        terminals.tell({ kind: 'acts', terminal: one, session: setup.session });
+        const { ended } = one.screen;
+        const shows = enters && atPrompt(one);
+        inputs.set(one, { mark: one.mark(), entered: enters });
+        for (let n = 0; n < often; n += 1) {
+          // One at a time, so a program that draws after each key is where the next one finds it.
+          if (n > 0) await one.settled({ quietMs: 15, maxMs: 60, signal: ctx.signal });
+          const no = await put(one, bytes, ctx, n === 0 ? 'Not pressed' : `Pressed ${String(n)} of ${String(often)} times, then not`);
+          if (no !== undefined) return no;
+          sent.pressed(bytes);
+        }
+        await settle(one, ended, ctx, shows);
+        if (bytes === '\x03' || (bytes === '\x15' && sent.after(one.screen.typed(atPrompt(one))).trim() === '')) sent.forget();
+        return after(one);
+      });
+    },
+  };
+
+  const show: Hand = {
+    name: 'terminal.show',
+    description: "Offer a terminal to the person, yours or one of theirs: it comes to the front of the terminal window, which they open from its mark beside the conversation. Typing in one does not do that.",
+    parameters: object({ terminal: terminalParameter }, ['terminal']),
+    concurrent: false,
+    async run(raw, ctx) {
+      const one = find(raw);
+      if ('ok' in one) return one;
+      reads(ctx);
+      terminals.tell({ kind: 'show', terminal: one, session: setup.session });
+      return { ok: true, text: `Terminal ${String(one.n)} comes to the front of the terminal window beside the conversation, once the person is not typing in another.` };
+    },
+  };
+
+  const close: Hand = {
+    name: 'terminal.close',
+    description: 'End a terminal of yours, with what runs in it. They end by themselves with the session.',
+    parameters: object({ terminal: terminalParameter }, ['terminal']),
+    concurrent: false,
+    async run(raw, ctx) {
+      const one = find(raw);
+      if ('ok' in one) return one;
+      if (one.exited === undefined || one.by === 'person' || one.session !== setup.session) {
+        const mine = own(raw, 'Not closed');
+        if ('ok' in mine) return mine;
+      }
+      // Ending what this session itself started: nothing to ask, whatever the mode.
+      ctx.gate({ allow: true, by: 'rule', rule: 'own-terminal' });
+      const front = one.front;
+      await terminals.close(one.id, 'agent');
+      return { ok: true, text: `Closed terminal ${String(one.n)}${front === undefined ? '' : `, and ended ${front.split('\n')[0]!}`}.` };
+    },
+  };
+
+  return [list, open, type, press, read, wait, show, close];
+}

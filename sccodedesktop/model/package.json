@@ -1,0 +1,30 @@
+{
+  "name": "@sccode/model",
+  "private": true,
+  "type": "module",
+  "description": "Talking to model services: one adapter per protocol family (wire/), and the kernel's Model on top of them.",
+  "imports": {
+    "#/*": [
+      "./wire/*.ts",
+      "./wire/*/index.ts"
+    ]
+  },
+  "exports": {
+    ".": "./index.ts",
+    "./certificates": "./certificates.ts",
+    "./proxy": "./proxy.ts",
+    "./redirects": "./redirects.ts",
+    "./thinking": "./wire/thinking.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "0.95.2",
+    "@google/genai": "1.52.0",
+    "@sccode/home": "workspace:*",
+    "@sccode/kernel": "workspace:*",
+    "openai": "6.39.1",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}

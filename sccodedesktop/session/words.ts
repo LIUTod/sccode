@@ -1,0 +1,354 @@
+/**
+ * The words a face uses for what it shows: objective product language, never the agent
+ * speaking as a person, no feelings, a fixed word for each state, verbs on buttons; Simplified Chinese and English,
+ * one meaning one word. And the pace at which the model's words are let out on screen. Pure, with no Node modules:
+ * every face runs it, a browser page included.
+ */
+
+import { itemsOf } from './todo.ts';
+import type { CallView, TurnView } from './transcript.ts';
+
+/** A path inside the project, as the part after it; any other path as it is. Pure: faces run this in a browser. */
+function withinProject(path: string, project: string): string {
+  const slash = /[\\/]$/.test(project) ? project : `${project}${project.includes('\\') && !project.includes('/') ? '\\' : '/'}`;
+  return path.startsWith(slash) ? path.slice(slash.length) : path;
+}
+
+/** An address without its scheme; a page of this computer by its path, within the project when it is of it. */
+export function addressIn(url: string, project?: string): string {
+  if (!url.startsWith('file://')) return url.replace(/^https?:\/\//, '');
+  try {
+    const path = decodeURIComponent(new URL(url).pathname).replace(/^\/([A-Za-z]:)/, '$1');
+    return project === undefined ? path : withinProject(project.includes('\\') ? path.replaceAll('/', '\\') : path, project);
+  } catch {
+    return url;
+  }
+}
+
+export type Language = 'zh' | 'en';
+
+/** What the model is told when the person passes over its question; a face tells it from an answer by these words. */
+export const ASK_SKIPPED = 'The person passed over the question.';
+/** What the model is told when no one is there to answer; a face knows it by these words. */
+export const ASK_NO_ONE = 'No one can answer now.';
+
+/** What the person chose of the answers a question offers, when it allows several, and what they wrote with them. */
+export interface Answers {
+  readonly chosen: readonly string[];
+  readonly words: string;
+}
+const CHOSEN = 'Chosen:';
+const WRITTEN = '\nWritten: ';
+/** Those as the model is told them: what was chosen a line each, then what was written. Only written, it is those words. */
+export const answersSaid = ({ chosen, words }: Answers): string => (chosen.length === 0 ? words : `${CHOSEN}${chosen.map((one) => `\n- ${one}`).join('')}${words === '' ? '' : `${WRITTEN}${words}`}`);
+/** An answer in the record read back: which of the `options` (as the call gave them) were chosen, and the person's own words. */
+export function answersIn(said: string, options: unknown): Answers {
+  const offered = Array.isArray(options) ? options.map(String) : [];
+  if (offered.includes(said)) return { chosen: [said], words: '' };
+  const chosen: string[] = [];
+  let rest = said.startsWith(CHOSEN) ? said.slice(CHOSEN.length) : said;
+  const longest = offered.sort((a, b) => b.length - a.length);
+  for (let one: string | undefined; (one = longest.find((option) => [`\n- ${option}`, `\n- ${option}\n`].some((line, at) => (at === 0 ? rest === line : rest.startsWith(line))))) !== undefined; ) {
+    chosen.push(one);
+    rest = rest.slice(one.length + 3);
+  }
+  // Words that only look like such an answer are words.
+  if (chosen.length === 0 || (rest !== '' && !rest.startsWith(WRITTEN))) return { chosen: [], words: said };
+  return { chosen, words: rest.slice(WRITTEN.length) };
+}
+
+export type Verb = 'read' | 'write' | 'edit' | 'run' | 'python' | 'ask' | 'remember' | 'recall' | 'seed' | 'fetch' | 'member' | 'compact' | 'browse' | 'schedule' | 'service' | 'todo' | 'terminal' | 'type' | 'watch' | 'other';
+
+const VERBS: Readonly<Record<Language, Readonly<Record<Verb, { readonly doing: string; readonly did: string; readonly unit: string; readonly units?: string }>>>> = {
+  zh: {
+    read: { doing: '读取', did: '读取', unit: '个文件' },
+    write: { doing: '写入', did: '写入', unit: '个文件' },
+    edit: { doing: '修改', did: '修改', unit: '个文件' },
+    run: { doing: '运行', did: '运行', unit: '条命令' },
+    python: { doing: '运行 Python', did: '运行', unit: '段 Python' },
+    ask: { doing: '提问', did: '提出', unit: '个问题' },
+    remember: { doing: '新增笔记', did: '新增', unit: '条笔记' },
+    recall: { doing: '查找记录', did: '查找', unit: '次记录' },
+    seed: { doing: '更新工作方式', did: '更新', unit: '次工作方式' },
+    fetch: { doing: '打开网页', did: '打开', unit: '个网页' },
+    member: { doing: '派给成员', did: '派出', unit: '个成员' },
+    compact: { doing: '压缩上下文', did: '压缩', unit: '次上下文' },
+    browse: { doing: '操作网页', did: '操作', unit: '次网页' },
+    schedule: { doing: '设置定时任务', did: '设置', unit: '个定时任务' },
+    service: { doing: '调用 MCP 服务', did: '调用', unit: '次 MCP 服务' },
+    todo: { doing: '更新待办', did: '更新', unit: '次待办' },
+    terminal: { doing: '打开终端', did: '打开', unit: '个终端' },
+    type: { doing: '在终端输入', did: '在终端输入', unit: '次' },
+    watch: { doing: '读取终端', did: '读取', unit: '次终端' },
+    other: { doing: '调用', did: '调用', unit: '次工具' },
+  },
+  en: {
+    read: { doing: 'Reading', did: 'read', unit: 'file' },
+    write: { doing: 'Writing', did: 'wrote', unit: 'file' },
+    edit: { doing: 'Editing', did: 'edited', unit: 'file' },
+    run: { doing: 'Running', did: 'ran', unit: 'command' },
+    python: { doing: 'Running Python', did: 'ran', unit: 'Python block' },
+    ask: { doing: 'Asking', did: 'asked', unit: 'question' },
+    remember: { doing: 'Adding a note', did: 'added', unit: 'note' },
+    recall: { doing: 'Searching records', did: 'ran', unit: 'record search', units: 'record searches' },
+    seed: { doing: 'Updating the working style', did: 'updated the working style', unit: 'time' },
+    fetch: { doing: 'Opening', did: 'opened', unit: 'page' },
+    member: { doing: 'Assigning a task to', did: 'assigned tasks to', unit: 'member' },
+    compact: { doing: 'Compacting context', did: 'compacted context', unit: 'time' },
+    browse: { doing: 'Using a page', did: 'took', unit: 'step on pages', units: 'steps on pages' },
+    schedule: { doing: 'Scheduling', did: 'scheduled', unit: 'task' },
+    service: { doing: 'Calling an MCP server', did: 'made', unit: 'MCP call' },
+    todo: { doing: 'Updating the to-do list', did: 'updated the to-do list', unit: 'time' },
+    terminal: { doing: 'Opening a terminal', did: 'opened', unit: 'terminal' },
+    type: { doing: 'Typing in a terminal', did: 'typed in terminals', unit: 'time' },
+    watch: { doing: 'Reading a terminal', did: 'read terminals', unit: 'time' },
+    other: { doing: 'Calling', did: 'called', unit: 'tool' },
+  },
+};
+
+/** English says a step that is over in the past; Chinese says it the same way. */
+const PAST: Readonly<Record<Verb, string>> = {
+  read: 'Read',
+  write: 'Wrote',
+  edit: 'Edited',
+  run: 'Ran',
+  python: 'Ran Python',
+  ask: 'Asked',
+  remember: 'Added a note',
+  recall: 'Searched records',
+  seed: 'Updated the working style',
+  fetch: 'Opened',
+  member: 'Assigned a task to',
+  compact: 'Compacted context',
+  browse: 'Used a page',
+  schedule: 'Scheduled',
+  service: 'Called an MCP server',
+  todo: 'Updated the to-do list',
+  terminal: 'Opened a terminal',
+  type: 'Typed in a terminal',
+  watch: 'Read a terminal',
+  other: 'Called',
+};
+
+const OWN: ReadonlySet<string> = new Set(['read', 'write', 'edit', 'python', 'ask', 'remember', 'recall', 'seed', 'member', 'compact', 'todo']);
+const verbOf = (tool: string): Verb => {
+  if (OWN.has(tool)) return tool as Verb;
+  if (tool === 'shell') return 'run';
+  if (tool === 'web.fetch' || tool === 'browser.open') return 'fetch';
+  if (tool === 'schedule.add') return 'schedule';
+  if (tool.startsWith('browser.')) return 'browse';
+  if (tool.startsWith('terminal.')) return tool === 'terminal.open' ? 'terminal' : tool === 'terminal.type' || tool === 'terminal.press' ? 'type' : 'watch';
+  return tool.startsWith('mcp.') ? 'service' : 'other';
+};
+
+/** What is done on a page: on which, when it says. */
+const ON_PAGE: Readonly<Record<string, Readonly<Record<Language | 'past', (page: string | undefined) => string>>>> = {
+  'browser.pages': { zh: () => '查看打开的网页', en: () => 'Listing pages', past: () => 'Listed pages' },
+  'browser.show': { zh: (page) => `显示${page ?? '网页'}`, en: (page) => `Showing ${page ?? 'the page'}`, past: (page) => `Showed ${page ?? 'the page'}` },
+  'browser.close': { zh: (page) => `关闭${page ?? '网页'}`, en: (page) => `Closing ${page ?? 'the page'}`, past: (page) => `Closed ${page ?? 'the page'}` },
+  'browser.snapshot': { zh: (page) => `读取${page ?? '网页'}`, en: (page) => `Reading ${page ?? 'the page'}`, past: (page) => `Read ${page ?? 'the page'}` },
+  'browser.click': { zh: (page) => `在${page ?? '网页中'}点击`, en: (page) => `Clicking on ${page ?? 'the page'}`, past: (page) => `Clicked on ${page ?? 'the page'}` },
+  'browser.type': { zh: (page) => `在${page ?? '网页中'}输入`, en: (page) => `Typing on ${page ?? 'the page'}`, past: (page) => `Typed on ${page ?? 'the page'}` },
+  'browser.press': { zh: (page) => `在${page ?? '网页中'}按键`, en: (page) => `Pressing a key on ${page ?? 'the page'}`, past: (page) => `Pressed a key on ${page ?? 'the page'}` },
+  'browser.back': { zh: (page) => `${page ?? '网页'}后退`, en: (page) => `Going back on ${page ?? 'the page'}`, past: (page) => `Went back on ${page ?? 'the page'}` },
+  'browser.forward': { zh: (page) => `${page ?? '网页'}前进`, en: (page) => `Going forward on ${page ?? 'the page'}`, past: (page) => `Went forward on ${page ?? 'the page'}` },
+  'browser.reload': { zh: (page) => `重新加载${page ?? '网页'}`, en: (page) => `Reloading ${page ?? 'the page'}`, past: (page) => `Reloaded ${page ?? 'the page'}` },
+  'browser.wait': { zh: (page) => `等待${page ?? '网页'}`, en: (page) => `Waiting for ${page ?? 'the page'}`, past: (page) => `Waited for ${page ?? 'the page'}` },
+  'browser.hover': { zh: (page) => `在${page ?? '网页中'}指向`, en: (page) => `Hovering over ${page ?? 'the page'}`, past: (page) => `Hovered over ${page ?? 'the page'}` },
+  'browser.scroll': { zh: (page) => `滚动${page ?? '网页'}`, en: (page) => `Scrolling ${page ?? 'the page'}`, past: (page) => `Scrolled ${page ?? 'the page'}` },
+  'browser.drag': { zh: (page) => `在${page ?? '网页中'}拖动`, en: (page) => `Dragging on ${page ?? 'the page'}`, past: (page) => `Dragged on ${page ?? 'the page'}` },
+  'browser.choose': { zh: (page) => `在${page ?? '网页中'}选择`, en: (page) => `Choosing on ${page ?? 'the page'}`, past: (page) => `Chose on ${page ?? 'the page'}` },
+  'browser.save': { zh: (page) => `从${page ?? '网页'}保存文件`, en: (page) => `Saving a file from ${page ?? 'the page'}`, past: (page) => `Saved a file from ${page ?? 'the page'}` },
+  'browser.errors': { zh: (page) => `查看${page ?? '网页'}的错误`, en: (page) => `Reading errors on ${page ?? 'the page'}`, past: (page) => `Read errors on ${page ?? 'the page'}` },
+  'browser.dialog': { zh: (page) => `回应${page ?? '网页'}的对话框`, en: (page) => `Responding to a dialog on ${page ?? 'the page'}`, past: (page) => `Responded to a dialog on ${page ?? 'the page'}` },
+  'browser.upload': { zh: (page) => `向${page ?? '网页'}上传文件`, en: (page) => `Uploading files to ${page ?? 'the page'}`, past: (page) => `Uploaded files to ${page ?? 'the page'}` },
+  'browser.screenshot': { zh: (page) => `截取${page ?? '网页'}`, en: (page) => `Taking a screenshot of ${page ?? 'the page'}`, past: (page) => `Took a screenshot of ${page ?? 'the page'}` },
+  'browser.eval': { zh: (page) => `在${page ?? '网页中'}运行脚本`, en: (page) => `Running a script on ${page ?? 'the page'}`, past: (page) => `Ran a script on ${page ?? 'the page'}` },
+};
+
+/** Library entries said whole: their name tells what was done. */
+const WHOLE: Readonly<Record<string, Readonly<Record<Language, string>> & { readonly past: string }>> = {
+  about: { zh: '查阅 sccode 的功能说明', en: 'Reading about sccode', past: 'Read about sccode' },
+  'schedule.list': { zh: '查看定时任务', en: 'Listing scheduled tasks', past: 'Listed scheduled tasks' },
+  'schedule.remove': { zh: '删除定时任务', en: 'Deleting a scheduled task', past: 'Deleted a scheduled task' },
+  'jobs.list': { zh: '查看后台命令', en: 'Listing background commands', past: 'Listed background commands' },
+  'jobs.stop': { zh: '停止后台命令', en: 'Stopping a background command', past: 'Stopped a background command' },
+  'member.list': { zh: '查看成员', en: 'Listing members', past: 'Listed members' },
+  'member.stop': { zh: '停止成员', en: 'Stopping a member', past: 'Stopped a member' },
+  'goal.set': { zh: '设定目标', en: 'Setting a goal', past: 'Set a goal' },
+  'goal.done': { zh: '标记目标完成', en: 'Marking the goal as done', past: 'Marked the goal as done' },
+  'goal.blocked': { zh: '标记目标受阻', en: 'Marking the goal as blocked', past: 'Marked the goal as blocked' },
+  'terminal.list': { zh: '查看终端', en: 'Listing terminals', past: 'Listed terminals' },
+};
+
+/** What is done in a terminal, with the terminal's number: the person sees which one (`{n}` in the tab row). */
+const IN_TERMINAL: Readonly<Record<string, Readonly<Record<Language | 'past', readonly [numbered: string, not: string]>>>> = {
+  'terminal.type': { zh: ['在 {n} 号终端输入', '在终端输入'], en: ['Typing in terminal {n}', 'Typing in a terminal'], past: ['Typed in terminal {n}', 'Typed in a terminal'] },
+  'terminal.press': { zh: ['在 {n} 号终端按键', '在终端按键'], en: ['Pressing a key in terminal {n}', 'Pressing a key in a terminal'], past: ['Pressed a key in terminal {n}', 'Pressed a key in a terminal'] },
+  'terminal.read': { zh: ['读取 {n} 号终端', '读取终端'], en: ['Reading terminal {n}', 'Reading a terminal'], past: ['Read terminal {n}', 'Read a terminal'] },
+  'terminal.wait': { zh: ['等待 {n} 号终端', '等待终端'], en: ['Waiting for terminal {n}', 'Waiting for a terminal'], past: ['Waited for terminal {n}', 'Waited for a terminal'] },
+  'terminal.show': { zh: ['切换到 {n} 号终端', '切换终端'], en: ['Showing terminal {n}', 'Showing a terminal'], past: ['Showed terminal {n}', 'Showed a terminal'] },
+  'terminal.close': { zh: ['关闭 {n} 号终端', '关闭终端'], en: ['Closing terminal {n}', 'Closing a terminal'], past: ['Closed terminal {n}', 'Closed a terminal'] },
+};
+
+/**
+ * What a call does, when it is a command that only calls the library (`sccode call <name> '<json>'`): that entry's
+ * call, from the record, or read from the command until it is there. Any other call is itself.
+ */
+export function meant(call: CallView): readonly CallView[] {
+  const command = call.tool === 'shell' ? (call.args as { command?: unknown } | null)?.command : undefined;
+  const found = typeof command === 'string' ? /^\s*sccode call ([\w.-]+)(?:\s+'([\s\S]*)')?\s*$/.exec(command) : null;
+  if (found === null) return [call];
+  if (call.nested.length > 0) return call.nested;
+  let args: unknown = {};
+  try {
+    args = JSON.parse(found[2] ?? '{}');
+  } catch {
+    // Not JSON as it stands: the entry's name says enough.
+  }
+  return [{ ...call, tool: found[1]!, args, nested: [] }];
+}
+
+/** What a call is about, in a few characters: a path within the project, the first line of a command, an address. */
+function objectOf(call: CallView, project: string): string {
+  const args = (call.args ?? {}) as Record<string, unknown>;
+  const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+  const firstLine = (value: string): string => value.split('\n')[0]!.trim();
+  switch (verbOf(call.tool)) {
+    case 'read':
+    case 'write':
+    case 'edit': {
+      return withinProject(text(args['path']), project);
+    }
+    case 'run':
+      return firstLine(text(args['command']));
+    case 'python':
+      return '';
+    case 'ask':
+      return firstLine(text(args['question']));
+    case 'remember':
+      return firstLine(text(args['note']));
+    case 'recall':
+      return text(args['query']);
+    case 'fetch':
+      return addressIn(text(args['url']), project);
+    case 'seed':
+    case 'compact':
+      return '';
+    case 'member':
+      return [text(args['name']) || text(args['to']), firstLine(text(args['task']))].filter((part) => part !== '').join(' · ');
+    case 'browse':
+      // What was typed or pressed, the files given; for a click, what the page calls the thing (its number says nothing to a person).
+      if (Array.isArray(args['choices'])) return args['choices'].map(text).join(', ');
+      if (Array.isArray(args['files'])) return args['files'].map((file) => text(file).split(/[\\/]/).at(-1)).join(', ');
+      return firstLine(text(args['text']) || text(args['key']) || (call.gate?.about ?? '') || text(args['selector']) || addressIn(text(args['url']), project));
+    case 'schedule':
+      return firstLine(text(args['task']));
+    case 'todo': {
+      const items = itemsOf(args) ?? [];
+      return items.length === 0 ? '' : `${String(items.filter((item) => item.state === 'done').length)}/${String(items.length)}`;
+    }
+    case 'terminal':
+      return firstLine(text(args['command'])) || text(args['name']);
+    case 'type':
+      return call.tool === 'terminal.press' ? `${text(args['key'])}${typeof args['times'] === 'number' && args['times'] > 1 ? ` ×${String(args['times'])}` : ''}` : firstLine(text(args['text']));
+    case 'watch':
+      return firstLine(text(args['text']) || (['quiet', 'ended', 'text'].includes(text(args['until'])) ? '' : text(args['until'])));
+    case 'service':
+      return call.tool.split('.').slice(1).join(' · ');
+    case 'other':
+      return call.tool;
+  }
+}
+
+/** What kind of step it is: for its icon, and how its result is shown. */
+export const kindOfStep = (called: CallView): Verb => verbOf(meant(called).at(-1)!.tool);
+
+/** One step, as a verb and its object (shown in monospace): "读取" "src/cart.ts"; `over`: it has ended. */
+export function step(called: CallView, project: string, language: Language, over = false): { readonly verb: string; readonly object: string } {
+  const call = meant(called).at(-1)!;
+  const past = over && language === 'en';
+  const whole = WHOLE[call.tool];
+  if (whole !== undefined) {
+    // A goal and the words on how it stands are what the call is about; the others say all in their name.
+    const said = call.tool.startsWith('goal.') ? Object.values((call.args ?? {}) as Record<string, unknown>).find((value) => typeof value === 'string') : undefined;
+    return { verb: past ? whole.past : whole[language], object: typeof said === 'string' ? said.split('\n')[0]!.trim() : '' };
+  }
+  const inOne = IN_TERMINAL[call.tool];
+  if (inOne !== undefined) {
+    const n = (call.args as { terminal?: unknown } | null)?.terminal;
+    const [numbered, not] = inOne[past ? 'past' : language];
+    return { verb: typeof n === 'number' ? numbered.replace('{n}', String(n)) : not, object: objectOf(call, project) };
+  }
+  const onPage = ON_PAGE[call.tool];
+  if (onPage !== undefined) {
+    const page = (call.args as { page?: unknown } | null)?.page;
+    return { verb: onPage[past ? 'past' : language](typeof page === 'number' ? (language === 'zh' ? ` ${String(page)} 号页` : `page ${String(page)}`) : undefined), object: objectOf(call, project) };
+  }
+  const verb = verbOf(call.tool);
+  return { verb: past ? PAST[verb] : VERBS[language][verb].doing, object: objectOf(call, project) };
+}
+
+/**
+ * A stretch of work in one line. Running: its latest step ("读取 src/app.ts"). Done: what it did, by kind, at most
+ * three kinds ("已读取 3 个文件并运行 2 条命令"; "Read 3 files and ran 2 commands").
+ */
+export function stretch(made: readonly CallView[], project: string, language: Language, running: boolean): string {
+  const calls = made.flatMap(meant);
+  if (calls.length === 0) return '';
+  if (running) {
+    const latest = step(calls.at(-1)!, project, language);
+    return latest.object === '' ? latest.verb : `${latest.verb} ${latest.object}`;
+  }
+  // What was refused was not done: said apart, never among what was.
+  const did = calls.filter((call) => call.gate?.allow !== false);
+  const refused = calls.length - did.length;
+  const not = refused === 0 ? '' : language === 'zh' ? `${String(refused)} 步未执行` : `${String(refused)} ${refused === 1 ? 'step' : 'steps'} not run`;
+  if (did.length === 0) return not;
+  const counts = new Map<Verb, number>();
+  for (const call of did) counts.set(verbOf(call.tool), (counts.get(verbOf(call.tool)) ?? 0) + 1);
+  const kinds = [...counts.entries()].slice(0, 3);
+  const more = counts.size - kinds.length;
+  if (language === 'zh') {
+    const parts = kinds.map(([verb, n]) => `${VERBS.zh[verb].did} ${String(n)} ${VERBS.zh[verb].unit}`);
+    return `已${parts.join('、').replace(/、([^、]*)$/, '并$1')}${more > 0 ? ` 等 ${String(did.length)} 步` : ''}${not === '' ? '' : `，${not}`}`;
+  }
+  const parts = kinds.map(([verb, n]) => `${VERBS.en[verb].did} ${String(n)} ${n === 1 ? VERBS.en[verb].unit : (VERBS.en[verb].units ?? `${VERBS.en[verb].unit}s`)}`);
+  const joined = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}` : parts[0]!;
+  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}${more > 0 ? ` (${String(did.length)} steps)` : ''}${not === '' ? '' : `, ${not}`}`;
+}
+
+const STATES: Readonly<Record<Language, Readonly<Record<TurnView['state'], string>>>> = {
+  zh: { running: '运行中', done: '已完成', cut: '已完成（回复达到输出上限）', stopped: '已停止', failed: '失败', budget: '预算已用完', lost: '已中断' },
+  en: { running: 'Running', done: 'Done', cut: 'Done (the reply reached the output limit)', stopped: 'Stopped', failed: 'Failed', budget: 'Budget used up', lost: 'Interrupted' },
+};
+
+/** `1:24`, `12:03`, `1:02:03`. */
+export function duration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, '0');
+  return hours > 0 ? `${String(hours)}:${String(minutes).padStart(2, '0')}:${seconds}` : `${String(minutes)}:${seconds}`;
+}
+
+/** The line a turn ends with: "已完成 · 1:24 · 9 步". */
+export function turnLine(turn: TurnView, language: Language, now: Date = new Date()): string {
+  const ended = turn.ended === undefined ? now.getTime() : Date.parse(turn.ended);
+  const steps = language === 'zh' ? `${String(turn.steps)} 步` : `${String(turn.steps)} step${turn.steps === 1 ? '' : 's'}`;
+  // Stopped as sccode closed, not by the person: cut off.
+  const state = turn.state === 'stopped' && turn.endedBy === 'app' ? 'lost' : turn.state;
+  return [STATES[language][state], duration(ended - Date.parse(turn.started)), ...(turn.steps > 0 ? [steps] : [])].join(' · ');
+}
+
+/**
+ * How many characters of the model's words to show after `elapsedMs`, when `shown` are on screen and `arrived` have
+ * come: at least 60 a second, faster when they pile up — the backlog shrinks with a 100 ms time constant, so nearly
+ * all of what arrived (95%) is out within 0.3 s and the rest a few frames later.
+ */
+export function reveal(shown: number, arrived: number, elapsedMs: number): number {
+  if (shown >= arrived) return arrived;
+  const behind = arrived - shown;
+  const perMs = Math.max(60 / 1000, behind / 100);
+  return Math.min(arrived, shown + Math.max(1, Math.round(perMs * elapsedMs)));
+}

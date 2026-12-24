@@ -1,0 +1,116 @@
+/**
+ * The input's function menu, drawn (the rules are in `slash.ts`). A list over the input: with nothing
+ * typed yet, everything there is, grouped; then the rows that answer to what is typed, a command's own words, or what
+ * they can be; short when opened by `+`. Each row shows the command that can be typed for it. The input keeps the keys
+ * while it is open: arrows move, Enter chooses, Tab completes, Escape closes.
+ */
+
+import { useEffect, useRef, type ReactNode } from 'react';
+
+import { phrase, t } from './i18n.ts';
+import { Icon } from './icons.tsx';
+import type { Fn, Menu } from './slash.ts';
+
+const GROUPS: Readonly<Record<Fn['group'], string>> = { session: phrase('会话'), skills: phrase('技能'), agent: phrase('交给 Agent'), choose: phrase('模型和权限'), look: phrase('打开'), add: '' };
+const HOW: Readonly<Record<Fn['how'], string>> = { now: phrase('立即执行'), type: phrase('继续输入'), agent: phrase('交给 Agent'), open: phrase('打开') };
+/** The most rows drawn: more than anyone looks through, and what is left is found by typing. */
+const MOST = 60;
+
+/** The name with the typed words marked, where they are in it. */
+function marked(name: string, query: string): ReactNode {
+  const at = query === '' ? -1 : name.toLowerCase().indexOf(query.toLowerCase());
+  if (at < 0) return name;
+  return (
+    <>
+      {name.slice(0, at)}
+      <mark>{name.slice(at, at + query.length)}</mark>
+      {name.slice(at + query.length)}
+    </>
+  );
+}
+
+/** What the words after a command are, while there are none: `[要留下的内容]`. */
+const wants = (item: Fn): string => (item.takes === undefined ? '' : item.takes.need === true ? t(item.takes.what) : `[${t(item.takes.what)}]`);
+
+export function FnMenu({ id, items, view, at, onPick, onHover }: { readonly id: string; readonly items: readonly Fn[]; readonly view: Menu | undefined; readonly at: number; readonly onPick: (item: Fn) => void; readonly onHover: (at: number) => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  // A block, not an expression: scrolling returns a promise in this engine, and an effect may return only its cleanup.
+  useEffect(() => {
+    list.current?.querySelector('.fn-item.on')?.scrollIntoView({ block: 'nearest' });
+  }, [at]);
+  const query = view?.kind === 'commands' || view?.kind === 'values' ? view.query : '';
+  const grouped = view?.kind === 'commands' && query === '';
+  // One row alone, its words being written: it shows what they are for, and is not in the way of the arrows.
+  const alone = view?.kind === 'words';
+  const rows: ReactNode[] = [];
+  items.slice(0, MOST).forEach((item, index) => {
+    if (grouped && item.group !== items[index - 1]?.group) rows.push(<div key={`g-${item.group}`} className="fn-group" role="presentation">{t(GROUPS[item.group])}</div>);
+    const name = item.own === true ? item.name : t(item.name);
+    const hint = item.own === true || item.hint === '' ? item.hint : t(item.hint);
+    const words = item.of === undefined ? wants(item) : '';
+    rows.push(
+      <button
+        key={item.id}
+        id={`${id}-${String(index)}`}
+        type="button"
+        role="option"
+        aria-selected={index === at}
+        className={`fn-item${index === at ? ' on' : ''}`}
+        tabIndex={-1}
+        // The input keeps the focus, and with it the keys.
+        onMouseDown={(event) => event.preventDefault()}
+        onMouseMove={() => index !== at && onHover(index)}
+        onClick={() => onPick(item)}
+      >
+        <Icon name={item.icon} />
+        <span className="t">
+          <span>
+            <b>{marked(name, query)}</b>
+            {view === undefined || item.command === undefined ? null : (
+              <code>
+                /{marked(item.command, query)}
+                {words === '' || !(alone || index === at) ? null : <i> {words}</i>}
+              </code>
+            )}
+          </span>
+          {hint === '' ? null : <small>{hint}</small>}
+        </span>
+        <span className="how">{item.side === '/' || item.side === '@' || item.side === '!' ? <kbd>{item.side}</kbd> : item.side !== undefined ? item.side : view === undefined || item.of !== undefined ? null : t(HOW[item.how])}</span>
+      </button>,
+    );
+  });
+  const none = view?.kind === 'values' ? t('没有匹配的选项') : t('没有匹配的命令');
+  return (
+    <div className={`fn${view === undefined ? ' short' : ''}`}>
+      {view?.kind === 'unknown' ? <p className="fn-said">{t('没有命令 /{name}', { name: view.name })}</p> : null}
+      <div className="fn-list" id={id} role="listbox" aria-label={t('命令')} ref={list}>
+        {items.length === 0 ? <div className="fn-none">{none}</div> : rows}
+        {items.length > MOST ? <div className="fn-none">{t('还有 {n} 项，继续输入以筛选', { n: items.length - MOST })}</div> : null}
+      </div>
+      {view === undefined ? null : (
+        <div className="fn-foot" aria-hidden="true">
+          {alone ? null : (
+            <span>
+              <kbd>↑↓</kbd>
+              {t('选择')}
+            </span>
+          )}
+          <span>
+            <kbd>Enter</kbd>
+            {t('执行')}
+          </span>
+          {alone ? null : (
+            <span>
+              <kbd>Tab</kbd>
+              {t('补全')}
+            </span>
+          )}
+          <span>
+            <kbd>Esc</kbd>
+            {t('关闭')}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

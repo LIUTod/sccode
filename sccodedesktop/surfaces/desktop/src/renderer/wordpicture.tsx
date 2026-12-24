@@ -1,0 +1,127 @@
+/**
+ * Pictures in an answer: one of the project's own files, read as the files window reads it (the main
+ * process follows the path and keeps what is outside the project, the home and the keys closed), or one written into
+ * the words themselves. A click opens it over the window. One too large to read is named, and opens with the system;
+ * one that cannot be had says so.
+ */
+
+import { createContext, useContext, useEffect, useState } from 'react';
+
+import { bridge } from './bridge.ts';
+import { namesIn } from './changed.ts';
+import { pictureOf, sizeOf } from './filechange.tsx';
+import { WordsOf } from './filelinks.tsx';
+import { pictureAt } from './fileplace.ts';
+import { t } from './i18n.ts';
+import { Icon } from './icons.tsx';
+import { Over } from './pictures.tsx';
+import type { FileView } from './projectfiles.ts';
+import { actions } from './store.ts';
+
+/** The words stand in a link: the link is what a press is for. */
+export const InLink = createContext(false);
+
+type Shown = { readonly kind: 'picture'; readonly source: string; readonly width: number; readonly height: number } | { readonly kind: 'big'; readonly bytes: number } | { readonly kind: 'none' };
+const NONE: Shown = { kind: 'none' };
+
+/** The largest one is drawn at in the words. */
+const WIDEST = 640;
+const TALLEST = 400;
+
+/** Decoded before it is drawn: its place has its size from the first frame. */
+async function measured(source: string): Promise<Shown> {
+  const image = new Image();
+  image.src = source;
+  try {
+    await image.decode();
+  } catch {
+    return NONE;
+  }
+  // A drawing that gives no size of its own is as wide as there is room for.
+  return { kind: 'picture', source, width: image.naturalWidth || WIDEST, height: image.naturalHeight || TALLEST };
+}
+
+const read = async (project: string, path: string): Promise<Shown & { readonly changed?: number }> => {
+  const view = (await bridge.call('changes.read', project, path)) as FileView;
+  if (view.big === true) return { kind: 'big', bytes: view.bytes };
+  // A drawing in words (SVG) runs nothing and reaches nothing as a picture.
+  const source = view.base64 !== undefined ? pictureOf(view, path) : view.text !== undefined && /\.svg$/i.test(path) ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(view.text)}` : undefined;
+  return source === undefined ? NONE : { ...(await measured(source)), changed: view.changed };
+};
+
+/** Seen before: a row that comes back to the page has its picture at once. Read again after a while: a file changes. */
+const seen = new Map<string, { readonly at: number; readonly shown: Shown & { readonly changed?: number } }>();
+/** At most so many letters of addresses, all together: the oldest go first. */
+const REMEMBERED = 64 * 1024 * 1024;
+const AGAIN_MS = 5000;
+
+function remember(key: string, shown: Shown & { readonly changed?: number }): void {
+  seen.delete(key);
+  seen.set(key, { at: performance.now(), shown });
+  let held = 0;
+  for (const [name, one] of [...seen].reverse()) {
+    held += one.shown.kind === 'picture' ? one.shown.source.length : 0;
+    if (held > REMEMBERED && name !== key) seen.delete(name);
+  }
+}
+
+/** `within`: the address is in the words themselves. Undefined while it is read. */
+function useShown(address: string, within: boolean): { readonly shown: Shown | undefined; readonly project: string; readonly path: string | undefined } {
+  const project = useContext(WordsOf)?.project ?? '';
+  const path = within || project === '' ? undefined : pictureAt(address, project);
+  const key = within ? address : `${project}\n${path ?? ''}`;
+  const [found, setFound] = useState<{ readonly key: string; readonly shown: Shown } | undefined>();
+  useEffect(() => {
+    const had = seen.get(key);
+    if (had !== undefined && (within || performance.now() - had.at < AGAIN_MS)) return;
+    if (!within && path === undefined) return;
+    let live = true;
+    void (within ? measured(address) : read(project, path!)).catch((): Shown => NONE).then((shown: Shown & { readonly changed?: number }) => {
+      const same = had !== undefined && had.shown.kind === shown.kind && had.shown.changed === shown.changed;
+      remember(key, same ? had.shown : shown);
+      if (live && !same) setFound({ key, shown });
+    });
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return { shown: !within && path === undefined ? NONE : found?.key === key ? found.shown : seen.get(key)?.shown, project, path };
+}
+
+export function WordPicture({ address, alt }: { readonly address: string; readonly alt: string }) {
+  const { shown, project, path } = useShown(address, /^(?:data|blob):/i.test(address));
+  const [open, setOpen] = useState(false);
+  const linked = useContext(InLink);
+  if (shown?.kind === 'picture') {
+    const scale = Math.min(1, WIDEST / shown.width, TALLEST / shown.height);
+    const picture = <img className="md-img" src={shown.source} alt={alt} style={{ width: Math.max(1, Math.round(shown.width * scale)), aspectRatio: `${String(shown.width)} / ${String(shown.height)}` }} />;
+    if (linked) return picture;
+    return (
+      <>
+        <button type="button" className="picture-open in-words" aria-label={alt === '' ? t('查看大图') : `${alt} · ${t('查看大图')}`} title={path ?? t('查看大图')} onClick={() => setOpen(true)}>
+          {picture}
+        </button>
+        {open ? (
+          <Over label={alt === '' ? t('图片') : alt} onClose={() => setOpen(false)} source={shown.source}>
+            <img src={shown.source} alt={alt} />
+          </Over>
+        ) : null}
+      </>
+    );
+  }
+  const name = path === undefined ? '' : namesIn(path).name;
+  const launch = (): void =>
+    void bridge.call('changes.open', project, path).catch((error: unknown) => actions.fail(t('未能打开文件'), error instanceof Error ? error.message : String(error)));
+  return (
+    <span className="md-img-link of-file" title={path ?? (/^data:/i.test(address) ? undefined : address)}>
+      <Icon name="image" />
+      <span>{shown?.kind === 'big' ? name : alt === '' ? name || t('图片') : alt}</span>
+      {shown === undefined ? null : <small>{shown.kind === 'big' ? sizeOf(shown.bytes) : t('图片无法显示')}</small>}
+      {shown?.kind === 'big' && !linked ? (
+        <button type="button" className="link" data-act="open" onClick={launch}>
+          {t('打开')}
+        </button>
+      ) : null}
+    </span>
+  );
+}

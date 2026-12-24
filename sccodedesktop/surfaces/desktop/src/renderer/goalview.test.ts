@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Goal } from '@sccode/session/goal';
+
+import { goalIn, goalPill, goalTurnOf, goalWhy } from './goalview.ts';
+import { setPrefs } from './prefs.ts';
+import type { Line } from './store.ts';
+
+let n = 0;
+const set = (to: unknown): Line => ({ kind: 'set', line: ++n, at: '2026-12-23T08:00:00Z', what: 'goal', to, by: 'person' }) as Line;
+const goal = (more: Partial<Goal> = {}): Goal => ({ text: 'Make the tests pass.', budget: { turns: 10 }, state: 'active', from: 3, ...more });
+
+describe('a goal in the window (prototype 3.2)', () => {
+  setPrefs({ language: 'zh' });
+
+  it('is the last one the record set; an ended one, or none set, is none', () => {
+    expect(goalIn([])).toBeUndefined();
+    expect(goalIn([set(goal()), set(goal({ state: 'paused' }))])).toMatchObject({ state: 'paused' });
+    expect(goalIn([set(goal()), set(null)])).toBeUndefined();
+    expect(goalIn([set(goal({ state: 'ended' }))])).toBeUndefined();
+  });
+
+  it('its pill says the part of the budget that counts first: turns, then tokens, then minutes', () => {
+    expect(goalPill(goal(), { turns: 3, tokens: 42_000, minutes: 4 })).toBe('目标 · 3/10 轮');
+    expect(goalPill(goal({ budget: { tokens: 200_000 } }), { turns: 3, tokens: 42_000, minutes: 4 })).toBe('目标 · 4.2 万/20 万');
+    expect(goalPill(goal({ budget: { minutes: 30 } }), { turns: 3, tokens: 1, minutes: 4.4 })).toBe('目标 · 4/30 分钟');
+    expect(goalPill(goal(), undefined)).toBe('目标');
+  });
+
+  it('the program’s reasons in the window’s words; the model’s own words as they are', () => {
+    expect(goalWhy(goal({ state: 'paused', why: 'the person stopped it' }))).toBe('已按停止键暂停');
+    expect(goalWhy(goal({ state: 'paused', why: 'sccode was closed, and it was not taken up again' }))).toBe('sccode 退出后未自动继续');
+    expect(goalWhy(goal({ state: 'paused', why: 'the session\'s budget is spent' }))).toBe('会话预算已用完');
+    expect(goalWhy(goal({ state: 'paused', why: 'the last turn failed: rate limited' }))).toBe('上一轮失败：rate limited');
+    expect(goalWhy(goal({ state: 'paused', resumeAt: '2026-12-23T09:30:00.000Z', why: 'the model service could not be reached (timeout); trying again at 2026-12-23T09:30:00.000Z' }))).toMatch(/^模型服务暂时无法连接（timeout），.+ 重试$/);
+    expect(goalWhy(goal({ state: 'paused', why: 'the model service could not be reached (timeout); tried 12 times, now waiting for the person' }))).toBe('模型服务无法连接（timeout），已重试 12 次，等待处理');
+    expect(goalWhy(goal({ state: 'out', why: 'its 10 turns are used' }))).toBe('10 轮已用完');
+    expect(goalWhy(goal({ state: 'out', why: 'its 200,000 tokens are spent' }))).toBe('200,000 token 已用完');
+    expect(goalWhy(goal({ state: 'out', why: 'its 30 minutes are used' }))).toBe('30 分钟已用完');
+    expect(goalWhy(goal({ state: 'done', why: '测试全部通过。' }))).toBe('测试全部通过。');
+    expect(goalWhy(goal())).toBeUndefined();
+  });
+
+  it('a turn the goal began, from the program’s words that begin it', () => {
+    expect(goalTurnOf('The goal the person set: Make the tests pass.\nTurn 3 of it. Left: 7 turns after this one.')).toBe(3);
+    expect(goalTurnOf('Something else.')).toBeUndefined();
+  });
+});

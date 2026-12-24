@@ -1,0 +1,131 @@
+/* how it grows: the seed on trial, the breaker, habits */
+
+/* Shared by the way of working, the line of steps and the workbench */
+.g-row { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.g-row > .spacer { flex: 1; }
+.g-row > .sub { margin: 0; }
+.g-name { font-size: 13px; font-weight: 600; color: var(--fg); display: inline-flex; align-items: center; gap: 8px; }
+.g-line { display: grid; gap: 16px; width: 100%; max-width: 720px; }
+.g-well { display: grid; gap: 12px; padding: 4px 0 0; font-size: 13px; }
+/* The text of a file: the one thing here with a well */
+.g-text { margin: 0; padding: 12px; border-radius: var(--r-well); background: var(--sunk); font: 12px/20px var(--mono); color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.g-text .h { color: var(--fg); font-weight: 600; }
+
+/* What the person said: their own words, and the way to where they said them */
+.g-said { min-width: 0; max-width: 100%; border: 0; background: transparent; padding: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-spacing-trim: trim-start; }
+button.g-said:hover, .g-turn:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--fg-3); }
+button.g-said, .g-turn { border-radius: var(--r-chip); }
+.g-from { display: grid; justify-items: start; min-width: 0; margin: 0; }
+.g-turn { border: 0; background: transparent; padding: 0; color: inherit; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.g-began { display: block; }
+
+.g-facts { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; line-height: 20px; }
+.g-facts dt { font-size: 12px; color: var(--fg-3); }
+.g-facts dd { margin: 0; min-width: 0; color: var(--fg-2); user-select: text; }
+
+/* Lines put in and taken out: the mark carries it, the colour only helps */
+.g-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; line-height: 20px; }
+.g-facts .g-lines { margin-left: -12px; }
+.g-lines li { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 4px; color: var(--fg); overflow-wrap: anywhere; user-select: text; }
+.g-lines .g-mark { font-family: var(--mono); font-size: 12px; color: var(--ok); }
+.g-lines .del { color: var(--fg-3); }
+.g-lines .del .g-mark { color: var(--bad); }
+
+/* The two sides of a trial, one under the other */
+.g-sofar { margin: 0; line-height: 20px; font-variant-numeric: tabular-nums; }
+.g-how summary { width: fit-content; min-height: 24px; display: flex; align-items: center; gap: 4px; list-style: none; border-radius: var(--r-chip); font-size: 12px; color: var(--fg-3); cursor: default; transition: color var(--t-press) linear; }
+.g-how summary::-webkit-details-marker { display: none; }
+.g-how summary:hover { color: var(--fg); }
+.g-how summary > svg { width: 12px; height: 12px; transition: transform var(--t-open) var(--ease-out); }
+.g-how[open] > summary > svg { transform: rotate(90deg); }
+.g-how[open] { display: grid; gap: 8px; }
+.g-numbers { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 24px; font-variant-numeric: tabular-nums; color: var(--fg-3); }
+.g-numbers th { font-weight: 400; color: var(--fg-3); }
+.g-numbers :is(td, th) { padding: 0; text-align: right; }
+.g-numbers :is(td, th):first-child { text-align: left; }
+.g-numbers tbody tr:last-child :is(th, td) { color: var(--fg); }
+.g-numbers b { font-weight: 600; }
+.g-against { display: grid; gap: 2px; }
+.g-against ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.g-against ul li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0; border: 0; font-size: 12px; line-height: 24px; color: var(--fg-2); }
+.g-against li > :last-child { flex: none; }
+/* What a script ended with, under the turn it ran in */
+.g-against ul li:has(> code) { flex-wrap: wrap; row-gap: 0; }
+.g-against li > code:last-child { flex: 1 0 100%; padding: 0; background: none; font: 12px/16px var(--mono); color: var(--fg-3); overflow-wrap: anywhere; user-select: text; }
+.g-against li > code:last-child { padding-bottom: 4px; }
+
+/* How changes come about by themselves */
+.g-drafting { display: grid; gap: 8px; padding: 4px 0 8px; }
+.g-drafting > p { margin: 0; }
+.g-last { display: grid; padding: 8px 0; font-size: 13px; line-height: 20px; }
+.g-last small { font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.g-backs { list-style: none; margin: 0; padding: 0; display: grid; font-size: 12px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.g-backs li { display: flex; justify-content: space-between; gap: 12px; color: var(--fg-2); }
+.g-backs li > :last-child { flex: none; }
+
+/* The line of steps. The hairline runs from node to node and stops short of each. */
+.g-days { display: grid; }
+.g-day h4 { position: relative; margin: 0; padding: 0 0 8px 20px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.g-day ol { list-style: none; margin: 0; padding: 0; }
+.g-step { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); padding-bottom: 16px; }
+.g-step::after, .g-day + .g-day h4::after { content: ""; position: absolute; left: 4px; width: 1px; top: 18px; bottom: -3px; background: var(--edge); }
+.g-day + .g-day h4::after { top: 3px; }
+.g-day:last-child .g-step:last-child { padding-bottom: 0; }
+.g-day:last-child .g-step:last-child::after { bottom: 0; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+.g-step[data-kind="began"]::after { display: none; }
+.g-node { width: 5px; height: 5px; margin: 8px 2px 0; border-radius: 50%; background: var(--fg-3); }
+.weighs > .g-node, .g-step[data-kind="began"] > .g-node { width: 9px; height: 9px; margin: 6px 0 0; background: var(--fg-2); }
+.g-step.back > .g-node { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.g-step[data-live] > .g-node { background: var(--accent); }
+.g-step[data-kind="stopped"] > .g-node { background: var(--wait); }
+.g-step[data-kind="began"] > .g-node { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+
+.g-body { min-width: 0; display: grid; }
+.g-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.g-title { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; font-size: 13px; line-height: 20px; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; border-radius: var(--r-chip); }
+.weighs .g-title { font-weight: 500; }
+.g-step.open .g-title { -webkit-line-clamp: none; }
+.g-step.back .g-title { color: var(--fg-3); font-weight: 400; }
+/* The whole step opens it: the title's button reaches over its lines, and what else can be pressed lies above that. */
+.g-step:not(.open) button.g-title::before { content: ""; position: absolute; inset: -4px -8px 8px 12px; border-radius: var(--r-row); transition: background var(--t-press) linear; }
+.g-step:not(.open):has(button.g-title:hover) button.g-title::before { background: var(--hover); }
+.g-step:not(.open):has(button.g-title:active) button.g-title::before { background: var(--hover-strong); }
+.g-head > button.g-title:active { transform: none; }
+.g-step :is(.g-end .btn, .g-said, .g-keep) { position: relative; }
+/* The time gives way to the way back when the step is under the pointer, focused or open */
+.g-end { flex: none; display: grid; justify-items: end; align-items: center; min-height: 20px; }
+.g-end > * { grid-area: 1 / 1; transition: opacity var(--t-press) linear; }
+.g-end .btn { margin: -4px 0; opacity: 0; }
+.g-step:is(:hover, :focus-within, .open) .g-end:has(.btn) .time { opacity: 0; }
+.g-step:is(:hover, :focus-within, .open) .g-end .btn { opacity: 1; }
+.g-step:is(:hover, :focus-within, .open) .g-end .btn:disabled { opacity: 0.45; }
+.g-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.g-sort > span { flex: 0 1 auto; min-width: 0; }
+.g-sort > .g-keep { margin-left: auto; }
+.g-step[data-live] .g-sort > span:first-child { color: var(--fg-2); }
+.g-detail { display: grid; gap: 12px; padding: 8px 0 4px; font-size: 13px; line-height: 20px; user-select: text; }
+.g-detail > p { margin: 0; }
+.g-detail > p:not(.muted) { color: var(--fg-2); }
+.g-file { display: grid; gap: 4px; min-width: 0; }
+.g-file .path { color: var(--fg-3); overflow-wrap: anywhere; }
+.g-file .diff { max-height: 280px; overflow-y: auto; }
+.g-file .diff span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.g-more { justify-self: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .g-detail { animation: g-open var(--t-open) var(--ease-out); }
+  .g-offer.taken { animation: g-open var(--t-slide) var(--ease-out); }
+}
+@keyframes g-open { from { opacity: 0; transform: translateY(-4px); } }
+
+/* On the workbench: a task asked for as a habit, to be taken up or not. Two rows high, its words under the heading's. */
+.g-offers { list-style: none; margin: 0; padding: 0; display: grid; }
+.g-offer { display: grid; align-content: start; min-height: 88px; padding: 4px 0 8px; min-width: 0; }
+.g-offer .g-task { margin: 0; font-size: 14px; line-height: 20px; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.g-offer .why { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.g-offer .why .g-turn { vertical-align: bottom; }
+.g-offer .g-row { margin-top: 4px; }
+.g-when { display: grid; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.g-when b { font-weight: 400; color: var(--fg-2); }
+.g-when small { font-size: inherit; }
+.g-offer.taken { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 4px 0; font-size: 13px; }

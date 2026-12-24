@@ -1,0 +1,535 @@
+/**
+ * A session's members: agents its model makes for a task as the work
+ * calls for them. There are no kinds of member: what it is for is the task it is given. A member is a session of its
+ * own with the lead's hands (all but giving tasks), the lead's mode, stop and purse. What it did stays in its record,
+ * so the lead can send it back to its work at any time, by its name: later in the turn, in a later one, or after
+ * sccode has started again.
+ */
+
+import { existsSync, statSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+
+import { inside, real } from '@sccode/hands';
+import type { FailureKind, Line, Part, TurnReason } from '@sccode/home/format';
+import { listSessions, readRecord, sessionFolder, type Home } from '@sccode/home/store';
+import type { JobView } from '@sccode/hands';
+import type { Hand, HandResult, TurnEnd } from '@sccode/kernel';
+
+import type { Session, SessionEvent } from './session.ts';
+import type { Spoken } from './spoken.ts';
+import { transcript, type CallView } from './transcript.ts';
+
+/** What a member's session is opened with: a new one's, or (`id`) one that is there already. */
+export interface MemberOpening {
+  readonly id?: string;
+  readonly project: string;
+  readonly member: MemberOf;
+  /** One of the models set up, by its name; the lead's when absent. */
+  readonly model?: string;
+  /** The lead's conversation up to a step of the turn running now. */
+  readonly from?: { readonly session: string; readonly turn: number; readonly line: number };
+}
+
+/** Whose member a session is, and what it is told of the others. */
+export interface MemberOf {
+  readonly session: string;
+  readonly call: string;
+  readonly name: string;
+  /** The members at work now besides this one: read once, as it begins. */
+  readonly others?: () => readonly { readonly name: string; readonly task: string }[];
+}
+
+/** A member as a face shows it. */
+export interface MemberView {
+  readonly session: string;
+  readonly name: string;
+  /** The call that made it: one not named in it is known by this. */
+  readonly call: string;
+  /** What it was last given to do. */
+  readonly task: string;
+  readonly working: boolean;
+  /** Working, and waiting to begin: as many as this computer has room for are at work (`atonce.ts`). */
+  readonly inLine?: true;
+  /** How its last turn ended; absent while its first runs. */
+  readonly ended?: TurnReason;
+  readonly steps: number;
+  readonly tokens: number;
+  /** Of those, what the service read again from its cache: the conversation so far, at each step. */
+  readonly cached: number;
+  /** Files its file tools changed, over all it did. */
+  readonly edited: readonly string[];
+  /** The model it works with, by the model's own name. */
+  readonly model?: string;
+  /** The folder of the project it works in, when not the whole of it; by its whole path, one beside the project. */
+  readonly folder?: string;
+  /** When its last turn began, and when it ended: absent while it works. */
+  readonly began?: string;
+  readonly over?: string;
+  /** The latest steps of its last turn, the newest last, in brief: what each was given cut short, no results. */
+  readonly lately: readonly CallView[];
+  /** The first line of what it said at the end of its last turn; when it could not go on, why. */
+  readonly last?: string;
+  /** With `ended: failed`, when it was the model that could not answer: why. */
+  readonly failure?: FailureKind;
+}
+
+export interface CrewSetup {
+  readonly home: Home;
+  /** The lead's session, project and record. */
+  readonly id: string;
+  readonly project: string;
+  /** The folders beside it the lead works in now. */
+  readonly folders?: () => readonly string[];
+  readonly lines: () => readonly Line[];
+  readonly now: () => Date;
+  /** The models a member can be given. */
+  readonly models: () => readonly { readonly name: string }[];
+  readonly open: (opening: MemberOpening) => Session;
+  /** `<connection> (<model>)` of a model set up, or of the one the lead uses now. */
+  readonly label: (model?: string) => string | undefined;
+  /** The end of a member's work that no call waits for: news for the lead. `call`: the one that last gave it work. */
+  readonly tell: (news: string, wake: boolean, call: string) => void;
+  /** Everything a member's session says as it works, for the faces. */
+  readonly heard?: (member: string, event: SessionEvent) => void;
+}
+
+export interface Crew {
+  /** The model's hand: a task for a new member, or more for one it has. */
+  readonly hand: Hand;
+  /** From code: stop one, list them. */
+  readonly library: readonly Hand[];
+  /** The members' sessions open now. */
+  sessions(): readonly Session[];
+  /** Tokens members spent at or after a moment (an ISO time; empty: ever). */
+  spentSince(at: string): number;
+  views(): readonly MemberView[];
+  /** Every member's record, with the background commands of those open now. */
+  records(): readonly { readonly session: string; readonly lines: readonly Line[]; readonly jobs?: readonly JobView[] }[];
+  /** A member's record as it stands, and whether it works now; undefined when it is not this session's. */
+  look(member: string): { readonly lines: readonly Line[]; readonly working: boolean; readonly model?: string; readonly spoken?: readonly Spoken[] } | undefined;
+  /** The person speaks to a member: into the turn it is at, or a new one. The lead is told when it ends. */
+  say(member: string, text: string, parts?: readonly Part[]): void | Promise<void>;
+  /** Whether one at work is to begin a turn of the lead's when it ends. */
+  wakes(): boolean;
+  /** Stops one member, or every one at work. */
+  stop(member?: string): void;
+  /** Stops every one at work, and waits until they have stopped. */
+  halt(): Promise<void>;
+  close(): Promise<void>;
+}
+
+interface Member {
+  readonly id: string;
+  readonly name: string;
+  readonly project: string;
+  readonly call: string;
+  /** The call that last gave it work. */
+  given: string;
+  task: string;
+  /** The model it was given: until it has answered, what there is to say of it. */
+  readonly label?: string;
+  /** Open while it works, and for as long as the lead's session when it was not waited for. */
+  session?: Session;
+  /** Being closed: until then its record is held, and it cannot be opened again. */
+  leaving?: Promise<void>;
+  /** Calls waiting for it. */
+  waiting: number;
+  stays: boolean;
+  wake: boolean;
+  /** How its last turn ended, in words for the lead. */
+  report?: { readonly end: TurnEnd; readonly text: string };
+  /** As a face shows it, worked out once for as long as it is closed. */
+  view?: MemberView;
+}
+
+const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$/u;
+/** Files named in a report; the rest are counted. */
+const EDITED_SHOWN = 20;
+
+const firstLine = (text: string): string => (text.trim().split('\n')[0] ?? '').slice(0, 200);
+const tokensOf = (line: { readonly in?: number; readonly out?: number; readonly cacheRead?: number; readonly cacheWrite?: number }): number => (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
+/** How long a member worked, over the turns in these lines, one under way up to `now`; the time between them is not its. */
+function worked(lines: readonly Line[], now: number): number {
+  let sum = 0;
+  let began: number | undefined;
+  for (const line of lines) {
+    if (line.kind === 'turn-start') began = Date.parse(line.at);
+    else if (line.kind === 'turn-end' && began !== undefined) [sum, began] = [sum + Date.parse(line.at) - began, undefined];
+  }
+  return began === undefined ? sum : sum + Math.max(0, now - began);
+}
+/** `4 min 12 s`; undefined for less than a second. */
+function timeOf(ms: number): string | undefined {
+  const all = Math.round(ms / 1000);
+  const [hours, minutes, seconds] = [Math.floor(all / 3600), Math.floor(all / 60) % 60, all % 60];
+  return all === 0 ? undefined : [hours === 0 ? '' : `${String(hours)} h`, minutes === 0 ? '' : `${String(minutes)} min`, seconds === 0 || hours > 0 ? '' : `${String(seconds)} s`].filter((part) => part !== '').join(' ');
+}
+const counted = (n: number, what: string): string => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
+/** What a member spent; most of it is what every step reads again, which is not work done again. */
+const spentOf = ({ tokens, cached }: { readonly tokens: number; readonly cached: number }): string => (cached === 0 ? counted(tokens, 'token') : `${counted(tokens - cached, 'new token')}, and ${cached.toLocaleString('en-US')} read again from the cache`);
+const wordsOf = (line: Line | undefined): string => (line?.kind === 'said' ? (line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')).trim() : '');
+const stepsIn = (lines: readonly Line[]): number => lines.filter((line) => line.kind === 'call' && line.parent === undefined).length;
+/** So many of its latest steps a face is told, several times a second. */
+const LATELY = 3;
+const BRIEF = 200;
+/** A step without what it was given at length and what came back: enough to say what it is and how it stands. */
+function inBrief(call: CallView): CallView {
+  const args = Object.entries((call.args ?? {}) as Record<string, unknown>).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value.slice(0, BRIEF)] as const] : ['number', 'boolean'].includes(typeof value) ? [[name, value] as const] : []));
+  const { result, gate } = call;
+  return {
+    id: call.id,
+    tool: call.tool,
+    args: Object.fromEntries(args),
+    ...(call.began === undefined ? {} : { began: call.began }),
+    ...(gate === undefined ? {} : { gate: { allow: gate.allow, by: gate.by } }),
+    ...(result === undefined ? {} : { result: { ok: result.ok, ...(result.stopped === true ? { stopped: true } : {}), ...(result.lost === true ? { lost: true } : {}), ...(result.ms === undefined ? {} : { ms: result.ms }) } }),
+    nested: call.nested.slice(-LATELY).map(inBrief),
+  };
+}
+const refused = (text: string): HandResult => ({ ok: false, text: `Not given: ${text}` });
+
+export function openCrew(setup: CrewSetup): Crew {
+  const { home, id: lead, project } = setup;
+
+  /** A path as the lead would write it: from its project, when it is inside. */
+  const shown = (path: string): string => {
+    const between = relative(project, path);
+    return between === '' || between.startsWith('..') || isAbsolute(between) ? path : between.split(sep).join('/');
+  };
+  const editedIn = (lines: readonly Line[]): string[] => [...new Set(lines.flatMap((line) => (line.kind === 'result' ? (line.changed ?? []).map((change) => shown(change.path)) : [])))];
+
+  const record = (id: string): readonly Line[] => readRecord(sessionFolder(home, id)).lines;
+  /** The session a call gave its task to, when the call's result does not say (sccode stopped before it ended). */
+  const bornOf = (call: string, at: string): string | undefined => {
+    const from = at.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    return listSessions(home).find((id) => {
+      if (id < from) return false;
+      const head = record(id)[0];
+      return head?.kind === 'session' && head.parent?.session === lead && head.parent.call === call;
+    });
+  };
+
+  let read: Map<string, Member> | undefined;
+  /** Every member this session gave a task, in order: those in its record, read once, and those since. */
+  const members = (): Map<string, Member> => {
+    if (read !== undefined) return read;
+    const found = new Map<string, Member>();
+    read = found;
+    const lines = setup.lines();
+    const calls = new Map(lines.flatMap((line) => (line.kind === 'call' && line.tool === 'member' ? [[line.id, line] as const] : [])));
+    for (const line of lines) {
+      if (line.kind !== 'result') continue;
+      const call = calls.get(line.call);
+      if (call === undefined) continue;
+      const id = line.session ?? (line.lost === true ? bornOf(call.id, call.at) : undefined);
+      if (id === undefined || found.has(id)) continue;
+      const its = record(id);
+      const head = its[0];
+      if (head?.kind !== 'session') continue;
+      found.set(id, { id, name: head.parent?.name ?? freeName(found), project: head.project, call: call.id, given: call.id, task: wordsOf(its.findLast((one) => one.kind === 'said' && one.who === 'lead')), waiting: 0, stays: false, wake: false });
+    }
+    return found;
+  };
+  const freeName = (taken: ReadonlyMap<string, Member>): string => {
+    const names = new Set([...taken.values()].map((one) => one.name));
+    let n = taken.size + 1;
+    while (names.has(`m${String(n)}`)) n += 1;
+    return `m${String(n)}`;
+  };
+  const named = (name: unknown): Member | undefined => [...members().values()].find((one) => one.name === name || one.id === name);
+  const noSuch = (name: unknown): string => {
+    const names = [...members().values()].map((one) => one.name);
+    return `there is no member ${String(name)}. ${names.length === 0 ? 'This session has given no tasks to members.' : `Members of this session: ${names.join(', ')}.`}`;
+  };
+
+  /** What members closed now spent, question by question, read once from their records. */
+  const closedSpending = new Map<string, readonly { readonly at: string; readonly tokens: number }[]>();
+  const spendingOf = (lines: readonly Line[]): { at: string; tokens: number }[] => lines.flatMap((line) => (line.kind === 'model' ? [{ at: line.at, tokens: tokensOf(line) }] : []));
+
+  /** Its last turn in words: how it ended, how many steps, the files it edited, its last answer. */
+  const reportOf = (member: Member, lines: readonly Line[], end: TurnEnd): string => {
+    const turn = lines.slice(lines.findLastIndex((line) => line.kind === 'turn-start'));
+    const steps = stepsIn(turn);
+    // As the turn left them: one it made for itself and removed again is nothing to look at.
+    const made = new Set<string>();
+    const paths = new Set<string>();
+    for (const change of turn.flatMap((line) => (line.kind === 'result' ? (line.changed ?? []) : []))) {
+      if (!paths.has(change.path) && change.before === undefined) made.add(change.path);
+      paths.add(change.path);
+    }
+    const edited = [...paths].flatMap((path) => (existsSync(path) ? [shown(path)] : made.has(path) ? [] : [`${shown(path)} (gone now)`]));
+    const files = edited.length === 0 ? '' : ` It edited ${edited.slice(0, EDITED_SHOWN).join(', ')}${edited.length > EDITED_SHOWN ? ` and ${String(edited.length - EDITED_SHOWN)} more` : ''}.`;
+    const time = timeOf(worked(turn, setup.now().getTime()));
+    const head = `Member ${member.name}: ${end.reason}${end.error === undefined ? '' : ` (${end.error})`}, ${counted(steps, 'step')}.${time === undefined ? '' : ` It took ${time}.`}${files}`;
+    const answer = wordsOf(turn.findLast((line) => line.kind === 'said' && line.who === 'agent'));
+    return answer === '' ? head : `${head}\n\n${answer}`;
+  };
+
+  let closing = false;
+  /** Closed once no call waits for it and it works on nothing, unless it stays: its record is what it goes on from. */
+  const settle = async (member: Member): Promise<void> => {
+    const { session } = member;
+    if (closing || session === undefined || member.stays || member.waiting > 0 || session.running) return;
+    delete member.session;
+    closedSpending.set(member.id, spendingOf(session.lines()));
+    member.leaving = session.close().finally(() => delete member.leaving);
+    await member.leaving;
+  };
+  const listen = (member: Member, session: Session): void => {
+    member.session = session;
+    delete member.view;
+    closedSpending.delete(member.id);
+    session.on((event) => {
+      setup.heard?.(member.id, event);
+      if (event.kind !== 'turn' || event.running || event.end === undefined || closing) return;
+      const { end } = event;
+      const report = reportOf(member, session.lines(), end);
+      member.report = { end, text: report };
+      // Once what follows the turn is known. A call that waits has the report as its result; otherwise it is news, and
+      // begins a turn when the lead gave the task and has ended its own: it has nothing to wait with, and no one else
+      // would tell it. Stopped, someone knows. Words that came as the turn ended have begun the next: a call that gave
+      // them waits for that one, so this report is news, and it is the last turn's end that begins one.
+      queueMicrotask(() => {
+        if (closing) return;
+        const goesOn = session.running;
+        if (goesOn || member.waiting === 0) setup.tell(report, member.wake && !goesOn && end.reason !== 'stopped', member.given);
+        if (!goesOn) member.wake = false;
+      });
+      setTimeout(() => void settle(member), 0);
+    });
+  };
+  const others = (id: string) => (): { name: string; task: string }[] => [...members().values()].flatMap((one) => (one.id !== id && one.session?.running === true ? [{ name: one.name, task: firstLine(one.task).slice(0, 80) }] : []));
+
+  const speaker = (lines: readonly Line[]): string | undefined => {
+    const spoke = lines.findLast((line) => line.kind === 'said' && line.who === 'agent' && line.model !== undefined);
+    return spoke?.kind === 'said' ? spoke.model : undefined;
+  };
+  /** Its session, opened again when it is closed: with the model it last worked with, if that is still set up. */
+  const awake = (member: Member): Session => {
+    if (member.session === undefined) {
+      const last = speaker(record(member.id))?.replace(/ \(.*$/, '');
+      const model = setup.models().find((one) => one.name === last)?.name;
+      listen(member, setup.open({ id: member.id, project: member.project, member: { session: lead, call: member.call, name: member.name, others: others(member.id) }, ...(model === undefined ? {} : { model }) }));
+    }
+    return member.session!;
+  };
+
+  /** A folder inside this project, or a folder beside it, as a member's project; or why not. Never one outside: this session may not write there either. */
+  const folderFor = (folder: unknown): { readonly path: string } | string => {
+    if (typeof folder !== 'string' || folder === '') return { path: project };
+    const asked = resolve(project, folder);
+    if (!existsSync(asked) || !statSync(asked).isDirectory()) return `there is no folder ${asked}.`;
+    // As the system names both: one folder may be written in several ways (another case, a short name on Windows).
+    return [real(project), ...(setup.folders?.() ?? [])].some((one) => inside(real(asked), one)) ? { path: asked } : `${asked} is not inside this project (${project}).`;
+  };
+
+  const hand: Hand = {
+    name: 'member',
+    description:
+      'Give a task to a member: another agent in this project with the same hands, which works on it alone and gives back its last answer and the files it edited. Members given tasks in one step work at the same time. ' +
+      'It knows the project and its instructions as you do, and of this conversation only the task. It keeps all it did: name it in `to`, now or in any later turn, and it goes on from there.',
+    parameters: {
+      type: 'object',
+      properties: {
+        task: { type: 'string', description: 'What to do, and what of it is written nowhere it can read: it reads the files you can. With to, what to do now.' },
+        name: { type: 'string', description: 'A short name for a new one.' },
+        to: { type: 'string', description: 'A member given a task before.' },
+        wait: { type: 'boolean', description: 'false: carry on, or end your turn; you are told when it ends.' },
+        model: { type: 'string', description: 'One named under Where you are, instead of the one in use now.' },
+        conversation: { type: 'boolean', description: 'true: it has this conversation so far too.' },
+        folder: { type: 'string', description: 'A folder inside this project to work in as its own (a git worktree, say); paths in the task start there.' },
+      },
+      required: ['task'],
+      additionalProperties: false,
+    },
+    concurrent: true,
+    async run(raw, ctx): Promise<HandResult> {
+      const args = raw as { readonly [name: string]: unknown };
+      const { task, to } = args;
+      if (typeof task !== 'string' || task.trim() === '') return { ok: false, text: 'Give the task.' };
+      const given = (name: string): boolean => args[name] !== undefined && args[name] !== '' && args[name] !== false;
+      let member: Member;
+      if (given('to')) {
+        if (['name', 'model', 'conversation', 'folder'].some(given)) return refused('to goes on with a member as it is; name, model, conversation and folder are for a new one.');
+        const known = named(to);
+        if (known === undefined) return refused(noSuch(to));
+        member = known;
+      } else {
+        const name = given('name') ? String(args['name']).trim() : freeName(members());
+        if (!NAME.test(name)) return refused('a name is up to 40 letters, digits, spaces, dots, dashes or underscores.');
+        if (named(name) !== undefined) return refused(`there is already a member ${name}; to give it more, name it in to.`);
+        const folder = folderFor(args['folder']);
+        if (typeof folder === 'string') return refused(folder);
+        const model = given('model') ? String(args['model']) : undefined;
+        if (model !== undefined && !setup.models().some((one) => one.name === model)) {
+          return { ok: false, text: `There is no model "${model}" set up; there are: ${setup.models().map((one) => one.name).join(', ') || 'none but the one in use'}.` };
+        }
+        // Given this conversation: a fork of this session, up to the step that gives the task.
+        let from: MemberOpening['from'];
+        if (args['conversation'] === true) {
+          const lines = setup.lines();
+          const called = lines.find((line) => line.kind === 'call' && line.id === ctx.call);
+          const turn = lines.findLast((line) => line.kind === 'turn-start');
+          const step = called === undefined ? undefined : lines.findLast((line) => line.kind === 'model' && line.line < called.line);
+          if (turn?.kind === 'turn-start' && step !== undefined) from = { session: lead, turn: turn.n, line: step.line };
+        }
+        // Its id is known once it is open; what it is told of the others is read later, when it begins.
+        let id = '';
+        const session = setup.open({ project: folder.path, member: { session: lead, call: ctx.call, name, others: () => others(id)() }, ...(model === undefined ? {} : { model }), ...(from === undefined ? {} : { from }) });
+        id = session.id;
+        const label = setup.label(model);
+        member = { id, name, project: folder.path, call: ctx.call, given: ctx.call, task, ...(label === undefined ? {} : { label }), waiting: 0, stays: false, wake: false };
+        members().set(id, member);
+        listen(member, session);
+      }
+      while (member.leaving !== undefined) await member.leaving;
+      // Stopped meanwhile: work given now would go on after the stop.
+      if (ctx.signal.aborted) return { ok: false, text: 'Not given: stopped.', session: member.id };
+      const session = awake(member);
+      const was = session.running;
+      member.task = task;
+      member.given = ctx.call;
+
+      if (args['wait'] === false) {
+        // Not waited for: it stays open until this session closes, so what it left running goes on.
+        member.stays = true;
+        member.wake = true;
+        void session.send(task);
+        const does = was ? `is told: it sees it before its next question` : given('to') ? 'goes on with it' : 'is working on it';
+        return { ok: true, text: `Member ${member.name} ${does}; you are told when it ends.`, session: member.id };
+      }
+      const stop = (): void => session.stop();
+      ctx.signal.addEventListener('abort', stop, { once: true });
+      member.waiting += 1;
+      try {
+        const end = await session.send(task);
+        return { ok: end.reason === 'done', text: member.report?.text ?? reportOf(member, session.lines(), end), session: member.id };
+      } finally {
+        ctx.signal.removeEventListener('abort', stop);
+        member.waiting -= 1;
+        await settle(member);
+      }
+    },
+  };
+
+  const linesOf = (member: Member): readonly Line[] => member.session?.lines() ?? record(member.id);
+  const views = (): MemberView[] =>
+    [...members().values()].map((member) => {
+      if (member.view !== undefined) return member.view;
+      const lines = linesOf(member);
+      const working = member.session?.running === true;
+      const last = lines.findLast((line) => line.kind === 'turn-end');
+      const turn = lines.slice(Math.max(0, lines.findLastIndex((line) => line.kind === 'turn-start')));
+      const began = turn[0]?.kind === 'turn-start' ? turn[0].at : undefined;
+      const over = working || last === undefined ? undefined : last;
+      const came = over === undefined ? '' : firstLine(wordsOf(turn.findLast((line) => line.kind === 'said' && line.who === 'agent')) || (over.kind === 'turn-end' ? (over.error ?? '') : ''));
+      const model = /\((.*)\)$/.exec(speaker(lines) ?? member.label ?? '')?.[1];
+      const folder = shown(member.project);
+      const view: MemberView = {
+        session: member.id,
+        name: member.name,
+        call: member.call,
+        task: member.task,
+        working,
+        ...(working && member.session?.inLine === true ? { inLine: true as const } : {}),
+        ...(last?.kind === 'turn-end' ? { ended: last.reason } : {}),
+        steps: stepsIn(lines),
+        tokens: lines.reduce((sum, line) => sum + (line.kind === 'model' ? tokensOf(line) : 0), 0),
+        cached: lines.reduce((sum, line) => sum + (line.kind === 'model' ? (line.cacheRead ?? 0) : 0), 0),
+        edited: editedIn(lines),
+        ...(model === undefined ? {} : { model }),
+        ...(folder === member.project && !(setup.folders?.() ?? []).some((one) => inside(real(folder), one)) ? {} : { folder }),
+        ...(began === undefined ? {} : { began }),
+        ...(over === undefined ? {} : { over: over.at }),
+        lately: transcript(turn).turns.at(-1)?.items.flatMap((item) => (item.kind === 'work' ? item.calls : [])).slice(-LATELY).map(inBrief) ?? [],
+        ...(came === '' ? {} : { last: came }),
+        ...(over?.kind === 'turn-end' && over.failure !== undefined ? { failure: over.failure } : {}),
+      };
+      if (member.session === undefined) member.view = view;
+      return view;
+    });
+
+  const library: Hand[] = [
+    {
+      name: 'member.stop',
+      description: 'Stop a member at work. It stays, and member with to sets it going again.',
+      parameters: { type: 'object', properties: { member: { type: 'string', description: 'Its name.' } }, required: ['member'], additionalProperties: false },
+      concurrent: false,
+      async run(raw): Promise<HandResult> {
+        const which = (raw as { member?: unknown }).member;
+        const member = named(which);
+        if (member === undefined) return { ok: false, text: `Not stopped: ${noSuch(which)}` };
+        if (member.session?.running !== true) return { ok: true, text: `Member ${member.name} is not working.` };
+        member.session.stop();
+        return { ok: true, text: `Stopping member ${member.name}; you are told when it has stopped.` };
+      },
+    },
+    {
+      name: 'member.list',
+      description: 'The members this session has given tasks: each with whether it works, its steps, time and tokens so far, its session (recall reads its turns), and its last task.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      concurrent: true,
+      async run(): Promise<HandResult> {
+        const all = views();
+        if (all.length === 0) return { ok: true, text: 'This session has given no tasks to members.' };
+        const now = setup.now().getTime();
+        const said = all.map((one) => {
+          const time = timeOf(worked(linesOf(named(one.session)!), now));
+          const standing = one.inLine === true ? 'waiting for a place among the members at work' : one.working ? 'working' : one.ended === undefined ? 'not started' : `ended (${one.ended})`;
+          return [one.name, standing, `${counted(one.steps, 'step')}${time === undefined ? '' : ` in ${time}`}`, spentOf(one), `session ${one.session}`, firstLine(one.task)].join(' · ');
+        });
+        return { ok: true, text: said.join('\n') };
+      },
+    },
+  ];
+
+  return {
+    hand,
+    library,
+    sessions: () => (read === undefined ? [] : [...read.values()].flatMap((one) => (one.session === undefined ? [] : [one.session]))),
+    spentSince(at) {
+      let total = 0;
+      for (const member of members().values()) {
+        let spending = member.session === undefined ? closedSpending.get(member.id) : spendingOf(member.session.lines());
+        if (spending === undefined) {
+          spending = spendingOf(existsSync(join(sessionFolder(home, member.id).records)) ? record(member.id) : []);
+          closedSpending.set(member.id, spending);
+        }
+        for (const one of spending) if (one.at >= at) total += one.tokens;
+      }
+      return total;
+    },
+    views,
+    records: () => [...members().values()].map((member) => ({ session: member.id, lines: linesOf(member), ...(member.session === undefined ? {} : { jobs: member.session.jobList() }) })),
+    look(id) {
+      const member = members().get(id);
+      if (member === undefined) return undefined;
+      const lines = linesOf(member);
+      const model = speaker(lines);
+      const spoken = member.session?.spoken() ?? [];
+      return { lines, working: member.session?.running === true, ...(model === undefined ? {} : { model }), ...(spoken.length === 0 ? {} : { spoken }) };
+    },
+    say(id, text, parts) {
+      const member = members().get(id);
+      if (member === undefined) throw new Error(noSuch(id));
+      member.task = text;
+      const speak = (): void => {
+        if (closing) throw new Error('this session is being closed');
+        void awake(member).send(text, parts, 'person');
+      };
+      return member.leaving === undefined ? speak() : member.leaving.then(speak);
+    },
+    wakes: () => read !== undefined && [...read.values()].some((one) => one.wake && one.session?.running === true),
+    stop(id) {
+      for (const one of this.sessions()) if (one.running && (id === undefined || one.id === id)) one.stop();
+    },
+    async halt() {
+      await Promise.all(this.sessions().filter((one) => one.running).map((one) => one.halt()));
+    },
+    async close() {
+      closing = true;
+      for (const one of this.sessions()) await one.close();
+      await Promise.allSettled([...(read?.values() ?? [])].map((one) => one.leaving));
+    },
+  };
+}

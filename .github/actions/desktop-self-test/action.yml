@@ -1,0 +1,45 @@
+# The window's self-test (surfaces/desktop/selftest.mjs), from the sources or in the packed app; its report and pictures
+# are kept with the run. After desktop-setup with `window`.
+name: desktop self-test
+description: Walks through the desktop app's window
+inputs:
+  areas:
+    description: What SCCODE_SELFTEST_AREAS says; empty for the whole walk
+    default: ''
+  packed:
+    description: "'true': the app is packed with the self-test in it, and that one is walked through"
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - if: inputs.packed == 'true'
+      shell: bash
+      working-directory: sccodedesktop/surfaces/desktop
+      run: node scripts/package.mjs --checks
+    - id: walk
+      shell: bash
+      working-directory: sccodedesktop/surfaces/desktop
+      env:
+        PACKED: ${{ inputs.packed }}
+        PACKED_APP: dist/checks/${{ runner.os == 'macOS' && 'mac-arm64/sccode.app' || runner.os == 'Windows' && 'win-unpacked/sccode.exe' || 'linux-unpacked/sccode' }}
+        SCCODE_SELFTEST_AREAS: ${{ inputs.areas }}
+        SCCODE_SELFTEST_HIDE: '1'
+        # The sandbox needs a helper owned by root, which a folder of packages has not.
+        SCCODE_SELFTEST_NO_SANDBOX: ${{ runner.os == 'Linux' && '1' || '' }}
+        TMPDIR: ${{ runner.temp }}
+        TEMP: ${{ runner.temp }}
+        TMP: ${{ runner.temp }}
+      run: |
+        case "$PACKED:$SCCODE_SELFTEST_AREAS" in
+          true:*) export SCCODE_SELFTEST_APP="$PACKED_APP"; name=packed ;;
+          *) name=${SCCODE_SELFTEST_AREAS//[^a-z0-9]/-} ;;
+        esac
+        echo "name=self-test-$RUNNER_OS-$name" >> "$GITHUB_OUTPUT"
+        ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node selftest.mjs
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ steps.walk.outputs.name }}
+        path: ${{ runner.temp }}/sccode-selftest-*/out
+        if-no-files-found: ignore
+        retention-days: 7

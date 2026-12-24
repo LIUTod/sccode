@@ -1,0 +1,590 @@
+/* 改動：差異、每輪的改動卡、審閱、回退點、項目的文件、@ 引用（原型 2.4、3.7、4.1、4.2、4.5、4.7、4.8） */
+
+/* ---------- 共用 ---------- */
+/* 加了幾行、刪了幾行；0 行用淡色 */
+.plus, .minus { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plus { color: var(--ok); }
+.minus { color: var(--bad); }
+/* 一行一個文件的清單裡退到後面：看的是文件名；選中的那一行才是全色 */
+:is(.cc-row, .file-row:not([aria-current="true"])) .plus { color: color-mix(in oklab, var(--ok) 60%, var(--fg-3)); }
+:is(.cc-row, .file-row:not([aria-current="true"])) .minus { color: color-mix(in oklab, var(--bad) 60%, var(--fg-3)); }
+:is(.plus, .minus).zero.zero.zero { color: var(--fg-3); }
+/* 加刪的比例：28×4，綠是加的行，紅是刪的行 */
+.ratio { display: inline-flex; width: 28px; height: 4px; flex: none; border-radius: var(--r-hair); overflow: hidden; background: var(--hover-strong); }
+.ratio i { display: block; height: 100%; }
+.ratio .a { background: var(--ok); }
+.ratio .d { background: var(--bad); }
+
+/* ---------- 差異 ---------- */
+/* 一行 20 高：行號、加減號、字。單欄兩個行號，卡片裡一個；左右對比各一個 */
+/* 在卡片裡是一塊凹槽；在「改動」裡直接鋪在窗口上，從一邊到另一邊，不再套一個框 */
+.difference { --no: calc(var(--digits, 3) * 1ch + 20px); --gutters: calc(var(--no) * 2 + 18px); min-width: 0; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 12px; line-height: 20px; overflow: clip; }
+.review .difference { margin: 0 -12px; border-radius: 0; background: none; }
+.difference.nowrap { overflow: auto hidden; }
+.difference.compact { --gutters: calc(var(--no) + 18px); max-height: 160px; overflow: auto; overscroll-behavior: contain; padding: 4px 0; }
+.difference.compact:focus-visible { outline-offset: -2px; }
+.difference.waiting { padding: 8px 12px; font-family: var(--font); animation: late 1ms linear 150ms backwards; }
+/* 一眨眼就好的，不說在等 */
+.dr-list { padding: 0; }
+.dr-at { position: absolute; top: 0; left: 0; right: 0; }
+.dr { display: grid; grid-template-columns: var(--no) var(--no) 18px minmax(0, 1fr); }
+.dr.one { grid-template-columns: var(--no) 18px minmax(0, 1fr); }
+.dr.sides { grid-template-columns: var(--no) minmax(0, 1fr) var(--no) minmax(0, 1fr); }
+.dr > span { min-height: 20px; }
+.dr .no { padding-right: 8px; text-align: right; color: var(--fg-3); font-variant-numeric: tabular-nums; user-select: none; }
+.dr .sg { text-align: center; color: var(--fg-3); user-select: none; }
+.dr .tx { padding-right: 12px; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; user-select: text; }
+.nowrap .dr .tx { white-space: pre; overflow-wrap: normal; }
+.dr.add, .dr.sides .add { background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.dr.del, .dr.sides .del { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.dr.add .sg { color: var(--ok); }
+.dr.del .sg { color: var(--bad); }
+.dr.sides .no:nth-child(3) { box-shadow: inset 1px 0 0 var(--edge); }
+.dr.sides .tx { padding-left: 2px; }
+/* 對面沒有這一行：淡一級的底，不是內容 */
+.dr.sides .none { background: var(--sunk); }
+/* 一行裡變了的詞：同一個顏色再深一層 */
+.dr mark { color: inherit; border-radius: var(--r-hair); background: color-mix(in srgb, var(--ok) 34%, transparent); }
+.dr.del mark, .dr.sides .del mark { background: color-mix(in srgb, var(--bad) 32%, transparent); }
+.dr .cut { font-style: normal; font-family: var(--font); font-size: 12px; color: var(--fg-3); user-select: none; }
+/* 合併停在衝突上：兩邊的內容各一種底色，git 的標記行寫明下面是誰的 */
+.dr.cf-ours, .dr.sides .cf-ours { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.dr.cf-theirs, .dr.sides .cf-theirs { background: color-mix(in srgb, var(--wait) 17%, transparent); }
+.dr.cf-base, .dr.sides .cf-base { background: transparent; }
+.dr.cf-mark, .dr.sides .cf-mark { background: var(--hover); }
+.dr.cf-mark .w, .dr .cf-mark .w, .dr.cf-mark .w *, .dr .cf-mark .w * { color: var(--fg-3); font-weight: 400; }
+.dr .cut.from { margin-left: 12px; color: var(--fg-2); }
+.settling { display: inline-flex; flex-wrap: wrap; gap: 0 12px; margin-left: 12px; font-family: var(--font); user-select: none; }
+.settling .link { font-size: 12px; line-height: inherit; }
+.settling .link:disabled { opacity: 0.45; }
+/* 走到的那一處：左邊一條強調色 */
+.dr.here { box-shadow: inset 2px 0 0 var(--accent); }
+/* 選中要寫意見的行：行號用強調色；能寫意見時，行號可以點、可以拖 */
+.dr .no.picked { color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.pickable .dr .no[data-line] { cursor: pointer; }
+.pickable .dr .no[data-line]:hover { color: var(--accent); }
+/* 摺起的行、一段的頭：不是代碼，用界面的字 */
+/* 一段的頭是一條淡底，不畫線；從這裡起是另一段 */
+.dr-fold, .dr-head { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 4px 0 12px; font-family: var(--font); font-size: 12px; color: var(--fg-3); }
+.dr-head { flex-wrap: wrap; background: var(--sunk); }
+.dr-head .num { font-family: var(--font); margin-right: 4px; white-space: nowrap; }
+/* 放不下時，這一段能做的事換到下一行，仍靠右 */
+.dr-head .spacer { flex: 0 0 0; margin-left: -4px; }
+.dr-head .spacer + *, .dr-head .spacer + .part-tick { margin-left: auto; }
+.compact .dr-fold { min-height: 20px; }
+.dr-fold button, .dr-head button { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; white-space: nowrap; }
+.dr-fold button:first-child { margin-left: -8px; }
+.dr-fold button:hover, .dr-head button:hover, .dr-head button[aria-expanded="true"] { background: var(--hover-strong); color: var(--fg); }
+.dr-head button svg { width: 14px; height: 14px; }
+.dr-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; font-family: var(--font); font-size: 12px; line-height: 1.5; color: var(--fg-2); }
+.dr-note svg { width: 14px; height: 14px; color: var(--fg-3); }
+
+/* ---------- 一個改了的文件，處處一樣 ---------- */
+/* 路徑一行：地方不夠時在中間省略，斜線和文件名留著。文件夾讓完之前名字一點都不讓（讓一點點就會被省略） */
+.path-name { flex: 1; min-width: 0; display: flex; font-family: var(--mono); font-size: 12px; color: var(--name, var(--fg)); white-space: nowrap; }
+.path-name .dir { flex: 0 1000000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-3); }
+.path-name .base { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.path-name .base > i { font-style: normal; color: var(--fg-3); }
+.file-head .path-name { user-select: text; }
+/* 新文件、刪除、重命名：行裡只是一個詞，不加底 */
+:is(.cc-row, .file-row, .peek-head, .file-head) > .kind, .file-row .t .kind { flex: none; margin: 0; padding: 0; background: none; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.n-add, .n-del { flex: none; text-align: right; }
+.n-add { min-width: var(--add, 0); }
+.n-del { min-width: var(--del, 0); }
+.n-word { flex: none; }
+.pictures { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px; border-radius: var(--r-well); background: var(--sunk); }
+.pictures figure { flex: 1 1 200px; min-width: 0; margin: 0; display: grid; gap: 8px; justify-items: center; align-content: end; }
+.pictures img { max-width: 100%; max-height: 420px; border-radius: var(--r-chip); background: repeating-conic-gradient(var(--hover) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+.pictures figcaption { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.pictures.compact { flex-wrap: nowrap; padding: 8px; }
+.pictures.compact figure { flex-basis: 0; }
+.pictures.compact img { max-height: 140px; }
+
+/* ---------- 每輪的改動卡（2.4） ---------- */
+/* 和工作行同一種塊：淡底、12；頭一行和每一行的字都從 32 開始 */
+.changes-card { border-radius: var(--r-well); background: var(--sunk); font-size: 13px; }
+.cc-head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px 0 4px; }
+.cc-toggle { min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg); font-size: 13px; font-weight: 500; white-space: nowrap; transition: background var(--t-press) linear; }
+.cc-toggle:hover { background: var(--hover); }
+.cc-toggle > span { overflow: hidden; text-overflow: ellipsis; }
+.cc-toggle:active { transform: none; background: var(--hover-strong); }
+.cc-toggle svg { width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.cc-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.cc-head .n-add, .cc-head .n-del { min-width: 0; }
+.cc-head .n-del { margin-left: -2px; }
+.cc-head .spacer { flex: 1; }
+/* 能做的事退到後面，指針移上去才亮；強調色留給正文裡的鏈接 */
+.link.quiet, .cc-head .link { color: var(--fg-3); font-weight: 400; }
+.link.quiet:hover, .cc-head .link:hover { color: var(--fg); }
+.cc-head .link { flex: none; height: var(--h-s); margin-left: 4px; }
+.cc-list { list-style: none; margin: 0; padding: 0 4px 4px; display: grid; grid-template-columns: minmax(0, 1fr); }
+.cc-row, .cc-more { width: 100%; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 28px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); text-align: left; }
+.cc-row:hover, .cc-row.over { background: var(--hover); }
+:is(.cc-row, .cc-more):active { transform: none; background: var(--hover-strong); }
+.cc-row:focus-visible, .cc-more:focus-visible { outline-offset: -2px; }
+.cc-row.gone .path-name { color: var(--fg-3); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fg-3) 60%, transparent); }
+.cc-more { padding-left: 8px; font-size: 12px; }
+.cc-more:hover { background: var(--hover); color: var(--fg); }
+.cc-more svg { width: 12px; height: 12px; transform: rotate(90deg); transition: transform var(--t-open) var(--ease-out); }
+.cc-more[aria-expanded="true"] svg { transform: rotate(-90deg); }
+.cc-why { margin: 0; padding: 0 12px 8px 32px; font-size: 12px; color: var(--fg-3); }
+@container app (max-width: 520px) { :is(.cc-row, .cc-head) .ratio { display: none; } }
+/* 做好的文件（文檔、表格、圖片）排在前面：圖標站在字的前面那一欄，名字是正文的字；點開用它自己的程序，更多在右邊 */
+.cc-doc { position: relative; display: flex; }
+.cc-doc .cc-row { padding: 0 36px 0 8px; gap: 6px; }
+.cc-doc .cc-row > svg { flex: none; width: 14px; height: 14px; color: var(--fg-3); }
+.doc-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--fg); }
+.doc-in { flex: 1 1 0; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg-3); }
+.cc-doc .cc-row:disabled { background: transparent; }
+.cc-doc .cc-row.gone .doc-name { color: var(--fg-3); }
+.cc-doc > .icon { position: absolute; top: 0; right: 2px; color: var(--fg-3); }
+.cc-doc > .icon:hover { color: var(--fg); }
+/* 展示過的網頁：同樣的行，「查看網頁」在行尾；它是這一輪做好的文件時，在那個文件的行裡 */
+.shown-pages .cc-list { padding: 4px; }
+.shown-pages .cc-row { padding-right: 8px; }
+.shown-pages .cc-row > img { flex: none; width: 14px; height: 14px; border-radius: var(--r-hair); }
+.cc-doc .link { flex: none; }
+.cc-doc.paged > .cc-row { flex: 1; min-width: 0; padding-right: 8px; }
+.cc-doc.paged > .link { margin: 0 36px 0 4px; }
+.shown-pages + .changes-card { margin-top: 8px; }
+
+/* 停在一行上：差異的前幾行浮在旁邊，可滾動；點這一行在「改动」中打開 */
+.peek { position: fixed; z-index: 40; width: min(452px, calc(100vw - 24px)); display: grid; gap: 4px; padding: 8px 0; border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: peek var(--t-press) var(--ease-out); }
+@keyframes peek { from { opacity: 0; transform: scale(0.98); } }
+.peek p { margin: 0; }
+.peek-head { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 0 12px; }
+.peek > p { padding: 0 12px; }
+.peek > .difference { border-radius: 0; background: none; }
+.peek > .pictures { background: none; }
+.peek-foot { font-size: 12px; line-height: 20px; color: var(--fg-3); }
+
+/* ---------- 撤銷之前先看（2.1、4.2） ---------- */
+.turns { display: grid; gap: 12px; }
+/* 每一輪之間靠留白分開，不畫線 */
+.turns .list > li { display: grid; gap: 8px; justify-content: stretch; border-top: 0; }
+/* 輪次很多時只畫看得見的幾行，按位置放 */
+.turns .list.in-view { position: relative; display: block; }
+.turns .list.in-view > li { position: absolute; top: 0; left: 0; right: 0; }
+.turn-row { display: flex !important; align-items: center; gap: 8px !important; min-width: 0; }
+/* 運行中的點站在行尾：每一行的字都從同一條線開始，有沒有它都不動 */
+.turn-row .slot { order: 1; }
+.turn-row .slot:empty { display: none; }
+.turn-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+/* 點這一輪，對話到那裡：整行亮起來，不只是字 */
+.turn-row button.grow { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.turn-row:has(button.grow) { position: relative; border-radius: var(--r-row); }
+.turn-row:has(button.grow)::before { content: ''; position: absolute; inset: -4px -8px; border-radius: var(--r-row); background: transparent; pointer-events: none; transition: background var(--t-press) linear; }
+.turn-row:has(button.grow:hover)::before { background: var(--hover); }
+.turn-row > * { position: relative; }
+.turn-row .asked { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-row .asked b { font-weight: 600; }
+/* 每行都有的一件事不加底，字的右邊齊着窗口的邊距 */
+.turn-row .btn { flex: none; margin-right: -8px; padding: 0 8px; background: transparent; color: var(--fg-2); font-weight: 400; }
+.turn-row .btn:hover { background: var(--hover-strong); color: var(--fg); }
+.undo-preview { display: grid; gap: 12px; padding: 12px; border-radius: var(--r-well); background: var(--sunk); animation: unfold var(--t-slide) var(--ease-out); }
+@keyframes unfold { from { opacity: 0; transform: translateY(-6px); } }
+.undo-preview p, .rewrite p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--fg-2); text-wrap: pretty; }
+.undo-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: 13px; font-weight: 600; }
+.undo-head small { font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.undo-preview .sub { margin: 0; }
+.undo-preview .left .sub { color: var(--wait); }
+.undo-preview .left p { margin-top: 4px; }
+.undo-files { list-style: none; margin: 0; padding: 0; display: grid; }
+.undo-files li { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; padding: 0; border-top: 0; }
+.undo-files li.kept { padding: 4px 0; }
+.undo-files:not(:has(.dot)) .slot { display: none; }
+.undo-files .time { flex: none; }
+.undo-files .kept .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.undo-files .slot { flex: none; width: 12px; display: grid; place-items: center; }
+.undo-files .kept .why { font-size: 12px; color: var(--fg-3); line-height: 1.5; }
+.undo-files .btn { flex: none; }
+/* 仍在運行的後臺命令：每條一格，勾上的先停 */
+.still-on .stops { display: grid; margin: 4px -8px 0; }
+.still-on .tick-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; min-height: 28px; padding: 4px 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 18px; text-align: left; cursor: pointer; }
+.still-on .tick-row:hover { background: var(--hover); }
+.still-on .tick-row:active { transform: none; }
+.still-on .tick-row .grow { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.still-on .tick-row .grow > span { flex: none; }
+.still-on .tick-row code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+.still-on .tick-row .why { font-size: 12px; color: var(--fg-3); }
+.still-on .tick-box { width: 16px; height: 16px; margin-top: 1px; flex: none; display: grid; place-items: center; border-radius: var(--r-chip); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg-3) 80%, transparent); transition: background var(--t-press) linear; }
+.still-on .tick-row[aria-checked="true"] .tick-box { background: var(--fg); color: var(--on-fg); box-shadow: none; }
+.still-on .tick-box svg { width: 12px; height: 12px; }
+.undo-files .dot:not(.waiting) { background: var(--fg-3); }
+.dot.still::after { animation: none; }
+.btn[aria-pressed="true"] { background: var(--thumb); color: var(--on-thumb); box-shadow: 0 1px 3px var(--shadow), 0 0 0 0.5px var(--edge); }
+.undo-preview .undo-note, .rewrite .undo-note, p.undo-note { margin: 0; padding: 8px 12px; border-radius: var(--r-row); background: color-mix(in srgb, var(--wait) 11%, transparent); color: var(--fg); font-size: 12px; line-height: 1.55; }
+.undo-preview .btn .spin, .rewrite .btn .spin { border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
+/* 改寫：從自己那句話下面長出來 */
+.msg.person { position: relative; }
+.msg.person:has(.rewrite) .acts { opacity: 1; }
+.acts:has(.rewrite) { height: auto; margin-bottom: 0; flex-wrap: wrap; justify-content: flex-end; }
+.rewrite { order: 9; flex: none; width: min(384px, 100%); margin-top: 8px; display: grid; gap: 12px; padding: 12px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); text-align: left; transform-origin: 80% 0; animation: grow-from var(--t-slide) var(--ease-out); }
+@keyframes grow-from { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+.rewrite .pop-head { padding: 0; }
+.rewrite .undo-files { max-height: 180px; overflow: auto; }
+.rewrite .undo-files li { min-height: 24px; }
+.acts .rewrite .btn { padding: 0 12px; }
+.acts .rewrite .btn.quiet { background: var(--sunk); color: var(--fg); }
+.acts .rewrite .btn.primary { background: var(--fg); color: var(--on-fg); }
+.rewrite .row { flex-wrap: nowrap; }
+.rewrite .row .spacer { flex: 1; }
+/* 還原一個文件之前要問的那一句 */
+.restored code { font-family: var(--mono); font-size: 12px; color: var(--fg-2); overflow-wrap: anywhere; }
+/* 撤銷之後留下的那一行 */
+.msg.note .redo { width: 12px; height: 12px; margin-right: 2px; }
+.undo-kept { flex-basis: 100%; display: grid; gap: 2px; justify-items: center; }
+.undo-kept code { font-family: var(--mono); font-size: 12px; color: var(--fg-2); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .peek, .undo-preview, .rewrite { animation: none; }
+  .cc-toggle svg, .cc-more svg { transition: none; }
+}
+
+/* ---------- 長清單、從按鈕下面開的選單 ---------- */
+.long-list { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+.long-at { position: absolute; top: 0; left: 0; right: 0; }
+/* 有限高的清單：下面還有時末尾淡出，不把一行攔腰切斷 */
+.changed-files .long-list {
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 var(--more)); mask-image: linear-gradient(to top, transparent, #000 var(--more));
+  animation: more-below 1s linear both; animation-timeline: scroll(self); animation-range: calc(100% - 40px) 100%;
+}
+
+/* ---------- 改動小窗（4.1）、鋪滿審閱（4.7） ---------- */
+.review { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.scope-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.scope-row .segmented { flex: 1 0 auto; }
+.scope-row .segmented button { padding: 0 10px; white-space: nowrap; }
+.scope-row .choose { flex: 0 1 auto; }
+.review .segmented button { height: 26px; }
+.files-sum { display: flex; align-items: center; gap: 8px; min-height: var(--h-s); }
+.files-sum .icon { margin-right: -6px; color: var(--fg-3); }
+.files-sum .icon:hover { color: var(--fg); }
+.files-sum .sub { margin: 0; }
+.files-sum .spacer { flex: 1; }
+.sum { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sum .plus, .sum .minus { min-width: 0; }
+.icon.on { background: var(--hover-strong); color: var(--fg); }
+/* 窄：文件一行一個，最多八行多一點，再多在裡面滾，看得出還有。行離窗口的邊 4，行裡 8：字和窗口的名字在一條線上 */
+.changed-files .long-list { max-height: 238px; margin: 0 -8px; }
+.file-row, .files-head { width: 100%; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); text-align: left; min-width: 0; }
+:is(.file-row, .files-head):active { transform: none; background: var(--hover-strong); }
+.file-row:hover, .files-head:hover { background: var(--hover); }
+.file-row[aria-current="true"] { background: var(--hover-strong); }
+.file-row:focus-visible, .files-head:focus-visible { outline-offset: -2px; }
+.file-row .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg); }
+.file-row > .name { flex: 1; }
+.file-row .dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--fg-3); }
+.file-row.gone .name, .file-row.gone .path-name { color: var(--fg-3); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fg-3) 60%, transparent); }
+.file-row .t { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.file-row .t > span:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.file-row.folder { gap: 4px; }
+.file-row.folder .name { color: var(--fg-2); }
+.file-row .turn, .files-head svg { width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.file-row[aria-expanded="true"] .turn, .files-head[aria-expanded="true"] svg { transform: rotate(90deg); }
+.files-head { font-size: 12px; font-weight: 500; gap: 4px; }
+.files-head > span:first-of-type { flex: 1; }
+.noted { display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 11px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.noted svg { width: 12px; height: 12px; }
+/* 差異在下面：頭貼在頂上，長文件裡也看得見是哪個 */
+.diff-under, .diff-col { min-width: 0; outline: none; }
+.diff-under { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.review .file-head { display: flex; align-items: center; gap: 2px; min-width: 0; min-height: 40px; }
+.review .file-head .path-name { margin-right: 6px; font-size: 13px; }
+.review .file-head > :is(.kind, .time) { margin-right: 6px; }
+.review .file-head .icon { flex: none; color: var(--fg-3); }
+.review .file-head .icon:is(:hover, .on, [aria-expanded="true"]) { color: var(--fg); }
+/* 頭是窗口自己的底色，上下各一條線；下面的差異從線下開始 */
+.diff-under > .file-head { position: sticky; top: -12px; z-index: 3; margin: 0 -12px; padding: 0 8px 0 12px; background: var(--mat-sheet); box-shadow: 0 1px 0 var(--edge), 0 -1px 0 var(--edge); }
+.review .file-head + .difference { margin-top: -12px; }
+.stepper { display: inline-flex; align-items: center; flex: none; margin-right: 4px; }
+.stepper .time { min-width: 40px; text-align: center; }
+.review .empty, .review > p { margin: 0; }
+/* 寬：頂上一條範圍，左邊文件，右邊差異，各滾各的 */
+.panel-body:has(> .review.wide) { padding: 0; overflow: hidden; display: flex; -webkit-mask-image: none; mask-image: none; animation: none; }
+.review.wide { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0; }
+.scope-bar { display: flex; align-items: center; gap: 8px; height: 48px; position: relative; z-index: 4; padding: 0 12px; flex: none; box-shadow: 0 1px 0 var(--edge); }
+.scope-bar .segmented { width: 236px; flex: none; }
+.scope-bar .spacer { flex: 1; }
+
+.review-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 288px minmax(0, 1fr); }
+.files-col { min-height: 0; display: flex; flex-direction: column; gap: 4px; position: relative; z-index: 4; padding: 6px 4px 12px; box-shadow: 1px 0 0 var(--edge); }
+.files-col .files-sum { padding: 0 8px; flex: none; }
+.files-col .changed-files { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.files-col .changed-files .long-list { flex: 1; max-height: none; margin: 0; }
+.files-col .files-foot { flex: none; margin: 0; padding: 4px 8px 0; line-height: 1.55; }
+.diff-col { overflow: auto; padding: 0 12px 12px; }
+.diff-col > .file-head { position: sticky; top: 0; z-index: 3; margin: 0 -12px 12px; padding: 0 8px 0 12px; background: var(--mat-sheet); box-shadow: 0 1px 0 var(--edge); }
+.diff-col > .difference { overflow: visible; }
+.diff-col > .difference.nowrap { overflow: auto hidden; }
+/* 提交進哪些：一個方框，全進、不進、進一部分 */
+.pick-box { position: relative; flex: none; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: var(--r-chip); background: var(--sunk); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg-3) 80%, transparent); color: var(--on-fg); transition: background var(--t-press) linear, box-shadow var(--t-press) linear; }
+/* 點得到的地方比看得見的大一圈 */
+.pick-box::before { content: ''; position: absolute; inset: -6px; }
+.pick-box:hover { box-shadow: inset 0 0 0 1.5px var(--fg-2); }
+.pick-box:is([aria-checked="true"], [aria-checked="mixed"]) { background: var(--fg); box-shadow: none; }
+.pick-box:active { transform: none; }
+.pick-box:disabled { opacity: 0.45; }
+.pick-box svg { width: 12px; height: 12px; }
+/* 亮起的是整行，方框也在裡面 */
+.pick-row { display: flex; align-items: center; height: 100%; padding-left: 8px; border-radius: var(--r-row); }
+.pick-row > .file-row { flex: 1; }
+.pick-row:hover { background: var(--hover); }
+.pick-row:has(> .file-row[aria-current="true"]) { background: var(--hover-strong); }
+.pick-row > .file-row, .pick-row > .file-row:is(:hover, :active, [aria-current="true"]) { background: none; }
+.dr-head .part-tick { display: inline-flex; margin: 0 6px 0 2px; }
+.dr-head .part-tick .pick-box { height: 16px; padding: 0; gap: 0; border-radius: var(--r-chip); background: var(--sunk); }
+.dr-head .part-tick .pick-box:is([aria-checked="true"], [aria-checked="mixed"]) { background: var(--fg); color: var(--on-fg); }
+.dr-head .part-tick .pick-box svg { width: 12px; height: 12px; }
+
+/* 提交：說明、按鈕、做成的那一條；下面是分支往哪裡去 */
+/* 每一層往外讓出 8：行尾圖標的留白在裡面，圖標本身對齊窗口的邊距 */
+.git-part, .git-row, .request-now, .check-list li, .git-ask:has(> .request-all) { margin: 0 -8px; padding: 0 8px; }
+.git-part { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+/* 清單下面，一條線隔開；裡面除了要填的，都直接站在窗口上 */
+.files-col .git-part { flex: none; max-height: 60%; overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
+.commit-box, .branch-box { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.commit-box:empty { display: none; }
+.commit-box > p { margin: 0; line-height: 1.5; }
+.commit-words { display: grid; gap: 2px; padding: 4px; border-radius: var(--r-well); background: var(--sunk); }
+.commit-words:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.commit-words textarea { field-sizing: content; display: block; width: 100%; min-height: 48px; max-height: 180px; resize: none; border: 0; outline: none; padding: 4px 8px; background: transparent; color: var(--fg); font-size: 13px; line-height: 20px; }
+.commit-words .row, .git-ask .row { flex-wrap: nowrap; align-items: center; gap: 8px; }
+.commit-words .row { padding-left: 8px; min-height: 26px; }
+/* 這裡的字都是能做的事，不是鏈接：用正文的灰，藍色留給新的 */
+:is(.commit-words, .git-ask, .request-line, .talk-top) .link { flex: none; height: 24px; color: var(--fg-2); font-weight: 400; }
+:is(.commit-words, .git-ask, .request-line, .talk-top) .link:hover { color: var(--fg); }
+:is(.commit-words, .git-ask) .spacer { flex: 1; }
+.git-last { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 12px; color: var(--fg-3); }
+.git-last > svg { width: 14px; height: 14px; color: var(--ok); }
+.git-last .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-last code, .git-row code { font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+.git-last .link { flex: none; height: 24px; }
+/* 分支、提交、合併請求：圖標一欄 14，字都從同一條線開始 */
+.git-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; font-size: 12px; color: var(--fg-3); }
+.git-row > svg { width: 14px; height: 14px; color: var(--fg-3); }
+.git-row > .icon, .request-top > .icon { color: var(--fg-3); }
+.git-row > .icon:hover, .request-top > .icon:hover { color: var(--fg); }
+.git-row > .icon:last-child, .request-top > .icon:last-child, .check-list .icon { margin-right: -6px; }
+.git-row > .grow { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-family: var(--mono); color: var(--fg); }
+.git-row .grow > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-row .to { color: var(--fg-3); }
+.git-row small { font-family: var(--font); font-size: 12px; color: var(--fg-3); }
+/* 欄窄時：領先、落後寫在第二行，分支名放得下 */
+.files-col .git-row small { flex-basis: 100%; }
+.git-row .btn { flex: none; }
+.git-row :is(.icon, .link) { flex: none; }
+.git-row small .link { font-size: inherit; }
+.git-going { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 12px; color: var(--fg-2); white-space: nowrap; }
+.git-ask { display: grid; gap: 8px; min-width: 0; padding: 12px; border-radius: var(--r-well); background: var(--sunk); font-size: 12px; animation: unfold var(--t-slide) var(--ease-out); }
+.git-ask p { margin: 0; line-height: 1.55; color: var(--fg-2); overflow-wrap: anywhere; }
+.git-ask .row { justify-content: flex-end; flex-wrap: wrap; }
+.git-ask .row:first-child { justify-content: flex-start; font-size: 13px; }
+/* 要填的一張、讀到的一張：兩格已是凹槽，外面不再套一塊底 */
+.git-ask.request, .git-ask:has(> .request-all) { padding-top: 4px; padding-bottom: 0; border-radius: 0; background: none; }
+.git-ask.request { padding-left: 0; padding-right: 0; }
+.git-ask.request :is(input, textarea) { width: 100%; border: 0; border-radius: var(--r-row); padding: 6px 12px; background: var(--sunk); color: var(--fg); font-size: 13px; line-height: 20px; }
+.git-ask.request textarea { field-sizing: content; display: block; min-height: 72px; max-height: 220px; resize: none; }
+.git-ask.request :is(input, textarea):focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* 地方寬時，合併請求填在差異的位置：說明一欄高一些，行不太長 */
+.diff-col.request-form { display: grid; align-content: start; gap: 12px; padding-top: 6px; }
+.diff-col.request-form > * { width: 100%; max-width: 720px; }
+.request-form .git-ask.request { gap: 12px; padding: 0; }
+.request-form .git-ask.request textarea { min-height: 200px; max-height: 420px; }
+/* 已有的合併請求：分支下面，檢查一行、評論一行 */
+.request-now { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); font-size: 12px; color: var(--fg-3); }
+.request-top, .request-line { display: flex; align-items: center; min-width: 0; gap: 8px; min-height: 28px; }
+.request-top > svg { width: 14px; height: 14px; flex: none; color: var(--fg-3); }
+.request-top .spacer { flex: 1; }
+.request-top .icon, .request-line .link { flex: none; }
+.request-name { min-width: 0; padding: 0; border: 0; background: transparent; font-size: 12px; font-weight: 500; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.request-now small { font-size: 12px; color: var(--fg-3); }
+/* 點和圖標同一欄：靜的 6、轉的 10，都佔 14 */
+:is(.request-line, .check-list) .dot { width: 6px; height: 6px; margin: 0 4px; }
+:is(.request-line, .check-list) .dot.running { width: 10px; height: 10px; margin: 0 2px; border-width: 1.5px; }
+.request-line .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-unread { flex: 1; margin: 2px 0 0; font-size: 12px; line-height: 1.55; color: var(--fg-2); overflow-wrap: anywhere; user-select: text; }
+.icon.asking svg { animation: turn 0.8s steps(16) infinite; }
+.file-head > .request-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--fg-2); }
+.file-head > b { margin-right: 6px; font-weight: 600; white-space: nowrap; }
+.file-head > .request-title ~ .time { flex: none; }
+.request-all { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.diff-col > .request-all { max-width: 860px; }
+.request-part { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; font-size: 12px; color: var(--fg-3); }
+.request-part h3 { flex: none; margin: 0; font-size: 13px; font-weight: 600; color: var(--fg); }
+.request-part .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-part .btn { flex: none; }
+.check-list, .talks { list-style: none; margin: 4px 0 0; padding: 0; }
+.check-list li { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; font-size: 13px; color: var(--fg); }
+.check-list .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check-list small { flex: none; font-size: 12px; color: var(--fg-3); }
+.check-list .icon { flex: none; color: var(--fg-3); }
+.check-list .icon:hover { color: var(--fg); }
+.talks { display: grid; grid-template-columns: minmax(0, 1fr); }
+.talk { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); margin: 0 -8px; padding: 8px 8px 12px; font-size: 13px; }
+.talk + .talk { box-shadow: 0 -1px 0 var(--edge); }
+.talk-top { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; font-size: 12px; color: var(--fg-3); }
+.talk-top .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk-top .path-name { user-select: text; }
+.talk-top .path-name .base { color: var(--fg-2); }
+.talk-top .icon { margin-right: -6px; color: var(--fg-3); }
+.talk-top small { flex: none; font-size: 12px; color: var(--fg-3); }
+.talk-top :is(.link, .icon) { flex: none; }
+.talk-said { min-width: 0; }
+.talk-said .by { font-size: 12px; color: var(--fg-2); }
+.talk-said .by time { margin-left: 4px; font-weight: 400; color: var(--fg-3); }
+.talk-said p { margin: 2px 0 0; max-height: 320px; overflow: auto; line-height: 1.6; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+/* git 或鉤子寫了什麼，原樣 */
+.git-ask.merging.stopped { background: color-mix(in srgb, var(--wait) 10%, transparent); }
+.git-ask.merging ul { list-style: none; margin: 0; padding: 0; max-height: 140px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--fg); overflow-wrap: anywhere; }
+.git-ask.merging li { display: flex; align-items: baseline; gap: 12px; }
+.git-ask.merging li > span { flex: 1; min-width: 0; }
+.git-ask.merging li .link { flex: none; font-family: var(--font); }
+.git-commits { list-style: none; margin: 0; padding: 0; max-height: 168px; overflow: auto; border-radius: var(--r-row); }
+.git-commits li { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 24px; color: var(--fg); }
+.git-commits .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-commits small { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg-3); }
+.git-commits code { flex: none; font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+.git-ended { margin: 0; display: grid; gap: 8px; min-width: 0; font-size: 12px; color: var(--fg-3); }
+.git-ended p { margin: 0; display: flex; align-items: center; gap: 8px; line-height: 1.55; }
+.git-ended.failed { padding: 12px; border-radius: var(--r-well); background: color-mix(in srgb, var(--bad) 9%, transparent); }
+.git-ended.failed p { font-weight: 500; color: var(--fg); }
+.git-ended pre { margin: 0; max-height: 180px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.55; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.git-ended details[open] > summary, details.git-ended[open] > summary { margin-bottom: 4px; }
+.git-ended ul, .branch-stopped ul { list-style: none; margin: 0; padding: 0; max-height: 140px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--fg); overflow-wrap: anywhere; }
+.git-ended .row { flex-wrap: wrap; justify-content: flex-end; }
+:is(.git-ended, .branch-stopped, .git-ask.merging, .programs, .undo-kept) :is(ul, li) { user-select: text; }
+
+/* 標題欄的分支點開：找一個，或寫個新名字 */
+.branch-menu { width: min(360px, calc(100vw - 16px)); }
+.branch-menu .choice .name { font-family: var(--mono); font-size: 13px; }
+.branch-menu .choice[aria-disabled="true"] { opacity: 0.45; }
+.branch-menu .choice .spin { grid-area: 1 / 2; }
+.branch-foot { flex: none; margin: 4px 0 0; padding: 8px 10px 4px; box-shadow: inset 0 1px 0 var(--edge); font-size: 12px; line-height: 1.5; color: var(--fg-3); }
+.branch-stopped { display: grid; gap: 12px; padding: 8px; font-size: 13px; }
+.branch-stopped p { margin: 0; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.branch-stopped .row { justify-content: flex-end; }
+/* ---------- 倉庫自己的程序：有變化時，按下之前先看 ---------- */
+/* 會在標題欄的分支菜單裡打開：那裡的字不換行，也選不中 */
+.programs { --confirm-w: 440px; white-space: normal; user-select: text; }
+.programs ul { list-style: none; margin: 12px 0 0; padding: 8px 12px; max-height: min(260px, 40vh); overflow: auto; overscroll-behavior: contain; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 12px; line-height: 1.6; }
+.programs li + li { margin-top: 12px; }
+.programs li > span { display: block; color: var(--fg); font-weight: 600; overflow-wrap: anywhere; }
+.programs pre { margin: 2px 0 0; font: inherit; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) { .git-ask { animation: none; } }
+
+/* 寫意見：貼在那幾行下面；寫好的留在那裡，直到發出去 */
+.under { font-family: var(--font); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.under > * + * { box-shadow: inset 0 1px 0 var(--edge); }
+.note-box { display: grid; gap: 8px; padding: 12px; max-width: 720px; }
+.note-box textarea { display: block; width: 100%; min-height: var(--h-m); resize: none; border: 0; outline: none; padding: 6px 12px; border-radius: var(--r-row); background: var(--mat-pop); box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; line-height: 20px; color: var(--fg); }
+.note-box textarea:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.note-box .row { flex-wrap: nowrap; }
+.note-box .row .spacer, .note-kept .grow { flex: 1; min-width: 0; }
+.note-kept { display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 8px 12px; max-width: 720px; line-height: 1.5; }
+.note-kept > svg { width: 14px; height: 14px; margin-top: 4px; color: var(--accent); }
+.note-kept .grow { display: grid; gap: 1px; user-select: text; }
+.note-kept .said { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
+.note-kept small { font-size: 12px; color: var(--fg-3); }
+.note-kept .link { height: 28px; padding: 0 4px; }
+.chip.comments svg { color: var(--accent); }
+.chip.comments button svg { color: inherit; }
+.chip .chip-open { padding: 0 2px; border-radius: var(--r-chip); color: var(--fg); }
+/* 對話裡：一段話下面，每條意見一行，寫明是哪個文件哪幾行 */
+.notes-sent { display: grid; gap: 4px; min-width: 0; }
+.bubble .notes-sent:not(:first-child) { margin-top: 8px; }
+.notes-sent .sub { margin: 0; display: flex; align-items: center; gap: 6px; font-weight: 500; color: var(--fg-3); }
+.notes-sent .sub svg { width: 14px; height: 14px; }
+.notes-sent ul { list-style: none; margin: 0 -8px; padding: 0; display: grid; }
+.notes-sent li button { width: 100%; display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border: 0; border-radius: var(--r-chip); background: transparent; text-align: left; font-size: 13px; }
+.notes-sent li button:hover { background: var(--hover); }
+.notes-sent .at { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--accent); }
+.notes-sent .said { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .file-row .turn, .files-head svg { transition: none; } }
+
+/* ---------- 文件：項目的（4.8）、生成的（4.5） ---------- */
+.panel.is-files:has(.fs) { height: min(620px, calc(100% - var(--tools-h) - var(--composer-h) - 44px)); }
+.stage.full .panel.is-files { height: auto; }
+.is-files .panel-head .segmented, .dock-head .segmented { flex: none; width: 168px; margin-right: 8px; padding: 2px; }
+.is-files .panel-head .segmented button, .dock-head .segmented button { height: 26px; }
+.is-files .panel-head .segmented .thumb, .dock-head .segmented .thumb { top: 2px; bottom: 2px; }
+/* 鋪滿時分區挨着標題，像圖紙 */
+.stage.full .is-files .panel-title { flex: none; margin-right: 12px; }
+.stage.full .is-files .panel-head .segmented { margin-right: auto; }
+.panel-body:has(> .fs) { padding: 0; overflow: hidden; display: flex; -webkit-mask-image: none; mask-image: none; animation: none; }
+.fs { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+.fs.wide { grid-template-columns: 288px minmax(0, 1fr); }
+/* 行離窗口的邊 4，行裡 8：第一層的箭頭和窗口的名字在一條線上 */
+.fs-tree { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: 12px 4px 4px; }
+.fs.wide .fs-tree { box-shadow: 1px 0 0 var(--edge); }
+.fs-find { position: relative; display: block; margin: 0 8px; }
+.fs-find svg { position: absolute; left: 12px; top: 9px; width: 14px; height: 14px; color: var(--fg-3); pointer-events: none; }
+.fs-find .search { padding-left: 32px; font-size: 13px; }
+.tree-row { --d: 0; display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 8px 0 calc(8px + var(--d) * 16px); border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; min-width: 0; }
+.tree-row:hover { background: var(--hover); color: var(--fg); }
+.tree-row[aria-selected="true"] { background: var(--hover-strong); color: var(--fg); font-weight: 500; }
+.tree-row:active { transform: none; }
+.tree-row:focus-visible { outline-offset: -2px; }
+.tree-row .chev { width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.tree-row[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.tree-row .no-chev { width: 12px; flex: none; }
+.tree-row .ic { width: 14px; height: 14px; color: var(--fg-3); }
+.tree-row .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row .dim { flex: 1; min-width: 0; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.tree-row .mod { width: 6px; height: 6px; margin-left: 2px; border-radius: 50%; background: var(--fg-2); flex: none; }
+.tree-row .mod.new { background: var(--ok); }
+.tree-row .mod.in { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.tree-row .mod.unsaved, .view-head .mod.unsaved { flex: none; width: 6px; height: 6px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.view-head .mod.unsaved { align-self: center; }
+.tree-none { display: flex; align-items: center; height: 28px; padding-left: calc(26px + var(--d) * 16px); font-size: 12px; color: var(--fg-3); }
+.fs-view { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1px; padding: 0 12px; }
+.fs-view.none { grid-template-rows: minmax(0, 1fr); place-items: center; }
+/* 文件的頭和「改動」裡的一樣高：下面一條線，字從線下開始，不套框 */
+.view-head { display: flex; align-items: center; gap: 4px 8px; min-width: 0; min-height: 40px; margin: 0 -12px; padding: 0 12px; box-shadow: 0 1px 0 var(--edge); }
+.view-head > svg { width: 14px; height: 14px; flex: none; color: var(--fg-3); }
+.view-head > .icon { margin-left: -6px; color: var(--fg-3); }
+.view-head > .icon:hover { color: var(--fg); }
+.view-head .grow { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+.view-head .path-name { flex: 0 1 auto; font-size: 13px; user-select: text; }
+.view-head .meta { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.view-head .at { margin-right: 4px; font-family: var(--mono); font-weight: 600; }
+.view-acts { flex: none; display: flex; gap: 4px; margin-right: -8px; }
+.view-acts .btn:not(.primary) { padding: 0 8px; background: transparent; color: var(--fg-2); font-weight: 400; }
+.view-acts .btn:not(.primary):hover { background: var(--hover-strong); color: var(--fg); }
+.view-acts [data-act="open-ways"]:not(:hover, [aria-expanded="true"]) { background: transparent; color: var(--fg-3); }
+.fs:not(.wide) .view-head { flex-wrap: wrap; padding: 6px 12px; }
+.fs:not(.wide) .view-acts { flex: 1 0 100%; margin: 0 -8px; }
+/* 一行 20 高；行號和字各一欄，遠處的塊不排版 */
+.fs-text { position: relative; min-height: 0; margin: 0 -12px; overflow: auto; overscroll-behavior: contain; padding: 10px 0; user-select: text; --no: calc(var(--digits) * 1ch + 20px); font-family: var(--mono); font-size: 13px; line-height: 20px; font-variant-ligatures: none; tab-size: 4; }
+.fs-text.typing { cursor: text; }
+
+.fs-asked { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 2px 0 0 var(--accent); pointer-events: none; }
+.fs-text:focus-visible { outline-offset: -2px; }
+.fs-block { display: grid; grid-template-columns: var(--no) minmax(0, 1fr); content-visibility: auto; }
+.fs-block .ln { padding: 0 8px 0 12px; text-align: right; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: pre; user-select: none; }
+.fs-block .txt { padding: 0 16px; font: inherit; white-space: pre; color: var(--fg); user-select: text; }
+.view-body > [role="alert"], .view-body p:is(.undo-note, .muted) { margin-top: 12px; }
+.view-foot { margin: 0 -12px; padding: 8px 12px 12px; box-shadow: 0 -1px 0 var(--edge); }
+.fs-picture { min-height: 0; overflow: auto; display: grid; place-items: center; padding: 16px 0; }
+.fs-picture img { max-width: 100%; border-radius: var(--r-chip); }
+.kept-files { display: grid; gap: 12px; align-content: start; min-width: 0; max-width: 960px; }
+.kept-files .group { gap: 8px; min-width: 0; }
+.kept-files .sub { margin: 0; display: flex; align-items: center; gap: 6px; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 12px; }
+.shot { display: grid; gap: 4px; border: 0; padding: 0; background: transparent; text-align: left; min-width: 0; }
+.shot .pic { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: var(--r-row); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--edge); overflow: hidden; color: var(--fg-3); }
+.shot .pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.shot .pic svg { width: 16px; height: 16px; }
+.shot:hover .pic { box-shadow: 0 0 0 1px var(--fg-3); }
+.shot:focus-visible { outline: none; }
+.shot:focus-visible .pic { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shot[aria-current="true"] .pic { box-shadow: 0 0 0 2px var(--sheet-solid), 0 0 0 4px var(--fg); }
+.shot .name { font-size: 12px; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shot[aria-current="true"] .name { color: var(--fg); font-weight: 600; }
+.shot .meta { font-size: 11px; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picked-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.picked-bar .grow, .kept-files .list .grow { flex: 1; min-width: 0; display: grid; gap: 1px; font-size: 13px; }
+.ftype { flex: none; display: grid; place-items: center; color: var(--fg-3); }
+.ftype svg { width: 14px; height: 14px; }
+.kept-files code.c { font-family: var(--mono); font-size: 12px; color: var(--fg-3); }

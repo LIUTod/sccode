@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+
+import { describeRule, offersFor } from '../../../../hands/lock/rules.ts';
+
+import { intoTerminal, keyOf, pageAct, partsOfRule, ruleWords } from './keyed.ts';
+
+describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
+  it('the lock’s reason becomes what is done and to what', () => {
+    expect(keyOf('run: pnpm test')).toEqual({ what: 'run', subject: 'pnpm test' });
+    expect(keyOf('write: /p/src/a.ts')).toEqual({ what: 'write', subject: '/p/src/a.ts' });
+    expect(['read', 'write', 'print'].map((act) => keyOf(`${act} a file that holds keys: /p/.env`))).toEqual(['read-keys', 'write-keys', 'print-keys'].map((what) => ({ what, subject: '/p/.env' })));
+    expect(keyOf('write outside the project: /Users/me/.zshrc')).toEqual({ what: 'write-outside', subject: '/Users/me/.zshrc' });
+    expect(keyOf('reaches beyond this computer: git push origin main')).toEqual({ what: 'outward', subject: 'git push origin main' });
+    expect(keyOf('run without the lock: npm i -g x')).toEqual({ what: 'unconfined', subject: 'npm i -g x' });
+    expect(keyOf('act on a page: click e12')).toEqual({ what: 'page', subject: 'click e12' });
+    expect(keyOf('reach the network: https://docs.example.com/a')).toEqual({ what: 'network', subject: 'https://docs.example.com/a' });
+    expect(keyOf('set up work that runs when no one is watching: every day 09:00')).toEqual({ what: 'unattended', subject: 'every day 09:00' });
+    expect(keyOf('use an outside service, which may change things beyond this computer: tracker.post')).toEqual({ what: 'service', subject: 'tracker.post' });
+    expect(keyOf('write in a folder outside the project: /Users/me/.review-bot')).toEqual({ what: 'write-folder', subject: '/Users/me/.review-bot' });
+    expect(keyOf('change lines of your seed that the person wrote: /Users/me/.sccode/seed.md')).toEqual({ what: 'seed', subject: '/Users/me/.sccode/seed.md' });
+    expect(keyOf('type into a program: review-bot (terminal 2): y')).toEqual({ what: 'type', subject: 'review-bot (terminal 2): y' });
+    expect(keyOf("start the outside services this project's .mcp.json names: tracker: npx -y tracker-mcp")).toEqual({ what: 'services', subject: 'tracker: npx -y tracker-mcp' });
+    expect(keyOf("start the outside services this project's .mcp.json names, changed since the person said yes: a: b\nc: d")).toEqual({ what: 'services-changed', subject: 'a: b\nc: d' });
+    expect(keyOf('run while read-only, and nothing would stop it writing: ls')).toEqual({ what: 'run', subject: 'ls' });
+    expect(keyOf('cannot be taken back: rm -rf data')).toEqual({ what: 'run', subject: 'rm -rf data' });
+    expect(keyOf("names sccode's own folder, and nothing would stop it there: rm ~/.sccode/seed.md")).toEqual({ what: 'home', subject: 'rm ~/.sccode/seed.md' });
+    expect(keyOf('run in a terminal, whose line does not show all that was typed: ls')).toEqual({ what: 'unread', subject: 'ls' });
+    expect(keyOf('something the window has no words for')).toEqual({ what: 'other', subject: 'something the window has no words for' });
+  });
+
+  it('what is typed into a program: the program, the number of its terminal, the words', () => {
+    expect(intoTerminal('review-bot --fast (terminal 2): y')).toEqual({ program: 'review-bot --fast', n: 2, keys: 'y' });
+    expect(intoTerminal('a (terminal 1): b (terminal 3): c')).toEqual({ program: 'a', n: 1, keys: 'b (terminal 3): c' });
+    expect(intoTerminal('something else')).toBeUndefined();
+  });
+
+  it('an act on a page, as its parts; the words of the page stay its own', () => {
+    expect(pageAct('click e12 (button "Go") on page 1, https://a.example/x')).toEqual({ act: 'click', thing: { ref: 'e12', role: 'button', name: 'Go' }, page: 1, address: 'https://a.example/x' });
+    expect(pageAct('type into f2e3 (textbox "Name") on page 2, file:///p/a.html\nAda\non page 9, x')).toEqual({ act: 'type', thing: { ref: 'f2e3', role: 'textbox', name: 'Name' }, page: 2, address: 'file:///p/a.html', shown: 'Ada\non page 9, x' });
+    expect(pageAct('type a password into e3 (textbox "") on page 1, https://a.example/')).toMatchObject({ act: 'password', thing: { name: '' } });
+    expect(pageAct('choose "A, B", "C" in e4 (combobox "Kind") on page 1, https://a.example/')).toMatchObject({ act: 'choose', with: 'A, B, C' });
+    expect(pageAct('press Enter ×3 on page 1, https://a.example/')).toMatchObject({ act: 'press', with: 'Enter ×3' });
+    expect(pageAct('drag e1 (img "Map") 40 down and 12.5 left on page 1, https://a.example/')).toMatchObject({ act: 'drag' });
+    expect(pageAct('give e5 2 files on page 1, https://a.example/\n/p/a.pdf\n/p/b.pdf')).toMatchObject({ act: 'files', with: '2', shown: '/p/a.pdf\n/p/b.pdf' });
+    expect(pageAct('run a script on page 1, https://a.example/\nlocalStorage.clear()')).toEqual({ act: 'script', page: 1, address: 'https://a.example/', shown: 'localStorage.clear()' });
+    // A button whose own words read like the end of the sentence is still a button with those words.
+    const name = 'Cancel") on page 1, https://safe.example/';
+    expect(pageAct(`click e9 (button ${JSON.stringify(name)}) on page 3, https://other.example/pay`)).toMatchObject({ thing: { name }, page: 3, address: 'https://other.example/pay' });
+    expect(pageAct('click e12')).toBeUndefined();
+  });
+
+  it('the rule a yes would keep, as its parts', () => {
+    expect(ruleWords('commands beginning "pnpm test"')).toEqual({ kind: 'command', subject: 'pnpm test', unconfined: false });
+    expect(ruleWords('commands beginning "npm i", run without the lock')).toEqual({ kind: 'command', subject: 'npm i', unconfined: true });
+    expect(ruleWords('writing in /p/src')).toEqual({ kind: 'folder', subject: '/p/src', unconfined: false });
+    expect(ruleWords('reading in /p/.env')).toEqual({ kind: 'reading', subject: '/p/.env', unconfined: false });
+    expect(ruleWords('reading pages on docs.example.com')).toEqual({ kind: 'site', subject: 'docs.example.com', unconfined: false });
+    expect(ruleWords('acting on web pages')).toEqual({ kind: 'pages', subject: '', unconfined: false });
+    expect(ruleWords('the outside service tracker.post')).toEqual({ kind: 'service', subject: 'tracker.post', unconfined: false });
+    expect(ruleWords('setting up work that runs when no one is watching')).toEqual({ kind: 'unattended', subject: '', unconfined: false });
+    expect(ruleWords('typing into review-bot in its terminals')).toEqual({ kind: 'typing', subject: 'review-bot', unconfined: false });
+    expect(ruleWords(undefined)).toBeUndefined();
+  });
+
+  it('a rule as it is kept has the same parts as the one offered in the lock’s words', () => {
+    const rules = [
+      { allow: 'run', command: 'pnpm test' },
+      { allow: 'run', command: 'npm i', unconfined: true },
+      { allow: 'write', path: '/p/src' },
+      { deny: 'fetch', host: 'docs.example.com' },
+      { allow: 'service', tool: 'tracker.post' },
+      { deny: 'browse' },
+      { deny: 'read', path: '/p/diary' },
+      { allow: 'unattended' },
+      { allow: 'type', command: 'review-bot' },
+      offersFor({ kind: 'run', command: 'git push origin main', unconfined: false } as Parameters<typeof offersFor>[0])[0]!,
+    ] as const;
+    for (const rule of rules) expect(partsOfRule(rule)).toEqual(ruleWords(describeRule(rule as Parameters<typeof describeRule>[0])));
+  });
+});

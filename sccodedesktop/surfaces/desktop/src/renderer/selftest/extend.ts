@@ -1,0 +1,332 @@
+/** The self-test's part of one area: skills and outside services (`selftest-seed/extend.mjs`). */
+
+import { bridge } from '../bridge.ts';
+import { extending, showPart } from '../extending.ts';
+import { setPrefs } from '../prefs.ts';
+import { actions, BENCH, getState } from '../store.ts';
+import { openSessions } from '../windows/sessions.tsx';
+import { box, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, type AreaWalk } from './kit.ts';
+
+/** The key the seed keeps for a service. */
+const SECRET = 'not-to-be-shown-4417';
+
+const find = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
+const click = (selector: string): void => find(selector)?.click();
+const text = (selector: string): string => find(selector)?.textContent ?? '';
+const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
+const buttonIn = (within: string, name: string): HTMLButtonElement | undefined => all(`${within} button`).find((button): button is HTMLButtonElement => (button.textContent ?? '').trim() === name);
+const skill = (name: string): string => `.ext-list [data-skill="${name}"]`;
+const service = (name: string): string => `.ext-list [data-service="${name}"]`;
+const line = (row: string): string => text(`${row} .ext-row .why`);
+const open = async (row: string): Promise<void> => {
+  if (find(`${row}.open`) === null) click(`${row} .ext-row`);
+  await until(() => present(`${row} .indent .row`), 5000);
+  find(row)?.scrollIntoView({ block: 'nearest' });
+};
+/** Nothing in the window is wider than it. */
+const fits = (): boolean => {
+  const body = find('.sectioned-page');
+  return body !== null && body.scrollWidth <= body.clientWidth + 1;
+};
+const page = (name: 'skills' | 'services'): void => click(`[data-section="${name}"]`);
+/** One of the ways in the menu of what adds a skill. */
+const addSkill = async (way: string): Promise<void> => {
+  click('[data-act="add-skill"]');
+  await until(() => present(`[data-item="${way}"]`), 3000);
+  click(`[data-item="${way}"]`);
+};
+/** The page a server is written on. */
+const addService = async (): Promise<void> => {
+  click('[data-act="add-service"]');
+  await until(() => find('.ext-add')?.checkVisibility() === true, 3000);
+  await pause(60);
+};
+/** Neither in its words nor in a field. */
+const unseen = (secret: string): boolean => !document.body.innerHTML.includes(secret) && all('input, textarea').every((field) => !(field as HTMLInputElement).value.includes(secret));
+
+export const walk: AreaWalk = {
+  titles: {
+    'extend-skills': '技能：每個一行，說明、所在、誰添加的，一個開關',
+    'skills-listed': '人共用的技能也在',
+    'skill-broken': '沒有 description 的寫明原因，沒有開關',
+    'extend-skill-open': '展開一個：說明的開頭、腳本、打開文件夾',
+    'skill-start': '有說明的開頭和腳本名',
+    'extend-skill-off': '停用一個：整行變淡，寫「已停用」',
+    'skill-off': '寫著已停用，宿主也這麼說',
+    'skill-on': '再點一次，又在用',
+    'extend-link': '從鏈接安裝：連不上，一句話說怎麼辦',
+    'link-why': '原因在輸入框下面，地址還在',
+    'extend-bring': '從文件夾安裝：裡面三個，壞的不能選，還沒有放入任何東西',
+    'bring-three': '列著三個，選了兩個，壞的寫明原因',
+    'bring-nothing-yet': '清單裡還沒有它們',
+    'bring-installed': '裝好了兩個，標著「已安装」',
+    'extend-archive': '從壓縮包安裝：名稱、放入哪裡、包含什麼、腳本怎麼跑',
+    'archive-facts': '寫著兩個腳本和放入的位置',
+    'extend-skill-remove': '移除前問一次，停在「取消」',
+    'remove-asked': '確認打開，焦點在取消',
+    'remove-done': '移除後不在清單裡',
+    'extend-services': 'MCP 服務：狀態、種類、開關',
+    'services-listed': '五個都在，停用的寫著已停用',
+    'services-idle': '打開窗口沒有啟動任何一個',
+    'extend-service-tools': '測試後展開：工具各自怎麼批准',
+    'service-ready': '可用，三個工具',
+    'service-may': '只讀的自動允許，會改東西的需要批准',
+    'extend-service-failed': '啟動失敗：找不到命令，寫明怎麼辦；工具多的只列前幾個',
+    'service-no-command': '寫著找不到命令 files-sync',
+    'service-rest': '其餘的數出來，按批准方式',
+    'extend-sign-in': '遠程服務要求登錄',
+    'sign-in-asked': '寫著需要登錄，行裡有「登录」',
+    'extend-signed-in': '登錄之後：工具列出來了，寫著何時登錄',
+    'signed-in': '可用，兩個工具，有「退出登录」',
+    'extend-edit': '編輯：保存過的密鑰只寫「已保存」，不顯示',
+    'key-field-empty': '名字在，值是空的',
+    'key-unseen': '整個頁面裡找不到密鑰',
+    'extend-form-left': '填到一半去看「技能」再回來', 'form-focus': '打開時焦點在名稱', 'form-there': '填的還在',
+    'extend-form': '添加：填好命令，先測試，寫出有幾個工具',
+    'form-tried': '連接成功，還沒有加進清單',
+    'form-added': '添加後回到清單，自己試過一次；再添加時表單是空的',
+    'extend-paste': '粘貼配置：讀出裡面有哪些服務，已有的標出會替換',
+    'paste-found': '讀出兩個，新的選中，已有的沒選',
+    'paste-added': '新的加進了清單',
+    'extend-called': '模型用代碼調用服務的工具，結果回到對話',
+    'called-answered': '這一輪做完，兩個議題都在',
+    'extend-project': '項目自帶的服務：先批准，寫明會啟動什麼',
+    'project-asked': '卡片寫著 team 和它的命令，行裡是待批准',
+    'extend-project-key': '沒批准時模型去調用：輸入框裡問人',
+    'project-key': '卡片寫「启动此项目的 MCP 服务」和命令',
+    'project-yes': '批准後這一輪做完，窗口裡也是已批准',
+    'extend-light': '淺色主題',
+    'extend-narrow': '480 寬：技能', 'extend-narrow-services': '480 寬：MCP 服務', 'extend-narrow-form': '480 寬：表單一欄',
+    'extend-fits': '內容不超出窗口的寬',
+    'extend-english': '英文界面',
+    'english-shown': '分頁是 Skills 和 MCP servers',
+    'extend-search': '搜索 mcp：找到技能和MCP 服務的窗口',
+    'mcp-found': '那一行寫著 MCP servers',
+    'extend-slash': '輸入 /mcp：菜單裡選中的是MCP 服務',
+    'mcp-listed': '選中的一行寫著 MCP servers',
+    'mcp-opened': '從技能分頁找過去，打開的是MCP 服務那一頁',
+    'extend-slash-done': '回車後打開MCP 服務那一頁',
+    'extend-new': '新建（交給 Agent）：新會話，開頭的話已經在輸入框裡',
+    'new-draft': '新會話打開，輸入框裡是「新建一个技能，用途是：」，還沒有發出',
+  },
+  async run({ step }) {
+    actions.togglePanel('skills');
+    await until(() => present('.ext-list'), 8000);
+    const list = (): readonly string[] => (extending.get().skills?.skills ?? []).map((one) => one.name);
+
+    // ---------- skills
+    await step('extend-skills', [
+      ['skills-listed', () => present(skill('dep-audit')) && line(skill('dep-audit')).includes('~/.agents/skills/dep-audit/')],
+      ['skill-broken', () => line(skill('page-compare')).includes('description') && !present(`${skill('page-compare')} .switch`)],
+    ]);
+    // The seed's own: `release-notes` of the home when this area is run by itself (`review-checklist` tells), and with
+    // others, which may have a skill of that name too, the shared one.
+    const one = present(skill('review-checklist')) ? 'release-notes' : 'dep-audit';
+    await open(skill(one));
+    await until(() => present(`${skill(one)} .well-text`), 5000);
+    await step('extend-skill-open', [['skill-start', () => text(`${skill(one)} .well-text`).includes(`name: ${one}`) && all(`${skill(one)} .scripts code`).length > 0]]);
+    click(`${skill(one)} .ext-row`);
+    click(`${skill('dep-audit')} .switch`);
+    await until(() => extending.get().skills?.skills.some((each) => each.name === 'dep-audit' && each.off !== undefined) === true && find(`${skill('dep-audit')}.off`) !== null, 5000);
+    await pause(400);
+    await step('extend-skill-off', [['skill-off', () => line(skill('dep-audit')).startsWith('已停用')]]);
+    click(`${skill('dep-audit')} .switch`);
+    const on = await until(() => find(`${skill('dep-audit')}.off`) === null, 5000);
+
+    await addSkill('from-link');
+    await until(() => present('.ext-card input'), 3000);
+    setField('.ext-card input', 'https://nowhere.invalid/skills/review.zip');
+    await pause(100);
+    click('[data-act="look"]');
+    await until(() => present('.ext-card .why.bad'), 40_000);
+    await step('extend-link', [
+      ['skill-on', () => on],
+      ['link-why', () => text('.ext-card .why.bad').length > 0 && (find<HTMLInputElement>('.ext-card input')?.value ?? '').endsWith('review.zip')],
+    ]);
+    buttonIn('.ext-card', '取消')?.click();
+    await until(() => !present('.ext-card'), 3000);
+
+    await addSkill('from-folder');
+    await until(() => present('.ext-card .picks'), 15_000);
+    await step('extend-bring', [
+      ['bring-three', () => all('.picks li').length === 3 && all('.picks [aria-checked="true"]').length === 2 && all('.picks .why.bad').length === 1],
+      ['bring-nothing-yet', () => !list().includes('api-review')],
+    ]);
+    click('[data-act="install"]');
+    const installed = await until(() => present(skill('api-review')) && present(skill('copy-check')), 10_000);
+    const tagged = text(`${skill('api-review')} .kind`) === '已安装';
+    await addSkill('from-archive');
+    await until(() => present('.ext-card .ext-facts'), 15_000);
+    await step('extend-archive', [
+      ['bring-installed', () => installed && tagged],
+      ['archive-facts', () => text('.ext-card .ext-facts').includes('skills/changelog-check/') && all('.ext-card .ext-facts code').length === 2],
+    ]);
+    click('[data-act="install"]');
+    await until(() => present(skill('changelog-check')), 10_000);
+    await open(skill('changelog-check'));
+    click(`${skill('changelog-check')} [data-act="remove"]`);
+    await until(() => present('.floating.confirm'), 3000);
+    await step('extend-skill-remove', [['remove-asked', () => document.activeElement?.getAttribute('data-act') === 'no']]);
+    click('.floating.confirm [data-act="yes"]');
+    const removed = await until(() => !present(skill('changelog-check')) && !list().includes('changelog-check'), 8000);
+
+    // ---------- outside services
+    page('services');
+    await until(() => present(service('tracker')), 5000);
+    await step('extend-services', [
+      ['remove-done', () => removed],
+      ['services-listed', () => all('.ext-list > [data-service]').length === 5 && line(service('wiki')).startsWith('已停用')],
+      ['services-idle', () => line(service('tracker')).startsWith('未启动')],
+    ]);
+    await open(service('tracker'));
+    click(`${service('tracker')} [data-act="test"]`);
+    await until(() => line(service('tracker')).startsWith('可用'), 20_000);
+    await step('extend-service-tools', [
+      ['service-ready', () => line(service('tracker')).includes('3 个工具')],
+      ['service-may', () => all(`${service('tracker')} .how.free`).length === 2 && text(`${service('tracker')} .tool-rows`).includes('需要批准')],
+    ]);
+    await open(service('files-sync'));
+    click(`${service('files-sync')} [data-act="test"]`);
+    await until(() => line(service('files-sync')).startsWith('启动失败'), 20_000);
+    const failed = line(service('files-sync'));
+    await open(service('reports'));
+    click(`${service('reports')} [data-act="test"]`);
+    await until(() => present(`${service('reports')} .more`), 20_000);
+    await step('extend-service-failed', [
+      ['service-no-command', () => failed.includes('找不到命令 files-sync')],
+      ['service-rest', () => /^另有 \d+ 个工具：.*只读，.*需要批准$/.test(text(`${service('reports')} .more`))],
+    ]);
+
+    await open(service('docs'));
+    click(`${service('docs')} [data-act="test"]`);
+    await until(() => present(`${service('docs')} [data-act="sign-in"]`), 20_000);
+    await step('extend-sign-in', [['sign-in-asked', () => present(`${service('docs')} [data-act="sign-in"]`) && line(service('docs')).includes('登录')]]);
+    click(`${service('docs')} [data-act="sign-in"]`);
+    await until(() => line(service('docs')).startsWith('可用'), 20_000);
+    await step('extend-signed-in', [['signed-in', () => line(service('docs')).includes('2 个工具') && buttonIn(service('docs'), '退出登录') !== undefined]]);
+
+    await open(service('tracker'));
+    click(`${service('tracker')} [data-act="edit"]`);
+    await until(() => present(`${service('tracker')} .key-in`), 3000);
+    await step('extend-edit', [
+      ['key-field-empty', () => all(`${service('tracker')} .key-in input[type="password"]`).every((field) => (field as HTMLInputElement).value === '') && all(`${service('tracker')} .key-in`).length === 2],
+      ['key-unseen', () => unseen(SECRET)],
+    ]);
+    buttonIn(service('tracker'), '取消')?.click();
+    click(`${service('tracker')} .ext-row`);
+
+    // A new one: the program that runs the window's own stand-in service is taken from one that is listed.
+    const tracker = extending.get().services?.services.find((each) => each.name === 'tracker')?.command;
+    await addService();
+    const inForm = document.activeElement === document.querySelector('.ext-add [name="name"]');
+    setField('.ext-add [name="name"]', 'board');
+    setField('.ext-add [name="first"]', tracker?.command ?? '');
+    setField('.ext-add [name="args"]', tracker?.args ?? '');
+    // The other part looked at in between: what was written is still there.
+    page('skills');
+    await until(() => find('.ext-add')?.checkVisibility() !== true, 3000);
+    const away = find('.ext-add')?.checkVisibility() !== true;
+    page('services');
+    await until(() => present('[data-act="add-service"]'), 3000);
+    await addService();
+    const shownAgain = await until(() => find('.ext-add')?.checkVisibility() === true, 3000);
+    await step('extend-form-left', [['form-focus', () => inForm], ['form-there', () => away && shownAgain && document.querySelector<HTMLInputElement>('.ext-add [name="name"]')?.value === 'board']]);
+    if (document.querySelector<HTMLInputElement>('.ext-add [name="name"]')?.value !== 'board') {
+      setField('.ext-add [name="name"]', 'board');
+      setField('.ext-add [name="first"]', tracker?.command ?? '');
+      setField('.ext-add [name="args"]', tracker?.args ?? '');
+    }
+    await pause(100);
+    click('.ext-add [data-act="try"]');
+    await until(() => text('.ext-add .ext-form').includes('连接成功'), 20_000);
+    await step('extend-form', [['form-tried', () => text('.ext-add .ext-form').includes('个工具') && !present(service('board'))]]);
+    click('.ext-add [data-act="save"]');
+    const added = await until(() => line(service('board')).startsWith('可用'), 20_000);
+    const came = !present('.ext-add .ext-form') || find('.ext-add')?.checkVisibility() !== true;
+    await addService();
+    const fresh = document.querySelector<HTMLInputElement>('.ext-add [name="name"]')?.value === '';
+
+    buttonIn('.ext-add .segmented', '粘贴配置')?.click();
+    await until(() => present('.ext-add textarea'), 3000);
+    setField('.ext-add textarea', JSON.stringify({ mcpServers: { calendar: { command: 'calendar-mcp', args: ['--stdio'], env: { CALENDAR_KEY: 'x' } }, docs: { url: 'https://docs.invalid/mcp' } } }, null, 2));
+    await until(() => present('.ext-add .picks'), 5000);
+    await step('extend-paste', [
+      ['form-added', () => added && came && fresh],
+      ['paste-found', () => all('.ext-add .picks li').length === 2 && all('.ext-add .picks [aria-checked="true"]').length === 1],
+    ]);
+    click('.ext-add [data-act="save"]');
+    const pasted = await until(() => present(service('calendar')), 8000);
+    press('Escape');
+    await until(() => !present('.panel'), 3000);
+
+    // ---------- called by the model, from code
+    await actions.choose('mode', 'trust');
+    await actions.send('extend: use tracker');
+    await until(running, 5000);
+    const called = await until(() => !running(), 40_000);
+    await step('extend-called', [
+      ['paste-added', () => pasted],
+      ['called-answered', () => called && text('.chat').includes('#12')],
+    ]);
+
+    // ---------- a project's own
+    const team = `${bridge.selftestProject.replace(/[\\/]project$/, '')}/team-app`;
+    await actions.newSession(team);
+    await until(() => getState().sessions[getState().active]?.project.endsWith('team-app') === true, 8000);
+    actions.togglePanel('skills');
+    await until(() => present('[data-act="project"]'), 8000);
+    await step('extend-project', [['project-asked', () => text('[data-act="project"] pre').startsWith('team: ') && line(service('team')).startsWith('待批准')]]);
+    press('Escape');
+    await until(() => !present('.panel'), 3000);
+    await actions.choose('mode', 'trust');
+    await actions.send('extend: use team');
+    await until(() => present('.capsule.wait .ask'), 20_000);
+    await step('extend-project-key', [['project-key', () => text('.capsule .ask .q-head').includes('启动此项目的 MCP 服务') && text('.capsule .ask .cmd').startsWith('team: ')]]);
+    buttonIn('.capsule .ask', '批准 Enter')?.click();
+    const used = await until(() => !running(), 40_000);
+    actions.togglePanel('skills');
+    await until(() => present('[data-act="project-say"]'), 8000);
+
+    setPrefs({ theme: 'light' });
+    await until(() => matchMedia('(prefers-color-scheme: light)').matches, 5000);
+    await open(service('team'));
+    await step('extend-light', [['project-yes', () => used && text('.ext').includes('来自项目的 .mcp.json · 已批准')]]);
+    showPart('skills');
+    await until(() => present(skill('dep-audit')), 3000);
+    await sizeTo(480);
+    await step('extend-narrow', [['extend-fits', fits]]);
+    showPart('services');
+    await until(() => present('[data-act="add-service"]'), 3000);
+    await step('extend-narrow-services', [['extend-fits', fits]]);
+    await addService();
+    await step('extend-narrow-form', [['extend-fits', fits]]);
+    await sizeTo();
+    setPrefs({ theme: 'dark', language: 'en' });
+    await until(() => present('.ext-list'), 8000);
+    await step('extend-english', [['english-shown', () => text('[data-section="services"]').includes('MCP servers')], ['extend-fits', fits]]);
+    // By the name other agents have for it, in either language.
+    showPart('skills');
+    openSessions({ query: 'mcp' });
+    const named = await until(() => text('[data-hit="w:skills"]').includes('MCP servers'), 3000);
+    await step('extend-search', [['mcp-found', () => named]]);
+    click('[data-hit="w:skills"] .title');
+    const there = await until(() => !present('.is-sessions') && present(service('tracker')), 3000);
+    showPart('skills');
+    typeIn('/mcp');
+    const listed = await until(() => text('.fn-item.on').includes('MCP servers'), 3000);
+    await step('extend-slash', [['mcp-opened', () => there], ['mcp-listed', () => listed]]);
+    keyIn('Enter');
+    const again = await until(() => present(service('tracker')), 3000);
+    await step('extend-slash-done', [['mcp-opened', () => again]]);
+    setPrefs({ language: 'zh' });
+    await until(() => present('.ext-list'), 8000);
+    showPart('skills');
+    const before = getState().active;
+    await until(() => present('[data-act="add-skill"]'), 3000);
+    await addSkill('from-agent');
+    const begun = await until(() => getState().active !== before && box()?.value === '新建一个技能，用途是：', 8000);
+    await step('extend-new', [['new-draft', () => begun && !running()]]);
+    typeIn('');
+    if (getState().active === BENCH) await actions.newSession(bridge.selftestProject);
+  },
+};

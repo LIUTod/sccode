@@ -1,0 +1,241 @@
+/**
+ * Bringing in conversations had elsewhere: which agents have any on this computer, what each has, and
+ * one read whole as it will be kept. Everything there is only read. It runs in a thread of its own (`thread.ts`), so
+ * thousands of files and a very large one do not hold up the service; between two pieces of work it lets the next
+ * question through, so one conversation can be read while a list still is.
+ */
+
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { journalOf, listOldSessions, oldJournal, UNNAMED, type OldSession } from '../from-scream-code.ts';
+
+import { homeOf, markOf, otherAgents, type OtherAgent } from './catalog.ts';
+import { beginning, besideOf, eachRecord, filesOf, hasFiles, type FoundFile, type Pause } from './files.ts';
+import { conversationOf, readerOf, whenOf, type Format, type Reader } from './formats.ts';
+import { markdown, titleOf, together, type Conversation, type Said } from './said.ts';
+import { hasStore, isLarge, openCopies, readStored, storedIn } from './stores.ts';
+
+/** An agent with conversations on this computer. */
+export interface Source {
+  readonly id: string;
+  readonly name: string;
+  /** Its mark, as an address a window can draw; `light`: drawn for a dark ground. */
+  readonly mark?: string;
+  readonly light?: true;
+  /** Reading its list may take long and much room: only on being asked for. */
+  readonly large?: true;
+}
+
+export interface Entry {
+  /** Names it to `whole`. */
+  readonly key: string;
+  /** The same wherever its file is later: what tells that it was brought in before. */
+  readonly source: string;
+  readonly title: string;
+  /** The folder it was had in; empty when it does not say. */
+  readonly project: string;
+  readonly there: boolean;
+  /** When something last happened in it. */
+  readonly updated: string;
+}
+
+export interface Listed {
+  /** The latest first. */
+  readonly entries: readonly Entry[];
+  /** Files that cannot be read, left out. */
+  readonly unread: number;
+  /** Older ones that were not looked at. */
+  readonly older: number;
+}
+
+/** One as it will be kept. */
+export interface Whole {
+  readonly entry: Entry;
+  /** The name of the agent it was had with. */
+  readonly from: string;
+  readonly markdown: string;
+}
+
+export interface Desk {
+  sources(): readonly Source[];
+  list(source: string): Promise<Listed>;
+  whole(source: string, key: string): Promise<Whole>;
+  close(): void;
+}
+
+export interface DeskSetup {
+  /** scream-code's home. */
+  readonly old: string;
+  /** The person's own folder, where other agents keep theirs; none of them is looked for without it. */
+  readonly person?: string | undefined;
+  /** Where copies of databases are made: a folder that is only for this. */
+  readonly copies: string;
+  /** Another catalogue than ours (`catalog.ts`), for tests. */
+  readonly agents?: string | undefined;
+}
+
+/** Our own command line: always the first, and there without any catalogue. */
+export const OURS = 'scream-code';
+
+/** How long a list stands for what is there, for what is asked about one of its conversations. */
+const STANDS_MS = 60_000;
+
+/** How long this thread works before it lets the next question through. */
+const SLICE_MS = 15;
+function pauses(): Pause {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < SLICE_MS) return;
+    await new Promise<void>((go) => setImmediate(go));
+    since = performance.now();
+  };
+}
+
+const iso = (at: number): string => new Date(at).toISOString();
+
+export function openDesk(setup: DeskSetup): Desk {
+  const agents = setup.person === undefined ? [] : otherAgents(setup.agents);
+  const copies = openCopies(setup.copies);
+  const stored = (agent: OtherAgent): boolean => agent.format === 'message-parts' || agent.format === 'state-db';
+  const home = (agent: OtherAgent): string => homeOf(agent, setup.person!);
+  /** What a file came to when it was last read for a list: read again only when it changed. `undefined`: no conversation of the person's; `false`: it cannot be read. */
+  const known = new Map<string, { readonly state: string; readonly entry: Entry | undefined | false }>();
+  const lists = new Map<string, { readonly at: number; readonly listed: Listed }>();
+  const folders = new Map<string, boolean>();
+  const isThere = (project: string): boolean => {
+    if (project === '') return false;
+    const had = folders.get(project);
+    if (had !== undefined) return had;
+    let there = false;
+    try {
+      there = statSync(project).isDirectory();
+    } catch {
+      // Gone, or on a disk that is not there.
+    }
+    folders.set(project, there);
+    return there;
+  };
+  const agentOf = (id: string): OtherAgent => {
+    const agent = agents.find((one) => one.id === id);
+    if (agent === undefined) throw new Error(`there is no source ${id}`);
+    return agent;
+  };
+
+  /** A file's line in the list, from its beginning and its end. */
+  const entryOf = (source: string, file: FoundFile, reader: Reader): Entry | undefined | false => {
+    let last: number | undefined;
+    try {
+      const { size } = file;
+      const read = beginning(
+        file.path,
+        (record, line) => {
+          reader.take(record, line);
+          last = whenOf(record) ?? last;
+        },
+        () => reader.aside() || reader.facts().first !== undefined,
+      );
+      if (!read) return size === 0 ? undefined : false;
+    } catch {
+      return false;
+    }
+    const { id, project = '', title, first } = reader.facts();
+    if (reader.aside() || first === undefined) return undefined;
+    return { key: file.key, source: `${source}:${id ?? file.key}`, title: titleOf(title, first), project, there: false, updated: iso(last ?? file.changed) };
+  };
+  const listFiles = async (agent: OtherAgent, pause: Pause): Promise<Listed> => {
+    const at = home(agent);
+    const { files, older } = await filesOf(agent, at, pause);
+    const beside = besideOf(agent, at);
+    const entries: Entry[] = [];
+    let unread = 0;
+    for (const file of files) {
+      const state = `${String(file.changed)} ${String(file.size)}`;
+      let had = known.get(file.path);
+      if (had?.state !== state) known.set(file.path, (had = { state, entry: entryOf(agent.id, file, readerOf(agent.format as Format, beside(file))) }));
+      if (had.entry === false) unread += 1;
+      else if (had.entry !== undefined) entries.push(had.entry);
+      await pause();
+    }
+    return { entries, unread, older };
+  };
+
+  // ---------- our own
+
+  const ours = (): { readonly session: OldSession; readonly path: string }[] => listOldSessions(setup.old).flatMap((session) => { const path = journalOf(session); return path === undefined ? [] : [{ session, path }]; });
+  const listOurs = async (pause: Pause): Promise<Listed> => {
+    const entries: Entry[] = [];
+    let unread = 0;
+    for (const { session, path } of ours()) {
+      await pause();
+      try {
+        const { mtimeMs: changed, size } = statSync(path);
+        const state = `${String(changed)} ${String(size)} ${session.title} ${session.updated ?? ''}`;
+        let had = known.get(path);
+        if (had?.state !== state) known.set(path, (had = { state, entry: entryOf(OURS, { key: session.id, path, changed, size }, oldJournal()) }));
+        if (had.entry === false) unread += 1;
+        else if (had.entry !== undefined) entries.push({ ...had.entry, source: `${OURS}:${session.id}`, title: session.title === UNNAMED ? had.entry.title : session.title, project: session.project, updated: session.updated ?? had.entry.updated });
+      } catch {
+        unread += 1;
+      }
+    }
+    return { entries, unread, older: 0 };
+  };
+
+  // ---------- any of them
+
+  const listed = async (source: string, pause: Pause): Promise<Listed> => {
+    if (source === OURS) return listOurs(pause);
+    const agent = agentOf(source);
+    if (!stored(agent)) return listFiles(agent, pause);
+    const { sessions, unread } = storedIn(agent, home(agent), copies);
+    return { entries: sessions.map(({ key, id, updated, title, project = '', first }) => ({ key, source: `${source}:${id}`, title: titleOf(title, first), project, there: false, updated: iso(updated) })), unread, older: 0 };
+  };
+  const list = async (source: string): Promise<Listed> => {
+    folders.clear();
+    const { entries, unread, older } = await listed(source, pauses());
+    const made: Listed = { entries: entries.map((entry) => ({ ...entry, there: isThere(entry.project) })).sort((a, b) => b.updated.localeCompare(a.updated)), unread, older };
+    lists.set(source, { at: Date.now(), listed: made });
+    return made;
+  };
+
+  const read = async (source: string, key: string): Promise<{ readonly entry: Entry; readonly conversation: Conversation; readonly from: string }> => {
+    const last = lists.get(source);
+    // What is asked for is one of those listed: never a way to read any other file.
+    const entry = (last !== undefined && Date.now() - last.at < STANDS_MS ? last.listed : await list(source)).entries.find((one) => one.key === key);
+    if (entry === undefined) throw new Error('this conversation is no longer there');
+    let conversation: Conversation | undefined;
+    let long = 0;
+    const agent = source === OURS ? undefined : agentOf(source);
+    if (agent !== undefined && stored(agent)) conversation = readStored(agent, home(agent), key, copies);
+    else {
+      const path = agent === undefined ? ours().find(({ session }) => session.id === key)!.path : join(home(agent), ...key.split('/'));
+      const reader = agent === undefined ? oldJournal() : readerOf(agent.format as Format, besideOf(agent, home(agent))({ key, path, changed: 0, size: 0 }));
+      long = await eachRecord(path, (record, line) => (reader.take(record, line), !reader.aside()), pauses());
+      conversation = agent === undefined ? { said: together(reader.pieces()) } : conversationOf(reader);
+    }
+    if (conversation === undefined || conversation.said.length === 0) throw new Error('nothing can be read in this conversation');
+    const said = long === 0 ? conversation.said : [{ who: 'note' as const, text: `(${String(long)} very long records of the file, usually pictures, are left out)` }, ...conversation.said];
+    return { entry, conversation: { ...conversation, said }, from: agent?.name ?? OURS };
+  };
+
+  return {
+    sources: () => [
+      ...(existsSync(join(setup.old, 'session_index.jsonl')) ? [{ id: OURS, name: OURS }] : []),
+      ...agents.flatMap((agent): Source[] => {
+        const at = home(agent);
+        if (!(stored(agent) ? hasStore(agent, at) : hasFiles(agent, at))) return [];
+        const mark = markOf(agent, setup.agents);
+        return [{ id: agent.id, name: agent.name, ...(mark === undefined ? {} : { mark }), ...(agent.light === true ? { light: true as const } : {}), ...(stored(agent) && isLarge(agent, at) ? { large: true as const } : {}) }];
+      }),
+    ],
+    list,
+    async whole(source, key) {
+      const { entry, conversation, from } = await read(source, key);
+      const times = conversation.said.flatMap((one) => (one.at === undefined ? [] : [one.at]));
+      const begun = source === OURS ? listOldSessions(setup.old).find((session) => session.id === key)?.created : times[0] === undefined ? undefined : iso(times[0]);
+      return { entry, from, markdown: markdown({ from, title: entry.title, project: entry.project, begun, last: entry.updated }, conversation.said) };
+    },
+    close: () => copies.close(),
+  };
+}

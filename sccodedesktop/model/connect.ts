@@ -1,0 +1,423 @@
+/**
+ * The kernel's model on top of the wire layer: it answers, or it fails honestly. Retrying a broken
+ * connection is done here and nowhere else; the kernel only ever sees an answer or a failure.
+ */
+
+import type { ContextCall, FailureKind, Message as Said, Part } from '@sccode/home/format';
+import { AGENT } from '@sccode/home/identity';
+import type { Answer, Cost, Failure, Model, ModelLive, ProposedCall, Request } from '@sccode/kernel';
+
+import { openLength, ownLength, refusesLength, type Length } from './answer-length.ts';
+import { composing } from './composing.ts';
+import { noneRefused, openDepth, type Depth, type Refused } from './depth.ts';
+import { ENDED_EARLY, failureKind, wordsOf, worthAsking } from './failures.ts';
+import { openSight, type Prepared, type Sight } from './pictures.ts';
+import { unreached } from './proxy.ts';
+import { APIConnectionError, APIFinishReasonError, APIProviderRateLimitError, APIStatusError } from './wire/errors.ts';
+import { generate, type GenerateResult } from './wire/generate.ts';
+import type { ContentPart, Message, StreamedMessagePart } from './wire/message.ts';
+import type { ChatProvider, StreamedMessage, ThinkingEffort } from './wire/provider.ts';
+import { waysByName, type ThinkingWays } from './wire/thinking.ts';
+import { resolveDefaultMaxTokens } from './wire/providers/anthropic.ts';
+import { createProvider, type ProviderConfig } from './wire/providers/index.ts';
+import type { Tool } from './wire/tool.ts';
+
+/** One model service, as the person configured it. Which protocol, which model, where, with which key. */
+export interface Connection {
+  readonly protocol: 'anthropic' | 'openai' | 'openai_responses' | 'google-genai';
+  readonly model: string;
+  readonly baseUrl?: string;
+  /** One key, or several the wire layer rotates through when one is rate limited. */
+  readonly key?: string | readonly string[];
+  /** How hard it is to think: one of its levels, the nearest of them when it does not have this one, or, when none was chosen, its usual one. */
+  readonly thinking?: ThinkingEffort;
+  /** What it takes, as the catalogue says; absent: told from its name, or the chosen level is sent as it is. */
+  readonly ways?: ThinkingWays;
+  /** It does not think: nothing is said of it. */
+  readonly thinks?: false;
+  /** Whether it takes pictures, as the person or the catalogue says; absent: they are sent, and its service says. */
+  readonly pictures?: boolean;
+  /** The context window in tokens, when the person or the service's catalog knows it. */
+  readonly window?: number;
+  /** The longest answer it writes, in tokens, when the person or the catalogue knows it. */
+  readonly output?: number;
+}
+
+export interface Connected {
+  readonly model: Model;
+  /** The context window, for the session to decide when to make room; undefined when unknown. */
+  readonly window: number | undefined;
+}
+
+export interface RetryPolicy {
+  /** Attempts after the first. */
+  readonly retries: number;
+  /** Waits `ms`, or less when `signal` stops it. */
+  readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+}
+
+const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((done) => {
+    if (signal.aborted) return done();
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      done();
+    }, { once: true });
+  });
+
+export const DEFAULT_RETRY: RetryPolicy = { retries: 5, sleep };
+
+export function connect(connection: Connection, retry: RetryPolicy = DEFAULT_RETRY): Connected {
+  const options = {
+    model: connection.model,
+    // Not the name of the library the request is made with, which a packed program has in a shortened form at that.
+    defaultHeaders: { 'User-Agent': AGENT },
+    ...(connection.baseUrl === undefined ? {} : { baseUrl: connection.baseUrl }),
+    ...(connection.key === undefined ? {} : { apiKey: typeof connection.key === 'string' ? connection.key : [...connection.key] }),
+    ...(claudes(connection) ? { defaultMaxTokens: connection.output } : {}),
+  };
+  const provider = createProvider({ type: connection.protocol, ...options } as ProviderConfig);
+  const ways = connection.ways ?? waysByName(connection.model);
+  const depth = connection.thinks === false ? undefined : openDepth(connection.thinking, ways, connection.protocol, refusedBy(connection));
+  const window = connection.window ?? provider.getContextSizeLimit?.();
+  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth), window };
+}
+
+/** What each connection's service refused of thinking, kept as `sights` are. */
+const refusals = new Map<string, Refused>();
+export function refusedBy({ protocol, baseUrl, model }: { readonly protocol: string; readonly baseUrl?: string | undefined; readonly model: string }): Refused {
+  const name = JSON.stringify([protocol, baseUrl, model]);
+  const had = refusals.get(name) ?? noneRefused();
+  refusals.set(name, had);
+  return had;
+}
+
+/** How long an answer each connection's service was found to give, kept as `sights` are. */
+const lengths = new Map<string, Length>();
+function lengthOf(connection: Connection, window: number | undefined): Length {
+  const { protocol, baseUrl, model, output } = connection;
+  const name = JSON.stringify([protocol, baseUrl, model, output, window]);
+  const had = lengths.get(name) ?? (claudes(connection) ? ownLength(resolveDefaultMaxTokens(model, output)) : openLength(output, window));
+  lengths.set(name, had);
+  return had;
+}
+/** Claude over its own protocol, which has a length with every question: how much each of them writes is known by name, unless its service or the person gives it less. */
+const claudes = ({ protocol, model }: Connection): boolean => protocol === 'anthropic' && model.toLowerCase().includes('claude');
+
+/** What each connection's service answered to pictures, kept while the program runs: a model is connected anew for each session. */
+const sights = new Map<string, Sight>();
+function sightOf({ protocol, baseUrl, model, pictures }: Pick<Connection, 'protocol' | 'baseUrl' | 'model' | 'pictures'>): Sight {
+  const name = JSON.stringify([protocol, baseUrl, model, pictures]);
+  const had = sights.get(name) ?? openSight(pictures);
+  sights.set(name, had);
+  return had;
+}
+/** Whether a connection takes pictures, as far as is known: its settings, or its service since the program started. */
+export const takesPictures = (connection: Pick<Connection, 'protocol' | 'baseUrl' | 'model' | 'pictures'>): boolean | undefined => sightOf(connection).takes();
+
+/** Forgets what the services answered: each is sent pictures, the level chosen and the length known again, and answers anew. */
+export const forgetAnswered = (): void => (sights.clear(), refusals.clear(), lengths.clear());
+
+/** What a service said, without the key: some say back the one they were given, and what failed is shown and recorded. */
+export function withoutKey(words: string, key: string | readonly string[] | undefined): string {
+  return (typeof key === 'string' ? [key] : (key ?? [])).reduce((text, one) => (one.length < 6 ? text : text.replaceAll(one, '····')), words);
+}
+
+/** The wire layer's names of the protocols whose every answer ends with a mark (a stop reason, a last event). */
+const MARKS_ITS_END: ReadonlySet<string> = new Set(['anthropic', 'openai-responses', 'google_genai']);
+
+/** The kernel's model over any wire-layer provider (also how tests give it a scripted one). `hide`: takes out of a failure's words what must not be told. */
+export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RETRY, hide: (words: string) => string = (words) => words, sight: Sight = openSight(), length: Length = openLength(), depth?: Depth): Model {
+  /**
+   * Whether this service marks where an answer ends, from what it has done: a stream without the mark is an answer cut
+   * on the way, except from a service that never sends one (some speaking the chat protocol, which has none before the
+   * first is seen; one speaking another is asked once more before it is taken for one of those).
+   */
+  let marks: boolean | undefined;
+  const cutShort = (unmarked: number, last: boolean): boolean => marks ?? (unmarked === 0 && !last && MARKS_ITS_END.has(provider.name));
+  return {
+    async ask(request: Request, signal: AbortSignal, live: (event: ModelLive) => void, waiting?: (askNow: () => void) => void): Promise<Answer | Failure> {
+      let pictures = sight.prepare(request.messages);
+      // First what holds here, after a system text that is the same everywhere (`kernel/types.ts`).
+      const opening: Message[] = request.here === undefined || request.here === '' ? [] : [{ role: 'user', content: wrap([{ type: 'text', text: request.here }], 'sccode'), toolCalls: [] }];
+      const wired = (): Message[] => [...opening, ...request.messages.filter(saysSomething).map((message) => toWire(message, pictures))].map(inWhole);
+      let history = wired();
+      const system = whole(request.system);
+      const tools: Tool[] = request.tools.map((tool) => ({ name: tool.name, description: whole(tool.description), parameters: tool.parameters as Tool['parameters'] }));
+      let unmarked = 0;
+      let asked = length.ask(request);
+      let lengthsRefused = 0;
+      const began = Date.now();
+      let before: { readonly tries: number; readonly why: FailureKind } | undefined;
+      /** What the last attempt that got to write anything had written: on the screen until another one writes. */
+      let shown: readonly Part[] = [];
+      for (let attempt = 0; ; attempt += 1) {
+        // Each attempt starts empty: nothing of a retried attempt is kept, and its cost is not added to the next.
+        const written: Part[] = [];
+        const started = Date.now();
+        let first: number | undefined;
+        const writes = composing();
+        let opened: StreamedMessage | undefined;
+        // Refused, and with that known to take none: said as that.
+        const unseen = () => (sight.takes() === false ? pictures.unseen.map((one) => ({ ...one, why: 'model' as const })) : pictures.unseen);
+        const spent = (): Cost => ({ ...costOf(opened, Date.now() - started, first, writes.thought(Date.now())), ...(before === undefined ? {} : { before: { tries: before.tries, ms: started - began, why: before.why } }), ...(pictures.unseen.length === 0 ? {} : { unseen: unseen() }) });
+        try {
+          const thinking = depth?.of(provider) ?? provider;
+          const result = await generate(asked === undefined ? thinking : (thinking.withMaxCompletionTokens?.(asked) ?? thinking), system, tools, history, {
+            onMessagePart: (part) => {
+              first ??= Date.now() - started;
+              const writing = writes.heard(part, Date.now());
+              if (writing !== undefined) return live(writing);
+              const said = fromStreamed(part);
+              if (said === undefined) return;
+              append(written, said);
+              live({ kind: 'delta', part: said });
+            },
+          }, { signal, onStream: (stream) => { opened = stream; } });
+          sight.took(pictures);
+          if (signal.aborted) return stopped(written, spent());
+          if (result.finishReason !== null) marks = true;
+          else {
+            if (cutShort(unmarked, attempt >= retry.retries)) {
+              unmarked += 1;
+              throw new APIConnectionError(`${ENDED_EARLY} the service said the answer was complete (no finish reason).`);
+            }
+            if (unmarked > 0) marks = false;
+          }
+          if (result.finishReason === 'truncated') length.cut(asked);
+          return outcomeOf(result, spent());
+        } catch (error) {
+          const ended = spent();
+          if (written.length > 0) shown = written;
+          if (signal.aborted) return stopped(written, ended);
+          // A request the service answered counts what the service reported, however it ended.
+          const cost = opened !== undefined ? { cost: ended } : ended.before === undefined ? {} : { cost: { before: ended.before } };
+          const kind = failureKind(error, opened !== undefined);
+          const reason = wordsOf(error, hide);
+          if (kind === 'unreachable' || kind === 'proxy') unreached();
+          // What the next attempt, if there is one, is told to come after.
+          before = { tries: (before?.tries ?? 0) + 1, why: kind };
+          // Refused for its pictures: the same question without them, at once. Each time there are fewer.
+          const fewer = first === undefined ? sight.lesser(request.messages, pictures, error, reason) : undefined;
+          if (fewer !== undefined) {
+            pictures = fewer;
+            history = wired();
+            attempt -= 1;
+            continue;
+          }
+          // Refused for the length asked for, or too long only together with it: the same question with another or none, at once.
+          if (first === undefined && error instanceof APIStatusError && (kind === 'too-large' ? asked !== undefined : refusesLength(reason) && length.refused(asked, reason, lengthsRefused))) {
+            lengthsRefused += 1;
+            asked = kind === 'too-large' ? undefined : length.ask(request);
+            attempt -= 1;
+            continue;
+          }
+          // Refused for how hard it was to think: the same question with the nearest level left, at once.
+          if (kind === 'request' && first === undefined && error instanceof APIStatusError && depth?.refused(reason) === true) {
+            attempt -= 1;
+            continue;
+          }
+          if (kind === 'too-large') return { failure: 'full', kind, message: reason, ...cost };
+          const again = worthAsking(error, kind, opened !== undefined);
+          const left = again && attempt < retry.retries;
+          const told = { kind: 'retry', attempt: attempt + 1, of: retry.retries, why: kind } as const;
+          // A key with a limit reached, or nothing left, gives way to the next one at once; otherwise wait, longer each time.
+          if (attempt < retry.retries && error instanceof APIProviderRateLimitError && provider.rotateApiKey?.() === true) {
+            live({ ...told, inMs: 0, reason: 'rate limited: next key' });
+            continue;
+          }
+          const asksFor = error instanceof APIStatusError ? (error.retryAfterMs ?? 0) : 0;
+          // Out of retries on one worth retrying, or told to wait longer than all of them would: of the kind that may
+          // pass later, said so (work no one watches tries again then), with when the service said it does.
+          if (!left || asksFor > retry.retries * LONGEST_WAIT_MS) {
+            const until = asksFor > LONGEST_WAIT_MS ? { until: new Date(Date.now() + asksFor).toISOString() } : {};
+            return { failure: failureOf(error), kind, message: reason, ...(again ? { transient: true as const } : {}), ...until, ...(shown.length === 0 ? {} : { said: shown }), ...cost };
+          }
+          const inMs = waitFor(error, attempt);
+          live({ ...told, inMs, reason });
+          const now = new AbortController();
+          waiting?.(() => now.abort());
+          await retry.sleep(inMs, AbortSignal.any([signal, now.signal]));
+          if (signal.aborted) return stopped(written, ended);
+        }
+      }
+    },
+  };
+}
+
+/** The longest one attempt waits, whatever the service asks for. */
+const LONGEST_WAIT_MS = 60_000;
+
+/** How long before the next attempt: what the service asked for, else 1, 2, 4, 8, 16 s, at most 30 s. */
+function waitFor(error: unknown, attempt: number): number {
+  if (error instanceof APIStatusError && error.retryAfterMs !== undefined) return Math.min(error.retryAfterMs, LONGEST_WAIT_MS);
+  return Math.min(1000 * 2 ** attempt, 30_000);
+}
+
+function failureOf(error: unknown): Failure['failure'] {
+  if (error instanceof APIStatusError && (error.statusCode === 401 || error.statusCode === 403 || error.statusCode === 404)) return 'unavailable';
+  if (error instanceof APIStatusError && error.statusCode === 400) return 'refused';
+  return 'other';
+}
+
+function stopped(written: readonly Part[], cost: Cost): Answer {
+  return { said: written, calls: [], cost, finish: 'stopped' };
+}
+
+/**
+ * What one request cost: the serving model and the tokens when the service reported them (also for a request that
+ * failed or was stopped after the service answered), the time of the whole request and to the first thing streamed.
+ */
+function costOf(stream: StreamedMessage | undefined, ms: number, firstMs: number | undefined, thinkMs: number | undefined): Cost {
+  const usage = stream?.usage ?? null;
+  const model = stream?.model;
+  return {
+    ...(model === null || model === undefined ? {} : { model }),
+    ...(usage === null ? {} : { in: usage.inputOther, out: usage.output, cacheRead: usage.inputCacheRead, cacheWrite: usage.inputCacheCreation }),
+    ms,
+    ...(firstMs === undefined ? {} : { firstMs }),
+    ...(thinkMs === undefined ? {} : { thinkMs }),
+  };
+}
+
+/**
+ * A finished stream as the kernel's answer or failure, by how the service said it ended. The two that are worth
+ * repeating (no finish reason at all; the service's own failure) are thrown as retryable errors, so they take the same
+ * path as a broken connection. An answer with no words and no calls stands as what it is: cut, withheld, or empty.
+ */
+function outcomeOf(result: GenerateResult, cost: Cost): Answer | Failure {
+  const said = result.message.content.map(fromContent).filter((part): part is Part => part !== undefined);
+  const calls: ProposedCall[] = result.message.toolCalls.map((call) => {
+    const text = call.arguments ?? '';
+    try {
+      return { tool: call.name, args: text.trim() === '' ? {} : (JSON.parse(text) as unknown) };
+    } catch {
+      return { tool: call.name, argsText: text };
+    }
+  });
+  const raw = result.rawFinishReason ?? result.finishReason ?? '';
+  const something = said.length > 0 || calls.length > 0;
+  switch (result.finishReason) {
+    case null:
+      // Nothing came and nothing said it was done: a broken stream, tried again. Words or calls that reach here come
+      // from a service that never marks an end (`marks`), and every answer from it would fail otherwise.
+      if (!something) throw new APIConnectionError(`${ENDED_EARLY} the service said the answer was complete (no finish reason).`);
+      return { said, calls, cost, finish: calls.length > 0 ? 'calls' : 'end' };
+    case 'failed':
+      throw new APIFinishReasonError(`The service ended the answer with finish reason "${raw}": a failure of its own, not a stop.`, raw);
+    case 'completed':
+    case 'tool_calls':
+      return { said, calls, cost, finish: calls.length > 0 ? 'calls' : 'end' };
+    case 'truncated':
+    case 'paused':
+      // Cut by the output limit, or a long turn the service paused: whether to go on is the session's choice.
+      return { said, calls, cost, finish: 'cut' };
+    case 'filtered':
+      return { failure: 'refused', kind: 'blocked', message: `The model service withheld the answer (its content filter: finish reason "${raw}").`, cost };
+    case 'overflow':
+      return { failure: 'full', kind: 'too-large', message: `The context window ran out while the model wrote (finish reason "${raw}").`, cost };
+    case 'malformed_call':
+      return { failure: 'other', kind: 'service', message: `The model wrote a tool call the service could not read (finish reason "${raw}").`, cost };
+    case 'other':
+      // A reason no table here knows: the ones that mean a failure are mapped above, so this is taken as the end of an
+      // answer, not a failure (a service with a reason of its own for a normal end would otherwise fail every answer).
+      return { said, calls, cost, finish: calls.length > 0 ? 'calls' : 'end' };
+  }
+}
+
+/**
+ * A text without half characters: one that was cut (a long output, a long line) can end in half of one, and services
+ * refuse a request with a half in it, and with it every later question of that conversation.
+ */
+const whole = (text: string): string => (text as string & { toWellFormed(): string }).toWellFormed();
+const inWhole = (message: Message): Message => ({
+  ...message,
+  content: message.content.map((part) => (part.type === 'text' ? { ...part, text: whole(part.text) } : part.type === 'think' ? { ...part, think: whole(part.think) } : part)),
+});
+
+/** A message the record holds, as the wire layer sends it. Words not the person's are marked with who said them. */
+function toWire(message: Said, pictures: Prepared): Message {
+  const toContent = (part: Part): ContentPart[] => contentOf(part, pictures);
+  switch (message.role) {
+    case 'user': {
+      const content = message.parts.flatMap(toContent);
+      const tag = message.who === 'app' ? 'sccode' : message.who === 'lead' ? 'lead' : undefined;
+      return { role: 'user', content: tag === undefined ? content : wrap(content, tag), toolCalls: [] };
+    }
+    case 'assistant':
+      return {
+        role: 'assistant',
+        content: (message.calls.length === 0 ? message.parts.filter(signedOrNotThinking) : message.parts).flatMap(toContent),
+        toolCalls: message.calls.map((call) => ({ type: 'function', id: call.id, name: call.tool, arguments: argumentsOf(call) })),
+      };
+    case 'tool':
+      return { role: 'tool', content: message.parts.flatMap(toContent), toolCalls: [], toolCallId: message.call };
+  }
+}
+
+/**
+ * Thinking cut off before its signature came (a stop) cannot go back to a service that signs its thinking: it would
+ * refuse every later question. In an answer with words alone nothing needs it, so it stays in the record and is not
+ * sent. With calls it is sent as it is: services that never sign want the thinking of a step with calls back.
+ */
+const signedOrNotThinking = (part: Part): boolean => part.type !== 'think' || part.opaque !== undefined;
+
+/**
+ * A call's arguments as JSON that every service reads: two protocols have an object there and nothing else, and some
+ * services of the others refuse a text that is none. One cut off or written wrongly goes back inside an object, so that
+ * the model sees what it wrote.
+ */
+function argumentsOf({ args, argsText }: ContextCall): string {
+  if (argsText === undefined && (args === undefined || args === null)) return '{}';
+  const sent = argsText === undefined && typeof args === 'object' && !Array.isArray(args) ? args : { as_written: argsText ?? JSON.stringify(args) };
+  return JSON.stringify(sent, (_name, value: unknown) => (typeof value === 'string' ? whole(value) : value));
+}
+
+/**
+ * An answer that came to nothing but thinking (stopped, or cut off, before a word or a call): what would go back is a
+ * message with nothing in it, or one that ends with its thinking. Services refuse either, and with it every later
+ * question, so it stays in the record and is not sent.
+ */
+const saysSomething = (message: Said): boolean => message.role !== 'assistant' || message.calls.length > 0 || message.parts.some((part) => part.type !== 'think' && !(part.type === 'text' && part.text.trim() === ''));
+
+/** `<sccode>…</sccode>` around the words the app said, `<lead>…</lead>` around the lead's: the person's words stay bare. */
+function wrap(content: ContentPart[], tag: string): ContentPart[] {
+  return [{ type: 'text', text: `<${tag}>` }, ...content, { type: 'text', text: `</${tag}>` }];
+}
+
+function contentOf(part: Part, pictures: Prepared): ContentPart[] {
+  switch (part.type) {
+    case 'text':
+      return part.text === '' ? [] : [{ type: 'text', text: part.text }];
+    case 'think':
+      return [{ type: 'think', think: part.text, ...(part.opaque === undefined ? {} : { encrypted: part.opaque }), ...(part.field === undefined ? {} : { field: part.field }) }];
+    case 'image':
+      // A file is read and goes with the question; the session gives absolute paths. Words stand for one that does not go.
+      return [pictures.contentOf(part)];
+    case 'file':
+      // Only where it is: the model reads it with its own hands if it needs to.
+      return [{ type: 'text', text: `(file${part.name === undefined ? '' : ` "${part.name}"`}: ${part.path})` }];
+  }
+}
+
+function fromContent(part: ContentPart): Part | undefined {
+  if (part.type === 'text') return { type: 'text', text: part.text };
+  if (part.type === 'think') return { type: 'think', text: part.think, ...(part.encrypted === undefined ? {} : { opaque: part.encrypted }), ...(part.field === undefined ? {} : { field: part.field }) };
+  return undefined;
+}
+
+function fromStreamed(part: StreamedMessagePart): Part | undefined {
+  if (part.type === 'text' || part.type === 'think') return fromContent(part);
+  return undefined;
+}
+
+/** Streamed pieces of the same kind join into one part, as the finished answer will hold them. */
+function append(parts: Part[], part: Part): void {
+  const last = parts.at(-1);
+  if (last?.type === 'text' && part.type === 'text') parts[parts.length - 1] = { type: 'text', text: last.text + part.text };
+  // A thinking block's signature comes as a later piece with no words, and ends the block: what follows is another one,
+  // signed by itself. Under one signature two could not go back.
+  else if (last?.type === 'think' && last.opaque === undefined && part.type === 'think') parts[parts.length - 1] = { ...last, ...part, text: last.text + part.text };
+  else parts.push(part);
+}

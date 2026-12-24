@@ -1,0 +1,409 @@
+/**
+ * Commands running in the background: started so by the model (`background`), or a
+ * command that ran past the default time when the model gave no timeout of its own. Each one's output goes whole to a
+ * file in the session's `files/jobs/` (at most `KEEP_FILE_BYTES`), readable while it runs. When one ends, whoever
+ * listens (the session) is told, with how it ended and the end of what it printed.
+ *
+ * What a command left running when its shell ended (`npm run dev > log 2>&1 &`) is among them too, until all of it has
+ * ended: where its output goes is the command's own affair, so there is none here.
+ *
+ * A job is named by the call that started it (`c3.1`): unique in the session, and already known to the model.
+ *
+ * How each stands is kept beside its output (`<id>.json`), so that it can be told after sccode has stopped: jobs end
+ * with the program that started them. One found without an end is ended then, if it still runs, and marked so.
+ */
+
+import type { ChildProcess } from 'node:child_process';
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync, type WriteStream } from 'node:fs';
+import { join } from 'node:path';
+
+import { renameOver, startedAt } from '@sccode/home/store';
+import type { Hand, HandResult } from '@sccode/kernel';
+
+import { firstOf, KEEP_FILE_BYTES, lastOf } from './output.ts';
+
+/** How much of the end of a job's output its news and its view carry. */
+const TAIL_CHARACTERS = 2_000;
+/** How often, at most, a job that prints is told of as it stands (ms). */
+const TELL_MS = 250;
+/** How far apart the system's word on when a process started and ours may be, for it to be the same process. */
+const SAME_PROCESS_MS = 10_000;
+
+export interface JobView {
+  readonly id: string;
+  readonly command: string;
+  /** When the command itself began. */
+  readonly began: string;
+  /** When it started in the background: at once, or when it was moved there. */
+  readonly started: string;
+  /** Moved there while it ran: past the default time, or by the person; `left`: the command has ended, and this is what it left running. */
+  readonly moved?: 'time' | 'person' | 'left';
+  /** Its output file. */
+  readonly output: string;
+  /** Bytes of output kept so far. */
+  readonly bytes: number;
+  /** The end of what it printed. */
+  readonly tail: string;
+  /** Whether its end begins a turn when none is running. */
+  readonly wake: boolean;
+  /**
+   * `lost`: sccode stopped while it ran, and it ended with it, at a time not seen; `unknown`: on this system it cannot be
+   * told whether it still runs.
+   */
+  readonly ended?: { readonly at: string; readonly code: number | null; readonly signal: string | null; readonly stopped?: string; readonly error?: string; readonly lost?: 'ended' | 'unknown' };
+}
+
+/** How a command comes to run in the background. */
+export interface Moving {
+  readonly began?: Date;
+  readonly moved?: NonNullable<JobView['moved']>;
+  /** What it printed before: written first, so that its file holds all of its output. */
+  readonly before?: Promise<{ readonly text: string } | { readonly file: string }>;
+}
+
+/** What a running command hands its output to once it is a job. */
+export interface JobHook {
+  readonly id: string;
+  readonly output: string;
+  take(text: string): void;
+  /** Its shell has ended, and something it started runs on: how the command ended is told now, and what it left stays, until `end`. */
+  leave(code: number | null, signal: NodeJS.Signals | null): void;
+  end(code: number | null, signal: NodeJS.Signals | null, error?: string): void;
+}
+
+interface Entry {
+  view: JobView;
+  /** None for one from before sccode last started. */
+  readonly child?: ChildProcess;
+  readonly stream?: WriteStream;
+  /** Output held back until what came before it is written. */
+  held?: string[];
+  tail: string;
+  cut: boolean;
+  stopping?: string;
+  telling?: ReturnType<typeof setTimeout>;
+}
+
+/** What `<id>.json` holds: the view without its tail (the file has it), the process, and why it is being stopped. */
+type Kept = Omit<JobView, 'tail' | 'output'> & { readonly pid?: number; readonly stopping?: string };
+
+const firstLine = (command: string): string => {
+  const line = command.trim().split('\n')[0] ?? '';
+  return line.length > 120 ? `${firstOf(line, 119)}…` : line;
+};
+const seconds = (from: string, to: string): string => String(Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+
+export class Jobs {
+  readonly #folder: string;
+  readonly #kill: (child: ChildProcess, signal: NodeJS.Signals) => void;
+  readonly #all = new Map<string, Entry>();
+  readonly #listeners = new Set<(job: JobView, news: string) => void>();
+  readonly #changes = new Set<() => void>();
+  readonly #watchers = new Set<(job: JobView) => void>();
+
+  /** `files`: the session's `files/`; `kill`: ends a child and everything it started. */
+  constructor(files: string, kill: (child: ChildProcess, signal: NodeJS.Signals) => void) {
+    this.#folder = join(files, 'jobs');
+    this.#kill = kill;
+    this.#earlier();
+  }
+
+  /** The jobs from before sccode last started, as they were left: none of them runs now. */
+  #earlier(): void {
+    if (!existsSync(this.#folder)) return;
+    for (const name of readdirSync(this.#folder).filter((one) => one.endsWith('.json'))) {
+      let kept: Kept;
+      try {
+        kept = JSON.parse(readFileSync(join(this.#folder, name), 'utf8')) as Kept;
+      } catch {
+        continue;
+      }
+      const { pid, stopping, ...view } = kept;
+      const output = join(this.#folder, `${view.id}.txt`);
+      const tail = tailOf(output);
+      const entry: Entry = { view: { ...view, output, bytes: existsSync(output) ? statSync(output).size : view.bytes, tail }, tail, cut: false };
+      this.#all.set(view.id, entry);
+      if (view.ended !== undefined) continue;
+      entry.view = { ...entry.view, ended: { at: new Date().toISOString(), code: null, signal: null, ...(stopping === undefined ? {} : { stopped: stopping }), lost: endOrphan(pid, view.began) } };
+      this.#keep(entry);
+    }
+    // By number, as they were started: a folder lists them by letter.
+    const order = [...this.#all.entries()].sort(([, a], [, b]) => a.view.started.localeCompare(b.view.started));
+    this.#all.clear();
+    for (const [id, entry] of order) this.#all.set(id, entry);
+  }
+
+  /** How a job stands, written beside its output; whole or not at all. */
+  #keep(entry: Entry): void {
+    const { tail: _tail, output: _output, ...view } = entry.view;
+    const kept: Kept = { ...view, ...(entry.child?.pid === undefined ? {} : { pid: entry.child.pid }), ...(entry.stopping === undefined ? {} : { stopping: entry.stopping }) };
+    const path = join(this.#folder, `${view.id}.json`);
+    try {
+      writeFileSync(`${path}.partial`, JSON.stringify(kept));
+      renameOver(`${path}.partial`, path);
+    } catch {
+      // A disk that takes nothing more: the job goes on, and is only not known of after a restart.
+    }
+  }
+
+  #tell(entry: Entry): void {
+    if (entry.telling !== undefined) clearTimeout(entry.telling);
+    delete entry.telling;
+    for (const watcher of this.#watchers) watcher(entry.view);
+  }
+
+  /** Takes a running child as job `id`: its output goes to the job's file, whole, and its end is told. */
+  adopt(id: string, command: string, child: ChildProcess, wake: boolean, moving: Moving = {}): JobHook {
+    mkdirSync(this.#folder, { recursive: true });
+    const output = join(this.#folder, `${id}.txt`);
+    const stream = createWriteStream(output);
+    stream.on('error', () => {});
+    const started = new Date();
+    const entry: Entry = {
+      view: { id, command, began: (moving.began ?? started).toISOString(), started: started.toISOString(), ...(moving.moved === undefined ? {} : { moved: moving.moved }), output, bytes: 0, tail: '', wake },
+      child,
+      stream,
+      tail: '',
+      cut: false,
+    };
+    this.#all.set(id, entry);
+    this.#keep(entry);
+    for (const listener of this.#changes) listener();
+    this.#tell(entry);
+    const write = (text: string): void => void (entry.held === undefined ? stream.write(text) : entry.held.push(text));
+    let whole = Promise.resolve();
+    if (moving.before !== undefined) {
+      entry.held = [];
+      whole = moving.before
+        .then(async (before) => {
+          const file = 'file' in before;
+          const last = file ? tailOf(before.file) : before.text;
+          entry.tail = lastOf(last + entry.tail, TAIL_CHARACTERS);
+          entry.view = { ...entry.view, bytes: entry.view.bytes + (file ? statSync(before.file).size : Buffer.byteLength(before.text)), tail: entry.tail };
+          if (file) await new Promise<void>((done) => createReadStream(before.file).on('error', () => done()).on('end', () => done()).pipe(stream, { end: false }));
+          else stream.write(before.text);
+        })
+        .catch(() => undefined)
+        .then(() => {
+          for (const text of entry.held ?? []) stream.write(text);
+          delete entry.held;
+          this.#tell(entry);
+        });
+    }
+    return {
+      id,
+      output,
+      take: (text) => {
+        if (text === '' || entry.view.ended !== undefined) return;
+        entry.tail = lastOf(entry.tail + text, TAIL_CHARACTERS);
+        entry.view = { ...entry.view, tail: entry.tail };
+        entry.telling ??= setTimeout(() => this.#tell(entry), TELL_MS);
+        if (entry.cut) return;
+        const bytes = Buffer.byteLength(text);
+        if (entry.view.bytes + bytes > KEEP_FILE_BYTES) {
+          entry.cut = true;
+          write(`\n[… what it printed past ${String(KEEP_FILE_BYTES / 1024 / 1024)} MiB was not kept …]\n`);
+          return;
+        }
+        entry.view = { ...entry.view, bytes: entry.view.bytes + bytes };
+        write(text);
+      },
+      leave: (code, signal) => {
+        // Being stopped, it is told of once all of it has ended.
+        if (entry.view.ended !== undefined || entry.stopping !== undefined) return;
+        const over = { ...entry, view: { ...entry.view, ended: { at: new Date().toISOString(), code, signal } } };
+        entry.view = { ...entry.view, moved: 'left', wake: false };
+        this.#keep(entry);
+        for (const listener of this.#listeners) listener(over.view, `${newsOf(over)}\nSomething it started is still running: jobs.list shows it, jobs.stop ends it.`);
+        this.#tell(entry);
+      },
+      end: (code, signal, error) => {
+        if (entry.view.ended !== undefined) return;
+        void whole.then(() => stream.end());
+        entry.view = {
+          ...entry.view,
+          ended: { at: new Date().toISOString(), code, signal, ...(entry.stopping === undefined ? {} : { stopped: entry.stopping }), ...(error === undefined ? {} : { error }) },
+        };
+        this.#keep(entry);
+        const news = newsOf(entry);
+        for (const listener of this.#listeners) listener(entry.view, news);
+        for (const listener of this.#changes) listener();
+        this.#tell(entry);
+      },
+    };
+  }
+
+  /** Every job of this session, running or ended, oldest first. */
+  list(): readonly JobView[] {
+    return [...this.#all.values()].map((entry) => entry.view);
+  }
+
+  /** The news of a job that ended, as the model is told it; undefined while it runs, or for none of this name. */
+  news(id: string): string | undefined {
+    const entry = this.#all.get(id);
+    return entry?.view.ended === undefined ? undefined : newsOf(entry);
+  }
+
+  /** Ends a running job and everything it started; `why` goes into its news. */
+  stop(id: string, why: string): 'stopping' | 'ended' | 'none' {
+    const entry = this.#all.get(id);
+    if (entry === undefined) return 'none';
+    if (entry.view.ended !== undefined || entry.child === undefined) return 'ended';
+    const { child } = entry;
+    if (entry.stopping === undefined) {
+      entry.stopping = why;
+      // Before it is seen to end: when sccode itself is ending, there may be no one left to see it.
+      this.#keep(entry);
+    }
+    this.#kill(child, 'SIGTERM');
+    setTimeout(() => {
+      if (entry.view.ended !== undefined) return;
+      this.#kill(child, 'SIGKILL');
+      // Something that left its group may hold its output open for ever: no longer listened to, the job has ended.
+      setTimeout(() => {
+        if (entry.view.ended === undefined) for (const stream of [child.stdout, child.stderr]) stream?.destroy();
+      }, 500).unref();
+    }, 2000).unref();
+    return 'stopping';
+  }
+
+  /** Ends a job and waits until it has ended, for `ms` at most: whether it has. */
+  async end(id: string, why: string, ms = 5_000): Promise<boolean> {
+    const over = (): boolean => this.#all.get(id)?.view.ended !== undefined;
+    if (this.stop(id, why) !== 'stopping' || over()) return true;
+    return new Promise((done) => {
+      const finish = (ended: boolean): void => {
+        clearTimeout(timer);
+        forget();
+        done(ended);
+      };
+      const timer = setTimeout(() => finish(false), ms);
+      const forget = this.onChange(() => over() && finish(true));
+    });
+  }
+
+  /** Ends every running job. */
+  stopAll(why: string): void {
+    for (const entry of this.#all.values()) if (entry.view.ended === undefined) this.stop(entry.view.id, why);
+  }
+
+  /** Called when a job ends, with the news to give the model. Returns: stop listening. */
+  onEnd(listener: (job: JobView, news: string) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** Called when a job starts or ends. Returns: stop listening. */
+  onChange(listener: () => void): () => void {
+    this.#changes.add(listener);
+    return () => this.#changes.delete(listener);
+  }
+
+  /** Called with a job as it stands when it starts, prints (at most a few times a second), or ends. Returns: stop listening. */
+  onJob(watcher: (job: JobView) => void): () => void {
+    this.#watchers.add(watcher);
+    return () => this.#watchers.delete(watcher);
+  }
+
+  /** How many are running now. */
+  running(): number {
+    return [...this.#all.values()].filter((entry) => entry.view.ended === undefined).length;
+  }
+}
+
+/** The end of a file, from where a line begins when it can be told. */
+function tailOf(path: string): string {
+  if (!existsSync(path)) return '';
+  const size = statSync(path).size;
+  // At most three bytes a character of what is mostly text; the rest of a cut character is dropped below.
+  const from = Math.max(0, size - TAIL_CHARACTERS * 3);
+  const bytes = Buffer.alloc(size - from);
+  const fd = openSync(path, 'r');
+  try {
+    readSync(fd, bytes, 0, bytes.length, from);
+  } finally {
+    closeSync(fd);
+  }
+  return lastOf(bytes.toString('utf8').replace(/^\ufffd+/, ''), TAIL_CHARACTERS);
+}
+
+/** Ends what a stopped sccode left running under this number, when it is that process and not another given the number since. */
+function endOrphan(pid: number | undefined, began: string): 'ended' | 'unknown' {
+  if (process.platform === 'win32') return 'unknown';
+  if (pid === undefined) return 'ended';
+  const started = startedAt(pid);
+  if (started === undefined || Math.abs(started - Date.parse(began)) > SAME_PROCESS_MS) return 'ended';
+  try {
+    process.kill(-pid, 'SIGTERM');
+    setTimeout(() => {
+      try {
+        process.kill(-pid, 'SIGKILL');
+      } catch {
+        // Gone by then.
+      }
+    }, 2000).unref();
+  } catch {
+    // Gone meanwhile.
+  }
+  return 'ended';
+}
+
+/** How a job ended, in words; one lost with sccode ended at a time no one saw, so none is given. */
+function endOf(view: JobView): string {
+  const ended = view.ended!;
+  const after = ` after ${seconds(view.started, ended.at)} s`;
+  if (ended.lost === 'unknown') return 'was running when sccode stopped; whether it still runs is not known';
+  if (ended.lost === 'ended') return ended.stopped === undefined ? 'ended when sccode stopped' : `was stopped (${ended.stopped})`;
+  if (ended.error !== undefined) return `could not run (${ended.error})${after}`;
+  if (ended.stopped !== undefined) return `was stopped (${ended.stopped})${after}`;
+  if (view.moved === 'left') return `ended${after}`;
+  return ended.signal === null ? `ended with exit code ${String(ended.code)}${after}` : `was ended by ${ended.signal}${after}`;
+}
+
+function newsOf(entry: Entry): string {
+  const { view } = entry;
+  if (view.moved === 'left') return `Background job ${view.id} (left running by a command that had exited) ${endOf(view)}: ${firstLine(view.command)}\nWhat it printed was not collected.`;
+  const kept = `Its output (${String(view.bytes)} bytes${entry.cut ? `, cut at ${String(KEEP_FILE_BYTES / 1024 / 1024)} MiB` : ''}) is in ${view.output}.`;
+  const tail = entry.tail.trimEnd();
+  return `Background job ${view.id} ${endOf(view)}: ${firstLine(view.command)}\n${kept}${tail === '' ? ' It printed nothing.' : `\nIt ended with:\n${tail}`}`;
+}
+
+/** The jobs in the library: `jobs.list` and `jobs.stop`. */
+export function jobHands(jobs: Jobs): Hand[] {
+  const list: Hand = {
+    name: 'jobs.list',
+    description: 'The commands of this session running in the background, and those that ended: each with its id, how it stands, the command and where its output is.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    concurrent: true,
+    async run(): Promise<HandResult> {
+      const all = jobs.list();
+      if (all.length === 0) return { ok: true, text: 'No background jobs in this session.' };
+      const now = new Date().toISOString();
+      return {
+        ok: true,
+        text: all
+          .map((job) => {
+            const state = job.ended === undefined ? `running for ${seconds(job.started, now)} s` : endOf(job).replace(/^was /, '');
+            const left = job.moved === 'left' ? ' · left running by a command that had exited: what it prints is not collected' : '';
+            return `${job.id} · ${state} · ${firstLine(job.command)}${left}${left !== '' && job.bytes === 0 ? '' : ` · output: ${job.output} (${String(job.bytes)} bytes)`}`;
+          })
+          .join('\n'),
+      };
+    },
+  };
+  const stop: Hand = {
+    name: 'jobs.stop',
+    description: 'End a background command of this session, and everything it started, by its id.',
+    parameters: { type: 'object', properties: { id: { type: 'string', description: 'The job id, as jobs.list shows it.' } }, required: ['id'], additionalProperties: false },
+    concurrent: false,
+    async run(raw, ctx): Promise<HandResult> {
+      const id = (raw as { id?: unknown }).id;
+      if (typeof id !== 'string' || id === '') return { ok: false, text: 'Give the job id.' };
+      // Ending what this session itself started: nothing to ask.
+      ctx.gate({ allow: true, by: 'rule', rule: 'own-job' });
+      const done = jobs.stop(id, 'by you');
+      return done === 'stopping' ? { ok: true, text: `Stopping job ${id}; you are told when it has ended.` } : done === 'ended' ? { ok: true, text: `Job ${id} had already ended.` } : { ok: false, text: `There is no job ${id} in this session.` };
+    },
+  };
+  return [list, stop];
+}

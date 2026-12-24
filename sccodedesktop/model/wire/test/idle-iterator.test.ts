@@ -1,0 +1,222 @@
+import { APITimeoutError } from '#/errors';
+import {
+  StreamIdleTimeoutError,
+  getStreamFirstItemTimeoutMs,
+  getStreamIdleTimeoutMs,
+  iterateWithIdleTimeout,
+  noteSystemResume,
+  RESUME_STALL_MS,
+} from '#/idle-iterator';
+import { describe, expect, it, vi } from 'vitest';
+
+async function* fromItems<T>(items: T[], delays: number[] = []): AsyncGenerator<T> {
+  for (let i = 0; i < items.length; i++) {
+    if (delays[i] !== undefined) await sleep(delays[i]!);
+    yield items[i]!;
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+describe('getStreamIdleTimeoutMs', () => {
+  it('returns the default when env var is unset', () => {
+    delete process.env['SCCODE_STREAM_IDLE_TIMEOUT_MS'];
+    // Slower models than a minute's silence are common: it was 60 s once, and every attempt of theirs was cut.
+    expect(getStreamIdleTimeoutMs()).toBe(300_000);
+    expect(getStreamFirstItemTimeoutMs(getStreamIdleTimeoutMs())).toBe(300_000);
+  });
+
+  it('reads the env var when set', () => {
+    process.env['SCCODE_STREAM_IDLE_TIMEOUT_MS'] = '5000';
+    expect(getStreamIdleTimeoutMs()).toBe(5000);
+    delete process.env['SCCODE_STREAM_IDLE_TIMEOUT_MS'];
+  });
+
+  it('disables the watchdog when set to 0', () => {
+    process.env['SCCODE_STREAM_IDLE_TIMEOUT_MS'] = '0';
+    expect(getStreamIdleTimeoutMs()).toBeUndefined();
+    delete process.env['SCCODE_STREAM_IDLE_TIMEOUT_MS'];
+  });
+});
+
+describe('getStreamFirstItemTimeoutMs', () => {
+  it('floors to at least idleTimeoutMs', () => {
+    process.env['SCCODE_STREAM_IDLE_TIMEOUT_MS'] = '400000';
+    expect(getStreamFirstItemTimeoutMs(getStreamIdleTimeoutMs())).toBe(400_000);
+    delete process.env['SCCODE_STREAM_IDLE_TIMEOUT_MS'];
+  });
+});
+
+describe('iterateWithIdleTimeout', () => {
+  it('passes through items when they arrive in time', async () => {
+    const items: number[] = [];
+    for await (const item of iterateWithIdleTimeout(fromItems([1, 2, 3], [10, 10, 10]), {
+      idleTimeoutMs: 1000,
+      firstItemTimeoutMs: 1000,
+      errorMessage: 'stalled',
+    })) {
+      items.push(item);
+    }
+    expect(items).toEqual([1, 2, 3]);
+  });
+
+  it('throws StreamIdleTimeoutError when the first item takes too long', async () => {
+    const slow = fromItems([42], [500]);
+    await expect(
+      (async () => {
+        for await (const _ of iterateWithIdleTimeout(slow, {
+          idleTimeoutMs: 1000,
+          firstItemTimeoutMs: 50,
+          errorMessage: 'stalled',
+        })) {
+          // drain
+        }
+      })(),
+    ).rejects.toMatchObject({ name: 'StreamIdleTimeoutError', phase: 'first-item' });
+  });
+
+  it('throws StreamIdleTimeoutError on idle gap after the first item', async () => {
+    const slow = fromItems([1, 2], [10, 500]);
+    await expect(
+      (async () => {
+        for await (const _ of iterateWithIdleTimeout(slow, {
+          idleTimeoutMs: 50,
+          firstItemTimeoutMs: 1000,
+          errorMessage: 'idle stalled',
+        })) {
+          // drain
+        }
+      })(),
+    ).rejects.toMatchObject({ name: 'StreamIdleTimeoutError', phase: 'idle' });
+  });
+
+  it('StreamIdleTimeoutError is an APITimeoutError so retry treats it as retryable', () => {
+    const err = new StreamIdleTimeoutError('idle', 'stalled');
+    expect(err).toBeInstanceOf(APITimeoutError);
+  });
+
+  it('does not enforce timeout when both are disabled', async () => {
+    const slow = fromItems([1, 2], [200, 200]);
+    const items: number[] = [];
+    for await (const item of iterateWithIdleTimeout(slow, {
+      idleTimeoutMs: 0,
+      firstItemTimeoutMs: 0,
+      errorMessage: 'stalled',
+    })) {
+      items.push(item);
+    }
+    expect(items).toEqual([1, 2]);
+  });
+
+  it('isProgressItem=false keeps the first-item deadline active', async () => {
+    // keepalive items arrive fast but should NOT flip out of awaitingFirstItem
+    const keepaliveThenStall = fromItems(
+      [{ type: 'keepalive' }, { type: 'progress' }],
+      [10, 500],
+    );
+    await expect(
+      (async () => {
+        for await (const _ of iterateWithIdleTimeout(keepaliveThenStall, {
+          idleTimeoutMs: 50,
+          firstItemTimeoutMs: 50,
+          errorMessage: 'first stalled',
+          isProgressItem: (item) => (item as { type: string }).type === 'progress',
+        })) {
+          // drain
+        }
+      })(),
+    ).rejects.toMatchObject({ phase: 'first-item' });
+  });
+
+  it('aborts when the abort signal fires', async () => {
+    const controller = new AbortController();
+    const slow = fromItems([1, 2, 3], [1000, 1000, 1000]);
+    const iter = iterateWithIdleTimeout(slow, {
+      idleTimeoutMs: 10_000,
+      firstItemTimeoutMs: 10_000,
+      errorMessage: 'stalled',
+      abortSignal: controller.signal,
+    });
+    setTimeout(() => {
+      controller.abort();
+    }, 50);
+    await expect(
+      (async () => {
+        for await (const _ of iter) {
+          // drain
+        }
+      })(),
+    ).rejects.toBeDefined();
+  });
+});
+
+describe('the computer waking from sleep (desktop plan 23)', () => {
+  /** One item, then nothing: a connection the sleep broke. */
+  async function* oneThenSilence(): AsyncGenerator<string> {
+    yield 'first';
+    await new Promise(() => {});
+  }
+
+  it('fails a stream whose deadline passed while the computer slept at once, not after the rest of its timer', async () => {
+    vi.useFakeTimers();
+    try {
+      const iterator = iterateWithIdleTimeout(oneThenSilence(), { idleTimeoutMs: 60_000, errorMessage: 'stalled' });
+      expect((await iterator.next()).value).toBe('first');
+      const pending = iterator.next().then(() => 'next', (error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(5_000);
+      // The sleep moves the wall clock an hour; the timer itself has not run.
+      vi.setSystemTime(Date.now() + 3_600_000);
+      noteSystemResume();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toBeInstanceOf(StreamIdleTimeoutError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives a stream silent since before a short sleep RESUME_STALL_MS more, then retries it', async () => {
+    vi.useFakeTimers();
+    try {
+      const iterator = iterateWithIdleTimeout(oneThenSilence(), { idleTimeoutMs: 60_000, errorMessage: 'stalled' });
+      await iterator.next();
+      let settled: unknown = 'waiting';
+      void iterator.next().then(() => (settled = 'next'), (error: unknown) => (settled = error));
+      await vi.advanceTimersByTimeAsync(5_000);
+      noteSystemResume();
+      await vi.advanceTimersByTimeAsync(RESUME_STALL_MS - 100);
+      expect(settled).toBe('waiting');
+      await vi.advanceTimersByTimeAsync(200);
+      expect(settled).toBeInstanceOf(StreamIdleTimeoutError);
+      expect(settled).toBeInstanceOf(APITimeoutError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lets a stream that goes on after the wake keep its usual deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      async function* resumesAfterWake(): AsyncGenerator<string> {
+        yield 'before';
+        await sleep(10_000);
+        yield 'after';
+        await sleep(40_000);
+        yield 'later';
+      }
+      const iterator = iterateWithIdleTimeout(resumesAfterWake(), { idleTimeoutMs: 60_000, errorMessage: 'stalled' });
+      await iterator.next();
+      const second = iterator.next();
+      await vi.advanceTimersByTimeAsync(5_000);
+      noteSystemResume();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect((await second).value).toBe('after');
+      const third = iterator.next();
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect((await third).value).toBe('later');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

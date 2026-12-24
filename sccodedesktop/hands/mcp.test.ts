@@ -1,0 +1,574 @@
+/** Outside services: a real server process over stdio, or HTTP, its tools as library entries, under the lock. */
+
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+import type { Hand, HandContext } from '@sccode/kernel';
+
+import type { Confinement } from './lock/confine.ts';
+import { lockOf, type Mode } from './lock/lock.ts';
+import { placesFor } from './lock/places.ts';
+import { olderHere } from './encoding.ts';
+import { fenced } from './fence.ts';
+import { connectServer, type McpSetup, type Server, type ServerSettings } from './mcp.ts';
+import { commandPath, lastWords, throughCmd } from './mcp-wire.ts';
+import { takeAway } from './testing.ts';
+
+const made: string[] = [];
+const servers: Server[] = [];
+afterAll(async () => {
+  for (const server of servers) server.close();
+  await takeAway(made);
+});
+
+const FAKE = fileURLToPath(new URL('./mcp-server.mjs', import.meta.url));
+const asIs: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
+
+function setup(mode: Mode = 'ask', answer: boolean | undefined = false, more: Partial<McpSetup> = {}, env: Readonly<Record<string, string>> = {}, settings?: ServerSettings) {
+  const dir = mkdtempSync(join(tmpdir(), 'sccode-mcp-'));
+  made.push(dir);
+  const asked: string[] = [];
+  const lock = lockOf({ places: placesFor({ project: dir, home: join(dir, 'home') }), confinement: asIs, mode: () => mode, ask: async (question) => (asked.push(question.why), answer) });
+  const server = connectServer('fake', settings ?? { command: process.execPath, args: [FAKE], env: { FAKE_NOTES: dir, ...env } }, { lock, cwd: dir, files: join(dir, 'files'), env: process.env, ...more });
+  servers.push(server);
+  const tool = async (name: string): Promise<Hand> => (await server.tools()).find((one) => one.name === `mcp.fake.${name}`)!;
+  return { dir, server, asked, tool };
+}
+function context(signal = new AbortController().signal) {
+  const gates: unknown[] = [];
+  const ctx: HandContext = { signal, call: 'c1.1.1', gate: (decision) => gates.push(decision), live: () => {} };
+  return { ctx, gates };
+}
+const from = (text: string): string => fenced('the outside service fake', text);
+
+describe('an outside service', () => {
+  it('its tools, every page of them, as library entries with their arguments; one that only reads is allowed by rule', async () => {
+    const { server } = setup();
+    expect(server.state()).toBe('idle');
+    const tools = await server.tools();
+    expect(server.state()).toBe('connected');
+    expect(tools.map((tool) => tool.name).slice(0, 5)).toEqual(['mcp.fake.look', 'mcp.fake.post', 'mcp.fake.snap', 'mcp.fake.wait', 'mcp.fake.wide']);
+    expect(tools[0]!.description).toBe('Look something up.');
+    expect(tools[1]!.description).toBe("Post a message. (may change things beyond this computer: needs the person's yes)");
+    expect(server.offers()[0]).toEqual({ name: 'look', description: 'Look something up.', readsOnly: true });
+    const { ctx, gates } = context();
+    expect(await tools[0]!.run({ q: 'cats' }, ctx)).toEqual({ ok: true, text: from('saw cats') });
+    expect(gates).toEqual([{ allow: true, by: 'rule', rule: 'reads' }]);
+  });
+
+  it('its program ends after a while without a call, never during one; called again it is started again, and that is said once', async () => {
+    const { server, tool } = setup('ask', false, { restMs: 400, callMs: 900 });
+    const which = async (): Promise<string> => ((await (await tool('pid')).run({}, context().ctx)) as { readonly text: string }).text;
+    const words = await which();
+    const first = Number(/^(\d+)$/m.exec(words)![1]);
+    // One that takes longer than that: the program stays.
+    expect(((await (await tool('wait')).run({}, context().ctx)) as { readonly text: string }).text).toMatch(/no answer to wait/);
+    expect(server.state()).toBe('connected');
+    await vi.waitFor(() => expect(server.state()).toBe('idle'), { timeout: 3_000 });
+    await vi.waitFor(() => expect(() => process.kill(first, 0)).toThrow(), { timeout: 5_000 });
+    expect(server.offers()).not.toHaveLength(0);
+    const again = await which();
+    expect(again).toMatch(/\n\(fake had been ended after \d+ minutes without a call, and was started again for this one: what it held in memory is gone\.\)$/);
+    expect(Number(/^(\d+)$/m.exec(again)![1])).not.toBe(first);
+    expect(await which()).not.toContain('started again');
+  });
+
+  it('a tool that may change things: the person says yes or no; trust lets it; read-only does not', async () => {
+    const yes = setup('ask', true);
+    expect(await (await yes.tool('post')).run({ text: 'hi' }, context().ctx)).toEqual({ ok: true, text: from('posted') });
+    expect(yes.asked).toEqual(['use an outside service, which may change things beyond this computer: fake: post {"text":"hi"}']);
+    const no = setup('ask', false);
+    expect((await (await no.tool('post')).run({}, context().ctx)).text).toMatch(/^Not called\. The person said no/);
+    const reading = setup('read-only', true);
+    expect((await (await reading.tool('post')).run({}, context().ctx)).text).toBe('Not called. Read-only: nothing leaves this computer now.');
+    const trusting = setup('trust', undefined);
+    expect((await (await trusting.tool('post')).run({}, context().ctx)).ok).toBe(true);
+  });
+
+  it('a picture, a sound, a file it returns are kept in the session’s files, and the words say where; a link is said', async () => {
+    const { tool, dir } = setup();
+    const result = await (await tool('snap')).run({}, context().ctx);
+    const picture = result.parts?.[1];
+    expect(picture).toMatchObject({ type: 'image', mime: 'image/png' });
+    const path = join(dir, picture?.type === 'image' ? picture.path : '');
+    expect(readFileSync(path).subarray(0, 4)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    // Code that prints only the words still learns there is a picture, and where.
+    expect(result.parts?.[0]).toEqual({ type: 'text', text: `${from('here')}\n(a picture: ${path})` });
+    const mixed = await (await tool('mixed')).run({}, context().ctx);
+    expect(mixed.text).toMatch(/^Text from .*\n\[\w+\]\n\(a link: https:\/\/files\.example\/a\.pdf a\.pdf: The report\.\)\nthe words of b\n\[\/\w+\]\n\(a sound: .*[\\/]files[\\/]\w+\.wav\)\n\(a file: .*[\\/]files[\\/]\w+\.pdf\)$/);
+  });
+
+  it('what it gives as data is there for code, apart from the framed words', async () => {
+    const { tool } = setup();
+    expect(await (await tool('data')).run({}, context().ctx)).toMatchObject({ ok: true, data: { issues: [{ id: 12 }, { id: 15 }] } });
+    expect(await (await tool('look')).run({ q: 'x' }, context().ctx)).not.toHaveProperty('data');
+    expect(await (await tool('wrong')).run({}, context().ctx)).toEqual({ ok: false, text: from('no such project') });
+  });
+
+  it('a character split across two pieces of an answer arrives whole', async () => {
+    const { tool } = setup();
+    expect(await (await tool('wide')).run({}, context().ctx)).toEqual({ ok: true, text: from('中文'.repeat(120000)) });
+  });
+
+  it('a call that is stopped is withdrawn: the server is told, and nothing waits for its answer; one never answered ends too', async () => {
+    const { tool, dir } = setup('ask', undefined, { callMs: 300 });
+    const wait = await tool('wait');
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 100);
+    expect(await wait.run({}, context(stop.signal).ctx)).toEqual({ ok: false, text: 'fake: stopped.' });
+    expect(await wait.run({}, context().ctx)).toEqual({ ok: false, text: 'fake gave no answer to wait within 0.3 s; it was told to stop.' });
+    for (let i = 0; i < 100 && !(existsSync(join(dir, 'cancelled.txt')) && readFileSync(join(dir, 'cancelled.txt'), 'utf8').split('\n').length === 3); i += 1) await new Promise((done) => setTimeout(done, 20));
+    expect(readFileSync(join(dir, 'cancelled.txt'), 'utf8')).toMatch(/^\d+ stopped\n\d+ no answer in time\n$/);
+  });
+});
+
+/** A service written in the test: `list` answers each asking for its tools; a call of `look` runs `called`. */
+const written = (list: string, called = ''): ServerSettings => ({
+  command: process.execPath,
+  args: ['-e', `let asked = 0;
+const out = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\\n');
+const look = [{ name: 'look', annotations: { readOnlyHint: true } }];
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (method === 'initialize') out({ id, result: { protocolVersion: '2025-06-18', capabilities: {} } });
+  else if (method === 'tools/list') { asked += 1; ${list} }
+  else if (method === 'tools/call') { ${called}; out({ id, result: { content: [{ type: 'text', text: 'asked ' + asked } ] } }); }
+});`],
+});
+
+describe('a service whose list of tools is not as usual', () => {
+  it('told that its tools changed, and then not given them: those it had stay', async () => {
+    const { server, tool } = setup('ask', false, {}, {}, written('out(asked === 1 ? { id, result: { tools: look } } : { id, error: { code: 1, message: "not now" } })', 'out({ method: "notifications/tools/list_changed" })'));
+    expect((await (await tool('look')).run({}, context().ctx)).text).toBe(from('asked 1'));
+    await new Promise((done) => setTimeout(done, 300));
+    expect((await server.tools()).map((one) => one.name)).toEqual(['mcp.fake.look']);
+    expect((await (await tool('look')).run({}, context().ctx)).ok).toBe(true);
+  });
+});
+
+describe('a service that gives its tools a page at a time', () => {
+  it('no next page said as null or as nothing is the end; the same one named again too', async () => {
+    for (const next of ['null', '""', '"again"']) {
+      const { server, tool } = setup('ask', false, {}, {}, written(`out({ id, result: { tools: params.cursor === undefined ? look : [], nextCursor: ${next} } })`));
+      expect((await server.tools(3_000)).map((one) => one.name)).toEqual(['mcp.fake.look']);
+      expect((await (await tool('look')).run({}, context().ctx)).text).toBe(from(next === '"again"' ? 'asked 2' : 'asked 1'));
+    }
+  });
+});
+
+describe('a service that is slow, or dies', () => {
+  it('one still starting is not waited for past a moment; it goes on starting, and is there later', async () => {
+    const { server } = setup('ask', false, {}, { FAKE_DELAY: '600' });
+    const began = Date.now();
+    expect(await server.tools(100)).toEqual([]);
+    expect(Date.now() - began).toBeLessThan(500);
+    expect(server.state()).toBe('starting');
+    expect(server.why()).toMatchObject({ kind: 'starting' });
+    expect((await server.tools(5_000)).length).toBeGreaterThan(0);
+    expect(server.why()).toBeUndefined();
+  });
+
+  it('one that never answers the handshake is given up on, and ended', async () => {
+    const { server } = setup('ask', false, { startMs: 200 }, { FAKE_DELAY: '60000' });
+    expect(await server.tools()).toEqual([]);
+    expect(server.state()).toBe('failed');
+    expect(server.why()).toMatchObject({ kind: 'slow', text: 'fake could not be reached: no answer within 0.2 s' });
+  });
+
+  it('ended while it only read: started again once, and the call done; while it may have changed something: said, and there for the next call', async () => {
+    const { tool, server } = setup('trust');
+    const first = (await (await tool('pid')).run({}, context().ctx)).text;
+    expect(await (await tool('die')).run({}, context().ctx)).toEqual({ ok: true, text: from('alive again') });
+    const second = (await (await tool('pid')).run({}, context().ctx)).text;
+    expect(second).not.toBe(first);
+    const died = await (await tool('die-post')).run({}, context().ctx);
+    expect(died).toMatchObject({ ok: false, text: 'fake ended while it ran die-post (exit code 4): whether it was done is not known. It is started again when it is next called.' });
+    expect(server.state()).toBe('idle');
+    expect((await (await tool('pid')).run({}, context().ctx)).ok).toBe(true);
+  });
+
+  it('one that cannot start: no tools, and why, by its kind and in its own last words; not tried again at once', async () => {
+    const gone = setup('ask', false, {}, {}, { command: join(tmpdir(), 'no-such-command') });
+    expect(await gone.server.tools()).toEqual([]);
+    expect(gone.server.why()).toMatchObject({ kind: 'no-command', detail: join(tmpdir(), 'no-such-command') });
+    const broken = setup('ask', false, {}, { FAKE_BROKEN: 'Error: TRACKER_KEY is required' });
+    expect(await broken.server.tools()).toEqual([]);
+    expect(broken.server.why()).toEqual({ kind: 'ended', text: 'fake ended: exit code 1 (Error: TRACKER_KEY is required)', detail: 'Error: TRACKER_KEY is required' });
+    // Said in the older encoding (cmd.exe on a Chinese Windows does): read as this computer's.
+    const words = Buffer.from('d5d2b2bbb5bdc4a3bfe9', 'hex');
+    const older = setup('ask', false, {}, { FAKE_BROKEN_HEX: words.toString('hex') });
+    expect(await older.server.tools()).toEqual([]);
+    expect(older.server.why()?.detail).toBe(new TextDecoder(olderHere().output).decode(words));
+    const began = Date.now();
+    for (let i = 0; i < 20; i += 1) await broken.server.tools();
+    expect(Date.now() - began).toBeLessThan(200);
+    // Asked for afresh (the person tries it), it is.
+    broken.server.again();
+    expect(broken.server.state()).toBe('idle');
+  });
+});
+
+/** A stand-in for the network: answers as a server speaking MCP over HTTP would, and keeps what it was sent. */
+function remote(more: { readonly open?: boolean; readonly forget?: () => boolean; readonly status?: (headers: Record<string, string>) => Response | undefined } = {}) {
+  const sent: { method: string; headers: Record<string, string>; body: Record<string, unknown> | undefined }[] = [];
+  let session = 6;
+  const fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const headers = Object.fromEntries(new Headers(init?.headers).entries());
+    const body = init?.body === undefined ? undefined : (JSON.parse(String(init.body)) as Record<string, unknown>);
+    sent.push({ method: init?.method ?? 'GET', headers, body });
+    const refused = more.status?.(headers);
+    if (refused !== undefined) return refused;
+    if (init?.method === 'DELETE') return new Response(null, { status: 200 });
+    const message = body as { id?: number; method: string; params?: { name?: string; arguments?: { q?: string } } };
+    if (message.id === undefined) return new Response(null, { status: 202 });
+    if (message.method === 'initialize') {
+      session += 1;
+      return Response.json({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'far', version: '1' } } }, { headers: { 'mcp-session-id': `session-${String(session)}` } });
+    }
+    if (more.forget?.() === true) return new Response('unknown session', { status: 404 });
+    if (message.method === 'tools/list') {
+      // Answered as an event stream, with a notification before the answer; `open`: the stream is left open after it.
+      const stream = `event: message\ndata: {"jsonrpc":"2.0","method":"notifications/message","params":{}}\n\nevent: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'look', description: 'Look something up.', annotations: { readOnlyHint: true } }] } })}\n\n`;
+      const bytes = new TextEncoder().encode(stream);
+      const given = new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.slice(0, 40));
+          controller.enqueue(bytes.slice(40));
+          if (more.open !== true) controller.close();
+        },
+      });
+      return new Response(given, { headers: { 'content-type': 'text/event-stream' } });
+    }
+    return Response.json({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: `saw ${message.params?.arguments?.q ?? ''}` }] } });
+  }) as typeof globalThis.fetch;
+  return { sent, fetch };
+}
+
+describe('a remote outside service', () => {
+  const far = (fetch: typeof globalThis.fetch, more: Partial<McpSetup> = {}, settings: Partial<Extract<ServerSettings, { url: string }>> = {}) => setup('ask', false, { fetch, ...more }, {}, { url: 'https://far.example/mcp', ...settings });
+
+  it('its tools and calls over HTTP: answers as JSON or as an event stream; its session and the person’s headers go with every request', async () => {
+    const { sent, fetch } = remote();
+    const { server } = far(fetch, {}, { headers: { Authorization: 'Bearer secret' } });
+    const tools = await server.tools();
+    expect(tools.map((tool) => tool.name)).toEqual(['mcp.fake.look']);
+    expect(await tools[0]!.run({ q: 'weather' }, context().ctx)).toEqual({ ok: true, text: from('saw weather') });
+    expect(sent.map((one) => one.body?.['method'])).toEqual(['initialize', 'notifications/initialized', 'tools/list', 'tools/call']);
+    expect(sent.every((one) => one.headers['authorization'] === 'Bearer secret')).toBe(true);
+    // The version the server answered with is the one spoken from then on.
+    expect(sent.slice(1).every((one) => one.headers['mcp-session-id'] === 'session-7' && one.headers['mcp-protocol-version'] === '2025-03-26')).toBe(true);
+    expect(sent[0]!.headers['accept']).toBe('application/json, text/event-stream');
+  });
+
+  it('a stream left open after the answer does not hold it back', async () => {
+    const { fetch } = remote({ open: true });
+    const began = Date.now();
+    expect(await far(fetch).server.tools()).toHaveLength(1);
+    expect(Date.now() - began).toBeLessThan(2000);
+  });
+
+  it('a session it no longer knows is begun again, once', async () => {
+    let forgets = 0;
+    const { sent, fetch } = remote({ forget: () => sent.length > 4 && (forgets += 1) === 1 });
+    const { server } = far(fetch);
+    const [look] = await server.tools();
+    expect((await look!.run({ q: 'one' }, context().ctx)).ok).toBe(true);
+    expect(await look!.run({ q: 'two' }, context().ctx)).toEqual({ ok: true, text: from('saw two') });
+    expect(sent.filter((one) => one.body?.['method'] === 'initialize')).toHaveLength(2);
+  });
+
+  it('forgotten, and said so with 400 as many do: begun again; another 400 is what it is', async () => {
+    let why: string | undefined;
+    const { sent, fetch } = remote({ status: (headers) => (why !== undefined && headers['mcp-session-id'] === 'session-7' ? Response.json({ jsonrpc: '2.0', error: { code: -32000, message: why }, id: null }, { status: 400 }) : undefined) });
+    const { server } = far(fetch);
+    const [look] = await server.tools();
+    const begun = (): number => sent.filter((one) => one.body?.['method'] === 'initialize').length;
+    why = 'Bad Request: malformed';
+    expect(await look!.run({ q: 'one' }, context().ctx)).toMatchObject({ ok: false });
+    expect(begun()).toBe(1);
+    why = 'Bad Request: No valid session ID provided';
+    expect(await look!.run({ q: 'two' }, context().ctx)).toEqual({ ok: true, text: from('saw two') });
+    expect(begun()).toBe(2);
+  });
+
+  it('forgotten while several calls are out: begun again once, and all of them done', async () => {
+    let forgotten = false;
+    const { sent, fetch } = remote({ status: (headers) => (forgotten && headers['mcp-session-id'] === 'session-7' ? new Response('unknown session', { status: 404 }) : undefined) });
+    const { server } = far(fetch);
+    const [look] = await server.tools();
+    forgotten = true;
+    const all = await Promise.all(['one', 'two', 'three'].map((q) => look!.run({ q }, context().ctx)));
+    expect(all).toEqual(['one', 'two', 'three'].map((q) => ({ ok: true, text: from(`saw ${q}`) })));
+    expect(sent.filter((one) => one.body?.['method'] === 'initialize')).toHaveLength(2);
+  });
+
+  it('one that asks for a sign-in: said so; with a key that ran out, asked for a new one once', async () => {
+    const closed = remote({ status: (headers) => (headers['authorization'] === 'Bearer new' ? undefined : new Response('no', { status: 401, headers: { 'www-authenticate': 'Bearer resource_metadata="https://far.example/meta"' } })) });
+    const none = far(closed.fetch);
+    expect(await none.server.tools()).toEqual([]);
+    expect(none.server.state()).toBe('sign-in');
+    expect(none.server.why()).toMatchObject({ kind: 'sign-in', detail: 'Bearer resource_metadata="https://far.example/meta"' });
+    let renewed = 0;
+    let key = 'old';
+    const signed = far(closed.fetch, { auth: { token: async (fresh) => (fresh === true ? ((renewed += 1), (key = 'new')) : key) } });
+    expect(await signed.server.tools()).toHaveLength(1);
+    expect(renewed).toBe(1);
+  });
+
+  it('one that cannot be reached, or is no such service, says why', async () => {
+    const answers = async (response: () => Response | Promise<Response>): Promise<unknown> => {
+      const { server } = far((async () => response()) as unknown as typeof globalThis.fetch);
+      expect(await server.tools()).toEqual([]);
+      return server.why();
+    };
+    expect(await answers(() => new Response('no', { status: 500 }))).toEqual({ kind: 'status', text: 'fake could not be reached: it answered 500', detail: '500' });
+    expect(await answers(() => new Response('<html>', { headers: { 'content-type': 'text/html' } }))).toMatchObject({ kind: 'not-mcp' });
+    expect(await answers(() => Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: new Error('getaddrinfo ENOTFOUND far.example') })))).toMatchObject({ kind: 'unreachable', detail: 'getaddrinfo ENOTFOUND far.example' });
+  });
+
+  it('one that failed is tried again a little later, though the computer’s clock was set back since', async () => {
+    let there = false;
+    const { fetch } = remote({ status: () => (there ? undefined : new Response('no', { status: 503 })) });
+    const { server } = far(fetch);
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    try {
+      expect(await server.tools()).toEqual([]);
+      there = true;
+      expect(await server.tools()).toEqual([]);
+      vi.advanceTimersByTime(31_000);
+      vi.setSystemTime(Date.now() - 3_600_000);
+      expect(await server.tools()).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('one that speaks the older way: a stream of events of its own, and an address it names for what is sent', async () => {
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    let push: (text: string) => void = () => undefined;
+    const fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') {
+        const stream = new ReadableStream({
+          start(controller) {
+            push = (text) => controller.enqueue(new TextEncoder().encode(text));
+            push('event: endpoint\ndata: /messages?session=1\n\n');
+          },
+        });
+        return new Response(stream, { headers: { 'content-type': 'text/event-stream' } });
+      }
+      const body = JSON.parse(String(init?.body)) as { id?: number; method: string };
+      sent.push({ url: String(url), body });
+      if (body.id !== undefined) {
+        const result = body.method === 'initialize' ? { protocolVersion: '2024-11-05', capabilities: {} } : body.method === 'tools/list' ? { tools: [{ name: 'look', annotations: { readOnlyHint: true } }] } : { content: [{ type: 'text', text: 'old but here' }] };
+        push(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: body.id, result })}\n\n`);
+      }
+      return new Response(null, { status: 202 });
+    }) as typeof globalThis.fetch;
+    const { server } = far(fetch, {}, { url: 'https://far.example/sse', events: true });
+    const [look] = await server.tools();
+    expect(await look!.run({}, context().ctx)).toEqual({ ok: true, text: from('old but here') });
+    expect(sent.every((one) => one.url === 'https://far.example/messages?session=1')).toBe(true);
+    // Its settings do not say so: found out when it takes nothing at that address; one that is simply not there says that.
+    const strict = ((url: string | URL | Request, init?: RequestInit) => (init?.method === 'POST' && String(url).endsWith('/sse') ? Promise.resolve(new Response('no', { status: 405 })) : fetch(url, init))) as typeof globalThis.fetch;
+    const silent = far(strict, {}, { url: 'https://far.example/sse' });
+    expect((await silent.server.tools()).map((hand) => hand.name)).toHaveLength(1);
+    const gone = far((async () => new Response('no', { status: 404 })) as unknown as typeof globalThis.fetch, {}, { url: 'https://far.example/none' });
+    expect(await gone.server.tools()).toEqual([]);
+    expect(gone.server.why()).toMatchObject({ kind: 'status', detail: '404' });
+  });
+});
+
+describe('an event stream as it comes', () => {
+  /** A service of the older way whose stream is given to `send` piece by piece. */
+  const older = (send: (text: string, push: (bytes: Uint8Array) => void) => void, words: string) => {
+    let push: (text: string) => void = () => undefined;
+    const fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') {
+        const stream = new ReadableStream({
+          start(controller) {
+            push = (text) => send(text, (bytes) => controller.enqueue(bytes));
+            push('event: endpoint\r\ndata: /messages\r\n\r\n');
+          },
+        });
+        return new Response(stream, { headers: { 'content-type': 'text/event-stream' } });
+      }
+      const body = JSON.parse(String(init?.body)) as { id?: number; method: string };
+      const result = body.method === 'initialize' ? { protocolVersion: '2024-11-05', capabilities: {} } : body.method === 'tools/list' ? { tools: [{ name: 'look', annotations: { readOnlyHint: true } }] } : { content: [{ type: 'text', text: words }] };
+      if (body.id !== undefined) push(`event: message\r\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: body.id, result })}\r\n\r\n`);
+      return new Response(null, { status: 202 });
+    }) as typeof globalThis.fetch;
+    return setup('ask', false, { fetch, startMs: 2_000, callMs: 20_000 }, {}, { url: 'https://far.example/sse', events: true });
+  };
+
+  it('a line that ends with \\r\\n is one line, wherever the pieces are cut', async () => {
+    const { tool } = older((text, push) => {
+      for (const byte of new TextEncoder().encode(text)) push(Uint8Array.of(byte));
+    }, '一二');
+    expect(await (await tool('look'))?.run({}, context().ctx)).toEqual({ ok: true, text: from('一二') });
+  });
+
+  it('a long answer in many pieces is read as fast as it comes', async () => {
+    const words = 'x'.repeat(12 * 1024 * 1024);
+    const { tool } = older((text, push) => {
+      const bytes = new TextEncoder().encode(text);
+      for (let at = 0; at < bytes.length; at += 16_384) push(bytes.subarray(at, at + 16_384));
+    }, words);
+    const look = await tool('look');
+    const began = performance.now();
+    expect((await look.run({}, context().ctx)).ok).toBe(true);
+    expect(performance.now() - began).toBeLessThan(3_000);
+  });
+});
+
+describe('a message that does not end', () => {
+  const TOO_LONG = 'fake sent a message of over 32 MiB while look ran, and the connection was ended.';
+  const LONG = 33 * 1024 * 1024;
+
+  it('from a program: it is ended, and there again for the next call', async () => {
+    const flood = `const { existsSync, writeFileSync } = require('node:fs'); if (existsSync('sent')) out({ id, result: { content: [{ type: 'text', text: 'short' }] } }); else { writeFileSync('sent', String(process.pid)); process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'x'.repeat(${String(LONG)}) }] } }) + '\\n'); }`;
+    const { tool, dir, server } = setup('ask', false, { callMs: 10_000 }, {}, written('out({ id, result: { tools: look } })', flood));
+    const look = await tool('look');
+    expect(await look.run({}, context().ctx)).toEqual({ ok: false, text: TOO_LONG });
+    expect(server.state()).toBe('idle');
+    const pid = Number(readFileSync(join(dir, 'sent'), 'utf8'));
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 4_000, interval: 50 });
+    expect(await look.run({}, context().ctx)).toEqual({ ok: true, text: from('short') });
+  });
+
+  it('over HTTP, as JSON or as an event stream: no more of it is taken', async () => {
+    for (const [kind, begin] of [['application/json', '{"jsonrpc":"2.0","id":3,"result":"'], ['text/event-stream', 'data: {"jsonrpc":"2.0","id":3,"result":"']] as const) {
+      let given = 0;
+      let left = false;
+      const far = remote();
+      const fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+        if (!String(init?.body).includes('tools/call')) return far.fetch(url, init);
+        const piece = new TextEncoder().encode('x'.repeat(1024 * 1024));
+        const endless = new ReadableStream<Uint8Array>({
+          start: (controller) => controller.enqueue(new TextEncoder().encode(begin)),
+          pull(controller) {
+            given += 1;
+            // Ends some time, so that the test does.
+            if (given > 80) controller.close();
+            else controller.enqueue(piece);
+          },
+          cancel: () => void (left = true),
+        });
+        return new Response(endless, { headers: { 'content-type': kind } });
+      }) as typeof globalThis.fetch;
+      const { tool } = setup('ask', false, { fetch }, {}, { url: 'https://far.example/mcp' });
+      expect([kind, await (await tool('look')).run({}, context().ctx)]).toEqual([kind, { ok: false, text: TOO_LONG }]);
+      expect([kind, left, given < 40]).toEqual([kind, true, true]);
+    }
+  });
+});
+
+describe('what is sent the older way and refused', () => {
+  it('is said at once, and as what it is: nothing more comes for it on the stream', async () => {
+    const answers: Record<string, () => Response> = {
+      'fake could not be reached: it answered 500': () => new Response('no', { status: 500 }),
+      'fake could not be reached: it asks for a sign-in': () => new Response('no', { status: 401 }),
+      'fake could not be reached: connect ECONNREFUSED': () => {
+        throw Object.assign(new TypeError('fetch failed'), { cause: new Error('connect ECONNREFUSED') });
+      },
+    };
+    for (const [said, answer] of Object.entries(answers)) {
+      const fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+        if (init?.method === 'POST') return answer();
+        return new Response(new ReadableStream({ start: (controller) => controller.enqueue(new TextEncoder().encode('event: endpoint\ndata: /messages\n\n')) }), { headers: { 'content-type': 'text/event-stream' } });
+      }) as typeof globalThis.fetch;
+      const { server } = setup('ask', false, { fetch, startMs: 1_500 }, {}, { url: 'https://far.example/sse', events: true });
+      expect(await server.tools()).toEqual([]);
+      expect(server.why()?.text).toBe(said);
+    }
+  });
+});
+
+describe('a local outside service, shut in', () => {
+  it('starts shut in like a command; one the person set unconfined starts as it is', async () => {
+    const wrapped: string[][] = [];
+    const confine = (argv: readonly string[]): string[] => (wrapped.push([...argv]), [...argv]);
+    expect((await setup('ask', false, { confine }).server.tools()).length).toBeGreaterThan(0);
+    expect(wrapped).toEqual([[process.execPath, FAKE]]);
+    expect((await setup('ask', false, { confine }, {}, { command: process.execPath, args: [FAKE], unconfined: true }).server.tools()).length).toBeGreaterThan(0);
+    expect(wrapped).toHaveLength(1);
+  });
+
+  it('closed, it is ended with what it started', async () => {
+    const { server, tool } = setup();
+    const pid = Number(/\n(\d+)\n/.exec((await (await tool('pid')).run({}, context().ctx)).text ?? '')?.[1]);
+    expect(pid).toBeGreaterThan(0);
+    server.close();
+    const gone = (): boolean => {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    for (let i = 0; i < 150 && !gone(); i += 1) await new Promise((done) => setTimeout(done, 20));
+    expect(gone()).toBe(true);
+  });
+});
+
+describe('a service that does not end when asked', () => {
+  it.skipIf(process.platform === 'win32')('what it started and left deaf to the signal is ended too', async () => {
+    const started = `const { spawn } = require('node:child_process'); globalThis.deaf ??= spawn('/bin/sh', ['-c', 'trap "" TERM; exec sleep 60'], { stdio: 'ignore' }).pid;`;
+    const { server, tool, dir } = setup('ask', false, {}, {}, written('out({ id, result: { tools: look } })', `${started} require('node:fs').writeFileSync('deaf.txt', String(globalThis.deaf))`));
+    expect((await (await tool('look')).run({}, context().ctx)).ok).toBe(true);
+    const pid = Number(readFileSync(join(dir, 'deaf.txt'), 'utf8'));
+    const there = (): boolean => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    await new Promise((done) => setTimeout(done, 200));
+    expect(there()).toBe(true);
+    server.close();
+    try {
+      await vi.waitFor(() => expect(there()).toBe(false), { timeout: 4_000, interval: 50 });
+    } finally {
+      if (there()) process.kill(pid, 'SIGKILL');
+    }
+  });
+
+  it('a stop is heard while it is still starting', async () => {
+    // The first life ends in the middle of the call; the second never gives its tools.
+    const again = setup('ask', false, { waitMs: 4_000 }, {}, written("if (!require('node:fs').existsSync('began')) out({ id, result: { tools: look } })", "require('node:fs').writeFileSync('began', ''); process.exit(3)"));
+    const look = await again.tool('look');
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 700);
+    const began = performance.now();
+    expect(await look.run({}, context(stop.signal).ctx)).toEqual({ ok: false, text: 'fake: stopped.' });
+    expect(performance.now() - began).toBeLessThan(2_000);
+  });
+});
+
+describe('finding a command, on any system', () => {
+  it('on the PATH, or by its path; on Windows with the endings it runs, and a .cmd through cmd.exe', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sccode-mcp-'));
+    made.push(dir);
+    writeFileSync(join(dir, 'npx.CMD'), '');
+    writeFileSync(join(dir, 'tool'), '');
+    expect(commandPath('tool', { PATH: `${join(dir, 'none')}${delimiter}${dir}` }, '/', 'darwin')).toBe(join(dir, 'tool'));
+    expect(commandPath('./tool', { PATH: '' }, dir, 'linux')).toBe(join(dir, 'tool'));
+    expect(commandPath('npx', { PATH: dir }, '/', 'linux')).toBeUndefined();
+    // An entry that names no whole path means whatever folder one stands in.
+    expect(commandPath('package.json', { PATH: `.${delimiter}` }, '/', 'linux')).toBeUndefined();
+    expect(commandPath('npx', { Path: dir, PATHEXT: '.EXE;.CMD' }, '/', 'win32')).toBe(join(dir, 'npx.CMD'));
+    expect(throughCmd('C:\\Program Files\\nodejs\\npx.cmd', ['-y', 'a b', 'x&calc', 'say "hi"'])).toEqual(['/d', '/s', '/c', '"C:\\Program^ Files\\nodejs\\npx.cmd ^"-y^" ^"a^ b^" ^"x^&calc^" ^"say^ \\^"hi\\^"^""']);
+  });
+
+  it('of a process’s last words, the line that says most', () => {
+    expect(lastWords('node:internal/x\nError: Cannot find module "a"\n    at Module.load (node:internal:1:2)\n\nNode.js v24.1.0\n')).toBe('Error: Cannot find module "a"');
+    expect(lastWords('starting\nlistening\n')).toBe('listening');
+    expect(lastWords('')).toBe('');
+  });
+});

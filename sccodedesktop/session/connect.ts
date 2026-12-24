@@ -1,0 +1,526 @@
+/**
+ * The person's hand on the outside services: what the window lists and every change it makes.
+ * Those they connected (`mcp.json`) and those a project's own file names, each with how it stands: running in a
+ * session now, or what was last known of it (kept in `derived/`, so opening the window starts nothing).
+ *
+ * The window never sees a key: it is told the names of those there are, and gives a new one in place of an old.
+ * What cannot be done is a kind (`ServiceRefused`), for the window to say in its own words.
+ */
+
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import {
+  approvalOf, approveServices, changeService, expandService, joinLine, pastedServices, projectServices, readRules, readServices, readSignIn, setProjectService, splitLine, writeSignIn,
+  type Home, type ProjectServices, type Rule, type Services, type ServiceSettings,
+} from '@sccode/home/store';
+import { connectServer, endTogether, lockOf, personsEnvironment, placesFor, ruling, signIn, SignInTrouble, signOut, START_MS, type Confinement, type Environment, type Offer, type Server, type SignInKind, type TroubleKind } from '@sccode/hands';
+
+import { keysOf, projectServiceName, whatItStarts, type ServiceNow } from './services.ts';
+
+/** Why it is not there: the kind of trouble, its settings that cannot be used, or a sign-in that came to nothing. */
+export interface ServiceWhy {
+  readonly kind: TroubleKind | SignInKind | 'settings';
+  readonly detail?: string;
+}
+
+export interface ServiceTool {
+  readonly name: string;
+  readonly description: string;
+  /** Whether it is asked about: only reads, asks, allowed or refused by the person's rule. */
+  readonly may: 'free' | 'asks' | 'allowed' | 'never';
+}
+
+/** A variable or a header it is given: its name; what it says only when that is where to read it (`${TOKEN}`). */
+export interface ServiceKey {
+  readonly name: string;
+  readonly reads?: string;
+}
+
+export interface ServiceView {
+  readonly name: string;
+  /** Named by the project's own file. */
+  readonly project?: true;
+  /** What it runs, or where it is. */
+  readonly line: string;
+  readonly command?: { readonly command: string; readonly args: string; readonly cwd?: string; readonly unconfined?: true };
+  readonly address?: { readonly url: string; readonly events?: true; readonly client?: string; readonly scope?: string };
+  readonly keys: readonly ServiceKey[];
+  /**
+   * `connected`: running in a session now. `ready`: it answered when it was last asked. `idle`: not started yet.
+   * `asks`, `refused`: the project's, waiting for the person's yes, or told no.
+   */
+  readonly state: 'idle' | 'starting' | 'connected' | 'ready' | 'failed' | 'sign-in' | 'signing-in' | 'asks' | 'refused' | 'off';
+  readonly why?: ServiceWhy;
+  readonly tools?: readonly ServiceTool[];
+  /** When it last answered, or did not. */
+  readonly at?: string;
+  /** Since when the person is signed in to it. */
+  readonly signedIn?: string;
+  /** The project's, when the person's own of the same name is the one used. */
+  readonly covered?: true;
+}
+
+export interface ServiceList {
+  readonly services: readonly ServiceView[];
+  /** Why the person's file cannot be read. */
+  readonly problem?: string;
+  /** The project's own file, when it has one: what the person said of it as it is, and the mark of its content. */
+  readonly project?: { readonly path: string; readonly hash: string; readonly said: 'yes' | 'no' | 'new' | 'changed'; /** What it would start, in the words the lock asks with. */ readonly starts: string; readonly problem?: string };
+  /** Whether commands are shut in on this computer. */
+  readonly confined: boolean;
+}
+
+/** One as the person writes it. A key given as text is kept, given as null goes, not named stays as it is. */
+export type ServiceEdit =
+  | { readonly command: string; readonly args: string; readonly cwd?: string; readonly unconfined?: boolean; readonly env: Readonly<Record<string, string | null>> }
+  | { readonly url: string; readonly events?: boolean; readonly headers: Readonly<Record<string, string | null>>; readonly client?: { readonly id?: string; readonly secret?: string; readonly scope?: string } };
+
+export interface ServiceTested {
+  readonly ms: number;
+  readonly tools: readonly ServiceTool[];
+  readonly why?: ServiceWhy;
+}
+
+export interface ServicesRead {
+  readonly services: readonly { readonly name: string; readonly line: string; readonly keys: readonly ServiceKey[]; /** One of that name is there. */ readonly there?: true }[];
+  readonly problems: Readonly<Record<string, string>>;
+}
+
+export type ServiceRefusedKind =
+  /** Not a name code can call. */
+  | 'name'
+  | 'command'
+  | 'address'
+  | 'there'
+  | 'gone'
+  /** The pasted text. */
+  | 'empty'
+  | 'not-json'
+  | 'nothing'
+  /** The project's file is no longer what was shown. */
+  | 'changed'
+  /** The project's, before the person said yes. */
+  | 'asks'
+  | SignInKind;
+
+export class ServiceRefused extends Error {
+  readonly kind: ServiceRefusedKind;
+  constructor(kind: ServiceRefusedKind, detail = '') {
+    super(detail);
+    this.kind = kind;
+  }
+}
+
+export interface ConnectSetup {
+  readonly home: Home;
+  readonly confinement: Confinement;
+  readonly now: () => Date;
+  readonly env?: Environment;
+  readonly fetch?: typeof fetch;
+  /** The project's folders, from its repository's root down to it. */
+  readonly folders: (project: string) => readonly string[];
+  /** The services the open sessions have, with each session's project. */
+  readonly running: () => readonly { readonly project: string; readonly services: readonly ServiceNow[] }[];
+  /** Something about them is no longer what it was. */
+  readonly changed: () => void;
+}
+
+interface Seen {
+  /** What it was then, its keys aside: changed, none of this holds. */
+  readonly mark: string;
+  readonly at: string;
+  readonly why?: ServiceWhy;
+  /** What came of a sign-in: one is still wanted. */
+  readonly signIn?: true;
+  readonly tools?: readonly Offer[];
+}
+
+const NAME = /^[A-Za-z0-9_-]{1,64}$/;
+
+const lineOf = (settings: ServiceSettings): string => ('url' in settings ? settings.url : joinLine([settings.command, ...(settings.args ?? [])]));
+/** Only a value that says where it is read from is no key itself. */
+const keysIn = (settings: ServiceSettings): ServiceKey[] => Object.entries(('url' in settings ? settings.headers : settings.env) ?? {}).map(([name, value]) => ({ name, ...(/^(?:Bearer )?\$\{\w+\}$/.test(value) ? { reads: value } : {}) }));
+const markOf = (settings: ServiceSettings): string => {
+  const { off: _off, ...rest } = settings;
+  const plain = 'url' in rest ? { ...rest, headers: Object.keys(rest.headers ?? {}), oauth: rest.oauth?.clientId } : { ...rest, env: Object.keys(rest.env ?? {}) };
+  return createHash('sha256').update(JSON.stringify(plain)).digest('hex').slice(0, 16);
+};
+
+export interface Connections {
+  list(project: string | undefined): Promise<ServiceList>;
+  read(text: string): ServicesRead;
+  paste(text: string, names: readonly string[], replace: boolean): void;
+  save(name: string, service: ServiceEdit, add: boolean): void;
+  remove(name: string): Promise<void>;
+  set(name: string, on: boolean, project: string | undefined): void;
+  approve(project: string, hash: string, allow: boolean): void;
+  /** Starts it, asks for its tools, ends it: one that is kept, or (`service`) as the person has it in the form. */
+  test(name: string, project: string | undefined, service: ServiceEdit | undefined): Promise<ServiceTested>;
+  /** Stops a test of it, or a sign-in to it. */
+  stop(name: string, project: string | undefined): void;
+  /** Begins a sign-in: the address for the person's browser. Undefined when it turned out to ask for none. */
+  signIn(name: string, project: string | undefined, page: { readonly title: string; readonly done: string; readonly failed: string }): Promise<string | undefined>;
+  signOut(name: string, project: string | undefined): Promise<void>;
+  /** A session says how one of its services stands. */
+  heard(project: string, service: ServiceNow): void;
+  close(): void;
+}
+
+export function openConnections(setup: ConnectSetup): Connections {
+  const { home, changed } = setup;
+  const file = join(home.derived, 'services.json');
+  /** What was last known of each, by whose it is and its name. */
+  let known: Record<string, Seen> | undefined;
+  const seen = (): Record<string, Seen> => {
+    if (known !== undefined) return known;
+    try {
+      known = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Seen>;
+    } catch {
+      known = {};
+    }
+    return known;
+  };
+  const remember = (key: string, what: Seen | undefined): void => {
+    const all = { ...seen() };
+    if (what === undefined) delete all[key];
+    else all[key] = what;
+    known = all;
+    try {
+      writeFileSync(file, JSON.stringify(all));
+    } catch {
+      // Known until this program ends, then asked again.
+    }
+    changed();
+  };
+  const keyOf = (name: string, theirs: ProjectServices | undefined): string => `${theirs?.path ?? ''}\n${name}`;
+
+  /** Being tried or signed in to now, by the same key: how each is stopped. */
+  const trying = new Map<string, Server>();
+  const signing = new Map<string, AbortController>();
+  const environment = async (): Promise<Environment> => setup.env ?? (await personsEnvironment());
+
+  const ofProject = (project: string | undefined): ProjectServices | undefined => (project === undefined ? undefined : projectServices(setup.folders(project), home));
+  const ownServices = (): Services => {
+    try {
+      return readServices(home);
+    } catch {
+      return { services: {}, problems: {} };
+    }
+  };
+  const rules = (): readonly Rule[] => {
+    try {
+      return readRules(home);
+    } catch {
+      return [];
+    }
+  };
+  /** One that is kept, by its name; what the window may not have noticed is gone is said so. */
+  const found = (name: string, project: string | undefined): { readonly settings: ServiceSettings; readonly theirs?: ProjectServices } => {
+    const theirs = ofProject(project);
+    const settings = project === undefined ? ownServices().services[name] : theirs?.services[name];
+    if (settings === undefined) throw new ServiceRefused('gone', name);
+    return { settings, ...(theirs === undefined ? {} : { theirs }) };
+  };
+
+  const toolsOf = (offers: readonly Offer[], name: string, theirs: ProjectServices | undefined, all: readonly Rule[]): ServiceTool[] => {
+    const server = theirs === undefined ? name : projectServiceName(name, theirs.path);
+    return offers.map((offer) => {
+      const effect = offer.readsOnly ? undefined : ruling(all, { kind: 'service', what: '', server, tool: offer.name })?.effect;
+      return { name: offer.name, description: offer.description, may: offer.readsOnly ? 'free' : effect === 'allow' ? 'allowed' : effect === 'deny' ? 'never' : 'asks' };
+    });
+  };
+
+  const view = (name: string, settings: ServiceSettings, theirs: ProjectServices | undefined, about: { readonly env: Environment; readonly rules: readonly Rule[]; readonly running: ReadonlyMap<string, ServiceNow>; readonly said?: ReturnType<typeof approvalOf>; readonly covered: boolean }): ServiceView => {
+    const key = keyOf(name, theirs);
+    const kept = seen()[key];
+    const last = kept?.mark === markOf(settings) ? kept : undefined;
+    const now = about.running.get(key);
+    const { settings: filled, missing } = expandService(settings, about.env);
+    const grant = 'url' in filled ? readSignIn(home, filled.url) : undefined;
+    const live = now !== undefined && (now.state === 'connected' || now.state === 'starting');
+    const state = ((): ServiceView['state'] => {
+      if (settings.off === true) return 'off';
+      if (theirs !== undefined && about.said !== 'yes') return about.said === 'no' ? 'refused' : 'asks';
+      if (signing.has(key)) return 'signing-in';
+      if (trying.has(key)) return 'starting';
+      if (live) return now.state as 'connected' | 'starting';
+      if (missing.length > 0) return 'failed';
+      if (last === undefined) return 'idle';
+      if (last.why === undefined) return 'ready';
+      return last.why.kind === 'sign-in' || last.signIn === true ? 'sign-in' : 'failed';
+    })();
+    const why: ServiceWhy | undefined = missing.length > 0 && state === 'failed' ? { kind: 'variables', detail: missing.join(', ') } : state === 'failed' || (state === 'sign-in' && last?.why?.kind !== 'sign-in') ? last?.why : undefined;
+    const offers = live && now.offers.length > 0 ? now.offers : last?.tools;
+    return {
+      name,
+      ...(theirs === undefined ? {} : { project: true }),
+      line: lineOf(settings),
+      ...('url' in settings
+        ? { address: { url: settings.url, ...(settings.events === undefined ? {} : { events: settings.events }), ...(settings.oauth?.clientId === undefined ? {} : { client: settings.oauth.clientId }), ...(settings.oauth?.scope === undefined ? {} : { scope: settings.oauth.scope }) } }
+        : { command: { command: settings.command, args: joinLine(settings.args ?? []), ...(settings.cwd === undefined ? {} : { cwd: settings.cwd }), ...(settings.unconfined === true ? { unconfined: true } : {}) } }),
+      keys: keysIn(settings),
+      state,
+      ...(why === undefined ? {} : { why }),
+      ...(offers === undefined ? {} : { tools: toolsOf(offers, name, theirs, about.rules) }),
+      ...(last === undefined ? {} : { at: last.at }),
+      ...(grant === undefined ? {} : { signedIn: grant.at }),
+      ...(about.covered ? { covered: true } : {}),
+    };
+  };
+  const broken = (problems: Readonly<Record<string, string>>, project: boolean): ServiceView[] => Object.entries(problems).map(([name, detail]) => ({ name, ...(project ? { project: true as const } : {}), line: '', keys: [], state: 'failed', why: { kind: 'settings', detail } }));
+
+  /** The settings a form gives, with the keys it left as they are. */
+  const settled = (service: ServiceEdit, before: ServiceSettings | undefined): ServiceSettings => {
+    const keys = (given: Readonly<Record<string, string | null>>, old: Readonly<Record<string, string>> | undefined): Record<string, string> =>
+      Object.fromEntries(Object.entries({ ...old, ...given }).filter((entry): entry is [string, string] => entry[1] !== null && entry[0].trim() !== '').map(([name, value]) => [name.trim(), value]));
+    if ('url' in service) {
+      const url = service.url.trim();
+      if (!/^https?:\/\/[^\s/]/.test(url) && !/^\$\{\w+/.test(url)) throw new ServiceRefused('address', url);
+      const had = before !== undefined && 'url' in before ? before : undefined;
+      const headers = keys(service.headers, had?.headers);
+      const { id, secret, scope } = service.client ?? {};
+      const oauth = { ...(id === undefined || id.trim() === '' ? {} : { clientId: id.trim() }), ...(scope === undefined || scope.trim() === '' ? {} : { scope: scope.trim() }) };
+      const clientSecret = secret ?? (oauth.clientId !== undefined && oauth.clientId === had?.oauth?.clientId ? had.oauth.clientSecret : undefined);
+      return { url, ...(service.events === true ? { events: true } : {}), ...(Object.keys(headers).length === 0 ? {} : { headers }), ...(Object.keys(oauth).length === 0 ? {} : { oauth: { ...oauth, ...(clientSecret === undefined || clientSecret === '' ? {} : { clientSecret }) } }) };
+    }
+    // Copied from a page, the whole line often lands in the first field.
+    const [command, ...first] = service.args.trim() === '' && /\s/.test(service.command.trim()) ? splitLine(service.command) : [service.command.trim()];
+    if (command === undefined || command === '') throw new ServiceRefused('command');
+    const args = [...first, ...splitLine(service.args)];
+    const env = keys(service.env, before !== undefined && 'command' in before ? before.env : undefined);
+    const cwd = service.cwd?.trim();
+    return { command, ...(args.length === 0 ? {} : { args }), ...(Object.keys(env).length === 0 ? {} : { env }), ...(cwd === undefined || cwd === '' ? {} : { cwd }), ...(service.unconfined === true ? { unconfined: true } : {}) };
+  };
+
+  /** Starts it as a session would, in the project or an empty folder, and asks for its tools. */
+  const tried = async (key: string, name: string, settings: ServiceSettings, project: string | undefined): Promise<{ readonly ms: number; readonly offers: readonly Offer[]; readonly why?: ServiceWhy }> => {
+    const env = await environment();
+    const { settings: filled, missing } = expandService(settings, env);
+    if (missing.length > 0) return { ms: 0, offers: [], why: { kind: 'variables', detail: missing.join(', ') } };
+    const own = project === undefined ? mkdtempSync(join(tmpdir(), 'sccode-service-')) : undefined;
+    const places = placesFor({ project: project ?? own!, home: home.root });
+    const began = Date.now();
+    let stopped = false;
+    const server = connectServer(name, filled, {
+      lock: lockOf({ places, confinement: setup.confinement, mode: () => 'read-only', ask: async () => undefined }),
+      cwd: project ?? own!,
+      files: own ?? home.derived,
+      env,
+      confine: (argv) => setup.confinement.wrap(argv, places),
+      ...(setup.fetch === undefined ? {} : { fetch: setup.fetch }),
+      ...('url' in filled ? { auth: keysOf(home, filled.url, setup.fetch) } : {}),
+    });
+    trying.get(key)?.close();
+    let give: () => void = () => undefined;
+    const over = new Promise<void>((done) => (give = done));
+    const mine: Server = { ...server, close: () => ((stopped = true), give(), server.close()) };
+    trying.set(key, mine);
+    changed();
+    try {
+      // An address that does not answer goes on being asked: nobody waits for that once it is stopped.
+      await Promise.race([server.tools(START_MS), over]);
+      const why = server.why();
+      const offers = server.offers();
+      const ms = Date.now() - began;
+      if (stopped) return { ms, offers: [], why: { kind: 'stopped' } };
+      return { ms, offers, ...(why === undefined ? {} : { why: { kind: why.kind === 'starting' ? 'slow' : why.kind, ...(why.detail === undefined || why.detail === '' ? {} : { detail: why.detail }) } }) };
+    } finally {
+      server.close();
+      // Tried again meanwhile, the place is the new one's: it is what a stop is to find.
+      if (trying.get(key) === mine) trying.delete(key);
+      // Once it has let go of it: on Windows a program holds the folder it was started in until it has ended, a moment
+      // from now, and nothing here may wait for that. A folder left behind says nothing of the service.
+      if (own !== undefined) void rm(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => undefined);
+      changed();
+    }
+  };
+  /** Tries one that is kept, and remembers what came of it. */
+  const triedKept = async (name: string, project: string | undefined): Promise<ServiceTested> => {
+    const { settings, theirs } = found(name, project);
+    if (theirs !== undefined && approvalOf(home, theirs) !== 'yes') throw new ServiceRefused('asks', name);
+    const key = keyOf(name, theirs);
+    const { ms, offers, why } = await tried(key, name, settings, project);
+    if (why?.kind !== 'stopped') remember(key, { mark: markOf(settings), at: setup.now().toISOString(), ...(why === undefined ? { tools: offers } : { why }) });
+    return { ms, tools: toolsOf(offers, name, theirs, rules()), ...(why === undefined ? {} : { why }) };
+  };
+  /** Nothing said of it before holds any more. */
+  const forget = (key: string): void => {
+    trying.get(key)?.close();
+    signing.get(key)?.abort();
+    remember(key, undefined);
+  };
+
+  const pasted = (text: string): Services => {
+    const read = pastedServices(text);
+    if (typeof read === 'string') throw new ServiceRefused(read);
+    return read;
+  };
+
+  return {
+    async list(project) {
+      let own: Services = { services: {}, problems: {} };
+      let problem: string | undefined;
+      try {
+        own = readServices(home);
+      } catch (error) {
+        problem = (error as Error).message;
+      }
+      const theirs = ofProject(project);
+      const said = theirs === undefined ? undefined : approvalOf(home, theirs);
+      const running = new Map<string, ServiceNow>();
+      for (const session of setup.running()) for (const service of session.services) {
+        const key = keyOf(service.name, service.project ? ofProject(session.project) : undefined);
+        if (running.get(key)?.state !== 'connected') running.set(key, service);
+      }
+      const about = { env: await environment(), rules: rules(), running };
+      return {
+        services: [
+          ...Object.entries(own.services).map(([name, settings]) => view(name, settings, undefined, { ...about, covered: false })),
+          ...broken(own.problems, false),
+          ...(theirs === undefined ? [] : Object.entries(theirs.services).map(([name, settings]) => view(name, settings, theirs, { ...about, said: said!, covered: own.services[name] !== undefined && own.services[name].off !== true }))),
+          ...(theirs === undefined ? [] : broken(theirs.problems, true)),
+        ],
+        ...(problem === undefined ? {} : { problem }),
+        ...(theirs === undefined ? {} : { project: { path: theirs.path, hash: theirs.hash, said: said!, starts: whatItStarts(theirs), ...(theirs.problem === undefined ? {} : { problem: theirs.problem }) } }),
+        confined: setup.confinement.working,
+      };
+    },
+    read(text) {
+      const { services, problems } = pasted(text);
+      const own = ownServices().services;
+      return { services: Object.entries(services).map(([name, settings]) => ({ name, line: lineOf(settings), keys: keysIn(settings), ...(own[name] === undefined ? {} : { there: true }) })), problems };
+    },
+    paste(text, names, replace) {
+      const { services } = pasted(text);
+      const own = ownServices().services;
+      const chosen = names.map((name) => [name, services[name]] as const);
+      for (const [name, settings] of chosen) {
+        if (settings === undefined) throw new ServiceRefused('gone', name);
+        if (own[name] !== undefined && !replace) throw new ServiceRefused('there', name);
+      }
+      for (const [name, settings] of chosen) {
+        changeService(home, name, settings);
+        forget(keyOf(name, undefined));
+      }
+    },
+    save(name, service, add) {
+      const before = ownServices().services[name];
+      if (add && !NAME.test(name)) throw new ServiceRefused('name', name);
+      if (add && before !== undefined) throw new ServiceRefused('there', name);
+      if (!add && before === undefined && ownServices().problems[name] === undefined) throw new ServiceRefused('gone', name);
+      changeService(home, name, { ...settled(service, before), ...(before?.off === true ? { off: true } : {}) });
+      forget(keyOf(name, undefined));
+    },
+    async remove(name) {
+      const before = ownServices().services[name];
+      changeService(home, name, undefined);
+      forget(keyOf(name, undefined));
+      // Its sign-in goes with it, unless another of theirs is at the same address.
+      if (before !== undefined && 'url' in before && !Object.values(ownServices().services).some((one) => 'url' in one && one.url === before.url)) await endSignIn(before);
+    },
+    set(name, on, project) {
+      const theirs = ofProject(project);
+      if (theirs === undefined) changeService(home, name, { off: !on });
+      else setProjectService(home, theirs, name, on);
+      if (!on) stopOne(keyOf(name, theirs));
+      changed();
+    },
+    approve(project, hash, allow) {
+      const theirs = ofProject(project);
+      if (theirs === undefined || theirs.hash !== hash) throw new ServiceRefused('changed');
+      approveServices(home, theirs, allow, setup.now());
+      changed();
+    },
+    async test(name, project, service) {
+      if (service === undefined) return triedKept(name, project);
+      // As it is in the form, with the keys kept that the form does not show; nothing of it is kept.
+      const { ms, offers, why } = await tried(`draft\n${name}`, name, settled(service, ownServices().services[name]), undefined);
+      return { ms, tools: toolsOf(offers, name, undefined, rules()), ...(why === undefined ? {} : { why }) };
+    },
+    stop(name, project) {
+      stopOne(keyOf(name, ofProject(project)));
+      stopOne(`draft\n${name}`);
+    },
+    async signIn(name, project, page) {
+      const { settings, theirs } = found(name, project);
+      if (!('url' in settings)) throw new ServiceRefused('no-sign-in', name);
+      if (theirs !== undefined && approvalOf(home, theirs) !== 'yes') throw new ServiceRefused('asks', name);
+      const key = keyOf(name, theirs);
+      const { settings: filled } = expandService(settings, await environment());
+      const url = (filled as { readonly url: string }).url;
+      // Where to sign in is in what it answers without a key.
+      const { why } = await tried(key, name, settings, project);
+      if (why === undefined) {
+        await triedKept(name, project);
+        return undefined;
+      }
+      if (why.kind === 'stopped') throw new ServiceRefused('stopped');
+      if (why.kind !== 'sign-in') {
+        remember(key, { mark: markOf(settings), at: setup.now().toISOString(), why });
+        throw new ServiceRefused(why.kind === 'unreachable' ? 'unreachable' : 'no-sign-in', why.detail);
+      }
+      signing.get(key)?.abort();
+      const stop = new AbortController();
+      signing.set(key, stop);
+      changed();
+      return new Promise((done, fail) => {
+        const over = (): void => {
+          if (signing.get(key) === stop) signing.delete(key);
+        };
+        const oauth = 'url' in settings ? settings.oauth : undefined;
+        signIn({ url, page, signal: stop.signal, open: done, ...(why.detail === undefined ? {} : { asks: why.detail }), ...(oauth === undefined ? {} : { client: oauth }), ...(setup.fetch === undefined ? {} : { fetch: setup.fetch }) }).then(
+          async (grant) => {
+            over();
+            writeSignIn(home, url, grant);
+            // Its tools, now that it can be asked for them.
+            await triedKept(name, project).catch(() => changed());
+          },
+          (error: unknown) => {
+            over();
+            const trouble = error instanceof SignInTrouble ? error : new SignInTrouble('failed', (error as Error).message);
+            remember(key, { mark: markOf(settings), at: setup.now().toISOString(), signIn: true, why: trouble.kind === 'stopped' ? { kind: 'sign-in' } : { kind: trouble.kind, detail: trouble.message } });
+            // Nobody hears this once the address was given.
+            fail(new ServiceRefused(trouble.kind, trouble.message));
+          },
+        );
+      });
+    },
+    async signOut(name, project) {
+      const { settings, theirs } = found(name, project);
+      await endSignIn(settings);
+      remember(keyOf(name, theirs), { mark: markOf(settings), at: setup.now().toISOString(), why: { kind: 'sign-in' } });
+    },
+    heard(project, service) {
+      const theirs = service.project ? ofProject(project) : undefined;
+      const settings = service.project ? theirs?.services[service.name] : ownServices().services[service.name];
+      if (settings === undefined) return;
+      const failed = service.state === 'failed' || service.state === 'sign-in';
+      if (service.state !== 'connected' && !failed) return changed();
+      const { kind, detail } = service.why ?? {};
+      remember(keyOf(service.name, theirs), { mark: markOf(settings), at: setup.now().toISOString(), ...(failed && kind !== undefined ? { why: { kind, ...(detail === undefined || detail === '' ? {} : { detail }) } } : { tools: service.offers }) });
+    },
+    close() {
+      endTogether(() => {
+        for (const server of trying.values()) server.close();
+      });
+      for (const stop of signing.values()) stop.abort();
+    },
+  };
+
+  function stopOne(key: string): void {
+    trying.get(key)?.close();
+    signing.get(key)?.abort();
+  }
+  /** The keys go from here at once; the service is told in its own time. */
+  async function endSignIn(settings: ServiceSettings): Promise<void> {
+    const { settings: filled } = expandService(settings, await environment());
+    const grant = 'url' in filled ? readSignIn(home, filled.url) : undefined;
+    if (grant === undefined) return;
+    writeSignIn(home, grant.url, undefined);
+    void signOut(grant, setup.fetch);
+  }
+}

@@ -1,0 +1,65 @@
+/**
+ * How hard a model is told to think, as its service takes it. The catalogue says which levels a model has, and services
+ * that pass a model on may take fewer, or none; a model known by a similar name only (`session/levels.ts`) may have
+ * others. A service that refuses the level is asked the same question at once with the nearest one left, and what it
+ * refused is not sent, nor offered, while the program runs.
+ */
+
+import type { ChatProvider } from './wire/provider.ts';
+import { LEVELS, levelsOf, nearestOf, standardOf, type ThinkingEffort, type ThinkingWays } from './wire/thinking.ts';
+
+export interface Depth {
+  /** The provider with the level this question is asked with. */
+  of(provider: ChatProvider): ChatProvider;
+  /** The level it is asked with; undefined: nothing is said of thinking. */
+  readonly level: ThinkingEffort | undefined;
+  /** Refused, in these words: whether there is something else to ask with. */
+  refused(words: string): boolean;
+}
+
+/** What a service was found not to take: these levels, or anything said of thinking at all. */
+export interface Refused {
+  readonly levels: Set<ThinkingEffort>;
+  all: boolean;
+}
+export const noneRefused = (): Refused => ({ levels: new Set(), all: false });
+
+const ABOUT_THINKING = /reasoning|thinking|think value|effort|budget_tokens|output_config/i;
+/** The levels a refusal names besides the one it refuses: those the service takes. */
+const namedIn = (words: string): readonly ThinkingEffort[] => LEVELS.filter((level) => level !== 'on' && new RegExp(`["'\`‘“]${level === 'off' ? 'none' : level}["'\`’”]`, 'i').test(words));
+
+/**
+ * `chosen`: as the person or the settings have it; without one, the usual one of those it has. `ways` undefined: nothing
+ * is known of the model, and what was chosen is sent as it is.
+ */
+export function openDepth(chosen: ThinkingEffort | undefined, ways: ThinkingWays | undefined, protocol: string, known: Refused = noneRefused()): Depth {
+  const all = ways === undefined ? undefined : levelsOf(ways, protocol);
+  const left = (): readonly ThinkingEffort[] | undefined => all?.filter((level) => !known.levels.has(level));
+  const now = (): ThinkingEffort | undefined => {
+    if (known.all) return undefined;
+    const levels = left();
+    if (levels === undefined) return chosen === undefined || known.levels.has(chosen) ? undefined : chosen;
+    // Where there is nothing to choose there is nothing to send.
+    if (all?.length === 1 && all[0] === 'on') return undefined;
+    return chosen === undefined ? standardOf(levels) : nearestOf(levels, chosen);
+  };
+  return {
+    of: (provider) => {
+      const level = now();
+      return level === undefined ? provider : provider.withThinking(level, ways);
+    },
+    get level() {
+      return now();
+    },
+    refused(words) {
+      const level = now();
+      if (level === undefined || !ABOUT_THINKING.test(words)) return false;
+      known.levels.add(level);
+      const named = namedIn(words).filter((one) => one !== level);
+      if (named.length > 0) for (const other of LEVELS) if (other !== 'on' && !named.includes(other)) known.levels.add(other);
+      // One after another would be a question each: what is refused twice is taken for refused whatever it says.
+      if (named.length === 0 && known.levels.size > 1) known.all = true;
+      return true;
+    },
+  };
+}

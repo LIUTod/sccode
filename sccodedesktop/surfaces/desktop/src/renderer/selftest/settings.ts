@@ -1,0 +1,891 @@
+import { bridge } from '../bridge.ts';
+import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
+import { getPrefs, NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
+import { DRAWN } from '../settings/drawn.ts';
+import { contrast, mix, rgbOf, type Rgb } from '../settings/legible.ts';
+import { changeConnections } from '../settings/models.tsx';
+import { goTo, openSettings } from '../settings/nav.ts';
+import { wallState } from '../settings/wall.ts';
+import { actions, BENCH, getState, setSettings } from '../store.ts';
+import { limit } from './card.ts';
+import { approveAll, pause, present, press, running, setField, until, type AreaWalk } from './kit.ts';
+import { keepNumbers, watchFrames, type Frames } from './smooth.ts';
+import { besideFrames, knowFastest, type Fair } from './yardstick.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
+const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
+const click = (selector: string): boolean => {
+  const element = $(selector);
+  element?.click();
+  return element !== null;
+};
+/** The button that says so. */
+const say = (words: string, within = '.is-settings'): boolean => {
+  const button = all(`${within} button`).find((one) => (one.textContent ?? '').trim() === words);
+  button?.click();
+  return button !== undefined;
+};
+/** What is folded under that line, shown. */
+const unfold = (words: string): void => void all('.is-settings .part-more > button[aria-expanded="false"]').find((one) => one.textContent === words)?.click();
+/** The services to choose from are behind 「添加模型」 once there is a model. */
+const addModel = async (): Promise<boolean> => {
+  if (!present('.connect')) click('[data-act="add-model"]');
+  return until(() => present('.connect'), 3000);
+};
+const text = (selector: string): string => $(selector)?.textContent ?? '';
+const key = (selector: string, name: string): void => void $(selector)?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+const row = (id: string): string => `[data-row="${id}"]`;
+const none: Backing = NO_BACKING;
+
+/** Controls the system would draw, that the settings must not hold. */
+const drawnBySystem = (): number => all('.set :is(select, input[type="checkbox"], input[type="radio"], input[type="number"], input[type="range"], input[type="color"])').length;
+
+interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+/** What is left of a box after everything around it that cuts off what sticks out: a tab scrolled away, a name with an ellipsis. */
+function cutTo(box: Box, from: HTMLElement): Box {
+  let { left, top, right, bottom } = box;
+  for (let up: HTMLElement | null = from; up !== null; up = up.parentElement) {
+    const style = getComputedStyle(up);
+    if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+    const edge = up.getBoundingClientRect();
+    [left, top, right, bottom] = [Math.max(left, edge.left), Math.max(top, edge.top), Math.min(right, edge.right), Math.min(bottom, edge.bottom)];
+  }
+  return { left, top, right, bottom };
+}
+/** The columns of a box where its own words are on top: what floats over the rest hides them. */
+function onTop({ left, top, right, bottom }: Box, parent: HTMLElement): Box[] {
+  const parts: Box[] = [];
+  const own = (x: number, y: number): boolean => {
+    const there = document.elementFromPoint(x, y);
+    return there !== null && (parent.contains(there) || there.contains(parent));
+  };
+  for (let x = left; x < right; x += 6) {
+    const end = Math.min(x + 6, right);
+    if ([top + 1, (top + bottom) / 2, bottom - 1].every((y) => own(x + 0.5, y) && own(end - 0.5, y))) parts.push({ left: x, top, right: end, bottom });
+  }
+  return parts;
+}
+
+/**
+ * The least contrast of the words on screen, against the points really behind them: the words are made see-through, the
+ * window's points are taken, and each word's ink is held against the worst point where the word can be seen.
+ */
+async function leastContrast(within: string): Promise<{ readonly least: number; readonly of: string }> {
+  const found: { boxes: readonly Box[]; ink: Rgb; share: number; words: string }[] = [];
+  for (const root of all(within)) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const parent = node.parentElement!;
+      if ((node.textContent ?? '').trim() === '' || parent.closest('svg, .mini, .panel, [disabled], .tip, .katex, .count, .badge, .btn.primary, .thumb') !== null) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const boxes = [...range.getClientRects()]
+        .map((line) => cutTo(line, parent))
+        .filter((box) => box.right - box.left >= 2 && box.bottom - box.top >= 2 && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight)
+        .flatMap((box) => onTop(box, parent));
+      if (boxes.length === 0) continue;
+      // Drawn at its full strength.
+      let faint = false;
+      for (let up: HTMLElement | null = parent; up !== null; up = up.parentElement) faint ||= Number(getComputedStyle(up).opacity) < 1;
+      const style = getComputedStyle(parent);
+      if (faint || style.color === 'rgba(0, 0, 0, 0)') continue;
+      const ink = rgbOf(style.color);
+      if (ink !== undefined) found.push({ boxes, ink, share: Number(/\/\s*([\d.]+)\)$/.exec(style.color)?.[1] ?? 1), words: `${parent.className === '' ? parent.localName : `.${parent.className.replaceAll(' ', '.')}`} ${(node.textContent ?? '').trim().slice(0, 24)}` });
+    }
+  }
+  const hide = document.createElement('style');
+  hide.textContent = '* { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; } svg { visibility: hidden !important; }';
+  document.head.append(hide);
+  await pause(350);
+  const points = (await bridge.call('settings.points', 0, 0, innerWidth, innerHeight)) as Uint8Array;
+  hide.remove();
+  const scale = Math.sqrt(points.length / 4 / (innerWidth * innerHeight));
+  const wide = Math.round(innerWidth * scale);
+  let least = Infinity;
+  let of = '';
+  for (const { boxes, ink, share, words } of found) {
+    for (const box of boxes) {
+      for (let y = Math.ceil(box.top * scale); y < Math.floor(box.bottom * scale); y += 1) {
+        for (let x = Math.ceil(box.left * scale); x < Math.floor(box.right * scale); x += 1) {
+          const at = (y * wide + x) * 4;
+          if (at + 2 >= points.length) continue;
+          // The points come blue first.
+          const back: Rgb = [points[at + 2]!, points[at + 1]!, points[at]!];
+          const seen = contrast(mix(ink, back, share), back);
+          if (seen < least) (least = seen), (of = `${words} @${String(Math.round(x / scale))},${String(Math.round(y / scale))}`);
+        }
+      }
+    }
+  }
+  return { least, of };
+}
+const WORDS_ON = '.titlebar, .rail, .tabs, .tools, .chat, .overview';
+
+/** Whether every word is readable with each of these behind it, and the least contrast found with each, for the report. */
+async function readable(names: readonly { readonly name: string; readonly back: Backing }[], theme: 'light' | 'dark'): Promise<{ readonly good: boolean; readonly said: string }> {
+  let good = true;
+  const measures: string[] = [];
+  for (const { name, back } of names) {
+    setPrefs({ backApart: false, backLight: back, backDark: back });
+    await until(() => back.kind === 'none' || wallState.get().shown, 4000);
+    await pause(450);
+    const { least, of } = await leastContrast(WORDS_ON);
+    measures.push(`${name} ${least.toFixed(2)}`);
+    if (least >= 4.5) continue;
+    good = false;
+    console.warn(`contrast ${theme} ${name}: ${least.toFixed(2)} (${of})`);
+  }
+  return { good, said: measures.join('、') };
+}
+
+/** Something moved a little in every frame, as a hand on a slider or on the window's edge would. */
+type Measured = Frames & { readonly fair: Fair };
+function watched(): () => Measured {
+  const beside = besideFrames();
+  const stop = watchFrames(beside.after);
+  return () => ({ ...stop(), fair: beside.fair() });
+}
+async function moving(frames: number, move: (share: number) => void): Promise<Measured> {
+  const stop = watched();
+  for (let n = 1; n <= frames; n += 1) {
+    await new Promise((done) => requestAnimationFrame(done));
+    move(n / frames);
+  }
+  await new Promise((done) => requestAnimationFrame(done));
+  return stop();
+}
+/** As long as they would have been on this computer with nothing else going on (`yardstick.ts`). */
+const smooth = ({ fair, long }: Measured): boolean => fair.p95 <= 16 && long.max <= 50 * fair.slower;
+const saidOf = (name: string, { work, long, fair }: Measured): string => `${name} 一般 ${String(work.p50)}、最慢的 5% ${String(work.p95)}、最長 ${String(work.max)} 毫秒${long.count === 0 ? '' : `，${String(long.count)} 段超過 50 毫秒`}；當時電腦慢 ${String(fair.slower)} 倍，扣除後最慢的 5% 是 ${String(fair.p95)}`;
+
+const inTheme = async (theme: 'light' | 'dark' | 'system'): Promise<void> => {
+  setPrefs({ theme });
+  await until(() => theme === 'system' || matchMedia('(prefers-color-scheme: dark)').matches === (theme === 'dark'), 3000);
+  await pause(200);
+};
+
+export const walk: AreaWalk = {
+  titles: {
+    'set-bench': '工作台的工具行：模型、導入、本機在設置裡', 'set-tools-moved': '三個按鈕不在工具行',
+    'set-look': '設置 → 外觀：左邊七個分區，右邊一塊一塊，窗口高度固定', 'set-sections': '七個分區', 'set-nothing-native': '沒有系統自己畫的下拉框、勾選框、數字框、取色器', 'set-panel-size': '窗口和輸入框一樣寬，左右邊在一條線上，不超出頁面',
+    'set-drawn': '選了「極光」：窗口後面換上，列出薄紗、虛化、壓暗、飽和度', 'set-wall-shown': '窗口後面有壁紙', 'set-legible-said': '寫著正文對比度',
+    'set-drawn-light': '內置壁紙，淺色主題',
+    'set-own': '自定義圖片：鋪法、位置、放大', 'set-own-kept': '存了一份副本，放進選項裡', 'set-own-moved': '拖動以後位置變了', 'set-heic': 'HEIC 圖片也能用', 'set-not-a-picture': '不是圖片的文件：寫明原因',
+    'set-dropped': '拖入一張圖片：放開前寫明會做什麼', 'set-dropped-said': '拖著時有提示', 'set-pasted': '粘貼一張圖片，用作壁紙',
+    'set-fits': '平鋪', 'set-fits-all': '四種鋪法，各自的位置和大小',
+    'set-tuned': '虛化 12 px、壓暗、飽和度 40%：停下以後換成烘焙好的一張', 'set-tuned-baked': '停下以後不再有濾鏡，畫面不跳',
+    'set-hard-dark': '最難的圖片（噪點和黑白大塊），深色主題', 'set-hard-light': '最難的圖片，淺色主題',
+    'set-apart': '兩種主題分別設置：選「浅色」時預覽淺色主題', 'set-apart-other': '預覽的是沒在前面的主題', 'set-picture-removed': '移除圖片以後，用著它的主題回到沒有壁紙', 'set-wall-again': '移除圖片以後，再選一張自帶的壁紙', 'set-type': '對話字號、代碼字號、間距：下面的預覽跟著變', 'set-type-applied': '字號用上了',
+    'set-search': '搜索「字」（板子 7.5）：按名稱找到的直接給控件，字號帶預覽', 'set-search-found': '控件、預覽，和去到那裡的一行', 'set-search-keys': 'Esc 先關搜索，回到原來的分區', 'set-search-none': '沒有相關的設置時寫明',
+    'set-notices': '通用：語言和輸入、通知兩種分別開關', 'set-background': '通用：關窗以後在後台繼續，登錄後常駐', 'set-stay-there': '「关闭窗口后继续运行」在這裡', 'set-login-stays': '打開登錄後常驻，同時打開繼續運行', 'set-awake': '通用：有任務時電腦不睡，選了「始终」', 'set-awake-mains': '原來是接通電源時', 'set-awake-kept': '選了的就是服務那裡的',
+    'model-gone': '默認模型移除以後，工作台的輸入框', 'model-gone-said': '寫著未選擇模型，沒有悄悄換成別的', 'model-gone-asked': '按發送打開模型選單，不開新會話', 'model-gone-kept': '寫的字還在',
+    'set-models': '模型：已接入的在上，按「添加模型」選服務商', 'set-model-tried': '測試：寫著多久開始回答', 'set-model-open': '展開一個連接：換密鑰、地址、上下文大小、思考強度、順序、移除', 'set-model-open-shown': '展開了', 'set-model-list': '只有一個模型時目錄收著，按「添加模型」才出現', 'set-choice': '後台模型的選項列表', 'set-choice-open': '列表打開', 'set-choice-sent': '後台模型：寫著把什麼發給哪個服務',
+    'set-first': '還沒有模型：直接是服務商列表', 'set-first-search': '搜索框在，光標在裡面', 'set-first-removed': '移除以後可以撤銷', 'set-first-one-list': '首次引導裡的同一份列表讓開', 'set-service': '選了一個服務商：光標在密鑰框，最新的模型已選好', 'set-service-ready': '光標在密鑰框，選好了模型',
+    'set-bad-key': '密鑰不對：一句話說明該做什麼', 'set-bad-key-said': '寫明密鑰無效', 'set-connected': '第一個模型接好了', 'set-key-gone': '密鑰不再出現在頁面上，只有掩碼',
+    'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
+    'set-more': '同一家再接模型：沿用已存的密鑰，一次勾兩個，不重貼', 'set-more-ready': '沒有密鑰框，寫著掩碼；接過的標「已接入」不能再選，最新的一個已勾上，光標在它上面', 'set-more-done': '三個模型共用一把密鑰，各自測過', 'set-more-key': '選「使用另一个密钥」才有密鑰框，光標在裡面', 'set-more-kept': '兩個都接上，三個共用一把密鑰', 'set-key-page': '常用服務商：密鑰框右上角有「获取密钥」', 'set-key-page-there': '有直達鏈接；沒有核實過的服務沒有', 'set-here': '本機模型：查找後列出', 'set-here-found': '找到一個服務、兩個模型',
+    'set-address': '手動填寫：讀取模型列表', 'set-address-listed': '列出了模型', 'set-row-bad': '已接入的一個密鑰失效：紅字寫明，「更換密鑰」直接到密鑰框', 'set-row-bad-said': '一行寫著密鑰無效', 'set-key-kept': '密鑰寫到一半，先改了上下文大小', 'set-key-typed': '寫到一半的密鑰還在', 'set-size-focus': '焦點還在那一欄', 'set-rules-one': '連按兩次「移除」，只移除那一條', 'set-key-shared': '在一處換密鑰，共用它的三個一起換、一起測試', 'set-row-bad-key': '光標在密鑰框', 'set-default-moved': '設為默認：標記換到另一個', 'set-permissions': '權限（板子 7.3）：默認檔、允許、禁止', 'set-rule-refused': '不合規矩的規則：寫明原因', 'set-rule-refused-said': '說明允許的命令只能是一條', 'set-rules': '移除一條以後', 'set-rules-two': '各一條，允許在前', 'set-rule-undone': '移除後撤銷，回到原處',
+    'set-growing': '權限最下面：自動記錄筆記、自動查找以前的會話、自動改進工作方式（關掉以後）', 'set-growing-both': '三個開關都在', 'set-growing-off': '關掉以後，服務說的也是關', 'set-growing-sent': '每一行寫著開了以後把什麼發給哪個模型的服務',
+    'set-computer': '本機（板子 5.6）', 'set-computer-facts': '七項，瀏覽器也在', 'set-keys': '快捷鍵：從「通用」進去的一頁，分三塊', 'set-keys-there': '按這個系統寫，有回到「通用」的路', 'set-about': '數據：導入和導出、存儲', 'set-about-order': '數據位置寫成 ~ 或原樣', 'set-data': '數據：佔用空間、清除緩存、導出', 'set-data-sizes': '各類大小讀到了', 'set-exported': '導出到一個新文件夾', 'set-report': '關於：系統信息', 'set-report-private': '系統信息裡沒有路徑和用戶名', 'set-no-licences': '不列依賴和許可',
+    'set-setup': '導入：舊應用的模型連接、MCP 服務、定時任務，導入前先列出來', 'set-setup-kinds': '三類都在，默認全選；帶不過來的寫明原因', 'set-setup-no-key': '寫著「含密鑰」和地址，密鑰本身哪裡都沒有', 'set-setup-done': '逐類導入以後', 'set-setup-there': '每一類都標著已導入', 'set-setup-models': '兩個連接在模型裡，有密鑰；原有的都在，默認模型不變', 'set-setup-masked': '界面和它收到的設置裡都沒有密鑰', 'set-setup-paused': '定時任務導入後都是暫停的',
+    'set-import': '導入（板子 5.5）：多選，全選是半選的樣子', 'set-import-some': '選了兩個，寫著已選 2 / 4', 'set-imported': '導入以後各開一個標籤', 'set-imported-two': '兩個新會話在標籤裡，設置裡標著已導入',
+    'set-wall-wide': '寬 1600，對話後面的壁紙：整頁一層紙，從一邊到另一邊', 'set-wall-even': '整頁一層，沒有中間深兩邊淺', 'set-wall-panel': '壁紙上的小窗和輸入框：實心，壁紙在它們周圍', 'set-wall-solid': '小窗和輸入框不透後面，壁紙仍在', 'set-wall-panel-light': '淺色主題的小窗和輸入框', 'set-wall-docked': '壁紙上停靠在右側的窗口', 'set-tools-kept': '停靠以後，工具行還是一行、一樣高', 'set-wall-wide-light': '寬 1600，淺色主題的「黃昏」', 'set-wall-smooth': '壁紙開著時拖滑塊、換壁紙、縮放窗口',
+    'set-full': '設置鋪滿整頁', 'set-full-fits': '內容居中，控件不超過 320', 'set-narrow': '寬 480 的窗口', 'set-narrow-fits': '七個分區和每一行都在小窗以內', 'set-narrow-connect': '寬 480：添加模型', 'set-nothing-through': '後面的頁面不透出來', 'set-search-even': '搜索框和標題左邊對齊', 'set-english': '英文界面，外觀', 'set-english-fits': '七個分區一行放得下', 'set-english-models': '英文界面，模型', 'set-english-about': '英文界面，關於', 'set-light': '淺色主題的模型分區', 'set-background-kept': '標出「后台」', 'set-light-look': '淺色主題的外觀分區',
+  },
+  async run({ step, failed }) {
+    // A session of its own: what it counts is only what it did.
+    await actions.newSession(bridge.selftestProject);
+    const session = getState().active;
+    const before = { theme: getPrefs().theme };
+    // A turn, so there are words of every kind in the conversation to be measured on a background.
+    await actions.send('self-test: every kind of answer');
+    await until(running, 5000);
+    await until(() => (approveAll(), !running()), 60_000);
+    actions.activate(BENCH);
+    await pause(300);
+    await step('set-bench', [['set-tools-moved', () => !present('.tools [data-tool="models"]') && !present('.tools [data-tool="import"]') && !present('.tools [data-tool="computer"]')]]);
+    click('.rail [data-rail="settings"]');
+    await until(() => present('.is-settings .set-body'), 4000);
+    goTo('look');
+    await inTheme('dark');
+    const inside = (): boolean => {
+      const [panel, page] = ['.panel.is-settings', '.page'].map((selector) => $(selector)!.getBoundingClientRect());
+      const input = document.querySelector('.capsule')?.getBoundingClientRect();
+      return panel!.width >= 560 && Math.abs(panel!.left - input!.left) <= 1 && Math.abs(panel!.right - input!.right) <= 1 && panel!.bottom <= page!.bottom && panel!.top >= page!.top;
+    };
+    await step('set-look', [['set-sections', () => all('.sections [role="tab"]').length === 7], ['set-panel-size', inside], ['set-nothing-native', () => drawnBySystem() === 0]]);
+
+    // Those sccode draws: in the window, and measured in both themes.
+    all('.wall-pick [role="radio"]')[1]?.click();
+    await until(() => wallState.get().shown, 5000);
+    unfold('调整壁纸');
+    await pause(200);
+    await step('set-drawn', [['set-wall-shown', () => present('.wall.there') && ['veil', 'blur', 'dim', 'saturation'].every((id) => present(row(id)))], ['set-legible-said', () => /\d\.\d : 1/.test(text('.set-legible'))]]);
+    const drawn = DRAWN.map((id) => ({ name: id, back: { ...none, kind: 'drawn' as const, id } }));
+    actions.activate(session);
+    await pause(300);
+    const drawnDark = await readable(drawn, 'dark');
+    await inTheme('light');
+    const drawnLight = await readable(drawn, 'light');
+    setPrefs({ backLight: drawn[0]!.back, backDark: drawn[0]!.back });
+    actions.activate(BENCH);
+    await pause(500);
+    await step('set-drawn-light', [[`${String(DRAWN.length)} 種內置壁紙，深色主題：窗口裡每個字的對比度都不低於 4.5（按實際的像素量）（${drawnDark.said}）`, () => drawnDark.good], [`${String(DRAWN.length)} 種內置壁紙，淺色主題：每個字都不低於 4.5（${drawnLight.said}）`, () => drawnLight.good]]);
+    await inTheme('dark');
+
+    // The person's own: chosen, moved, one in HEIC, one that is no picture.
+    const own = async (name: string): Promise<string | undefined> => {
+      const had = getPrefs().pictures[0];
+      await bridge.call('settings.choose', name);
+      await until(() => getPrefs().pictures[0] !== had, 15_000);
+      return getPrefs().pictures[0] === had ? undefined : getPrefs().pictures[0];
+    };
+    const hills = await own('hills.png');
+    // Folded again since the other tab was in front.
+    unfold('调整壁纸');
+    await until(() => present('.mini-window.movable'), 5000);
+    const small = $('.mini-window')!;
+    const box = small.getBoundingClientRect();
+    const pointer = (type: string, dy: number): void => void small.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: box.left + 60, clientY: box.top + 60 + dy, button: 0, buttons: 1 }));
+    const at = getPrefs().backDark.y;
+    small.focus();
+    for (let n = 0; n < 6; n += 1) key('.mini-window', 'ArrowDown');
+    pointer('pointermove', 0);
+    await pause(700);
+    $(row('place'))?.scrollIntoView({ block: 'center' });
+    await step('set-own', [['set-own-kept', () => hills !== undefined && all('.wall-x').length === 1], ['set-own-moved', () => getPrefs().backDark.y !== at]]);
+
+    // The four ways it can lie; then blurred, dimmed and paled: a copy with it worked in takes the filter's place.
+    const placed: string[] = [];
+    for (const option of all('[data-row="fit"] [role="radio"]')) {
+      option.click();
+      await pause(350);
+      const sheet = $('.wall > .on')!.style;
+      placed.push(`${sheet.backgroundSize} ${sheet.backgroundRepeat}`);
+    }
+    all('[data-row="fit"] [role="radio"]')[2]?.click();
+    await pause(400);
+    $(row('fit'))?.scrollIntoView({ block: 'center' });
+    await step('set-fits', [['set-fits-all', () => placed.join() === 'cover no-repeat,contain no-repeat,auto repeat,auto no-repeat']]);
+    all('[data-row="fit"] [role="radio"]')[0]?.click();
+    setPrefs({ backLight: { ...getPrefs().backDark, blur: 12, dim: 0.2, saturation: 0.4 }, backDark: { ...getPrefs().backDark, fit: 'cover', blur: 12, dim: 0.2, saturation: 0.4 } });
+    // The filter is there from when the page has drawn the change until the copy takes its place, `REST_MS` later at the least.
+    const live = await until(() => $('.wall > .on')!.style.filter.includes('blur(12px)'), 4000);
+    await until(() => $('.wall > .on')!.style.filter === 'none', 4000);
+    await pause(400);
+    await step('set-tuned', [['set-tuned-baked', () => live && $('.wall > .on')!.style.filter === 'none' && $('.wall > .on')!.style.backgroundImage.includes('blob:')]]);
+    setPrefs({ backLight: { ...none, kind: 'own', id: hills ?? '' }, backDark: { ...none, kind: 'own', id: hills ?? '' } });
+
+    // Dropped, and pasted.
+    const blank = document.createElement('canvas');
+    [blank.width, blank.height] = [640, 400];
+    const context = blank.getContext('2d')!;
+    context.fillStyle = '#5b7fb0';
+    context.fillRect(0, 0, 640, 400);
+    const file = new File([await new Promise<Blob>((done) => blank.toBlob((blob) => done(blob!), 'image/png'))], '拖入的图片.png', { type: 'image/png' });
+    const carried = new DataTransfer();
+    carried.items.add(file);
+    const over = (type: string): void => void $('.wallpapers')!.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: carried }));
+    $(row('background'))?.scrollIntoView({ block: 'start' });
+    over('dragover');
+    await pause(300);
+    await step('set-dropped', [['set-dropped-said', () => getComputedStyle($('.wall-drop')!).visibility === 'visible']]);
+    over('drop');
+    await until(() => getPrefs().pictures.length === 2, 6000);
+    // While the page has no quiet moment, as with an answer streaming in: the picture is not to wait for one.
+    let busy = true;
+    const work = (): void => {
+      for (const end = performance.now() + 8; performance.now() < end; ) void 0;
+      if (busy) requestAnimationFrame(work);
+    };
+    requestAnimationFrame(work);
+    const from = performance.now();
+    document.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: carried }));
+    await until(() => getPrefs().pictures.length === 3, 6000);
+    busy = false;
+    console.warn(`wallpaper: ms from the paste to its being kept, the page busy: ${String(Math.round(performance.now() - from))}`);
+    await step('set-pasted', [['set-pasted', () => getPrefs().pictures.length === 3 && getPrefs().backDark.id === getPrefs().pictures[0]]]);
+    for (const _ of [1, 2]) {
+      click('.wall-x');
+      await pause(100);
+    }
+    setPrefs({ backLight: { ...none, kind: 'own', id: hills ?? '' }, backDark: { ...none, kind: 'own', id: hills ?? '' } });
+    const heic = bridge.platform === 'darwin' ? await own('photo.heic') : '-';
+    await bridge.call('settings.choose', 'notes.txt');
+    await until(() => present('.wallpapers .set-problem'), 4000);
+    $('.wallpapers .set-problem')?.scrollIntoView({ block: 'center' });
+    await step('set-not-a-picture', [['set-not-a-picture', () => present('.wallpapers .set-problem')], ['set-heic', () => heic !== undefined]]);
+
+    // The hardest ones, measured behind every word of the window.
+    const hard: { name: string; back: Backing }[] = [];
+    for (const name of ['noise.png', 'white.png', 'black.png']) {
+      const id = await own(name);
+      if (id === undefined) failed('set-hard-dark', 'set-own-kept');
+      else hard.push({ name, back: { ...none, kind: 'own', id, through: 1, veil: 0 } });
+    }
+    actions.activate(session);
+    const hardDark = await readable(hard, 'dark');
+    setPrefs({ backLight: hard[0]!.back, backDark: hard[0]!.back });
+    await pause(500);
+    await step('set-hard-dark', [[`噪點、全白、全黑，深色主題：每個字都不低於 4.5（${hardDark.said}）`, () => hardDark.good]]);
+    await inTheme('light');
+    const hardLight = await readable(hard, 'light');
+    setPrefs({ backLight: hard[0]!.back, backDark: hard[0]!.back });
+    actions.activate(BENCH);
+    await pause(500);
+    await step('set-hard-light', [[`噪點、全白、全黑，淺色主題：每個字都不低於 4.5（${hardLight.said}）`, () => hardLight.good]]);
+
+    // One each for the two themes; a picture taken away; no transparency.
+    await inTheme('dark');
+    setPrefs({ backApart: true, backLight: { ...none, kind: 'drawn', id: 'arc' }, backDark: { ...none, kind: 'own', id: hills ?? '' } });
+    await pause(500);
+    $(row('background'))?.scrollIntoView({ block: 'start' });
+    all('.part-head .segmented [role="radio"]')[0]?.click();
+    unfold('调整壁纸');
+    await until(() => present('.mini[data-side="light"]'), 3000);
+    await pause(400);
+    await step('set-apart', [['set-apart-other', () => present('.mini[data-side="light"]') && $('.wall-pick [aria-checked="true"]')?.textContent === '弧']]);
+    while (present('.wall-x')) {
+      click('.wall-x');
+      await pause(60);
+    }
+    const taken = getPrefs().pictures.length === 0 && getPrefs().backDark.kind === 'none' && getPrefs().backLight.kind === 'drawn';
+    setPrefs({ backApart: false, backLight: { ...none, kind: 'drawn', id: 'dusk' }, backDark: { ...none, kind: 'drawn', id: 'dusk' } });
+    await until(() => wallState.get().shown, 4000);
+    await step('set-wall-again', [['set-picture-removed', () => taken], ['set-wall-shown', () => present('.wall.there')]]);
+    setPrefs({ backLight: none, backDark: none });
+
+    unfold('代码字号和对话间距');
+    await pause(100);
+    all('[data-row="text"] [role="radio"]').at(-1)?.click();
+    all('[data-row="density"] [role="radio"]').at(-1)?.click();
+    await pause(200);
+    $('.set-sample')?.scrollIntoView({ block: 'end' });
+    await step('set-type', [['set-type-applied', () => getComputedStyle($('.set-sample .msg')!).fontSize === '16px']]);
+    setPrefs({ textSize: 14, density: 'normal' });
+
+    // Search: from its button, then closed with Escape, the window staying.
+    click('.panel-head [data-act="find"]');
+    await until(() => present('.is-settings .set-search input'), 2000);
+    setField('.is-settings .set-search input', '字');
+    await pause(200);
+    await step('set-search', [['set-search-found', () => all('.set-hits .set-row').length >= 2 && present('.set-hits .set-sample') && present('.set-lead') && present('mark.matched')]]);
+    setField('.is-settings .set-search input', 'qqq');
+    await pause(150);
+    await step('set-search-none', [['set-search-none', () => present('.set-none')]]);
+    key('.is-settings .set-search input', 'Escape');
+    await pause(150);
+    if (present('.is-settings .set-search input') || !present('.is-settings') || !present('[data-section="look"]')) failed('set-search-none', 'set-search-keys');
+
+    goTo('general');
+    await pause(300);
+    await step('set-notices', [['set-notices', () => all('[data-row^="tell"] .switch').length === 2]]);
+    await until(() => present('[data-row="login"] .switch'), 3000);
+    await pause(300);
+    click('[data-row="login"] .switch');
+    await until(() => $('[data-row="login"] .switch')?.getAttribute('aria-checked') === 'true', 3000);
+    await step('set-background', [['set-stay-there', () => present('[data-row="stay"] .switch')], ...(bridge.platform === 'darwin' ? [['set-login-stays', () => getPrefs().stay && $('[data-row="login"] .switch')?.getAttribute('aria-checked') === 'true'] as const] : [])]);
+    click('[data-row="stay"] .switch');
+    // The computer kept awake: on mains power unless told otherwise, and what is chosen is what the service then has.
+    const awake = (): string => text('[data-row="awake"] [role="radio"][aria-checked="true"]');
+    const awakeFirst = awake();
+    all('[data-row="awake"] [role="radio"]').at(-1)?.click();
+    await until(() => awake() === '始终', 3000);
+    $('[data-row="awake"]')?.scrollIntoView({ block: 'center' });
+    const background = await actions.ask({ kind: 'background-settings' });
+    await step('set-awake', [['set-awake-mains', () => awakeFirst === '接通电源时'], ['set-awake-kept', () => awake() === '始终' && 'background' in background && background.background.awake === 'always']]);
+    all('[data-row="awake"] [role="radio"]')[1]?.click();
+    await until(() => awake() === '接通电源时', 3000);
+
+    // The connections there are.
+    goTo('models');
+    await until(() => present('.conn'), 3000);
+    say('测试');
+    await until(() => present('.conn .conn-state'), 6000);
+    const folded = !present('.connect');
+    await addModel();
+    await until(() => present('.service-group .service'), 6000);
+    await step('set-models', [['set-model-tried', () => /\d/.test(text('.conn .conn-state')) && present('.conn .dot.ok')], ['set-model-list', () => folded && all('.service-group .service').length > 20]]);
+    click('.conn .conn-name');
+    await pause(200);
+    await step('set-model-open', [['set-model-open-shown', () => present('.conn-more')], ['set-nothing-native', () => drawnBySystem() === 0]]);
+
+    // From nothing: the last one taken away, then the first one connected, the clicks counted.
+    say('移除');
+    await until(() => !present('.conn'), 4000);
+    await until(() => present('.panel [data-way="services"]'), 6000);
+    click('.panel [data-way="services"]');
+    await until(() => present('.panel .services .set-search input'), 6000);
+    await step('set-first', [['set-first-search', () => document.activeElement?.matches('.services .set-search input') === true], ['set-first-removed', () => present('.set-gone')], ['set-first-one-list', () => { const sheet = document.querySelector('.welcome .w-sheet'); return sheet === null || getComputedStyle(sheet).visibility === 'hidden'; }]]);
+    // Out of the search first, then out of the window.
+    press('Escape');
+    await until(() => present('.panel [data-way="services"]'), 3000);
+    press('Escape');
+    await until(() => !present('.panel.is-settings'), 3000);
+    let clicks = 0;
+    const count = (): void => void (clicks += 1);
+    document.addEventListener('click', count, true);
+    // The workbench has the services on its own page while there is no model.
+    if (!(await until(() => present('.welcome .service-group .service'), 6000))) failed('set-first', 'button-missing');
+    click('.welcome [data-way="services"]');
+    await until(() => present('.welcome [data-service="example-cloud"]'), 6000);
+    click('.welcome [data-service="example-cloud"]');
+    await until(() => present('input[name="key"]'), 3000);
+    await step('set-service', [['set-service-ready', () => document.activeElement?.matches('input[name="key"]') === true && text('.model-list [aria-checked="true"]').includes('Large 2026')]]);
+    // A key that is wrong first; that try is not of the count.
+    document.removeEventListener('click', count, true);
+    setField('input[name="key"]', 'sk-bad-0000');
+    await pause(100);
+    say('测试并接入');
+    await until(() => present('.set-finish .set-problem'), 6000);
+    $('.set-finish')?.scrollIntoView({ block: 'end' });
+    await step('set-bad-key', [['set-bad-key-said', () => text('.set-finish .set-problem').includes('密钥无效')]]);
+    setField('input[name="key"]', 'sk-selftest-0001');
+    await pause(100);
+    document.addEventListener('click', count, true);
+    say('测试并接入');
+    await until(() => Object.keys(getState().settings?.models ?? {}).length === 1, 8000);
+    document.removeEventListener('click', count, true);
+    await step('set-connected', [[`從工作台到接好：點擊 ${String(clicks)} 次，不超過 3 次（密鑰另外粘貼一次）`, () => clicks > 0 && clicks <= 3], ['set-key-gone', () => !document.body.innerHTML.includes('sk-selftest-0001')]]);
+
+    // More of the same service: its key is here already, two are checked at once.
+    openSettings('models');
+    await until(() => all('.conn').length === 1, 3000);
+    await addModel();
+    await until(() => present('[data-service="example-cloud"]'), 6000);
+    if (present('[data-page]')) failed('set-connected', 'set-key-page-there');
+    click('[data-service="example-cloud"]');
+    await until(() => present('[data-key="saved"]'), 3000);
+    const boxes = (): string[] => all('.model-list [role="checkbox"][aria-checked="true"]').map((one) => text(`#${(one.id ||= `pick-${String(Math.random()).slice(2)}`)} .set-name .ell`));
+    const ready = !present('input[name="key"]') && text('[data-key="saved"]').includes('sk-····0001') && text('.model-list button:disabled').includes('已接入') && document.activeElement?.matches('.model-list button[aria-checked="true"]') === true;
+    if (document.activeElement instanceof HTMLElement && document.activeElement.matches('.model-list button')) document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    if (document.activeElement instanceof HTMLElement) document.activeElement.click();
+    await pause(150);
+    const three = boxes();
+    await step('set-more', [['set-more-ready', () => ready && three.length === 3 && present('.set-finish .btn.primary')]]);
+    click('[data-key="saved"] .choose');
+    await until(() => present('.choices'), 2000);
+    all('.choices [role="option"]').at(-1)?.click();
+    await until(() => present('input[name="key"]'), 2000);
+    await pause(100);
+    const asked = document.activeElement?.matches('input[name="key"]') === true;
+    click('[data-key="saved"] .choose');
+    await until(() => present('.choices'), 2000);
+    all('.choices [role="option"]')[0]?.click();
+    await until(() => !present('input[name="key"]'), 2000);
+    say('测试并接入（2）');
+    await until(() => all('.conn .conn-state').length === 3, 8000);
+    const shared = Object.values(getState().settings?.models ?? {});
+    await step('set-more-done', [['set-more-key', () => asked], ['set-more-kept', () => shared.length === 3 && shared.every((one) => one.hasKey && one.keyMask === 'sk-····0001' && one.keyWith?.length === 2)]]);
+    // How hard each thinks: its own levels, the usual one marked; none to choose for one that does not think.
+    const nameOf = (model: string): string => Object.entries(getState().settings?.models ?? {}).find(([, one]) => one.model === model)?.[0] ?? '';
+    const levelsIn = async (model: string): Promise<string> => {
+      click('.conn.open .conn-name');
+      await until(() => !present('.conn-more'), 2000);
+      click(`[data-connection="${nameOf(model)}"] .conn-name`);
+      await until(() => present('.conn-more'), 2000);
+      await pause(250);
+      const names = all('.conn-more .depth-names span').map((one) => `${one.textContent ?? ''}${one.classList.contains('on') ? '*' : ''}`).join(' ');
+      return names === '' ? (all('.conn-more output').at(-1)?.textContent ?? '') : names;
+    };
+    const few = await levelsIn('medium-2026');
+    const none_ = await levelsIn('small-2026');
+    const six = await levelsIn('large-2026');
+    await step('set-levels', [['set-levels-own', () => six === '关 低 中* 高 极高 最高'], ['set-levels-few', () => few === '低 高* 最高'], ['set-levels-none', () => none_.includes('此模型不思考')]]);
+    // A name the service made of another, one no one knows, and one with every level there is: put in here, taken out again.
+    const conn = { protocol: 'openai', baseUrl: 'http://gateway.test/v1' };
+    await changeConnections({ put: 'tuned', settings: { ...conn, model: '[k]large-2026-1214-tuned' }, add: true });
+    await changeConnections({ put: 'unheard', settings: { ...conn, model: 'unheard-of' }, add: true });
+    await changeConnections({ put: 'every', settings: { ...conn, model: 'every-level', ways: { efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] } }, add: true });
+    await until(() => present('[data-connection="every"]'), 4000);
+    const under = (): string => all('.conn-more small').map((one) => one.textContent ?? '').join(' ');
+    const every = await levelsIn('every-level');
+    await step('set-levels-every', [['set-levels-seven', () => every === '关 最低 低 中* 高 极高 最高'], ['set-levels-seven-room', () => all('.conn-more .depth-names span').every((one, at, row) => one.getBoundingClientRect().height < 20 && (at === 0 || one.getBoundingClientRect().left >= row[at - 1]!.getBoundingClientRect().right))]]);
+    const unheard = await levelsIn('unheard-of');
+    const unheardSaid = under();
+    const unheardOwn = document.querySelector('.conn-more .depth-follow')?.getAttribute('aria-pressed') === 'true';
+    const tuned = await levelsIn('[k]large-2026-1214-tuned');
+    await step('set-levels-like', [['set-levels-tuned', () => tuned === '关 低 中* 高 极高 最高' && under().includes('按「large-2026」的强度提供')], ['set-levels-unheard', () => unheard === '关 低 中 高' && unheardOwn && unheardSaid.includes('由服务决定是否接受')]]);
+    for (const name of ['tuned', 'unheard', 'every']) await changeConnections({ remove: name });
+    await until(() => !present('[data-connection="every"]'), 4000);
+    press('Escape');
+    await until(() => !present('.is-settings'), 3000);
+    const were = getState().defaults;
+    const usual = getState().settings?.default ?? '';
+    // Choosing a model closes its menu.
+    const reopened = async (): Promise<void> => {
+      await until(() => !present('.pop.model'), 2000);
+      click('.capsule .pick.model');
+      await until(() => present('.pop.model'), 3000);
+      await pause(400);
+    };
+    await actions.choose('model', nameOf('large-2026'), BENCH);
+    await actions.choose('thinking', 'max', BENCH);
+    click('.capsule .pick.model');
+    await until(() => present('.pop.model .depth-field[role="slider"]'), 3000);
+    await pause(500);
+    await step('menu-levels', [['menu-levels-six', () => all('.pop.model .depth-names span').length === 6 && text('.pop.model .depth-names .on') === '最高'], ['menu-levels-pill', () => text('.capsule .pick.model').includes('最高')], ['menu-levels-under', () => {
+      const [edge, field, name] = ['.depth-edge', '.depth-field', '.depth-names .on'].map((one) => document.querySelector(`.pop.model ${one}`)) as [Element, Element, Element];
+      const box = name.getBoundingClientRect();
+      return Math.abs(new DOMMatrix(getComputedStyle(edge).transform).e + field.getBoundingClientRect().left - (box.left + box.width / 2)) < 1;
+    }], ['menu-levels-room', () => all('.pop.model .depth-names span').every((one, at, row) => one.getBoundingClientRect().height < 20 && (at === 0 || one.getBoundingClientRect().left - row[at - 1]!.getBoundingClientRect().right >= 4))]]);
+    await actions.choose('thinking', 'medium', BENCH);
+    await actions.choose('model', nameOf('medium-2026'), BENCH);
+    await reopened();
+    await step('menu-levels-near', [['menu-levels-said', () => text('.pop.model .pop-note').includes('最接近的「高」') && text('.pop.model .depth-names .on') === '高']]);
+    await actions.choose('model', nameOf('small-2026'), BENCH);
+    await reopened();
+    await step('menu-levels-none', [['menu-levels-gone', () => !present('.pop.model .depth-field[role="slider"]') && !text('.capsule .pick.model').includes('思考')]]);
+    await actions.choose('thinking', were.thinking ?? null, BENCH);
+    await actions.choose('model', usual, BENCH);
+    actions.setPop(undefined);
+    // The default taken away with others left: said in the input, and sending opens the choice; nothing is lost of what is typed.
+    await changeConnections({ remove: usual });
+    await until(() => text('.capsule .pick.model').includes('未选择模型'), 3000);
+    setField('.capsule textarea', '看一下这个项目');
+    await pause(100);
+    click('.capsule .round.go');
+    await until(() => present('.pop.model'), 3000);
+    await step('model-gone', [['model-gone-said', () => getState().settings?.default === '' && text('.capsule .pick.model').includes('未选择模型')], ['model-gone-asked', () => present('.pop.model') && getState().active === BENCH], ['model-gone-kept', () => $<HTMLTextAreaElement>('.capsule textarea')?.value === '看一下这个项目']]);
+    setField('.capsule textarea', '');
+    actions.setPop(undefined);
+    await changeConnections({ restore: usual });
+    openSettings('models');
+    await until(() => present('.conn'), 3000);
+    await addModel();
+    // Where the keys of a well-known service are given out.
+    await until(() => present('[data-service="first"]'), 6000);
+    click('[data-service="first"]');
+    await until(() => present('input[name="key"]'), 3000);
+    await step('set-key-page', [['set-key-page-there', () => present('.set-aside [data-page^="https://"]')]]);
+    click('.connect .icon[aria-label="返回"]');
+    await until(() => present('[data-way="here"]'), 3000);
+
+    // One on this computer, one at an address of its own; another for the background.
+    click('[data-way="here"]');
+    await until(() => present('.model-list'), 6000);
+    await step('set-here', [['set-here-found', () => all('.model-list [role="checkbox"]').length === 2]]);
+    say('测试并接入');
+    // Its row comes a moment before its form goes; the next one is asked for after that.
+    await until(() => all('.conn').length === 4 && !present('.connect'), 6000);
+    await addModel();
+    say('手动填写');
+    await until(() => present('.connect form'), 3000);
+    setField('.connect form .set-field input', 'gateway.example.com/v1');
+    await pause(100);
+    say('读取列表');
+    await until(() => present('.model-list'), 6000);
+    $('.connect')?.scrollIntoView({ block: 'start' });
+    await step('set-address', [['set-address-listed', () => all('.model-list [role="checkbox"]').length >= 5]]);
+    click('.model-list button');
+    await pause(100);
+    say('测试并接入');
+    await until(() => all('.conn').length === 5, 6000);
+    await pause(1700);
+    click('[data-row="backgroundModel"] .choose');
+    await until(() => present('.choices'), 2000);
+    await step('set-choice', [['set-choice-open', () => all('.choices [role="option"]').length === 6], ['set-choice-sent', () => /^发送给 .+（.+）：.*会话内容/.test(text('[data-row="backgroundModel"] .sent'))]]);
+    all('.choices [role="option"]')[2]?.click();
+    await until(() => getState().settings?.background !== undefined, 3000);
+    const names = Object.keys(getState().settings?.models ?? {});
+    const cloud = names.find((name) => getState().settings!.models[name]!.hasKey) ?? '';
+    // One whose key the service no longer takes: said in its line, and one press from the field for another.
+    click(`[data-connection="${cloud}"] .conn-name`);
+    await until(() => present('.conn-more input[type="password"]'), 2000);
+    setField('.conn-more input[type="password"]', 'sk-bad-0000');
+    await pause(100);
+    say('更换');
+    await until(() => present(`[data-connection="${cloud}"] .dot.bad`), 6000);
+    click(`[data-connection="${cloud}"] .conn-name`);
+    await until(() => !present('.conn-more'), 2000);
+    const badly = text(`[data-connection="${cloud}"] small.bad`);
+    const seen = all('.conn .btn').some((one) => one.textContent === '更换密钥');
+    await step('set-row-bad', [['set-row-bad-said', () => badly.includes('密钥无效') && seen]]);
+    say('更换密钥');
+    await pause(150);
+    if (document.activeElement?.matches('.conn-more input[type="password"]') !== true) failed('set-row-bad', 'set-row-bad-key');
+    setField('.conn-more input[type="password"]', 'sk-selftest-0123456789');
+    await pause(100);
+    say('更换');
+    await until(() => all('.conn .conn-state').length >= 3, 6000);
+    const [, ...others] = [cloud, ...(getState().settings?.models[cloud]?.keyWith ?? [])];
+    await step('set-key-shared', [['set-key-shared', () => others.length === 2 && others.every((name) => getState().settings?.models[name]?.keyMask === 'sk-····6789' && present(`[data-connection="${name}"] .conn-state`))]]);
+    // One field is kept as another is being written in: what is typed there, and the keys, stay.
+    const windowWas = getState().settings?.models[cloud]?.window;
+    const sizeField = '.conn-more input[inputmode="numeric"]';
+    const enterSize = async (words: string, size: number | undefined): Promise<void> => {
+      $(sizeField)?.focus();
+      setField(sizeField, words);
+      await pause(50);
+      $(sizeField)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await until(() => getState().settings?.models[cloud]?.window === size, 3000);
+      await pause(150);
+    };
+    setField('.conn-more input[type="password"]', 'sk-half');
+    await enterSize('123k', 123_000);
+    await step('set-key-kept', [['set-key-typed', () => $<HTMLInputElement>('.conn-more input[type="password"]')?.value === 'sk-half'], ['set-size-focus', () => document.activeElement === $(sizeField)]]);
+    setField('.conn-more input[type="password"]', '');
+    await enterSize(windowWas === undefined ? '' : String(windowWas), windowWas);
+    click(`[data-connection="${cloud}"] .conn-name`);
+    const was = getState().settings?.default;
+    say('设为默认');
+    await until(() => getState().settings?.default !== was, 3000);
+    await inTheme('light');
+    await step('set-light', [['set-background-kept', () => text('.conns').includes('后台')], ['set-default-moved', () => getState().settings?.default !== was && all('.conn-title .kind').filter((one) => one.textContent === '默认').length === 1], ['set-key-gone', () => text('.conns').includes('sk-····6789') && !document.body.innerHTML.includes('0123456789')]]);
+    goTo('look');
+    await step('set-light-look');
+    await inTheme('dark');
+
+    // Memory and growth: each switch is the service's own setting, asked again after it is turned.
+    goTo('memory');
+    const upkeep = (): HTMLElement[] => all('[data-row="keep"] .switch, [data-row="lookBack"] .switch, [data-row="grow"] .switch');
+    const stands = async (): Promise<string> => {
+      const [notes, growing] = [await actions.ask({ kind: 'memory-settings' }), await actions.ask({ kind: 'growth' })];
+      return `${'memorySettings' in notes ? `${String(notes.memorySettings.keep)} ${String(notes.memorySettings.look)}` : '?'} ${'growth' in growing ? growing.growth.drafting.state : '?'}`;
+    };
+    await until(() => upkeep().length === 3, 3000);
+    // Another area may have left one off: all begin on.
+    for (const at of [0, 1, 2]) {
+      if (upkeep()[at]?.getAttribute('aria-checked') !== 'true') upkeep()[at]?.click();
+      await until(() => upkeep()[at]?.getAttribute('aria-checked') === 'true', 3000);
+    }
+    const wasOn = await stands();
+    for (const at of [0, 1, 2]) {
+      upkeep()[at]?.click();
+      await until(() => upkeep()[at]?.getAttribute('aria-checked') === 'false', 3000);
+    }
+    const off = await stands();
+    $(row('grow'))?.scrollIntoView({ block: 'end' });
+    await step('set-growing', [['set-growing-both', () => upkeep().length === 3], ['set-growing-off', () => wasOn === 'true true going' && off === 'false false paused'], ['set-growing-sent', () => ['keep', 'lookBack', 'grow'].every((id) => /^开启后发送给 .+（.+）：/.test(text(`${row(id)} .sent`)))]]);
+    for (const at of [0, 1, 2]) {
+      upkeep()[at]?.click();
+      await until(() => upkeep()[at]?.getAttribute('aria-checked') === 'true', 3000);
+    }
+
+    // Rules.
+    goTo('permissions');
+    await until(() => present('.set-body .segmented'), 3000);
+    say('添加规则');
+    await pause(100);
+    all('.set-form .segmented')[0]?.querySelectorAll<HTMLElement>('[role="radio"]')[1]?.click();
+    setField('.set-form input', 'git status && rm -rf .');
+    await pause(100);
+    say('添加');
+    await until(() => present('.set-form .set-field.wrong'), 3000);
+    await step('set-rule-refused', [['set-rule-refused-said', () => text('.set-form .set-field.wrong').includes('只能允许单条命令')]]);
+    setField('.set-form input', 'git status');
+    await pause(100);
+    say('添加');
+    await until(() => all('.set-rules li').length === 1, 3000);
+    say('添加规则');
+    await pause(100);
+    setField('.set-form input', 'git push --force');
+    await pause(100);
+    say('添加');
+    await until(() => all('.set-rules li').length === 2, 3000);
+    $('.sectioned-page')!.scrollTop = 0;
+    await step('set-permissions', [['set-rules-two', () => all('.set-rules').length === 2 && text('.set-rules li').includes('git status')]]);
+    // Pressed twice in a row, it takes away the one that was pressed.
+    const away = all('.set-rules .btn').find((one) => one.textContent === '移除');
+    away?.click();
+    away?.click();
+    await until(() => present('.set-gone'), 3000);
+    await pause(300);
+    await step('set-rules', [['set-rules-one', () => all('.set-rules li').length === 1 && text('.set-rules li').includes('git push')]]);
+    say('撤销');
+    await until(() => all('.set-rules li').length === 2, 3000);
+    await step('set-rule-undone', [['set-rule-undone', () => all('.set-rules li').length === 2 && text('.set-rules li').includes('git status')]]);
+
+    // This computer, the version and the data, and what comes from the earlier app.
+    goTo('computer');
+    await until(() => present('.set-facts li'), 5000);
+    $('.set-facts')?.scrollIntoView({ block: 'end' });
+    await step('set-computer', [['set-computer-facts', () => all('.set-facts li').length === 7 && present('[data-fact="browser"]')]]);
+    goTo('keys');
+    await pause(300);
+    await step('set-keys', [['set-keys-there', () => text('.set-keys kbd').startsWith(bridge.platform === 'darwin' ? '⌘' : 'Ctrl+') && present('.page-name [data-act="back"]')]]);
+    click('.page-name [data-act="back"]');
+    await until(() => present('[data-act="keys"]'), 3000);
+    goTo('data');
+    await until(() => /\d/.test(text('.set-total')), 6000);
+    unfold('占用明细');
+    await until(() => present('.set-room ul') && !text('.set-room').includes('…'), 6000);
+    await step('set-about', [['set-about-order', () => text('[data-row="home"] .path') !== '']]);
+    say('导出…');
+    await until(() => present('[data-row="copy"] .set-stands.ok'), 8000);
+    say('清除');
+    await until(() => present('[data-row="caches"] .set-stands.ok'), 6000);
+    $(row('copy'))?.scrollIntoView({ block: 'end' });
+    await step('set-data', [['set-data-sizes', () => /\d (?:KB|MB|B)/.test(text('.set-total'))], ['set-exported', () => text('[data-row="copy"]').includes('sccode-')]]);
+    goTo('about');
+    await until(() => present('[data-row="report"]'), 3000);
+    unfold('查看内容');
+    await until(() => present('.set-report') && !text('.set-report').startsWith('…'), 5000);
+    $(row('report'))?.scrollIntoView({ block: 'start' });
+    await step('set-report', [['set-report-private', () => !text('.set-report').includes(bridge.about.home ?? ' ') && !/\/Users\/|\\Users\\|\/home\//.test(text('.set-report'))], ['set-no-licences', () => $('.set-body, .is-settings')?.textContent?.includes('MIT') !== true]]);
+    // What the earlier app was set up with: seen before it comes, each kind by itself, never a key.
+    goTo('import');
+    await until(() => present('[data-import="schedules"]') && present('[data-import="sessions"]'), 5000);
+    const listed = text('[data-row="import"]');
+    const had = getState().settings;
+    await step('set-setup', [
+      ['set-setup-kinds', () => ['connections', 'services', 'schedules'].every((kind) => present(`[data-import="${kind}"] .imp`)) && text('[data-import="connections"] .imp.all').includes('2 / 2') && text('[data-import="connections"] .imp.cannot').includes('不支持此接口')],
+      ['set-setup-no-key', () => listed.includes('含密钥') && listed.includes('relay.example') && !/sk-selftest|tok-selftest/.test(document.body.innerHTML)],
+    ]);
+    for (const kind of ['connections', 'services', 'schedules']) {
+      click(`[data-import="${kind}"] .btn.primary`);
+      await until(() => present(`[data-import="${kind}"] .dot.ok`) && !present(`[data-import="${kind}"] .btn.primary`), 8000);
+    }
+    const models = getState().settings?.models ?? {};
+    const came = Object.keys(models).filter((name) => had?.models[name] === undefined);
+    await step('set-setup-done', [
+      ['set-setup-there', () => ['connections', 'services', 'schedules'].every((kind) => text(`[data-import="${kind}"]`).includes('已导入'))],
+      ['set-setup-models', () => came.length === 2 && came.every((name) => models[name]?.hasKey === true) && Object.keys(had?.models ?? {}).every((name) => models[name] !== undefined) && getState().settings?.default === had?.default],
+      ['set-setup-masked', () => !/sk-selftest|tok-selftest/.test(JSON.stringify(getState().settings) + document.body.innerHTML)],
+    ]);
+    const brief = await actions.ask({ kind: 'schedules' });
+    const arrived = 'schedules' in brief ? brief.schedules.filter((one) => ['工作日早上跑测试', '每周汇总改动'].includes(one.name ?? '')) : [];
+    $('[data-import="sessions"]')?.scrollIntoView({ block: 'start' });
+    await until(() => all('[data-import="sessions"] .imp').length >= 2, 3000);
+    for (const at of [0, 1]) all('[data-import="sessions"] .imp')[at]?.click();
+    await pause(150);
+    await step('set-import', [
+      ['set-setup-paused', () => arrived.length === 2 && arrived.every((one) => one.paused !== undefined && one.next === undefined)],
+      ['set-import-some', () => $('[data-act="all-sessions"]')?.getAttribute('aria-checked') === 'mixed' && text('[data-act="all-sessions"]').includes('2 / 4')],
+    ]);
+    const tabs = getState().tabs.length;
+    click('[data-act="import-sessions"]');
+    await until(() => getState().tabs.length === tabs + 2, 8000);
+    const brought = getState().tabs.slice(-2);
+    actions.activate(BENCH);
+    // Back at the bench the window begins at its top, and rows out of sight are not drawn. The list is there before it is read again with the two marked.
+    await until(() => $('.is-settings [data-import="sessions"]') !== null, 8000);
+    $('.is-settings [data-import="sessions"]')?.scrollIntoView({ block: 'start' });
+    await until(() => all('.is-settings [data-import="sessions"] .imp .dot.ok').length === 2, 8000);
+    await step('set-imported', [['set-imported-two', () => brought.length === 2 && all('[data-import="sessions"] .imp .dot.ok').length === 2]]);
+    for (const id of brought) actions.close(id);
+    // As it was before, for the walks that follow.
+    for (const name of came) await actions.ask({ kind: 'connections', change: { remove: name } }).then((answer) => 'settings' in answer && setSettings(answer.settings));
+    for (const name of ['tracker', 'docs']) await actions.ask({ kind: 'service-remove', name });
+    for (const one of arrived) await actions.ask({ kind: 'remove-schedule', schedule: one.id });
+
+    // Other widths, and the other language.
+    await bridge.call('settings.size', 1600, 1000);
+    goTo('look');
+    actions.activate(session);
+    setPrefs({ backLight: drawn[0]!.back, backDark: drawn[0]!.back });
+    await until(() => wallState.get().shown, 4000);
+    await pause(400);
+    await step('set-wall-wide', [['set-wall-shown', () => present('.wall.there')], ['set-wall-even', () => getComputedStyle(document.querySelector('.page')!).backgroundImage === 'none']]);
+    // What floats over it, in a window as wide as most: the small window, the input, then the window docked.
+    await bridge.call('settings.size', 1180, 860);
+    toggleSmallWindow('files');
+    await until(() => present('.panel.is-files .panel-body'), 4000);
+    await pause(500);
+    // How much of what is behind it a ground covers: the fourth number of its colour, all of it where there is none.
+    const paper = (of: string, layer?: string): number => Number(getComputedStyle(document.querySelector(of)!, layer).backgroundColor.match(/[\d.]+/g)?.[3] ?? 1);
+    const solid: readonly [string, () => boolean] = ['set-wall-solid', () => present('.wall.there') && [paper('.panel'), paper('.capsule', '::before')].every((share) => share === 1) && paper('.page') < 1];
+    await step('set-wall-panel', [solid]);
+    const tools = (): string => `${String(document.querySelector<HTMLElement>('.tools')?.offsetHeight)} ${getComputedStyle(document.querySelector('.tool')!).flexDirection}`;
+    const beside = tools();
+    click('.panel [data-act="dock"]');
+    await until(() => present('.side-dock .panel-body'), 4000);
+    await pause(500);
+    await step('set-wall-docked', [['set-tools-kept', () => tools() === beside]]);
+    click('.side-dock [data-act="undock"]');
+    await until(() => present('.panel') && !present('.side-dock'), 4000);
+    await inTheme('light');
+    setPrefs({ backLight: { ...none, kind: 'drawn', id: 'dusk' }, backDark: { ...none, kind: 'drawn', id: 'dusk' } });
+    await pause(400);
+    await step('set-wall-panel-light', [solid]);
+    closeSmallWindow();
+    await until(() => !present('.panel'), 3000);
+    await bridge.call('settings.size', 1600, 1000);
+    await pause(400);
+    await step('set-wall-wide-light', [['set-wall-shown', () => present('.wall.there')]]);
+    await inTheme('dark');
+
+    // Every frame while a hand is on a slider, another wallpaper is chosen, or the window's edge is dragged.
+    await bridge.call('settings.size', 1180, 860);
+    const both = (change: Partial<Backing>): void => {
+      const next = { ...getPrefs().backDark, ...change };
+      setPrefs({ backLight: next, backDark: next });
+    };
+    both({ kind: 'drawn', id: 'aurora' });
+    await until(() => wallState.get().shown, 4000);
+    await pause(600);
+    await knowFastest();
+    const measured: Record<string, Measured> = {};
+    for (const [name, change] of [['薄纱', (at: number) => ({ veil: at * 0.7 })], ['通透度', (at: number) => ({ through: 1 - at * 0.6 })], ['虚化', (at: number) => ({ blur: Math.round(at * 24) })], ['饱和度', (at: number) => ({ saturation: Math.round(at * 150) / 100 })]] as const) {
+      measured[name] = await moving(70, (at) => both(change(at)));
+      both({ ...none, kind: 'drawn', id: 'aurora' });
+      await pause(500);
+    }
+    for (const id of DRAWN) {
+      both({ id });
+      await pause(320);
+    }
+    let turn = 0;
+    measured['換壁紙'] = await moving(60, (at) => {
+      if (Math.floor(at * 6) === turn) return;
+      turn = Math.floor(at * 6);
+      both({ id: DRAWN[turn % DRAWN.length]! });
+    });
+    const opened = $('.wall')!.getBoundingClientRect().width;
+    const sizing = watched();
+    for (let wide = 1180; wide >= 880; wide -= 60) await bridge.call('settings.size', wide, 860);
+    measured['縮放窗口'] = sizing();
+    await keepNumbers('wallpaper', measured);
+    await bridge.call('settings.size', 1180, 860);
+    await pause(400);
+    await step('set-wall-smooth', [...Object.entries(measured).map(([name, frames]) => limit(`${saidOf(name, frames)}（扣除後不超過 16 毫秒，沒有超過 50 毫秒的停頓）`, saidOf(name, frames), () => smooth(frames))), ['遮罩一直鋪滿窗口', () => opened === innerWidth && $('.wall')!.getBoundingClientRect().width === innerWidth]]);
+
+    setPrefs({ backLight: none, backDark: none });
+    actions.activate(BENCH);
+    await pause(400);
+    click('.is-settings .panel-head [data-act="full"]');
+    await pause(500);
+    await step('set-full', [['set-full-fits', () => all('.set-control > :is(.segmented, .slider)').every((one) => one.offsetWidth <= 320) && $('.set-body')!.offsetWidth <= 680]]);
+    click('.is-settings .panel-head [data-act="full"]');
+    await bridge.call('settings.size', 480, 760);
+    await pause(400);
+    const fits = (): boolean => {
+      const wider = ['.sectioned-page', '.sections'].flatMap((held) => {
+        const its = $(held)!;
+        if (its.scrollWidth <= its.clientWidth) return [];
+        const right = its.getBoundingClientRect().left + its.clientLeft + its.clientWidth;
+        return [`${held} ${String(its.scrollWidth)} in ${String(its.clientWidth)}: ${[...its.querySelectorAll<HTMLElement>('*')].filter((one) => one.getBoundingClientRect().right > right + 0.5).map((one) => `${one.tagName.toLowerCase()}.${one.className}`).slice(0, 8).join(', ')}`];
+      });
+      if (wider.length > 0) console.warn(`wider than its place: ${wider.join('; ')}`);
+      return wider.length === 0 && $('.panel.is-settings')!.getBoundingClientRect().right <= innerWidth;
+    };
+    await step('set-narrow', [['set-narrow-fits', fits], ['set-nothing-through', () => all('.chat, .overview').every((one) => getComputedStyle(one).visibility === 'hidden')]]);
+    goTo('models', 'connect');
+    await until(() => present('.service-group .service'), 6000);
+    await step('set-narrow-connect', [['set-narrow-fits', fits], ['set-search-even', () => Math.abs($('.services > .set-search')!.getBoundingClientRect().left - $('.connect h4')!.getBoundingClientRect().left) <= 1]]);
+    await bridge.call('settings.size', 1000, 860);
+    setPrefs({ language: 'en' });
+    goTo('look');
+    await step('set-english', [['set-english-fits', () => fits() && text('.sections').includes('Appearance')]]);
+    goTo('models');
+    await until(() => present('.service-group .service'), 6000);
+    await step('set-english-models', [['set-english-fits', fits]]);
+    goTo('about');
+    await pause(300);
+    await step('set-english-about', [['set-english-fits', fits]]);
+    setPrefs({ language: 'zh', theme: before.theme });
+    goTo('look');
+    press('Escape');
+    await until(() => !present('.is-settings'), 3000);
+    actions.activate(session);
+    // Other areas after this one ask for approval of the same commands.
+    const kept = await actions.ask({ kind: 'rules' });
+    for (const _ of 'rules' in kept ? kept.rules : []) await actions.ask({ kind: 'rules', remove: 0 });
+    await pause(200);
+  },
+};

@@ -1,0 +1,282 @@
+/** Answers as documents, and the view while one comes: what is sent from the input, followed, left and come back to. */
+
+import { bridge } from '../bridge.ts';
+import { setPrefs } from '../prefs.ts';
+import { actions, BENCH, getState } from '../store.ts';
+import { atEnd, box, chat, clearOfSystem, keyIn, pause, present, press, running, show, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
+
+const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
+const one = <E extends HTMLElement = HTMLElement>(selector: string): E | null => document.querySelector<E>(selector);
+const ended = async (): Promise<void> => {
+  await until(running, 5000);
+  await until(() => !running(), 60_000);
+  await pause(600);
+};
+/** Typed and sent with Enter, as a person does. */
+const say = (text: string): void => (typeIn(text), keyIn('Enter'));
+const seen = (element: Element | null): boolean => {
+  const [at, view] = [element?.getBoundingClientRect(), chat()?.getBoundingClientRect()];
+  return at !== undefined && view !== undefined && at.height > 0 && at.top >= view.top && at.bottom <= view.bottom;
+};
+const cellsRight = (table: number): string => [...(all('.md .table-box table')[table]?.querySelectorAll('th') ?? [])].map((cell) => (getComputedStyle(cell).textAlign === 'right' ? 'r' : 'l')).join('');
+
+async function documents({ step }: Walk): Promise<void> {
+  say('回答：文档');
+  await ended();
+  await until(() => present('.md .diagram-art svg'), 20_000);
+  show('.md .note-mark');
+  await step('answer-words', [
+    ['answer-marks', () => all('.note-mark').map((mark) => mark.textContent).join() === '1,2'],
+    ['answer-numbers-right', () => cellsRight(0) === 'lrrl'],
+    ['answer-wide-fades', () => all('.md .table-box').map((table) => table.classList.contains('more')).join() === 'false,true'],
+  ]);
+  one('.note-mark button')?.click();
+  await until(() => seen(one('.notes li')), 3000);
+  await step('answer-notes', [['answer-note-seen', () => seen(one('.notes li')) && document.activeElement === one('.notes li')], ['answer-notes-two', () => all('.notes li').length === 2]]);
+  one('.note-back')?.click();
+  await until(() => seen(one('.note-mark')), 3000);
+  const back = seen(one('.note-mark'));
+
+  const wide = all('.md .table-box')[1];
+  wide?.querySelector<HTMLButtonElement>('.table-copy')?.click();
+  await until(() => present('.table-menu'), 2000);
+  wide?.scrollIntoView({ block: 'center' });
+  await step('answer-table-menu', [['answer-note-back', () => back], ['answer-table-three', () => all('.table-menu button').length === 3]]);
+  press('Escape');
+  const closed = await until(() => !present('.table-menu'), 2000);
+  const scroller = wide?.querySelector<HTMLElement>('.scroll');
+  scroller?.scrollTo({ left: 9999 });
+  await until(() => wide?.classList.contains('more') === false, 2000);
+  one('.details-head')?.click();
+  await until(() => present('.details .inner .codeblock'), 2000);
+  show('.md .of-diff');
+  await step('answer-code', [
+    ['answer-menu-closed', () => closed],
+    ['answer-fade-gone', () => wide?.classList.contains('more') === false],
+    ['answer-diff-named', () => /diff/.test(one('.codeblock:has(.of-diff) .lang')?.textContent ?? '') && (one('.codeblock:has(.of-diff) .lang')?.textContent ?? '').includes('src/timeout.ts') && all('.codeblock:has(.of-diff) .code-head .icon').length === 1],
+    ['answer-details-open', () => (one('.details .inner')?.textContent ?? '').includes('两次请求来自同一客户端')],
+  ]);
+
+  show('.md .diagram');
+  await step('answer-diagram', [['answer-diagram-drawn', () => present('.md .diagram-art svg')], ['answer-diagram-bad', () => present('.md .diagram .dstate.bad') && present('.md .diagram .line.bad')]]);
+  one<HTMLButtonElement>('.md .diagram .code-head .icon[aria-label="放大"]')?.click();
+  await until(() => present('.diagram-view'), 3000);
+  await step('answer-viewer', [['answer-viewer-reached', () => whole('.diagram-view') && clearOfSystem('.diagram-view-head > span')], ['answer-viewer-fits', () => { const [art, canvas] = [one('.diagram-view-art')?.getBoundingClientRect(), one('.diagram-view-canvas')?.getBoundingClientRect()]; return art !== undefined && canvas !== undefined && art.top >= canvas.top && art.bottom <= canvas.bottom; }]]);
+  const canvas = one('.diagram-view-canvas');
+  const middle = canvas?.getBoundingClientRect() ?? new DOMRect();
+  const art = (): DOMRect => one('.diagram-view-art')?.getBoundingClientRect() ?? new DOMRect();
+  const before = art();
+  const at = { clientX: before.left, clientY: before.top };
+  for (let n = 0; n < 3; n += 1) canvas?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, ...at }));
+  await pause(100);
+  const zoomed = art();
+  const pointer = (kind: string, x: number, y: number): void => void canvas?.dispatchEvent(new PointerEvent(kind, { bubbles: true, pointerId: 1, button: 0, clientX: middle.left + x, clientY: middle.top + y }));
+  // A pointer made here is none the page can hold on to.
+  if (canvas !== null) canvas.setPointerCapture = () => undefined;
+  pointer('pointerdown', 200, 200);
+  pointer('pointermove', 120, 260);
+  pointer('pointerup', 120, 260);
+  await pause(100);
+  const moved = art();
+  await step('answer-viewer-moved', [
+    ['answer-wheel-zooms', () => zoomed.width > before.width * 1.5],
+    ['answer-wheel-point', () => Math.abs(zoomed.left - before.left) < 1.5 && Math.abs(zoomed.top - before.top) < 1.5],
+    ['answer-drag-moves', () => Math.abs(moved.left - zoomed.left + 80) < 1.5 && Math.abs(moved.top - zoomed.top - 60) < 1.5],
+  ]);
+  one<HTMLButtonElement>('[data-act="export-svg"]')?.click();
+  await pause(500);
+  one<HTMLButtonElement>('.diagram-view-head .text')?.click();
+  await step('answer-viewer-source', [['answer-source', () => (one('.diagram-view-source')?.textContent ?? '').startsWith('flowchart TD')]]);
+  press('Escape');
+  await until(() => !present('.diagram-view'), 2000);
+
+  await sizeTo(480);
+  setPrefs({ theme: 'light', language: 'en' });
+  show('.md .table-box');
+  await step('answer-narrow', [['answer-fits', () => document.documentElement.scrollWidth <= innerWidth]]);
+  show('.md .diagram');
+  await step('answer-narrow-diagram', []);
+  setPrefs({ theme: 'dark', language: 'zh' });
+  await sizeTo();
+}
+
+/** Pictures in an answer: the project's own are shown and open large; what is too large, gone or outside is named. */
+async function picturesShown({ step }: Walk): Promise<void> {
+  say('回答：图片');
+  await ended();
+  const drawn = (): readonly HTMLImageElement[] => all<HTMLImageElement>('.md .picture-open.in-words .md-img');
+  const names = (): readonly string[] => all('.md .md-img-link.of-file').map((one) => one.textContent ?? '');
+  await until(() => drawn().length === 2 && names().length === 3 && names().every((name) => /图片无法显示|MB/.test(name)), 10_000);
+  show('.md .picture-open.in-words');
+  await step('answer-pictures', [
+    ['answer-pictures-two', () => drawn().length === 2 && drawn().every((one) => one.naturalWidth > 0)],
+    ['answer-pictures-whole', () => drawn().every((one) => Math.abs(one.clientWidth / one.clientHeight - one.naturalWidth / one.naturalHeight) < 0.02)],
+  ]);
+  all('.md .md-img-link').at(-1)?.scrollIntoView({ block: 'center' });
+  await step('answer-pictures-named', [
+    ['answer-picture-big', () => /^recording\.png14 MB打开$/.test(names()[0] ?? '') && present('.md .md-img-link [data-act="open"]')],
+    ['answer-picture-none', () => names()[1] === '上一版图片无法显示' && names()[2] === 'elsewhere.png图片无法显示'],
+    ['answer-picture-web', () => (all('.md button.md-img-link').at(-1)?.textContent ?? '').includes('example.com')],
+  ]);
+  const second = all<HTMLButtonElement>('.md .picture-open.in-words')[1];
+  second?.focus();
+  second?.click();
+  await until(() => present('.picture-view img'), 3000);
+  const large = one('.picture-view img')?.getBoundingClientRect();
+  await step('answer-picture-large', [
+    ['answer-picture-larger', () => large !== undefined && large.width > (second?.clientWidth ?? 9999)],
+    ['answer-picture-held', () => document.activeElement === one('.picture-view')],
+  ]);
+  one('.picture-save')?.click();
+  await until(() => (one('.picture-save')?.getAttribute('title') ?? '') !== '', 5000);
+  await step('answer-picture-saved', [
+    ['answer-picture-save', () => /图片 \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.(svg|png)$/.test(one('.picture-save')?.title ?? '')],
+    ['answer-viewer-reached', () => whole('.picture-view')],
+  ]);
+  press('Escape');
+  const shut = await until(() => !present('.picture-view'), 2000);
+  const back = document.activeElement === second;
+  await sizeTo(480);
+  setPrefs({ theme: 'light', language: 'en' });
+  await pause(600);
+  show('.md .picture-open.in-words');
+  await step('answer-pictures-narrow', [['answer-picture-back', () => shut && back], ['answer-fits', () => document.documentElement.scrollWidth <= innerWidth && drawn().every((one) => one.getBoundingClientRect().right <= innerWidth)]]);
+  setPrefs({ theme: 'dark', language: 'zh' });
+  await sizeTo();
+}
+
+/**
+ * Watches the view while `during` holds: how often it grew, how often it was then painted away from the end, and
+ * whether it ever moved back up. Looked at as the frame is laid out, after the conversation's own observer: a task run
+ * later sees words that no frame has shown yet.
+ */
+async function watch(during: () => boolean): Promise<{ readonly grew: number; readonly lost: number; readonly back: number }> {
+  let [grew, lost, back] = [0, 0, 0];
+  let before = chat()?.scrollTop ?? 0;
+  let tall = chat()?.scrollHeight ?? 0;
+  const observer = new ResizeObserver(() => {
+    const view = chat();
+    if (view === null) return;
+    grew += 1;
+    if (!atEnd()) lost += 1;
+    if (view.scrollTop < before - 1 && view.scrollHeight >= tall) back += 1;
+    before = view.scrollTop;
+    tall = view.scrollHeight;
+  });
+  const content = chat()?.firstElementChild;
+  if (content instanceof Element) observer.observe(content);
+  while (during()) await pause(50);
+  observer.disconnect();
+  return { grew, lost, back };
+}
+
+async function following({ step }: Walk): Promise<void> {
+  // Sent from far up: the view goes to the end, and keeps to it while the words come.
+  chat()?.scrollTo({ top: 0 });
+  await until(() => present('.to-latest'), 3000);
+  say('回答：很长');
+  await until(running, 5000);
+  const went = await until(atEnd, 1500);
+  await until(() => (all('.msg.agent .md').at(-1)?.textContent ?? '').includes('第 3 处'), 20_000);
+  const until10 = performance.now() + 2500;
+  const followed = await watch(() => running() && performance.now() < until10);
+  // Not enough growth is a walk that looked too late; any lost is the view left behind.
+  console.warn(`answer: followed ${String(followed.grew)} growths, ${String(followed.lost)} away from the end, ${String(followed.back)} back`);
+  await step('answer-follows', [['answer-sent-end', () => went], ['answer-kept-end', () => followed.grew > 20 && followed.lost === 0], ['answer-never-back', () => followed.back === 0]]);
+  // Read further up, slowly: a few pixels at a time, the words still coming. The view stays with the reader.
+  for (let n = 0; n < 40; n += 1) {
+    chat()?.scrollBy({ top: -6 });
+    await new Promise((done) => requestAnimationFrame(done));
+  }
+  const top = chat()?.scrollTop ?? 0;
+  const free = !atEnd();
+  const coming = running();
+  await pause(900);
+  const stayed = Math.abs((chat()?.scrollTop ?? 0) - top) < 2;
+  console.warn(`answer: left at ${String(top)}, now ${String(chat()?.scrollTop ?? 0)}; still coming ${String(coming)}`);
+  await step('answer-left', [['answer-slow-up', () => free], ['answer-stays', () => coming && stayed], ['answer-latest', () => present('.to-latest')]]);
+  // Said again while it is at work, from up there: to the end once more.
+  one<HTMLButtonElement>('.to-latest')?.click();
+  await until(atEnd, 3000);
+  await ended();
+  await step('answer-ended', [['answer-at-end', atEnd], ['answer-input-free', () => box()?.value === '']]);
+}
+
+/** What waits for the person, in the input: the model's questions, and whose an approval is. */
+async function questions({ step }: Walk): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+  await actions.choose('mode', 'careful');
+  say('提问：两个');
+  await until(() => present('.capsule .ask .opt'), 10_000);
+  const head = (): string => one('.capsule .ask .q-head')?.textContent ?? '';
+  const right = (selector: string): number => one(selector)?.getBoundingClientRect().right ?? -99;
+  await step('answer-question', [
+    ['answer-question-skip', () => { const [skip, card] = [one('.capsule .ask [data-act="skip"]')?.getBoundingClientRect(), one('.capsule .ask')?.getBoundingClientRect()]; return skip !== undefined && card !== undefined && right('.capsule .ask') - skip.right < 60 && skip.top - card.top < 16; }],
+    ['answer-question-first', () => !head().includes('本轮第')],
+    ['answer-question-options', () => all('.capsule .ask .opt').length === 2],
+  ]);
+  keyIn('1');
+  await until(() => head().includes('本轮第 2 个问题'), 10_000);
+  await step('answer-question-second', [['answer-question-nth', () => head().includes('本轮第 2 个问题')], ['answer-question-kept', () => (one('.asked-card .asked-a')?.textContent ?? '') === '仅包含用户可见的改动']]);
+  say('用 0.4.0');
+  await until(() => !running(), 20_000);
+
+  say('提问：成员');
+  await until(() => present('.capsule .ask .of-member'), 20_000);
+  await step('answer-member-asks', [['answer-member-named', () => one('.capsule .ask .of-member')?.textContent === '成员 · 测试']]);
+  keyIn('Escape');
+  await until(() => !present('.capsule .ask') && !running(), 20_000);
+  await pause(600);
+}
+
+/** Asked while the person is away: nothing waits, and the conversation says what became of it. */
+async function awayFrom({ step }: Walk): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+  say('提问：两个');
+  await until(() => present('.capsule .ask .opt'), 10_000);
+  // One is on screen as they leave; the next two are asked while they are gone.
+  await actions.ask({ kind: 'presence', away: true });
+  await until(() => !running(), 20_000);
+  say('提问：两个');
+  await ended();
+  await actions.ask({ kind: 'presence', away: false });
+  const said = (): readonly string[] => all('.asked-card .asked-a').map((one) => one.textContent ?? '');
+  await step('answer-away', [['answer-away-all', () => said().map((words) => words === '离开期间收到的问题不等待回答，已按无人回答处理' ? 'why' : words).join() === 'why,无人回答,无人回答,why'], ['answer-away-goes-on', () => !present('.capsule .ask') && (all('.msg.agent .md').at(-1)?.textContent ?? '') !== '']]);
+  await sizeTo(480);
+  setPrefs({ theme: 'light', language: 'en' });
+  await pause(700);
+  await step('answer-away-narrow', [['answer-away-english', () => said().length > 0 && said().every((words) => /^(No one available to answer|Questions asked while you are away)/.test(words))], ['answer-acts-line', () => all('.msg.person .acts').every((one) => one.clientHeight < 30 && one.getBoundingClientRect().left >= 0)], ['answer-fits', () => document.documentElement.scrollWidth <= innerWidth]]);
+  setPrefs({ theme: 'dark', language: 'zh' });
+  await sizeTo();
+}
+
+export const walk: AreaWalk = {
+  titles: {
+    'answer-question': '提問：選項和「跳过」', 'answer-question-skip': '「跳过 Esc」在右上角，旁邊是收起', 'answer-question-first': '第一個不寫第幾個', 'answer-question-options': '兩個選項',
+    'answer-question-second': '同一輪再問一次', 'answer-question-nth': '寫著「本轮第 2 个问题」', 'answer-question-kept': '上一問和回答留在對話裡', 'answer-member-asks': '成員請求批准', 'answer-member-named': '寫著是哪個成員',
+    'answer-words': '回答：腳註的號、數字列靠右、寬表右邊漸隱', 'answer-marks': '腳註按出現的次序編號', 'answer-numbers-right': '全是數字的列靠右，時間不算', 'answer-wide-fades': '只有寬表漸隱',
+    'answer-notes': '點腳註：到末尾的說明', 'answer-note-seen': '說明在眼前，焦點在上面', 'answer-notes-two': '兩條說明在末尾', 'answer-note-back': '點 ↩ 回到正文',
+    'answer-table-menu': '表格：複製為 Markdown、複製為 CSV、導出 CSV', 'answer-table-three': '三項', 'answer-menu-closed': 'Esc 關掉',
+    'answer-code': '代碼塊：語言和文件名；diff 只有複製；折疊的內容打開', 'answer-fade-gone': '滾到頭不再漸隱', 'answer-diff-named': 'diff 寫著文件名，沒有換行按鈕', 'answer-details-open': '折疊的內容跨幾塊也在裡面',
+    'answer-diagram': '流程圖：畫出來的和畫不出來的', 'answer-diagram-drawn': '畫出來了', 'answer-diagram-bad': '寫明原因，標出那一行',
+    'answer-viewer': '流程圖鋪滿窗口：先適合窗口', 'answer-viewer-reached': '標題和按鈕不被系統的按鈕壓住，點得到', 'answer-viewer-fits': '整張在畫布裡', 'answer-viewer-moved': '滾輪縮放、拖動平移', 'answer-wheel-zooms': '滾輪放大', 'answer-wheel-point': '指著的那一點不動', 'answer-drag-moves': '拖多少走多少',
+    'answer-viewer-source': '源碼', 'answer-source': '原文', 'answer-narrow': '480 寬、淺色、英文', 'answer-fits': '沒有東西出界', 'answer-narrow-diagram': '480 寬：流程圖',
+    'answer-pictures': '回答裡的本地圖片：項目裡的直接顯示', 'answer-pictures-two': '兩張都在（PNG 和 SVG）', 'answer-pictures-whole': '原比例', 'answer-pictures-named': '顯示不了的寫名字', 'answer-picture-big': '太大：名字、大小、「打开」', 'answer-picture-none': '沒有的、在項目外的：「图片无法显示」', 'answer-picture-web': '網上的圖仍是鏈接',
+    'answer-picture-large': '點開放大', 'answer-picture-larger': '比原處大', 'answer-picture-held': '焦點在大圖上', 'answer-picture-saved': '大圖：另存為', 'answer-picture-save': '存成一個圖片文件，名字帶時間', 'answer-pictures-narrow': '圖片：480 寬、淺色、英文', 'answer-picture-back': 'Esc 關掉，焦點回到原處',
+    'answer-away': '離開時問的問題', 'answer-away-all': '三個都寫「无人可答」，每張卡說一次為什麼', 'answer-away-goes-on': '不等待，接著回答', 'answer-away-narrow': '无人可答：480 寬、淺色、英文', 'answer-away-english': '英文', 'answer-acts-line': '自己的話下面那行操作不折行',
+    'answer-follows': '從輸入框發送：回到底部，邊出字邊貼著底', 'answer-sent-end': '發送後到了底部', 'answer-kept-end': '每一幀都在底部', 'answer-never-back': '沒有往回跳',
+    'answer-left': '慢慢往上翻：不被拽回去', 'answer-slow-up': '翻上去了', 'answer-stays': '繼續出字時位置不動', 'answer-latest': '有「回到最新」', 'answer-ended': '回到最新，直到回答結束', 'answer-at-end': '在底部', 'answer-input-free': '輸入框是空的',
+  },
+  async run(walk) {
+    await actions.newSession(bridge.selftestProject);
+    await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+    await actions.choose('mode', 'trust');
+    await documents(walk);
+    await picturesShown(walk);
+    await following(walk);
+    await questions(walk);
+    await awayFrom(walk);
+  },
+};

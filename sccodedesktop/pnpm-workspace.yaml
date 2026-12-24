@@ -1,0 +1,24 @@
+# One package per part of the product. Added as each part gets code.
+packages:
+  - home
+  - kernel
+  - model
+  - ruler
+  - hands
+  - session
+  # Listed one by one.
+  - surfaces/desktop
+  - surfaces/service
+
+# Install scripts: none run unless listed true here. Two only build optional native helpers we do not use; esbuild's
+# only checks its binary (it comes as an optional dependency); Electron's unpacks the app, from the local cache when it
+# is there. node-pty's uses the binary that comes with it on macOS and Windows, and builds one on Linux (needs
+# python3, make and a C++ compiler there).
+allowBuilds:
+  '@google/genai': false
+  protobufjs: false
+  esbuild: false
+  electron: true
+  node-pty: true
+  # Comes with electron-builder for a kind of installer we do not make.
+  electron-winstaller: false

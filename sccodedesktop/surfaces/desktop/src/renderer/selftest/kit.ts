@@ -1,0 +1,219 @@
+/**
+ * What the window's self-test is made of (`selftest.mjs`, `selftest.ts`): waiting, clicking and typing as a person
+ * would, and steps that keep a picture and check what is on screen. Each area walks its own part in its own file here,
+ * and says in words what its steps and checks mean (`titles`, for the report).
+ */
+
+import { bridge } from '../bridge.ts';
+import { follows } from '../follow.ts';
+import { getPrefs } from '../prefs.ts';
+import { actions, BENCH, getState, questionsIn } from '../store.ts';
+
+/** How long each step stays on screen before its picture: long enough to see what changed; off screen, for what moves to come to rest. */
+export const SHOW_MS = bridge.selftestHidden ? 500 : 1200;
+
+export interface Check {
+  readonly what: string;
+  readonly ok: boolean;
+}
+
+export interface Step {
+  readonly name: string;
+  readonly picture?: string;
+  readonly checks: readonly Check[];
+}
+
+export const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+/** On screen, not only in the page: an element hidden by a style does not count. */
+export const present = (selector: string): boolean => {
+  const element = document.querySelector(selector);
+  return element !== null && element.getClientRects().length > 0;
+};
+
+/** Waits until `what` holds, at most `ms`; says whether it came to hold. */
+export async function until(what: () => boolean, ms = 20_000): Promise<boolean> {
+  const end = performance.now() + ms;
+  while (!what()) {
+    if (performance.now() > end) return false;
+    await pause(100);
+  }
+  return true;
+}
+
+export const running = (): boolean => getState().active !== BENCH && getState().sessions[getState().active]?.running === true;
+
+/** The window's own size, as a person dragging its edge changes it: what follows the window's width follows. */
+export async function sizeTo(width = 1000, height = 860): Promise<void> {
+  await bridge.call('changes.test-size', width, height);
+  await until(() => Math.abs(window.innerWidth - width) < 3, 3000);
+  await pause(250);
+}
+
+/** Brings an element into the middle of the conversation, so the picture shows it. */
+export function show(selector: string): void {
+  document.querySelector(selector)?.scrollIntoView({ block: 'center' });
+}
+
+/** A key as a person presses it: where the keys are, so that what is innermost hears it first. */
+export const press = (key: string): void => void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+/** Where words are typed now: the input, or in its place the field of the question that waits. */
+export const box = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('.capsule .words:not([hidden]) textarea') ?? document.querySelector('.capsule .q-own textarea');
+/** Fills a field as typing would: through the element's own setter, so a page that holds its value hears it too. */
+const fill = (field: HTMLInputElement | HTMLTextAreaElement, value: string): void => {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field) as object, 'value')?.set?.call(field, value);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+};
+/** Types into the input as a person would. */
+export const typeIn = (text: string): void => {
+  const input = box();
+  if (input === null) return;
+  input.focus();
+  fill(input, text);
+};
+export function setField(selector: string, value: string): void {
+  const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+  if (field !== null) fill(field, value);
+}
+/** A key pressed in the input. */
+export const keyIn = (key: string): void => void box()?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+/** Types a slash and a word, and chooses the first row the menu keeps. */
+export async function slashPick(word: string): Promise<boolean> {
+  typeIn(`/${word}`);
+  const shown = await until(() => present('.fn .fn-item'), 3000);
+  keyIn('Enter');
+  return shown;
+}
+export const chat = (): HTMLElement | null => document.querySelector('.chat');
+export const atEnd = (): boolean => {
+  const box = chat();
+  return box !== null && follows(box);
+};
+
+/** The last words of the conversation end above the input, however tall it is. */
+export const clearOfInput = (): boolean => {
+  const last = [...document.querySelectorAll('.chat .msg')].at(-1);
+  const input = document.querySelector('.dock');
+  return last !== undefined && input !== null && last.getBoundingClientRect().bottom <= input.getBoundingClientRect().top;
+};
+
+/** Where the last words of the conversation have faded out, scrolled away from its end; the mask's last stop says it. */
+const wordsEnd = (): number => {
+  const box = chat();
+  if (box === null) return 0;
+  const stop = [...getComputedStyle(box).maskImage.matchAll(/calc\(100% - ([\d.]+)px\)/g)].at(-1);
+  return box.getBoundingClientRect().bottom - Number(stop?.[1] ?? 0);
+};
+/** What stands over the input lies on no words: the conversation ends above it, or has faded out by then. */
+export const overNoWords = (selector: string): boolean => {
+  const over = document.querySelector(selector)?.getBoundingClientRect();
+  const last = [...document.querySelectorAll('.chat .msg')].at(-1);
+  if (over === undefined || last === undefined) return false;
+  return over.top >= Math.min(wordsEnd(), last.getBoundingClientRect().bottom);
+};
+
+/** Where the system's own buttons lie over the page: none where it draws a bar itself, or takes them away. */
+function systemButtons(): DOMRect | undefined {
+  const { dataset } = document.documentElement;
+  if (dataset['bar'] === 'system' || dataset['full'] !== undefined) return undefined;
+  if (bridge.platform === 'darwin') return new DOMRect(0, 0, 70 / getPrefs().zoom, 40);
+  const free = (navigator as unknown as { readonly windowControlsOverlay?: { getTitlebarAreaRect(): DOMRect } }).windowControlsOverlay?.getTitlebarAreaRect();
+  return free === undefined || free.width === 0 ? undefined : new DOMRect(free.right, 0, window.innerWidth - free.right, free.height);
+}
+const meet = (a: DOMRect, b: DOMRect): boolean => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+const region = (one: Element): string => getComputedStyle(one).getPropertyValue('-webkit-app-region');
+/** A press on it moves the window instead: it lies where the bar is, and neither it nor what holds it says otherwise. */
+const drags = (one: Element, box: DOMRect): boolean => {
+  for (let at: Element | null = one; at !== null; at = at.parentElement) if (region(at) !== 'none' && region(at) !== '') return region(at) === 'drag';
+  return [...document.querySelectorAll('.titlebar, .tabs')].some((bar) => region(bar) === 'drag' && meet(bar.getBoundingClientRect(), box));
+};
+
+/**
+ * What can be pressed or written in and is out of reach: beyond the window's sides, cut by what holds it and does not
+ * scroll, under the system's own buttons, or where a press moves the window.
+ */
+export function outOfReach(within = 'body'): string[] {
+  const system = systemButtons();
+  return [...document.querySelectorAll<HTMLElement>(`${within} :is(button, input, textarea, select, a[href], [role="switch"], [role="slider"])`)].flatMap((one) => {
+    const box = one.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0 || !one.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || one.closest('[inert], [aria-hidden="true"]') !== null) return [];
+    const said = (why: string): string[] => [`${one.tagName.toLowerCase()}.${one.className} “${one.getAttribute('aria-label') ?? one.textContent?.trim().slice(0, 24) ?? ''}” ${why}`];
+    let [left, right] = [0, window.innerWidth];
+    for (let holder = one.parentElement; holder !== null; holder = holder.parentElement) {
+      const { overflowX } = getComputedStyle(holder);
+      if (overflowX === 'visible') continue;
+      // Brought into view by scrolling sideways.
+      if (overflowX !== 'hidden' && overflowX !== 'clip' && holder.scrollWidth > holder.clientWidth + 1) return [];
+      const its = holder.getBoundingClientRect();
+      // Scrolled out of what holds it: brought back by scrolling, and nothing to press until then.
+      if (getComputedStyle(holder).overflowY !== 'visible' && (box.top + box.height / 2 < its.top || box.top + box.height / 2 > its.bottom)) return [];
+      [left, right] = [Math.max(left, its.left), Math.min(right, its.right)];
+    }
+    if (box.left < left - 1 || box.right > right + 1) return said(`${String(Math.round(box.left))}–${String(Math.round(box.right))} in ${String(Math.round(left))}–${String(Math.round(right))}`);
+    // What is covered by another layer is not pressed at all.
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    if (top === null || !(one.contains(top) || top.contains(one))) return [];
+    if (system !== undefined && meet(system, box)) return said('under the system\'s buttons');
+    return drags(one, box) ? said('where a press moves the window') : [];
+  });
+}
+/** The words of an element are not under the system's buttons. */
+export function clearOfSystem(selector: string): boolean {
+  const [one, system] = [document.querySelector(selector), systemButtons()];
+  if (one === null) return false;
+  const words = document.createRange();
+  words.selectNodeContents(one);
+  return system === undefined || !meet(system, words.getBoundingClientRect());
+}
+/** All of it is within reach; what is not is said in the report. */
+export const whole = (within?: string): boolean => {
+  const found = outOfReach(within);
+  if (found.length > 0) console.warn(`out of reach: ${found.join('; ')}`);
+  return found.length === 0;
+};
+/** A path, or words with paths in them, written the same way on every system. */
+export const slashed = (text: string): string => text.replaceAll('\\', '/');
+
+/** Says yes to every key the session waits for, as a person pressing 批准 would. */
+export function approveAll(): void {
+  for (const question of questionsIn(getState(), getState().active)) if (question.kind === 'key') actions.answer(question.question, true);
+}
+
+/** Every button in the tools row that opens a small window, as the row shows them now. */
+export const toolButtons = (): string[] => [...document.querySelectorAll<HTMLButtonElement>('.tools [data-tool]')].map((button) => button.dataset['tool'] ?? '').filter((tool) => tool !== '');
+
+export interface Walk {
+  /** Pictures the window after a moment, and checks what should be on it. */
+  step(name: string, checks?: readonly (readonly [string, () => boolean])[]): Promise<void>;
+  failed(name: string, what: string): void;
+  /** Clicks a real button, pictures the small window it opens, and closes it again with Escape. */
+  opens(name: string, selector: string): Promise<void>;
+}
+
+export interface AreaWalk {
+  /** What its steps and checks mean, in words, for the report. */
+  readonly titles: Readonly<Record<string, string>>;
+  /** Walks its part: begins with a session of the self-test's project in front, and leaves one there. */
+  run(walk: Walk): Promise<void>;
+}
+
+/** The walk's hands, and the steps they keep. */
+export function walking(titles: Readonly<Record<string, string>>): { readonly walk: Walk; readonly steps: Step[] } {
+  const steps: Step[] = [];
+  const step: Walk['step'] = async (name, checks = []) => {
+    await pause(SHOW_MS);
+    const picture = await bridge.selftestShot(name);
+    steps.push({ name, ...(picture === undefined ? {} : { picture }), checks: checks.map(([what, ok]) => ({ what, ok: ok() })) });
+    await bridge.selftestSoFar({ at: new Date().toISOString(), steps, titles });
+  };
+  const failed: Walk['failed'] = (name, what) => void steps.push({ name, checks: [{ what, ok: false }] });
+  const opens: Walk['opens'] = async (name, selector) => {
+    const button = document.querySelector<HTMLButtonElement>(selector);
+    if (button === null) return failed(name, 'button-missing');
+    button.click();
+    const shown = await until(() => present('.panel .panel-body'), 5000);
+    await step(name, [['panel-open', () => shown]]);
+    press('Escape');
+    await until(() => !present('.panel'), 3000);
+  };
+  return { walk: { step, failed, opens }, steps };
+}

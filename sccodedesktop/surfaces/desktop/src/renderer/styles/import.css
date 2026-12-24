@@ -1,0 +1,37 @@
+/* Conversations had elsewhere (settings, 導入): where from. */
+.import-from { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
+.import-from button { display: inline-flex; align-items: center; gap: 8px; height: var(--h-m); padding: 0 12px 0 10px; border: 0; border-radius: var(--r-pill); background: var(--hover); color: var(--fg-2); font-size: 13px; }
+.import-from button:hover { background: var(--hover-strong); color: var(--fg); }
+.import-from button[aria-checked="true"] { background: var(--fg); color: var(--on-fg); }
+.import-from img, .import-from svg { width: 16px; height: 16px; flex: none; }
+.import-from img { border-radius: var(--r-chip); }
+/* Drawn for a dark ground: on a light one it stands on a dark plate of its own. */
+.import-from img.light { background: #1b1b1b; }
+.import-from .num { font-size: 12px; color: var(--fg-3); }
+/* In view however long the list is, over it as the settings' other buttons are (`.set-finish`). */
+.import-foot { position: sticky; bottom: -16px; z-index: 2; margin: 0 -12px; padding: 8px 12px; border-radius: 0 0 var(--r-well) var(--r-well); background: linear-gradient(var(--sunk), var(--sunk)) var(--sheet-solid); }
+.soft-end:has(.import-foot) { -webkit-mask-image: none; mask-image: none; animation: none; }
+
+/* A conversation brought in, at the top of the one that carries it on: one line, its messages under it when opened. */
+.brought-head { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-well); background: var(--sunk); color: var(--fg-3); font-size: 13px; text-align: left; }
+.brought-head:hover { color: var(--fg); }
+.brought-head:focus-visible, .brought-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.brought-head > .ell { flex: 1; min-width: 0; }
+.brought-head > small { flex: none; font-size: 12px; color: var(--fg-3); }
+.brought-head > svg { flex: none; width: 16px; height: 14px; }
+:is(.brought-head, .brought-tool) > svg:last-child:not(:only-child) { width: 12px; height: 12px; }
+:is(.brought-head, .brought-tool):active { transform: none; }
+.brought-head > svg:last-child, .brought-tool > svg:last-child { transition: transform var(--t-open) var(--ease-out); }
+:is(.brought-head, .brought-tool)[aria-expanded="true"] > svg:last-child { transform: rotate(90deg); }
+.brought-tool { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); font-size: 13px; text-align: left; }
+button.brought-tool:hover { color: var(--fg); }
+.brought-tool > svg { flex: none; width: 16px; height: 14px; }
+.brought-what { flex: none; }
+.brought-what.bad { color: var(--bad); }
+.brought-object { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+.brought-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); }
+.brought-steps { padding: 0 0 8px 24px; }
+.brought-steps .brought-tool { min-height: 28px; }
+.brought-output { margin: 0 12px 12px 36px; user-select: text; max-height: 300px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 20px; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .brought-head > small { display: none; } }
+@media (prefers-reduced-motion: reduce) { .brought-head > svg:last-child, .brought-tool > svg:last-child { transition: none; } }

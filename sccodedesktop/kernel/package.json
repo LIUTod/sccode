@@ -1,0 +1,12 @@
+{
+  "name": "@sccode/kernel",
+  "private": true,
+  "type": "module",
+  "description": "The loop: ask the model, do what it says, until it stops. Facts out; the person's hand in.",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@sccode/home": "workspace:*"
+  }
+}

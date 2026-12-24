@@ -1,0 +1,176 @@
+/** The words a face uses: steps, stretches of work, the line a turn ends with, the pace of the model's words. */
+
+import { describe, expect, it } from 'vitest';
+
+import type { CallView, TurnView } from './transcript.ts';
+import { answersIn, answersSaid, duration, kindOfStep, reveal, step, stretch, turnLine } from './words.ts';
+
+const call = (tool: string, args: unknown): CallView => ({ id: 'c1.1', tool, args, nested: [] });
+const project = '/work/shop';
+
+describe('a step', () => {
+  it('a verb and what it acts on: paths within the project, the first line of a command, an address', () => {
+    expect(step(call('read', { path: '/work/shop/src/cart.ts' }), project, 'zh')).toEqual({ verb: '读取', object: 'src/cart.ts' });
+    expect(step(call('edit', { path: '/elsewhere/a.ts' }), project, 'en')).toEqual({ verb: 'Editing', object: '/elsewhere/a.ts' });
+    expect(step(call('shell', { command: 'pnpm test\n--watch=false' }), project, 'zh')).toEqual({ verb: '运行', object: 'pnpm test' });
+    expect(step(call('web.fetch', { url: 'https://docs.example/api' }), project, 'en')).toEqual({ verb: 'Opening', object: 'docs.example/api' });
+    expect(step(call('python', { code: 'x = 1' }), project, 'zh')).toEqual({ verb: '运行 Python', object: '' });
+    expect(step(call('read', { path: 'C:\\shop\\src\\a.ts' }), 'C:\\shop', 'zh')).toEqual({ verb: '读取', object: 'src\\a.ts' });
+  });
+});
+
+describe('a step that is over', () => {
+  it('in the past in English; the same in Chinese', () => {
+    const read = { id: 'c1.1', tool: 'read', args: { path: '/p/src/a.ts' }, nested: [] };
+    expect(step(read, '/p', 'en')).toEqual({ verb: 'Reading', object: 'src/a.ts' });
+    expect(step(read, '/p', 'en', true)).toEqual({ verb: 'Read', object: 'src/a.ts' });
+    expect(step(read, '/p', 'zh', true)).toEqual({ verb: '读取', object: 'src/a.ts' });
+    expect(step({ ...read, tool: 'shell', args: { command: "sccode call jobs.list '{}'" } }, '/p', 'en', true)).toEqual({ verb: 'Listed background commands', object: '' });
+    expect(step({ ...read, tool: 'shell', args: { command: `sccode call about '{"topic":"memory"}'` } }, '/p', 'zh')).toEqual({ verb: '查阅 sccode 的功能说明', object: '' });
+    expect(kindOfStep({ ...read, tool: 'shell', args: { command: "sccode call web.fetch '{}'" } })).toBe('fetch');
+  });
+});
+
+describe('a step through the library', () => {
+  it('each has its own verb: a member by its name, pages, schedules, an outside service', () => {
+    const zh = (tool: string, args: unknown): string => Object.values(step(call(tool, args), project, 'zh')).join(' ').trim();
+    expect(zh('member', { name: 'api', task: 'Change the API.\nAll of it.' })).toBe('派给成员 api · Change the API.');
+    expect(zh('member', { to: 'api', task: 'Also the tests.' })).toBe('派给成员 api · Also the tests.');
+    expect(zh('browser.open', { url: 'https://a.example/b' })).toBe('打开网页 a.example/b');
+    // A page of the project's own, as any file of it; its whole address says where this computer keeps the project.
+    expect(zh('browser.open', { url: 'file:///work/shop/out/%E9%A6%96%E9%A1%B5.html?a=1' })).toBe('打开网页 out/首页.html');
+    expect(zh('browser.open', { url: 'file:///elsewhere/a.html' })).toBe('打开网页 /elsewhere/a.html');
+    expect(zh('browser.open', { url: 'file:///bad%.html' })).toBe('打开网页 file:///bad%.html');
+    expect(zh('browser.type', { ref: 'e4', text: 'hello', page: 2 })).toBe('在 2 号页输入 hello');
+    expect(zh('browser.click', { ref: 'e21', page: 2 })).toBe('在 2 号页点击');
+    // The page it worked on last, when none is named.
+    expect(zh('browser.click', { ref: 'e21' })).toBe('在网页中点击');
+    // What the page calls it, once it is told apart; its number says nothing to a person.
+    expect(Object.values(step({ ...call('browser.click', { ref: 'e21' }), gate: { allow: true, by: 'rule', about: '保存地址' } }, project, 'zh')).join(' ')).toBe('在网页中点击 保存地址');
+    expect(zh('browser.snapshot', { page: 3 })).toBe('读取 3 号页');
+    expect(zh('browser.show', { page: 3 })).toBe('显示 3 号页');
+    expect(zh('browser.press', { key: 'Enter' })).toBe('在网页中按键 Enter');
+    expect(zh('browser.upload', { files: ['/work/shop/a.png', '/work/b.pdf'], page: 1 })).toBe('向 1 号页上传文件 a.png, b.pdf');
+    expect(zh('browser.wait', { until: 'text', text: 'Done', page: 1 })).toBe('等待 1 号页 Done');
+    expect(zh('terminal.wait', { terminal: 1, until: 'ready on' })).toBe('等待 1 号终端 ready on');
+    expect(zh('terminal.wait', { terminal: 1, until: 'text', text: 'ready on' })).toBe('等待 1 号终端 ready on');
+    expect(zh('terminal.wait', { terminal: 1, until: 'quiet' })).toBe('等待 1 号终端');
+    expect(zh('browser.choose', { ref: 'e4', choices: ['红', '蓝'] })).toBe('在网页中选择 红, 蓝');
+    expect(zh('browser.scroll', { down: 400, page: 2 })).toBe('滚动 2 号页');
+    expect(zh('browser.save', { url: 'https://a.example/b.pdf' })).toBe('从网页保存文件 a.example/b.pdf');
+    expect(step(call('browser.reload', { page: 1 }), project, 'en', true)).toEqual({ verb: 'Reloaded page 1', object: '' });
+    expect(step(call('browser.eval', { js: '1', page: 1 }), project, 'en')).toEqual({ verb: 'Running a script on page 1', object: '' });
+    expect(step(call('browser.pages', {}), project, 'en')).toEqual({ verb: 'Listing pages', object: '' });
+    expect(zh('schedule.add', { task: 'Check the dependencies.' })).toBe('设置定时任务 Check the dependencies.');
+    expect(zh('todo', { items: [{ text: 'a', state: 'completed' }, { text: 'b', state: 'doing' }] })).toContain('1/2');
+    expect(zh('jobs.stop', { id: 'j1' })).toBe('停止后台命令');
+    expect(zh('mcp.files.read_file', {})).toBe('调用 MCP 服务 files · read_file');
+    expect(step(call('goal.done', {}), project, 'en')).toEqual({ verb: 'Marking the goal as done', object: '' });
+    expect(step(call('something.new', {}), project, 'zh')).toEqual({ verb: '调用', object: 'something.new' });
+  });
+
+  it('terminals by their numbers: opened, typed in, a key pressed, read, waited on, shown, closed', () => {
+    const said = (tool: string, args: unknown, language: 'zh' | 'en' = 'zh'): string => Object.values(step(call(`terminal.${tool}`, args), project, language)).join(' ').trim();
+    expect(said('open', { command: 'pnpm dev\n', name: 'dev' })).toBe('打开终端 pnpm dev');
+    expect(said('open', { name: 'dev' })).toBe('打开终端 dev');
+    expect(said('open', {})).toBe('打开终端');
+    expect(said('type', { terminal: 2, text: 'rs\n' })).toBe('在 2 号终端输入 rs');
+    expect(said('press', { terminal: 2, key: 'Down', times: 3 })).toBe('在 2 号终端按键 Down ×3');
+    expect(said('press', { terminal: 2, key: 'Enter' }, 'en')).toBe('Pressing a key in terminal 2 Enter');
+    expect(said('read', { terminal: 1 })).toBe('读取 1 号终端');
+    expect(said('wait', { terminal: 1, until: 'text', text: 'ready' })).toBe('等待 1 号终端 ready');
+    expect(said('wait', { terminal: 1, until: 'ended' }, 'en')).toBe('Waiting for terminal 1');
+    expect(said('show', { terminal: 1 })).toBe('切换到 1 号终端');
+    expect(said('close', { terminal: 1 })).toBe('关闭 1 号终端');
+    expect(said('list', {})).toBe('查看终端');
+    expect(said('read', {}, 'en')).toBe('Reading a terminal');
+    const done = [call('terminal.open', {}), call('terminal.type', { terminal: 1 }), call('terminal.press', { terminal: 1 }), call('terminal.read', { terminal: 1 }), call('terminal.wait', { terminal: 1 }), call('terminal.list', {})];
+    expect(stretch(done, project, 'zh', false)).toBe('已打开 1 个终端、在终端输入 2 次并读取 3 次终端');
+    expect(stretch(done, project, 'en', false)).toBe('Opened 1 terminal, typed in terminals 2 times and read terminals 3 times');
+  });
+
+  it('a command that only calls the library reads as what it calls, not as a command with JSON in it', () => {
+    const wrapped: CallView = { ...call('shell', { command: `sccode call browser.open '{"url":"https://a.example"}'` }), nested: [call('browser.open', { url: 'https://a.example' })] };
+    expect(step(wrapped, project, 'zh')).toEqual({ verb: '打开网页', object: 'a.example' });
+    expect(stretch([wrapped, wrapped], project, 'zh', false)).toBe('已打开 2 个网页');
+    // Before the library has heard of it, its name is read from the command.
+    expect(step(call('shell', { command: `sccode call browser.open '{"url":"https://a.example"}'` }), project, 'zh')).toEqual({ verb: '打开网页', object: 'a.example' });
+    // A script that also calls it stays a script.
+    expect(step({ ...call('shell', { command: 'node build.mjs' }), nested: [call('web.fetch', {})] }, project, 'zh')).toEqual({ verb: '运行', object: 'node build.mjs' });
+  });
+
+  it('several members given tasks are counted as members', () => {
+    expect(stretch([call('member', { task: 'a' }), call('member', { task: 'b' })], project, 'zh', false)).toBe('已派出 2 个成员');
+    expect(stretch([call('member', { task: 'a' })], project, 'en', false)).toBe('Assigned tasks to 1 member');
+  });
+});
+
+describe('a stretch of work', () => {
+  const calls = [call('read', { path: 'a' }), call('read', { path: 'b' }), call('read', { path: 'c' }), call('shell', { command: 'pnpm test' }), call('shell', { command: 'pnpm lint' })];
+  it('running: its latest step', () => {
+    expect(stretch(calls, project, 'zh', true)).toBe('运行 pnpm lint');
+  });
+  it('done: what it did, by kind, in both languages', () => {
+    expect(stretch(calls, project, 'zh', false)).toBe('已读取 3 个文件并运行 2 条命令');
+    expect(stretch(calls, project, 'en', false)).toBe('Read 3 files and ran 2 commands');
+    expect(stretch([call('edit', { path: 'a' })], project, 'en', false)).toBe('Edited 1 file');
+    // What was refused did not happen, and is not counted as if it had.
+    const refused: CallView = { ...call('shell', { command: 'git push' }), gate: { allow: false, by: 'person' } };
+    expect(stretch([...calls, refused], project, 'zh', false)).toBe('已读取 3 个文件并运行 2 条命令，1 步未执行');
+    expect(stretch([refused, { ...call('shell', { command: 'node x.mjs' }), nested: [refused] }], project, 'en', false)).toBe('Ran 1 command, 1 step not run');
+    expect(stretch([refused], project, 'zh', false)).toBe('1 步未执行');
+    expect(stretch([...calls, call('edit', {}), call('ask', {})], project, 'zh', false)).toBe('已读取 3 个文件、运行 2 条命令并修改 1 个文件 等 7 步');
+    const twice = (tool: string) => [call(tool, {}), call(tool, {})];
+    expect(stretch([...twice('remember'), ...twice('recall'), ...twice('seed')], project, 'en', false)).toBe('Added 2 notes, ran 2 record searches and updated the working style 2 times');
+  });
+});
+
+describe('the line a turn ends with', () => {
+  const turn = (state: TurnView['state'], steps: number, ended?: string): TurnView => ({ n: 1, after: 0, by: 'person', state, started: '2026-12-17T09:00:00.000Z', ...(ended === undefined ? {} : { ended }), items: [], steps, tokens: 0, changed: [] });
+  it('the state, how long, how many steps', () => {
+    expect(turnLine(turn('done', 9, '2026-12-17T09:01:24.000Z'), 'zh')).toBe('已完成 · 1:24 · 9 步');
+    expect(turnLine(turn('failed', 1, '2026-12-17T09:00:05.000Z'), 'en')).toBe('Failed · 0:05 · 1 step');
+    expect(turnLine(turn('done', 0, '2026-12-17T09:00:02.000Z'), 'en')).toBe('Done · 0:02');
+    // Stopped by the person, or cut off as sccode closed.
+    expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'person' }, 'zh')).toBe('已停止 · 0:02');
+    expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'app' }, 'zh')).toBe('已中断 · 0:02');
+    expect(turnLine(turn('running', 2), 'zh', new Date('2026-12-17T10:00:03.000Z'))).toBe('运行中 · 1:00:03 · 2 步');
+    expect(duration(59_600)).toBe('1:00');
+  });
+});
+
+describe('the pace of the model\'s words', () => {
+  it('at least 60 a second; faster when they pile up, all out within 0.3 s; never past what arrived', () => {
+    expect(reveal(0, 100, 16)).toBe(16);
+    expect(reveal(0, 5, 16)).toBe(1);
+    expect(reveal(0, 5, 1000)).toBe(5);
+    expect(reveal(10, 10, 16)).toBe(10);
+    let shown = 0;
+    let t = 0;
+    for (; t < 300; t += 16) shown = reveal(shown, 600, 16);
+    expect(shown).toBeGreaterThanOrEqual(570);
+    for (; shown < 600; t += 16) shown = reveal(shown, 600, 16);
+    expect(t).toBeLessThan(600);
+    expect(reveal(590, 600, 1000)).toBe(600);
+  });
+});
+
+describe('what the person answered', () => {
+  const options = ['A', 'A: with tests', 'B'];
+
+  it('as the model is told it, and read back from the record', () => {
+    for (const answers of [
+      { chosen: ['A', 'B'], words: '' },
+      { chosen: ['A: with tests'], words: 'only on x64\n- and later on arm' },
+      { chosen: [], words: 'None of them.' },
+    ]) expect(answersIn(answersSaid(answers), options)).toEqual(answers);
+    expect(answersSaid({ chosen: ['A', 'B'], words: 'x' })).toBe('Chosen:\n- A\n- B\nWritten: x');
+  });
+
+  it('one chosen alone, as it is told where one may be, and own words that only look like a list', () => {
+    expect(answersIn('B', options)).toEqual({ chosen: ['B'], words: '' });
+    expect(answersIn('Chosen:\n- C', options)).toEqual({ chosen: [], words: 'Chosen:\n- C' });
+    expect(answersIn('Chosen:\n- A\nand more', options)).toEqual({ chosen: [], words: 'Chosen:\n- A\nand more' });
+    expect(answersIn('B', undefined)).toEqual({ chosen: [], words: 'B' });
+  });
+});

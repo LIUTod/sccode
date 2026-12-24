@@ -1,0 +1,1031 @@
+/**
+ * The input: one card over the page. On top the words (from 52 px tall); below, one row of 44: on the
+ * left adding a file and the permission; on the right how full the context is, the model with how hard it thinks, and
+ * one button — send; stop while it works and nothing is typed (Escape twice does the same); send again once something
+ * is, beside a quiet stop. The choices are plain words, not pills; opened, a choice shows its control (the models and
+ * the level together; a segmented choice for the permission) and its word is only lit, never inverted.
+ *
+ * Over it: the list of the task, the side question's card (3.9), words waiting for after the turn. In it: what waits for
+ * the person (3.3, 3.4, 3.8), quotes, files and long pastes, the words. What is typed is kept for each session
+ * (`inputs.ts`); a slash at the start is a command (3.6, `slash.ts`, `commands.ts`).
+ */
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+
+import type { Attachment } from '@sccode/session/protocol';
+
+import { AlongsideLine } from './alongsideline.tsx';
+import { CopyLine } from './copies.tsx';
+import { AnswerCard } from './answercard.tsx';
+import { cardsOf, type Card } from './answering.ts';
+import { COMMAND_ENTER, COMMAND_SHIFT_ENTER, KeyCard, useFolded, useLookedAt } from './approve.tsx';
+import { countOf, type Row, placed } from './approving.ts';
+import { AsideCard } from './aside.tsx';
+import { asides, useTalk } from './asides.ts';
+import { chosenOf, DropVeil, givenOf, goingOf, letGo, pendingOf, Rail, type Pending } from './attach.tsx';
+import { byPressing } from './benchrows.ts';
+import { bridge } from './bridge.ts';
+import { listsNow, runCommand, type Input } from './commands.ts';
+import { Depth, Roll } from './depth.tsx';
+import { addComments, readComments } from './comments.ts';
+import { showEnd } from './conversation.tsx';
+import { onFunction } from './finding.ts';
+import { FnMenu } from './fnmenu.tsx';
+import { GoalPill, GoalPop } from './goalpop.tsx';
+import { goalIn } from './goalview.ts';
+import { handed } from './handed.ts';
+import { phrase, sentences, t } from './i18n.ts';
+import { Icon } from './icons.tsx';
+import { draftOf, earlier, enterMeans, isLong, keepDraft, noteSaid, pasteNames, pressOf, saidIn, tookFrom, useDraft, withQuotes, type Paste, type Quote } from './inputs.ts';
+import { named } from './mention.ts';
+import { MentionList, MentionMarks, useMentions } from './mentions.tsx';
+import { MODES, TIERS } from './modes.ts';
+import { DEPTHS, FIXED, LEVEL_NAMES, LEVEL_NOTES, levelsFor } from './levels.ts';
+import { CommentsChip } from './notes.tsx';
+import { typedOwn } from './ownrun.ts';
+import { PageCard } from './pagecard.tsx';
+import { getPrefs, usePref } from './prefs.ts';
+import { Queue, sayLater } from './queue.tsx';
+import { PasteChip, QuoteIn, TextView } from './quote.tsx';
+import { commentsOf, setComments, useComments } from './review.ts';
+import { lacksKey } from './settings/models.tsx';
+import { isLocal, whereOf } from './settings/whose.ts';
+import { openConnect, openSettings } from './settings/nav.ts';
+import { modelSaid } from './switches.ts';
+import { TodoStrip } from './todo.tsx';
+import { chipWords, commandNamed, commandsOf, completed, menuFor, plusOf, typedCommand, type Chip, type Fn, type Menu, type Skill } from './slash.ts';
+import { modeShort, useShutIn } from './shutin.ts';
+import { actions, BENCH, getState, modelIn, questionsIn, useStore, type Line, type Mode, type Pick, type Question } from './store.ts';
+import { SessionRules } from './sessionrules.tsx';
+import { takePage } from './shownpages.tsx';
+import { runOwn } from './work.ts';
+
+// The words in these tables are keys: each is translated where it is shown (`t()`), in the language of the moment.
+const TITLES: Readonly<Record<Pick, string>> = { model: phrase('模型'), thinking: phrase('思考强度'), mode: phrase('权限') };
+
+/** The last thing done in the window was a step with Tab: what it reached shows that it has the keys. */
+let stepped = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (event) => (stepped = event.key === 'Tab'), true);
+  window.addEventListener('pointerdown', () => (stepped = false), true);
+}
+
+/** From this many lines on, the words can be opened over the window. */
+const TALL_LINES = 4;
+
+const NO_LINES: readonly Line[] = [];
+const NO_QUESTIONS: readonly Question[] = [];
+
+const NO_QUOTES: readonly Quote[] = [];
+const NO_PASTES: readonly Paste[] = [];
+
+/** Pictures and files waiting in the tabs not in front: they live as long as the window. */
+const besides = new Map<string, readonly Pending[]>();
+/** How far each session's row of cards is. */
+const rows = new Map<string, Row>();
+
+/** The skills by project (a project may have its own), asked for when a menu opens. */
+const skillsKnown = new Map<string, readonly Skill[]>();
+async function skillsNow(project: string): Promise<readonly Skill[]> {
+  const answer = await actions.ask({ kind: 'memory', ...(project === '' ? {} : { project }) });
+  if ('memory' in answer) skillsKnown.set(project, answer.memory.skills);
+  return skillsKnown.get(project) ?? [];
+}
+
+/** What the person said in a session, oldest first, as they typed it. */
+const saidBefore = (lines: readonly Line[]): string[] => lines.flatMap((line) => (line.kind === 'command' ? [`!${line.command}`] : line.kind === 'said' && line.who === 'person' ? [line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' && part.name === undefined ? [part.text] : [])).join('\n')] : []));
+
+/** The empty input's words with their keys drawn as keys; the input itself says the same to a screen reader. */
+function Hint({ text }: { readonly text: string }) {
+  return (
+    <div className="hint" aria-hidden="true">
+      {text.split(/\[(.+?)\]/).map((part, at) => (at % 2 === 1 ? <kbd key={at}>{part}</kbd> : part))}
+    </div>
+  );
+}
+
+/** The card the input shows now, open: what a key pressed anywhere in the window answers (`app.tsx`). */
+let shown: Card | undefined;
+export const cardShown = (): Card | undefined => shown;
+
+type Open = { readonly from: 'slash' | 'plus' | 'skills'; readonly at: number };
+
+export function Composer() {
+  const sendKeys = usePref('send') === 'enter' ? { enter: 'Enter', keys: COMMAND_ENTER } : { enter: COMMAND_ENTER, keys: COMMAND_SHIFT_ENTER };
+  const active = useStore((state) => state.active);
+  const shutIn = useShutIn();
+  // The session's choices and whether it works; not its words, so streaming does not draw the input again.
+  const sessionModel = useStore((state) => (state.active === BENCH ? undefined : state.sessions[state.active]?.model));
+  const sessionThinking = useStore((state) => (state.active === BENCH ? undefined : state.sessions[state.active]?.thinking));
+  const sessionMode = useStore((state) => (state.active === BENCH ? undefined : state.sessions[state.active]?.mode));
+  const sessionRunning = useStore((state) => (state.active === BENCH ? false : state.sessions[state.active]?.running === true));
+  const session = sessionModel === undefined || sessionMode === undefined ? undefined : { model: sessionModel, thinking: sessionThinking, mode: sessionMode, running: sessionRunning };
+  const settings = useStore((state) => state.settings);
+  const defaults = useStore((state) => state.defaults);
+  /** The model in use; taken away or never chosen (`gone`), the next words open the choice. */
+  const model = useStore((state) => modelIn(state, state.active).name);
+  const gone = useStore((state) => modelIn(state, state.active).gone);
+  const pop = useStore((state) => state.pop);
+  const draft = useStore((state) => state.draft);
+  const questions = useStore((state) => state.questions);
+  /** This is a member's session: what it may do and which model it uses are its lead's to choose. */
+  const member = useStore((state) => (state.active === BENCH ? undefined : state.sessions[state.active]?.member));
+  // What waits for the person in this session.
+  const keys = useMemo(() => (active === BENCH ? NO_QUESTIONS : questionsIn({ questions, sessions: getState().sessions }, active).sort(byPressing)), [questions, active, member]);
+  const cards = useMemo(() => cardsOf(keys), [keys]);
+  const waiting = useLookedAt(cards);
+  const all = countOf(rows.get(active), cards.map((one) => one.id));
+  rows.set(active, all);
+  const row = waiting === undefined ? all : placed(all, cards.map((one) => one.id), waiting.id);
+  /** The card in the input; folded, it is a line, and the words are for the agent again. */
+  const folded = useFolded(waiting?.id);
+  const card = folded ? undefined : waiting;
+  /** The key asked for, when the card is for that: the words here are why not. Questions have fields of their own. */
+  const key = card?.kind === 'key' ? card.questions[0] : undefined;
+  /** The page that asks for the person. */
+  const page = card?.kind === 'page' ? card.questions[0] : undefined;
+  useLayoutEffect(() => {
+    shown = card;
+    return () => void (shown = undefined);
+  }, [card]);
+  const danger = (waiting?.questions[0].dangers ?? []).length > 0;
+  const input = useRef<HTMLTextAreaElement>(null);
+  /** Whether there are words, and whether they are a command: looked at whenever they change. */
+  const look = (text: string): void => {
+    setTyped(text.trim() !== '');
+    setCommanding(ownIn(text) !== undefined || (/^[!\uff01]$/.test(text) && ownIn(`${text}x`) !== undefined));
+  };
+  const capsule = useRef<HTMLDivElement>(null);
+  const picks = useRef<Partial<Record<Pick | 'goal', HTMLButtonElement | null>>>({});
+  /** The goal's small window shows the form: opened from the function menu, or asked to change the goal; the words given to it. */
+  const [goalEdit, setGoalEdit] = useState(false);
+  const [goalWords, setGoalWords] = useState<string | undefined>();
+  const [typed, setTyped] = useState(false);
+  /** What is typed is a command of the person's own (`ownrun.ts`), or its sign alone. */
+  const [commanding, setCommanding] = useState(false);
+  const [pending, setPending] = useState<readonly Pending[]>([]);
+  const held = useRef(pending);
+  held.current = pending;
+  /** The session whose files `held` are: the one in front, once its draft is in the input. */
+  const holds = useRef(active);
+  /** Files read for a session go with that one, though another may be in front by then. */
+  const add = (more: readonly Pending[], to = active): void => {
+    const had = to === holds.current ? held.current : (besides.get(to) ?? []);
+    const all = [...had, ...more.filter((item) => !had.some((one) => one.key === item.key))];
+    if (to !== holds.current) return void besides.set(to, all);
+    held.current = all;
+    setPending(all);
+    input.current?.focus();
+  };
+  const remove = (key: string): void =>
+    setPending((now) => {
+      const gone = now.find((item) => item.key === key);
+      if (gone !== undefined) letGo([gone]);
+      return now.filter((item) => item.key !== key);
+    });
+  // What goes with the words, kept in the session's draft: a mark, quotes, long pastes.
+  const chip = useDraft(active, (kept) => kept.chip);
+  const quotes = useDraft(active, (kept) => kept.quotes) ?? NO_QUOTES;
+  const pastes = useDraft(active, (kept) => kept.pastes) ?? NO_PASTES;
+  const setChip = (next: Chip | undefined): void => keepDraft(active, { chip: next });
+  /** The command in what is typed: not after a mark, nor to a member, whose project is its lead's to work in. */
+  const ownIn = (text: string): string | undefined => (chip !== undefined || member !== undefined ? undefined : typedOwn(text));
+  const talking = useTalk(active)?.open === true;
+
+  // What another part of the window handed over to go with the next words (`handed.ts`).
+  const given = handed.use((now) => now.items);
+  useEffect(() => {
+    if (given.length === 0) return;
+    handed.set({ items: [] });
+    for (const item of given) add([givenOf(item)], item.to);
+  }, [given]);
+
+  // The function menu: opened by a slash at the start, or by +.
+  const turns = useStore((state) => state.active !== BENCH && (state.sessions[state.active]?.lines.some((line) => line.kind === 'turn-start') ?? false));
+  const [menu, setMenu] = useState<Open | undefined>();
+  const [value, setValue] = useState('');
+  /** The words the menu was closed on with Escape: it stays closed until they change. */
+  const closedOn = useRef<string | undefined>(undefined);
+  /** Whose skills they are: the session's project; on the workbench none, so only the person's own. */
+  const home = useStore((state) => (state.active === BENCH ? '' : (state.sessions[state.active]?.project ?? '')));
+  const [skills, setSkills] = useState<readonly Skill[]>([]);
+  useEffect(() => setSkills(skillsKnown.get(home) ?? []), [home]);
+  const menuOpen = menu !== undefined;
+  useEffect(() => {
+    if (!menuOpen) return;
+    let live = true;
+    void skillsNow(home).then((now) => live && setSkills(now));
+    return () => {
+      live = false;
+    };
+  }, [menuOpen, home]);
+  const running = session?.running ?? false;
+  const has = { session: active !== BENCH && member === undefined, turns: turns && member === undefined, open: active !== BENCH, running };
+  const lists = (): ReturnType<typeof listsNow> =>
+    listsNow({ modes: TIERS.map((one) => ({ value: one, name: MODES[one].name })), goal: ['active', 'paused', 'blocked'].includes(goalIn(getState().sessions[active]?.lines ?? NO_LINES)?.state ?? '') });
+  /** What a text is as a command now; undefined: it is not one. */
+  const viewOf = (text: string, known: readonly Skill[] = skills): Menu | undefined => {
+    const command = typedCommand(text);
+    return command === undefined ? undefined : menuFor(command, commandsOf(known, has), lists());
+  };
+  const view = useMemo(() => (menu?.from === 'slash' ? viewOf(value) : undefined), [menu?.from, value, skills, active, settings, turns, running]);
+  const items: readonly Fn[] = menu === undefined ? [] : menu.from === 'slash' ? (view?.items ?? []) : menu.from === 'plus' ? plusOf(skills.length, has) : commandsOf(skills, has).filter((item) => item.group === 'skills');
+  const chosen = menu === undefined ? -1 : Math.min(menu.at, items.length - 1);
+
+  const ready = settings !== undefined && settings.problem === undefined;
+  /** Comments on changes that go with the next words. */
+  const noted = useComments(active).length;
+  // A card that comes up while the person writes does not take what they wrote for its answer (`enterMeans`).
+  const [writing, setWriting] = useState(false);
+  const besideWords = pending.length > 0 || quotes.length > 0 || pastes.length > 0 || noted > 0 || (chip !== undefined && chip.kind !== 'aside');
+  const something = typed || besideWords;
+
+  /** A question is answered on its card: the input makes room for it, unless there is something in it for the agent. */
+  const onCard = card?.kind === 'answer' && !something && chip === undefined && !writing;
+  /** The keys to where words are typed now. */
+  const toWords = (): void => (onCard ? capsule.current?.querySelector<HTMLElement>('.q-own textarea') : input.current)?.focus();
+  // They go along when the card takes the place of the input, and when it gives it back; from elsewhere they are not taken.
+  const inCard = useRef(false);
+  const cardFor = onCard ? card.id : undefined;
+  useLayoutEffect(() => {
+    const at = document.activeElement;
+    if (at === input.current || (inCard.current && (at === document.body || at?.closest('.q-own') !== null))) toWords();
+    inCard.current = cardFor !== undefined;
+  }, [cardFor]);
+
+  /** Several lines: the corner offers them over the window. */
+  const [tall, setTall] = useState(false);
+  const grow = (): void => {
+    const box = input.current;
+    if (box === null) return;
+    box.style.height = 'auto';
+    const { scrollHeight } = box;
+    // At most eight lines, or two fifths of a low window (`max-height`); more scroll inside the words.
+    box.style.height = `${String(Math.min(216, scrollHeight))}px`;
+    const look = getComputedStyle(box);
+    setTall((scrollHeight - parseFloat(look.paddingTop) - parseFloat(look.paddingBottom)) / parseFloat(look.lineHeight) > TALL_LINES - 0.5);
+  };
+  // The corner's button takes room from the lines: they are measured again.
+  useLayoutEffect(grow, [tall]);
+  /** Puts words in the input, as if they had been typed. */
+  const write = (text: string): void => {
+    if (input.current === null) return;
+    input.current.value = text;
+    grow();
+    look(text);
+    keepDraft(active, { text });
+    if (text.trim() === '') setWriting(false);
+  };
+
+  // Each session has its own draft: the words, what goes with them, the files.
+  useEffect(() => {
+    const box = input.current;
+    if (box === null) return;
+    const kept = draftOf(active);
+    box.value = kept.text;
+    grow();
+    look(kept.text);
+    holds.current = active;
+    setPending(besides.get(active) ?? besides.get(tookFrom(active) ?? '') ?? []);
+    setMenu(undefined);
+    setRecalled(undefined);
+    // The input is where the hands are: it has the focus whenever a tab comes to the front.
+    toWords();
+    return () => void besides.set(active, held.current);
+  }, [active]);
+  // Words taken back to be changed come into the input.
+  useEffect(() => {
+    if (draft === undefined) return;
+    const text = actions.takeDraft();
+    if (text === undefined || input.current === null) return;
+    // After what is typed there already, never in its place.
+    const had = input.current.value.trimEnd();
+    // A name goes on in the line; other words begin one of their own.
+    write(had === '' ? text : `${had}${text.startsWith('@') ? ' ' : '\n'}${text}`);
+    input.current.focus();
+  }, [draft]);
+
+  /** The words opened over the window, and where the caret was. */
+  const [large, setLarge] = useState<{ readonly text: string; readonly caret: number } | undefined>();
+  useEffect(() => setLarge(undefined), [active]);
+  /** The input was reached with the keys: it says so with a ring. */
+  const [byKeys, setByKeys] = useState(false);
+
+  const asked = waiting?.id;
+  useEffect(() => setWriting(asked !== undefined && (input.current?.value.trim() ?? '') !== ''), [asked]);
+
+  // ↑ in an empty input brings back what was said before; Escape puts the empty input back.
+  const naming = useMentions({ session: active, project: useStore((state) => (state.active === BENCH ? state.projects[0] : state.sessions[state.active]?.project) ?? ''), input, write, off: menu !== undefined || !ready || commanding });
+  const [recalled, setRecalled] = useState<{ readonly texts: readonly string[]; readonly at: number } | undefined>();
+  const project = useStore((state) => (state.active === BENCH ? state.projects[0] : state.sessions[state.active]?.project) ?? '');
+  const recall = (by: 1 | -1): boolean => {
+    const texts = recalled?.texts ?? (by > 0 ? earlier(saidIn(project), active, saidBefore(getState().sessions[active]?.lines ?? NO_LINES)) : []);
+    const at = (recalled?.at ?? -1) + by;
+    if (at >= texts.length) return recalled !== undefined;
+    write(texts[at] ?? '');
+    setRecalled(at < 0 ? undefined : { texts, at });
+    return true;
+  };
+
+  /** Sends words with all that goes with them; `later`: after the turn at work. */
+  const sendWords = (words: string, later = false): void => {
+    const quoted = withQuotes(quotes, words);
+    const names = pasteNames(pastes);
+    const pasted = pastes.map((one, n) => ({ name: names[n]!, text: one.text }));
+    const beside = naming.beside(words);
+    if (chip?.kind === 'aside') {
+      // A question takes the texts pasted with it as words; files stay for what is said next.
+      const question = [quoted, ...pasted.map((one) => one.text), ...beside.map((one) => `${one.name}: ${one.text}`)].filter((text) => text !== '').join('\n\n');
+      if (question === '') return;
+      write('');
+      keepDraft(active, { quotes: undefined, pastes: undefined });
+      return void asides.ask(active, question);
+    }
+    const comments = commentsOf(active);
+    const said = addComments(quoted, comments);
+    if ((said === '' && pasted.length + beside.length + pending.length === 0) || !ready || actions.lacksModel()) return;
+    const from = active;
+    const was = draftOf(from);
+    const files = pending;
+    write('');
+    setPending([]);
+    keepDraft(from, { chip: undefined, quotes: undefined, pastes: undefined });
+    if (comments.length > 0) setComments(from, []);
+    if (!later || !running) showEnd(from);
+    const given: Attachment[] = [...pasted, ...beside];
+    // Words alone go at once; a large picture just added may still be being drawn smaller.
+    const going = files.length === 0 ? undefined : goingOf(files);
+    const go = (attachments: readonly Attachment[]): Promise<boolean> => (later && running ? sayLater(from, said, attachments) : actions.send(said, attachments, from));
+    void (going === undefined ? go(given) : going.then((ready) => go([...given, ...ready]))).then((taken) => {
+      if (taken) return letGo(files);
+      // Not taken: the words and all that went with them are the person's still, unless they are writing others. From
+      // the workbench a session was opened for them: they are there.
+      const front = getState().active;
+      const back = from === BENCH ? front : from;
+      if (draftOf(back).text !== '') return;
+      keepDraft(back, was);
+      if (comments.length > 0) setComments(back, [...comments, ...commentsOf(back)]);
+      besides.set(back, files);
+      if (front !== back || input.current === null) return;
+      input.current.value = was.text;
+      grow();
+      look(was.text);
+      setPending(files);
+    });
+  };
+  /** Runs a command of the person's own; what else is in the input stays there. Not run: it is theirs to change. */
+  const runTyped = (text: string, command: string): void => {
+    const from = active;
+    noteSaid(project, { session: from, text });
+    setRecalled(undefined);
+    write('');
+    showEnd(from);
+    void runOwn(command, from).then((ran) => {
+      const front = getState().active;
+      const back = from === BENCH ? front : from;
+      if (ran || draftOf(back).text !== '') return;
+      keepDraft(back, { text });
+      if (front === back) write(text);
+    });
+  };
+  /** What is in the input, sent. */
+  const send = (later = false): void => {
+    const words = input.current?.value.trim() ?? '';
+    const own = ownIn(input.current?.value ?? '');
+    if (own !== undefined) return runTyped(words, own);
+    // The sign alone: nothing to run yet.
+    if (commanding) return;
+    if (member !== undefined && chip === undefined && typedOwn(words) !== undefined) return actions.say(t('在成员的会话中不能运行命令'));
+    // Remember and schedule need the words; a skill may go on its own.
+    if (chip !== undefined && chip.kind !== 'skill' && words === '' && quotes.length === 0 && pastes.length === 0 && noted === 0) return;
+    if (actions.lacksModel()) return;
+    if (words !== '') noteSaid(project, { session: active, text: words });
+    setRecalled(undefined);
+    sendWords(chip === undefined ? words : chipWords(chip, words), later);
+  };
+
+  const pickFiles = (): void =>
+    void bridge
+      .pickFiles()
+      .then(chosenOf)
+      .then((more) => add(more));
+  /** A folder let go over the window: the words name it, as `@` would. */
+  const nameFolder = (path: string): void => {
+    const inside = project !== '' && /^[\\/]/.test(path.slice(project.length)) && path.startsWith(project);
+    const text = named(`${(inside ? path.slice(project.length + 1) : path).replaceAll('\\', '/')}/`);
+    const had = input.current?.value ?? '';
+    write(`${had}${had === '' || /\s$/.test(had) ? '' : ' '}${text} `);
+    keepDraft(active, { mentions: [...(draftOf(active).mentions ?? []).filter((one) => one.text !== text), { text, kind: 'folder' }] });
+    input.current?.focus();
+  };
+  const hands: Input = {
+    mark: setChip,
+    goal(words) {
+      setGoalWords(words === '' ? undefined : words);
+      setGoalEdit(true);
+      actions.setPop('goal');
+    },
+    send: (text) => sendWords(text),
+    run(command) {
+      if (command.trim() !== '') return runTyped(`!${command.trim()}`, command.trim());
+      setChip(undefined);
+      write('!');
+    },
+    list() {
+      // A mark and a command do not go together: the slash is one again.
+      setChip(undefined);
+      write('/');
+      setValue('/');
+      setMenu({ from: 'slash', at: 0 });
+    },
+  };
+  /** What a row of the menu does, with the words typed after its command. */
+  const choose = (item: Fn, words = ''): void => {
+    const text = input.current?.value ?? '';
+    setMenu(undefined);
+    // The command was only to find the row; words given to it can be brought back with ↑.
+    if (typedCommand(text) !== undefined) {
+      if (/\s\S/.test(text)) noteSaid(project, { session: active, text: text.trim() });
+      write('');
+    }
+    if (item.id === 'attach') return pickFiles();
+    if (item.id === 'pick-skill') return setMenu({ from: 'skills', at: 0 });
+    if (item.id === 'mention') {
+      // As if it were typed where the caret is: the list of names opens on it.
+      const box = input.current;
+      if (box === null) return;
+      box.focus();
+      const before = box.value.slice(0, box.selectionStart);
+      box.setRangeText(before === '' || /\s$/.test(before) ? '@' : ' @', box.selectionStart, box.selectionEnd, 'end');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    if (item.id === 'all') hands.list();
+    else if (item.id === 'as-text') sendWords(text.trim());
+    else runCommand(item, words, hands);
+    // What opens something of its own has the focus there.
+    if (!['goal', 'find', 'model', 'thinking', 'mode'].includes(item.of === undefined ? item.id : '')) input.current?.focus();
+  };
+  /** Enter on what is typed as a command; false: it is not one. */
+  const enterCommand = (text: string): boolean => {
+    let now = viewOf(text);
+    if (now === undefined) return false;
+    // The skills may not have come yet.
+    if (now.kind === 'unknown' && !skillsKnown.has(home)) {
+      void skillsNow(home).then((known) => {
+        setSkills(known);
+        now = viewOf(text, known);
+        if (input.current?.value !== text) return;
+        if (now?.kind === 'words') choose(now.items[0], now.words);
+        else if (now?.kind === 'commands' && commandNamed(now.items, now.query) !== undefined) choose(now.items[0]!);
+      });
+      setValue(text);
+      setMenu({ from: 'slash', at: -1 });
+      return true;
+    }
+    const at = menu?.from === 'slash' ? chosen : now.kind === 'unknown' || (now.kind === 'values' && now.query === '') ? -1 : 0;
+    const item = now.items[at];
+    if (now.kind === 'values') {
+      if (item !== undefined) choose(item);
+      else if (now.query === '') choose(now.command);
+      else {
+        // Nothing it can be is called that: the menu says so. Closed on it with Escape, it is text.
+        if (menu?.from !== 'slash' && closedOn.current === text) return false;
+        setValue(text);
+        setMenu({ from: 'slash', at: -1 });
+      }
+      return true;
+    }
+    if (now.kind === 'unknown') {
+      // Closed on it with Escape: it is text. Else the first Enter shows what there is, and the next one chooses.
+      if (menu?.from !== 'slash' && closedOn.current === text) return false;
+      if (item !== undefined) choose(item, item.id === 'as-text' ? '' : (typedCommand(text)?.words?.trim() ?? ''));
+      else {
+        setValue(text);
+        setMenu({ from: 'slash', at: 0 });
+      }
+      return true;
+    }
+    // Without the menu only a whole name is a command: `/x` closed on is text.
+    if (menu?.from !== 'slash' && now.kind === 'commands' && commandNamed(now.items, now.query) === undefined) return false;
+    if (item !== undefined) choose(item, now.kind === 'words' ? now.words : '');
+    return true;
+  };
+  // Chosen in the search over everything: done here as from the menu.
+  const choosing = useRef(choose);
+  choosing.current = choose;
+  useEffect(() => onFunction((item) => choosing.current(item)), []);
+
+  const mode = session?.mode ?? defaults.mode;
+  /** The level chosen here; undefined: the model's settings decide. */
+  const thinking = session === undefined ? defaults.thinking : session.thinking;
+  const levels = levelsFor(settings?.models[model], thinking);
+  /** The model by its own name: an alias like main reads as a branch. */
+  const modelNamed = settings?.models[model]?.model ?? (session === undefined ? model : modelSaid(session.model));
+  const scope = gone && pop === 'model' ? (model === '' ? t('未选择') : t('{model} 已移除', { model: modelNamed })) : session === undefined ? t('新会话的默认设置') : pop === 'mode' ? t('立即生效') : t('下一次请求起生效');
+
+  /** What the empty input says: what to write there now, its keys in brackets (`Hint`). */
+  const hint =
+    settings === undefined
+      ? '' // Not known yet: nothing is said rather than the wrong thing.
+      : !ready
+        ? t('需要先配置模型')
+        : chip?.kind === 'aside'
+          ? talking
+            ? t('继续提问，[Esc] 关闭')
+            : t('提问，不进入对话')
+          : key !== undefined
+            ? t('或输入拒绝理由，按回车键发送')
+            : active === BENCH
+              ? t('输入任务，将在新会话中执行；[/] 功能，[@] 文件')
+              : running
+                ? t('补充说明 · [{enter}] 下一步前加入 · [{keys}] 本轮之后', sendKeys)
+                : t('输入任务，[/] 功能，[@] 文件');
+
+  // A menu grows out of its pill: the permission's stands at the input's left edge, the model's at its right,
+  // the goal's over the pill.
+  const trigger = pop === undefined ? undefined : picks.current[pop];
+  const wide = capsule.current?.offsetWidth ?? 0;
+  const [popWide, room] = pop === 'model' ? [Math.min(340, wide), wide - 340] : [pop === 'mode' ? 360 : 340, wide - 340];
+  const left = pop === 'mode' || trigger === undefined || trigger === null ? 0 : pop === 'model' ? Math.max(0, wide - popWide) : Math.max(0, Math.min(trigger.offsetLeft - 6, room));
+  const from = trigger === undefined || trigger === null ? 24 : trigger.offsetLeft + trigger.offsetWidth / 2 - left;
+  /** Up and down move along a menu's rows. */
+  const alongRows = (event: React.KeyboardEvent<HTMLElement>): void => {
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('.menu-row')];
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    if (step === 0 || at < 0) return;
+    event.preventDefault();
+    rows[(at + step + rows.length) % rows.length]?.focus();
+  };
+
+  // Opened, the control in it has the keys; closed, the words have them again.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (pop !== undefined) capsule.current?.querySelector<HTMLElement>(pop === 'model' && gone ? '.pop .menu-row' : '.pop [aria-checked="true"], .pop [role="slider"]')?.focus();
+    else if (wasOpen.current) input.current?.focus();
+    wasOpen.current = pop !== undefined;
+  }, [pop]);
+
+  return (
+    <footer className="composer">
+      <div className="dock">
+      {active === BENCH ? null : <AlongsideLine session={active} />}
+      {active === BENCH ? null : <CopyLine key={`copy-${active}`} session={active} />}
+      {active === BENCH ? null : <TodoStrip key={active} id={active} />}
+      {active === BENCH ? null : <AsideCard key={`aside-${active}`} session={active} />}
+      {active === BENCH || member !== undefined ? null : (
+        <Queue
+          key={`queue-${active}`}
+          session={active}
+          onEdit={(text) => {
+            const now = input.current?.value.trim() ?? '';
+            // Comments on changes among them are comments again, not their code in the input.
+            const said = readComments(text);
+            if (said !== undefined) setComments(active, [...commentsOf(active), ...said.comments]);
+            const words = said?.typed ?? text;
+            write(now === '' ? words : `${now}\n\n${words}`);
+            input.current?.focus();
+          }}
+        />
+      )}
+      <div
+        className={waiting === undefined ? 'capsule' : waiting.kind === 'answer' ? 'capsule wait answer' : danger ? 'capsule wait danger' : 'capsule wait'}
+        ref={capsule}
+        data-keys={byKeys ? '' : undefined}
+      >
+        <DropVeil off={!ready} onFiles={(files) => void pendingOf(files).then((more) => add(more))} onFolder={nameFolder} />
+        {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard key={waiting.id} card={waiting} cards={cards} waiting={keys} row={row} writing={writing} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
+        {recalled === undefined ? null : (
+          <div className="recall">
+            <span>
+              <Icon name="clock" />
+              {t('已发送的消息')} · {recalled.at + 1}/{recalled.texts.length}
+            </span>
+            <span>
+              <kbd>↑</kbd> <kbd>↓</kbd> {t('翻看')}
+            </span>
+            <span>
+              <kbd>Esc</kbd> {t('清空')}
+            </span>
+          </div>
+        )}
+        {!commanding || recalled !== undefined ? null : (
+          <div className="recall own-typed" role="status">
+            <span>
+              <Icon name="terminal" />
+              {active === BENCH ? t('在新会话中运行，不经过模型') : t('在项目文件夹中运行，不经过模型')}
+            </span>
+            <span>
+              <kbd>{sendKeys.enter}</kbd> {t('运行')}
+            </span>
+          </div>
+        )}
+        {quotes.map((quote, at) => (
+          <QuoteIn key={at} quote={quote} onRemove={() => (keepDraft(active, { quotes: quotes.filter((one) => one !== quote) }), input.current?.focus())} />
+        ))}
+        <Rail items={pending} blind={settings?.models[model]?.sees === false} onRemove={(key) => (remove(key), input.current?.focus())} />
+        {pastes.length === 0 && noted === 0 ? null : (
+          <div className="chips">
+            <CommentsChip session={active} />
+            {pastes.map((paste) => (
+              <PasteChip
+                key={paste.key}
+                paste={paste}
+                onChange={(text) => keepDraft(active, { pastes: pastes.map((one) => (one.key === paste.key ? { ...one, text } : one)) })}
+                onPour={() => {
+                  const now = input.current?.value ?? '';
+                  write(now === '' ? paste.text : `${now}\n${paste.text}`);
+                  keepDraft(active, { pastes: pastes.filter((one) => one.key !== paste.key) });
+                }}
+                onRemove={() => (keepDraft(active, { pastes: pastes.filter((one) => one.key !== paste.key) }), input.current?.focus())}
+              />
+            ))}
+          </div>
+        )}
+        {menu === undefined ? null : (
+          <FnMenu id="fn-list" items={items} view={view} at={chosen} onPick={(item) => choose(item, view?.kind === 'words' ? view.words : view?.kind === 'unknown' && item.id !== 'as-text' ? (typedCommand(value)?.words?.trim() ?? '') : '')} onHover={(at) => setMenu({ ...menu, at })} />
+        )}
+        {menu !== undefined || naming.list === undefined || !naming.open ? null : <MentionList id="fn-list" list={naming.list} />}
+        <div className="words" hidden={onCard}>
+        {chip === undefined ? null : (
+          <span className="chip-fn" title={chip.kind === 'skill' ? t('使用技能 {name}', { name: chip.name }) : undefined}>
+            <Icon name={chip.kind === 'skill' ? 'bolt' : chip.kind === 'remember' ? 'book' : chip.kind === 'aside' ? 'aside' : 'calendar'} />
+            {chip.kind === 'skill' ? chip.name : chip.kind === 'remember' ? t('记住') : chip.kind === 'aside' ? t('顺便问') : t('定时')}
+            <button type="button" aria-label={t('移除标记')} onClick={() => (setChip(undefined), input.current?.focus())}>
+              <Icon name="x" />
+            </button>
+          </span>
+        )}
+        <div className={tall && key === undefined ? 'field-words tall' : 'field-words'}>
+        <MentionMarks session={active} input={input} />
+        <textarea
+          ref={input}
+          rows={1}
+          aria-label={t('输入')}
+          aria-controls={menu === undefined && !naming.open ? undefined : 'fn-list'}
+          aria-activedescendant={naming.open && naming.list !== undefined ? `fn-list-${String(naming.list.at)}` : chosen < 0 ? undefined : `fn-list-${String(chosen)}`}
+          disabled={!ready}
+          className={(menu?.from === 'slash' && view?.kind !== 'unknown') || naming.alone ? 'command' : commanding ? 'own-command' : hint === '' ? undefined : 'hinted'}
+          placeholder={hint.replaceAll(/[[\]]/g, '')}
+          onInput={() => {
+            grow();
+            const text = input.current?.value ?? '';
+            look(text);
+            keepDraft(active, { text });
+            setRecalled(undefined);
+            if (text.trim() === '' && key !== undefined) setWriting(false);
+            // A slash at the very start opens the menu; what follows it narrows the rows. Closed with Escape, it stays
+            // closed for that text, and while the words after that command are written.
+            const command = chip === undefined ? typedCommand(text) : undefined;
+            const closed = closedOn.current !== undefined && (closedOn.current === text || (command?.words !== undefined && typedCommand(closedOn.current)?.name === command.name));
+            const now = command === undefined || closed ? undefined : viewOf(text);
+            if (!closed) closedOn.current = undefined;
+            // A reason for a no may begin with a slash; the menu does not come over it for that.
+            if (now !== undefined && !(key !== undefined && now.kind === 'unknown')) {
+              setValue(text);
+              setMenu({ from: 'slash', at: now.kind === 'unknown' || (now.kind === 'values' && now.query === '') ? -1 : 0 });
+            } else if (menu?.from === 'slash') setMenu(undefined);
+            naming.look();
+          }}
+          // The caret moved with the mouse or the arrows: into a name, or out of it.
+          onSelect={() => naming.look()}
+          onFocus={() => setByKeys(stepped)}
+          onPointerDown={() => setByKeys(false)}
+          onBlur={(event) => {
+            setByKeys(false);
+            naming.close();
+            // Emptied and left: the place is the question's. By what stands in it now, which may not be drawn yet.
+            if (!besideWords && event.currentTarget.value.trim() === '') setWriting(false);
+          }}
+          onPaste={(event) => {
+            const files = [...event.clipboardData.files];
+            const text = event.clipboardData.getData('text/plain');
+            if (files.length === 0 && !isLong(text)) return;
+            event.preventDefault();
+            if (files.length > 0) void pendingOf(files).then((more) => add(more));
+            // A long text is a piece of its own beside the words.
+            else keepDraft(active, { pastes: [...pastes, { key: `${String(Date.now())}-${String(pastes.length)}`, text: text.replaceAll('\r\n', '\n') }] });
+          }}
+          onKeyDown={(event) => {
+            const { value: text, selectionStart, selectionEnd } = event.currentTarget;
+            // The menu open: arrows move along it, Enter chooses, Tab completes, Escape closes it (and only it).
+            if (menu !== undefined && !event.nativeEvent.isComposing) {
+              const move = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+              if (move !== 0 && items.length > 0 && view?.kind !== 'words') {
+                event.preventDefault();
+                setMenu({ ...menu, at: chosen < 0 ? (move > 0 ? 0 : items.length - 1) : (chosen + move + items.length) % items.length });
+                return;
+              }
+              if (event.key === 'Tab' && !event.shiftKey) {
+                const item = items[Math.max(0, chosen)];
+                const whole = item === undefined || view === undefined ? undefined : completed(view, item);
+                if (item !== undefined && view?.kind !== 'words') {
+                  event.preventDefault();
+                  if (whole === undefined) return choose(item);
+                  write(whole);
+                  setValue(whole);
+                  const now = viewOf(whole);
+                  setMenu(now === undefined ? undefined : { from: 'slash', at: now.kind === 'values' && now.query === '' ? -1 : 0 });
+                  return;
+                }
+              }
+              if (event.key === 'Enter' && !event.shiftKey && menu.from !== 'slash') {
+                const item = items[chosen];
+                if (item !== undefined) {
+                  event.preventDefault();
+                  return choose(item);
+                }
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                closedOn.current = text;
+                setMenu(undefined);
+                return;
+              }
+            }
+            if (naming.key(event)) return;
+            // What was said before: from an empty input, and on from there while it is not changed.
+            const plain = !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing;
+            if (plain && key === undefined && (recalled !== undefined || text === '')) {
+              const by = event.key === 'ArrowUp' && !text.slice(0, selectionStart).includes('\n') ? 1 : event.key === 'ArrowDown' && !text.slice(selectionEnd).includes('\n') ? -1 : 0;
+              if (by !== 0 && (by > 0 || recalled !== undefined) && recall(by)) return event.preventDefault();
+              if (event.key === 'Escape' && recalled !== undefined) {
+                event.preventDefault();
+                event.stopPropagation();
+                write('');
+                setRecalled(undefined);
+                return;
+              }
+            }
+            // At the very start, Backspace takes the mark away.
+            if (event.key === 'Backspace' && chip !== undefined && selectionStart === 0 && selectionEnd === 0) {
+              event.preventDefault();
+              setChip(undefined);
+              return;
+            }
+            // Enter sends; Shift+Enter is a new line; while an input method is composing, Enter belongs to it.
+            const command = bridge.platform === 'darwin' ? event.metaKey : event.ctrlKey;
+            const press = pressOf(getPrefs().send, command, event.shiftKey);
+            if (event.key === 'Enter' && !(event.shiftKey && press === 'line') && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+              const words = text.trim();
+              if (commanding) {
+                // As words are sent: where Enter alone is a new line, so it is in a command. The sign alone runs nothing.
+                if (press === 'line') return;
+                event.preventDefault();
+                if (ownIn(text) !== undefined) send();
+                return;
+              }
+              if (chip === undefined && typedCommand(text) !== undefined && !(key !== undefined && viewOf(text)?.kind === 'unknown') && enterCommand(text)) return event.preventDefault();
+              const means = enterMeans({ ...(key === undefined && page === undefined ? {} : { waiting: { kind: page === undefined ? 'key' : 'page', rule: key?.rule !== undefined, danger } }), text: words, command, writing, aside: chip?.kind === 'aside' });
+              // Where Enter alone is a new line, it is that only for words that would go to the agent: a card still takes it.
+              if (means === 'send' && press === 'line') return;
+              event.preventDefault();
+              if (means === 'send') return send(press === 'later');
+              // Held down, it is one press: the card that comes up under it is not answered by it.
+              if (means === 'nothing' || event.repeat) return;
+              if (means === 'take') return page === undefined ? undefined : void takePage(page);
+              if (key === undefined) return;
+              if (means === 'approve' || means === 'approve-session') return actions.answer(key.question, true, means === 'approve' ? undefined : 'session');
+              // The words are why not: they go back with it.
+              write('');
+              actions.answer(key.question, false, undefined, words);
+            }
+          }}
+        />
+        <Hint text={hint} />
+        {tall && key === undefined ? (
+          <button type="button" className="expand" aria-label={t('展开编辑')} title={t('展开编辑')} onMouseDown={(event) => event.preventDefault()} onClick={() => setLarge({ text: input.current?.value ?? '', caret: input.current?.selectionStart ?? 0 })}>
+            <Icon name="grow" />
+          </button>
+        ) : null}
+        </div>
+        </div>
+        {large === undefined ? null : (
+          <TextView
+            title={t('编辑消息')}
+            text={large.text}
+            caret={large.caret}
+            onChange={(text) => (setLarge({ ...large, text }), write(text))}
+            onKey={(event) => {
+              if (event.key !== 'Enter' || !(bridge.platform === 'darwin' ? event.metaKey : event.ctrlKey) || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (large.text.trim() === '') return;
+              setLarge(undefined);
+              send();
+            }}
+            foot={
+              <>
+                <small>{t('[Enter] 换行 · [{keys}] 发送', { keys: COMMAND_ENTER }).split(/\[(.+?)\]/).map((part, at) => (at % 2 === 1 ? <kbd key={at}>{part}</kbd> : part))}</small>
+                <span className="spacer" />
+                <button type="button" className="btn quiet small" onClick={() => setLarge(undefined)}>
+                  {t('完成')}
+                </button>
+                <button type="button" className="btn primary small" disabled={large.text.trim() === ''} onClick={() => (setLarge(undefined), send())}>
+                  {running ? t('补充') : t('发送')}
+                </button>
+              </>
+            }
+            onClose={() => setLarge(undefined)}
+          />
+        )}
+        {key !== undefined || onCard ? null : (
+        <div className="controls">
+          <button
+            type="button"
+            className="round add"
+            aria-label={t('添加')}
+            aria-haspopup="listbox"
+            aria-expanded={menu?.from === 'plus' || menu?.from === 'skills'}
+            title={t('图片、文件和功能（也可拖入或粘贴截图，或在开头输入 /）')}
+            disabled={!ready}
+            // The input keeps the focus, so the arrows reach the menu.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              setMenu(menu?.from === 'plus' || menu?.from === 'skills' ? undefined : { from: 'plus', at: 0 });
+              input.current?.focus();
+            }}
+          >
+            <Icon name="plus" />
+          </button>
+          {member !== undefined ? null : (
+          <button
+            ref={(element) => {
+              picks.current.mode = element;
+            }}
+            type="button"
+            className={mode === 'trust' ? 'pick mode risky' : 'pick mode'}
+            aria-haspopup="dialog"
+            aria-expanded={pop === 'mode'}
+            title={t('权限：{mode}', { mode: t(MODES[mode].name) })}
+            disabled={!ready}
+            onClick={() => actions.setPop(pop === 'mode' ? undefined : 'mode')}
+          >
+            <Icon name={MODES[mode].icon} />
+            <span className="dim">{t('权限')}</span>
+            <span>{t(MODES[mode].name)}</span>
+            <Icon name="down" className="chev" />
+          </button>
+          )}
+          {member === undefined ? null : <span className="follows">{t('权限和模型与主会话相同')}</span>}
+          {active === BENCH || member !== undefined ? null : (
+            <GoalPill
+              id={active}
+              open={pop === 'goal'}
+              pickRef={(element) => {
+                picks.current.goal = element;
+              }}
+              onOpen={() => {
+                setGoalEdit(false);
+                setGoalWords(undefined);
+                actions.setPop('goal');
+              }}
+            />
+          )}
+          <span className="spacer" />
+          {member !== undefined ? null : (
+          <button
+            ref={(element) => {
+              picks.current.model = element;
+            }}
+            type="button"
+            className="pick model"
+            aria-haspopup="dialog"
+            aria-expanded={pop === 'model'}
+            title={gone ? (model === '' ? t('未选择模型') : t('{model} 已移除', { model: modelNamed })) : t('模型：{model}；思考强度：{level}', { model: modelNamed, level: levels.fixed !== undefined ? t(FIXED[levels.fixed].name) : levels.now === undefined ? t('由服务决定') : t(LEVEL_NAMES[levels.now]) })}
+            disabled={!ready}
+            onClick={() => actions.setPop(pop === 'model' ? undefined : 'model')}
+          >
+            <span className="name">{gone && model === '' ? t('未选择模型') : modelNamed === '' ? t('模型') : modelNamed}</span>
+            {!gone || model === '' ? null : (
+              <>
+                <span className="sep">·</span>
+                <span>{t('已移除')}</span>
+              </>
+            )}
+            {gone || levels.fixed === 'none' || levels.fixed === 'refused' ? null : (
+              <>
+                <span className="sep">·</span>
+                <span className="dim">{t('思考')}</span>
+                <Roll at={levels.now === undefined ? -1 : DEPTHS.indexOf(levels.now)} word={levels.now === undefined ? t('默认|thinking') : t(LEVEL_NAMES[levels.now])} />
+              </>
+            )}
+            <Icon name="down" className="chev" />
+          </button>
+          )}
+          {running && something ? (
+            <button type="button" className="round ghost-stop" aria-label={t('停止')} title={t('停止当前一轮（连按两次 Esc）')} onClick={() => actions.stop()}>
+              <Icon name="stop" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={running && !something ? 'round stop' : 'round go'}
+            disabled={!ready || (!running && !something)}
+            aria-label={commanding ? t('运行') : !running ? t('发送') : !something ? t('停止') : chip?.kind === 'aside' ? t('顺便问') : t('补充')}
+            title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('顺便问（{keys}）', { keys: sendKeys.enter }) : t('补充：在下一步之前加入（{enter}）；本轮结束后发送（{keys}）', sendKeys)}
+            onClick={() => (running && !something ? actions.stop() : send())}
+          >
+            <Icon name={running && !something ? 'stop' : 'send'} />
+          </button>
+        </div>
+        )}
+        {pop === 'goal' && active !== BENCH ? (
+          <div className="pop goal" role="dialog" aria-label={t('目标')} style={{ left, '--from': `${String(Math.round(from))}px` } as CSSProperties}>
+            <GoalPop id={active} editing={goalEdit} given={goalWords} onEditing={setGoalEdit} />
+          </div>
+        ) : pop === undefined || pop === 'goal' ? null : (
+          <div className={`pop ${pop}`} role="dialog" aria-label={t(TITLES[pop])} onKeyDown={alongRows} style={{ left, '--from': `${String(Math.round(from))}px` } as CSSProperties}>
+            <div className="pop-head">
+              <span>{t(TITLES[pop])}</span>
+              <small>{scope}</small>
+            </div>
+            {pop === 'model' ? (
+              <>
+                <div role="menu" aria-label={t('模型')} className="menu-list">
+                  {Object.entries(settings?.models ?? {}).map(([name, entry], _at, all) => {
+                    const missing = lacksKey(entry);
+                    // Two connections to one model are told apart by their own names.
+                    const twice = all.some(([other, one]) => other !== name && one.model === entry.model);
+                    const about = missing ? [t('未设置密钥')] : [...(twice ? [name] : []), whereOf(entry), ...(settings?.default === name ? [t('默认')] : [])];
+                    return (
+                      <button key={name} type="button" className={missing ? 'menu-row off' : 'menu-row'} role="menuitemradio" aria-checked={name === model} title={missing ? t('打开模型设置') : undefined} onClick={() => (missing ? (actions.setPop(undefined), openSettings('models')) : void actions.choose('model', name))}>
+                        <Icon name={isLocal(entry.baseUrl) ? 'monitor' : 'chip'} />
+                        <span className="t">
+                          <span>{entry.model}</span>
+                          <small className="where-from">{about.join(' · ')}</small>
+                        </span>
+                        {name === model ? <Icon name="check" /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="pop-sep" />
+                <div className="pop-row">
+                  <span>{t('思考强度')}</span>
+                  {levels.fixed !== undefined ? (
+                    <span className="pop-follow">{t(FIXED[levels.fixed].name)}</span>
+                  ) : (
+                    <button type="button" className="depth-follow" aria-pressed={thinking === undefined} onClick={() => void actions.choose('thinking', thinking === undefined ? (levels.now ?? 'medium') : null)}>
+                      {thinking === undefined ? <Icon name="check" /> : null}
+                      {t('跟随模型设置')}
+                    </button>
+                  )}
+                </div>
+                <Depth label={t('思考强度')} stops={levels.offered.map((one) => t(LEVEL_NAMES[one]))} value={levels.now === undefined || levels.fixed !== undefined ? undefined : levels.offered.indexOf(levels.now)} none={levels.offered[0] === 'off'} onChange={(at) => void actions.choose('thinking', levels.offered[at]!)} />
+                <p className="pop-note">
+                  {levels.fixed !== undefined
+                    ? t(FIXED[levels.fixed].note)
+                    : levels.now === undefined
+                      ? t('模型目录中没有此模型，思考强度由服务决定。')
+                      : levels.instead !== undefined
+                        ? t('此模型没有「{asked}」，使用最接近的「{level}」。', { asked: t(LEVEL_NAMES[levels.instead]), level: t(LEVEL_NAMES[levels.now]) })
+                        : t(LEVEL_NOTES[levels.now])}
+                </p>
+                <div className="pop-sep" />
+                <button type="button" className="menu-row" onClick={() => (actions.setPop(undefined), openConnect())}>
+                  <Icon name="plus" />
+                  <span className="t">
+                    <span>{t('从目录添加模型…')}</span>
+                  </span>
+                </button>
+              </>
+            ) : (
+              <>
+                <div role="menu" aria-label={t('权限')} className="menu-list">
+                  {TIERS.map((value) => (
+                    <button key={value} type="button" className="menu-row" role="menuitemradio" aria-checked={value === mode} onClick={() => (void actions.choose('mode', value), actions.setPop(undefined))}>
+                      <Icon name={MODES[value].icon} />
+                      <span className="t">
+                        <span>{t(MODES[value].name)}</span>
+                        <small>{modeShort(value, shutIn)}</small>
+                      </span>
+                      {value === mode ? <Icon name="check" /> : null}
+                    </button>
+                  ))}
+                </div>
+                {session === undefined ? null : <SessionRules key={active} session={active} />}
+                <div className="pop-sep" />
+                <p className="pop-note">
+                  {sentences(!shutIn && t('本机没有沙箱，命令的写入范围不受限制。'), t('已保存的规则在[设置 › 权限]中管理。'))
+                    .split(/\[(.+?)\]/)
+                    .map((part, at) =>
+                      at % 2 === 0 ? (
+                        part
+                      ) : (
+                        <button key={at} type="button" className="link" onClick={() => (actions.setPop(undefined), openSettings('permissions'))}>
+                          {part}
+                        </button>
+                      ),
+                    )}
+                </p>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      </div>
+    </footer>
+  );
+}

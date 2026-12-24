@@ -1,0 +1,353 @@
+/**
+ * The lock's decision for one action, before a hand touches the world. The hand records the
+ * decision (`gate`) and acts only on a yes.
+ *
+ * - The walls never open: sccode's home — the record, the notes and seed (they change only through their own hands),
+ * the way to the model services. Refused whatever the mode, whoever asks.
+ * - The work (the project, the agent's own wall, tool caches), scratch, and every command the operating system shuts
+ * in: yes, by rule.
+ * - Outside them, a command that must run without the lock, a command that reaches beyond this computer (a push, a
+ * publish): the person gives a key, once — or the person's mode says not to ask.
+ * - Read-only: nothing of anyone's is written, nothing leaves; scratch still may be. A command runs only if the system
+ * shuts it in, or the person says so.
+ * - Careful (the window's first tier, 默认): every change in the work, every command, every action on a page or in a
+ * program in a terminal and every address reached on the network asks the person first, unless one of their rules
+ * answers; reading files and scratch do not ask, nor does a command that only looks (`looks.ts`), which then runs where
+ * nothing can be written and the network cannot be reached.
+ * - A file that holds keys (`secrets.ts`): reading it, a command that prints it and changing it ask in every mode but
+ * trust. A search passes over them.
+ * - A command that names something in sccode's home where the system does not shut commands in (`ours.ts`): the same,
+ * and no rule answers.
+ * - What a command does that cannot be taken back (`danger.ts`), run by itself or entered in a terminal: the person is
+ * asked each time, in careful and in ask mode; none of their rules answers for them, and no yes becomes one.
+ */
+
+import { looking, readable, readOnly, real, unlocked, writeVerdict, type Places } from './places.ts';
+import type { Confinement } from './confine.ts';
+import { dangersIn, outwardIn, type Danger, type LostIn } from './danger.ts';
+import { looksOnly } from './looks.ts';
+import type { Dialect } from './reading.ts';
+import { homeNamed } from './ours.ts';
+import { describeRule, offersFor, onlyCalls, ruling } from './rules.ts';
+import { holding, keysNamed, keysUnder } from './secrets.ts';
+import type { Rule } from '@sccode/home/store';
+
+/** How much the person lets through without asking: careful asks each time; ask, only past the work; trust, never. */
+export type Mode = 'careful' | 'ask' | 'trust' | 'read-only';
+
+/** What a write would make of a file: for the person who is asked, before anything is touched. */
+export interface Proposed {
+  /** The text there now; absent for a new file. */
+  readonly before?: string;
+  readonly after: string;
+}
+
+export type Action =
+  /**
+   * `shell`: a command line, where it runs and how it is read; absent for code of another kind (Python). `library`:
+   * `sccode` in it is this session's own command, whose every call is asked about by what it does. `typed`: entered in
+   * a terminal, or what one is opened with: it runs in the terminal's table, not in one of its own. `also`: what it may
+   * be instead, as far as the terminal shows it: each is looked at, and the first that asks is the one asked about.
+   * `unread`: the terminal does not show all of it.
+   */
+  | { readonly kind: 'run'; readonly command: string; readonly unconfined: boolean; readonly shell?: { readonly cwd: string; readonly dialect?: Dialect }; readonly library?: true; readonly typed?: true; readonly also?: readonly string[]; readonly unread?: true }
+  /**
+   * `proposed`: worked out only when the person is asked; undefined when it cannot be shown as text. `folder`: anything
+   * in that folder, for as long as the terminal it is asked for is open.
+   */
+  | { readonly kind: 'write'; readonly path: string; readonly proposed?: () => Proposed | undefined; readonly folder?: true }
+  | { readonly kind: 'read'; readonly path: string }
+  /** Putting a new seed on trial; `theirs`: it takes out or rewords a line the person wrote, and they are asked first. */
+  | { readonly kind: 'seed'; readonly path: string; readonly theirs: boolean; readonly proposed?: () => Proposed | undefined }
+  /** Setting up work that will run when no one is watching (a schedule). */
+  | { readonly kind: 'unattended'; readonly what: string }
+  /** An outside service's tool that may change things beyond this computer; which service and tool, for the person's rules. */
+  | { readonly kind: 'service'; readonly what: string; readonly server?: string; readonly tool?: string }
+  /** Starting the outside services a project's own file names: what each would run or reach; `changed`: a yes was for what the file said before. */
+  | { readonly kind: 'services'; readonly what: string; readonly changed: boolean }
+  /** Acting on a web page in the browser (a click, a key, typing, a script): read-only does not; otherwise the model's judgment and the floor decide. */
+  | { readonly kind: 'browse'; readonly what: string }
+  /**
+   * Typing into a program the agent runs in a terminal of its own; `program`: what was started there, not given at the
+   * shell's prompt, where nothing runs until the line is entered (that is a `run`). The program is in the sandbox it
+   * was started in: what is asked about is acting in it, as on a page. `line`: what is entered; a program that ends
+   * leaves it to the shell, and one that is an agent itself may do it, so a line that reaches beyond this computer, or
+   * that the person's rules refuse, or that cannot be taken back, is held to the same as a command. `unconfined` and
+   * `shell`, `also`: as for a `run`.
+   */
+  | { readonly kind: 'type'; readonly what: string; readonly program?: string; readonly line?: string; readonly also?: readonly string[]; readonly unconfined?: boolean; readonly shell?: { readonly cwd: string; readonly dialect?: Dialect } }
+  /** Reaching the network to read an address (a page fetched, a page opened): reading, except that careful asks. */
+  | { readonly kind: 'fetch'; readonly url: string };
+
+/** What an address can hold that neither runs nor loads anything: plain text, data, a picture made of dots. */
+const STILL = /^data:(?:text\/plain|application\/json|image\/(?:png|jpe?g|gif|webp|bmp|avif))?[;,]/i;
+
+export interface Decision {
+  readonly allow: boolean;
+  readonly by: 'rule' | 'person' | 'protected';
+  readonly rule?: string;
+  readonly note?: string;
+  /** What the person said with their answer. */
+  readonly words?: string;
+  /** Their yes became a rule: for this session, or from now on. */
+  readonly kept?: 'session' | 'always';
+  /** For an allowed run or write: the table it is shut in to. */
+  readonly within?: Places;
+}
+
+/** What the person is asked: the action, why it has to be asked, and what the lock saw in it. */
+export interface Asking {
+  readonly action: Action;
+  readonly why: string;
+  /** What in it cannot be taken back: a yes is for this once, and becomes no rule. */
+  readonly dangers?: readonly Danger[];
+  /** The parts of a command that made it ask, as places in it. */
+  readonly marks?: readonly { readonly start: number; readonly end: number }[];
+  /** The rules a yes could become: together they would have answered this question; none for what cannot be taken back. */
+  readonly offers?: readonly Rule[];
+}
+
+/** The person's answer: yes or no; what they said with it, and how long a yes holds. */
+export interface Answered {
+  readonly yes: boolean;
+  readonly words?: string;
+  /** The yes became a rule: for this session, or from now on. */
+  readonly kept?: 'session' | 'always';
+}
+
+/** Asks the person; `undefined` when no one can be asked (a background job, the person away). */
+export type Ask = (question: Asking, signal: AbortSignal) => Promise<boolean | Answered | undefined>;
+
+/**
+ * Commands whose effects reach beyond this computer, which the system's lock cannot take back. A rule, not a wall: it
+ * reads the command's text, so it can be fooled. Shell commands are told by what they run (`danger.ts`, `outwardIn`);
+ * these go by the text, for Python and for a line that cannot be read.
+ */
+export const OUTWARD: readonly RegExp[] = [
+  /\bgit\b[^|;&\n]*\spush\b/,
+  /\b(?:npm|pnpm|yarn|bun)\b[^|;&\n]*\spublish\b/,
+  /\bgh\s+(?:pr\s+(?:create|merge|close|comment|review)|release\s+(?:create|delete|upload)|repo\s+(?:create|delete)|issue\s+(?:create|close|comment)|api\b)/,
+  /\bdocker\s+push\b/,
+  /\bkubectl\s+(?:apply|delete|scale|rollout|patch|replace)\b/,
+  /\bterraform\s+(?:apply|destroy)\b/,
+  /\b(?:ssh|scp|rsync|sftp)\b/,
+];
+
+export interface Lock {
+  /** The table as it is now: what the person's rules keep from being read is out of reach with the keys. */
+  readonly places: Places;
+  readonly confinement: Confinement;
+  check(action: Action, signal: AbortSignal): Promise<Decision>;
+}
+
+export interface LockSetup {
+  /** Read at each decision: a folder the person adds holds from the next one on. */
+  readonly places: Places;
+  readonly confinement: Confinement;
+  readonly mode: () => Mode;
+  readonly ask: Ask;
+  readonly outward?: readonly RegExp[];
+  /** The person's rules (`rules.ts`): read at each decision, so one made a moment ago holds at once. */
+  readonly rules?: () => readonly Rule[];
+  /** The project and the folders beside it, and what of them an undo would not bring back: for telling which deletions cannot be taken back. */
+  readonly undo?: { readonly project: string; readonly folders?: readonly string[]; readonly lost?: LostIn };
+}
+
+/** What cannot be taken back, in words for the model and the record. */
+const DANGER_WORDS: Readonly<Record<Danger['kind'], string>> = {
+  delete: 'deletes what an undo does not bring back',
+  'force-push': 'overwrites a branch on the remote',
+  remote: 'deletes something on a remote',
+  history: 'rewrites or deletes a repository\'s history',
+  stash: 'drops stashed changes',
+  database: 'drops or empties a database',
+  volume: 'removes data volumes',
+  publish: 'publishes',
+  disk: 'erases or writes over a disk',
+};
+export const describeDanger = (danger: Danger): string => `${DANGER_WORDS[danger.kind]}${danger.what.length === 0 ? '' : `: ${danger.what.join(', ')}`}`;
+
+export function lockOf(setup: LockSetup): Lock {
+  const { confinement } = setup;
+  const placesNow = (): Places => {
+    const kept = (setup.rules?.() ?? []).flatMap((rule) => (rule.deny === 'read' && rule.path !== undefined ? [real(rule.path)] : []));
+    return kept.length === 0 ? setup.places : { ...setup.places, unreadable: [...setup.places.unreadable, ...kept] };
+  };
+
+  /** Where a command reaches beyond this computer; none when it does not. */
+  const outward = (action: Extract<Action, { kind: 'run' }>): readonly { readonly start: number; readonly end: number }[] => {
+    const read = setup.outward === undefined && action.shell !== undefined ? outwardIn(action.command, action.shell.dialect) : undefined;
+    if (read !== undefined) return read;
+    return (setup.outward ?? OUTWARD).flatMap((pattern) => {
+      const found = pattern.exec(action.command);
+      return found === null ? [] : [{ start: found.index, end: found.index + found[0].length }];
+    });
+  };
+
+  /** What a shell command does that cannot be taken back. */
+  const irreversible = async (action: Extract<Action, { kind: 'run' }>): Promise<readonly Danger[]> =>
+    action.shell === undefined || setup.undo === undefined ? [] : dangersIn(action.command, { ...setup.undo, ...action.shell, places: setup.places, confined: confinement.working && !action.unconfined });
+
+  /** Where a command names something in sccode's home that nothing would keep it from; none where the system does. What the library is asked for asks by itself. */
+  const openHome = (action: Extract<Action, { kind: 'run' }>): readonly { readonly start: number; readonly end: number }[] =>
+    confinement.working || (action.library === true && onlyCalls(action.command, action.shell?.dialect)) ? [] : homeNamed(action.command, action.shell, placesNow());
+  const HOME_OPEN = "names sccode's own folder, and nothing would stop it there";
+
+  /** Of what a line entered in a terminal may be: one that is never done, else the first that cannot be done unasked, else the line itself. */
+  const asRead = async <T extends Extract<Action, { kind: 'run' }>>(action: T, rules: readonly Rule[]): Promise<T> => {
+    const all = action.also === undefined ? [] : [action.command, ...action.also].map((command) => ({ ...action, command }));
+    const never = all.find((one) => ruling(rules, one)?.effect === 'deny');
+    if (never !== undefined) return never;
+    for (const one of all) if ((await irreversible(one)).length > 0 || openHome(one).length > 0 || outward(one).length > 0 || keysIn(one).length > 0) return one;
+    return action;
+  };
+
+  /** The files holding keys that a command names and would print, but for those a rule of the person's, for the very file, lets be read. */
+  const keysIn = (action: Extract<Action, { kind: 'run' }>): ReturnType<typeof keysNamed> => {
+    const named = action.shell === undefined ? [] : keysNamed(action.command, action.shell);
+    const may = named.length === 0 ? [] : (setup.rules?.() ?? []).flatMap((rule) => (rule.allow === 'read' && rule.path !== undefined ? [real(rule.path)] : []));
+    return named.filter(({ path }) => !may.includes(path));
+  };
+
+  /**
+   * For a command that only looks: the files holding keys it could come upon without naming them, to be kept out of its
+   * sight. Undefined when it does more than look, or there is too much there to know them all.
+   */
+  const comesUpon = async (action: Extract<Action, { kind: 'run' }>): Promise<readonly string[] | undefined> => {
+    const seen = action.shell === undefined || action.typed === true ? undefined : looksOnly(action.command, action.shell);
+    if (seen === undefined) return undefined;
+    const under = await Promise.all(seen.unnamed.map((folder) => keysUnder(real(folder))));
+    return under.includes(undefined) ? undefined : [...new Set((under as (readonly string[])[]).flat())];
+  };
+
+  /** A key from the person, or no; when no one can be asked, no. Their rule may answer for them, but not for what cannot be taken back, nor where `seen` has offers of its own. */
+  const key = async (action: Action, why: string, signal: AbortSignal, within?: Places, seen: Pick<Asking, 'dangers' | 'marks' | 'offers'> = {}): Promise<Decision> => {
+    const dangers = seen.dangers ?? [];
+    const rules = dangers.length === 0 && seen.offers === undefined ? (setup.rules?.() ?? []) : [];
+    const ruled = ruling(rules, action);
+    if (ruled?.effect === 'allow') return { allow: true, by: 'rule', rule: 'yours', note: `the person's rule${ruled.rules.length === 1 ? '' : 's'}: ${ruled.rules.map(describeRule).join('; ')}`, ...(within === undefined ? {} : { within }) };
+    const { offers: own, ...rest } = seen;
+    const offers = own ?? (dangers.length === 0 ? offersFor(action, rules, action.kind === 'write' && writeVerdict(action.path, setup.places) === 'outside') : []);
+    const answer = await setup.ask({ action, why, ...rest, ...(offers.length === 0 ? {} : { offers }) }, signal);
+    // The model is told what made it a question of its own, so it knows why no rule answered.
+    const said = dangers.length === 0 ? why : `${why}\nIt cannot be taken back (${dangers.map(describeDanger).join('; ')}): the person is asked about each such command, and no rule answers for them.`;
+    if (answer === undefined) return { allow: false, by: 'rule', rule: 'no-one-to-ask', note: `Needs the person's yes, and no one can be asked now: ${said}` };
+    const { yes, words, kept }: Answered = typeof answer === 'boolean' ? { yes: answer } : answer;
+    const with_ = words === undefined || words.trim() === '' ? undefined : words.trim();
+    if (!yes) return { allow: false, by: 'person', note: `The person said no: ${said}${with_ === undefined ? '' : `\nThey said: ${with_}`}`, ...(with_ === undefined ? {} : { words: with_ }) };
+    return { allow: true, by: 'person', note: why, ...(with_ === undefined ? {} : { words: with_ }), ...(kept === undefined || dangers.length > 0 ? {} : { kept }), ...(within === undefined ? {} : { within }) };
+  };
+
+  return {
+    get places() {
+      return placesNow();
+    },
+    confinement,
+    async check(asked, signal) {
+      const mode = setup.mode();
+      const places = placesNow();
+      const action = asked.kind === 'run' ? await asRead(asked, setup.rules?.() ?? []) : asked;
+      // What the person said is never done is not, whatever the mode.
+      const ruled = ruling(setup.rules?.() ?? [], action);
+      if (ruled?.effect === 'deny') return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${describeRule(ruled.rules[0]!)}` };
+      switch (action.kind) {
+        case 'read':
+          if (!readable(action.path, places)) return { allow: false, by: 'protected', note: 'sccode keeps its keys and what its browser holds out of reach.' };
+          if (mode !== 'trust' && holding(action.path)) return key(action, `read a file that holds keys: ${action.path}`, signal);
+          return { allow: true, by: 'rule', rule: 'reads' };
+        case 'write': {
+          const verdict = writeVerdict(action.path, places);
+          if (verdict === 'wall') return { allow: false, by: 'protected', note: 'No tool writes here: sccode\'s home keeps the record, the notes and seed (they change only through their own hands) and the way to the model services.' };
+          if (verdict === 'scratch') return { allow: true, by: 'rule', rule: 'scratch', within: mode === 'read-only' ? readOnly(places) : places };
+          if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
+          if (verdict === 'writable') {
+            if (mode === 'careful') return key(action, `write: ${action.path}`, signal, places);
+            if (mode !== 'trust' && action.folder !== true && holding(action.path)) return key(action, `write a file that holds keys: ${action.path}`, signal, places);
+            return { allow: true, by: 'rule', rule: 'writable', within: places };
+          }
+          if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust', within: unlocked(places) };
+          return key(action, `${action.folder === true ? 'write in a folder outside the project' : 'write outside the project'}: ${action.path}`, signal, unlocked(places));
+        }
+        case 'service':
+          if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing leaves this computer now.' };
+          if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust' };
+          return key(action, `use an outside service, which may change things beyond this computer: ${action.what}`, signal);
+        case 'services':
+          // A repository's commands on this computer: the person's to say, once for what the file holds, trust or not.
+          if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: the outside services a project names are not started now.' };
+          return key(action, `start the outside services this project's .mcp.json names${action.changed ? ', changed since the person said yes' : ''}: ${action.what}`, signal);
+        case 'browse':
+          if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is done on pages now.' };
+          if (mode === 'careful') return key(action, `act on a page: ${action.what}`, signal);
+          return { allow: true, by: 'rule', rule: 'browses' };
+        case 'type': {
+          if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: terminals are only read now.' };
+          const { line } = action;
+          if (line !== undefined) {
+            const entered = await asRead({ kind: 'run', command: line, unconfined: action.unconfined === true, ...(action.shell === undefined ? {} : { shell: action.shell }), ...(action.also === undefined ? {} : { also: action.also }) }, setup.rules?.() ?? []);
+            const denied = ruling(setup.rules?.() ?? [], entered);
+            if (denied?.effect === 'deny') return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${describeRule(denied.rules[0]!)}` };
+            if (mode !== 'trust') {
+              const dangers = await irreversible(entered);
+              if (dangers.length > 0) return key(entered, `cannot be taken back: ${entered.command}`, signal, undefined, { dangers, marks: dangers });
+              const home = openHome(entered);
+              if (home.length > 0) return key(entered, `${HOME_OPEN}: ${entered.command}`, signal, undefined, { marks: home, offers: [] });
+              const marks = outward(entered);
+              if (marks.length > 0) return key(entered, `reaches beyond this computer: ${entered.command}`, signal, undefined, { marks });
+            }
+          }
+          if (mode === 'careful' && action.program !== undefined) return key(action, `type into a program: ${action.what}`, signal);
+          return { allow: true, by: 'rule', rule: 'types' };
+        }
+        case 'fetch':
+          // An address that holds a page holds its scripts and its forms, too: written by whoever opens it, it can act as they like.
+          if (mode === 'read-only' && /^data:/i.test(action.url) && !STILL.test(action.url)) return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: an address that holds a page of its own is not opened: it can run and send.' };
+          // An address can carry what it is sent with; careful asks before anything goes out.
+          if (mode === 'careful') return key(action, `reach the network: ${action.url}`, signal);
+          return { allow: true, by: 'rule', rule: 'reads' };
+        case 'seed':
+          if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
+          return action.theirs ? key(action, `change lines of your seed that the person wrote: ${action.path}`, signal) : { allow: true, by: 'rule', rule: 'trial' };
+        case 'unattended':
+          if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is set up to run later.' };
+          if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust' };
+          return key(action, `set up work that runs when no one is watching: ${action.what}`, signal);
+        case 'run': {
+          const marks = outward(action);
+          const reaches = marks.length > 0;
+          const printed = mode === 'trust' ? [] : keysIn(action);
+          const printing = (within: Places): Promise<Decision> => key(action, `print a file that holds keys: ${action.command}`, signal, within, { marks: printed.map(({ start, end }) => ({ start, end })), offers: [...new Set(printed.map(({ path }) => path))].map((path) => ({ allow: 'read', path })) });
+          const without = (table: Places, hidden: readonly string[] | undefined): Places => (hidden === undefined || hidden.length === 0 ? table : { ...table, unreadable: [...table.unreadable, ...hidden] });
+          if (mode === 'read-only') {
+            if (action.typed === true) return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: terminals are only read now.' };
+            if (reaches) return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing leaves this computer now.' };
+            if (!action.unconfined && confinement.working) return printed.length > 0 ? printing(readOnly(places)) : { allow: true, by: 'rule', rule: 'read-only', within: without(readOnly(places), await comesUpon(action)) };
+            const dangers = await irreversible(action);
+            const home = dangers.length > 0 ? [] : openHome(action);
+            if (home.length > 0) return key(action, `${HOME_OPEN}: ${action.command}`, signal, readOnly(places), { marks: home, offers: [] });
+            return key(action, `run while read-only, and nothing would stop it writing: ${action.command}`, signal, action.unconfined ? unlocked(places) : readOnly(places), dangers.length === 0 ? {} : { dangers, marks: dangers });
+          }
+          const within = action.unconfined ? unlocked(places) : places;
+          if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust', within };
+          const dangers = await irreversible(action);
+          if (dangers.length > 0) return key(action, `cannot be taken back: ${action.command}`, signal, within, { dangers, marks: dangers });
+          const home = openHome(action);
+          if (home.length > 0) return key(action, `${HOME_OPEN}: ${action.command}`, signal, within, { marks: home, offers: [] });
+          if (reaches) return key(action, `reaches beyond this computer: ${action.command}`, signal, within, { marks });
+          if (action.unconfined) return key(action, `run without the lock: ${action.command}`, signal, within);
+          if (printed.length > 0) return printing(within);
+          // A rule of theirs is about a command that is known.
+          if (action.unread === true) return key(action, `run in a terminal, whose line does not show all that was typed: ${action.command}`, signal, within, { offers: [] });
+          const hidden = confinement.working ? await comesUpon(action) : undefined;
+          if (mode === 'careful') {
+            if (hidden !== undefined && confinement.offline === true) return { allow: true, by: 'rule', rule: 'looks', within: looking(places, hidden) };
+            // Nothing but calls of the library: the hand behind each asks by its own rules.
+            if (action.library === true && onlyCalls(action.command, action.shell?.dialect)) return { allow: true, by: 'rule', rule: 'library', within };
+            return key(action, `run: ${action.command}`, signal, within);
+          }
+          return { allow: true, by: 'rule', rule: confinement.working ? 'confined' : 'not-confined-here', within: without(within, hidden) };
+        }
+      }
+    },
+  };
+}

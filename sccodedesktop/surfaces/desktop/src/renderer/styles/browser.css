@@ -1,0 +1,194 @@
+/* The browser. The row of pages, the line of the agent at work elsewhere and what stands over the
+   picture are the terminals' (`terminal.css`): one form for both. */
+.panel:has(.browser) { height: min(700px, calc(100% - var(--tools-h) - var(--composer-h) - 44px)); }
+.stage.full .panel:has(.browser) { height: auto; }
+.panel-body:has(> .browser) { display: flex; padding: 0; overflow: hidden; -webkit-mask-image: none; mask-image: none; animation: none; }
+.browser { --term-background: var(--mat-sheet); position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: browser / size; outline: none; }
+
+.browser .ttab img { width: 14px; height: 14px; border-radius: var(--r-hair); flex: none; }
+
+/* The address: its host in full, the rest quieter; all of it once the cursor is in. */
+.bbar { display: flex; align-items: center; gap: 2px; flex: none; padding: 8px 6px; }
+.bbar .icon { color: var(--fg-3); }
+.bbar .icon:hover:not(:disabled) { color: var(--fg); }
+.addr { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; height: var(--h-m); margin: 0 4px; border-radius: var(--r-pill); background: var(--sunk); }
+/* That it loads, or waits for the person, stands at the end, in room of its own: the address never moves for it. */
+.addr .dot { position: absolute; top: 0; bottom: 0; right: 12px; width: 6px; height: 6px; margin: auto 0; }
+.addr .dot.running { right: 10px; width: 10px; height: 10px; border-width: 1.5px; animation: turn 0.8s steps(16) infinite, late 1ms linear 150ms backwards; }
+.addr.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.addr input { flex: 1; min-width: 0; height: 100%; padding: 0 28px 0 12px; border: 0; border-radius: inherit; background: transparent; font-family: var(--mono); font-size: 12px; }
+.addr input:focus { outline: none; }
+.addr input::placeholder { font-family: var(--font); }
+.addr .url { position: absolute; inset: 0; padding: 0 28px 0 12px; line-height: var(--h-m); font-family: var(--mono); font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.addr .url b { font-weight: 400; color: var(--fg); }
+
+/* The picture, what is done there, and what was: one under another; side by side where the window is wide. The picture
+   has 4 round it, so that its corners follow the window's; the words begin where the window's name does. */
+.bwork { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 4px 4px; }
+.bstage { position: relative; flex: 0 1 auto; min-height: 120px; width: 100%; aspect-ratio: 1280 / 900; border-radius: var(--r-well); background: var(--sunk); overflow: hidden; outline: none; }
+.bstage.own { flex: 1 1 0; aspect-ratio: auto; }
+.bstage::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--edge); pointer-events: none; transition: box-shadow var(--t-open) linear; }
+/* The person has the pages: the same ring as a terminal they took over. */
+.bstage.held::after { box-shadow: inset 0 0 0 2px var(--wait); }
+.bstage canvas { position: absolute; top: 0; opacity: 0; transition: opacity var(--t-press) linear; }
+.bstage canvas.there { opacity: 1; }
+/* The keys go here; it stands where the last press was, for an input method's list to come up beside it. */
+.bstage textarea { position: absolute; left: 0; top: 0; width: 1px; height: 18px; padding: 0; border: 0; resize: none; opacity: 0; pointer-events: none; white-space: pre; overflow: hidden; }
+.bstage:has(textarea:focus-visible)::after { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg-3) 55%, transparent); }
+.bstage.held:has(textarea:focus-visible)::after { box-shadow: inset 0 0 0 2px var(--wait); }
+.bwait { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.browser .tveil.whole { background: var(--mat-sheet); }
+.browser .tveil.whole .tconfirm { justify-items: center; text-align: center; box-shadow: none; background: transparent; }
+.tconfirm form { display: grid; gap: 12px; }
+.bfield { width: 100%; height: var(--h-m); padding: 0 12px; border: 0; border-radius: var(--r-control); background: var(--sunk); font-size: 13px; }
+
+/* An agent's pointer: where it is, what it acts on, what it does; one ring where it presses. */
+.bhand { position: absolute; z-index: 1; top: 0; overflow: hidden; pointer-events: none; animation: bhand-in var(--t-press) linear; }
+.bhand.going { opacity: 0; transition: opacity var(--t-open) linear; }
+.bhand .across, .bhand .along { position: absolute; inset: 0; transition: transform var(--glide) var(--ease-out); }
+.bhand .along { transition-timing-function: cubic-bezier(0.4, 0.8, 0.4, 1); }
+/* Held down, it goes with what it drags: told a few times a frame, each place is only joined to the next. */
+.bhand.down .across, .bhand.down .along { transition: transform var(--t-press) linear; }
+.bhand svg { position: absolute; left: -2px; top: -2px; width: 20px; height: 20px; overflow: visible; transform-origin: 2px 2px; transition: transform var(--t-press) var(--ease-out), opacity var(--t-slide) linear; }
+.bhand path { fill: var(--accent); stroke: var(--on-fg); stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; }
+.bhand.down svg { transform: scale(0.86); }
+.bhand.rests svg { opacity: 0.55; }
+.bhand .on { position: absolute; border-radius: var(--r-chip); box-shadow: 0 0 0 2px var(--accent); animation: bhand-in var(--t-press) linear; }
+.bhand .ring { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--accent); animation: bhand-ring 450ms var(--ease-out) both; }
+/* No larger than a point: the words stand to its left or right, under or over it. */
+.bhand .tip { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.bhand .does { position: absolute; width: max-content; height: 20px; padding: 0 8px; overflow: hidden; border-radius: var(--r-chip); background: var(--accent); color: var(--on-fg); font-size: 12px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; animation: bhand-in var(--t-press) linear calc(var(--glide) * 0.5) backwards; }
+.bhand .does b { margin-right: 6px; font-weight: 600; }
+@keyframes bhand-in { from { opacity: 0; } }
+@keyframes bhand-ring { from { opacity: 0; transform: scale(0.3); } 20% { opacity: 1; } to { opacity: 0; transform: none; } }
+@keyframes bhand-ring-still { from { opacity: 1; } to { opacity: 0; } }
+/* Less movement: it stands at each place at once, and the ring only fades. */
+:root[data-still] .bhand .ring { animation: bhand-ring-still 450ms linear both !important; }
+
+/* An element chosen for the conversation: over the picture, which gets neither the pointer nor the click. */
+.bpick { position: absolute; z-index: 2; top: 0; overflow: hidden; cursor: crosshair; }
+.bpick.taking { cursor: progress; }
+.bpick .spot { position: absolute; border-radius: var(--r-hair); box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }
+.bpick .size { position: absolute; height: 20px; padding: 0 8px; border-radius: var(--r-chip); background: var(--accent); color: var(--on-fg); font-family: var(--mono); font-size: 11px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.bpick .size b { margin-left: 4px; font-weight: 600; }
+.bbar .icon[aria-pressed="true"] { background: var(--hover-strong); color: var(--accent); }
+
+.bchoices { position: absolute; z-index: 3; max-width: 100%; max-height: 220px; overflow: auto; padding: 8px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-press) var(--ease-out); }
+.bchoices button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; font-size: 13px; text-align: left; }
+.bchoices button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bchoices button:hover:not(:disabled) { background: var(--hover-strong); }
+.bchoices svg { width: 14px; height: 14px; }
+
+.bstatus { display: flex; align-items: center; gap: 8px; flex: none; min-height: var(--h-s); padding: 0 8px; font-size: 12px; color: var(--fg-3); }
+.bstatus .grow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.bstatus .grow > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bstatus .held-word { flex: none; color: var(--wait); font-weight: 500; }
+.browser code.c { flex: none; padding: 1px 4px; border-radius: var(--r-chip); background: var(--hover-strong); font-family: var(--mono); font-size: 11px; }
+
+.bsteps { flex: 1 1 88px; min-height: 88px; display: flex; flex-direction: column; padding: 0 8px 4px; }
+.bsteps .sub { flex: none; font-weight: 500; color: var(--fg-3); }
+/* The bar has the window's own edge to itself: over the list it would lie on the times. */
+.bsteps .roll { flex: 1; min-height: 0; margin-right: -12px; padding-right: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* A step half scrolled away fades out, at either end. */
+.bsteps .roll {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--less), #000 calc(100% - var(--more)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--less), #000 calc(100% - var(--more)), transparent);
+  animation: more-below 1s linear both, less-above 1s linear both;
+  animation-timeline: scroll(self), scroll(self);
+  animation-range: calc(100% - 40px) 100%, 0 40px;
+}
+.bsteps .list, .bsteps .list li { border: 0; box-shadow: none; }
+.bsteps .list li { align-items: center; gap: 8px; min-height: 44px; padding: 4px 0; font-size: 13px; }
+.bsteps .slot { width: 12px; height: 12px; display: grid; place-items: center; flex: none; }
+.bsteps .grow { flex: 1; min-width: 0; display: grid; gap: 2px; user-select: text; }
+.bsteps .grow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bsteps .why, .bsteps .time { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.bsteps code.c { margin: 0 2px 0 6px; }
+.browser .hint { font-size: 12px; line-height: 1.6; color: var(--fg-3); }
+.bsteps .hint { display: none; margin: 8px 0 0; }
+
+/* Two pages at once: the one in front above, the other under a line of its own. */
+.bwork.two .bstage { flex: 1 1 0; aspect-ratio: auto; }
+.split-bar { display: flex; align-items: center; gap: 4px; flex: none; height: var(--h-s); padding: 0 0 0 8px; font-size: 12px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.split-bar .lk { flex: none; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; }
+.split-bar .lk:hover { background: var(--hover-strong); color: var(--fg); }
+.split-bar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.bdown { display: flex; align-items: center; gap: 8px; flex: none; min-height: var(--h-m); padding: 0 8px 0 12px; box-shadow: 0 -1px 0 var(--edge); font-size: 13px; }
+.bdown > svg { width: 14px; height: 14px; color: var(--fg-3); }
+.bdown .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bdown small { color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.bdown small.bad { color: var(--bad); }
+
+/* An empty browser: what to look for, or where to go. */
+.bstart { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: max(24px, 14cqh) 12px 12px; }
+.bstart > * { flex: none; }
+.bsearch { display: flex; align-items: center; gap: 12px; width: min(520px, 100%); height: 44px; padding: 0 8px 0 16px; border-radius: var(--r-pill); background: var(--sunk); }
+.bsearch:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.bsearch > svg, .bsearch > .spin { width: 16px; height: 16px; color: var(--fg-3); flex: none; }
+.bsearch input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; font-size: 14px; }
+.bsearch input:focus { outline: none; }
+.bproblem { margin: 0; max-width: 520px; font-size: 13px; color: var(--bad); overflow-wrap: anywhere; user-select: text; }
+.brecent { display: grid; gap: 1px; width: min(520px, 100%); margin-top: 8px; }
+.brecent .sub { padding: 0 16px 4px; font-weight: 500; color: var(--fg-3); }
+.brecent button { display: flex; align-items: center; gap: 12px; min-height: var(--h-m); padding: 0 16px; border: 0; border-radius: var(--r-row); background: transparent; font-size: 13px; text-align: left; }
+.brecent button:hover { background: var(--hover); }
+.brecent button:active { transform: none; background: var(--hover-strong); }
+.brecent span:not(.sub) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brecent small { margin-left: auto; flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--fg-3); }
+.bstart .hint { margin: auto 0 0; padding-top: 12px; }
+.bstart .hint .lk { margin-left: 8px; padding: 0; border: 0; background: transparent; color: var(--fg-2); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.bstart .hint .lk:hover { color: var(--fg); }
+
+/* Every page, a line each; one opened from another stands under it. */
+.pages-pop { position: absolute; z-index: 6; top: 40px; right: 8px; width: min(440px, calc(100% - 16px)); max-height: calc(100% - 48px); overflow: auto; display: grid; gap: 1px; padding: 8px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); transform-origin: 100% 0; animation: pop-in var(--t-press) var(--ease-out); }
+.pages-pop .ph { display: flex; align-items: center; height: 24px; padding: 0 8px; font-size: 12px; color: var(--fg-3); }
+.pg-line { display: flex; align-items: center; gap: 2px; }
+.pg { flex: 1; min-width: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; min-height: 44px; padding: 4px 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; }
+button.pg:hover { background: var(--hover); }
+button.pg:active { transform: none; background: var(--hover-strong); }
+button.pg:focus-visible { outline-offset: -2px; }
+.pg.on { background: var(--hover-strong); }
+.pg .no { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.pg .t { display: grid; gap: 1px; min-width: 0; }
+.pg .t > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg .t > span { font-size: 13px; }
+.pg .t small { font-size: 12px; color: var(--fg-3); }
+.pg .r { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-3); white-space: nowrap; }
+.pg .r .now { color: var(--accent); }
+.pg.gone .t > span { color: var(--fg-3); text-decoration: line-through; }
+.pages-pop.sites { outline: none; }
+/* Over an empty browser it comes up from the words that opened it. */
+.bstart ~ .pages-pop.sites { top: auto; bottom: 46px; right: max(8px, calc(50% - 220px)); transform-origin: 50% 100%; }
+.pages-pop .none { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px; font-size: 12px; color: var(--fg-3); }
+.site { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; border-radius: var(--r-row); }
+.site:hover, .site.asked { background: var(--hover); }
+.site .t { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.site .t > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site .t > span { font-size: 13px; }
+.site .t small { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.pages-pop .pf { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 8px 8px 0; box-shadow: 0 -1px 0 var(--edge); font-size: 12px; color: var(--fg-2); }
+.pages-pop .pf .grow { flex: 1; min-width: 0; }
+
+/* Wide (the whole page): the picture as large as it goes, the steps beside it. */
+@container browser (min-width: 860px) {
+  .bwork:not(.own, .two) { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: auto minmax(0, 1fr); }
+  .bwork:not(.own, .two) .bstage { grid-row: 1 / 3; height: 100%; aspect-ratio: auto; background: transparent; }
+  .bwork:not(.own, .two) .bstage:not(.held)::after { box-shadow: none; }
+  .bwork.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .bwork.two .bstage { grid-row: 2; height: 100%; }
+  .bwork.two .split-bar { grid-column: 2; grid-row: 1; }
+  .bwork.two .bstatus { grid-column: 1 / 3; }
+}
+/* Tall: there is room for what is worth knowing. */
+@container browser (min-height: 640px) {
+  .bsteps .hint { display: block; }
+}
+/* Low: the picture comes first. */
+@container browser (max-height: 420px) and (max-width: 859px) {
+  .bsteps { display: none; }
+  .bwork:not(.own) .bstage { flex: 1 1 0; aspect-ratio: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pages-pop, .bchoices, .addr .dot.running { animation: none; }
+}

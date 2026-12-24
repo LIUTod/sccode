@@ -1,0 +1,71 @@
+/**
+ * A goal as the window shows it: the one the record set last, its pill's words, and the program's
+ * reasons on it (`session/session.ts`, English for the model) in the window's words. The model's own words on it
+ * (done, blocked) are shown as they are. What it has used comes from the host (`goal` request), which also counts
+ * what its members spent.
+ */
+
+import { goalOf, goalTurnOf, type Goal } from '@sccode/session/goal';
+
+import { phrase, t } from './i18n.ts';
+import { tokens } from './meters.ts';
+import { getPrefs } from './prefs.ts';
+import { scanned } from './scanned.ts';
+import type { Line } from './store.ts';
+
+export { goalTurnOf };
+
+export interface GoalUse {
+  readonly turns: number;
+  readonly minutes: number;
+  readonly tokens: number;
+}
+
+/** The goal the record set last; none when none was set, it was taken away, or it ended. */
+export function goalIn(lines: readonly Line[]): Goal | undefined {
+  const goal = goalOf(setIn(lines).goal);
+  return goal === undefined || goal.state === 'ended' ? undefined : goal;
+}
+const setIn = scanned<{ goal: unknown }>(() => ({ goal: undefined }), (seen, line) => {
+  if (line.kind === 'set' && line.what === 'goal') seen.goal = line.to;
+});
+
+/** The pill's words: the part of the budget that counts first, used of given. */
+export function goalPill(goal: Goal, use: GoalUse | undefined): string {
+  if (use === undefined) return t('目标');
+  const { budget } = goal;
+  if (budget.turns !== undefined) return t('目标 · {used}/{all} 轮', { used: use.turns, all: budget.turns });
+  if (budget.tokens !== undefined) return t('目标 · {used}/{all}', { used: tokens(use.tokens), all: tokens(budget.tokens) });
+  if (budget.minutes !== undefined) return t('目标 · {used}/{all} 分钟', { used: Math.round(use.minutes), all: budget.minutes });
+  return t('目标');
+}
+
+export const GOAL_STATES: Readonly<Record<Goal['state'], string>> = {
+  active: phrase('进行中'),
+  paused: phrase('已暂停'),
+  done: phrase('已完成'),
+  blocked: phrase('受阻'),
+  out: phrase('预算已用完'),
+  ended: phrase('已结束'),
+};
+
+/** Why the goal stands as it does, in the window's words; the model's own words as they are; none without a reason. */
+export function goalWhy(goal: Goal): string | undefined {
+  const why = goal.why;
+  if (why === undefined || why === '') return undefined;
+  if (why === 'the person stopped it') return t('已按停止键暂停');
+  if (why === 'sccode was closed, and it was not taken up again') return t('sccode 退出后未自动继续');
+  if (why === "the session's budget is spent") return t('会话预算已用完');
+  const failed = /^the last turn failed: ([\s\S]*)$/.exec(why);
+  if (failed !== null) return t('上一轮失败：{error}', { error: failed[1]! });
+  const later = /^the model service could not be reached \(([\s\S]*)\); trying again at /.exec(why);
+  if (later !== null && goal.resumeAt !== undefined) {
+    const at = new Date(goal.resumeAt).toLocaleTimeString(getPrefs().language === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' });
+    return t('模型服务暂时无法连接（{error}），{at} 重试', { error: later[1]!, at });
+  }
+  const gaveUp = /^the model service could not be reached \(([\s\S]*)\); tried (\d+) times, now waiting for the person$/.exec(why);
+  if (gaveUp !== null) return t('模型服务无法连接（{error}），已重试 {n} 次，等待处理', { error: gaveUp[1]!, n: gaveUp[2]! });
+  const out = /^its ([\d,]+) (tokens are spent|turns are used|minutes are used)$/.exec(why);
+  if (out !== null) return out[2] === 'tokens are spent' ? t('{n} token 已用完', { n: out[1]! }) : out[2] === 'turns are used' ? t('{n} 轮已用完', { n: out[1]! }) : t('{n} 分钟已用完', { n: out[1]! });
+  return why;
+}

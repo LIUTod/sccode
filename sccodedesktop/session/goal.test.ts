@@ -1,0 +1,464 @@
+/** A goal: turn after turn while it is open and the budget lasts; the model says when it is done or needs the person. */
+
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import type { Confinement } from '@sccode/hands';
+import { openHome } from '@sccode/home/store';
+import type { Answer, Failure, Model, Request } from '@sccode/kernel';
+
+import { goalNews as goalNewsOf, goalTurnOf } from './goal.ts';
+import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
+import { counting } from './tokens.ts';
+import { LONG_MS, posixShell, until as came } from './testing.ts';
+
+const made: string[] = [];
+const open: Session[] = [];
+afterAll(async () => {
+  for (const session of open) await session.close();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
+const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });
+const call = (tool: string, args: unknown) => ({ tool, args });
+/** The library is reached from code: `sccode call <entry> '<json>'` in a command. */
+const library = (entry: string, args: unknown) => call('shell', { command: `sccode call ${entry} '${JSON.stringify(args)}'` });
+type Step = (request: Request) => Answer | Failure;
+
+function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'sccode-goal-'));
+  made.push(root);
+  const home = openHome(join(root, '.sccode'), APP_SEED);
+  const project = join(root, 'project');
+  mkdirSync(project);
+  const requests: Request[] = [];
+  const model: Model = {
+    async ask(request) {
+      requests.push(request);
+      const next = steps.shift();
+      return next === undefined ? said('Nothing more.') : next(request);
+    },
+  };
+  const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', ...more });
+  open.push(session);
+  return { session, requests };
+}
+
+const settled = async (done: () => boolean): Promise<void> => expect(await came(done)).toBe(true);
+const turnsBy = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'turn-start' ? [line.by] : []));
+const goalNews = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' && line.text?.startsWith('The goal the person set:') === true ? [line.text] : []));
+const goals = (session: Session): unknown[] => session.lines().flatMap((line) => (line.kind === 'set' && line.what === 'goal' ? [line.to] : []));
+
+describe('a goal', () => {
+  it('goes on turn after turn, told what is left, until the model says it is done', async () => {
+    const { session } = setup([() => said('Working on it.'), () => said('', [library('goal.done', { summary: 'All tests pass.' })]), () => said('Done.')]);
+    session.setGoal('Make the tests pass.', { turns: 5 });
+    await settled(() => session.goal()?.state === 'done');
+    expect(turnsBy(session)).toEqual(['app', 'app']);
+    const news = goalNews(session);
+    expect(news[0]).toBe('The goal the person set: Make the tests pass.\nTurn 1 of it. Left: 4 turns after this one. It ends when you say it is done (goal.done) or that it needs the person (goal.blocked), or when the budget runs out.');
+    expect(news[1]).toMatch(/^The goal the person set: Make the tests pass\.\nTurn 2 of it\. Left: 3 turns after this one\./);
+    expect(session.goal()).toMatchObject({ text: 'Make the tests pass.', state: 'done', why: 'All tests pass.' });
+    expect(goals(session).map((goal) => (goal as { state: string }).state)).toEqual(['active', 'done']);
+  });
+
+  it('the turn its words begin can be read back from them', () => {
+    const goal = { text: 'Ship it.\nAll of it.', budget: { turns: 5 }, state: 'active' as const, from: 0 };
+    expect(goalTurnOf(goalNewsOf(goal, { turns: 2, minutes: 0, tokens: 0 }))).toBe(3);
+    expect(goalTurnOf('The person said: Turn 3 of it.')).toBeUndefined();
+  });
+
+  it('what it has used, as the person is shown it: turns begun, tokens spent, minutes its turns ran', async () => {
+    const { session } = setup([() => said('Working on it.'), () => said('', [library('goal.done', { summary: 'Done.' })]), () => said('Done.')]);
+    expect(session.goalUse()).toBeUndefined();
+    session.setGoal('Make the tests pass.', { turns: 5 });
+    await settled(() => session.goal()?.state === 'done');
+    const use = session.goalUse();
+    expect(use).toMatchObject({ turns: 2 });
+    expect(use!.tokens).toBeGreaterThan(0);
+    expect(use!.minutes).toBeGreaterThanOrEqual(0);
+  });
+
+  it('waits for what asked to wake it when it ends, instead of a turn after another meanwhile', { timeout: 30_000 }, async () => {
+    const { session } = setup([
+      () => said('', [call('shell', { command: 'sleep 2; echo built', background: true, wake: true })]),
+      () => said('Waiting for the build.'),
+      () => said('', [library('goal.done', { summary: 'Built.' })]),
+      () => said('Done.'),
+    ]);
+    session.setGoal('Build it.', { turns: 9 });
+    await expect.poll(() => session.goal()?.state, { timeout: LONG_MS }).toBe('done');
+    expect(turnsBy(session)).toEqual(['app', 'app']);
+    expect(session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' ? [line.text!.split('\n')[0]] : []))).toEqual(['The goal the person set: Build it.', expect.stringMatching(/^Background job \S+ ended/)]);
+  });
+
+  it('undone while it waits: paused, as when a turn of it is stopped; nothing begins until the person says so', { timeout: 30_000 }, async () => {
+    const { session, requests } = setup([() => said('', [call('shell', { command: 'sleep 30', background: true, wake: true })]), () => said('Waiting for it.')], { goalWaits: 700 });
+    session.setGoal('Build it.', { turns: 9 });
+    await settled(() => !session.running && requests.length === 2);
+    await session.undo(0);
+    expect(session.goal()).toMatchObject({ state: 'paused', why: 'the person stopped it' });
+    await new Promise((wait) => setTimeout(wait, 1200));
+    expect(requests).toHaveLength(2);
+    session.goalState('active');
+    await settled(() => requests.length > 2);
+  });
+
+  it('does not wait for one that did not ask, a server left running say; nor for ever for one that did', { timeout: 30_000 }, async () => {
+    const beside = setup([() => said('', [call('shell', { command: 'sleep 5', background: true })]), () => said('It runs.'), () => said('', [library('goal.done', { summary: 'Up.' })]), () => said('Done.')]).session;
+    beside.setGoal('Have it running.', { turns: 9 });
+    await expect.poll(() => beside.goal()?.state, { timeout: LONG_MS }).toBe('done');
+    expect(goalNews(beside)).toHaveLength(2);
+
+    const long = setup([() => said('', [call('shell', { command: 'sleep 5', background: true, wake: true })]), () => said('Waiting.'), () => said('', [library('goal.blocked', { need: 'Is it stuck?' })]), () => said('Asked.')], { goalWaits: 100 }).session;
+    long.setGoal('Build it.', { turns: 9 });
+    await expect.poll(() => long.goal()?.state, { timeout: LONG_MS }).toBe('blocked');
+    expect(goalNews(long)).toHaveLength(2);
+  });
+
+  it('stops when its budget runs out, saying which part; needs the person when the model says so', async () => {
+    const outOf = setup([() => said('One.'), () => said('Two.')]).session;
+    outOf.setGoal('Keep going.', { turns: 2 });
+    await settled(() => outOf.goal()?.state === 'out');
+    expect(turnsBy(outOf)).toEqual(['app', 'app']);
+    expect(outOf.goal()).toMatchObject({ state: 'out', why: 'its 2 turns are used' });
+
+    const stuck = setup([() => said('', [library('goal.blocked', { need: 'Which database should it use?' })]), () => said('Asked.')]).session;
+    stuck.setGoal('Set up the database.', { minutes: 30 });
+    await settled(() => stuck.goal()?.state === 'blocked');
+    expect(stuck.goal()).toMatchObject({ state: 'blocked', why: 'Which database should it use?' });
+  });
+
+  it('its minutes used mid-turn: the turn ends before its next question, and so does the goal', async () => {
+    let past = 0;
+    const later = (minutes: number, answer: Answer) => (): Answer => ((past += minutes * 60_000), answer);
+    const { session, requests } = setup([later(4, said('', [call('shell', { command: 'echo a' })])), later(7, said('', [call('shell', { command: 'echo b' })])), () => said('Never asked.')], { now: () => new Date(Date.now() + past) });
+    const seen: number[] = [];
+    session.on((event) => event.kind === 'fact' && event.line.kind === 'result' && seen.push(Math.floor(session.goalUse()!.minutes)));
+    session.setGoal('Take your time.', { minutes: 10 });
+    await settled(() => session.goal()?.state === 'out');
+    expect(requests).toHaveLength(2);
+    // The turn at work is in what the person is shown of it.
+    expect(seen).toEqual([4, 11]);
+    expect(session.lines().find((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'budget' });
+    expect(session.goal()).toMatchObject({ state: 'out', why: 'its 10 minutes are used' });
+  });
+
+  it('its tokens spent, where the service never says what an answer used: counted by length, it ends all the same', async () => {
+    const quiet = counting({ ask: async () => ({ said: [{ type: 'text', text: 'Going on.' }], calls: [], cost: {}, finish: 'end' }) });
+    const { session } = setup([], { model: quiet });
+    session.setGoal('Spend.', { tokens: 100 });
+    await settled(() => session.goal()?.state === 'out');
+    expect(session.goal()).toMatchObject({ why: 'its 100 tokens are spent' });
+    expect(session.lines().filter((line) => line.kind === 'model')).toEqual([expect.objectContaining({ estimated: true, in: expect.any(Number) as number }) as unknown]);
+  });
+
+  it('its tokens spent mid-turn: the turn ends there, and so does the goal', async () => {
+    const { session } = setup([() => said('', [call('shell', { command: 'echo a' })]), () => said('', [call('shell', { command: 'echo b' })]), () => said('Never asked.')]);
+    session.setGoal('Spend.', { tokens: 15 });
+    await settled(() => session.goal()?.state === 'out');
+    expect(session.lines().find((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'budget' });
+    expect(session.goal()).toMatchObject({ state: 'out', why: 'its 15 tokens are spent' });
+  });
+
+  it('the person stops a turn: paused; set going again, it goes on. A turn that fails: paused, saying why', async () => {
+    let session: Session | undefined;
+    const made = setup([
+      () => {
+        session!.stop();
+        return said('Stopped before this.');
+      },
+      () => said('', [library('goal.done', { summary: 'Finished.' })]),
+      () => said('Done.'),
+    ]);
+    session = made.session;
+    session.setGoal('Tidy up.', { turns: 4 });
+    await settled(() => session!.goal()?.state === 'paused');
+    expect(session.goal()).toMatchObject({ state: 'paused', why: 'the person stopped it' });
+    session.goalState('active');
+    await settled(() => session!.goal()?.state === 'done');
+    expect(turnsBy(session)).toEqual(['app', 'app']);
+
+    const failing = setup([() => ({ failure: 'unavailable', message: 'the service is down', cost: {} })]).session;
+    failing.setGoal('Try.', { turns: 3 });
+    await settled(() => failing.goal()?.state === 'paused');
+    expect(failing.goal()?.why).toMatch(/^the last turn failed: .*the service is down/);
+    expect(turnsBy(failing)).toEqual(['app']);
+    failing.goalState('ended');
+    expect(failing.goal()).toMatchObject({ state: 'ended' });
+  });
+
+  it('the model service out of reach for now (a rate limit, say): it waits, and goes on by itself when the time comes', async () => {
+    const away: Failure = { failure: 'other', message: 'rate limited', transient: true, cost: {} };
+    const { session } = setup([() => away, () => said('', [library('goal.done', { summary: 'Done after all.' })]), () => said('Done.')], { waitBeforeRetry: () => 300 });
+    session.setGoal('Finish it.', { turns: 5 });
+    await settled(() => session.goal()?.state === 'paused');
+    expect(session.goal()).toMatchObject({ state: 'paused', waits: 1, resumeAt: expect.any(String) as unknown, why: expect.stringMatching(/^the model service could not be reached \(rate limited\); trying again at /) as unknown });
+    // It is the goal's to go on with, not a turn's of its own.
+    await expect(session.goOn()).rejects.toThrow('the goal goes on by itself');
+    await settled(() => session.goal()?.state === 'done');
+    expect(session.goal()).toMatchObject({ state: 'done', why: 'Done after all.' });
+    expect(session.goal()).not.toHaveProperty('resumeAt');
+  });
+
+  it('out of reach twelve times running: it stops waiting, and waits for the person', async () => {
+    const away: Failure = { failure: 'other', message: 'rate limited', transient: true, cost: {} };
+    const { session } = setup(Array.from({ length: 13 }, () => () => away), { waitBeforeRetry: () => 5 });
+    session.setGoal('Try hard.', { turns: 50 });
+    await settled(() => session.goal()?.state === 'paused' && session.goal()?.resumeAt === undefined);
+    expect(session.goal()).toMatchObject({ state: 'paused', waits: 12, why: expect.stringMatching(/tried 12 times/) as unknown });
+  });
+
+  it('set from the conversation: needs the person\'s yes, and begins when that turn ends', async () => {
+    const asked: string[] = [];
+    const { session } = setup([() => said('', [library('goal.set', { goal: 'Tidy the code.', turns: 1 })]), () => said('Set.'), () => said('Tidied.')], {
+      ask: async (question) => {
+        asked.push(question.why);
+        return true;
+      },
+    });
+    await session.send('Make tidying the code a goal, one turn.');
+    await settled(() => session.goal()?.state === 'out');
+    expect(asked).toEqual([`set up work that runs when no one is watching: a goal in ${session.lines()[0]!.kind === 'session' ? (session.lines()[0] as { project: string }).project : ''}, worked on until it is done or 1 turns are used: Tidy the code.`]);
+    expect(turnsBy(session)).toEqual(['person', 'app']);
+    expect(goals(session).map((goal) => (goal as { state: string }).state)).toEqual(['active', 'out']);
+  });
+});
+
+describe('a stop pressed while a turn is wound up', () => {
+  /** A project whose picture after a turn takes a while. */
+  const slow = (): NonNullable<SessionSetup['snapshots']> => {
+    const wait = (): Promise<undefined> => new Promise((done) => setTimeout(done, 300, undefined));
+    return { take: wait, instructed: () => undefined, lost: async () => [], close: async () => {}, leftOut: async () => new Set(), why: () => undefined, glance: async () => undefined, contents: async () => new Map(), tooBig: async () => [] } as unknown as NonNullable<SessionSetup['snapshots']>;
+  };
+  const answered = (session: Session) => settled(() => session.lines().some((line) => line.kind === 'turn-end'));
+
+  it('holds the goal', async () => {
+    const { session, requests } = setup([() => said('First part done.')], { snapshots: slow() });
+    session.setGoal('Make it green.', { turns: 3 });
+    await answered(session);
+    expect(session.running).toBe(true);
+    session.stop();
+    await settled(() => !session.running);
+    await new Promise((wait) => setTimeout(wait, 100));
+    expect(session.goal()).toMatchObject({ state: 'paused' });
+    expect(requests).toHaveLength(1);
+    expect(session.lines().find((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'done' });
+  });
+
+  it('leaves the words for later waiting', async () => {
+    const { session, requests } = setup([() => said('Done.')], { snapshots: slow() });
+    void session.send('Go.');
+    session.sayLater('And then deploy it.');
+    await answered(session);
+    session.stop();
+    await settled(() => !session.running);
+    await new Promise((wait) => setTimeout(wait, 100));
+    expect(requests).toHaveLength(1);
+    // Not of the turn after it.
+    await session.send('Something else.');
+    await settled(() => requests.length === 3 && !session.running);
+  });
+});
+
+describe('a goal at rest', () => {
+  it('no turn begins after the one at work; the record has it as being worked on, and it goes on when told', async () => {
+    let session!: Session;
+    const made = setup([() => (session.restGoal(true), said('One.')), () => said('', [library('goal.done', { summary: 'Finished.' })]), () => said('Done.')]);
+    ({ session } = made);
+    session.setGoal('Tidy up.', { turns: 9 });
+    await settled(() => !session.running);
+    await new Promise((wait) => setTimeout(wait, 100));
+    expect(made.requests).toHaveLength(1);
+    expect(session.lines().find((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'done' });
+    expect(session.goal()).toMatchObject({ state: 'active' });
+    expect(goals(session)).toHaveLength(1);
+    session.restGoal(false);
+    await settled(() => session.goal()?.state === 'done');
+    expect(turnsBy(session)).toEqual(['app', 'app']);
+  });
+
+  it('one waiting for the model service waits on, past its time', async () => {
+    const away: Failure = { failure: 'other', message: 'rate limited', transient: true, cost: {} };
+    const { session, requests } = setup([() => away, () => said('', [library('goal.done', { summary: 'Done after all.' })]), () => said('Done.')], { waitBeforeRetry: () => 200 });
+    session.setGoal('Finish it.', { turns: 5 });
+    await settled(() => session.goal()?.state === 'paused');
+    session.restGoal(true);
+    await new Promise((wait) => setTimeout(wait, 400));
+    expect(requests).toHaveLength(1);
+    expect(session.goal()).toMatchObject({ state: 'paused', resumeAt: expect.any(String) as unknown });
+    session.restGoal(false);
+    await settled(() => session.goal()?.state === 'done');
+  });
+});
+
+describe('a turn set to go on later, at rest', () => {
+  it('its time passes and nothing begins; told to go on, it does at once', async () => {
+    const away: Failure = { failure: 'other', kind: 'rate', message: 'rate limited', transient: true, until: new Date(Date.now() + 150).toISOString(), cost: {} };
+    const { session, requests } = setup([() => away, () => said('Done after all.')]);
+    await session.send('Finish it.');
+    session.goOnLater(true);
+    expect(session.goesOnAt()).toBeDefined();
+    session.restGoal(true);
+    await new Promise((wait) => setTimeout(wait, 400));
+    expect(requests).toHaveLength(1);
+    session.restGoal(false);
+    await settled(() => requests.length === 2 && !session.running);
+  });
+});
+
+describe('what the model said of a goal', () => {
+  const states = (session: Session): string[] => goals(session).map((goal) => `${(goal as { text: string }).text} ${(goal as { state: string }).state}`);
+
+  it('is about the goal it was working on, not one set in its place in the same turn', async () => {
+    let session!: Session;
+    ({ session } = setup([
+      () => said('', [library('goal.done', { summary: 'The first is done.' })]),
+      () => (session.setGoal('Second.', { turns: 2 }), said('Done.')),
+      () => said('Working on the second.'),
+      () => said('Still working on it.'),
+    ]));
+    session.setGoal('First.', { turns: 5 });
+    await settled(() => session.goal()?.text === 'Second.' && session.goal()?.state !== 'active');
+    expect(states(session)).toEqual(['First. active', 'Second. active', 'Second. out']);
+  });
+
+  it('counts for nothing once the person has paused it: set going again, it is worked on', async () => {
+    let session!: Session;
+    ({ session } = setup([
+      () => said('', [library('goal.done', { summary: 'Done, it says.' })]),
+      () => (session.goalState('paused'), said('Done.')),
+      () => said('Working on it.'),
+      () => said('Still working on it.'),
+    ]));
+    session.setGoal('Only.', { turns: 3 });
+    await settled(() => !session.running && session.goal()?.state === 'paused');
+    session.goalState('active');
+    await settled(() => !session.running && session.goal()?.state !== 'active');
+    expect(session.goal()).toMatchObject({ state: 'out' });
+    expect(turnsBy(session)).toHaveLength(3);
+  });
+});
+
+describe('the person stops, or takes back', () => {
+  const setting = library('goal.set', { goal: 'Tidy the code.', turns: 3 });
+
+  it('the turn a goal was set in is stopped: it does not begin by itself, and waits for the person', async () => {
+    let session!: Session;
+    ({ session } = setup([() => said('', [setting]), () => (session.stop(), said('Set.')), () => said('Tidied.')], { ask: async () => true }));
+    expect(await session.send('Make tidying the code a goal.')).toMatchObject({ reason: 'stopped' });
+    expect(session.goal()).toMatchObject({ text: 'Tidy the code.', state: 'paused', why: 'the person stopped it' });
+    expect(session.running).toBe(false);
+    session.goalState('active');
+    // It goes on until its budget is spent: more than one turn may have begun by the time it is looked at.
+    await settled(() => turnsBy(session).length >= 2);
+  });
+
+  it('the turn a goal was set in is undone while it runs: there is no goal', async () => {
+    let session!: Session;
+    let undone: Promise<unknown> | undefined;
+    ({ session } = setup([() => said('', [setting]), () => ((undone = session.undo(0)), said('Set.')), () => said('Tidied.')], { ask: async () => true }));
+    await session.send('Make tidying the code a goal.');
+    await undone;
+    await new Promise((wait) => setTimeout(wait, 50));
+    expect(turnsBy(session)).toEqual(['person']);
+    expect(session.goal()).toBeUndefined();
+  });
+
+  it('paused, or something undone, while it waits on the model service: it does not go on when the time comes', async () => {
+    const away: Failure = { failure: 'other', message: 'rate limited', transient: true, cost: {} };
+    for (const act of [(session: Session) => session.goalState('paused'), (session: Session) => session.undo(0)]) {
+      const { session, requests } = setup([() => away, () => said('Going on.')], { waitBeforeRetry: () => 400 });
+      session.setGoal('Finish it.', { turns: 5 });
+      await settled(() => !session.running && session.goal()?.resumeAt !== undefined);
+      await act(session);
+      expect(session.goal()).toMatchObject({ state: 'paused' });
+      expect(session.goal()).not.toHaveProperty('resumeAt');
+      await new Promise((wait) => setTimeout(wait, 700));
+      expect(requests).toHaveLength(1);
+      expect(goals(session).at(-1)).not.toHaveProperty('resumeAt');
+    }
+  });
+});
+
+describe('a goal let work without asking within the project', () => {
+  const modes = (session: Session): unknown[] => session.lines().flatMap((line) => (line.kind === 'set' && line.what === 'permission' ? [`${String(line.to)} ${line.by}`] : []));
+  const done = () => said('', [library('goal.done', { summary: 'Done.' })]);
+
+  it('is in `ask` while it is worked on, and gives the person\'s mode back when it is done', async () => {
+    const seen: string[] = [];
+    let session: Session;
+    ({ session } = setup([() => (seen.push(session.mode()), done()), () => said('Done.')], { mode: 'careful' }));
+    session.setGoal('Do it.', { turns: 5 }, true);
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(seen).toEqual(['ask']);
+    expect(session.mode()).toBe('careful');
+    expect(modes(session)).toEqual(['ask app', 'careful app']);
+  });
+
+  it('is asked each time without it, and nothing is changed where the person already asks less', async () => {
+    const asked = setup([done, () => said('Done.')], { mode: 'careful', ask: async () => true });
+    asked.session.setGoal('Do it.', { turns: 5 });
+    await settled(() => asked.session.goal()?.state === 'done' && !asked.session.running);
+    expect(modes(asked.session)).toEqual([]);
+    const trusted = setup([done, () => said('Done.')], { mode: 'trust' });
+    trusted.session.setGoal('Do it.', { turns: 5 }, true);
+    await settled(() => trusted.session.goal()?.state === 'done' && !trusted.session.running);
+    expect(modes(trusted.session)).toEqual([]);
+    expect(trusted.session.mode()).toBe('trust');
+  });
+
+  it('gives the mode back while paused, takes it again when it goes on, and leaves one the person chose', async () => {
+    let session: Session;
+    ({ session } = setup([() => (session.goalState('paused'), said('Paused.')), () => (session.setMode('trust'), said('Trusted.')), done, () => said('Done.')], { mode: 'careful' }));
+    session.setGoal('Do it.', { turns: 5 }, true);
+    await settled(() => !session.running && session.goal()?.state === 'paused');
+    expect(session.mode()).toBe('careful');
+    session.goalState('active');
+    expect(session.mode()).toBe('ask');
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(session.mode()).toBe('trust');
+  });
+
+  it('put in place of another being worked on, keeps the person\'s own mode, not the goal\'s', async () => {
+    let session: Session;
+    ({ session } = setup([() => (session.setGoal('Do that.', { turns: 5 }), said('Yes.')), () => said('', []), () => said('Working.')], { mode: 'careful', ask: async () => true }));
+    session.setGoal('Do it.', { turns: 1 }, true);
+    await settled(() => session.goal()?.text === 'Do that.');
+    expect(session.mode()).toBe('careful');
+  });
+});
+
+describe('closed while a goal is worked on', () => {
+  it('in the middle of a turn: sccode stopped the turn, not the person, and the goal is still being worked on', async () => {
+    let asked!: () => void;
+    const reached = new Promise<void>((resolve) => (asked = resolve));
+    const { session } = setup([], {
+      model: { ask: (_request, signal) => (asked(), new Promise<Answer>((resolve) => signal.addEventListener('abort', () => resolve({ ...said(''), finish: 'stopped' }), { once: true }))) },
+    });
+    session.setGoal('Do it.', { turns: 5 });
+    await reached;
+    await session.close();
+    expect(session.lines().findLast((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'stopped', by: 'app' });
+    expect(goals(session).map((goal) => (goal as { state: string }).state)).toEqual(['active']);
+  });
+
+  it('just as a turn ends: no other turn begins on a record that is closed', async () => {
+    const { session, requests } = setup([() => said('Working on it.')]);
+    let closed: Promise<void> | undefined;
+    session.on((event) => {
+      if (event.kind === 'turn' && !event.running) closed ??= session.close();
+    });
+    session.setGoal('Do it.', { turns: 5 });
+    await settled(() => closed !== undefined);
+    await closed;
+    await new Promise((wait) => setTimeout(wait, 50));
+    expect(requests).toHaveLength(1);
+    expect(turnsBy(session)).toEqual(['app']);
+    expect(goals(session).map((goal) => (goal as { state: string }).state)).toEqual(['active']);
+  });
+});

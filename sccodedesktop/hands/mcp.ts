@@ -1,0 +1,404 @@
+/**
+ * Outside services (MCP): those the person connects and those a project's own file names, each a process or an address
+ * it is reached at, each of its tools an entry of the library (`mcp.<service>.<tool>`), reached from code through the
+ * `sccode` command — never a longer list of tools in front of the model. How it is spoken to is in `mcp-wire.ts`.
+ *
+ * The lock holds here too. A tool its server says only reads is allowed by rule; any other may change things beyond
+ * this computer, so it needs the person's yes (trust lets it, read-only does not). A process is shut in like any
+ * command (`confine`), unless the person set it `unconfined`: some need to write their own folders.
+ *
+ * It never holds a turn: starting is waited for a moment and goes on meanwhile; a call has a limit; a service that
+ * ended is started again when it is next called, and a call that only read is done again once by itself.
+ */
+
+import { resolve } from 'node:path';
+
+import type { Hand, HandResult } from '@sccode/kernel';
+import type { Part } from '@sccode/home/format';
+import { VERSION } from '@sccode/home/identity';
+
+import { fenced } from './fence.ts';
+import { keep } from './keep.ts';
+import type { Decision, Lock } from './lock/lock.ts';
+import { overEvents, overHttp, overStdio, Trouble, type Auth, type TroubleKind, type Wire } from './mcp-wire.ts';
+import { firstOf } from './output.ts';
+import { personsEnvironment, type Environment } from './shell.ts';
+
+export { type Auth, type TroubleKind } from './mcp-wire.ts';
+
+export type ServerSettings =
+  | { readonly command: string; readonly args?: readonly string[]; readonly env?: Readonly<Record<string, string>>; readonly cwd?: string; readonly unconfined?: boolean }
+  | { readonly url: string; readonly headers?: Readonly<Record<string, string>>; /** The older way, over one event stream. */ readonly events?: boolean };
+
+export interface McpSetup {
+  readonly lock: Lock;
+  /** Where a server process starts. */
+  readonly cwd: string;
+  /** The session's `files/`, for pictures a tool returns. */
+  readonly files: string;
+  /** The person's login environment by default: what a window started from the dock was given has no `npx` on its PATH. */
+  readonly env?: Environment;
+  /** How long it may take to start, a call to answer, and a caller to wait for a start. */
+  readonly startMs?: number;
+  readonly callMs?: number;
+  readonly waitMs?: number;
+  /** How long its program stays without a call. */
+  readonly restMs?: number;
+  /** Shuts a server process in, as commands are (the lock's table); absent, it starts as it is. */
+  readonly confine?: (argv: readonly string[]) => string[];
+  /** How HTTP is spoken; the platform's own by default. */
+  readonly fetch?: typeof fetch;
+  /** The key of a service signed in to. */
+  readonly auth?: Auth;
+  /** What the lock and the person's rules call it, when not by its name (a project's own service). */
+  readonly ruleName?: string;
+  /** Hears when its state changes. */
+  readonly changed?: () => void;
+}
+
+/** What a tool is, as its server says. */
+export interface Offer {
+  readonly name: string;
+  readonly description: string;
+  readonly readsOnly: boolean;
+}
+
+/** Why it is not there: its kind, in words, and the particulars. */
+export interface Why {
+  readonly kind: TroubleKind;
+  readonly text: string;
+  readonly detail?: string;
+}
+
+/** `idle`: not started, or ended and started again when next called. */
+export type ServerState = 'idle' | 'starting' | 'connected' | 'failed' | 'sign-in';
+
+export interface Server {
+  readonly name: string;
+  /** Its tools as hands, started if it is not, waited for a moment (`waitMs`); empty, with `why`, when they are not there. */
+  tools(waitMs?: number): Promise<readonly Hand[]>;
+  /** The tools it offered when it was last there. */
+  offers(): readonly Offer[];
+  state(): ServerState;
+  why(): Why | undefined;
+  /** One that failed may be tried again now (it was changed, or signed in to). */
+  again(): void;
+  close(): void;
+}
+
+/** What a service's answer holds besides: its data, for code (never recorded, never the model's words). */
+export interface ServiceResult extends HandResult {
+  readonly data?: unknown;
+}
+
+interface Tool {
+  readonly name: string;
+  readonly description?: string;
+  readonly inputSchema?: Record<string, unknown>;
+  readonly annotations?: { readonly readOnlyHint?: boolean };
+}
+
+const PROTOCOL = '2025-06-18';
+/** What an address of the older way answers to a request sent straight to it. */
+const OLDER: ReadonlySet<string> = new Set(['400', '404', '405']);
+/** Starting may bring the service from the network first (`npx -y …`). */
+export const START_MS = 120_000;
+export const CALL_MS = 120_000;
+/** What one caller waits for a start: past it the caller is told, and the start goes on. */
+export const WAIT_MS = 25_000;
+/** One that failed is not tried again for each call of a loop. */
+const AGAIN_MS = 30_000;
+/** A program nobody has asked for this long is ended, as each session has its own of every service; it is started again when it is next called. */
+export const REST_MS = 30 * 60_000;
+const safe = (name: string): string => name.replace(/[^A-Za-z0-9_-]/g, '_');
+
+/** Its arguments as they are declared; what a careless server writes amiss in them is left out. */
+function schemaOf(tool: Tool): Record<string, unknown> {
+  const { required, properties, ...rest } = tool.inputSchema ?? { type: 'object' };
+  return { ...rest, ...(typeof properties === 'object' && properties !== null ? { properties } : {}), ...(Array.isArray(required) ? { required } : {}) };
+}
+
+/** What comes of `work`, waited for so long, or until it is stopped. */
+const within = async <T>(work: Promise<T>, ms: number, signal?: AbortSignal): Promise<T | undefined> => {
+  let give: () => void = () => undefined;
+  const enough = new Promise<undefined>((done) => (give = () => done(undefined)));
+  const timer = setTimeout(give, ms);
+  signal?.addEventListener('abort', give, { once: true });
+  if (signal?.aborted === true) give();
+  try {
+    return await Promise.race([work, enough]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', give);
+  }
+};
+
+const EXTENSIONS: Readonly<Record<string, string>> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'audio/wav': '.wav', 'audio/mpeg': '.mp3', 'audio/ogg': '.ogg', 'application/pdf': '.pdf', 'application/json': '.json', 'text/plain': '.txt', 'text/html': '.html', 'text/csv': '.csv' };
+
+interface Content {
+  readonly type: string;
+  readonly text?: string;
+  readonly data?: string;
+  readonly mimeType?: string;
+  readonly uri?: string;
+  readonly name?: string;
+  readonly description?: string;
+  readonly resource?: { readonly text?: string; readonly uri?: string; readonly blob?: string; readonly mimeType?: string };
+}
+
+/** The data in an answer, for code: what the service gives as such, or its one text when that is JSON. */
+function dataOf(result: { readonly content?: readonly Content[]; readonly structuredContent?: unknown }): unknown {
+  if (result.structuredContent !== undefined) return result.structuredContent;
+  const [only, ...more] = result.content ?? [];
+  if (only?.type !== 'text' || more.length > 0 || !/^\s*[[{]/.test(only.text ?? '')) return undefined;
+  try {
+    return JSON.parse(only.text!) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+export function connectServer(name: string, settings: ServerSettings, setup: McpSetup): Server {
+  const startMs = setup.startMs ?? START_MS;
+  const callMs = setup.callMs ?? CALL_MS;
+  const waitMs = setup.waitMs ?? WAIT_MS;
+  const restMs = setup.restMs ?? REST_MS;
+
+  /** One life of the service: from starting it until it ends or is closed. */
+  interface Life {
+    readonly began: number;
+    wire?: Wire;
+    connected: boolean;
+    /** Its tools, once it is there; undefined when it could not be. */
+    ready: Promise<readonly Hand[] | undefined>;
+  }
+  let life: Life | undefined;
+  let trouble: Why | undefined;
+  let failed: number | undefined;
+  let offered: readonly Offer[] = [];
+  let closed = false;
+  /** Requests under way, and what ends it when no more come. */
+  let asking = 0;
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  /** It was ended unused, and what it kept in memory went with it: said with the next answer. */
+  let rested = false;
+  const changed = (): void => setup.changed?.();
+  const rest = (): void => {
+    clearTimeout(resting);
+    if (asking > 0 || !('command' in settings)) return;
+    resting = setTimeout(() => {
+      if (life?.connected !== true) return;
+      const { wire } = life;
+      life = undefined;
+      rested = true;
+      wire?.close();
+      changed();
+    }, restMs);
+    resting.unref();
+  };
+
+  const whyOf = (error: unknown): Why => {
+    const { message } = error as Error;
+    if (!(error instanceof Trouble)) return { kind: 'failed', text: `${name} could not be reached: ${message}`, detail: message };
+    return { kind: error.kind, text: error.kind === 'ended' ? `${name} ended: ${message}` : error.kind === 'too-long' ? `${name} sent ${message}, and the connection was ended` : `${name} could not be reached: ${message}`, ...(error.detail === undefined ? {} : { detail: error.detail }) };
+  };
+
+  const open = async (mine: Life, older = false): Promise<Wire> => {
+    /** It ended by itself: gone, and started again when next called. While starting, the handshake says so. */
+    const ended = (): void => {
+      if (life !== mine || !mine.connected) return;
+      life = undefined;
+      changed();
+    };
+    // Its tools changed: asked for again when next needed.
+    const told = (method: string): void => {
+      if (method !== 'notifications/tools/list_changed' || life !== mine || !mine.connected || mine.wire === undefined) return;
+      const had = mine.ready;
+      mine.ready = listed(mine.wire).catch(() => had);
+    };
+    if ('url' in settings) {
+      const http = { url: settings.url, headers: settings.headers, fetch: setup.fetch ?? fetch, auth: setup.auth };
+      return settings.events === true || older ? overEvents(http, startMs, ended, told) : overHttp(http);
+    }
+    const env = { ...(setup.env ?? (await personsEnvironment())), ...(settings.env ?? {}) };
+    return overStdio({ command: settings.command, args: settings.args, env, cwd: settings.cwd === undefined ? setup.cwd : resolve(setup.cwd, settings.cwd), confine: settings.unconfined === true ? undefined : setup.confine }, ended, told);
+  };
+
+  const listed = async (wire: Wire): Promise<readonly Hand[]> => {
+    const tools: Tool[] = [];
+    let cursor: string | undefined;
+    for (let more = true; more; ) {
+      const page = (await wire.request('tools/list', cursor === undefined ? {} : { cursor }, startMs)) as { tools?: Tool[]; nextCursor?: string | null } | undefined;
+      tools.push(...(page?.tools ?? []));
+      // No next page may be said as null or as nothing, and one asked for already would come for ever.
+      const next = page?.nextCursor;
+      more = typeof next === 'string' && next !== '' && next !== cursor && tools.length < 10_000;
+      cursor = next ?? undefined;
+    }
+    offered = tools.map((tool) => ({ name: tool.name, description: (tool.description ?? '').replace(/\s+/g, ' ').trim(), readsOnly: tool.annotations?.readOnlyHint === true }));
+    return tools.map(handFor);
+  };
+
+  const begin = (): Life => {
+    trouble = undefined;
+    failed = undefined;
+    const mine: Life = { began: performance.now(), connected: false, ready: Promise.resolve(undefined) };
+    mine.ready = (async () => {
+      try {
+        let wire = await open(mine);
+        mine.wire = wire;
+        if (life !== mine) {
+          wire.close();
+          return undefined;
+        }
+        const greet = (): Promise<unknown> => wire.request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'sccode', version: VERSION } }, startMs);
+        let hello: { protocolVersion?: unknown } | undefined;
+        try {
+          hello = (await greet()) as typeof hello;
+        } catch (error) {
+          // An address that takes nothing sent to it may speak the older way, which many settings do not say: tried once,
+          // as the protocol asks of a client. What it said at first is what is said of it when that is not it either.
+          if (!('url' in settings) || settings.events === true || !(error instanceof Trouble) || !OLDER.has(error.detail ?? '')) throw error;
+          wire.close();
+          wire = await open(mine, true).catch(() => Promise.reject(error));
+          mine.wire = wire;
+          if (life !== mine) {
+            wire.close();
+            return undefined;
+          }
+          hello = (await greet()) as typeof hello;
+        }
+        if (typeof hello?.protocolVersion === 'string') wire.agreed(hello.protocolVersion);
+        wire.notify('notifications/initialized');
+        const hands = await listed(wire);
+        mine.connected = true;
+        rest();
+        changed();
+        return hands;
+      } catch (error) {
+        mine.wire?.close();
+        if (life !== mine) return undefined;
+        life = undefined;
+        trouble = whyOf(error);
+        failed = performance.now();
+        changed();
+        return undefined;
+      }
+    })();
+    return mine;
+  };
+
+  /** The life it has, or a new one; none while it is closed, or failed a moment ago. */
+  const alive = (): Life | undefined => {
+    if (life !== undefined || closed) return life;
+    if (failed !== undefined && performance.now() - failed < AGAIN_MS) return undefined;
+    life = begin();
+    changed();
+    return life;
+  };
+
+  const why = (): Why | undefined => {
+    if (life !== undefined && !life.connected) return { kind: 'starting', text: `${name} is still starting (${String(Math.round((performance.now() - life.began) / 1000))} s so far)` };
+    return trouble;
+  };
+
+  /** One request to it, started if it is not there. */
+  const ask = async (method: string, params: Record<string, unknown>, signal: AbortSignal): Promise<unknown> => {
+    const mine = alive();
+    if (mine !== undefined) await within(mine.ready, waitMs, signal);
+    if (mine?.connected !== true) throw new Trouble('starting', why()?.text ?? `${name} is not there`);
+    asking += 1;
+    clearTimeout(resting);
+    return mine
+      .wire!.request(method, params, callMs, signal)
+      .catch((error: unknown) => {
+        // It is begun again by whoever asks next: once, though several calls that were out are told the same.
+        if (error instanceof Trouble && error.kind === 'session' && life === mine) life = undefined;
+        throw error;
+      })
+      .finally(() => {
+        asking -= 1;
+        rest();
+      });
+  };
+
+  const handFor = (tool: Tool): Hand => {
+    const readsOnly = tool.annotations?.readOnlyHint === true;
+    return {
+      name: `mcp.${safe(name)}.${safe(tool.name)}`,
+      description: `${(tool.description ?? tool.name).replace(/\s+/g, ' ').trim()}${readsOnly ? '' : ' (may change things beyond this computer: needs the person\'s yes)'}`,
+      parameters: schemaOf(tool),
+      concurrent: readsOnly,
+      async run(args, ctx): Promise<ServiceResult> {
+        const decision: Decision = readsOnly ? { allow: true, by: 'rule', rule: 'reads' } : await setup.lock.check({ kind: 'service', server: setup.ruleName ?? name, tool: tool.name, what: `${name}: ${tool.name} ${firstOf(JSON.stringify(args), 300)}` }, ctx.signal);
+        if (ctx.signal.aborted) return { ok: false, text: 'Not called: stopped.' };
+        ctx.gate({ allow: decision.allow, by: decision.by, ...(decision.rule === undefined ? {} : { rule: decision.rule }), ...(decision.note === undefined ? {} : { note: decision.note }) });
+        if (!decision.allow) return { ok: false, text: `Not called. ${decision.note ?? 'The lock said no.'}` };
+        const call = (): Promise<unknown> => ask('tools/call', { name: tool.name, arguments: args ?? {} }, ctx.signal);
+        let result: { content?: readonly Content[]; structuredContent?: unknown; isError?: boolean };
+        try {
+          result = ((await call().catch((error: unknown) => {
+            if (ctx.signal.aborted || !(error instanceof Trouble)) throw error;
+            // A session it forgot was never begun with this call in it; one that ended may have done it already, which
+            // matters only when it changes something.
+            if (error.kind !== 'session' && (error.kind !== 'ended' || !readsOnly)) throw error;
+            return call();
+          })) ?? {}) as typeof result;
+        } catch (error) {
+          if (ctx.signal.aborted) return { ok: false, text: `${name}: stopped.` };
+          if (!(error instanceof Trouble)) return { ok: false, text: `${name} failed: ${(error as Error).message}` };
+          if (error.kind === 'ended') return { ok: false, text: `${name} ended while it ran ${tool.name} (${error.message}): ${readsOnly ? 'twice, the second time after it was started again' : 'whether it was done is not known'}. It is started again when it is next called.` };
+          if (error.kind === 'too-long') return { ok: false, text: `${name} sent ${error.message} while ${tool.name} ran, and the connection was ended${readsOnly ? '' : ': whether it was done is not known'}.` };
+          if (error.kind === 'slow') return { ok: false, text: `${name} gave ${error.message.replace('no answer', `no answer to ${tool.name}`)}; it was told to stop.` };
+          return { ok: false, text: error.kind === 'starting' ? `Not called: ${error.message}` : whyOf(error).text };
+        }
+        const words: string[] = [];
+        const kept: string[] = [];
+        const pictures: Part[] = [];
+        const store = (what: string, data: string, mime: string | undefined): void => {
+          const file = keep(setup.files, Buffer.from(data, 'base64'), EXTENSIONS[mime ?? ''] ?? (what === 'picture' ? '.png' : ''));
+          if (what === 'picture') pictures.push({ type: 'image', path: file.path, ...(mime === undefined ? {} : { mime }) });
+          kept.push(`(a ${what}: ${file.absolute})`);
+        };
+        for (const item of result.content ?? []) {
+          if (item.type === 'text' && item.text !== undefined) words.push(item.text);
+          else if (item.type === 'image' && item.data !== undefined) store('picture', item.data, item.mimeType);
+          else if (item.type === 'audio' && item.data !== undefined) store('sound', item.data, item.mimeType);
+          else if (item.type === 'resource_link' && item.uri !== undefined) words.push(`(a link: ${[item.uri, item.name].filter((one) => one !== undefined).join(' ')}${item.description === undefined ? '' : `: ${item.description}`})`);
+          else if (item.type === 'resource' && item.resource?.text !== undefined) words.push(item.resource.text);
+          else if (item.type === 'resource' && item.resource?.blob !== undefined) store('file', item.resource.blob, item.resource.mimeType);
+          else if (item.type === 'resource' && item.resource?.uri !== undefined) words.push(`(a resource: ${item.resource.uri})`);
+        }
+        if (words.length === 0 && result.structuredContent !== undefined) words.push(JSON.stringify(result.structuredContent));
+        // The service's words, framed as its own (`fence.ts`); where its pictures are kept is sccode's word, outside them.
+        const again = rested ? [`(${name} had been ended after ${String(Math.round(restMs / 60_000))} minutes without a call, and was started again for this one: what it held in memory is gone.)`] : [];
+        rested = false;
+        const text = [...(words.length === 0 && kept.length > 0 ? [] : [fenced(`the outside service ${name}`, words.join('\n') || '(no output)')]), ...kept, ...again].join('\n');
+        const data = dataOf(result);
+        return { ok: result.isError !== true, ...(pictures.length === 0 ? { text } : { parts: [{ type: 'text', text }, ...pictures] }), ...(data === undefined ? {} : { data }) };
+      },
+    };
+  };
+
+  return {
+    name,
+    async tools(wait = waitMs) {
+      const mine = alive();
+      return mine === undefined ? [] : ((await within(mine.ready, wait)) ?? []);
+    },
+    offers: () => offered,
+    state: () => (life !== undefined ? (life.connected ? 'connected' : 'starting') : trouble === undefined ? 'idle' : trouble.kind === 'sign-in' ? 'sign-in' : 'failed'),
+    why,
+    again() {
+      trouble = undefined;
+      failed = undefined;
+    },
+    close() {
+      closed = true;
+      clearTimeout(resting);
+      const mine = life;
+      life = undefined;
+      mine?.wire?.close();
+    },
+  };
+}

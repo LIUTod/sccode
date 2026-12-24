@@ -1,0 +1,189 @@
+/**
+ * One turn: ask the model, do what it says, until it stops, is stopped, fails, or the purse is empty.
+ * No reminders, no loop detection, no modes: every decision about the work is
+ * the model's; the kernel only carries it out and hands every fact over.
+ */
+
+import type { CallFact, Fact, FailureKind, TurnReason } from '@sccode/home/format';
+
+import type { Answer, Failure, Hand, HandResult, ProposedCall, TurnEnd, TurnStart, World } from './types.ts';
+
+type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> : never) : never;
+
+/** The last-resort result for a call the turn could not finish (the world broke). Never seen in a sound run. */
+export const NOT_RUN_ENDED = 'Not run: the turn ended first.';
+
+/** How often in a row an answer cut off without a call is gone on from: a model that never comes to an end is not paid for without one. */
+const CUTS = 3;
+/** What the model is told when its answer was cut off without a call: where, what became of it, and that `what` goes on. */
+export function cutWords({ said, cost }: Pick<Answer, 'said' | 'cost'>, what = 'turn'): string {
+  const at = cost.out === undefined ? '' : ` at ${cost.out.toLocaleString('en-US')} tokens`;
+  const spoke = said.some((part) => part.type === 'text' && part.text.trim() !== '');
+  return `The model service cut that answer off${at}${spoke ? '; what it says so far stands' : ', while you were thinking: nothing was said or done'}. The ${what} goes on.`;
+}
+/** Whether the program's words are such a note. */
+export const isCutWords = (text: string): boolean => text.startsWith('The model service cut that answer off');
+
+const isFailure = (outcome: Answer | Failure): outcome is Failure => 'failure' in outcome;
+const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> {
+  const { n } = start;
+  const signal = world.person.signal;
+  let last = '';
+  /** Calls written but not yet given a result: if anything throws, each still gets one. */
+  const pending = new Set<string>();
+  let calls = 0;
+  /** Room was made for the question being asked: if it is still too big, making room again will not help. */
+  let madeRoom = false;
+  /** Answers cut off one after another, without a call among them. */
+  let cuts = 0;
+
+  const record = (fact: Draft): void => {
+    const now = world.now().toISOString();
+    last = now > last ? now : last;
+    world.record({ ...fact, at: last } as Fact);
+    if (fact.kind === 'call') pending.add(fact.id);
+    if (fact.kind === 'result') pending.delete(fact.call);
+  };
+  const end = (reason: TurnReason, extra: { by?: 'person' | 'app'; error?: string; failure?: FailureKind } = {}): TurnEnd => {
+    for (const id of pending) record({ kind: 'result', call: id, ok: false, text: NOT_RUN_ENDED });
+    // Words typed before the person stopped, that no question reached: theirs, so in the record, not lost.
+    if (reason === 'stopped') heard();
+    record({ kind: 'turn-end', n, reason, ...extra });
+    return { reason, ...(extra.error === undefined ? {} : { error: extra.error }), ...(extra.failure === undefined ? {} : { failure: extra.failure }) };
+  };
+  const heard = (): number => {
+    const words = world.person.interjections();
+    for (const word of words) {
+      const who = word.who ?? 'person';
+      record({ kind: 'said', who, ...(word.parts === undefined ? {} : { parts: [...word.parts] }), ...(word.text === undefined ? {} : { text: word.text }), ...(who === 'person' && word.typedAt !== undefined ? { typedAt: word.typedAt } : {}) });
+    }
+    return words.length;
+  };
+
+  record({ kind: 'turn-start', n, after: start.after, by: start.by, ...(start.continues === undefined ? {} : { continues: start.continues }), ...(start.again === undefined ? {} : { again: start.again }) });
+  if (start.handed !== undefined) record({ kind: 'said', who: 'app', text: start.handed.text, file: start.handed.file, imported: start.handed.imported });
+  if (start.said !== undefined) {
+    const { who, text, parts } = start.said;
+    record({ kind: 'said', who, ...(text === undefined ? {} : { text }), ...(parts === undefined ? {} : { parts: [...parts] }) });
+  }
+
+  try {
+    for (;;) {
+      if (signal.aborted) return end('stopped', { by: 'person' });
+      if (!world.person.canSpend()) return end('budget');
+      heard();
+      await world.makeRoom('soon');
+      if (signal.aborted) return end('stopped', { by: 'person' });
+
+      let outcome: Answer | Failure;
+      try {
+        outcome = await world.model.ask(world.context(), signal, (event) => world.live(event));
+      } catch (error) {
+        if (signal.aborted) return end('stopped', { by: 'person' });
+        outcome = { failure: 'other', message: message(error) };
+      }
+
+      if (isFailure(outcome)) {
+        record({ kind: 'model', ...outcome.cost, finish: outcome.failure });
+        if (outcome.failure === 'full' && !madeRoom) {
+          madeRoom = true;
+          await world.makeRoom('full');
+          continue;
+        }
+        if (outcome.said !== undefined && outcome.said.length > 0) record({ kind: 'said', who: 'agent', parts: [...outcome.said], stopped: true });
+        return end('failed', { error: outcome.message, ...(outcome.kind === undefined ? {} : { failure: outcome.kind }) });
+      }
+
+      const answer = outcome;
+      // It fitted: a later question of this turn that is too big may have room made for it again.
+      madeRoom = false;
+      const stopped = answer.finish === 'stopped' || signal.aborted;
+      record({ kind: 'model', ...answer.cost, finish: answer.finish });
+      if (answer.said.length > 0) record({ kind: 'said', who: 'agent', parts: [...answer.said], ...(stopped ? { stopped: true } : {}) });
+      // Stopped while writing: calls not complete by then were never a request.
+      if (stopped) return end('stopped', { by: 'person' });
+
+      if (answer.calls.length === 0) {
+        // The person spoke as the model finished: the turn goes on.
+        if (heard() > 0) continue;
+        if (answer.finish !== 'cut') return end('done');
+        // Not the model's decision to stop: it goes on from there.
+        if (cuts >= CUTS) return end('cut');
+        cuts += 1;
+        record({ kind: 'said', who: 'app', text: cutWords(answer) });
+        continue;
+      }
+      cuts = 0;
+
+      const step = answer.calls.map((proposed): CallFact & { readonly proposed: ProposedCall } => {
+        calls += 1;
+        return { kind: 'call', at: '', id: `c${String(n)}.${String(calls)}`, tool: proposed.tool, ...(proposed.argsText === undefined ? { args: proposed.args } : { argsText: proposed.argsText }), proposed };
+      });
+      for (const { proposed: _proposed, at: _at, ...call } of step) record(call);
+      await runStep(step, answer.finish === 'cut', world, record);
+      if (signal.aborted) return end('stopped', { by: 'person' });
+    }
+  } catch (error) {
+    // Not the model's failure and not a hand's (those become facts): the world broke. Still a well-formed record.
+    return end('failed', { error: message(error) });
+  }
+}
+
+/** Runs a step's calls in order; neighbouring calls whose hands are concurrent run together. */
+async function runStep(step: readonly (CallFact & { readonly proposed: ProposedCall })[], cut: boolean, world: World, record: (fact: Draft) => void): Promise<void> {
+  const signal = world.person.signal;
+  const handOf = (name: string): Hand | undefined => world.hands.offered().find((hand) => hand.name === name) ?? world.hands.find(name);
+
+  const one = async (call: CallFact & { readonly proposed: ProposedCall }): Promise<void> => {
+    const result = (outcome: HandResult & { ms?: number }): void => {
+      const { parts, ...rest } = outcome;
+      record({ kind: 'result', call: call.id, ...rest, ...(parts === undefined ? {} : { parts: [...parts] }) });
+    };
+    if (signal.aborted) return result({ ok: false, stopped: 'person', text: 'Not run: stopped.' });
+    const hand = handOf(call.tool);
+    if (hand === undefined) {
+      const names = world.hands.offered().map((offered) => offered.name).join(', ');
+      return result({ ok: false, text: `There is no tool named "${call.tool}". The tools are: ${names}.` });
+    }
+    if (call.argsText !== undefined) {
+      return result({
+        ok: false,
+        text: cut
+          ? 'Not run: the answer reached the output limit while this call was being written, so its arguments are incomplete. Make smaller calls.'
+          : `Not run: the arguments are not valid JSON: ${call.argsText.slice(0, 200)}`,
+      });
+    }
+    let gated = false;
+    const started = Date.now();
+    try {
+      const outcome = await hand.run(call.args, {
+        signal,
+        call: call.id,
+        gate: (decision) => {
+          if (gated) return;
+          gated = true;
+          record({ kind: 'gate', call: call.id, ...decision });
+        },
+        live: (text) => world.live({ kind: 'progress', call: call.id, text }),
+      });
+      result({ ...outcome, ok: outcome.ok && !signal.aborted, ms: Date.now() - started, ...(signal.aborted ? { stopped: 'person' as const } : {}) });
+    } catch (error) {
+      result({ ok: false, text: signal.aborted ? `Stopped: ${message(error)}` : `The tool failed: ${message(error)}`, ms: Date.now() - started, ...(signal.aborted ? { stopped: 'person' as const } : {}) });
+    }
+  };
+
+  for (let i = 0; i < step.length; ) {
+    const call = step[i]!;
+    const together = [call];
+    if (handOf(call.tool)?.concurrent === true) {
+      while (i + together.length < step.length && handOf(step[i + together.length]!.tool)?.concurrent === true) together.push(step[i + together.length]!);
+    }
+    // All of them, also when one could not be recorded: a hand still at work would write after the end of the turn.
+    const broken = (await Promise.allSettled(together.map(one))).find((ended) => ended.status === 'rejected');
+    if (broken !== undefined) throw broken.reason;
+    i += together.length;
+  }
+}
+

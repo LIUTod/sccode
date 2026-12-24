@@ -1,0 +1,150 @@
+/**
+ * What a tool answered in the program's own fixed sentences (`hands/`, `session/`: English, written for the model), as
+ * a step opened by the person says it: in the window's words. What a command printed, a page said or a file holds is
+ * not touched, and a sentence not known here stands as it came.
+ */
+
+import { phrase, t } from './i18n.ts';
+
+type Found = RegExpExecArray;
+type Known = readonly [RegExp, (found: Found) => string];
+
+/** What was not done, as the first words of the answer say it; the reason follows. */
+const NOT: Readonly<Record<string, string>> = {
+  'Not run': phrase('未运行'),
+  'Not read': phrase('未读取'),
+  'Not written': phrase('未写入'),
+  'Not changed': phrase('未修改'),
+  'Not fetched': phrase('未获取'),
+  'Not called': phrase('未调用'),
+  'Not typed': phrase('未输入'),
+  'Not pressed': phrase('未按键'),
+  'Not opened': phrase('未打开'),
+  'Not closed': phrase('未关闭'),
+  'Not done': phrase('未执行'),
+  'Not given': phrase('未提供'),
+  'Not stopped': phrase('未停止'),
+  'Not scheduled': phrase('未添加定时任务'),
+  'Not removed': phrase('未移除'),
+  'Not kept': phrase('未记录'),
+  'Not answered': phrase('未回答'),
+  'No goal set': phrase('未设定目标'),
+};
+
+/** Why not. */
+const WHY: readonly Known[] = [
+  [/^stopped\.$/, () => t('已停止')],
+  [/^The person said no: [\s\S]*?(?:\nThey said: ([\s\S]*))?$/, (found) => (found[1] === undefined ? t('未获批准') : t('未获批准，说明：{words}', { words: found[1] }))],
+  [/^Needs the person's yes, and no one can be asked now: /, () => t('需要批准，当时无人处理')],
+  [/^the person's rule: never /, () => t('已保存的规则禁止此操作')],
+  [/^Read-only: |^the person set read-only\.$/, () => t('当前为只读权限')],
+  [/^sccode keeps its keys /, () => t('不允许读取密钥和浏览器数据')],
+  [/^No tool writes here: /, () => t('不允许写入 sccode 的数据目录')],
+  [/^the session ended\.$/, () => t('会话已结束')],
+  [/^the side question was answered\.$/, () => t('顺便问已结束')],
+  [/^(.+) exists \([^\n]*\), and you have not read it\.$/, (found) => t('{path} 已存在，写入前需要先读取', { path: found[1]! })],
+  [/^(.+) has changed since you last read or wrote it \([^\n]*\)\.$/, (found) => t('{path} 在上次读取之后有改动，需要重新读取', { path: found[1]! })],
+  [/^(.+) is not UTF-8 text, /, (found) => t('{path} 不是 UTF-8 文本', { path: found[1]! })],
+  [/^(.+) is written in (\S+), which has no (.+)\.$/, (found) => t('{path} 的编码 {encoding} 不含字符 {character}', { path: found[1]!, encoding: found[2]!, character: found[3]! })],
+  [/^(.+) is written in (\S+), and writing it again would change other bytes of it too\.$/, (found) => t('{path} 的编码 {encoding} 无法原样写回', { path: found[1]!, encoding: found[2]! })],
+  [/^(.+) is not text in an encoding known here\.$/, (found) => t('{path} 不是文本，或编码未知', { path: found[1]! })],
+  [/^old_string is not in ([^\n]+?)\.(?:\s|$)/, (found) => t('{path} 中没有要替换的文字', { path: found[1]! })],
+  [/^old_string appears (\d+) times in (.+) \(lines ([^)]*)\)\.$/, (found) => t('要替换的文字在 {path} 中有 {n} 处（第 {lines} 行），未指明是哪一处', { n: Number(found[1]), path: found[2]!, lines: found[3]! })],
+  [/^there is no folder (.+)\.$/, (found) => t('未找到文件夹 {path}', { path: found[1]! })],
+  [/^there is no file (.+)\.$/, (found) => t('未找到文件 {path}', { path: found[1]! })],
+  [/^terminal (\d+) is the person's: /, (found) => t('{n} 号终端不是 Agent 打开的，只能读取', { n: found[1]! })],
+  [/^terminal (\d+) is another session's: /, (found) => t('{n} 号终端属于其他会话，只能读取', { n: found[1]! })],
+  [/^the shell of terminal (\d+) has ended\.$/, (found) => t('{n} 号终端已结束', { n: found[1]! })],
+  [/^the person has taken the keyboard of terminal (\d+)\. /, (found) => t('{n} 号终端已由用户接手；交还后可继续输入', { n: found[1]! })],
+  [/^the text has control characters in it; /, () => t('文字中含有控制字符')],
+  [/^the person (?:has the browser in|took the browser into) their own hands/, () => t('浏览器已由用户接手；交还后可继续操作')],
+  [/^the page may have changed since it was asked\./, () => t('等待期间页面可能已改变')],
+  [/^(\S+) is not visible on the page now\.$/, () => t('该元素当前不可见')],
+  [/^(\S+) is covered by /, () => t('该元素被其他内容遮挡')],
+  [/^only http, https, file, data and about:blank addresses are opened, | addresses are not opened$/, () => t('不支持这种地址')],
+  [/^(\d+) pages are open, the most there can be; /, (found) => t('已打开 {n} 个页面，达到上限', { n: found[1]! })],
+  [/^no answer within (\d+) s\.$/, (found) => t('{n} 秒内没有响应', { n: found[1]! })],
+  [/^the page broke off while it was read\.$/, () => t('读取时连接中断')],
+  [/^(?:\d+ bytes, )?more than this reads \(/, () => t('内容过大')],
+  [/^commands cannot be kept from writing on this computer, so a side question runs none\./, () => t('本机没有沙箱，顺便问不能运行命令')],
+  [/^this is a side question, /, () => t('顺便问只能读取')],
+  [/^by that rule it never runs from now on\.$/, () => t('按此时间设置不会再运行')],
+  [/^(\d{4}-\d\d-\d\d \d\d:\d\d) has passed /, (found) => t('{when} 已过', { when: found[1]! })],
+  [/^\S+ runs in (.+), not in this project; /, (found) => t('该任务属于其他项目：{path}', { path: found[1]! })],
+  [/^(?:it|the quote) holds what looks like a key or a password; /, () => t('内容疑似包含密钥或密码')],
+  [/^(?:the quote is not something the person said in|why quotes the person's own words from) this session\.$/, () => t('引用的原文不在本会话中')],
+  [/^a fact about the project names the files that show it\.$/, () => t('项目事实需要注明依据的文件')],
+  [/^there is already a member (.+); to give it more, /, (found) => t('已有同名成员 {name}', { name: found[1]! })],
+  [/^there is no member (.+?)\. (?:This session|Members of)/, (found) => t('没有成员 {name}', { name: found[1]! })],
+  [/^(.+) is not inside this project \(/, (found) => t('{path} 不在本项目内', { path: found[1]! })],
+  [/^(?:give|say|about is|no goal|a name is up to|to goes on with) ?/i, () => t('参数不完整')],
+];
+
+/** Whole answers. */
+const WHOLE: readonly Known[] = [
+  [/^(?:Give |Say |Options are up to |Only http and https addresses)/, () => t('参数不完整')],
+  [/^old_string and new_string are the same: /, () => t('替换前后的文字相同，没有修改')],
+  [/^There is no file (.+)\.$/, (found) => t('未找到文件 {path}', { path: found[1]! })],
+  [/^There is no folder (.+)\.$/, (found) => t('未找到文件夹 {path}', { path: found[1]! })],
+  [/^There is no terminal (\d+) in this project now; /, (found) => t('当前项目没有 {n} 号终端', { n: found[1]! })],
+  [/^There is no model "(.+)" set up; /, (found) => t('任务未派出：没有设置模型 {name}', { name: found[1]! })],
+  [/^There is no job (\S+) in this session\.$/, (found) => t('本会话没有后台命令 {id}', { id: found[1]! })],
+  [/^There is no schedule (\S+)\.$/, () => t('没有此定时任务')],
+  [/^There is no session \S+\.$|^Session \S+ has no turn \d+\.$/, () => t('没有此会话或轮次')],
+  [/^There is no goal being worked on now\.$/, () => t('当前没有进行中的目标')],
+  [/^Python was not found on this computer /, () => t('本机未找到 Python')],
+  [/^No one can answer now\.$/, () => t('无人回答')],
+  [/^Stopped waiting\.$/, () => t('已停止等待')],
+  [/^Ended: the call it ran inside ended first\.$/, () => t('外层步骤先结束，此步随之结束')],
+  [/^The tool failed: ([\s\S]*)$/, (found) => t('工具出错：{why}', { why: found[1]! })],
+  [/^Stopping job (\S+); /, (found) => t('正在停止后台命令 {id}', { id: found[1]! })],
+  [/^Job (\S+) had already ended\.$/, (found) => t('后台命令 {id} 已结束', { id: found[1]! })],
+  [/^No background jobs in this session\.$/, () => t('本会话没有后台命令')],
+  [/^No terminals are open in this project\.$/, () => t('当前项目没有打开的终端')],
+  [/^Terminal (\d+) comes to the front /, (found) => t('{n} 号终端已移到终端窗口最前', { n: found[1]! })],
+  [/^Closed terminal (\d+)[^\n]*\.$/, (found) => t('已关闭 {n} 号终端', { n: found[1]! })],
+  [/^Page (\d+) is closed\.(?: No page is open\.| Open: [^\n]*)?$/, (found) => t('已关闭 {n} 号页', { n: found[1]! })],
+  [/^Page (\d+) is in front\.(?: (?:The browser window is closed on their side|No window shows it here)[^\n]*)?$/, (found) => t('{n} 号页已移到浏览器最前', { n: found[1]! })],
+  [/^Page (\d+) comes to the front in about (\d+) s: [^\n]*$/, (found) => t('{n} 号页约 {s} 秒后移到浏览器最前', { n: found[1]!, s: found[2]! })],
+  [/^The person keeps page (\d+) in front[^\n]*$/, (found) => t('浏览器固定在 {n} 号页，未切换', { n: found[1]! })],
+  [/^Goal set \([^\n]*\): it begins when this turn ends\.$/, () => t('目标已设定，本轮结束后开始')],
+  [/^Noted: the goal is done, /, () => t('目标已完成，本轮结束时停止')],
+  [/^Noted: the goal waits for the person, /, () => t('目标受阻，需要处理；本轮结束时停止')],
+  [/^Scheduled \S+: /, () => t('定时任务已添加')],
+  [/^No schedules\.$/, () => t('没有定时任务')],
+  [/^Removed \S+\.$/, () => t('定时任务已删除')],
+  [/^Before your next question, your handoff will stand /, () => t('下一次请求起，交接摘要代替此前的内容')],
+  [/^Already noted in [^\n:]+?(?:: ([\s\S]*)|\.)$/, (found) => (found[1] === undefined ? t('已有相同的笔记') : `${t('已有相同的笔记')}\n${found[1]}`)],
+  [/^Noted in [^\n]+:\n([\s\S]*)$/, (found) => `${t('已记入笔记')}\n${found[1]!}`],
+  [/^Nothing found for "/, () => t('没有结果')],
+  [/^Member (.+) is not working\.$/, (found) => t('成员 {name} 未在运行', { name: found[1]! })],
+  [/^Stopping member (.+); /, (found) => t('正在停止成员 {name}', { name: found[1]! })],
+  [/^This session has given no tasks to members\.$/, () => t('本会话没有成员')],
+  [/^The new seed is on trial from now: after (\d+) turns /, (found) => t('新的工作方式已开始试用，{n} 轮后决定是否保留', { n: found[1]! })],
+];
+
+/** A task a member was not given; elsewhere the same words are of a file the browser was not given. */
+const NOT_SENT = /^(?:there is (?:already a|no) member |there is no folder |a name is up to |to goes on with |.+ is not inside this project \()/;
+
+const first = (table: readonly Known[], text: string): string | undefined => {
+  for (const [shape, said] of table) {
+    const found = shape.exec(text);
+    if (found !== null) return said(found);
+  }
+  return undefined;
+};
+
+/** Why the lock said no, in the window's words. */
+export const refusalWords = (note: string): string => first(WHY, note) ?? note;
+
+/** A tool's answer in the window's words, where it is one of the program's own sentences; as it came where not. */
+export function resultWords(text: string): string {
+  const whole = first(WHOLE, text);
+  if (whole !== undefined) return whole;
+  const not = /^(N[a-z]+ [a-z]+(?: set)?)(?:: |\. ?)([\s\S]*)$/.exec(text);
+  const what = not === null ? undefined : NOT[not[1]!];
+  if (what === undefined) return text;
+  const why = not![2]!;
+  if (not![1] === 'Not given' && NOT_SENT.test(why)) return t('任务未派出：{why}', { why: first(WHY, why) ?? why });
+  return why === '' || why === 'The lock said no.' ? t(what) : t('{what}：{why}', { what: t(what), why: first(WHY, why) ?? why });
+}

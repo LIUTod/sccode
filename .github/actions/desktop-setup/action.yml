@@ -1,0 +1,31 @@
+# What each job of the desktop app begins with, once the repository is there.
+name: desktop setup
+description: Node, pnpm and the packages of sccodedesktop
+inputs:
+  window:
+    description: "'true' where the app's window is opened"
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+      with:
+        package_json_file: sccodedesktop/package.json
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: pnpm
+        cache-dependency-path: sccodedesktop/pnpm-lock.yaml
+    - shell: bash
+      working-directory: sccodedesktop
+      run: pnpm install --frozen-lockfile
+    # What the window needs to draw where there is no screen, and Chinese letters for its pictures; then the desktop's
+    # word on light or dark, which it follows (`platform/systemtheme.ts`).
+    - if: inputs.window == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        # A server that does not answer is asked again, not waited for.
+        printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/80-ask-again > /dev/null
+        sudo apt-get update
+        sudo apt-get install -y xvfb fonts-noto-cjk
+        sudo apt-get install -y --no-install-recommends dbus xdg-desktop-portal xdg-desktop-portal-gtk gsettings-desktop-schemas dconf-gsettings-backend dconf-service libglib2.0-bin

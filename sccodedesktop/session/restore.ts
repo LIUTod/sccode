@@ -1,0 +1,342 @@
+/**
+ * Going back, on the disk (the plan itself is `undo.ts`): what an undo would do to each file, worked
+ * out without touching any, and the same done. Both come from one reading, so what is done is what was said.
+ */
+
+import { existsSync, lstatSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
+
+import type { Change, Line, UndoFact } from '@sccode/home/format';
+import { holderOf } from '@sccode/home/within';
+import { hashOf, readRegular, writeReplacing, type Confinement, type Environment, type Lock } from '@sccode/hands';
+
+import { byHandSince } from './byhand.ts';
+import { changesByTurn, edgesOf } from './changes.ts';
+import { everIn, stands } from './folders.ts';
+import { blobIn, exec, link, type Snapshots } from './snapshot.ts';
+import { planUndo, recordedChanges, restoresOn, standsAt, turnsBetween, type Step } from './undo.ts';
+import { namesOf, runsIn, whose, writtenIn, type Between, type Run, type Whose, type Worked } from './whose.ts';
+
+/**
+ * Why a file is left as it is: it was changed since, or it is gone; `others`: nothing of the session's that could have
+ * written it ran then; `unclear`: that cannot be told; `asked`: the person said to leave it; the system would not have it written.
+ */
+export type KeptReason = NonNullable<UndoFact['kept']>[number]['why'];
+
+export interface PlannedFile {
+  readonly path: string;
+  /** Its contents put back, the file taken away (the turns made it), or made again (they took it away). */
+  readonly does: 'restore' | 'remove' | 'recreate';
+  /** The turns whose changes go. */
+  readonly turns: readonly number[];
+  /** Not by the hands that write files: by a command, a member, or something else at work then. */
+  readonly byCommand?: true;
+  /** It will be left as it is, unless the person says otherwise, and why. */
+  readonly kept?: 'changed' | 'gone' | 'others' | 'unclear';
+  /**
+   * It will be put back unless the person says otherwise, though whether the session changed it last cannot be told. A new
+   * file of which that is so is left (`unclear`): taken away, all that is in it goes, and left it is one file too many.
+   */
+  readonly unsure?: true;
+}
+
+/** A command running in the background, by its session (a member's, when named) and its id there. */
+export interface StillRunning {
+  readonly session: string;
+  readonly job: string;
+  readonly command: string;
+  readonly began: string;
+  readonly member?: string;
+}
+
+/** An undo, worked out and not done. */
+export interface UndoPlan {
+  readonly to: number;
+  /** Where the session stands: going back there afterwards undoes this undo. */
+  readonly from: number;
+  /** The turns it takes back; `returning`: turns taken back before that it brings again (another branch). */
+  readonly turns: readonly number[];
+  readonly returning: readonly number[];
+  readonly files: readonly PlannedFile[];
+  /** A turn runs: it would be stopped first, and what it does until then goes too. */
+  readonly running?: true;
+  /** Members at work: stopped first as well. */
+  readonly members?: number;
+  /** Commands left running, which may write again: they go on, unless the person says to stop them first. */
+  readonly jobs?: readonly StillRunning[];
+  /** Turns without snapshots: what commands changed in them stays as it is. `folders`: only what they changed in these, beside the project. */
+  readonly partial?: NotWhole;
+  /** Files the turns made that no snapshot keeps for their size (`snapshot.ts`): they stay. */
+  readonly tooBig?: readonly { readonly path: string; readonly bytes: number }[];
+}
+export interface NotWhole {
+  readonly turns: readonly number[];
+  readonly why: string;
+  readonly folders?: readonly string[];
+}
+
+/** What an undo did. */
+export interface Undone {
+  readonly restored: readonly string[];
+  /** Files left as they are, each with why. */
+  readonly kept: readonly { readonly path: string; readonly why: string; readonly reason: KeptReason }[];
+  /** Turns it passed through that have no snapshots: only what the file hands recorded was put back for them. */
+  readonly partial?: NotWhole;
+}
+
+const WHY: Readonly<Record<Exclude<KeptReason, 'refused'>, string>> = {
+  changed: 'it was changed after the agent last changed it',
+  gone: 'it is gone',
+  others: 'it was written while no command of this session ran',
+  unclear: 'whether a command of this session made it cannot be told',
+  asked: 'the person kept it',
+};
+/** How many files' contents are fetched at once. */
+const AT_ONCE = 200;
+/** Files are read and written here one after another: every so many, the other sessions get their turn. */
+const PAUSE_EVERY = 16;
+/** How long before its line the picture at a turn's start may have been taken. */
+const PICTURE_MS = 1_000;
+
+export interface Restoring {
+  lines(): readonly Line[];
+  readonly running: boolean;
+  /** Members at work, and commands left running, members' too. */
+  readonly working: { readonly members: number; readonly jobs: readonly StillRunning[] };
+  /** Its record and those of its members, with the background commands of each. */
+  worked(): readonly Worked[];
+  readonly snapshots: Snapshots | undefined;
+  readonly project: string;
+  /** The folders beside it worked in now (`folders.ts`). */
+  readonly folders: readonly string[];
+  /** The session's folder: what the hands kept is in it. */
+  readonly folder: string;
+  readonly places: Lock['places'];
+  /** The person's environment: git is found where their own terminal finds it. */
+  environment(): Promise<Environment>;
+}
+
+interface Looked extends Step {
+  readonly planned: PlannedFile;
+  /** Its folder is not the one it was: a link stands there now, say. Never written to, asked for or not. */
+  readonly elsewhere?: true;
+}
+
+/** The files of a plan the person wants otherwise: put back though it would leave them, left though it would put them back. */
+export interface Otherwise {
+  readonly force?: readonly string[];
+  readonly keep?: readonly string[];
+}
+
+/** The project, and every folder ever worked in beside it: what an undo may be about. */
+export const rootsOf = (session: Pick<Restoring, 'lines' | 'project' | 'folders'>): readonly string[] => [session.project, ...new Set([...session.folders, ...everIn(session.lines())])];
+
+export function restoring(session: Restoring): { plan(to: number): Promise<UndoPlan>; apply(to: number, otherwise: Otherwise): Promise<Undone> } {
+  const { snapshots } = session;
+  /** A file as it is now, named the way `like` is: a kept content's hash, or the snapshot store's name for it. */
+  const nameNow = async (path: string, like: string | undefined): Promise<string | undefined> => {
+    if (like?.startsWith('git:') === true && snapshots !== undefined) return snapshots.refOf(path);
+    const opened = readRegular(path, [], Number.MAX_SAFE_INTEGER);
+    return opened.kind === 'missing' ? undefined : opened.kind === 'file' ? `files/${hashOf(opened.bytes)}` : 'not a regular file';
+  };
+
+  const look = async (to: number): Promise<{ readonly plan: UndoPlan; readonly files: readonly Looked[] }> => {
+    const lines = session.lines();
+    if (to !== 0 && !lines.some((line) => line.kind === 'turn-start' && line.n === to)) throw new Error(`there is no turn ${String(to)}`);
+    const from = standsAt(lines);
+    const between = turnsBetween(lines, from, to);
+    const forward = new Set(turnsBetween(lines, to, 0));
+    const back = between.filter((turn) => !forward.has(turn)).sort((a, b) => a - b);
+    const now = session.running && edgesOf(lines).get(from)?.end === undefined ? await snapshots?.glance() : undefined;
+    const changed = await changesByTurn(lines, snapshots, between, { folder: session.folder, lines: false, renames: false }, now);
+    const all = between.toSorted((a, b) => a - b).flatMap((turn) => (changed.get(turn)?.files ?? []).map((change) => ({ turn, change })));
+    const hands = new Set(recordedChanges(lines).filter(({ turn }) => between.includes(turn)).map(({ change }) => change.path));
+
+    // Put back by the person since, alone or in part: as it was left here too.
+    const putBack = new Map(restoresOn(lines).flatMap((restore) => restore.changed.map((change) => [change.path, change.after?.replace(/\+(x|link)$/, '')] as const)));
+
+    // Changed by the person in these turns, or between them: a later turn's change of the same file does not take that away.
+    const byHand = byHandSince(lines, back);
+
+    // What the hands left in each file in these turns, a member's too; and what else of the session's ran, and when.
+    const worked = session.worked();
+    const windows = windowsOf(lines);
+    const during = (turns: readonly number[]): Between => ({ from: Math.min(...turns.map((turn) => windows.get(turn)?.from ?? 0)), to: Math.max(...turns.map((turn) => windows.get(turn)?.to ?? Infinity)) });
+    const wrote = leftByHands(lines, between, worked);
+    const roots = rootsOf(session);
+    const rootOf = (path: string): string => holderOf(path, roots) ?? session.project;
+    /** Folders beside the project that are not there now: nothing is put back into the place of one. */
+    const away = new Set(roots.filter((root) => root !== session.project && !stands(root)));
+    // Put there by the undo that is now undone itself.
+    const before = lines.findLast((line) => line.kind === 'turn-start' || line.kind === 'undo');
+    const undone = new Set(before?.kind === 'undo' ? before.restored : []);
+    let ran: readonly Run[] | undefined;
+    const lastBy = async (step: Step, turns: readonly number[], restored: boolean): Promise<Whose> => {
+      if (undone.has(step.path) || wrote.get(step.path)?.has(await nameNow(step.path, 'files/')) === true) return 'ours';
+      const window = during(turns);
+      // Put back in part by the person since: its time is that of the putting back.
+      const written = step.now === undefined || restored ? undefined : writtenIn(step.path, window, step.to !== undefined && blobIn(step.now) === blobIn(step.to));
+      return whose({ ...(written === undefined ? {} : { written }), names: namesOf(step.path, rootOf(step.path), window), window }, (ran ??= runsIn(worked, Date.now())));
+    };
+
+    /** Whose a change was that came between two of the turns taken back: how the one left the file is not how the next found it. */
+    const betweenTurns = (path: string): Whose => {
+      const its = all.filter(({ turn, change }) => change.path === path && back.includes(turn));
+      const gaps = its.slice(1).flatMap(({ turn, change }, n): Between[] => {
+        const had = its[n]!;
+        // Named by the hands' store the one, by the snapshots' the other: whether they are the same is not known.
+        if (had.change.after === change.before || (had.change.after !== undefined && change.before !== undefined && had.change.after.startsWith('git:') !== change.before.startsWith('git:'))) return [];
+        const passed = back.slice(back.indexOf(had.turn), back.indexOf(turn) + 1);
+        return passed.slice(1).map((next, at) => ({ from: windows.get(passed[at]!)?.to ?? 0, to: windows.get(next)?.from ?? Infinity }));
+      });
+      const by = gaps.map((window) => whose({ names: [basename(path)], window }, (ran ??= runsIn(worked, Date.now()))));
+      return gaps.length === 0 ? 'ours' : by.every((one) => one === 'others') ? 'others' : 'unclear';
+    };
+
+    const files: Looked[] = [];
+    for (const [n, step] of planUndo(lines, from, to, all).entries()) {
+      if (n % PAUSE_EVERY === PAUSE_EVERY - 1) await setImmediate();
+      const name = await nameNow(step.path, step.now ?? step.to);
+      let asLeft = name === step.now;
+      let restored = false;
+      // Already as it should be, whoever made it so: nothing to do, and nothing to say.
+      if (!asLeft && (await nameNow(step.path, step.to ?? step.now)) === step.to) continue;
+      if (!asLeft && putBack.has(step.path)) asLeft = restored = (await nameNow(step.path, 'files/')) === putBack.get(step.path);
+      if (asLeft && byHand.has(step.path)) asLeft = false;
+      const turns = all.filter(({ change }) => change.path === step.path).map(({ turn }) => turn);
+      const does = step.to === undefined ? 'remove' : step.now === undefined ? 'recreate' : 'restore';
+      const last = asLeft ? await lastBy(step, turns, restored) : undefined;
+      const inBetween = last === undefined || last === 'others' || putBack.has(step.path) ? undefined : betweenTurns(step.path);
+      const by = inBetween === undefined || inBetween === 'ours' ? last : inBetween;
+      // Of a file the session wrote, something else wrote it after that. One made again takes nothing away: not in doubt.
+      const ours = hands.has(step.path) || inBetween === 'others';
+      const kept = away.has(rootOf(step.path)) ? ('gone' as const) : !asLeft ? (name === undefined ? ('gone' as const) : ('changed' as const)) : by === 'others' ? (ours ? ('changed' as const) : by) : by === 'unclear' && does === 'remove' && !ours ? by : undefined;
+      files.push({
+        ...step,
+        ...(away.has(rootOf(step.path)) && existsSync(rootOf(step.path)) ? { elsewhere: true as const } : {}),
+        planned: {
+          path: step.path,
+          does,
+          turns,
+          ...(hands.has(step.path) ? {} : { byCommand: true as const }),
+          ...(kept === undefined ? {} : { kept }),
+          ...(by === 'unclear' && kept === undefined && does !== 'recreate' ? { unsure: true as const } : {}),
+        },
+      });
+    }
+    files.sort((a, b) => (a.path < b.path ? -1 : 1));
+    // Turns without both snapshots: what commands changed in them cannot be put back, and that is said.
+    const { members, jobs } = session.working;
+    const unseen = between.filter((turn) => changed.get(turn)?.seen !== true).sort((a, b) => a - b);
+    const some = between.filter((turn) => (changed.get(turn)?.unseen.length ?? 0) > 0);
+    const beside = [...new Set(some.flatMap((turn) => changed.get(turn)!.unseen))];
+    const partial: NotWhole | undefined =
+      unseen.length > 0
+        ? { turns: [...new Set([...unseen, ...some])].sort((a, b) => a - b), why: snapshots === undefined ? 'snapshots are off for this session' : (snapshots.why() ?? 'no snapshots were taken for them') }
+        : some.length > 0
+          ? { turns: some.sort((a, b) => a - b), why: beside.flatMap((folder) => snapshots?.why(folder) ?? [])[0] ?? 'no snapshots were taken for them', folders: beside }
+          : undefined;
+    const edges = edgesOf(lines);
+    const unkept = new Set<string>();
+    for (const turn of snapshots === undefined ? [] : back) {
+      const { start, end = turn === from ? now : undefined } = edges.get(turn) ?? {};
+      if (start !== undefined && end !== undefined) for (const path of await snapshots!.tooBig(start, end)) unkept.add(path);
+    }
+    for (const file of files) unkept.delete(file.path);
+    const tooBig = [...unkept].sort().flatMap((path) => {
+      const bytes = lstatSync(path, { throwIfNoEntry: false })?.size;
+      return bytes === undefined ? [] : [{ path, bytes }];
+    });
+    return {
+      plan: { to, from, turns: back, returning: between.filter((turn) => forward.has(turn)).sort((a, b) => a - b), files: files.map((file) => file.planned), ...(session.running ? { running: true as const } : {}), ...(members === 0 ? {} : { members }), ...(jobs.length === 0 ? {} : { jobs }), ...(partial === undefined ? {} : { partial }), ...(tooBig.length === 0 ? {} : { tooBig }) },
+      files,
+    };
+  };
+
+  return {
+    plan: async (to) => (await look(to)).plan,
+    async apply(to, { force = [], keep = [] }) {
+      const { plan, files } = await look(to);
+      const restored: string[] = [];
+      const kept: Undone['kept'][number][] = [];
+      const [forced, left] = [new Set(force), new Set(keep)];
+      const going: Looked[] = [];
+      for (const file of files) {
+        const reason = left.has(file.path) ? (file.planned.kept ?? 'asked') : forced.has(file.path) ? undefined : file.planned.kept;
+        if (file.elsewhere === true) kept.push({ path: file.path, why: 'something else is in the place of its folder', reason: 'refused' });
+        else if (reason === undefined) going.push(file);
+        else kept.push({ path: file.path, why: WHY[reason], reason });
+      }
+      for (let at = 0; at < going.length; at += AT_ONCE) {
+        const some = going.slice(at, at + AT_ONCE);
+        const contents = (await snapshots?.contents(some.flatMap((file) => (file.to?.startsWith('git:') === true ? [file.to] : [])))) ?? new Map<string, Buffer>();
+        for (const [n, { path, to: ref }] of some.entries()) {
+          if (n % PAUSE_EVERY === PAUSE_EVERY - 1) await setImmediate();
+          const content = ref === undefined ? undefined : (contents.get(ref) ?? (existsSync(join(session.folder, ref)) ? readFileSync(join(session.folder, ref)) : undefined));
+          const refused = ref === undefined ? removed(path) : content === undefined ? 'its earlier contents are not kept any more' : link(ref) ? relinked(path, content.toString('utf8')) : await putInPlace(path, content, session.places, ref.startsWith('git:') ? exec(ref) : undefined);
+          if (refused === undefined) restored.push(path);
+          else kept.push({ path, why: refused, reason: 'refused' });
+        }
+      }
+      kept.sort((a, b) => (a.path < b.path ? -1 : 1));
+      return { restored, kept, ...(plan.partial === undefined ? {} : { partial: plan.partial }) };
+    },
+  };
+}
+
+/** When each turn ran: from the picture its changes are told from to the one they are told by. */
+function windowsOf(lines: readonly Line[]): ReadonlyMap<number, Between> {
+  const windows = new Map<number, { from: number; to: number }>();
+  for (const line of lines) {
+    const time = Date.parse(line.at);
+    // The line of a picture is written once it is taken.
+    if (line.kind === 'snapshot' && line.edge === 'start') windows.set(line.turn, { from: time - PICTURE_MS, to: Infinity });
+    else if (line.kind === 'turn-start' && !windows.has(line.n)) windows.set(line.n, { from: time, to: Infinity });
+    else if (line.kind === 'turn-end' || line.kind === 'snapshot') {
+      const window = windows.get(line.kind === 'snapshot' ? line.turn : line.n);
+      if (window !== undefined) window.to = time;
+    }
+  }
+  return windows;
+}
+
+/** Every content the hands of the session and of its members left a file with, in these turns or while they ran; undefined among them: they took it away. */
+function leftByHands(lines: readonly Line[], turns: readonly number[], worked: readonly Worked[]): ReadonlyMap<string, ReadonlySet<string | undefined>> {
+  const left = new Map<string, Set<string | undefined>>();
+  const add = ({ path, after }: Change): void => void (left.get(path) ?? left.set(path, new Set()).get(path)!).add(after);
+  for (const { turn, change } of recordedChanges(lines)) if (turns.includes(turn)) add(change);
+  for (const { lines: its, session: member } of worked) if (member !== undefined) for (const { change } of recordedChanges(its)) add(change);
+  return left;
+}
+
+/** A file put as it was; why not, when it cannot be. `runs`: whether it can be run, when that is known; else as it is now. */
+export async function putInPlace(path: string, content: Buffer, places: Lock['places'], runs?: boolean): Promise<string | undefined> {
+  const opened = readRegular(path, [], Number.MAX_SAFE_INTEGER);
+  // A link in its place goes: the file is put back beside it and renamed over it, never written through it.
+  const was = opened.kind === 'file' ? opened.mode : undefined;
+  const mode = runs === undefined ? was : runs ? (was ?? 0o644) | 0o111 : was === undefined ? undefined : was & ~0o111;
+  const asIs: Confinement = { kind: 'none', working: false, wrap: (argv) => [...argv] };
+  return writeReplacing(path, content, { confinement: asIs, within: places, ...(mode === undefined ? {} : { mode }) });
+}
+
+/** A file taken away; why not, when it cannot be: Windows takes away none that a program has open, and in a folder of another account nothing goes. */
+export function removed(path: string): string | undefined {
+  try {
+    rmSync(path, { force: true });
+    return undefined;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+/** A link put back where it was; why not, when it cannot be. */
+export function relinked(path: string, target: string): string | undefined {
+  try {
+    rmSync(path, { force: true });
+    symlinkSync(target, path);
+    return undefined;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}

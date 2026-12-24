@@ -1,0 +1,485 @@
+/** The service over its socket: two faces, one lock per home, leaving when idle, and staying when asked to. */
+
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { startedAt, type HostSetup, type Notice, type Response } from '@sccode/session';
+
+import { connectService, reachService, type ServiceLink } from './client.ts';
+import { keepAwake, type Awake } from './awake.ts';
+import { AlreadyRunning, leftBehind, servicePlace, startService, type Service } from './service.ts';
+import { posixShell } from '../../session/testing.ts';
+
+type Connect = NonNullable<HostSetup['connect']>;
+type Ask = ReturnType<Connect>['model']['ask'];
+
+const made: string[] = [];
+const services: Service[] = [];
+afterAll(async () => {
+  for (const service of services) await service.close();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+/** A home and a project folder, under a short path: a socket's path has a length limit. */
+function home(): { home: string; project: string } {
+  const root = mkdtempSync(join(tmpdir(), 'scs-'));
+  made.push(root);
+  const project = join(root, 'p');
+  mkdirSync(project);
+  return { home: join(root, 'h'), project };
+}
+
+const answering = (ask: Ask): Connect => () => ({ model: { ask } });
+const words = (text: string): Awaited<ReturnType<Ask>> => ({ said: [{ type: 'text', text }], calls: [], cost: { in: 10, out: 2 }, finish: 'end' });
+const models = { default: 'm', models: { m: { protocol: 'anthropic', model: 'x' } } };
+
+/** A face: what it was told, and requests answered by id. */
+async function face(socket: string): Promise<{ link: ServiceLink; heard: unknown[]; ask: (request: Record<string, unknown>) => Promise<Response> }> {
+  const heard: unknown[] = [];
+  const answers = new Map<number, (response: Response) => void>();
+  let next = 0;
+  const link = await connectService(
+    socket,
+    (message) => {
+      const id = (message as { id?: unknown }).id;
+      if (typeof id === 'number' && answers.has(id)) {
+        answers.get(id)!(message as Response);
+        answers.delete(id);
+      } else heard.push(message);
+    },
+    () => undefined,
+  );
+  return {
+    link,
+    heard,
+    ask: (request) =>
+      new Promise((resolve) => {
+        next += 1;
+        answers.set(next, resolve);
+        link.send({ ...request, id: next });
+      }),
+  };
+}
+const until = async (check: () => boolean, ms = 20_000): Promise<void> => {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error('waited too long');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+};
+
+describe('the service', () => {
+  it('two faces: each gets its own answers, both are told what happens', async () => {
+    const { home: at, project } = home();
+    const service = await startService({ home: at, host: { connect: answering(async () => words('done')), scheduleEveryMs: 0 }, graceMs: 60_000 });
+    services.push(service);
+    const a = await face(service.socket);
+    const b = await face(service.socket);
+    b.link.send({ service: 'hello' });
+    // One that only listens, as another user of a Windows computer could.
+    const silent = await face(service.socket);
+    expect(await a.ask({ kind: 'save-settings', models })).toMatchObject({ ok: true });
+    const opened = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    expect(opened.ok).toBe(true);
+    await a.ask({ kind: 'send', session: opened.session, text: 'hello' });
+    const ended = (heard: unknown[]): boolean => heard.some((notice) => (notice as Notice).notice === 'turn' && !(notice as Extract<Notice, { notice: 'turn' }>).running);
+    await until(() => ended(a.heard) && ended(b.heard));
+    expect(silent.heard).toEqual([]);
+    // B was told the facts, and none of A's answers.
+    expect(b.heard.some((notice) => (notice as Notice).notice === 'fact')).toBe(true);
+    expect(b.heard.every((message) => (message as { id?: unknown }).id === undefined)).toBe(true);
+    silent.link.close();
+    a.link.close();
+    b.link.close();
+    await service.close();
+  });
+
+  it('asks a face for the system\'s proxy: for the model services there are, when it connects, when they change, and once one could not be reached', async () => {
+    const { home: at } = home();
+    const taken: unknown[] = [];
+    let lost: (() => void) | undefined;
+    const service = await startService({ home: at, host: { scheduleEveryMs: 0 }, graceMs: 60_000, network: { take: (ways) => void taken.push(ways), onUnreached: (listener) => void (lost = listener) } });
+    services.push(service);
+    const a = await face(service.socket);
+    const asked = (): unknown[] => a.heard.flatMap((message) => ((message as { service?: unknown }).service === 'ways' ? [(message as { of: unknown }).of] : []));
+    a.link.send({ service: 'hello' });
+    await until(() => asked().length === 1);
+    await a.ask({ kind: 'save-settings', models: { ...models, models: { ...models.models, near: { protocol: 'openai', model: 'y', baseUrl: 'https://one.example/v1' } } } });
+    await until(() => asked().length === 2);
+    lost!();
+    await until(() => asked().length === 3);
+    const both = ['https://api.anthropic.com', 'https://one.example'];
+    expect(asked()).toEqual([[], both, both]);
+    a.link.send({ service: 'ways', ways: { '*': 'PROXY 127.0.0.1:7890' } });
+    await until(() => taken.length === 1);
+    expect(taken).toEqual([{ '*': 'PROXY 127.0.0.1:7890' }]);
+    a.link.close();
+    await service.close();
+  });
+
+  it('the last window gone, a goal ends its turn and begins no other; the service leaves, and the next goes on with it once a window is there', async () => {
+    const { home: at, project } = home();
+    let asked = 0;
+    let end: ((answer: Awaited<ReturnType<Ask>>) => void) | undefined;
+    const connect = answering(() => ((asked += 1), new Promise((done) => (end = done))));
+    const service = await startService({ home: at, host: { connect, scheduleEveryMs: 0 }, graceMs: 200 });
+    services.push(service);
+    const a = await face(service.socket);
+    await a.ask({ kind: 'save-settings', models });
+    const { session } = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    await a.ask({ kind: 'goal', session, set: { text: 'Keep the docs current.', budget: { turns: 9 } } });
+    await until(() => asked === 1);
+    a.link.close();
+    // The turn at work is not cut off by it.
+    await new Promise((wait) => setTimeout(wait, 500));
+    end!(words('One.'));
+    await service.done;
+    expect(asked).toBe(1);
+    const next = await startService({ home: at, host: { connect, scheduleEveryMs: 0 }, graceMs: 60_000 });
+    services.push(next);
+    await new Promise((wait) => setTimeout(wait, 200));
+    expect(asked).toBe(1);
+    const b = await face(next.socket);
+    await until(() => asked === 2);
+    // One that stays goes on without a window.
+    b.link.send({ service: 'stay', value: true });
+    b.link.close();
+    await new Promise((wait) => setTimeout(wait, 100));
+    end!(words('Two.'));
+    await until(() => asked === 3);
+    const closed = next.close();
+    end!(words(''));
+    await closed;
+  });
+
+  it('on Windows, a lock whose process number another program has now: the service\'s own pipe is asked before it is believed', () => {
+    const now = Date.parse('2026-12-24T10:00:00.000Z');
+    const lock = { pid: 4711, at: '2026-12-23T10:00:00.000Z' };
+    expect(leftBehind(lock, 'nobody', 'win32', now)).toBe(true);
+    // It answers, or it cannot be told; one that is only starting does not listen yet; one known by a pipe of its own was looked for by that.
+    expect(leftBehind(lock, 'answers', 'win32', now)).toBe(false);
+    expect(leftBehind(lock, 'unknown', 'win32', now)).toBe(false);
+    expect(leftBehind({ ...lock, at: '2026-12-24T09:59:30.000Z' }, 'nobody', 'win32', now)).toBe(false);
+    expect(leftBehind({ pid: 4711 }, 'nobody', 'win32', now)).toBe(false);
+    expect(leftBehind({ ...lock, pipe: 'sccode-alive-0' }, 'nobody', 'win32', now)).toBe(false);
+    // Elsewhere the number and the start of the process tell.
+    expect(leftBehind(lock, 'nobody', 'darwin', now)).toBe(false);
+  });
+
+  it('one per home: a second is refused while the first lives; a lock left by a dead process is taken over', async () => {
+    const { home: at } = home();
+    const first = await startService({ home: at, host: { scheduleEveryMs: 0 }, graceMs: 60_000 });
+    services.push(first);
+    await expect(startService({ home: at, host: { scheduleEveryMs: 0 } })).rejects.toBeInstanceOf(AlreadyRunning);
+    await first.close();
+    // A process number that is not running (well above any real one).
+    writeFileSync(join(at, 'service.lock'), JSON.stringify({ pid: 2 ** 22 + 12345 }));
+    const second = await startService({ home: at, host: { scheduleEveryMs: 0 }, graceMs: 60_000 });
+    services.push(second);
+    await second.close();
+    // Where when a process started can be told (not Windows yet, nor where ps may not run).
+    if (startedAt(process.pid) === undefined) return;
+    // Left by a service that started in 2001, whose number this process has now.
+    writeFileSync(join(at, 'service.lock'), JSON.stringify({ pid: process.pid, started: '2001-01-01T00:00:00.000Z', token: 'old' }));
+    const third = await startService({ home: at, host: { scheduleEveryMs: 0 }, graceMs: 60_000 });
+    services.push(third);
+    await third.close();
+  });
+
+  it('its lock lost while it runs: another finds it answering where it listens and does not start', async () => {
+    const { home: at } = home();
+    const first = await startService({ home: at, host: { scheduleEveryMs: 0 }, graceMs: 60_000 });
+    services.push(first);
+    // The lock no longer names the first, but a process that is gone.
+    writeFileSync(join(at, 'service.lock'), JSON.stringify({ pid: 2 ** 22 + 4242 }));
+    await expect(startService({ home: at, host: { scheduleEveryMs: 0 } })).rejects.toBeInstanceOf(AlreadyRunning);
+    // The first goes on answering.
+    const link = await connectService(first.socket, () => undefined, () => undefined);
+    link.close();
+    await first.close();
+  });
+
+  // On Windows a file that a program has open does not go; here, one in a folder nothing may be taken from.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('leaves also when its lock cannot be taken away', async () => {
+    const { home: at, project } = home();
+    const lock = join(project, 'lock');
+    const service = await startService({ home: at, host: { scheduleEveryMs: 0 }, graceMs: 60_000, place: { socket: join(project, '..', 's'), lock } });
+    let left = false;
+    void service.done.then(() => (left = true));
+    chmodSync(project, 0o555);
+    const closed = await service.close().then(() => 'closed', (error: Error) => error.message);
+    chmodSync(project, 0o755);
+    expect([closed, left, existsSync(lock)]).toEqual(['closed', true, true]);
+  });
+
+  it('leaves once idle with no face; not while a turn runs; stays when asked to', async () => {
+    const { home: at, project } = home();
+    let finish!: () => void;
+    const slow: Ask = () => new Promise((resolve) => (finish = () => resolve(words('late'))));
+    const service = await startService({ home: at, host: { connect: answering(slow), scheduleEveryMs: 0 }, graceMs: 50 });
+    services.push(service);
+    const a = await face(service.socket);
+    await a.ask({ kind: 'save-settings', models });
+    const opened = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    await a.ask({ kind: 'send', session: opened.session, text: 'take your time' });
+    await until(() => finish !== undefined);
+    a.link.close();
+    let gone = false;
+    void service.done.then(() => (gone = true));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(gone).toBe(false);
+    finish();
+    await until(() => gone);
+
+    const staying = await startService({ home: at, host: { scheduleEveryMs: 0 }, graceMs: 20, stay: true });
+    services.push(staying);
+    let left = false;
+    void staying.done.then(() => (left = true));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(left).toBe(false);
+    // Told to stop staying (the setting turned off): it leaves once idle with no face.
+    const b = await face(staying.socket);
+    b.link.send({ service: 'stay', value: false });
+    b.link.close();
+    await until(() => left);
+  });
+
+  it('not while a background job runs, though no turn does: it leaves once the job has ended', async () => {
+    const { home: at, project } = home();
+    let asked = 0;
+    const starts: Ask = async () => {
+      asked += 1;
+      return asked === 1 ? { said: [], calls: [{ tool: 'shell', args: { command: 'while [ ! -e go ]; do sleep 0.05; done', background: true } }], cost: {}, finish: 'calls' } : words('It runs.');
+    };
+    const service = await startService({ home: at, host: { connect: answering(starts), scheduleEveryMs: 0, shell: posixShell }, graceMs: 50 });
+    services.push(service);
+    const a = await face(service.socket);
+    await a.ask({ kind: 'save-settings', models });
+    const opened = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    await a.ask({ kind: 'send', session: opened.session, text: 'start it' });
+    await until(() => a.heard.some((notice) => (notice as { notice?: string; running?: unknown }).notice === 'turn' && (notice as { running?: unknown }).running === false));
+    expect(a.heard).toContainEqual({ notice: 'jobs', session: opened.session, running: 1 });
+    a.link.close();
+    let gone = false;
+    void service.done.then(() => (gone = true));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(gone).toBe(false);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => gone);
+  });
+
+  it('not while a member it was not made to wait for is at work, though the turn that gave the task has ended', async () => {
+    const { home: at, project } = home();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
+    let stopped = false;
+    const crew: Ask = async (request, signal) => {
+      const first = request.messages[0];
+      if (first?.role === 'user' && first.who === 'lead') return Promise.race([held.then(() => words('Counted.')), new Promise<Awaited<ReturnType<Ask>>>((resolve) => signal.addEventListener('abort', () => ((stopped = true), resolve({ said: [], calls: [], cost: {}, finish: 'stopped' }))))]);
+      asked += 1;
+      return asked === 1 ? { said: [], calls: [{ tool: 'member', args: { task: 'Count the files.', wait: false } }], cost: {}, finish: 'calls' } : words('It works on it.');
+    };
+    const service = await startService({ home: at, host: { connect: answering(crew), scheduleEveryMs: 0 }, graceMs: 100 });
+    services.push(service);
+    const a = await face(service.socket);
+    await a.ask({ kind: 'save-settings', models });
+    const opened = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    await a.ask({ kind: 'send', session: opened.session, text: 'count them' });
+    await until(() => a.heard.some((notice) => (notice as { notice?: string }).notice === 'turn' && (notice as { running?: unknown }).running === false));
+    await until(() => a.heard.some((notice) => (notice as { notice?: string }).notice === 'members'));
+    a.link.close();
+    let gone = false;
+    void service.done.then(() => (gone = true));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect({ gone, stopped }).toEqual({ gone: false, stopped: false });
+    release();
+    await until(() => gone);
+  });
+
+  it('asked to make way for a newer one: not while a program runs in a terminal; an open shell at its prompt does not hold it', async () => {
+    const { home: at, project } = home();
+    const service = await startService({ home: at, host: { scheduleEveryMs: 0, shell: posixShell, env: { ...process.env, PS1: '$ ' }, plainShells: true }, graceMs: 60_000 });
+    services.push(service);
+    const a = await face(service.socket);
+    const { terminal } = (await a.ask({ kind: 'terminal-open', project, session: 's' })) as Extract<Response, { terminal: unknown }>;
+    const last = (): { busy: boolean; printed?: string } | undefined => {
+      const told = a.heard.filter((notice) => (notice as { notice?: string }).notice === 'terminals').at(-1) as { terminals: { busy: boolean; printed?: string }[] } | undefined;
+      return told?.terminals[0];
+    };
+    await until(() => last() !== undefined);
+    // Windows does not say which program a terminal waits for: there none is known to run, and an open terminal holds nothing off.
+    const known = process.platform !== 'win32';
+    if (known) {
+      await a.ask({ kind: 'terminal-write', terminal: terminal.id, data: `'${process.execPath}' -e 'setInterval(() => require("node:fs").existsSync("go") && process.exit(), 50)'\r` });
+      await until(() => last()?.busy === true);
+    }
+    a.link.send({ service: 'hello' });
+    await until(() => a.heard.some((said) => (said as { service?: string }).service === 'hello'));
+    expect(a.heard).toContainEqual(expect.objectContaining({ service: 'hello', running: known ? 1 : 0 }));
+    let gone = false;
+    void service.done.then(() => (gone = true));
+    a.link.send({ service: 'leave' });
+    if (known) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(gone).toBe(false);
+      writeFileSync(join(project, 'go'), '');
+    }
+    await until(() => gone);
+  });
+
+  it('to stay, and asked to make way for a newer one while at work: with no window left it starts that one, as the last thing it does', async () => {
+    const { home: at, project } = home();
+    let end: ((answer: Awaited<ReturnType<Ask>>) => void) | undefined;
+    const begun: unknown[] = [];
+    const run = async (stays: boolean, leave: unknown, stop = false): Promise<unknown[]> => {
+      end = undefined;
+      begun.length = 0;
+      const service = await startService({ home: at, stay: stays, host: { connect: answering(() => new Promise((done) => (end = done))), scheduleEveryMs: 0 }, graceMs: 100, startNext: (command) => void begun.push([command, existsSync(join(at, 'service.lock'))]) });
+      services.push(service);
+      const a = await face(service.socket);
+      await a.ask({ kind: 'save-settings', models });
+      const { session } = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+      await a.ask({ kind: 'send', session, text: 'look' });
+      await until(() => end !== undefined);
+      a.link.send(leave);
+      await new Promise((wait) => setTimeout(wait, 50));
+      a.link.close();
+      await new Promise((wait) => setTimeout(wait, 50));
+      if (stop) void service.close();
+      end!(words('Done.'));
+      await service.done;
+      return [...begun];
+    };
+    const leave = { service: 'leave', next: ['/new/sccode', 'service.mjs'] };
+    // Its lock is gone by then: the newer one can take the home.
+    expect(await run(true, leave)).toEqual([[['/new/sccode', 'service.mjs'], false]]);
+    // Not to stay, not told which, or ended by the system: none is begun.
+    expect(await run(false, leave)).toEqual([]);
+    expect(await run(true, { service: 'leave' })).toEqual([]);
+    expect(await run(true, leave, true)).toEqual([]);
+  }, 30_000);
+
+  it('a question left with no face: after the grace the person counts as away, the turn goes on, and it leaves', async () => {
+    const { home: at, project } = home();
+    let n = 0;
+    const asking: Ask = async () => (n++ === 0 ? { said: [], calls: [{ tool: 'ask', args: { question: 'Run the tests first?' } }], cost: { in: 10, out: 2 }, finish: 'calls' } : words('went on without an answer'));
+    const service = await startService({ home: at, host: { connect: answering(asking), scheduleEveryMs: 0 }, graceMs: 60 });
+    services.push(service);
+    const a = await face(service.socket);
+    await a.ask({ kind: 'save-settings', models });
+    const opened = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    await a.ask({ kind: 'send', session: opened.session, text: 'tidy up' });
+    await until(() => a.heard.some((notice) => (notice as Notice).notice === 'question'));
+    a.link.close();
+    await service.done;
+    expect(n).toBe(2);
+  });
+
+  it('reaching it: nothing listens, so it is started, then connected', async () => {
+    const { home: at } = home();
+    let started: Service | undefined;
+    const link = await reachService(
+      servicePlace(at).socket,
+      () => void startService({ home: at, host: { scheduleEveryMs: 0 }, graceMs: 60_000 }).then((service) => (started = (services.push(service), service))),
+      () => undefined,
+      () => undefined,
+    );
+    expect(started).toBeDefined();
+    link.close();
+  });
+});
+
+describe('the computer kept awake', () => {
+  /** A service whose keeper only notes what it was asked for. */
+  async function serving(ask: Ask, more: Partial<HostSetup> = {}) {
+    const { home: at, project } = home();
+    let held: Awake | undefined;
+    let wanted: () => Awake | undefined = () => undefined;
+    const service = await startService({
+      home: at,
+      host: { connect: answering(ask), scheduleEveryMs: 0, shell: posixShell, ...more },
+      graceMs: 60_000,
+      awake: (setup) => ((wanted = setup.wanted), { ...keepAwake({ ...setup, wanted: () => ((held = setup.wanted()), undefined) }) }),
+    });
+    services.push(service);
+    const a = await face(service.socket);
+    await a.ask({ kind: 'save-settings', models });
+    const { session } = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    const told = (what: string): boolean => a.heard.some((notice) => (notice as { notice?: string }).notice === what);
+    const over = (): boolean => a.heard.some((notice) => (notice as { notice?: string }).notice === 'turn' && (notice as { running?: unknown }).running === false);
+    return { a, session, project, told, over, held: () => held, wanted: () => wanted() };
+  }
+
+  it('through a turn, not while it waits for the person; as the setting says, from the moment it is changed', async () => {
+    let n = 0;
+    let finish!: () => void;
+    const asks: Ask = async () => (n++ === 0 ? { said: [], calls: [{ tool: 'ask', args: { question: 'Go on?' } }], cost: {}, finish: 'calls' } : new Promise((resolve) => (finish = () => resolve(words('done')))));
+    const { a, session, told, held, over } = await serving(asks);
+    expect(held()).toBeUndefined();
+    await a.ask({ kind: 'send', session, text: 'begin' });
+    await until(() => told('question'));
+    await until(() => held() === undefined);
+    const question = a.heard.find((notice) => (notice as Notice).notice === 'question') as { question: number };
+    await a.ask({ kind: 'answer', question: question.question, value: 'yes' });
+    await until(() => held() === 'mains');
+    expect(await a.ask({ kind: 'background-settings', awake: 'always' })).toMatchObject({ ok: true, background: { awake: 'always' } });
+    await until(() => held() === 'always');
+    expect(a.heard).toContainEqual({ notice: 'background', background: { awake: 'always' } });
+    await until(() => finish !== undefined);
+    finish();
+    await until(over);
+    await until(() => held() === undefined);
+    a.link.close();
+  });
+
+  // Two are started, and the call that starts one comes back a second and a half later: more than three are gone with that alone.
+  it('for a background command whose end is waited for; not for one left running, such as a server', { timeout: 30_000 }, async () => {
+    let n = 0;
+    const starts: Ask = async (request) => {
+      n += 1;
+      const wake = request.messages.some((message) => message.role === 'user' && message.parts.some((part) => part.type === 'text' && part.text === 'and tell me'));
+      return n % 2 === 1 ? { said: [], calls: [{ tool: 'shell', args: { command: `while [ ! -e go ]; do sleep 0.05; done`, background: true, ...(wake ? { wake: true } : {}) } }], cost: {}, finish: 'calls' } : words('It runs.');
+    };
+    const { a, session, project, over, held, wanted } = await serving(starts);
+    await a.ask({ kind: 'send', session, text: 'start a server' });
+    await until(over);
+    await until(() => held() === undefined);
+    expect(wanted()).toBeUndefined();
+    a.heard.length = 0;
+    await a.ask({ kind: 'send', session, text: 'and tell me' });
+    await until(over);
+    await until(() => held() === 'mains');
+    writeFileSync(join(project, 'go'), '');
+    await until(() => wanted() === undefined);
+    a.link.close();
+  });
+});
+
+describe('carrying on', () => {
+  it('as it starts: a scheduled turn the program stopped in is carried on, by the app', async () => {
+    const { home: at, project } = home();
+    const id = '20261222T000001Z-aaaa';
+    const folder = join(at, 'sessions', id);
+    mkdirSync(join(folder, 'files'), { recursive: true });
+    writeFileSync(join(at, 'models.json'), JSON.stringify(models));
+    const base = Date.now() - 60_000;
+    const stamp = (s: number): string => new Date(base + s * 1000).toISOString();
+    const lines = [
+      { kind: 'session', at: stamp(0), format: 1, id, project, app: 'sccode test', parent: null, from: null },
+      { kind: 'turn-start', at: stamp(1), n: 1, after: 0, by: 'schedule' },
+      { kind: 'said', at: stamp(1), who: 'app', text: 'A scheduled task. No one is watching this run. Tidy up.' },
+    ];
+    writeFileSync(join(folder, 'records.jsonl'), `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
+    const service = await startService({ home: at, host: { connect: answering(async () => words('Carried on.')), scheduleEveryMs: 0 }, graceMs: 60_000 });
+    services.push(service);
+    const record = (): string => readFileSync(join(folder, 'records.jsonl'), 'utf8');
+    await until(() => record().includes('"continues":1'));
+    expect(record()).toContain('"kind":"turn-start"');
+    expect(record()).toMatch(/"by":"app","continues":1|"continues":1/);
+    await service.close();
+  });
+});
