@@ -4,7 +4,7 @@ import { projectOf } from './belongs.ts';
 import { t } from './i18n.ts';
 import { getPrefs } from './prefs.ts';
 import { useStore, type State } from './store.ts';
-import { firstWords, tabNames, type TabName, type TabOf } from './tabwords.ts';
+import { firstWords, knownBy, tabNames, type TabName, type TabOf } from './tabwords.ts';
 
 type From = Pick<State, 'tabs' | 'sessions' | 'summaries'>;
 let worked: { readonly from: readonly unknown[]; readonly tabs: readonly TabOf[]; readonly names: ReadonlyMap<string, TabName> } | undefined;
@@ -22,8 +22,7 @@ function tabsNow(state: From): NonNullable<typeof worked> {
     if (session?.member !== undefined) return { id, title: t('成员 {name}', { name: session.member.name }), project };
     const by = summary?.titleBy;
     const first = firstWords(session?.lines);
-    // Nothing said in it yet: what it was brought in from, or goes on from, was called something too.
-    const words = first !== '' ? first : (session?.carried?.at(-1)?.title ?? '');
+    const words = knownBy(first, session, summary);
     const more = { ...(session?.copy === undefined ? {} : { copy: true as const }), ...(words === '' ? {} : { said: words }) };
     const said = by === undefined || by === 'fork' ? first : '';
     const from = said !== '' ? undefined : by === 'fork' ? summary?.title : by === undefined ? session?.carried?.at(-1)?.title : undefined;

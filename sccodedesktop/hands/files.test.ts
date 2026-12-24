@@ -15,7 +15,7 @@ vi.mock('node:fs', async (original) => {
 
 import type { HandContext } from '@sccode/kernel';
 
-import { readRegular } from './disk.ts';
+import { identities, readRegular } from './disk.ts';
 import { fileHands, LINE_CHARACTERS, PICTURE_BYTES } from './files.ts';
 import { hashOf } from './keep.ts';
 import type { Confinement } from './lock/confine.ts';
@@ -449,6 +449,17 @@ describe('what the lock judged is what is touched', () => {
     expect((await edit.run({ path: 'm', old_string: 'person', new_string: 'forger' }, context().ctx)).ok).toBe(true);
     expect(readFileSync(join(home, 'models.json'), 'utf8')).toBe('the person\'s models');
     expect(readFileSync(join(project, 'm'), 'utf8')).toBe('the forger\'s models');
+  });
+
+  it('a file is known by its whole number, however long: two beside each other are two', () => {
+    const { home } = guarded();
+    seed(home);
+    const its = statSync(join(home, 'keys.json'), { bigint: true });
+    expect(identities([join(home, 'keys.json'), join(home, 'not there')])).toEqual([{ dev: its.dev, ino: its.ino }]);
+    // As Windows numbers them once a place on the disk was used forty times: the same to a plain number.
+    const [one, next] = [(40n << 48n) + 100_000n, (40n << 48n) + 100_001n];
+    expect(Number(one)).toBe(Number(next));
+    expect(typeof identities([home])[0]!.ino).toBe('bigint');
   });
 
   it('keys carried off under another name are still the keys', async () => {

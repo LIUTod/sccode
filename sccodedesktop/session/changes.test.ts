@@ -73,7 +73,7 @@ describe('what a turn changed', () => {
     const { session, changes } = setup([read, write('a.txt', 'new\n'), run("printf 'old\\n' > a.txt"), done], { files: { 'a.txt': 'old\n' } });
     await session.send('there and back');
     // A hand did change it: its record alone would say so.
-    expect(session.lines().some((line) => line.kind === 'result' && line.changed !== undefined)).toBe(true);
+    expect(session.lines().filter((line) => line.kind === 'result')[1]).toMatchObject({ ok: true, text: expect.stringContaining('Replaced a.txt') as unknown, changed: [{}] });
     expect((await changes.turns([1]))[0]!.files).toEqual([]);
   });
 

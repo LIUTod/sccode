@@ -83,9 +83,11 @@ export async function run(): Promise<void> {
     const thinking = await until(() => (document.querySelector('.meanwhile.thinking .object')?.textContent ?? '') !== '', 10_000);
     await step('thinking', [['thinking-shown', () => thinking], ['thinking-last-line', () => thinking]]);
     await until(() => present('.msg.agent .md h2'), 15_000);
+    // Between words being drawn and the view following them it is a line short of the end.
+    const followed = (await until(atEnd, 300)) && !present('.to-latest');
     await step('streaming', [
       ['laid-out-while-streaming', () => present('.msg.agent .md h2')],
-      ['follows-while-streaming', atEnd],
+      ['follows-while-streaming', () => followed],
     ]);
     const landed = await until(() => (approveAll(), !running()), 60_000);
     await pause(1500);

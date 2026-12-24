@@ -5,6 +5,7 @@
  * tab (`tabcard.tsx`); which are open, in `tabnames.ts`.
  */
 
+import type { SessionSummary } from '@sccode/session/protocol';
 import { greets } from '@sccode/session/titles';
 
 import { folderNames } from './historyrows.ts';
@@ -103,4 +104,10 @@ export const firstWords = (lines: readonly Line[] | undefined): string => {
     greeting ??= read.words;
   }
   return greeting ?? '';
+};
+/** What it is known by besides its name: the person's first words in it; before any, what the one it goes on from is called, or was called where it was brought in from. */
+export const knownBy = (first: string, session: { readonly carried?: readonly { readonly title: string }[] | undefined } | undefined, summary: Pick<SessionSummary, 'from'> | undefined): string => {
+  if (first !== '') return first;
+  const from = summary?.from;
+  return session?.carried?.at(-1)?.title ?? (from !== undefined && 'imported' in from ? from.title : undefined) ?? '';
 };

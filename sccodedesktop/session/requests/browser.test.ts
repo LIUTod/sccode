@@ -61,6 +61,11 @@ async function setup(files: Readonly<Record<string, string>>, answer: (request: 
   return { ask, session, project, view, open, lines, questions, settled };
 }
 const said = (text: string): Answer => ({ said: [{ type: 'text', text }], calls: [], cost: { in: 1, out: 1 }, finish: 'end' });
+/** Until it is so, or long after: a browser starts in a second, and in twenty on a computer with much else to do. */
+const until = async (when: () => boolean | Promise<boolean>): Promise<void> => {
+  const last = Date.now() + 45_000;
+  while (!(await when()) && Date.now() < last) await new Promise((wait) => setTimeout(wait, 25));
+};
 
 describe.skipIf(!works)('pointing at a page, through the protocol', () => {
   it('what is there; taken, it goes with the words as facts and a picture; the page is not taken over and hears nothing', async () => {
@@ -83,14 +88,14 @@ describe.skipIf(!works)('pointing at a page, through the protocol', () => {
     expect([now.held, now.pages[0]?.title]).toEqual([undefined, 'Shop']);
 
     await ask({ kind: 'send', session, text: 'Make this wider.', attachments: [{ name: 'element:button Buy', text: element!.text }, element!.picture!] });
-    for (let n = 0; n < 200 && asked.length === 0; n += 1) await new Promise((wait) => setTimeout(wait, 25));
+    await until(() => asked.length > 0);
     const last = asked[0]!.messages.at(-1)!;
     expect(last.parts).toMatchObject([
       { type: 'text', text: 'Make this wider.' },
       { type: 'text', name: 'element:button Buy', text: expect.stringContaining('Selector: button.buy') as unknown },
       { type: 'image', mime: 'image/png' },
     ]);
-  }, 60_000);
+  }, 120_000);
 });
 
 describe.skipIf(!works)('a page the person asks for', () => {
@@ -113,7 +118,7 @@ describe.skipIf(!works)('a page the person asks for', () => {
     await ask({ kind: 'browser-do', session, deed: { what: 'pin', on: true } });
     expect(await view()).toMatchObject({ front: 3, pinned: true });
     await ask({ kind: 'send', session, text: 'Show me page 1.' });
-    for (let n = 0; n < 400 && told.length === 0; n += 1) await new Promise((wait) => setTimeout(wait, 25));
+    await until(() => told.length > 0);
     expect(told[0]).toContain('Page 1 is in front.');
     const now = await view();
     expect(now).toMatchObject({ front: 1, pinned: true });
@@ -122,17 +127,17 @@ describe.skipIf(!works)('a page the person asks for', () => {
     // Words added while it works are as new as those that began it; a pin after them is newer.
     hold = () => ask({ kind: 'send', session, text: 'No, show me page 2.' });
     await ask({ kind: 'send', session, text: 'Show me page 3.' });
-    for (let n = 0; n < 400 && told.length < 2; n += 1) await new Promise((wait) => setTimeout(wait, 25));
+    await until(() => told.length >= 2);
     expect(told[1]).toContain('Page 2 is in front.');
     hold = async () => {
       await ask({ kind: 'browser-do', session, deed: { what: 'pin', on: false } });
       await ask({ kind: 'browser-do', session, deed: { what: 'pin', on: true } });
     };
     await ask({ kind: 'send', session, text: 'Show me page 1.' });
-    for (let n = 0; n < 400 && told.length < 3; n += 1) await new Promise((wait) => setTimeout(wait, 25));
+    await until(() => told.length >= 3);
     expect(told[2]).toContain('The person keeps page 2 in front');
     expect(await view()).toMatchObject({ front: 2, asked: 1 });
-  }, 60_000);
+  }, 120_000);
 
   it('with its window closed: the agent is told so and how it is opened, its mark lights, and the record says which page it was', async () => {
     const told: string[] = [];
@@ -149,7 +154,7 @@ describe.skipIf(!works)('a page the person asks for', () => {
     const show = async (): Promise<string> => {
       const before = told.length;
       await ask({ kind: 'send', session, text: 'Show me the page.' });
-      for (let n = 0; n < 400 && told.length === before; n += 1) await new Promise((wait) => setTimeout(wait, 25));
+      await until(() => told.length > before);
       return told.at(-1)!;
     };
     // Seen, and the window closed again.
@@ -163,7 +168,7 @@ describe.skipIf(!works)('a page the person asks for', () => {
     expect((await view()).pages[0]!.unseen).toBe(true);
     const shown = (await lines()).flatMap((line) => (line.kind === 'result' && line.shown !== undefined ? [line.shown] : []));
     expect(shown).toEqual([1, 2].map(() => ({ page: 1, url: expect.stringMatching(/^file:.*\/one\.html$/) as unknown, title: 'One' })));
-  }, 60_000);
+  }, 120_000);
 });
 
 describe.skipIf(!works)('a page that asks for proof that a person is there', () => {
@@ -187,9 +192,6 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     const its = await setup(files, opens(told, () => project), 'window');
     ({ project } = its);
     const { ask, session, view, questions, settled } = its;
-    const until = async (when: () => boolean | Promise<boolean>): Promise<void> => {
-      for (let n = 0; n < 600 && !(await when()); n += 1) await new Promise((wait) => setTimeout(wait, 25));
-    };
     await ask({ kind: 'send', session, text: 'Look up the lamps.' });
     await until(() => questions.length > 0);
     expect(questions).toEqual([{ notice: 'question', question: expect.any(Number) as unknown, session, kind: 'page', text: 'One moment', page: { page: 1, url: expect.stringMatching(/\/check\.html$/) as unknown, title: 'One moment' } }]);
@@ -211,7 +213,7 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     await ask({ kind: 'answer', question: questions[1]!.question, value: null });
     await until(() => told.length > 1);
     expect(told[1]).toContain('asks for proof that a person is there; the person passed over it.');
-  }, 60_000);
+  }, 120_000);
 
   it('with the person away: the agent is told that no one is there, and nothing is asked', async () => {
     const told: string[] = [];
@@ -220,8 +222,8 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     ({ project } = its);
     await its.ask({ kind: 'presence', away: true });
     await its.ask({ kind: 'send', session: its.session, text: 'Look up the lamps.' });
-    for (let n = 0; n < 600 && told.length === 0; n += 1) await new Promise((wait) => setTimeout(wait, 25));
+    await until(() => told.length > 0);
     expect(told[0]).toContain('asks for proof that a person is there; no one is there to give it now.');
     expect(its.questions).toEqual([]);
-  }, 60_000);
+  }, 120_000);
 });

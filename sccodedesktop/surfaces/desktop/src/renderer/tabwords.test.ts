@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Line } from './store.ts';
-import { called, firstWords, startOf, tabNames, type TabOf } from './tabwords.ts';
+import { called, firstWords, knownBy, startOf, tabNames, type TabOf } from './tabwords.ts';
 
 // Moments in the zone the test runs in, so that what is said of them is the same everywhere.
 const id = (day: number, hour: number, minute: number, second = 0): string => `${new Date(2026, 11, day, hour, minute, second).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}-7f3a`;
@@ -17,6 +17,17 @@ describe('the first words', () => {
     expect(firstWords(undefined)).toBe('');
     expect(firstWords([line('Done.', 'agent'), line('你好')])).toBe('你好');
     expect(firstWords([line('你好'), line('你好，有什么要做？', 'agent'), line('hi'), line('修复 登录\n超时'), line('再看注册')])).toBe('修复 登录 超时');
+  });
+});
+
+describe('what a session is known by besides its name', () => {
+  it('the first words; before any, what it goes on from or was brought in from', () => {
+    const from = { imported: 'elsewhere', title: '迁移到新的支付接口' };
+    expect(knownBy('修复登录', { carried: [{ title: '查登录' }] }, { from })).toBe('修复登录');
+    expect(knownBy('', { carried: [{ title: '起草' }, { title: '查登录' }] }, { from: { session: 'a', turn: 2 } })).toBe('查登录');
+    expect(knownBy('', {}, { from })).toBe('迁移到新的支付接口');
+    expect(knownBy('', undefined, { from: { imported: 'elsewhere' } })).toBe('');
+    expect(knownBy('', undefined, undefined)).toBe('');
   });
 });
 

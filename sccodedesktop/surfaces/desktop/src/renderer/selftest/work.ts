@@ -3,7 +3,7 @@ import { actions, getState, modelIn } from '../store.ts';
 import { modelSaid } from '../switches.ts';
 import { toggleSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
-import { approveAll, atEnd, chat, pause, present, press, running, setField, show, until, type AreaWalk, type Walk } from './kit.ts';
+import { approveAll, atEnd, chat, keyIn, pause, present, press, running, setField, show, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 import { counters, drawn, keepNumbers, slowed, spentBetween, watchFrames } from './smooth.ts';
 
 /** The session of 400 turns the seed put there (`selftest-seed/work.mjs`). */
@@ -17,8 +17,11 @@ const words = (selector: string): string => [...document.querySelectorAll(select
 /** All the lines the conversation shows between the words. */
 const noted = (): string => [...document.querySelectorAll('.msg.note')].map((one) => one.textContent ?? '').join('\n');
 const ended = (ms = 30_000): Promise<boolean> => until(() => !running(), ms);
+/** From the input, as a person sends it: the view goes to the end, wherever the step before left it. */
 const ask = async (text: string): Promise<void> => {
-  await actions.send(text);
+  typeIn(text);
+  await pause(50);
+  keyIn('Enter');
   await until(running, 5000);
 };
 

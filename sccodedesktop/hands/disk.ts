@@ -13,7 +13,7 @@
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync, type Stats } from 'node:fs';
+import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync, type BigIntStats, type Stats } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { renameOverSoon } from '@sccode/home/store';
@@ -22,9 +22,13 @@ import { asCompared } from '@sccode/home/within';
 import type { Confinement } from './lock/confine.ts';
 import type { Places } from './lock/places.ts';
 
+/**
+ * Which file it is, whatever it is called. Whole numbers of any size: on Windows a file's number is longer than what a
+ * plain number holds exactly, and two files beside each other on the disk would be taken for one.
+ */
 export interface Identity {
-  readonly dev: number;
-  readonly ino: number;
+  readonly dev: bigint;
+  readonly ino: bigint;
 }
 
 /** The identities of those of `paths` that exist. */
@@ -32,7 +36,7 @@ export function identities(paths: readonly string[]): Identity[] {
   const found: Identity[] = [];
   for (const path of paths) {
     try {
-      const { dev, ino } = statSync(path);
+      const { dev, ino } = statSync(path, { bigint: true });
       found.push({ dev, ino });
     } catch {
       // Not there: nothing to hide.
@@ -61,7 +65,7 @@ const NO_WAIT = constants.O_NONBLOCK ?? 0;
 const BECAME_LINK = 'it turned into a link while it was being opened';
 
 /** Why something that is not a regular file is not read, by what it is. */
-const isNot = (what: Stats): string => (what.isDirectory() ? 'it is a folder, not a file' : `it is not a regular file but ${what.isFIFO() ? 'a pipe' : what.isSocket() ? 'a socket' : 'a device'}`);
+const isNot = (what: Stats | BigIntStats): string => (what.isDirectory() ? 'it is a folder, not a file' : `it is not a regular file but ${what.isFIFO() ? 'a pipe' : what.isSocket() ? 'a socket' : 'a device'}`);
 
 /** Reads the regular file at `path` (already real), unless it is one of `hidden` or larger than `limit` bytes. */
 export function readRegular(path: string, hidden: readonly Identity[], limit: number, noFollow: number = NO_FOLLOW): Opened {
@@ -79,11 +83,11 @@ export function readRegular(path: string, hidden: readonly Identity[], limit: nu
   try {
     // Opened through a link, then: what stands at the path is looked at once it is open.
     if (noFollow === 0 && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() !== false) return { kind: 'refused', why: BECAME_LINK };
-    const stat = fstatSync(fd);
+    const stat = fstatSync(fd, { bigint: true });
     if (!stat.isFile()) return { kind: 'refused', why: isNot(stat) };
     if ([stat, ...foldersOf(path)].some((one) => hidden.some((secret) => secret.dev === one.dev && secret.ino === one.ino))) return { kind: 'refused', why: 'sccode keeps its keys and what its browser holds out of reach' };
     if (stat.size > limit) return { kind: 'refused', why: `it is ${String(stat.size)} bytes, more than this hand reads (${String(limit)})` };
-    return { kind: 'file', bytes: readFileSync(fd), mode: stat.mode & 0o7777 };
+    return { kind: 'file', bytes: readFileSync(fd), mode: Number(stat.mode) & 0o7777 };
   } finally {
     closeSync(fd);
   }

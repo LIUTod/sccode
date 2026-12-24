@@ -63,6 +63,13 @@ jobs:
             sccodedesktop/surfaces/desktop/dist/packages/*.deb
           if-no-files-found: error
           retention-days: 14
+      # For reading a log of this version (`scripts/where.mjs`): in no package and on no release; whoever makes it keeps them.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maps-${{ runner.os }}
+          path: sccodedesktop/surfaces/desktop/dist/maps
+          if-no-files-found: error
+          retention-days: 14
       # What only a packed app can get wrong; the whole walk is done on `main` before a tag.
       - name: self-test of the packed app
         uses: ./.github/actions/desktop-self-test

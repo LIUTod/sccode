@@ -126,10 +126,11 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
     const copied = relative(join(home, 'copies'), real).split(sep);
     const inCopy = isInside(real, join(home, 'copies')) && (copied.length > 2 || (copied.length === 2 && (await stat(real)).isDirectory()));
     if (isInside(real, home) && !isInside(real, join(home, OWN)) && !inCopy) throw new Error(`${path} is kept out of reach`);
-    const found = await stat(real);
-    if (found.nlink < 2 || !found.isFile()) return;
+    // Whole numbers of any size: a file's own is longer on Windows than a plain number holds exactly.
+    const found = await stat(real, { bigint: true });
+    if (found.nlink < 2n || !found.isFile()) return;
     for (const name of Object.keys(KEY_FILES)) {
-      const key = await stat(join(home, name)).catch(() => undefined);
+      const key = await stat(join(home, name), { bigint: true }).catch(() => undefined);
       if (key !== undefined && key.dev === found.dev && key.ino === found.ino) throw new Error(`${path} is kept out of reach`);
     }
   };

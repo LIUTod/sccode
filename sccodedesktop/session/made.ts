@@ -115,10 +115,12 @@ export async function madeIn(lines: readonly Line[], looking: Looking): Promise<
 
   const found = await Promise.all(
     [...places].map(async (path) => {
-      const file = await stat(path).catch(() => undefined);
+      // Whole numbers of any size: a file's own is longer on Windows than a plain number holds exactly, and two made one
+      // after the other would be taken for one.
+      const file = await stat(path, { bigint: true }).catch(() => undefined);
       // A copy may keep the time its first was changed; when it was made itself is the later of the two.
-      if (file === undefined || !file.isFile() || Math.max(file.mtimeMs, file.birthtimeMs) < looking.since) return undefined;
-      return { path, same: file.ino === 0 ? path : `${String(file.dev)}:${String(file.ino)}` };
+      if (file === undefined || !file.isFile() || Number(file.mtimeNs > file.birthtimeNs ? file.mtimeNs : file.birthtimeNs) / 1e6 < looking.since) return undefined;
+      return { path, same: file.ino === 0n ? path : `${String(file.dev)}:${String(file.ino)}` };
     }),
   );
   const files = new Map<string, string>();
