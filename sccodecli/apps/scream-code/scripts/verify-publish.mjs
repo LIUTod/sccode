@@ -22,36 +22,32 @@ const expected = pkg.version;
 
 console.log(`[verify-publish] Expected version: ${expected}`);
 
-// Step 0 — sync README from repo root into package dir.
-// Single source of truth: the README.md at the root of the repository, one folder above this workspace. The package-local copy is
+// Step 0 — sync the command line's README into package dir.
+// Single source of truth: the README.md at the root of this workspace (the repository's own is about the desktop app). The package-local copy is
 // regenerated on each publish so npmjs.com matches GitHub without drift.
 const repoRoot = resolve(pkgRoot, '../..');
-const srcReadme = join(repoRoot, '..', 'README.md');
+const srcReadme = join(repoRoot, 'README.md');
 const dstReadme = join(pkgRoot, 'README.md');
 if (!existsSync(srcReadme)) {
-  console.error(`[verify-publish] FAIL: repo-root README.md not found at ${srcReadme}`);
+  console.error(`[verify-publish] FAIL: README.md of the command line not found at ${srcReadme}`);
   process.exit(1);
 }
-// The package copy sits one directory deeper than the repo root, so
-// repo-relative links would 404 on npmjs.com. Rewrite `sccodecli/docs/...` links and
-// `assets/...` images (logo and its dark source, sponsor) to absolute GitHub URLs while copying.
+// Links to files beside it would 404 on npmjs.com: rewritten to absolute GitHub URLs while copying.
 const repoUrl = String(pkg.repository?.url ?? '')
   .replace(/^git\+/, '')
   .replace(/\.git$/, '');
 const docsBase = repoUrl.length > 0 ? `${repoUrl}/blob/main` : null;
-const rawBase = repoUrl.length > 0 ? `${repoUrl}/raw/main` : null;
 const readmeSource = readFileSync(srcReadme, 'utf-8');
 writeFileSync(
   dstReadme,
-  docsBase === null || rawBase === null
+  docsBase === null
     ? readmeSource
     : readmeSource
-        .replaceAll('](sccodecli/docs/', `](${docsBase}/sccodecli/docs/`)
-        .replaceAll('src="assets/', `src="${rawBase}/assets/`)
-        // The logo is a <picture> with a dark-theme <source>: its srcset is a repo-relative path too.
-        .replaceAll('srcset="assets/', `srcset="${rawBase}/assets/`),
+        .replaceAll('](docs/', `](${docsBase}/sccodecli/docs/`)
+        .replaceAll('](README.zh.md)', `](${docsBase}/sccodecli/README.zh.md)`)
+        .replaceAll('](../README.md)', `](${docsBase}/README.md)`),
 );
-console.log('[verify-publish] Synced README.md from repo root to package dir.');
+console.log('[verify-publish] Synced README.md of the command line to package dir.');
 
 // Step 1 — rebuild dist so __SCREAM_CODE_VERSION__ is freshly injected.
 // IMPORTANT: run the full `build` script, not bare `tsdown`, so any extra
