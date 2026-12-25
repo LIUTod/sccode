@@ -151,8 +151,25 @@ def figures(number):
     return saved
 
 
-def interrupt(number):
-    """Stops the code of a request, from another thread: once it has begun, and not when it is over."""
+def in_console():
+    """The processes in this one's console (Windows): what the code starts, but for programs with a window or a console of their own."""
+    import ctypes
+
+    ids = (ctypes.c_uint32 * 4096)()
+    count = ctypes.windll.kernel32.GetConsoleProcessList(ids, len(ids))
+    return set(ids[:count]) if count <= len(ids) else set()
+
+
+def over_within(number, seconds):
+    """Waits so long at most for the code of a request to be over; whether it is."""
+    until = time.monotonic() + seconds
+    while over < number and time.monotonic() < until:
+        time.sleep(0.01)
+    return over >= number
+
+
+def interrupt(number, before):
+    """Stops the code of a request, from another thread: once it has begun, and not when it is over. `before`: not to be ended."""
     while begun < number:
         time.sleep(0.001)
     if over >= number:
@@ -164,11 +181,20 @@ def interrupt(number):
     signal.raise_signal(signal.SIGINT)
     # This does not wake code that waits for a process it started. A Ctrl+C in the console the two share ends that one,
     # and the wait with it; nothing else is in that console.
-    for _ in range(50):
-        if over >= number:
-            return
-        time.sleep(0.01)
-    os.kill(0, signal.CTRL_C_EVENT)
+    if over_within(number, 0.5):
+        return
+    try:
+        os.kill(0, signal.CTRL_C_EVENT)
+    except OSError:
+        pass
+    # One that does not heed it, or takes long to go, is ended: else the session would be, and its variables with it.
+    if over_within(number, 1):
+        return
+    for process in in_console() - before:
+        try:
+            os.kill(process, signal.SIGTERM)
+        except OSError:
+            pass
 
 
 class Interrupts:
@@ -230,6 +256,8 @@ def reader():
     # A group of its own, so that an interrupt goes to this and to what the code starts, not to what this runs inside.
     if sys.platform != "win32" and os.getpgrp() != os.getpid():
         os.setpgid(0, 0)
+    # What is there before any code runs: this one, and a launcher it runs under.
+    before = in_console() if sys.platform == "win32" else set()
 
     lines = {}
     arrived = threading.Condition()
@@ -239,7 +267,7 @@ def reader():
         while True:
             line = requests.readline()
             if line and "interrupt" in json.loads(line):
-                interrupt(number)
+                interrupt(number, before)
                 continue
             number += 1
             with arrived:

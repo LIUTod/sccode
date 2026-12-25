@@ -155,7 +155,9 @@ describe.skipIf(python === undefined)('python', () => {
   it.each(['this system’s own way', 'win32'] as const)('waiting for a process it started, or with a request right behind it, it is interrupted all the same (%s)', async (way) => {
     const { hand } = setup({ grace: 3000, ...(way === 'win32' ? { platform: way } : {}) });
     await hand.run({ code: 'import subprocess, sys, time\nbefore = 7' }, context().ctx);
-    for (const code of ['subprocess.run([sys.executable, "-c", "import time; time.sleep(30)"])', 'while True: pass', 'time.sleep(30)']) {
+    // The second one does not heed an interrupt, as many programs do not; its output is waited for too.
+    const heedless = 'import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(30)';
+    for (const code of ['subprocess.run([sys.executable, "-c", "import time; time.sleep(30)"])', `subprocess.run([sys.executable, "-c", "${heedless}"], capture_output=True)`, 'while True: pass', 'time.sleep(30)']) {
       const result = await hand.run({ code, timeout: 1 }, context().ctx);
       expect(text(result)).toContain('KeyboardInterrupt');
       expect(text(result)).toMatch(/\(interrupted after 1 s: it ran past its time; the session and its variables are kept\)$/);
