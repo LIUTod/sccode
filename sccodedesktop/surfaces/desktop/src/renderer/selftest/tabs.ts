@@ -2,6 +2,7 @@
 
 import { projectOf } from '../belongs.ts';
 import { bridge } from '../bridge.ts';
+import { folderNames } from '../historyrows.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { keep } from '../sessionacts.ts';
@@ -50,14 +51,15 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
   const of = (project: string): string[] => kept.filter((one) => projectOf(one) === project).map((one) => one.id);
   const [web, api] = [...new Set(kept.map(projectOf))].filter((project) => of(project).length > 5) as [string, string];
   const [w, a] = [of(web), of(api)];
-  const name = (path: string): string => path.split(/[\\/]/).at(-1) ?? '';
+  // Two projects may be called the same.
+  const names = folderNames([web, api]);
   actions.close(...getState().tabs);
   for (const id of [w[0]!, a[0]!]) await actions.open(id);
   const first = tabOf(a[0]!)!.getBoundingClientRect().left;
   await actions.open(w[1]!);
   const grew = tabOf(a[0]!)!.getBoundingClientRect().left > first;
   await actions.open(a[1]!);
-  const placed = `[${name(web)}] ${w[0]!} ${w[1]!} [${name(api)}] ${a[0]!} ${a[1]!}`;
+  const placed = `[${names.get(web)!}] ${w[0]!} ${w[1]!} [${names.get(api)!}] ${a[0]!} ${a[1]!}`;
   await step('tabs-together', [['tabs-by-project', () => grew && row() === placed], ['tabs-in-line', inLine]]);
   // The keys go by what is seen; a new one comes to the end of its own, and none of the others goes anywhere.
   heard('keydown', '4', { metaKey: mac, ctrlKey: !mac });
