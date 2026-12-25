@@ -339,8 +339,8 @@
 /* 每一層往外讓出 8：行尾圖標的留白在裡面，圖標本身對齊窗口的邊距 */
 .git-part, .git-row, .request-now, .check-list li, .git-ask:has(> .request-all) { margin: 0 -8px; padding: 0 8px; }
 .git-part { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
-/* 清單下面，一條線隔開；裡面除了要填的，都直接站在窗口上 */
-.files-col .git-part { flex: none; max-height: max(50%, calc(100% - 240px)); overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
+/* 清單下面，一條線隔開；裡面除了要填的，都直接站在窗口上。清單至少留標題和兩行半，其餘給這裡 */
+.files-col .git-part { flex: none; max-height: max(50%, calc(100% - 150px)); overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
 .commit-box, .branch-box { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .commit-box:empty { display: none; }
 .commit-box > p { margin: 0; line-height: 1.5; }
