@@ -400,6 +400,12 @@ export const walk: AreaWalk = {
     await terminals.open(session, project, undefined, `${here()[0]!.cwd}/tools`);
     await until(() => here().length === 2, 8000);
     await actions.closePanel();
+    // Something loaded in the page meanwhile, as a preview does: the window is still there for the service that starts after this one.
+    const loaded = document.createElement('iframe');
+    loaded.srcdoc = '<p>';
+    document.body.append(loaded);
+    await pause(300);
+    loaded.remove();
     await actions.send('自检：后台服务出错退出');
     await until(() => getState().hostDown, 10_000);
     const told = (): string => document.querySelector('.notices .banner.card')?.textContent ?? '';

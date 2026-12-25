@@ -24,6 +24,7 @@ import { askWhenStuck, loadAgain } from './fallen.ts';
 import { keepFile } from './keep.ts';
 import { AS_IT_IS, endFormerService, formerPlace, moveCommand, ownPlace } from './platform/former.ts';
 import { languageOf } from './platform/language.ts';
+import { listening } from './platform/listening.ts';
 import { LEAST, placeOn, type Place } from './platform/place.ts';
 import { APP_ID, programs } from './platform/programs.ts';
 import { frame, ownsBar, reframe, type FrameAsked } from './platform/titlebar.ts';
@@ -58,15 +59,15 @@ if (windows) app.setAppUserModelId(APP_ID);
 let win: BrowserWindow | undefined;
 let host: UtilityProcess | undefined;
 let quitting = false;
-/** The page has loaded (its listener for the port is there); false again while it reloads. */
-let pageReady = false;
+/** Whether the page is there to be handed a port (`platform/listening.ts`). */
+let listens = (): boolean => false;
 let restarts = 0;
 /** A relay that ran this long was well: when it ends, the wait before the next begins again at a second. */
 const WELL_MS = 60_000;
 
 /** Hands the window and the host a fresh pair of ports: after the page loads, and after the host restarts. */
 function connect(): void {
-  if (win === undefined || host === undefined || !pageReady) return;
+  if (win === undefined || host === undefined || !listens()) return;
   const { port1, port2 } = new MessageChannelMain();
   host.postMessage({ face: true }, [port1]);
   win.webContents.postMessage('sccode:port', null, [port2]);
@@ -295,9 +296,7 @@ function createWindow(): BrowserWindow {
     window.show();
   });
   keepPlace(window);
-  window.webContents.on('did-start-loading', () => (pageReady = false));
-  window.webContents.on('did-finish-load', () => {
-    pageReady = true;
+  listens = listening(window.webContents, () => {
     applyPrefs(window);
     connect();
   });
