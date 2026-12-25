@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { goalNews, type Goal } from '@sccode/session/goal';
 import { HANDOFF } from '@sccode/session/handoff';
 
-import { appWords } from './appwords.ts';
+import { appWords, goalBegun } from './appwords.ts';
 import { setPrefs } from './prefs.ts';
 
 describe('the program’s words to the model, in the conversation', () => {
@@ -39,5 +40,12 @@ describe('the program’s words to the model, in the conversation', () => {
     expect(appWords('The person has stepped away: questions to them are not answered until they are back.')).toBeUndefined();
     expect(appWords('Since this part of the conversation began, some of what you were told at its start has changed. As it is now:\n\n…')).toBeUndefined();
     expect(appWords(HANDOFF)).toBeUndefined();
+  });
+
+  it('a goal’s own words where they begin it, whole; not again at its later turns', () => {
+    const goal = { text: 'Make the tests pass.\nTurn off nothing.', budget: { turns: 5 }, state: 'active' } as Goal;
+    expect(goalBegun(goalNews(goal, { turns: 0, minutes: 0, tokens: 0 }))).toBe('Make the tests pass.\nTurn off nothing.');
+    expect(goalBegun(goalNews(goal, { turns: 1, minutes: 3, tokens: 900 }))).toBeUndefined();
+    expect(goalBegun('Turn 1 of it.')).toBeUndefined();
   });
 });

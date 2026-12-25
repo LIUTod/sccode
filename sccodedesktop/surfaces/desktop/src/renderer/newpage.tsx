@@ -16,11 +16,12 @@ import { hasNew } from './bringchoice.ts';
 import { apps } from './bringing.ts';
 import { CopyChoice, workIn } from './copies.tsx';
 import { FoldersLine } from './folders.tsx';
+import { NEW_GOAL } from './goaldraft.ts';
 import { useGitState, useGitStates } from './gitstates.ts';
 import { askingOf, folderNames, lineOf, projectsStand, stateOf, waitsOf } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
-import { focusInput } from './inputs.ts';
+import { focusInput, keepDraft } from './inputs.ts';
 import { MidPath } from './midpath.tsx';
 import { EXAMPLES, kindOf, lastOf, type Example, type FolderKind } from './newpage.ts';
 import { Noted } from './noted.tsx';
@@ -269,7 +270,7 @@ function There({ session, project, git }: { readonly session: SessionState; read
 const appsElsewhere = async (): Promise<number> => (getState().summaries.some((one) => one.from !== undefined && 'imported' in one.from) ? 0 : (await apps()).filter(hasNew).length);
 
 /** What else there is to begin from. It comes when all of it is known, so that none of it moves. */
-function Ways({ git }: { readonly git: Git | null | undefined }) {
+function Ways({ id, git }: { readonly id: string; readonly git: Git | null | undefined }) {
   const [others, setOthers] = useState<number | undefined>();
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -291,7 +292,7 @@ function Ways({ git }: { readonly git: Git | null | undefined }) {
       {!ready ? null : (
         <>
           {git == null || git.changed === 0 ? null : way('diff', 'look-through', t('检查未提交的改动'), t('检查未提交的改动，列出其中的错误和风险，暂不修改'), () => void fill(t('检查未提交的改动，列出其中的错误和风险，暂不修改')))}
-          {way('target', 'goal', t('设定目标'), t('逐轮执行，直至完成、受阻或预算用完'), () => actions.setPop('goal'))}
+          {way('target', 'goal', t('设定目标'), t('逐轮执行，直至完成、受阻或预算用完'), () => (keepDraft(id, { chip: { kind: 'goal', name: '', goal: NEW_GOAL } }), focusInput()))}
           {others === 0 ? null : way('download', 'bring-in', t('从其他平台导入'), t('会话、MCP 服务和技能'), () => openSessions({ page: {} }), <AppMarks bare />)}
         </>
       )}
@@ -319,7 +320,7 @@ function Page({ session }: { readonly session: SessionState }) {
           <There session={session} project={of} git={git} />
         </div>
       )}
-      <Ways key={project} git={git} />
+      <Ways key={project} id={id} git={git} />
     </div>
   );
 }

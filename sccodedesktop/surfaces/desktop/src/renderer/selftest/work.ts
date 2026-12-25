@@ -91,6 +91,7 @@ async function everyday({ step }: Walk): Promise<void> {
     ['other-inside', () => document.querySelectorAll('.stretch.open .steps-in > .step').length === 2],
     ['other-member', () => [...document.querySelectorAll('.stretch.open .beyond')].some((one) => /查看过程|Open/.test(one.textContent ?? ''))],
     ['goal-turns', () => [...document.querySelectorAll('.msg.note')].filter((one) => /[12]\/2/.test(one.textContent ?? '')).length === 2],
+    ['goal-its-own', () => [...document.querySelectorAll('.msg.person .bubble')].every((one) => !(one.textContent ?? '').includes('让测试在三个平台通过'))],
   ]);
   // The note kept a moment ago is what the search after it finds.
   [...document.querySelectorAll<HTMLElement>('.stretch.open .step > .step-row > .step-line')].find((one) => /条结果|results?\b/.test(one.textContent ?? ''))?.click();
@@ -103,7 +104,7 @@ async function everyday({ step }: Walk): Promise<void> {
   await pause(300);
   await step('goal-window', [
     ['goal-end-left', () => ($('.pop.goal [data-act="end"]')?.getBoundingClientRect().left ?? 999) < ($('.pop.goal .goal-text')?.getBoundingClientRect().left ?? 0) + 4],
-    ['goal-two-parts', () => present('.pop.goal .goal-part .meter')],
+    ['goal-two-parts', () => document.querySelectorAll('.pop.goal .goal-part .goal-squares i').length === 2 && document.querySelectorAll('.pop.goal .goal-rounds li').length === 2],
   ]);
   click('.pop.goal [data-act="end"]');
   await until(() => !present('.capsule .pick.goal'), 3000);
@@ -522,7 +523,7 @@ async function searched({ step }: Walk): Promise<void> {
 
 export const walk: AreaWalk = {
   titles: {
-    'goal-window': '目標小窗：目標、用量、結束在左', 'goal-end-left': '「結束」在最左', 'goal-two-parts': '每項預算一根短條',
+    'goal-window': '目標小窗：目標、用量、結束在左', 'goal-end-left': '「結束」在最左', 'goal-two-parts': '兩輪兩格，下面一輪一行',
     steps: '步驟：一行說做了什麼；失敗的那一步留在下面，打開著',
     'steps-failed-now': '剛失敗的一步', 'steps-failed-open': '它說的話打開著', 'steps-went-on': '之後的一步做成了', 'steps-put-away': '失敗那一步的輸出收起了',
     'steps-line': '一行說做了什麼', 'steps-failed': '寫著一步失敗', 'steps-only-failed-open': '只有失敗的那一步自己打開', 'steps-colours': '輸出保留命令自己的顏色',
@@ -530,7 +531,7 @@ export const walk: AreaWalk = {
     'steps-details': '步驟：再點開是命令、輸出、改動', 'steps-given': '命令原樣', 'steps-diff': '改動有加有減', 'steps-arrows': '打開的每一行，箭頭朝下',
     'steps-output': '步驟：長輸出只顯示末尾，圖片直接顯示', 'steps-folded': '長輸出摺著', 'steps-picture': '圖片在',
     'steps-all': '步驟：顯示全部', 'steps-whole': '第一行到最後一行都在',
-    'steps-other': '步驟：筆記、記錄、腳本裡的步驟、成員、定時、目標，各寫各的', 'other-note': '筆記有類別和「查看」', 'other-inside': '腳本裡的兩步掛在下面', 'other-member': '成員有「查看过程」', 'goal-turns': '目標的兩輪各一行，寫第幾輪、共幾輪',
+    'steps-other': '步驟：筆記、記錄、腳本裡的步驟、成員、定時、目標，各寫各的', 'other-note': '筆記有類別和「查看」', 'other-inside': '腳本裡的兩步掛在下面', 'other-member': '成員有「查看过程」', 'goal-turns': '目標的兩輪各一行，寫第幾輪、共幾輪', 'goal-its-own': '模型自己設的目標，不當成人說的話',
     'steps-web': '搜索網頁：每條結果是一個鏈接', 'web-counted': '寫著搜索了兩次', 'web-words': '有結果的寫幾條，沒有的寫沒有結果', 'web-listed': '三條結果，各寫著網站',
     'steps-found': '查找之前的記錄：剛記下的筆記也在結果裡', 'other-found': '結果第一條是那條筆記，寫著類別和日期',
     'budget-other': '兩個會話都開著上下文和預算小窗', 'budget-both': '兩個都開著，這一個裡填了數字', 'budget-own': '在這個會話裡填的數字不出現在另一個會話裡',

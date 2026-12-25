@@ -10,9 +10,9 @@
  * more is said to the model.
  */
 
-import type { IconName } from './icons.tsx';
-
+import type { GoalDraft } from './goaldraft.ts';
 import { phrase, t } from './i18n.ts';
+import type { IconName } from './icons.tsx';
 
 export type FnGroup = 'session' | 'skills' | 'agent' | 'choose' | 'look' | 'add';
 /** What a command's words are chosen from. */
@@ -61,7 +61,7 @@ interface Row extends Fn {
 }
 
 const ROWS: readonly Row[] = [
-  { id: 'goal', group: 'session', needs: 'session', command: 'goal', name: phrase('目标'), sound: 'mubiao mb', hint: phrase('设定任务和预算，逐轮执行直至完成'), how: 'open', icon: 'flag', takes: { what: phrase('要完成的任务') }, list: 'goal' },
+  { id: 'goal', group: 'session', needs: 'session', command: 'goal', name: phrase('目标'), sound: 'mubiao mb', hint: phrase('设定任务和预算，逐轮执行直至完成'), how: 'type', icon: 'flag', takes: { what: phrase('要完成的任务') }, list: 'goal' },
   { id: 'aside', group: 'session', needs: 'session', command: 'btw', also: ['side', 'aside', 'ask'], name: phrase('顺便问一句'), sound: 'shunbianwenyiju sbwyj sbw', hint: phrase('不进入对话，运行中也可提问；回答显示在输入框上方'), how: 'type', icon: 'aside', takes: { what: phrase('问题'), need: true } },
   { id: 'find', group: 'session', needs: 'open', command: 'find', also: ['search', 'grep'], name: phrase('查找本会话'), sound: 'chazhaobenhuihua czbhh cz', hint: phrase('在当前会话中查找文字，逐处跳转'), how: 'now', icon: 'search', takes: { what: phrase('要查找的文字') } },
   { id: 'compact', group: 'session', needs: 'turns', command: 'compact', also: ['summarize', 'compress'], name: phrase('压缩上下文'), sound: 'yasuoshangxiawen ysxsw yssxw ys', hint: phrase('用交接摘要代替此前的内容；完整记录保留'), how: 'now', icon: 'compress', takes: { what: phrase('要保留的内容') } },
@@ -280,16 +280,17 @@ export function completed(menu: Menu, item: Fn): string | undefined {
   return item.command === undefined ? undefined : `/${item.command} `;
 }
 
-/** A mark in the input: a skill, remember, schedule, or a question asked aside. */
+/** A mark in the input: a skill, remember, schedule, a question asked aside, or a goal with its budget. */
 export interface Chip {
-  readonly kind: 'skill' | 'remember' | 'schedule' | 'aside';
+  readonly kind: 'skill' | 'remember' | 'schedule' | 'aside' | 'goal';
   readonly name: string;
+  readonly goal?: GoalDraft;
 }
 
 /** The mark and the words typed after it, as the sentence the person sends. */
 export function chipWords(chip: Chip, rest: string): string {
   const words = rest.trim();
-  if (chip.kind === 'aside') return words;
+  if (chip.kind === 'aside' || chip.kind === 'goal') return words;
   if (chip.kind === 'skill') return words === '' ? t('使用技能 {name}', { name: chip.name }) : t('使用技能 {name}：{words}', { name: chip.name, words });
   if (chip.kind === 'remember') return t('记住：{words}', { words });
   return t('添加定时任务：{words}', { words });

@@ -1,0 +1,68 @@
+/* 目標：輸入框裡寫一個（goalline.tsx），做著的時候一顆牌子和它的小窗（goalpop.tsx） */
+
+/* 一格一輪：空心是還沒用的，實心是做過的，越滿做得越多，和目錄（spine.css）同一個意思 */
+.goal-squares { display: inline-flex; align-items: center; gap: 4px; }
+.goal-squares > i, .goal-rounds i { --ink: 32%; flex: none; width: 8px; height: 8px; border-radius: var(--r-hair); background: color-mix(in srgb, var(--fg) var(--ink), transparent); }
+.goal-squares > i.on { background: none; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.goal-squares > i.said, .goal-rounds i.said { --ink: 18%; }
+.goal-squares > i.did, .goal-rounds i.did { --ink: 72%; }
+.goal-squares > i.bad, .goal-rounds i.bad { background: var(--bad); }
+.goal-squares > i.live, .goal-rounds i.live { background: var(--accent); }
+
+/* 寫目標時，字下面的一行：字從輸入的字那一列起 */
+.goal-line { display: flex; align-items: baseline; gap: 0 16px; min-height: var(--h-s); margin: 4px 16px; font-size: 12px; line-height: 28px; color: var(--fg-3); white-space: nowrap; }
+.goal-limits { flex: none; display: flex; align-items: baseline; gap: 16px; }
+.goal-most { margin-right: -8px; }
+.goal-line .goal-squares { align-self: center; height: 28px; cursor: default; touch-action: none; border-radius: var(--r-chip); }
+/* 沒給的那些輪是一個點 */
+.goal-line .goal-squares > i:not(.on) { width: 8px; background: radial-gradient(circle, var(--fg-3) 1px, transparent 1.5px); opacity: 0.6; }
+.goal-line .goal-squares:hover > i.on { box-shadow: inset 0 0 0 1.5px var(--fg-2); }
+.goal-limit { display: inline-flex; align-items: baseline; gap: 2px; }
+.goal-limit > input { field-sizing: content; min-width: 20px; max-width: 96px; height: 20px; margin: 0; padding: 0 4px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--fg); font: inherit; font-weight: 500; line-height: 20px; font-variant-numeric: tabular-nums; appearance: textfield; }
+.goal-limit > input::-webkit-inner-spin-button { display: none; }
+.goal-limit > input::placeholder { color: var(--fg-2); font-weight: 400; opacity: 1; }
+.goal-limit > input:hover { background: var(--hover); }
+.goal-limit > input:focus { outline: none; background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.goal-limit > input[aria-invalid="true"] { color: var(--bad); }
+.goal-limit > .none { visibility: hidden; }
+.goal-alone { flex: none; margin-left: auto; display: flex; align-items: baseline; gap: 8px; }
+.goal-alone > .wrong { color: var(--wait); }
+.goal-alone > .switch { align-self: center; }
+/* 放不下時（inputroom.ts）：先收起格子，數字還在；再不夠，權限自己一行 */
+.goal-line[data-room] .goal-squares { display: none; }
+/* 沒有格子隔著，「最多」離它的數和另外兩項離得一樣近 */
+.goal-line[data-room] .goal-most { margin-right: calc(2px - 16px); }
+.goal-line[data-room="2"] { flex-wrap: wrap; }
+.goal-line[data-room="2"] > .goal-alone { width: 100%; }
+.goal-line[data-room="2"] > .goal-alone > :first-child { flex: 1; }
+
+/* 做著的時候 */
+.pick.goal { gap: 8px; }
+.pick.goal .dot.running { width: 8px; height: 8px; border-width: 1.5px; }
+.pick.goal.done span, .pick.goal.out span { color: var(--fg-2); }
+.goal-only { flex: none; margin: 0 6px 0 -4px; font-size: 12px; color: var(--fg-3); white-space: nowrap; }
+.controls[data-room] .goal-only { display: none; }
+
+/* 開著時窗口變窄，也不出輸入框 */
+.pop.goal { left: clamp(0px, var(--left), 100% - 580px); width: min(580px, 100%); padding: 16px; gap: 12px; }
+.pop.goal .goal-state { display: inline-flex; align-items: center; gap: 6px; }
+.goal-text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow: auto; scrollbar-width: thin; }
+.goal-why { margin: 0; font-size: 12px; line-height: 1.5; color: var(--fg-2); overflow-wrap: anywhere; }
+.goal-why.blocked { color: var(--wait); }
+/* 三樣各一行：名字、用了多少的樣子、數，各在一列 */
+.goal-parts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 16px; font-size: 12px; line-height: 20px; color: var(--fg-3); }
+.goal-part { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+.goal-part > :is(.meter, .goal-squares) { align-self: center; }
+.goal-part b { font-weight: 500; color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; }
+.goal-part b > span { font-weight: 400; color: var(--fg-3); }
+/* 一輪一行：第幾輪、做了多少、最後說的話、改了幾個文件、多久 */
+.goal-rounds { list-style: none; margin: 0 -8px; padding: 0; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; column-gap: 8px; max-height: min(224px, 40vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.goal-rounds > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.goal-rounds button { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 4px 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; line-height: 20px; text-align: left; }
+.goal-rounds button:hover { background: var(--hover); }
+.goal-rounds button:focus-visible { outline-offset: -2px; }
+.goal-rounds i { align-self: center; }
+.goal-rounds .ends { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-rounds :is(.nth, .files, .took) { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.goal-rounds .files { padding-left: 8px; }
+@container dock (max-width: 479px) { .goal-rounds .files { display: none; } .goal-rounds { grid-template-columns: auto auto minmax(0, 1fr) auto; } }

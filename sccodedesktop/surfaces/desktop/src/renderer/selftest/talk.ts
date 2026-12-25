@@ -3,6 +3,7 @@
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { aligned } from './aligned.ts';
 import { approveAll, box, keyIn, pause, present, running, setField, show, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 
 const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
@@ -36,35 +37,157 @@ export function drag(kind: 'dragover' | 'drop' | 'dragleave', files: readonly Fi
 }
 
 /** What goes with the words and how the input stands at its sizes. */
-/** A goal where the person is asked each time: the form says what comes of that, and offers 自动 for this goal alone. */
+/** A goal written in the input, where the person is asked each time: the line under it says what comes of that, and offers 自动 for this goal alone. */
 async function goalAlone({ step }: Walk): Promise<void> {
   await actions.newSession(bridge.selftestProject);
   await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
   const mode = (): string | undefined => getState().sessions[getState().active]?.mode;
-  actions.setPop('goal');
-  await until(() => present('.goal-auto'), 3000);
-  await step('talk-goal-form', [['talk-goal-asks', () => /默认/.test(document.querySelector('.goal-auto small')?.textContent ?? '') && document.querySelector('.goal-auto .switch')?.getAttribute('aria-checked') === 'false']]);
-  // Another language draws the window anew, and a form with it: looked at before it is filled in.
+  const line = (): string => document.querySelector('.goal-line')?.textContent ?? '';
+  const auto = (): HTMLButtonElement | null => document.querySelector('.goal-line .switch');
+  const go = (): HTMLButtonElement | null => document.querySelector('.capsule .round.go');
+  const turns = (): HTMLInputElement | null => document.querySelector('.goal-line .goal-limit input');
+  typeIn('/goal look around');
+  await pause(200);
+  keyIn('Enter');
+  await until(() => present('.goal-line'), 3000);
+  await step('talk-goal-form', [
+    ['talk-goal-mark', () => document.querySelector('.chip-fn')?.textContent === '目标' && box()?.value === 'look around'],
+    ['talk-goal-asks', () => line().includes('需要批准时暂停') && auto()?.getAttribute('aria-checked') === 'false'],
+    ['talk-goal-ten', () => turns()?.value === '10' && document.querySelectorAll('.goal-line .goal-squares > .on').length === 10],
+    ['talk-goal-under', () => Math.abs((document.querySelector('.goal-line')?.getBoundingClientRect().left ?? 0) - (document.querySelector('.capsule .chip-fn')?.getBoundingClientRect().left ?? 9)) <= 4],
+    ['talk-in-line', () => aligned('.capsule')],
+  ]);
+  // The squares and the number say the same; without any budget it cannot begin, and the line says why.
+  const squares = document.querySelector('.goal-line .goal-squares')!.getBoundingClientRect();
+  for (const kind of ['mouseMove', 'mouseDown', 'mouseUp'] as const) await bridge.call('browser.selftest-mouse', kind, squares.left + squares.width * 0.24, squares.top + 14);
+  await until(() => turns()?.value === '5', 2000);
+  await step('talk-goal-squares', [['talk-goal-five', () => turns()?.value === '5' && document.querySelectorAll('.goal-line .goal-squares > .on').length === 5]]);
+  setField('.goal-line .goal-limit input', '');
+  await pause(200);
+  await step('talk-goal-none', [['talk-goal-says', () => line().includes('至少设定一项预算') && go()?.disabled === true]]);
+  setField('.goal-line .goal-limit input', '10');
+  // Another language draws the window anew; what is written stays.
   await sizeTo(480);
   setPrefs({ theme: 'light', language: 'en' });
-  await pause(300);
-  await step('talk-goal-english', [['talk-goal-fits', () => { const at = document.querySelector('.pop.goal')?.getBoundingClientRect(); return at !== undefined && at.left >= 0 && at.right <= innerWidth && at.top >= 0; }]]);
+  await pause(400);
+  const inside = (): boolean => [...document.querySelectorAll('.goal-line > *, .goal-line .switch')].every((one) => { const at = one.getBoundingClientRect(); return at.left >= 0 && at.right <= innerWidth - 12; });
+  /** Each number stands as far from its word as the others. */
+  const even = (): boolean => {
+    const ends = [document.querySelector('.goal-most'), ...document.querySelectorAll('.goal-limit > span:first-child')].map((one) => one?.getBoundingClientRect().right ?? 0);
+    const begins = [...document.querySelectorAll('.goal-limit > input')].map((one) => one.getBoundingClientRect().left);
+    const apart = begins.map((left, n) => left - ends[n]!);
+    return apart.length === 3 && Math.max(...apart) - Math.min(...apart) <= 0.5;
+  };
+  await step('talk-goal-english', [['talk-goal-fits', inside], ['talk-goal-even', even], ['talk-goal-mark', () => document.querySelector('.chip-fn')?.textContent === 'Goal' && box()?.value === 'look around'], ['talk-in-line', () => aligned('.capsule')]]);
+  await sizeTo(380);
   setPrefs({ theme: 'dark', language: 'zh' });
+  await pause(400);
+  await step('talk-goal-narrow', [['talk-goal-fits', inside], ['talk-goal-even', even], ['talk-in-line', () => aligned('.capsule')]]);
   await sizeTo();
-  await until(() => present('.goal-auto .switch'), 3000);
-  document.querySelector<HTMLButtonElement>('.goal-auto .switch')?.click();
-  setField('.pop.goal textarea', 'look around');
-  setField('.pop.goal .goal-budget input', '1');
-  await until(() => document.querySelector<HTMLButtonElement>('.pop.goal .btn.primary')?.disabled === false, 2000);
-  await step('talk-goal-auto', [['talk-goal-on', () => document.querySelector('.goal-auto .switch')?.getAttribute('aria-checked') === 'true']]);
-  document.querySelector<HTMLButtonElement>('.pop.goal .btn.primary')?.click();
+  // Kept with the session's draft: another in front and back.
+  const here = getState().active;
+  const beside = getState().tabs.find((id) => id !== here);
+  if (beside !== undefined) actions.activate(beside);
+  await pause(200);
+  actions.activate(here);
+  await until(() => present('.goal-line .switch'), 3000);
+  auto()?.click();
+  setField('.goal-line .goal-limit input', '1');
+  await until(() => go()?.disabled === false && auto()?.getAttribute('aria-checked') === 'true', 2000);
+  await step('talk-goal-auto', [['talk-goal-on', () => auto()?.getAttribute('aria-checked') === 'true' && line().includes('恢复')], ['talk-goal-kept', () => box()?.value === 'look around']]);
+  box()?.focus();
+  keyIn('Enter');
   await until(running, 5000);
   const during = mode();
   const asked = await until(() => getState().questions.some((question) => question.session === getState().active && question.kind === 'key') || !running(), 20_000) && running();
   await until(() => !running() && mode() === 'careful', 20_000);
   await pause(300);
   await step('talk-goal-over', [['talk-goal-ran-auto', () => during === 'ask' && !asked], ['talk-goal-back', () => mode() === 'careful' && /默认/.test(document.querySelector('.pick.mode')?.textContent ?? '')]]);
-  void actions.goalState('ended');
+  const said = [...document.querySelectorAll('.msg.person .bubble')].map((one) => one.textContent);
+  document.querySelector<HTMLButtonElement>('.capsule .pick.goal')?.click();
+  await until(() => present('.pop.goal .goal-rounds'), 3000);
+  await pause(300);
+  await step('talk-goal-window', [['talk-goal-said', () => said.length === 1 && said[0]!.includes('look around')], ['talk-goal-rounds', () => document.querySelectorAll('.pop.goal .goal-rounds li').length === 1 && document.querySelectorAll('.pop.goal .goal-squares i').length === 1], ['talk-in-line', () => aligned('.pop.goal')]]);
+  // Open while the window grows narrow, it stays in it.
+  await sizeTo(380);
+  await step('talk-goal-window-narrow', [['talk-goal-in', () => { const its = document.querySelector('.pop.goal')!.getBoundingClientRect(); return its.left >= 0 && its.right <= innerWidth; }], ['talk-in-line', () => aligned('.pop.goal')]]);
+  await sizeTo();
+  // Changed, it is written in the input, in the place of what stood there, which comes back.
+  typeIn('half a sentence');
+  [...document.querySelectorAll<HTMLButtonElement>('.pop.goal .btn')].find((one) => one.textContent === '编辑')?.click();
+  await until(() => present('.goal-line'), 3000);
+  await step('talk-goal-change', [['talk-goal-its', () => box()?.value === 'look around' && document.querySelector('.chip-fn')?.textContent === '修改目标' && turns()?.value === '1']]);
+  document.querySelector<HTMLButtonElement>('.chip-fn button')?.click();
+  await until(() => !present('.goal-line'), 2000);
+  await step('talk-goal-left', [['talk-goal-back-words', () => box()?.value === 'half a sentence' && !present('.chip-fn')]]);
+  typeIn('');
+  await actions.goalState('ended');
+  // Written while an approval waits, the words are the goal's, not the reason for a no.
+  await actions.send('look around');
+  await until(() => present('.capsule .ask .cmd'), 10_000);
+  typeIn('/goal and once more');
+  await pause(200);
+  keyIn('Enter');
+  await until(() => present('.goal-line'), 3000);
+  await step('talk-goal-asked', [['talk-goal-both', () => present('.capsule .ask .cmd') && present('.goal-line') && box()?.value === 'and once more'], ['talk-in-line', () => aligned('.capsule')]]);
+  keyIn('Enter');
+  await until(() => !present('.goal-line'), 3000);
+  await step('talk-goal-kept-apart', [['talk-goal-not-no', () => present('.capsule .ask .cmd') && all('.step-no').length === 0 && box()?.value === '' && document.querySelector('.capsule .ask')?.textContent?.includes('and once more') !== true]]);
+  await actions.goalState('ended');
+  await until(() => (approveAll(), !running()), 20_000);
+  await goalHeld(step);
+}
+
+/** A goal at work, held, gone on with and ended in its small window; while it is at work the permission is this goal's alone. */
+async function goalHeld(step: Walk['step']): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active]?.mode === 'careful');
+  const command = async (words: string): Promise<void> => {
+    typeIn(words);
+    await pause(200);
+    keyIn('Enter');
+  };
+  // The name alone is enough to begin one; Backspace before the first word takes the mark away.
+  await command('/goal');
+  await until(() => present('.goal-line'), 3000);
+  const hint = document.querySelector('.capsule')?.textContent ?? '';
+  const bare = present('.goal-line') && box()?.value === '' && `${hint} ${box()?.placeholder ?? ''}`.includes('要完成的任务') && document.querySelector<HTMLButtonElement>('.capsule .round.go')?.disabled === true;
+  keyIn('Backspace');
+  await until(() => !present('.goal-line'), 2000);
+  await step('talk-goal-bare', [['talk-goal-empty', () => bare], ['talk-goal-taken', () => !present('.goal-line') && !present('.chip-fn')]]);
+  await command('/goal look around');
+  await until(() => present('.goal-line .switch'), 3000);
+  document.querySelector<HTMLButtonElement>('.goal-line .switch')?.click();
+  setField('.goal-line .goal-limit input', '5');
+  await pause(200);
+  box()?.focus();
+  // The other key that sends.
+  box()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: bridge.platform === 'darwin', ctrlKey: bridge.platform !== 'darwin', bubbles: true, cancelable: true }));
+  const pill = (): HTMLButtonElement | null => document.querySelector('.capsule .pick.goal');
+  const only = (): DOMRect | undefined => document.querySelector('.goal-only')?.getBoundingClientRect();
+  const mode = (): string => document.querySelector('.pick.mode')?.textContent ?? '';
+  const state = (): string => document.querySelector('.pop.goal .goal-state')?.textContent ?? '';
+  const press = (words: string): void => [...document.querySelectorAll<HTMLButtonElement>('.pop.goal .btn')].find((one) => one.textContent === words)?.click();
+  await until(() => running() && only() !== undefined, 5000);
+  pill()?.click();
+  await until(() => state() !== '', 3000);
+  await step('talk-goal-alone', [
+    ['talk-goal-only', () => /自动/.test(mode()) && document.querySelector('.goal-only')?.textContent === '仅本目标'],
+    ['talk-goal-apart', () => (pill()?.getBoundingClientRect().left ?? 0) - (only()?.right ?? 0) >= 6 && (only()?.left ?? 0) - (document.querySelector('.pick.mode')?.getBoundingClientRect().right ?? 0) >= -4],
+    ['talk-in-line', () => aligned('.capsule')],
+  ]);
+  press('暂停');
+  await until(() => state() === '已暂停', 5000);
+  await until(() => !running(), 20_000);
+  await pause(1500);
+  await step('talk-goal-held', [['talk-goal-rests', () => state() === '已暂停' && !running() && /默认/.test(mode()) && only() === undefined]]);
+  press('继续');
+  await until(() => running() && state() === '进行中', 10_000);
+  await step('talk-goal-goes-on', [['talk-goal-again', () => running() && state() === '进行中' && /自动/.test(mode())]]);
+  actions.setPop(undefined);
+  await command('/goal end');
+  await until(() => !present('.pop.goal') && pill() === null && !running(), 20_000);
+  await step('talk-goal-ended', [['talk-goal-no-pill', () => pill() === null && !present('.pop.goal') && /默认/.test(mode())]]);
 }
 
 async function input({ step }: Walk): Promise<void> {
@@ -157,8 +280,10 @@ const fits = (): boolean => document.documentElement.scrollWidth <= innerWidth &
 
 export const walk: AreaWalk = {
   titles: {
-    'talk-goal-english': '目標表單：英文、淺色、480 寬', 'talk-goal-fits': '整張在窗口裡',
-    'talk-goal-form': '目標表單：會話是「默认」時，一句後果和一個開關', 'talk-goal-asks': '說明在，開關關著', 'talk-goal-auto': '開關打開：說明換成「自动」的範圍', 'talk-goal-on': '開關開著',
+    'talk-goal-english': '寫目標：英文、淺色、480 寬', 'talk-goal-even': '三項的數離各自的字一樣遠', 'talk-goal-fits': '那一行整個在輸入框裡', 'talk-goal-narrow': '寫目標：380 寬', 'talk-in-line': '沒有差一點對齊的',
+    'talk-goal-form': '打 `/goal …`：在輸入框裡寫，下面一行是預算', 'talk-goal-mark': '有「目标」的標記，字在輸入框裡', 'talk-goal-asks': '會話是「默认」時：寫明會暫停，開關關著', 'talk-goal-ten': '默認十輪：十格、數字十', 'talk-goal-under': '那一行和標記的左邊對齊', 'talk-goal-squares': '按一格就是幾輪', 'talk-goal-five': '五格、數字五', 'talk-goal-none': '一項預算都沒有', 'talk-goal-says': '那一行寫明，發送鍵按不了', 'talk-goal-auto': '開關打開：說明換成停止後恢復', 'talk-goal-kept': '換個會話再回來，寫的都在',
+    'talk-goal-bare': '只打 /goal，再按退格', 'talk-goal-empty': '輸入框寫著要什麼，還不能發送', 'talk-goal-taken': '標記和那一行都沒有了', 'talk-goal-alone': '在做的時候：權限旁邊寫著「仅本目标」', 'talk-goal-only': '自动，只給這個目標', 'talk-goal-apart': '和權限、和牌子都不擠著', 'talk-goal-held': '小窗裡按「暂停」', 'talk-goal-rests': '停下了，權限恢復「默认」', 'talk-goal-goes-on': '按「继续」', 'talk-goal-again': '又在做，權限又是「自动」', 'talk-goal-ended': '打 /goal end', 'talk-goal-no-pill': '牌子和小窗都沒有了',
+    'talk-goal-window': '做完一輪：小窗裡有各輪，對話裡有目標的話', 'talk-goal-said': '目標的話是人說的一個氣泡', 'talk-goal-rounds': '一輪一行，一輪一格', 'talk-goal-window-narrow': '開著時窗口變窄', 'talk-goal-in': '小窗整個在窗口裡', 'talk-goal-change': '編輯：在輸入框裡改', 'talk-goal-its': '目標的話和預算', 'talk-goal-left': '放下不改', 'talk-goal-back-words': '原來寫了一半的話回來了', 'talk-goal-asked': '有待批准時寫目標', 'talk-goal-both': '卡片和預算那一行都在', 'talk-goal-kept-apart': '回車是設定目標', 'talk-goal-not-no': '那一項仍在等批准，沒有被當成拒絕理由', 'talk-goal-on': '開關開著',
     'talk-goal-over': '目標停止後，權限恢復為「默认」', 'talk-goal-ran-auto': '在做的時候是「自动」，沒有請求批准', 'talk-goal-back': '輸入框下寫著「默认」',
     'talk-plus': '「+」的菜單', 'talk-plus-wide': '寬 340', 'talk-plus-mention': '第二項是引用文件或會話',
     'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-read': '提示有自己的實底，底下的字不透上來', 'talk-drop-gone': '鬆開後那一層沒了',

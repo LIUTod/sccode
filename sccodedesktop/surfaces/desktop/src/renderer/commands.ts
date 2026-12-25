@@ -26,7 +26,7 @@ import { actions, getState, modelIn, type Mode, type SessionState, type Tool } f
 export interface Input {
   /** A mark at the head of the input; the words typed after it are the command's. */
   mark(chip: Chip): void;
-  /** The goal's form, with these words in it. */
+  /** A goal begun in the input, or the one there is changed, with these words. */
   goal(words: string): void;
   /** Sends words as the person's. */
   send(text: string): void;

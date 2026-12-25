@@ -954,23 +954,6 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* In little room the list gives way first: the rest of this menu takes 210. */
 .pop.model .menu-list { max-height: clamp(96px, var(--over-room) - 210px, min(320px, 44vh)); }
 .pop .pop-follow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); }
-/* 目標（原型 3.2）：膠囊顯示自己的值；小窗從膠囊長出來 */
-.pick.goal { gap: 8px; }
-.pick.goal .dot.running { width: 8px; height: 8px; border-width: 1.5px; }
-.pick.goal.done span, .pick.goal.out span { color: var(--fg-2); }
-.pop.goal { width: 340px; padding: 16px; gap: 12px; }
-.pop.goal .goal-state { display: inline-flex; align-items: center; gap: 6px; }
-.goal-text { margin: 0; padding: 8px 12px; border-radius: var(--r-row); background: var(--sunk); font-size: 14px; line-height: 1.5; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow: auto; }
-.goal-why { margin: 0; font-size: 12px; line-height: 1.5; color: var(--fg-2); overflow-wrap: anywhere; }
-.goal-why.blocked { color: var(--wait); }
-.goal-parts { display: grid; gap: 8px; }
-.goal-part { display: grid; grid-template-columns: 1fr auto; row-gap: 4px; align-items: baseline; font-size: 12px; color: var(--fg-3); }
-.goal-part b { font-size: 13px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
-.goal-part .meter { grid-column: 1 / -1; }
-.goal-budget { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.pop.goal .field textarea { width: 100%; min-height: 64px; resize: vertical; border: 0; border-radius: var(--r-row); padding: 8px 12px; background: var(--sunk); color: var(--fg); font: inherit; font-size: 13px; line-height: 1.5; }
-.pop.goal .field textarea:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
-.pop.goal .field input { height: 32px; }
 .pop.model > .pop-row { min-height: 32px; box-sizing: border-box; padding: 6px 8px 2px; font-size: 13px; font-weight: 600; color: var(--fg); }
 .pop.model > .pop-note, .pop.mode > .pop-note { padding: 2px 8px 4px; min-height: 0; }
 /* In English some levels take two lines: the menu stays as high as it is from one to the next. */

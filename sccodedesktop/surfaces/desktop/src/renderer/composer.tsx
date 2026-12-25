@@ -31,7 +31,9 @@ import { addComments } from './comments.ts';
 import { showEnd } from './conversation.tsx';
 import { onFunction } from './finding.ts';
 import { FnMenu } from './fnmenu.tsx';
-import { GoalPill, GoalPop } from './goalpop.tsx';
+import { budgetOf, draftFrom, NEW_GOAL, type GoalDraft } from './goaldraft.ts';
+import { goalAuto, GoalLine } from './goalline.tsx';
+import { GOAL_WIDE, GoalPill, GoalPop } from './goalpop.tsx';
 import { goalIn } from './goalview.ts';
 import { handed } from './handed.ts';
 import { phrase, sentences, t } from './i18n.ts';
@@ -158,9 +160,6 @@ export function Composer() {
   };
   const capsule = useRef<HTMLDivElement>(null);
   const picks = useRef<Partial<Record<Pick | 'goal', HTMLButtonElement | null>>>({});
-  /** The goal's small window shows the form: opened from the function menu, or asked to change the goal; the words given to it. */
-  const [goalEdit, setGoalEdit] = useState(false);
-  const [goalWords, setGoalWords] = useState<string | undefined>();
   const [typed, setTyped] = useState(false);
   /** What is typed is a command of the person's own (`ownrun.ts`), or its sign alone. */
   const [commanding, setCommanding] = useState(false);
@@ -192,6 +191,15 @@ export function Composer() {
   const quotes = useDraft(active, (kept) => kept.quotes) ?? NO_QUOTES;
   const pastes = useDraft(active, (kept) => kept.pastes) ?? NO_PASTES;
   const setChip = (next: Chip | undefined): void => keepDraft(active, { chip: next });
+  /** A goal being written here: its words are the input's, its budget the line under them (`goalline.tsx`). */
+  const goal = chip?.goal;
+  const noGoalYet = goal !== undefined && (!(typed || quotes.length > 0 || pastes.length > 0) || budgetOf(goal).why !== undefined);
+  /** The mark taken away; with it the words of a goal that was to be changed, for what stood there before them. */
+  const dropChip = (): void => {
+    setChip(undefined);
+    if (goal?.changes === true) write(goal.was ?? '');
+    input.current?.focus();
+  };
   /** The command in what is typed: not after a mark, nor to a member, whose project is its lead's to work in. */
   const ownIn = (text: string): string | undefined => (chip !== undefined || member !== undefined ? undefined : typedOwn(text));
   const talking = useTalk(active)?.open === true;
@@ -392,6 +400,22 @@ export function Composer() {
       if (getState().active === from) write(text);
     });
   };
+  /** The goal in the input set, or changed: what stood there before it comes back. Not taken: it is still being written. */
+  const setGoal = (words: string, draft: GoalDraft): void => {
+    const text = [withQuotes(quotes, words), ...pastes.map((one) => one.text), ...naming.beside(words).map((one) => `${one.name}: ${one.text}`)].filter((one) => one !== '').join('\n\n');
+    const { budget, why } = budgetOf(draft);
+    if (text === '' || why !== undefined) return;
+    const from = active;
+    const was = draftOf(from);
+    const before = draft.was ?? '';
+    write(before);
+    keepDraft(from, { chip: undefined, quotes: undefined, pastes: undefined });
+    void actions.setGoal(text, budget, goalAuto(from, draft)).then((taken) => {
+      if (taken || draftOf(from).text !== before) return;
+      keepDraft(from, was);
+      if (getState().active === from) write(was.text);
+    });
+  };
   /** What is in the input, sent. */
   const send = (later = false): void => {
     const words = input.current?.value.trim() ?? '';
@@ -400,11 +424,13 @@ export function Composer() {
     // The sign alone: nothing to run yet.
     if (commanding) return;
     if (member !== undefined && chip === undefined && typedOwn(words) !== undefined) return actions.say(t('在成员的会话中不能运行命令'));
+    if (goal !== undefined && (noGoalYet || actions.lacksModel())) return;
     // Remember and schedule need the words; a skill may go on its own.
     if (chip !== undefined && chip.kind !== 'skill' && words === '' && quotes.length === 0 && pastes.length === 0 && noted === 0) return;
     if (actions.lacksModel()) return;
     if (words !== '') noteSaid(project, { session: active, text: words });
     setRecalled(undefined);
+    if (goal !== undefined) return setGoal(words, goal);
     sendWords(chip === undefined ? words : chipWords(chip, words), later);
   };
 
@@ -439,9 +465,12 @@ export function Composer() {
   const hands: Input = {
     mark: setChip,
     goal(words) {
-      setGoalWords(words === '' ? undefined : words);
-      setGoalEdit(true);
-      actions.setPop('goal');
+      const had = goalIn(getState().sessions[active]?.lines ?? NO_LINES);
+      // After one that is done, other words are another goal.
+      const has = had?.state === 'done' && words !== '' ? undefined : had;
+      // A goal that is there is changed, in place of what stands in the input, which is kept for after.
+      setChip({ kind: 'goal', name: '', goal: has === undefined ? NEW_GOAL : draftFrom(has, goal?.changes === true ? (goal.was ?? '') : (input.current?.value ?? '')) });
+      if (has !== undefined || words !== '') write(words === '' ? has!.text : words);
     },
     send: (text) => sendWords(text),
     run(command) {
@@ -482,7 +511,7 @@ export function Composer() {
     else if (item.id === 'as-text') sendWords(text.trim());
     else runCommand(item, words, hands);
     // What opens something of its own has the focus there.
-    if (!['goal', 'find', 'model', 'thinking', 'mode'].includes(item.of === undefined ? item.id : '')) input.current?.focus();
+    if (!['find', 'model', 'thinking', 'mode'].includes(item.of === undefined ? item.id : '')) input.current?.focus();
   };
   /** Enter on what is typed as a command; false: it is not one. */
   const enterCommand = (text: string): boolean => {
@@ -562,6 +591,10 @@ export function Composer() {
       ? '' // Not known yet: nothing is said rather than the wrong thing.
       : !ready
         ? t('需要先配置模型')
+        : goal !== undefined
+          ? running
+            ? t('要完成的任务，当前一轮结束后开始')
+            : t('要完成的任务，逐轮执行直至完成')
         : chip?.kind === 'aside'
           ? talking
             ? t('继续提问，[Esc] 关闭')
@@ -576,7 +609,7 @@ export function Composer() {
   // the goal's over the pill.
   const trigger = pop === undefined ? undefined : picks.current[pop];
   const wide = capsule.current?.offsetWidth ?? 0;
-  const [popWide, room] = pop === 'model' ? [Math.min(340, wide), wide - 340] : [pop === 'mode' ? 360 : 340, wide - 340];
+  const [popWide, room] = pop === 'model' ? [Math.min(340, wide), wide - 340] : [360, wide - GOAL_WIDE];
   const left = pop === 'mode' || trigger === undefined || trigger === null ? 0 : pop === 'model' ? Math.max(0, wide - popWide) : Math.max(0, Math.min(trigger.offsetLeft - 6, room));
   const from = trigger === undefined || trigger === null ? 24 : trigger.offsetLeft + trigger.offsetWidth / 2 - left;
   /** Up and down move along a menu's rows. */
@@ -666,9 +699,9 @@ export function Composer() {
         <div className="words" hidden={onCard}>
         {chip === undefined ? null : (
           <span className="chip-fn" title={chip.kind === 'skill' ? t('使用技能 {name}', { name: chip.name }) : undefined}>
-            <Icon name={chip.kind === 'skill' ? 'bolt' : chip.kind === 'remember' ? 'book' : chip.kind === 'aside' ? 'aside' : 'calendar'} />
-            {chip.kind === 'skill' ? chip.name : chip.kind === 'remember' ? t('记住') : chip.kind === 'aside' ? t('顺便问') : t('定时')}
-            <button type="button" aria-label={t('移除标记')} onClick={() => (setChip(undefined), input.current?.focus())}>
+            <Icon name={chip.kind === 'skill' ? 'bolt' : chip.kind === 'remember' ? 'book' : chip.kind === 'aside' ? 'aside' : chip.kind === 'goal' ? 'flag' : 'calendar'} />
+            {chip.kind === 'skill' ? chip.name : chip.kind === 'remember' ? t('记住') : chip.kind === 'aside' ? t('顺便问') : chip.kind === 'goal' ? (goal?.changes === true ? t('修改目标') : t('目标')) : t('定时')}
+            <button type="button" aria-label={t('移除标记')} onClick={dropChip}>
               <Icon name="x" />
             </button>
           </span>
@@ -783,7 +816,7 @@ export function Composer() {
             // At the very start, Backspace takes the mark away.
             if (event.key === 'Backspace' && chip !== undefined && selectionStart === 0 && selectionEnd === 0) {
               event.preventDefault();
-              setChip(undefined);
+              dropChip();
               return;
             }
             // Enter sends; Shift+Enter is a new line; while an input method is composing, Enter belongs to it.
@@ -799,7 +832,7 @@ export function Composer() {
                 return;
               }
               if (chip === undefined && typedCommand(text) !== undefined && !(key !== undefined && viewOf(text)?.kind === 'unknown') && enterCommand(text)) return event.preventDefault();
-              const means = enterMeans({ ...(key === undefined && page === undefined ? {} : { waiting: { kind: page === undefined ? 'key' : 'page', rule: key?.rule !== undefined, danger } }), text: words, command, writing, aside: chip?.kind === 'aside' });
+              const means = enterMeans({ ...(key === undefined && page === undefined ? {} : { waiting: { kind: page === undefined ? 'key' : 'page', rule: key?.rule !== undefined, danger } }), text: words, command, writing, aside: chip?.kind === 'aside' || goal !== undefined });
               // Where Enter alone is a new line, it is that only for words that would go to the agent: a card still takes it.
               if (means === 'send' && press === 'line') return;
               event.preventDefault();
@@ -851,6 +884,7 @@ export function Composer() {
             onClose={() => setLarge(undefined)}
           />
         )}
+        {goal === undefined ? null : <GoalLine session={active} draft={goal} onChange={(change) => setChip({ kind: 'goal', name: '', goal: { ...(draftOf(active).chip?.goal ?? goal), ...change } })} onEnter={() => send()} />}
         {key !== undefined || onCard ? null : (
         <div className="controls" ref={setBar}>
           <button
@@ -899,11 +933,7 @@ export function Composer() {
               pickRef={(element) => {
                 picks.current.goal = element;
               }}
-              onOpen={() => {
-                setGoalEdit(false);
-                setGoalWords(undefined);
-                actions.setPop('goal');
-              }}
+              onOpen={() => actions.setPop('goal')}
             />
           )}
           <span className="spacer" />
@@ -950,9 +980,9 @@ export function Composer() {
           <button
             type="button"
             className={running && !something ? 'round stop' : 'round go'}
-            disabled={!ready || (!running && !something)}
-            aria-label={commanding ? t('运行') : !running ? t('发送') : !something ? t('停止') : chip?.kind === 'aside' ? t('顺便问') : t('补充')}
-            title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('顺便问（{keys}）', { keys: sendKeys.enter }) : t('补充：在下一步之前加入（{enter}）；本轮结束后发送（{keys}）', sendKeys)}
+            disabled={!ready || (!running && !something) || noGoalYet}
+            aria-label={commanding ? t('运行') : goal !== undefined ? (goal.changes === true ? t('保存') : t('开始')) : !running ? t('发送') : !something ? t('停止') : chip?.kind === 'aside' ? t('顺便问') : t('补充')}
+            title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t(goal.changes === true ? phrase('保存（{keys}）') : phrase('开始（{keys}）'), { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('顺便问（{keys}）', { keys: sendKeys.enter }) : t('补充：在下一步之前加入（{enter}）；本轮结束后发送（{keys}）', sendKeys)}
             onClick={() => (running && !something ? actions.stop() : send())}
           >
             <Icon name={running && !something ? 'stop' : 'send'} />
@@ -960,8 +990,8 @@ export function Composer() {
         </div>
         )}
         {pop === 'goal' && active !== BENCH ? (
-          <div className="pop goal" role="dialog" aria-label={t('目标')} style={{ left, '--from': `${String(Math.round(from))}px` } as CSSProperties}>
-            <GoalPop id={active} editing={goalEdit} given={goalWords} onEditing={setGoalEdit} />
+          <div className="pop goal" role="dialog" aria-label={t('目标')} style={{ '--left': `${String(left)}px`, '--from': `${String(Math.round(from))}px` } as CSSProperties}>
+            <GoalPop id={active} onEdit={() => (actions.setPop(undefined), hands.goal(''))} />
           </div>
         ) : pop === undefined || pop === 'goal' ? null : (
           <div className={`pop ${pop}`} role="dialog" aria-label={t(TITLES[pop])} onKeyDown={alongRows} style={{ left, '--from': `${String(Math.round(from))}px` } as CSSProperties}>

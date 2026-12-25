@@ -1,0 +1,116 @@
+/**
+ * The line under a goal being written in the input: how far it may go. A square for each turn it is given, the number
+ * beside them, tokens and minutes; and, where the session asks for approval each time, whether this goal is worked on
+ * in 自动. What it says is kept with the draft's mark (`goaldraft.ts`); what the line has no room for gives way by the
+ * input's own rule (`inputroom.ts`).
+ */
+
+import { useState, type KeyboardEvent, type PointerEvent } from 'react';
+
+import { Switch } from './controls.tsx';
+import { budgetOf, MOST_SQUARES, type GoalDraft } from './goaldraft.ts';
+import { goalIn } from './goalview.ts';
+import { sentences, t } from './i18n.ts';
+import { useInputRoom } from './inputroom.ts';
+import { useShutIn } from './shutin.ts';
+import { getState, useStore, type SessionState } from './store.ts';
+
+/** The session asks for approval each time, or did until the goal at work took it to 自动. */
+const asksEachTime = (session: SessionState | undefined): boolean => {
+  const goal = goalIn(session?.lines ?? []);
+  return session?.mode === 'careful' || (goal?.state === 'active' && goal.before === 'careful');
+};
+/** What the goal as written is worked on in: 自动 where that was chosen for it, in a session that asks each time. */
+export const goalAuto = (id: string, draft: GoalDraft): boolean => draft.auto && asksEachTime(getState().sessions[id]);
+
+/** Its steps: the squares go, then the permission stands on a line of its own. */
+const STEPS = 2;
+
+/** `bare`: its unit says what it is. */
+function Limit({ name, bare, unit, value, wrong, onChange, onKeyDown }: { readonly name: string; readonly bare?: boolean; readonly unit?: string; readonly value: string; readonly wrong: boolean; readonly onChange: (value: string) => void; readonly onKeyDown: (event: KeyboardEvent) => void }) {
+  return (
+    <label className="goal-limit">
+      {bare === true ? null : <span>{name}</span>}
+      <input type="number" aria-label={name} min="1" step="1" inputMode="numeric" placeholder={t('不限')} aria-invalid={wrong && value.trim() !== ''} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={onKeyDown} />
+      {unit === undefined ? null : <span className={value.trim() === '' ? 'none' : undefined}>{unit}</span>}
+    </label>
+  );
+}
+
+/** A square for each turn, pressed or drawn along to; the number beside it says the same. */
+function Squares({ count, onChange }: { readonly count: number; readonly onChange: (count: number) => void }) {
+  const at = (event: PointerEvent<HTMLElement>): void => {
+    const box = event.currentTarget.getBoundingClientRect();
+    onChange(Math.min(MOST_SQUARES, Math.max(1, Math.ceil(((event.clientX - box.left) / box.width) * MOST_SQUARES))));
+  };
+  return (
+    <span
+      className="goal-squares"
+      role="slider"
+      tabIndex={0}
+      aria-label={t('轮数')}
+      aria-valuemin={1}
+      aria-valuemax={MOST_SQUARES}
+      aria-valuenow={Math.min(MOST_SQUARES, count)}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        at(event);
+      }}
+      onPointerMove={(event) => event.currentTarget.hasPointerCapture(event.pointerId) && at(event)}
+      // The words keep the focus.
+      onMouseDown={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
+        if (by === undefined && event.key !== 'Home' && event.key !== 'End') return;
+        event.preventDefault();
+        onChange(by === undefined ? (event.key === 'Home' ? 1 : MOST_SQUARES) : Math.min(MOST_SQUARES, Math.max(1, count + by)));
+      }}
+    >
+      {Array.from({ length: MOST_SQUARES }, (_, n) => (
+        <i key={n} className={n < count ? 'on' : undefined} />
+      ))}
+    </span>
+  );
+}
+
+/** `onEnter`: the goal is set from here too. */
+export function GoalLine({ session, draft, onChange, onEnter }: { readonly session: string; readonly draft: GoalDraft; readonly onChange: (change: Partial<GoalDraft>) => void; readonly onEnter: () => void }) {
+  const shutIn = useShutIn();
+  const careful = useStore((state) => asksEachTime(state.sessions[session]));
+  const [line, setLine] = useState<HTMLElement | null>(null);
+  const { budget, why } = budgetOf(draft);
+  const wrong = why === 'number';
+  const state = why === 'none' ? t('至少设定一项预算') : wrong ? t('预算为大于 0 的整数') : !careful ? undefined : draft.auto ? t('目标停止后恢复「默认」') : t('需要批准时暂停');
+  useInputRoom(line, [draft.turns, draft.tokens, draft.minutes, state, careful].join('\n'), STEPS);
+  const enter = (event: KeyboardEvent): void => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    onEnter();
+  };
+  const auto = draft.auto
+    ? sentences(shutIn ? t('项目内的修改和命令直接执行；写入项目外、对外操作、无法撤销时仍请求批准。') : t('项目内的修改和命令直接执行；对外操作、无法撤销时仍请求批准。本机没有沙箱：命令可写入项目外。'), t('目标停止后恢复为「默认」。'))
+    : t('当前权限为「默认」：修改文件、运行命令前需要批准，未批准时目标暂停在该处。');
+  return (
+    <div className="goal-line" ref={setLine}>
+      <div className="goal-limits" role="group" aria-label={t('预算')} title={t('至少设定一项预算，任意一项用完即停止；当前一轮结束后开始。')}>
+        <span className="goal-most">{t('最多')}</span>
+        <Squares count={Number.isInteger(budget.turns) ? Math.max(0, budget.turns!) : 0} onChange={(turns) => onChange({ turns: String(turns) })} />
+        <Limit name={t('轮数')} bare unit={t('轮|unit', { n: Number(draft.turns) })} value={draft.turns} wrong={wrong} onChange={(turns) => onChange({ turns })} onKeyDown={enter} />
+        <Limit name={t('token')} value={draft.tokens} wrong={wrong} onChange={(tokens) => onChange({ tokens })} onKeyDown={enter} />
+        <Limit name={t('时间')} unit={t('分钟|unit', { n: Number(draft.minutes) })} value={draft.minutes} wrong={wrong} onChange={(minutes) => onChange({ minutes })} onKeyDown={enter} />
+      </div>
+      {state === undefined ? null : (
+        <div className="goal-alone" title={careful ? auto : undefined}>
+          <span className={why === undefined ? undefined : 'wrong'} role={why === undefined ? undefined : 'status'}>{state}</span>
+          {careful ? (
+            <>
+              <span aria-hidden="true">{t('自动')}</span>
+              <Switch label={t('本目标使用「自动」')} on={draft.auto} onChange={(on) => onChange({ auto: on })} />
+            </>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -101,7 +101,7 @@ export const walk: AreaWalk = {
     'first-back': '回到第一步：可以再接別的模型', 'first-back-there': '第一步打開，後面的沒有丟', 'first-english': '英文',
     'first-answer': '發出第一個任務：回答來了', 'first-answered': '有回答', 'first-bench': '之後工作台就是工作台：項目、最近結束和示例任務', 'first-gone': '歡迎頁不再出現', 'first-apps': '本機有別的平台時，左下疊著它們的圖標', 'first-bench-wide': '寬窗口，沒有等人的，也沒有在做的', 'first-bench-columns': '兩欄，不超過 1000 寬，沒有空著的一欄', 'first-bench-lined': '沒有差一點點沒對上的', 'first-bench-held': '在做的停下時，指針在另一欄', 'first-bench-came': '開始做的時候成了三欄', 'first-bench-stood': '指針下面的一欄沒有動', 'first-bench-let-go': '指針離開以後', 'first-bench-keys': '鍵盤在項目裡時，來了一件等人處理的；再用鍵盤走到它的按鈕', 'first-bench-late': '它排在項目後面，項目沒有挪', 'first-bench-kept': '指針從上面經過，焦點還在那顆按鈕上', 'first-bench-keys-gone': '焦點離開以後', 'first-bench-first': '它自己一欄，在最前面', 'first-bench-same': '還是同一行，沒有重新畫一遍', 'first-bench-light': '同一頁，英文，淺色，640 寬', 'first-bench-two': '只有三塊，沒有零，沒有空的分組', 'first-bench-once': '一個會話只在一處',
     'first-new': '再開一個新會話：在哪裡做、有什麼可以開始', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：項目那一行、右邊、底下的按鈕都寫著，分支可以換', 'first-new-latest': '最近的會話有剛才那一個，寫著最後說的話', 'first-new-branches': '從項目這裡換分支', 'first-new-under': '分支的列表長在分支底下，左邊對齊', 'first-new-carried': '有沒提交的改動時，列表底下寫明會帶到目標分支；分支按鈕上不重複寫個數', 'first-new-moved': '新建一個分支並切換過去', 'first-new-moved-said': '右邊、左邊的一行和標題欄都寫著新的分支，沒提交的改動還在', 'first-new-beside': '按「N 处未提交」：改動在小窗裡，這一頁站到它旁邊', 'first-new-listed': '列著沒提交的文件', 'first-new-still': '後知道的出來時，別的都沒有動', 'first-new-lined': '和輸入框同寬，沒有差一點點沒對上的',
-    'first-new-filled': '點它：填進輸入框', 'first-new-goal': '底下的按鈕：設定目標', 'first-goal-form': '打開目標的表單', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話',
+    'first-new-filled': '點它：填進輸入框', 'first-new-goal': '底下的按鈕：設定目標', 'first-goal-form': '在輸入框裡寫，下面一行是預算', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話',
   },
   async run({ step }) {
     await until(() => present('.welcome [data-service]'), 10_000);
@@ -325,8 +325,11 @@ export const walk: AreaWalk = {
     await step('first-new-filled', [['first-focus', () => /未提交/.test(box()?.value ?? '') && document.activeElement === box()]]);
     setField('.capsule textarea', '');
     $('.n-ways [data-act="goal"]')?.click();
-    await step('first-new-goal', [['first-goal-form', () => getState().pop === 'goal' && present('.pop')]]);
-    actions.setPop(undefined);
+    await step('first-new-goal', [['first-goal-form', () => present('.goal-line') && document.activeElement === box()]]);
+    $('.chip-fn button')?.click();
+    // The input is lower again by the line, and the page over it back in its place.
+    await until(() => !present('.goal-line'), 2000);
+    await pause(200);
     // The branches and the changes from where the project says them.
     $('.n-git [data-act="branches"]')?.click();
     await until(() => present('.branch-menu .choice'), 5000);

@@ -20,6 +20,9 @@ export const dayLimitIn = (text: string): number | undefined => {
   return found === undefined ? undefined : Number(found);
 };
 
+/** The goal's own words, where these begin it: they are the person's, and stand as theirs before the line. */
+export const goalBegun = (text: string): string | undefined => (goalTurnOf(text) === 1 ? /^The goal the person set: ([\s\S]*?)\nTurn 1 of it\./.exec(text)?.[1] : undefined);
+
 /** The line the conversation shows for the program's words; undefined when they are not shown. */
 export function appWords(text: string): string | undefined {
   const turn = goalTurnOf(text);

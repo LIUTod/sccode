@@ -3,7 +3,8 @@
  * system's letters and the model's name. What a choice can be told without gives way in steps, written on the row for
  * its look (`styles/app.css`, `data-room`): what each choice is for (权限, 思考); the model's service, where its name
  * says enough without; the goal's word before its numbers; the permission's word, whose icon stays. The model's name
- * is shortened last, in its middle: how it ends is what tells most models apart.
+ * is shortened last, in its middle: how it ends is what tells most models apart. The line of a goal being written there
+ * goes by the same measure, with steps of its own (`goalline.tsx`).
  */
 
 import { useLayoutEffect } from 'react';
@@ -17,8 +18,8 @@ type Boxed = Pick<HTMLElement, 'getBoundingClientRect'>;
  * Takes the first step with which the last key stands within the row; with the last step the name takes what room is
  * left. By the key's own box, not by all that is drawn: the arc turning on the stop key reaches past it.
  */
-export const fitInput = (row: Boxed & Pick<HTMLElement, 'dataset'> & { readonly lastElementChild: Boxed | null }): void =>
-  fitSteps(row, STEPS, () => (row.lastElementChild ?? row).getBoundingClientRect().right > row.getBoundingClientRect().right + 0.5);
+export const fitInput = (row: Boxed & Pick<HTMLElement, 'dataset'> & { readonly lastElementChild: Boxed | null }, steps = STEPS): void =>
+  fitSteps(row, steps, () => (row.lastElementChild ?? row).getBoundingClientRect().right > row.getBoundingClientRect().right + 0.5);
 
 /** Letters give way whole: what is left of the name's beginning is as wide as it shows, so nothing stands open before its end. */
 function closeUp(head: HTMLElement): void {
@@ -41,25 +42,25 @@ function closeUp(head: HTMLElement): void {
   head.style.textOverflow = '';
   head.style.maxWidth = `${String(wide + mark + 0.5)}px`;
 }
-function fit(row: HTMLElement): void {
+function fit(row: HTMLElement, steps: number): void {
   const head = row.querySelector<HTMLElement>('.name > .head');
   if (head !== null) head.style.maxWidth = '';
-  fitInput(row);
+  fitInput(row, steps);
   if (head !== null && row.dataset['room'] === String(STEPS)) closeUp(head);
 }
 
 /** Fitted again with what is said in it (`words`). */
-export function useInputWords(row: HTMLElement | null, words: string | undefined): void {
+export function useInputWords(row: HTMLElement | null, words: string | undefined, steps = STEPS): void {
   useLayoutEffect(() => {
-    if (row !== null) fit(row);
+    if (row !== null) fit(row, steps);
   }, [row, words]);
 }
-/** And when the row has another width. */
-export function useInputRoom(row: HTMLElement | null, words: string): void {
-  useInputWords(row, words);
+/** And when the row has another width. `steps`: how many it has; the line of a goal being written has its own (`goalline.tsx`). */
+export function useInputRoom(row: HTMLElement | null, words: string, steps = STEPS): void {
+  useInputWords(row, words, steps);
   useLayoutEffect(() => {
     if (row === null) return;
-    const observer = new ResizeObserver(() => fit(row));
+    const observer = new ResizeObserver(() => fit(row, steps));
     observer.observe(row);
     return () => observer.disconnect();
   }, [row]);

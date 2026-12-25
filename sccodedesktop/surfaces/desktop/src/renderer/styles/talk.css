@@ -79,13 +79,6 @@ button.details-head:active:not(:disabled) { transform: none; }
 .details > .inner { padding: 8px 0 0 28px; }
 /* 減少動態：不閃，底色留著，到點別處為止 */
 :root[data-still] .gone-to:focus { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-/* 目標表單：會話是「默认」時，一行事實和一個開關 */
-.goal-auto { display: flex; align-items: center; gap: 12px; }
-.goal-auto > div { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; color: var(--fg); }
-.goal-auto small { font-size: 12px; line-height: 1.5; color: var(--fg-3); }
-.goal-auto .switch { flex: none; }
-/* 三個名字字體不同（漢字和 token），行高定死，三格才在一條線上 */
-.goal-budget .field { line-height: 18px; }
 
 /* 回答裡項目自己的圖片：不寬於一列、不高於 400，點開放大；大小在取來時就定了，載入前後不跳。太大的、取不到的是一行名字 */
 .md .picture-open.in-words { display: inline-block; max-width: 100%; vertical-align: top; border-radius: var(--r-row); }

@@ -135,11 +135,14 @@ async function through({ step }: Walk, by: 'system' | 'here'): Promise<void> {
     typeIn('');
     await opened('.capsule .pick.mode', '.pop.mode');
     await opened('.capsule .pick.model', '.pop.model');
-    actions.setPop('goal');
-    await until(() => present('.pop.goal'), 3000);
+    typeIn('/goal x');
     await pause(200);
-    press('Escape');
-    await until(() => !present('.pop'), 2000);
+    keyIn('Enter');
+    await until(() => present('.goal-line'), 3000);
+    await pause(200);
+    document.querySelector<HTMLButtonElement>('.chip-fn button')?.click();
+    await until(() => !present('.goal-line'), 2000);
+    typeIn('');
     const carried = new DataTransfer();
     carried.items.add(new File(['x'], 'server.log', { type: 'text/plain' }));
     document.querySelector('.chat')?.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: carried }));

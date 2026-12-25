@@ -10,7 +10,7 @@ import { foundOf } from '@sccode/session/found';
 import { handoffFrom, transcript, type CallView, type Item, type TurnView } from '@sccode/session/transcript';
 import { step } from '@sccode/session/words';
 
-import { appWords } from './appwords.ts';
+import { appWords, goalBegun } from './appwords.ts';
 import { Asked, askedText } from './asked.tsx';
 import { turnsThatChanged, type TurnThatChanged } from './changed.ts';
 import { clock } from './clock.ts';
@@ -24,6 +24,7 @@ import { endedWell } from './endwords.ts';
 import { sizeOf } from './filechange.tsx';
 import { crowdedWords } from './failures.ts';
 import { FindBar } from './findbar.tsx';
+import { setByModel } from './goaldraft.ts';
 import { follows, stillFollowing, turnsUp } from './follow.ts';
 import { thoughtSeconds } from './thought.ts';
 import { WordsOf } from './filelinks.tsx';
@@ -347,6 +348,11 @@ interface Said {
   /** How long it thought. */
   readonly ms: number | undefined;
 }
+/** A goal the model set, in a turn before the `n`th, is told by the step that set it: its words do not stand as the person's. */
+function personsOf(rows: readonly Entry[], turns: readonly TurnView[], n: number): readonly Entry[] {
+  const goal = rows.find((row) => row.key.endsWith(GOAL));
+  return goal?.find !== undefined && setByModel(turns.slice(0, n), goal.find()) ? rows.filter((row) => row !== goal) : rows;
+}
 /** An answer's words in the pieces it is drawn in, the same objects for the same line, so a row drawn for them stays as drawn. */
 const saidBy = new WeakMap<Item, readonly Said[]>();
 function saidIn(item: Extract<Item, { kind: 'words' }>, text: string): readonly Said[] {
@@ -363,6 +369,8 @@ const guessOf = (text: string): number => text.split('\n').reduce((sum, line) =>
 /** The same for a piece of the words streaming, by how many characters it has: it is drawn soon, and measured then. */
 const PIECE_HEIGHT = 0.7;
 const NOTE_HEIGHT = 20;
+/** How the key of a goal's own words ends. */
+const GOAL = ' goal';
 const LINE_HEIGHT = 32;
 
 /** The model changed: which two. */
@@ -497,6 +505,8 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
         // The program's words to the model: one line where the person would want to know, else nothing (`appwords.ts`).
         const earlier = foundOf(text);
         const line = earlier !== undefined && earlier.length > 0 ? <Found earlier={earlier} /> : appWords(text);
+        const begun = goalBegun(text);
+        if (begun !== undefined) entries.push({ key: `${key}${GOAL}`, kind: 'person', said: true, guess: Math.min(guessOf(begun), 320) + 40, find: () => begun, body: <PersonWords text={begun} turn={turn} project={project} at={item.at} parts={[]} session={session} tag={t('目标')} /> });
         if (line !== undefined) note(key, line);
       }
     } else if (item.kind === 'handoff') {
@@ -612,7 +622,7 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
     carriedTurns.set(carried, shown);
     const around: Around = { session: carried.session, project: session.project, prefix: `c${String(index)}:`, still: true, member: session.member !== undefined, last: false, asking: false, stands: false };
     const given = givenBy(around);
-    for (const turn of shown) entries.push(...rowsOfTurn(turn, around, given));
+    for (const [n, turn] of shown.entries()) entries.push(...personsOf(rowsOfTurn(turn, around, given), shown, n));
     note(`carried${String(index)}`, t('以上来自「{title}」第 {turn} 轮及之前；新会话从这里开始', { title: carried.title, turn: carried.turn }));
   }
   const last = turns.at(-1);
@@ -621,10 +631,10 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   entries.push(...(asides.get(0) ?? []).map(asideRow));
   const around: Around = { session: session.id, project: session.project, prefix: '', still: session.member !== undefined, member: session.member !== undefined, last: false, asking: false, stands: false };
   const given = givenBy(around);
-  for (const turn of turns) {
+  for (const [n, turn] of turns.entries()) {
     const at = entries.length;
     const its = turn === last || stands.has(turn.n) ? { ...around, stands: stands.has(turn.n), ...(turn === last ? { last: !session.running, asking } : {}) } : around;
-    entries.push(...rowsOfTurn(turn, its, its === around ? given : givenBy(its), changed.get(turn.n), asides.get(turn.n)));
+    entries.push(...personsOf(rowsOfTurn(turn, its, its === around ? given : givenBy(its), changed.get(turn.n), asides.get(turn.n)), turns, n));
     // The row where the turn begins, for going to it (`place.ts`).
     if (entries[at] !== undefined) entries[at] = beginning(entries[at], turn.n);
     undoNotes(turn.n);
