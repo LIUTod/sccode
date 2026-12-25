@@ -15,7 +15,7 @@ import { ofTurns } from '../changed.ts';
 import { isFind } from '../commands.ts';
 import { Empty, Waiting } from '../controls.tsx';
 import { Difference } from '../difference.tsx';
-import { fixedBy, stands, type Fixed, type Stands } from '../editing.ts';
+import { ended, fixedBy, stands, type Fixed, type Stands } from '../editing.ts';
 import { copyText } from '../copying.tsx';
 import { PathName, pictureOf, sizeOf } from '../filechange.tsx';
 import { fileDraft, putFileDraft, saveFile, typed, useFileDraft } from '../filedrafts.ts';
@@ -196,7 +196,7 @@ export function OneFile({ session, path, mark, turns, onBack }: One) {
         ) : null}
         {compared && draft !== undefined ? (
           <div className="fs-compare" role="region" tabIndex={0} aria-label={t('磁盘上的版本与你的修改')}>
-            <Difference before={clash.theirs} after={draft.text} path={path} />
+            <Difference before={ended(clash.theirs)} after={ended(draft.text)} path={path} />
           </div>
         ) : null}
         <div className="fs-words" hidden={compared}>

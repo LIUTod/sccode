@@ -2,8 +2,10 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { lineDiff } from '@sccode/session/linediff';
+
 import { colouredLines, plainHtml, spliced } from './colour.ts';
-import { drafted, edited, fixedBy, indentOf, lineAt, newLine, recoloured, sheetOf, shifted, stands, wholeOf, type Sheet } from './editing.ts';
+import { drafted, edited, ended, fixedBy, indentOf, lineAt, newLine, recoloured, sheetOf, shifted, stands, wholeOf, type Sheet } from './editing.ts';
 
 const htmlOf = (sheet: Sheet): string[] => sheet.blocks.flatMap((block) => block.lines);
 const plain = (html: string): string => html.replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&amp;', '&');
@@ -161,5 +163,12 @@ describe('a draft and the file on the disk', () => {
     expect(stands(far, { ...file, text: 'A\nb\nc\nd\n', hash: 'two' })).toEqual({ is: 'moved', theirs: 'A\nb\nc\nd', both: 'A\nb\nc\nD' });
     // Not text any more.
     expect(stands(draft, { bytes: 9, changed: 2 })).toEqual({ is: 'moved' });
+  });
+
+  it('beside it, is another only where the words are', () => {
+    // The line that was the last one stays as it is when one comes after it.
+    expect(lineDiff(ended('a\nb'), ended('a\nb\nc'))).toEqual([{ a: 2, b: 2, del: 0, add: 1 }]);
+    expect(lineDiff(ended('a\n'), ended('a'))).toEqual([{ a: 1, b: 1, del: 1, add: 0 }]);
+    expect(ended('')).toBe('');
   });
 });

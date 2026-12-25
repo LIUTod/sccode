@@ -216,6 +216,8 @@ export function drafted(draft: FileDraft | undefined, view: FileView, text: stri
   const from = draft ?? { was: view.hash ?? '', base: toEdit(own), text, ends: own.includes('\r\n') ? '\r\n' : '\n', closed: own.endsWith('\n') };
   return text === from.base ? undefined : { ...from, text };
 }
+/** Words as they are edited, their last line ended again: laid beside others, only the lines that say something else are others. */
+export const ended = (text: string): string => (text === '' ? '' : `${text}\n`);
 /** The whole file of a draft, to be made where there is none. */
 export const wholeOf = ({ text, ends, closed }: FileDraft): string => text.replaceAll('\n', ends) + (closed ? ends : '');
 
