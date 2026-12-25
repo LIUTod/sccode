@@ -74,8 +74,9 @@ export const walk: AreaWalk = {
     click('.panel [data-act="full"]');
     await until(() => all('.mc:not(.mc-over) .mc-record .step').length > 3, 8000);
     await pause(400);
+    // On a slow computer some have ended by now: one that was looked at keeps its column and is in the list too.
     await step('members-wide', [
-      ['wide-each', () => all('.mc:not(.mc-over)').length >= 2 && all('.mc:not(.mc-over)').length + all('.mc-over li').length === 4 && all('.mc:not(.mc-over)').every((one) => one.querySelector('.mc-record .step, .mc-record .mc-note') !== null)],
+      ['wide-each', () => all('.mc:not(.mc-over)').length > 0 && new Set(all('.mc[data-member], .mc-over [data-member]').map((one) => one.dataset['member'])).size === 4 && all('.mc[data-member]:is([data-state="running"], [data-state="waiting"])').length + all('.mc-over li').length === 4 && all('.mc:not(.mc-over)').every((one) => one.querySelector('.mc-record .step, .mc-record .mc-note') !== null)],
       ['wide-least', () => all('.mc').every((one) => one.getBoundingClientRect().width >= 279.5)],
       ['wide-row', oneLine],
       ['wide-end', () => all('.mc-record').every((one) => one.scrollHeight - one.scrollTop - one.clientHeight < 2)],
