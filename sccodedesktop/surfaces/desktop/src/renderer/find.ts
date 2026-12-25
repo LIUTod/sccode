@@ -21,6 +21,9 @@ export function plainOf(markdown: string): string {
     .join('');
 }
 
+/** What a closed part of an entry holds, by the button that opens it: one that holds none of the words looked for stays closed. */
+export const heldIn = new WeakMap<Element, () => string>();
+
 /** An entry of the conversation, and what is found in it, asked for only while looking: its words, in Markdown for an answer. */
 export interface Findable {
   readonly key: string;

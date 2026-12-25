@@ -74,8 +74,9 @@ export function SelectionBar({ chat, session, aside }: { readonly chat: RefObjec
       const text = selection?.toString().trim() ?? '';
       if (selection === null || selection.rangeCount === 0 || text === '' || box === null || pressed) return setTaken(undefined);
       const range = selection.getRangeAt(0);
-      const wordsAt = (node: Node): Element | null => (node instanceof Element ? node : node.parentElement)?.closest('.msg.agent .md') ?? null;
-      const holds = (words: Element | null): string | undefined => answerOfKey(words?.closest<HTMLElement>('[data-entry]')?.dataset['entry'] ?? '');
+      const wordsAt = (node: Node): Element | null => (node instanceof Element ? node : node.parentElement)?.closest('.msg.agent .md, .course-said .md') ?? null;
+      // In a turn that is over what was said on the way is in one row with its steps: each for itself.
+      const holds = (words: Element | null): Element | string => words?.closest('.course-said') ?? answerOfKey(words?.closest<HTMLElement>('[data-entry]')?.dataset['entry'] ?? '');
       // Within one answer: a very long one is several rows.
       const answer = wordsAt(range.commonAncestorContainer) ?? (holds(wordsAt(range.startContainer)) === holds(wordsAt(range.endContainer)) ? wordsAt(range.startContainer) : null);
       if (answer === null || !box.contains(answer)) return setTaken(undefined);

@@ -25,6 +25,7 @@ export const words: Readonly<Record<string, string>> = {
   运行命令: 'Run a command',
 
   // Steps
+  步骤: 'Steps',
   '同时运行 {n} 步': 'Running {n} steps',
   '已完成 {n}': '{n} done',
   '正在等待 {n} 个成员': 'Waiting for {n} {n|member|members}',

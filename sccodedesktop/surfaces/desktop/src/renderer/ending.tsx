@@ -52,12 +52,14 @@ interface FootProps {
   readonly turn: TurnView;
   /** The last, with nothing under way, and the person's to act on: gone on with or asked again when cut off, given more where the budget ran out. */
   readonly last: boolean;
+  /** How long it took and its steps are said already, over its last words (`course.tsx`): only what is shown under the pointer is left. */
+  readonly said?: boolean;
 }
 
 /** Whether the person can have the last turn go on: it was cut off, and no goal goes on by itself. */
 const useCanGoOn = (session: string, turn: TurnView, last: boolean): boolean => useStore((state) => last && cutOff(turn) !== undefined && !goesByItself(goalIn(state.sessions[session]?.lines ?? [])));
 
-export const Foot = memo(function Foot({ turn, last }: FootProps) {
+export const Foot = memo(function Foot({ turn, last, said: told = false }: FootProps) {
   const session = useStore((state) => state.active);
   const goes = useCanGoOn(session, turn, last);
   const took = turn.ended === undefined ? undefined : tookWords(Date.parse(turn.ended) - Date.parse(turn.started), getPrefs().language);
@@ -67,7 +69,7 @@ export const Foot = memo(function Foot({ turn, last }: FootProps) {
   return (
     <div className={`foot${endedWell(turn) ? '' : ' told'}`}>
       <div className="foot-line">
-        <span>{line}</span>
+        {told ? null : <span>{line}</span>}
         {turn.error === undefined ? null : <span className="ell">{turn.error}</span>}
         {goes ? <GoOnButton look="link" /> : null}
         {last && turn.state === 'lost' ? <RetryButton look="link" /> : null}

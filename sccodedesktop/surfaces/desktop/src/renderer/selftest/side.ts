@@ -250,6 +250,9 @@ export const walk: AreaWalk = {
     work?.querySelector<HTMLButtonElement>('.stretch-line[aria-expanded="false"]')?.click();
     await pause(300);
     await step('side-receipts', [['side-receipt-files', () => work?.querySelectorAll('.step-yes').length === 2]]);
+    // What was opened stays where it was pressed: back to the end, as the person goes.
+    click('.to-latest');
+    await until(() => !present('.to-latest'), 3000);
 
     // Several waiting: one after another, and those of a kind together.
     await actions.send('side: check');
@@ -351,6 +354,12 @@ export const walk: AreaWalk = {
     typeIn('上传目录里有用户的文件，保留');
     keyIn('Enter');
     await until(() => !running(), 20_000);
+    // The turn is over and one line: each step's answer is in it.
+    await until(() => present('.msg.work .step-no'), 3000);
+    (all('.course-button[aria-expanded="false"]').at(-1) as HTMLElement | undefined)?.click();
+    await until(() => present('.course.open .course-chapters'), 3000);
+    (all('.course.open .course-chapters > .step > .step-row > .step-line').at(-1) as HTMLElement | undefined)?.click();
+    await pause(300);
     await step('side-reason', [['side-in-line', () => aligned('.chat')], ['side-reason-kept', () => all('.msg.work .step-no').at(-1)?.textContent === '已拒绝· 上传目录里有用户的文件，保留'], ['side-reason-once', () => !(all('.msg.work .step-no').at(-1)?.closest('.step-row')?.textContent ?? '').includes('未获批准')], ['side-not-run', () => text('.chat').includes('refresh.bak')]]);
 
     // A narrow window.

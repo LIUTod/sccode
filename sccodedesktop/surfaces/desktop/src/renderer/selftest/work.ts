@@ -230,7 +230,7 @@ async function everyday({ step }: Walk): Promise<void> {
   both?.click();
   await pause(260);
   await step('step-thoughts', [
-    ['thoughts-in-place', () => [...document.querySelectorAll('.stretch.open > .stretch-in > .step-fold ol > .step')].map((one) => (one.matches('.thinks') ? 't' : 's')).join('') === 'tsts'],
+    ['thoughts-in-place', () => [...document.querySelectorAll('.stretch.open .step-fold ol > .step')].map((one) => (one.matches('.thinks') ? 't' : 's')).join('') === 'tsts'],
     ['thoughts-timed', () => /\d 秒/.test($('.stretch.open .thinks .step-time')?.textContent ?? '')],
   ]);
   both?.click();

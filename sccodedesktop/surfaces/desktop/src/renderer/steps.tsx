@@ -510,6 +510,27 @@ function ThoughtRow({ session, thinking }: { readonly session: string; readonly 
   );
 }
 
+const OVER = { live: false, asking: false, awaited: '', answers: false } as const;
+/** Steps of a turn that is over, a row each, and what was thought before each (`stretches.ts`). */
+export const StepRows = memo(function StepRows({ session, project, calls: made, thoughts }: { readonly session: string; readonly project: string; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking> }) {
+  const calls = useMemo(() => made.map(seenAs), [made]);
+  const thought = (before: string) => {
+    const thinking = thoughts.get(before);
+    return thinking === undefined ? null : <ThoughtRow session={session} thinking={thinking} />;
+  };
+  return (
+    <ol>
+      {calls.map((call) => (
+        <Fragment key={call.id}>
+          {thought(call.id)}
+          <StepRow call={call} session={session} project={project} {...OVER} />
+        </Fragment>
+      ))}
+      {thought('')}
+    </ol>
+  );
+});
+
 /** The latest steps of the one member that works, under the line that gave it its task. */
 function AtWork({ session, project, call, waits }: { readonly session: string; readonly project: string; readonly call: CallView; readonly waits: boolean }) {
   const member = useStore((state) => memberOf(state.members[leadOf(session)]?.members, call));

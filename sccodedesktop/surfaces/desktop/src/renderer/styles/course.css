@@ -1,0 +1,50 @@
+/* A turn that is over, as one line (course.tsx): the same row the turn's line was, on the same edges. Its arrow stands where
+   the bars stood, the squares begin where the words began, and the time ends where the clock did. */
+.course { --saw: 17%; --ran: 42%; }
+:root[data-theme="dark"] .course { --saw: 20%; --ran: 46%; }
+.course-line { min-height: var(--h-m); }
+/* The whole row is pressed; the squares lie over it, and are pressed themselves. */
+.course-line > .course-button { position: absolute; inset: 0; height: auto; padding-top: calc((var(--h-m) - 14px) / 2); }
+.course-line > .course-button > .chev { align-self: flex-start; }
+.course-over { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 0 12px; padding: 0 12px 0 28px; color: var(--fg-2); pointer-events: none; }
+.course-line:hover > .course-over { color: var(--fg); }
+.course-run { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 6px; margin-left: -2px; padding-block: calc((var(--h-m) - 16px) / 2); pointer-events: auto; }
+.course-part { display: flex; flex-wrap: wrap; row-gap: 8px; }
+.course-cell { --ink: color-mix(in srgb, var(--fg) var(--saw), transparent); position: relative; width: 12px; height: 16px; padding: 0; border: 0; background: transparent; }
+.course-cell.ran { --ink: color-mix(in srgb, var(--fg) var(--ran), transparent); }
+.course-cell.did { --ink: var(--fg); }
+.course-cell.bad { --ink: var(--bad); }
+.course-cell::after { content: ""; position: absolute; inset: 4px 2px; border-radius: var(--r-hair); background: var(--ink); }
+.course-cell.bad::after { inset-block: 1px; }
+.course-cell.not::after { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) var(--ran), transparent); }
+/* What can be pressed is taller than what is seen, as far as the next row of them. */
+.course-cell::before { content: ""; position: absolute; inset: -4px 0; }
+.course-cell:hover::after { outline: 1.5px solid var(--fg); outline-offset: 1px; }
+.course-cell:focus-visible { outline: none; }
+.course-cell:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 1px; }
+.course-facts { flex: 1 0 auto; max-width: 100%; display: flex; align-items: baseline; justify-content: flex-end; gap: 12px; height: var(--h-m); line-height: var(--h-m); font-size: 13px; }
+.course-facts > * { flex: none; }
+/* Of a few steps what was done stands after their squares, in the room that is left. */
+.course-facts > .course-did { flex: 0 1 auto; margin-right: auto; }
+.course-over.few > .course-run { flex: none; }
+.course-over.few > .course-facts { flex: 1 1 0; min-width: 0; }
+.course-tip { position: absolute; left: 0; z-index: 5; max-width: min(520px, 100%); display: flex; gap: 8px; padding: 6px 10px; border-radius: var(--r-row); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); font-size: 12px; line-height: 16px; color: var(--fg-3); white-space: nowrap; pointer-events: none; }
+.course-tip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-weight: 400; color: var(--fg); }
+.course-tip .bad { color: var(--bad); }
+/* Opened: a line for each thing said, its words under those of every other row of steps; what is in it, a step further in.
+   One thing said is no line: what is in it stands there at once. */
+.course-in { margin-inline: 4px; }
+.course-chapters .course-in { margin: 0 0 0 20px; }
+.course .course-in > ol { padding: 0 0 4px; }
+/* `--acts-at`: what can be done with what was said stands over its end (side.css); under it are the steps, and they are pressed. */
+.course-said { --thought-at: -28px; --thought-well: transparent; --acts-at: auto 8px 100% auto; position: relative; padding: 4px 8px 4px 24px; font-size: var(--say, 14px); }
+.course [data-step].arrived { position: relative; }
+.course [data-step].arrived::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--h-s); border-radius: var(--r-row); background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; opacity: 0; animation: arrived 1400ms var(--ease-out); }
+@container app (max-width: 619px) {
+  .course-over { flex-wrap: wrap; }
+  .course-facts > .course-did { display: none; }
+}
+@media (forced-colors: active) {
+  .course-cell::after { forced-color-adjust: none; }
+}
+@media (prefers-reduced-motion: reduce) { .course [data-step].arrived::before { animation: none; } }

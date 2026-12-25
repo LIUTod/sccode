@@ -7,7 +7,7 @@
 
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
-import { counting, moved, nearestHit, type Findable } from './find.ts';
+import { counting, heldIn, moved, nearestHit, type Findable } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { live } from './live.ts';
@@ -47,8 +47,12 @@ interface Read {
   /** Something in it is folded: it may hold more than is seen. */
   readonly folded: boolean;
 }
-/** What opens the part of an entry that is folded: a stretch of work, a step with steps of its own, a long piece of code. */
-const opener = (row: Element): HTMLButtonElement | null => row.querySelector<HTMLButtonElement>('.stretch-line[data-more][aria-expanded="false"], .step-line[data-more][aria-expanded="false"], .brought-tool[data-more][aria-expanded="false"], .codeblock.folded .unfold button');
+/** What opens the first part of an entry that is folded and may hold `query`: a stretch of work, a step with steps of its own, a long piece of code. */
+const opener = (row: Element, query: string): HTMLButtonElement | undefined =>
+  [...row.querySelectorAll<HTMLButtonElement>('.stretch-line[data-more][aria-expanded="false"], .step-line[data-more][aria-expanded="false"], .brought-tool[data-more][aria-expanded="false"], .codeblock.folded .unfold button')].find((one) => {
+    const words = heldIn.get(one)?.();
+    return words === undefined || occurrences(words, [query]).length > 0;
+  });
 /** What unfolds a long message the place is in, while it shows its beginning only. */
 const unfolder = (place: Range): HTMLButtonElement | null => place.startContainer.parentElement?.closest('.said-words.folded')?.parentElement?.querySelector<HTMLButtonElement>('.unfold-words') ?? null;
 
@@ -136,7 +140,7 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
     const read = (row: HTMLElement): void => {
       const key = row.dataset['entry']!;
       if (wanted === '') known.delete(key);
-      else known.set(key, { ranges: rangesIn(row, wanted), folded: opener(row) !== null });
+      else known.set(key, { ranges: rangesIn(row, wanted), folded: opener(row, wanted) !== undefined });
     };
     for (const row of box.querySelectorAll<HTMLElement>('[data-entry]')) read(row);
     setSeen((n) => n + 1);
@@ -216,8 +220,8 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
         if (top < roof || bottom > floor) box.scrollTo({ top: box.scrollTop + top - roof - (floor - roof) / 3, behavior: 'instant' });
       } else if (row !== undefined) {
         // It is in this entry, and not on screen: a stretch of work closed, or a long piece of code folded.
-        const closed = opener(row);
-        if (closed === null) going.current = undefined;
+        const closed = opener(row, wanted);
+        if (closed === undefined) going.current = undefined;
         else closed.click();
       }
     }

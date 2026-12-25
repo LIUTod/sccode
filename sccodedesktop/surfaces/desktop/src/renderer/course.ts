@@ -1,0 +1,168 @@
+/**
+ * The course of a turn that is over: what it went through before its last words, in chapters. A chapter begins with
+ * something the model said and holds the steps that followed; the line that stands for them all has a square for each
+ * step, as dark as what it touched: looked at, run, changed; one that failed is said by its colour and its height. Pure.
+ */
+
+import type { CallView } from '@sccode/session/transcript';
+import { kindOfStep } from '@sccode/session/words';
+
+import { failuresIn, stateOf } from './stepview.ts';
+import type { Thinking } from './stretches.ts';
+
+/** What stands between two things that keep their place: words with the row they were (`body`), what was thought, steps. */
+export type Part<B> =
+  /** `on`: it goes on with the words before it (`pieces.ts`). */
+  | { readonly kind: 'words'; readonly key: string; readonly text: string; readonly body: B; readonly on?: boolean; readonly at?: string | undefined }
+  | { readonly kind: 'thought'; readonly key: string; readonly body: B }
+  | { readonly kind: 'steps'; readonly key: string; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking> };
+
+export interface Chapter<B> {
+  readonly key: string;
+  /** What was said at its beginning, in Markdown; empty where the work went on without a word. */
+  readonly text: string;
+  /** That, and what was thought with no step after it, as rows. */
+  readonly rows: readonly B[];
+  readonly calls: readonly CallView[];
+  /** What was thought before each step (`stretches.ts`). */
+  readonly thoughts: ReadonlyMap<string, Thinking>;
+  /** How long its steps took, from its words to the end of the last; undefined where the record does not say. */
+  readonly ms?: number;
+}
+
+const endOf = ({ began, result }: CallView): number => Date.parse(began ?? '') + (result?.ms ?? 0);
+
+/**
+ * From the first of what is known to have a time to the end of the last step; undefined where the record says none.
+ * `until`: when what comes after it was there. What a step took holds its wait for the person's yes, which came before it began.
+ */
+export function tookIn(parts: readonly Part<unknown>[], until?: string): number | undefined {
+  const calls = parts.flatMap((part) => (part.kind === 'steps' ? part.calls : []));
+  const begins = parts.flatMap((part) => (part.kind === 'words' ? [part.at] : part.kind === 'steps' ? [part.calls[0]?.began] : [])).find((at) => at !== undefined);
+  const ms = Math.min(Math.max(...calls.map(endOf)), until === undefined ? Infinity : Date.parse(until)) - Date.parse(begins ?? '');
+  return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
+}
+
+export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapter<B>[] {
+  interface Open {
+    readonly key: string;
+    text: string;
+    readonly rows: B[];
+    readonly calls: CallView[];
+    readonly thoughts: Map<string, Thinking>;
+    readonly at?: string | undefined;
+  }
+  const open: Open[] = [];
+  /** Thought with nothing after it yet: it is of what comes next. */
+  let ahead: { readonly key: string; readonly rows: B[] } | undefined;
+  const begin = (key: string, at?: string): Open => {
+    const next: Open = { key: ahead?.key ?? key, text: '', rows: ahead?.rows ?? [], calls: [], thoughts: new Map(), at };
+    ahead = undefined;
+    open.push(next);
+    return next;
+  };
+  for (const part of parts) {
+    if (part.kind === 'thought') {
+      ahead ??= { key: part.key, rows: [] };
+      ahead.rows.push(part.body);
+      continue;
+    }
+    const last = open.at(-1);
+    if (part.kind === 'words') {
+      const its = part.on === true && last !== undefined ? last : begin(part.key, part.at);
+      its.text += part.text;
+      its.rows.push(part.body);
+      continue;
+    }
+    const its = last === undefined || ahead !== undefined ? begin(part.key) : last;
+    its.calls.push(...part.calls);
+    for (const [before, thinking] of part.thoughts) its.thoughts.set(before, thinking);
+  }
+  if (ahead !== undefined) begin(ahead.key);
+  return open.map(({ at, ...its }, n) => {
+    const ms = tookIn([...(at === undefined ? [] : [{ kind: 'words', key: '', text: '', body: undefined, at } as const]), { kind: 'steps', key: '', calls: its.calls, thoughts: its.thoughts }], open.slice(n + 1).find((one) => one.at !== undefined)?.at ?? until);
+    return { ...its, ...(ms === undefined ? {} : { ms }) };
+  });
+}
+
+/** What a step touched: `not` was not done, by the person's no or because the turn was over. The later ones stand out more. */
+export const TONES = ['not', 'saw', 'ran', 'did', 'bad'] as const;
+export type Tone = (typeof TONES)[number];
+
+const LOOKS: ReadonlySet<string> = new Set(['read', 'recall', 'fetch', 'search', 'watch', 'ask']);
+const CHANGES: ReadonlySet<string> = new Set(['write', 'edit']);
+
+export function toneOf(call: CallView): Tone {
+  const state = stateOf(call, false);
+  if (state === 'failed') return 'bad';
+  if (state !== 'done') return 'not';
+  // A script is as much as the most of what it called.
+  const changes = (one: CallView): boolean => (CHANGES.has(kindOfStep(one)) && one.result?.ok === true) || one.nested.some(changes);
+  return changes(call) ? 'did' : LOOKS.has(kindOfStep(call)) ? 'saw' : 'ran';
+}
+
+/** One square: a step, or, of very many, a few that follow one another. */
+export interface Square {
+  /** The chapter of the step it is gone to by, by its place. */
+  readonly chapter: number;
+  readonly calls: readonly CallView[];
+  readonly tone: Tone;
+  /** The step it is gone to by: the one that gives it its tone. */
+  readonly call: CallView;
+}
+/** As many squares as fill four lines at the width of the words; of more steps each stands for several. */
+export const SQUARES = 160;
+
+/** The squares in the order of the steps, those of a chapter together; where each stands for several steps, all in one row. */
+export function squaresOf(chapters: readonly Pick<Chapter<unknown>, 'calls'>[], most = SQUARES): readonly (readonly Square[])[] {
+  const all = chapters.flatMap(({ calls }, chapter) => calls.map((call) => ({ call, chapter, tone: toneOf(call) })));
+  if (all.length <= most) return chapters.map((_, n) => all.filter(({ chapter }) => chapter === n).map((one) => ({ ...one, calls: [one.call] })));
+  const each = Math.ceil(all.length / most);
+  return [
+    Array.from({ length: Math.ceil(all.length / each) }, (_, n): Square => {
+      const its = all.slice(n * each, (n + 1) * each);
+      const tone = TONES.findLast((one) => its.some((step) => step.tone === one))!;
+      return { ...its.find((step) => step.tone === tone)!, calls: its.map(({ call }) => call) };
+    }),
+  ];
+}
+
+export const failuresOf = (chapters: readonly Pick<Chapter<unknown>, 'calls'>[]): number => chapters.reduce((sum, { calls }) => sum + failuresIn(calls), 0);
+
+/** What of a list of rows makes one line: `line` stands for the rows of `parts`, any other row keeps its place. */
+export type Folded<R, B> = { readonly row: R } | { readonly line: readonly Part<B>[]; readonly rows: readonly R[]; readonly from: number };
+
+/**
+ * The rows of a turn that is over, with what led to its last words folded: between two rows that keep their place (words
+ * the person added, a question, the members, a command of the person's) all of it is one line. `beside` rows (what is
+ * noted of a step) stand under that line. Fewer than two steps say more as they are. Nothing is folded after the last
+ * words, nor in a turn in which the model said none.
+ */
+export function folded<R extends { readonly part?: Part<B> | undefined }, B>(rows: readonly R[], beside: (row: R) => boolean): readonly Folded<R, B>[] {
+  let last = rows.findLastIndex((row) => row.part?.kind === 'words');
+  while (last > 0 && rows[last]!.part?.kind === 'words' && (rows[last]!.part as { readonly on?: boolean }).on === true) last -= 1;
+  const found: Folded<R, B>[] = [];
+  let run: R[] = [];
+  let from = 0;
+  const close = (): void => {
+    const its = run.filter((row) => row.part !== undefined);
+    const steps = its.reduce((sum, { part }) => sum + (part!.kind === 'steps' ? part!.calls.length : 0), 0);
+    if (steps < 2) found.push(...run.map((row) => ({ row })));
+    else {
+      found.push({ line: its.map((row) => row.part!), rows: its, from });
+      found.push(...run.filter((row) => row.part === undefined).map((row) => ({ row })));
+    }
+    run = [];
+  };
+  for (const [at, row] of rows.entries()) {
+    if (at < last && (row.part !== undefined || (run.length > 0 && beside(row)))) {
+      if (run.length === 0) from = at;
+      run.push(row);
+      continue;
+    }
+    close();
+    found.push({ row });
+  }
+  close();
+  return found;
+}

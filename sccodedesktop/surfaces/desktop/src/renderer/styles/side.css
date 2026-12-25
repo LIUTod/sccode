@@ -134,8 +134,8 @@
 .selbar.over-words { position: absolute; z-index: 5; animation: pop-in var(--t-press) var(--ease-out); }
 .msg.agent { position: relative; }
 /* 在回答最後一行的下面，挨着它：指針移過去時還在這條回答裡 */
-.answer-acts { position: absolute; left: -4px; top: 100%; z-index: 2; opacity: 0; pointer-events: none; transition: opacity var(--t-press) linear; }
-.msg.agent:hover .answer-acts, .msg.agent:focus-within .answer-acts { opacity: 1; pointer-events: auto; transition: opacity var(--t-press) linear 180ms; }
+.answer-acts { position: absolute; inset: var(--acts-at, 100% auto auto -4px); z-index: 2; opacity: 0; pointer-events: none; transition: opacity var(--t-press) linear; }
+:is(.msg.agent, .reply):is(:hover, :focus-within) .answer-acts { opacity: 1; pointer-events: auto; transition: opacity var(--t-press) linear 180ms; }
 
 /* ---------- Finding in the session ---------- */
 .findbar { position: absolute; top: calc(var(--tools-h) + 8px); right: 12px; z-index: 6; display: flex; align-items: center; gap: 2px; width: min(420px, calc(100% - 24px)); height: 40px; padding: 0 6px 0 12px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-open) var(--ease-out); transform-origin: 100% 0; }

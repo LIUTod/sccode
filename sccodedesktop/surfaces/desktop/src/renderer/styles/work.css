@@ -150,7 +150,10 @@
 .step-fold > div { min-height: 0; min-width: 0; }
 .step-fold.opens { animation: fold-open var(--t-open) var(--ease-out); }
 .step-fold.closes { animation: fold-open var(--t-open) var(--ease-out) reverse forwards; }
-.step-fold.opens > div, .step-fold.closes > div { overflow: hidden; }
+/* Cut off while it moves; once it stands, what its rows bring up may leave it. */
+.step-fold.opens > div { animation: fold-cut var(--t-open); }
+.step-fold.closes > div { overflow: hidden; }
+@keyframes fold-cut { from, to { overflow: hidden; } }
 @keyframes fold-open { from { grid-template-rows: 0fr; opacity: 0; } }
 
 .step-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 4px 12px 12px 28px; font-size: 13px; user-select: text; }
@@ -278,7 +281,7 @@
 @media (prefers-reduced-motion: reduce) {
   .turn-light, .turn-dots .now::after { display: none; }
   .rolls > *, .turn-dots i::before { animation: none; transition: none; }
-  .step-fold.opens, .step-fold.closes, .step-acts { animation: none; }
+  .step-fold.opens, .step-fold.opens > div, .step-fold.closes, .step-acts { animation: none; }
   .stretch .chev { transition: none; }
 }
 
@@ -295,7 +298,8 @@
 
 /* ---------- 思考：和步驟同一種底、同一種高，字在同一條線上 ---------- */
 /* 在話前面的；兩步之間的寫在工作行裡。思考時最後想到的一句跟在後面、右邊是秒數；答了以後收成「已思考 N 秒」 */
-.thought { margin: 0 0 12px; border-radius: var(--r-well); background: var(--sunk); font-size: 13px; }
+/* `--thought-at`, `--thought-well`: among the steps of a turn that is over (course.css) its words begin where theirs do, in the well they are in. */
+.thought { margin: 0 0 12px var(--thought-at, 0); border-radius: var(--r-well); background: var(--thought-well, var(--sunk)); font-size: 13px; }
 .thought:last-child { margin-bottom: 0; }
 .thought-head { display: flex; align-items: baseline; gap: 6px; width: 100%; height: var(--h-m); line-height: var(--h-m); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-well); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; user-select: none; transition: color var(--t-press) linear; }
 .thought-head:hover { color: var(--fg); }

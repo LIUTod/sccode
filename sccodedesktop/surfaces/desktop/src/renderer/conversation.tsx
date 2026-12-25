@@ -16,8 +16,11 @@ import { turnsThatChanged, type TurnThatChanged } from './changed.ts';
 import { clock } from './clock.ts';
 import { CrewTree } from './crewtree.tsx';
 import { readComments } from './comments.ts';
+import { chaptersOf, folded, tookIn, type Part as CoursePart } from './course.ts';
+import { Course, openCourse, wordsOfCourse, workWords } from './course.tsx';
 import { Found } from './earlier.tsx';
 import { CopyWords, FailureCard, Foot } from './ending.tsx';
+import { endedWell } from './endwords.ts';
 import { sizeOf } from './filechange.tsx';
 import { crowdedWords } from './failures.ts';
 import { FindBar } from './findbar.tsx';
@@ -34,7 +37,7 @@ import { importedEntries, useReading } from './imported.tsx';
 import { splitQuotes } from './inputs.ts';
 import { useKept } from './kept.ts';
 import { Markdown } from './markdown.tsx';
-import { reducedMotion } from './motion.ts';
+import { OUT, reducedMotion } from './motion.ts';
 import { NewPage } from './newpage.tsx';
 import { Noted } from './noted.tsx';
 import { CommentsSent } from './notes.tsx';
@@ -89,6 +92,10 @@ interface Entry {
   readonly goes?: Goes;
   /** What finding in the session looks through (`findbar.tsx`). */
   readonly find?: (() => string) | undefined;
+  /** What it is of the way to a turn's last words, which is one line once the turn is over (`course.ts`). */
+  readonly part?: CoursePart<ReactNode>;
+  /** Opens what in it is closed over the words for which `says` holds; whether anything was. */
+  readonly open?: (says: (text: string) => boolean) => boolean;
 }
 
 /** What was said, without a long text brought along with it (`name`): that stands on its own below the words. */
@@ -224,7 +231,7 @@ const Answer = memo(function Answer({ session, name, said, turn, aside = false, 
   const thought = bare ? '' : [said?.thought ?? '', liveThought].filter((one) => one !== '').join('\n\n');
   const streaming = said === undefined && to === undefined;
   return (
-    <div className={broken ? 'broken' : undefined}>
+    <div className={broken ? 'reply broken' : 'reply'}>
       {thought === '' ? null : <Thought session={session} name={`${session}:${name}`} text={thought} ms={ms} also={goes && liveThought !== ''} />}
       {text === '' ? null : <AgentWords text={text} streaming={streaming} />}
       {said === undefined || text === '' || more ? null : <AnswerActs text={whole ?? text} turn={turn} session={session} aside={aside} />}
@@ -282,16 +289,6 @@ export function AgentWords({ text, streaming }: { readonly text: string; readonl
 const ends = new Map<string, (smooth: boolean) => void>();
 export const showEnd = (session: string): void => ends.get(session)?.(false);
 
-/** The steps of a stretch of work as its rows read when it is open. */
-const workWords = (calls: readonly CallView[], project: string): string =>
-  calls
-    .map((made) => {
-      const call = seenAs(made);
-      const { verb, object } = step(call, project, getPrefs().language, call.result !== undefined);
-      return [`${verb} ${object}`, ...(call.nested.length === 0 ? [] : [workWords(call.nested, project)])].join('\n');
-    })
-    .join('\n');
-
 /** Working memory set aside: one line saying so, and the handoff that now stands for what came before, on asking. */
 function Handoff({ item, name }: { readonly item: Extract<Item, { kind: 'handoff' }>; readonly name: string }) {
   const [open, setOpen] = useKept(`handoff:${name}`, false);
@@ -327,6 +324,8 @@ interface Around {
   readonly last: boolean;
   /** The session waits for a yes of the person's. */
   readonly asking: boolean;
+  /** It ran while it was looked at, and still stands as it did then (`unfolded`). */
+  readonly stands: boolean;
 }
 
 /** What was made of a turn, kept while neither it nor what it depends on changed. `given`: `around` as one string, made once for all the turns it is around. */
@@ -411,7 +410,7 @@ function asidesOf({ lines, id: session, project, model, running }: Shown): Reado
 }
 
 /** `changed`: what it changed, by the record; nothing for a turn carried from another session. `asides`: what is said of the model since it began. */
-function turnEntries(turn: TurnView, { session, project, prefix, still, member, last, asking }: Around, changed: TurnThatChanged | undefined, asides: readonly Aside[]): Entry[] {
+function turnEntries(turn: TurnView, { session, project, prefix, still, member, last, asking, stands }: Around, changed: TurnThatChanged | undefined, asides: readonly Aside[]): Entry[] {
   const entries: Entry[] = [];
   const note = (key: string, body: ReactNode): void => void entries.push({ key, kind: 'note', said: false, guess: NOTE_HEIGHT, body });
   const live = turn.state === 'running';
@@ -430,10 +429,14 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
     guess: LINE_HEIGHT,
     find: () => workWords(calls, project),
     body: <Steps session={session} project={project} name={key} calls={calls} thoughts={thoughts} live={live} asking={live && asking} />,
+    part: { kind: 'steps', key, calls, thoughts },
   });
   /** The last steps, and which row they are. */
   let latest: { readonly at: number; readonly piece: Extract<Piece, { kind: 'steps' }> } | undefined;
-  const thoughtRow = (of: Thinking, goes = false): Entry => ({ key: of.key, kind: 'agent', said: false, guess: LINE_HEIGHT, body: <Answer session={session} name={of.key} said={{ thought: of.text, text: '', ms: of.ms }} goes={goes} />, ...(goes ? { goes: { thinking: of } } : {}) });
+  const thoughtRow = (of: Thinking, goes = false): Entry => {
+    const body = <Answer session={session} name={of.key} said={{ thought: of.text, text: '', ms: of.ms }} goes={goes} />;
+    return { key: of.key, kind: 'agent', said: false, guess: LINE_HEIGHT, body, part: { kind: 'thought', key: of.key, body }, ...(goes ? { goes: { thinking: of } } : {}) };
+  };
   /** The last row of thinking, and which it is: while nothing is shown under it, what is thought next goes into it. */
   let thinking: { readonly at: number; readonly of: Thinking } | undefined;
   const thinks = (): typeof thinking => (thinking?.at === entries.length - 1 ? thinking : undefined);
@@ -487,7 +490,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
         for (const [n, said] of pieces.entries()) {
           const more = n < pieces.length - 1;
           const body = <Answer session={session} name={key} said={said} turn={prefix === '' ? turn.n : undefined} aside={!member} more={more} whole={pieces.length > 1 && !more ? text : undefined} {...(bare && n === 0 ? { bare } : {})} />;
-          entries.push({ key: pieceKey(key, n), kind: 'agent', said: !more, on: n > 0, guess: guessOf(said.text), find: () => said.text, body });
+          entries.push({ key: pieceKey(key, n), kind: 'agent', said: !more, on: n > 0, guess: guessOf(said.text), find: () => said.text, body, part: { kind: 'words', key: pieceKey(key, n), text: said.text, body, on: n > 0, at: item.at } });
         }
       } else {
         // The program's words to the model: one line where the person would want to know, else nothing (`appwords.ts`).
@@ -501,7 +504,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
       note(key, crowdedWords(item));
     }
   }
-  if (prefix !== '') return entries;
+  if (prefix !== '') return [...withCourses(turn, entries, { session, project }).entries];
   if (live) {
     sayUntil(Infinity);
     // Nothing came after the last steps: they are in the turn's line.
@@ -511,6 +514,8 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
     return entries;
   }
   for (let one = asides[said]; one?.during === true; one = asides[(said += 1)]) entries.push(asideRow(one));
+  const { entries: its, whole } = stands ? { entries: [...entries], whole: false } : withCourses(turn, entries, { session, project });
+  entries.splice(0, entries.length, ...its);
   const shown = pagesShown(turn.items);
   if (changed?.over === true || shown.length > 0) {
     entries.push({
@@ -525,9 +530,37 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   if (turn.state === 'failed') entries.push({ key: end, kind: 'ended', said: false, guess: last ? 130 : NOTE_HEIGHT, body: <FailureCard turn={turn} last={last && !still} /> });
   // A turn of its own that only set the working memory aside says so already.
   // Nothing was asked of the model (the program only noted something, as when a side question became a session): no end to say.
-  else if (turn.state !== 'done' || turn.items.some((item) => item.kind !== 'handoff' && !(item.kind === 'words' && item.who === 'app'))) entries.push({ key: end, kind: 'ended', said: false, guess: NOTE_HEIGHT, body: <Foot turn={turn} last={last && !still} /> });
+  else if (turn.state !== 'done' || turn.items.some((item) => item.kind !== 'handoff' && !(item.kind === 'words' && item.who === 'app'))) entries.push({ key: end, kind: 'ended', said: false, guess: NOTE_HEIGHT, body: <Foot turn={turn} last={last && !still} said={whole} /> });
   sayUntil(Infinity);
   return entries;
+}
+
+/** What is noted of a step stands under the line its step is folded into. */
+const beside = ({ kind }: Entry): boolean => kind.startsWith('note');
+
+/** The rows of a turn that is over, with the way to its last words as one line. `whole`: that line says all its steps and all its time. */
+function withCourses(turn: TurnView, rows: readonly Entry[], { session, project }: { readonly session: string; readonly project: string }): { readonly entries: readonly Entry[]; readonly whole: boolean } {
+  const all = folded<Entry, ReactNode>(rows, beside);
+  const lines = all.filter((one) => 'line' in one);
+  const whole = endedWell(turn) && lines.length === 1 && lines[0]!.line.reduce((sum, part) => sum + (part.kind === 'steps' ? part.calls.length : 0), 0) === turn.steps;
+  const entries = all.map((one, n): Entry => {
+    if ('row' in one) return one.row;
+    const name = `course:${one.rows[0]!.key}`;
+    const next = all[n + 1];
+    const after = next !== undefined && 'row' in next && next.row.part?.kind === 'words' ? next.row.part.at : undefined;
+    const chapters = chaptersOf(one.line, after ?? turn.ended);
+    const ms = whole && turn.ended !== undefined ? Date.parse(turn.ended) - Date.parse(turn.started) : tookIn(one.line, after ?? turn.ended);
+    return {
+      key: name,
+      kind: 'work course-row',
+      said: false,
+      guess: LINE_HEIGHT,
+      find: () => wordsOfCourse(chapters, project),
+      open: (says) => openCourse(session, name, chapters, project, says),
+      body: <Course session={session} project={project} name={name} chapters={chapters} ms={ms} />,
+    };
+  });
+  return { entries, whole };
 }
 
 /** The turns of what a fork carries on from, read once. */
@@ -543,7 +576,7 @@ const GOING = 'going:';
 const NONE_SPOKEN: Shown['spoken'] = [];
 
 /** `speaking`: words of the model's are streaming, and where the pieces of them after the first begin; `asking`: a key waits for the person. */
-function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType<typeof transcript>['undos'], restores: ReturnType<typeof transcript>['restores'], speaking: readonly number[] | undefined, asking: boolean): Entry[] {
+function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType<typeof transcript>['undos'], restores: ReturnType<typeof transcript>['restores'], speaking: readonly number[] | undefined, asking: boolean, stands: ReadonlySet<number>): Entry[] {
   const entries: Entry[] = [];
   const note = (key: string, body: ReactNode): void => void entries.push({ key, kind: 'note', said: false, guess: NOTE_HEIGHT, body });
   const changed = turnsThatChanged(session.lines, session.running);
@@ -569,7 +602,7 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   for (const [index, carried] of (session.carried ?? []).entries()) {
     const shown = carriedTurns.get(carried) ?? transcript(carried.lines, carried.turn).turns;
     carriedTurns.set(carried, shown);
-    const around: Around = { session: carried.session, project: session.project, prefix: `c${String(index)}:`, still: true, member: session.member !== undefined, last: false, asking: false };
+    const around: Around = { session: carried.session, project: session.project, prefix: `c${String(index)}:`, still: true, member: session.member !== undefined, last: false, asking: false, stands: false };
     const given = givenBy(around);
     for (const turn of shown) entries.push(...rowsOfTurn(turn, around, given));
     note(`carried${String(index)}`, t('以上来自「{title}」第 {turn} 轮及之前；新会话从这里开始', { title: carried.title, turn: carried.turn }));
@@ -578,12 +611,12 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   const asides = asidesOf(session);
   // Before the first turn.
   entries.push(...(asides.get(0) ?? []).map(asideRow));
-  const around: Around = { session: session.id, project: session.project, prefix: '', still: session.member !== undefined, member: session.member !== undefined, last: false, asking: false };
+  const around: Around = { session: session.id, project: session.project, prefix: '', still: session.member !== undefined, member: session.member !== undefined, last: false, asking: false, stands: false };
   const given = givenBy(around);
   for (const turn of turns) {
     const at = entries.length;
-    const its = turn === last ? { ...around, last: !session.running, asking } : around;
-    entries.push(...rowsOfTurn(turn, its, turn === last ? givenBy(its) : given, changed.get(turn.n), asides.get(turn.n)));
+    const its = turn === last || stands.has(turn.n) ? { ...around, stands: stands.has(turn.n), ...(turn === last ? { last: !session.running, asking } : {}) } : around;
+    entries.push(...rowsOfTurn(turn, its, its === around ? given : givenBy(its), changed.get(turn.n), asides.get(turn.n)));
     // The row where the turn begins, for going to it (`place.ts`).
     if (entries[at] !== undefined) entries[at] = beginning(entries[at], turn.n);
     undoNotes(turn.n);
@@ -645,11 +678,16 @@ function beginning(entry: Entry, turn: number): Entry {
   return with_;
 }
 
+/** A turn is over and its last words are still coming out (`stream.ts`, `nextShown`): lines nearer to it, or to the one before, than this are theirs. */
+const LAST_WORDS_MS = 300;
 /** Less than this, in px, is a finger that rests on a touchpad; and so long the browser may take to begin what a wheel asked for. */
 const LEAST_TURN = 2;
 const LIFTS_MS = 200;
 /** What each session's rows measured when last drawn, by key: what stands for them while they are not (`windowing.ts`). */
 const measured = new Map<string, Map<string, number>>();
+/** So long after something was pressed the page grows for it; and how long the rows over a turn that is folded take to come down. */
+const PRESSED_MS = 400;
+const FOLDS_MS = 200;
 const measuredIn = (id: string): Map<string, number> => {
   const had = measured.get(id);
   if (had !== undefined) return had;
@@ -661,13 +699,20 @@ const measuredIn = (id: string): Map<string, number> => {
 /** Where each session's view was left: following its end, or at a row, so far under the top of the view. */
 const left = new Map<string, { readonly following: boolean; readonly key?: string | undefined; readonly offset: number }>();
 
+/**
+ * By session, the turns that ran while they were looked at: they stand as they did until they can be folded without
+ * anything the person reads moving (`Conversation`). A turn opened from the record is folded from the first.
+ */
+const unfolded = new Map<string, ReadonlySet<number>>();
+const NONE_STAND: ReadonlySet<number> = new Set();
+
 /** A session whose tab was closed: nothing of its rows is kept but where its view was. */
 let tabs = getState().tabs;
 subscribe(() => {
   const now = getState().tabs;
   if (now === tabs) return;
   tabs = now;
-  for (const kept of [seen, measured]) for (const id of kept.keys()) if (!now.includes(id)) kept.delete(id);
+  for (const kept of [seen, measured, unfolded]) for (const id of kept.keys()) if (!now.includes(id)) kept.delete(id);
 });
 
 /** One row. It is measured as it is drawn, and moves in only when it is new. */
@@ -718,18 +763,32 @@ export function Conversation({ id }: { readonly id: string }) {
   const view = useRef(900);
   /** When the wheel was last turned up under words that come. */
   const lifted = useRef(-Infinity);
+  /** When its turn was over, or a line of its last words came since; endless while one is under way. */
+  const ran = useRef(-Infinity);
+  useLayoutEffect(() => {
+    if (!running) return;
+    ran.current = Infinity;
+    return () => void (ran.current = performance.now());
+  }, [running]);
+  /** When something in it was last opened or closed by hand, with no turn under way. */
+  const pressed = useRef(-Infinity);
   const drawn = useRef<Span | undefined>(undefined);
   const [away, setAway] = useState(!following.current);
   const [unseen, setUnseen] = useState(false);
   const [, redraw] = useState(0);
+  // Ended while another was in view: there was nothing to keep in its place, but for someone who had gone up in it.
+  useState(() => void (left.get(id)?.following !== false && unfolded.delete(id)));
+  const stands = unfolded.get(id) ?? NONE_STAND;
 
   const entries = useMemo(() => {
     if (lines === undefined) return [];
     const { turns: read, undos, restores } = transcriptOf(lines);
     const turns = turnsNow(read, running, unsaved);
-    const own = entriesOf({ id, project, running, member, carried, lines, spoken, unsaved, model }, turns, undos, restores, speaking, asking);
+    const now = turns.at(-1);
+    if (now?.state === 'running' && !stands.has(now.n)) unfolded.set(id, new Set([...stands, now.n]));
+    const own = entriesOf({ id, project, running, member, carried, lines, spoken, unsaved, model }, turns, undos, restores, speaking, asking, stands);
     return brought === undefined ? own : [...importedEntries(brought, reading, turns.length > 0 || carried !== undefined), ...own];
-  }, [id, project, running, member, carried, lines, spoken, unsaved, model, speaking, asking, brought, reading]);
+  }, [id, project, running, member, carried, lines, spoken, unsaved, model, speaking, asking, stands, brought, reading]);
 
   const { density } = usePrefs();
   const rows = useMemo(() => {
@@ -856,7 +915,14 @@ export function Conversation({ id }: { readonly id: string }) {
     let tall = content.offsetHeight;
     const keep = (): void => {
       view.current = box.clientHeight;
-      if (following.current) {
+      if (performance.now() - pressed.current < PRESSED_MS) {
+        // Opened by hand under a view at its end: it opens downward, and what was pressed stays under the pointer.
+        following.current = box.scrollHeight - box.scrollTop - box.clientHeight <= 1;
+        setAway(!following.current);
+        seenAt(box);
+      } else if (following.current) {
+        const now = performance.now();
+        if (ran.current !== Infinity && now - ran.current < LAST_WORDS_MS) ran.current = now;
         box.scrollTop = box.scrollHeight;
         seenAt(box);
       } else if (content.offsetHeight > tall && getState().sessions[id]?.running === true) setUnseen(true);
@@ -889,6 +955,51 @@ export function Conversation({ id }: { readonly id: string }) {
       seenAt(box);
     }
   }, [entries]);
+
+  /** Where the rows stood before a turn was folded: those over it come down to where they are now. */
+  const stood = useRef<ReadonlyMap<string, number> | undefined>(undefined);
+  const [again, lookAgain] = useState(0);
+  // A turn that ran in view is folded once that moves nothing the person reads: the view is at its end and stays filled, or
+  // the next turn has begun; and neither the keyboard nor a selection is in what would be folded.
+  useLayoutEffect(() => {
+    const box = chat.current;
+    const drawnRows = [...(column.current?.querySelectorAll<HTMLElement>('[data-entry]') ?? [])];
+    const topOf = (row: HTMLElement): number => row.getBoundingClientRect().top;
+    if (stood.current !== undefined && box !== null) {
+      for (const row of drawnRows) {
+        const by = (stood.current.get(row.dataset['entry']!) ?? topOf(row)) - topOf(row);
+        if (by !== 0 && Math.abs(by) < box.clientHeight) row.animate([{ transform: `translateY(${String(by)}px)` }, { transform: 'none' }], { duration: FOLDS_MS, easing: OUT });
+      }
+      stood.current = undefined;
+    }
+    const its = unfolded.get(id);
+    if (box === null || lines === undefined || its === undefined || !following.current) return;
+    // Its last words are still coming out: once they are there.
+    const out = running ? 0 : ran.current + LAST_WORDS_MS - performance.now();
+    if (out > 0) {
+      const later = setTimeout(() => lookAgain((n) => n + 1), out);
+      return () => clearTimeout(later);
+    }
+    const turns = turnsNow(transcriptOf(lines).turns, running, unsaved);
+    const heights = measuredIn(id);
+    const gap = GAPS[getPrefs().density];
+    const folds = [...its].filter((n) => {
+      const turn = turns.find((one) => one.n === n);
+      if (turn === undefined) return true;
+      if (turn.state === 'running' || (turn === turns.at(-1) && running)) return false;
+      const gone = folded<Entry, ReactNode>(entries.filter((entry: Entry) => entry.of === n), beside).flatMap((one) => ('line' in one ? [one.rows] : []));
+      const less = gone.flat().reduce((sum, { key, guess }) => sum + (heights.get(key) ?? guess) + gap, 0) - gone.length * (LINE_HEIGHT + gap);
+      if (turn === turns.at(-1) && box.scrollHeight - box.clientHeight < less) return false;
+      const keys = new Set(gone.flat().map(({ key }) => key));
+      const selection = document.getSelection();
+      const held = [document.activeElement, ...(selection === null || selection.isCollapsed ? [] : [selection.anchorNode, selection.focusNode])];
+      return !drawnRows.some((row) => keys.has(row.dataset['entry']!) && held.some((one) => one !== null && row.contains(one)));
+    });
+    if (folds.length === 0) return;
+    if (!reducedMotion()) stood.current = new Map(drawnRows.map((row) => [row.dataset['entry']!, topOf(row)]));
+    unfolded.set(id, new Set([...its].filter((n) => !folds.includes(n))));
+    redraw((n) => n + 1);
+  }, [entries, running, unsaved, away, again]);
 
   const leaveEnd = (): void => {
     following.current = false;
@@ -924,6 +1035,9 @@ export function Conversation({ id }: { readonly id: string }) {
       // read would move it too, when rows take the place of the room that stood for them: the same to `onScroll` as the
       // person going up, and the end would be lost with no one having touched it.
       style={{ overflowAnchor: away ? 'auto' : 'none' }}
+      onClickCapture={(event) => {
+        if (!running && (event.target as Element).closest('[aria-expanded], .course-cell') !== null) pressed.current = performance.now();
+      }}
       // Turned up under words that come, the view is let go of at once: what the browser then moves begins with less than
       // a pixel, and the next line would put the view at its end again before the move is told.
       onWheel={({ deltaY, ctrlKey, target, currentTarget: box }) => {
