@@ -32,21 +32,27 @@ const turn = (began: string | undefined, more: Partial<TurnView> & { readonly sa
 const news = (turns: number, of = goal): string => goalNews(of, { turns, minutes: 0, tokens: 0 });
 
 describe('the turns a goal has had', () => {
-  it('begin at its first one, whatever came before, and take in what the person said between', () => {
-    const turns = [turn(undefined), turn(news(0, { ...goal, text: 'another' })), turn(news(0), { says: '## Two left\n\nof five', steps: 4, changed: ['a.ts', 'b.ts'] }), turn(undefined, { steps: 1 }), turn(news(2), { state: 'running', says: '' })];
-    const rounds = goalRounds(turns, 3);
+  const ns = (turns: readonly TurnView[]): readonly number[] => turns.map((one) => one.n);
+
+  it('are the ones the host counts, in their order, what came of each, and what the person said between', () => {
+    const turns = [turn(undefined), turn(news(0), { says: '## Two left\n\nof five', steps: 4, changed: ['a.ts', 'b.ts'] }), turn(undefined, { steps: 1 }), turn(news(2), { state: 'running', says: '' }), turn(news(3), { state: 'failed' })];
+    const rounds = goalRounds(turns, ns(turns.slice(1)));
     expect(rounds.map(({ n, came, words, files }) => [n, came, words, files])).toEqual([
       [1, 'did', 'Two left of five', 2],
       [2, 'ran', '', 0],
       [3, 'live', '', 0],
+      [4, 'bad', '', 0],
     ]);
-    expect(rounds.map((one) => one.turn)).toEqual(turns.slice(2).map((one) => one.n));
+    expect(rounds.map((one) => one.turn)).toEqual(ns(turns.slice(1)));
   });
-  it('are none before the first begins, though a goal before it had some', () => {
-    expect(goalRounds([turn(news(0)), turn(news(1))], 0)).toEqual([]);
+  it('are not those that came after its end, nor those before it once its own are taken back', () => {
+    const [before, first, second, ...after] = [turn(undefined), turn(news(0)), turn(news(1)), turn(undefined), turn(undefined), turn(undefined)] as const;
+    expect(goalRounds([before, first, second, ...after], [first.n, second.n]).map(({ n, turn: at }) => [n, at])).toEqual([[1, first.n], [2, second.n]]);
+    expect(goalRounds([before], [])).toEqual([]);
   });
-  it('are not more than there have been, when the first is not in view', () => {
-    expect(goalRounds([turn(news(3)), turn(news(4), { state: 'failed' })], 5).map(({ n, came }) => [n, came])).toEqual([[4, 'said'], [5, 'bad']]);
+  it('keep their places where one is not there to be shown yet', () => {
+    const [first, second] = [turn(news(0)), turn(news(1))];
+    expect(goalRounds([second], [first.n, second.n]).map((one) => one.n)).toEqual([2]);
   });
 });
 

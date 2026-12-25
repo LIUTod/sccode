@@ -5,7 +5,7 @@
  * what its members spent.
  */
 
-import { goalOf, goalTurnOf, type Goal, type NextGoal } from '@sccode/session/goal';
+import { goalOf, goalTurnOf, type Goal, type GoalUse, type NextGoal } from '@sccode/session/goal';
 
 import { phrase, t } from './i18n.ts';
 import { tokens } from './meters.ts';
@@ -14,12 +14,6 @@ import { scanned } from './scanned.ts';
 import type { Line, SessionState } from './store.ts';
 
 export { goalTurnOf };
-
-export interface GoalUse {
-  readonly turns: number;
-  readonly minutes: number;
-  readonly tokens: number;
-}
 
 /** The goal the record set last; none when none was set, it was taken away, or it ended. */
 export function goalIn(lines: readonly Line[]): Goal | undefined {
@@ -34,6 +28,11 @@ export const goalNow = (session: Pick<SessionState, 'lines' | 'goalNext'> | unde
 export const goalWords = (lines: readonly Line[] | undefined): string => (goalOf(setIn(lines ?? []).goal)?.text ?? '').replace(/\s+/g, ' ').trim();
 const setIn = scanned<{ goal: unknown }>(() => ({ goal: undefined }), (seen, line) => {
   if (line.kind === 'set' && line.what === 'goal') seen.goal = line.to;
+});
+
+/** Counts what changes how much of a goal is used: a turn begun, ended or taken back, the goal itself. The host is asked again then, not for each line written. */
+export const goalMarks = scanned(() => ({ n: 0 }), (seen, line) => {
+  if (line.kind === 'turn-start' || line.kind === 'turn-end' || line.kind === 'undo' || (line.kind === 'set' && line.what === 'goal')) seen.n += 1;
 });
 
 /** How it stands, in the window's words. */

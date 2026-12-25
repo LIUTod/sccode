@@ -3,7 +3,7 @@
  * a goal has had, for its small window; and whose words it is in. Pure.
  */
 
-import { badBudget, goalTurnOf, type Goal, type GoalBudget } from '@sccode/session/goal';
+import { badBudget, type Goal, type GoalBudget } from '@sccode/session/goal';
 import { plainLine } from '@sccode/session/titles';
 import type { Item, TurnView } from '@sccode/session/transcript';
 import { meant } from '@sccode/session/words';
@@ -56,27 +56,17 @@ export interface GoalRound {
 
 type Words = Extract<Item, { kind: 'words' }>;
 const textOf = ({ parts }: Words): string => parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
-/** Which turn of a goal it is, where the program began it as one. */
-const nthOf = (turn: TurnView): number | undefined => {
-  const began = turn.items.find((item) => item.kind === 'words');
-  return began?.kind === 'words' && began.who === 'app' ? goalTurnOf(textOf(began)) : undefined;
-};
 
-/** The turns of the goal set last, the first of them first; `had`: how many it has had, as the host counts them. What the person said in between counts as well. */
-export function goalRounds(turns: readonly TurnView[], had: number): readonly GoalRound[] {
-  let from = turns.length;
-  for (let at = turns.length - 1; at >= 0 && turns.length - at <= had; at -= 1) {
-    from = at;
-    if (nthOf(turns[at]!) === 1) break;
-  }
-  let n = had - (turns.length - from);
-  return turns.slice(from).map((turn) => {
-    n = nthOf(turn) ?? n + 1;
+/** The turns of the goal, the first of them first: those the host says are its own (`its`). What the person said in between counts as well. */
+export const goalRounds = (turns: readonly TurnView[], its: readonly number[]): readonly GoalRound[] =>
+  its.flatMap((of, at) => {
+    const turn = turns.find((one) => one.n === of);
+    if (turn === undefined) return [];
     const last = turn.items.findLast((item): item is Words => item.kind === 'words' && item.who === 'agent' && textOf(item).trim() !== '');
     return {
-      key: String(turn.n),
-      n,
-      turn: turn.n,
+      key: String(of),
+      n: at + 1,
+      turn: of,
       came: turn.state === 'running' ? 'live' : turn.state === 'failed' ? 'bad' : turn.changed.length > 0 ? 'did' : turn.steps > 0 ? 'ran' : 'said',
       words: last === undefined ? '' : plainLine(textOf(last), 160),
       files: turn.changed.length,
@@ -84,4 +74,3 @@ export function goalRounds(turns: readonly TurnView[], had: number): readonly Go
       ended: turn.ended,
     };
   });
-}

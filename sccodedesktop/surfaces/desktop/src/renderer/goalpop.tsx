@@ -7,16 +7,15 @@
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { Goal } from '@sccode/session/goal';
+import type { Goal, GoalUse } from '@sccode/session/goal';
 import { longWords } from '@sccode/session/words';
 
 import { goalRounds, MOST_SQUARES } from './goaldraft.ts';
-import { asGoal, goalIn, goalPill, goalState, goalWhy, type GoalNow, type GoalUse } from './goalview.ts';
+import { asGoal, goalIn, goalMarks, goalPill, goalState, goalWhy, type GoalNow } from './goalview.ts';
 import { t } from './i18n.ts';
 import { useInputWords } from './inputroom.ts';
 import { tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
-import { scanned } from './scanned.ts';
 import { transcriptOf } from './steady.ts';
 import { useSeconds } from './still.ts';
 import { actions, useStore, type Line } from './store.ts';
@@ -26,21 +25,18 @@ const NO_LINES: readonly Line[] = [];
 /** The dot each state shows: at work, waiting on the person, done, or still. */
 const DOTS: Readonly<Record<Goal['state'], string>> = { active: 'running', paused: 'unread', done: 'ok', blocked: 'waiting', out: 'unread', ended: 'unread' };
 const dotOf = ({ state, next }: GoalNow): string => (next === true ? 'unread' : DOTS[state]);
-const UNUSED: GoalUse = { turns: 0, minutes: 0, tokens: 0 };
-
-const marksIn = scanned(() => ({ n: 0 }), (seen, line) => {
-  if (line.kind === 'turn-start' || line.kind === 'turn-end' || (line.kind === 'set' && line.what === 'goal')) seen.n += 1;
-});
+/** What it has used, and which turns are its own. */
+type Used = GoalUse & { readonly its: readonly number[] };
+const UNUSED: Used = { turns: 0, minutes: 0, tokens: 0, its: [] };
 
 /** The session's goal, and what it has used as the host counts it; `alone`: the permission is this goal's, while it is worked on. */
-function useGoal(id: string): { readonly goal: GoalNow | undefined; readonly use: GoalUse | undefined; readonly alone: boolean } {
+function useGoal(id: string): { readonly goal: GoalNow | undefined; readonly use: Used | undefined; readonly alone: boolean } {
   const lines = useStore((state) => state.sessions[id]?.lines ?? NO_LINES);
   const goal = useMemo(() => goalIn(lines), [lines]);
   const waits = useStore((state) => state.sessions[id]?.goalNext);
   const next = useMemo(() => (waits === undefined ? undefined : asGoal(waits)), [waits]);
-  // Asked again when a turn begins or ends, or the goal changes: not for each line written.
-  const marks = marksIn(lines).n;
-  const [use, setUse] = useState<GoalUse | undefined>();
+  const marks = goalMarks(lines).n;
+  const [use, setUse] = useState<Used | undefined>();
   const has = goal !== undefined;
   useEffect(() => {
     if (!has) {
@@ -95,7 +91,7 @@ const PARTS = ['turns', 'tokens', 'minutes'] as const;
 export function GoalPop({ id, onEdit }: { readonly id: string; readonly onEdit: () => void }) {
   const { goal, use } = useGoal(id);
   const turns = useStore((state) => transcriptOf(state.sessions[id]?.lines ?? NO_LINES).turns);
-  const rounds = useMemo(() => goalRounds(turns, use?.turns ?? 0), [turns, use?.turns]);
+  const rounds = useMemo(() => goalRounds(turns, use?.its ?? []), [turns, use?.its]);
   const list = useRef<HTMLUListElement>(null);
   // The latest is in view.
   useLayoutEffect(() => void list.current?.scrollTo(0, list.current.scrollHeight), [rounds.length]);

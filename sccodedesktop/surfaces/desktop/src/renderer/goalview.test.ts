@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Goal } from '@sccode/session/goal';
 
-import { goalIn, goalNow, goalPill, goalState, goalTurnOf, goalWhy } from './goalview.ts';
+import { goalIn, goalMarks, goalNow, goalPill, goalState, goalTurnOf, goalWhy } from './goalview.ts';
 import { setPrefs } from './prefs.ts';
 import type { Line } from './store.ts';
 
@@ -29,6 +29,12 @@ describe('a goal in the window (prototype 3.2)', () => {
     expect([goalPill(held, undefined), goalState(held)]).toEqual(['目标 · 已暂停', '已暂停']);
     expect(goalNow({ lines })).toMatchObject({ text: 'The one before.' });
     expect(goalNow(undefined)).toBeUndefined();
+  });
+
+  it('how much of it is used is asked again when a turn begins, ends or is taken back, not for each line', () => {
+    const line = (fact: object): Line => ({ line: ++n, at: '2026-12-23T08:00:00Z', ...fact }) as Line;
+    const lines = [set(goal()), line({ kind: 'turn-start', n: 1, after: 0, by: 'app' }), line({ kind: 'said', who: 'agent', text: 'One.' }), line({ kind: 'turn-end', n: 1, reason: 'done' }), line({ kind: 'undo', to: 0, by: 'person' })];
+    expect(lines.map((_, at) => goalMarks(lines.slice(0, at + 1)).n)).toEqual([1, 2, 2, 3, 4]);
   });
 
   it('its pill says the part of the budget that counts first: turns, then tokens, then minutes', () => {
