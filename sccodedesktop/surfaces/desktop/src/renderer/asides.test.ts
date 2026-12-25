@@ -63,6 +63,21 @@ describe('a side question', () => {
     expect(shown()).toEqual(['Why? / Because. / done']);
   });
 
+  it('asked again where several were to go as one is those, once', async () => {
+    const { asides, ask, port, tell, shown, broke } = await over();
+    await ask('Why?');
+    tell({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'said', who: 'person', text: 'Why?' });
+    await ask('More to it.');
+    await ask('And more.');
+    tell({ kind: 'turn-end', n: 1, reason: 'done' }, { kind: 'turn-start', n: 2, after: 1, by: 'person' });
+    broke();
+    expect(shown()).toEqual(['Why? /  / done', 'More to it.\n\nAnd more. /  / failed']);
+    asides.again('s');
+    expect(await went(port)).toMatchObject({ aside: 'x', text: 'And more.' });
+    tell({ kind: 'turn-end', n: 2, reason: 'failed', error: FULL }, ...answered(3, 'More to it.\n\nAnd more.', 'It goes on.'));
+    expect(shown()).toEqual(['Why? /  / done', 'More to it.\n\nAnd more. / It goes on. / done']);
+  });
+
   it('the service does not have any more: the next is one of its own', async () => {
     const { ask, tell, shown } = await over();
     await ask('Why?');

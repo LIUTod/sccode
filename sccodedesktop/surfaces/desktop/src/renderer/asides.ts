@@ -40,7 +40,8 @@ export const asides = {
   /** The last question again, after it failed or was stopped. */
   again(session: string): void {
     const talk = talkOf(session);
-    const text = talk === undefined ? undefined : asideView(talk).questions.at(-1)?.text;
+    // Several its record did not take may be shown as one: they wait each by itself, and the last brings all of them.
+    const text = talk?.asked.at(-1) ?? (talk === undefined ? undefined : asideView(talk).questions.at(-1)?.text);
     if (text !== undefined && text !== '') void asides.ask(session, text);
   },
   stop(session: string): void {
