@@ -61,7 +61,7 @@ function inWords(line: string, shell: { readonly cwd: string; readonly dialect?:
   };
   for (const { words } of commandsIn(line, shell.dialect) ?? []) {
     words.forEach(look);
-    const to = /^(?:cd|pushd|set-location|sl)$/i.test(words[0]!.text) && words[1] !== undefined ? pathOf(words.at(-1)!, stood.at(-1)!, user) : undefined;
+    const to = /^(?:cd|chdir|sl|set-location|pushd|push-location)$/i.test(words[0]!.text) && words[1] !== undefined ? pathOf(words.at(-1)!, stood.at(-1)!, user) : undefined;
     if (to !== undefined) stood.push(to);
   }
   for (const one of line.matchAll(INTO)) {

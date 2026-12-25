@@ -241,6 +241,24 @@ describe('the agent’s terminals', () => {
     expect(gates.filter((gate) => !gate.allow)).toHaveLength(4);
   });
 
+  it('a line entered while one that goes to another folder still runs is judged by that folder too, and by those of lines waiting behind it', async () => {
+    const { call, asked, project } = world('ask', { say: false, scratch: false });
+    mkdirSync(join(project, 'sub', 'deeper'), { recursive: true });
+    for (const file of ['sub/b.key', 'sub/deeper/c.key']) writeFileSync(join(project, file), 'x');
+    const wait = `node -e "setTimeout(() => {}, 60000)"`;
+    await call('open', { command: `cd sub && ${wait}` });
+    // Nothing is there by that name where the shell stood.
+    expect((await call('type', { terminal: 1, text: 'rm b.key', enter: true })).ok).toBe(false);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('cannot be taken back');
+    // What cannot be lost is entered as before, and is not asked about for what runs before it.
+    expect((await call('type', { terminal: 1, text: 'echo here', enter: true })).ok).toBe(true);
+    // Waiting for the shell as well: it goes on from there.
+    expect((await call('type', { terminal: 1, text: 'cd deeper', enter: true })).ok).toBe(true);
+    expect((await call('type', { terminal: 1, text: 'rm c.key', enter: true })).ok).toBe(false);
+    expect(asked).toHaveLength(2);
+  });
+
   it('what cannot be taken back is asked about however it gets into a terminal, and no rule answers for it', async () => {
     const { call, asked, project } = world('ask', { say: false, scratch: false, rules: [{ allow: 'run', command: 'rm' }, { allow: 'type' }] });
     mkdirSync(join(project, 'sub'));
@@ -251,6 +269,7 @@ describe('the agent’s terminals', () => {
     // At the prompt, by where the shell stands now, not where it began.
     await call('open');
     await call('type', { terminal: 1, text: 'cd sub', enter: true });
+    await call('wait', { terminal: 1, until: 'ended' });
     expect((await call('type', { terminal: 1, text: 'rm b.key', enter: true })).text).toContain('no rule answers for them');
     expect(asked.at(-1)).toBe('cannot be taken back: rm b.key');
     await call('press', { terminal: 1, key: 'Ctrl+U' });

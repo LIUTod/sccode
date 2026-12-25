@@ -746,13 +746,13 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     if (words.length === 0) return;
     const program = programOf(valueOf(words[0]!, state, user, cwd)!);
     const args = words.slice(1).map((word) => valueOf(word, state, user, cwd));
-    if (program === 'cd' || program === 'pushd' || program === 'set-location') {
+    if (/^(?:cd|chdir|sl|set-location|pushd|push-location)$/.test(program)) {
       const to = args.filter((arg) => arg === undefined || !arg.startsWith('-'))[0];
-      if (program === 'pushd') state.left.set(key, [...(state.left.get(key) ?? []), cwd]);
+      if (program.startsWith('push')) state.left.set(key, [...(state.left.get(key) ?? []), cwd]);
       state.folders.set(key, args.length === 0 ? user : to === undefined || args.includes('-') ? undefined : place(to, cwd));
       return;
     }
-    if (program === 'popd') {
+    if (program === 'popd' || program === 'pop-location') {
       state.folders.set(key, state.left.get(key)?.pop());
       return;
     }

@@ -21,7 +21,7 @@ import { asWindows, withItsTools } from '../gitbash.ts';
 import type { Decision, Lock } from '../lock/lock.ts';
 import { foldersNamed, madeFor, refusedSaid } from '../lock/opened.ts';
 import { writeVerdict, type Places } from '../lock/places.ts';
-import { dialectOf, type Dialect } from '../lock/reading.ts';
+import { commandsIn, dialectOf, type Dialect } from '../lock/reading.ts';
 import { firstOf, lastOf } from '../output.ts';
 import { personsEnvironment, type Environment } from '../shell.ts';
 import { KEY_NAMES, keyBytes, pasted } from './keys.ts';
@@ -78,6 +78,12 @@ const readBy = (shell: string, cwd: string): { readonly cwd: string; readonly di
   return { cwd, ...(dialect === undefined ? {} : { dialect }) };
 };
 
+/** Of a line, what goes to another folder, a line each: a shell stands elsewhere once it has run. */
+const goesTo = (line: string, dialect: Dialect | undefined): string =>
+  (commandsIn(line, dialect) ?? [])
+    .flatMap(({ words }) => (/^(?:cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)$/i.test(words[0]?.text ?? '') ? [`${line.slice(words[0]!.start, words.at(-1)!.end)}\n`] : []))
+    .join('');
+
 /** Characters that are keys, not text. */
 const CONTROL = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 
@@ -120,6 +126,21 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     const sent = new Sent(one.takes === 0);
     lines.set(one, { sent, takes: one.takes });
     return sent;
+  };
+
+  /** What of the lines entered goes to another folder, where the shell has not told of it: while one runs, those behind it wait; one that does not mark its prompt never tells. */
+  const gone = new WeakMap<Terminal, readonly string[]>();
+  /**
+   * What the shell may still go through before a line entered now, each from the folder it last told of: the line that
+   * runs, then those behind it, of which some may have run by now. Empty when it stands where it says.
+   */
+  const goesFirst = (one: Terminal, dialect: Dialect | undefined): readonly string[] => {
+    const { at, command } = one.screen;
+    if (at === 'prompt') gone.delete(one);
+    const waiting = gone.get(one) ?? [];
+    const now = at === 'running' ? goesTo(command?.line ?? '', dialect) : '';
+    const ways = at === 'running' ? [...waiting.keys(), waiting.length].map((from) => `${now}${waiting.slice(from).join('')}`) : [waiting.join('')];
+    return ways.filter((way) => way !== '');
   };
 
   const whose = (one: Terminal): string => (one.by === 'person' ? "the person's" : one.session === setup.session ? 'yours' : "another session's");
@@ -232,12 +253,14 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
   const allowed = async (one: Terminal, text: string, enters: boolean, said: string, ctx: HandContext, stops = false): Promise<HandResult | undefined> => {
     const what = `${one.view().name} (terminal ${String(one.n)}): ${said.length > 200 ? `${firstOf(said, 199)}…` : said}`;
     const prompt = atPrompt(one);
-    const line = await lineIn(one, text, enters, prompt, ctx.signal);
+    const entered = await lineIn(one, text, enters, prompt, ctx.signal);
     const { unconfined } = one;
     const { opens = [] } = shutIn.get(one) ?? {};
     // A shell run inside this one may read lines in another way: nothing is vouched for by how this one would.
     const its = readBy(one.shell, one.view().cwd);
     const shell = one.busy && its.dialect === 'posix' ? { cwd: its.cwd } : its;
+    // The same words delete something else where the shell will stand by then.
+    const line = entered && { ...entered, also: [...entered.also, ...goesFirst(one, its.dialect).flatMap((way) => [entered.command, ...entered.also].map((each) => `${way}${each}`))] };
     const decision =
       prompt && line !== undefined
         ? await lock.check({ kind: 'run', ...line, unconfined, shell, typed: true, ...(one.agreed ? { agreed: true } : {}), ...(opens.length === 0 ? {} : { opens }) }, ctx.signal)
@@ -246,6 +269,9 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     if (ctx.signal.aborted) return { ok: false, text: 'Not typed: stopped.' };
     ctx.gate(toGate(decision));
     if (!decision.allow) return refused('Not typed', decision);
+    // At a prompt that is marked, it is the line that runs next, which says so itself.
+    const goes = line === undefined || one.screen.at === 'prompt' ? '' : goesTo(line.command, its.dialect);
+    if (goes !== '') gone.set(one, [...(gone.get(one) ?? []), goes]);
     // The person may have been asked, and typed in it themselves meanwhile.
     return heldBack(one, 'Not typed');
   };
