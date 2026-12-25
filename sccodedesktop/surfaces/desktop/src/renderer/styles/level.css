@@ -7,8 +7,8 @@
 .of-known { --of: var(--fg-3); }
 .of-files { --of: color-mix(in srgb, var(--fg-3) 45%, var(--ground)); }
 
-/* 小而圓的一個，在工具行百分比前面。水面高低只動 translate，流動時兩層各轉各的；一步一步地轉，合成器少畫幾幀 */
-.level-dot { position: relative; display: block; flex: none; width: 18px; height: 18px; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--fg) 12%, transparent); contain: strict; }
+/* 小而圓的一個，在工具行百分比前面。比圖標大一圈，上下各讓一點：字在它下面時，和別的工具的字同一行。水面高低只動 translate，流動時兩層各轉各的；一步一步地轉，合成器少畫幾幀 */
+.level-dot { position: relative; display: block; flex: none; width: 18px; height: 18px; margin-block: -1px; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--fg) 12%, transparent); contain: strict; }
 .level-dot i { position: absolute; left: -50%; top: 100%; width: 200%; height: 200%; background: color-mix(in srgb, var(--fg) 42%, transparent); translate: 0 calc(var(--of) * -50%); transition: translate 900ms var(--ease-out); }
 .level-dot i:first-child { opacity: 0; }
 .level-dot.flows i { background: var(--accent); border-radius: calc(84% / 2); animation: level-turns 4.2s steps(84) infinite; }

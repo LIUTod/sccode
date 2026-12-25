@@ -1104,7 +1104,7 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 @container page (min-width: 640px) {
   .tools { height: 48px; }
   .tools .gap { display: block; flex: 1; min-width: 12px; }
-  .tool { flex: none; flex-direction: row; gap: 8px; height: var(--h-m); font-size: 13px; line-height: normal; padding: 0 12px; min-width: 0; border-radius: var(--r-pill); }
+  .tool { flex: none; flex-direction: row; gap: 8px; height: var(--h-m); font-size: 13px; line-height: var(--h-m); padding: 0 12px; min-width: 0; border-radius: var(--r-pill); }
   .tool svg { width: 17px; height: 17px; }
   .tool .badge, .tool .live, .tool .news { position: static; }
   .tool.meters .context { gap: 6px; }
