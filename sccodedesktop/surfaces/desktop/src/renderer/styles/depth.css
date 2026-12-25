@@ -25,7 +25,7 @@
 .depth-follow svg { width: 12px; height: 12px; }
 
 /* A word that changes with it */
-.depth-word { display: inline-block; overflow: hidden; vertical-align: bottom; }
+.depth-word { display: inline-block; overflow: hidden; line-height: 18px; vertical-align: bottom; }
 .depth-turn { display: inline-block; }
 .depth-turn.up { animation: roll-up var(--t-open) var(--ease-out); }
 .depth-turn.down { animation: roll-down var(--t-open) var(--ease-out); }

@@ -825,7 +825,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .controls .follows { padding: 0 8px; font-size: 12px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pick {
   display: inline-flex; align-items: center; gap: 4px; height: var(--h-s); padding: 0 8px; border-radius: var(--r-pill); border: 0; background: transparent; color: var(--fg-2);
-  font-size: 13px; white-space: nowrap; min-width: 0; transition: background var(--t-press) linear, color var(--t-press) linear, transform var(--t-press) var(--ease-out);
+  font-size: 13px; line-height: var(--h-s); white-space: nowrap; min-width: 0; transition: background var(--t-press) linear, color var(--t-press) linear, transform var(--t-press) var(--ease-out);
 }
 .pick:hover, .pick[aria-expanded="true"] { background: var(--hover-strong); color: var(--fg); }
 .pick svg { width: 14px; height: 14px; color: var(--fg-3); }
