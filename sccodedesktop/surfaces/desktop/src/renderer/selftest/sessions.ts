@@ -234,6 +234,7 @@ export const walk: AreaWalk = {
     'window-in-line': '沒有差一點點沒對上的',
     'sessions-project-menu': '名字很長的項目：標題欄的菜單',
     'project-menu-whole': '沒有一行伸出菜單；名字讓位，後面的「新建会话」還在',
+    'project-menu-note': '右邊的字（分支名）很長時用省略號，左邊的名字還在',
   },
   async run({ step }) {
     // One that ends in front of the person: of a time away that takes it in, it is nothing new. Its turn makes this file,
@@ -403,7 +404,13 @@ async function namesakes(step: Parameters<AreaWalk['run']>[0]['step']): Promise<
   await until(() => present('.floating.menu'), 3000);
   await pause(200);
   const items = all('.floating.menu .menu-item');
-  await step('sessions-project-menu', [['project-menu-whole', () => items.length > 3 && items.every((one) => one.scrollWidth <= one.clientWidth) && /新建会话/.test(seen(items[0]!))]]);
+  const whole = items.length > 3 && items.every((one) => one.scrollWidth <= one.clientWidth) && /新建会话/.test(seen(items[0]!));
+  // As a long branch's name stands there.
+  const noted = items.find((one) => one.dataset['item']?.startsWith('go:') === true && one.querySelector('.menu-key') !== null);
+  const note = noted?.querySelector<HTMLElement>('.menu-key');
+  if (note != null) note.textContent = 'feature/a-name-that-says-all-of-what-is-done-on-this-branch-and-why';
+  const cut = noted !== undefined && note != null && noted.scrollWidth <= noted.clientWidth && note.scrollWidth > note.clientWidth && noted.querySelector('.named')!.clientWidth > 40;
+  await step('sessions-project-menu', [['project-menu-whole', () => whole], ['project-menu-note', () => cut]]);
   press('Escape');
 }
 

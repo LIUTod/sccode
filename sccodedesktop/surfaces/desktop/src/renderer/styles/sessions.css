@@ -34,7 +34,7 @@
 :is(.menu-item:hover, .menu-item:focus) svg { color: var(--fg); }
 .menu-item:active { background: var(--hover-strong); transform: none; }
 .menu-item.danger, .menu-item.danger svg { color: var(--bad); }
-.menu-key { flex: none; margin-left: auto; padding-left: 16px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.menu-key { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; margin-left: auto; padding-left: 16px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .floating.menu:has(.menu-key) { width: max-content; min-width: 216px; }
 .menu-sep { height: 1px; margin: 4px 8px; background: var(--edge); }
 .floating.confirm { width: min(var(--confirm-w, 360px), calc(100vw - 16px)); padding: 16px; }

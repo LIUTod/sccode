@@ -50,7 +50,7 @@ function WhereMenu({ at, project, folder, git, managed, toBranches, onClose }: {
       ? []
       : [
           { id: 'new', icon: 'plus', name: t('在 {name} 新建会话', { name: names.get(project)! }), drawn: <Named of={pieces.get(project)!} before={before!} after={after!} />, hint: project, key: KEYS.new, run: () => void actions.newSession(project) } satisfies MenuItem,
-          ...(git === undefined ? [] : [{ id: 'branches', icon: 'branch', name: t('切换分支'), note: git.branch === 'HEAD' ? t('不在任何分支上') : git.branch, run: toBranches } satisfies MenuItem]),
+          ...(git === undefined ? [] : [{ id: 'branches', icon: 'branch', name: t('切换分支'), note: git.branch === 'HEAD' ? t('不在任何分支上') : git.branch, ...(git.branch === 'HEAD' ? {} : { hint: git.branch }), run: toBranches } satisfies MenuItem]),
           ...(git === undefined || git.changed === 0
             ? []
             : [{ id: 'changes', icon: 'diff', name: t('查看未提交的改动'), note: String(git.changed), run: () => (active === BENCH ? void reviewChanges(project) : (setView(active, { scope: 'head' }), openTool('changes'))) } satisfies MenuItem]),
