@@ -1,6 +1,6 @@
 /** Snapshots: an undo puts back what commands changed too, byte for byte, leaving the project's own git alone. */
 
-import { execFileSync, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
@@ -462,6 +462,25 @@ describe('a project with more in it than a snapshot should hold', () => {
     for (const name of ['data/[own].key', 'data/kept.db']) chmodSync(at(name), 0o644);
     expect(paths(project, await store.changes(before, (await store.take())!))).toEqual(['a.txt', 'data/kept.db', 'new.txt']);
     expect(await store.lost([at('data')])).toEqual([]);
+  });
+
+  /** Nothing can read a file for so long from when this is done: a program has it for itself alone (Windows), or its rights say so. */
+  const shutFor = async (path: string, ms: number): Promise<void> => {
+    if (process.platform !== 'win32') {
+      chmodSync(path, 0o000);
+      setTimeout(() => chmodSync(path, 0o644), ms);
+      return;
+    }
+    const holder = spawn('powershell', ['-NoProfile', '-Command', `$f = [IO.File]::Open('${path}', 'Open', 'Read', 'None'); 'held'; Start-Sleep -Milliseconds ${String(ms)}; $f.Close()`], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
+    await new Promise((held) => holder.stdout.once('data', held));
+  };
+  it.skipIf(process.getuid?.() === 0)('one that cannot be read for a moment only, as while something looks through what was just made, is waited for', async () => {
+    const { root, project, at } = large({ 'a.txt': 10 });
+    const store = openSnapshots(join(root, 'store'), project);
+    const before = (await store.take())!;
+    writeFileSync(at('new.txt'), 'new');
+    await shutFor(at('new.txt'), 300);
+    expect(paths(project, await store.changes(before, (await store.take())!))).toEqual(['new.txt']);
   });
 
   it('of too much at once, the biggest are left out until the rest is not', async () => {

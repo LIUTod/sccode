@@ -27,6 +27,7 @@ import { createHash } from 'node:crypto';
 import { lstat, open } from 'node:fs/promises';
 import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, utimesSync, writeFileSync, type Stats } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { Environment, Lost } from '@sccode/hands';
 // By itself: the desktop's main process has this file too, and takes in none of the hands.
@@ -167,6 +168,8 @@ const ENDING_MS = 2000;
 const LONG_MS = 1000;
 /** So many files are looked at together. */
 const TOGETHER = 256;
+/** A file that cannot be read, and could until now, is waited for so long. */
+const HELD_MS = 1000;
 
 /** Said of a folder with files left out all over it. */
 const TOO_MANY = 'it holds too many files too large to be kept';
@@ -565,12 +568,19 @@ export function openSnapshots(store: string, project: string, { folders = () => 
     const known = trees.get(index);
     if (known !== undefined && same && !look.long) return known;
     trees.delete(index);
+    const shut = new Set(unread.get(index) ?? unread.get(placeOf(root).index));
     unread.delete(index);
     if (first || !same || look.long) {
       const add = [...ADD, ...(first || (look?.kept ?? 0) > FEW ? AT_ONCE : []), 'add', '--all'];
       let added = await git([...add, '--', '.', ...passing], undefined, at, round);
       if (added.code !== 0 && added.code !== null) {
-        unread.set(index, await unreadable(root, look?.names ?? []));
+        let held = await unreadable(root, look?.names ?? []);
+        // Passed by, a file the turn just made would be in no undo, and no one told: what looks through new files (Windows) has it for a moment.
+        for (const end = performance.now() + HELD_MS; held.some((name) => !shut.has(name)) && performance.now() < end && round.ended === undefined; ) {
+          await sleep(50);
+          held = await unreadable(root, held);
+        }
+        unread.set(index, held);
         added = await git([...add, '--pathspec-from-file=-', '--pathspec-file-nul'], ['.', ...passing, ...unread.get(index)!.map((name) => `:(exclude,literal)${name}`)].join('\0'), at, round);
       }
       if (added.code !== 0) throw new Error(added.err);

@@ -152,7 +152,7 @@ describe('files too big for a snapshot', () => {
     for (const turn of ['one', 'two', 'three']) await session.send(turn);
     rmSync(at('gone.bin'));
     const plan = await session.planUndo(1);
-    expect(told(plan)).toEqual(['a.txt: remove, turn 2, a command']);
+    expect([told(plan), plan.partial]).toEqual([['a.txt: remove, turn 2, a command'], undefined]);
     expect(plan.tooBig).toEqual([{ path: at('old/film.bin'), bytes: 10_000_001 }]);
     expect((await session.undo(1)).restored).toEqual([at('a.txt')]);
     expect(existsSync(at('old/film.bin'))).toBe(true);
