@@ -5,12 +5,11 @@ import { useEffect, type ReactNode } from 'react';
 import { everyOf, everyWords } from '../every.ts';
 import { folderNames } from '../historyrows.ts';
 import { sentences, t } from '../i18n.ts';
-import { tokens } from '../meters.ts';
 import { MODES } from '../modes.ts';
 import type { Word } from '../sentence.tsx';
 import { useShutIn } from '../shutin.ts';
 import { actions, useStore } from '../store.ts';
-import { grouped, type Draft, type RunMode } from '../taskdrafts.ts';
+import { budgetWords, grouped, type Draft, type RunMode } from '../taskdrafts.ts';
 import { amountOf } from '../taskrows.ts';
 import { localZone, zoneName } from '../zones.ts';
 
@@ -43,7 +42,11 @@ export function whenWords({ every, timeZone }: Pick<Draft, 'every' | 'timeZone'>
   if (written === undefined) return t('时间尚未填写完整');
   return timeZone === localZone() ? everyWords(written) : t('{when}，{zone}', { when: everyWords(written), zone: zoneName(timeZone) });
 }
-export const budgetWords = (budget: number): string => t('{n} token', { n: tokens(budget) });
+/** The same, told from every other time: two rules, or two time zones, can be said with the same words. */
+export function whenWhole({ every, timeZone }: Pick<Draft, 'every' | 'timeZone'>): string {
+  const written = everyOf(every);
+  return t('{when}，{zone}', { when: written === undefined ? whenWords({ every, timeZone }) : written.kind === 'rule' ? written.rule : everyWords(written), zone: timeZone });
+}
 export const modeWords = (mode: RunMode): string => t(MODES[mode].name);
 
 /** The projects one can be in, each by its name among the others; `gone`: those whose folder is not there. */

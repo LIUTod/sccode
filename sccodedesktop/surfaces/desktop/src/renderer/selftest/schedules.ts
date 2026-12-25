@@ -428,6 +428,17 @@ async function one(step: Walk['step']): Promise<void> {
   ]);
   click('[data-act="take-back"]');
   await until(() => its()?.budget === 200_000, 3000);
+  // One that is the same when shortened is another amount: said whole, and it is what is taken back, not what was changed before it.
+  await open('budget');
+  type('.sentence-typed input', '200,400');
+  press('Enter', document.querySelector('.sentence-typed input'));
+  await until(() => its()?.budget === 200_400, 3000);
+  await pause(200);
+  await step('task-near', [['task-near-said', () => /每次最多200,400 token/.test(says()) && /预算原为「20 万 token」/.test(words('.sentence-was'))]]);
+  click('[data-act="take-back"]');
+  await until(() => its()?.budget === 200_000, 3000);
+  await until(() => /权限原为「自动」/.test(words('.sentence-was')), 3000);
+  await step('task-near-back', [['task-near-one', () => its()?.budget === 200_000 && its()?.mode === 'read-only' && /权限原为「自动」/.test(words('.sentence-was'))]]);
   click('[data-act="take-back"]');
   await until(() => its()?.mode === undefined && !present('.sentence-was'), 3000);
 
@@ -763,6 +774,10 @@ export const walk: AreaWalk = {
     'task-changed-said': '存下了；下面的說明換成只讀的',
     'task-write': '任務內容在原處寫',
     'task-write-said': '焦點在裡面，還沒有草稿',
+    'task-near': '預算從 200,000 改成 200,400',
+    'task-near-said': '句子裡是完整的數；下面寫著原來是多少',
+    'task-near-back': '撤銷這一次',
+    'task-near-one': '撤的是預算，不是上一步的權限',
     'task-twice': '運行時間打開一次，前後改兩回',
     'task-stays': '整個窗口失去焦點時，寫了一半的時間不算數',
     'task-last': '以最後寫的為準，改回打開時的那個時間也算',
@@ -854,6 +869,8 @@ export const walk: AreaWalk = {
     'all-on-times': '和暫停以前一樣',
     'cap-wrong': '每日上限寫得不對：說出來，不算數',
     'cap-wrong-said': '寫著怎麼填',
+    'cap-near': '上限從 20 万改成 200,400',
+    'cap-near-said': '寫的是完整的數，已用的也是；撤銷回到改之前',
     'cap-reached': '上限已達到：寫著用了多少，之後的不運行',
     'cap-reached-said': '今天已用的數和上限在一句裡',
     'cap-missed': '到時間的任務沒有運行：當場說出來',
@@ -905,6 +922,18 @@ export const walk: AreaWalk = {
     const spent = bench.get().together.spent;
     await onceNow('检查链接');
     await until(() => bench.get().together.spent > spent && !getState().summaries.some((one) => one.running), BEAT);
+    // Two caps that are one number when shortened: the change is there to take back.
+    const set = await actions.ask({ kind: 'all-schedules', cap: 200_000 });
+    if ('together' in set) bench.set({ together: set.together });
+    await until(() => /每日上限20 万 token/.test(says()), 3000);
+    await cap('200,400');
+    press('Enter', document.querySelector('.sentence-typed input'));
+    await until(() => bench.get().together.cap === 200_400 && !present('.sentence-typed'), 3000);
+    await pause(200);
+    document.querySelector('.day-cap')?.scrollIntoView({ block: 'end' });
+    await step('cap-near', [['cap-near-said', () => /今天已用 [\d,]+ token，每日上限200,400 token/.test(says()) && /每日上限原为「20 万 token」/.test(words('.day-cap .sentence-was'))]]);
+    click('.day-cap [data-act="take-back"]');
+    await until(() => bench.get().together.cap === 200_000, 3000);
     await cap('1,000');
     press('Enter', document.querySelector('.sentence-typed input'));
     await until(() => present('.day-cap.over'), 5000);

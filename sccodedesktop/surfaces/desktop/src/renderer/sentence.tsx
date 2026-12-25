@@ -51,26 +51,31 @@ export function piecesOf(text: string): readonly ({ readonly text: string } | { 
   });
 }
 
-/** A word that was changed: what it was, whole (of several lines the first is shown), and how it is that again; `back` says why it could not be. */
+/**
+ * A word that was changed: what it was, whole (of several lines the first is shown), and how it is that again; `back`
+ * says why it could not be. `whole`: what it was in words nothing else is said with, where `was` can stand for several
+ * things, such as two time zones of one name.
+ */
 export interface Changed {
   readonly word: string;
   readonly label: string;
   readonly was: string;
+  readonly whole?: string;
   readonly back: () => Promise<string | undefined>;
 }
 
-/** With one more change. A word changed several times in a row goes back at once to what it was before the first. */
+/** With one more change; `now`: what the word is then, as whole as `Changed.whole`. A word changed several times in a row goes back at once to what it was before the first. */
 export function after(steps: readonly Changed[], step: Changed, now: string): readonly Changed[] {
   const last = steps.at(-1);
   const first = last?.word === step.word ? last : step;
   const before = first === last ? steps.slice(0, -1) : steps;
-  return first.was === now ? before : [...before, first];
+  return (first.whole ?? first.was) === now ? before : [...before, first];
 }
 
 export interface Changes {
   readonly steps: readonly Changed[];
   readonly problem: string | undefined;
-  /** Makes a change; `now`: what the word is then. `make` says why it could not be made. */
+  /** Makes a change; `now`: as `after` has it. `make` says why it could not be made. */
   readonly change: (step: Changed & { readonly now: string }, make: () => Promise<string | undefined>) => Promise<void>;
   /** Takes back the last one. */
   readonly back: () => Promise<void>;
@@ -179,6 +184,11 @@ function Pressed({ name, its }: { readonly name: string; readonly its: Written |
 /** Of several lines the first, and that there are more. */
 const firstOf = (text: string): string => ((at) => (at === -1 ? text : `${text.slice(0, at).trimEnd()}…`))(text.indexOf('\n'));
 
+/** What the word of a sentence says as it stands. */
+const saysOf = (its: Word | string | undefined): string | undefined => (typeof its !== 'object' ? its : (its.shown ?? ('options' in its ? its.options.find((one) => one.value === its.value)?.name : undefined)));
+/** What a word was, told from what it is now. */
+const wasOf = ({ was, whole }: Changed, now: string | undefined): string => firstOf(was === now ? (whole ?? was) : was);
+
 /** What closes a clause at the beginning of a text: `，`, `。）`. */
 const CLOSES = /^[\p{Pe}\p{Pf}\p{Po}]+/u;
 
@@ -242,7 +252,7 @@ export function Sentence({ label, text, words, changes, children }: Props) {
           )}
           {last === undefined ? null : (
             <span className="sentence-was" role="status">
-              <span className="ell">{t('{label}原为「{was}」', { label: last.label, was: firstOf(last.was) })}</span>
+              <span className="ell">{t('{label}原为「{was}」', { label: last.label, was: wasOf(last, saysOf(words[last.word])) })}</span>
               <button type="button" className="link" data-act="take-back" title={bridge.platform === 'darwin' ? '⌘Z' : 'Ctrl+Z'} onClick={() => void back()}>
                 {t('撤销')}
               </button>

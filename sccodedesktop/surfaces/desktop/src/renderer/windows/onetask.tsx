@@ -18,14 +18,14 @@ import { Sentence, Typing, useChanges } from '../sentence.tsx';
 import { useMinute } from '../still.ts';
 import { actions } from '../store.ts';
 import { countWords, daysOf, dayWords } from '../taskdays.ts';
-import { changesIn, draftOf, drafts, keepDraft, unsavedOf, type Draft, type Schedule, type ScheduleForm } from '../taskdrafts.ts';
+import { budgetWords, changesIn, draftOf, drafts, keepDraft, unsavedOf, type Draft, type Schedule, type ScheduleForm } from '../taskdrafts.ts';
 import { amountOf, isOver, runWords, type Run } from '../taskrows.ts';
 import { useRuns } from '../taskruns.ts';
 import { openTasks } from '../taskview.ts';
 import { amid, dayAndTime, dayName, soon, weekdayOf } from '../when.ts';
 import { Month } from './taskdots.tsx';
 import { isLeft, nameOf, saveTask, TasksPage, useHeld } from './taskparts.tsx';
-import { Alone, budgetWords, modeWords, taskSays, useProjects, useWords, whenWords } from './tasksays.tsx';
+import { Alone, modeWords, taskSays, useProjects, useWords, whenWhole, whenWords } from './tasksays.tsx';
 import { PauseAll } from './taskstogether.tsx';
 import { askNext, hoursOf, useNext, When } from './taskwhen.tsx';
 
@@ -38,6 +38,7 @@ interface Step {
   readonly word: string;
   readonly label: string;
   readonly was: string;
+  readonly whole?: string;
   readonly now: string;
   readonly to: ScheduleForm;
   readonly from: ScheduleForm;
@@ -260,7 +261,7 @@ export function OneTask({ schedule, day }: { readonly schedule: Schedule; readon
     const next = await askNext(its);
     if (next === undefined || next.bad !== undefined || next.times.length === 0) return false;
     const to = { ...(every === undefined ? {} : { every }), ...(timeZone === undefined ? {} : { timeZone }) };
-    await change({ word: 'when', label: t('运行时间'), was: whenWords(was), now: whenWords(its), to, from: { every: stands.every, timeZone: was.timeZone } });
+    await change({ word: 'when', label: t('运行时间'), was: whenWords(was), whole: whenWhole(was), now: whenWhole(its), to, from: { every: stands.every, timeZone: was.timeZone } });
     return true;
   };
   const [saving, setSaving] = useState(false);
@@ -385,7 +386,10 @@ export function OneTask({ schedule, day }: { readonly schedule: Schedule; readon
               typed: schedule.name ?? '',
               placeholder: t('默认取第一行'),
               refuse: () => undefined,
-              onChange: (name) => change({ word: 'name', label: t('名称'), was: nameOf(schedule), now: name.trim() === '' ? nameOf({ ...schedule, name: undefined }) : name.trim(), to: { name: name.trim() }, from: { name: schedule.name ?? '' } }),
+              onChange: (typed) => {
+                const [name, none] = [typed.trim(), t('默认取第一行')];
+                void change({ word: 'name', label: t('名称'), was: name === nameOf(schedule) ? none : nameOf(schedule), whole: schedule.name ?? none, now: name === '' ? none : name, to: { name }, from: { name: schedule.name ?? '' } });
+              },
             }}
             close={() => setAsking(undefined)}
           />

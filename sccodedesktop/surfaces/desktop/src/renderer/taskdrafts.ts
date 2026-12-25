@@ -7,7 +7,9 @@ import type { Request } from '@sccode/session/protocol';
 
 import { bench, type Schedules } from './bench.ts';
 import { everyOf, formOf, type EveryForm } from './every.ts';
+import { t } from './i18n.ts';
 import { live } from './live.ts';
+import { tokens } from './meters.ts';
 import { amountOf } from './taskrows.ts';
 import { localZone } from './zones.ts';
 
@@ -32,6 +34,10 @@ export type ScheduleForm = Extract<Request, { readonly kind: 'save-schedule' }>[
 
 export const LATE_HOURS = 12;
 export const grouped = (n: number): string => n.toLocaleString('en-US');
+/** Whether an amount is the same number when it is shortened: 200,000 is, 200,400 is not. */
+export const isRound = (n: number): boolean => amountOf(tokens(n)) === n;
+/** An amount somebody set, as it was set: it is no reading, and two of them are never said alike. */
+export const budgetWords = (budget: number): string => t('{n} token', { n: isRound(budget) ? tokens(budget) : grouped(budget) });
 
 /** The form as it opens: of a task that is there, or of a new one in `project`. */
 export function draftOf(had: Schedule | undefined, project = ''): Draft {

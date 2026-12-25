@@ -75,6 +75,16 @@ describe('what was changed in it', () => {
     expect(said(html)).not.toContain('say what failed');
   });
 
+  it('made another that is said with the same words, it is changed all the same, and what it was is told apart', () => {
+    const york = { ...step('what', '每天 03:00'), whole: '每天 03:00，America/New York' };
+    const steps = after([], york, '每天 03:00，America/Detroit');
+    expect(steps).toHaveLength(1);
+    const line = (shown: string): string => said(renderToStaticMarkup(createElement(Sentence, { label: 'its name', text: '{what}', words: { what: { label: 'its hour', shown, opens: () => null } }, changes: { steps, problem: undefined, change: () => Promise.resolve(), back: () => Promise.resolve() } })));
+    expect(line('每天 03:00')).toContain('what原为「每天 03:00，America/New York」');
+    expect(line('每天 04:00')).toContain('what原为「每天 03:00」');
+    expect(after(steps, { ...step('what', '每天 03:00'), whole: '每天 03:00，America/Detroit' }, '每天 03:00，America/New York')).toEqual([]);
+  });
+
   it('changed to what it was, there is nothing to take back', () => {
     expect(after(after([], step('when', '03:00'), '04:00'), step('when', '04:00'), '03:00')).toEqual([]);
     expect(after([], step('when', '03:00'), '03:00')).toEqual([]);

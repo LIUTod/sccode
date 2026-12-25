@@ -57,6 +57,7 @@ describe('where a schedule stands', () => {
 describe('a number of tokens as it is typed', () => {
   it('with separators, in ten thousands, in thousands; others are not one', () => {
     expect(['200000', '200,000', ' 20 万 ', '20万', '200k', '1.5M', '0.5 萬'].map(amountOf)).toEqual([200_000, 200_000, 200_000, 200_000, 200_000, 1_500_000, 5000]);
+    expect(['1 亿', '1.2亿', '2 億', '1.2B'].map(amountOf)).toEqual([100_000_000, 120_000_000, 200_000_000, 1_200_000_000]);
     expect(['', '0', '-5', 'many', '1.5', '20 k k'].map(amountOf)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 });

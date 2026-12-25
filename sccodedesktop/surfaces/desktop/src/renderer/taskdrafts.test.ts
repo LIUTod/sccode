@@ -7,7 +7,8 @@ vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null,
 vi.mock('./bench.ts', async () => ({ bench: (await import('./live.ts')).live<{ schedules: readonly unknown[] }>({ schedules: [] }) }));
 
 const { bench } = await import('./bench.ts');
-const { changesIn, differs, draftOf, drafts, draftsIn, keepDraft, unsavedOf } = await import('./taskdrafts.ts');
+const { setPrefs } = await import('./prefs.ts');
+const { budgetWords, changesIn, differs, draftOf, drafts, draftsIn, keepDraft, unsavedOf } = await import('./taskdrafts.ts');
 
 const had = { id: 's-1', task: '检查链接', project: '/w/shop', every: { kind: 'day', at: '03:00' }, when: 'every day at 03:00', budget: 80_000, created: '2026-12-20T00:00:00.000Z', mode: 'read-only' } as const;
 
@@ -21,6 +22,13 @@ describe('drafts of scheduled tasks', () => {
     expect(differs({ ...first, every: { ...first.every } }, first)).toBe(false);
     expect(differs({ ...first, every: { ...first.every, time: '10:00' } }, first)).toBe(true);
     expect(draftOf(had)).toMatchObject({ task: '检查链接', budget: '80,000', lateHours: '12', mode: 'read-only' });
+  });
+
+  it('an amount somebody set is said as it was set: shortened only where that is the same number', () => {
+    expect([200_000, 200_400, 15_000, 12_345, 1_200_000, 100_000_000, 120_400_000].map(budgetWords)).toEqual(['20 万 token', '200,400 token', '1.5 万 token', '12,345 token', '120 万 token', '1 亿 token', '120,400,000 token']);
+    setPrefs({ language: 'en' });
+    expect([200_000, 200_400, 200_450, 1_200_000, 2_000_000_000].map(budgetWords)).toEqual(['200K tokens', '200.4K tokens', '200,450 tokens', '1.2M tokens', '2B tokens']);
+    setPrefs({ language: 'zh' });
   });
 
   it('is written down until let go of, and those of tasks no longer there go with it', () => {

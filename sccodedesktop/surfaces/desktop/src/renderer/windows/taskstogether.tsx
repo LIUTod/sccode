@@ -7,13 +7,12 @@ import { useState } from 'react';
 
 import { bench } from '../bench.ts';
 import { t } from '../i18n.ts';
-import { HANDOFF } from '../meters.ts';
+import { HANDOFF, tokens } from '../meters.ts';
 import { Sentence, useChanges } from '../sentence.tsx';
 import { actions } from '../store.ts';
-import { grouped } from '../taskdrafts.ts';
+import { budgetWords, grouped, isRound } from '../taskdrafts.ts';
 import { amountOf } from '../taskrows.ts';
 import { dayAndTime } from '../when.ts';
-import { budgetWords } from './tasksays.tsx';
 
 /** Answers why it could not be changed. */
 async function setTogether(change: { readonly paused?: boolean; readonly cap?: number | null }): Promise<string | undefined> {
@@ -79,7 +78,8 @@ export function DayCap() {
         label={t('每日上限')}
         text={over ? t('今天已用 {spent}，已达到每日上限{cap}；今天之后的任务不运行。') : t('今天已用 {spent}，每日上限{cap}。')}
         words={{
-          spent: budgetWords(spent),
+          // As exact as the cap beside it.
+          spent: t('{n} token', { n: cap === undefined || isRound(cap) ? tokens(spent) : grouped(spent) }),
           cap: {
             label: t('按时运行的任务每天最多使用的 token'),
             shown: capWords(cap),
