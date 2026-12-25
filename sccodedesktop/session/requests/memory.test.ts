@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { homeAt } from '@sccode/home/store';
 import { real, type Confinement } from '@sccode/hands';
@@ -15,6 +15,8 @@ import { projectNotesFile } from '../prompt.ts';
 import { posixShell, until } from '../testing.ts';
 import { readSpent } from '../usage.ts';
 import type { Notice, Request, Response } from '../protocol.ts';
+import type { HostParts } from './kit.ts';
+import { memory } from './memory.ts';
 
 const made: string[] = [];
 const hosts: Host[] = [];
@@ -49,6 +51,43 @@ async function world(answering: (request: ModelRequest) => Answer | Promise<Answ
   return { host, home: homeAt(join(root, '.sccode')), project: real(project), ask, say, until, notices };
 }
 type Found = Extract<Response, { readonly hits: unknown }>;
+
+describe('how long a search waits for the records to be looked over', () => {
+  afterEach(() => void vi.useRealTimers());
+  /** The area alone, with an index that is filled when `read` is called. */
+  function alone() {
+    vi.useFakeTimers();
+    const root = mkdtempSync(join(tmpdir(), 'sccode-memory-area-'));
+    made.push(root);
+    let filled = false;
+    let read = (): void => undefined;
+    const search = {
+      refresh: () => new Promise<void>((done) => (read = () => ((filled = true), done()))),
+      find: () => ({ hits: filled ? ['it'] : [] }),
+      state: () => ({ reading: !filled, read: 0, of: 1 }),
+    };
+    const area = memory({ home: homeAt(join(root, '.sccode')), setup: { timeZone: 'UTC' }, history: {}, search, now: () => new Date(), sessions: () => [], tell: () => undefined } as unknown as HostParts);
+    return { find: async () => ((await area.handle({ kind: 'search', query: 'it' })) as Found).hits, read: () => read() };
+  }
+
+  it('the first one, also for a look that began by itself just before it', async () => {
+    const { find, read } = alone();
+    await vi.advanceTimersByTimeAsync(1500);
+    const found = find();
+    read();
+    expect(await found).toEqual(['it']);
+  });
+
+  it('no longer than a moment, and those after it not at all: it goes on beside them', async () => {
+    const { find, read } = alone();
+    const first = find();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await first).toEqual([]);
+    expect(await find()).toEqual([]);
+    read();
+    expect(await find()).toEqual(['it']);
+  });
+});
 
 describe('search', () => {
   it('finds what was said in every session, a member’s work under its lead; what is said next, once its turn ends', async () => {

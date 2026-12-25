@@ -264,7 +264,12 @@ describe('a session deleted', () => {
     const id = await begin('split it');
     const { members } = await ask<Extract<Response, { members: unknown }>>({ kind: 'members', session: id });
     const member = members[0]!.session;
-    const finds = async () => (await ask<Extract<Response, { hits: unknown }>>({ kind: 'search', query: 'split' })).hits.map((hit) => hit.session);
+    /** Asked again while records are still being read, as the window does. */
+    const finds = async (): Promise<string[]> => {
+      let found = await ask<Extract<Response, { hits: unknown }>>({ kind: 'search', query: 'split' });
+      await until(async () => found.reading === undefined || (found = await ask({ kind: 'search', query: 'split' })).reading === undefined);
+      return found.hits.map((hit) => hit.session);
+    };
     expect(await finds()).toContain(id);
     expect(await ask({ kind: 'delete-session', session: id })).toMatchObject({ ok: true, removed: true });
     expect(await list()).toEqual([]);
@@ -279,8 +284,6 @@ describe('a session deleted', () => {
     expect(usage.total.tokens).toBeGreaterThan(0);
     expect(await ask({ kind: 'restore-session', session: id })).toMatchObject({ ok: true, summary: { id, title: 'split it' } });
     expect(await list()).toMatchObject([{ id }]);
-    // Read again for the index in its own time.
-    await until(async () => (await finds()).length > 0);
     expect(await finds()).toContain(id);
     expect((await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', session: id })).lines.length).toBeGreaterThan(5);
   });

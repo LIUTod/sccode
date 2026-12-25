@@ -62,6 +62,8 @@ export function memory(parts: HostParts): HostArea<Requests, Answers> {
   const { search } = parts;
   let looked: Promise<void> | undefined;
   const look = (): Promise<void> => (looked ??= search.refresh());
+  /** The first search has waited for that look, whoever began it. */
+  let waited = false;
   const soon = setTimeout(() => void look(), LOOK_AFTER_MS);
   soon.unref();
   const timeZone = parts.setup.timeZone ?? localZone();
@@ -130,7 +132,10 @@ export function memory(parts: HostParts): HostArea<Requests, Answers> {
           return { memorySettings: { keep: false, look: false, problem: error instanceof Error ? error.message : String(error) } };
         }
       }
-      if (looked === undefined) await Promise.race([look(), new Promise((done) => setTimeout(done, FIRST_LOOK_MS).unref())]);
+      if (!waited) {
+        waited = true;
+        await Promise.race([look(), new Promise((done) => setTimeout(done, FIRST_LOOK_MS).unref())]);
+      }
       const found = search.find(request.query, { limit: Math.min(200, Math.max(1, Math.trunc(request.limit ?? 50))), ...(request.project === undefined ? {} : { project: [request.project, ...formerly(parts.home, request.project)] }) });
       const state = search.state();
       return {
