@@ -14,7 +14,7 @@ export default function seed({ home, project: given }) {
   const iso = (at) => new Date(at).toISOString();
   const others = ['api', 'docs-site', '移动端 App'].map((name) => join(project, '..', name));
   // Two and two of one name: `selftest/sessions.ts` begins a session in each at its end.
-  const namesakes = ['north/customer-portal', 'south/customer-portal', 'customer-one/src', 'customer-two/src'].map((name) => join(project, '..', name));
+  const namesakes = ['north/customer-portal', 'south/customer-portal', 'customer-one/src', 'customer-two/src', 'a-portal-for-the-customers-of-every-region-we-work-in'].map((name) => join(project, '..', name));
   for (const folder of [...others, ...namesakes]) mkdirSync(folder, { recursive: true });
   let made = 0;
 

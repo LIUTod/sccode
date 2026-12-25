@@ -12,9 +12,10 @@ import { bridge } from './bridge.ts';
 import { CopyMark } from './copies.tsx';
 import { Menu, type At, type MenuItem } from './floating.tsx';
 import { folderItems, useFolders } from './folders.tsx';
-import { folderNames } from './historyrows.ts';
+import { folderNames, folderPieces } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { Named } from './named.tsx';
 import { useFolderWays } from './openin.tsx';
 import { toggleSmallWindow } from './panels.tsx';
 import { useMoves } from './repository.ts';
@@ -41,12 +42,14 @@ function WhereMenu({ at, project, folder, git, managed, toBranches, onClose }: {
   const latest = useStore((state) => state.projects);
   const { waysOf } = useFolderWays();
   const others = latest.flatMap((path) => views.filter((one) => one.path === path && one.path !== project && one.there)).slice(0, LAST);
-  const names = folderNames([...(project === undefined ? [] : [project]), ...others.map((one) => one.path)]);
+  const paths = [...(project === undefined ? [] : [project]), ...others.map((one) => one.path)];
+  const [names, pieces] = [folderNames(paths), folderPieces(paths)];
+  const [before, after] = t('在 {name} 新建会话', { name: '\n' }).split('\n');
   const items: (MenuItem | null)[] = [
     ...(project === undefined || folder === undefined
       ? []
       : [
-          { id: 'new', icon: 'plus', name: t('在 {name} 新建会话', { name: names.get(project)! }), key: KEYS.new, run: () => void actions.newSession(project) } satisfies MenuItem,
+          { id: 'new', icon: 'plus', name: t('在 {name} 新建会话', { name: names.get(project)! }), drawn: <Named of={pieces.get(project)!} before={before!} after={after!} />, hint: project, key: KEYS.new, run: () => void actions.newSession(project) } satisfies MenuItem,
           ...(git === undefined ? [] : [{ id: 'branches', icon: 'branch', name: t('切换分支'), note: git.branch === 'HEAD' ? t('不在任何分支上') : git.branch, run: toBranches } satisfies MenuItem]),
           ...(git === undefined || git.changed === 0
             ? []
@@ -56,7 +59,7 @@ function WhereMenu({ at, project, folder, git, managed, toBranches, onClose }: {
           null,
           ...((its) => (its.length === 0 ? [] : [...its, null]))(folderItems(active, beside)),
         ]),
-    ...others.map((one): MenuItem => ({ id: `go:${one.path}`, icon: 'folder', name: names.get(one.path)!, ...(one.last === undefined ? {} : { note: stamp(one.last) }), hint: `${t('在 {name} 新建会话', { name: names.get(one.path)! })}\n${one.path}`, run: () => void actions.newSession(one.path) })),
+    ...others.map((one): MenuItem => ({ id: `go:${one.path}`, icon: 'folder', name: names.get(one.path)!, drawn: <Named of={pieces.get(one.path)!} />, ...(one.last === undefined ? {} : { note: stamp(one.last) }), hint: `${t('在 {name} 新建会话', { name: names.get(one.path)! })}\n${one.path}`, run: () => void actions.newSession(one.path) })),
     { id: 'open-folder', icon: 'plus', name: t('打开文件夹'), run: () => void openFolder() },
     { id: 'projects', icon: 'list', name: t('管理项目'), run: () => managed || toggleSmallWindow('projects') },
   ];

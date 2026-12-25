@@ -109,6 +109,8 @@ export interface MenuItem {
   readonly id: string;
   readonly icon: IconName;
   readonly name: string;
+  /** The same as it is drawn, where a part of it gives way before the rest. */
+  readonly drawn?: ReactNode;
   readonly run: () => void;
   readonly danger?: true;
   /** The keys that do the same, as this system writes them. */
@@ -156,7 +158,7 @@ export function Menu({ at, label, items, begin = false, onClose }: { readonly at
               }}
             >
               <Icon name={item.icon} />
-              {item.name}
+              {item.drawn ?? <span className="ell">{item.name}</span>}
               {item.note === undefined ? null : <span className="menu-key">{item.note}</span>}
               {item.key === undefined ? null : <span className="menu-key">{item.key}</span>}
             </button>

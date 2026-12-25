@@ -232,6 +232,8 @@ export const walk: AreaWalk = {
     'namesakes-whole': '指著時是完整的路徑',
     'namesakes-chosen': '範圍按鈕上看到的字各不相同，名字也看得到',
     'window-in-line': '沒有差一點點沒對上的',
+    'sessions-project-menu': '名字很長的項目：標題欄的菜單',
+    'project-menu-whole': '沒有一行伸出菜單；名字讓位，後面的「新建会话」還在',
   },
   async run({ step }) {
     // One that ends in front of the person: of a time away that takes it in, it is nothing new. Its turn makes this file,
@@ -395,6 +397,14 @@ async function namesakes(step: Parameters<AreaWalk['run']>[0]['step']): Promise<
   await pause(200);
   const inNew = (): boolean => apart(paths.map((path) => ((one) => (one === null ? '' : seen(one)))(document.querySelector(`.n-list [data-project="${CSS.escape(path)}"] .n-name`))), 'a new session');
   await step('sessions-namesakes-new', [['namesakes-rows', inNew], ['window-in-line', () => aligned('.new-page')]]);
+  await actions.newSession(`${bridge.selftestProject}/../a-portal-for-the-customers-of-every-region-we-work-in`);
+  await until(() => /every-region/.test(words('.where [data-tool="projects"]')), 5000);
+  click('.where [data-tool="projects"]');
+  await until(() => present('.floating.menu'), 3000);
+  await pause(200);
+  const items = all('.floating.menu .menu-item');
+  await step('sessions-project-menu', [['project-menu-whole', () => items.length > 3 && items.every((one) => one.scrollWidth <= one.clientWidth) && /新建会话/.test(seen(items[0]!))]]);
+  press('Escape');
 }
 
 /** A file of the project, opened outside of this window from each place that names one. Nothing is started here: what would have been is looked at. */
