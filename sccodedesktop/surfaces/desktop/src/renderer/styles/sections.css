@@ -1,7 +1,7 @@
 /* The windows about the whole app: sections down the left, each page made of parts (`sections.tsx`). */
 
 /* ---------- The window: in the middle of the page, as high for every section, so nothing jumps between them ---------- */
-.panel.wide { left: 0; right: 0; top: calc(var(--tools-h) + 10px); width: min(var(--wide), calc(100% - 24px)); height: min(700px, calc(100% - var(--tools-h) - var(--composer-h) - 44px)); max-height: none; margin-inline: auto; }
+.panel.wide { left: var(--strip, 0px); right: 0; top: calc(var(--tools-h) + 10px); width: min(var(--wide), calc(100% - 24px - var(--strip, 0px))); height: min(700px, calc(100% - var(--tools-h) - var(--composer-h) - 44px)); max-height: none; margin-inline: auto; }
 /* What is under a window as large as this is not drawn: its words would show through and in the gap below. */
 .stage:has(> .panel.wide) > :is(.chat, .to-latest, .overview) { visibility: hidden; }
 .stage.full .panel.wide { width: auto; height: auto; margin-inline: 12px; }

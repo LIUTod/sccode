@@ -29,7 +29,7 @@ import { closeSmallWindow, SmallWindow, toggleSmallWindow } from './panels.tsx';
 import { useNews } from './requests.ts';
 import { Removing } from './removing.tsx';
 import { Renaming, tabRenamed } from './renaming.tsx';
-import { standsAt } from './dock.ts';
+import { wide } from './dock.ts';
 import { SideDock } from './sidedock.tsx';
 import { sessionsKey } from './sessionsview.ts';
 import { reducedMotion } from './motion.ts';
@@ -578,8 +578,10 @@ function Tools() {
 function Stage() {
   const active = useStore((state) => state.active);
   const full = useStore((state) => state.panels[state.active]?.full ?? false);
+  /** On which side the session's small window is: the conversation stands beside it where there is room (`styles/beside.css`). */
+  const beside = useStore(({ active, panels, corner }) => (active === BENCH || panels[active] === undefined || panels[active].full || wide(panels[active].tool) ? undefined : corner.endsWith('l') ? 'left' : 'right'));
   return (
-    <main className={`stage${full ? ' full' : ''}`}>
+    <main className={`stage${full ? ' full' : ''}`} data-beside={beside}>
       <SmallWindow />
       {active === BENCH ? <Workbench key={BENCH} /> : <Conversation key={active} id={active} />}
     </main>

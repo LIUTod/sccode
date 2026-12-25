@@ -41,7 +41,7 @@ export const walk: AreaWalk = {
     'frame-at-put': '放進去：在字裡是一個標記', 'frame-at-mark': '標記正好在路徑下面', 'frame-at-back': '退格把整個標記一起刪掉', 'frame-at-gone': '標記和路徑都沒有了',
     'frame-at-sent': '發出去：氣泡裡也看得出引用', 'frame-at-said': '氣泡裡有標記',
     'frame-budget': '上下文和預算：這個會話的上限、上下文、響應', 'budget-plain': '每塊有名字，一眼看得完', 'budget-in': '沒有超出窗口',
-    'frame-usage': '展開構成：五類，每類一行', 'usage-kinds': '表頭加五類', 'usage-whole': '各類加起來是全部', 'usage-mark': '標出 80%', 'usage-width': '小窗寬 480', 'frame-usage-all': '讀數選「詳細」', 'usage-all': '首字延遲、速度、緩存在圓環前面',
+    'frame-usage': '展開構成：五類，每類一行', 'usage-kinds': '表頭加五類', 'usage-whole': '各類加起來是全部', 'usage-mark': '標出 80%', 'usage-width': '小窗寬 480，對話旁邊不夠寬時讓給對話', 'frame-usage-all': '讀數選「詳細」', 'usage-all': '首字延遲、速度、緩存在圓環前面',
     'frame-balance': '換到會報餘額的服務：緩存後面多一格餘額', 'balance-cny': '人民幣寫 ¥，沒有錢的美元一筆不寫', 'frame-balance-zh': '寬窗口，中文', 'frame-balance-en': '寬窗口，英文', 'frame-balance-zh-budget': '再加上預算，中文', 'frame-balance-en-budget': '再加上預算，英文', 'balance-fits': '844 到 1304 寬都沒有超出工具行', 'frame-balance-other': '換到另一家', 'balance-dropped': '上一家的數先撤下', 'balance-usd': '美元寫 $', 'frame-balance-none': '換回不報餘額的服務', 'balance-none': '這一格沒有了',
     'frame-name-least': '60 個字的模型名字，480 寬', 'name-end': '從中間縮短，結尾完整，指著它有全名', 'frame-name-whole': '同一個名字，1200 寬', 'name-whole': '名字完整，別的字也都在', 'name-fits': '480 到 1200 寬，中文和英文，都沒有超出輸入框，別的字先讓', 'frame-name-short': '換回短的名字', 'name-words': '「权限」「思考」都回來',
     'frame-readings': '一輪之後：工具行右端是上下文的圓環和百分比', 'frame-context': '只有圓環和百分比，輸入框旁不再寫一次', 'frame-never-faint': '回退點、瀏覽器、終端、文件不變淡',
@@ -129,7 +129,7 @@ export const walk: AreaWalk = {
       ['usage-kinds', () => all('.ctx-parts li').length === 6],
       ['usage-whole', () => Math.abs([1, 2, 3, 4, 5].reduce((sum, at) => sum + share(at), 0) - 100) <= 3],
       ['usage-mark', () => words('.tick-label').includes('80%')],
-      ['usage-width', () => document.querySelector<HTMLElement>('.panel')?.offsetWidth === 480],
+      ['usage-width', () => Math.abs((document.querySelector<HTMLElement>('.panel')?.offsetWidth ?? 0) - Math.min(480, (document.querySelector<HTMLElement>('.stage')?.offsetWidth ?? 0) - 520)) <= 1],
     ]);
     [...document.querySelectorAll<HTMLElement>('.readings-which [role="radio"]')][1]?.click();
     await until(() => present('.tool.meters .m'), 2000);

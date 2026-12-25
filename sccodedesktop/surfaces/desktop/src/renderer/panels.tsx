@@ -167,7 +167,8 @@ export function SmallWindow() {
       element.classList.add(`at-${next}`);
       const after = element.getBoundingClientRect();
       if (!reducedMotion()) element.animate([{ transform: `translate(${String(before.left - after.left)}px, ${String(before.top - after.top)}px)` }, { transform: 'none' }], { duration: 200, easing: OUT });
-      actions.setCorner(next);
+      // What stands beside it goes to the other side with it.
+      morph(() => actions.setCorner(next));
     };
     head.addEventListener('pointermove', move);
     head.addEventListener('pointerup', drop);

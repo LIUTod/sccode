@@ -15,7 +15,7 @@ export function browser(kit: MainKit): void {
   if (kit.selftest !== undefined) {
     kit.answer('browser.selftest-copied', () => copied);
     kit.answer('browser.selftest-site', () => process.env['SCCODE_SELFTEST_SITE'] ?? '');
-    // The mouse as the system gives it, through the whole of the window.
+    // The mouse as the system gives it, through the whole of the window; moved with its button `held`, what took it at the press keeps it.
     kit.answer('browser.selftest-mouse', (type, x, y, more) => {
       const contents = kit.window()?.webContents;
       if (contents === undefined) return;

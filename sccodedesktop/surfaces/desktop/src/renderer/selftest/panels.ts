@@ -13,6 +13,7 @@ import { toggleSmallWindow } from '../panels.tsx';
 import { actions, getState, type Tool } from '../store.ts';
 import { terminals, terms } from '../terminals.ts';
 import { TermView } from '../termview.ts';
+import { aligned } from './aligned.ts';
 import { withCard } from './card.ts';
 import { counters, keepNumbers } from './smooth.ts';
 import { approveAll, pause, present, press, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
@@ -77,6 +78,12 @@ function twice(): boolean {
   return first > 0 && first === second;
 }
 
+/** Where one stands, in whole pixels. */
+const box = (selector: string): { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number } => {
+  const { left = 0, right = 0, top = 0, bottom = 0 } = document.querySelector(selector)?.getBoundingClientRect() ?? {};
+  return { left: Math.round(left), right: Math.round(right), top: Math.round(top), bottom: Math.round(bottom) };
+};
+
 /** A window about the whole app leaves the session's own there: it is seen again when that one closes. */
 async function under(step: Walk['step']): Promise<void> {
   if (!present('.panel.is-changes')) toggleSmallWindow('changes');
@@ -95,6 +102,62 @@ async function under(step: Walk['step']): Promise<void> {
   await until(() => present('.panel.is-changes'), 3000);
   press('Escape');
   await step('pan-under-shut', [['pan-under-gone', () => gone && !present('.panel')]]);
+}
+
+/** With room for both, the conversation and the input stand beside a small window. */
+async function beside(step: Walk['step']): Promise<void> {
+  const none = async (): Promise<void> => {
+    while (present('.panel')) {
+      press('Escape');
+      await pause(300);
+    }
+  };
+  const open = async (): Promise<void> => {
+    if (!present('.panel.is-changes')) toggleSmallWindow('changes');
+    await until(() => present('.panel.is-changes'), 4000);
+    await pause(400);
+  };
+  const clear = (): boolean => {
+    const [panel, input, words] = [box('.panel'), box('.capsule'), box('.chat .col')];
+    const side = panel.left > input.left ? [panel.left - input.right, panel.left - words.right] : [input.left - panel.right, words.left - panel.right];
+    if (side.some((room) => room < 12)) console.warn(`panels: ${side.join(' and ')} between the window and the conversation`);
+    return side.every((room) => room >= 12);
+  };
+  await none();
+  const corner = getState().corner;
+  const was = [window.innerWidth, window.innerHeight] as const;
+  actions.setCorner('tr');
+  await sizeTo(1180, 860);
+  await open();
+  await step('pan-side-by-side', [['pan-clear', clear], ['pan-in-line', () => ['.titlebar', '.tabs', '.tools', '.panel', '.capsule'].every((part) => aligned(part))], ['pan-foot', () => box('.panel').bottom === box('.capsule').bottom && box('.panel').top === box('.tools').bottom + 10]]);
+  // What is said at the top stands over the conversation, not over the window.
+  actions.say('窗口宽度不足，无法在侧边打开');
+  await until(() => present('.notices .banner'), 3000);
+  await pause(300);
+  await step('pan-side-notice', [['pan-notice-over', () => box('.notices .banner').right < box('.panel').left && Math.abs(box('.notices .banner').left + box('.notices .banner').right - box('.capsule').left - box('.capsule').right) <= 2]]);
+  actions.setCorner('bl');
+  await pause(300);
+  await step('pan-side-left', [['pan-clear', clear], ['pan-foot', () => box('.panel').bottom === box('.capsule').bottom && box('.panel').left < box('.capsule').left]]);
+  actions.setCorner('tr');
+  setPrefs({ theme: 'light', language: 'en' });
+  await sizeTo(1000, 860);
+  await pause(300);
+  await step('pan-side-en', [['pan-clear', clear], ['pan-in-line', () => ['.titlebar', '.tabs', '.tools', '.panel', '.capsule'].every((part) => aligned(part))]]);
+  setPrefs({ theme: 'dark', language: 'zh' });
+  await sizeTo(920, 860);
+  await pause(300);
+  const [over, narrow] = [box('.panel').left < box('.capsule').right, box('.capsule')];
+  await step('pan-side-narrow', [['pan-over', () => over]]);
+  await none();
+  const still = box('.capsule').left === narrow.left && box('.capsule').right === narrow.right;
+  await sizeTo(1920, 1000);
+  await pause(300);
+  const [input, words] = [box('.capsule').left, box('.chat .col').left];
+  await open();
+  await step('pan-side-wide', [['pan-unmoved-wide', () => still && box('.capsule').left === input && box('.chat .col').left === words], ['pan-clear', clear]]);
+  await none();
+  actions.setCorner(corner);
+  await sizeTo(...was);
 }
 
 export const walk: AreaWalk = {
@@ -120,6 +183,7 @@ export const walk: AreaWalk = {
     'pan-suspended': '開終端，再開沒有網頁的瀏覽器，兩個都掛到後台',
     'pan-both-wait': '最右側終端和瀏覽器各一格，沒有窗口擋著對話',
     'pan-one-line': '右側有細列時打開大窗：和輸入框一條線', 'pan-same-sides': '左右兩邊都對齊',
+    'pan-side-by-side': '地方夠：對話和輸入框站到小窗旁邊', 'pan-clear': '小窗沒有蓋住對話、輸入框，三樣的邊距照著變量', 'pan-in-line': '沒有差一點點沒對上的', 'pan-foot': '小窗高到頁底，和輸入框的底對齊', 'pan-side-notice': '頁頂的提示：在對話那一欄的上方', 'pan-notice-over': '不蓋住小窗，和輸入框同一條中線', 'pan-side-left': '小窗拖到左邊：對話到右邊', 'pan-side-wide': '1920 寬：本來就不重疊，對話一點不動', 'pan-unmoved-wide': '對話和沒有小窗時在同一處', 'pan-side-narrow': '920 寬：和原來一樣浮在上面', 'pan-over': '對話沒有挪動，小窗在它上面', 'pan-side-en': '淺色、英文，1000 寬',
     'pan-under': '大窗關掉：會話原來的小窗還在', 'pan-under-back': '設置開過又關，回來的是改動', 'pan-under-gone': '再按一次 Esc，都關了',
     'pan-back': '點終端那一格：小窗回來',
     'pan-back-small': '是小窗，那一格讓開，瀏覽器的還在',
@@ -214,6 +278,7 @@ export const walk: AreaWalk = {
     await step('pan-turns', [['pan-gone', () => !present('.side-strip')], ['pan-turn-bright', () => getComputedStyle(document.querySelector('.turn-row b')!).color === getComputedStyle(document.querySelector('.panel')!).color]]);
 
     await under(step);
+    await beside(step);
 
     // Taken by its title to the right edge: where it goes is shown, and let go there it docks; let go short of it, it does not.
     await sizeTo(1180, 860);
@@ -233,7 +298,7 @@ export const walk: AreaWalk = {
     toggleSmallWindow('files');
     await until(() => present('.panel.is-files'), 4000);
     await pause(300);
-    const mouse = (type: string, x: number, y: number): Promise<unknown> => bridge.call('browser.selftest-mouse', type, Math.round(x), Math.round(y));
+    const mouse = (type: string, x: number, y: number, held?: 'held'): Promise<unknown> => bridge.call('browser.selftest-mouse', type, Math.round(x), Math.round(y), held);
     // Taken by its title once it is there to be taken: while one window takes another's place, what is pressed reaches neither.
     let [x, y] = [0, 0];
     await until(() => {
@@ -246,10 +311,10 @@ export const walk: AreaWalk = {
     await mouse('mouseMove', x, y);
     await mouse('mouseDown', x, y);
     await until(() => present('.panel.dragging'), 3000);
-    for (const part of [0.3, 0.6, 0.85]) await mouse('mouseMove', x + (innerWidth - x) * part, y + 40);
+    for (const part of [0.3, 0.6, 0.85]) await mouse('mouseMove', x + (innerWidth - x) * part, y + 40, 'held');
     await pause(200);
     const short = !present('.dock-aim') && present('.panel.dragging');
-    await mouse('mouseMove', innerWidth - 6, y + 60);
+    await mouse('mouseMove', innerWidth - 6, y + 60, 'held');
     await until(() => present('.dock-aim'), 2000);
     await pause(200);
     const aim = document.querySelector('.dock-aim')?.getBoundingClientRect();

@@ -1,0 +1,30 @@
+/*
+ * A small window beside the conversation. From 890 of room on, the conversation and the input stand in what the window
+ * leaves, moved no farther than they have to be, and the window goes down to the page's foot. Narrower, it floats over
+ * them as it does without this (`app.css`). `data-beside`: the side it is on (`app.tsx`).
+ */
+@container app (min-width: 890px) {
+  /* `--its`: what the window takes with the gap at its edge; `--lead`: what is left free on the other side. */
+  .stage[data-beside], .stage[data-beside] ~ :is(.composer, .notices) {
+    --window: clamp(380px, 100cqi - 520px, 480px);
+    --its: calc(var(--window) + 10px);
+    --lead: clamp(0px, 100cqi + var(--strip, 0px) - var(--wide) - 24px - var(--its), var(--its) + var(--strip, 0px));
+  }
+  .stage[data-beside] > .panel { width: var(--window); height: calc(100% - var(--tools-h) - 22px); max-height: none; }
+  .stage[data-beside] > .panel:is(.at-br, .at-bl) { bottom: 12px; }
+
+  .stage[data-beside="right"] > .chat { margin-right: var(--its); padding-left: calc(var(--gutter) + var(--lead)); }
+  .stage[data-beside="left"] > .chat { margin-left: var(--its); padding-left: var(--gutter); padding-right: calc(var(--gutter) + var(--lead)); }
+  .stage[data-beside="right"] ~ .composer { left: var(--lead); right: var(--its); }
+  .stage[data-beside="left"] ~ .composer { left: var(--its); right: var(--lead); }
+
+  .stage[data-beside="right"] > .to-latest { right: calc(var(--its) + max(28px, (100% - var(--lead) - var(--its) - var(--wide)) / 2 + 16px)); }
+  .stage[data-beside="left"] > .to-latest { right: calc(var(--lead) + max(28px, (100% - var(--lead) - var(--its) - var(--wide)) / 2 + 16px)); }
+  .stage[data-beside] > .findbar { width: min(420px, calc(100% - var(--its) - 24px)); }
+  .stage[data-beside="right"] > .findbar { left: auto; right: calc(var(--its) + 12px); }
+  .stage[data-beside="left"] > .findbar { left: calc(var(--its) + 12px); right: auto; }
+
+  .stage[data-beside] ~ .notices { top: calc(var(--tools-h) + 8px); max-width: calc(100% - var(--lead) - var(--its) - 32px); }
+  .stage[data-beside="right"] ~ .notices { left: calc((100% + var(--lead) - var(--its)) / 2); }
+  .stage[data-beside="left"] ~ .notices { left: calc((100% + var(--its) - var(--lead)) / 2); }
+}

@@ -19,7 +19,7 @@ const GIVES_WAY_MS = 160;
 /** The small window and the docked one, where each is. */
 const windows = (): Map<HTMLElement, DOMRect> => new Map([...document.querySelectorAll<HTMLElement>('.stage > .panel, .side-dock:not([inert])')].map((one) => [one, one.getBoundingClientRect()]));
 /** Where the conversation and the input are, and whether they are seen: what gives way. */
-const placed = (): Map<Element, string> => new Map([...document.querySelectorAll<HTMLElement>('.page .chat, .page .overview, .page .composer')].map((one) => [one, `${String(one.offsetWidth)} ${getComputedStyle(one).visibility}`]));
+const placed = (): Map<Element, string> => new Map([...document.querySelectorAll<HTMLElement>('.page .chat, .page .overview, .page .composer')].map((one) => [one, `${String(one.offsetLeft)} ${String(one.offsetWidth)} ${getComputedStyle(one).visibility}`]));
 /** A tool's button by its name, or (beginning with a dot) any element; the first that is on screen: the rail's are not in a narrow window. */
 const found = (which: string | undefined): HTMLElement | null =>
   which === undefined ? null : ([...document.querySelectorAll<HTMLElement>(which.startsWith('.') ? which : `[data-tool="${which}"]`)].find((one) => one.getClientRects().length > 0) ?? null);

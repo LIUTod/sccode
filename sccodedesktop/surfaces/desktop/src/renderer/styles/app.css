@@ -325,9 +325,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .side-strip span { writing-mode: vertical-rl; max-height: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0.04em; line-height: 16px; }
 /* 細列來去時，對話和輸入框不動：頁夠寬就在左邊讓出一樣寬；窄窗口沒有這一列，工具行上寫著個數 */
 @container page (min-width: 876px) {
-  .page:has(> .side-strip):not(:has(> .side-dock)) .chat { padding-left: calc(var(--gutter) + 40px); }
-  .page:has(> .side-strip):not(:has(> .side-dock)) .composer { left: 40px; }
-  .page:has(> .side-strip):not(:has(> .side-dock)) .stage:not(.full) > .panel.wide { left: 40px; width: min(var(--wide), calc(100% - 64px)); }
+  .page:has(> .side-strip):not(:has(> .side-dock)) > .page-main { --strip: 40px; }
 }
 @container page (max-width: 639px) { .side-strip { display: none; } }
 .side-strip.tight button { gap: 4px; padding: 8px 0; }
@@ -386,7 +384,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
   -webkit-mask-image: linear-gradient(to bottom, transparent var(--tools-h), #000 calc(var(--tools-h) + 16px), #000 calc(100% - var(--composer-h) - 24px), transparent calc(100% - var(--composer-h)));
   mask-image: linear-gradient(to bottom, transparent var(--tools-h), #000 calc(var(--tools-h) + 16px), #000 calc(100% - var(--composer-h) - 24px), transparent calc(100% - var(--composer-h)));
 }
-.chat { padding: calc(var(--tools-h) + 18px) var(--gutter) calc(var(--composer-h) + var(--over-h) + 8px); }
+.chat { padding: calc(var(--tools-h) + 18px) var(--gutter) calc(var(--composer-h) + var(--over-h) + 8px) calc(var(--gutter) + var(--strip, 0px)); }
 /* 往上翻時，字在那一條的上沿之前淡完 */
 .stage:has(> .to-latest) .chat {
   -webkit-mask-image: linear-gradient(to bottom, transparent var(--tools-h), #000 calc(var(--tools-h) + 16px), #000 calc(100% - var(--composer-h) - var(--over-h) - 24px), transparent calc(100% - var(--composer-h) - var(--over-h)));
@@ -724,7 +722,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 
 /* The input: a card floating over the page. Its words, its icons and the words in its menus stand on two lines: 16 and
    40 from its edge; a well in it stands 8 from the edge, its corner 8 less than the card's own. */
-.composer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; padding: 0 12px 12px; display: flex; justify-content: center; pointer-events: none; }
+.composer { position: absolute; left: var(--strip, 0px); right: 0; bottom: 0; z-index: 6; padding: 0 12px 12px; display: flex; justify-content: center; pointer-events: none; }
 .dock { container: dock / inline-size; width: 100%; max-width: var(--wide); position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* 待辦：輸入框上面一條，平時一行，點開是整張單子 */
 .todo { pointer-events: auto; justify-self: center; width: calc(100% - 32px); border-radius: var(--r-float); background: var(--mat-float); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-slide) var(--ease-out); user-select: none; }
