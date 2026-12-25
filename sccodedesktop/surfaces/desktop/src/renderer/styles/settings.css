@@ -239,7 +239,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 /* The sponsor: said to be one, on a ground of its own; its logo is drawn for a white one. */
 .sponsor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border-radius: var(--r-well); background: var(--sunk); }
 .sponsor > img { flex: none; box-sizing: content-box; padding: 4px 0; border-radius: var(--r-chip); background: #fff; }
-.sponsor > .set-name { flex: 1 1 180px; }
+.sponsor > .set-name { flex: 1 1 160px; }
 .sponsor .tag { margin-left: 8px; padding: 0 6px; border-radius: var(--r-chip); box-shadow: var(--ring); font-size: 11px; line-height: 16px; font-weight: 400; color: var(--fg-3); white-space: nowrap; }
 .sponsor-acts { display: flex; gap: 8px; margin-left: auto; }
 .service-group > h5 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin: 8px 0 0; font-size: 12px; font-weight: 400; color: var(--fg-3); }

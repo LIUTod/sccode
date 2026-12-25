@@ -48,6 +48,12 @@ export const walk: AreaWalk = {
       $('.w-sheet [data-way="services"]')?.click();
       await until(() => present('.usual .service'), 5000);
     };
+    // Too tall for a moment, it fits again right after: where a scrollbar takes room, the room it takes does not keep it.
+    const filler = document.createElement('div');
+    filler.style.height = '600px';
+    $('.w-sheet')!.append(filler);
+    await pause(100);
+    filler.remove();
     await step('first-open', [
       ['first-few', () => all('.w-sheet [data-service]').length === 4 && all('.w-sheet [data-way]').map((one) => one.dataset['way']).join() === 'sponsor,services,here,address' && /费用由服务商收取/.test(text('.w-sheet .set-hint')) && all('.w-sheet .set-hint').length === 1],
       ['first-in-sight', () => all('.w-sheet .service').every((one) => one.getBoundingClientRect().bottom <= $('.w-sheet')!.getBoundingClientRect().bottom)],
