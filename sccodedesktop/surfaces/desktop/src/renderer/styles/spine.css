@@ -35,5 +35,8 @@
 }
 /* 連格子也放不下 */
 @container spine (width < 48px) { .spine-list { display: none; } }
-/* 右邊有一條細列時，對話往右讓了一半（`.side-strip`） */
-@container page (min-width: 876px) { .page:has(> .side-strip):not(:has(> .side-dock)) .spine { --strip: 40px; } }
+/* 對話站在小窗旁邊時（beside.css）：小窗在右，是對話讓出來的 `--lead` 那一邊；在左，從小窗的邊起 */
+@container app (min-width: 890px) {
+  .stage[data-beside="right"] > .spine { width: calc((100cqw + var(--lead) - var(--its) - var(--line)) / 2 - 24px); }
+  .stage[data-beside="left"] > .spine { left: var(--its); width: calc((100cqw - var(--lead) - var(--its) - var(--line)) / 2 - 24px); }
+}

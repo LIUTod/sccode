@@ -1,6 +1,7 @@
 /** The directory of a session (`spine.tsx`): four hundred turns beside a conversation that stays where it stood. */
 
 import { bridge } from '../bridge.ts';
+import { toggleSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { actions, getState, modelIn } from '../store.ts';
 import { aligned } from './aligned.ts';
@@ -81,6 +82,7 @@ export const walk: AreaWalk = {
     'spine-program': '程序開始的那一輪', 'spine-program-words': '用窗口的話寫，不是寫給模型的英文', 'spine-failed': '失敗的一輪是紅的', 'spine-tip': '指著一輪：整句話和事實', 'spine-tip-said': '說了哪句話、用時、步數、改了幾個文件',
     'spine-english': '英文、淺色', 'spine-english-said': '目錄的名字是英文', 'spine-wall': '墊著壁紙：目錄自己沒有底', 'spine-no-ground': '沒有底色', 'spine-narrow': '1000 寬：只有格子', 'spine-squares': '有格子，沒有字', 'spine-beside': '蓋在對話上的窗口開著', 'spine-docked': '窗口停靠在右邊', 'spine-none': '更窄：沒有目錄', 'spine-three': '只有三輪的會話',
     'spine-room': '六輪的會話：目錄下面和旁邊的空處是對話的', 'spine-room-narrow': '同上，1000 寬', 'spine-wheel-under': '在目錄下面的空處滾，對話動', 'spine-wheel-between': '在目錄和對話之間滾，對話動', 'spine-wheel-short': '目錄全在眼前時，在一行上滾，對話動', 'spine-press': '在空處按下，對話收到', 'spine-select': '在空處按一下、連按三下，選到什麼和沒有目錄時一樣',
+    ...Object.fromEntries([['tr', 1920], ['tr', 1440], ['tr', 1180], ['tl', 1440], ['tl', 2000]].map(([side, width]) => [`spine-window-${String(side)}-${String(width)}`, `會話自己的小窗在${side === 'tr' ? '右' : '左'}邊，${String(width)} 寬`])), 'spine-form': '該有字、只有格子還是都沒有，按空出來的寬',
     'spine-strip': '右邊的窗口收成一條', 'spine-all': '對話左邊空著的都是它的，不多不少',
     'spine-wheel': '四百輪的目錄自己滾', 'spine-wheel-list': '在一行上滾，目錄動，對話不動', 'spine-wheel-end': '目錄到底了，再滾是對話動', 'spine-drawings': '寫長回答和走二十步時，目錄只在一輪開始和結束時重畫', 'spine-many-frames': '回答寫了兩百幀以上，二十步記了四十行以上', 'spine-few-drawings': '目錄每次重畫不過六回', 'spine-gone': '目錄不在', 'spine-quick': '四百輪的目錄跟得上滾動', 'spine-quick-ms': '換一次正在讀的輪，中間值不到 8 毫秒',
   },
@@ -175,6 +177,22 @@ export const walk: AreaWalk = {
     await until(() => present('.side-dock'), 3000);
     document.querySelector<HTMLButtonElement>('.side-dock [data-act="undock"]')?.click();
     await until(() => present('.panel'), 5000);
+    press('Escape');
+    await until(() => !present('.panel'), 3000);
+
+    // One of the session's own, with the conversation beside it: the directory goes by what that leaves, on either side.
+    const corner = getState().corner;
+    toggleSmallWindow('changes');
+    await until(() => present('.panel.is-changes'), 4000);
+    const shows = (): string => (!present('.spine-list') ? 'none' : box('.spine-row > span').width > 0 ? 'words' : 'squares');
+    const apart = (): boolean => !present('.spine-list') || box('.spine-row').right <= box('.panel').left || box('.spine-row').left >= box('.panel').right;
+    for (const [side, width, what] of [['tr', 1920, 'words'], ['tr', 1440, 'squares'], ['tr', 1180, 'none'], ['tl', 1440, 'none'], ['tl', 2000, 'squares']] as const) {
+      actions.setCorner(side);
+      await sizeTo(width, 900);
+      await pause(500);
+      await step(`spine-window-${side}-${String(width)}`, [['spine-clear', () => apart() && (!present('.spine-list') || box('.spine').right <= box('.chat .msg').left)], ['spine-form', () => shows() === what], ['spine-still', () => stands() === without()]]);
+    }
+    actions.setCorner(corner);
     press('Escape');
     await until(() => !present('.panel'), 3000);
 
