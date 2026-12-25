@@ -1089,6 +1089,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             }
             // A new one begins with the folders last said in its project: what other sessions were told since is read first.
             if (request.session === undefined) await digests.sweep();
+            // One begun where no folder is could take no words.
+            if (request.session === undefined && request.project !== undefined && !existsSync(request.project)) throw new Error(`the project folder is not there: ${request.project}`);
             const { session, model, thinking } = openOne(request.session, request.project);
             const lines = session.lines();
             const carried = carriedOf(lines);

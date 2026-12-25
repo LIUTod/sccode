@@ -320,6 +320,12 @@ it('the project folder moved away: nothing is said to the session, so nothing ma
   expect(asked.main).toHaveLength(2);
 });
 
+it('a new session of a project whose folder is not there is not begun: it would take no words', async () => {
+  const { ask, project } = await setup(() => said('Done.'), () => said(''));
+  expect(await ask({ kind: 'open', project: `${project}-moved` })).toMatchObject({ ok: false, error: `the project folder is not there: ${project}-moved` });
+  expect(await ask({ kind: 'open', project })).toMatchObject({ ok: true });
+});
+
 it('a turn that ends with a command at work which begins the next: the notice of its end says that it goes on', async () => {
   const { send, project, notices, turns } = await setup((n) => (n === 1 ? said('', [{ tool: 'shell', args: { command: 'while [ ! -e go ]; do sleep 0.05; done', background: true, wake: true } }]) : said(n === 2 ? 'It runs.' : 'It ended.')), () => said(''));
   await send('Run it.');
