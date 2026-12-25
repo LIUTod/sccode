@@ -89,6 +89,20 @@ export function runsStand(its: readonly SessionSummary[], waiting: Asking, unrea
   return now === undefined ? undefined : stateOf(now, waiting, unread);
 }
 
+/** What is said of a project first: what waits for the person, then what is at work, then what ended and was not looked at. */
+const PRESSING = ['waiting', 'waiting answer', 'hold', 'running', 'bad', 'unread'];
+/** How each project stands by its sessions, where that is something to see at a glance. */
+export function projectsStand(summaries: readonly SessionSummary[], waiting: Asking, unread: ReadonlySet<string>): ReadonlyMap<string, NonNullable<ReturnType<typeof stateOf>>> {
+  const its = new Map<string, NonNullable<ReturnType<typeof stateOf>>>();
+  for (const one of summaries) {
+    // One that failed and was looked at is not news of the project any more.
+    if (one.archived !== undefined || !(one.running || waiting.has(one.id) || unread.has(one.id))) continue;
+    const [now, had] = [stateOf(one, waiting, unread), its.get(projectOf(one))];
+    if (now !== undefined && (had === undefined || PRESSING.indexOf(now.dot) < PRESSING.indexOf(had.dot))) its.set(projectOf(one), now);
+  }
+  return its;
+}
+
 export const hasFailed = (summary: SessionSummary): boolean => !summary.running && (summary.last?.state === 'failed' || summary.last?.state === 'lost');
 
 export const askingOf = (waiting: readonly WaitingRow[]): Asking => new Map([...waiting].reverse().map((row) => [row.session, row.kind]));

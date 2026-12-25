@@ -126,7 +126,8 @@ export const walk: AreaWalk = {
       return 'notes' in answer ? [...answer.notes.self.entries, ...(answer.notes.project?.entries ?? [])].map((entry) => entry.text).join('\n') : '';
     };
     const autoRow = (): HTMLElement | undefined => seen('.auto-list li').find((row) => (row.textContent ?? '').includes('migrations/'));
-    await until(() => present('.auto-notes'), 3000);
+    // Told in the first session opened since: the one the window began with, or this one.
+    for (const id of getState().tabs.toReversed()) if (!(await until(() => present('.new-page .auto-notes'), 1500))) actions.activate(id);
     await step('memory-told', [['told-line', () => text('.new-page .auto-notes').includes('自动记录了 2 条笔记') && !present('.auto-list')]]);
     click('.auto-notes .link');
     await until(() => autoRow() !== undefined, 2000);

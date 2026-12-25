@@ -1,7 +1,9 @@
-/** What a new session's page offers (`newpage.tsx`): what the project's own state gives a reason for, three at most. */
+/** What a new session's page has of a project (`newpage.tsx`): its latest sessions, or tasks to begin with. */
 
 import type { SessionSummary } from '@sccode/session/protocol';
 
+import { projectOf } from './belongs.ts';
+import { hasFailed } from './historyrows.ts';
 import { phrase } from './i18n.ts';
 import { entriesIn } from './projecttree.ts';
 
@@ -43,41 +45,19 @@ export const EXAMPLES: Readonly<Record<FolderKind, readonly Example[]>> = {
   ],
 };
 
-export type Offer =
-  /** One to go on with instead. `unfinished`: its last turn failed or was cut off. */
-  | { readonly what: 'session'; readonly summary: SessionSummary; readonly unfinished: boolean }
-  /** So many files are not committed. */
-  | { readonly what: 'changes'; readonly changed: number }
-  /** Nothing was ever asked in this project: something to begin with. */
-  | { readonly what: 'example'; readonly example: Example };
-
-export interface Known {
-  readonly id: string;
-  readonly project: string;
-  /** Every session, the latest first. */
-  readonly summaries: readonly SessionSummary[];
-  readonly tabs: readonly string[];
-  /** Nothing where it is no repository, or git did not say in time. */
-  readonly git?: { readonly branch: string; readonly ahead: number; readonly changed: number } | undefined;
-  readonly kind: FolderKind;
-}
-
-/** How many there are at most. */
+/** So many of the latest sessions stand there. */
 const MOST = 3;
-
-/** How many of the latest are looked through for one that did not finish. */
+/** So many of them are looked through for one that did not finish: it has a place among those shown. */
 const RECENT = 5;
 
-export function offersOf({ id, project, summaries, tabs, git, kind }: Known): Offer[] {
-  const here = summaries.filter((one) => one.id !== id && one.project === project && one.title !== '' && one.titleBy !== 'fork');
-  // One that is open is a press away already; a schedule's is not the person's to go on with.
-  const ones = here.filter((one) => !one.running && one.archived === undefined && one.titleBy !== 'schedule' && !tabs.includes(one.id)).slice(0, RECENT);
-  const cut = ones.find((one) => one.last?.state === 'failed' || one.last?.state === 'lost');
-  const summary = cut ?? ones[0];
-  const known: Offer[] = [
-    ...(summary === undefined ? [] : [{ what: 'session' as const, summary, unfinished: cut !== undefined }]),
-    ...(git === undefined || git.changed === 0 ? [] : [{ what: 'changes' as const, changed: git.changed }]),
-  ];
-  const examples = here.length > 0 ? [] : EXAMPLES[kind].map((example) => ({ what: 'example' as const, example }));
-  return [...known, ...examples].slice(0, MOST);
+/**
+ * The latest sessions of a project, for a new one's page: those that can be gone on with there, a schedule's own and
+ * those nothing was said in left out; and how many it has in all. `id`: the new one.
+ */
+export function lastOf({ id, project, summaries }: { readonly id: string; readonly project: string; /** Every session, the latest first. */ readonly summaries: readonly SessionSummary[] }): { readonly last: readonly SessionSummary[]; readonly all: number } {
+  const here = summaries.filter((one) => one.id !== id && one.archived === undefined && projectOf(one) === project);
+  const ones = here.filter((one) => one.title !== '' && one.titleBy !== 'fork' && one.titleBy !== 'schedule').slice(0, RECENT);
+  const cut = ones.find(hasFailed);
+  const last = cut === undefined || ones.indexOf(cut) < MOST ? ones.slice(0, MOST) : [...ones.slice(0, MOST - 1), cut];
+  return { last, all: here.length };
 }

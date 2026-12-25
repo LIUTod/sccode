@@ -128,7 +128,7 @@ export const TOPICS: readonly Topic[] = [
       '「回退点 / Checkpoints」 (/undo): the person takes the conversation and the files back to where they stood before any turn, and can take the undo back. What commands changed comes back too, where git is on this computer; the project need not be a repository.',
       'Not brought back: what was sent or published, and of what commands changed, files git ignores and very big ones. A file someone changed since is left as it is and named.',
       '「改动 / Changes」 (/diff): what each turn did to each file, and what is not committed. The person writes comments on lines there, which come to you, and commits, pushes, pulls and opens a request to merge; the message is drafted by a model.',
-      '「在独立副本中工作 / Work in a separate copy」: a session works in a worktree of its own, with a branch of its own, until the person brings the work over. Only the person begins one.',
+      '「独立副本 / Separate copy」, on a new session\'s page: it works in a worktree of its own, with a branch of its own, until the person brings the work over. Only the person begins one.',
     ],
   },
   {

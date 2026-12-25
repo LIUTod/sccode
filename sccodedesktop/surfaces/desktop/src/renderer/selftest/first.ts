@@ -3,6 +3,7 @@
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { aligned } from './aligned.ts';
 import { approveAll, box, pause, present, press, running, setField, sizeTo, until, type AreaWalk } from './kit.ts';
 
 const $ = <E extends HTMLElement = HTMLElement>(selector: string): E | null => document.querySelector<E>(selector);
@@ -16,6 +17,12 @@ const fits = (): boolean => document.documentElement.scrollWidth <= window.inner
 const lined = (): boolean => {
   const [page, input] = [$('.welcome'), $('.capsule')].map((one) => one?.getBoundingClientRect());
   return page !== undefined && input !== undefined && Math.abs(page.left - input.left) <= 1 && Math.abs(page.right - input.right) <= 1;
+};
+/** A new session's page: what stands in its rows, and whether it is as wide as the input and in line with it. A path is read from its beginning: it ends where its last whole letter does. */
+const lines = (): readonly HTMLElement[] => all('.n-rows li > button');
+const page = (): boolean => {
+  const [sheet, input] = [$('.n-sheet'), $('.capsule')].map((one) => one?.getBoundingClientRect());
+  return sheet !== undefined && input !== undefined && Math.abs(sheet.left - input.left) < 0.6 && Math.abs(sheet.right - input.right) < 0.6 && aligned('.new-page', ['right: “/', 'from “/']);
 };
 const drag = (kind: string, file?: File): void => {
   const data = new DataTransfer();
@@ -35,12 +42,12 @@ export const walk: AreaWalk = {
     'first-bad-key': '密鑰不對：就在這裡說明', 'first-bad-said': '寫著密鑰無效', 'first-one-thing': '只有這一件事：沒有第二顆主按鈕',
     'first-folder': '第二步：選擇項目文件夾', 'first-step-two': '自己到了第二步，第一步打勾，寫著模型的名字', 'first-over': '拖著文件夾經過', 'first-over-said': '寫著鬆開會做什麼', 'first-refused': '拖進來的不是文件夾', 'first-refused-said': '寫明原因',
     'first-session': '選了文件夾就到了會話裡：項目、可以做什麼、示例', 'first-session-typing': '光標在輸入框裡', 'first-session-tasks': '兩三個示例，合這個代碼項目',
-    'first-project-menu': '項目在這裡直接選：最近的幾個和打開其他文件夾', 'first-project-listed': '兩個項目都在，一個選中', 'first-empty': '換到空文件夾：示例不同', 'first-empty-tasks': '創建網頁、編寫腳本，沒有「了解项目」', 'first-empty-kept': '輸入的字跟著過來', 'first-empty-still': '選了另一個，項目的順序沒有變', 'first-empty-narrow': '同一頁，英文，淺色，400 寬',
+    'first-project-menu': '項目在這裡直接選：最近的幾個和打開其他文件夾', 'first-project-listed': '兩個項目都在，一個選中', 'first-empty': '換到空文件夾：示例不同', 'first-empty-tasks': '創建網頁、編寫腳本，沒有「了解项目」', 'first-empty-kept': '輸入的字跟著過來', 'first-empty-still': '選了另一個，項目的順序沒有變', 'first-empty-arrow': '方向鍵從一個項目到下一個', 'first-empty-narrow': '同一頁，英文，淺色，400 寬',
     'first-tasks': '沒說話就回工作台：第三步，示例任務', 'first-step-three': '自己到了第三步', 'first-filled': '點一個示例：填進輸入框，還沒有發出去', 'first-focus': '字在輸入框裡，光標也在', 'first-not-sent': '沒有替人發出',
     'first-back': '回到第一步：可以再接別的模型', 'first-back-there': '第一步打開，後面的沒有丟', 'first-english': '英文',
     'first-answer': '發出第一個任務：回答來了', 'first-answered': '有回答', 'first-bench': '之後工作台就是工作台：項目、最近結束和示例任務', 'first-gone': '歡迎頁不再出現', 'first-apps': '本機有別的平台時，左下疊著它們的圖標', 'first-bench-light': '同一頁，英文，淺色，640 寬', 'first-bench-two': '只有三塊，沒有零，沒有空的分組', 'first-bench-once': '一個會話只在一處',
-    'first-new': '再開一個新會話：在哪裡做、有什麼可以開始', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：先給這一件，項目那一行也寫著', 'first-new-still': '下面的給出來時，上面沒有動', 'first-new-lined': '三塊同寬，行首的圖標對齊',
-    'first-new-filled': '點它：填進輸入框', 'first-new-goal': '最後一行：設定目標', 'first-goal-form': '打開目標的表單', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話',
+    'first-new': '再開一個新會話：在哪裡做、有什麼可以開始', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：項目那一行、右邊、底下的按鈕都寫著，分支可以換', 'first-new-latest': '最近的會話有剛才那一個，寫著最後說的話', 'first-new-branches': '從項目這裡換分支', 'first-new-under': '分支的列表長在分支底下，左邊對齊', 'first-new-beside': '按「N 处未提交」：改動在小窗裡，這一頁站到它旁邊', 'first-new-listed': '列著沒提交的文件', 'first-new-still': '後知道的出來時，別的都沒有動', 'first-new-lined': '和輸入框同寬，沒有差一點點沒對上的',
+    'first-new-filled': '點它：填進輸入框', 'first-new-goal': '底下的按鈕：設定目標', 'first-goal-form': '打開目標的表單', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話',
   },
   async run({ step }) {
     await until(() => present('.welcome [data-service]'), 10_000);
@@ -139,12 +146,13 @@ export const walk: AreaWalk = {
     await step('first-refused', [['first-refused-said', () => text('.w-drop [role="alert"]') === '拖入的不是文件夹']]);
     // The system's own window to choose in cannot be walked through: what it gives back is given.
     await actions.addProject(bridge.selftestProject);
-    await until(() => present('.new-page .w-tasks button'), 5000);
+    await until(() => lines().length > 0 && all('.n-ways button').length > 0, 5000);
     await pause(300);
-    const tasks = (): string => all('.new-page .w-tasks button .w-name > span').map((one) => one.textContent).join();
+    const tasks = (): string => lines().map((one) => one.firstElementChild?.textContent).join();
     await step('first-session', [
       ['first-session-typing', () => getState().active !== BENCH && document.activeElement === box()],
-      ['first-session-tasks', () => /了解项目/.test(tasks()) && all('.new-page .w-tasks button').length <= 4 && text('.w-from h2') === '示例任务'],
+      ['first-session-tasks', () => /了解项目/.test(tasks()) && lines().length <= 3 && text('.n-rows h3') === '示例任务'],
+      ['first-new-lined', page],
     ]);
     // Another folder, chosen here: what is typed comes along, and what is offered fits it.
     const empty = (await bridge.call('changes.test-folder', bridge.selftestProject, 'empty-folder')) as string;
@@ -153,20 +161,24 @@ export const walk: AreaWalk = {
     const places = (): string => all('.new-page [data-project]').map((one) => one.dataset['project']).join();
     await until(() => all('.new-page [data-project]').length === 2, 3000);
     const stood = places();
-    await step('first-project-menu', [['first-project-listed', () => all('.new-page [role="radio"]').length === 2 && all('.new-page [role="radio"][aria-checked="true"]').length === 1 && present('.new-page [data-act="project-open"]')]]);
-    $('.new-page [role="radio"][aria-checked="false"]')?.click();
-    await until(() => text('.new-page [role="radio"][aria-checked="true"] .w-one') === 'empty-folder' && all('.new-page .w-tasks button').length > 0, 5000);
+    await step('first-project-menu', [['first-project-listed', () => all('.n-list [role="radio"]').length === 2 && all('.n-list [aria-checked="true"]').length === 1 && present('.new-page [data-act="project-open"]')]]);
+    $('.n-list [aria-checked="true"]')?.focus();
+    press('ArrowDown');
+    const other = document.activeElement === $('.n-list [aria-checked="false"]');
+    $('.n-list [aria-checked="false"]')?.click();
+    await until(() => text('.n-list [aria-checked="true"] .n-name') === 'empty-folder' && lines().length > 0, 5000);
     await pause(300);
     await step('first-empty', [
       ['first-empty-tasks', () => /创建网页,编写脚本/.test(tasks()) && !/了解项目/.test(tasks())],
       ['first-empty-kept', () => box()?.value === '写一个计时器' && getState().tabs.length === 1],
       ['first-empty-still', () => places() === stood],
+      ['first-empty-arrow', () => other],
     ]);
     setPrefs({ theme: 'light', language: 'en' });
     await sizeTo(400, 860);
-    await until(() => all('.new-page .w-tasks button').length > 0, 3000);
+    await until(() => lines().length > 0, 3000);
     await pause(300);
-    await step('first-empty-narrow', [['first-fits', () => document.documentElement.scrollWidth <= window.innerWidth]]);
+    await step('first-empty-narrow', [['first-fits', () => document.documentElement.scrollWidth <= window.innerWidth], ['first-new-lined', page]]);
     setPrefs({ theme: 'dark', language: 'zh' });
     await sizeTo();
     setField('.capsule textarea', '');
@@ -218,42 +230,52 @@ export const walk: AreaWalk = {
 
     // The next session in the project: what there is to begin with, and nothing that moves once it is there.
     const done = getState().tabs.at(-1)!;
-    const heading = (): number => $('.new-page [role="radio"]')?.getBoundingClientRect().top ?? -1;
+    const heading = (): string => ['.n-list [role="radio"]', '.n-rows h3', '.n-more', '.n-sheet'].map((one) => String($(one)?.getBoundingClientRect().top)).join();
     void actions.newSession(getState().sessions[done]?.project);
     await until(() => present('.new-page'), 3000);
     const first = heading();
-    await until(() => all('.new-page .w-tasks button').length > 0, 3000);
+    await until(() => all('.n-ways button').length > 1 && /处未提交/.test(text('.n-list [aria-checked="true"] small')), 3000);
     await pause(300);
     await step('first-new', [
-      ['first-new-where', () => text('.new-page [role="radio"][aria-checked="true"] .w-one') === (getState().sessions[getState().active]?.project.split(/[\\/]/).at(-1) ?? '?')],
-      ['first-new-changes', () => all('.new-page .w-tasks button').length >= 2 && /处未提交/.test(text('.new-page .w-tasks button')) && /处未提交/.test(text('.new-page [aria-checked="true"] .w-branch'))],
+      ['first-new-where', () => text('.n-list [aria-checked="true"] .n-name') === (getState().sessions[getState().active]?.project.split(/[\\/]/).at(-1) ?? '?')],
+      ['first-new-changes', () => /处未提交/.test(text('.n-changed')) && text('.n-ways [data-act="look-through"]') === '检查未提交的改动' && present('.n-git [data-act="branches"]')],
+      ['first-new-latest', () => text('.n-rows h3').startsWith('最近的会话') && lines().length === 1 && lines()[0]?.dataset['session'] === done && (lines()[0]?.querySelector('small')?.textContent ?? '') !== ''],
       ['first-new-still', () => first === heading()],
-      ['first-new-lined', () => {
-        const [page, ...sheets] = ['.new-page', '.new-page .w-places', '.new-page .copy-choice', '.new-page .w-tasks'].map((one) => $(one)?.getBoundingClientRect());
-        const heads = ['.new-page .w-radio', '.new-page .copy-choice label', '.new-page .w-tasks svg'].map((one) => $(one)?.getBoundingClientRect().left ?? -1);
-        return sheets.every((one) => Math.abs((one?.left ?? 0) - (page?.left ?? -1)) <= 1 && Math.abs((one?.right ?? 0) - (page?.right ?? -1)) <= 1) && Math.max(...heads) - Math.min(...heads) <= 1;
-      }],
+      ['first-new-lined', page],
     ]);
-    all('.new-page .w-tasks button')[0]?.click();
+    $('.n-ways [data-act="look-through"]')?.click();
     await pause(150);
     await step('first-new-filled', [['first-focus', () => /未提交/.test(box()?.value ?? '') && document.activeElement === box()]]);
     setField('.capsule textarea', '');
-    all('.new-page .w-tasks button').find((one) => /设定目标/.test(one.textContent ?? ''))?.click();
+    $('.n-ways [data-act="goal"]')?.click();
     await step('first-new-goal', [['first-goal-form', () => getState().pop === 'goal' && present('.pop')]]);
     actions.setPop(undefined);
+    // The branches and the changes from where the project says them.
+    $('.n-git [data-act="branches"]')?.click();
+    await until(() => present('.branch-menu .choice'), 5000);
+    const [menu, name] = [$('.branch-menu'), $('.n-git [data-act="branches"]')].map((one) => one?.getBoundingClientRect());
+    await step('first-new-branches', [['first-new-under', () => menu !== undefined && name !== undefined && menu.top >= name.bottom && Math.abs(menu.left - name.left) <= 1]]);
+    $('.branch-menu input')?.focus();
+    press('Escape');
+    await until(() => !present('.branch-menu'), 3000);
+    $('.n-changed')?.click();
+    await until(() => present('.panel.is-changes .file-row'), 8000);
+    await step('first-new-beside', [['first-new-listed', () => present('.panel.is-changes .file-row')], ['first-new-lined', page]]);
+    press('Escape');
+    await until(() => !present('.panel'), 3000);
     const nothing = getState().active;
-    // The one before it put away: it is what can be gone on with.
+    // Its tab closed: it is there to be gone on with all the same.
     actions.close(done);
     await actions.newSession(getState().sessions[nothing]?.project);
     actions.close(nothing);
-    await until(() => all('.new-page .w-tasks button').length > 2, 3000);
-    await step('first-again', [['first-again-offered', () => text('.new-page .w-tasks button').includes('继续上次的会话') && getState().summaries.some((one) => one.id === done && text('.new-page .w-tasks button').includes(one.title))]]);
+    await until(() => lines().length > 0 && all('.n-ways button').length > 1, 3000);
+    await step('first-again', [['first-again-offered', () => getState().summaries.some((one) => one.id === done && lines()[0]?.firstElementChild?.textContent === one.title)]]);
     setPrefs({ theme: 'light' });
     await sizeTo(640, 860);
-    await step('first-again-light', [['first-fits', () => document.documentElement.scrollWidth <= window.innerWidth && all('.new-page .w-tasks button').every((one) => one.getBoundingClientRect().right <= window.innerWidth)]]);
+    await step('first-again-light', [['first-fits', () => document.documentElement.scrollWidth <= window.innerWidth && all('.new-page button').every((one) => one.closest('.n-list') !== null || one.getBoundingClientRect().right <= window.innerWidth)], ['first-new-lined', page]]);
     setPrefs({ theme: 'dark' });
     await sizeTo();
-    all('.new-page .w-tasks button')[0]?.click();
+    lines()[0]?.click();
     await until(() => getState().active === done, 3000);
     await step('first-went-on', [['first-went', () => getState().active === done && present('.msg.agent')]]);
   },

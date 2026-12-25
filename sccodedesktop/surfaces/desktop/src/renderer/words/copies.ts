@@ -2,10 +2,12 @@
 
 export const words: Readonly<Record<string, string>> = {
   // copies.tsx: on a new session's page
-  在独立副本中工作: 'Work in a separate copy',
+  在哪里修改: 'Where changes are made',
+  项目文件夹: 'Project folder',
+  '独立副本|one': 'Separate copy',
   '修改|file': 'Modified',
   '正在创建副本…': 'Creating copy…',
-  '在单独的文件夹和分支中修改，不影响项目文件；完成后可带回项目。': 'Changes are made in a separate folder and branch; project files are not affected. They can be applied to the project when done.',
+  '独立副本：在单独的文件夹和分支中修改，不影响项目文件；完成后可带回项目。': 'Separate copy: changes are made in a folder and branch of its own; project files are not affected. They can be applied to the project when done.',
   '从最近一次提交开始，位于分支 {branch}。': 'Starts from the last commit, on branch {branch}.',
   '不包含 git 忽略的内容：{names}': 'Excludes files ignored by git: {names}',
   '不包含 git 忽略的内容：{names} 等 {n} 项': 'Excludes files ignored by git: {names}; {n} items in total',

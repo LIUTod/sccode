@@ -11,7 +11,7 @@ import type { CopyAct, CopyDone, CopyFile, CopyView, OnlyHere } from '@sccode/se
 import { projectOf } from './belongs.ts';
 import { bridge } from './bridge.ts';
 import { failure } from './client.ts';
-import { Empty, Switch, Waiting } from './controls.tsx';
+import { Empty, Segmented, Waiting } from './controls.tsx';
 import type { At } from './floating.tsx';
 import { nameOf } from './found.ts';
 import { t } from './i18n.ts';
@@ -143,21 +143,11 @@ const notBrought = ({ paths, more = 0, unsure }: OnlyHere): string[] => [
   ...(unsure === true ? [t('git 忽略的内容未能完整核对。')] : []),
 ];
 
-/** On a new session's page: whether it works in a copy. */
-export function CopyChoice({ id }: { readonly id: string }) {
+/** On a new session's page: where it writes, the project's folder or a copy of its own. `repository`: undefined while that is not known. */
+export function CopyChoice({ id, repository }: { readonly id: string; readonly repository: boolean | undefined }) {
   const session = useStore((state) => state.sessions[id]);
   const project = session === undefined ? '' : projectOf(session);
   const doing = area.use((now) => now.doing[project] ?? (session === undefined ? undefined : now.doing[session.project]));
-  // `null`: in no repository.
-  const [git, setGit] = useState<{ readonly branch: string } | null | undefined>();
-  useEffect(() => {
-    let there = true;
-    setGit(undefined);
-    void bridge.gitState(project).then((state) => there && setGit(state ?? null));
-    return () => {
-      there = false;
-    };
-  }, [project]);
   if (session === undefined || session.member !== undefined) return null;
   const { copy } = session;
   const change = (on: boolean): void => {
@@ -165,15 +155,24 @@ export function CopyChoice({ id }: { readonly id: string }) {
   };
   return (
     <div className="copy-choice" data-on={copy !== undefined} aria-busy={doing !== undefined}>
-      <label>
-        <span>{t('在独立副本中工作')}</span>
-        {doing === undefined ? null : <span className="spin" aria-hidden="true" />}
-        <Switch label={t('在独立副本中工作')} on={(copy !== undefined) !== (doing !== undefined)} disabled={doing !== undefined || (copy === undefined && (git === undefined || git === null))} onChange={change} />
-      </label>
+      {repository !== true && copy === undefined ? null : (
+        <Segmented
+          label={t('在哪里修改')}
+          options={[
+            { value: 'project', name: t('项目文件夹') },
+            { value: 'copy', name: t('独立副本|one') },
+          ]}
+          value={(copy !== undefined) !== (doing !== undefined) ? 'copy' : 'project'}
+          onChange={(to) => change(to === 'copy')}
+        />
+      )}
       {doing === 'make' ? (
-        <p>{t('正在创建副本…')}</p>
+        <p>
+          <span className="spin" aria-hidden="true" />
+          {t('正在创建副本…')}
+        </p>
       ) : copy === undefined ? (
-        <p>{git === null ? t('此文件夹不是 git 仓库，无法创建副本。') : t('在单独的文件夹和分支中修改，不影响项目文件；完成后可带回项目。')}</p>
+        <p>{repository === false ? t('此文件夹不是 git 仓库，无法创建副本。') : t('独立副本：在单独的文件夹和分支中修改，不影响项目文件；完成后可带回项目。')}</p>
       ) : (
         <>
           <p>{t('从最近一次提交开始，位于分支 {branch}。', { branch: copy.branch })}</p>

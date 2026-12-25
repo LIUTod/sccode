@@ -927,7 +927,7 @@ export function Conversation({ id }: { readonly id: string }) {
     >
       <div className="col" ref={column}>
         {entries.length === 0 ? (
-          <NewPage id={id} project={project} />
+          <NewPage id={id} />
         ) : (
           <>
             {from > 0 ? <div className="undrawn" style={{ height: rooms.above }} /> : null}

@@ -30,7 +30,7 @@ const inside = (selector: string): boolean =>
   });
 
 export const titles: Readonly<Record<string, string>> = {
-  'copy-choice': '新會話頁：可選「在独立副本中工作」，預設關閉',
+  'copy-choice': '新會話頁：在項目文件夾還是獨立副本裡改，預設是項目文件夾',
   'choice-off': '預設是關的，寫明會怎樣',
   'copy-made': '打開之後：換成副本裡的會話，寫明分支和副本裡沒有什麼',
   'made-place': '標籤頁數量沒變，標題列寫原來的項目名和「副本」',
@@ -72,11 +72,11 @@ export async function copied(step: Walk['step'], folder: string): Promise<void> 
   await actions.newSession(folder);
   // By its real path, as the record has it.
   const own = now().project;
-  await until(() => present('.copy-choice .switch:not(:disabled)'), 8000);
+  await until(() => present('.copy-choice .segmented'), 8000);
   typeIn('先写下的话');
-  await step('copy-choice', [['choice-off', () => document.querySelector('.copy-choice .switch')?.getAttribute('aria-checked') === 'false' && words('.copy-choice').includes('不影响项目文件')]]);
+  await step('copy-choice', [['choice-off', () => document.querySelector('.copy-choice [aria-checked="true"]')?.textContent === '项目文件夹' && words('.copy-choice').includes('不影响项目文件')]]);
   const tabs = getState().tabs.length;
-  click('.copy-choice .switch');
+  click('.copy-choice [aria-checked="false"]');
   await until(() => now().copy !== undefined && present('.copy-choice[data-on="true"]:not([aria-busy="true"])'), 20_000);
   await step('copy-made', [
     ['made-place', () => getState().tabs.length === tabs && words('.where').startsWith('editing') && present('.where [data-act="copy"]')],
@@ -199,9 +199,9 @@ export async function copied(step: Walk['step'], folder: string): Promise<void> 
   setPrefs({ theme: 'dark' });
   await sizeTo();
   press('Escape');
-  await until(() => !present('.panel') && present('.copy-choice .switch:not(:disabled)'), 5000);
+  await until(() => !present('.panel') && present('.copy-choice .segmented'), 5000);
   const gone = now().project;
-  click('.copy-choice .switch');
+  click('.copy-choice [aria-checked="false"]');
   await until(() => now().copy === undefined && !present('.copy-choice[aria-busy="true"]'), 10_000);
   let left = await read(gone, 'README.md');
   for (let n = 0; n < 50 && left !== undefined; n += 1) {

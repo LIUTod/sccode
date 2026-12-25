@@ -1,14 +1,14 @@
-/** What a new session's page offers: only what there is, and never much. */
+/** What a new session's page has of a project: only what there is, and never much. */
 
 import { describe, expect, it } from 'vitest';
 
 import type { SessionSummary } from '@sccode/session/protocol';
 
-import { EXAMPLES, kindOf, offersOf } from './newpage.ts';
+import { EXAMPLES, kindOf, lastOf } from './newpage.ts';
 
 const PROJECT = '/work/shop';
 const summary = (id: string, more: Partial<SessionSummary> = {}): SessionSummary => ({ id, project: PROJECT, title: `会话 ${id}`, updated: '2026-12-22T10:00:00.000Z', running: false, turn: 1, last: { n: 1, by: 'person', state: 'done', at: '2026-12-22T10:00:00.000Z' }, ...more });
-const from = (summaries: readonly SessionSummary[], more: Partial<Parameters<typeof offersOf>[0]> = {}) => offersOf({ id: 'new', project: PROJECT, summaries: [summary('new', { title: '' }), ...summaries], tabs: ['new'], kind: 'code', ...more });
+const from = (summaries: readonly SessionSummary[]): unknown[] => (({ last, all }) => [last.map((one) => one.id), all])(lastOf({ id: 'new', project: PROJECT, summaries: [summary('new', { title: '' }), ...summaries] }));
 const ended = (state: 'failed' | 'lost' | 'stopped'): Partial<SessionSummary> => ({ last: { n: 1, by: 'person', state, at: '2026-12-22T10:00:00.000Z' } });
 
 describe('what a folder holds', () => {
@@ -31,36 +31,23 @@ describe('what a folder holds', () => {
 });
 
 describe('a new session’s page', () => {
-  it('nothing to say of the project: nothing is offered', () => {
-    expect(from([summary('a')], { tabs: ['new', 'a'], git: { branch: 'main', ahead: 0, changed: 0 } })).toEqual([]);
-  });
-
-  it('the first session in a project: tasks that fit what the folder holds, three at most; not where it has been worked in', () => {
-    const names = (kind: 'empty' | 'code' | 'files', more = {}): unknown => from([summary('elsewhere', { project: '/work/api' })], { kind, ...more }).map((one) => (one.what === 'example' ? one.example.name : one.what));
-    expect(names('code')).toEqual(['了解项目', '检查代码', '修复测试']);
-    expect(names('empty')).toEqual(['创建网页', '编写脚本', '规划项目']);
-    expect(names('files')).toEqual(['了解文件夹', '整理文件']);
-    // What git counts comes first, and takes a place.
-    expect(names('code', { git: { branch: 'main', ahead: 0, changed: 3 } })).toEqual(['changes', '了解项目', '检查代码']);
-    expect(from([summary('a')]).map((one) => one.what)).toEqual(['session']);
-  });
-
-  it('what is not committed, as git counts it', () => {
-    expect(from([summary('a')], { tabs: ['new', 'a'], git: { branch: 'main', ahead: 0, changed: 3 } })).toEqual([{ what: 'changes', changed: 3 }]);
-  });
-
-  it('one session of this project: the last one, or a recent one that did not finish', () => {
-    const summaries = [summary('a'), summary('b'), summary('c', ended('failed')), summary('other', { project: '/work/api', ...ended('failed') })];
-    expect(from(summaries.slice(0, 2))).toEqual([{ what: 'session', summary: summaries[0], unfinished: false }]);
-    expect(from(summaries)).toEqual([{ what: 'session', summary: summaries[2], unfinished: true }]);
-    // Stopped by the person is as they left it.
-    expect(from([summary('a'), summary('b', ended('stopped'))])).toMatchObject([{ summary: { id: 'a' }, unfinished: false }]);
-  });
-
-  it('not one that is open, at work, put away, a schedule’s, or that nothing was said in; nor a failure many sessions ago', () => {
-    const none = [summary('open'), summary('working', { running: true }), summary('away', { archived: '2026-12-22T11:00:00.000Z' }), summary('nightly', { titleBy: 'schedule' }), summary('silent', { title: '' }), summary('fork', { titleBy: 'fork' })];
-    expect(from(none, { tabs: ['new', 'open'] })).toEqual([]);
+  it('three of the project’s sessions, the latest first, those in its copies among them; and how many there are', () => {
     const many = Array.from({ length: 9 }, (_, n) => summary(`s${String(n)}`));
-    expect(from([...many, summary('long-ago', ended('lost'))])).toMatchObject([{ summary: { id: 's0' } }]);
+    expect(from([summary('other', { project: '/work/api' }), ...many])).toEqual([['s0', 's1', 's2'], 9]);
+    expect(from([summary('copied', { project: '/copies/shop-1', belongs: PROJECT }), many[0]!])).toEqual([['copied', 's0'], 2]);
+    expect(from([summary('other', { project: '/work/api' })])).toEqual([[], 0]);
+  });
+
+  it('a recent one that did not finish is among them; not one of long ago, nor one the person stopped', () => {
+    const many = Array.from({ length: 9 }, (_, n) => summary(`s${String(n)}`));
+    const at = (place: number, state: 'failed' | 'lost' | 'stopped'): unknown => from(many.map((one, n) => (n === place ? { ...one, ...ended(state) } : one)))[0];
+    expect(at(4, 'failed')).toEqual(['s0', 's1', 's4']);
+    expect(at(1, 'lost')).toEqual(['s0', 's1', 's2']);
+    expect(at(5, 'failed')).toEqual(['s0', 's1', 's2']);
+    expect(at(4, 'stopped')).toEqual(['s0', 's1', 's2']);
+  });
+
+  it('what is open or at work is listed too; not what was put away, a schedule’s, or what nothing was said in', () => {
+    expect(from([summary('working', { running: true }), summary('away', { archived: '2026-12-22T11:00:00.000Z' }), summary('nightly', { titleBy: 'schedule' }), summary('silent', { title: '' }), summary('fork', { titleBy: 'fork' })])).toEqual([['working'], 4]);
   });
 });

@@ -1,0 +1,79 @@
+/* A new session's page (newpage.tsx): the project it works in on one sheet over the input, as wide as the input and its
+   names in line with what is written there. The sheet keeps its height whatever comes into it. */
+.col:has(> .new-page) { max-width: var(--wide); }
+/* The input's own inset, in a page that is no wider than both. */
+.chat:has(.new-page) { --gutter: 12px; }
+.new-page { margin-top: auto; padding: 16px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; container: newpage / inline-size; }
+.new-page .auto-notes { justify-content: flex-start; padding: 0 16px; text-align: left; }
+.n-sheet { --n-pad: 16px; min-height: 300px; display: grid; grid-template-columns: 208px minmax(0, 1fr); border-radius: var(--r-float); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; line-height: 20px; }
+
+/* ---------- The projects ---------- */
+.n-names { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px; box-shadow: inset -1px 0 0 var(--edge); }
+/* As high as the sheet leaves it: more of them are scrolled to, and move nothing. */
+.n-list { flex: 1 1 0; height: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.n-list > button { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; height: 40px; padding: 2px calc(var(--n-pad) - 8px); border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; line-height: 20px; text-align: left; }
+.n-list small { grid-column: 1 / -1; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.n-list > button:hover, .n-more:hover { background: var(--hover); color: var(--fg); }
+.n-list > button[aria-checked="true"] { background: var(--hover-strong); color: var(--fg); }
+.n-list > [aria-checked="true"] > .n-name { font-weight: 500; }
+:is(.n-list > button, .n-more):active { background: var(--hover-strong); transform: none; }
+:is(.n-list > button, .n-more):focus-visible { outline-offset: -2px; }
+.n-more { flex: none; display: flex; align-items: center; gap: 8px; height: var(--h-m); padding: 0 calc(var(--n-pad) - 8px); border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); font-size: 13px; white-space: nowrap; }
+.n-more svg { flex: none; width: 14px; height: 14px; }
+
+/* ---------- The one chosen: where it lies and is written to, then its sessions ---------- */
+.n-there { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto repeat(8, auto) 1fr; align-content: start; column-gap: 16px; padding: 12px var(--n-pad); }
+.n-there > header { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.n-there h2 { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; line-height: 28px; color: var(--fg); }
+.n-path { min-width: 0; font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.n-there .n-path { flex: 1; min-width: 96px; }
+/* A press as high as any, around words in line with those over and under them. */
+.n-git { grid-column: 1; display: flex; align-items: center; min-height: var(--h-s); margin-left: -8px; font-size: 13px; white-space: nowrap; }
+.n-git > button { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 13px; transition: background var(--t-press) linear; }
+.n-git > button:hover, .n-git > button.on { background: var(--hover); color: var(--fg); }
+.n-git > button:active { transform: none; }
+.n-git > .branch > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.n-git code { font-family: var(--mono); font-size: 12px; line-height: 1; }
+.n-git svg { flex: none; width: 13px; height: 13px; color: var(--fg-3); }
+.n-git > .n-changed { flex: none; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+/* Its parts stand in the sheet's own rows: the choice at the right of the name, what it means under both. */
+.copy-choice { display: contents; }
+.copy-choice > .segmented { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+.copy-choice > .segmented button { padding: 0 12px; white-space: nowrap; }
+/* The folders it works in besides are a line of the same kind. */
+.n-there > :is(small, .n-rows), .copy-choice > p { grid-column: 1 / -1; min-width: 0; margin: 0; }
+.copy-choice > p { font-size: 12px; line-height: 16px; color: var(--fg-3); overflow-wrap: anywhere; }
+.copy-choice > p:first-of-type { margin-top: 4px; }
+.copy-choice .spin { display: inline-block; vertical-align: -1px; margin-right: 8px; }
+/* At the foot of the sheet, whatever is said over them. */
+.n-rows { grid-row: -2; align-self: end; padding-top: 8px; }
+.n-rows h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; font-size: 13px; font-weight: 600; line-height: 28px; color: var(--fg); }
+.n-rows h3 .link { font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.n-rows h3 .link:hover { color: var(--fg); }
+/* Three of them have their room before they are known. */
+.n-rows ul { list-style: none; margin: 0 -8px; padding: 0; min-height: 108px; display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr) auto; grid-auto-rows: 36px; align-content: start; column-gap: 12px; }
+.n-rows li, .n-rows li > button { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.n-rows li > button { align-items: baseline; align-content: center; height: 36px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; line-height: 20px; text-align: left; }
+.n-rows li > button:hover { background: var(--hover); }
+.n-rows li > button:active { background: var(--hover-strong); transform: none; }
+.n-rows li > button:focus-visible { outline-offset: -2px; }
+.n-rows small { font-size: 12px; color: var(--fg-3); }
+.n-rows .n-end { justify-self: end; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
+/* ---------- What else there is to begin from ---------- */
+.n-ways { min-height: var(--h-s); display: flex; flex-wrap: wrap; gap: 8px; }
+.n-ways > * { animation: offered var(--t-open) var(--ease-out); }
+@keyframes offered { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .n-ways > * { animation: none; } }
+
+/* ---------- Narrow: the projects in a row over the one chosen ---------- */
+@container newpage (max-width: 599px) {
+  .n-sheet { grid-template-columns: minmax(0, 1fr); }
+  .n-names { flex-flow: row wrap; box-shadow: inset 0 -1px 0 var(--edge); }
+  .n-list { flex: 1 0 100%; height: auto; flex-direction: row; overflow: auto hidden; }
+  .n-list > button { width: 144px; }
+  .n-there { grid-template-columns: minmax(0, 1fr); }
+  .copy-choice > .segmented { grid-column: 1; grid-row: 3; justify-self: start; margin-top: 4px; }
+  .n-rows small { display: none; }
+  .n-rows ul { grid-template-columns: minmax(0, 1fr) auto; }
+}

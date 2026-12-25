@@ -142,7 +142,6 @@ export const words: Readonly<Record<string, string>> = {
   '全部快捷键，包括排队发送和停止': 'All shortcuts, including queueing a message and stopping',
   设定目标: 'Set a goal',
   '逐轮执行，直至完成、受阻或预算用完': 'Runs turn by turn until done, blocked or out of budget',
-  填写: 'Fill in',
   '沙箱、git、Python 和代理是否可用': 'Whether the sandbox, git, Python and the proxy are available',
   '外观、语言、通知、权限': 'Appearance, language, notifications, permissions',
   '命令列表': 'Command list',

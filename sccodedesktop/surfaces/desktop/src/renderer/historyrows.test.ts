@@ -2,7 +2,7 @@ import type { SessionSummary } from '@sccode/session/protocol';
 import { describe, expect, it } from 'vitest';
 
 import type { WaitingRow } from './benchrows.ts';
-import { countsOf, folderNames, historyOf, lineOf, outcomeOf, projectsOf, rowsOf, runsIn, runsStand, stateOf, waitsOf, within, type HistoryAsked, type HistoryItem } from './historyrows.ts';
+import { askingOf, countsOf, folderNames, historyOf, lineOf, outcomeOf, projectsOf, projectsStand, rowsOf, runsIn, runsStand, stateOf, waitsOf, within, type HistoryAsked, type HistoryItem } from './historyrows.ts';
 
 const now = new Date(2026, 11, 23, 10, 0);
 const at = (month: number, day: number, hour = 9): string => new Date(2026, month - 1, day, hour).toISOString();
@@ -16,6 +16,23 @@ const said = (items: readonly HistoryItem[]): string[] =>
     return item.kind === 'deleted' ? `x ${item.view.id}` : `${item.run === true ? '- ' : ''}${item.summary.id}`;
   });
 const rows = (items: readonly HistoryItem[]): string[] => said(items).filter((row) => !row.startsWith('#'));
+
+describe('how a project stands by its sessions', () => {
+  const dots = (summaries: readonly SessionSummary[], waiting: WaitingRow[] = [], unread: string[] = []): unknown => Object.fromEntries([...projectsStand(summaries, askingOf(waiting), new Set(unread))].map(([path, { dot }]) => [path, dot]));
+  const done = one('done', at(12, 23, 9));
+  const works = one('works', at(12, 23, 8), { running: true });
+  const failed = one('failed', at(12, 22), { last: { n: 1, by: 'person', state: 'failed', at: at(12, 22) } });
+
+  it('what waits first, then what is at work, then what ended and was not looked at; those of a copy are its project’s', () => {
+    expect(dots([done, works, failed], [waits('failed')], ['done', 'failed'])).toEqual({ '/w/shop': 'waiting' });
+    expect(dots([done, works, failed], [], ['done', 'failed'])).toEqual({ '/w/shop': 'running' });
+    expect(dots([done, failed], [], ['done', 'failed'])).toEqual({ '/w/shop': 'bad' });
+    expect(dots([{ ...works, project: '/copies/1', belongs: '/w/shop' }, one('b', at(12, 1), { project: '/w/api' })], [], ['b'])).toEqual({ '/w/shop': 'running', '/w/api': 'unread' });
+  });
+  it('nothing where all of it was looked at or put away', () => {
+    expect(dots([done, failed, { ...works, archived: at(12, 23) }], [], ['works'])).toEqual({});
+  });
+});
 
 describe('the sessions, as rows', () => {
   const summaries = [one('a', at(12, 23, 8)), one('b', at(12, 22), { project: '/w/api' }), one('c', at(12, 19)), one('d', at(12, 19, 8)), one('e', at(9, 3)), one('f', at(9, 1), { archived: at(12, 1) }), one('g', at(12, 20), { pinned: at(12, 21) })];

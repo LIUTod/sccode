@@ -2,7 +2,6 @@
 
 export const words: Readonly<Record<string, string>> = {
   在哪个项目中工作: 'Project to work in',
-  从已有的内容开始: 'Start from existing work',
   新建会话的方式: 'More ways to start a session',
   '选择项目，或从其他平台导入': 'Choose a project, or import from another app',
   '选择服务商并填写密钥，或使用本机模型': 'Choose a provider and enter its API key, or use a model on this computer',
@@ -17,6 +16,7 @@ export const words: Readonly<Record<string, string>> = {
   '拖入的不是文件夹': 'The dropped item is not a folder',
   '可以是已有的代码仓库，也可以是空文件夹。之后可在标题栏中切换或添加项目。': 'An existing repository or an empty folder. Projects can be switched and added in the title bar later.',
   '示例任务': 'Example tasks',
+  最近的会话: 'Latest sessions',
   '了解项目': 'Understand the project',
   '阅读这个项目，说明它的用途、目录结构和运行方式': 'Read this project and explain what it is for, how it is laid out and how to run it',
   '检查代码': 'Review the code',
@@ -43,8 +43,6 @@ export const words: Readonly<Record<string, string>> = {
   '密钥由服务商提供，用于识别账号。模型的使用费用由服务商收取。': 'An API key is issued by the provider and identifies your account. The provider charges for model usage.',
   '默认为模型目录中最新发布的模型，之后可更换。': 'The default is the most recently released model in the catalog; it can be changed later.',
   '填入': 'Insert',
-  '继续上次的会话': 'Continue the last session',
-  '继续未完成的会话': 'Continue the unfinished session',
   '检查未提交的改动': 'Review uncommitted changes',
   '检查未提交的改动，列出其中的错误和风险，暂不修改': 'Review the uncommitted changes and list errors and risks, without changing anything yet',
   '修改文件、运行命令、访问网络前请求批准。可在输入框左下角更改权限。': 'Asks for approval before editing files, running commands or accessing the network. The permission mode can be changed at the lower left of the input box.',
