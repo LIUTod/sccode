@@ -23,6 +23,8 @@ interface Piece {
   readonly one: Element;
   readonly left: number;
   readonly right: number;
+  /** It ends where it was given to, or is cut there. */
+  readonly ends: boolean;
   readonly middle: number;
   readonly base: number;
   /** The middle of a capital letter; a font may leave more room above its letters than under them, or less. */
@@ -48,6 +50,26 @@ function cut(one: Element, right: number): number {
   let least = right;
   for (let at: Element | null = one; at !== null; at = at.parentElement) if (getComputedStyle(at).overflowX !== 'visible') least = Math.min(least, at.getBoundingClientRect().right);
   return least;
+}
+
+/** Where the lines in an element end. */
+function innerEnd(one: Element): number {
+  const { paddingRight, borderRightWidth } = getComputedStyle(one);
+  return one.getBoundingClientRect().right - Number.parseFloat(paddingRight) - Number.parseFloat(borderRightWidth);
+}
+/** Whether words end where they were given to end: with their box, and that with what holds it, or where something before it in its row takes up the room. Else they end where they happen to: running text, and what follows one another in a row from the left. */
+function endGiven(one: Element, right: number): boolean {
+  let at = one;
+  while (at.parentElement !== null && getComputedStyle(at).display === 'inline') at = at.parentElement;
+  if (Math.abs(innerEnd(at) - right) > SAME) return false;
+  for (let holder = at.parentElement; holder !== null; [at, holder] = [holder, holder.parentElement]) {
+    if (Math.abs(innerEnd(holder) - at.getBoundingClientRect().right) <= SAME) continue;
+    const { display, flexDirection, justifyContent, textAlign } = getComputedStyle(holder);
+    if (getComputedStyle(at).display.startsWith('inline')) return /right|end/.test(textAlign);
+    if (!display.includes('flex') || flexDirection.startsWith('column') || !/normal|start|left/.test(justifyContent)) return true;
+    return [...holder.children].some((child) => Number.parseFloat(getComputedStyle(child).flexGrow) > 0 || Number.parseFloat(getComputedStyle(child).marginLeft) > 24);
+  }
+  return true;
 }
 
 /** Scrolled out of what it scrolls in: it is there and nobody sees it. */
@@ -78,7 +100,8 @@ function pieces(root: Element): Piece[] {
     const zoom = laid === 0 || Math.abs(seen - laid) <= 0.5 ? 1 : seen / laid;
     const [ascent, capital] = heights(getComputedStyle(one), zoom);
     const base = box.top + ascent;
-    found.push({ words: node.textContent!.trim().slice(0, 22), one, left: box.left, right: cut(one, box.right), middle: (box.top + box.bottom) / 2, base, letter: base - capital / 2 });
+    const right = cut(one, box.right);
+    found.push({ words: node.textContent!.trim().slice(0, 22), one, left: box.left, right, ends: right < box.right || endGiven(one, right), middle: (box.top + box.bottom) / 2, base, letter: base - capital / 2 });
   }
   return found;
 }
@@ -143,8 +166,8 @@ export function nearMisses(within = 'body'): string[] {
     const box = one.getBoundingClientRect();
     return box.width < 2 || box.width > 260 || !one.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? [] : [{ at: box.right, middle: (box.top + box.bottom) / 2, name: one.getAttribute('aria-label') ?? one.textContent!.trim().slice(0, 22) }];
   });
-  const ends = [...all.filter(({ one }) => one.closest('button') === null).map(({ right, middle, words }) => ({ at: right, middle, name: words })), ...controls];
-  const last = ends.filter((one) => side - one.at < 90 && !ends.some((other) => Math.abs(other.middle - one.middle) < 6 && other.at > one.at + OTHER));
+  const ends = [...all.filter(({ one }) => one.closest('button') === null).map(({ right, ends: placed, middle, words }) => ({ at: right, placed, middle, name: words })), ...controls.map((one) => ({ ...one, placed: true }))];
+  const last = ends.filter((one) => one.placed && side - one.at < 90 && !ends.some((other) => Math.abs(other.middle - one.middle) < 6 && other.at > one.at + OTHER));
   const rights = columns(last);
   for (const { at, name } of last) for (const [column, its] of rights) if (near(at, column) && ![...rights.keys()].some((have) => Math.abs(have - at) <= SAME && have > column)) said.push(`right: “${name}” ${round(at - column)} from “${its}” (${round(column)})`);
 
