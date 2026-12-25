@@ -16,7 +16,7 @@ export type Part =
   | { readonly type: 'think'; readonly text: string; readonly opaque?: string; readonly field?: string }
   /** A picture kept in the session's `files/`; `name`: what it was called where the person took it from. */
   | { readonly type: 'image'; readonly path: string; readonly mime?: string; readonly name?: string }
-  /** Any other file kept in the session's `files/`; `bytes`: how large it is, where it was noted. */
+  /** Any other file: kept in the session's `files/`, or a large one by its place on this computer; `bytes`: how large it is, where it was noted. */
   | { readonly type: 'file'; readonly path: string; readonly name?: string; readonly bytes?: number };
 
 export interface ToolDeclaration {
