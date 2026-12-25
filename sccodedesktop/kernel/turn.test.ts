@@ -358,6 +358,15 @@ describe('the person\'s hand', () => {
 });
 
 describe('when the model fails', () => {
+  it('a purse emptied while room was made ends the turn before its question, and what was said meanwhile waits', async () => {
+    const f = fake([() => answer('Never asked.')]);
+    const makeRoom = f.world.makeRoom;
+    const world = { ...f.world, makeRoom: async (why: 'soon' | 'full') => (await makeRoom(why), f.spent()) };
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, world)).toEqual({ reason: 'budget' });
+    expect(f.requests).toHaveLength(0);
+    sound(f.facts);
+  });
+
   it('full: the session gets one chance to make room, then the question is asked again', async () => {
     const f = fake([() => ({ failure: 'full', message: 'too long' }), () => answer('Fits now.')]);
     expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'done' });

@@ -204,6 +204,36 @@ describe('a handoff that does not come at the first asking', () => {
     expect(whole).toHaveLength(2);
   });
 
+  it('nor is one that stands in for a model that keeps failing, turn after turn; its own is asked of the whole once it answers', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sccode-room-'));
+    made.push(root);
+    const project = join(root, 'project');
+    mkdirSync(project);
+    let used = 81_000;
+    let away = true;
+    const asked: string[] = [];
+    const answers = (who: string): Model => ({
+      async ask(request) {
+        if (who === 'main' && away) return { failure: 'other', kind: 'overloaded', message: '529', transient: true, cost: {} };
+        if (textsOf(request).some((text) => text === HANDOFF)) {
+          asked.push(`${who} ${request.tools.length > 0 ? 'whole' : 'short'}`);
+          return who === 'main' ? words('Handoff: by its own.') : thinks;
+        }
+        return { said: [{ type: 'text', text: 'Done.' }], calls: [], cost: { in: (used += 100), out: 10 }, finish: 'end' };
+      },
+    });
+    const session = openSession({ home: openHome(join(root, '.sccode'), APP_SEED), project, model: answers('main'), modelName: 'main', standIn: () => ({ model: answers('spare'), window: WINDOW, label: 'spare' }), window: WINDOW, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'sccode test', snapshots: false });
+    open.push(session);
+    for (let turn = 1; turn <= 10; turn += 1) expect(await session.send(`step ${String(turn)}`)).toEqual({ reason: 'done' });
+    expect(asked).toEqual(['spare whole', 'spare short']);
+    away = false;
+    used += 6_000;
+    await session.send('one more');
+    await session.send('and another');
+    expect(asked).toEqual(['spare whole', 'spare short', 'main whole']);
+    expect(notes(session)).toEqual(['Handoff: by its own.']);
+  });
+
   it('one whose service failed is asked again in the next turn', async () => {
     const { whole } = await shortTurns(() => ({ failure: 'other', kind: 'overloaded', message: '529', transient: true, cost: {} }), 3);
     expect(new Set(whole)).toEqual(new Set([2, 3]));
@@ -216,6 +246,20 @@ describe('a handoff that does not come at the first asking', () => {
     }, 8);
     expect(await session.send('do eight steps')).toMatchObject({ reason: 'budget' });
     expect(asked()).toBe(1);
+  });
+
+  it('nor is the turn\'s own question asked once asking for one used it up', async () => {
+    const { session, questions } = atWork(() => {
+      session.setBudget(1);
+      return words('Handoff: written with the last of it.');
+    }, 8);
+    let before = 0;
+    session.on(() => {
+      if (before === 0 && notes(session).length > 0) before = questions.length;
+    });
+    expect(await session.send('do eight steps')).toMatchObject({ reason: 'budget' });
+    expect(questions.length).toBe(before);
+    expect(notes(session)).toHaveLength(1);
   });
 
   it('asked for by the person while a turn runs, and none comes: it is said, once, and not as one to be asked for again', async () => {

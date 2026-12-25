@@ -855,7 +855,6 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (relieved === undefined) return;
     ({ model, window, speaking, unseen } = relieved);
     relieved = undefined;
-    askAnew();
   };
   /**
    * Asks the model. One that keeps failing (`standin.ts`) is left for the one the person named, with the same question,
@@ -1510,12 +1509,13 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
 
   /** No handoff came of the last request for one: the next is made when the conversation takes so many tokens. A service that answers that it does not fit is not waited for. */
   let notBefore = 0;
-  /** Asked over the whole conversation this model wrote none: it is asked over the conversation in short from then on, and a new turn is no reason to ask it sooner. What failed may work again by then. */
-  let wroteNone = false;
+  /** The models that wrote none when asked over the whole conversation: each is asked over the conversation in short from then on, and a new turn is no reason to ask sooner. What failed may work again by then. */
+  const wroteNone = new Set<string | undefined>();
   /** How much the conversation grows until then. */
   const again = (): number => Math.max(AGAIN_TOKENS, windowNow() * AGAIN);
   function askAnew(): void {
-    [notBefore, wroteNone] = [0, false];
+    notBefore = 0;
+    wroteNone.clear();
   }
   /**
    * The model writes itself a handoff; everything before it but the last steps is set aside (`forgot`). `soon`: memory
@@ -1576,10 +1576,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const full = (one: string | Failure | undefined): boolean => typeof one === 'object' && one.failure === 'full';
     /** The conversation as it stands does not fit. */
     let tooMuch = why === 'full';
-    const inShort = tooMuch || (why === 'soon' && wroteNone);
+    const inShort = tooMuch || (why === 'soon' && wroteNone.has(speaking));
     let its = await written(inShort);
     if (!inShort && !signal.aborted && (its === undefined || (typeof its === 'object' && ofTheRequest(its))) && canSpend()) {
-      wroteNone = its === undefined;
+      if (its === undefined) wroteNone.add(speaking);
       tooMuch = full(its);
       const its2 = await written(true);
       // Of the two, what the service said is the reason.
@@ -2027,7 +2027,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
     async function work(): Promise<TurnEnd> {
       ownAgain();
-      if (!wroteNone) notBefore = 0;
+      if (wroteNone.size === 0) notBefore = 0;
       // An undo the person asked for before these words is done first: the turn goes on from where it leaves things.
       await undoing;
       // The library's channel is open before the first command can want it.

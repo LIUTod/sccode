@@ -85,6 +85,8 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
       heard();
       await world.makeRoom('soon');
       if (signal.aborted) return end('stopped', { by: 'person' });
+      // Making room asks the model too, and may take the last of what may be spent.
+      if (!world.person.canSpend()) return end('budget');
       // Said while room was made, which may take as long as an answer: with this question too.
       heard();
 
