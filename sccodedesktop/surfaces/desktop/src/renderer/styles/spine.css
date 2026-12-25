@@ -1,0 +1,39 @@
+/* 會話的各輪：欄左邊的空處，一格一輪，寬了格子旁邊有字。不佔地方，對話的位置不動；沒有底，壁紙照樣看得見。
+   它有多寬，就是左邊真的空著多少；寬了寫字，窄了只有格子，再窄就沒有，都按它自己的寬。
+   格子和上面那一列工具的圖標、字和工具的名字，各在同一條豎線上：邊 12、圖標 17、隔 8，和 `.tool` 一樣。
+   只有一行行接得到指針，旁邊和下面的空處是對話的：滾輪、按下、選字都照舊 */
+.spine { container: spine / inline-size; pointer-events: none; position: absolute; left: 0; top: calc(var(--tools-h) + 2px); bottom: 0; z-index: 3; width: calc((100cqw + var(--strip, 0px) - var(--line)) / 2 - 24px); max-width: 344px; }
+.stage:has(> .panel.wide) > .spine, .stage.full > .spine { display: none; }
+.spine-list { --spine-row: 24px; --spine-when: 32px; height: 100%; padding: 16px 0 24px var(--gutter); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 32px), transparent); }
+.spine-list::-webkit-scrollbar { display: none; }
+.spine-row, .spine-when { pointer-events: auto; }
+.spine-row { --ink: 14%; display: grid; grid-template-columns: 17px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 8px 0 12px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--fg-3); font-size: 12px; text-align: left; transition: color var(--t-press) linear, background var(--t-press) linear; }
+.spine-row > i { margin-left: 4px; width: 8px; height: 8px; border-radius: var(--r-hair); background: color-mix(in srgb, var(--fg) var(--ink), transparent); }
+.spine-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-color-scheme: dark) { .spine-row { --ink: 18%; } }
+.spine-row.ran { --ink: 32%; }
+.spine-row.did { --ink: 62%; }
+.spine-row[aria-current] { --ink: 100%; color: var(--fg); font-weight: 500; }
+/* 失敗的那一輪：紅，也寬一些，不只靠顏色 */
+.spine-row.bad > i { width: 14px; margin-left: 1px; background: var(--bad); }
+.spine-row:hover { background: var(--hover); color: var(--fg); }
+.spine-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.spine-when { display: flex; align-items: flex-end; height: 100%; padding: 0 0 4px calc(12px + 17px + 8px); color: var(--fg-3); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; }
+/* 指著一輪：整句話和那一輪的事實。寬的時候停一停才出，窄的時候當場就出 */
+.spine-tip { position: absolute; left: calc(100% + 4px); top: clamp(44px, var(--y), 100% - 48px); transform: translateY(-50%); z-index: 1; display: grid; gap: 2px; width: max-content; max-width: 380px; padding: 8px 12px; border-radius: var(--r-row); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg-3); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; pointer-events: none; animation: spine-tip 1ms linear 400ms backwards; }
+.spine-tip b { font-weight: 400; color: var(--fg); font-size: 13px; }
+@keyframes spine-tip { from { opacity: 0; } }
+
+/* 空處不夠寫字：只留格子 */
+@container spine (width < 232px) {
+  .spine-list { --spine-row: 12px; --spine-when: 10px; }
+  .spine-row { grid-template-columns: 1fr; justify-items: center; height: 12px; padding: 0; width: 16px; margin-left: 12px; border-radius: var(--r-hair); }
+  .spine-row > span, .spine-when { display: none; }
+  .spine-row > i, .spine-row.bad > i { margin-left: 0; }
+  .spine-row[aria-current] > i { outline: 1.5px solid currentColor; outline-offset: 1.5px; }
+  .spine-tip { left: 60px; animation: none; }
+}
+/* 連格子也放不下 */
+@container spine (width < 48px) { .spine-list { display: none; } }
+/* 右邊有一條細列時，對話往右讓了一半（`.side-strip`） */
+@container page (min-width: 876px) { .page:has(> .side-strip):not(:has(> .side-dock)) .spine { --strip: 40px; } }

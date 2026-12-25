@@ -1,0 +1,265 @@
+/** The directory of a session (`spine.tsx`): four hundred turns beside a conversation that stays where it stood. */
+
+import { bridge } from '../bridge.ts';
+import { NO_BACKING, setPrefs } from '../prefs.ts';
+import { actions, getState, modelIn } from '../store.ts';
+import { aligned } from './aligned.ts';
+import { chat, pause, present, press, running, sizeTo, until, type AreaWalk } from './kit.ts';
+import { keepNumbers } from './smooth.ts';
+
+/** The sessions made for this walk (`selftest-seed/spine.mjs`): of four hundred turns, of six and of three. */
+const LONG = '20261103T010000Z-0410';
+const SHORT = '20261103T020000Z-0411';
+const THREE = '20261103T030000Z-0412';
+const TURNS = 400;
+
+const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
+const box = (selector: string): DOMRect => document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
+const row = (n: number): HTMLElement | null => document.querySelector(`.spine [data-turn="${String(n)}"]`);
+const current = (): string => all('.spine [aria-current]').map((one) => one.dataset['turn']).join();
+const middle = (one: DOMRect): number => (one.left + one.right) / 2;
+const same = (a: number, b: number): boolean => Math.abs(a - b) <= 0.6;
+/** Where the conversation's words and the input stand, and how wide they are. */
+const stands = (): string => ['.chat .msg', '.dock .capsule'].map((one) => `${String(box(one).left)} ${String(box(one).width)}`).join();
+/** The same with the directory taken away. */
+const without = (): string => {
+  const its = document.querySelector<HTMLElement>('.spine');
+  if (its === null) return '';
+  its.style.display = 'none';
+  const place = stands();
+  its.style.display = '';
+  return place;
+};
+/** The mouse as the system gives it. */
+const mouse = (kind: 'mouseMove' | 'mouseDown' | 'mouseUp' | 'wheel', x: number, y: number, more?: number): Promise<unknown> => bridge.call('browser.selftest-mouse', kind, x, y, more);
+/** A real turn of the wheel at a place, `by` down: which of the two went, the conversation or the list. */
+const wheel = async (x: number, y: number, by: number): Promise<string> => {
+  const list = document.querySelector('.spine-list');
+  const was = [chat()?.scrollTop ?? 0, list?.scrollTop ?? 0] as const;
+  await mouse('mouseMove', x, y);
+  await pause(100);
+  await mouse('wheel', x, y, -by);
+  await pause(600);
+  return [Math.abs((chat()?.scrollTop ?? 0) - was[0]) > 20 ? 'talk' : '', Math.abs((list?.scrollTop ?? 0) - was[1]) > 20 ? 'list' : ''].join('');
+};
+/** A real press at a place, as often as `times`: what took it, and what it selected. */
+const pressAt = async (x: number, y: number, times: number): Promise<{ readonly took: string; readonly chosen: string }> => {
+  let took = '';
+  const heard = ({ target }: MouseEvent): void => void (took = (target as Element).closest('.spine') !== null ? 'spine' : (target as Element).closest('.chat') !== null ? 'talk' : 'other');
+  window.addEventListener('mousedown', heard, true);
+  document.getSelection()?.removeAllRanges();
+  for (let n = 1; n <= times; n += 1) for (const kind of ['mouseDown', 'mouseUp'] as const) await mouse(kind, x, y, n);
+  await pause(150);
+  window.removeEventListener('mousedown', heard, true);
+  const chosen = document.getSelection();
+  const said = chosen !== null && chat()?.contains(chosen.anchorNode) === true ? chosen.toString() : '';
+  chosen?.removeAllRanges();
+  return { took, chosen: said };
+};
+/** How often what `selector` finds is drawn until told to stop, a frame at a time: each drawing gives it other properties. */
+const drawings = (selector: string): (() => { readonly drawn: number; readonly frames: number }) => {
+  let [drawn, frames, on] = [0, 0, true];
+  let had: unknown;
+  const look = (): void => {
+    const one = document.querySelector(selector);
+    const now = one === null ? undefined : (one as unknown as Record<string, unknown>)[Object.keys(one).find((name) => name.startsWith('__reactProps')) ?? ''];
+    if (now !== had) drawn += 1;
+    had = now;
+    frames += 1;
+    if (on) requestAnimationFrame(look);
+  };
+  look();
+  drawn = 0;
+  return () => ((on = false), { drawn, frames });
+};
+const moves = (): number => document.querySelector('.spine')?.getAnimations({ subtree: true }).filter((one) => one.playState === 'running').length ?? 1;
+
+export const walk: AreaWalk = {
+  titles: {
+    'spine-wide': '寬窗口：每一輪一行字，正在讀的是最後一輪', 'spine-words': '有字，也有格子', 'spine-drawn': '四百輪只畫看得見的', 'spine-last': '最後一輪是深色的', 'spine-still': '對話和輸入框的位置不因目錄而動', 'spine-column': '格子和工具的圖標、字和工具的名字各在一條豎線上', 'spine-in-line': '沒有差一點對齊的', 'spine-rest': '停著時沒有任何動畫在跑', 'spine-clear': '目錄不碰到對話',
+    'spine-gone-to': '按一輪就到那一輪', 'spine-there': '那一輪是深色的，對話到了那裡', 'spine-first': 'Home 到第一輪', 'spine-second': '往下一輪，焦點跟著', 'spine-read': '滾動對話，深色的那一格跟著走',
+    'spine-program': '程序開始的那一輪', 'spine-program-words': '用窗口的話寫，不是寫給模型的英文', 'spine-failed': '失敗的一輪是紅的', 'spine-tip': '指著一輪：整句話和事實', 'spine-tip-said': '說了哪句話、用時、步數、改了幾個文件',
+    'spine-english': '英文、淺色', 'spine-english-said': '目錄的名字是英文', 'spine-wall': '墊著壁紙：目錄自己沒有底', 'spine-no-ground': '沒有底色', 'spine-narrow': '1000 寬：只有格子', 'spine-squares': '有格子，沒有字', 'spine-beside': '蓋在對話上的窗口開著', 'spine-docked': '窗口停靠在右邊', 'spine-none': '更窄：沒有目錄', 'spine-three': '只有三輪的會話',
+    'spine-room': '六輪的會話：目錄下面和旁邊的空處是對話的', 'spine-room-narrow': '同上，1000 寬', 'spine-wheel-under': '在目錄下面的空處滾，對話動', 'spine-wheel-between': '在目錄和對話之間滾，對話動', 'spine-wheel-short': '目錄全在眼前時，在一行上滾，對話動', 'spine-press': '在空處按下，對話收到', 'spine-select': '在空處按一下、連按三下，選到什麼和沒有目錄時一樣',
+    'spine-strip': '右邊的窗口收成一條', 'spine-all': '對話左邊空著的都是它的，不多不少',
+    'spine-wheel': '四百輪的目錄自己滾', 'spine-wheel-list': '在一行上滾，目錄動，對話不動', 'spine-wheel-end': '目錄到底了，再滾是對話動', 'spine-drawings': '寫長回答和走二十步時，目錄只在一輪開始和結束時重畫', 'spine-many-frames': '回答寫了兩百幀以上，二十步記了四十行以上', 'spine-few-drawings': '目錄每次重畫不過六回', 'spine-gone': '目錄不在', 'spine-quick': '四百輪的目錄跟得上滾動', 'spine-quick-ms': '換一次正在讀的輪，中間值不到 8 毫秒',
+  },
+  async run({ step }) {
+    await sizeTo(1440, 900);
+    await actions.open(LONG);
+    await until(() => row(TURNS) !== null, 15_000);
+    await pause(400);
+    await step('spine-wide', [
+      ['spine-words', () => box('.spine-row > span').width > 100],
+      ['spine-drawn', () => all('.spine-row').length > 20 && all('.spine-row').length < 100],
+      ['spine-last', () => current() === String(TURNS)],
+      ['spine-still', () => stands() === without()],
+      ['spine-column', () => same(middle(row(TURNS)!.querySelector('i')!.getBoundingClientRect()), middle(box('.tools button svg'))) && same(row(TURNS)!.querySelector('span')!.getBoundingClientRect().left, box('.tools button .label, .tools button span').left)],
+      ['spine-in-line', () => aligned('.spine')],
+      ['spine-clear', () => box('.spine').right <= box('.chat .msg').left],
+      ['spine-rest', () => moves() === 0],
+    ]);
+
+    row(393)?.click();
+    await until(() => current() === '393', 3000);
+    await pause(500);
+    await step('spine-gone-to', [['spine-there', () => current() === '393' && (chat()?.scrollTop ?? 0) + (chat()?.clientHeight ?? 0) < (chat()?.scrollHeight ?? 0) - 200]]);
+    row(382)?.click();
+    await until(() => current() === '382', 3000);
+    await pause(500);
+    await step('spine-failed', [['spine-failed', () => row(382)?.classList.contains('bad') === true]]);
+    row(382)?.focus();
+    press('Home');
+    await until(() => current() === '1', 5000);
+    await pause(400);
+    press('ArrowDown');
+    await until(() => current() === '2', 3000);
+    await pause(400);
+    await step('spine-first', [['spine-second', () => current() === '2' && document.activeElement === row(2)]]);
+    chat()?.scrollTo(0, (chat()?.scrollHeight ?? 0) / 2);
+    await pause(600);
+    await step('spine-read', [['spine-there', () => Number(current()) > 100 && Number(current()) < 300 && box('.spine [aria-current]').top > 100 && box('.spine [aria-current]').bottom < window.innerHeight]]);
+
+    // How long the window is busy with one place further on, with four hundred turns in the list.
+    const spent: number[] = [];
+    for (let n = 0; n < 40; n += 1) {
+      const from = performance.now();
+      chat()?.scrollBy(0, 400);
+      chat()?.dispatchEvent(new Event('scroll'));
+      spent.push(performance.now() - from);
+      await new Promise((done) => requestAnimationFrame(done));
+    }
+    const half = spent.sort((a, b) => a - b)[20] ?? 99;
+    await step('spine-quick', [['spine-quick-ms', () => half < 8]]);
+
+    await actions.openAt(LONG, 360);
+    await until(() => row(360) !== null, 5000);
+    await pause(500);
+    row(360)?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    await pause(700);
+    await step('spine-program', [
+      ['spine-program-words', () => row(360)?.textContent === '程序重启后继续第 359 轮'],
+      ['spine-tip-said', () => document.querySelector('.spine-tip')?.textContent?.includes('程序重启后继续第 359 轮') === true],
+    ]);
+    row(361)?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: row(360) }));
+    await pause(700);
+    await step('spine-tip', [['spine-tip-said', () => /步/.test(document.querySelector('.spine-tip')?.textContent ?? '') && /修改了 \d 个文件/.test(document.querySelector('.spine-tip')?.textContent ?? '')]]);
+    row(361)?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
+
+    setPrefs({ language: 'en', theme: 'light' });
+    await pause(500);
+    await step('spine-english', [['spine-english-said', () => document.querySelector('.spine-list')?.getAttribute('aria-label') === 'Turns of this session' && row(360)?.textContent?.includes('359') === true && !/程序/.test(row(360)?.textContent ?? '')], ['spine-in-line', () => aligned('.spine')]]);
+    setPrefs({ language: 'zh', backLight: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
+    await pause(700);
+    await step('spine-wall', [['spine-no-ground', () => getComputedStyle(document.querySelector('.spine')!).backgroundColor === 'rgba(0, 0, 0, 0)']]);
+    setPrefs({ theme: 'dark', backLight: NO_BACKING });
+
+    // A window over the conversation takes the room; one docked beside it leaves less, and the directory goes by what is left.
+    const clear = (): boolean => !present('.spine-list') || (box('.spine').right <= box('.chat .msg').left && box('.spine').right <= (present('.panel') ? box('.panel').left : Infinity));
+    /** All that is free beside the conversation is its. */
+    const allOfIt = (): boolean => same(box('.spine').right, Math.min(344, box('.chat .col').left - box('.page-main').left - 24) + box('.page-main').left);
+    document.querySelector<HTMLButtonElement>('.tools [data-tool="files"]')?.click();
+    await until(() => present('.panel'), 5000);
+    await pause(400);
+    await step('spine-beside', [['spine-clear', clear], ['spine-still', () => stands() === without()]]);
+    document.querySelector<HTMLButtonElement>('.panel [data-act="dock"]')?.click();
+    await until(() => present('.side-dock'), 5000);
+    await pause(400);
+    await step('spine-docked', [['spine-clear', clear], ['spine-still', () => stands() === without()]]);
+    // Put away, it leaves a strip, and the conversation stands a little to the right.
+    document.querySelector<HTMLButtonElement>('.side-dock [data-act="suspend"]')?.click();
+    await until(() => present('.side-strip') && !present('.side-dock'), 3000);
+    await pause(400);
+    await step('spine-strip', [['spine-clear', clear], ['spine-all', allOfIt], ['spine-words', () => box('.spine-row > span').width > 100]]);
+    document.querySelector<HTMLButtonElement>('.side-strip [data-tool="files"]')?.click();
+    await until(() => present('.side-dock'), 3000);
+    document.querySelector<HTMLButtonElement>('.side-dock [data-act="undock"]')?.click();
+    await until(() => present('.panel'), 5000);
+    press('Escape');
+    await until(() => !present('.panel'), 3000);
+
+    await sizeTo(1000, 860);
+    await pause(300);
+    await step('spine-narrow', [
+      ['spine-squares', () => all('.spine-row').length > 20 && box('.spine-row > i').width === 8 && box('.spine-row > span').width === 0],
+      ['spine-still', () => stands() === without()],
+      ['spine-clear', () => box('.spine').right <= box('.chat .msg').left],
+      ['spine-column', () => same(middle(box('.spine-row:not(.bad) > i')), middle(box('.tools button svg')))],
+    ]);
+    row(355)?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    await pause(300);
+    await step('spine-narrow-tip', [['spine-tip', () => present('.spine-tip') && box('.spine-tip').left > box('.spine-row').right]]);
+    row(355)?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
+    setPrefs({ theme: 'light' });
+    await pause(300);
+    await step('spine-narrow-light', []);
+    setPrefs({ theme: 'dark' });
+    await sizeTo(760, 860);
+    await step('spine-none', [['spine-gone', () => !present('.spine-list')]]);
+    await sizeTo();
+    actions.close(getState().active);
+
+    // A short one: the room beside the rows is the conversation's, for the wheel, a press and a selection; so is the
+    // wheel over a row, where the list is all in view.
+    for (const [name, width] of [['spine-room', 1440], ['spine-room-narrow', 1000]] as const) {
+      await sizeTo(width, 900);
+      await actions.open(SHORT);
+      await until(() => row(6) !== null, 5000);
+      await pause(400);
+      const last = box('.spine [data-turn="6"]');
+      const edge = box('.chat .msg').left;
+      const under = await wheel(last.left + 6, last.bottom + 200, -300);
+      const between = await wheel((box('.spine').right + edge) / 2, last.top, -300);
+      const over = await wheel(last.left + 6, last.top + 6, -300);
+      const at = [last.left + 6, last.bottom + 200] as const;
+      const pressed = [await pressAt(...at, 1), await pressAt(...at, 3)];
+      const its = document.querySelector<HTMLElement>('.spine')!;
+      its.style.display = 'none';
+      const bare = [await pressAt(...at, 1), await pressAt(...at, 3)];
+      its.style.display = '';
+      await step(name, [['spine-wheel-under', () => under === 'talk'], ['spine-wheel-between', () => between === 'talk'], ['spine-wheel-short', () => over === 'talk'], ['spine-press', () => pressed.every((one) => one.took === 'talk')], ['spine-select', () => JSON.stringify(pressed) === JSON.stringify(bare)]]);
+      actions.close(SHORT);
+    }
+    // A long one scrolls under the wheel itself, and passes it on where it has come to its end.
+    await sizeTo(1440, 900);
+    await actions.open(LONG);
+    await until(() => row(TURNS) !== null, 15_000);
+    await pause(400);
+    await actions.openAt(LONG, 200);
+    await until(() => current() === '200', 5000);
+    await pause(600);
+    const at = box('.spine [data-turn="200"]');
+    const within = await wheel(at.left + 60, at.top + 6, 300);
+    document.querySelector('.spine-list')?.scrollTo(0, 1e6);
+    await pause(400);
+    const past = await wheel(at.left + 60, at.top + 6, 300);
+    await keepNumbers('spine-wheel', { within, past });
+    await step('spine-wheel', [['spine-wheel-list', () => within === 'list'], ['spine-wheel-end', () => past === 'talk']]);
+    await mouse('mouseMove', window.innerWidth - 40, 300);
+
+    // While an answer is written, frame after frame, and while steps are taken, line after line of the record, the
+    // directory is drawn as a turn begins and ends.
+    if (modelIn(getState(), LONG).gone) await actions.choose('model', getState().settings?.default ?? '');
+    const over = async (words: string): Promise<{ readonly drawn: number; readonly frames: number; readonly lines: number }> => {
+      const lines = getState().sessions[LONG]!.lines.length;
+      const counted = drawings('.spine-list');
+      await actions.send(words);
+      await until(running, 5000);
+      await until(() => !running(), 60_000);
+      await pause(300);
+      return { ...counted(), lines: getState().sessions[LONG]!.lines.length - lines };
+    };
+    const [answer, steps] = [await over('流畅度：长回答'), await over('流畅度：并行')];
+    await keepNumbers('spine', { answer, steps });
+    await step('spine-drawings', [['spine-many-frames', () => answer.frames > 200 && steps.lines > 40], ['spine-few-drawings', () => answer.drawn <= 6 && steps.drawn <= 6]]);
+    actions.close(LONG);
+
+    // Three turns are all a turn of the wheel away: nothing beside them.
+    await actions.open(THREE);
+    await until(() => document.querySelectorAll('.chat .msg.person').length > 0, 5000);
+    await pause(400);
+    await step('spine-three', [['spine-gone', () => !present('.spine')]]);
+    actions.close(THREE);
+    await sizeTo();
+  },
+};

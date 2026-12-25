@@ -49,6 +49,7 @@ import { AnswerActs, ElementSaid, PasteSaid, QuoteSaid, SelectionBar } from './q
 import { lookAtUndo } from './review.ts';
 import { pagesShown } from './shown.ts';
 import { ShownPages } from './shownpages.tsx';
+import { Spine } from './spine.tsx';
 import { transcriptOf } from './steady.ts';
 import { Steps } from './steps.tsx';
 import { actions, getState, modelIn, subscribe, useStore, type Line, type SessionState } from './store.ts';
@@ -934,6 +935,7 @@ export function Conversation({ id }: { readonly id: string }) {
         )}
       </div>
     </div>
+    <Spine session={id} lines={lines} entries={entries} rows={rows} chat={chat} />
     <FindBar session={id} chat={chat} entries={entries} drawn={drawn.current} draw={draw} leaveEnd={leaveEnd} />
     <SelectionBar chat={chat} session={id} aside={member === undefined} />
     {away ? (
