@@ -104,9 +104,9 @@ export function Turns({ session }: { readonly session: SessionState }) {
   };
   const knob = useRef<HTMLButtonElement>(null);
   const kept = useRef(false);
-  // Moved in the list, it would lose the focus.
+  // Moved in the list, it would lose the focus. Where the person has put it since, it stays.
   useLayoutEffect(() => {
-    if (kept.current && document.activeElement !== knob.current) knob.current?.focus({ preventScroll: true });
+    if (kept.current && (document.activeElement === null || document.activeElement === document.body)) knob.current?.focus({ preventScroll: true });
     if (held !== undefined && !dragged) list.current?.show(now);
   }, [cut]);
   const onKey = (event: KeyboardEvent): void => {
@@ -207,7 +207,7 @@ export function Turns({ session }: { readonly session: SessionState }) {
       return (
         <div className={`turns-now${cut < turns.length ? ' moved' : ''}`}>
           <span className="turns-way">
-            <button ref={knob} type="button" className="turns-knob" role="slider" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={turns.length} aria-valuenow={cut} aria-valuetext={cut === turns.length ? t('现在') : stay} aria-label={t('回到哪里')} title={t('向上拖动，或按 ↑，选择回到哪里')} onKeyDown={onKey} onPointerDown={onDown} onFocus={() => (kept.current = true)} onBlur={(event) => event.relatedTarget !== null && (kept.current = false)} />
+            <button ref={knob} type="button" className="turns-knob" role="slider" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={turns.length} aria-valuenow={cut} aria-valuetext={cut === turns.length ? t('现在') : stay} aria-label={t('回到哪里')} title={t('向上拖动，或按 ↑，选择回到哪里')} onKeyDown={onKey} onPointerDown={onDown} onFocus={() => (kept.current = true)} onBlur={() => (kept.current = document.activeElement === knob.current)} />
           </span>
           <span className="n" />
           <b>{cut === turns.length ? t('现在') : t('回到这里')}</b>

@@ -38,6 +38,7 @@ export const walk: AreaWalk = {
     'turns-keys': '按三次 ↑：下面三輪變淡，底下列出每個文件會怎樣', 'keys-at': '走了三步，光標還在末端上', 'keys-goes': '三輪是要走的', 'keys-sums': '寫明還原、刪除幾個', 'keys-nothing': '什麼都還沒做',
     'turns-esc': 'Esc：回到現在，窗口還開着', 'esc-back': '沒有要走的，也沒有清單',
     'turns-dragged': '把末端拖到第六輪前面', 'dragged-at': '停在那裡，第六輪起都要走',
+    'turns-keys-stay': '新的一輪開始時，按鍵留在人用的地方', 'stay-writing': '在輸入框裡打字，焦點不被末端拿走', 'stay-nowhere': '點過別處，末端也不拿回來', 'stay-knob': '正在末端上的，跟着末端走',
     'turns-held': '按着末端時關掉窗口再鬆手：下次打開還在末端', 'held-none': '沒有要走的，也沒有清單',
     'turns-opened': '按下合起來的一段：逐輪顯示', 'opened-rows': '四輪各一行',
     'turns-key': '按一輪行尾的「回到这一轮之前」', 'key-at': '末端到了那一輪前面', 'key-seen': '末端和清單同時看得見',
@@ -167,6 +168,32 @@ export const walk: AreaWalk = {
     click('.undo-preview .btn.primary');
     await until(() => cutAt() === count, 15_000);
     await step('turns-back', [['back-all', () => listed && cutAt() === count && !present('.turns-aside')]]);
+    // The end of the line had the keys, then the person went to the conversation and writes: a turn that begins leaves them there.
+    const visited = (): void => {
+      const end = document.querySelector<HTMLElement>('.turns-knob');
+      end?.focus();
+      end?.blur();
+      // A window that is not in front tells its elements nothing of it.
+      if (!document.hasFocus()) end?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    };
+    const goes = async (turns: number): Promise<void> => {
+      await actions.send('self-test turn: 0');
+      await until(() => cutAt() === turns, 20_000);
+      await until(() => !running(), 20_000);
+      await pause(200);
+    };
+    visited();
+    const writes = document.querySelector<HTMLElement>('.capsule textarea');
+    writes?.focus();
+    await goes(count + 1);
+    const wrote = document.activeElement === writes;
+    writes?.blur();
+    visited();
+    await goes(count + 2);
+    const nowhere = document.activeElement?.matches('.turns-knob') !== true;
+    document.querySelector<HTMLElement>('.turns-knob')?.focus();
+    await goes(count + 3);
+    await step('turns-keys-stay', [['stay-writing', () => wrote], ['stay-nowhere', () => nowhere], ['stay-knob', () => document.activeElement?.matches('.turns-knob') === true]]);
     click('.panel [data-act="close"]');
   },
 };
