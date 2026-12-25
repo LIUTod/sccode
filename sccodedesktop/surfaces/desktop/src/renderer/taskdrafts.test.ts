@@ -47,6 +47,14 @@ describe('drafts of scheduled tasks', () => {
     expect(changesIn(had, { ...first, every: { ...first.every, time: '25' } })).toBeUndefined();
   });
 
+  it('the same time in other words is no change', () => {
+    const { every: _, ...others } = had;
+    for (const every of [{ kind: 'rule', rule: 'RRULE:FREQ=HOURLY;BYMINUTE=0;INTERVAL=5' }, { kind: 'day', at: '9:00' }, { kind: 'rule', rule: 'BYMINUTE=0;BYHOUR=9;BYDAY=TU,MO;FREQ=WEEKLY' }] as const) {
+      const its = { ...others, every };
+      expect(changesIn(its, { ...draftOf(its), lateHours: '3' })).toEqual({ lateHours: 3 });
+    }
+  });
+
   it('where only the words of a task were written, only they are unsaved, whatever else was changed since', () => {
     bench.set({ schedules: [had] });
     keepDraft('s-1', { ...draftOf(had), task: '检查链接，只写结论', words: true });

@@ -9,7 +9,6 @@ import { duration } from '@sccode/session/words';
 
 import { bench } from '../bench.ts';
 import { Waiting } from '../controls.tsx';
-import { everyOf } from '../every.ts';
 import { Confirm, Floating, Menu, type At } from '../floating.tsx';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
@@ -19,12 +18,11 @@ import { Sentence, Typing, useChanges } from '../sentence.tsx';
 import { useMinute } from '../still.ts';
 import { actions } from '../store.ts';
 import { countWords, daysOf, dayWords } from '../taskdays.ts';
-import { draftOf, drafts, keepDraft, unsavedOf, type Draft, type Schedule, type ScheduleForm } from '../taskdrafts.ts';
+import { changesIn, draftOf, drafts, keepDraft, unsavedOf, type Draft, type Schedule, type ScheduleForm } from '../taskdrafts.ts';
 import { amountOf, isOver, runWords, type Run } from '../taskrows.ts';
 import { useRuns } from '../taskruns.ts';
 import { openTasks } from '../taskview.ts';
 import { amid, dayAndTime, dayName, soon, weekdayOf } from '../when.ts';
-import { localZone } from '../zones.ts';
 import { Month } from './taskdots.tsx';
 import { isLeft, nameOf, saveTask, TasksPage, useHeld } from './taskparts.tsx';
 import { Alone, budgetWords, modeWords, taskSays, useProjects, useWords, whenWords } from './tasksays.tsx';
@@ -46,31 +44,30 @@ interface Step {
 }
 
 /** What is changed of when it runs counts by itself, what is typed once the field is left; nothing by which it would never run. */
-function Rhythm({ schedule, count, close }: { readonly schedule: Schedule; readonly count: (its: Draft) => Promise<void>; readonly close: () => void }) {
-  const [draft, setDraft] = useState(() => draftOf(schedule));
+function Rhythm({ schedule, count, close }: { readonly schedule: Schedule; readonly count: (mine: Partial<Draft>) => Promise<boolean>; readonly close: () => void }) {
+  /** What was changed here; all else is as the task has it by now. */
+  const [mine, setMine] = useState<Partial<Draft>>({});
+  const draft = { ...draftOf(schedule), ...mine };
   const next = useNext(draft);
-  const latest = useRef(draft);
-  /** Changed, and not counted yet. */
-  const open = useRef(false);
+  /** Changed here, and not counted yet. */
+  const owed = useRef<Partial<Draft>>({});
   /** One after the other: each is counted against the task as the one before it left it. */
   const going = useRef(Promise.resolve());
   const settle = (): void => {
-    if (!open.current) return;
-    open.current = false;
-    const its = latest.current;
+    const its = owed.current;
+    if (Object.keys(its).length === 0) return;
+    owed.current = {};
     going.current = going.current.then(async () => {
-      const next = await askNext(its);
-      if (its === latest.current && next !== undefined && next.bad === undefined && next.times.length > 0) await count(its);
+      if (!(await count(its))) owed.current = { ...its, ...owed.current };
     });
   };
   useEffect(() => settle, []);
   const put = (to: Partial<Draft>, typing = false): void => {
-    latest.current = { ...latest.current, ...to };
-    setDraft(latest.current);
-    open.current = true;
+    owed.current = { ...owed.current, ...to };
+    setMine((had) => ({ ...had, ...to }));
     if (!typing) settle();
   };
-  return <When draft={draft} next={next} put={put} done={settle} drop={() => (open.current = false)} close={close} />;
+  return <When draft={draft} next={next} put={put} done={settle} drop={() => (owed.current = {})} close={close} />;
 }
 
 /** What the task says: whole where it is short; pressed, it is written on where it stands, and counts once it is left. */
@@ -249,15 +246,22 @@ export function OneTask({ schedule, day }: { readonly schedule: Schedule; readon
     if (to.mode !== undefined) void change({ word: 'mode', label: t('权限'), was: modeWords(draft.mode), now: modeWords(to.mode), to: { mode: to.mode === 'ask' ? null : to.mode }, from: { mode: schedule.mode ?? null } });
     if (to.budget !== undefined) void change({ word: 'budget', label: t('每次的预算'), was: budgetWords(schedule.budget), now: budgetWords(amountOf(to.budget)!), to: { budget: amountOf(to.budget)! }, from: { budget: schedule.budget } });
   };
-  /** Against the task as it stands by now, not as it was drawn: a change made a moment ago is in it. */
-  const count = async (its: Draft): Promise<void> => {
+  /** What was changed of when it runs, against the task as it stands by now: what was changed a moment ago, here or by the agent, stays. False: it cannot be used yet. */
+  const count = async (mine: Partial<Draft>): Promise<boolean> => {
     const stands = bench.get().schedules.find((one) => one.id === schedule.id);
-    if (stands === undefined) return;
+    if (stands === undefined) return false;
     const was = draftOf(stands);
-    const every = everyOf(its.every)!;
-    const zone = stands.timeZone ?? localZone();
+    const its = { ...was, ...mine };
     if (its.lateHours !== was.lateHours) await change({ word: 'late', label: t('错过后的补做时限'), was: hoursOf(Number(was.lateHours)), now: hoursOf(Number(its.lateHours)), to: { lateHours: Number(its.lateHours) }, from: { lateHours: stands.lateHours ?? null } });
-    if (JSON.stringify(every) !== JSON.stringify(stands.every) || its.timeZone !== zone) await change({ word: 'when', label: t('运行时间'), was: whenWords(was), now: whenWords(its), to: { every, timeZone: its.timeZone }, from: { every: stands.every, timeZone: zone } });
+    const set = changesIn(stands, its);
+    if (set === undefined) return false;
+    const { every, timeZone } = set;
+    if (every === undefined && timeZone === undefined) return true;
+    const next = await askNext(its);
+    if (next === undefined || next.bad !== undefined || next.times.length === 0) return false;
+    const to = { ...(every === undefined ? {} : { every }), ...(timeZone === undefined ? {} : { timeZone }) };
+    await change({ word: 'when', label: t('运行时间'), was: whenWords(was), now: whenWords(its), to, from: { every: stands.every, timeZone: was.timeZone } });
+    return true;
   };
   const [saving, setSaving] = useState(false);
   const write = async (task: string): Promise<boolean> => {

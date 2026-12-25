@@ -227,12 +227,23 @@ async function late(id: string, hours: number): Promise<void> {
   all('[role="option"]').find((one) => one.textContent === `${String(hours)} 小时`)?.click();
   await until(() => stood(id)?.lateHours === hours, 3000);
 }
-/** A task as another may have written it: more than a day apart. */
+/** A task as another may have written it: the time in words the window does not write itself, more than a day apart, and changed while its word is open. */
 async function byOthers(step: Walk['step'], id: string): Promise<void> {
   const every = async (its: NonNullable<ReturnType<typeof stood>>['every']): Promise<void> => {
     await actions.ask({ kind: 'save-schedule', schedule: id, set: { every: its } });
     await until(() => JSON.stringify(stood(id)?.every) === JSON.stringify(its), 3000);
   };
+  const five = { kind: 'rule', rule: 'RRULE:FREQ=HOURLY;BYMINUTE=0;INTERVAL=5' } as const;
+  await every(five);
+  await again(id);
+  const due = stood(id)?.next;
+  const heard = listen();
+  await open('when');
+  await late(id, 3);
+  await shut();
+  heard.end();
+  await step('task-late-only', [['task-late-sent', () => due !== undefined && heard.sent.join(' ') === 'lateHours' && stood(id)?.next === due && JSON.stringify(stood(id)?.every) === JSON.stringify(five)]]);
+
   const long = { kind: 'rule', rule: 'FREQ=HOURLY;INTERVAL=36;BYMINUTE=0' } as const;
   await every(long);
   await again(id);
@@ -241,6 +252,18 @@ async function byOthers(step: Walk['step'], id: string): Promise<void> {
   const read = document.querySelector<HTMLInputElement>('.task-when input.mono')?.value === long.rule && /下一次：/.test(words('.task-next-times'));
   await late(id, 6);
   await step('task-long', [['task-long-kept', () => read && stood(id)?.lateHours === 6 && JSON.stringify(stood(id)?.every) === JSON.stringify(long)]]);
+  await shut();
+  // The agent sets another time while the word is open.
+  await every({ kind: 'day', at: '03:00' });
+  await again(id);
+  await open('when');
+  const four = { kind: 'day', at: '04:00' } as const;
+  await every(four);
+  await late(id, 24);
+  await pause(300);
+  await shut();
+  await step('task-meanwhile', [['task-meanwhile-stays', () => stood(id)?.lateHours === 24 && JSON.stringify(stood(id)?.every) === JSON.stringify(four) && /每天 04:00/.test(says())]]);
+
   await actions.ask({ kind: 'save-schedule', schedule: id, set: { every: { kind: 'day', at: '03:00' }, lateHours: null } });
   await again(id);
 }
@@ -267,7 +290,7 @@ async function twice(step: Walk['step'], id: string): Promise<void> {
   press('Enter', document.querySelector(hour));
   await until(() => /每天 10:00/.test(says()) && !present('.task-when'), 3000);
   await pause(300);
-  const each = sent.join(' ') === 'lateHours every+timeZone';
+  const each = sent.join(' ') === 'lateHours every';
   end();
   await step('task-twice', [['task-stays', () => stays], ['task-last', () => last], ['task-each', () => each]]);
   await actions.ask({ kind: 'save-schedule', schedule: id, set: { every: { kind: 'day', at: '03:00' }, lateHours: null } });
@@ -737,8 +760,12 @@ export const walk: AreaWalk = {
     'task-kept-back': '按 Escape 回到沒存成的那些字，不丟',
     'task-refused-again': '再存一次',
     'task-refused-only': '只送任務內容；期間改過的權限、預算還在',
+    'task-late-only': '時間是別的寫法：只改補做時限',
+    'task-late-sent': '只送補做時限，下次運行不變',
     'task-long': '間隔超過一天的規則',
     'task-long-kept': '當成規則讀出來；補做時限存得進去',
+    'task-meanwhile': '打開著的時候 agent 改了時間',
+    'task-meanwhile-stays': '只改這裡動過的，時間是新的那個',
     'task-refused-kept': '存成了，草稿才清掉',
     'task-kept': '寫到一半程序結束了：再開時還在',
     'task-kept-said': '空的說出來；寫的時候留草稿，⌘Enter 存下並清掉；舊的草稿能保存或放棄',
