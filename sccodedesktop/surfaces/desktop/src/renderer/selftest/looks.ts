@@ -314,7 +314,9 @@ export const walk: AreaWalk = {
     // It opens where it was left.
     click('.panel [data-section="notes"]');
     await until(() => present('.mem-note'), 5000);
-    const first = [['looks-memory-first', () => (all('.mem-note').find((each) => each.getClientRects().length > 0)?.getBoundingClientRect().top ?? 1e6) - rect('.panel-body').top < 220]] as const;
+    // Under what is said of notes that could not be kept, where the walk has not gone on to say otherwise.
+    const noticeTall = (): number => (present('.mem-failing') ? rect('.mem-failing').height + 16 : 0);
+    const first = [['looks-memory-first', () => (all('.mem-note').find((each) => each.getClientRects().length > 0)?.getBoundingClientRect().top ?? 1e6) - rect('.panel-body').top - noticeTall() < 220]] as const;
     await step('looks-memory', first);
     click('.panel [data-act="add"]');
     await pause(300);
