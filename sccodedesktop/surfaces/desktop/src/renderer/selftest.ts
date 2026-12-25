@@ -80,7 +80,7 @@ export async function run(): Promise<void> {
     // 本会话批准: the same command does not ask again in this session.
     document.querySelectorAll<HTMLButtonElement>('.capsule .ask .row .btn')[2]?.click();
     // It thinks after its step: the line of the steps moves, counts seconds, shows the last thing thought.
-    const thinking = await until(() => (document.querySelector('.meanwhile.thinking .object')?.textContent ?? '') !== '', 10_000);
+    const thinking = await until(() => (document.querySelector('.turn-line[data-as="thinking"] .object')?.textContent ?? '') !== '', 10_000);
     await step('thinking', [['thinking-shown', () => thinking], ['thinking-last-line', () => thinking]]);
     await until(() => present('.msg.agent .md h2'), 15_000);
     // Between words being drawn and the view following them it is a line short of the end.
@@ -94,7 +94,7 @@ export async function run(): Promise<void> {
     show('.msg.agent .md h2');
     await step('answer', [
       ['turn-ended', () => landed],
-      ['thought-kept', () => present('.thought:not(.active) .secs')],
+      ['thought-kept', () => present('.thought .secs')],
       ['task-boxes', () => present('.md .task-mark.done') && !present('.md input')],
       ['warning-alert', () => present('.md .alert-warning')],
       ['table-box', () => present('.md .table-box .scroll table')],

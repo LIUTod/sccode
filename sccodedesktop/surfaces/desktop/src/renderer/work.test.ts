@@ -58,3 +58,21 @@ it('a turn is on its way from when it is told until its beginning is in the reco
   hear({ notice: 'turn', session: 'a', running: false }, 6100);
   expect(work.get().begun).toEqual({});
 });
+
+it('its words come from the first of them until they are in the record, whatever it does meanwhile', async () => {
+  await import('./store.ts');
+  const { hear, work } = await import('./work.ts');
+  const part = (type: 'text' | 'think'): void => hear({ notice: 'live', session: 'a', live: { kind: 'delta', part: { type, text: 'so' } } }, 7000);
+  part('think');
+  expect(work.get().answering).toEqual({});
+  part('text');
+  hear({ notice: 'live', session: 'a', live: { kind: 'delta', part: { type: 'text', text: ' it is' } } }, 7400);
+  hear({ notice: 'live', session: 'a', live: { kind: 'writing', tool: 'write', lines: 3 } }, 7600);
+  expect(work.get().answering).toEqual({ a: 7000 });
+  hear({ notice: 'fact', session: 'a', line: { line: 4, at: '2026-01-01T00:00:04Z', kind: 'said', who: 'agent', parts: [{ type: 'text', text: 'so it is' }] } }, 7700);
+  expect(work.get().answering).toEqual({});
+  // Asked again, it begins anew.
+  part('text');
+  hear({ notice: 'live', session: 'a', live: { kind: 'retry', attempt: 1, inMs: 60_000, reason: 'overloaded' } }, 7900);
+  expect(work.get().answering).toEqual({});
+});

@@ -1,8 +1,8 @@
-/** What the line of the steps, or the row at the end, says of the model between one step and the next, in the order the service tells it. */
+/** What the line of a turn says of the model between one step and the next, in the order the service tells it. */
 
 import { describe, expect, it } from 'vitest';
 
-import { answeredIn, askedAt, meanwhileOf, type Known, type Meanwhile } from './meanwhile.ts';
+import { answeredIn, askedAt, lastCallsIn, meanwhileOf, type Known, type Meanwhile } from './meanwhile.ts';
 import type { Line } from './store.ts';
 
 const BEGAN = Date.UTC(2026, 11, 1);
@@ -15,7 +15,7 @@ const THOUGHT = [{ kind: 'model', finish: 'calls' }, { kind: 'said', who: 'agent
 const now = (lines: readonly Line[], live: Partial<Known> = {}, was?: Meanwhile): Meanwhile | undefined => {
   const at = askedAt(lines);
   const went = at === undefined ? undefined : Date.parse(at);
-  return meanwhileOf({ worded: false, answered: answeredIn(lines), written: false, thought: '', went, waited: went !== undefined, silent: false, project: '/work', ...live }, was, BEGAN + lines.length * 1000);
+  return meanwhileOf({ worded: false, answered: answeredIn(lines), written: false, thought: '', went, waited: went !== undefined, slow: false, silent: false, handed: lastCallsIn(lines).size, project: '/work', ...live }, was);
 };
 
 describe('between two steps', () => {
@@ -39,9 +39,35 @@ describe('between two steps', () => {
     expect(now(lines)).toMatchObject({ as: 'waiting' });
   });
 
+  it('the results of the last answer went out with the question, each counted; an answer without steps, or a new turn, has none', () => {
+    const two = [{ kind: 'model', finish: 'calls' }, { kind: 'call', id: 'c1.1', tool: 'read', args: {} }, { kind: 'call', id: 'c1.2', tool: 'read', args: {} }, { kind: 'call', id: 'c1.3', tool: 'todo', args: {} }, { kind: 'call', id: 'c1.2.1', tool: 'read', args: {}, parent: 'c1.2' }, { kind: 'result', call: 'c1.1', ok: true }, { kind: 'result', call: 'c1.2', ok: true }];
+    expect(now(record(...TURN, ...two))).toMatchObject({ as: 'waiting', verb: '正在等待模型', more: '已提交 2 步的结果' });
+    expect(now(record(...TURN, ...two), { slow: true })).toMatchObject({ as: 'waiting', more: '模型服务响应较慢' });
+    expect(now(record(...TURN))?.more).toBeUndefined();
+    expect(now(record(...TURN, ...two, { kind: 'turn-start', n: 2, after: 1, by: 'person' }))?.more).toBeUndefined();
+  });
+
   it('nor does the snapshot from before the turn begin it anew: it is written once it is taken, the model asked by then', () => {
     const lines = record(...TURN);
     expect(askedAt(lines)).toBe(lines[2]!.at);
+  });
+});
+
+describe('when the words come', () => {
+  it('says so for as long as they do, and that nothing comes any more', () => {
+    const answers = now(record(...TURN), { worded: true, answering: BEGAN });
+    expect(answers).toEqual({ as: 'answering', verb: '正在回答', since: BEGAN, timed: 1000 });
+    expect(now(record(...TURN), { worded: true, silent: true })).toMatchObject({ as: 'answering', more: '模型服务暂无输出' });
+    // In the record, its turn not over yet: nothing else is said to go on.
+    expect(now(record(...TURN, { kind: 'model', finish: 'end' }, { kind: 'said', who: 'agent', parts: [{ type: 'text', text: 'Done.' }] }), {}, answers)).toBe(answers);
+  });
+
+  it('a step written after them is said, once it takes long, and what is thought: the words are there and come no more', () => {
+    const answers = now(record(...TURN), { worded: true });
+    const writing = { tool: 'write', lines: 40, path: '/work/a.ts', began: BEGAN };
+    expect(now(record(...TURN), { worded: true, writing }, answers)).toBe(answers);
+    expect(now(record(...TURN), { worded: true, writing, written: true }, answers)).toMatchObject({ as: 'writing', object: 'a.ts', more: '40 行' });
+    expect(now(record(...TURN), { worded: true, thinking: BEGAN, thought: 'then the tests' }, answers)).toMatchObject({ as: 'thinking', object: 'then the tests' });
   });
 });
 

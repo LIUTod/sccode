@@ -15,6 +15,7 @@ import { duration, kindOfStep, step, stretch } from '@sccode/session/words';
 import { settled } from './ansi.ts';
 import { hostOf } from './address.ts';
 import { bridge } from './bridge.ts';
+import { Wave } from './controls.tsx';
 import { answerIn, memberOf } from './crewview.ts';
 import { Difference } from './difference.tsx';
 import { StepFile, StepName } from './filelinks.tsx';
@@ -36,11 +37,10 @@ import { refusalWords, resultWords } from './resultwords.ts';
 import type { Thinking } from './stretches.ts';
 import { approvedOnce, countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wentOn, wordOf, worthOpening, type StepState } from './stepview.ts';
 import { lastThought, thoughtSeconds } from './thought.ts';
-import { BETWEEN_MS, MeanwhileLine, useMeanwhile, useSteady } from './waiting.tsx';
 import { leadOf, stopStep, toBackground, work } from './work.ts';
 
 /** A step this old says how long it has run, shows what it prints, and can be stopped by itself. */
-const LONG_MS = 2000;
+export const LONG_MS = 2000;
 
 const since = (began: string | undefined): number => (began === undefined ? 0 : Math.max(0, Date.now() - Date.parse(began)));
 
@@ -100,8 +100,8 @@ function Acts({ session, call }: { readonly session: string; readonly call: Call
   );
 }
 
-/** Opens and closes at the height of what it holds; one that was open when drawn is simply there. */
-export function Fold({ open, children }: { readonly open: boolean; readonly children: () => ReactNode }) {
+/** Opens and closes at the height of what it holds; one that was open when drawn is simply there. `over`: the pointer came into it, or left. */
+export function Fold({ open, over, children }: { readonly open: boolean; readonly over?: (it: boolean) => void; readonly children: () => ReactNode }) {
   const [there, setThere] = useState(open);
   const moved = useRef(false);
   if (open && !there) {
@@ -116,7 +116,7 @@ export function Fold({ open, children }: { readonly open: boolean; readonly chil
   }, [open, there]);
   if (!there) return null;
   return (
-    <div className={`step-fold${moved.current ? (open ? ' opens' : ' closes') : ''}`}>
+    <div className={`step-fold${moved.current ? (open ? ' opens' : ' closes') : ''}`} {...(over === undefined ? {} : { onPointerEnter: () => over(true), onPointerLeave: () => over(false) })}>
       <div>{children()}</div>
     </div>
   );
@@ -355,7 +355,7 @@ interface Shared {
 }
 
 /** How a step stands: one that gave a task waits while its member does. */
-const standsAt = (call: CallView, { live, asking, awaited }: Shared): StepState => {
+export const standsAt = (call: CallView, { live, asking, awaited }: Shared): StepState => {
   const { name, to } = (call.args ?? {}) as { readonly name?: unknown; readonly to?: unknown };
   if (call.tool !== 'member') return stateOf(call, live, asking);
   const its = stateOf(call, live);
@@ -504,37 +504,21 @@ function ThoughtRow({ session, thinking }: { readonly session: string; readonly 
   );
 }
 
-/** What the line says while steps run: the one under way, or how many when there are several. */
-function RunningLine({ calls, project }: { readonly calls: readonly CallView[]; readonly project: string }) {
-  const language = getPrefs().language;
-  const now = calls.length === 1 ? step(calls[0]!, project, language) : { verb: t('同时运行 {n} 步', { n: calls.length }), object: '' };
-  const { verb, object } = useSteady(now, (a, b) => a.verb === b.verb && a.object === b.object);
-  return (
-    <span className="step-what">
-      <span className="step-verb">{verb}</span>
-      <span className="object">{object}</span>
-    </span>
-  );
-}
-
 /** The latest steps of the one member that works, under the line that gave it its task. */
 function AtWork({ session, project, call, waits }: { readonly session: string; readonly project: string; readonly call: CallView; readonly waits: boolean }) {
   const member = useStore((state) => memberOf(state.members[leadOf(session)]?.members, call));
   return member?.working === true ? <Lately steps={member.lately} project={project} asking={waits} /> : null;
 }
 
-interface StepsProps extends Omit<Shared, 'awaited' | 'answers'> {
+interface StretchProps extends Omit<Shared, 'awaited' | 'answers'> {
   readonly calls: readonly CallView[];
-  /** What was thought before each (`stretches.ts`). */
-  readonly thoughts: ReadonlyMap<string, Thinking>;
   /** Of the stretch, for whether it is open. */
   readonly name: string;
-  /** It is the last thing of a turn under way: the line also says what the model is at between the steps. */
-  readonly goes?: boolean;
 }
 
-export const Steps = memo(function Steps({ calls: made, thoughts, name, goes = false, ...given }: StepsProps) {
-  const { session, project, live } = given;
+/** How a stretch of steps stands: what of it runs, whether it is open, the step that failed while the person watched. */
+export function useStretch({ calls: made, name, ...given }: StretchProps) {
+  const { session, live } = given;
   const lead = leadOf(session);
   const awaited = useStore((state) => (live ? state.questions.flatMap((one) => (one.session === lead && one.member !== undefined ? [one.member] : [])).join('\n') : ''));
   const answers = useStore((state) => live && !state.questions.some((one) => one.session === lead && one.kind === 'key'));
@@ -542,16 +526,13 @@ export const Steps = memo(function Steps({ calls: made, thoughts, name, goes = f
   const calls = useMemo(() => made.map(seenAs), [made]);
   // One step is its own line, and opens to what it did; more of them are a line that opens to a row each.
   const only = calls.length === 1 ? calls[0] : undefined;
-  const [onlyOpen, setOnlyOpen] = useKept(`step:${session}:${calls[0]!.id}`, false);
+  const first = calls[0]?.id;
+  const [onlyOpen, setOnlyOpen] = useKept(`step:${session}:${first ?? ''}`, false);
   const [allOpen, setAllOpen] = useKept(`steps:${session}:${name}`, false);
-  const [open, setOpen] = only === undefined ? [allOpen, setAllOpen] : [onlyOpen, setOnlyOpen];
-  /** The step that failed while the person watched: its row stays under the line, open to what it says. */
+  const [open, setOpen] = only === undefined ? [first !== undefined && allOpen, setAllOpen] : [onlyOpen, setOnlyOpen];
+  /** The step that failed while the person watched: its row stays with the line, open to what it says. */
   const [told, setTold] = useKept<string | undefined>(`told:${session}:${name}`, undefined);
   const under = calls.find((call) => call.id === told);
-  /** Put away once work went on, but not from under the pointer of someone reading it. */
-  const [read, setRead] = useState(false);
-  const stands = under !== undefined && (read || !wentOn(calls, under));
-  const running = live ? calls.filter((call) => call.result === undefined) : [];
   const failed = live ? calls.findLast((call) => worthOpening(call, stateOf(call, live))) : undefined;
   useEffect(() => {
     if (failed === undefined || failed.id === told || keptAt(`step:${session}:${failed.id}`) !== undefined) return;
@@ -560,22 +541,25 @@ export const Steps = memo(function Steps({ calls: made, thoughts, name, goes = f
     setTold(failed.id);
   }, [failed?.id]);
   // Opened by the person while it was the only one: still open when others follow it.
-  const was = useRef(only !== undefined);
+  const was = useRef(only);
   useEffect(() => {
-    if (was.current && only === undefined && onlyOpen && told !== calls[0]!.id) setAllOpen(true);
-    was.current = only !== undefined;
-  }, [only === undefined]);
+    if (was.current !== undefined && was.current.id === first && only === undefined && onlyOpen && told !== first) setAllOpen(true);
+    was.current = only;
+  }, [only === undefined, first]);
+  const running = live ? calls.filter((call) => call.result === undefined) : [];
+  return { shared, calls, only, open, setOpen, under, running, failures: failuresIn(calls), more: only === undefined || only.nested.length > 0 };
+}
+
+/** What is in a stretch besides its line: opened, all of it; closed, what matters now: the one that failed, and what runs and takes long. */
+export function StretchBody({ of: { shared, calls, only, open, under, running }, thoughts }: { readonly of: ReturnType<typeof useStretch>; /** What was thought before each (`stretches.ts`). */ readonly thoughts: ReadonlyMap<string, Thinking> }) {
+  const { session, project } = shared;
+  /** Put away once work went on, but not from under the pointer of someone reading it. */
+  const [read, setRead] = useState(false);
+  const stands = under !== undefined && (read || !wentOn(calls, under));
   const one = running.length === 1 ? running[0] : undefined;
-  const between = useMeanwhile(session, project, goes && running.length === 0, BETWEEN_MS);
-  // Its words stream under it, or the service is asked again (a row at the end says that): the line says what was done.
-  const elsewhere = useStore((state) => goes && (state.sessions[session]?.live ?? '') !== '');
-  const retrying = work.use((now) => goes && now.retrying[session] !== undefined);
-  const going = running.length > 0 || (goes && !elsewhere && !retrying);
   const waits = running.filter((call) => standsAt(call, shared) === 'waiting').length;
-  const still = waits === running.length;
-  const long = useLong(one?.began ?? running[0]?.began, running.length > 0 && !still);
-  const failures = failuresIn(calls);
-  // Closed, the rows that matter now: the one that failed, and, when several run, each of them once it takes long.
+  const long = useLong(one?.began ?? running[0]?.began, running.length > 0 && waits < running.length);
+  // When several run, a row for each of them once it takes long.
   const shown = open || only !== undefined || running.length < 2 || !long ? [] : running;
   const tail = one !== undefined && long && (!open || only !== undefined);
   const thought = (before: string) => {
@@ -594,24 +578,13 @@ export const Steps = memo(function Steps({ calls: made, thoughts, name, goes = f
     </ol>
   );
   return (
-    <div className={`stretch${open ? ' open' : ''}${going ? ' running' : ''}`}>
-      <div className="step-row">
-        <button type="button" className="stretch-line" data-more={only === undefined || only.nested.length > 0 ? '' : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Icon name="right" className="chev" />
-          {waits > 1 && still ? <span className="step-what">{t('{n} 步', { n: waits })}</span> : running.length > 0 ? <RunningLine calls={running} project={project} /> : between !== undefined ? <MeanwhileLine now={between} /> : going ? <RunningLine calls={calls.slice(-1)} project={project} /> : only !== undefined ? <Did call={only} {...shared} brief approved={open} /> : <span className="stretch-did">{stretch(calls, project, getPrefs().language, false)}</span>}
-          {failures === 0 || only !== undefined ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
-          {going && calls.length > 1 && !(waits > 1 && still) ? <span className="step-time so-far">{t('{n} 步', { n: calls.length })}</span> : null}
-          {tail ? <Running began={one.began} /> : between?.time === undefined ? null : <span className="step-time">{between.time}</span>}
-          {!going ? null : waits > 0 ? <span className={answers ? 'step-wait answer' : 'step-wait'}><i className={answers ? 'dot waiting answer' : 'dot waiting'} />{answers ? t('待回答') : t('待批准')}</span> : <i className="spin" aria-label={t('运行中')} />}
-        </button>
-        {only === undefined || (going && running.length === 0) ? null : <Beyond session={session} call={only} />}
-      </div>
+    <div className="stretch-in">
       {one?.tool === 'member' && !open ? <AtWork session={session} project={project} call={one} waits={waits > 0} /> : tail && !open ? <Tail session={session} call={one.id} /> : null}
       {tail && !open ? <Acts session={session} call={one} /> : null}
       {open || only !== undefined || under === undefined ? null : (
-        <div onPointerEnter={() => setRead(true)} onPointerLeave={() => setRead(false)}>
-          <Fold open={stands}>{() => rows([under])}</Fold>
-        </div>
+        <Fold open={stands} over={setRead}>
+          {() => rows([under])}
+        </Fold>
       )}
       {shown.length === 0 ? null : rows(shown)}
       <Fold open={open}>
@@ -634,6 +607,26 @@ export const Steps = memo(function Steps({ calls: made, thoughts, name, goes = f
           )
         }
       </Fold>
+    </div>
+  );
+}
+
+/** A stretch of steps that is over: the line says what was done. Steps the person did something else beside may still run in it. */
+export const Steps = memo(function Steps({ thoughts, ...its }: StretchProps & { readonly thoughts: ReadonlyMap<string, Thinking> }) {
+  const of = useStretch(its);
+  const { shared, calls, only, open, setOpen, running, failures } = of;
+  return (
+    <div className={`stretch${open ? ' open' : ''}`}>
+      <div className="step-row">
+        <button type="button" className="stretch-line" data-more={of.more ? '' : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name="right" className="chev" />
+          {only === undefined ? <span className="stretch-did">{stretch(calls, its.project, getPrefs().language, running.length > 0)}</span> : <Did call={only} {...shared} brief approved={open} />}
+          {failures === 0 || only !== undefined ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
+          {running.length === 0 ? null : <Wave />}
+        </button>
+        {only === undefined ? null : <Beyond session={its.session} call={only} />}
+      </div>
+      <StretchBody of={of} thoughts={thoughts} />
     </div>
   );
 });

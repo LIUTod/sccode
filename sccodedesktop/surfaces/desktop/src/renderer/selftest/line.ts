@@ -1,0 +1,120 @@
+/**
+ * The line of a turn under way (`turnline.tsx`), from the words sent to the last word of the answer: one element in one
+ * place, whatever it says; what it says in each state; and at rest, nothing of it left. Asked for by name it is walked
+ * in every look; in the whole walk in two that are far apart.
+ */
+
+import { bridge } from '../bridge.ts';
+import { NO_BACKING, setPrefs, type Prefs } from '../prefs.ts';
+import { wallState } from '../settings/wall.ts';
+import { actions, BENCH, getState } from '../store.ts';
+import { chat, pause, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
+
+const line = (): HTMLElement | null => document.querySelector<HTMLElement>('.chat .turn-line');
+const says = (): string => line()?.querySelector('.turn-words > .step-verb')?.textContent ?? '';
+const as = (what: string): boolean => line()?.dataset['as'] === what;
+const timed = (): boolean => /\d/.test([...(line()?.querySelectorAll('.stretch-line > .step-time') ?? [])].at(-1)?.textContent ?? '');
+
+interface Look {
+  readonly name: string;
+  readonly prefs: Partial<Prefs>;
+  readonly width?: number;
+}
+const wall = { ...NO_BACKING, kind: 'drawn', id: 'dusk' } as const;
+const PLAIN: Partial<Prefs> = { theme: 'dark', language: 'zh', backDark: NO_BACKING, backLight: NO_BACKING };
+const LOOKS: readonly Look[] = [
+  { name: 'dark', prefs: {} },
+  { name: 'light-en', prefs: { theme: 'light', language: 'en' }, width: 480 },
+  { name: 'light', prefs: { theme: 'light' } },
+  { name: 'wall', prefs: { backDark: wall } },
+  { name: 'wall-light', prefs: { theme: 'light', backLight: wall } },
+  { name: 'narrow', prefs: {}, width: 400 },
+];
+
+/** A picture with the light at its middle: where it is as a picture is taken is by chance. */
+async function pictured(name: string): Promise<void> {
+  const lights = (line()?.getAnimations({ subtree: true }) ?? []).filter((one) => /^light-/.test((one as CSSAnimation).animationName));
+  for (const one of lights) {
+    one.pause();
+    one.currentTime = Number(one.effect?.getComputedTiming().duration ?? 0) * 0.36;
+  }
+  await bridge.selftestShot(name);
+  for (const one of lights) one.play();
+}
+
+/** The states in the order the turn goes through them, and when each is there to be seen. */
+const STATES: readonly (readonly [string, () => boolean])[] = [
+  ['waiting', () => as('waiting') && says() !== ''],
+  ['thinking', () => as('thinking') && timed()],
+  ['writing', () => as('writing') && timed()],
+  ['parallel', () => as('running') && (line()?.querySelectorAll('.step-verb').length ?? 0) > 0 && getState().sessions[getState().active]!.lines.filter((one) => one.kind === 'result').length > 8],
+  ['handed', () => as('waiting') && timed()],
+  ['running', () => as('running') && (line()?.querySelector('.tail-box')?.textContent ?? '').includes('case 3')],
+  ['retrying', () => as('retrying') && timed()],
+  ['answering', () => as('answering') && timed()],
+];
+
+async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> {
+  setPrefs({ ...PLAIN, ...prefs });
+  await sizeTo(width);
+  if (prefs.backDark !== undefined || prefs.backLight !== undefined) await until(() => wallState.get().shown, 5000);
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+  await actions.choose('mode', 'trust');
+  // More than the window holds, so that the view follows its end from the first moment.
+  await actions.send('load: answer 2 9000');
+  await until(running, 5000);
+  await until(() => !running(), 20_000);
+  await pause(400);
+
+  /** Every element the line was, every place its foot stood on screen, and how many lines there were at once. */
+  const were = new Set<HTMLElement>();
+  const stood = new Set<number>();
+  let [most, watching] = [0, true];
+  const watch = (): void => {
+    if (!watching) return;
+    const one = line();
+    if (one !== null) {
+      were.add(one.querySelector<HTMLElement>('.stretch-line')!);
+      most = Math.max(most, document.querySelectorAll('.chat .turn-line').length);
+      // What came in this frame is followed at its end: until then the view is not at the end of it.
+      const box = chat()!;
+      if (box.scrollHeight - box.scrollTop - box.clientHeight <= 1 && one.closest('.msg')!.getAnimations().length === 0) stood.add(Math.round(one.querySelector('.stretch-line')!.getBoundingClientRect().bottom));
+    }
+    requestAnimationFrame(watch);
+  };
+  await actions.send('步骤：每种状态');
+  watch();
+  const seen: string[] = [];
+  for (const [state, there] of STATES) {
+    if (!(await until(there, 12_000))) continue;
+    seen.push(state);
+    // Come in, as every new row does.
+    await until(() => line()?.closest('.msg')?.getAnimations().length === 0, 1000);
+    await pictured(`line-${name}-${state}`);
+  }
+  await until(() => !running(), 20_000);
+  watching = false;
+  await pause(700);
+  // One that follows the person's own scrolling does not move by itself.
+  const moving = (chat()?.getAnimations({ subtree: true }) ?? []).filter((one) => one.playState === 'running' && one.timeline === document.timeline).map((one) => `${(one as CSSAnimation).animationName ?? (one as CSSTransition).transitionProperty} on ${((one.effect as KeyframeEffect).target as Element).className}`);
+  await walk.step(`line-${name}`, [
+    ['line-every-state', () => seen.length === STATES.length || (console.warn(`line: seen only ${seen.join(', ')}`), false)],
+    ['line-one', () => were.size === 1 && most === 1],
+    // The words over it may end between two dots of the screen: a dot at most is by that.
+    ['line-one-place', () => Math.max(...stood) - Math.min(...stood) <= 1 || (console.warn(`line: its foot stood at ${[...stood].join(', ')}`), false)],
+    ['line-gone', () => (line() === null && moving.length === 0) || (console.warn(`line: ${line() === null ? '' : 'still there; '}${moving.join(', ')}`), false)],
+  ]);
+}
+
+export const walk: AreaWalk = {
+  titles: {
+    'line-dark': '工作的那一行：一輪走完', 'line-light-en': '淺色、英文、寬 480', 'line-light': '淺色', 'line-wall': '壁紙上', 'line-wall-light': '壁紙上，淺色', 'line-narrow': '寬 400',
+    'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '在屏幕上只站過一個位置', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
+  },
+  async run(walk) {
+    for (const look of bridge.selftestAreas.includes('line') ? LOOKS : LOOKS.slice(0, 2)) await through(walk, look);
+    setPrefs(PLAIN);
+    await sizeTo();
+  },
+};

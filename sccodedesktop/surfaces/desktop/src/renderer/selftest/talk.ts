@@ -169,7 +169,7 @@ export const walk: AreaWalk = {
     'talk-lines': '多行：右上角可以展開', 'talk-expand': '展開的按鈕', 'talk-lines-many': '十四行：最高八行，在裡面滾', 'talk-eight-lines': '停在八行高', 'talk-large': '展開成大的編輯框', 'talk-large-open': '焦點在裡面',
     'talk-560': '卡寬 560：權限的名字和檔位都在', 'talk-mode-said': '權限兩個詞都在', 'talk-460': '卡寬小於 460：權限只留盾牌', 'talk-mode-shield': '只有盾牌和箭頭', 'talk-add-send': '加號和發送還在',
     'talk-waiting': '等批准的一步：橙點和「待批准」在行的右端', 'talk-wait-right': '在行的右端', 'talk-wait-still': '橙點不動',
-    'talk-thinking': '步驟之後思考：寫在工作行裡，右邊是秒數', 'talk-thinking-row': '同一行，不另起一行', 'talk-thinking-time': '秒數和轉圈在右端', 'talk-stop-said': '空的輸入框寫明連按兩次 Esc 停止，沒有被截掉', 'talk-stop-large': '停止鍵的方塊 12 見方，在正中', 'talk-thought': '回答前的思考：和工作行同一種底', 'talk-thought-row': '和工作行同底同高',
+    'talk-thinking': '步驟之後思考：寫在工作行裡，右邊是秒數', 'talk-thinking-row': '同一行，不另起一行', 'talk-thinking-time': '秒數在右端', 'talk-stop-said': '空的輸入框寫明連按兩次 Esc 停止，沒有被截掉', 'talk-stop-large': '停止鍵的方塊 12 見方，在正中', 'talk-thought': '回答前的思考：和工作行同一種底', 'talk-thought-row': '和工作行同底同高',
     'talk-link': '外鏈：箭頭跟着字，句號跟着箭頭', 'talk-link-line': '箭頭不單獨佔一行', 'talk-bubble': '氣泡四角一樣圓',
     'talk-end': '一輪的收尾', 'talk-end-left': '和正文左對齊', 'talk-end-took': '寫著用時', 'talk-receipt': '本會話批准的回執', 'talk-receipt-centre': '回執在正中', 'talk-receipt-code': '命令有底色',
     'talk-rewrite-left': '改寫：撤銷還沒完成就去了別的標籤', 'talk-rewrite-others': '別的標籤的輸入框沒有多出文字', 'talk-rewrite-own': '文字在它自己的輸入框裡',
@@ -191,10 +191,10 @@ export const walk: AreaWalk = {
     ]);
     // A yes that is kept leaves a line of its own.
     for (const question of getState().questions) if (question.session === getState().active && question.kind === 'key') actions.answer(question.question, true, 'session');
-    await until(() => /\d/.test(document.querySelector('.stretch-line:has(.meanwhile.thinking) .step-time')?.textContent ?? ''), 10_000);
+    await until(() => /\d/.test([...document.querySelectorAll('.turn-line[data-as="thinking"] .step-time')].at(-1)?.textContent ?? ''), 10_000);
     // Looked at as it is seen: on a slow computer the thinking is over by the time its picture is taken.
-    const inRow = present('.stretch-line .meanwhile.thinking .object') && !present('.thought.active') && !present('.waiting-row');
-    const atEnd = (document.querySelector('.stretch-line:has(.meanwhile)')?.getBoundingClientRect().right ?? 0) - (document.querySelector('.stretch-line:has(.meanwhile) .spin')?.getBoundingClientRect().right ?? -99) < 16;
+    const inRow = present('.turn-line[data-as="thinking"] .object') && !present('.thought');
+    const atEnd = (document.querySelector('.turn-line')?.getBoundingClientRect().right ?? 0) - ([...document.querySelectorAll('.turn-line .step-time')].at(-1)?.getBoundingClientRect().right ?? -99) < 16;
     const hint = document.querySelector<HTMLElement>('.capsule .hint');
     const stopSaid = hint !== null && hint.getClientRects().length > 0 && [...hint.querySelectorAll('kbd')].at(-1)?.textContent === 'Esc' && hint.scrollWidth <= hint.clientWidth;
     const stop = document.querySelector('.round.stop');

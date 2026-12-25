@@ -43,6 +43,7 @@ import { cutsOf, growingCuts, pieceKey, piecesAt } from './pieces.ts';
 import { KeptPictures } from './pictures.tsx';
 import { usePlace } from './place.ts';
 import { getPrefs, usePrefs } from './prefs.ts';
+import { lastCallsIn } from './meanwhile.ts';
 import { sentWith } from './pointing.ts';
 import { AnswerActs, ElementSaid, PasteSaid, QuoteSaid, SelectionBar } from './quote.tsx';
 import { receiptsOf, type Receipt } from './receipts.ts';
@@ -62,7 +63,7 @@ import { unseenIn, unseenWords } from './unseen.ts';
 import { TurnCard } from './turncard.tsx';
 import { RestoreNote } from './takingback.tsx';
 import { backToInput, Rewrite, UndoNote } from './undoing.tsx';
-import { MeanwhileLine, useMeanwhile, Waiting } from './waiting.tsx';
+import { TurnLine, type Goes } from './turnline.tsx';
 import { work } from './work.ts';
 import { GAPS, roomsOf, Rows, spanAt, spanAtEnd, together, type Span } from './windowing.ts';
 
@@ -84,8 +85,8 @@ interface Entry {
   readonly turn?: number | undefined;
   /** The turn of this session's own it is in. */
   readonly of?: number | undefined;
-  /** The last steps of a turn under way: their line says what the model is at meanwhile. */
-  readonly goes?: boolean;
+  /** The last steps of a turn under way, or what was thought with none after it: in the turn's line, until words come. */
+  readonly goes?: Goes;
   /** What finding in the session looks through (`findbar.tsx`). */
   readonly find?: (() => string) | undefined;
 }
@@ -173,36 +174,21 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still, goin
   );
 }
 
-/** From the end of an answer in the stream to its lines in the record, and the step they say. */
-const LANDING_MS = 120;
-
 /**
- * The model's thinking above its words: while it thinks, a moving word, the last thing thought and the seconds so far,
- * and then the step it writes, if it says nothing first; once it answers, how long it thought (`ms`, from the record;
- * until then as it was heard; `also`: that is on top of it). The whole of it opens on a click.
+ * The model's thinking above its words: how long it thought (`ms`, from the record; until then as it was heard; `also`:
+ * that is on top of it). The whole of it opens on a click. While it thinks and has said nothing yet, the turn's line
+ * says so (`turnline.tsx`).
  */
-function Thought({ session, project, name, text, active, ms, also }: { readonly session: string; readonly project: string; readonly name: string; readonly text: string; readonly active: boolean; readonly ms: number | undefined; readonly also: boolean }) {
-  const heard = work.use((now) => (active || (ms !== undefined && !also) ? undefined : now.thought[session]));
-  const at = useMeanwhile(session, project, active, 0);
+function Thought({ session, name, text, ms, also }: { readonly session: string; readonly name: string; readonly text: string; readonly ms: number | undefined; readonly also: boolean }) {
+  const heard = work.use((now) => (ms !== undefined && !also ? undefined : now.thought[session]));
   const [open, setOpen] = useKept(`thought:${name}`, false);
-  // Over: said a moment later, or not at all when its step takes this row's place meanwhile (`stretches.ts`).
-  const [over, setOver] = useState(!active);
-  useEffect(() => {
-    if (active) return setOver(false);
-    const timer = setTimeout(() => setOver(true), LANDING_MS);
-    return () => clearTimeout(timer);
-  }, [active]);
-  const last = useRef(at);
-  if (at !== undefined) last.current = at;
-  const now = active ? at : over ? undefined : last.current;
   const seconds = thoughtSeconds(ms === undefined && heard === undefined ? undefined : (ms ?? 0) + (heard ?? 0));
   return (
-    <div className={`thought${active ? ' active' : ''}${open ? ' open' : ''}`}>
+    <div className={`thought${open ? ' open' : ''}`}>
       <button type="button" className="thought-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="right" />
-        {now === undefined ? <span className="word">{active || !over ? t('思考中') : t('已思考')}</span> : <MeanwhileLine now={now} />}
-        {active ? now?.time === undefined ? null : <span className="step-time">{now.time}</span> : seconds === undefined ? null : <span className="secs">{t('{n} 秒', { n: seconds })}</span>}
-        {active ? <i className="spin" aria-hidden="true" /> : null}
+        <span className="word">{t('已思考')}</span>
+        {seconds === undefined ? null : <span className="secs">{t('{n} 秒', { n: seconds })}</span>}
       </button>
       {open ? <div className="thought-body">{text}</div> : null}
     </div>
@@ -218,7 +204,6 @@ function Thought({ session, project, name, text, active, ms, also }: { readonly 
  */
 interface AnswerProps {
   readonly session: string;
-  readonly project: string;
   /** For whether its thinking is open. */
   readonly name: string;
   readonly said?: Said;
@@ -230,22 +215,19 @@ interface AnswerProps {
   readonly whole?: string | undefined;
   /** Its thinking is in the row over it. */
   readonly bare?: boolean;
-  /** Only thinking, and the last row of a turn under way: what the model thinks next goes into it. */
+  /** Only thinking, and the last row of a turn under way: what the model thought for the words that stream under it is in it too. */
   readonly goes?: boolean;
 }
-const Answer = memo(function Answer({ session, project, name, said, turn, aside = false, from = 0, to, more = false, whole, bare = false, goes = false }: AnswerProps) {
+const Answer = memo(function Answer({ session, name, said, turn, aside = false, from = 0, to, more = false, whole, bare = false, goes = false }: AnswerProps) {
   const liveText = useStore((state) => (said === undefined ? (state.sessions[session]?.live ?? '').slice(from, to) : ''));
   const liveThought = useStore((state) => (goes || (said === undefined && from === 0 && !bare) ? (state.sessions[session]?.liveThought ?? '') : ''));
   const broken = useStore((state) => said === undefined && state.sessions[session]?.broken === true);
-  // Its words stream under it, or the service is asked again (a row at the end says that).
-  const elsewhere = useStore((state) => goes && (state.sessions[session]?.live ?? '') !== '');
-  const retrying = work.use((now) => goes && now.retrying[session] !== undefined);
   const { text, ms } = said ?? { text: to === undefined ? liveText : liveText.trimEnd(), ms: undefined };
   const thought = bare ? '' : [said?.thought ?? '', liveThought].filter((one) => one !== '').join('\n\n');
   const streaming = said === undefined && to === undefined;
   return (
     <div className={broken ? 'broken' : undefined}>
-      {thought === '' ? null : <Thought session={session} project={project} name={`${session}:${name}`} text={thought} active={goes ? !elsewhere && !retrying : streaming && !broken && text === ''} ms={ms} also={goes && liveThought !== ''} />}
+      {thought === '' ? null : <Thought session={session} name={`${session}:${name}`} text={thought} ms={ms} also={goes && liveThought !== ''} />}
       {text === '' ? null : <AgentWords text={text} streaming={streaming} />}
       {said === undefined || text === '' || more ? null : <AnswerActs text={whole ?? text} turn={turn} session={session} aside={aside} />}
     </div>
@@ -489,18 +471,17 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   const sayUntil = (line: number): void => {
     for (let one = asides[said]; one !== undefined && one.line < line; one = asides[(said += 1)]) entries.push(asideRow(one));
   };
-  const steps = (key: string, { calls, thoughts }: Extract<Piece, { kind: 'steps' }>, goes?: true): Entry => ({
+  const steps = (key: string, { calls, thoughts }: Extract<Piece, { kind: 'steps' }>): Entry => ({
     key,
     kind: 'work',
     said: false,
     guess: LINE_HEIGHT,
     find: () => workWords(calls, project),
-    body: <Steps session={session} project={project} name={key} calls={calls} thoughts={thoughts} live={live} asking={live && asking} {...(goes === undefined ? {} : { goes })} />,
-    ...(goes === undefined ? {} : { goes }),
+    body: <Steps session={session} project={project} name={key} calls={calls} thoughts={thoughts} live={live} asking={live && asking} />,
   });
   /** The last steps, and which row they are. */
   let latest: { readonly at: number; readonly piece: Extract<Piece, { kind: 'steps' }> } | undefined;
-  const thoughtRow = ({ key, text, ms }: Thinking, goes?: true): Entry => ({ key, kind: 'agent', said: false, guess: LINE_HEIGHT, body: <Answer session={session} project={project} name={key} said={{ thought: text, text: '', ms }} {...(goes === undefined ? {} : { goes })} />, ...(goes === undefined ? {} : { goes }) });
+  const thoughtRow = (of: Thinking, goes = false): Entry => ({ key: of.key, kind: 'agent', said: false, guess: LINE_HEIGHT, body: <Answer session={session} name={of.key} said={{ thought: of.text, text: '', ms: of.ms }} goes={goes} />, ...(goes ? { goes: { thinking: of } } : {}) });
   /** The last row of thinking, and which it is: while nothing is shown under it, what is thought next goes into it. */
   let thinking: { readonly at: number; readonly of: Thinking } | undefined;
   const thinks = (): typeof thinking => (thinking?.at === entries.length - 1 ? thinking : undefined);
@@ -554,7 +535,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
         if (bare) think(thoughtOf);
         for (const [n, said] of pieces.entries()) {
           const more = n < pieces.length - 1;
-          const body = <Answer session={session} project={project} name={key} said={said} turn={prefix === '' ? turn.n : undefined} aside={!member} more={more} whole={pieces.length > 1 && !more ? text : undefined} {...(bare && n === 0 ? { bare } : {})} />;
+          const body = <Answer session={session} name={key} said={said} turn={prefix === '' ? turn.n : undefined} aside={!member} more={more} whole={pieces.length > 1 && !more ? text : undefined} {...(bare && n === 0 ? { bare } : {})} />;
           entries.push({ key: pieceKey(key, n), kind: 'agent', said: !more, on: n > 0, guess: guessOf(said.text), find: () => said.text, body });
         }
       } else {
@@ -570,8 +551,8 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   if (prefix !== '') return entries;
   if (live) {
     sayUntil(Infinity);
-    // Nothing came after the last steps but what the person answered to them: their line goes on.
-    if (latest !== undefined && latest.at === entries.findLastIndex((entry) => entry.kind !== 'note receipt') && handoffFrom(turn.items, turn.items.length - 1) === undefined) entries[latest.at] = steps(latest.piece.key, latest.piece, true);
+    // Nothing came after the last steps but what the person answered to them: they are in the turn's line.
+    if (latest !== undefined && latest.at === entries.findLastIndex((entry) => entry.kind !== 'note receipt') && handoffFrom(turn.items, turn.items.length - 1) === undefined) entries[latest.at] = { ...entries[latest.at]!, goes: { steps: latest.piece } };
     const still = thinks();
     if (still !== undefined && handoffFrom(turn.items, turn.items.length - 1) === undefined) entries[still.at] = thoughtRow(still.of, true);
     return entries;
@@ -605,8 +586,8 @@ type Shown = Pick<SessionState, 'id' | 'project' | 'running' | 'member' | 'carri
 const GOING = 'going:';
 const NONE_SPOKEN: Shown['spoken'] = [];
 
-/** `speaking`: words of the model's are streaming, or what it thinks, and where the pieces of the words after the first begin; `worded`: there are words; `asking`: a key waits for the person. */
-function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType<typeof transcript>['undos'], restores: ReturnType<typeof transcript>['restores'], speaking: readonly number[] | undefined, worded: boolean, asking: boolean): Entry[] {
+/** `speaking`: words of the model's are streaming, and where the pieces of them after the first begin; `asking`: a key waits for the person. */
+function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType<typeof transcript>['undos'], restores: ReturnType<typeof transcript>['restores'], speaking: readonly number[] | undefined, asking: boolean): Entry[] {
   const entries: Entry[] = [];
   const note = (key: string, body: ReactNode): void => void entries.push({ key, kind: 'note', said: false, guess: NOTE_HEIGHT, body });
   const changed = turnsThatChanged(session.lines, session.running);
@@ -663,21 +644,35 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   const first = begins === undefined ? 0 : begins < 0 ? spoken.length : begins;
   entries.push(...spoken.slice(0, first));
   if (session.running) {
-    const item = last?.items.at(-1);
+    const runs = last?.state === 'running';
     const handoff = last !== undefined && handoffFrom(last.items, last.items.length - 1) !== undefined;
-    const goes = entries.findLast((entry) => entry.goes === true);
-    const inLine = !worded && !handoff && goes !== undefined;
-    if (speaking !== undefined && !handoff && !inLine) {
-      const key = last === undefined ? 'live' : liveKey(last.n, last.items);
+    const key = last === undefined ? 'live' : liveKey(last.n, last.items);
+    // Before its words come, the last steps and what was thought are in the turn's line; then they have their row over the words.
+    const goes = entries.findLastIndex((entry) => entry.goes !== undefined);
+    const inLine = speaking !== undefined || handoff || goes < 0 ? undefined : entries.splice(goes, 1)[0]!;
+    if (speaking !== undefined && !handoff) {
+      const bare = entries[goes]?.goes?.thinking !== undefined;
       for (const [n, from] of [0, ...speaking].entries()) {
         const to = speaking[n];
-        entries.push({ key: pieceKey(key, n), kind: 'agent', said: to === undefined, on: n > 0, guess: to === undefined ? 40 : (to - from) * PIECE_HEIGHT, body: <Answer session={session.id} project={session.project} name={key} from={from} to={to} {...(n === 0 && goes?.kind === 'agent' ? { bare: true } : {})} /> });
+        entries.push({ key: pieceKey(key, n), kind: 'agent', said: to === undefined, on: n > 0, guess: to === undefined ? 40 : (to - from) * PIECE_HEIGHT, body: <Answer session={session.id} name={key} from={from} to={to} {...(n === 0 && bare ? { bare } : {})} /> });
       }
     }
-    // A step under way (any of several at the same time) says so in its own row; otherwise the model is on its next answer.
-    if (!(item?.kind === 'work' && item.calls.some((call) => call.result === undefined))) entries.push({ key: 'doing', kind: 'note live', said: false, guess: NOTE_HEIGHT, body: <Waiting session={session.id} project={session.project} handoff={handoff} inLine={inLine} readying={first > 0} /> });
-  }
-  entries.push(...spoken.slice(first));
+    const work = runs ? last.items.findLast((item) => item.kind === 'work') : undefined;
+    const made = work === undefined ? undefined : lastCallsIn(session.lines);
+    const latest = work?.calls.filter((call) => made!.has(call.id)) ?? [];
+    entries.push(...spoken.slice(first));
+    const { steps } = inLine?.goes ?? {};
+    entries.push({
+      key: 'doing',
+      kind: 'work live',
+      said: false,
+      guess: LINE_HEIGHT,
+      body: <TurnLine session={session.id} project={session.project} runs={runs} sent={first > 0} handoff={handoff} asking={asking} goes={inLine?.goes} thoughtKey={key} latest={latest} />,
+      turn: inLine?.turn,
+      of: inLine?.of,
+      ...(steps === undefined ? {} : { find: () => workWords(steps.calls, session.project) }),
+    });
+  } else entries.push(...spoken.slice(first));
   // Keys and the model's questions wait in the input (composer.tsx); the record keeps what was answered.
   return entries;
 }
@@ -744,10 +739,9 @@ export function Conversation({ id }: { readonly id: string }) {
   const reading = useReading(brought?.id);
   const [cutsSoFar] = useState(growingCuts);
   const speaking = useStore((state) => {
-    const { live = '', liveThought = '' } = state.sessions[id] ?? {};
-    return live === '' && liveThought === '' ? undefined : cutsSoFar(live);
+    const { live = '' } = state.sessions[id] ?? {};
+    return live === '' ? undefined : cutsSoFar(live);
   });
-  const worded = useStore((state) => (state.sessions[id]?.live ?? '') !== '');
   const asking = useStore((state) => state.questions.some((one) => one.kind === 'key' && one.session === id && one.member === undefined));
   const chat = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -768,9 +762,9 @@ export function Conversation({ id }: { readonly id: string }) {
   const entries = useMemo(() => {
     if (lines === undefined) return [];
     const { turns, undos, restores } = transcriptOf(lines);
-    const own = entriesOf({ id, project, running, member, carried, lines, spoken, model }, turns, undos, restores, speaking, worded, asking);
+    const own = entriesOf({ id, project, running, member, carried, lines, spoken, model }, turns, undos, restores, speaking, asking);
     return brought === undefined ? own : [...importedEntries(brought, reading, turns.length > 0 || carried !== undefined), ...own];
-  }, [id, project, running, member, carried, lines, spoken, model, speaking, worded, asking, brought, reading]);
+  }, [id, project, running, member, carried, lines, spoken, model, speaking, asking, brought, reading]);
 
   const { density } = usePrefs();
   const rows = useMemo(() => {

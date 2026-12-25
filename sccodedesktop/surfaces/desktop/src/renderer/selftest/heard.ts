@@ -51,7 +51,8 @@ export const walk: AreaWalk = {
     'heard-joined': '加入以後',
     'heard-landed': '記錄收下以後不再標「下一步前加入」，沒有再進場一次',
     'heard-thinking': '連著的思考：進行中',
-    'heard-one-row': '從頭到尾只有一行思考',
+    'heard-in-line': '寫在工作的那一行裡，沒有另外一行',
+    'heard-one-row': '說話之後只有一行思考',
     'heard-thoughts': '連著的思考：打開',
     'heard-all-thoughts': '一行裡有每一段思考，時間是總共的',
   },
@@ -75,7 +76,7 @@ export const walk: AreaWalk = {
       return { after: (seen[0]?.at ?? Infinity) - pressed, rows: seen };
     };
 
-    const first = await watched('side: long work', () => present('.waiting-row, .stretch'));
+    const first = await watched('side: long work', () => present('.stretch'));
     await step('heard-first', [['heard-at-once', () => first.after < AT_ONCE_MS], ['heard-once', () => first.rows.length > 0 && first.rows.every((one) => one.count === 1)]]);
 
     typeIn('先看登录的重试');
@@ -96,16 +97,19 @@ export const walk: AreaWalk = {
     actions.stop();
     await until(() => (approveAll(), !running()), 20_000);
 
-    // Thoughts with only the to-do list between them, which stands over the input and not in the conversation.
+    // Thoughts with only the to-do list between them, which stands over the input and not in the conversation: in the
+    // turn's line while they come, and in one row once the words do.
     typeIn('步骤：只有清单');
     await pause(50);
     const before = all('.chat .thought').length;
     const stop = everyFrame(() => all('.chat .thought').length - before);
     keyIn('Enter');
-    await until(() => all('.chat .thought').length > before, 10_000);
+    const thinks = (): boolean => present('.turn-line[data-as="thinking"]');
+    await until(thinks, 10_000);
     await until(() => present('.todo, [class*="todo"]'), 10_000);
     await pause(700);
-    await step('heard-thinking', [['heard-one-row', () => all('.chat .thought').length - before === 1]]);
+    await until(thinks, 5000);
+    await step('heard-thinking', [['heard-in-line', () => all('.chat .thought').length === before && all('.turn-line').length === 1]]);
     await until(() => (approveAll(), !running()), 40_000);
     await pause(500);
     const counts = stop();
@@ -115,7 +119,7 @@ export const walk: AreaWalk = {
     const body = document.querySelector('.chat .thought.open .thought-body')?.textContent ?? '';
     const seconds = Number(/\d+/.exec(document.querySelector('.chat .thought.open .secs')?.textContent ?? '')?.[0] ?? 0);
     await step('heard-thoughts', [
-      ['heard-one-row', () => began >= 0 && counts.slice(began).every((n) => n === 1)],
+      ['heard-one-row', () => began >= 0 && counts.slice(began).every((n) => n === 1) && all('.chat .thought').length - before === 1],
       ['heard-all-thoughts', () => ['先列出三件事', '把第一项划掉', '还差一条测试', '三件都完成了'].every((part) => body.includes(part)) && seconds >= 3],
     ]);
   },

@@ -180,7 +180,7 @@ async function everyday({ step }: Walk): Promise<void> {
   // Thinks, writes a long file, thinks again, runs a command: one line in one place, which says each as it comes.
   await ask('步骤：边想边写');
   const bubble = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.msg.person')].findLast((one) => one.textContent?.includes('边想边写') === true);
-  const line = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.thought-head, .stretch-line, .waiting-row')].filter((one) => bubble() !== undefined && (bubble()!.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).at(0);
+  const line = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.thought-head, .stretch-line')].filter((one) => bubble() !== undefined && (bubble()!.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).at(0);
   /** Its row is not just moving in. */
   const atRest = (one: HTMLElement): boolean => (one.closest('.msg')?.getAnimations().length ?? 0) === 0;
   /** Every place the line stood under the words, the most rows there were at once, and all it said, watched each frame. */
@@ -192,22 +192,22 @@ async function everyday({ step }: Walk): Promise<void> {
   let watching = true;
   const watch = (): void => {
     const at = line();
-    if (at !== undefined && !at.matches('.waiting-row') && atRest(at) && atRest(bubble()!)) stood.add(Math.round(at.getBoundingClientRect().top - bubble()!.getBoundingClientRect().bottom));
+    if (at !== undefined && atRest(at) && atRest(bubble()!)) stood.add(Math.round(at.getBoundingClientRect().top - bubble()!.getBoundingClientRect().bottom));
     const verb = at?.querySelector('.step-verb, .word, .stretch-did')?.textContent ?? '';
     if (verb !== '' && verb !== said.at(-1)) said.push(verb);
-    if (present('.stretch.running .meanwhile')) most = Math.max(most, [...document.querySelectorAll('.stretch.running, .thought, .waiting-row')].filter((one) => (bubble()!.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).length);
-    late ||= present('.waiting-row') && ([...document.querySelectorAll('.msg.agent .md')].at(-1)?.textContent ?? '').startsWith('已写入 160');
+    if (present('.turn-line:not([data-as="answering"])')) most = Math.max(most, [...document.querySelectorAll('.stretch, .thought')].filter((one) => (bubble()!.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).length);
+    late ||= present('.turn-line[data-as="waiting"]') && ([...document.querySelectorAll('.msg.agent .md')].at(-1)?.textContent ?? '').startsWith('已写入 160');
     if (watching) requestAnimationFrame(watch);
   };
   watch();
-  await until(() => /1\d\d 行/.test(words('.meanwhile.writing')), 10_000);
+  await until(() => /1\d\d 行/.test(words('.turn-line[data-as="writing"] .turn-words')), 10_000);
   await step('step-writing', [
-    ['writing-said', () => words('.thought.active .meanwhile.writing').includes('正在编写') && words('.meanwhile.writing .object') === 'src/long.ts'],
-    ['writing-one-row', () => !present('.waiting-row')],
+    ['writing-said', () => words('.turn-line[data-as="writing"] .turn-words').includes('正在编写') && words('.turn-words > .object') === 'src/long.ts'],
+    ['writing-one-row', () => !present('.thought')],
   ]);
-  await until(() => present('.stretch-line .meanwhile.thinking'), 10_000);
+  await until(() => present('.turn-line[data-as="thinking"]'), 10_000);
   // Looked at as it is seen: on a slow computer the thinking is over by the time its picture is taken.
-  const between = present('.stretch-line .meanwhile.thinking .object') && !present('.waiting-row');
+  const between = present('.turn-line[data-as="thinking"] .object') && !present('.thought');
   await step('step-between', [['between-in-line', () => between]]);
   await ended();
   watching = false;
@@ -216,7 +216,7 @@ async function everyday({ step }: Walk): Promise<void> {
     ['one-line-alone', () => most === 1],
     // One word after another, none that flashes by between them, and never back to a step that was done. The file is
     // written in a moment, which can lie between two frames.
-    ['one-line-says', () => /^思考中 正在编写 (写入 )?思考中 运行 已写入 1 个文件并运行 1 条命令$/.test(said.join(' ')) || (console.warn(`steps: the line said ${said.join(' ')}`), false)],
+    ['one-line-says', () => /^(正在等待模型 )?思考中 正在编写 (写入 )?思考中 运行 已写入 1 个文件并运行 1 条命令$/.test(said.join(' ')) || (console.warn(`steps: the line said ${said.join(' ')}`), false)],
     ['one-line-over', () => !late],
     ['one-line-did', () => /已写入 1 个文件并运行 1 条命令/.test(words('.msg.work:last-of-type .stretch-did') || [...document.querySelectorAll('.stretch-did')].at(-1)?.textContent || '')],
   ]);
@@ -224,7 +224,7 @@ async function everyday({ step }: Walk): Promise<void> {
   both?.click();
   await pause(260);
   await step('step-thoughts', [
-    ['thoughts-in-place', () => [...document.querySelectorAll('.stretch.open > .step-fold ol > .step')].map((one) => (one.matches('.thinks') ? 't' : 's')).join('') === 'tsts'],
+    ['thoughts-in-place', () => [...document.querySelectorAll('.stretch.open > .stretch-in > .step-fold ol > .step')].map((one) => (one.matches('.thinks') ? 't' : 's')).join('') === 'tsts'],
     ['thoughts-timed', () => /\d 秒/.test($('.stretch.open .thinks .step-time')?.textContent ?? '')],
   ]);
   both?.click();
@@ -232,8 +232,8 @@ async function everyday({ step }: Walk): Promise<void> {
 
   // Two at a time: a row each, once they take long.
   await ask('步骤：两个命令');
-  await until(() => document.querySelectorAll('.stretch.running .step .tail-box').length === 2, 10_000);
-  await step('step-two', [['step-two-rows', () => document.querySelectorAll('.stretch.running > ol > .step').length === 2]]);
+  await until(() => document.querySelectorAll('.turn-line .step .tail-box').length === 2, 10_000);
+  await step('step-two', [['step-two-rows', () => document.querySelectorAll('.turn-line .step').length === 2]]);
   await ended();
 
   // Moved to the background; its window: the last lines, how long, its output, stopping it.
@@ -260,18 +260,20 @@ async function everyday({ step }: Walk): Promise<void> {
 
   // The model service is slow; is asked again, now; begins again without its first words.
   await ask('等待：很慢');
-  await until(() => present('.waiting-row .slow-said'), 12_000);
-  await step('waiting-slow', [['waiting-said', () => present('.waiting-row .slow-said')]]);
+  const slow = (): boolean => words('.turn-line[data-as="waiting"] .turn-words').includes('模型服务响应较慢');
+  await until(slow, 12_000);
+  await step('waiting-slow', [['waiting-said', slow]]);
   await ended();
   await ask('等待：重试');
-  await until(() => present('.retry-row.retrying'), 5000);
+  const retrying = (): boolean => present('.turn-line[data-as="retrying"]');
+  await until(retrying, 5000);
   await step('retrying', [
-    ['retry-counts', () => /\d/.test(words('.retry-row.retrying .words'))],
-    ['retry-buttons', () => present('.retry-row [data-act="retry-now"]') && present('.retry-row [data-act="give-up"]')],
+    ['retry-counts', () => /\d/.test(words('.turn-line .step-time'))],
+    ['retry-buttons', () => present('.turn-line [data-act="retry-now"]') && present('.turn-line [data-act="give-up"]')],
   ]);
-  click('.retry-row [data-act="retry-now"]');
+  click('.turn-line [data-act="retry-now"]');
   const began = await until(() => words('.msg.agent .md').includes('半句话'), 3000);
-  await until(() => present('.retry-row.retrying'), 5000);
+  await until(retrying, 5000);
   await step('retry-broken', [['retry-now', () => began]]);
   await until(() => words('.msg.agent .md').includes('完整回答'), 8000);
   await step('retry-again', [['retry-not-doubled', () => !words('.msg.agent .md').includes('半句话')]]);

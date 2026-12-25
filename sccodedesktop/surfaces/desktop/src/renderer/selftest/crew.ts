@@ -39,7 +39,7 @@ export const walk: AreaWalk = {
       }
     }, 60);
     await until(() => all(`${limb('接口')} .lately li[data-state]`).length >= 2, 10_000);
-    await step('crew', [['crew-four', () => all('.crew .limb').length === 4], ['crew-steps', () => all('.crew .lately li[data-state]').length >= 3], ['crew-not-waiting', () => !present('.waiting-row')]]);
+    await step('crew', [['crew-four', () => all('.crew .limb').length === 4], ['crew-steps', () => all('.crew .lately li[data-state]').length >= 3], ['crew-not-waiting', () => present('.turn-line[data-as="running"]')]]);
     const waits = await until(() => present(`${limb('文档')} .branch-ask`), 10_000);
     await step('crew-waits', [
       ['crew-asks', () => waits && present(`${limb('文档')} .dot.waiting`) && !present(`${limb('文档')} .dot.running`)],

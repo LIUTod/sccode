@@ -432,7 +432,6 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .msg.agent.goes-on .md:not(.inner) > :first-child { margin-top: calc(var(--block-gap, 12px) - var(--say-gap, 16px)); }
 .msg.agent.goes-on .md:not(.inner) > :is(h1, h2):first-child { margin-top: calc(24px - var(--say-gap, 16px)); }
 .msg.agent.goes-on .md:not(.inner) > :is(h3, h4):first-child { margin-top: calc(16px - var(--say-gap, 16px)); }
-.msg.live { justify-content: flex-start; text-align: left; color: var(--fg-2); }
 /* Seen only once there is something to wait for: what takes less than 150ms never shows it. */
 .spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--edge); border-top-color: var(--accent); animation: turn 0.8s steps(16) infinite, spin-late 1ms linear 150ms backwards; flex: none; }
 @keyframes spin-late { from { opacity: 0; } }

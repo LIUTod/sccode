@@ -45,6 +45,8 @@ interface Work {
   readonly thinking: Readonly<Record<string, number | undefined>>;
   readonly thought: Readonly<Record<string, number | undefined>>;
   readonly writing: Readonly<Record<string, Writing | undefined>>;
+  /** Since when the words of its answer come, until they are in the record. */
+  readonly answering: Readonly<Record<string, number | undefined>>;
   /** By session: its background commands and its members', as last told. */
   readonly jobs: Readonly<Record<string, readonly Job[] | undefined>>;
 }
@@ -52,7 +54,7 @@ interface Work {
 /** How much of a running command's output is held: more than its row ever shows. */
 const TAIL = 6000;
 
-export const work = live<Work>({ begun: {}, tails: {}, retrying: {}, thinking: {}, thought: {}, writing: {}, jobs: {} });
+export const work = live<Work>({ begun: {}, tails: {}, retrying: {}, thinking: {}, thought: {}, writing: {}, answering: {}, jobs: {} });
 
 /** When the model of a session was last heard from (`Date.now()`): read by the row that says it is slow, followed by nothing. */
 const heard = new Map<string, number>();
@@ -66,8 +68,10 @@ const without = <T>(record: Readonly<Record<string, T>>, key: string): Readonly<
 
 /** What the model of a session is at now: thinking, writing a call, or neither. The time it thought is kept until it is in the record. */
 function at(session: string, now: number, what: 'thinking' | Omit<Writing, 'began'> | 'words' | 'over'): void {
-  const { thinking, thought, writing } = work.get();
+  const { thinking, thought, writing, answering } = work.get();
   const since = thinking[session];
+  if (what === 'words' && answering[session] === undefined) work.set({ answering: { ...answering, [session]: now } });
+  if (what === 'over' && answering[session] !== undefined) work.set({ answering: without(answering, session) });
   if (what === 'thinking') {
     if (since === undefined) work.set({ thinking: { ...thinking, [session]: now }, thought: without(thought, session), writing: without(writing, session) });
     return;
@@ -133,7 +137,7 @@ onNotice((notice) => hear(notice));
 // one. The background commands of the tabs are asked for as each session is read again.
 onConnected(() => {
   const here = new Set(getState().tabs.map(leadOf));
-  work.set(({ jobs }) => ({ begun: {}, tails: {}, retrying: {}, thinking: {}, thought: {}, writing: {}, jobs: Object.fromEntries(Object.entries(jobs).filter(([session]) => here.has(session))) }));
+  work.set(({ jobs }) => ({ begun: {}, tails: {}, retrying: {}, thinking: {}, thought: {}, writing: {}, answering: {}, jobs: Object.fromEntries(Object.entries(jobs).filter(([session]) => here.has(session))) }));
 });
 onRead((session) => {
   const lead = leadOf(session);

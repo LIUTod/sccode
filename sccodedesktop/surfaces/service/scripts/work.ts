@@ -72,6 +72,8 @@ const STEPS: readonly (readonly { readonly tool: string; readonly args: unknown 
   [{ tool: 'shell', args: { command: "printf '\\033[31mFAIL\\033[0m  auth/refresh.test.ts > waits at most 5 s\\nError: expected 5000, got 30000\\n    at refresh.test.ts:12:9\\n'; exit 1" } }],
 ];
 
+/** How often every state was gone through: each time the file written is a new one. */
+let written = 0;
 /** Twenty commands of one answer, each over at its own time within three seconds. */
 const TOGETHER = [1.31, 0.42, 2.74, 0.88, 1.95, 0.35, 2.21, 1.07, 0.61, 2.9, 1.58, 0.74, 2.46, 1.22, 0.53, 1.79, 2.63, 0.97, 2.08, 1.44].map((seconds, n) => ({
   tool: 'shell',
@@ -132,6 +134,14 @@ export const script: Script = (request, kit) => {
     if (step === 0) return thoughtOut(kit, '先把步骤写成一个文件，每一步一行，再运行一遍检查。', { tool: 'write', args: { path: 'src/long.ts', content: LONG_FILE } }, 160);
     if (step === 1) return thoughtOut(kit, '文件写好了，数一下行数是否是 160。', { tool: 'shell', args: { command: 'sleep 1; wc -l src/long.ts' } }, 1);
     return kit.say('已写入 160 行，行数核对一致。');
+  }
+  // Everything the line of a turn can say, one after another (`selftest/line.ts`).
+  if (last.includes('步骤：每种状态')) {
+    if (step === 0) return kit.wait(1400).then(() => thoughtOut(kit, '先把每一步写成一个文件，再同时核对二十个源文件，最后运行一遍测试。', { tool: 'write', args: { path: `src/steps-${String((written += 1))}.ts`, content: LONG_FILE } }, 160));
+    if (step === 1) return Promise.resolve(kit.call(TOGETHER));
+    if (step === 2) return kit.wait(2600).then(() => thoughtOut(kit, '二十个文件都核对过了，运行测试。', { tool: 'shell', args: { command: slowly(4, 'case') } }, 1));
+    if (step === 3) kit.live({ kind: 'retry', attempt: 2, of: 5, inMs: 3000, why: 'overloaded', reason: FAILURES['overloaded']! });
+    return kit.wait(step === 3 ? 3000 : 0).then(() => stream(kit, longAnswer(2600), 15, 16));
   }
   if (last.includes('步骤：只有清单')) {
     if (step < LISTED.length) return thoughtOut(kit, LISTED[step]!, listed(step), 1);

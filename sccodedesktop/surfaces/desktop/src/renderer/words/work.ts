@@ -26,6 +26,7 @@ export const words: Readonly<Record<string, string>> = {
 
   // Steps
   '同时运行 {n} 步': 'Running {n} steps',
+  '正在等待 {n} 个成员': 'Waiting for {n} {n|member|members}',
   '{n} 步失败': '{n} failed',
   '转到后台': 'Move to background',
   '命令继续运行，本轮不再等待': 'The command keeps running; the turn no longer waits for it',
@@ -79,6 +80,8 @@ export const words: Readonly<Record<string, string>> = {
 
   // Waiting
   正在等待模型: 'Waiting for the model',
+  '已提交 {n} 步的结果': 'results of {n} {n|step|steps} sent',
+  '{n} 字': '{n} characters',
   模型服务响应较慢: 'The model service is slow to respond',
   模型服务暂无输出: 'No output from the model service',
   正在编写: 'Writing',
