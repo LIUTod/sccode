@@ -460,6 +460,64 @@ describe('members not waited for', () => {
     expect(appSaid(session)[0]).toMatch(/^Member w: done, 0 steps\.\n\nAll tests pass\.$/);
   });
 
+  const TESTS = 'while [ ! -e go ]; do sleep 0.05; done; echo passed > out.txt';
+  /** A lead whose member starts the tests in the background, ends its turn, and goes on when they end. */
+  const testing = (args: Readonly<Record<string, unknown>>) => {
+    let leadAsks = 0;
+    let memberAsks = 0;
+    return setup(
+      () => ((leadAsks += 1) === 1 ? said('', [{ tool: 'member', args: { task: 'Run the tests.', name: 'w', ...args } }]) : said('Ok.')),
+      () => ((memberAsks += 1) === 1 ? said('', [{ tool: 'shell', args: { command: TESTS, background: true, wake: true } }]) : said(memberAsks === 2 ? 'They run.' : 'All tests pass.')),
+    );
+  };
+  const stops = (session: Session): void => {
+    session.at(session.members()[0]!.session)!.stopJob('c1.1');
+  };
+  const ends = (session: Session): number => session.lines().filter((line) => line.kind === 'turn-end').length;
+
+  it.each([
+    ['waited for', {}, 2],
+    ['not waited for', { wait: false }, 3],
+  ])('one that goes on when its command ends (%s): what comes of it begins a turn of its lead', async (_how, args, turns) => {
+    const { session, project } = testing(args);
+    await session.send('Have a member run the tests.');
+    await until(() => ends(session) === turns - 1 && !session.running);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => ends(session) === turns);
+    expect(appSaid(session).at(-1)).toMatch(/^Member w: done, 0 steps\.\n\nAll tests pass\.$/);
+  });
+
+  it.each([
+    ['stopped it', {}, stops],
+    ['stopped it, its lead not waiting', { wait: false }, stops],
+    ['set read-only', {}, (session: Session): void => session.setMode('read-only')],
+  ])('one whose command the person ended (%s) does not go on: its lead begins no turn, and is told with what they say next', async (_how, args, by) => {
+    const { session, asked } = testing(args);
+    await session.send('Have a member run the tests.');
+    await until(() => ends(session) === ('wait' in args ? 2 : 1) && !session.running && session.jobList().length === 0 && session.members()[0]?.working === false);
+    const had = asked.length;
+    by(session);
+    await new Promise((wait) => setTimeout(wait, 700));
+    expect([asked.length, session.running]).toEqual([had, false]);
+    await session.send('And now?');
+    expect(appSaid(session).filter((text) => text.includes('did not go on'))).toEqual([expect.stringMatching(/^Member w did not go on: c1\.1 was stopped \((?:by the person|the person set read-only)\).*: while /)]);
+    await session.send('And now?');
+    expect(appSaid(session).filter((text) => text.includes('did not go on'))).toHaveLength(1);
+  });
+
+  it('what the person asks of one that waits for its command begins no turn of its lead; what comes of the command does', async () => {
+    const { session, asked, project } = testing({ wait: false });
+    await session.send('Have a member run the tests.');
+    await until(() => ends(session) === 2 && !session.running && session.members()[0]?.working === false);
+    const had = asked.filter((request) => !isMember(request)).length;
+    await session.tellMember(session.members()[0]!.session, 'How far?');
+    await until(() => session.members()[0]?.working === false && asked.filter(isMember).length === 3);
+    await new Promise((wait) => setTimeout(wait, 200));
+    expect([asked.filter((request) => !isMember(request)).length, session.running]).toEqual([had, false]);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => ends(session) === 3);
+  });
+
   it('one that ends without a word: said so, not what it said on the way taken for its answer', async () => {
     let memberAsks = 0;
     let leadAsks = 0;

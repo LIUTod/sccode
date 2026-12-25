@@ -358,7 +358,7 @@ function endOrphan(pid: number | undefined, began: string): 'ended' | 'unknown' 
 }
 
 /** How a job ended, in words; one lost with sccode ended at a time no one saw, so none is given. */
-function endOf(view: JobView): string {
+export function endOf(view: JobView): string {
   const ended = view.ended!;
   const after = ` after ${seconds(view.started, ended.at)} s`;
   if (ended.lost === 'unknown') return 'was running when sccode stopped; whether it still runs is not known';

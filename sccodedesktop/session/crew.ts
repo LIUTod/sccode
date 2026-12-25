@@ -9,7 +9,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { inside, real, waitedFor } from '@sccode/hands';
+import { endOf, inside, real, waitedFor } from '@sccode/hands';
 import { mends, type FailureKind, type Line, type Part, type TurnReason } from '@sccode/home/format';
 import { listSessions, readRecord, sessionFolder, type Home } from '@sccode/home/store';
 import type { JobView, LetGo } from '@sccode/hands';
@@ -139,7 +139,10 @@ interface Member {
   /** Calls waiting for it. */
   waiting: number;
   stays: boolean;
+  /** The lead's work, which no call waits for: its end begins a turn of the lead's. */
   wake: boolean;
+  /** The lead was told that it goes on when a command of its ends: what comes of that begins one too. */
+  goesOn: boolean;
   /** How its last turn ended, in words for the lead. */
   report?: { readonly end: TurnEnd; readonly text: string };
   /** As a face shows it, worked out once for as long as it is closed. */
@@ -197,6 +200,8 @@ function inBrief(call: CallView): CallView {
 }
 /** The commands a member's session has in the background now. */
 const atWork = (session: Session): readonly JobView[] => session.jobList().filter((job) => job.ended === undefined);
+/** Whether the end of one of them begins a turn of its. */
+const waitsFor = (session: Session): boolean => atWork(session).some((job) => job.wake);
 const refused = (text: string): HandResult => ({ ok: false, text: `Not given: ${text}` });
 
 export function openCrew(setup: CrewSetup): Crew {
@@ -237,7 +242,7 @@ export function openCrew(setup: CrewSetup): Crew {
       const its = record(id);
       const head = its[0];
       if (head?.kind !== 'session') continue;
-      found.set(id, { id, name: head.parent?.name ?? freeName(found), project: head.project, call: call.id, given: call.id, task: wordsOf(its.findLast((one) => one.kind === 'said' && one.who === 'lead')), waiting: 0, stays: false, wake: false });
+      found.set(id, { id, name: head.parent?.name ?? freeName(found), project: head.project, call: call.id, given: call.id, task: wordsOf(its.findLast((one) => one.kind === 'said' && one.who === 'lead')), waiting: 0, stays: false, wake: false, goesOn: false });
     }
     return found;
   };
@@ -280,8 +285,8 @@ export function openCrew(setup: CrewSetup): Crew {
     const before = answer === '' ? wordsOf(turn.findLast((line) => line.kind === 'said' && line.who === 'agent')) : '';
     const none = answer === '' && end.reason === 'done' ? ` It wrote no last answer${before === '' ? '' : '; what follows is what it said on the way'}.` : '';
     const left = member.session === undefined ? [] : atWork(member.session);
-    const goesOn = left.some((job) => job.wake) && end.reason !== 'stopped' ? ' It goes on when that ends, and you are told.' : '';
-    const runs = left.length === 0 ? '' : ` Still running in its background: ${left.map((job) => `${job.id} (${firstLine(job.command).slice(0, 80)})`).join(', ')}.${goesOn}`;
+    const then = left.some((job) => job.wake) && end.reason !== 'stopped' ? ' It goes on when that ends, and you are told.' : '';
+    const runs = left.length === 0 ? '' : ` Still running in its background: ${left.map((job) => `${job.id} (${firstLine(job.command).slice(0, 80)})`).join(', ')}.${then}`;
     const words = answer === '' ? before : answer;
     return `${head}${none}${runs}${words === '' ? '' : `\n\n${words}`}`;
   };
@@ -306,6 +311,12 @@ export function openCrew(setup: CrewSetup): Crew {
       setup.heard?.(member.id, event);
       // The last of its commands has ended: when that begins no turn, there is nothing left to stay open for.
       if (event.kind === 'jobs' && event.running === 0 && !closing) setTimeout(() => void settle(member), 0);
+      // The lead was told that it goes on when this ends. It does not when the person ended it, and no report of a turn says so.
+      if (event.kind === 'job' && event.job.wake && event.job.ended !== undefined && member.goesOn && !session.running && !waitsFor(session) && !closing) {
+        member.goesOn = false;
+        const { job } = event;
+        setup.tell(`Member ${member.name} did not go on: ${job.id} ${endOf(job)}: ${firstLine(job.command)}`, false, member.given);
+      }
       if (event.kind !== 'turn' || event.running || event.end === undefined || closing) return;
       const { end } = event;
       const report = reportOf(member, session.lines(), end);
@@ -316,9 +327,13 @@ export function openCrew(setup: CrewSetup): Crew {
       // them waits for that one, so this report is news, and it is the last turn's end that begins one.
       queueMicrotask(() => {
         if (closing) return;
-        const goesOn = session.running;
-        if (goesOn || member.waiting === 0) setup.tell(report, member.wake && !goesOn && end.reason !== 'stopped', member.given);
-        if (!goesOn) member.wake = false;
+        const next = session.running;
+        // What it waits for itself ends later, and that is what the lead waits for then: not what the person asked of it meanwhile.
+        const waits = end.reason !== 'stopped' && waitsFor(session);
+        const turn = session.lines().findLast((line) => line.kind === 'turn-start');
+        const due = member.wake || (member.goesOn && !(waits && turn?.kind === 'turn-start' && turn.by === 'person'));
+        if (next || member.waiting === 0) setup.tell(report, due && !next && end.reason !== 'stopped', member.given);
+        if (!next) [member.wake, member.goesOn] = [false, waits];
       });
       setTimeout(() => void settle(member), 0);
     });
@@ -403,7 +418,7 @@ export function openCrew(setup: CrewSetup): Crew {
         const session = setup.open({ project: folder.path, member: { session: lead, call: ctx.call, name, others: () => others(id)() }, ...(model === undefined ? {} : { model }), ...(from === undefined ? {} : { from }) });
         id = session.id;
         const label = setup.label(model);
-        member = { id, name, project: folder.path, call: ctx.call, given: ctx.call, task, ...(label === undefined ? {} : { label }), waiting: 0, stays: false, wake: false };
+        member = { id, name, project: folder.path, call: ctx.call, given: ctx.call, task, ...(label === undefined ? {} : { label }), waiting: 0, stays: false, wake: false, goesOn: false };
         members().set(id, member);
         listen(member, session);
       }
@@ -441,8 +456,6 @@ export function openCrew(setup: CrewSetup): Crew {
           return { ok: true, text: `Member ${member.name} is working on it; you are told when it ends. So far: ${counted(stepsIn(turn), 'step')}${time === undefined ? '' : ` in ${time}`}.`, session: member.id };
         }
         const end = await work;
-        // What it waits for itself ends later: the lead is told then, as of one not waited for.
-        if (atWork(session).some((job) => job.wake)) member.wake = true;
         return { ok: end.reason === 'done', text: member.report?.text ?? reportOf(member, session.lines(), end), session: member.id };
       } finally {
         waits.delete(ctx.call);
@@ -561,7 +574,7 @@ export function openCrew(setup: CrewSetup): Crew {
       return member.leaving === undefined ? speak() : member.leaving.then(speak);
     },
     letGo: (call) => waits.get(call),
-    wakes: () => read !== undefined && [...read.values()].some((one) => one.wake && one.session !== undefined && (one.session.running || atWork(one.session).some(waitedFor))),
+    wakes: () => read !== undefined && [...read.values()].some((one) => (one.wake || one.goesOn) && one.session !== undefined && (one.session.running || atWork(one.session).some(waitedFor))),
     untold() {
       const lines = setup.lines();
       const calls = new Set(lines.flatMap((line) => (line.kind === 'call' && line.tool === 'member' ? [line.id] : [])));
