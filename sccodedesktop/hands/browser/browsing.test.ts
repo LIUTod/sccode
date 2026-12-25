@@ -280,9 +280,11 @@ describe.skipIf(!works)('a page of the person\'s own, on a screen of two points 
     expect(await taken(browsing.page(1)!, made.length)).toEqual(made);
     // What stands there in the end is the page where it is scrolled to, as finely as the screen is, and it stays so:
     // it does not go back and forth between that and a coarser one.
-    await until(() => sizeOf(pictures.at(-1)!.jpeg).width === 1000);
+    // The last of what changed may come after a fine picture of what was there before it: at rest is when none came for a while.
+    let rested = -1;
+    for (const end = Date.now() + 10_000; Date.now() < end && (rested !== pictures.length || sizeOf(pictures.at(-1)!.jpeg).width !== 1000); await pause(1000)) rested = pictures.length;
     expect(sizeOf(pictures.at(-1)!.jpeg)).toEqual({ width: 1000, height: 800 });
-    const rested = pictures.length;
+    rested = pictures.length;
     await pause(1500);
     expect(pictures.slice(rested).filter((picture) => sizeOf(picture.jpeg).width !== 1000)).toHaveLength(0);
   }, 30_000);
