@@ -141,7 +141,6 @@ async function asked({ step }: Walk): Promise<void> {
   await pause(300);
   await step('brow-address-own', [['brow-not-theirs', () => front()?.page === 1 && !words('.addr').includes('half') && document.querySelector<HTMLInputElement>('.addr input')?.value === '']]);
   actions.activate(own);
-  click('.tools [data-tool="browser"]');
   await until(() => present('.addr'), 3000);
   await pause(300);
   await step('brow-address-kept', [['brow-half-there', () => document.querySelector<HTMLInputElement>('.addr input')?.value === 'half-typed']]);

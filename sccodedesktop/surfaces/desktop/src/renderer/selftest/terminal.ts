@@ -212,9 +212,7 @@ export const walk: AreaWalk = {
     await until(() => getState().active !== session);
     const other = getState().active;
     actions.activate(session);
-    // A new session closes the small window of the one left; from then on each keeps its own.
-    await pause(200);
-    click('.tools [data-tool="terminal"]');
+    // Each session keeps its own small window.
     const opened = await until(() => TermView.current !== undefined && text(true) === before, 8000);
     actions.activate(other);
     await until(() => TermView.current === undefined, 3000);
