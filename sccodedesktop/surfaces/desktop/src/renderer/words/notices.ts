@@ -74,6 +74,8 @@ export const words: Readonly<Record<string, string>> = {
   该输出已不存在: 'the output no longer exists',
   没有访问权限: 'access denied',
   磁盘空间不足: 'the disk is full',
+  磁盘配额已用完: 'the disk quota is used up',
+  磁盘读写出错: 'the disk could not be read or written',
   该位置为只读: 'the location is read-only',
   文件或文件夹不存在: 'the file or folder does not exist',
   文件正被其他程序使用: 'another program is using the file',

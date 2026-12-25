@@ -34,6 +34,9 @@ const KNOWN: readonly Known[] = [
   [/^not the address of a page$/, () => t('不是网页地址'), 'whole'],
   [/\bE(?:ACCES|PERM)\b/, () => t('没有访问权限')],
   [/\bENOSPC\b/, () => t('磁盘空间不足')],
+  // Node has no name for a quota that is used up, only the system's number: 69 on macOS, 122 on Linux.
+  [/\bEDQUOT\b|\bUnknown system error -(?:69|122)\b/, () => t('磁盘配额已用完')],
+  [/\bEIO\b/, () => t('磁盘读写出错')],
   [/\bEROFS\b/, () => t('该位置为只读')],
   [/\bENOENT\b/, () => t('文件或文件夹不存在')],
   [/\bE(?:BUSY|TXTBSY)\b/, () => t('文件正被其他程序使用')],
