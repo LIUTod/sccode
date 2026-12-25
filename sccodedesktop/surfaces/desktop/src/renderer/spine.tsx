@@ -26,6 +26,8 @@ const MOVED = 24;
 const SETTLES_MS = 500;
 /** With fewer turns, the last ones are a turn of the wheel away. */
 const LEAST = 4;
+/** Said on the conversation's box when rows of it have been measured. */
+export const MEASURED = 'rows-measured';
 /** Turns of the wheel closer to each other than this are one: what it began to scroll, it goes on with. */
 const ONE_TURN_MS = 150;
 /** So far apart and by so much: a wheel with notches, whose steps glide; a touchpad's are many and small. */
@@ -87,7 +89,11 @@ function useReadNow({ session, begins, rows, chat }: Pick<TurnsProps, 'session' 
     };
     look();
     box.addEventListener('scroll', look, { passive: true });
-    return () => box.removeEventListener('scroll', look);
+    box.addEventListener(MEASURED, look);
+    return () => {
+      box.removeEventListener('scroll', look);
+      box.removeEventListener(MEASURED, look);
+    };
   }, [begins, rows, chat]);
   return here;
 }

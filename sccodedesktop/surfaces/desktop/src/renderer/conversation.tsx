@@ -49,7 +49,7 @@ import { AnswerActs, ElementSaid, PasteSaid, QuoteSaid, SelectionBar } from './q
 import { lookAtUndo } from './review.ts';
 import { pagesShown } from './shown.ts';
 import { ShownPages } from './shownpages.tsx';
-import { Spine } from './spine.tsx';
+import { MEASURED, Spine } from './spine.tsx';
 import { transcriptOf } from './steady.ts';
 import { Steps } from './steps.tsx';
 import { actions, getState, modelIn, subscribe, useStore, type Line, type SessionState } from './store.ts';
@@ -776,6 +776,8 @@ export function Conversation({ id }: { readonly id: string }) {
         const at = standing.current.places.get(name);
         if (at !== undefined) standing.current.rows.measured(at, height);
       }
+      // Where a row begins was a guess until now, and with it which turn is being read (`spine.tsx`).
+      chat.current?.dispatchEvent(new Event(MEASURED));
       // Shorter than they were taken for, the rows may end within the view.
       if (!following.current && drawn.current !== undefined && spanAt(standing.current.rows, lastTop.current, view.current, drawn.current) !== drawn.current) redraw((n) => n + 1);
     });
