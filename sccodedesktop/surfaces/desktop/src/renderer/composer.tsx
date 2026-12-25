@@ -25,7 +25,7 @@ import { asides, useTalk } from './asides.ts';
 import { chosenOf, DropVeil, givenOf, goingOf, letGo, pendingOf, Rail, type Pending } from './attach.tsx';
 import { byPressing } from './benchrows.ts';
 import { bridge } from './bridge.ts';
-import { listsNow, runCommand, type Input } from './commands.ts';
+import { forSession, listsNow, runCommand, type Input } from './commands.ts';
 import { Depth, Roll } from './depth.tsx';
 import { addComments, readComments } from './comments.ts';
 import { showEnd } from './conversation.tsx';
@@ -49,9 +49,8 @@ import { Queue, sayLater } from './queue.tsx';
 import { PasteChip, QuoteIn, TextView } from './quote.tsx';
 import { commentsOf, setComments, useComments } from './review.ts';
 import { lacksKey } from './settings/models.tsx';
-import { isLocal, whereOf } from './settings/whose.ts';
+import { aboutModel, isLocal } from './settings/whose.ts';
 import { openConnect, openSettings } from './settings/nav.ts';
-import { modelSaid } from './switches.ts';
 import { TodoStrip } from './todo.tsx';
 import { chipWords, commandNamed, commandsOf, completed, menuFor, plusOf, typedCommand, type Chip, type Fn, type Menu, type Skill } from './slash.ts';
 import { modeShort, useShutIn } from './shutin.ts';
@@ -358,15 +357,12 @@ export function Composer() {
     const go = (attachments: readonly Attachment[]): Promise<boolean> => (later && running ? sayLater(from, said, attachments) : actions.send(said, attachments, from));
     void (going === undefined ? go(given) : going.then((ready) => go([...given, ...ready]))).then((taken) => {
       if (taken) return letGo(files);
-      // Not taken: the words and all that went with them are the person's still, unless they are writing others. From
-      // the workbench a session was opened for them: they are there.
-      const front = getState().active;
-      const back = from === BENCH ? front : from;
-      if (draftOf(back).text !== '') return;
-      keepDraft(back, was);
-      if (comments.length > 0) setComments(back, [...comments, ...commentsOf(back)]);
-      besides.set(back, files);
-      if (front !== back || input.current === null) return;
+      // Not taken: the words and all that went with them are the person's still, unless they are writing others.
+      if (draftOf(from).text !== '') return;
+      keepDraft(from, was);
+      if (comments.length > 0) setComments(from, [...comments, ...commentsOf(from)]);
+      besides.set(from, files);
+      if (getState().active !== from || input.current === null) return;
       input.current.value = was.text;
       grow();
       look(was.text);
@@ -381,11 +377,9 @@ export function Composer() {
     write('');
     showEnd(from);
     void runOwn(command, from).then((ran) => {
-      const front = getState().active;
-      const back = from === BENCH ? front : from;
-      if (ran || draftOf(back).text !== '') return;
-      keepDraft(back, { text });
-      if (front === back) write(text);
+      if (ran || draftOf(from).text !== '') return;
+      keepDraft(from, { text });
+      if (getState().active === from) write(text);
     });
   };
   /** What is in the input, sent. */
@@ -404,6 +398,20 @@ export function Composer() {
     sendWords(chip === undefined ? words : chipWords(chip, words), later);
   };
 
+  /** Let go over the window: into the input; over the workbench, which has none, into a new session's. */
+  const takeFiles = async (files: readonly File[]): Promise<void> => {
+    const more = await pendingOf(files);
+    if (active !== BENCH) return add(more);
+    const id = await actions.newSession();
+    if (id === undefined) letGo(more);
+    else add(more, id);
+  };
+  /** A folder over the workbench is a project to work in; elsewhere the words name it. */
+  const takeFolder = async (path: string): Promise<void> => {
+    if (active !== BENCH) return nameFolder(path);
+    const project = await actions.addProject(path);
+    if (project !== undefined) await actions.newSession(project);
+  };
   const pickFiles = (): void =>
     void bridge
       .pickFiles()
@@ -514,15 +522,21 @@ export function Composer() {
   // Chosen in the search over everything: done here as from the menu.
   const choosing = useRef(choose);
   choosing.current = choose;
-  useEffect(() => onFunction((item) => choosing.current(item)), []);
+  useEffect(
+    () =>
+      onFunction((item) => {
+        // On the workbench there is no input: what is written or run goes to a new session.
+        if (getState().active !== BENCH || !forSession(item)) return choosing.current(item);
+        void actions.newSession().then((id) => id !== undefined && choosing.current(item));
+      }),
+    [],
+  );
 
   const mode = session?.mode ?? defaults.mode;
   /** The level chosen here; undefined: the model's settings decide. */
   const thinking = session === undefined ? defaults.thinking : session.thinking;
   const levels = levelsFor(settings?.models[model], thinking);
-  /** The model by its own name: an alias like main reads as a branch. */
-  const modelNamed = settings?.models[model]?.model ?? (session === undefined ? model : modelSaid(session.model));
-  const scope = gone && pop === 'model' ? (model === '' ? t('未选择') : t('{model} 已移除', { model: modelNamed })) : session === undefined ? t('新会话的默认设置') : pop === 'mode' ? t('立即生效') : t('下一次请求起生效');
+  const scope = gone && pop === 'model' ? (model === '' ? t('未选择') : t('{model} 已移除', { model })) : pop === 'mode' ? t('立即生效') : t('下一次请求起生效');
 
   /** What the empty input says: what to write there now, its keys in brackets (`Hint`). */
   const hint =
@@ -536,11 +550,9 @@ export function Composer() {
             : t('提问，不进入对话')
           : key !== undefined
             ? t('或输入拒绝理由，按回车键发送')
-            : active === BENCH
-              ? t('输入任务，将在新会话中执行；[/] 功能，[@] 文件')
-              : running
-                ? t('补充说明 · [{enter}] 下一步前加入 · [{keys}] 本轮之后', sendKeys)
-                : t('输入任务，[/] 功能，[@] 文件');
+            : running
+              ? t('补充说明 · [{enter}] 下一步前加入 · [{keys}] 本轮之后', sendKeys)
+              : t('输入任务，[/] 功能，[@] 文件');
 
   // A menu grows out of its pill: the permission's stands at the input's left edge, the model's at its right,
   // the goal's over the pill.
@@ -594,7 +606,7 @@ export function Composer() {
         ref={capsule}
         data-keys={byKeys ? '' : undefined}
       >
-        <DropVeil off={!ready} onFiles={(files) => void pendingOf(files).then((more) => add(more))} onFolder={nameFolder} />
+        <DropVeil off={!ready} bench={active === BENCH} onFiles={(files) => void takeFiles(files)} onFolder={(path) => void takeFolder(path)} />
         {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard key={waiting.id} card={waiting} cards={cards} waiting={keys} row={row} writing={writing} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
         {recalled === undefined ? null : (
           <div className="recall">
@@ -614,7 +626,7 @@ export function Composer() {
           <div className="recall own-typed" role="status">
             <span>
               <Icon name="terminal" />
-              {active === BENCH ? t('在新会话中运行，不经过模型') : t('在项目文件夹中运行，不经过模型')}
+              {t('在项目文件夹中运行，不经过模型')}
             </span>
             <span>
               <kbd>{sendKeys.enter}</kbd> {t('运行')}
@@ -893,11 +905,11 @@ export function Composer() {
             className="pick model"
             aria-haspopup="dialog"
             aria-expanded={pop === 'model'}
-            title={gone ? (model === '' ? t('未选择模型') : t('{model} 已移除', { model: modelNamed })) : t('模型：{model}；思考强度：{level}', { model: modelNamed, level: levels.fixed !== undefined ? t(FIXED[levels.fixed].name) : levels.now === undefined ? t('由服务决定') : t(LEVEL_NAMES[levels.now]) })}
+            title={gone ? (model === '' ? t('未选择模型') : t('{model} 已移除', { model })) : t('模型：{model}；思考强度：{level}', { model, level: levels.fixed !== undefined ? t(FIXED[levels.fixed].name) : levels.now === undefined ? t('由服务决定') : t(LEVEL_NAMES[levels.now]) })}
             disabled={!ready}
             onClick={() => actions.setPop(pop === 'model' ? undefined : 'model')}
           >
-            <span className="name">{gone && model === '' ? t('未选择模型') : modelNamed === '' ? t('模型') : modelNamed}</span>
+            <span className="name">{gone && model === '' ? t('未选择模型') : model === '' ? t('模型') : model}</span>
             {!gone || model === '' ? null : (
               <>
                 <span className="sep">·</span>
@@ -944,16 +956,14 @@ export function Composer() {
             {pop === 'model' ? (
               <>
                 <div role="menu" aria-label={t('模型')} className="menu-list">
-                  {Object.entries(settings?.models ?? {}).map(([name, entry], _at, all) => {
+                  {Object.entries(settings?.models ?? {}).map(([name, entry]) => {
                     const missing = lacksKey(entry);
-                    // Two connections to one model are told apart by their own names.
-                    const twice = all.some(([other, one]) => other !== name && one.model === entry.model);
-                    const about = missing ? [t('未设置密钥')] : [...(twice ? [name] : []), whereOf(entry), ...(settings?.default === name ? [t('默认')] : [])];
+                    const about = missing ? [t('未设置密钥')] : aboutModel(name, entry, settings?.default);
                     return (
                       <button key={name} type="button" className={missing ? 'menu-row off' : 'menu-row'} role="menuitemradio" aria-checked={name === model} title={missing ? t('打开模型设置') : undefined} onClick={() => (missing ? (actions.setPop(undefined), openSettings('models')) : void actions.choose('model', name))}>
                         <Icon name={isLocal(entry.baseUrl) ? 'monitor' : 'chip'} />
                         <span className="t">
-                          <span>{entry.model}</span>
+                          <span>{name}</span>
                           <small className="where-from">{about.join(' · ')}</small>
                         </span>
                         {name === model ? <Icon name="check" /> : null}

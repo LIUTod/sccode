@@ -38,6 +38,11 @@ describe('between two steps', () => {
     expect(askedAt(lines)).toBe(lines[5]!.at);
     expect(now(lines)).toMatchObject({ as: 'waiting' });
   });
+
+  it('nor does the snapshot from before the turn begin it anew: it is written once it is taken, the model asked by then', () => {
+    const lines = record(...TURN);
+    expect(askedAt(lines)).toBe(lines[2]!.at);
+  });
 });
 
 describe('when the words are said', () => {

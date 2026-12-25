@@ -236,6 +236,12 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .services { display: grid; gap: 8px; }
 .services > .set-search { margin: 0; }
 .service-group { display: grid; }
+/* The sponsor: said to be one, on a ground of its own; its logo is drawn for a white one. */
+.sponsor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border-radius: var(--r-well); background: var(--sunk); }
+.sponsor > img { flex: none; box-sizing: content-box; padding: 4px 0; border-radius: var(--r-chip); background: #fff; }
+.sponsor > .set-name { flex: 1 1 180px; }
+.sponsor .tag { margin-left: 8px; padding: 0 6px; border-radius: var(--r-chip); box-shadow: var(--ring); font-size: 11px; line-height: 16px; font-weight: 400; color: var(--fg-3); white-space: nowrap; }
+.sponsor-acts { display: flex; gap: 8px; margin-left: auto; }
 .service-group > h5 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin: 8px 0 0; font-size: 12px; font-weight: 400; color: var(--fg-3); }
 .service-stale { display: inline-flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--fg-3); }
 .service-stale .link { font-size: 12px; }
@@ -292,12 +298,9 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .imp.all { min-height: 36px; }
 .imp.all > span:nth-child(2) { flex: 1; }
 .imp > .set-name { flex: 1; }
-.imp > .num { flex: none; font-size: 12px; color: var(--fg-3); }
+.imp > .num { flex: none; font-family: inherit; font-size: 12px; color: var(--fg-3); }
 .imp:active { transform: none; }
 .imp > .dot { width: 8px; height: 8px; margin: 0 4px; }
-.imp-kind { display: grid; }
-.imp-kind > * + * { border-top: 1px solid var(--edge); }
-.imp-kind > .set-foot { padding: 8px 0; }
 .imp.cannot > .dot { background: var(--fg-3); opacity: 0.4; }
 .imp.still { cursor: default; }
 .imp.cannot .set-name > .ell { color: var(--fg-3); }
@@ -306,8 +309,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .set-tick svg { width: 12px; height: 12px; }
 .set-tick i { width: 8px; height: 2px; border-radius: var(--r-hair); background: currentColor; }
 .set-tick:not([data-on="false"]) { background: var(--fg); box-shadow: none; }
-.imp:hover .set-tick[data-on="false"] { box-shadow: inset 0 0 0 1.5px var(--fg); }
-.imp-grown { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; min-height: var(--h-s); font-size: 13px; }
+[role="checkbox"]:hover:not(:disabled) > .set-tick[data-on="false"] { box-shadow: inset 0 0 0 1.5px var(--fg); }
 
 /* ---------- 本机 ---------- */
 .set-facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 16px max-content minmax(0, 1fr) auto; column-gap: 12px; }

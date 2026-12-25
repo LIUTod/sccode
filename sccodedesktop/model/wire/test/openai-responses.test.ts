@@ -764,14 +764,14 @@ describe('OpenAIResponsesChatProvider', () => {
       expect(body['include']).toBeUndefined();
     });
 
-    it('with_thinking("off") omits reasoning', async () => {
+    it('with_thinking("off") says so, and asks for nothing of it', async () => {
       const provider = createProvider().withThinking('off');
       const history: Message[] = [
         { role: 'user', content: [{ type: 'text', text: 'Hi' }], toolCalls: [] },
       ];
       const body = await captureRequestBody(provider, '', [], history);
 
-      expect(body['reasoning']).toBeUndefined();
+      expect(body['reasoning']).toEqual({ effort: 'none' });
       expect(body['include']).toBeUndefined();
     });
 

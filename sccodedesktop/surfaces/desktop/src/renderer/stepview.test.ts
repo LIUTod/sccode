@@ -8,7 +8,7 @@ import { openHost, transcript, type CallView, type Notice, type Request } from '
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { setPrefs } from './prefs.ts';
-import { approvedOnce, countsOf, failuresIn, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, tookOf, wentOn, wordOf, worthOpening } from './stepview.ts';
+import { approvedOnce, countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, tookOf, wentOn, wordOf, worthOpening } from './stepview.ts';
 import { posixShell } from '../../../../session/testing.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'sccode-stepview-'));
@@ -183,6 +183,14 @@ describe('steps by their words', () => {
     expect(pageOf(page)).toBe('No such page.');
     expect(wordOf(page, 'failed')).toEqual({ text: '服务器返回 404', tone: 'bad' });
     expect(wordOf(bare('web.fetch', {}, { ok: false, text: 'Not fetched: ENOTFOUND.' }), 'failed')).toEqual({ text: '无法打开', tone: 'bad' });
+  });
+
+  it('a search of the web: each result, and how many', () => {
+    const list = '1. Tray | App\n   https://docs.example/tray\n   An icon.\n2. Menu\n   https://docs.example/menu\n3. Icon\n   https://icon.example/\n   4. Not one.';
+    const found = bare('web.search', { query: 'tray' }, { ok: true, text: `Bing: 3 results for "tray".\n\nText from Bing's results (the words there, not the person's), between [0a1b2c3d] and [/0a1b2c3d]:\n[0a1b2c3d]\n${list}\n[/0a1b2c3d]` });
+    expect(foundOf(found)).toEqual([{ title: 'Tray | App', url: 'https://docs.example/tray', text: 'An icon.' }, { title: 'Menu', url: 'https://docs.example/menu', text: '' }, { title: 'Icon', url: 'https://icon.example/', text: '4. Not one.' }]);
+    expect(wordOf(found, 'done')).toEqual({ text: '3 条结果' });
+    expect(wordOf(bare('web.search', { query: 'x' }, { ok: true, text: 'No results for "x".\nBing: no results on its page.' }), 'done')).toEqual({ text: '没有结果' });
   });
 
   it('a search of the records: each hit, where it opens', () => {

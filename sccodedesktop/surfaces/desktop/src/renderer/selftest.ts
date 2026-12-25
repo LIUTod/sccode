@@ -54,9 +54,9 @@ export async function run(): Promise<void> {
     }
     await through('memory');
     actions.activate(BENCH);
-    await until(() => present('.bench-used'), 5000);
-    // The workbench: its day's use, then the title bar's project.
-    await opens('bench-usage', '.bench-used');
+    await until(() => present('.b-proj') && present('.rail-used'), 5000);
+    // The workbench, with the day's use beside it, then the title bar's project.
+    await opens('bench-usage', '.rail-used');
     await opens('title-projects', '.titlebar [data-tool="projects"]');
     // The rail: each of its small windows, then the workbench again.
     for (const tool of ['sessions', 'tasks', 'memory', 'skills', 'settings']) await opens(`rail-${tool}`, `.rail [data-rail="${tool}"]`);

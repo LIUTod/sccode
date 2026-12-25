@@ -21,6 +21,7 @@ export const KEY_WHAT: Readonly<Record<KeyWhat, string>> = {
   type: phrase('在终端的程序中输入'),
   outward: phrase('对外操作'),
   unconfined: phrase('不经沙箱运行'),
+  'unconfined-terminal': phrase('打开不经沙箱的终端，其中的命令均不经沙箱'),
   page: phrase('操作网页'),
   network: phrase('访问网络'),
   unattended: phrase('设置无人值守的任务'),

@@ -135,7 +135,7 @@ export function GoalPop({ id, editing, given: typed, onEditing }: { readonly id:
           <div className="goal-auto">
             <div>
               <span>{t('本目标使用「自动」')}</span>
-              <small>{auto ? sentences(shutIn ? t('项目内的修改和命令直接执行；访问项目外、对外发布前仍请求批准。') : t('项目内的修改和命令直接执行；对外发布前仍请求批准。本机没有沙箱：命令可写入项目外。'), t('目标停止后恢复为「默认」。')) : t('当前权限为「默认」：修改文件、运行命令前需要批准，未批准时目标暂停在该处。')}</small>
+              <small>{auto ? sentences(shutIn ? t('项目内的修改和命令直接执行；写入项目外、对外操作、无法撤销时仍请求批准。') : t('项目内的修改和命令直接执行；对外操作、无法撤销时仍请求批准。本机没有沙箱：命令可写入项目外。'), t('目标停止后恢复为「默认」。')) : t('当前权限为「默认」：修改文件、运行命令前需要批准，未批准时目标暂停在该处。')}</small>
             </div>
             <Switch label={t('本目标使用「自动」')} on={auto} onChange={setAuto} />
           </div>

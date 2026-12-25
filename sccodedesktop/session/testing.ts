@@ -9,6 +9,8 @@ import { defaultShell } from '@sccode/hands';
 import { writeLine, type Fact } from '@sccode/home/format';
 import { sessionFolder, type Home } from '@sccode/home/store';
 
+import type { Snapshots } from './snapshot.ts';
+
 /** `sh`, whatever the person's own shell is; on Windows the one sccode itself finds there (the bash that comes with git). */
 export const posixShell = defaultShell(process.platform, { ...process.env, SHELL: '/bin/sh' });
 
@@ -44,6 +46,9 @@ export function pastSession(home: Home, id: string, first: Fact): { readonly app
     },
   };
 }
+
+/** Snapshots a turn waits for until they name the instructions below the project, however long the computer takes: the first question has them then. */
+export const patient = (store: Snapshots): Snapshots => ({ ...store, told: () => store.told(LONG_MS) });
 
 /** As git writes a path in its settings, on Windows too. */
 export const slashes = (path: string): string => path.split(sep).join('/');

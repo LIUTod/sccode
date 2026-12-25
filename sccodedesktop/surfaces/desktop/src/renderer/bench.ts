@@ -3,6 +3,8 @@
  * the person was away, today's tokens. Asked for once connected, then changed as the host tells; nothing is polled.
  */
 
+import { useMemo } from 'react';
+
 import type { Response, UsageView } from '@sccode/session/protocol';
 
 import { lookedBack, missedWhy, owedAfter, seenTo, waitingRows, type Been, type Doings, type Look, type Missed, type Owed, type Report, type WaitingRow } from './benchrows.ts';
@@ -60,6 +62,11 @@ export const lateOf = (schedules: Schedules) => (id: string): number | undefined
   return its === undefined ? undefined : (its.lateHours ?? 12);
 };
 
+/** The runs to come, the soonest first. */
+export const coming = (schedules: Schedules): (Schedules[number] & { readonly next: string })[] => schedules.flatMap((one) => (one.next === undefined ? [] : [{ ...one, next: one.next }])).sort((a, b) => (a.next < b.next ? -1 : 1));
+/** What a task is called: its name, or how it begins. */
+export const taskName = (one: Schedules[number]): string => one.name ?? one.task.trim().split('\n')[0]!;
+
 // ---------- away, and back
 
 /** Gone for less than this, coming back changes nothing on the workbench. */
@@ -102,10 +109,14 @@ window.addEventListener('blur', () => {
   left ??= new Date().toISOString();
   seen(front);
 });
-window.addEventListener('focus', () => {
-  seen(front);
+/** Looked at again: today's use, where the last known is of a day before. */
+export function lookAgain(): void {
   const upTo = bench.get().usage?.days.at(-1)?.day;
   if (upTo !== undefined && Number(upTo.slice(8)) !== new Date().getDate() && getState().connected) void refreshUsage();
+}
+window.addEventListener('focus', () => {
+  seen(front);
+  lookAgain();
   const since = left;
   left = undefined;
   if (since !== undefined && Date.now() - Date.parse(since) >= AWAY_MS && getState().connected) void refreshReport(since);
@@ -146,7 +157,7 @@ async function refreshUsage(): Promise<void> {
   midnight = window.setTimeout(() => void refreshUsage(), new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime() + 1000);
 }
 let using: number | undefined;
-/** Today is another day then. A computer that slept past it is heard of as the window comes to the front. */
+/** Today is another day then. A computer that slept past it is heard of when a window is looked at (`lookAgain`). */
 let midnight: number | undefined;
 const usageSoon = (): void => {
   window.clearTimeout(using);
@@ -170,7 +181,7 @@ const sayNotRun = (schedule: string, why: string): void => {
   const its = schedules.find((one) => one.id === schedule);
   const said = missedWhy(why, lateOf(schedules)(schedule));
   // The tasks' window is loaded only when it is asked for: it opens other parts of this one.
-  actions.say(its === undefined ? t('定时任务未运行：{why}', { why: said }) : t('定时任务「{name}」未运行：{why}', { name: its.name ?? its.task.trim().split('\n')[0]!, why: said }), {
+  actions.say(its === undefined ? t('定时任务未运行：{why}', { why: said }) : t('定时任务「{name}」未运行：{why}', { name: taskName(its), why: said }), {
     label: t('查看任务'),
     run: () => void import('./taskview.ts').then(({ openTasks }) => openTasks({ page: 'one', id: schedule })),
   });
@@ -210,4 +221,16 @@ export function useWaiting(): readonly WaitingRow[] {
 export function useWaitingCount(): number {
   const owed = bench.use((now) => now.owed);
   return useStore((state) => waitingNow(state, owed).length);
+}
+
+/** The sessions something ended in that the person has not looked at: in a tab behind others, or while they were away. */
+export function useUnread(): ReadonlySet<string> {
+  const report = bench.use((now) => now.report);
+  const been = bench.use((now) => now.been);
+  const ids = useStore((state) => {
+    const open = Object.values(state.sessions).flatMap((session) => (session.unread && !session.running ? [session.id] : []));
+    const away = report.flatMap(({ id, turns }) => (turns.length > 0 && turns.at(-1)!.state !== 'running' && turns.at(-1)!.n > (been[id] ?? 0) && state.sessions[id]?.running !== true ? [id] : []));
+    return [...new Set([...open, ...away])].join(' ');
+  });
+  return useMemo(() => new Set(ids === '' ? [] : ids.split(' ')), [ids]);
 }

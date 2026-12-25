@@ -95,8 +95,13 @@ describe('a turn', () => {
     const { session, model, project } = setup([() => said('Looking.', [call('shell', { command: 'echo hi' })]), () => said('It says hi.')]);
     const end = await session.send('What does echo say?');
     expect(end).toEqual({ reason: 'done' });
-    // The project's files are snapshotted before and after the turn (between turns), so undo sees every change.
-    expect(kinds(session.lines())).toEqual(['session', 'snapshot', 'turn-start', 'said person', 'shown', 'model', 'said agent', 'call', 'gate', 'result', 'model', 'said agent', 'turn-end done', 'snapshot']);
+    // The project's files are snapshotted as the turn begins and after it, so undo sees every change.
+    const lines = session.lines();
+    const start = lines.findIndex((line) => line.kind === 'snapshot' && line.edge === 'start');
+    expect(kinds(lines.toSpliced(start, 1))).toEqual(['session', 'turn-start', 'said person', 'shown', 'model', 'said agent', 'call', 'gate', 'result', 'model', 'said agent', 'turn-end done', 'snapshot']);
+    // The first is there before the command is let through, wherever the turn has come to by then.
+    expect(start).toBeGreaterThan(0);
+    expect(start).toBeLessThan(lines.findIndex((line) => line.kind === 'gate'));
     const first = model.requests[0]!;
     expect(first.system.startsWith(FLOOR)).toBe(true);
     expect(first.here).toContain(`- The project: ${real(project)} (not a git repository).`);
@@ -652,7 +657,7 @@ describe('when working memory fills', () => {
     const { session } = setup(steps);
     await session.send('read the config');
     expect(await session.compact()).toEqual({ reason: 'done' });
-    const record = kinds(session.lines());
+    const record = kinds(session.lines().filter((line) => !(line.kind === 'snapshot' && line.edge === 'start')));
     expect(record.slice(record.lastIndexOf('turn-start'))).toEqual(['turn-start', 'said app', 'model', 'said agent', 'forgot', 'shown', 'said app', 'turn-end done', 'snapshot']);
     // Nothing has come since: there is nothing to set aside again.
     expect(await session.compact()).toBeUndefined();

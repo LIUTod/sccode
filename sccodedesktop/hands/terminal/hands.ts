@@ -10,9 +10,8 @@
  * the agent.
  */
 
-import { existsSync, mkdirSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { isAbsolute, relative, resolve } from 'node:path';
 
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
@@ -20,7 +19,8 @@ import { fenced } from '../fence.ts';
 import { toGate } from '../gate.ts';
 import { asWindows, withItsTools } from '../gitbash.ts';
 import type { Decision, Lock } from '../lock/lock.ts';
-import { real, writeVerdict } from '../lock/places.ts';
+import { foldersNamed, madeFor, refusedSaid } from '../lock/opened.ts';
+import { writeVerdict, type Places } from '../lock/places.ts';
 import { dialectOf, type Dialect } from '../lock/reading.ts';
 import { firstOf, lastOf } from '../output.ts';
 import { personsEnvironment, type Environment } from '../shell.ts';
@@ -103,6 +103,14 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
   const { lock, terminals } = setup;
   /** Where the agent's last input in each terminal was made, and whether it was a line entered. */
   const inputs = new WeakMap<Terminal, { readonly mark: Mark; readonly entered: boolean }>();
+  /** The table each one shut in was opened with, and the folders named for it. */
+  const shutIn = new WeakMap<Terminal, { readonly within: Places; readonly opens: readonly string[] }>();
+  /** What of the lines it printed says that the lock refused it. */
+  const refusal = (one: Terminal, lines: readonly string[]): string[] => {
+    const table = shutIn.get(one);
+    const its = table === undefined ? undefined : refusedSaid(lines.join('\n'), table.within);
+    return its === undefined ? [] : [its];
+  };
   const escaped = new WeakMap<Terminal, number>();
   /** What was sent to each and not entered yet; begun anew once the person has had the keyboard. */
   const lines = new WeakMap<Terminal, { readonly sent: Sent; readonly takes: number }>();
@@ -154,6 +162,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
         facts(one),
         ...(marked.length === 0 ? [] : [`Drawn reversed or on a colour: ${marked.map((run) => `row ${String(run.row)} ${JSON.stringify(run.text.trim())}`).join(', ')}`]),
         words(one, one.screen.text()),
+        ...refusal(one, one.screen.text()),
       ].join('\n'),
     };
   };
@@ -164,7 +173,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     const { lines, lost, redrawn } = one.screen.since(input.mark);
     if (lost || redrawn) return screenOf(one, first);
     const printed = lines.some((line) => line.trim() !== '');
-    return { ok: true, text: [...(first === undefined ? [] : [first]), facts(one), ...(printed ? ['Since then:', words(one, lines)] : ['Nothing was printed since.'])].join('\n') };
+    return { ok: true, text: [...(first === undefined ? [] : [first]), facts(one), ...(printed ? ['Since then:', words(one, lines), ...refusal(one, lines)] : ['Nothing was printed since.'])].join('\n') };
   };
 
   const find = (raw: unknown): Terminal | HandResult => {
@@ -225,12 +234,13 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     const prompt = atPrompt(one);
     const line = await lineIn(one, text, enters, prompt, ctx.signal);
     const { unconfined } = one;
+    const { opens = [] } = shutIn.get(one) ?? {};
     // A shell run inside this one may read lines in another way: nothing is vouched for by how this one would.
     const its = readBy(one.shell, one.view().cwd);
     const shell = one.busy && its.dialect === 'posix' ? { cwd: its.cwd } : its;
     const decision =
       prompt && line !== undefined
-        ? await lock.check({ kind: 'run', ...line, unconfined, shell, typed: true }, ctx.signal)
+        ? await lock.check({ kind: 'run', ...line, unconfined, shell, typed: true, ...(one.agreed ? { agreed: true } : {}), ...(opens.length === 0 ? {} : { opens }) }, ctx.signal)
         : // Stopping what it started itself is no more than closing it.
           await lock.check({ kind: 'type', what, ...(prompt || stops ? {} : { program: one.front ?? one.view().name }), ...(line === undefined ? {} : { line: line.command, also: line.also, unconfined, shell }) }, ctx.signal);
     if (ctx.signal.aborted) return { ok: false, text: 'Not typed: stopped.' };
@@ -407,8 +417,8 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       command: { type: 'string', description: 'Typed at its prompt and entered. Without one, only the shell.' },
       cwd: { type: 'string', description: 'The folder it starts in, in the project (relative) or absolute. The project by default.' },
       name: { type: 'string', description: 'What to call it for the person. What runs in it, by default.' },
-      writable: { type: 'array', items: { type: 'string' }, description: 'Folders outside the project a program in it must write (its own settings, say). Asks the person.' },
-      unconfined: { type: 'boolean', description: "Without the lock (it may then write anywhere except sccode's own record and settings). Asks the person, for it and for each line entered in it." },
+      writable: { type: 'array', items: { type: 'string' }, description: "Folders outside the project a program in it must write: its own in the person's home, say. Asks the person." },
+      unconfined: { type: 'boolean', description: "Without the lock: it may write anywhere but sccode's own record and settings. Asks the person." },
     }),
     concurrent: false,
     async run(raw, ctx) {
@@ -418,7 +428,9 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       const cwd = typeof args.cwd === 'string' ? resolve(setup.project, asWindows(args.cwd)) : setup.project;
       if (!existsSync(cwd) || !statSync(cwd).isDirectory()) return { ok: false, text: `Not opened: there is no folder ${cwd}.` };
       const unconfined = args.unconfined === true;
-      const wanted = (Array.isArray(args.writable) ? args.writable : []).filter((folder): folder is string => typeof folder === 'string' && folder !== '').map((folder) => real(folder.startsWith('~') ? join(homedir(), folder.slice(1)) : resolve(setup.project, asWindows(folder))));
+      const named = foldersNamed(args.writable, setup.project);
+      if ('not' in named) return { ok: false, text: `Not opened: ${named.not}` };
+      const opens = unconfined ? [] : named.folders;
       // One decision is recorded for the call: the refusal, or the person's word when they were asked, or the rule.
       let decided: Decision | undefined;
       const asks = async (action: Parameters<Lock['check']>[0]): Promise<Decision> => {
@@ -428,10 +440,11 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       };
       const steps: Parameters<Lock['check']>[0][] = [
         { kind: 'type', what: 'open a terminal' },
-        ...wanted.filter((folder) => !['writable', 'scratch'].includes(writeVerdict(folder, lock.places))).map((path) => ({ kind: 'write', path, folder: true }) as const),
-        { kind: 'run', command: command === '' ? shellName(setup.shell) : command, unconfined, shell: readBy(setup.shell, cwd), typed: true },
+        ...opens.filter((folder) => !['writable', 'scratch'].includes(writeVerdict(folder, lock.places))).map((path) => ({ kind: 'write', path, folder: true }) as const),
+        { kind: 'run', command: command === '' ? shellName(setup.shell) : command, unconfined, shell: readBy(setup.shell, cwd), typed: true, begins: true, ...(opens.length === 0 ? {} : { opens }) },
       ];
       let within = lock.places;
+      let agreed = false;
       for (const step of steps) {
         const decision = await asks(step);
         if (ctx.signal.aborted) return { ok: false, text: 'Not opened: stopped.' };
@@ -439,11 +452,14 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
           ctx.gate(toGate(decision));
           return refused('Not opened', decision);
         }
-        if (step.kind === 'run') within = decision.within ?? lock.places;
+        if (step.kind === 'run') {
+          within = decision.within ?? lock.places;
+          // Asked of something else in the command, the person was not told that all entered here runs without the lock.
+          agreed = unconfined && decision.by === 'person' && decision.note?.startsWith('open a terminal without the lock') === true;
+        }
       }
       ctx.gate(toGate(decided!));
-      // The system's sandbox lets a folder that is not there yet be made; bwrap can only open one that is.
-      if (process.platform === 'linux') for (const folder of wanted) mkdirSync(folder, { recursive: true });
+      madeFor(opens);
       const { confinement } = lock;
       let one: Terminal;
       try {
@@ -455,12 +471,13 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
           by: 'agent',
           session: setup.session,
           shell: start.argv[0]!,
-          start: { argv: confinement.wrap(start.argv, wanted.length === 0 ? within : { ...within, writable: [...within.writable, ...wanted] }), env: start.env },
+          start: { argv: confinement.wrap(start.argv, within), env: start.env },
           ...(typeof args.name === 'string' && args.name.trim() !== '' ? { name: args.name } : {}),
           confined: confinement.working && !unconfined,
           ...(unconfined ? { why: 'opened without the lock' } : confinement.working ? {} : { why: confinement.why ?? 'nothing shuts commands in here' }),
-          ...(unconfined ? { unconfined: true } : {}),
+          ...(unconfined ? { unconfined: true, ...(agreed ? { agreed } : {}) } : {}),
         });
+        if (confinement.working && !unconfined) shutIn.set(one, { within, opens });
       } catch (error) {
         return { ok: false, text: `Not opened: ${error instanceof Error ? error.message : String(error)}.` };
       }

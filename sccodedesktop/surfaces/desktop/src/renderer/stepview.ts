@@ -181,6 +181,16 @@ export function pageOf(call: CallView): string {
   return frame === null ? text : frame[2]!;
 }
 
+/** What a search of the web found (`hands/search.ts`), as its list says it. */
+export function foundOf(call: CallView): readonly { readonly title: string; readonly url: string; readonly text: string }[] {
+  const lines = pageOf(call).split('\n');
+  return lines.flatMap((line, at) => {
+    const title = /^\d+\. (.+)$/.exec(line)?.[1];
+    const url = /^ {3}(https?:\/\/\S+)$/.exec(lines[at + 1] ?? '')?.[1];
+    return title === undefined || url === undefined ? [] : [{ title, url, text: /^ {3}(.+)$/.exec(lines[at + 2] ?? '')?.[1] ?? '' }];
+  });
+}
+
 export interface Word {
   readonly text: string;
   readonly tone?: 'bad';
@@ -233,6 +243,10 @@ export function wordOf(call: CallView, state: StepState): Word | undefined {
   if (kind === 'edit') {
     const places = / in (\d+) places; the first:/.exec(text)?.[1];
     return places === undefined ? undefined : { text: t('{n} 处', { n: Number(places) }) };
+  }
+  if (kind === 'search') {
+    const n = foundOf(call).length;
+    return { text: n === 0 ? t('没有结果') : t('{n} 条结果', { n }) };
   }
   if (kind === 'recall' && typeof args(call)['query'] === 'string') {
     const hits = notesFound(call).length + hitsOf(call).length;

@@ -175,6 +175,8 @@ export interface ChatProvider {
    * known; the effort is then one of its levels (`levelsOf`), and is sent the way its service wants it.
    */
   withThinking(effort: ThinkingEffort, ways?: ThinkingWays): ChatProvider;
+  /** The same, asking for no summary of the thinking, where the interface has one to ask for. */
+  withoutThinkingSummary?(): ChatProvider;
   /**
    * Return a shallow copy of this provider with the per-request completion
    * budget clamped to `maxCompletionTokens`. Optional because not every

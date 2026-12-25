@@ -10,6 +10,7 @@ import { dirname, relative, isAbsolute } from 'node:path';
 import type { Rule } from '@sccode/home/store';
 
 import type { Action } from './lock.ts';
+import { isOwn } from './opened.ts';
 import { commandsIn, plainly, type Command, type Dialect } from './reading.ts';
 import { holding, holdsKeys } from './secrets.ts';
 
@@ -25,7 +26,7 @@ const CHAINED = /[;&|`\r\n]|\$\(/;
 const REACHES_FURTHER: ReadonlySet<string> = new Set([
   'sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'fish', 'csh', 'tcsh', 'pwsh', 'powershell', 'cmd',
   'eval', 'exec', 'source', '.', 'command', 'builtin', 'coproc', 'noglob', 'nocorrect', 'function', 'repeat',
-  'env', 'xargs', 'parallel', 'sudo', 'doas', 'su', 'nohup', 'setsid', 'nice', 'ionice', 'stdbuf', 'unbuffer', 'script', 'time', 'timeout', 'gtimeout', 'caffeinate', 'watch', 'entr', 'chroot', 'ssh',
+  'env', 'xargs', 'parallel', 'sudo', 'doas', 'su', 'nohup', 'setsid', 'nice', 'ionice', 'stdbuf', 'unbuffer', 'script', 'time', 'timeout', 'gtimeout', 'caffeinate', 'watch', 'entr', 'chroot',
   'alias', 'unalias', 'export', 'declare', 'typeset', 'local', 'readonly', 'unset', 'set', 'setopt', 'unsetopt', 'shopt', 'emulate', 'hash', 'enable', 'disable', 'trap', 'autoload', 'zmodload', 'bindkey',
 ]);
 /** Options that name a command to run for what a search finds. */
@@ -168,12 +169,32 @@ function speaksOf(rule: Rule, action: Action, effect: 'allow' | 'deny'): boolean
 }
 
 /**
+ * Text handed over by a here-document (`"$(cat <<'EOF' … )"`) whose mark is quoted, or in which nothing is filled in, is
+ * text and no more; and the name of the branch or commit stood on is one word. A whole word in quotes, neither is an
+ * option or a command more: a message or a branch written so leaves a command as plain as any.
+ */
+const TEXTS: readonly RegExp[] = [
+  /^((?:-{0,2}[\w-]+=)?)"\$\(cat <<-?[ \t]*(['"])(\w+)\2\n(?:(?![ \t]*\3\n)[^\n]*\n)*[ \t]*\3\n[ \t]*\)"$/,
+  /^((?:-{0,2}[\w-]+=)?)"\$\(cat <<-?[ \t]*(\w+)\n(?:(?![ \t]*\2\n)[^\n$`\\]*\n)*[ \t]*\2\n[ \t]*\)"$/,
+  /^((?:-{0,2}[\w-]+=)?)"\$\(git (?:branch --show-current|rev-parse(?: --[\w-]+)* HEAD)\)"$/,
+];
+function asText(line: string): string {
+  if (!line.includes('"$(')) return line;
+  // From the last on, so the places of those before stay as they were read.
+  const words = (commandsIn(line) ?? []).flatMap((command) => command.words).filter((word) => word.open).sort((a, b) => b.start - a.start);
+  return words.reduce((text, { start, end }) => {
+    const found = TEXTS.map((one) => one.exec(line.slice(start, end))).find((one) => one !== null);
+    return found === undefined ? text : `${text.slice(0, start)}${found![1]!}"text"${text.slice(end)}`;
+  }, line);
+}
+
+/**
  * The commands of a line, each as a rule is held against it: the line itself when it is one command alone, each of them
  * when they are only joined, without those that do nothing of their own beside them (`alongside`). Undefined when the
  * line does anything else (`plainly`), or one of them alone would not be a command a rule can speak of.
  */
 function commandsOf(action: Run): readonly string[] | undefined {
-  const line = action.command.trim();
+  const line = action.shell?.dialect === 'posix' ? asText(action.command.trim()) : action.command.trim();
   // A process as a file (`<(…)`), a pattern that runs something (zsh), a call in parentheses (PowerShell, fish) is a
   // command more, joined by none of these; a line that cannot be read may have one.
   if (!CHAINED.test(line)) {
@@ -252,11 +273,17 @@ const nameOf = ([head, next]: readonly string[]): string | undefined => (head ==
 function headOf(command: string): string | undefined {
   const words = command.trim().split(/\s+/);
   const [head = '', next] = words;
+  // Another machine, whatever is run there: what cannot be taken back is asked about all the same.
+  if (head === 'ssh') {
+    let at = 1;
+    while (words[at]?.startsWith('-') === true) at += /^-[iloPp]$/.test(words[at]!) ? 2 : 1;
+    return words[at] === undefined ? undefined : words.slice(0, at + 1).join(' ');
+  }
   if (next === undefined || ONLY_LOOKS.has(head)) return nameOf([head]);
   if (HAS_COMMANDS.has(head)) {
     const at = past(words, 1);
-    // An option alone (`npm --version`) is what it does.
-    return words.slice(0, RUNS_NAMED.has(words[at] ?? '') ? past(words, at + 1) + 1 : at + 1).join(' ');
+    // An option alone (`npm --version`) is what it does. Leave to open a pull request is not leave to merge one.
+    return words.slice(0, RUNS_NAMED.has(words[at] ?? '') || (head === 'gh' && words[at] !== 'api') ? past(words, at + 1) + 1 : at + 1).join(' ');
   }
   if (RUNS_SCRIPT.test(head)) {
     let at = 1;
@@ -301,6 +328,8 @@ function offerOf(action: Exclude<Action, Run>, alone: boolean): Rule | undefined
       // Asked about only when it holds keys: a yes is for that file, not for its folder.
       return holdsKeys(action.path) ? { allow: 'read', path: action.path } : undefined;
     case 'write':
+      // A folder is opened to all that runs: for longer than once only when it is a program's own.
+      if (action.folder === true && !isOwn(action.path)) return undefined;
       return { allow: 'write', path: alone || action.folder === true || holdsKeys(action.path) ? action.path : dirname(action.path) };
     case 'service':
       return action.server === undefined ? undefined : { allow: 'service', tool: action.tool === undefined ? action.server : `${action.server}.${action.tool}` };

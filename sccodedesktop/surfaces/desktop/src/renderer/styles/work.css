@@ -188,11 +188,11 @@
 /* How a turn ended */
 /* 離它說的那個回答近，離下一句話遠 */
 .msg.ended { padding-bottom: 8px; font-size: 12px; color: var(--fg-3); user-select: none; }
-.foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; min-height: 20px; font-variant-numeric: tabular-nums; }
-.foot-line { grid-column: 2; min-width: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; }
+.foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; min-height: 20px; font-variant-numeric: tabular-nums; }
+.foot-line { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .msg.note code { padding: 1px 4px; border-radius: var(--r-chip); background: var(--sunk); font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
 .foot-line > .ell { min-width: 0; max-width: 100%; }
-.foot .more { grid-column: 3; justify-self: end; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; opacity: 0; transition: opacity var(--t-press) linear; }
+.foot .more { justify-self: end; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; opacity: 0; transition: opacity var(--t-press) linear; }
 .msg.ended:hover .more, .foot:focus-within .more, .msg.agent:hover + .msg.ended .more { opacity: 1; }
 .foot .more button { height: 20px; padding: 0 8px; margin-left: -8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; }
 .foot .more button:hover { background: var(--hover); color: var(--fg); }

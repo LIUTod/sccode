@@ -4,7 +4,8 @@ import { bench } from '../bench.ts';
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { restore } from '../sessionacts.ts';
-import { actions, BENCH, getState } from '../store.ts';
+import { changeConnections } from '../settings/models.tsx';
+import { actions, BENCH, getState, modelIn } from '../store.ts';
 import { counters, keepNumbers, spentBetween } from './smooth.ts';
 import { approveAll, box, keyIn, pause, present, press, running, sizeTo, typeIn, until, whole as reached, type AreaWalk } from './kit.ts';
 import { plain } from './sight.ts';
@@ -32,7 +33,7 @@ const fits = (selector: string): boolean => all(selector).every((one) => one.get
 
 export const walk: AreaWalk = {
   titles: {
-    'frame-bench': '工作台：和輸入框同寬同軸，沒有工具行', 'frame-bench-axis': '工作台和輸入框的兩邊對齊', 'frame-bench-row': '沒有工具行', 'frame-bench-hint': '占位字寫明在新會話中執行，鍵畫成鍵帽',
+    'frame-bench': '工作台：項目和它的會話，沒有工具行，沒有輸入框', 'frame-bench-axis': '和會話頁的輸入框同寬同軸', 'frame-bench-row': '沒有工具行', 'frame-bench-input': '沒有輸入框，也不留它的位置', 'frame-bench-project': '第一個項目展開著，寫著分支，有「新会话」',
     'frame-session': '新會話：六個工具，占位字寫明 / 和 @', 'frame-tools': '改动、回退点、成员、浏览器、终端、文件，順序照圖紙', 'frame-hint-keys': '兩個鍵帽', 'frame-gutter': '標籤和工具從同一條線開始',
     'frame-mode': '權限：三行，每行一句後果', 'frame-mode-rows': '三行，選中的一行有勾', 'frame-mode-line': '每句一行寫完', 'frame-mode-word': '按鈕寫「权限 默认」', 'frame-mode-left': '和輸入框左邊對齊',
     'frame-model': '模型：提供方、思考強度、從目錄添加', 'frame-model-rows': '每個模型寫著提供方', 'frame-model-right': '和輸入框右邊對齊', 'frame-model-add': '最後一行是從目錄添加模型',
@@ -41,6 +42,7 @@ export const walk: AreaWalk = {
     'frame-at-sent': '發出去：氣泡裡也看得出引用', 'frame-at-said': '氣泡裡有標記',
     'frame-budget': '上下文和預算：這個會話的上限、上下文、響應', 'budget-plain': '每塊有名字，一眼看得完', 'budget-in': '沒有超出窗口',
     'frame-usage': '展開構成：五類，每類一行', 'usage-kinds': '表頭加五類', 'usage-whole': '各類加起來是全部', 'usage-mark': '標出 80%', 'usage-width': '小窗寬 480', 'frame-usage-all': '讀數選「詳細」', 'usage-all': '首字延遲、速度、緩存在圓環前面',
+    'frame-balance': '換到會報餘額的服務：緩存後面多一格餘額', 'balance-cny': '人民幣寫 ¥，沒有錢的美元一筆不寫', 'frame-balance-zh': '寬窗口，中文', 'frame-balance-en': '寬窗口，英文', 'frame-balance-zh-budget': '再加上預算，中文', 'frame-balance-en-budget': '再加上預算，英文', 'balance-fits': '844 到 1304 寬都沒有超出工具行', 'frame-balance-other': '換到另一家', 'balance-dropped': '上一家的數先撤下', 'balance-usd': '美元寫 $', 'frame-balance-none': '換回不報餘額的服務', 'balance-none': '這一格沒有了',
     'frame-readings': '一輪之後：工具行右端是上下文的圓環和百分比', 'frame-context': '只有圓環和百分比，輸入框旁不再寫一次', 'frame-never-faint': '回退點、瀏覽器、終端、文件不變淡',
     'frame-notices': '頁頂的提示：完成的一閃而過，沒做成的留著', 'notice-done': '完成：綠點加一句', 'notice-failed': '沒做成：哪件事、為什麼，詳情是原話', 'notice-whole': '程序自己的原因已說全，沒有英文的詳情', 'frame-missed': '錯過的定時任務合成一條', 'notice-closed': '錯誤關掉後不再出現', 'missed-one': '一條裡三項，各有原因',
     'frame-bench-rest': '別的會話在寫、以及什麼都沒發生時的工作台', 'bench-rest-behind': '別的會話出字時，工作台一處都沒有重畫', 'bench-rest-still': '閒著兩秒：沒有改動，沒有排版，腳本不到 40 毫秒', 'frame-narrow': '520 寬：按鈕欄收成一顆，六個工具圖標在上字在下', 'frame-narrow-fits': '工具都在窗口裡', 'frame-narrow-rail': '按鈕欄收起', 'frame-least': '400 寬：六個工具和上下文的圓環都在', 'frame-least-english': '同樣寬，英文，淺色',
@@ -49,11 +51,12 @@ export const walk: AreaWalk = {
   async run({ step }) {
     const was = [window.innerWidth, window.innerHeight] as const;
     actions.activate(BENCH);
-    await until(() => present('.bench'), 5000);
+    await until(() => present('.bench') && all('.b-proj').some((one) => (one.textContent ?? '').includes('main')), 5000);
     await step('frame-bench', [
       ['frame-bench-axis', () => edges('.bench') !== '' && edges('.bench') === edges('.capsule')],
       ['frame-bench-row', () => !present('.tools')],
-      ['frame-bench-hint', () => present('.capsule .hint') && all('.capsule .hint kbd').length === 2],
+      ['frame-bench-input', () => getComputedStyle(document.querySelector('.composer')!).visibility === 'hidden' && getComputedStyle(document.querySelector('.overview')!).paddingBottom === '32px'],
+      ['frame-bench-project', () => all('.b-name')[0]?.getAttribute('aria-expanded') === 'true' && present('.b-proj [data-act="new"]') && all('.b-proj').some((one) => (one.textContent ?? '').includes('main'))],
     ]);
 
     await actions.newSession(bridge.selftestProject);
@@ -130,6 +133,42 @@ export const walk: AreaWalk = {
     [...document.querySelectorAll<HTMLElement>('.readings-which [role="radio"]')][1]?.click();
     await until(() => present('.tool.meters .m'), 2000);
     await step('frame-usage-all', [['usage-all', () => all('.tool.meters .m').length === 3 && present('.tool.meters .share-ring')]]);
+    const here = getState().active;
+    const usual = modelIn(getState(), here).name;
+    const left = (): string => words('.tool.meters [data-m="balance"] b');
+    for (const [name, baseUrl] of [['left-cny', 'https://api.deepseek.com/v1'], ['left-usd', 'https://todapi.work/v1']] as const) await changeConnections({ put: name, settings: { protocol: 'openai', model: 'large-2026', baseUrl, window: 128_000 }, key: 'sk-made-up', add: true });
+    await actions.choose('model', 'left-cny', here);
+    await until(() => left() !== '', 5000);
+    await step('frame-balance', [
+      ['balance-cny', () => left() === '¥110.00'],
+    ]);
+    const over: string[] = [];
+    for (const budget of [undefined, 200_000]) {
+      await actions.ask({ kind: 'budget', session: here, tokens: budget ?? null });
+      for (const language of ['zh', 'en'] as const) {
+        setPrefs({ language });
+        for (const width of [844, 900, 962, 1000, 1062, 1084, 1140, 1164, 1204, 1304]) {
+          await sizeTo(width);
+          const row = document.querySelector('.tools')!;
+          const room = row.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(row).paddingRight);
+          const past = Math.round((document.querySelector('.tool.meters')?.getBoundingClientRect().right ?? Infinity) - room);
+          if (past > 0) over.push(`${language} ${String(width)}${budget === undefined ? '' : ' with a budget'}: ${String(past)}`);
+        }
+        await step(`frame-balance-${language}${budget === undefined ? '' : '-budget'}`, [['balance-fits', () => over.length === 0]]);
+      }
+    }
+    await actions.ask({ kind: 'budget', session: here, tokens: null });
+    if (over.length > 0) console.warn(`the readings reach past their row: ${over.join(', ')}`);
+    setPrefs({ language: 'zh' });
+    await sizeTo(...was);
+    await actions.choose('model', 'left-usd', here);
+    const mixed = left() === '¥110.00';
+    await until(() => left() !== '', 5000);
+    await step('frame-balance-other', [['balance-dropped', () => !mixed], ['balance-usd', () => left() === '$12.34']]);
+    await actions.choose('model', usual, here);
+    await until(() => left() === '', 5000);
+    await step('frame-balance-none', [['balance-none', () => !present('.tool.meters [data-m="balance"]') && all('.tool.meters .m').length === 3]]);
+    for (const name of ['left-cny', 'left-usd']) await changeConnections({ remove: name });
     [...document.querySelectorAll<HTMLElement>('.readings-which [role="radio"]')][0]?.click();
     await until(() => !present('.tool.meters .m'), 2000);
     press('Escape');

@@ -140,7 +140,7 @@ function where(s: Surroundings): string {
   const lines: string[] = [
     `- This computer: ${s.computer}; commands run in ${s.shell}.`,
     s.lock.confined
-      ? '- Commands are shut in by the system: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused; a command can be run again with unconfined, which asks the person first.'
+      ? '- Commands are shut in by the system: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, also in the folder a program keeps for itself in the home. writable opens the folders it names, unconfined all but sccode\'s home; both ask the person.'
       : `- Commands are not shut in on this computer (${s.lock.why ?? 'no sandbox'}): nothing but the rules stops a command from writing anywhere.`,
     ...(s.face === 'window' && s.member === undefined
       ? ['- The person reads this session in the sccode window, where answers are drawn as Markdown: tables, task lists, alerts (> [!NOTE], > [!TIP], > [!WARNING], > [!CAUTION]), math in $…$ and $$…$$; mermaid code blocks are drawn as diagrams. A question put with ask comes up as a card, its options chosen with one key; one written in an answer is only text.',

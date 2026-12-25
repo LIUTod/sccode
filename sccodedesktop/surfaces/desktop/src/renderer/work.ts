@@ -10,7 +10,7 @@ import type { TurnView } from '@sccode/session/transcript';
 import { failure } from './client.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
-import { actions, BENCH, getState, onConnected, onNotice, onRead } from './store.ts';
+import { actions, getState, onConnected, onNotice, onRead } from './store.ts';
 
 export type Job = Extract<Response, { jobs: unknown }>['jobs'][number];
 export type FailureKind = NonNullable<TurnView['failure']>;
@@ -164,10 +164,8 @@ export const retryNow = (session: string): Promise<boolean> => done({ kind: 'ret
 export const retryTurn = (session: string): Promise<boolean> => done({ kind: 'retry-turn', session });
 /** The turn that was cut off, in a new one that tells the model so. `later`: by itself at the time the model service gave; false: no longer. */
 export const continueTurn = (session: string, later?: boolean): Promise<boolean> => done({ kind: 'continue-turn', session, ...(later === undefined ? {} : { later }) });
-/** The person runs a command themselves in a session's project; from the workbench, in a new session. False: it was not run. */
-export async function runOwn(command: string, to: string): Promise<boolean> {
-  const session = to === BENCH ? await actions.newSession() : to;
-  if (session === undefined) return false;
+/** The person runs a command themselves in a session's project. False: it was not run. */
+export async function runOwn(command: string, session: string): Promise<boolean> {
   const problem = failure(await actions.ask({ kind: 'run-command', session, command }));
   actions.fail(t('命令未运行'), problem);
   return problem === undefined;

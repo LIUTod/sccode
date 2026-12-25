@@ -6,14 +6,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { cardsOf } from './answering.ts';
-import { bench } from './bench.ts';
+import { bench, coming, taskName } from './bench.ts';
 import { bridge } from './bridge.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { getPrefs } from './prefs.ts';
+import { getPrefs, usePref } from './prefs.ts';
+import { openSettings } from './settings/nav.ts';
+import { openSmall } from './small.tsx';
 import { atWork, standingOf } from './standing.ts';
 import { actions, getState, useStore } from './store.ts';
 import { programs, terms, type TerminalView } from './terminals.ts';
+import { soon } from './when.ts';
 
 /** The most programs named before quitting. */
 const NAMED = 3;
@@ -35,13 +38,23 @@ export function Desk() {
   const doing = reached ? known : STILL;
   const inTerminals = terms.use((now) => programs(now.all).length);
   const language = getPrefs().language;
+  const [counted, nextToo] = [usePref('trayCount'), usePref('trayNext')];
+  const schedules = bench.use((now) => now.schedules);
+  // The next one's time is said by its day: said again when that is another.
+  const today = bench.use((now) => now.usage?.days.at(-1)?.day);
+  const next = useMemo(() => {
+    const first = nextToo ? coming(schedules)[0] : undefined;
+    return first === undefined ? undefined : { title: taskName(first), at: soon(first.next).at };
+  }, [schedules, nextToo, today, language]);
   // A title is read when the list of sessions or what waits changes, not while words stream into a session.
-  const standing = useMemo(() => JSON.stringify({ ...standingOf(getState(), doing), programs: reached ? inTerminals : 0, language }), [summaries, questions, doing, reached, inTerminals, language]);
+  const standing = useMemo(() => JSON.stringify({ ...standingOf(getState(), doing), counted, next, programs: reached ? inTerminals : 0, language }), [summaries, questions, doing, counted, next, reached, inTerminals, language]);
   useEffect(() => void bridge.call('platform.state', JSON.parse(standing)), [standing]);
   useEffect(() => {
     const stops = [
       bridge.on('platform.open', (id) => void actions.open(String(id))),
       bridge.on('platform.new', () => void actions.newSession()),
+      bridge.on('platform.settings', () => openSettings()),
+      bridge.on('platform.small', (how) => openSmall((how as { up?: unknown }).up === true)),
       bridge.on('platform.quitting', (how) => setQuitting({ stays: (how as { stays?: unknown }).stays === true })),
     ];
     return () => stops.forEach((stop) => stop());

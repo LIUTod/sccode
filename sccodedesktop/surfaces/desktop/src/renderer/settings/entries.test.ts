@@ -16,6 +16,6 @@ describe('the settings', () => {
   });
 
   it('one with a page of its own is opened there, any other in its section', () => {
-    expect((['keys', 'import', 'computer', 'stay', 'room'] as const).map(placeOf)).toEqual(['keys', 'import', 'computer', 'general', 'data']);
+    expect((['keys', 'import', 'computer', 'stay', 'room'] as const).map(placeOf)).toEqual(['keys', 'data', 'computer', 'general', 'data']);
   });
 });

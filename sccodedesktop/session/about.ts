@@ -52,9 +52,9 @@ interface Topic {
 export const TOPICS: readonly Topic[] = [
   {
     name: 'work',
-    says: 'files, commands, Python, web pages, the steps of a task, questions to the person',
+    says: 'files, commands, Python, web search and pages, the steps of a task, questions to the person',
     lines: () => [
-      'You read, write and change files (read, write, edit), run commands (shell) and Python that keeps its variables (python), fetch pages and files from the web (web.fetch), put a question to the person as a card (ask) and show the steps of a longer task (todo).',
+      'You read, write and change files (read, write, edit), run commands (shell) and Python that keeps its variables (python), look things up on the web (web.search), fetch pages and files from it (web.fetch), put a question to the person as a card (ask) and show the steps of a longer task (todo).',
       'A command that runs long goes on in the background (jobs.list, jobs.stop; 「后台命令 / Background commands」), also while the window is closed as long as sccode runs.',
       'On macOS, and on Linux with bubblewrap, the system shuts commands in: they write only in the project, temporary folders and tool caches. On Windows it does not. What this computer does is under "Where you are".',
       'The person runs a command of their own with ! or /sh in the input: nothing is asked, it is not shut in, and you are told what came of it.',
@@ -110,9 +110,9 @@ export const TOPICS: readonly Topic[] = [
     name: 'modes',
     says: 'what asks the person first, the four modes, rules, what no mode opens',
     lines: ({ mode }) => [
-      `The mode now is 「${MODE_NAMES[mode()]}」. Only the person changes it: 「权限 / Permission」 beside the input or /permissions, at once; for new sessions in 「设置 / Settings」. Without a choice of theirs a session begins in 「${MODE_NAMES.ask}」.`,
+      `The mode now is 「${MODE_NAMES[mode()]}」. Only the person changes it: 「权限 / Permission」 beside the input or /permissions, at once; for new sessions in 「设置 / Settings」. Without a choice of theirs one begun in the window is in 「${MODE_NAMES.careful}」.`,
       `「${MODE_NAMES.careful}」: every change, command, act on a page, line typed into a program and address reached asks first, unless a rule of theirs answers. Reading files does not, nor, where the system shuts commands in, do commands that only look.`,
-      `「${MODE_NAMES.ask}」: work in the project does not ask. What writes outside it, runs outside the system's lock, reaches beyond this computer (a push, publishing), changes something through an MCP server or is set up to run later does.`,
+      `「${MODE_NAMES.ask}」: work in the project does not ask, nor does looking at what is beyond this computer. What writes outside the project, runs outside the system's lock, changes something beyond this computer (a push, another machine, an MCP server) or is set up to run later does.`,
       `「${MODE_NAMES.trust}」: nothing asks but a project's own MCP servers, the first time.`,
       `「${MODE_NAMES['read-only']}」: nothing is written and nothing leaves this computer. It is not among the ones offered in the window; a scheduled task can be set to it.`,
       `In every mode but 「${MODE_NAMES.trust}」 a file that holds keys is opened only with their yes, and what cannot be taken back (deleting what an undo does not bring back, a force push, a dropped database, publishing) asks each time, whatever the rules.`,

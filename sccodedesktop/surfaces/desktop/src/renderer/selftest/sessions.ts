@@ -8,7 +8,7 @@ import { getPrefs, NO_BACKING, setPrefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { openTasks } from '../taskview.ts';
-import { openSessions } from '../windows/sessions.tsx';
+import { openSessions } from '../sessionsview.ts';
 import { folderName } from '../workbench.tsx';
 import { pause, present, running, setField, sizeTo, slashed, until, type AreaWalk } from './kit.ts';
 import { fits, plain } from './sight.ts';
@@ -33,17 +33,18 @@ export const walk: AreaWalk = {
     'open-file-refused': '項目外的、沒有的文件，和不認得的編輯器，都不打開',
     'sessions-open-change': '改動窗口：在編輯器裡打開',
     'open-change-line': '帶著正在看的那一處的行號',
-    'sessions-bench': '工作台：等人的、在做的、離開期間的',
+    'sessions-bench': '工作台：等人的、在做的、項目，右邊是最近結束的',
     'bench-waiting': '等人的幾件都在：批准、沒獲准的、受阻的目標',
     'bench-doing': '在做的說出待辦幾分之幾、正在做哪一步',
-    'bench-away': '離開期間：定時的做了沒、失敗的原因、錯過的',
-    'bench-seen': '在前面做完、看著它結束的會話不在離開期間裡',
+    'bench-ended': '最近結束：失敗的原因、錯過的，最多五行', 'bench-projects': '每個項目一行，只展開一個，最多四個會話',
+    'sessions-bench-project': '展開另一個項目', 'bench-one-open': '同時只展開一個',
+    'bench-seen': '在前面做完、看著它結束的會話不算離開期間的',
     'bench-next': '接下來的定時任務，最近的在前',
     'bench-once': '同一個會話不在兩組裡', 'bench-count': '按鈕欄上的數和待處理的一樣多',
-    'sessions-bench-end': '矮窗口、離開期間全部展開：滾到底',
-    'bench-end': '最後一行在輸入框上方，沒有被遮住',
-    'sessions-bench-read': '離開期間全部標為已讀',
-    'bench-read': '離開期間收起，沒獲准的仍在待處理',
+    'sessions-bench-end': '矮窗口：滾到底',
+    'bench-end': '最後一行下面還有空，沒有被遮住',
+    'sessions-bench-read': '全部標為已讀',
+    'bench-read': '錯過的收起，沒獲准的仍在待處理',
     'sessions-bench-held': '指著的時候列表不動，做完的留在原處',
     'bench-held': '完成的那一行還在原來的位置',
     'sessions-at-turn': '從工作台打開：停在那一輪',
@@ -69,29 +70,32 @@ export const walk: AreaWalk = {
     'tabs-wheel': '滾了滾輪的距離',
     'sessions-tabs-enter': '在標籤上回車',
     'tabs-enter': '焦點到輸入框',
-    'sessions-window': '「会话」：⌘K 打開，待處理的在最前，再按時間',
+    'sessions-window': '「会话」：⌘K 打開；左邊是分類和項目，右邊按時間，每個會話兩行',
     'window-second': '左欄七個，第二個是「会话」',
     'window-field': '打開時焦點在輸入框',
-    'window-waits': '第一組是待處理，每行寫著等什麼、寫明狀態',
+    'window-places': '左邊：全部、待處理、運行中、未讀、定時，再是項目；當前的一個有標記',
+    'window-head': '標題旁邊是「从其他平台导入」和「新建会话」',
+    'window-lines': '第二行寫著會話現在怎樣；行尾是時間和項目',
+    'window-waits': '行數和左邊的數一樣，每行有點、有等什麼',
     'window-groups': '有置頂、今天、昨天、近 7 天，今天的只寫時刻',
     'window-few': '同屏的分組不多於五個',
     'window-once': '每個會話只出現一次',
     'window-drawn': '只畫看得見的行',
-    'window-filters': '六個篩選都在，帶數；沒有的變淡，不收起來',
-    'window-states': '有狀態的行寫字，不是只有點；沒有狀態的寫時間',
-    'window-here': '項目名：只寫和當前不同的',
+    'sessions-waiting': '待處理：每行寫著等什麼',
     'sessions-row': '指著一行：時間的位置換成歸檔和更多',
     'row-same': '標題和項目名沒有移動，行高不變',
     'sessions-row-menu': '右鍵：打開的方式；改它自己的；收起和刪除，分三段',
     'row-menu': '八項兩條分隔線，第一項有焦點',
-    'sessions-by-project': '按項目分組；改名、歸檔之後；上面的一行沒有移動',
+    'sessions-by-project': '一個項目的會話；改名之後；左邊沒有移動',
     'by-project-renamed': '改了名：標籤頁和列表都換',
-    'by-project-archived': '歸檔的收進底部',
-    'by-project-still': '篩選、分組、選擇的位置和之前一樣',
-    'sessions-deleted': '刪一個：不問，直接刪，有「撤銷」；底下「已收起」裡有它',
+    'by-project-only': '不再寫項目名，輸入框寫著在這個項目裡找',
+    'by-project-archived': '歸檔的都在這裡，數目和左邊一樣',
+    'by-project-still': '左邊和輸入框的位置和之前一樣',
+    'sessions-archived': '已歸檔',
+    'sessions-deleted': '刪一個：不問，直接刪，有「撤銷」；左邊的「已删除」裡有它',
     'deleted-at-once': '沒有確認卡片，列表裡少一個',
     'deleted-said': '說刪了哪個，帶「撤銷」',
-    'deleted-folded': '「已删除」一個，展開能恢復',
+    'deleted-place': '「已删除」一個，寫著何時清除，能恢復',
     'sessions-delete-undone': '按「撤銷」',
     'delete-undone': '回到列表',
     'sessions-delete-running': '刪一個正在運行的：問一次，說會停止什麼',
@@ -99,15 +103,15 @@ export const walk: AreaWalk = {
     'running-focus': '停在「取消」，這時還沒有刪',
     'sessions-deleted-running': '停止並刪除之後：標籤也關了，窗口還在，有「撤銷」',
     'running-gone': '列表和標籤裡都沒有了',
-    'sessions-filtered': '只看失敗的：每行都是失敗，上面的一行沒有移動',
+    'sessions-filtered': '只看失敗的：每行都是失敗，左邊沒有移動',
     'filtered-all-bad': '列出來的個數和篩選上的數一樣',
-    'filtered-still': '篩選的位置和之前一樣',
+    'filtered-still': '左邊和輸入框的位置和之前一樣',
     'sessions-filter-none': '沒有符合的：一句話，一個按鈕',
     'filter-none': '按鈕回到全部',
     'sessions-search': '輸入之後：同一個位置列出會話、對話內容、筆記等',
     'search-groups': '幾組都有，按固定順序，第一項選中',
     'search-marks': '找的字加粗',
-    'search-still': '上面的一行沒有移動',
+    'search-still': '左邊和輸入框沒有移動',
     'sessions-search-runs': '定時任務跑過多次：搜到也只佔一行',
     'search-runs-one': '「夜间测试」一行，寫著次數',
     'sessions-search-functions': '搜功能：選中直接執行',
@@ -116,7 +120,7 @@ export const walk: AreaWalk = {
     'search-window': '「任务」小窗也在：它也叫定時任務',
     'sessions-search-done': '執行之後',
     'search-function': '定時變成輸入框裡的標記',
-    'sessions-480': '480 寬，淺色：篩選收成一個選擇器',
+    'sessions-480': '480 寬，淺色：左邊的一欄收成一個選擇器',
     'narrow-fits': '沒有橫向溢出，按鈕都在窗口裡',
     'sessions-400': '400 寬，正在搜索',
     'sessions-wall': '底圖上',
@@ -231,27 +235,34 @@ export const walk: AreaWalk = {
     const own = other()?.dataset['session'] !== slow;
     await refreshReport(new Date(Date.now() - 14 * 3_600_000).toISOString());
     actions.activate(BENCH);
-    await until(() => present('[data-sec="away"]') && present('[data-sec="work"] .dot.running'), 8000);
+    await until(() => present('[data-sec="ended"]') && present('[data-sec="work"] .dot.running'), 8000);
     await until(() => /1\/4/.test(words('[data-sec="work"]')) && /sleep 12/.test(words('[data-sec="work"]')), 5000);
     await step('sessions-bench', [
       ['alongside-opens', () => went && own],
       // Other areas may have left some of their own here: these are looked for by what they are.
       ['bench-waiting', () => waits('发布 0.4.0', 'waiting') && waits('同步文档', 'hold') && waits('把所有构建告警清掉', 'hold')],
       ['bench-doing', () => /1\/4/.test(words('[data-sec="work"]')) && /sleep 12/.test(words('[data-sec="work"]'))],
-      ['bench-away', () => present('[data-sec="away"] .dot.ok') && present('[data-sec="away"] .dot.missed') && /403/.test(words('[data-sec="away"]'))],
+      ['bench-ended', () => present('[data-sec="ended"] .dot.missed') && /403/.test(words('[data-sec="ended"]')) && all('[data-sec="ended"] li').length <= 5],
+      ['bench-projects', () => all('.b-proj').length >= 2 && all('.b-in').length === 1 && all('.b-in > li[data-of]').length <= 4],
       ['bench-seen', () => getState().summaries.some((one) => one.id === watched && one.last?.state === 'done') && !bench.get().report.some((one) => one.id === watched)],
       ['bench-next', () => soonest().length >= 3 && all('[data-sec="next"] li .grow > span:first-child').map((one) => one.textContent).join('\n') === soonest().join('\n') && soonest().includes('夜间测试')],
-      ['bench-once', () => ((of) => of('away').length > 0 && ((once) => new Set(once).size === once.length)([...of('work'), ...of('away'), ...of('recent')]) && of('recent').every((one) => !of('waiting').includes(one)))((sec: string) => all(`[data-sec="${sec}"] .bench-row[data-of]`).map((one) => one.dataset['of']!))],
+      ['bench-once', () => ((of) => of('ended').length > 0 && ((once) => new Set(once).size === once.length)([...of('work'), ...of('ended'), ...of('projects')]) && of('projects').every((one) => !of('waiting').includes(one)))((sec: string) => all(`[data-sec="${sec}"] li[data-of]`).map((one) => one.dataset['of']!))],
       ['bench-count', () => words('.rail-btn.home .count') === String(all('[data-sec="waiting"] li').length)],
     ]);
-    // However long it is, its end comes clear of the input over it: at this size, and in a low window.
+    // Another project opened takes the place of the first; pressed again, none is open.
+    const names = all('.b-name');
+    names[1]?.click();
+    await pause(300);
+    const swapped = names[0]?.getAttribute('aria-expanded') === 'false' && names[1]?.getAttribute('aria-expanded') === 'true' && all('.b-in').length === 1;
+    await step('sessions-bench-project', [['bench-one-open', () => swapped]]);
+    names[0]?.click();
+    // However long it is, its end is in the page, with room under it: at this size, and in a low window.
     const was = [window.innerWidth, window.innerHeight] as const;
     const page = (): HTMLElement | null => document.querySelector('.overview');
     const clear = (): boolean => {
       const last = Math.max(...all('.bench-grid > .stack > :last-child').map((one) => one.getBoundingClientRect().bottom));
-      return last <= (document.querySelector('.capsule')?.getBoundingClientRect().top ?? 0);
+      return last <= (document.querySelector('.page')?.getBoundingClientRect().bottom ?? 0) - 24;
     };
-    click('[data-sec="away"] > .link');
     await sizeTo(760, 560);
     page()?.scrollTo({ top: 1e6, behavior: 'instant' });
     await step('sessions-bench-end', [['bench-end', () => (page()?.scrollTop ?? 0) > 0 && clear()]]);
@@ -260,15 +271,15 @@ export const walk: AreaWalk = {
     // Read is not decided: what was refused still waits.
     const { report, missed } = bench.get();
     click('[data-act="away-read"]');
-    await until(() => !present('[data-sec="away"]'), 3000);
-    await step('sessions-bench-read', [['bench-read', () => !present('[data-sec="away"]') && waits('同步文档', 'hold')]]);
+    await until(() => !present('[data-act="away-read"]'), 3000);
+    await step('sessions-bench-read', [['bench-read', () => !present('[data-act="away-read"]') && !present('[data-sec="ended"] .dot.missed') && waits('同步文档', 'hold')]]);
     bench.set({ report, missed });
-    const list = document.querySelector('[data-sec="work"] .rows');
+    const list = document.querySelector('[data-sec="work"] .b-sheet');
     list?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
     await until(() => present('[data-sec="work"] li.gone'), 25_000);
     await step('sessions-bench-held', [['bench-held', () => all('[data-sec="work"] li')[0]?.classList.contains('gone') === true]]);
     list?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
-    all('[data-sec="waiting"] .bench-row').find((one) => one.textContent?.includes('同步文档'))?.click();
+    all('[data-sec="waiting"] .b-ask').find((one) => one.textContent?.includes('同步文档'))?.querySelector<HTMLElement>('[data-act="open"]')?.click();
     const there = await until(() => present('.msg[data-turn].arrived'), 5000);
     await pause(200);
     await step('sessions-at-turn', [['at-turn', () => there], ['at-turn-settled', () => !bench.get().owed.some((one) => one.session === getState().active)]]);
@@ -423,12 +434,13 @@ const click = (selector: string): void => document.querySelector<HTMLElement>(se
 const LIST = '.is-sessions .ses-list';
 const FIELD = '.is-sessions .ses-find input';
 const row = (title: string): HTMLElement | undefined => all('.hist-row').find((one) => one.querySelector('.title .ell')?.textContent === title);
-const heads = (): string => all(`${LIST} .day, ${LIST} .fold`).map((one) => one.textContent ?? '').join('\n');
+const heads = (): string => all(`${LIST} .day`).map((one) => one.textContent ?? '').join('\n');
 const press = (key: string, target: Element | null = document.activeElement): void => void target?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 const commandK = (): void => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, ctrlKey: true, bubbles: true, cancelable: true }));
-const choice = (within: string, name: string): HTMLElement | undefined => all(`${within} [role="radio"]`).find((one) => (one.textContent ?? '').startsWith(name));
-/** Where the row under the field stands: it stays there, whatever is listed. */
-const places = (): string => all('.is-sessions .ses-bar > *').map((one) => ((at) => `${String(Math.round(at.left))},${String(Math.round(at.top))},${String(Math.round(at.width))}`)(one.getBoundingClientRect())).join(' ');
+const place = (one: string): HTMLElement | undefined => all('.is-sessions .place').find((button) => button.dataset['place'] === one);
+const countAt = (one: string): string => place(one)?.querySelector('.num')?.textContent ?? '0';
+/** Where the field and the places stand: they stay there, whatever is listed. */
+const places = (): string => all('.is-sessions .ses-find, .is-sessions .ses-choose, .is-sessions .place[data-place]').slice(0, 6).map((one) => ((at) => `${String(Math.round(at.left))},${String(Math.round(at.top))},${String(Math.round(at.width))}`)(one.getBoundingClientRect())).join(' ');
 /** Down the list until it is drawn: only the rows in sight are. */
 async function downTo(there: () => boolean): Promise<boolean> {
   const list = document.querySelector<HTMLElement>(LIST);
@@ -463,38 +475,43 @@ async function listing(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
     await pause(40);
     days.push(heads());
     const inSight = (one: HTMLElement): boolean => ((its, box) => its.bottom > box.top && its.top < box.bottom)(one.getBoundingClientRect(), list.getBoundingClientRect());
-    most = Math.max(most, all(`${LIST} .day, ${LIST} .fold.block`).filter(inSight).length);
+    most = Math.max(most, all(`${LIST} .day`).filter(inSight).length);
     const now = all('.hist-row.can .title').map((one) => one.dataset['row'] ?? '');
     twice ||= new Set(now).size !== now.length;
     now.forEach((one) => seen.add(one));
   }
   list.scrollTo({ top: 0 });
   await pause(200);
-  const first = all('.windowed > [role="row"]');
-  const till = first.findIndex((one, at) => at > 0 && one.querySelector('.day') !== null);
-  const waits = first.slice(1, till);
   const [still, today] = [places(), getState().summaries.filter((one) => one.archived === undefined).length];
+  const line = (one: HTMLElement): string => one.querySelector('small')?.textContent ?? '';
   await step('sessions-window', [
     ['window-second', () => all('.rail [data-rail]').map((one) => one.dataset['rail']).join() === 'bench,sessions,tasks,memory,skills,usage-fold,settings'],
     ['window-field', () => focused],
-    ['window-waits', () => first[0]?.textContent === '待处理' && waits.length > 0 && waits.every((one) => /待批准|待回答|未执行|目标受阻/.test(one.querySelector('.stand')?.textContent ?? ''))],
+    ['window-places', () => all('.places > .place').map((one) => one.dataset['place']).join().startsWith('all,waiting,running,unread,schedule') && all('.place-row .place').length >= 3 && place('all')?.ariaCurrent === 'true'],
     ['window-groups', () => ['置顶', '今天', '昨天', '近 7 天'].every((one) => days.some((said) => said.includes(one)))],
     ['window-few', () => most <= 5],
     ['window-once', () => !twice && seen.size > 10],
     ['window-drawn', () => all('.hist-row').length < today],
-    ['window-filters', () => all('.ses-show:not(.few) [role="radio"]').map((one) => (one.firstChild?.textContent ?? '')).join() === '全部,待处理,运行中,失败,已打开,定时' && all('.ses-show:not(.few) .num').every((one) => one.classList.contains('none') === (one.textContent === '0'))],
-    ['window-states', () => all('.hist-row.can .end').every((one) => (one.querySelector('.stand .ell, .time')?.textContent ?? '') !== '')],
-    ['window-here', () => all('.hist-row.can .proj').length > 0 && all('.hist-row.can .proj').every((one) => one.title !== getState().projects[0] && one.textContent !== folderName(getState().projects[0] ?? ''))],
+    ['window-head', () => words('.is-sessions .panel-head [data-act="import"]') === '从其他平台导入' && words('.is-sessions .panel-head [data-act="new"]') === '新建会话'],
+    ['window-lines', () => all('.hist-row.can').filter((one) => line(one) !== '').length >= 3 && all('.hist-row.can .end').every((one) => (one.querySelector('.time')?.textContent ?? '') !== '' && one.querySelector('.proj') !== null)],
   ]);
+  place('waiting')?.click();
+  await pause(300);
+  await step('sessions-waiting', [
+    ['window-waits', () => all('.hist-row').length > 0 && String(all('.hist-row').length) === countAt('waiting') && all('.hist-row').every((one) => one.querySelector('.dot:is(.waiting, .hold)') !== null && line(one) !== '')],
+    ['filtered-still', () => places() === still],
+  ]);
+  place('all')?.click();
+  await until(() => all('.hist-row').length > 5, 3000);
 
   // Under the pointer, what is done to a row comes in the place of its time.
   const paging = '给列表加分页';
   await downTo(() => row(paging) !== undefined);
-  const parts = (): string => [...row(paging)!.querySelectorAll('.title, .proj')].map((one) => ((at) => `${String(at.left)},${String(at.width)}`)(one.getBoundingClientRect())).join(' ');
+  const parts = (): string => [...row(paging)!.querySelectorAll('.title, .end')].map((one) => ((at) => `${String(at.left)},${String(at.width)}`)(one.getBoundingClientRect())).join(' ');
   const [was, tall] = [parts(), row(paging)!.offsetHeight];
   row(paging)!.classList.add('hot');
   await pause(200);
-  const same = was === parts() && row(paging)!.offsetHeight === tall && getComputedStyle(row(paging)!.querySelector('.more-acts')!).opacity === '1' && getComputedStyle(row(paging)!.querySelector('.end > :is(.time, .stand)')!).opacity === '0';
+  const same = was === parts() && row(paging)!.offsetHeight === tall && getComputedStyle(row(paging)!.querySelector('.more-acts')!).opacity === '1' && getComputedStyle(row(paging)!.querySelector('.end > .time')!).opacity === '0';
   await step('sessions-row', [['row-same', () => same]]);
   row(paging)!.classList.remove('hot');
   await menuOf(row(paging));
@@ -515,15 +532,19 @@ async function listing(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
   const [awayBefore] = [away()];
   click('[data-item="archive"]');
   await until(() => away() > awayBefore, 5000);
-  choice('.ses-by', '按项目')?.click();
+  await pause(300);
+  place(bridge.selftestProject)?.click();
   await pause(400);
   await step('sessions-by-project', [
     ['by-project-renamed', () => getState().summaries.some((one) => one.title === '列表分页和导出' && one.titleBy === 'person')],
-    ['by-project-archived', () => away() === awayBefore + 1 && /project/.test(heads())],
+    ['by-project-only', () => all('.hist-row.can').length > 3 && !present('.hist-row .proj') && document.querySelector<HTMLInputElement>(FIELD)?.placeholder.startsWith('在 project') === true],
     ['by-project-still', () => places() === still],
   ]);
-  choice('.ses-by', '按时间')?.click();
-  await pause(200);
+  place('archived')?.click();
+  await pause(300);
+  await step('sessions-archived', [['by-project-archived', () => away() === awayBefore + 1 && String(away()) === countAt('archived') && all('.hist-row').length === away()]]);
+  place('all')?.click();
+  await until(() => all('.hist-row').length > 5, 3000);
 
   // One is deleted at once; what brings it back is in the line that says so, and in the list.
   const before = getState().summaries.length;
@@ -537,20 +558,19 @@ async function listing(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
   await until(() => getState().summaries.length === before - 1, 3000);
   const said = document.querySelector('.notices .banner')?.textContent ?? '';
   setField(FIELD, '');
-  const folded = (): HTMLElement | undefined => all('.fold').find((one) => /已删除/.test(one.textContent ?? ''));
-  await until(() => all('.hist-row').length > 5, 3000);
-  await downTo(() => folded() !== undefined);
-  folded()?.click();
-  await until(() => (document.querySelector(LIST)?.scrollTo({ top: 1e6 }), present('.hist-row.off')), 3000);
+  await until(() => place('deleted') !== undefined, 3000);
+  place('deleted')?.click();
+  await until(() => present('.hist-row.off'), 3000);
   await pause(200);
   await step('sessions-deleted', [
     ['deleted-at-once', () => unasked && getState().summaries.length === before - 1],
     ['deleted-said', () => /已删除/.test(said) && said.includes('撤销')],
-    ['deleted-folded', () => /已归档和已删除/.test(heads()) && /已删除1/.test(heads()) && all('.hist-row.off').length === 1 && all('.hist-row.off .btn')[0]?.textContent === '恢复'],
+    ['deleted-place', () => countAt('deleted') === '1' && all('.hist-row.off').length === 1 && /清除/.test(all('.hist-row.off small')[0]?.textContent ?? '') && all('.hist-row.off .btn')[0]?.textContent === '恢复'],
   ]);
   click('.notices .banner .link');
   await until(() => getState().summaries.length === before && !present('.hist-row.off'), 3000);
   await step('sessions-delete-undone', [['delete-undone', () => getState().summaries.length === before && gone !== undefined && !present('.hist-row.off')]]);
+  place('all')?.click();
 
   // One at work: what stops is said, and only a yes stops it.
   await actions.newSession(bridge.selftestProject);
@@ -560,7 +580,7 @@ async function listing(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
   const busy = getState().active;
   actions.togglePanel('sessions');
   const its = (): HTMLElement | undefined => all('.hist-row.can').find((one) => one.querySelector(`[data-row="${busy}"]`) !== null);
-  await until(() => its()?.querySelector('.stand')?.textContent === '运行中', 5000);
+  await until(() => its()?.querySelector('.dot.running') != null, 5000);
   await menuOf(its());
   click('[data-item="delete"]');
   await until(() => present('.floating.confirm'), 3000);
@@ -582,19 +602,19 @@ async function listing(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
     await until(() => all('.hist-row').length > 5, 3000);
   }
 
-  choice('.ses-show', '失败')?.click();
+  place('failed')?.click();
   await pause(300);
   await step('sessions-filtered', [
-    ['filtered-all-bad', () => all('.hist-row.can').length > 0 && all('.hist-row.can .stand .dot.bad').length === all('.hist-row.can').length && String(all('.hist-row.can').length) === choice('.ses-show', '失败')?.querySelector('.num')?.textContent],
+    ['filtered-all-bad', () => all('.hist-row.can').length > 0 && all('.hist-row.can > .slot .dot.bad').length === all('.hist-row.can').length && String(all('.hist-row.can').length) === countAt('failed')],
     ['filtered-still', () => places() === still],
   ]);
-  const none = all('.ses-show:not(.few) [role="radio"]').find((one) => one.querySelector('.num.none') !== null);
-  none?.click();
+  const none = ['running', 'unread', 'waiting'].find((one) => countAt(one) === '0');
+  if (none !== undefined) place(none)?.click();
   await pause(200);
   const empty = all('.is-sessions .page-none p').length === 1 && all('.is-sessions .page-none button').length === 1;
   await step('sessions-filter-none', [['filter-none', () => none === undefined || (empty && places() === still)]]);
   click('.is-sessions .page-none button');
-  choice('.ses-show', '全部')?.click();
+  place('all')?.click();
   await until(() => all('.hist-row').length > 5, 3000);
 }
 
@@ -671,18 +691,18 @@ async function widths(step: Parameters<AreaWalk['run']>[0]['step']): Promise<voi
   await until(() => all('.hist-row').length > 5, 8000);
   await pause(400);
   await step('sessions-english', [
-    ['english-fits', () => inside() && all('.is-sessions .ses-bar button, .hist-row .stand .ell, .hist-row .time').every((one) => one.scrollWidth <= one.clientWidth || one.getClientRects().length === 0)],
+    ['english-fits', () => inside() && all('.is-sessions .place, .is-sessions .ses-new button, .hist-row .time').every((one) => one.scrollWidth <= one.clientWidth || one.getClientRects().length === 0)],
     ['english-named', () => all('.is-sessions :is(.panel-head, .ses-head) button, .hist-row .more-acts button').every((one) => ((one.getAttribute('aria-label') ?? one.textContent) ?? '') !== '' && !/[\u4e00-\u9fff]/.test(one.getAttribute('aria-label') ?? ''))],
   ]);
   setPrefs({ language: 'zh' });
   await until(() => document.documentElement.lang !== 'en', 3000);
   const project = getState().projectViews.find((one) => folderName(one.path) === 'api')?.path ?? '';
   openSessions({ project });
-  await until(() => document.querySelector('.ses-within')?.getAttribute('aria-pressed') === 'true', 3000);
+  await until(() => place(project)?.ariaCurrent === 'true', 3000);
   await pause(300);
   const only = getState().summaries.filter((one) => one.project !== project).some((one) => present(`[data-row="${one.id}"]`));
-  await step('sessions-from-project', [['from-project', () => project !== '' && !only && all('.hist-row').length > 0 && document.querySelector('.ses-within')?.textContent === '仅 api']]);
-  click('.ses-within');
+  await step('sessions-from-project', [['from-project', () => project !== '' && !only && all('.hist-row').length > 0 && place('all')?.ariaCurrent !== 'true']]);
+  place('all')?.click();
   closeSmallWindow();
   await until(() => !present('.is-sessions'), 3000);
 }
@@ -849,7 +869,7 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   await step('sessions-usage-rail-open', [['rail-used-opens', () => present('.use-bars') || present('.is-usage')]]);
   actions.closePanel();
   await pause(200);
-  click('.bench-used');
+  click('.rail-used');
   await until(() => present('.use-bars i'), 5000);
   await pause(500);
   const radio = (group: string, name: string): void => all(`[role="radiogroup"][aria-label="${group}"] [role="radio"]`).find((one) => one.textContent === name)?.click();

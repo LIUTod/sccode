@@ -5,14 +5,23 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readCatalog } from '../../../../../model/catalog.ts';
 import { shippedCatalog } from '../../../../../model/shipped.ts';
 
-import { addressOf, arranged, blanksIn, filled, keyFault, listed, nameFor, savedKeys, searched, wordsOf, type Provider } from './services.ts';
+import { addressOf, arranged, blanksIn, filled, keyFault, listed, nameFor, savedKeys, searched, windowOf, wordsOf, type Provider } from './services.ts';
 import { keyPageFor } from './keypages.ts';
 import { familyOf, KNOWN, titleOf, usualIds } from './known.ts';
+import { SPONSOR } from './sponsored.ts';
 import { troubleOf } from './trouble.ts';
 import { setPrefs } from '../prefs.ts';
 
 const model = (id: string, more: object = {}) => ({ id, thinking: false, pictures: false, ...more });
 const provider = (name: string, more: object = {}): Provider => ({ id: name.toLowerCase(), name, protocol: 'openai', baseUrl: `https://${name.toLowerCase().replace(/\W/g, '')}.example/v1`, models: [model('m')], ...more }) as Provider;
+
+describe('a model listed by its name alone', () => {
+  it('reads as much as most services say; where they are even, the least; nothing where none says', () => {
+    const with_ = (name: string, id: string, window?: number): Provider => provider(name, { models: [model(id, window === undefined ? {} : { window })] });
+    const catalog = [with_('A', 'large-2026', 64_000), with_('B', 'maker/Large-2026', 1_000_000), with_('C', 'large-2026', 1_000_000), with_('D', 'small', 32_000), with_('E', 'small', 128_000), with_('F', 'bare')];
+    expect([windowOf(catalog, 'large-2026'), windowOf(catalog, 'small'), windowOf(catalog, 'bare'), windowOf(catalog, 'large'), windowOf([], 'small')]).toEqual([1_000_000, 32_000, undefined, undefined, undefined]);
+  });
+});
 
 describe('choosing a service', () => {
   it('those used, the usual ones that are not among them, then all by name; servers on this computer are not among them', () => {
@@ -94,6 +103,7 @@ describe('the key of a service', () => {
     const [pay, plan] = ['Own', 'Own Token Plan (cn)'].map((service) => keyPageFor({ protocol: 'anthropic', baseUrl: 'https://api.minimax.cn/anthropic', service }));
     expect(pay).toContain('interface-key');
     expect(plan).toContain('token-plan');
+    expect(keyPageFor({ protocol: 'openai', baseUrl: SPONSOR.baseUrl, service: SPONSOR.name })).toBe('https://todapi.work/keys');
     expect(keyPageFor({ protocol: 'openai', baseUrl: 'https://gateway.example/v1' })).toBeUndefined();
   });
 });

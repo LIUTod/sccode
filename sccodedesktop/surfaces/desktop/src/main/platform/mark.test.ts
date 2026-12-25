@@ -20,14 +20,21 @@ describe('the mark, drawn by code', () => {
   });
 
   it('a template icon has shape only; what waits is a dot cut clear of the mark', () => {
-    const plain = trayIcon(36, 'template', false);
-    const waits = trayIcon(36, 'template', true);
+    const plain = trayIcon(36, 'template', 0);
+    const waits = trayIcon(36, 'template', 2);
     for (let i = 0; i < plain.rgba.length; i += 4) expect([...waits.rgba.subarray(i, i + 3)]).toEqual([0, 0, 0]);
     expect(at(waits, 30, 5)[3]).toBe(255);
     expect(at(plain, 30, 5)[3]).toBe(0);
     // The dot is in the waiting colour where the icon may have one.
-    expect(at(trayIcon(32, 'dark', true), 26, 5)).toEqual([245, 165, 36, 255]);
-    expect(at(trayIcon(32, 'light', true), 26, 5)).toEqual([194, 88, 10, 255]);
+    expect(at(trayIcon(32, 'dark', 2), 26, 5)).toEqual([245, 165, 36, 255]);
+    expect(at(trayIcon(32, 'light', 2), 26, 5)).toEqual([194, 88, 10, 255]);
+  });
+
+  it('counted, what waits is a number on the icon, another for each up to nine; with nothing waiting, none', () => {
+    const counted = Array.from({ length: 13 }, (_, count) => trayIcon(16, 'dark', count, true).rgba.toString('hex'));
+    expect(new Set(counted.slice(0, 10)).size).toBe(10);
+    expect(new Set(counted.slice(10)).size).toBe(1);
+    expect(counted[0]).toBe(trayIcon(16, 'dark', 0).rgba.toString('hex'));
   });
 
   it('counts are different pictures, one for each number to nine, one for all above', () => {
@@ -37,7 +44,7 @@ describe('the mark, drawn by code', () => {
   });
 
   it('a PNG holds the same pixels', () => {
-    const picture = trayIcon(16, 'dark', true);
+    const picture = trayIcon(16, 'dark', 2);
     const file = png(picture);
     expect(file.subarray(1, 4).toString()).toBe('PNG');
     const start = file.indexOf('IDAT') + 4;

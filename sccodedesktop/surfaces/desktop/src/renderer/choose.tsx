@@ -17,7 +17,7 @@ export interface Option {
 /** From this many on there is a field to find one by. */
 const MANY = 15;
 
-export function Choose({ label, value, options, onChange, shown, small = false }: { /** Among small buttons, as wide as its words. */ readonly small?: boolean; readonly label: string; readonly value: string; readonly options: readonly Option[]; readonly onChange: (value: string) => void; /** What the button says instead of the chosen one's name. */ readonly shown?: string }) {
+export function Choose({ label, value, options, onChange, shown, small = false, inline = false }: { /** The list opens among what is around it, which makes room for it: for a window too low to have it over its page. */ readonly inline?: boolean; /** Among small buttons, as wide as its words. */ readonly small?: boolean; readonly label: string; readonly value: string; readonly options: readonly Option[]; readonly onChange: (value: string) => void; /** What the button says instead of the chosen one's name. */ readonly shown?: string }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
@@ -50,6 +50,7 @@ export function Choose({ label, value, options, onChange, shown, small = false }
     const element = box.current;
     const from = button.current?.getBoundingClientRect();
     if (!open || element === null || from === undefined) return;
+    if (inline) return (element.querySelector<HTMLElement>('input') ?? element).focus({ preventScroll: true });
     element.showPopover();
     element.style.width = `${String(Math.max(200, from.width))}px`;
     // Under the button, or over it where there is more room; never taller than the room there is.
@@ -108,7 +109,7 @@ export function Choose({ label, value, options, onChange, shown, small = false }
         <Icon name="down" />
       </button>
       {!open ? null : (
-        <div ref={box} popover="auto" className="floating choices" tabIndex={-1} {...(finds ? {} : { ...list, 'aria-activedescendant': active })} onKeyDown={keys} onToggle={(event) => event.newState === 'closed' && setOpen(false)}>
+        <div ref={box} {...(inline ? { className: 'choices', onBlur: (event) => ![box.current, button.current].some((its) => its?.contains(event.relatedTarget) === true) && setOpen(false) } : { popover: 'auto', className: 'floating choices' })} tabIndex={-1} {...(finds ? {} : { ...list, 'aria-activedescendant': active })} onKeyDown={keys} onToggle={(event) => event.newState === 'closed' && setOpen(false)}>
           {finds ? (
             <input
               className="search"

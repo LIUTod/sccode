@@ -57,6 +57,30 @@ describe('what a record comes to', () => {
     expect(open.of('a')!.folders).toEqual({ at: at(3), paths: [] });
   });
 
+  it('one brought in is as old as its last words there, until something is done in it here', () => {
+    const { digests, put, add } = setup();
+    put('i', text(head('i', { from: { imported: 'scream-code', at: at(3, 0, 2) } })));
+    put('j', text(head('j', { from: { imported: 'scream-code', at: 'not a time' } })));
+    const open = digests();
+    expect([open.of('i')!.updated, open.of('j')!.updated]).toEqual([at(3, 0, 2), at(1)]);
+    add('i', text({ kind: 'turn-start', at: at(5), n: 1, after: 0, by: 'person' }));
+    expect(open.of('i')!.updated).toBe(at(5));
+  });
+
+  it('what the agent said last in the turn it stands at, never what a handoff says', () => {
+    const { digests, put, add } = setup();
+    const says = (hour: number, parts: string, more: object = {}): Draft => ({ kind: 'said', at: at(hour), who: 'agent', parts: [{ type: 'think', text: 'hm', opaque: 's' }, { type: 'text', text: parts }], ...more });
+    put('a', `${first}${text(says(2, 'Looking.'), says(2, '**Done**: the login no longer times out.'), says(2, ''), says(3, 'Where it stands: …', { handoff: true }))}`);
+    const open = digests();
+    expect(open.of('a')!.said).toBe('Done: the login no longer times out.');
+    add('a', text({ kind: 'turn-start', at: at(4), n: 2, after: 1, by: 'person' }));
+    expect(open.of('a')!.said).toBeUndefined();
+    add('a', text(says(4, 'And the test.')));
+    expect(open.of('a')!.said).toBe('And the test.');
+    add('a', text({ kind: 'undo', at: at(5), to: 1, by: 'person' } as Draft));
+    expect(open.of('a')!.said).toBeUndefined();
+  });
+
   it('its project, first words, turns, how the last ended, and tokens by the person\'s day and model', () => {
     const { digests, put } = setup();
     put('a', first);

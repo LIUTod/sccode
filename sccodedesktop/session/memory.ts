@@ -21,6 +21,8 @@ export interface MemorySetup {
   readonly history?: History;
   /** The lock's places: the files a fact about the project rests on are read as the read hand would read them. */
   readonly places?: Places;
+  /** Done once what was in the home before the turn is kept, or once the signal ends the wait: a note is a change of its own. */
+  readonly ready?: (signal: AbortSignal) => Promise<void>;
 }
 
 /** The note a call of `remember` wrote, by what came back; empty when it wrote none. */
@@ -44,7 +46,9 @@ export function rememberHand(setup: MemorySetup): Hand {
       additionalProperties: false,
     },
     concurrent: false,
-    async run(raw): Promise<HandResult> {
+    async run(raw, ctx): Promise<HandResult> {
+      await setup.ready?.(ctx.signal);
+      if (ctx.signal.aborted) return { ok: false, text: 'Not kept: stopped before it began.' };
       const checked = checkNote(raw, { home: setup.home, project: setup.project, session: setup.session, lines: setup.lines(), today: setup.today(), ...(setup.places === undefined ? {} : { places: setup.places }) });
       if ('why' in checked) return { ok: false, text: `Not kept: ${checked.why}` };
       const { note } = checked;

@@ -15,15 +15,15 @@ const open = async (step: HTMLElement | undefined): Promise<void> => {
   await until(() => step?.querySelector('.g-detail') != null, 3000);
   step?.scrollIntoView({ block: 'nearest' });
 };
-/** The words of every list of the workbench begin where its heading does, with their marks before them, and its rows end together and are of one height. */
+/** The words of every plain list of the workbench begin where its heading does, or the marks before them do; its rows end together and are of one height. */
 const linedUp = (): boolean =>
   [...document.querySelectorAll('.bench .sec')].every((section) => {
     const heading = section.querySelector('h3')!.getBoundingClientRect().left;
     const rows = [...section.querySelectorAll('.rows > li')];
-    const words = [...section.querySelectorAll('.rows > li .grow, .g-task, .w-name')].map((one) => one.getBoundingClientRect().left);
-    const marks = rows.flatMap((row) => [...row.querySelectorAll('.dot')].map((one) => one.getBoundingClientRect().right));
-    const boxes = rows.map((row) => row.getBoundingClientRect());
-    return words.every((left) => Math.abs(left - heading) < 1) && marks.every((right) => right < heading) && new Set(boxes.map((one) => Math.round(one.right))).size <= 1 && new Set(boxes.map((one) => Math.round(one.height))).size <= 1;
+    const words = [...rows.map((row) => row.querySelector('.dot') ?? row.querySelector('.grow')!), ...section.querySelectorAll('.g-task, .w-name')].map((one) => one.getBoundingClientRect().left);
+    // One with buttons of its own is higher.
+    const boxes = rows.filter((row) => !row.classList.contains('g-stopped')).map((row) => row.getBoundingClientRect());
+    return words.every((left) => Math.abs(left - heading) < 1) && new Set(boxes.map((one) => Math.round(one.right))).size <= 1 && new Set(boxes.map((one) => Math.round(one.height))).size <= 1;
   });
 
 /**

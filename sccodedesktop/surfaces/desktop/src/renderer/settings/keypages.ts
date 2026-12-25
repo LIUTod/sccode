@@ -33,6 +33,8 @@ const PAGES: Readonly<Record<string, Pages>> = {
   'api.fireworks.ai': { keys: 'https://app.fireworks.ai/settings/users/api-keys' },
   'ollama.com': { keys: 'https://ollama.com/settings/keys' },
   'api.novita.ai': { keys: 'https://novita.ai/settings/key-management' },
+  'todapi.work': { keys: 'https://todapi.work/keys' },
+  'api.todapi.lol': { keys: 'https://todapi.work/keys' },
   'api.longcat.chat': { keys: 'https://longcat.chat/platform/api_keys' },
 };
 

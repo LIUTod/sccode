@@ -22,7 +22,7 @@ import { Path } from '../settings/parts.tsx';
 import { actions, BENCH, useStore, type ProjectView } from '../store.ts';
 import { dayAndTime } from '../when.ts';
 import { FirstRows } from '../windowed.tsx';
-import { openSessions } from './sessions.tsx';
+import { openSessions } from '../sessionsview.ts';
 
 /** From this many on, a field to find one by name. */
 const MANY = 9;

@@ -14,6 +14,8 @@ export { SERVICE_FELL, startApart } from './start.ts';
 
 export interface ServiceLink {
   send(message: unknown): void;
+  /** Says this last, and closes once it is on its way. */
+  leave(message: unknown): void;
   close(): void;
 }
 
@@ -26,7 +28,7 @@ export function connectService(socket: string, take: (message: unknown) => void,
       link.on('error', () => undefined);
       link.once('close', closed);
       readLines(link, take);
-      resolve({ send: (message) => writeLine(link, message), close: () => link.destroy() });
+      resolve({ send: (message) => writeLine(link, message), leave: (message) => (writeLine(link, message), link.end()), close: () => link.destroy() });
     });
   });
 }

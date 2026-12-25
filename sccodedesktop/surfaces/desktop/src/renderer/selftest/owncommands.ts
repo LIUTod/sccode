@@ -1,7 +1,9 @@
 /** The self-test's part of commands the person runs from the input (`!npm test`): run, failing, stopped, beside a turn, told to the model. */
 
 import { bridge } from '../bridge.ts';
+import { runFunction } from '../finding.ts';
 import { setPrefs } from '../prefs.ts';
+import { commandsOf } from '../slash.ts';
 import { actions, BENCH, getState, type Line } from '../store.ts';
 import { box, keyIn, pause, present, press, running, show, sizeTo, slashPick, typeIn, until, type AreaWalk } from './kit.ts';
 
@@ -47,7 +49,7 @@ export const walk: AreaWalk = {
     'own-menu-key': '那一行寫著 !',
     'own-again': '↑ 取回剛才的命令',
     'own-recalled': '帶著 ! 取回來',
-    'own-bench': '在工作台上：開一個新會話運行',
+    'own-bench': '在工作台上選「运行命令」：開一個新會話',
     'own-new': '新會話裡第一件事就是這條命令，標題是它',
     'own-reopened': '關掉再打開：都還在',
     'own-kept': '命令和輸出還在原來的位置',
@@ -139,9 +141,11 @@ export const walk: AreaWalk = {
     actions.activate(BENCH);
     await pause(300);
     const known = getState().tabs.length;
+    // The workbench has no input: the function, chosen in the search over everything, begins a session.
+    runFunction(commandsOf([], { session: false, turns: false }).find((one) => one.id === 'run')!);
+    await until(() => getState().tabs.length > known && getState().active !== BENCH && box()?.value === '!', 8000);
     typeIn('!echo from the bench');
     keyIn('Enter');
-    await until(() => getState().tabs.length > known && getState().active !== BENCH, 8000);
     await ended(1);
     await step('own-bench', [['own-new', () => words('.output code').includes('from the bench') && document.querySelector('.tab.on')?.textContent?.includes('!echo') === true]]);
     actions.activate(here);

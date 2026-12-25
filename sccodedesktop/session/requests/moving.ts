@@ -5,31 +5,18 @@
  * schedules arrive set aside.
  */
 
-import { addSchedule, changeModels, changeService, DEFAULT_RUN_BUDGET, homeModels, localZone, readSchedules, readServices, type Every, type ModelSettings, type ServiceSettings } from '@sccode/home/store';
+import { addSchedule, changeModels, DEFAULT_RUN_BUDGET, homeModels, localZone, readSchedules, type Every, type ModelSettings } from '@sccode/home/store';
 
 import { goodName } from '../connecting.ts';
 import { oldHome } from '../from-scream-code.ts';
-import { oldSetup, type Old, type OldSetup, type OldWhy, type OldWithout } from '../from-scream-code-setup.ts';
+import { oldSetup, type OldSetup, type OldWhy, type OldWithout } from '../from-scream-code-setup.ts';
+import { chosen, free, named, readyServices, shown, shownService, takeServices, type Ready, type Shown } from '../import/offered.ts';
 import { hostAt } from '../keys.ts';
 import type { SettingsView } from '../protocol.ts';
 import type { HostArea, HostParts } from './kit.ts';
 
 /** One thing the old app was set up with, as a face may show it. */
-export interface OldView {
-  readonly id: string;
-  /** What it will be called here. */
-  readonly name: string;
-  /** Where it leads: a model and its host; a command, or a host, and the names of its variables; a project. */
-  readonly about: readonly string[];
-  /** `there`: here already, by this name or another. */
-  readonly state: 'new' | 'there' | 'cannot';
-  readonly why?: OldWhy;
-  /** What of it does not come along. */
-  readonly without?: readonly OldWithout[];
-  /** A key comes with it. */
-  readonly key?: true;
-  /** It was turned off there. */
-  readonly off?: true;
+export interface OldView extends Shown<OldWhy, OldWithout> {
   /** When a schedule runs. */
   readonly every?: Every;
 }
@@ -52,39 +39,11 @@ export type Answers =
   | { readonly took: readonly string[]; readonly settings?: SettingsView };
 export type Notices = never;
 
-/** One that can come, by the name it will have; or how it stands. */
-interface Ready<T> {
-  readonly old: Old<T>;
-  readonly name: string;
-  readonly state: OldView['state'];
-}
-
-/** `name`, or the first of `name 2`, `name 3`, … that is not taken. */
-function free(name: string, taken: ReadonlySet<string>, apart: string, most: number): string {
-  if (!taken.has(name)) return name;
-  for (let n = 2; ; n += 1) {
-    const end = `${apart}${String(n)}`;
-    const one = `${name.slice(0, most - end.length)}${end}`;
-    if (!taken.has(one)) return one;
-  }
-}
-
 export function moving(parts: HostParts): HostArea<Requests, Answers> {
   const { home, setup } = parts;
   const read = (): OldSetup => oldSetup(setup.oldHome ?? oldHome(), parts.now(), setup.timeZone ?? localZone());
 
-  /** Each by the name it will have, those that are here already told by what they are. */
-  const named = <T>(all: readonly Old<T>[], here: ReadonlySet<string>, there: (is: T) => boolean, nameOf: (name: string, taken: ReadonlySet<string>) => string): Ready<T>[] => {
-    const taken = new Set(here);
-    return all.map((old) => {
-      const state = typeof old.is === 'string' ? 'cannot' : there(old.is) ? 'there' : 'new';
-      const name = nameOf(old.name, state === 'new' ? taken : new Set());
-      if (state === 'new') taken.add(name);
-      return { old, name, state };
-    });
-  };
-
-  const connections = (all: OldSetup['connections']): Ready<ModelSettings>[] => {
+  const connections = (all: OldSetup['connections']): Ready<ModelSettings, OldWhy, OldWithout>[] => {
     let mine: Readonly<Record<string, ModelSettings>> = {};
     try {
       mine = homeModels(home).models;
@@ -98,31 +57,11 @@ export function moving(parts: HostParts): HostArea<Requests, Answers> {
       return free(goodName(plain) ? plain : `model ${plain}`.trim(), taken, ' ', 60);
     });
   };
-  const services = (all: OldSetup['services']): Ready<ServiceSettings>[] => {
-    const mine = readServices(home);
-    const mark = ({ off: _off, ...is }: ServiceSettings): string => JSON.stringify(Object.entries(is).sort(([a], [b]) => a.localeCompare(b)));
-    const have = new Set(Object.values(mine.services).map(mark));
-    return named(all, new Set([...Object.keys(mine.services), ...Object.keys(mine.problems)]), (is) => have.has(mark(is)), (name, taken) => free(name, taken, '-', 64));
-  };
   const schedules = (all: OldSetup['schedules']) => {
     const mark = (one: { readonly project: string; readonly task: string; readonly every: Every }): string => JSON.stringify([one.project, one.task, Object.entries(one.every)]);
     const have = new Set(readSchedules(home).map(mark));
     return named(all, new Set(), (is) => have.has(mark(is)), (name) => name);
   };
-
-  const view = <T>({ old, name, state }: Ready<T>, more: (is: T) => Partial<OldView>): OldView => ({
-    id: old.id,
-    name,
-    about: old.about,
-    state,
-    ...(typeof old.is === 'string' ? { why: old.is as OldWhy } : more(old.is as T)),
-    ...(old.without.length === 0 ? {} : { without: old.without }),
-    ...(old.off === undefined ? {} : { off: old.off }),
-  });
-  /** Whether a value of a service is a key itself, not where one is read from. */
-  const holds = (is: ServiceSettings): boolean => Object.values(('url' in is ? is.headers : is.env) ?? {}).some((value) => value !== '' && !/^(?:Bearer )?\$\{\w+\}$/.test(value));
-
-  const chosen = <T>(all: readonly Ready<T>[], ids: readonly string[]): { readonly name: string; readonly is: T; readonly old: Old<T> }[] => all.filter((one) => one.state === 'new' && ids.includes(one.old.id)).map(({ old, name }) => ({ name, is: old.is as T, old }));
 
   return {
     kinds: ['old-setup', 'import-setup'],
@@ -131,9 +70,9 @@ export function moving(parts: HostParts): HostArea<Requests, Answers> {
       if (request.kind === 'old-setup') {
         return {
           setup: {
-            connections: connections(old.connections).map((one) => view(one, (is) => (is.key === undefined ? {} : { key: true }))),
-            services: services(old.services).map((one) => view(one, (is) => (holds(is) ? { key: true } : {}))),
-            schedules: schedules(old.schedules).map((one) => view(one, ({ every }) => ({ every }))),
+            connections: connections(old.connections).map((one) => shown(one, (is) => (is.key === undefined ? {} : { key: true as const }))),
+            services: readyServices(home, old.services).map(shownService),
+            schedules: schedules(old.schedules).map((one) => shown(one, ({ every }) => ({ every }))),
             problems: old.problems,
           },
         };
@@ -154,10 +93,9 @@ export function moving(parts: HostParts): HostArea<Requests, Answers> {
           return { took: its.map((one) => one.name), settings: parts.settings() };
         }
         case 'services': {
-          const its = chosen(services(old.services), request.ids);
-          for (const { name, is, old: was } of its) changeService(home, name, was.off === true ? { ...is, off: true } : is);
-          if (its.length > 0) parts.tell({ notice: 'services' });
-          return { took: its.map((one) => one.name) };
+          const took = takeServices(home, old.services, request.ids);
+          if (took.length > 0) parts.tell({ notice: 'services' });
+          return { took };
         }
         case 'schedules': {
           const its = chosen(schedules(old.schedules), request.ids);

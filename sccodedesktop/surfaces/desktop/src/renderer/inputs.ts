@@ -173,6 +173,7 @@ if (typeof window !== 'undefined') window.addEventListener('beforeunload', () =>
 export const focusInput = (): void => (document.querySelector<HTMLElement>('.capsule .words:not([hidden]) textarea') ?? document.querySelector<HTMLElement>('.capsule .q-own textarea'))?.focus();
 
 export const draftOf = (id: string): Draft => drafts.get().all[id] ?? NO_DRAFT;
+export const typedIn = (id: string): boolean => !empty(draftOf(id));
 /** Follows one part of a session's draft: its mark, its quotes, its pastes, its names. */
 export const useDraft = <P>(id: string, select: (draft: Draft) => P): P => drafts.use(({ all }) => select(all[id] ?? NO_DRAFT));
 export function keepDraft(id: string, change: Partial<Draft>): void {

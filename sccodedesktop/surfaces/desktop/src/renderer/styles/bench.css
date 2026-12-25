@@ -1,0 +1,149 @@
+/* The workbench: at the left what is to be done and where, in sheets; at the right what is only to be known, as plain rows. At the end, the small window of the system's bar, which has the same rows. */
+
+/* It has no input: what makes room for one makes none here. The element stays, so its height goes on being measured and
+   nothing is laid out again when a session comes to the front. */
+.page-main.home { --composer-h: 0px; --over-h: 10px; }
+.page-main.home > .composer { visibility: hidden; }
+
+.overview > .bench { max-width: var(--wide); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.bench-grid { display: grid; gap: 24px 32px; grid-template-columns: minmax(0, 1fr); }
+@container app (min-width: 760px) {
+  .bench-grid:not(:has(> .stack:empty)) { grid-template-columns: minmax(0, 1fr) 256px; }
+}
+.bench .sec h3 .count { height: auto; margin-left: 4px; padding: 0; background: none; color: var(--wait); font-size: 12px; line-height: inherit; }
+.bench .sec h3 .links { display: inline-flex; gap: 12px; }
+.bench .stack .link { font-weight: 400; color: var(--fg-3); }
+.bench .stack .link:hover { color: var(--fg); text-decoration: none; }
+.bench-lacks { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+
+/* A row: all of it but its own buttons opens what it is about. */
+.bench-row { position: relative; flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 4px 0; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 14px; text-align: left; }
+/* The row is the button's to press, up to the buttons at its end. */
+.bench-row::after { content: ""; position: absolute; inset: 0 -8px 0 -12px; border-radius: inherit; }
+.bench-row:active { transform: none; }
+.bench-row:focus-visible { outline: none; }
+.bench-row:focus-visible::after { box-shadow: inset 0 0 0 2px var(--accent); }
+.bench-row .grow { flex: 1; min-width: 0; display: grid; }
+.bench-row .grow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+.bench-row .grow > .why { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.bench-row > .time { flex: none; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+/* Of two lines, the dot belongs to the first: up by half a line and half of the smaller one's, less what parts them. */
+.bench-row:has(> .grow > .why) > .dot { translate: 0 -8px; }
+/* A dot has as much room as the ring of what runs: the titles of both kinds of rows are in line. */
+:is(.bench-row, .b-head) > .dot:not(.running) { margin: 0 2px; }
+
+.b-sheet { list-style: none; margin: 0; padding: 0; min-width: 0; border-radius: var(--r-well); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); }
+.b-sheet > li { position: relative; min-width: 0; }
+.b-sheet > li + li { border-top: 1px solid var(--edge); }
+.b-sheet > li:has(> .bench-row) { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 8px 0 12px; transition: background var(--t-press) linear; }
+.b-sheet > li:first-child { border-radius: var(--r-well) var(--r-well) 0 0; }
+.b-sheet > li:last-child { border-radius: 0 0 var(--r-well) var(--r-well); }
+.b-sheet > li:only-child { border-radius: var(--r-well); }
+.b-sheet > li:has(> .bench-row:hover) { background: var(--hover); }
+.bench li.gone > :not(.b-head, .b-acts), .b-ask.gone .b-title { opacity: 0.6; }
+.bench li > .icon { position: relative; z-index: 1; flex: none; color: var(--fg-3); }
+.bench li > .icon:hover { color: var(--fg); }
+
+/* What waits, answered in its row */
+.b-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px; }
+.b-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.b-title { min-width: 0; padding: 0; border: 0; border-radius: var(--r-hair); background: transparent; color: var(--fg); font-size: 14px; font-weight: 500; line-height: 20px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.b-title:active { transform: none; }
+.b-about { flex: 0 1 auto; min-width: 72px; margin-left: auto; text-align: right; font-size: 12px; color: var(--fg-3); }
+.b-ask p { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg); overflow-wrap: anywhere; }
+/* All of a long one can be reached without the others leaving the page. */
+.b-ask > .b-why { max-height: 100px; overflow-y: auto; overscroll-behavior: contain; }
+.b-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: var(--h-s); }
+.b-acts > .btn { max-width: 240px; }
+.b-acts > [data-act="open"] { margin-left: auto; }
+.b-said { font-size: 12px; color: var(--fg-3); }
+
+/* A project, and its sessions under it when it is open */
+.b-line { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 8px 0 4px; }
+.b-name { flex: 1; min-width: 0; height: var(--h-m); display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 14px; text-align: left; transition: background var(--t-press) linear; }
+.b-name:hover { background: var(--hover); }
+.b-name:active { transform: none; }
+.b-name b { flex: 0 1 auto; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-name .ell { flex: 0 1 auto; min-width: 48px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.b-name > svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.b-name[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.b-in { list-style: none; margin: 0; padding: 0 8px 8px; display: grid; }
+.b-in > li { display: flex; min-width: 0; padding: 0 8px 0 24px; border-radius: var(--r-row); }
+.b-in > li:has(> .bench-row:hover) { background: var(--hover); }
+.b-in .bench-row { min-height: 32px; padding: 0; font-size: 13px; }
+.b-in .bench-row::after { inset: 0 -8px 0 -24px; }
+.b-in .bench-row.all, .b-in > .none { font-size: 12px; line-height: 32px; color: var(--fg-3); }
+.b-in .bench-row.all:hover { color: var(--fg); }
+
+/* Beside them: plain rows, their words under the heading's, a dot before those not looked at */
+.bench .sec .rows { margin: 0; gap: 0; }
+.bench .sec .rows > li { gap: 4px; min-height: 44px; padding: 0; border-radius: var(--r-row); }
+.bench .sec .rows > li:has(> .bench-row:hover) { background: none; }
+.bench .rows .bench-row::after { inset: 0 -8px; }
+.bench .rows .bench-row:hover::after { background: var(--hover); }
+.bench .rows li:has(> .icon) .bench-row::after { right: 0; }
+/* Its buttons on a line of their own: the column is narrow. */
+.bench .sec .rows > .g-stopped { display: grid; gap: 8px; padding: 4px 0 8px; }
+
+@media (max-width: 639px) { .b-acts > [data-act="open"] { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .b-name > svg { transition: none; } }
+
+/* ---------- The small window beside the icon in the system's bar (`small.tsx`) ---------- */
+/* A page of its own, as wide as its window; what waits and what runs are the workbench's rows. */
+
+html[data-small] body { background: var(--mat-float); font-size: 13px; }
+html[data-small] #root { display: flex; flex-direction: column; }
+.s-win { flex: none; width: 100%; max-height: 100vh; display: flex; flex-direction: column; background: var(--mat-float); }
+/* What stays in its place is the edge at the bar. */
+.s-win.up { margin-top: auto; }
+/* macOS: the window has no shape or edge but the page's; elsewhere the system rounds it and draws its edge. */
+html[data-small][data-platform="darwin"] body { background: transparent; }
+html[data-small][data-platform="darwin"] .s-win { position: relative; border-radius: var(--r-float); overflow: hidden; }
+html[data-small][data-platform="darwin"] .s-win::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--ring); pointer-events: none; }
+.s-win > :not(.s-in) { flex: none; }
+.s-low { display: flow-root; }
+
+.s-head { display: flex; align-items: center; gap: 4px; padding: 8px 8px 4px 16px; }
+.s-head > b { margin-right: auto; font-weight: 600; line-height: 20px; }
+
+.s-in { flex: 0 1 auto; min-height: 0; max-height: 472px; padding: 0 8px; overflow-y: auto; overscroll-behavior: contain; outline: none; }
+.s-in > .stack { gap: 4px; padding-bottom: 4px; }
+.s-in:has(+ .s-low > .s-foot:first-child) > .stack { padding-bottom: 8px; }
+.s-none { margin: 0; padding: 12px 8px; font-size: 13px; line-height: 20px; color: var(--fg-3); }
+.s-win .sec { gap: 0; }
+.s-win .sec h3 { padding: 8px 8px 0; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--fg-3); }
+.s-win .sec h3 .count { height: auto; min-width: 0; margin-left: 4px; padding: 0; background: none; color: var(--wait); font-size: 12px; line-height: inherit; }
+/* Rows on the window's own ground: no sheet under them, no lines between. */
+.s-win .b-sheet { border-radius: 0; background: none; box-shadow: none; }
+.s-win .b-sheet > li { border: 0; border-radius: var(--r-row); }
+.s-win .b-sheet > li:has(> .bench-row) { min-height: 44px; padding: 0 4px 0 8px; }
+.s-win [data-sec="next"] li:has(> .bench-row) { padding-right: 8px; }
+.s-win .bench-row { font-size: 13px; }
+.s-win .bench-row::after { inset: 0 -4px 0 -8px; }
+.s-win li > .icon { position: relative; z-index: 1; flex: none; color: var(--fg-2); }
+.s-win li.gone > :not(.b-head, .b-acts) { opacity: 0.6; }
+.s-win .b-ask { padding: 8px; }
+.s-win .b-title { font-size: 13px; }
+.s-win .b-acts > .btn { max-width: 100%; }
+.s-win .b-acts > [data-act="open"] { margin-left: 0; }
+/* A command answered by yes or no: its session is opened by its title. */
+.s-win .b-ask[data-kind="key"] .b-acts > [data-act="open"] { display: none; }
+
+.s-failed { margin: 0; padding: 4px 16px 0; font-size: 12px; line-height: 16px; color: var(--bad); overflow-wrap: anywhere; }
+.s-begin { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 8px 8px; padding: 4px 4px 4px 12px; border-radius: var(--r-float); background: var(--sunk); }
+.s-begin > input { flex: 1 1 96px; min-width: 0; height: var(--h-s); padding: 0; border: 0; background: transparent; outline: 0; }
+/* The line has the keys whenever the window opens: marked as the app's own input is, not as something gone to. */
+.s-begin:has(> input:focus) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 30%, transparent); }
+.s-begin > .choose { flex: 0 1 auto; max-width: 128px; background: transparent; color: var(--fg-2); }
+.s-begin > .choose:is(:hover, [aria-expanded="true"]) { background: var(--hover-strong); }
+.s-begin > .go { width: var(--h-s); height: var(--h-s); }
+/* The projects to choose from, in the window itself: on the side it grows to, so the line stays where it is. */
+.s-begin > .choices { order: 1; flex: 1 0 100%; position: static; display: flex; max-height: 208px; margin: 4px 0 4px -8px; padding: 0; border-radius: 0; background: none; box-shadow: none; animation: none; }
+.s-begin.up > .choices { order: -1; }
+
+.s-foot { display: flex; align-items: center; min-height: 44px; padding: 8px 8px 8px 16px; border-top: 1px solid var(--edge); font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.s-foot > .btn { margin-left: auto; }
+@media (forced-colors: active) {
+  .s-win { border: 1px solid CanvasText; }
+}

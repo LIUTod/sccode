@@ -273,6 +273,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .tab-add { width: 30px; height: 30px; display: grid; place-items: center; border: 0; background: transparent; color: var(--fg-2); border-radius: var(--r-pill); flex: none; margin-bottom: 2px; transition: background var(--t-press) linear; }
 .tab-add:hover { background: var(--hover-strong); color: var(--fg); }
 .tab-add svg { width: 16px; height: 16px; }
+.tab-add.more { width: 20px; margin-left: -4px; color: var(--fg-3); }
+.tab-add.more svg { width: 12px; height: 12px; }
+.tab-add.more:is(:hover, [aria-expanded="true"]) { background: var(--hover-strong); color: var(--fg); }
 /* A tab's state: an arc that turns while it works, a dot that breathes while it waits for you, a still dot when done unseen */
 .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; position: relative; }
 .dot.running { width: 11px; height: 11px; border: 1.75px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: turn 0.8s steps(16) infinite; }
@@ -701,66 +704,19 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .search { width: 100%; height: 32px; border: 0; border-radius: var(--r-pill); padding: 0 12px; background: var(--sunk); }
 .search:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
 
-/* The workbench: groups and rows, no boxes and no lines; a column with nothing in it leaves the whole width to the other.
-   Everything in a column begins on one line: the names of the groups, the words of the rows, the tokens used. A row's dot
-   hangs before that line, and its ground reaches as far. Every row is 44 high and a group's name with its room 44 too, so
-   that the rows of both columns stand side by side. */
+/* Groups of rows under a name: the workbench's, a window's */
 .overview { padding: calc(var(--tools-h) + 24px) var(--gutter) calc(var(--composer-h) + 32px); }
-.overview > .bench { --hang: 20px; max-width: var(--wide); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
-.bench-grid { display: grid; gap: 20px 40px; grid-template-columns: minmax(0, 1fr); }
-.stack { display: grid; gap: 20px; align-content: start; min-width: 0; }
+.stack { display: grid; gap: 24px; align-content: start; min-width: 0; }
 .stack:empty { display: none; }
 .sec { display: grid; gap: 8px; align-content: start; min-width: 0; }
-.bench .stack > .sec { gap: 4px; }
 .sec h3 { margin: 0; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--fg); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.bench .sec h3 .count { height: auto; margin-left: 4px; padding: 0; background: none; color: var(--wait); font-size: 12px; line-height: inherit; }
-.bench .stack h3 :is(.time, .link) { font-size: 12px; font-weight: 400; color: var(--fg-3); }
-.bench .stack .link { color: var(--fg-3); }
-.bench .stack .link:hover { color: var(--fg); text-decoration: none; }
-.bench .sec > .link { justify-self: start; min-height: 24px; }
 .sec p { margin: 0; line-height: 20px; color: var(--fg-2); }
 .sec > p { color: var(--fg-3); }
 .rows { list-style: none; margin: 0 -10px; padding: 0; display: grid; gap: 1px; }
 .rows li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-row); min-width: 0; font-size: 14px; transition: background var(--t-press) linear; }
-.rows li:has(.row-btn):hover { background: var(--hover); }
-.rows .row-btn:hover > span:first-of-type { text-decoration: none; }
 .rows .grow { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .rows .grow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows .why { font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bench .sec .rows { margin: 0 -8px 0 calc(-1 * var(--hang)); gap: 0; }
-.bench .sec .rows > li { padding: 0; }
-.bench .sec .rows > li:hover { background: var(--hover); }
-.bench .sec .rows > li.gone { opacity: 0.6; }
-.bench .rows > li > button:only-child, .bench .sec .rows > .g-stopped { position: relative; width: 100%; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px var(--hang); border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 14px; text-align: left; }
-.bench .sec .rows > .g-stopped { gap: 8px; }
-.bench .sec .rows > li > button:only-child:active { background: var(--hover-strong); transform: none; }
-.bench .rows > li > button:only-child:focus-visible { outline-offset: -2px; }
-.bench .rows .slot { position: absolute; inset: 4px auto 4px 4px; width: 12px; height: auto; }
-/* Of two lines, the dot belongs to the first. */
-.bench .rows :has(> .grow > .why) > .slot { bottom: auto; height: 20px; }
-.bench .rows .grow { flex: 1; min-width: 0; display: grid; gap: 0; }
-.bench .rows .grow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
-.bench .rows .grow > .why { line-height: 16px; }
-.bench .rows button > :is(.time, .tag) { flex: none; display: inline-flex; align-items: center; gap: 8px; }
-.bench .rows button > .time > .ell { max-width: 112px; }
-.bench .rows button > .tag { font-size: 12px; font-weight: 500; color: var(--wait); white-space: nowrap; }
-.bench-used { box-sizing: content-box; width: 100%; min-width: 0; height: 36px; margin: 0 -8px 0 calc(-1 * var(--hang)); padding: 0 8px 0 var(--hang); display: flex; align-items: center; gap: 12px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 14px; font-weight: 600; text-align: left; transition: background var(--t-press) linear; }
-.bench-used:hover { background: var(--hover); }
-.bench-grid > .bench-used:active { background: var(--hover-strong); transform: none; }
-.bench-used:focus-visible { outline-offset: -2px; }
-.bench-used > :nth-child(2) { margin-left: auto; }
-.bench-used small { font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.bench-lacks { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
-.mini-days { display: flex; align-items: flex-end; gap: 2px; height: 16px; width: 84px; }
-.mini-days i { flex: 1; border-radius: var(--r-hair) var(--r-hair) 0 0; background: var(--fg-3); opacity: 0.45; }
-.mini-days i.now { background: var(--fg-2); opacity: 1; }
-/* Side by side, the tokens used stand under the first column, wherever the second one ends. */
-@container app (min-width: 700px) {
-  .bench-grid:not(:has(> .stack:empty)) { grid-template-rows: auto 1fr; }
-  .bench-grid:not(:has(> .stack:empty)) > .stack + .stack { grid-column: 2; grid-row: 1 / span 2; }
-  .bench-grid:not(:has(> .stack:empty)) > .bench-used { grid-column: 1; align-self: start; }
-}
-@media (max-width: 639px) { .overview > .bench { --hang: 16px; } .bench .rows .slot { left: 2px; } }
 
 /* The input: a card floating over the page. Its words, its icons and the words in its menus stand on two lines: 16 and
    40 from its edge; a well in it stands 8 from the edge, its corner 8 less than the card's own. */
@@ -873,15 +829,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .capsule .ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px; }
 /* The line parts it from the words under it, where there are any. */
 .capsule .ask:has(~ .words:not([hidden])) { box-shadow: 0 1px 0 var(--edge); }
-.capsule .ask > :is(.q-head, .file-head, .page-act, .q-text, .rule, p) { padding-inline: 8px; }
+.capsule .ask > :is(.q-head, .q-text, .rule, p) { padding-inline: 8px; }
 .capsule .ask .q-head .rest { font-weight: 400; color: var(--fg-3); }
 .capsule .ask p { margin: 0; font-size: 14px; line-height: 1.6; }
-.capsule .ask .page-act { margin: 0; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; }
-.capsule .ask .page-act > span { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.capsule .ask .page-act > code { flex: 1 1 0; min-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
-/* 長的命令露出半行：看得出下面還有 */
-.capsule .ask .cmd { margin: 0; padding: 8px; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(8px + 7.5lh); overflow: auto; overscroll-behavior: contain; }
-.capsule .ask .cmd:focus-visible { outline-offset: -2px; }
 .capsule .ask .rule { font-size: 12px; color: var(--fg-3); line-height: 1.55; }
 .capsule .ask .rule code { font-family: var(--mono); font-size: 12px; color: var(--fg-2); margin: 0 4px; overflow-wrap: anywhere; }
 .capsule .ask .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1083,6 +1033,10 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 .notices { position: absolute; left: 50%; top: calc(var(--tools-h) + 8px); transform: translateX(-50%); z-index: 7; width: max-content; max-width: calc(100% - 32px); display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 8px; pointer-events: none; }
 /* A window open at the top keeps its title and its keys: the notices stand beside it where there is room (`860px` further down), else at the top, between the two. */
 .stage:has(> .panel:is(.at-tr, .at-tl)) ~ .notices, .stage.full ~ .notices { top: 16px; }
+/* The sessions' head has two buttons with words: what is said stands between its title and them; where it is too narrow for that, under the head. */
+.stage:has(> .is-sessions) ~ .notices { left: calc(50% - 160px); max-width: 336px; }
+@container app (max-width: 799px) { .stage:has(> .is-sessions) ~ .notices { left: calc(50% - 56px); max-width: calc(100% - 270px); } }
+@container app (max-width: 559px) { .stage:has(> .is-sessions) ~ .notices { left: 50%; top: calc(var(--tools-h) + 64px); max-width: calc(100% - 32px); } }
 .banner { display: flex; align-items: center; gap: 8px; min-height: var(--h-m); max-width: min(560px, 100%); padding: 6px 16px 6px 12px; border-radius: var(--r-float); overflow-wrap: anywhere; font-size: 13px; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg); pointer-events: auto; animation: toast-in var(--t-slide) var(--ease-out); }
 .banner .link { flex: none; font-size: 13px; }
 /* 檔名和它所在的文件夾，一行；整條在懸停時 */
@@ -1136,13 +1090,17 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 /* The other readings when there is room after the six tools: the numbers, then with their names. */
 @container app (min-width: 780px) { .tool.meters { gap: 12px; } .tool.meters :is(.m, .wave) { display: inline-flex; } .meters .m small { display: none; } .meters .m small.unit { display: inline; } }
 @container app (min-width: 900px) { .meters .m small { display: inline; } }
+/* A fourth and a fifth (what is left with the service, the budget) take the room of the names, then of the speed, then of how soon the last answer began. */
+@container app (max-width: 899px) { .tool.meters:is([data-many="4"], [data-many="5"]) [data-m="speed"], .tool.meters[data-many="5"] [data-m="first"] { display: none; } }
+@container app (max-width: 1019px) { .meters[data-many="4"] .m small:not(.unit) { display: none; } }
+@container app (max-width: 1099px) { .meters[data-many="5"] .m small:not(.unit) { display: none; } }
+@container app (max-width: 999px) { :lang(en) .tool.meters:is([data-many="4"], [data-many="5"]) [data-m="speed"], :lang(en) .tool.meters[data-many="5"] [data-m="first"] { display: none; } }
+@container app (max-width: 1139px) { :lang(en) .meters[data-many="4"] .m small:not(.unit) { display: none; } }
+@container app (max-width: 1239px) { :lang(en) .meters[data-many="5"] .m small:not(.unit) { display: none; } }
 @container app (min-width: 860px) {
   .stage:not(.full):has(> .panel:is(.at-tr, .at-tl)) ~ .notices { top: calc(var(--tools-h) + 8px); max-width: calc(100% - 522px); }
   .stage:not(.full):has(> .panel.at-tr) ~ .notices { left: calc((100% - 490px) / 2); }
   .stage:not(.full):has(> .panel.at-tl) ~ .notices { left: calc((100% + 490px) / 2); }
-}
-@container app (min-width: 700px) {
-  .bench-grid:not(:has(> .stack:empty)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 /*
  * English words take more room than Chinese ones: a session's wide tools and all its meters need about 885px. Until

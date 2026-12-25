@@ -2,7 +2,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -11,7 +11,7 @@ import type { HandContext } from '@sccode/kernel';
 
 import type { Confinement } from './lock/confine.ts';
 import { lockOf, type Mode } from './lock/lock.ts';
-import { placesFor, readOnly, real, type Places } from './lock/places.ts';
+import { placesFor, readOnly, real, writeVerdict, type Places } from './lock/places.ts';
 import { olderHere } from './encoding.ts';
 import { hashOf } from './keep.ts';
 import { KEEP_FILE_BYTES, KEEP_HEAD, KEEP_TAIL } from './output.ts';
@@ -136,13 +136,14 @@ describe('long output', () => {
 
   it('a command that prints without end: what is kept stops at the limit, and its time still ends it', async () => {
     const { hand, files } = setup();
-    const result = await hand.run({ command: 'yes 0123456789', timeout: 1 }, context('c4.4').ctx);
+    // Time enough to print that much on a slow computer too.
+    const result = await hand.run({ command: 'yes 0123456789', timeout: 6 }, context('c4.4').ctx);
     expect(result.ok).toBe(false);
-    expect(result.text).toMatch(/\(stopped after 1 s: it ran past its time\)$/);
+    expect(result.text).toMatch(/\(stopped after 6 s: it ran past its time\)$/);
     expect(result.text).toContain(`the output was cut at ${String(KEEP_FILE_BYTES / (1024 * 1024))} MiB: the part before the cut is kept in ${join(files, result.file!.slice('files/'.length))}`);
     expect(readdirSync(files)).toEqual([result.file!.slice('files/'.length)]);
     expect(statSync(join(files, result.file!.slice('files/'.length))).size).toBe(KEEP_FILE_BYTES);
-  });
+  }, 30_000);
 
   it('short output stays inline, with no file', async () => {
     const { hand, files } = setup();
@@ -441,5 +442,40 @@ describe('how each shell is asked', () => {
   it.skipIf(!existsSync('/bin/zsh'))('zsh: a word that begins with =, and a pattern that matches nothing, stand as written', () => {
     const { argv } = commandLine('/bin/zsh', 'echo ==== && echo --include=*.nope');
     expect(spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8' }).stdout).toBe('====\n--include=*.nope\n');
+  });
+});
+
+describe('folders outside the project opened to a command', () => {
+  it('each asked for, and only they are opened, for that command; a no to one, and nothing runs', async () => {
+    const { root, hand, tables, asked } = setup({ answer: true });
+    const own = join(root, 'person', '.own');
+    mkdirSync(own, { recursive: true });
+    const gone = context();
+    expect(await hand.run({ command: 'echo ran', writable: [own, `${own}/run`] }, gone.ctx)).toMatchObject({ ok: true, text: 'ran' });
+    // They lie in a temporary folder, which may be written anyway: nothing is asked for them.
+    expect(asked).toEqual([]);
+    expect(tables).toHaveLength(1);
+    expect(await hand.run({ command: 'echo ran', writable: [join(root, 'home')] }, gone.ctx)).toMatchObject({ ok: false });
+    writeFileSync(join(root, 'file'), '');
+    expect(await hand.run({ command: 'echo ran', writable: [join(root, 'file')] }, gone.ctx)).toEqual({ ok: false, text: `Not run: writable names folders, and ${join(root, 'file')} is a file.` });
+    expect(tables).toHaveLength(1);
+  });
+
+  it('outside any temporary folder: the person\'s yes is what is recorded, their no runs nothing; what the lock refused is said', async () => {
+    const outside = join(homedir(), '.sccode-shell-test-not-there', 'run');
+    const yes = setup({ answer: true });
+    const { ctx, gates } = context();
+    expect(await yes.hand.run({ command: 'echo ran', ...(process.platform === 'linux' ? {} : { writable: [outside] }) }, ctx)).toMatchObject({ ok: true });
+    if (process.platform !== 'linux') {
+      expect(yes.asked).toEqual([`write in a folder outside the project: ${outside}`]);
+      expect(gates).toEqual([expect.objectContaining({ allow: true, by: 'person' })]);
+      expect([outside, join(homedir(), '.sccode-shell-test-other')].map((path) => writeVerdict(path, yes.tables[0]!))).toEqual(['writable', 'outside']);
+    }
+    const no = setup({ answer: false });
+    expect(await no.hand.run({ command: 'echo ran', writable: [outside] }, context().ctx)).toEqual({ ok: false, text: `Not run. The person said no: write in a folder outside the project: ${outside}` });
+    expect(no.tables).toEqual([]);
+    const path = join(homedir(), '.sccode-shell-test-not-there');
+    const said = await no.hand.run({ command: `echo "sh: ${path}: Operation not permitted"; exit 1` }, context().ctx);
+    expect(said.text).toBe(`sh: ${path}: Operation not permitted\n(exit code 1)\n(the lock lets nothing be written at ${path}, outside the project; writable opens the folders it names)`);
   });
 });

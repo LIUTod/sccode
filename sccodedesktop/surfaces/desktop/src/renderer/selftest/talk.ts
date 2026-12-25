@@ -171,7 +171,7 @@ export const walk: AreaWalk = {
     'talk-waiting': '等批准的一步：橙點和「待批准」在行的右端', 'talk-wait-right': '在行的右端', 'talk-wait-still': '橙點不動',
     'talk-thinking': '步驟之後思考：寫在工作行裡，右邊是秒數', 'talk-thinking-row': '同一行，不另起一行', 'talk-thinking-time': '秒數和轉圈在右端', 'talk-thought': '回答前的思考：和工作行同一種底', 'talk-thought-row': '和工作行同底同高',
     'talk-link': '外鏈：箭頭跟着字，句號跟着箭頭', 'talk-link-line': '箭頭不單獨佔一行', 'talk-bubble': '氣泡四角一樣圓',
-    'talk-end': '一輪的收尾和批准的回執居中', 'talk-end-centre': '收尾在正中', 'talk-receipt': '本會話批准的回執', 'talk-receipt-centre': '回執在正中', 'talk-receipt-code': '命令有底色',
+    'talk-end': '一輪的收尾', 'talk-end-left': '和正文左對齊', 'talk-end-took': '寫著用時', 'talk-receipt': '本會話批准的回執', 'talk-receipt-centre': '回執在正中', 'talk-receipt-code': '命令有底色',
     'talk-rewrite-left': '改寫：撤銷還沒完成就去了別的標籤', 'talk-rewrite-others': '別的標籤的輸入框沒有多出文字', 'talk-rewrite-own': '文字在它自己的輸入框裡',
     'talk-acts': '說過的話下面：四個操作，都帶圖標', 'talk-acts-four': '复制、改写、从这里另开、回到这一轮之前',
     'talk-forked': '从这里另开：新標籤帶着此前的對話，這條內容在輸入框', 'talk-fork-tab': '多了一個標籤', 'talk-forked-twice': '同一條再另开一次：兩個同名的標籤', 'talk-fork-times': '寫着時間', 'talk-fork-apart': '時間沒有被截掉', 'talk-fork-named': '標籤是原會話的名字，寫着另開',  'talk-fork-words': '內容在輸入框裡', 'talk-fork-carries': '帶着此前的對話，不帶這一條',
@@ -207,7 +207,10 @@ export const walk: AreaWalk = {
     const col = (): number => centre(document.querySelector('.col') ?? undefined);
     const last = (): HTMLElement | undefined => all('.msg.ended .foot-line').at(-1);
     last()?.scrollIntoView({ block: 'center' });
-    await step('talk-end', [['talk-end-centre', () => Math.abs(centre(last()) - col()) < 1.5]]);
+    await step('talk-end', [
+      ['talk-end-left', () => Math.abs((last()?.firstElementChild?.getBoundingClientRect().left ?? 0) - (document.querySelector('.msg.agent .md')?.getBoundingClientRect().left ?? -9)) < 1.5],
+      ['talk-end-took', () => /^用时 \d+ (?:秒|分)/.test(last()?.textContent ?? '')],
+    ]);
     show('.msg.receipt');
     await step('talk-receipt', [
       ['talk-receipt-centre', () => { const parts = [...(document.querySelector('.msg.receipt')?.children ?? [])].map((one) => one.getBoundingClientRect()); return parts.length > 0 && Math.abs((parts[0]!.left + parts.at(-1)!.right) / 2 - col()) < 1.5; }],

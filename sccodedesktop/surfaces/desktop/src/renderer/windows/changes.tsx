@@ -124,6 +124,7 @@ export function Changes({ session }: { readonly session: SessionState }) {
   const notes = (
     <>
       {changed?.why === undefined ? null : <p className="undo-note">{t('没有项目快照：通过命令修改的文件未列出。')}</p>}
+      {view.scope === 'head' && head.value?.unlisted === true ? <p className="undo-note">{t('文件过多：未跟踪的文件未列出。')}</p> : null}
       {changed === undefined || changed === null || changed.count <= changed.files.length ? null : <p className="muted small">{t('仅列出前 {n} 个文件。', { n: changed.files.length })}</p>}
     </>
   );

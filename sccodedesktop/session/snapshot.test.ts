@@ -31,8 +31,8 @@ import { real, type Asking, type Confinement } from '@sccode/hands';
 import type { Answer, Model } from '@sccode/kernel';
 
 import { APP_SEED, openSession, type Session } from './session.ts';
-import { openSnapshots } from './snapshot.ts';
-import { posixShell } from './testing.ts';
+import { openSnapshots, type Snapshots } from './snapshot.ts';
+import { patient, posixShell } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -46,7 +46,7 @@ const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap
 const run = (command: string): Answer => ({ said: [], calls: [{ tool: 'shell', args: { command } }], cost: {}, finish: 'calls' });
 const done: Answer = { said: [{ type: 'text', text: 'Done.' }], calls: [], cost: {}, finish: 'end' };
 
-function setup(answers: Answer[], git = false) {
+function setup(answers: Answer[], git = false, waits?: (store: Snapshots) => Snapshots) {
   const root = mkdtempSync(join(tmpdir(), 'sccode-snapshot-'));
   made.push(root);
   const home = openHome(join(root, '.sccode'), APP_SEED);
@@ -60,7 +60,7 @@ function setup(answers: Answer[], git = false) {
       return next;
     },
   };
-  const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC' });
+  const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ...(waits === undefined ? {} : { snapshots: waits(openSnapshots(join(root, 'store'), project)) }) });
   open.push(session);
   return { project, session };
 }
@@ -85,7 +85,7 @@ describe('instructions for agents in folders below the project', () => {
   });
 
   it('are known from the snapshot: one a folder, none of what is ignored; the model is told where', async () => {
-    const { project, session } = setup([done], true);
+    const { project, session } = setup([done], true, patient);
     const put = (path: string, text = 'Rules.\n'): void => {
       mkdirSync(dirname(join(project, path)), { recursive: true });
       writeFileSync(join(project, path), text);
@@ -519,5 +519,29 @@ describe('what an undo would not bring back', () => {
     expect(await lost('web')).toEqual([['web/.env', 'ignored']]);
     expect(await lost('vendor/lib')).toEqual([['vendor/lib', 'not-kept']]);
     expect(await lost('')).toEqual([['data', 'ignored'], ['web/.env', 'ignored']]);
+  });
+
+  it('held against the snapshot a turn began from: what is ignored and came since is none, but for files that hold keys', async () => {
+    const root = real(mkdtempSync(join(tmpdir(), 'sccode-since-')));
+    made.push(root);
+    const project = join(root, 'project');
+    const write = (path: string): void => {
+      mkdirSync(join(project, path, '..'), { recursive: true });
+      writeFileSync(join(project, path), 'x');
+    };
+    for (const path of ['src/a.ts', 'data/old.sqlite', 'made/old.txt', '.env']) write(path);
+    writeFileSync(join(project, '.gitignore'), 'data/\nmade/\nfresh/\n.env*\n*.tgz\n');
+    const snapshots = openSnapshots(join(root, 'store'), project);
+    const began = await snapshots.take();
+    for (const path of ['app.tgz', 'fresh/a', 'fresh/b', 'made/new.txt', '.env.local']) write(path);
+    const lost = async (...paths: string[]) => (await snapshots.lost(paths.map((path) => join(project, path)), began)).map((one) => relative(project, one.path).replaceAll(sep, '/'));
+    expect(await lost('app.tgz', 'fresh', 'fresh/a')).toEqual([]);
+    expect(await lost('data', 'data/old.sqlite', '.env')).toEqual(['data', 'data/old.sqlite', '.env']);
+    // In a folder that was there, one that came since cannot be told from the rest: git names the folder.
+    expect(await lost('made', 'made/new.txt')).toEqual(['made', 'made/new.txt']);
+    expect(await lost('.env.local')).toEqual(['.env.local']);
+    write('fresh/id_rsa');
+    expect(await lost('fresh')).toEqual(['fresh']);
+    expect(await lost('src')).toEqual([]);
   });
 });

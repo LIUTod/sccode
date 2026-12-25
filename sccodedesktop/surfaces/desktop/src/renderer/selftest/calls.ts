@@ -77,12 +77,12 @@ async function standsIn({ step }: Walk): Promise<void> {
   await actions.send('look around');
   await ended();
   const notes = (words: string): number => [...document.querySelectorAll('.msg.note')].filter((one) => one.textContent === words).length;
-  await step('calls-fallback-went-on', [['calls-fallback-said', () => notes('large-2026 无法使用（模型服务繁忙），本轮由备用模型 small-2026 继续') === 1], ['calls-fallback-done', () => present('.msg.ended .foot') && !present('.failure')]]);
+  await step('calls-fallback-went-on', [['calls-fallback-said', () => notes(`${OWN} 无法使用（模型服务繁忙），本轮由备用模型 spare 继续`) === 1], ['calls-fallback-done', () => present('.msg.ended .foot') && !present('.failure')]]);
   await changeConnections({ put: 'spare', settings: { protocol: 'openai', model: 'small-2026', baseUrl: 'http://spare.test/v1', window: 2000 } });
   await actions.send('look around');
   await ended();
   setPrefs({ theme: 'light' });
-  await step('calls-fallback-small', [['calls-fallback-why-not', () => [...document.querySelectorAll('.msg.note')].some((one) => /^备用模型 small-2026 的上下文为 2000，当前对话约 \d/.test(one.textContent ?? ''))], ['calls-fallback-failed', () => present('.failure') && [...document.querySelectorAll('.msg')].at(-1)?.querySelector('.failure') !== null]]);
+  await step('calls-fallback-small', [['calls-fallback-why-not', () => [...document.querySelectorAll('.msg.note')].some((one) => /^备用模型 spare 的上下文为 2000，当前对话约 \d/.test(one.textContent ?? ''))], ['calls-fallback-failed', () => present('.failure') && [...document.querySelectorAll('.msg')].at(-1)?.querySelector('.failure') !== null]]);
   setPrefs({ theme: 'dark' });
   await changeConnections({ remove: 'spare' });
 }

@@ -70,6 +70,15 @@ describe('the table', () => {
     expect(next.writable).not.toContain(user);
   });
 
+  it('what installs and builds of common tools keep in the person\'s folder is writable; their settings, sign-ins and programs are not', () => {
+    const { user, places } = world();
+    const verdict = (path: string): string => writeVerdict(join(user, path), places);
+    for (const path of ['.gradle/caches/x', '.gradle/daemon/8/x.log', '.gradle/wrapper/dists/x', '.m2/wrapper/x', '.nuget/packages/x', 'go/pkg/sumdb/x', '.yarn/berry/index/x', '.cocoapods/repos/x', '.docker/buildx/x']) expect([path, verdict(path)]).toEqual([path, 'writable']);
+    for (const path of ['.gradle/gradle.properties', '.gradle/init.d/x.gradle', '.m2/settings.xml', '.docker/config.json', '.kube/config', '.cargo/config.toml', '.cargo/bin/x', 'go/bin/x', '.nuget/NuGet/NuGet.Config', '.composer/auth.json', '.terraformrc', '.android/debug.keystore', '.yarnrc.yml', '.npmrc', '.config/x/y', '.local/bin/x', '.zshrc', '.ssh/x', 'Library/LaunchAgents/x.plist']) {
+      expect([path, verdict(path)]).toEqual([path, 'outside']);
+    }
+  });
+
   it('no folder on PATH is writable: pnpm\'s global folder holds programs, only its store is a cache', () => {
     const { user, places } = world();
     expect(CACHES.some((cache) => /(^|\/)pnpm$/.test(cache))).toBe(false);
@@ -565,8 +574,85 @@ describe('the lock\'s decisions', () => {
     const names = (text: string, dialect?: 'posix' | 'powershell'): boolean => homeNamed(text, dialect === undefined ? undefined : { cwd: project, dialect }, places, user).length > 0;
     for (const text of ['rm ~/.sccode/seed.md', 'rm "$HOME/.sccode/seed.md"', 'cat ${HOME}/.sccode/models.json > x', 'cd ~ && rm -r .sccode', 'X=~/.sccode/a node b.js', 'tool --into=~/.sccode', 'echo x >~/.sccode/seed.md']) expect([text, names(text, 'posix')]).toEqual([text, true]);
     for (const text of ['Remove-Item $env:USERPROFILE\\.sccode\\seed.md', 'cd ~; rm .sccode']) expect([text, names(text, 'powershell')]).toEqual([text, true]);
+    // One that only looks at what may be read is not in the way there either; one that does more, or may come upon what is not, is.
+    const saved = '$env:USERPROFILE\\.sccode\\sessions\\s\\files\\c1.txt';
+    mkdirSync(join(user, '.sccode', 'sessions', 's', 'files'), { recursive: true });
+    for (const text of [`Get-Content ${saved}`, `Get-Content "${saved}" -Tail 20`, `Select-String 'a|b' ${saved} | Select-Object -First 5`]) expect([text, names(text, 'powershell')]).toEqual([text, false]);
+    for (const text of [`Get-Content ${saved} > x`, `Get-Content ${saved}; ls`, `Get-Content ${saved} | Set-Content x`, `Set-Content ${saved} x`, "Get-Content '$env:USERPROFILE\\.sccode\\*'", 'Get-Content $env:USERPROFILE\\.sccode\\keys.json', 'gci $env:USERPROFILE\\.sccode | sls key', `Get-Content (Join-Path ${saved} x)`]) expect([text, names(text, 'powershell')]).toEqual([text, true]);
     for (const text of ["open(os.path.expanduser('~/.sccode/keys.json'))", "(Path.home() / '.sccode' / 'seed.md').write_text('')", `shutil.rmtree('${user}/.sccode')`]) expect([text, names(text)]).toEqual([text, true]);
     for (const text of ['rm ~/.sccode-old/x', 'cat ~/.sccode/skills/a/b.md > x', 'ls ~', 'git commit -m "sccode"', 'cat a.sccode > x']) expect([text, names(text, 'posix')]).toEqual([text, false]);
+  });
+
+  it('an outside service\'s tool that only reads by its name is not asked about in ask; any other is, and in careful both are', async () => {
+    const service = (looks: boolean): Action => ({ kind: 'service', what: 'tracker: x {}', server: 'tracker', tool: 'x', ...(looks ? { looks } : {}) });
+    const asks = async (mode: Mode, looks: boolean): Promise<number> => {
+      const { lock: l, asked } = lock(mode, false);
+      await l.check(service(looks), signal);
+      return asked.length;
+    };
+    expect([await asks('ask', true), await asks('ask', false), await asks('careful', true), await asks('careful', false), await asks('trust', false)]).toEqual([0, 1, 1, 1, 0]);
+    expect(await lock('read-only', true).lock.check(service(true), signal)).toMatchObject({ allow: false, rule: 'read-only' });
+  });
+
+  it('the mode changed while the person is asked: what waits is decided again, and asked only where it still has to be', async () => {
+    const { places, project } = world();
+    mkdirSync(join(project, 'data'));
+    writeFileSync(join(project, 'data', 'x'), '');
+    let mode: Mode = 'careful';
+    let turning = new AbortController();
+    const asked: string[] = [];
+    const answers: ((yes: boolean) => void)[] = [];
+    const turn = (to: Mode): void => {
+      mode = to;
+      turning.abort();
+      turning = new AbortController();
+    };
+    const l = lockOf({
+      places,
+      confinement: working,
+      mode: () => mode,
+      turned: () => turning.signal,
+      undo: { project, lost: async (paths) => paths.map((path) => ({ path, why: 'ignored' as const })) },
+      ask: (question, stopped) =>
+        new Promise((done) => {
+          asked.push(question.why);
+          answers.push(done);
+          stopped.addEventListener('abort', () => done(undefined), { once: true });
+        }),
+    });
+    const waits = async (n: number): Promise<void> => {
+      for (let i = 0; i < 200 && asked.length < n; i += 1) await new Promise((next) => setTimeout(next, 5));
+    };
+    const line = (command: string): Action => ({ kind: 'run', command, unconfined: false, shell: { cwd: project } });
+    const everyday = l.check(line('npm test'), signal);
+    const push = l.check(line('git push'), signal);
+    const gone = l.check(line('rm -rf data'), signal);
+    await waits(3);
+    turn('ask');
+    expect(await everyday).toMatchObject({ allow: true, by: 'rule', rule: 'confined' });
+    await waits(5);
+    expect([...asked.slice(3)].sort()).toEqual(['cannot be taken back: rm -rf data', 'reaches beyond this computer: git push']);
+    // Everything let through: but what cannot be taken back, and was asked about already, still waits for its answer.
+    turn('trust');
+    expect(await push).toMatchObject({ allow: true, by: 'rule', rule: 'trust' });
+    await waits(6);
+    expect(asked.slice(5)).toEqual(['cannot be taken back: rm -rf data']);
+    answers.at(-1)!(false);
+    expect(await gone).toMatchObject({ allow: false, by: 'person' });
+    // One that comes after is let through with the rest; a stop is still a stop, and a no is not asked about again.
+    expect(await l.check(line('rm -rf data'), signal)).toMatchObject({ allow: true, rule: 'trust' });
+    turn('careful');
+    const stop = new AbortController();
+    const stopped = l.check(line('npm test'), stop.signal);
+    await waits(7);
+    stop.abort();
+    expect(await stopped).toMatchObject({ allow: false });
+    // Read-only: nothing is left to ask.
+    const written = l.check({ kind: 'write', path: join(project, 'a') }, signal);
+    await waits(8);
+    turn('read-only');
+    expect(await written).toMatchObject({ allow: false, rule: 'read-only' });
+    expect(asked).toHaveLength(8);
   });
 
   it('where nothing shuts commands in, every decision says so', async () => {
@@ -605,6 +691,8 @@ describe('shutting commands in', () => {
       '(deny file-write* (literal "/work/home/service.sock"))',
       '(deny appleevent-send)',
       '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))',
+      '(allow process-exec (literal "/bin/ps") (with no-sandbox))',
+      '(allow process-exec (literal "/usr/bin/top") (with no-sandbox))',
     ]);
     expect(seatbeltProfile(looking(places, ['/work/project/.env'])).split('\n')).toEqual(expect.arrayContaining(['(deny network*)', '(deny file-read* (subpath "/work/home/keys.json") (subpath "/work/home/browser") (subpath "/work/project/.env"))']));
     // A folder of the work never to be read stays where it is, and so does what is in it: under another name the next command would find it.
@@ -765,6 +853,9 @@ describe('shutting commands in', () => {
   });
 
   it.skipIf(!here.working || here.kind !== 'seatbelt')('a program shut in can open terminals of its own, and write to no one else’s', () => {
+    // Nor is it kept from seeing what runs.
+    const listed = here.wrap(['/bin/sh', '-c', 'ps -o pid= -p $$'], world().places);
+    expect(spawnSync(listed[0]!, listed.slice(1), { encoding: 'utf8' }).stdout.trim()).toMatch(/^\d+$/);
     const { project, places: table } = world();
     const python = spawnSync('/usr/bin/which', ['python3'], { encoding: 'utf8' }).stdout.trim();
     if (python === '') return;
@@ -777,5 +868,46 @@ code = "import os,pty,sys\\nm,s=pty.openpty()\\nos.write(s,b'x')\\nprint('own ok
 sys.stdout.write(subprocess.run(sys.argv[1:] + [sys.executable, '-c', code.encode().decode('unicode_escape'), name], capture_output=True, text=True).stdout)
 `, ...here.wrap([], table)], { encoding: 'utf8', cwd: project });
     expect(other.stdout.trim().split('\n')).toEqual(['own ok', 'other refused']);
+  });
+});
+
+describe('what waits for how things were to be kept', () => {
+  const lock = (ready: (signal: AbortSignal) => Promise<void>) => {
+    const { places } = world();
+    return { places, lock: lockOf({ places, confinement: { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] }, mode: () => 'trust', ask: async () => undefined, ready }) };
+  };
+  const actions = (path: string): readonly Action[] => [
+    { kind: 'write', path },
+    { kind: 'run', command: 'true', unconfined: false },
+    { kind: 'seed', path, theirs: false },
+    { kind: 'unattended', what: 'x' },
+    { kind: 'service', what: 'x' },
+    { kind: 'services', what: 'x', changed: false },
+    { kind: 'browse', what: 'x' },
+    { kind: 'type', what: 'x' },
+  ];
+
+  it('all that may change something, whatever the mode; what only looks does not', async () => {
+    let let1!: () => void;
+    const kept = new Promise<void>((done) => (let1 = done));
+    const { lock: its, places } = lock(() => kept);
+    const path = join(places.writable[0]!, 'a.txt');
+    const { signal } = new AbortController();
+    const over: string[] = [];
+    const asked = actions(path).map((action) => its.check(action, signal).then(() => void over.push(action.kind)));
+    await its.check({ kind: 'read', path }, signal);
+    await its.check({ kind: 'fetch', url: 'https://example.com/' }, signal);
+    expect(over).toEqual([]);
+    let1();
+    await Promise.all(asked);
+    expect(over.toSorted()).toEqual(actions(path).map((action) => action.kind).toSorted());
+  });
+
+  it('stopped while it waits: it is not let through', async () => {
+    const { lock: its, places } = lock((signal) => new Promise((done) => signal.addEventListener('abort', () => done())));
+    const stop = new AbortController();
+    const decision = its.check({ kind: 'write', path: join(places.writable[0]!, 'a.txt') }, stop.signal);
+    stop.abort();
+    expect(await decision).toMatchObject({ allow: false, rule: 'stopped' });
   });
 });

@@ -76,6 +76,33 @@ describe('installing a skill', () => {
     expect(readdirSync(join(home.derived, 'installing'))).toEqual([]);
   });
 
+  it('called otherwise here, for another has its name: only the copy says so, and only in its name', async () => {
+    const { dir, home, installer, skill } = setup();
+    const heads = {
+      'one-line': "---\r\n'name' : \"review\"\r\ndescription: Name: it says.\r\n---\r\nname: body\r\n",
+      'lines': '---\ndescription: |\n  x\n  name: not this\nname: >\n  re\n\n  view\nlicense: MIT\n---\nBody.\n',
+      'none': '\uFEFF---\ndescription: x\n---\n',
+      'same': '---\nname:   as it was  \ndescription: x\n---\n',
+    };
+    const said: Record<string, string> = {};
+    for (const [folder, head] of Object.entries(heads)) {
+      const from = skill(join(dir, folder), 'review', { 'SKILL.md': head });
+      const name = folder === 'same' ? 'as it was' : `${folder}: "2"`;
+      const looked = await installer.look({ folder: from }, name);
+      expect(looked.skills).toMatchObject([{ name, description: expect.stringMatching(/\S/) as unknown }]);
+      const [placed] = await installer.install(looked.ticket, [looked.skills[0]!.folder]);
+      said[folder] = readFileSync(join(placed!, 'SKILL.md'), 'utf8');
+      expect(readFileSync(join(from, 'SKILL.md'), 'utf8')).toBe(head);
+    }
+    expect(said).toEqual({
+      'one-line': '---\r\nname: "one-line: \\"2\\""\r\ndescription: Name: it says.\r\n---\r\nname: body\r\n',
+      'lines': '---\ndescription: |\n  x\n  name: not this\nname: "lines: \\"2\\""\nlicense: MIT\n---\nBody.\n',
+      'none': '\uFEFF---\nname: "none: \\"2\\""\ndescription: x\n---\n',
+      'same': heads.same,
+    });
+    expect(readdirSync(home.skills).sort()).toEqual(['as-it-was', 'lines-2', 'none-2', 'one-line-2']);
+  });
+
   it('one of that name there already: not touched unless told to replace it, and what was there can be had back', async () => {
     const { dir, home, history, installer, skill } = setup();
     skill(join(home.skills, 'review'), 'review', { 'old.md': 'old' });

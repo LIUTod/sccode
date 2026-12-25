@@ -55,6 +55,22 @@ describe('the history', () => {
     expect([await history.keep('touched'), history.why()]).toEqual([undefined, undefined]);
   });
 
+  it.skipIf(process.platform === 'win32')('a git that does not end is ended, its lock with it, and not begun again with the next turn', async () => {
+    const home = made();
+    const bin = join(home.root, 'bin');
+    mkdirSync(bin);
+    const own = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase "$*" in *"add --all"*) touch "$GIT_DIR/index.lock"; exec sleep 60 ;; esac\nexec '${own}' "$@"\n`, { mode: 0o755 });
+    const history = openHistory(home, async () => ({ ...process.env, PATH: `${bin}:/usr/bin:/bin` }), 2000);
+    expect(await history.keep('first')).toBeUndefined();
+    expect(history.why()).toBe('the history could not be kept: it takes longer than 2 s');
+    expect(existsSync(join(home.history, 'index.lock'))).toBe(false);
+    const before = runs.git;
+    writeFileSync(join(home.root, 'skills', '發佈', 'SKILL.md'), 'two\n');
+    expect(await history.keep('second')).toBeUndefined();
+    expect(runs.git).toBe(before);
+  });
+
   it.skipIf(process.platform === 'win32')('runs the git of the environment it is given, where this process has none', async () => {
     const home = made();
     const bin = join(home.root, 'bin');

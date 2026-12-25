@@ -2,27 +2,27 @@ import type { SessionSummary } from '@sccode/session/protocol';
 import { describe, expect, it } from 'vitest';
 
 import type { WaitingRow } from './benchrows.ts';
-import { countsOf, historyOf, outcomeOf, rowsOf, runsIn, runsStand, stateOf, within, type HistoryAsked, type HistoryItem } from './historyrows.ts';
+import { countsOf, folderNames, historyOf, lineOf, outcomeOf, projectsOf, rowsOf, runsIn, runsStand, stateOf, waitsOf, within, type HistoryAsked, type HistoryItem } from './historyrows.ts';
 
 const now = new Date(2026, 11, 23, 10, 0);
 const at = (month: number, day: number, hour = 9): string => new Date(2026, month - 1, day, hour).toISOString();
 const one = (id: string, updated: string, more: Partial<SessionSummary> = {}): SessionSummary => ({ id, project: '/w/shop', title: `task ${id}`, updated, running: false, turn: 1, ...more });
-const asked = (more: Partial<HistoryAsked>): HistoryAsked => ({ summaries: [], deleted: [], waiting: [], tabs: [], by: 'time', filter: 'all', open: {}, now, ...more });
+const asked = (more: Partial<HistoryAsked>): HistoryAsked => ({ summaries: [], deleted: [], waiting: [], unread: new Set(), filter: 'all', open: {}, now, ...more });
 const waits = (session: string, more: Partial<WaitingRow> = {}): WaitingRow => ({ key: `q:${session}`, kind: 'key', session, title: session, why: 'npm test', ...more });
 const said = (items: readonly HistoryItem[]): string[] =>
   items.map((item) => {
-    if (item.kind === 'head') return `# ${item.name}${item.date === undefined ? '' : ` ${item.date}`}${item.count === undefined ? '' : ` (${String(item.count)})`}${item.open === undefined ? '' : item.open ? ' v' : ' >'}`;
+    if (item.kind === 'head') return `# ${item.name}${item.date === undefined ? '' : ` ${item.date}`}`;
     if (item.kind === 'runs') return `= ${item.name} ${item.its.map((its) => its.id).join('+')}${item.open ? ' v' : ' >'}`;
-    if (item.kind === 'tab') return `~ ${item.tab.id}`;
-    return item.kind === 'deleted' ? `x ${item.view.id}` : `${item.run === true ? '- ' : ''}${item.summary.id}${item.waits === undefined ? '' : ` ${item.waits.tag}: ${item.waits.why}${item.waits.more === 0 ? '' : ` +${String(item.waits.more)}`}`}`;
+    return item.kind === 'deleted' ? `x ${item.view.id}` : `${item.run === true ? '- ' : ''}${item.summary.id}`;
   });
 const rows = (items: readonly HistoryItem[]): string[] => said(items).filter((row) => !row.startsWith('#'));
 
 describe('the sessions, as rows', () => {
   const summaries = [one('a', at(12, 23, 8)), one('b', at(12, 22), { project: '/w/api' }), one('c', at(12, 19)), one('d', at(12, 19, 8)), one('e', at(9, 3)), one('f', at(9, 1), { archived: at(12, 1) }), one('g', at(12, 20), { pinned: at(12, 21) })];
 
-  it('today, yesterday, a week, thirty days, then months; the pinned ones first and the archived ones folded at the end', () => {
-    expect(said(historyOf(asked({ summaries })))).toEqual(['# 置顶', 'g', '# 今天 12-23', 'a', '# 昨天 12-22', 'b', '# 近 7 天', 'c', 'd', '# 2026-09', 'e', '# 已归档和已删除', '# 已归档 (1) >']);
+  it('today, yesterday, a week, thirty days, then months; the pinned ones first, the archived ones in a place of their own', () => {
+    expect(said(historyOf(asked({ summaries })))).toEqual(['# 置顶', 'g', '# 今天 12-23', 'a', '# 昨天 12-22', 'b', '# 近 7 天', 'c', 'd', '# 2026-09', 'e']);
+    expect(said(historyOf(asked({ summaries, filter: 'archived' })))).toEqual(['# 2026-09', 'f']);
   });
   it('the latest first, however they come', () => {
     expect(said(historyOf(asked({ summaries: summaries.toReversed() })))).toEqual(said(historyOf(asked({ summaries }))));
@@ -34,38 +34,21 @@ describe('the sessions, as rows', () => {
     const heads = said(items).filter((row) => row.startsWith('#'));
     expect(heads).toEqual(['# 今天 12-23', '# 昨天 12-22', '# 近 7 天', '# 近 30 天', '# 2026-11', '# 2026-10']);
   });
-  it('by project, the latest first: those worked in this week open, the rest folded until the person says otherwise', () => {
-    const more = [...summaries, one('h', at(8, 1), { project: '/w/old' })];
-    expect(said(historyOf(asked({ summaries: more, by: 'project' })))).toEqual(['# 置顶', 'g', '# shop (4) v', 'a', 'c', 'd', 'e', '# api (1) v', 'b', '# old (1) >', '# 已归档和已删除', '# 已归档 (1) >']);
-    expect(said(historyOf(asked({ summaries: more, by: 'project', open: { '/w/shop': false, '/w/old': true, archived: true } })))).toEqual(['# 置顶', 'g', '# shop (4) >', '# api (1) v', 'b', '# old (1) v', 'h', '# 已归档和已删除', '# 已归档 (1) v', 'f']);
+  it('each project by how many sessions it has, the one worked in last first; two of one name say which', () => {
+    const more = [...summaries, one('h', at(8, 1), { project: '/other/shop' })];
+    expect([...projectsOf(more)]).toEqual([['/w/shop', 5], ['/w/api', 1], ['/other/shop', 1]]);
+    expect([...folderNames([...projectsOf(more).keys()]).values()]).toEqual(['shop — w', 'api', 'shop — other']);
   });
-  it('two projects of one name say which', () => {
-    const same = [one('a', at(12, 23, 8)), one('b', at(12, 22), { project: '/other/shop' })];
-    expect(said(historyOf(asked({ summaries: same, by: 'project' }))).filter((row) => row.startsWith('#'))).toEqual(['# shop — w (1) v', '# shop — other (1) v']);
-  });
-  it('deleted ones are kept apart until they are gone', () => {
+  it('deleted ones have a place of their own until they are gone', () => {
     const deleted = [{ id: 'z', title: 'old', project: '/w/shop', deleted: at(12, 20), until: at(12, 30) }];
-    expect(said(historyOf(asked({ summaries: [one('a', at(12, 23, 8))], deleted })))).toEqual(['# 今天 12-23', 'a', '# 已归档和已删除', '# 已删除 (1) >']);
-    expect(said(historyOf(asked({ deleted, open: { deleted: true } })))).toEqual(['# 已归档和已删除', '# 已删除 (1) v', 'x z']);
+    expect(said(historyOf(asked({ summaries: [one('a', at(12, 23, 8))], deleted })))).toEqual(['# 今天 12-23', 'a']);
+    expect(said(historyOf(asked({ deleted, filter: 'deleted' })))).toEqual(['x z']);
     expect(historyOf(asked({ deleted, filter: 'failed' }))).toEqual([]);
   });
-
-  it('what waits for the person comes first and once: why, how much more, and at which turn; one that is no session of the list too', () => {
-    const waiting = [waits('b'), waits('b', { key: 'q2', why: 'npm publish' }), waits('g', { kind: 'refused', turn: 3, why: 'rm' }), waits('new', { kind: 'answer', why: 'which?' })];
-    const items = historyOf(asked({ summaries, waiting }));
-    expect(said(items).slice(0, 7)).toEqual(['# 待处理', 'b 待批准: npm test +1', 'g 未执行: rm', '~ new', '# 今天 12-23', 'a', '# 近 7 天']);
-    expect(rows(items).filter((row) => /^[bg]\b/.test(row)).length).toBe(2);
-    expect(items.find((item) => item.key === 'g')).toMatchObject({ waits: { turn: 3 } });
-  });
-  it('the open tabs in their order, a member among them, when only those are wanted', () => {
-    const tabs = [{ id: 'c', title: 'c', project: '/w/shop' }, { id: 'api', title: '成员 api', project: '/w/shop' }, { id: 'a', title: 'a', project: '/w/shop' }];
-    expect(said(historyOf(asked({ summaries, tabs, filter: 'open' })))).toEqual(['# 已打开', 'c', '~ api', 'a']);
-    expect(historyOf(asked({ summaries, filter: 'open' }))).toEqual([]);
-  });
-  it('of one project: its sessions, what waits in them, its tabs and those deleted', () => {
-    const all = asked({ summaries, waiting: [waits('a'), waits('b')], tabs: [{ id: 'b', title: 'b', project: '/w/api' }, { id: 'a', title: 'a', project: '/w/shop' }], deleted: [{ id: 'z', title: 'old', project: '/w/shop', deleted: at(12, 20), until: at(12, 30) }] });
-    expect(said(historyOf(within(all, '/w/api')))).toEqual(['# 待处理', 'b 待批准: npm test']);
-    expect(within(all, '/w/api').tabs.map((tab) => tab.id)).toEqual(['b']);
+  it('of one project: its sessions, what waits in them and those deleted', () => {
+    const all = asked({ summaries, waiting: [waits('a'), waits('b')], deleted: [{ id: 'z', title: 'old', project: '/w/shop', deleted: at(12, 20), until: at(12, 30) }] });
+    expect(said(historyOf(within(all, '/w/api')))).toEqual(['# 昨天 12-22', 'b']);
+    expect(within(all, '/w/api')).toMatchObject({ waiting: [{ session: 'b' }], deleted: [] });
     expect(within(all, undefined)).toBe(all);
   });
 
@@ -77,12 +60,11 @@ describe('the sessions, as rows', () => {
     const { fold } = historyOf(asked({ summaries: nights })).find((item) => item.kind === 'runs')!;
     expect(said(historyOf(asked({ summaries: nights, open: { [fold]: true } })))).toEqual(['# 今天 12-23', '= nightly n1+n2+n3 v', '- n1', '- n2', '- n3', '# 昨天 12-22', 'a', '# 近 7 天', 'w', 'o']);
     // Found by words, it is one row as well.
-    expect(said(rowsOf(nights, runsIn(nights), {}, { project: true, today: false }))).toEqual(['= nightly n1+n2+n3 >', 'a', 'w', 'o']);
+    expect(said(rowsOf(nights, runsIn(nights), {}, false))).toEqual(['= nightly n1+n2+n3 >', 'a', 'w', 'o']);
   });
-  it('by project too; one named by the person, pinned or archived stands by itself', () => {
-    expect(said(historyOf(asked({ summaries: nights, by: 'project' })))).toEqual(['# shop (5) v', '= nightly n1+n2+n3 >', 'a', 'w', '# api (1) v', 'o']);
+  it('one named by the person, pinned or archived stands by itself', () => {
     const own = [night('n1', 23), night('n2', 22, { titleBy: 'person' }), night('n3', 21, { pinned: at(12, 21) }), night('n4', 20, { archived: at(12, 21) }), night('n5', 19)];
-    expect(said(historyOf(asked({ summaries: own, open: { archived: true } })))).toEqual(['# 置顶', 'n3', '# 今天 12-23', '= nightly n1+n5 >', '# 昨天 12-22', 'n2', '# 已归档和已删除', '# 已归档 (1) v', 'n4']);
+    expect(said(historyOf(asked({ summaries: own })))).toEqual(['# 置顶', 'n3', '# 今天 12-23', '= nightly n1+n5 >', '# 昨天 12-22', 'n2']);
   });
   it('looked for by how they ended, each run by itself; among the scheduled ones, one row a task', () => {
     expect(rows(historyOf(asked({ summaries: nights, filter: 'failed' })))).toEqual(['n3']);
@@ -114,15 +96,29 @@ describe('the sessions, as rows', () => {
     const its = (id: string): ReturnType<typeof stateOf> => stateOf(states.find((summary) => summary.id === id)!, new Map([['key', 'key' as const], ['run', 'refused' as const]]), new Set(['done']));
     expect(['run', 'key', 'bad', 'lost', 'goal', 'done'].map((id) => its(id)?.dot)).toEqual(['running', 'waiting', 'bad', 'bad', 'hold', 'unread']);
     // In a row there is place for a word; the whole of it elsewhere.
-    expect([its('bad')?.label, its('bad')?.word, its('done')?.label, its('done')?.word]).toEqual(['失败：no service', '失败', '已完成，未查看', '未查看']);
+    expect([its('bad')?.label, its('bad')?.word, its('done')?.label, its('done')?.word]).toEqual(['失败：no service', '失败', '已完成，未读', '未读']);
     expect(stateOf(one('x', at(12, 1)), new Map(), new Set())).toBeUndefined();
   });
-  it('narrows to those waiting, at work, failed or scheduled, and counts each; the archived ones are not counted', () => {
-    const ids = (filter: HistoryAsked['filter']): string[] => rows(historyOf(asked({ summaries: states, waiting, filter }))).map((row) => row.split(' ')[0]!);
+  it('the line under its name: what it waits for, what it does now, how it ended, what the agent said last', () => {
+    const waits2 = waitsOf([waits('key', { why: '请求运行 npm test' }), waits('key', { key: 'q2', why: 'npm publish' }), waits('goal', { kind: 'goal', why: 'the key is missing\nmore', turn: 3 }), waits('asks', { kind: 'answer', why: 'which?' })]);
+    const line = (id: string, its?: Parameters<typeof lineOf>[2]): string => lineOf(states.find((summary) => summary.id === id) ?? one(id, at(12, 1)), waits2.get(id), its);
+    expect([line('key'), line('goal'), line('asks')]).toEqual(['请求运行 npm test · 其余 1 项', '目标受阻：the key is missing', '待回答：which?']);
+    expect(waits2.get('goal')).toMatchObject({ dot: 'hold', turn: 3, more: 0 });
+    expect([line('run'), line('run', { turn: { n: 1, since: at(12, 23) } } as never), line('bad'), line('lost'), line('done')]).toEqual(['运行中', '正在生成回复', '失败：no service', '已中断', '']);
+    const said = { said: 'Prices are rounded.', last: { n: 1, by: 'person', state: 'done', at: at(12, 1) } } as const;
+    expect(lineOf(one('x', at(12, 1), said), undefined, undefined)).toBe('Prices are rounded.');
+    expect(lineOf(one('x', at(12, 1), { ...said, last: { ...said.last, state: 'stopped' } }), undefined, undefined)).toBe('已停止 · Prices are rounded.');
+    expect(lineOf(one('x', at(12, 1), { from: { imported: 'another' } }), undefined, undefined)).toBe('来自 another');
+  });
+  it('narrows to those waiting, at work, not looked at, failed or scheduled, and counts each; the archived ones by themselves', () => {
+    const unread = new Set(['done', 'gone']);
+    const ids = (filter: HistoryAsked['filter']): string[] => rows(historyOf(asked({ summaries: states, waiting, unread, filter }))).map((row) => row.split(' ')[0]!);
     expect(ids('running')).toEqual(['run']);
     expect(ids('waiting')).toEqual(['key', 'goal']);
     expect(ids('failed')).toEqual(['bad', 'lost']);
     expect(ids('schedule')).toEqual(['lost', 'done']);
-    expect(countsOf({ summaries: states, waiting, tabs: [] })).toEqual({ running: 1, waiting: 2, failed: 2, open: 0, schedule: 2 });
+    expect(ids('unread')).toEqual(['done']);
+    expect(ids('archived')).toEqual(['gone']);
+    expect(countsOf({ summaries: states, waiting: [...waiting, waits('key', { key: 'q2' })], unread, deleted: [] })).toEqual({ all: 6, running: 1, waiting: 2, unread: 1, failed: 2, schedule: 2, archived: 1, deleted: 0 });
   });
 });

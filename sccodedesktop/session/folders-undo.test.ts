@@ -15,8 +15,8 @@ import type { Answer, Model, Request } from '@sccode/kernel';
 import { changesIn } from './changes.ts';
 import { toldIn } from './composition.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
-import { openSnapshots } from './snapshot.ts';
-import { posixShell } from './testing.ts';
+import { openSnapshots, type Snapshots } from './snapshot.ts';
+import { patient, posixShell } from './testing.ts';
 
 // Each turn starts git for every folder: beside the rest of the suite that takes a while.
 vi.setConfig({ testTimeout: 30_000 });
@@ -47,7 +47,7 @@ function world(files: Readonly<Record<string, string>> = {}) {
   return { root, at, put, read: (path: string): string => readFileSync(at(path), 'utf8'), there: (path: string): boolean => existsSync(at(path)) };
 }
 
-function setup(answers: (Answer | ((request: Request) => Answer | Promise<Answer>))[], files: Readonly<Record<string, string>> = {}) {
+function setup(answers: (Answer | ((request: Request) => Answer | Promise<Answer>))[], files: Readonly<Record<string, string>> = {}, waits?: (store: Snapshots) => Snapshots) {
   const its = world(files);
   const home = openHome(join(its.root, 'home', '.sccode'), APP_SEED);
   const asked: Asking[] = [];
@@ -58,7 +58,9 @@ function setup(answers: (Answer | ((request: Request) => Answer | Promise<Answer
       return typeof next === 'function' ? next(request) : next;
     },
   };
-  const session = openSession({ home, project: its.at('web'), model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ask: async (question) => (asked.push(question), false) });
+  // Begun with the first turn: the session is there by then.
+  const store = waits?.(openSnapshots(join(its.root, 'store'), its.at('web'), { folders: () => session.folders().flatMap((one) => (one.gone === undefined ? [one.path] : [])) }));
+  const session: Session = openSession({ home, project: its.at('web'), model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ask: async (question) => (asked.push(question), false), ...(store === undefined ? {} : { snapshots: store }) });
   open.push(session);
   return { ...its, session, asked };
 }
@@ -212,7 +214,7 @@ describe('an undo with folders beside the project', () => {
 it('instructions below a folder beside the project are named to the agent once it has been looked at', async () => {
   const given: string[] = [];
   const say = (request: Request): Answer => (given.push(toldIn({ here: '', ...request }).words.join('\n')), done);
-  const { session, at, put } = setup([say, say, say], { 'api/jobs/AGENTS.md': 'x' });
+  const { session, at, put } = setup([say, say, say], { 'api/jobs/AGENTS.md': 'x' }, patient);
   await session.send('one');
   await session.addFolder(at('api'));
   await session.send('two');

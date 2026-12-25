@@ -2,7 +2,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -204,6 +204,54 @@ describe('what is not committed', () => {
     expect(await fresh.files.head(fresh.project)).toMatchObject({ branch: 'main', files: [{ path: 'a.txt', added: 1, removed: 0 }] });
     const none = setup({ 'a.txt': 'a\n' }, false);
     expect(await none.files.head(none.project)).toBeUndefined();
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('a folder too large to be read', () => {
+  /** A git that does as `how` says (shell, with what it was asked in `$all`) before it is git itself; which of them live. */
+  const slow = async (root: string, how: string, work: (alive: () => number, begun: () => number) => Promise<void>): Promise<void> => {
+    const [bin, log, own, path] = [join(root, 'bin'), join(root, 'log'), execFileSync('which', ['git'], { encoding: 'utf8' }).trim(), process.env['PATH']];
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\nall="$*"\necho "$$ $all" >> '${log}'\n${how}\nexec '${own}' "$@"\n`, { mode: 0o755 });
+    const started = (): string[] => (existsSync(log) ? readFileSync(log, 'utf8') : '').split('\n').filter((line) => /--others|--modified/.test(line));
+    const lives = (pid: number): boolean => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    process.env['PATH'] = `${bin}:${path ?? ''}`;
+    try {
+      await work(() => started().filter((line) => lives(Number(line.split(' ')[0]))).length, () => started().length);
+    } finally {
+      process.env['PATH'] = path;
+    }
+  };
+
+  it('asked again and again while it is read: one look at a time, and all who asked meanwhile get the next', async () => {
+    const { root, project, files } = setup({ 'a.ts': 'a\n' });
+    await slow(root, 'case "$all" in *--others*|*--modified*) sleep 0.3 ;; esac', async (alive, begun) => {
+      const asked = Array.from({ length: 6 }, () => files.index(project));
+      let most = 0;
+      const timer = setInterval(() => (most = Math.max(most, alive())), 20);
+      expect((await Promise.all(asked)).map(({ paths }) => paths)).toEqual(Array.from({ length: 6 }, () => 'a.ts'));
+      clearInterval(timer);
+      expect(most).toBe(2);
+      expect(begun()).toBe(4);
+    });
+  });
+
+  it('the person\'s own folder: no git reads it; what is near is listed, what the system hides is not', async () => {
+    const { root, project, home, put } = setup({ 'notes.md': 'x\n', 'Desktop/a/b.md': 'x', '.cache/x': 'x' });
+    git(project, 'add', 'notes.md');
+    put('notes.md', 'y\n');
+    const files = projectFiles({ home, spare: join(root, 'spare.git'), person: project });
+    await slow(root, '', async (_alive, begun) => {
+      expect((await files.index(project)).paths.split('\0').sort()).toEqual(['Desktop/a/b.md', 'notes.md']);
+      expect(await files.head(project)).toMatchObject({ files: [{ path: 'notes.md' }], unlisted: true });
+      expect(begun()).toBe(0);
+    });
   });
 });
 

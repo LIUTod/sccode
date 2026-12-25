@@ -33,6 +33,7 @@
     "./titles": "./titles.ts",
     "./todo": "./todo.ts",
     "./transcript": "./transcript.ts",
+    "./wide": "./wide.ts",
     "./words": "./words.ts",
     "./place": "./place.ts"
   },

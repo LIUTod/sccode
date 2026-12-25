@@ -536,7 +536,7 @@ function convertMessage(message: Message): MessageParam {
       // no signature_delta, yet reject a tool-call turn whose thinking is gone
       // ("thinking is enabled but reasoning_content is missing"). Dropping it
       // here is what broke multi-step tool use on those backends. An unsigned
-      // part with no text carries nothing, so it is skipped.
+      // part with no text says that there was none, which some of them want said.
       if (part.encrypted?.startsWith(HIDDEN) === true) {
         blocks.push({ type: 'redacted_thinking', data: part.encrypted.slice(HIDDEN.length) });
       } else if (part.encrypted !== undefined) {
@@ -545,7 +545,7 @@ function convertMessage(message: Message): MessageParam {
           thinking: part.think,
           signature: part.encrypted,
         } satisfies ThinkingBlockParam);
-      } else if (part.think !== '') {
+      } else {
         blocks.push({ type: 'thinking', thinking: part.think } as unknown as ThinkingBlockParam);
       }
     }
@@ -762,6 +762,7 @@ class AnthropicStreamedMessage implements StreamedMessage {
     response: AsyncIterable<MessageStreamEvent>,
   ): AsyncGenerator<StreamedMessagePart> {
     const toolUseBlockIndexes = new Set<number>();
+    let signedEarly: string | undefined;
 
     try {
       for await (const event of response) {
@@ -790,6 +791,8 @@ class AnthropicStreamedMessage implements StreamedMessage {
               yield { type: 'text', text: block.text };
               break;
             case 'thinking':
+              // Its signature comes at its end; some give it as the block begins. An empty one there is only the place for it.
+              signedEarly = block.signature || undefined;
               yield { type: 'think', think: block.thinking };
               break;
             case 'redacted_thinking':
@@ -835,6 +838,7 @@ class AnthropicStreamedMessage implements StreamedMessage {
               };
               break;
             case 'signature_delta':
+              signedEarly = undefined;
               yield {
                 type: 'think',
                 think: '',
@@ -843,7 +847,9 @@ class AnthropicStreamedMessage implements StreamedMessage {
               break;
           }
         } else if (eventType === 'content_block_stop') {
-          // No-op: the generate loop infers tool-call completion from the
+          if (signedEarly !== undefined) yield { type: 'think', think: '', encrypted: signedEarly };
+          signedEarly = undefined;
+          // No more: the generate loop infers tool-call completion from the
           // next non-merging part (typically the next content_block_start)
           // or from stream end. Anthropic's block boundary is therefore
           // absorbed inside the adapter rather than surfaced upstream.

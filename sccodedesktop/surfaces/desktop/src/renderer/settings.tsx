@@ -19,7 +19,6 @@ import { Data, dataControls } from './settings/data.tsx';
 import { entryOf, found, isNamed, pageOf, placeOf, SECTIONS, wordsIn, type EntryId } from './settings/entries.ts';
 import { General } from './settings/general.tsx';
 import { Growing, growingControls, useGrowing } from './settings/growing.tsx';
-import { Import } from './settings/import.tsx';
 import { inputControls, Keys } from './settings/input.tsx';
 import { Look, lookControls, Sample } from './settings/look.tsx';
 import { modelControls, Models } from './settings/models.tsx';
@@ -31,7 +30,7 @@ import { serviceControls } from './settings/service.tsx';
 import { systemControls } from './settings/system.tsx';
 import { updateControls, useUpdates } from './settings/updates.tsx';
 
-const SHOWN: Readonly<Record<PageId, ComponentType>> = { general: General, look: Look, models: Models, permissions: Permissions, memory: Growing, data: Data, about: About, keys: Keys, import: Import, computer: Computer };
+const SHOWN: Readonly<Record<PageId, ComponentType>> = { general: General, look: Look, models: Models, permissions: Permissions, memory: Growing, data: Data, about: About, keys: Keys, computer: Computer };
 
 /** The settings that are one row with its control, shown as they are where a search finds them. */
 const CONTROLS: Controls = { ...lookControls, ...inputControls, ...noticeControls, ...modelControls, ...permissionControls, ...growingControls, ...serviceControls, ...dataControls, ...aboutControls, ...systemControls, ...updateControls };

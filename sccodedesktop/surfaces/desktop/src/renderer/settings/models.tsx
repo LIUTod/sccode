@@ -20,7 +20,7 @@ import { live } from '../live.ts';
 import { seconds, tokens } from '../meters.ts';
 import { focusInput } from '../inputs.ts';
 import { Part } from '../sections.tsx';
-import { actions, getState, setSettings, useStore } from '../store.ts';
+import { actions, BENCH, getState, setSettings, useStore } from '../store.ts';
 import { Connect } from './connect.tsx';
 import type { Controls } from './controls.ts';
 import { nav } from './nav.ts';
@@ -30,7 +30,7 @@ import { sentBy } from './sent.ts';
 import { titleOf } from './known.ts';
 import { addressOf, keyFault } from './services.ts';
 import { faultOf, fieldOf, troubleOf, type Tried } from './trouble.ts';
-import { isLocal, protocolName, whereOf } from './whose.ts';
+import { aboutModel, isLocal, protocolName } from './whose.ts';
 
 export type Connection = SettingsView['models'][string];
 type Change = Extract<Parameters<typeof actions.ask>[0], { kind: 'connections' }>['change'];
@@ -292,7 +292,7 @@ function Line({ name, connection, isDefault, inBackground, standsIn, open, onOpe
             </small>
           ) : (
             <small className="conn-facts">
-              <span className="ell">{[whereOf(connection), ...(connection.model === name ? [] : [connection.model])].join(' · ')}</span>
+              <span className="ell">{aboutModel(name, connection).join(' · ')}</span>
               {missing || keyOf(connection) !== undefined ? <span> · {missing ? t('未设置密钥') : keyOf(connection)}</span> : null}
             </small>
           )}
@@ -335,6 +335,20 @@ export const modelControls = {
     return (
       <Row id="defaultModel" query={query ?? ''}>
         <Choose label={t('默认模型')} options={choicesOf(settings.models)} value={settings.default} {...(settings.default === '' ? { shown: t('未选择') } : {})} onChange={makeDefault} />
+      </Row>
+    );
+  },
+  usualThinking: ({ query }) => {
+    const settings = useStore((state) => state.settings);
+    const chosen = useStore((state) => state.defaults.thinking);
+    if (settings === undefined || settings.problem !== undefined) return <Row id="usualThinking" query={query ?? ''} note={t('接入模型后可以选择')} off />;
+    const { offered, fixed, instead } = levelsFor(settings.models[settings.default], chosen);
+    if (fixed !== undefined) return <Row id="usualThinking" query={query ?? ''} note={t(FIXED[fixed].note)} off />;
+    // One chosen for another model stays, though this one does not have it.
+    const levels = instead === undefined ? offered : [...offered, instead];
+    return (
+      <Row id="usualThinking" query={query ?? ''}>
+        <Choose label={t('思考强度')} options={[{ value: '', name: t('跟随模型设置') }, ...levels.map((level) => ({ value: level, name: t(LEVEL_NAMES[level]) }))]} value={chosen ?? ''} onChange={(level) => void actions.choose('thinking', level === '' ? null : level, BENCH)} />
       </Row>
     );
   },
@@ -384,7 +398,7 @@ export function Models() {
   if (settings === undefined) return <p className="set-hint late">{t('加载中…')}</p>;
   const models = Object.entries(settings.models);
   const none = models.length === 0;
-  const { defaultModel: Usual, backgroundModel: Small, fallbackModel: Spare } = modelControls;
+  const { defaultModel: Usual, usualThinking: Depth, backgroundModel: Small, fallbackModel: Spare } = modelControls;
   /** Going into a form begins at its top; coming back, the list is where it was left. */
   const enter = (into: boolean, kept = false): void => {
     const scroller = page.current?.closest('.sectioned-page');
@@ -433,11 +447,12 @@ export function Models() {
           </Part>
         </div>
       )}
-      {models.length < 2 || alone || adding ? null : (
+      {none || alone || adding ? null : (
         <Part name={t('用途')}>
-          <Usual />
-          <Small />
-          <Spare />
+          {models.length < 2 ? null : <Usual />}
+          <Depth />
+          {models.length < 2 ? null : <Small />}
+          {models.length < 2 ? null : <Spare />}
         </Part>
       )}
       {none || adding ? <Connect first={none} asked={asked} onAlone={enter} /> : null}

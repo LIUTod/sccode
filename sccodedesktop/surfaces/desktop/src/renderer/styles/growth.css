@@ -124,7 +124,9 @@ button.g-said, .g-turn { border-radius: var(--r-chip); }
 .g-offer .g-task { margin: 0; font-size: 14px; line-height: 20px; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .g-offer .why { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .g-offer .why .g-turn { vertical-align: bottom; }
-.g-offer .g-row { margin-top: 4px; }
+/* What stands between two dates stays with the one before it. */
+.g-offer .g-day { white-space: nowrap; }
+.g-offer .g-row { margin-top: 4px; flex-wrap: wrap; }
 .g-when { display: grid; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .g-when b { font-weight: 400; color: var(--fg-2); }
 .g-when small { font-size: inherit; }

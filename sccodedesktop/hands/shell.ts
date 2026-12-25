@@ -20,7 +20,9 @@ import { guarded } from './guard.ts';
 import { Jobs, type JobHook, type Moving } from './jobs.ts';
 import type { Library } from './library.ts';
 import { KEEP_HEAD, lastOf, Output, said } from './output.ts';
-import type { Lock } from './lock/lock.ts';
+import type { Action, Decision, Lock } from './lock/lock.ts';
+import { foldersNamed, madeFor, refusedSaid } from './lock/opened.ts';
+import { writeVerdict } from './lock/places.ts';
 import { dialectOf } from './lock/reading.ts';
 import { paced } from './pace.ts';
 
@@ -53,11 +55,12 @@ const parameters = {
   type: 'object',
   properties: {
     command: { type: 'string' },
-    cwd: { type: 'string', description: 'Another folder to start in.' },
-    timeout: { type: 'number', description: `Seconds before it is stopped, at most ${String(MAX_TIMEOUT_S)}. Without one, what still runs after ${String(DEFAULT_TIMEOUT_S)} s goes on in the background.` },
-    background: { type: 'boolean', description: 'For what runs long or does not end (a server, a watch): comes back at once with a job id and the file its output goes to; you are told when it ends.' },
+    cwd: { type: 'string', description: 'Where it starts.' },
+    timeout: { type: 'number', description: `Seconds before it is stopped, at most ${String(MAX_TIMEOUT_S)}. Without one, it goes on in the background after ${String(DEFAULT_TIMEOUT_S)} s.` },
+    background: { type: 'boolean', description: 'For what runs long (a server): returns at once with a job id and its output\'s file; you are told when it ends.' },
     wake: { type: 'boolean', description: 'With background: a turn begins to tell you when it ends.' },
-    unconfined: { type: 'boolean', description: 'Run it outside the lock; the person is asked first.' },
+    writable: { type: 'array', items: { type: 'string' }, description: 'Folders outside the project it writes in. Asks the person.' },
+    unconfined: { type: 'boolean', description: 'Without the lock. Asks the person.' },
   },
   required: ['command'],
   additionalProperties: false,
@@ -139,12 +142,12 @@ export function shellHand(setup: ShellSetup): ShellHand {
   return {
     name: 'shell',
     description:
-      'Run a command. Each call is a new shell that starts in the project; nothing carries over between calls. A long output is kept whole in a file, and its start and end come back. ' +
-      'The call returns when the shell exits: what a command leaves running with & prints to no one.',
+      'Run a command in a new shell in the project; nothing carries over. Long output is kept whole in a file; its start and end come back. ' +
+      'The call returns when the shell exits; what it leaves running with & prints to no one.',
     parameters,
     concurrent: true,
     async run(raw, ctx): Promise<HandResult> {
-      const args = raw as { command?: unknown; cwd?: unknown; timeout?: unknown; unconfined?: unknown; background?: unknown; wake?: unknown };
+      const args = raw as { command?: unknown; cwd?: unknown; timeout?: unknown; writable?: unknown; unconfined?: unknown; background?: unknown; wake?: unknown };
       if (typeof args.command !== 'string' || args.command.trim() === '') return { ok: false, text: 'Give the command to run.' };
       const command = args.command;
       const seen = closes;
@@ -157,21 +160,41 @@ export function shellHand(setup: ShellSetup): ShellHand {
       if (args.background === true && jobs.running() >= MOST_JOBS) return { ok: false, text: `Not started: ${String(MOST_JOBS)} commands of this session run in the background, the most there can be at once. jobs.list shows them, jobs.stop ends one.` };
 
       const library = typeof setup.library === 'function' ? setup.library() : setup.library;
-      const decision = await setup.lock.check({ kind: 'run', command, unconfined: args.unconfined === true, shell: { cwd, ...(dialect === undefined ? {} : { dialect }) }, ...(library === undefined ? {} : { library: true as const }) }, ctx.signal);
-      // Stopped while the person was being asked: no decision was made, so none is recorded.
-      if (ctx.signal.aborted) return { ok: false, text: 'Not run: stopped.' };
+      const unconfined = args.unconfined === true;
+      const named = foldersNamed(args.writable, setup.project);
+      if ('not' in named) return { ok: false, text: `Not run: ${named.not}` };
+      const opens = unconfined ? [] : named.folders;
+      const steps: Action[] = [
+        ...opens.filter((folder) => !['writable', 'scratch'].includes(writeVerdict(folder, setup.lock.places))).map((path) => ({ kind: 'write', path, folder: true }) as const),
+        { kind: 'run', command, unconfined, shell: { cwd, ...(dialect === undefined ? {} : { dialect }) }, ...(library === undefined ? {} : { library: true as const }), ...(opens.length === 0 ? {} : { opens }) },
+      ];
+      // One decision is recorded for the call: the refusal, or the person's word when they were asked, or the rule.
+      let decision!: Decision;
+      let within: Decision['within'];
+      for (const step of steps) {
+        const its = await setup.lock.check(step, ctx.signal);
+        // Stopped while the person was being asked: no decision was made, so none is recorded.
+        if (ctx.signal.aborted) return { ok: false, text: 'Not run: stopped.' };
+        if ((decision as Decision | undefined)?.by !== 'person' || !its.allow) decision = its;
+        if (!its.allow) break;
+        within = its.within;
+      }
       ctx.gate(toGate(decision));
       if (!decision.allow) return { ok: false, text: `Not run. ${decision.note ?? 'The lock said no.'}` };
 
       const line = commandLine(shell, command);
-      const argv = setup.lock.confinement.wrap(line.argv, decision.within ?? setup.lock.places);
+      const table = within ?? setup.lock.places;
+      if (opens.length > 0) madeFor(opens);
+      const argv = setup.lock.confinement.wrap(line.argv, table);
+      /** What of its output says that the lock refused it; nothing does where nothing shuts it in. */
+      const refused = unconfined || !setup.lock.confinement.working ? undefined : (text: string) => refusedSaid(text, table);
       const base = withItsTools(shell, setup.env ?? (await personsEnvironment(shell)));
       // The first call may wait for the person's environment; a stop meanwhile means it never starts.
       if (ctx.signal.aborted) return { ok: false, text: 'Not run: stopped.' };
       // Closed since it began (turned read-only while the person was asked, say): the decision was for before.
       if (closes !== seen) return { ok: false, text: `Not run: ${closedFor}.` };
       const env = library === undefined ? base : library.environment(base, ctx.call);
-      if (args.background === true) return startJob(argv, { cwd, env, verbatim: line.verbatim, signal: ctx.signal, ...(own ? { late: { after: timeout, stop: () => void jobs.stop(ctx.call, 'it ran past its time') } } : {}) }, (child) => jobs.adopt(ctx.call, command, child, wake));
+      if (args.background === true) return startJob(argv, { cwd, env, verbatim: line.verbatim, signal: ctx.signal, ...(refused === undefined ? {} : { refused }), ...(own ? { late: { after: timeout, stop: () => void jobs.stop(ctx.call, 'it ran past its time') } } : {}) }, (child) => jobs.adopt(ctx.call, command, child, wake));
       return run(argv, {
         cwd,
         env,
@@ -184,6 +207,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
         files: setup.files,
         call: ctx.call,
         live: ctx.live,
+        ...(refused === undefined ? {} : { refused }),
         // On Windows a program is started to look: only for a command that says it leaves something (`&`).
         mayLeave: process.platform !== 'win32' || LEAVES.test(command),
         left: (child, began) => {
@@ -240,6 +264,8 @@ interface Running {
   readonly live: (text: string) => void;
   /** Told of a shell that exited while something in its group kept running, and when the command began: before the call comes back, for what was left may make calls of its own. */
   readonly left?: (child: ChildProcess, began: Date) => void;
+  /** What is said of an output in which the lock's refusal shows. */
+  readonly refused?: (text: string) => string | undefined;
   /** Whether what it left is looked for when nothing holds its output open. */
   readonly mayLeave?: boolean;
   /** Makes it a job: moved to the background, the call comes back with what it printed so far. Absent: it stays. */
@@ -260,7 +286,7 @@ const MOST_JOBS = 16;
  * Starts `argv` as a background job: the call comes back with the job's id, where its output goes, and what it printed
  * in its first moment — the address a server listens on, or why it did not start — so that no step is spent on looking.
  */
-function startJob(argv: readonly string[], how: { readonly cwd: string; readonly env: Environment; readonly verbatim: boolean; readonly signal: AbortSignal; /** The seconds the model gave it, and how it is stopped when they are over. */ readonly late?: { readonly after: number; readonly stop: () => void } }, adopt: (child: ChildProcess) => JobHook): Promise<HandResult> {
+function startJob(argv: readonly string[], how: { readonly cwd: string; readonly env: Environment; readonly verbatim: boolean; readonly signal: AbortSignal; readonly refused?: Running['refused']; /** The seconds the model gave it, and how it is stopped when they are over. */ readonly late?: { readonly after: number; readonly stop: () => void } }, adopt: (child: ChildProcess) => JobHook): Promise<HandResult> {
   const noted = noteGroup(argv[0]!, how.env);
   const child = spawn(argv[0]!, argv.slice(1), {
     cwd: how.cwd,
@@ -290,7 +316,7 @@ function startJob(argv: readonly string[], how: { readonly cwd: string; readonly
       const began = `Running in the background as job ${job.id}. What it prints goes to ${job.output}; `;
       // Told of as every job that ends is, before the next question: with how it ended, and its last lines.
       if (ended) return done({ ok: true, text: `${began}it has ended since, as told next.` });
-      done({ ok: true, text: `${began}${how.late === undefined ? '' : `it is stopped after ${String(how.late.after)} s, and `}you are told when it ends.${printed.trim() === '' ? '' : `\nSo far it printed:\n${lastOf(printed.trimEnd(), KEEP_HEAD)}`}` });
+      done({ ok: true, text: `${began}${how.late === undefined ? '' : `it is stopped after ${String(how.late.after)} s, and `}you are told when it ends.${printed.trim() === '' ? '' : `\nSo far it printed:\n${said(lastOf(printed.trimEnd(), KEEP_HEAD), [how.refused?.(printed) ?? ''])}`}` });
     };
     const most = setTimeout(back, FIRST_MS);
     how.signal.addEventListener('abort', back, { once: true });
@@ -422,7 +448,7 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
       else if (code !== 0) notes.push(`(exit code ${String(code)})`);
       if (lingering) notes.push('(the shell exited; something it started is still running, and what it prints from now on is not collected)');
       const ok = moved !== undefined || (error === undefined && ended === undefined && signal === null && code === 0);
-      void (whole ?? output.end()).then(({ body, kept }) => done({ ok, text: said(body, notes), ...(kept === undefined ? {} : { file: kept.path }) }));
+      void (whole ?? output.end()).then(({ body, kept }) => done({ ok, text: said(body, [...notes, how.refused?.(body) ?? '']), ...(kept === undefined ? {} : { file: kept.path }) }));
     };
 
     child.on('error', (error) => (moved === undefined ? finish(null, null, error) : moved.end(null, null, error.message)));

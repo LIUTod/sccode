@@ -36,6 +36,22 @@ const QUOTES: readonly (readonly [string, string])[] = [['"', '"'], ["'", "'"], 
 /** A name is drawn as it stands, in a tab and in lists: the marks of code around a word are not. */
 export const unmarked = (text: string): string => text.replaceAll('`', '');
 
+/** The start of an answer as one plain line, for a list: without its code blocks, pictures and tables, and without the marks of the rest. */
+export function plainLine(text: string, most: number): string {
+  const plain = text
+    // Marks and blocks are left out of it: some more is read than is kept.
+    .slice(0, most * 10)
+    .replace(/^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:\n[ \t]*\1[`~]*[ \t]*$|$(?![\s\S]))/gm, ' ')
+    .replace(/^[ \t]*(?:\|.*|(?:[-*_][ \t]*){3,})$/gm, ' ')
+    .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, ' ')
+    .replace(/\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
+    .replace(/^[ \t]*(?:>[ \t]*)*(?:#{1,6}[ \t]+|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?)?/gm, '')
+    .replace(/(\*\*|~~)(?=\S)([\s\S]*?\S)\1/g, '$2')
+    .replace(/(?<![\w*])\*(?=[^\s*])([^*\n]*[^\s*])\*(?![\w*])/g, '$1');
+  const line = unmarked(plain).replace(/\s+/g, ' ').trim();
+  return line.length > most ? `${line.slice(0, most - 1)}…` : line;
+}
+
 /** The name in what the model answered; undefined when there is none. */
 export function titleIn(text: string): string | undefined {
   let name = text.split('\n').find((line) => line.trim() !== '')?.trim() ?? '';

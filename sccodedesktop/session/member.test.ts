@@ -579,6 +579,8 @@ describe('a member\'s model', () => {
     expect(results[0]).toMatchObject({ ok: true });
     const member = (results[0] as { session?: string }).session!;
     expect(readRecord(sessionFolder(home, member)).lines.find((line) => line.kind === 'said' && line.who === 'agent')).toMatchObject({ model: 'cheap (c1)' });
+    // Shown by its name in the settings, as every model is.
+    expect(session.members()[0]).toMatchObject({ session: member, model: 'cheap' });
     expect(results[1]).toMatchObject({ ok: false, text: 'There is no model "nowhere" set up; there are: main, cheap.' });
   });
 });
@@ -758,6 +760,33 @@ describe('a member sent back to its work', () => {
     await again.send('Have them fixed.');
     expect(seen[1]!.join('\n')).toContain('Two fail.');
     expect(again.lines().findLast((line) => line.kind === 'result')).toMatchObject({ ok: true, text: 'Member m1: done, 0 steps.\n\nFixed.' });
+  });
+
+  it('it goes on under the lead\'s mode as it is then, not as it was when it last worked', async () => {
+    let leadTurn = 0;
+    const made = setup(
+      () => {
+        leadTurn += 1;
+        if (leadTurn === 1) return said('', [{ tool: 'member', args: { task: 'Look.' } }]);
+        if (leadTurn === 3) return said('', [{ tool: 'member', args: { to: 'm1', task: 'Write m.txt.' } }]);
+        return said('Ok.');
+      },
+      (request) => {
+        if (messages(request).at(-1)!.includes('Write m.txt.')) return said('', [{ tool: 'write', args: { path: 'm.txt', content: 'x' } }]);
+        // Its record holds a mode of its own from here on.
+        if (leadTurn === 1) made.session.setMode('careful');
+        return said('Looked.');
+      },
+    );
+    await made.session.send('Have it looked at.');
+    await made.session.close();
+    const questions: string[] = [];
+    const again = openSession({ home: made.home, project: made.project, model: { ask: async (request, signal) => made.model.ask(request, signal, () => undefined) }, id: made.session.id, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', ask: async ({ why }) => (questions.push(why), false) });
+    open.push(again);
+    again.setMode('ask');
+    await again.send('Have it written.');
+    expect(questions).toEqual([]);
+    expect(readFileSync(join(made.project, 'm.txt'), 'utf8')).toBe('x');
   });
 
   it('a name no member has, one already taken, and what only a new member can be given: said', async () => {

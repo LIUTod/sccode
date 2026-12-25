@@ -5,8 +5,14 @@
 
 import { serviceFrom, servicesFrom, type Services, type ServiceSettings } from './services.ts';
 
-/** The text with comments and trailing commas gone; what is inside quotes is left as it is. */
-const plainJson = (text: string): string => text.replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_whole, quoted: string | undefined) => quoted ?? '').replace(/("(?:[^"\\]|\\.)*")|,(\s*[}\]])/g, (_whole, quoted: string | undefined, end: string | undefined) => quoted ?? end ?? '');
+const QUOTED = String.raw`("(?:[^"\\]|\\[^])*")`;
+const LEFT_IN = new RegExp(String.raw`${QUOTED}|'((?:[^'\\]|\\[^])*)'|//[^\n]*|/\*[^]*?\*/`, 'g');
+const LOOSE = new RegExp(String.raw`${QUOTED}|,(\s*[}\]])|([{,]\s*)([A-Za-z_$][\w$]*)(?=\s*:)`, 'g');
+/** The text as JSON has it: comments and trailing commas gone, single quotes made double, names in them. What is inside quotes is left as it is. */
+export const plainJson = (text: string): string =>
+  text
+    .replace(LEFT_IN, (_whole, quoted: string | undefined, single: string | undefined) => quoted ?? (single === undefined ? '' : `"${single.replace(/\\([^])|"/g, (part, after: string | undefined) => (after === "'" ? "'" : after === undefined ? '\\"' : part))}"`))
+    .replace(LOOSE, (_whole, quoted: string | undefined, end: string | undefined, before: string | undefined, name: string | undefined) => quoted ?? end ?? `${before!}"${name!}"`);
 
 const parsed = (text: string): unknown => {
   for (const one of [text, `{${text}}`]) {

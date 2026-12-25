@@ -74,6 +74,8 @@ const LIBRARY = [
   'terminal.type',
   'terminal.wait',
   'web.fetch',
+  // The person asked for a basic one (12-25).
+  'web.search',
   'write',
 ];
 /** What a face may ask the host (`protocol.ts`, `Request`). */
@@ -88,6 +90,8 @@ const REQUESTS = [
   // The computer kept awake while there is work (`surfaces/service/awake.ts`).
   'background-settings',
   'background-step',
+  // What is left to spend with the services that say so, for the readings (`balance.ts`).
+  'balance',
   'browser',
   'browser-do',
   'browser-drawn',
@@ -130,11 +134,14 @@ const REQUESTS = [
   'import',
   'import-grown',
   'import-list',
+  // The outside services and skills another agent has, and bringing in those the person chooses.
+  'import-offers',
   // A conversation brought in is read where it is carried on, a part at a time.
   'import-read',
   // What the earlier app was set up with: connections, outside services, schedules.
   'import-setup',
   'import-sources',
+  'import-take',
   'jobs',
   'keep-project',
   'keep-session',

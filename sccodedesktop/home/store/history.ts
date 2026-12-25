@@ -15,6 +15,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { Home } from './home.ts';
+import { behind, restsFor, tookTooLong } from './lane.ts';
 import { linksIn, nestedOf, passingBy, STAGED } from './nested.ts';
 import { EMPTY_TO_GIT, gitAlone, LONG_PATHS } from './tools.ts';
 
@@ -163,6 +164,8 @@ function linesOnly(patch: string, there: (path: string) => boolean): string {
 
 /** How long a lock stands before it is taken for one left behind. */
 const LEFT_MS = 10 * 60_000;
+/** Longer than this git is not waited for: a turn's first change waits for what was there before it. */
+const LONGEST_MS = 30_000;
 
 /** What the history keeps: everything else in the home is left out. */
 const KEPT = ['/*', '!/seed.md', '!/notes/', '!/skills/', '!/skill-settings/'];
@@ -181,13 +184,13 @@ const said = (message: string): Pick<Change, 'message' | 'takesBack' | 'brings'>
 };
 
 /** `environment`: the person's, for git to be found where their own terminal finds it. */
-export function openHistory(home: Home, environment: () => Promise<Readonly<Record<string, string | undefined>>> = async () => process.env): History {
+export function openHistory(home: Home, environment: () => Promise<Readonly<Record<string, string | undefined>>> = async () => process.env, longestMs = LONGEST_MS): History {
   const dir = home.history;
   let why: string | undefined;
   let ready: Promise<boolean> | undefined;
   let queue: Promise<unknown> = Promise.resolve();
 
-  const git = async (args: readonly string[], input?: string): Promise<{ code: number | null; out: string; err: string }> => {
+  const git = async (args: readonly string[], input?: string): Promise<{ code: number | null; out: string; err: string; late?: true }> => {
     const env = await environment();
     return new Promise((done) => {
       const child = spawn(gitAlone(env), [...LONG_PATHS, ...args], {
@@ -202,8 +205,20 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
       child.stdout?.setEncoding('utf8').on('data', (chunk: string) => (out += chunk));
       child.stderr?.setEncoding('utf8').on('data', (chunk: string) => (err += chunk));
       if (input !== undefined) child.stdin?.on('error', () => undefined).end(input);
-      child.on('error', (error) => done({ code: null, out, err: error.message }));
-      child.on('close', (code) => done({ code, out, err }));
+      behind(child);
+      let late = false;
+      const timer = setTimeout(() => {
+        late = true;
+        child.kill('SIGKILL');
+      }, longestMs);
+      child.on('error', (error) => (clearTimeout(timer), done({ code: null, out, err: error.message })));
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        if (!late) return done({ code, out, err });
+        // It had the lock all this time: who finds it taken gives up at once.
+        if (args.includes('add') || args.includes('commit')) rmSync(join(dir, 'index.lock'), { force: true });
+        done({ code: null, out, err: `it takes longer than ${String(longestMs / 1000)} s`, late });
+      });
     });
   };
 
@@ -213,7 +228,7 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
         mkdirSync(dir, { recursive: true });
         const made = await git(['init', '--quiet', '--template=']);
         if (made.code !== 0) {
-          why = made.code === null ? 'git is not installed on this computer' : `git could not make the history: ${made.err.trim()}`;
+          why = made.code === null && made.late === undefined ? 'git is not installed on this computer' : `git could not make the history: ${made.err.trim()}`;
           return false;
         }
       }
@@ -301,7 +316,7 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
   const keepNow = async (message: string, goesOn = false): Promise<string | undefined> => {
     // Taken before git looks: what changes while it does is different the next time.
     const now = await look();
-    if (now === looked) return undefined;
+    if (now === looked || restsFor(dir) !== undefined) return undefined;
     if (!(await prepare())) return undefined;
     await unlock();
     if (!begun) {
@@ -317,9 +332,10 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
     const names = staged.split('\0').map((entry) => entry.slice(entry.indexOf('\t') + 1)).filter((name) => !name.split('/').some((part) => PASSED.has(part)));
     const grown = GROWN.filter((path) => existsSync(join(home.root, path)) || names.some((name) => name === path || name.startsWith(`${path}/`)));
     const added = grown.length === 0 ? undefined : await git(['add', '--all', '--force', '--', ...grown, ...LEFT_OUT.map((path) => `:(exclude,glob)${path}`), ...nested]);
-    const { id, error } = (added?.code ?? 0) === 0 ? await commit(message, goesOn) : { error: firstLine(added!.err) };
+    const { id, error } = added === undefined || added.code === 0 ? await commit(message, goesOn) : { error: firstLine(added.err) };
     if (error !== undefined) {
       why = `the history could not be kept: ${error}`;
+      if (added?.code === null) tookTooLong(dir, why);
       return undefined;
     }
     looked = now;

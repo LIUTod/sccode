@@ -6,6 +6,7 @@ import { inputControls } from './input.tsx';
 import { goTo } from './nav.ts';
 import { Notices } from './notices.tsx';
 import { Service } from './service.tsx';
+import { Tray } from './system.tsx';
 
 export function General() {
   const { language: Language, send: Send } = inputControls;
@@ -18,6 +19,7 @@ export function General() {
       </Part>
       <Notices />
       <Service />
+      <Tray />
     </>
   );
 }

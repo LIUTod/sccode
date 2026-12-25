@@ -39,11 +39,11 @@ function Offer({ offer, onAnswer }: { readonly offer: OfferView; readonly onAnsw
         {' · '}
         {t('多次提出相同的任务：')}
         {seen.map((one, at) => (
-          <span key={one.at}>
-            {at === 0 ? '' : t('、')}
+          <span key={one.at} className="g-day">
             <button type="button" className="g-turn" title={t('打开会话')} onClick={() => openWords(one.session, one.turn)}>
               {dayName(one.at).name}
             </button>
+            {at === seen.length - 1 ? '' : t('、')}
           </span>
         ))}
       </p>
@@ -82,25 +82,23 @@ export function GrowthOffers() {
           <ul className="rows">
             {stopped ? (
               <li className="g-stopped">
-                <span className="slot">
-                  <i className="dot waiting" />
-                </span>
                 <span className="grow">
                   <span>{t('自动起草已停止')}</span>
                   <span className="why">{t('连续 {n} 次试用后恢复原样', { n: view.back.length })}</span>
                 </span>
-                <button type="button" className="btn quiet small" onClick={() => showMemory('ways')}>
-                  {t('查看')}
-                </button>
-                <button type="button" className="btn primary small" disabled={busy !== undefined} onClick={() => void setGoing(true)}>
-                  {t('重新开启')}
-                </button>
+                <span className="g-row">
+                  <button type="button" className="btn quiet small" disabled={busy !== undefined} onClick={() => void setGoing(true)}>
+                    {t('重新开启')}
+                  </button>
+                  <button type="button" className="btn plain small" onClick={() => showMemory('ways')}>
+                    {t('查看')}
+                  </button>
+                </span>
               </li>
             ) : null}
             {aside.map((one) => (
               <li key={one.id} data-aside={one.skill}>
                 <button type="button" className="bench-row" onClick={() => showSkill(one.path)}>
-                  <span className="slot" />
                   <span className="grow">
                     <span>{asideTitle(one)}</span>
                     <span className="why">{harmWords(one)}</span>

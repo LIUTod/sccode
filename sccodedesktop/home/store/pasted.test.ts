@@ -29,6 +29,13 @@ describe('services pasted as text', () => {
     ).toEqual({ services: { docs: { url: 'https://docs.example/mcp', headers: { Authorization: 'Bearer a//b,}' } } }, problems: {} });
   });
 
+  it('names without quotes and single quotes, as some files are written; what is inside quotes stays', () => {
+    expect(pastedServices("{ mcpServers: { docs: { url: 'https://docs.example/mcp', headers: { $key: 'say \"a\", it\\'s // b, c: d', Two: \"it's {x: 1,}\" } } } }")).toEqual({
+      services: { docs: { url: 'https://docs.example/mcp', headers: { $key: 'say "a", it\'s // b, c: d', Two: "it's {x: 1,}" } } },
+      problems: {},
+    });
+  });
+
   it('a name code can call is made of any other; one entry that cannot be used is said, the others still are', () => {
     expect(pastedServices(`{"mcpServers":{"My Tracker (beta)":${inner},"日历":{"command":"npx","args":["calendar-mcp"]},"bad":{"args":[]}}}`)).toEqual({
       services: { My_Tracker_beta: tracker, calendar: { command: 'npx', args: ['calendar-mcp'] } },

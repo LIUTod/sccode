@@ -35,6 +35,7 @@ export function summaryOf(digest: Digest, kept: KeptSession | undefined, running
     updated: digest.updated,
     running,
     turn: digest.stands,
+    ...(digest.said === undefined ? {} : { said: digest.said }),
     ...(from === undefined ? {} : { from: 'imported' in from ? { imported: from.imported, ...(from.title === undefined ? {} : { title: from.title }), ...(from.at === undefined ? {} : { at: from.at }) } : from }),
     ...(source !== '' ? { titleBy: 'fork' as const } : kept?.title === undefined || kept.titleBy === undefined ? {} : { titleBy: kept.titleBy }),
     ...(kept?.pinned === undefined ? {} : { pinned: kept.pinned }),

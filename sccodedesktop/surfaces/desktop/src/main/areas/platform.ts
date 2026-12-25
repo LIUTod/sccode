@@ -1,6 +1,6 @@
 /**
- * The main process's part of one area: the systems it runs on. Here: the icon in the menu bar or the tray and the
- * number on the app's icon, what closing the window does, and the word before quitting. The page says
+ * The main process's part of one area: the systems it runs on. Here: the icon in the menu bar or the tray with its small
+ * window, the number on the app's icon, what closing the window does, and the word before quitting. The page says
  * how the work stands when it changes; nothing here asks for it, so nothing runs while all is still.
  */
 
@@ -8,8 +8,9 @@ import { execFile } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { app, nativeTheme, Notification, powerMonitor, type BrowserWindow } from 'electron';
+import { app, nativeTheme, Notification, powerMonitor, type BrowserWindow, type BrowserWindowConstructorOptions } from 'electron';
 
+import { SmallWindow } from '../platform/smallwindow.ts';
 import { asksFirst, closing, standingFrom, trayTip, type Language } from '../platform/standing.ts';
 import { systemTheme } from '../platform/systemtheme.ts';
 import { showBadge, TrayIcon, trayMenu } from '../platform/tray.ts';
@@ -49,6 +50,9 @@ const ANSWERS_MS = 2000;
 let updating: Updates | undefined;
 /** For the main process, before it opens a window: whether it is leaving for a new version instead. */
 export const beforeWindow = async (): Promise<boolean> => (await updating?.beforeWindow()) ?? false;
+let small: SmallWindow | undefined;
+/** For the main process: what a window the page opens by this name may be; undefined: none (`platform/smallwindow.ts`). */
+export const mayOpen = (name: string, url: string): BrowserWindowConstructorOptions | undefined => small?.allows(name, url);
 
 export function platform(kit: MainKit): void {
   /** Nothing of the system's is touched while the window is only drawn for a picture. */
@@ -70,9 +74,32 @@ export function platform(kit: MainKit): void {
       kit.show();
       kit.tell('platform.new', true);
     },
+    settings: () => {
+      kit.show();
+      kit.tell('platform.settings', true);
+    },
     quit: () => app.quit(),
+    small: () => void (leaving || opening.press()),
   };
   const icon = new TrayIcon(does);
+  const opening = new SmallWindow({
+    page: kit.window,
+    icon: () => icon.place,
+    zoom: () => {
+      const { zoom } = kit.prefs();
+      return typeof zoom === 'number' && zoom >= 0.75 && zoom <= 1.5 ? zoom : 1;
+    },
+    shows: real,
+    ask: (how) => kit.tell('platform.small', how),
+    instead: () => kit.show(),
+  });
+  small = opening;
+  /** Nothing of the bar's is left behind, and nothing is opened from it any more. */
+  const leave = (): void => {
+    leaving = true;
+    opening.close();
+    icon.hide();
+  };
   /** The person's choice (`tray`; on unless turned off): on macOS the icon in the menu bar, elsewhere whether closing leaves the app in the tray. */
   const look = (): void => {
     if (!real || leaving) return;
@@ -91,6 +118,9 @@ export function platform(kit: MainKit): void {
   kit.answer('platform.look', look);
   kit.answer('platform.reopen', () => real && kit.reopen());
   kit.answer('platform.trays', () => trays);
+  // The small window: how high what the page drew in it is, and its own way out of the app.
+  kit.answer('platform.small-size', (height: unknown) => opening.sized(height));
+  kit.answer('platform.leave', () => real && does.quit());
 
   // ---------- closing the window
 
@@ -117,12 +147,12 @@ export function platform(kit: MainKit): void {
     kit,
     () => standing.waiting.length > 0,
     () => {
-      leaving = true;
-      icon.hide();
+      leave();
       app.quit();
     },
   );
   app.on('browser-window-created', (_created, window) => {
+    if (opening.takes(window)) return;
     window.once('ready-to-show', () => {
       updating?.drawn();
       updating?.front();
@@ -158,6 +188,7 @@ export function platform(kit: MainKit): void {
   };
   app.on('before-quit', (event) => {
     if (!real || leaving) return;
+    opening.close();
     if (asksFirst(standing, kit.prefs()['stay'] === true) && ask()) {
       event.preventDefault();
       clearTimeout(unanswered);
@@ -167,14 +198,12 @@ export function platform(kit: MainKit): void {
       }, ANSWERS_MS);
       return;
     }
-    leaving = true;
-    icon.hide();
+    leave();
   });
   kit.answer('platform.asking', () => clearTimeout(unanswered));
   kit.answer('platform.quit', () => {
     if (!real) return;
-    leaving = true;
-    icon.hide();
+    leave();
     app.quit();
   });
 
@@ -186,9 +215,19 @@ export function platform(kit: MainKit): void {
   });
 
   if (kit.selftest === undefined) return;
-  // Only for the self-test: what the icon would say and list, the word before quitting, and the system's high contrast.
-  kit.answer('platform.tray', () => ({ tip: trayTip(standing, language), lines: trayMenu(standing, language, does).items.map((item) => (item.type === 'separator' ? '-' : `${item.label}${item.sublabel === undefined || item.sublabel === '' ? '' : ` / ${item.sublabel}`}`)) }));
-  kit.answer('platform.press', (at: unknown) => trayMenu(standing, language, does).items[Number(at)]?.click());
+  // Only for the self-test: what the icon would say and list (`whole`: where the menu is all there is), its small window
+  // as pressed at some place and never shown, the word before quitting, and the system's high contrast.
+  kit.answer('platform.tray', (whole: unknown) => ({ tip: trayTip(standing, language), counted: standing.counted, lines: trayMenu(standing, language, does, whole === true).items.map((item) => (item.type === 'separator' ? '-' : item.label)) }));
+  kit.answer('platform.press', (at: unknown, whole: unknown) => trayMenu(standing, language, does, whole === true).items[Number(at)]?.click());
+  kit.answer('platform.small-open', (place: unknown) => opening.open(place as Electron.Rectangle));
+  kit.answer('platform.small-close', () => opening.close());
+  kit.answer('platform.small-shot', async (name: unknown) => {
+    // A window that is not shown draws only when asked for its picture: the first ones are of what it was before.
+    for (let n = 0; n < 3; n += 1) await opening.window?.webContents.capturePage().then(() => new Promise((done) => setTimeout(done, 150)));
+    const image = await opening.window?.webContents.capturePage();
+    if (image !== undefined && kit.selftest !== undefined) writeFileSync(join(kit.selftest, `small-${String(name).replace(/[^\w-]/g, '_')}.png`), image.toPNG());
+    return opening.window?.getBounds();
+  });
   kit.answer('platform.ask', ask);
   kit.answer('platform.size', (width: unknown, height: unknown) => kit.window()?.setSize(Number(width), Number(height)));
   kit.answer('platform.contrast', (on: unknown) => emulate(kit.window()?.webContents, on === true ? [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-color-scheme', value: 'dark' }] : []));

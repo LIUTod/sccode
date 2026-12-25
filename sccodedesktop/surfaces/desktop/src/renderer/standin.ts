@@ -8,7 +8,7 @@ import { t } from './i18n.ts';
 import { tokens } from './meters.ts';
 import { scanned } from './scanned.ts';
 import type { Line } from './store.ts';
-import { modelSaid } from './switches.ts';
+import { modelName } from './switches.ts';
 
 type ModelLine = Extract<Line, { kind: 'model' }>;
 
@@ -30,8 +30,8 @@ const FAILED: ReadonlySet<string | undefined> = new Set(['other', 'unavailable',
 
 export function standInWords({ standIn, noStandIn, finish }: ModelLine): string {
   // Not asked, or taken back again: that is all there is to say.
-  if (noStandIn !== undefined) return t('备用模型 {by} 的上下文为 {window}，当前对话约 {used}，未能使用', { by: modelSaid(noStandIn.by), window: tokens(noStandIn.window), used: tokens(noStandIn.used) });
+  if (noStandIn !== undefined) return t('备用模型 {by} 的上下文为 {window}，当前对话约 {used}，未能使用', { by: modelName(noStandIn.by), window: tokens(noStandIn.window), used: tokens(noStandIn.used) });
   if (standIn === undefined) return '';
-  const said = { of: modelSaid(standIn.of), by: modelSaid(standIn.by), why: t(FAILURES[standIn.why ?? 'other'].title) };
+  const said = { of: modelName(standIn.of), by: modelName(standIn.by), why: t(FAILURES[standIn.why ?? 'other'].title) };
   return FAILED.has(finish) ? t('{of} 无法使用（{why}），备用模型 {by} 也未能回复', said) : t('{of} 无法使用（{why}），本轮由备用模型 {by} 继续', said);
 }

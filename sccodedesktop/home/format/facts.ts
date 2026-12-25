@@ -281,9 +281,10 @@ export interface EditFact extends At {
 }
 
 /**
- * The project's files as they were when turn `turn` began (`start`, written before its turn-start) or ended (`end`,
- * written after its turn-end): a tree in the session's own snapshot store. A turn's changes, whoever made them, are
- * the difference between its two.
+ * The project's files as they were when turn `turn` began (`start`) or ended (`end`, written after its turn-end): a tree
+ * in the session's own snapshot store. A turn's changes, whoever made them, are the difference between its two. The
+ * `start` is written once it is taken: just before the turn-start, within the turn before anything is touched, or just
+ * after a turn that touched nothing.
  */
 export interface SnapshotFact extends At {
   readonly kind: 'snapshot';

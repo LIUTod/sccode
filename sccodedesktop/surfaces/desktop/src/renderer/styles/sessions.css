@@ -11,7 +11,7 @@
 /* ---------- Shared by the area's lists ---------- */
 .slot { width: 12px; height: 12px; flex: none; display: grid; place-items: center; }
 /* In a list on a page: one column of 16 for the mark, the words 8 after it. */
-:is(.bench, .task-rows, .projects, .runs) .slot { width: 16px; height: 16px; }
+:is(.task-rows, .projects, .runs) .slot { width: 16px; height: 16px; }
 /* Nothing to say of it yet. */
 .dot.none { background: var(--fg-3); opacity: 0.4; }
 /* Not going on now: it failed; it was passed over (a hollow ring); it waits for the person, though nothing is held on it. */
@@ -48,69 +48,65 @@
 /* ---------- The sessions, and what is looked for among them ---------- */
 .windowed { position: relative; }
 .windowed > div { position: absolute; left: 0; right: 0; }
-/* The field, the row under it and what can be done to those chosen stay where they are; the list alone scrolls. */
+/* The places down the left, the field over the list, what can be done to those chosen under it: the list alone scrolls. */
 .panel-body:has(> .ses) { display: block; padding: 0; overflow: hidden; container: ses / inline-size; -webkit-mask-image: none; mask-image: none; animation: none; }
-.ses { height: 100%; display: flex; flex-direction: column; }
-/* Everything in the window stands on two lines: marks at 28, words at 52; the grounds begin at 16. The head keeps the room of a scroll bar as the list does, so both hold everywhere. */
-.ses-head { flex: none; display: grid; gap: 8px; padding: 16px 16px 8px; overflow: hidden; scrollbar-gutter: stable both-edges; }
-.ses-find { position: relative; display: flex; align-items: center; min-width: 0; height: var(--h-m); padding: 0 4px 0 36px; border-radius: var(--r-pill); background: var(--sunk); }
+.ses { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) auto / 160px minmax(0, 1fr); }
+.ses > * { grid-column: 2; min-width: 0; }
+
+.ses > .places { grid-area: 1 / 1 / -1; display: flex; flex-direction: column; gap: 2px; padding: 16px 8px; overflow-y: auto; scrollbar-width: none; box-shadow: 1px 0 0 var(--edge); }
+.places h4 { flex: none; margin: 12px 8px 4px; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--fg-3); }
+.place { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.place:hover, .place-row:hover > .place { background: var(--hover); color: var(--fg); }
+.place:active { transform: none; background: var(--hover-strong); }
+.place:focus-visible { outline-offset: -2px; }
+.place[aria-current] { background: var(--hover-strong); color: var(--fg); font-weight: 500; }
+.place .num { margin-left: auto; font-family: inherit; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.place.more { color: var(--fg-3); }
+.place-row { flex: none; position: relative; }
+.place-row > .icon { position: absolute; right: 2px; top: 50%; width: 28px; height: 28px; transform: translateY(-50%); opacity: 0; }
+.place-row:is(:hover, :focus-within) > .icon { opacity: 1; }
+.place-row:is(:hover, :focus-within) .num { visibility: hidden; }
+
+/* Everything beside the places stands on two lines: marks at 28, words at 52; the grounds begin at 16. The head keeps the room of a scroll bar as the list does, so both hold everywhere. */
+.ses-head { display: flex; align-items: center; gap: 4px; padding: 16px 16px 4px; overflow: hidden; scrollbar-gutter: stable both-edges; }
+.ses-head > .choose { display: none; }
+.ses-find { position: relative; flex: 1; display: flex; align-items: center; min-width: 0; height: var(--h-m); padding: 0 4px 0 36px; border-radius: var(--r-pill); background: var(--sunk); }
 .ses-find:has(input:focus) { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .ses-find > svg { position: absolute; left: 12px; width: 16px; height: 16px; color: var(--fg-3); pointer-events: none; }
 .ses-find .search { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; box-shadow: none; font-size: 13px; }
 .ses-find .search:focus { box-shadow: none; }
-.ses-within { flex: none; height: 28px; max-width: 40%; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background var(--t-press) linear, color var(--t-press) linear; }
-.ses-within:hover { background: var(--hover-strong); color: var(--fg); }
-.ses-within[aria-pressed="true"] { background: var(--thumb); color: var(--on-thumb); }
-.ses-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ses-show { margin-right: auto; min-width: 0; }
-.ses-show.few { display: none; }
-/* Shown where it groups something; its place stays, so what is beside it does not move. */
-.ses-by { flex: none; }
-.ses-by[inert] { visibility: hidden; }
-.ses-bar .segmented { padding: 2px; grid-auto-columns: auto; }
-.ses-bar .segmented .thumb { top: 2px; bottom: 2px; }
-.ses-bar .segmented button { height: 24px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
-.segmented .num { display: inline-block; margin-left: 4px; min-width: 2ch; text-align: left; font-variant-numeric: tabular-nums; font-family: inherit; font-size: inherit; font-weight: 400; color: var(--fg-3); }
-.segmented button[aria-checked="true"] > .num { color: inherit; opacity: 0.7; }
-.ses-bar .segmented button:has(> .num) { padding-right: 6px; }
-.segmented button:not([aria-checked="true"]):has(> .num.none) { color: var(--fg-3); }
-.ses-choose { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 12px; font-weight: 500; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.ses-choose { flex: none; height: var(--h-m); padding: 0 12px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 12px; font-weight: 500; transition: background var(--t-press) linear, color var(--t-press) linear; }
 .ses-choose:hover { background: var(--hover); color: var(--fg); }
 .ses-choose[aria-pressed="true"] { background: var(--thumb); color: var(--on-thumb); }
-.ses-list { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 0 16px 16px; scrollbar-gutter: stable both-edges; }
+.ses-new { flex: none; display: flex; gap: 4px; margin: 0 8px 0 auto; }
+.ses-new svg { width: 16px; height: 16px; }
+.ses-list { overflow: hidden auto; overscroll-behavior: contain; padding: 0 16px 16px; scrollbar-gutter: stable both-edges; }
+.day { display: flex; align-items: baseline; gap: 8px; height: 100%; padding: 12px 12px 0 36px; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.day small { margin-left: auto; min-width: 0; font-size: 12px; }
 
-.day { display: flex; align-items: baseline; gap: 8px; height: 100%; padding: 12px 12px 0 36px; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--fg); }
-.day .time { font-weight: 400; }
-.day small { margin-left: auto; min-width: 0; font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.fold-row { position: relative; height: 36px; }
-.fold { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; font-weight: 500; text-align: left; }
-.fold.block { font-size: 14px; font-weight: 600; }
-.fold:hover { background: var(--hover); }
-.fold:active { background: var(--hover-strong); transform: none; }
-.fold:focus-visible { outline-offset: -2px; }
-.fold svg { flex: none; width: 16px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
-.fold[aria-expanded="true"] svg { transform: rotate(90deg); }
-.fold .n { flex: none; font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.fold small { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--fg-3); }
-.fold-row .icon { position: absolute; right: 6px; top: 4px; opacity: 0; }
-.fold-row:is(:hover, :focus-within) .icon { opacity: 1; }
-
-/* The names stand under the name of their group; in the space before them is the box that chooses one. */
+/* The names stand under the name of their group; in the space before them is how it stands, or the box that chooses it. */
 .hist-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; padding: 0 12px 0 36px; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; }
-.windowed > [aria-selected="true"] > :is(.hist-row, .fold-row) { background: var(--hover); border-radius: var(--r-row); }
+.windowed > [aria-selected="true"] > .hist-row { background: var(--hover); border-radius: var(--r-row); }
 .hist-row:hover, .hist-row.hot { background: var(--hover); }
 .hist-row:has(> .title:active) { background: var(--hover-strong); }
 .hist-row > .title:active { transform: none; }
-.hist-row.here .title .ell { font-weight: 600; }
+.hist-row.here .title .line > .ell { font-weight: 600; }
 .hist-row.off { color: var(--fg-3); }
 .hist-row > svg { position: absolute; left: 12px; width: 16px; height: 14px; color: var(--fg-3); }
+.hist-row > .slot { position: absolute; left: 12px; width: 16px; height: 16px; }
+/* On the first of two lines. */
+.hist-row.two > :is(.slot, svg) { top: 10px; }
+.hist-row .dot.unread { background: var(--accent); }
 .hist-row .row-box { position: absolute; left: 12px; z-index: 1; opacity: 0; }
+.hist-row.two .row-box { top: 10px; }
 .hist-row .row-box svg { width: 12px; height: 12px; color: var(--on-fg); }
 .hist-row.can:is(:hover, :has(> .title:focus-visible)) .row-box, .picking .row-box { opacity: 1; }
+.hist-row.can:is(:hover, :has(> .title:focus-visible)) > .slot, .picking .hist-row.can > .slot { visibility: hidden; }
 .hist-row.picked, .hist-row.picked:hover { background: var(--hover-strong); }
 .picking .hist-row { user-select: none; }
 .hist-row .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; overflow: hidden; }
-.hist-row.two .title { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; }
+/* The name is on the first line also where nothing stands under it. */
+.hist-row.two .title { flex-direction: column; align-items: stretch; gap: 0; padding-top: 8px; }
 .hist-row.two .title .line { line-height: 20px; }
 .hist-row .title b { font-weight: 600; }
 .hist-row .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -126,23 +122,20 @@
 .hist-row .times { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
 .hist-row .times svg { width: 12px; height: 12px; transition: transform var(--t-open) var(--ease-out); }
 .hist-row [aria-expanded="true"] .times svg { transform: rotate(90deg); }
-.hist-row .last { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--fg-3); }
-.hist-row .title:has(> .last) > .ell { flex: 0 0 auto; max-width: 60%; }
 .hist-row.run { padding-left: 60px; color: var(--fg-2); }
-.hist-row.run .row-box { left: 36px; }
+.hist-row.run > :is(.row-box, .slot) { left: 36px; }
 .hist-row .link-like { color: var(--fg-3); }
 .hist-row:hover .link-like { color: var(--fg); }
-.hist-row .proj, .hist-row .meta { flex: none; max-width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-/* The time, how it stands and what can be done share one place of one width: only what is in it changes. */
-.hist-row .end { position: relative; flex: none; width: 76px; display: flex; justify-content: flex-end; min-width: 0; }
-html[lang="en"] .hist-row .end { width: 116px; }
-.hist-row .stand { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--fg-3); }
-.hist-row .stand:has(.waiting, .hold) { color: var(--wait); font-weight: 500; }
-.hist-row .stand:has(.bad) { color: var(--bad); }
-.hist-row .more-acts { position: absolute; right: -6px; top: 50%; display: flex; transform: translateY(-50%); opacity: 0; pointer-events: none; }
+.hist-row .meta { flex: none; max-width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+/* When over which project; what can be done comes in their place. */
+.hist-row .end { position: relative; flex: none; display: grid; justify-items: end; align-content: center; min-width: 84px; max-width: 30%; font-size: 12px; color: var(--fg-3); }
+.hist-row .end > .time { line-height: 20px; font-size: 12px; white-space: nowrap; }
+.hist-row .end > .proj { max-width: 100%; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-row .more-acts { position: absolute; right: -6px; top: 50%; display: flex; gap: 0; transform: translateY(-50%); opacity: 0; pointer-events: none; }
 .hist-row .more-acts .icon { width: 28px; height: 28px; }
+.hist-row .more-acts [aria-pressed="true"] { color: var(--fg); }
 .hist-row:is(:hover, .hot, :has(> .title:focus-visible)) .more-acts { opacity: 1; pointer-events: auto; }
-.hist-row:is(:hover, .hot, :has(> .title:focus-visible)):has(.more-acts) .end > :is(.time, .stand) { opacity: 0; }
+.hist-row:is(:hover, .hot, :has(> .title:focus-visible)):has(.more-acts) .end > :is(.time, .proj) { opacity: 0; }
 .hist-row > .also { position: relative; flex: none; margin-right: -4px; }
 .rename { position: relative; flex: 1; min-width: 0; height: 28px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-chip); background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--fg); font-size: 13px; }
 .rename:focus { outline: none; }
@@ -153,13 +146,20 @@ html[lang="en"] .hist-row .end { width: 116px; }
 .chosen-bar .btn.bad:not(:disabled) { color: var(--bad); }
 @keyframes chosen-in { from { opacity: 0; } }
 
-@container ses (max-width: 699px) { .ses-show:not(.few) { display: none; } .ses-show.few { display: block; } }
+/* Too narrow for two columns: the places in one button beside the field, the head's two in their pictures alone. */
+@container ses (max-width: 599px) {
+  .ses { grid-template-columns: minmax(0, 1fr); }
+  .ses > * { grid-column: 1; }
+  .ses > .places { display: none; }
+  .ses-head > .choose { display: inline-flex; flex: none; max-width: 40%; height: var(--h-m); }
+}
 @container ses (max-width: 479px) {
-  .ses-head { padding: 12px 12px 8px; }
+  .ses-head { padding: 12px 12px 4px; }
   .ses-list { padding: 0 12px 12px; }
   .chosen-bar { padding: 0 8px 0 24px; }
 }
-@media (prefers-reduced-motion: reduce) { .fold svg, .hist-row .times svg { transition: none; } .chosen-bar { animation: none; } }
+@container app (max-width: 799px) { .ses-new .btn { min-width: var(--h-s); padding: 0 4px; } .ses-word { position: absolute; clip-path: inset(50%); } }
+@media (prefers-reduced-motion: reduce) { .place, .hist-row .times svg { transition: none; } .chosen-bar { animation: none; } }
 
 /* ---------- 1.3 What tells a tab from others of its name, and the card under it ---------- */
 /* Both are read: the name keeps its first three words' width, and all the rest is for what tells it from the others. The whole

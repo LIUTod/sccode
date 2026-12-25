@@ -9,7 +9,7 @@ export interface ThinkPart {
   type: 'think';
   think: string;
   encrypted?: string; // Provider-specific reasoning signature
-  field?: string; // The field of a chat message it came in, where that is not `reasoning_content`
+  field?: string; // What it came in, where that is not the usual: the field of a chat message, the kind of a reasoning item's piece
 }
 
 export interface ImageURLPart {

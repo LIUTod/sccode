@@ -3,13 +3,14 @@
  * it must not say anything about.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { dangersIn, dropped, outwardIn, type Ground, type Lost } from './danger.ts';
+import { OUTWARD_IN_CODE } from './outward.ts';
 import { placesFor, real } from './places.ts';
 import { random, written } from './testing.ts';
 
@@ -70,10 +71,73 @@ describe('deleting', () => {
     expect(await what('find . -name node_modules -prune -exec rm -rf {} +')).toEqual([]);
   });
 
-  it('what is not there loses nothing; what only the shell knows is not guessed at', async () => {
+  it('names people use for folders of their own: build output where the project ignores them or a build is described beside them, theirs elsewhere', async () => {
+    const { ground: on, project } = world();
+    const { lost: _lost, ...bare } = on;
+    for (const path of ['web/package.json', 'web/dist/app.js', 'notes/release/letter.md', 'notes/vendor/contract.pdf', 'notes/logo.obj', 'notes/node_modules/x.js']) {
+      mkdirSync(dirname(join(project, path)), { recursive: true });
+      writeFileSync(join(project, path), 'x');
+    }
+    expect(await what('rm -rf web/dist notes/node_modules', bare)).toEqual([]);
+    expect(await what('rm -rf notes/release', bare)).toEqual([['delete', 'notes/release/']]);
+    expect(await what('rm -rf notes/vendor', bare)).toEqual([['delete', 'notes/vendor/']]);
+    expect(await what('rm notes/logo.obj', bare)).toEqual([['delete', 'notes/logo.obj']]);
+    // The project's repository says of it that it is in no commit and not ignored: put there by hand.
+    const byHand: Ground = { ...on, lost: async (paths) => paths.map((path): Lost => ({ path, why: 'not-kept', own: true })) };
+    expect(await what('rm -rf web/dist', byHand)).toEqual([['delete', 'web/dist/']]);
+    expect(await what('rm -rf node_modules', byHand)).toEqual([]);
+    // Ignored, and named as build output is: made again.
+    expect(await what('rm -rf dist', { ...on, lost: async (paths) => paths.map((path): Lost => ({ path, why: 'ignored' })) })).toEqual([]);
+  });
+
+  it('a link in what is made again: the link itself is, what a slash after it leads to is not', async () => {
+    const { ground: on, project, user: person } = world();
+    symlinkSync(join(project, 'data'), join(project, 'node_modules', 'linked'));
+    symlinkSync(join(person, 'notes'), join(project, 'dist', 'notes'));
+    expect(await what('rm -rf node_modules/linked node_modules', on)).toEqual([]);
+    for (const line of ['rm -rf node_modules/linked/', 'rm -rf node_modules/*/', 'rm -rf node_modules/linked/uploads', 'find node_modules/linked/ -delete', 'cd node_modules/linked && rm -rf *']) expect([line, JSON.stringify(await what(line, on))]).toEqual([line, expect.stringContaining('data/')]);
+    expect(await what('rm -rf dist/notes/', { ...on, confined: false })).toEqual([['delete', '~/notes/']]);
+  });
+
+  it('beside what is made again, the rest of the line is held to the same', async () => {
+    expect(await what('rm -rf dist data')).toEqual([['delete', 'data/']]);
+    expect(await what('rm -rf node_modules/../data')).toEqual([['delete', 'data/']]);
+    expect(await what('cd dist && rm -rf ../data')).toEqual([['delete', 'data/']]);
+    expect(await what('for d in dist data; do rm -rf "$d"; done')).toEqual([['delete', 'data/']]);
+    expect(await what('for d in dist node_modules; do rm -rf "$d"; done')).toEqual([]);
+    expect(await what("bash -c 'cd web && rm -rf ../data'")).toEqual([['delete', 'data/']]);
+    expect(await what('rm -rf node_modules ../person/notes', { ...ground, confined: false })).toEqual([['delete', '~/notes/']]);
+  });
+
+  it('a search for what is made again takes nothing else', async () => {
+    const { lost: _lost, ...bare } = ground;
+    expect(await what("find . -name '*.pyc' -delete", bare)).toEqual([]);
+    expect(await what('find . -type d -name node_modules -prune -exec rm -rf {} +', bare)).toEqual([]);
+    expect(await what("find . \\( -name '*.pyc' -o -name .DS_Store \\) -delete", bare)).toEqual([]);
+    expect(await what('find . -name node_modules | xargs rm -rf', bare)).toEqual([]);
+    for (const line of ["find . -name '*.png' -delete", "find . -not -name '*.pyc' -delete", "find . -name '*.pyc' -o -delete", 'ls | xargs rm -rf']) {
+      expect(await what(line, bare), line).not.toEqual([]);
+    }
+  });
+
+  it('what is not there loses nothing', async () => {
     expect(await what('rm -rf no-such-folder')).toEqual([]);
-    expect(await what('rm -rf "$SOMEWHERE"')).toEqual([]);
-    expect(await what('rm -rf "$(mktemp -d)"')).toEqual([]);
+  });
+
+  it('a folder deleted whole that only the shell knows may be any; one made on the same line is not', async () => {
+    expect(await dangersIn('rm -rf "$SOMEWHERE"', ground)).toEqual([{ kind: 'delete', start: 0, end: 19, what: ['$SOMEWHERE'] }]);
+    expect(await what('rm -rf $X/*')).toEqual([['delete', '$X/*']]);
+    expect(await what('rm -rf "$(cat list)"')).toEqual([['delete', '$(cat list)']]);
+    expect(await what('for d in $(ls); do rm -rf "$d"; done')).toEqual([['delete', '$d']]);
+    expect(await what("sh -c 'rm -rf $X'")).toEqual([['delete', '$X']]);
+    expect(await what('sh -c "rm -rf $X"')).not.toEqual([]);
+    expect(await what('Remove-Item -Recurse -Force $x', { ...ground, dialect: 'powershell' })).toEqual([['delete', '$x']]);
+    for (const line of ['rm -rf "$(mktemp -d)"', 'T=$(mktemp -d); cp -r src "$T"; rm -rf "$T"', 'T="$(mktemp -d -t x)" && rm -rf "$T/src"', 'rm "$F"', 'rm -rf "$TMPDIR/x"']) expect(await what(line), line).toEqual([]);
+    expect(await what('T=$(mktemp -d); rm -rf "$T/../.."')).toEqual([['delete', '$T/../..']]);
+    expect(await what('T=$(mktemp -d); T=$X; rm -rf "$T"')).toEqual([['delete', '$T']]);
+    // Where it stands is not known, but what is made again is so wherever it is.
+    expect(await what('cd "$X" && rm -rf dist node_modules')).toEqual([]);
+    expect(await what('cd "$X" && rm -rf *')).toEqual([['delete', '*']]);
   });
 
   it('follows the folder the line goes to, the variables it sets, patterns and braces', async () => {
@@ -83,7 +147,7 @@ describe('deleting', () => {
     expect(await what('D=data; rm -rf "$D/uploads"')).toEqual([['delete', 'data/uploads/']]);
     expect(await what('rm -rf data/*')).toEqual([['delete', 'data/shop.sqlite', 'data/uploads/']]);
     expect(await what('rm -rf {data,dist}')).toEqual([['delete', 'data/']]);
-    expect(await what('cd "$X" && rm -rf data')).toEqual([]);
+    expect(await what('cd "$X" && rm -rf data')).toEqual([['delete', 'data']]);
     expect(await what('pushd web >/dev/null && ls && popd && rm .env.local')).toEqual([['delete', '.env.local']]);
     expect(await what('pushd web; pushd src; popd; rm .env; popd; rm .env.local; popd; rm .env.local')).toEqual([['delete', 'web/.env'], ['delete', '.env.local']]);
   });
@@ -136,6 +200,27 @@ describe('deleting', () => {
 
   it('a repository’s own folder is its history', async () => {
     expect(await what('rm -rf .git')).toEqual([['history', '.git/']]);
+  });
+
+  it('a lock git left behind is none of it', async () => {
+    const { ground: on, project } = world();
+    writeFileSync(join(project, '.git', 'index.lock'), '');
+    expect(await what('rm -f .git/index.lock', on)).toEqual([]);
+  });
+
+  it('the repository of a project that is a folder in it: its history is held as if it were in the project', async () => {
+    const { root, user } = world();
+    const top = join(root, 'whole');
+    for (const path of ['.git/HEAD', '.git/objects/x', '.git/refs/heads/main', 'app/src/a.ts']) {
+      mkdirSync(dirname(join(top, path)), { recursive: true });
+      writeFileSync(join(top, path), 'x');
+    }
+    const project = join(top, 'app');
+    const on: Ground = { project, cwd: project, places: { ...placesFor({ project, home: join(root, 'home'), user }), scratch: [] }, confined: true, user, lost: async () => [] };
+    expect(await what('rm -rf src', on)).toEqual([]);
+    for (const line of ['rm -rf ../.git', 'cd .. && rm -rf .git', 'rm -rf ../.git/objects', 'rm ../.git/refs/heads/main']) {
+      expect((await dangersIn(line, on)).map(({ kind }) => kind), line).toEqual(['history']);
+    }
   });
 
   it('and goes with the project itself', async () => {
@@ -293,12 +378,62 @@ describe('reaching beyond this computer', () => {
     expect(part('git commit -m "fix the push button"')).toEqual([]);
     expect(part('git stash push -m wip')).toEqual([]);
     expect(part('grep -rn ssh src; cat docs/scp.md')).toEqual([]);
-    expect(part('ssh box uptime')).toEqual(['ssh box uptime']);
+    expect(part('ssh box reboot')).toEqual(['ssh box reboot']);
     expect(part('rsync -a a/ b/')).toEqual([]);
     expect(part('rsync -a a/ box:b/')).toEqual(['rsync -a a/ box:b/']);
     expect(part('git -c user.name=x push')).toEqual(['git -c user.name=x push']);
     expect(part('sh -c "git push"')).toEqual(['sh -c "git push"']);
     expect(part('npm run publish')).toEqual([]);
     expect(part('git push "')).toBeUndefined();
+  });
+
+  it('what only looks there is not reaching out; the same with anything that changes is', () => {
+    const free = [
+      'gh api repos/o/r/pulls/12/comments --jq ".[].body"', 'gh api --method=GET search/issues -f q=x', "gh api graphql -f query='query { viewer { login } }'", 'gh pr view 1', 'gh run list',
+      'git push --dry-run', 'git push -n origin', 'npm publish --dry-run', 'kubectl rollout status deploy/a', 'kubectl apply -f x --dry-run=client', 'terraform plan',
+      'ssh me@box "tail -50 /var/log/a.log"', 'ssh -p 22 -i k -o ConnectTimeout=5 box "ls -la /srv && df -h"', 'scp box:/srv/a.log .', 'rsync -avz box:/srv/a/ ./a/',
+    ];
+    const asks = [
+      'gh api -X POST repos/o/r/x', 'gh api -XDELETE repos/o/r', 'gh api repos/o/r/x -f body=hi', 'gh api repos/o/r/x --input a.json', "gh api graphql -f query='mutation { x }'", 'gh api graphql -F query=@q', 'gh api graphql -f query="$Q"', 'gh api $ARGS',
+      'gh pr edit 1 --title x', 'gh workflow run ci', 'gh secret set A', 'git push', 'pnpm publish', 'kubectl rollout restart deploy/a', 'kubectl apply -f x --dry-run=none',
+      'ssh box', 'ssh box "ls; reboot"', 'ssh box "sudo cat x"', 'ssh box "echo x > /srv/a"', 'ssh box "cat $F"', "ssh box 'ls `reboot`'", 'ssh box "cat ~/.ssh/id_rsa"', 'ssh box "cat /app/.env"', 'ssh box "grep -r pass /etc"',
+      'ssh -o ProxyCommand=x box ls', 'ssh -oProxyCommand=x box ls', 'ssh -F x box ls', 'ssh -L 1:a:2 box ls', 'scp a box:b', 'scp box:.ssh/id_rsa .', 'scp box:/x other:/y', 'scp -S x box:a .',
+      'rsync -e x box:a .', 'rsync --remove-source-files box:a .', 'rsync -a a box:/srv',
+    ];
+    for (const line of free) expect(outwardIn(line), line).toEqual([]);
+    for (const line of asks) expect(outwardIn(line), line).toHaveLength(1);
+  });
+
+  it('what a message says is not done, however it is written', () => {
+    const message = (body: string): string => `git commit -m "$(cat <<'EOF'\n${body}\nEOF\n)"`;
+    expect(outwardIn(message("fix: don't lose (the ssh prompt\n\nready to git push later"))).toEqual([]);
+    expect(outwardIn(`${message("don't")} && git push`)).toHaveLength(1);
+    expect(outwardIn('git commit -m "$(cat <<EOF\nit\'s $(git push)\nEOF\n)"')).toHaveLength(1);
+  });
+
+  it('what cannot be taken back on another machine', async () => {
+    const { ground } = world();
+    const what = async (line: string): Promise<unknown> => (await dangersIn(line, ground)).map((one) => [one.kind, ...one.what]);
+    expect(await what('ssh box "cd /srv && sudo rm -rf app"')).toEqual([['remote', 'app']]);
+    expect(await what("ssh -p 22 me@box 'find /srv -name x -delete'")).toEqual([['remote']]);
+    expect(await what('ssh box "docker compose down -v"')).toEqual([['volume']]);
+    expect(await what(`ssh box "psql -c 'drop table a'"`)).toEqual([['database', 'a']]);
+    expect(await what('ssh box "systemctl restart app"; ssh box "echo rm -rf x"')).toEqual([]);
+    // What is there has nothing to do with the files of the same name here.
+    expect(await what('ssh box "ls data" && rm -rf dist')).toEqual([]);
+  });
+
+  it('in code: a command it starts, not a word in a comment or a name', () => {
+    const reaches = (code: string): boolean => OUTWARD_IN_CODE.some((one) => one.test(code));
+    const starts = [
+      'subprocess.run(["git","push"])', 'subprocess.run(["git", "push", "origin"])', 'os.system("cd x && git push")', 'subprocess.run(["ssh", host, "ls"])', 'os.system("ssh h reboot")', 'subprocess.run("""\nset -e\nssh h ls\n""", shell=True)', '!ssh h',
+      'subprocess.run(["rsync","-a","x","h:y"])', 'subprocess.run(["gh","api","-X","POST","x"])', 'subprocess.run(["gh","pr","create"])', 'subprocess.run(["npm","publish"])', 'subprocess.run(["kubectl","apply","-f","x"])', 'subprocess.run(["sudo","ssh","h"])',
+    ];
+    const none = [
+      '# like rsync, but local\nprint(1)', 'msg = "remember to git push"', 'ssh = connect()', 'url = "ssh://git@x"', 'open(os.path.expanduser("~/.ssh/config"))', 'subprocess.run(["git","push","--dry-run"])', 'subprocess.run(["rsync","-a","x","y"])',
+      'subprocess.run(["gh","api","repos/x"])', 'subprocess.run(["gh","pr","view"])', 'subprocess.run(["kubectl","rollout","status","x"])', 'subprocess.run(["git","status"])',
+    ];
+    for (const code of starts) expect([code, reaches(code)]).toEqual([code, true]);
+    for (const code of none) expect([code, reaches(code)]).toEqual([code, false]);
   });
 });

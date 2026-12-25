@@ -7,9 +7,9 @@
 .stage.full .panel.wide { width: auto; height: auto; margin-inline: 12px; }
 .panel.wide > .panel-head { padding-left: 16px; touch-action: auto; }
 /* A choice of a few, in every one of these windows: as high as a field. */
-:is(.is-settings, .is-tasks, .is-usage) .segmented { padding: 2px; }
-:is(.is-settings, .is-tasks, .is-usage) .segmented .thumb { top: 2px; bottom: 2px; }
-:is(.is-settings, .is-tasks, .is-usage) .segmented button { height: 28px; padding: 0 12px; white-space: nowrap; }
+:is(.is-settings, .is-sessions, .is-tasks, .is-usage) .segmented { padding: 2px; }
+:is(.is-settings, .is-sessions, .is-tasks, .is-usage) .segmented .thumb { top: 2px; bottom: 2px; }
+:is(.is-settings, .is-sessions, .is-tasks, .is-usage) .segmented button { height: 28px; padding: 0 12px; white-space: nowrap; }
 .panel-body:has(> .sectioned) { display: block; padding: 0; overflow: hidden; container: sectioned / inline-size; -webkit-mask-image: none; mask-image: none; animation: none; }
 
 .sectioned { height: 100%; display: grid; grid-template-columns: 160px minmax(0, 1fr); }

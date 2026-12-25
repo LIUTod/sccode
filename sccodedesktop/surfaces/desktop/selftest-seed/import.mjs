@@ -1,19 +1,22 @@
 // Conversations of other agents, made up in every format of the catalogue, for the walk that brings some in. Without
-// the catalogue (`session/agents/`, not in the public repository) there are none. And one brought in some time ago
+// the catalogue (`session/agents/`) there are none. And one brought in some time ago
 // that is about as long as they get, for reading it where it is carried on.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { homeAt } from '../../../home/store/index.ts';
 import { otherAgents } from '../../../session/import/catalog.ts';
-import { madeUpElsewhere } from '../../../session/import/madeup.ts';
+import { madeUpElsewhere, madeUpSetup } from '../../../session/import/madeup.ts';
 import { markdown } from '../../../session/import/said.ts';
 import { importConversation } from '../../../session/importing.ts';
 
 export const LONG = '迁移到新的支付接口';
 
-export default function seed({ home, project, person }) {
+export default function seed({ home, project, person, first }) {
   madeUpElsewhere(otherAgents(), person, project);
+  if (first) return;
+  // Two services and a skill, of two of them. The first one's skills are used where they are.
+  madeUpSetup(otherAgents().filter((one) => ['projects', 'rollout'].includes(one.id)), person);
   const said = Array.from({ length: 2400 }, (_, n) => [
     { who: 'person', text: `第 ${n + 1} 步：把 \`pay/v1\` 的调用换成新的接口，保留原来的错误提示。` },
     { who: 'tool', text: `Read \`src/pay/step-${n + 1}.ts\``, output: `export function pay${n + 1}(order) {\n  return client.post('/v1/pay', order);\n}\n`.repeat(4).trim() },

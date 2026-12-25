@@ -53,7 +53,7 @@ export const walk: AreaWalk = {
     'looks-once': '批准過一次的：記在那一步上，不另起一行', 'looks-once-none': '沒有「仅本次」那一行', 'looks-once-said': '那一步寫著已批准',
     'looks-tabs': '標籤多、有幾個同名', 'looks-tabs-name': '每個名字至少看得見三個字', 'looks-tabs-told': '同名的，看得見的字不同', 'looks-tabs-light': '淺色', 'looks-tabs-narrow': '寬 640',
     'looks-confirm-skill': '移除技能的確認', 'looks-confirm-history': '刪除會話的確認', 'looks-confirm-task': '刪除定時任務的確認', 'looks-confirm-in': '整個在小窗裡', 'looks-confirm-order': '先是取消，再是動作', 'looks-confirm-focus': '焦點在取消',
-    'looks-notice': '小窗開着時的提示：不蓋住它的標題和按鈕', 'looks-notice-wide': '標題的字和按鈕都露着', 'looks-notice-in': '整個在頁面裡', 'looks-notice-narrow': '寬 640', 'looks-notice-over': '標題的字和按鈕都露着', 'looks-notice-full': '放大的窗口', 'looks-notice-whole': '標題的字和按鈕都露着',
+    'looks-notice': '小窗開着時的提示：不蓋住它的標題和按鈕', 'looks-notice-wide': '標題的字和按鈕都露着', 'looks-notice-in': '整個在頁面裡', 'looks-notice-narrow': '寬 640', 'looks-notice-over': '標題的字和按鈕都露着', 'looks-notice-least': '寬 400', 'looks-notice-under': '標題的字和按鈕都露着', 'looks-notice-full': '放大的窗口', 'looks-notice-whole': '標題的字和按鈕都露着',
     'looks-window': '小窗的末尾：還有內容時淡出', 'looks-window-soft': '開頭時末尾是淡的', 'looks-window-hard': '到底時末尾是實的',
     'looks-runs': '定時任務的會話：每個任務一行，寫著最近的結果和次數', 'looks-runs-one': '每個任務只有一行', 'looks-runs-open': '點開：各次運行', 'looks-runs-all': '每次運行都在',
     'looks-memory': '記憶：筆記頁', 'looks-memory-first': '第一條離窗口內容的頂部不到 220', 'looks-memory-english': '英文，寬 640', 'looks-memory-add': '添加筆記', 'looks-memory-line': '輸入框打開，有焦點',
@@ -247,7 +247,7 @@ export const walk: AreaWalk = {
     // The sessions: a task that ran each night is one row; the window's end fades while there is more.
     toggleSmallWindow('sessions');
     await until(() => all('.hist-row').length > 5, 5000);
-    all('.ses-show [role="radio"]')[0]?.click();
+    click('.place[data-place="all"]');
     await pause(300);
     const body = (): HTMLElement | null => one('.ses-list');
     const soft = (): number => Number.parseFloat(getComputedStyle(body()!).getPropertyValue('--more')) || 0;
@@ -267,6 +267,10 @@ export const walk: AreaWalk = {
     actions.done(words);
     await pause(400);
     await step('looks-notice-narrow', [['looks-notice-over', clear]]);
+    await sizeTo(400, 860);
+    actions.done(words);
+    await pause(400);
+    await step('looks-notice-least', [['looks-notice-under', clear]]);
     await sizeTo(1000, 860);
     actions.toggleFull();
     actions.done(words);
@@ -292,7 +296,7 @@ export const walk: AreaWalk = {
     // From what has the keys, as a real press: sent to the window itself it reaches its listeners in the order they came, and the page's, there first, would close the window before the list lets go of what is chosen.
     (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await pause(200);
-    all('.ses-show [role="radio"]').find((each) => /定时/.test(each.textContent ?? ''))?.click();
+    click('.place[data-place="schedule"]');
     await pause(400);
     const nightly = (): HTMLElement[] => all('.ses .title').filter((each) => (each.textContent ?? '').includes('夜间测试'));
     await step('looks-runs', [['looks-window-hard', () => hard], ['looks-runs-one', () => nightly().length === 1]]);

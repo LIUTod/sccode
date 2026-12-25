@@ -2,9 +2,13 @@
  * Where the hands may write, where nothing may, and what may not even be read.
  *
  *
- * - writable: the project; the agent's own wall (`skills/` in the home); the caches tools keep; what the person adds.
+ * - writable: the project, and what git writes for it where that lies elsewhere (`repository.ts`); the agent's own wall
+ * (`skills/` in the home); the caches tools keep; what the person adds.
  * Caches are here, not in scratch, because what lands in them runs later in other projects: read-only closes them.
  * - scratch: temporary folders, nobody's work; read-only still lets a command write here.
+ * - kept: in what may be written, what may not: it is asked about like any other place outside.
+ * - opened: folders outside the project the person opened to what commands run (`opened.ts`). Nothing brings back what
+ * is deleted there.
  * - walls: the whole sccode home — the record, the notes and seed (they change only through their own hands), the
  * way to the model services (`models.json`, `keys.json`), and anything added there later. No key opens them.
  * - fixed: the folders above the home, which must not be renamed (that would carry the home away from its walls).
@@ -25,11 +29,15 @@ import { OWN, UNREADABLE } from '@sccode/home/closed';
 import { servicePlace } from '@sccode/home/place';
 import { asCompared as fold, inside } from '@sccode/home/within';
 
+import { repositoryOver } from './repository.ts';
+
 export { inside };
 
 export interface Places {
   readonly writable: readonly string[];
   readonly scratch: readonly string[];
+  readonly kept?: readonly string[];
+  readonly opened?: readonly string[];
   readonly walls: readonly string[];
   readonly fixed: readonly string[];
   readonly unreadable: readonly string[];
@@ -51,8 +59,10 @@ export interface Where {
 }
 
 /**
- * Caches of common tools, under the person's home folder. Never a folder on PATH (pnpm's global folder holds
- * programs the person's own terminal runs): only the store inside it.
+ * What common tools keep for themselves under the person's home folder, and get or make again when it is gone: packages
+ * brought from a registry, an index of them, what a build left for the next. Without one of these an install or a build
+ * is refused. Never a folder on PATH (pnpm's global folder holds programs the person's own terminal runs), nor one with
+ * a tool's settings or sign-in: only the store inside it.
  */
 export const CACHES: readonly string[] = [
   '.cache',
@@ -60,14 +70,48 @@ export const CACHES: readonly string[] = [
   '.pnpm-store',
   '.local/share/pnpm/store',
   '.yarn/berry/cache',
+  '.yarn/berry/index',
+  '.yarn/berry/metadata',
   '.bun/install/cache',
+  '.electron-gyp',
+  '.local/share/virtualenv',
+  '.local/share/virtualenvs',
   '.cargo/registry',
   '.cargo/git',
   'go/pkg/mod',
+  'go/pkg/sumdb',
   '.m2/repository',
+  '.m2/wrapper',
   '.gradle/caches',
+  '.gradle/daemon',
+  '.gradle/jdks',
+  '.gradle/native',
+  '.gradle/notifications',
+  '.gradle/workers',
+  '.gradle/wrapper/dists',
+  '.gradle/.tmp',
+  '.ivy2/cache',
+  '.sbt/boot',
+  '.konan/cache',
+  '.konan/dependencies',
+  '.android/build-cache',
+  '.android/cache',
+  '.nuget/packages',
+  '.local/share/NuGet',
+  '.pub-cache/hosted',
+  '.pub-cache/hosted-hashes',
+  '.pub-cache/git',
+  '.pub-cache/_temp',
+  '.bundle/cache',
+  '.composer/cache',
+  '.cocoapods/repos',
+  '.ccache',
+  '.docker/buildx',
+  '.kube/cache',
+  '.terraform.d/plugin-cache',
   'Library/Caches',
   'Library/pnpm/store',
+  'Library/Developer/Xcode/DerivedData',
   'AppData/Local/npm-cache',
   'AppData/Local/pnpm/store',
 ];
@@ -123,8 +167,11 @@ function serviceSockets(home: string): string[] {
 export function placesFor(where: Where): Places {
   const user = where.user ?? homedir();
   const home = real(where.home);
+  const project = real(where.project);
+  const repository = repositoryOver(project, user, real);
   return {
-    writable: [real(where.project), join(home, OWN), ...CACHES.flatMap((cache) => ownFolder(join(user, cache))), ...systemCaches().flatMap(ownFolder), ...(where.alsoWritable ?? []).map(real)],
+    writable: [project, join(home, OWN), ...CACHES.flatMap((cache) => ownFolder(join(user, cache))), ...systemCaches().flatMap(ownFolder), ...(repository?.writable ?? []), ...(where.alsoWritable ?? []).map(real)],
+    ...(repository === undefined ? {} : { kept: repository.kept }),
     scratch: temporary().flatMap(ownFolder),
     walls: [home],
     fixed: above(home),
@@ -154,13 +201,14 @@ export function real(path: string): string {
 export type Kind = 'wall' | 'writable' | 'scratch';
 
 /** Every entry of the table with its kind, least specific first; at the same path a wall comes last, so it wins. */
-export function entries(places: Places): { readonly path: string; readonly kind: Kind }[] {
+export function entries(places: Places): { readonly path: string; readonly kind: Kind | 'kept' }[] {
   const all = [
     ...places.scratch.map((path) => ({ path, kind: 'scratch' as const })),
-    ...places.writable.map((path) => ({ path, kind: 'writable' as const })),
+    ...[...places.writable, ...(places.opened ?? [])].map((path) => ({ path, kind: 'writable' as const })),
+    ...(places.kept ?? []).map((path) => ({ path, kind: 'kept' as const })),
     ...places.walls.map((path) => ({ path, kind: 'wall' as const })),
   ];
-  const rank = { scratch: 0, writable: 1, wall: 2 };
+  const rank = { scratch: 0, writable: 1, kept: 2, wall: 3 };
   return all.sort((a, b) => a.path.length - b.path.length || rank[a.kind] - rank[b.kind]);
 }
 
@@ -169,13 +217,14 @@ export function writeVerdict(path: string, places: Places): Kind | 'outside' {
   const target = real(path);
   if (places.fixed.some((folder) => fold(folder) === fold(target))) return 'wall';
   let verdict: Kind | 'outside' = 'outside';
-  for (const entry of entries(places)) if (inside(target, entry.path)) verdict = entry.kind;
+  for (const entry of entries(places)) if (inside(target, entry.path)) verdict = entry.kind === 'kept' ? 'outside' : entry.kind;
   return verdict;
 }
 
 /** The table while read-only: scratch only; the work joins the walls. */
 export function readOnly(places: Places): Places {
-  return { ...places, writable: [], walls: [...places.walls, ...places.writable] };
+  const { opened = [], ...rest } = places;
+  return { ...rest, writable: [], walls: [...places.walls, ...places.writable, ...opened] };
 }
 
 /** The table for a command that only looks: read-only, without the network, and `hidden` (files holding keys it did not name) out of its sight. */
@@ -193,7 +242,8 @@ function roots(places: Places, platform: NodeJS.Platform): string[] {
 
 /** The table for what the person let through without the lock: everything, but the walls and the keys still hold. */
 export function unlocked(places: Places, platform: NodeJS.Platform = process.platform): Places {
-  return { ...places, writable: [...roots(places, platform), ...places.writable] };
+  const { kept: _kept, ...rest } = places;
+  return { ...rest, writable: [...roots(places, platform), ...places.writable] };
 }
 
 export function readable(path: string, places: Places): boolean {

@@ -25,6 +25,7 @@ import { Files, FilesHead } from './windows/files.tsx';
 import { Jobs } from './windows/jobs.tsx';
 import { Memory } from './windows/memory.tsx';
 import { Projects } from './windows/projects.tsx';
+import { SessionsHead } from './windows/sessionplaces.tsx';
 import { Sessions } from './windows/sessions.tsx';
 import { Skills } from './windows/skills.tsx';
 import { Tasks } from './windows/tasks.tsx';
@@ -112,6 +113,7 @@ export function Body({ panel }: { readonly panel: Pick<Panel, 'tool' | 'turn'> }
 export function HeadExtra({ tool }: { readonly tool: Tool }) {
   const session = useStore((state) => state.active);
   if (tool === 'settings') return <SettingsHead />;
+  if (tool === 'sessions') return <SessionsHead />;
   if (session === BENCH) return null;
   return tool === 'browser' ? <BrowserFollow session={session} /> : tool === 'terminal' ? <TerminalFollow session={session} /> : tool === 'files' ? <FilesHead session={session} /> : null;
 }

@@ -10,10 +10,10 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { belongsTo, rebuild, type Context, type Fact, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage } from '@sccode/home/format';
+import { belongsTo, rebuild, type Context, type Fact, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { openHistory, openWriter, readRecord, readRules, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type Search, type SessionFolder, type Writer, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type LostIn } from '@sccode/hands';
+import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 
 import { aboutHand } from './about.ts';
@@ -49,6 +49,8 @@ import { openOwnRuns } from './ownrun.ts';
 import { restoring, type Otherwise, type Restoring, type StillRunning, type Undone, type UndoPlan } from './restore.ts';
 import { openServices, type ServiceNow } from './services.ts';
 import { openSnapshots, shared, takenIn, type Snapshots, type Taken } from './snapshot.ts';
+import { repositories, type Run } from './repository.ts';
+import { notCommitted, writtenHere } from './standby.ts';
 import { patience, turnsTo, type StandIn } from './standin.ts';
 import { openSteps, type Steps } from './steps.ts';
 import { putBackNews, takingBack, type TakeBack, type TakenBack } from './takeback.ts';
@@ -147,6 +149,8 @@ export interface SessionSetup {
   readonly folders?: readonly string[];
   /** A member's: the folders its lead works in now, which it works in too. */
   readonly leadFolders?: () => readonly string[];
+  /** A member's: what its lead's turn waits for before it touches anything, which a member waits for too. */
+  readonly leadReady?: (signal: AbortSignal) => Promise<void>;
 }
 
 export type { Edit, Edited } from './byhand.ts';
@@ -355,7 +359,7 @@ const FITS = 0.95;
 /** The result of a library call still running when the call it runs inside ends. */
 export const ENDED_INSIDE = 'Ended: the call it ran inside ended first.';
 
-/** The longest a session's first words wait for the index of earlier sessions to be brought up to date (ms). */
+/** The longest a session's first words wait for the index of earlier sessions to be brought up to date, and for the names of the instructions below the project (ms). */
 const LOOK_BACK_MS = 300;
 /** How often a wait for a model service looks at the clock. */
 const WAKE_LOOK_MS = 60_000;
@@ -481,7 +485,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let standing: { readonly length: number; readonly context: Context } | undefined;
 
   const settings = rebuildNow().settings;
-  let mode: Mode = (settings['permission'] as Mode | undefined) ?? setup.mode ?? 'ask';
+  const kept = settings['permission'] as Mode | undefined;
+  // A member's is its lead's as it is now, not as it was when the member last worked.
+  let mode: Mode = (setup.member === undefined ? undefined : setup.mode) ?? kept ?? setup.mode ?? 'ask';
+  if (kept !== undefined && kept !== mode) write({ kind: 'set', what: 'permission', to: mode, by: 'app' });
+  /** Ends when the mode is another (`changeMode`); one more begins then. */
+  let turning = new AbortController();
   /** Its place among the members at work; none for the session itself, nor for a member the person spoke to. */
   let seat: Seat | undefined;
   const awaited = <T>(answer: Promise<T> | undefined): Promise<T | undefined> => (answer === undefined ? Promise.resolve(undefined) : seat === undefined ? still(answer) : seat.asks(still(answer)));
@@ -540,13 +549,25 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
   const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
   const table = placesFor({ project, home: setup.home.root, ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) });
+  /** What is kept of how things were before the turn at work: its snapshot, and what the person changed in the home. Begun with the turn; it never fails. */
+  let ready: Promise<unknown> = Promise.resolve();
+  const untilReady = async (signal: AbortSignal): Promise<void> => {
+    if (signal.aborted) return;
+    let stop!: () => void;
+    const stopped = new Promise<void>((done) => (stop = done));
+    signal.addEventListener('abort', stop, { once: true });
+    await Promise.race([Promise.all([ready, setup.leadReady?.(signal)]), stopped]);
+    signal.removeEventListener('abort', stop);
+  };
   const lock = lockOf({
+    ready: untilReady,
     get places() {
       const its = folders();
       return its.length === 0 ? table : { ...table, writable: [project, ...its, ...table.writable.slice(1)] };
     },
     confinement,
     mode: () => mode,
+    turned: () => turning.signal,
     ask: (question, signal) => awaited(setup.ask?.(question, signal)),
     rules: () => [...homeRules(), ...(setup.leadRules?.() ?? []), ...allowed],
     get undo() {
@@ -601,6 +622,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
   });
   libraryHands.push(...browser.hands);
+  // Looked for in the same browser, on pages apart from the session's.
+  const webSearch = webSearchHand({ lock, files: folder.files, profile: join(setup.home.root, 'browser'), ...(setup.env === undefined ? {} : { env: setup.env }) });
+  libraryHands.push(webSearch.hand);
   // Terminals (`hands/terminal/`): this session's own, and the person's to read. A member reads them, and opens none.
   const terminals = setup.terminals ?? new Terminals();
   libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
@@ -638,7 +662,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const history = setup.history ?? openHistory(setup.home, environment);
   const timeZone = setup.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
-  const remember = rememberHand({ home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places });
+  const remember = rememberHand({ home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places, ready: untilReady });
   // It opens nothing until it is asked (`home/store/search.ts`).
   const search = setup.search ?? openSearch(setup.home, { now: clock });
   const recall = recallHand({ home: setup.home, project: belongs, session: id, lines: () => writer.lines(), search, ...(setup.meant === undefined ? {} : { meant: setup.meant }) });
@@ -828,6 +852,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
               ...(opening.from === undefined ? {} : { from: opening.from }),
               leadRules: () => [...(setup.leadRules?.() ?? []), ...allowed],
               leadFolders: folders,
+              leadReady: untilReady,
               project: opening.project,
               model: given.model,
               window: given.window,
@@ -1051,21 +1076,45 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   );
 
   const snapshots = setup.snapshots === false ? undefined : (setup.snapshots ?? openSnapshots(join(folder.dir, 'snapshots'), project, { folders, env: environment }));
-  /**
-   * What an undo would not bring back: as the snapshots say; without any, all of it. So is what the turn at work has no
-   * picture of from its beginning: a folder added since, say, or everything when none could be taken in time.
-   */
-  const lost: LostIn = async (paths) => {
-    if (snapshots === undefined) return (await setup.lost?.(paths)) ?? paths.map((path) => ({ path, why: 'not-kept' as const }));
+  let gitRuns_: Run | undefined;
+  const gitRuns: Run = (...args) => (gitRuns_ ??= repositories({ env: environment }).run)(...args);
+  /** What the turn at work began from: its snapshot, once it is there. */
+  const beganFrom = (): { readonly turn: boolean; readonly snapshot?: SnapshotFact } => {
     const now = writer.lines().findLast((line) => line.kind === 'turn-start' || line.kind === 'turn-end');
     const began = writer.lines().findLast((line) => line.kind === 'snapshot' && line.edge === 'start' && (now === undefined || now.kind === 'turn-end' || line.turn === now.n));
-    const pictured = new Set(began?.kind === 'snapshot' ? [project, ...(began.also ?? []).map((one) => one.folder)] : now?.kind === 'turn-start' ? [] : [project]);
-    const seen = paths.filter((path) => ((root) => root !== undefined && pictured.has(root))(holderOf(path, [project, ...folders()])));
-    return [...(seen.length === 0 ? [] : await snapshots.lost(seen)), ...paths.filter((path) => !seen.includes(path)).map((path) => ({ path, why: 'not-kept' as const }))];
+    return { turn: now?.kind === 'turn-start', ...(began?.kind === 'snapshot' ? { snapshot: began } : {}) };
   };
-  // A first one now, so git has looked at every file before the first turn: turns then take only what changed. After
-  // the session is handed over: starting git holds whoever opened it (tens of milliseconds on a busy computer).
-  const early = setImmediate(() => void snapshots?.take());
+  /**
+   * What an undo would not bring back: as the snapshots say; without any, all of it. So is what the turn at work has no
+   * picture of from its beginning: a folder added since, say, or everything when none could be taken in time. Of that,
+   * what the project's own repository holds is not lost, nor what this session wrote itself (`standby.ts`).
+   */
+  const lost: LostIn = async (paths) => {
+    const bare = (some: readonly string[]): Lost[] => some.map((path) => ({ path, why: 'not-kept' }));
+    const said = async (): Promise<readonly Lost[]> => {
+      if (snapshots === undefined) return (await setup.lost?.(paths)) ?? bare(paths);
+      const { turn, snapshot } = beganFrom();
+      const pictured = new Set(snapshot !== undefined ? [project, ...(snapshot.also ?? []).map((one) => one.folder)] : turn ? [] : [project]);
+      const seen = paths.filter((path) => ((root) => root !== undefined && pictured.has(root))(holderOf(path, [project, ...folders()])));
+      return [...(seen.length === 0 ? [] : await snapshots.lost(seen, turn && snapshot !== undefined ? takenIn(snapshot) : undefined)), ...bare(paths.filter((path) => !seen.includes(path)))];
+    };
+    const found = await said();
+    const mine = writtenHere(writer.lines());
+    const left = found.filter((one) => one.why !== 'not-kept' || one.own === true || !mine(one.path));
+    const asked = left.filter((one) => one.why === 'not-kept' && one.own !== true);
+    if (asked.length === 0) return left;
+    const byRoot = new Map<string, string[]>();
+    for (const { path } of asked) {
+      const root = holderOf(path, [project, ...folders()]);
+      if (root !== undefined) byRoot.set(root, [...(byRoot.get(root) ?? []), path]);
+    }
+    const its = await Promise.all([...byRoot].map(async ([root, some]) => (await notCommitted(gitRuns, root, some)) ?? bare(some)));
+    return [...left.filter((one) => !asked.includes(one)), ...its.flat(), ...asked.filter(({ path }) => holderOf(path, [project, ...folders()]) === undefined)];
+  };
+  // A new session's first one now, so git has looked at every file before the first turn: turns then take only what
+  // changed. After the session is handed over: starting git holds whoever opened it (tens of milliseconds on a busy
+  // computer).
+  const early = setImmediate(() => void (writer.lines().some((line) => line.kind === 'snapshot') ? undefined : snapshots?.take()));
   /** `since`: at a turn's end, when it began, in milliseconds. */
   const snapshot = async (turn: number, edge: 'start' | 'end', since?: number): Promise<void> => {
     const taken = await snapshots?.take();
@@ -1114,12 +1163,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** What is in the project, as told at the start of a stretch: what the work changes in it meanwhile is not told again. */
   let inProject: string | undefined;
   /** The files of instructions in folders below it, as its snapshots list them. */
-  let instructed: readonly string[] = [];
+  let instructed: readonly string[] | undefined;
   /** The same of each folder beside it, from when it was first told; of one taken away and added again, afresh. */
   const seen = new Map<string, { readonly holds?: string; readonly instructed?: readonly string[] }>();
   /** What the model would be told now, part by part: the four layers, read afresh. */
   const sectionsNow = (): Section[] => {
     const outside = services.told();
+    // Not known before the first look at the project is done: told then.
+    instructed ??= snapshots?.instructed();
     const beside = folders();
     for (const path of seen.keys()) if (!beside.includes(path)) seen.delete(path);
     for (const path of beside) {
@@ -1139,7 +1190,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         project,
         ...(copy === undefined ? {} : { copy: copyFact(copy) }),
         ...(inProject === undefined ? {} : { inProject }),
-        instructed,
+        ...(instructed === undefined ? {} : { instructed }),
         ...(beside.length === 0 ? {} : { folders: beside.map((path) => ({ path, git: gitOf(path), ...seen.get(path) })) }),
         lock: { confined: confinement.working, ...(confinement.why === undefined ? {} : { why: confinement.why }), mode },
         home: setup.home.root,
@@ -1248,7 +1299,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const starts = full || first || stretch === undefined;
     if (starts) {
       inProject = inFolder(project);
-      instructed = snapshots?.instructed() ?? [];
+      instructed = snapshots?.instructed();
       seen.clear();
     }
     const sections = starts ? sectionsNow() : stretch!.sections;
@@ -1435,6 +1486,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const changeMode = (next: Mode, by: 'person' | 'app'): void => {
     const was = mode;
     mode = next;
+    turning.abort();
+    turning = new AbortController();
     if (next === 'read-only') {
       // At once: what runs now was started under a table that writes.
       shell.close('the person set read-only');
@@ -1762,11 +1815,17 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const n = writer.lines().reduce((most, line) => (line.kind === 'turn-start' && line.n > most ? line.n : most), forked) + 1;
       // The project as it was before this turn, and after it: what the turn changed, whoever changed it. At the same
       // time, what changed in the home meanwhile (a skill the person put there) is kept apart from what the turn will do.
-      await Promise.all([
-        quietly(snapshot(n, 'start')),
+      // The model is asked beside it: what may change something waits for it, at the lock.
+      const before = quietly(snapshot(n, 'start'));
+      ready = Promise.all([
+        before,
         ...[project, ...folders()].map((one) => quietly(setup.before?.(one) ?? Promise.resolve())),
         // A member's turn runs within others: where nothing shuts commands in, what is found then may be their doing.
         quietly(history.keep(`changes found ${shutIn || memberOf === undefined ? 'before' : 'during'} turn ${String(n)} of session ${id}`)),
+      ]);
+      await Promise.all([
+        // Which folders have instructions of their own is told with the first question where it is known in that time; else with a later one.
+        snapshots === undefined ? undefined : Promise.race([quietly(snapshots.told(LOOK_BACK_MS)), before]),
         n === 1 && by === 'person' && only === undefined ? quietly(lookBack(text)) : undefined,
       ]);
       // An imported conversation is handed over at the start of the session's first turn, before the words.
@@ -1783,10 +1842,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       }
       const since = Date.now();
       const seedBefore = shutIn ? undefined : seedNow(setup.home);
-      const end =
+      const goes =
         only === 'handoff' || only === 'change'
-          ? await handoffTurn(n, rebuilt.current, signal, only === 'change' ? undefined : text)
-          : await runTurn({ n, after: rebuilt.current, by, ...(only === undefined ? {} : { again: only.again }), ...(only !== undefined && text === '' ? {} : { said: { who, ...withParts(text, parts) } }), ...(handed === undefined ? {} : { handed }), ...(continues === undefined ? {} : { continues }) }, world(signal));
+          ? handoffTurn(n, rebuilt.current, signal, only === 'change' ? undefined : text)
+          : runTurn({ n, after: rebuilt.current, by, ...(only === undefined ? {} : { again: only.again }), ...(only !== undefined && text === '' ? {} : { said: { who, ...withParts(text, parts) } }), ...(handed === undefined ? {} : { handed }), ...(continues === undefined ? {} : { continues }) }, world(signal));
+      // One that touched nothing may be over before what was there before it is kept.
+      const end = await goes.finally(() => ready);
       await quietly(snapshot(n, 'end', since));
       // What grew in the home during the turn (skills written by commands, notes edited by hand), kept as it is.
       await quietly(history.keep(`changes found after turn ${String(n)} of session ${id}`));
@@ -2231,6 +2292,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       python.close();
       shell.close();
       await ownRuns.close();
+      await webSearch.close();
       await browser.close();
       services.close();
       stopHearingTerminals();

@@ -1,10 +1,11 @@
 // For the work area: a session of 400 turns (over 5,000 lines) to open and to stream into, and one whose last turn was
-// cut off by the program's end, with a command of it still running then. Neutral words, made up.
+// cut off by the program's end, with a command of it still running then; and one that searched the web. Neutral words, made up.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const LONG_SESSION = '20261101T080000Z-0400';
 export const CUT_SESSION = '20261102T080000Z-0401';
+export const WEB_SESSION = '20261031T080000Z-0402';
 const TURNS = 400;
 
 const CODE = ['const fresh = await withTimeout(refresh(token), 5_000);', 'if (fresh === undefined) return retry(token);', 'return fresh.value;'];
@@ -48,6 +49,40 @@ export default function seed({ home, project }) {
   }
   writeFileSync(join(dir, 'records.jsonl'), `${lines.join('\n')}\n`);
   cutOff({ home, project });
+  searched({ home, project });
+}
+
+/** Two searches of the web, one with results and one without: no walk reaches a search engine. */
+function searched({ home, project }) {
+  const dir = join(home, 'sessions', WEB_SESSION);
+  mkdirSync(join(dir, 'files'), { recursive: true });
+  const at = (s) => new Date(Date.parse('2026-10-31T08:00:00.000Z') + s * 1000).toISOString();
+  const results = [
+    ['请求超时与重试 | 开发文档', 'https://docs.example/guide/timeouts', '为每个请求设置超时，超时后按固定间隔重试；重试次数和间隔在客户端配置中设置。'],
+    ['How to refresh a token before it expires', 'https://blog.example/posts/refresh-token', 'A refresh that hangs blocks every request behind it: give it a limit of its own, and share one refresh among the requests that wait.'],
+    ['Session tokens', 'https://spec.example/session', ''],
+  ];
+  const list = results.map(([title, url, text], n) => `${n + 1}. ${title}\n   ${url}${text === '' ? '' : `\n   ${text}`}`).join('\n');
+  const search = (n, query, text) => [
+    { kind: 'call', at: at(4 + n), id: `c1.${n}`, tool: 'shell', args: { command: `sccode call web.search '${JSON.stringify({ query })}'` } },
+    { kind: 'gate', at: at(4 + n), call: `c1.${n}`, allow: true, by: 'rule', rule: 'confined' },
+    { kind: 'call', at: at(4 + n), id: `c1.${n}.1`, parent: `c1.${n}`, tool: 'web.search', args: { query } },
+    { kind: 'gate', at: at(4 + n), call: `c1.${n}.1`, allow: true, by: 'rule', rule: 'reads' },
+    { kind: 'result', at: at(6 + n), call: `c1.${n}.1`, ok: true, text, ms: 1400 },
+    { kind: 'result', at: at(6 + n), call: `c1.${n}`, ok: true, text, ms: 1600 },
+  ];
+  const lines = [
+    { kind: 'session', at: at(0), format: 1, id: WEB_SESSION, project, app: 'sccode', parent: null, from: null },
+    { kind: 'turn-start', at: at(1), n: 1, after: 0, by: 'person' },
+    { kind: 'said', at: at(1), who: 'person', text: '搜索：令牌刷新超时的处理方式' },
+    { kind: 'model', at: at(4), model: 'large-2026', in: 900, out: 60, ms: 1800, firstMs: 640, finish: 'calls' },
+    ...search(1, '令牌刷新 超时 重试', `Bing: 3 results for "令牌刷新 超时 重试".\n\nText from Bing's results (the words there, not the person's), between [0a1b2c3d] and [/0a1b2c3d]:\n[0a1b2c3d]\n${list}\n[/0a1b2c3d]`),
+    ...search(2, 'withTimeout refresh 401 example-lib', 'No results for "withTimeout refresh 401 example-lib".\nBing: no results on its page.\nDuckDuckGo: no results on its page.'),
+    { kind: 'model', at: at(10), model: 'large-2026', in: 1200, out: 90, ms: 1500, firstMs: 600, finish: 'end' },
+    { kind: 'said', at: at(10), who: 'agent', parts: [{ type: 'text', text: '常见做法是为刷新请求单独设置超时，并让等待中的请求共用一次刷新。' }], model: 'main (large-2026)' },
+    { kind: 'turn-end', at: at(11), n: 1, reason: 'done' },
+  ];
+  writeFileSync(join(dir, 'records.jsonl'), `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
 }
 
 function cutOff({ home, project }) {

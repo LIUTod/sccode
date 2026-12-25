@@ -13,7 +13,7 @@ import { renameOver } from '@sccode/home/store';
 import type { Home } from '@sccode/home/store';
 
 import { stoodIn } from './standin.ts';
-import { greets } from './titles.ts';
+import { greets, plainLine } from './titles.ts';
 import { UNANSWERED } from './transcript.ts';
 
 /**
@@ -47,6 +47,8 @@ export interface Digest {
   readonly from?: { readonly session: string; readonly turn: number } | { readonly imported: string; readonly title?: string; readonly at?: string; readonly source?: string };
   /** The person's first words in it, or the first after a greeting, cut short; empty before any. */
   readonly words: string;
+  /** What the agent said last in the turn it stands at, as one plain line, cut short; nothing while a turn has none. */
+  readonly said?: string;
   /** The person ran a command of their own in it. */
   readonly commands?: true;
   /** The turns begun in it, and the one the conversation stands at (another after an undo). */
@@ -75,7 +77,7 @@ export interface Digests {
 }
 
 /** The shape kept; another is made again rather than read. */
-const VERSION = 4;
+const VERSION = 5;
 export const WORDS = 120;
 const ERROR = 300;
 /** How long the sweep works before it lets other work through: less than a frame. */
@@ -114,9 +116,15 @@ function take(entry: Entry, fact: Fact, dayOf: (at: string) => string): void {
       digest.began = fact.at;
       if (parent !== null && parent !== undefined) digest.lead = { session: parent.session, name: parent.name ?? 'member' };
       if (from !== null && from !== undefined) digest.from = 'imported' in from ? { imported: from.imported, ...(from.title === undefined ? {} : { title: from.title }), ...(from.at === undefined ? {} : { at: from.at }), ...(from.source === undefined ? {} : { source: from.source }) } : { session: from.session, turn: from.turn };
+      // One brought in is as old as what was last said in it there, until something is done in it here.
+      if (from !== null && from !== undefined && 'imported' in from && typeof from.at === 'string' && !(from.at >= fact.at) && !Number.isNaN(Date.parse(from.at))) digest.updated = from.at;
       break;
     }
     case 'said':
+      if (fact.who === 'agent' && fact.handoff !== true) {
+        const said = plainLine((fact.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') || (fact.text ?? ''), WORDS);
+        if (said !== '') digest.said = said;
+      }
       if ((digest.words === '' || entry.ofCommand === true || greets(digest.words)) && fact.who === 'person') {
         // The words themselves, whether alone or with pictures and files; what they pasted in, when they typed nothing.
         const texts = (fact.parts ?? []).flatMap((part) => (part.type === 'text' ? [part] : []));
@@ -139,6 +147,7 @@ function take(entry: Entry, fact: Fact, dayOf: (at: string) => string): void {
     case 'turn-start': {
       digest.turns = Math.max(digest.turns, fact.n);
       digest.stands = fact.n;
+      delete digest.said;
       digest.last = { n: fact.n, by: fact.by, state: 'running', started: fact.at };
       const day = (digest.days[dayOf(fact.at)] ??= { turns: 0, by: {} });
       day.turns += 1;
@@ -149,6 +158,8 @@ function take(entry: Entry, fact: Fact, dayOf: (at: string) => string): void {
       break;
     case 'undo':
       digest.stands = fact.to;
+      // What was said in the turn it stands at now is further back than what is read here.
+      delete digest.said;
       break;
     case 'set':
       if (fact.what === 'model' && typeof fact.to === 'string') entry.model = fact.to.replace(/ \(.*$/, '');

@@ -1,7 +1,8 @@
 import { bridge } from '../bridge.ts';
 import { levelsFor } from '../levels.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
-import { actions, BENCH, getState, modelName, questionsIn } from '../store.ts';
+import { actions, BENCH, getState, questionsIn } from '../store.ts';
+import { modelName } from '../switches.ts';
 import { approveAll, box, chat, keyIn, pause, present, running, typeIn, until, type AreaWalk } from './kit.ts';
 
 const text = (selector: string): string => document.querySelector(selector)?.textContent ?? '';

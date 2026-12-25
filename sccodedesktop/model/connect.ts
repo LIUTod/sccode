@@ -13,6 +13,7 @@ import { noneRefused, openDepth, type Depth, type Refused } from './depth.ts';
 import { ENDED_EARLY, failureKind, wordsOf, worthAsking } from './failures.ts';
 import { openSight, type Prepared, type Sight } from './pictures.ts';
 import { unreached } from './proxy.ts';
+import { fieldOf, givenBack, saidOfThinking, wantedBy, wantsOtherwise, type Wanted } from './thinking-back.ts';
 import { APIConnectionError, APIFinishReasonError, APIProviderRateLimitError, APIStatusError } from './wire/errors.ts';
 import { generate, type GenerateResult } from './wire/generate.ts';
 import type { ContentPart, Message, StreamedMessagePart } from './wire/message.ts';
@@ -81,7 +82,7 @@ export function connect(connection: Connection, retry: RetryPolicy = DEFAULT_RET
   const ways = connection.ways ?? waysByName(connection.model);
   const depth = connection.thinks === false ? undefined : openDepth(connection.thinking, ways, connection.protocol, refusedBy(connection));
   const window = connection.window ?? provider.getContextSizeLimit?.();
-  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth), window };
+  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth, backTo(connection)), window };
 }
 
 /** What each connection's service refused of thinking, kept as `sights` are. */
@@ -90,6 +91,15 @@ export function refusedBy({ protocol, baseUrl, model }: { readonly protocol: str
   const name = JSON.stringify([protocol, baseUrl, model]);
   const had = refusals.get(name) ?? noneRefused();
   refusals.set(name, had);
+  return had;
+}
+
+/** How each connection's service wants thinking back, kept as `sights` are. */
+const backs = new Map<string, Wanted>();
+function backTo({ protocol, baseUrl, model }: Connection): Wanted {
+  const name = JSON.stringify([protocol, baseUrl, model]);
+  const had = backs.get(name) ?? wantedBy({ protocol, baseUrl, model });
+  backs.set(name, had);
   return had;
 }
 
@@ -116,8 +126,8 @@ function sightOf({ protocol, baseUrl, model, pictures }: Pick<Connection, 'proto
 /** Whether a connection takes pictures, as far as is known: its settings, or its service since the program started. */
 export const takesPictures = (connection: Pick<Connection, 'protocol' | 'baseUrl' | 'model' | 'pictures'>): boolean | undefined => sightOf(connection).takes();
 
-/** Forgets what the services answered: each is sent pictures, the level chosen and the length known again, and answers anew. */
-export const forgetAnswered = (): void => (sights.clear(), refusals.clear(), lengths.clear());
+/** Forgets what the services answered: each is sent pictures, the level chosen, the length known and the thinking it is taken to want again, and answers anew. */
+export const forgetAnswered = (): void => (sights.clear(), refusals.clear(), lengths.clear(), backs.clear());
 
 /** What a service said, without the key: some say back the one they were given, and what failed is shown and recorded. */
 export function withoutKey(words: string, key: string | readonly string[] | undefined): string {
@@ -128,7 +138,7 @@ export function withoutKey(words: string, key: string | readonly string[] | unde
 const MARKS_ITS_END: ReadonlySet<string> = new Set(['anthropic', 'openai-responses', 'google_genai']);
 
 /** The kernel's model over any wire-layer provider (also how tests give it a scripted one). `hide`: takes out of a failure's words what must not be told. */
-export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RETRY, hide: (words: string) => string = (words) => words, sight: Sight = openSight(), length: Length = openLength(), depth?: Depth): Model {
+export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RETRY, hide: (words: string) => string = (words) => words, sight: Sight = openSight(), length: Length = openLength(), depth?: Depth, back: Wanted = wantedBy({ protocol: '', model: '' })): Model {
   /**
    * Whether this service marks where an answer ends, from what it has done: a stream without the mark is an answer cut
    * on the way, except from a service that never sends one (some speaking the chat protocol, which has none before the
@@ -141,13 +151,21 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
       let pictures = sight.prepare(request.messages);
       // First what holds here, after a system text that is the same everywhere (`kernel/types.ts`).
       const opening: Message[] = request.here === undefined || request.here === '' ? [] : [{ role: 'user', content: wrap([{ type: 'text', text: request.here }], 'sccode'), toolCalls: [] }];
-      const wired = (): Message[] => [...opening, ...request.messages.filter(saysSomething).map((message) => toWire(message, pictures))].map(inWhole);
+      const field = fieldOf(request.messages);
+      /** How the thinking of earlier answers went back in the last request. */
+      let how = back.how;
+      const wired = (): Message[] => {
+        how = back.how;
+        return [...opening, ...request.messages.filter(saysSomething).map((message) => toWire(message.role === 'assistant' ? { ...message, parts: givenBack(message, back, how, field) } : message, pictures))].map(inWhole);
+      };
       let history = wired();
       const system = whole(request.system);
       const tools: Tool[] = request.tools.map((tool) => ({ name: tool.name, description: whole(tool.description), parameters: tool.parameters as Tool['parameters'] }));
       let unmarked = 0;
       let asked = length.ask(request);
       let lengthsRefused = 0;
+      /** Asked without thinking, this question alone: its service does not take an earlier answer without any. */
+      let unthinking = false;
       const began = Date.now();
       let before: { readonly tries: number; readonly why: FailureKind } | undefined;
       /** What the last attempt that got to write anything had written: on the screen until another one writes. */
@@ -163,7 +181,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
         const unseen = () => (sight.takes() === false ? pictures.unseen.map((one) => ({ ...one, why: 'model' as const })) : pictures.unseen);
         const spent = (): Cost => ({ ...costOf(opened, Date.now() - started, first, writes.thought(Date.now())), ...(before === undefined ? {} : { before: { tries: before.tries, ms: started - began, why: before.why } }), ...(pictures.unseen.length === 0 ? {} : { unseen: unseen() }) });
         try {
-          const thinking = depth?.of(provider) ?? provider;
+          const thinking = unthinking ? provider.withThinking('off') : (depth?.of(provider) ?? provider);
           const result = await generate(asked === undefined ? thinking : (thinking.withMaxCompletionTokens?.(asked) ?? thinking), system, tools, history, {
             onMessagePart: (part) => {
               first ??= Date.now() - started;
@@ -198,6 +216,17 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           if (kind === 'unreachable' || kind === 'proxy') unreached();
           // What the next attempt, if there is one, is told to come after.
           before = { tries: (before?.tries ?? 0) + 1, why: kind };
+          // Refused for the thinking of earlier answers: the same question with it given back the other way, at once, and
+          // when there is none, without thinking. Not for how hard it is to think, though the words are much the same.
+          // Some gateways pass a refusal on as a failure of their own.
+          const ofThinking = (kind === 'request' || kind === 'service') && first === undefined && error instanceof APIStatusError ? saidOfThinking(reason) : undefined;
+          const otherwise = ofThinking !== undefined && wantsOtherwise(back, ofThinking, how, request.messages);
+          if (otherwise || (ofThinking === 'missing' && !unthinking)) {
+            unthinking ||= !otherwise;
+            history = wired();
+            attempt -= 1;
+            continue;
+          }
           // Refused for its pictures: the same question without them, at once. Each time there are fewer.
           const fewer = first === undefined ? sight.lesser(request.messages, pictures, error, reason) : undefined;
           if (fewer !== undefined) {
@@ -214,7 +243,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
             continue;
           }
           // Refused for how hard it was to think: the same question with the nearest level left, at once.
-          if (kind === 'request' && first === undefined && error instanceof APIStatusError && depth?.refused(reason) === true) {
+          if (kind === 'request' && ofThinking === undefined && first === undefined && error instanceof APIStatusError && depth?.refused(reason) === true) {
             attempt -= 1;
             continue;
           }
@@ -348,20 +377,13 @@ function toWire(message: Said, pictures: Prepared): Message {
     case 'assistant':
       return {
         role: 'assistant',
-        content: (message.calls.length === 0 ? message.parts.filter(signedOrNotThinking) : message.parts).flatMap(toContent),
+        content: message.parts.flatMap(toContent),
         toolCalls: message.calls.map((call) => ({ type: 'function', id: call.id, name: call.tool, arguments: argumentsOf(call) })),
       };
     case 'tool':
       return { role: 'tool', content: message.parts.flatMap(toContent), toolCalls: [], toolCallId: message.call };
   }
 }
-
-/**
- * Thinking cut off before its signature came (a stop) cannot go back to a service that signs its thinking: it would
- * refuse every later question. In an answer with words alone nothing needs it, so it stays in the record and is not
- * sent. With calls it is sent as it is: services that never sign want the thinking of a step with calls back.
- */
-const signedOrNotThinking = (part: Part): boolean => part.type !== 'think' || part.opaque !== undefined;
 
 /**
  * A call's arguments as JSON that every service reads: two protocols have an object there and nothing else, and some

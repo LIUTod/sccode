@@ -63,8 +63,11 @@ function bodyOf(chain: readonly Record<string, unknown>[]): Body | undefined {
     if (body === undefined) continue;
     // `{type: 'error', error: {…}}`, `{error: {…}}`, or the error itself.
     const inner = asObject(body['error']) ?? body;
-    const message = text(inner['message']);
-    if (message === '') continue;
+    const said = text(inner['message']);
+    if (said === '') continue;
+    // Some name the parameter there, others put the whole reason in its place beside a word or two.
+    const param = text(inner['param']);
+    const message = /\s\S+\s/.test(param) && !said.includes(param) ? `${said}: ${param}` : said;
     const reasons = Array.isArray(inner['details']) ? inner['details'].map((detail) => text(asObject(detail)?.['reason'])) : [];
     const [code, type, status] = [text(inner['code']), text(inner['type']), text(inner['status'])];
     // The most telling name: a worded code, then a status word, then the type, then a bare number.

@@ -26,7 +26,6 @@ export const SECTIONS: readonly Section[] = [
 /** Pages opened from a line of a section: what each is called, and whose it is. */
 export const PAGES: Readonly<Record<Exclude<PageId, SectionId>, { readonly name: string; readonly of: SectionId }>> = {
   keys: { name: phrase('快捷键'), of: 'general' },
-  import: { name: phrase('导入'), of: 'data' },
   computer: { name: phrase('本机环境'), of: 'about' },
 };
 /** A page's name and the section it belongs to. */
@@ -44,8 +43,9 @@ export interface Entry {
   readonly words?: string;
   /** Only there with what it goes with: a search does not find it. */
   readonly within?: true;
-  /** On this system only. */
+  /** On this system only; on every one but this. */
   readonly only?: string;
+  readonly never?: string;
 }
 
 export const ENTRIES = {
@@ -70,6 +70,7 @@ export const ENTRIES = {
   connections: { section: 'models', name: phrase('已接入的模型'), words: phrase('密钥 服务 地址 测试 顺序 移除') },
   connect: { section: 'models', name: phrase('添加模型'), words: phrase('接入 密钥 服务商 目录 本机模型 兼容接口') },
   defaultModel: { section: 'models', name: phrase('默认模型'), note: phrase('用于新会话') },
+  usualThinking: { section: 'models', name: phrase('思考强度'), note: phrase('用于新会话'), words: phrase('默认 推理 深度') },
   backgroundModel: { section: 'models', name: phrase('后台模型'), note: phrase('用于整理笔记等后台工作'), words: phrase('小模型 整理') },
   fallbackModel: { section: 'models', name: phrase('备用模型'), note: phrase('当前模型持续无法使用时，本轮由备用模型继续'), words: phrase('后备 故障 繁忙 切换模型') },
   mode: { section: 'permissions', name: phrase('权限模式'), words: phrase('新会话 默认 批准 自动 完全放行') },
@@ -79,14 +80,19 @@ export const ENTRIES = {
   grow: { section: 'memory', name: phrase('自动改进工作方式'), note: phrase('试用新的工作方式和 Agent 编写的技能；撤销、停止、更正增多时自动恢复原样'), words: phrase('成长 工作方式 试用') },
   tellKey: { section: 'general', name: phrase('待处理'), note: phrase('请求批准、提出问题或网页要求人工验证时通知'), words: phrase('提醒 系统通知 待批准 待回答 人工验证') },
   tellDone: { section: 'general', name: phrase('一轮完成'), note: phrase('已完成、失败或预算用完时通知'), words: phrase('提醒 系统通知 结束') },
-  import: { section: 'data', name: phrase('导入会话、笔记和技能'), words: phrase('会话 笔记 技能 迁移') },
+  import: { section: 'data', name: phrase('从其他平台导入'), words: phrase('导入 会话 笔记 技能 迁移') },
   stay: { section: 'general', name: phrase('关闭窗口后继续运行'), note: phrase('会话和定时任务在后台继续'), words: phrase('常驻 后台 退出 服务') },
   login: { section: 'general', name: phrase('登录后自动启动'), note: phrase('登录系统后在后台启动，不打开窗口'), words: phrase('开机 自启动 常驻 后台') },
   awake: { section: 'general', name: phrase('运行任务时不休眠'), note: phrase('合上屏幕或手动睡眠仍然生效'), words: phrase('睡眠 休眠 电源 电池 后台') },
   tray:
     bridge.platform === 'darwin'
-      ? { section: 'general', name: phrase('在菜单栏显示图标'), note: phrase('有待处理项时，图标上显示圆点'), words: phrase('托盘 状态栏') }
+      ? { section: 'general', name: phrase('在菜单栏显示图标'), note: phrase('点击图标打开小窗，右键打开菜单'), words: phrase('托盘 状态栏') }
       : { section: 'general', name: phrase('关闭窗口后保留在托盘'), note: phrase('任务继续运行，可从托盘图标打开窗口'), words: phrase('托盘 状态栏') },
+  trayCount: { section: 'general', name: bridge.platform === 'darwin' ? phrase('图标旁显示待处理数') : phrase('图标上显示待处理数'), note: phrase('关闭时，有待处理项以圆点表示'), words: phrase('托盘 状态栏') },
+  trayWork: { section: 'general', name: phrase('显示进行中'), words: phrase('托盘 状态栏 小窗'), never: 'linux' },
+  trayNext: { section: 'general', name: phrase('显示接下来'), words: phrase('托盘 状态栏 小窗') },
+  trayAsk: { section: 'general', name: phrase('显示输入框'), note: phrase('不打开主窗口开始新会话'), words: phrase('托盘 状态栏 小窗'), never: 'linux' },
+  trayUsed: { section: 'general', name: phrase('显示今天的用量'), words: phrase('托盘 状态栏 小窗'), never: 'linux' },
   computer: { section: 'about', name: phrase('本机环境'), words: phrase('沙箱 代理 命令行 浏览器') },
   version: { section: 'about', name: phrase('版本') },
   update: { section: 'about', name: phrase('检查更新'), words: phrase('升级 新版本') },
@@ -106,7 +112,7 @@ export type EntryId = keyof typeof ENTRIES;
 export const entryOf = (id: EntryId): Entry => ENTRIES[id];
 /** Where it is opened: a page of its own, or its section. */
 export const placeOf = (id: EntryId): PageId => (id in PAGES ? (id as PageId) : entryOf(id).section);
-export const isHere = (id: EntryId): boolean => [undefined, bridge.platform].includes(entryOf(id).only);
+export const isHere = (id: EntryId): boolean => [undefined, bridge.platform].includes(entryOf(id).only) && entryOf(id).never !== bridge.platform;
 
 /** Whether every one of the words is in a setting's own name, in the window's language. */
 export const isNamed = (id: EntryId, words: readonly string[]): boolean => words.every((word) => t(entryOf(id).name).toLowerCase().includes(word));

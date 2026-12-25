@@ -6,6 +6,7 @@
   "exports": {
     ".": "./index.ts",
     "./encoding": "./encoding.ts",
+    "./secrets": "./lock/secrets.ts",
     "./shell": "./shell.ts"
   },
   "dependencies": {

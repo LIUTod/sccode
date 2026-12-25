@@ -13,10 +13,17 @@ export interface Switch {
   readonly to: string;
 }
 
-/** The record's `alias (model) thinking=level` as the model's own name; the alias where it gives none. */
-export function modelSaid(label: unknown): string {
-  if (typeof label !== 'string') return '';
-  return / \((.+)\)/.exec(label)?.[1] ?? label.replace(/ thinking=.*$/, '');
+/** A model by the one name it goes by everywhere, its own in the settings: from the label `name (id) thinking=level`. */
+export const modelName = (label: unknown): string => (typeof label === 'string' ? label.replace(/ \(.*$| thinking=\S*$/, '') : '');
+/** The service's name for it, which the same label gives beside. */
+const idIn = (label: string): string | undefined => / \((.+)\)/.exec(label)?.[1];
+
+/** Which two, when they are not one: by their names; by the service's, where another was set up under the name of the first. */
+function between(from: string, to: string): Pick<Switch, 'from' | 'to'> | undefined {
+  const [was, now] = [modelName(from), modelName(to)];
+  if (was !== now) return { from: was, to: now };
+  const [had, has] = [idIn(from), idIn(to)];
+  return had === undefined || has === undefined || had === has ? undefined : { from: had, to: has };
 }
 
 /**
@@ -26,9 +33,9 @@ export function modelSaid(label: unknown): string {
 export function modelAsked(lines: readonly Line[], ended: string | undefined, now: string | undefined): string {
   const before = (line: Line): boolean => ended === undefined || line.at <= ended;
   const label = lines.findLast((line) => before(line) && modelIn(line) !== undefined);
-  if (label !== undefined) return modelSaid(modelIn(label));
+  if (label !== undefined) return modelName(modelIn(label));
   // Changed since, and nothing before says from which: not known.
-  return lines.some((line) => line.kind === 'set' && line.what === 'model') ? '' : modelSaid(now);
+  return lines.some((line) => line.kind === 'set' && line.what === 'model') ? '' : modelName(now);
 }
 
 /** The model a line names: one set, the session's own a question was asked of first, or the one that said its words. */
@@ -37,9 +44,10 @@ const modelIn = (line: Line): unknown => (line.kind === 'set' && line.what === '
 interface Seen {
   readonly found: Map<number, readonly Switch[]>;
   turn: number;
+  /** The model set, by its label. */
   now: string | undefined;
-  /** The last change, while nothing has been asked of the model since. */
-  open: Switch | undefined;
+  /** The last change, while nothing has been asked of the model since, and the label it was changed from. */
+  open: { readonly said: Switch; readonly line: number; readonly from: string } | undefined;
   /** Another answers in its place, for this turn (`standin.ts`): not a change of the person's. */
   stoodIn: boolean;
 }
@@ -52,8 +60,8 @@ export const switchesIn = (lines: readonly Line[]): ReadonlyMap<number, readonly
  */
 export function switchAhead(lines: readonly Line[], now: string): (Switch & { readonly turn: number }) | undefined {
   const { turn, now: from } = seenIn(lines);
-  const to = modelSaid(now);
-  return turn === 0 || from === undefined || to === '' || to === from ? undefined : { line: (lines.at(-1)?.line ?? 0) + 1, from, to, turn };
+  const two = turn === 0 || from === undefined || now === '' ? undefined : between(from, now);
+  return two === undefined ? undefined : { line: (lines.at(-1)?.line ?? 0) + 1, ...two, turn };
 }
 const seenIn = scanned<Seen>(
   () => ({ found: new Map(), turn: 0, now: undefined, open: undefined, stoodIn: false }),
@@ -62,15 +70,17 @@ const seenIn = scanned<Seen>(
     if (line.kind === 'model') seen.stoodIn = line.standIn !== undefined;
     if (line.kind === 'turn-start' || line.kind === 'model') seen.open = undefined;
     // Begun with the settings' own model, which no `set` names: its first words do.
-    if (line.kind === 'said' && seen.now === undefined && !seen.stoodIn && modelIn(line) !== undefined) seen.now = modelSaid(modelIn(line));
+    if (line.kind === 'said' && seen.now === undefined && !seen.stoodIn && typeof modelIn(line) === 'string') seen.now = modelIn(line) as string;
     if (line.kind !== 'set' || line.what !== 'model') return;
     const { found, turn, now, open } = seen;
-    const to = modelSaid(line.to);
-    if (turn > 0 && now !== undefined && to !== now) {
-      const its = (found.get(turn) ?? []).filter((one) => one !== open);
-      const next: Switch = { line: open?.line ?? line.line, from: open?.from ?? now, to };
-      seen.open = next.from === to ? undefined : next;
-      found.set(turn, seen.open === undefined ? its : [...its, seen.open]);
+    const to = typeof line.to === 'string' ? line.to : '';
+    if (turn > 0 && now !== undefined && between(now, to) !== undefined) {
+      const its = (found.get(turn) ?? []).filter((one) => one !== open?.said);
+      const first = { line: open?.line ?? line.line, from: open?.from ?? now };
+      const two = between(first.from, to);
+      const said = two === undefined ? undefined : { line: first.line, ...two };
+      seen.open = said === undefined ? undefined : { said, ...first };
+      found.set(turn, said === undefined ? its : [...its, said]);
     }
     seen.now = to;
   },

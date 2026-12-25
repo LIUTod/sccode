@@ -1,6 +1,6 @@
 import { bridge } from '../bridge.ts';
 import { actions, getState, modelIn } from '../store.ts';
-import { modelSaid } from '../switches.ts';
+import { modelName } from '../switches.ts';
 import { toggleSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { approveAll, atEnd, chat, keyIn, pause, present, press, running, setField, show, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
@@ -10,6 +10,8 @@ import { counters, drawn, keepNumbers, slowed, spentBetween, watchFrames } from 
 const LONG = '20261101T080000Z-0400';
 /** One whose last turn was cut off by the program's end, put there as well. */
 const CUT = '20261102T080000Z-0401';
+/** One that searched the web, put there as well. */
+const WEB = '20261031T080000Z-0402';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
 const click = (selector: string): void => $(selector)?.click();
@@ -323,7 +325,7 @@ async function everyday({ step }: Walk): Promise<void> {
     await ask(`失败：${kind}`);
     await ended();
     await until(() => present('.failure'), 3000);
-    await step(`failed-${kind}`, [['failure-card', () => present('.failure .btn')], ['failure-raw', () => present('.failure-raw')], ...(kind === 'key' ? [['failure-names-model', () => words('.failure p code') === modelSaid(getState().sessions[getState().active]?.model)] as const] : [])]);
+    await step(`failed-${kind}`, [['failure-card', () => present('.failure .btn')], ['failure-raw', () => present('.failure-raw')], ...(kind === 'key' ? [['failure-names-model', () => words('.failure p code') === modelName(getState().sessions[getState().active]?.model)] as const] : [])]);
   }
 
   // Messages: a long one folded; the turn's end and its answer copied.
@@ -480,6 +482,22 @@ async function smooth({ step }: Walk): Promise<void> {
   await step('smooth-hour', []);
 }
 
+/** What a search of the web found: a list of links in its step. */
+async function searched({ step }: Walk): Promise<void> {
+  await actions.open(WEB);
+  await until(() => present('.stretch-line'), 5000);
+  click('.stretch-line');
+  await until(() => document.querySelectorAll('.stretch.open .step').length === 2, 3000);
+  click('.stretch.open .step > .step-row > .step-line');
+  await until(() => present('.stretch.open .hits'), 3000);
+  await pause(300);
+  await step('steps-web', [
+    ['web-counted', () => /搜索 2 次网页/.test(words('.stretch-did'))],
+    ['web-words', () => [...document.querySelectorAll('.stretch.open .step-line')].map((one) => one.textContent ?? '').join('|').includes('3 条结果') && words('.stretch.open .step-line').includes('没有结果')],
+    ['web-listed', () => [...document.querySelectorAll('.stretch.open .hits small')].map((one) => one.textContent).join() === 'docs.example,blog.example,spec.example'],
+  ]);
+}
+
 export const walk: AreaWalk = {
   titles: {
     'goal-window': '目標小窗：目標、用量、結束在左', 'goal-end-left': '「結束」在最左', 'goal-two-parts': '每項預算一根短條',
@@ -491,6 +509,7 @@ export const walk: AreaWalk = {
     'steps-output': '步驟：長輸出只顯示末尾，圖片直接顯示', 'steps-folded': '長輸出摺著', 'steps-picture': '圖片在',
     'steps-all': '步驟：顯示全部', 'steps-whole': '第一行到最後一行都在',
     'steps-other': '步驟：筆記、記錄、腳本裡的步驟、成員、定時、目標，各寫各的', 'other-note': '筆記有類別和「查看」', 'other-inside': '腳本裡的兩步掛在下面', 'other-member': '成員有「查看过程」', 'goal-turns': '目標的兩輪各一行，寫第幾輪、共幾輪',
+    'steps-web': '搜索網頁：每條結果是一個鏈接', 'web-counted': '寫著搜索了兩次', 'web-words': '有結果的寫幾條，沒有的寫沒有結果', 'web-listed': '三條結果，各寫著網站',
     'steps-found': '查找之前的記錄：剛記下的筆記也在結果裡', 'other-found': '結果第一條是那條筆記，寫著類別和日期',
     'budget-other': '兩個會話都開著上下文和預算小窗', 'budget-both': '兩個都開著，這一個裡填了數字', 'budget-own': '在這個會話裡填的數字不出現在另一個會話裡',
     'budget-out': '預算用盡', 'budget-change': '有「调整预算」', 'model-changed': '寫著從哪個換到哪個', 'budget-window': '「调整预算」打開上下文和預算小窗', 'budget-open': '小窗打開', 'budget-system': '點「系统说明」：模型收到的原文', 'system-words': '從底線到當天，逐字都在', 'system-one': '一次只打開一項', 'budget-tools': '點「工具」：每個工具的原文', 'tools-words': '名字、說明、參數都在', 'budget-words': '點「对话」：程序另外寫給模型的提示', 'words-app': '目標的那幾句在裡面',
@@ -523,6 +542,7 @@ export const walk: AreaWalk = {
     await everyday(walk);
     await looks(walk);
     await cutShort(walk);
+    await searched(walk);
     await smooth(walk);
   },
 };

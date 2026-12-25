@@ -57,7 +57,7 @@ export function answersIn(said: string, options: unknown): Answers {
   return { chosen, words: rest.slice(WRITTEN.length) };
 }
 
-export type Verb = 'read' | 'write' | 'edit' | 'run' | 'python' | 'ask' | 'remember' | 'recall' | 'seed' | 'fetch' | 'member' | 'compact' | 'browse' | 'schedule' | 'service' | 'todo' | 'terminal' | 'type' | 'watch' | 'other';
+export type Verb = 'read' | 'write' | 'edit' | 'run' | 'python' | 'ask' | 'remember' | 'recall' | 'seed' | 'fetch' | 'search' | 'member' | 'compact' | 'browse' | 'schedule' | 'service' | 'todo' | 'terminal' | 'type' | 'watch' | 'other';
 
 const VERBS: Readonly<Record<Language, Readonly<Record<Verb, { readonly doing: string; readonly did: string; readonly unit: string; readonly units?: string }>>>> = {
   zh: {
@@ -71,6 +71,7 @@ const VERBS: Readonly<Record<Language, Readonly<Record<Verb, { readonly doing: s
     recall: { doing: '查找记录', did: '查找', unit: '次记录' },
     seed: { doing: '更新工作方式', did: '更新', unit: '次工作方式' },
     fetch: { doing: '打开网页', did: '打开', unit: '个网页' },
+    search: { doing: '搜索网页', did: '搜索', unit: '次网页' },
     member: { doing: '派给成员', did: '派出', unit: '个成员' },
     compact: { doing: '压缩上下文', did: '压缩', unit: '次上下文' },
     browse: { doing: '操作网页', did: '操作', unit: '次网页' },
@@ -93,6 +94,7 @@ const VERBS: Readonly<Record<Language, Readonly<Record<Verb, { readonly doing: s
     recall: { doing: 'Searching records', did: 'ran', unit: 'record search', units: 'record searches' },
     seed: { doing: 'Updating the working style', did: 'updated the working style', unit: 'time' },
     fetch: { doing: 'Opening', did: 'opened', unit: 'page' },
+    search: { doing: 'Searching the web for', did: 'ran', unit: 'web search', units: 'web searches' },
     member: { doing: 'Assigning a task to', did: 'assigned tasks to', unit: 'member' },
     compact: { doing: 'Compacting context', did: 'compacted context', unit: 'time' },
     browse: { doing: 'Using a page', did: 'took', unit: 'step on pages', units: 'steps on pages' },
@@ -118,6 +120,7 @@ const PAST: Readonly<Record<Verb, string>> = {
   recall: 'Searched records',
   seed: 'Updated the working style',
   fetch: 'Opened',
+  search: 'Searched the web for',
   member: 'Assigned a task to',
   compact: 'Compacted context',
   browse: 'Used a page',
@@ -135,6 +138,7 @@ const verbOf = (tool: string): Verb => {
   if (OWN.has(tool)) return tool as Verb;
   if (tool === 'shell') return 'run';
   if (tool === 'web.fetch' || tool === 'browser.open') return 'fetch';
+  if (tool === 'web.search') return 'search';
   if (tool === 'schedule.add') return 'schedule';
   if (tool.startsWith('browser.')) return 'browse';
   if (tool.startsWith('terminal.')) return tool === 'terminal.open' ? 'terminal' : tool === 'terminal.type' || tool === 'terminal.press' ? 'type' : 'watch';
@@ -229,7 +233,8 @@ function objectOf(call: CallView, project: string): string {
     case 'remember':
       return firstLine(text(args['note']));
     case 'recall':
-      return text(args['query']);
+    case 'search':
+      return firstLine(text(args['query']));
     case 'fetch':
       return addressIn(text(args['url']), project);
     case 'seed':
@@ -332,13 +337,25 @@ export function duration(ms: number): string {
   return hours > 0 ? `${String(hours)}:${String(minutes).padStart(2, '0')}:${seconds}` : `${String(minutes)}:${seconds}`;
 }
 
-/** The line a turn ends with: "已完成 · 1:24 · 9 步". */
+/** So long, in words: "1 分 24 秒". */
+export function longWords(ms: number, language: Language): string {
+  const total = Math.max(1, Math.round(ms / 1000));
+  const parts = [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60] as const;
+  // Hours go with minutes, minutes with seconds; what is nought is left out.
+  const units = language === 'zh' ? ([' 小时', ' 分', ' 秒'] as const) : (['h', 'm', 's'] as const);
+  return parts.flatMap((n, at) => (n === 0 || (at === 2 && parts[0] > 0) ? [] : [`${String(n)}${units[at]!}`])).join(' ');
+}
+
+/** How long it took: "用时 1 分 24 秒". Under an answer, `1:24` alone reads as a time of day. */
+export const tookWords = (ms: number, language: Language): string => `${language === 'zh' ? '用时' : 'Took'} ${longWords(ms, language)}`;
+
+/** The line a turn ends with: "已完成 · 用时 1 分 24 秒 · 9 步". */
 export function turnLine(turn: TurnView, language: Language, now: Date = new Date()): string {
   const ended = turn.ended === undefined ? now.getTime() : Date.parse(turn.ended);
   const steps = language === 'zh' ? `${String(turn.steps)} 步` : `${String(turn.steps)} step${turn.steps === 1 ? '' : 's'}`;
   // Stopped as sccode closed, not by the person: cut off.
   const state = turn.state === 'stopped' && turn.endedBy === 'app' ? 'lost' : turn.state;
-  return [STATES[language][state], duration(ended - Date.parse(turn.started)), ...(turn.steps > 0 ? [steps] : [])].join(' · ');
+  return [STATES[language][state], tookWords(ended - Date.parse(turn.started), language), ...(turn.steps > 0 ? [steps] : [])].join(' · ');
 }
 
 /**

@@ -1,11 +1,12 @@
 /** The home on disk: its folders, the sessions' records, the model settings. */
 
 export { defaultHome, homeAt, openHome, type Home } from './home.ts';
+export { behind, endWhole, enter, oneAtATime, oneThread, restsFor, Round, tookTooLong, wasInTime } from './lane.ts';
 export { linksIn, nestedOf, passingBy, STAGED } from './nested.ts';
 export { EMPTY_TO_GIT, foldersOnPath, gitAlone, gitProgram, linkText, LONG_PATHS, NOT_FROM_HERE, programAt, standsInOnly, valueOf } from './tools.ts';
 export { openHistory, ownChange, type Change, type ChangedFile, type History, type Version } from './history.ts';
 export { approvalOf, approveServices, changeService, expandService, projectServices, readServices, serviceFrom, servicesFrom, setProjectService, variablesIn, type ProjectServices, type Services, type ServiceSettings } from './services.ts';
-export { joinLine, pastedServices, splitLine } from './pasted.ts';
+export { joinLine, pastedServices, plainJson, splitLine } from './pasted.ts';
 export { readSignIn, writeSignIn, type SignIn } from './signins.ts';
 export { readSkillSettings, setSkill, skillKey, type SkillSettings, type SkillSource } from './skills.ts';
 export { addSchedule, badEvery, DEFAULT_RUN_BUDGET, due, LATE_MS, latest, localZone, markMissed, markRan, next, readSchedules, removeSchedule, settleAfterSleep, type Every, type Schedule, changeSchedule, lastRuns, noteRun, readRuns, startOf, type ScheduleChange, type ScheduleRun } from './schedules.ts';

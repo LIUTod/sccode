@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { SessionSummary } from '@sccode/session/protocol';
 
-import { apart, atWork, awayRows, glance, hold, lookedBack, owedAfter, seenTo, stopsWords, waitingRows, type AwayRow, type Doings, type Look } from './benchrows.ts';
+import { apart, atWork, awayRows, endedRows, glance, hold, lookedBack, owedAfter, projectRows, seenTo, stopsWords, waitingRows, type AwayRow, type Doings, type Look } from './benchrows.ts';
 import type { Question } from './store.ts';
 
 const summary = (id: string, more: Partial<SessionSummary> = {}): SessionSummary => ({ id, project: '/w/shop', title: `the ${id}`, updated: '2026-12-23T01:00:00.000Z', running: false, turn: 1, ...more });
@@ -23,6 +23,8 @@ describe('what waits for the person', () => {
       summaries: [summary('a'), summary('b'), summary('c'), summary('g', { goal: { text: 'all green', state: 'blocked', why: 'which branch?' } }), summary('old', { goal: { text: 'x', state: 'blocked', why: 'y' }, archived: '2026-12-01' })],
       owed: owedAfter([], [away('c', { refused: [refusal(2, 'git push'), refusal(3, 'npm publish')] })], {}),
     });
+    // What can be answered where it stands has its card along; what is over has none.
+    expect(rows.map((row) => row.card !== undefined)).toEqual([true, true, true, false, false]);
     expect(rows.map((row) => [row.key, row.kind, row.session, row.turn, row.why])).toEqual([
       ['q1', 'key', 'a', undefined, '请求运行 pnpm add left-pad'],
       ['q2', 'answer', 'b', undefined, '发布说明是否包含内部改动？'],
@@ -64,10 +66,10 @@ describe('what is at work', () => {
       { a: { turn: { n: 3, by: 'app', since: '2026-12-23T01:00:00.000Z' }, step: { tool: 'shell', args: { command: 'pnpm build' } }, todo: { done: 2, all: 5, now: '补测试' }, goal: { text: 'g', state: 'active', budget: { turns: 10 }, used: { turns: 3, minutes: 1, tokens: 9 } }, members: { working: 2, all: 3 }, jobs: 1 }, b: { turn: { n: 1, by: 'person', since: '2026-12-23T00:59:00.000Z' } }, c: { jobs: 2 } },
       [summary('a'), summary('b'), summary('c')],
     );
-    expect(rows.map((row) => [row.session, row.since, row.facts])).toEqual([
-      ['b', '2026-12-23T00:59:00.000Z', ['正在生成回复', 'shop']],
-      ['a', '2026-12-23T01:00:00.000Z', ['目标 · 3/10 轮', '待办 2/5', '运行 pnpm build', '2 个成员运行中', '1 条后台命令', 'shop']],
-      ['c', undefined, ['2 条后台命令', 'shop']],
+    expect(rows.map((row) => [row.session, row.since, row.facts, row.where])).toEqual([
+      ['b', '2026-12-23T00:59:00.000Z', ['正在生成回复'], 'shop'],
+      ['a', '2026-12-23T01:00:00.000Z', ['目标 · 3/10 轮', '待办 2/5', '运行 pnpm build', '2 个成员运行中', '1 条后台命令'], 'shop'],
+      ['c', undefined, ['2 条后台命令'], 'shop'],
     ]);
   });
   it('one held on its own question is among what waits; one whose member asks goes on', () => {
@@ -81,12 +83,12 @@ describe('what is at work', () => {
   });
   it('a goal waiting for the model service says until when', () => {
     const [row] = atWork({ a: { goal: { text: 'g', state: 'paused', budget: { turns: 10 }, used: { turns: 3, minutes: 1, tokens: 9 }, resumeAt: new Date(2026, 11, 23, 14, 35).toISOString() } } }, [summary('a')]);
-    expect(row!.facts).toEqual(['目标 · 3/10 轮', '等待模型服务，14:35 重试', 'shop']);
+    expect(row!.facts).toEqual(['目标 · 3/10 轮', '等待模型服务，14:35 重试']);
     expect(row!.waits).toBe(true);
   });
   it('a turn set to go on by itself says when', () => {
     const [row] = atWork({ a: { resumeAt: new Date(2026, 11, 23, 14, 35).toISOString() } }, [summary('a')]);
-    expect(row).toMatchObject({ facts: ['将于 14:35 自动继续', 'shop'], waits: true });
+    expect(row).toMatchObject({ facts: ['将于 14:35 自动继续'], where: 'shop', waits: true });
   });
 });
 
@@ -133,6 +135,37 @@ describe('a look back', () => {
     expect(seenTo(summary('a', { last: { n: 4, by: 'person', state: 'running', at: 'x' } }))).toBe(3);
     expect(seenTo(summary('a', { last: { n: 4, by: 'person', state: 'done', at: 'x' } }))).toBe(4);
     expect(seenTo(summary('a'))).toBe(0);
+  });
+});
+
+describe('what ended lately', () => {
+  const now = new Date('2026-12-23T12:00:00');
+  const ended = (id: string, at: string, more: object = {}): SessionSummary => summary(id, { last: { n: 1, state: 'done', at: new Date(at).toISOString(), ...more } as NonNullable<SessionSummary['last']> });
+  it('what happened while away, those of today and those not looked at since; the latest first, each once', () => {
+    const [night] = awayRows([away('night')], []);
+    const rows = endedRows(
+      [night!],
+      [ended('night', '2026-12-23T03:00:00'), ended('early', '2026-12-23T08:00:00'), ended('late', '2026-12-23T11:00:00', { state: 'failed', error: 'no reply\nmore' }), ended('old', '2026-12-20T09:00:00'), ended('unseen', '2026-12-21T09:00:00'), summary('fresh'), summary('goes', { running: true, last: { n: 1, state: 'done', at: now.toISOString() } as NonNullable<SessionSummary['last']> }), { ...ended('put-away', '2026-12-23T09:00:00'), archived: '2026-12-23' }],
+      new Set(['unseen', 'late']),
+      {},
+      now,
+    );
+    expect(rows.map((row) => row.key)).toEqual(['late', 'early', 'night', 'unseen']);
+    expect(rows.map((row) => row.fresh ?? false)).toEqual([true, false, true, true]);
+    expect(rows[0]).toMatchObject({ dot: 'bad', why: '失败：no reply' });
+  });
+  it('one the person has been to since is not new any more', () => {
+    const rows = endedRows(awayRows([away('night')], []), [], new Set(), { night: 2 }, now);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.fresh).toBeUndefined();
+  });
+});
+
+describe('the projects', () => {
+  it('each with its latest sessions that stand nowhere else, and how many it has in all; one without any is there too', () => {
+    const its = ['a', 'b', 'c', 'd'].map((id) => summary(id));
+    const rows = projectRows(['/w/shop', '/w/new'], [...its, summary('elsewhere', { project: '/w/other' }), summary('gone', { archived: '2026-12-01' })], new Set(['a']), 2);
+    expect(rows.map((row) => [row.key, row.sessions.map((one) => one.id), row.all])).toEqual([['/w/shop', ['b', 'c'], 4], ['/w/new', [], 0]]);
   });
 });
 

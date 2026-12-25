@@ -15,7 +15,7 @@
 
 import { EMPTY_TO_GIT, NOT_FROM_HERE } from '@sccode/home/store';
 
-export { EMPTY_TO_GIT, gitProgram, linkText, NOT_FROM_HERE, programAt } from '@sccode/home/store';
+export { behind, EMPTY_TO_GIT, endWhole, gitProgram, linkText, NOT_FROM_HERE, oneAtATime, oneThread, programAt, restsFor, Round, tookTooLong, wasInTime } from '@sccode/home/store';
 
 /** No hook, no watcher of files, no program that shows whether a commit is signed. */
 export const LOOK: readonly string[] = ['core.fsmonitor=false', `core.hooksPath=${EMPTY_TO_GIT}`, 'log.showSignature=false', 'core.quotePath=false'].flatMap((one) => ['-c', one]);

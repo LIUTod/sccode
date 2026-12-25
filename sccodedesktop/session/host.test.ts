@@ -197,12 +197,15 @@ describe('a session through the host', () => {
     expect(opened.lines.map((line) => line.kind)).toEqual(['session']);
     expect(await ask({ kind: 'send', session: opened.session, text: 'Say `hello`, please.' })).toMatchObject({ ok: true });
     await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
-    expect(notices.filter((notice) => notice.notice === 'fact').map((notice) => (notice.notice === 'fact' ? notice.line.kind : ''))).toEqual(['snapshot', 'set', 'turn-start', 'said', 'shown', 'model', 'said', 'turn-end', 'snapshot']);
+    const told = notices.flatMap((notice) => (notice.notice === 'fact' ? [notice.line] : []));
+    // The snapshot from before the turn comes when it is taken: the turn does not wait for it.
+    expect(told.filter((line) => !(line.kind === 'snapshot' && line.edge === 'start')).map((line) => line.kind)).toEqual(['set', 'turn-start', 'said', 'shown', 'model', 'said', 'turn-end', 'snapshot']);
+    expect(told.flatMap((line) => (line.kind === 'snapshot' ? [line.edge] : []))).toEqual(['start', 'end']);
     // The model it began with, which no one chose in it.
     expect(notices.find((notice) => notice.notice === 'fact' && notice.line.kind === 'set')).toMatchObject({ line: { what: 'model', to: 'main (m)', by: 'app' } });
     expect(notices.find((notice) => notice.notice === 'turn' && !notice.running)).toMatchObject({ end: { reason: 'done' } });
     const listed = await ask<Extract<Response, { sessions: unknown }>>({ kind: 'sessions' });
-    expect(listed.sessions).toEqual([{ id: opened.session, project: expect.any(String) as unknown, title: 'Say hello, please.', updated: expect.any(String) as unknown, running: false, turn: 1, last: { n: 1, by: 'person', state: 'done', at: expect.any(String) as unknown } }]);
+    expect(listed.sessions).toEqual([{ id: opened.session, project: expect.any(String) as unknown, title: 'Say hello, please.', updated: expect.any(String) as unknown, running: false, turn: 1, last: { n: 1, by: 'person', state: 'done', at: expect.any(String) as unknown }, said: 'Hello.' }]);
     // Opening it again gives the same session, as it stands.
     const again = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', session: opened.session });
     expect(again.lines.length).toBe(10);
@@ -334,7 +337,7 @@ describe('a session through the host', () => {
     await ask({ kind: 'send', session, text: 'go' });
     await until(() => hold !== undefined);
     const listed = await ask<Extract<Response, { members: unknown }>>({ kind: 'members', session });
-    expect(listed.members).toMatchObject([{ name: 'api', working: true, model: 'm' }]);
+    expect(listed.members).toMatchObject([{ name: 'api', working: true, model: 'main' }]);
     const member = listed.members[0]!.session;
     // Opened while it works: its record as it stands, and what it does from then on; it is written by its lead's session only.
     const opened = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', session: member });

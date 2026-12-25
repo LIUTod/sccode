@@ -1,22 +1,31 @@
 /**
- * Bringing in conversations had elsewhere: which agents have any on this computer, what each has, and
- * one read whole as it will be kept. Everything there is only read. It runs in a thread of its own (`thread.ts`), so
- * thousands of files and a very large one do not hold up the service; between two pieces of work it lets the next
- * question through, so one conversation can be read while a list still is.
+ * Bringing in what was had elsewhere: which agents there are on this computer, the conversations each has, one of them
+ * read whole as it will be kept, and what an agent was set up with (`setup.ts`). Everything there is only read. It runs
+ * in a thread of its own (`thread.ts`), so thousands of files and a very large one do not hold up the service; between
+ * two pieces of work it lets the next question through, so one conversation can be read while a list still is.
  */
 
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { homeAt } from '@sccode/home/store';
 
 import { journalOf, listOldSessions, oldJournal, UNNAMED, type OldSession } from '../from-scream-code.ts';
 
 import { homeOf, markOf, otherAgents, type OtherAgent } from './catalog.ts';
 import { beginning, besideOf, eachRecord, filesOf, hasFiles, type FoundFile, type Pause } from './files.ts';
 import { conversationOf, readerOf, whenOf, type Format, type Reader } from './formats.ts';
+import { readyServices, type Ready } from './offered.ts';
 import { markdown, titleOf, together, type Conversation, type Said } from './said.ts';
+import { hereNow, offersOf, type Here, type Offers } from './setup.ts';
 import { hasStore, isLarge, openCopies, readStored, storedIn } from './stores.ts';
 
-/** An agent with conversations on this computer. */
+/** How many there are, and how many of them can still be brought in: neither here already, nor unable to come. */
+export interface Count {
+  readonly all: number;
+  readonly new: number;
+}
+/** An agent with something on this computer to bring in. */
 export interface Source {
   readonly id: string;
   readonly name: string;
@@ -25,6 +34,13 @@ export interface Source {
   readonly light?: true;
   /** Reading its list may take long and much room: only on being asked for. */
   readonly large?: true;
+  /** It has no conversations: it is here for its services or skills. */
+  readonly empty?: true;
+  /** Outside services and skills it has, when it has any. */
+  readonly services?: Count;
+  readonly skills?: Count;
+  /** A file of its services cannot be read; `offers` says which. */
+  readonly unread?: true;
 }
 
 export interface Entry {
@@ -61,6 +77,8 @@ export interface Desk {
   sources(): readonly Source[];
   list(source: string): Promise<Listed>;
   whole(source: string, key: string): Promise<Whole>;
+  /** The outside services and skills one has. */
+  offers(source: string): Offers;
   close(): void;
 }
 
@@ -69,6 +87,8 @@ export interface DeskSetup {
   readonly old: string;
   /** The person's own folder, where other agents keep theirs; none of them is looked for without it. */
   readonly person?: string | undefined;
+  /** Our own home: what is here already. */
+  readonly home?: string | undefined;
   /** Where copies of databases are made: a folder that is only for this. */
   readonly copies: string;
   /** Another catalogue than ours (`catalog.ts`), for tests. */
@@ -99,6 +119,7 @@ export function openDesk(setup: DeskSetup): Desk {
   const copies = openCopies(setup.copies);
   const stored = (agent: OtherAgent): boolean => agent.format === 'message-parts' || agent.format === 'state-db';
   const home = (agent: OtherAgent): string => homeOf(agent, setup.person!);
+  const mine = setup.home === undefined ? undefined : homeAt(setup.home);
   /** What a file came to when it was last read for a list: read again only when it changed. `undefined`: no conversation of the person's; `false`: it cannot be read. */
   const known = new Map<string, { readonly state: string; readonly entry: Entry | undefined | false }>();
   const lists = new Map<string, { readonly at: number; readonly listed: Listed }>();
@@ -219,16 +240,46 @@ export function openDesk(setup: DeskSetup): Desk {
     return { entry, conversation: { ...conversation, said }, from: agent?.name ?? OURS };
   };
 
-  return {
-    sources: () => [
+  // ---------- what one was set up with
+
+  const count = (all: readonly Pick<Ready<unknown, string, string>, 'state'>[]): Count => ({ all: all.length, new: all.filter(({ state }) => state === 'new').length });
+  const standing = (services: Offers['services']): readonly Pick<Ready<unknown, string, string>, 'state'>[] => {
+    try {
+      if (mine !== undefined) return readyServices(mine, services);
+    } catch {
+      // Our own file cannot be read, which is said where it is used: nothing is known to be there.
+    }
+    return services.map(({ is }) => ({ state: typeof is === 'string' ? 'cannot' : 'new' }));
+  };
+
+  const here = (): Here | undefined => (mine === undefined ? undefined : hereNow(mine, setup.person!));
+  const sources = (): readonly Source[] => {
+    const now = agents.length === 0 ? undefined : here();
+    return [
       ...(existsSync(join(setup.old, 'session_index.jsonl')) ? [{ id: OURS, name: OURS }] : []),
       ...agents.flatMap((agent): Source[] => {
         const at = home(agent);
-        if (!(stored(agent) ? hasStore(agent, at) : hasFiles(agent, at))) return [];
+        const has = stored(agent) ? hasStore(agent, at) : hasFiles(agent, at);
+        const { services, skills, problems } = offersOf(agent, setup.person!, now);
+        if (!has && services.length + skills.length + problems.length === 0) return [];
         const mark = markOf(agent, setup.agents);
-        return [{ id: agent.id, name: agent.name, ...(mark === undefined ? {} : { mark }), ...(agent.light === true ? { light: true as const } : {}), ...(stored(agent) && isLarge(agent, at) ? { large: true as const } : {}) }];
+        return [{
+          id: agent.id,
+          name: agent.name,
+          ...(mark === undefined ? {} : { mark }),
+          ...(agent.light === true ? { light: true as const } : {}),
+          ...(has ? {} : { empty: true as const }),
+          ...(has && stored(agent) && isLarge(agent, at) ? { large: true as const } : {}),
+          ...(services.length === 0 ? {} : { services: count(standing(services)) }),
+          ...(skills.length === 0 ? {} : { skills: count(skills) }),
+          ...(problems.length === 0 ? {} : { unread: true as const }),
+        }];
       }),
-    ],
+    ];
+  };
+
+  return {
+    sources,
     list,
     async whole(source, key) {
       const { entry, conversation, from } = await read(source, key);
@@ -236,6 +287,7 @@ export function openDesk(setup: DeskSetup): Desk {
       const begun = source === OURS ? listOldSessions(setup.old).find((session) => session.id === key)?.created : times[0] === undefined ? undefined : iso(times[0]);
       return { entry, from, markdown: markdown({ from, title: entry.title, project: entry.project, begun, last: entry.updated }, conversation.said) };
     },
+    offers: (source) => (source === OURS ? { services: [], skills: [], problems: [] } : offersOf(agentOf(source), setup.person!, here())),
     close: () => copies.close(),
   };
 }

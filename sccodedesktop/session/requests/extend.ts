@@ -11,7 +11,7 @@ import { setSkill, skillKey, type SkillSource, type Version } from '@sccode/home
 
 import { putBackVersion, turnIn } from '../aside.ts';
 import { skillsView, turnWords, type AsideView, type SkillTrialView, type Words } from '../grown.ts';
-import { filesOf, openInstaller, Refused, startOf, type Looked, type RefusedKind, type SkillFile, type SkillFrom } from '../install.ts';
+import { filesOf, Refused, startOf, type Looked, type RefusedKind, type SkillFile, type SkillFrom } from '../install.ts';
 import { foldersTo } from '../prompt.ts';
 import { findSkills, type FoundSkill, type SkillPlace } from '../skills.ts';
 import { openConnections, ServiceRefused, type ServiceEdit, type ServiceList, type ServiceRefusedKind, type ServicesRead, type ServiceTested } from '../connect.ts';
@@ -157,8 +157,7 @@ const projectOf = (session: Session): string => {
 };
 
 export function extend(parts: HostParts): HostArea<Requests, Answers> {
-  const { home, setup, history } = parts;
-  const installer = openInstaller({ home, history, now: parts.now, ...(setup.env === undefined ? {} : { env: setup.env }) });
+  const { home, setup, history, installer } = parts;
 
   const found = (project: string | undefined): FoundSkill[] => findSkills({ home, folders: project === undefined ? [] : foldersTo(project), user: setup.user });
   /** A skill by its SKILL.md: only one that is listed, never a way to any other file. */
@@ -319,9 +318,6 @@ export function extend(parts: HostParts): HostArea<Requests, Answers> {
       while (inner.kind === 'member') inner = inner.event;
       if (inner.kind === 'service') services.heard(projectOf(session), inner.service);
     },
-    async close() {
-      services.close();
-      await installer.close();
-    },
+    close: () => services.close(),
   };
 }

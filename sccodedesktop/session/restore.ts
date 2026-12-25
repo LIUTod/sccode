@@ -290,8 +290,8 @@ function windowsOf(lines: readonly Line[]): ReadonlyMap<number, Between> {
   const windows = new Map<number, { from: number; to: number }>();
   for (const line of lines) {
     const time = Date.parse(line.at);
-    // The line of a picture is written once it is taken.
-    if (line.kind === 'snapshot' && line.edge === 'start') windows.set(line.turn, { from: time - PICTURE_MS, to: Infinity });
+    // The line of a picture is written once it is taken, the first within the turn or after it: what changed since the turn began may be in it or not.
+    if (line.kind === 'snapshot' && line.edge === 'start') windows.set(line.turn, { from: Math.min(time - PICTURE_MS, windows.get(line.turn)?.from ?? Infinity), to: windows.get(line.turn)?.to ?? Infinity });
     else if (line.kind === 'turn-start' && !windows.has(line.n)) windows.set(line.n, { from: time, to: Infinity });
     else if (line.kind === 'turn-end' || line.kind === 'snapshot') {
       const window = windows.get(line.kind === 'snapshot' ? line.turn : line.n);

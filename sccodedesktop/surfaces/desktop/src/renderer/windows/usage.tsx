@@ -21,7 +21,7 @@ import { actions, useStore } from '../store.ts';
 import { cacheShare, folded, madeOf, paceOf, scaleOf, type Kind } from '../usageview.ts';
 import { weekdayOf } from '../when.ts';
 import { folderName } from '../workbench.tsx';
-import { openSessions } from './sessions.tsx';
+import { openSessions } from '../sessionsview.ts';
 
 type Span = '1' | '7' | '30' | '90';
 type By = 'model' | 'project' | 'session';
@@ -277,14 +277,8 @@ function Spent({ usage, today }: { readonly usage: UsageView; /** Only today is 
   const { total, days } = usage;
   const hit = cacheShare(total);
   const names = useMemo(() => folderNames(usage.projects.map((row) => row.project)), [usage]);
-  // By the service's name for it, as everywhere; two set up for the same one are told apart by their own names.
-  const modelOf = (name: string): string => {
-    const model = models?.[name]?.model;
-    if (model === undefined) return name;
-    return Object.values(models!).filter((one) => one.model === model).length > 1 ? `${model} · ${name}` : model;
-  };
   const rows: Readonly<Record<By, () => readonly Row[]>> = {
-    model: () => usage.models.map((row) => ({ key: row.model, name: modelOf(row.model), title: row.model, tokens: row.tokens })),
+    model: () => usage.models.map((row) => ({ key: row.model, name: row.model, title: models?.[row.model]?.model ?? row.model, tokens: row.tokens })),
     project: () => usage.projects.map((row) => ({ key: row.project, name: names.get(row.project)!, title: row.project, tokens: row.tokens, ...(row.project === '' ? {} : { open: () => openSessions({ project: row.project }) }) })),
     session: () => usage.sessions.map((row) => ({ key: row.id, name: row.title === '' ? t('新会话') : row.title, title: row.title, dot: standing(row.id), under: names.get(row.project) ?? folderName(row.project), tokens: row.tokens, open: () => void actions.open(row.id) })),
   };

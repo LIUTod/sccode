@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { wordsOf, type SearchHit } from './found.ts';
 import type { FoundItem, Looked } from './foundrows.ts';
-import type { HistoryItem } from './historyrows.ts';
+import type { HistoryItem, Listed } from './historyrows.ts';
 import { commandsOf } from './slash.ts';
 import { eachAlone } from './storekit.ts';
 
@@ -12,8 +12,8 @@ eachAlone();
 const shown = vi.hoisted((): (string | undefined)[] => []);
 vi.mock('./panels.tsx', () => ({ showMemory: () => {}, showSkill: (path: string | undefined) => void shown.push(path), TITLES: { projects: '项目', memory: '记忆', skills: '技能', tasks: '任务|window', usage: '用量', grown: '变更记录', settings: '设置' } }));
 let foundRows: typeof import('./foundrows.ts').foundRows;
-let countsFound: typeof import('./foundrows.ts').countsFound;
-beforeEach(async () => void ({ foundRows, countsFound } = await import('./foundrows.ts')));
+let foundIn: typeof import('./foundrows.ts').foundIn;
+beforeEach(async () => void ({ foundRows, foundIn } = await import('./foundrows.ts')));
 
 const one = (id: string, title: string, more: Partial<SessionSummary> = {}): SessionSummary => ({ id, project: '/w/shop', title, updated: '2026-12-23T01:00:00.000Z', running: false, turn: 1, ...more });
 const hit = (session: string, turn = 1, more: Partial<SearchHit> = {}): SearchHit => ({ session, title: session, began: '', project: '/w/shop', turn, at: `2026-12-22T01:00:0${String(turn % 10)}.000Z`, who: 'agent', snippet: { text: `…${session} ${String(turn)}…`, marks: [] }, ...more });
@@ -36,11 +36,12 @@ describe('what words find, as rows', () => {
     expect(said(foundRows(looked('定时', { summaries, narrowed: true, ...hits })))).toEqual(['# 会话 1', 'a', '# 对话内容 1', 'b#1']);
     expect(said(foundRows(looked('定时', { summaries, choosing: true })))).toEqual(['# 会话 1', 'a']);
   });
-  it('the filters count the sessions found, by name or by what was said, each once', () => {
+  it('the places count the sessions found, by name or by what was said, each once', () => {
     const its = [one('a', '定时分页', { last: { state: 'failed' } } as Partial<SessionSummary>), one('b', '登录', { running: true }), one('c', '分页的说明', { running: true })];
-    const all = { summaries: its, deleted: [], waiting: [{ session: 'a', kind: 'key' }, { session: 'a', kind: 'key' }, { session: 'c', kind: 'key' }], tabs: [{ id: 'b' }, { id: 'c' }] } as unknown as Parameters<typeof countsFound>[0];
-    expect(countsFound(all, wordsOf('定时'), undefined)).toEqual({ waiting: 1, running: 0, failed: 1, open: 0, schedule: 0 });
-    expect(countsFound(all, wordsOf('定时'), { hits: [hit('b'), hit('b', 2)] })).toEqual({ waiting: 1, running: 1, failed: 1, open: 1, schedule: 0 });
+    const all: Listed = { summaries: its, deleted: [{ id: 'z', title: '定时清理' }, { id: 'y', title: '别的' }] as unknown as Listed['deleted'], waiting: [], unread: new Set() };
+    const found = foundIn(all, wordsOf('定时'), undefined);
+    expect([found.summaries.map((summary) => summary.id), found.deleted.map((view) => view.id)]).toEqual([['a'], ['z']]);
+    expect(foundIn(all, wordsOf('定时'), { hits: [hit('b'), hit('b', 2)] }).summaries.map((summary) => summary.id)).toEqual(['a', 'b']);
   });
   it('what several runs of a task said is one row that opens; what a member said is of the session it works for', () => {
     const hits = [hit('n1'), hit('n2'), hit('m', 1, { member: { name: 'api', lead: 'b' } } as Partial<SearchHit>)];

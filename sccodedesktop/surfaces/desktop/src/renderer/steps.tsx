@@ -13,6 +13,7 @@ import type { CallView } from '@sccode/session/transcript';
 import { duration, kindOfStep, step, stretch } from '@sccode/session/words';
 
 import { settled } from './ansi.ts';
+import { hostOf } from './address.ts';
 import { bridge } from './bridge.ts';
 import { answerIn, memberOf } from './crewview.ts';
 import { Difference } from './difference.tsx';
@@ -33,7 +34,7 @@ import { useSeconds } from './still.ts';
 import { actions, useStore } from './store.ts';
 import { refusalWords, resultWords } from './resultwords.ts';
 import type { Thinking } from './stretches.ts';
-import { approvedOnce, countsOf, failuresIn, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wentOn, wordOf, worthOpening, type StepState } from './stepview.ts';
+import { approvedOnce, countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wentOn, wordOf, worthOpening, type StepState } from './stepview.ts';
 import { lastThought, thoughtSeconds } from './thought.ts';
 import { BETWEEN_MS, MeanwhileLine, useMeanwhile, useSteady } from './waiting.tsx';
 import { leadOf, stopStep, toBackground, work } from './work.ts';
@@ -184,6 +185,25 @@ function Hits({ call }: { readonly call: CallView }) {
   );
 }
 
+/** What a search of the web found; one opens where the person's other links do. */
+function WebHits({ call }: { readonly call: CallView }) {
+  return (
+    <ul className="hits">
+      {foundOf(call).map(({ title, url, text }) => (
+        <li key={url}>
+          <button type="button" title={url} onClick={() => void bridge.openExternal(url)}>
+            <small>{hostOf(url)}</small>
+            <span>
+              {title}
+              {text === '' ? null : <i> {text}</i>}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const standingOf = (member: MemberView | undefined, call: CallView): string =>
   member?.inLine === true ? t('排队中') : member?.working === true || (member === undefined && call.result === undefined) ? t('运行中') : (member?.ended ?? 'done') === 'done' || member?.ended === 'cut' ? t('已完成') : member?.ended === 'stopped' ? t('已停止') : member?.ended === 'budget' ? t('预算已用完') : t('未完成');
 
@@ -275,6 +295,8 @@ function Detail({ session, call, state }: { readonly session: string; readonly c
     body = <MemberCard session={session} call={call} />;
   } else if (kind === 'recall' && hitsOf(call).length + notesFound(call).length > 0) {
     body = <Hits call={call} />;
+  } else if (kind === 'search' && foundOf(call).length > 0) {
+    body = <WebHits call={call} />;
   } else if (kind === 'fetch') {
     body = (
       <>

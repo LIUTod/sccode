@@ -8,7 +8,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { findConfinement, type Confinement } from '../lock/confine.ts';
 import { lockOf, type Mode } from '../lock/lock.ts';
-import { placesFor, real } from '../lock/places.ts';
+import { placesFor, real, writeVerdict, type Places } from '../lock/places.ts';
 import { posixShell, takeAway } from '../testing.ts';
 import { terminalHands } from './hands.ts';
 import { personsStart, terminalEnvironment } from './shells.ts';
@@ -584,5 +584,62 @@ describe('the agent’s terminals', () => {
     await call('open');
     expect(await call('type', { terminal: 1, text: 'a\x1b[201~b' })).toMatchObject({ ok: false });
     expect(await call('press', { terminal: 1, key: 'Hyper' })).toMatchObject({ ok: false });
+  });
+});
+
+describe('a program with a folder of its own in the person\'s folder', () => {
+  /** Shut in: where a write goes is refused in the system's words, unless the table lets it. */
+  const shutIn = (seen: Places[]): Confinement => ({ kind: 'none', working: true, wrap: (argv, places) => (seen.push(places), [...argv]) });
+  const refusal = (path: string): string => `echo "Error: listen EPERM: operation not permitted ${path}"; false`;
+
+  it('refused: where it could not write is said after its own words, and what opens a folder; a yes opens that one to its terminal', async () => {
+    const seen: Places[] = [];
+    const { call, asked, root, gates } = world('ask', { say: true, scratch: false, confinement: shutIn(seen) });
+    const own = join(root, 'user', '.own');
+    mkdirSync(join(own, 'run'), { recursive: true });
+    const socket = join(own, 'run', 'a.sock');
+    const first = await call('open', { command: refusal(socket) });
+    expect(first.text).toMatch(/\]\n\(the lock lets nothing be written at [^\n]*a\.sock, outside the project; writable opens the folders it names\)$/);
+    expect(first.text).toContain(socket);
+    expect(asked).toEqual([]);
+    const second = await call('open', { command: refusal(socket), writable: [own] });
+    expect(asked).toEqual([`write in a folder outside the project: ${own}`]);
+    expect(gates.at(-1)).toMatchObject({ allow: true, by: 'person' });
+    expect(second.text).not.toContain('the lock lets nothing');
+    expect(seen.map((places) => writeVerdict(socket, places))).toEqual(['outside', 'writable']);
+    // It holds for that terminal: an everyday line is not asked about, deleting what is in the folder is.
+    await call('type', { terminal: 2, text: 'echo hi', enter: true });
+    expect(asked).toHaveLength(1);
+    await call('type', { terminal: 2, text: `rm -rf '${own}/run'`, enter: true });
+    expect(asked.slice(1)).toEqual([`cannot be taken back: rm -rf '${own}/run'`]);
+  });
+
+  it('opened without the lock by the person\'s yes: what is entered in it after is not asked about again; what cannot be taken back or reaches out is', async () => {
+    const { call, asked, project } = world('ask', { say: true, confinement: shutIn([]) });
+    await call('open', { command: 'echo start', unconfined: true });
+    await call('type', { terminal: 1, text: 'echo one', enter: true });
+    await call('type', { terminal: 1, text: 'echo two > "$HOME/two"', enter: true });
+    expect(asked).toEqual(['open a terminal without the lock: echo start']);
+    await call('type', { terminal: 1, text: 'git push', enter: true });
+    writeFileSync(join(project, 'x.key'), 'x');
+    await call('type', { terminal: 1, text: 'rm x.key', enter: true });
+    expect(asked.slice(1)).toEqual(['reaches beyond this computer: git push', 'cannot be taken back: rm x.key']);
+  });
+
+  it('one opened when nothing was asked has no yes to go on; careful asks for each line as before', async () => {
+    const trusted = world('trust', { say: true, confinement: shutIn([]) });
+    await trusted.call('open', { unconfined: true });
+    trusted.setMode('ask');
+    await trusted.call('type', { terminal: 1, text: 'echo one', enter: true });
+    expect(trusted.asked).toEqual(['run without the lock: echo one']);
+    // Asked for what the command does, which is what the card said.
+    const other = world('ask', { say: true, confinement: shutIn([]) });
+    await other.call('open', { command: 'git push', unconfined: true });
+    await other.call('type', { terminal: 1, text: 'echo one', enter: true });
+    expect(other.asked).toEqual(['reaches beyond this computer: git push', 'run without the lock: echo one']);
+    const careful = world('careful', { say: true, confinement: shutIn([]) });
+    await careful.call('open', { command: 'echo start', unconfined: true });
+    await careful.call('type', { terminal: 1, text: 'echo one', enter: true });
+    expect(careful.asked).toEqual(['open a terminal without the lock: echo start', 'run without the lock: echo one']);
   });
 });

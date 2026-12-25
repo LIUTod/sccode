@@ -17,14 +17,16 @@ export interface Depth {
   refused(words: string): boolean;
 }
 
-/** What a service was found not to take: these levels, or anything said of thinking at all. */
+/** What a service was found not to take: these levels, a summary of the thinking asked for with them, or anything said of thinking at all. */
 export interface Refused {
   readonly levels: Set<ThinkingEffort>;
+  summary: boolean;
   all: boolean;
 }
-export const noneRefused = (): Refused => ({ levels: new Set(), all: false });
+export const noneRefused = (): Refused => ({ levels: new Set(), summary: false, all: false });
 
 const ABOUT_THINKING = /reasoning|thinking|think value|effort|budget_tokens|output_config/i;
+const ABOUT_SUMMARY = /\bsummar(?:y|ies)\b/i;
 /** The levels a refusal names besides the one it refuses: those the service takes. */
 const namedIn = (words: string): readonly ThinkingEffort[] => LEVELS.filter((level) => level !== 'on' && new RegExp(`["'\`‘“]${level === 'off' ? 'none' : level}["'\`’”]`, 'i').test(words));
 
@@ -46,14 +48,17 @@ export function openDepth(chosen: ThinkingEffort | undefined, ways: ThinkingWays
   return {
     of: (provider) => {
       const level = now();
-      return level === undefined ? provider : provider.withThinking(level, ways);
+      const asked = known.summary ? (provider.withoutThinkingSummary?.() ?? provider) : provider;
+      return level === undefined ? asked : asked.withThinking(level, ways);
     },
     get level() {
       return now();
     },
     refused(words) {
       const level = now();
-      if (level === undefined || !ABOUT_THINKING.test(words)) return false;
+      // Some name only the values: the one refused, and those there are.
+      if (level === undefined || !(ABOUT_THINKING.test(words) || namedIn(words).length > 1)) return false;
+      if (protocol === 'openai_responses' && !known.summary && ABOUT_SUMMARY.test(words)) return (known.summary = true);
       known.levels.add(level);
       const named = namedIn(words).filter((one) => one !== level);
       if (named.length > 0) for (const other of LEVELS) if (other !== 'on' && !named.includes(other)) known.levels.add(other);

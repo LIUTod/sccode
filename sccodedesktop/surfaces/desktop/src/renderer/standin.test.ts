@@ -10,7 +10,7 @@ const lines = (...facts: readonly Record<string, unknown>[]): Line[] => facts.ma
 const own = { by: 'spare (small)', of: 'main (large-2026)' };
 
 describe('another model in its place', () => {
-  it('is said once a turn, by the models\u2019 own names, with why; and is no change of model', () => {
+  it('is said once a turn, by the models\u2019 names in the settings, with why; and is no change of model', () => {
     const its = lines(
       { kind: 'turn-start', n: 1, after: 0, by: 'person' },
       { kind: 'model', finish: 'other' },
@@ -23,7 +23,7 @@ describe('another model in its place', () => {
       { kind: 'said', who: 'agent', model: own.of, parts: [] },
       { kind: 'set', what: 'model', to: 'main (large-2026) thinking=high', by: 'person' },
     );
-    expect([...standInsIn(its)].map(([turn, all]) => [turn, all.map((one) => [one.line, standInWords(one)])])).toEqual([[1, [[3, 'large-2026 无法使用（模型服务繁忙），本轮由备用模型 small 继续']]]]);
+    expect([...standInsIn(its)].map(([turn, all]) => [turn, all.map((one) => [one.line, standInWords(one)])])).toEqual([[1, [[3, 'main 无法使用（模型服务繁忙），本轮由备用模型 spare 继续']]]]);
     expect(switchesIn(its).size).toBe(0);
   });
 
@@ -43,6 +43,6 @@ describe('another model in its place', () => {
       { kind: 'turn-start', n: 2, after: 1, by: 'person' },
       { kind: 'model', finish: 'other', noStandIn: { by: own.by, used: 151_200, window: 128_000 } },
     );
-    expect([...standInsIn(its).values()].flat().map(standInWords)).toEqual(['large-2026 无法使用（密钥无效），备用模型 small 也未能回复', '备用模型 small 的上下文为 12.8 万，当前对话约 15.1 万，未能使用']);
+    expect([...standInsIn(its).values()].flat().map(standInWords)).toEqual(['main 无法使用（密钥无效），备用模型 spare 也未能回复', '备用模型 spare 的上下文为 12.8 万，当前对话约 15.1 万，未能使用']);
   });
 });

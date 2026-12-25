@@ -82,8 +82,44 @@ export function commandsIn(line: string, dialect: Dialect = 'posix'): readonly C
   const nested = (from: number, close: ')' | '`', until = line.length): number => {
     let depth = 0;
     let quote = '';
+    /** Here-documents asked for on this row: what is in them is text, whatever quotes and parentheses it has. */
+    let marks: { readonly mark: string; readonly tabs: boolean }[] = [];
     for (let i = from; i < until; i += 1) {
       const c = line[i]!;
+      if (quote === '' && dialect === 'posix' && c === '<' && close === ')') {
+        const here = /^<<(-?)(?!<)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([\w.-]+))/.exec(line.slice(i, until));
+        if (here !== null) {
+          marks.push({ mark: here[2] ?? here[3] ?? here[4]!, tabs: here[1] === '-' });
+          i += here[0].length - 1;
+          continue;
+        }
+        // `<<<` hands over a word: it is no here-document.
+        if (line.startsWith('<<<', i)) {
+          i += 2;
+          continue;
+        }
+      }
+      if (quote === '' && c === '\n' && marks.length > 0) {
+        for (const { mark, tabs } of marks) {
+          for (;;) {
+            const end = line.indexOf('\n', i + 1);
+            const row = line.slice(i + 1, end < 0 || end > until ? until : end);
+            if ((tabs ? row.replace(/^\t+/, '') : row) === mark) {
+              i += row.length + 1;
+              break;
+            }
+            if (end < 0 || end >= until) {
+              broken = true;
+              return until;
+            }
+            i = end;
+          }
+        }
+        marks = [];
+        // Stands on the line break after the last mark, or on what closes this right after it.
+        i -= 1;
+        continue;
+      }
       if (c === escape && quote !== "'") {
         i += 1;
         continue;

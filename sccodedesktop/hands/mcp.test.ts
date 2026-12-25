@@ -14,7 +14,7 @@ import { lockOf, type Mode } from './lock/lock.ts';
 import { placesFor } from './lock/places.ts';
 import { olderHere } from './encoding.ts';
 import { fenced } from './fence.ts';
-import { connectServer, type McpSetup, type Server, type ServerSettings } from './mcp.ts';
+import { connectServer, looksByName, type McpSetup, type Server, type ServerSettings } from './mcp.ts';
 import { commandPath, lastWords, throughCmd } from './mcp-wire.ts';
 import { takeAway } from './testing.ts';
 
@@ -87,6 +87,14 @@ describe('an outside service', () => {
     expect((await (await reading.tool('post')).run({}, context().ctx)).text).toBe('Not called. Read-only: nothing leaves this computer now.');
     const trusting = setup('trust', undefined);
     expect((await (await trusting.tool('post')).run({}, context().ctx)).ok).toBe(true);
+  });
+
+  it('a tool that says nothing of it but only reads by its name', () => {
+    const reads = (name: string, annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }): boolean => looksByName('issue-tracker', { name, ...(annotations === undefined ? {} : { annotations }) });
+    for (const name of ['get_issue', 'listProjects', 'search-docs', 'get', 'tracker_list_issues', 'issue_tracker_get_user', 'get_merge_request', 'count_rows']) expect([name, reads(name)]).toEqual([name, true]);
+    for (const name of ['create_issue', 'get_or_create_user', 'fetchAndDelete', 'find_replace', 'list_then_run', 'query', 'run_query', 'getaway', 'other_list_issues', 'post_get', 'resolve_issue', 'tracker', '查找', '']) expect([name, reads(name)]).toEqual([name, false]);
+    // What the service says of it comes before its name.
+    expect([reads('get_issue', { readOnlyHint: false }), reads('get_issue', { destructiveHint: true }), reads('get_issue', { destructiveHint: false })]).toEqual([false, false, true]);
   });
 
   it('a picture, a sound, a file it returns are kept in the session’s files, and the words say where; a link is said', async () => {

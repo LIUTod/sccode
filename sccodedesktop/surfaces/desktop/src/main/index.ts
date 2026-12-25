@@ -17,7 +17,7 @@ import { keepDebuggerShut, SERVICE_FELL } from '@sccode/service/client';
 import { SERVICE_ONLY, startServiceOnly } from './login.ts';
 import { emulate } from './areas/emulated.ts';
 import { areas } from './areas/index.ts';
-import { beforeWindow } from './areas/platform.ts';
+import { beforeWindow, mayOpen } from './areas/platform.ts';
 import { gitStateIn } from './git.ts';
 import { loadAgain } from './fallen.ts';
 import { keepFile } from './keep.ts';
@@ -101,6 +101,16 @@ function startHost(): void {
     restarts += 1;
     setTimeout(startHost, wait);
   });
+}
+
+/** How long the relay has to say it (ms). */
+const GOODBYE_MS = 1000;
+/** Quitting for good: the relay tells the service so and ends by itself (on Windows, ended from here it could say nothing); a hung one is ended. */
+function goodbye(): void {
+  quitting = true;
+  const child = host;
+  child?.postMessage({ service: 'gone' });
+  setTimeout(() => child?.kill(), GOODBYE_MS);
 }
 
 /** Where the window was, kept between launches (`platform/place.ts` says what is made of it). */
@@ -275,8 +285,10 @@ function createWindow(): BrowserWindow {
   });
   // A self-test would begin again from its first step: it says that its page is gone (below), and ends there.
   if (selftest === undefined) loadAgain(window.webContents, () => quitting);
-  // Links open in the person's browser, never inside the app.
-  window.webContents.setWindowOpenHandler(({ url }) => {
+  // Links open in the person's browser, never inside the app; the one window the page may open is the small one it is asked for.
+  window.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    const small = mayOpen(frameName, url);
+    if (small !== undefined) return { action: 'allow', overrideBrowserWindowOptions: small };
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
@@ -372,10 +384,7 @@ areas({
     win = createWindow();
     old?.destroy();
   },
-  letGo: () => {
-    quitting = true;
-    host?.kill();
-  },
+  letGo: goodbye,
 });
 
 // The project's git state for the title bar: only for a folder that is there, read when the window asks.
@@ -438,8 +447,7 @@ ipcMain.handle('sccode:focus', () => showWindow());
 app.on('before-quit', (event) => {
   // The person is told first what happens to what runs or waits (`areas/platform.ts`).
   if (event.defaultPrevented) return;
-  quitting = true;
-  host?.kill();
+  goodbye();
 });
 app.on('window-all-closed', () => {
   // On macOS the app stays until the person quits it; the host's work goes on meanwhile.

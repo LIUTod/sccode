@@ -71,6 +71,19 @@ function inWords(line: string, shell: { readonly cwd: string; readonly dialect?:
   return named;
 }
 
+/** What a line of PowerShell may begin with that only looks, and what may come after it (`|`): of the last, one finds text in what it is given. */
+const PS_FIRST = /^(?:get-content|gc|cat|type|select-string|sls|get-childitem|gci|ls|dir|get-item|gi|test-path|resolve-path)$/i;
+const PS_LISTS = /^(?:get-childitem|gci|ls|dir|get-item|gi|resolve-path)$/i;
+const PS_AFTER = /^(?:select-object|select|measure-object|measure|sort-object|sort|out-string|convertfrom-json|select-string|sls)$/i;
+const PS_FINDS = /^(?:select-string|sls)$/i;
+/** PowerShell that only looks at what it names: nothing in it is worked out, run or written, no pattern stands for files, and none listed are read. */
+function psLooks(text: string): boolean {
+  const bare = text.trim().replace(/\$(?:env:\w+|HOME)\b/gi, '').replace(/'[^'*?[]*'|"[^"$`*?[]*"/g, "''");
+  if (/[$(){}[\];<>&@`*?%\n\r]/.test(bare)) return false;
+  const commands = bare.split('|').map((one) => one.trim().split(/\s+/)[0]!);
+  return PS_FIRST.test(commands[0]!) && commands.slice(1).every((one) => PS_AFTER.test(one) && !(PS_FINDS.test(one) && PS_LISTS.test(commands[0]!)));
+}
+
 /**
  * Where a command names a path in the home that no tool writes to; none for a command that only looks, at what the read
  * hand would give too. `shell`: absent for code of another kind (Python).
@@ -80,7 +93,7 @@ export function homeNamed(text: string, shell: { readonly cwd: string; readonly 
     .map((one) => ({ ...one, path: real(one.path) }))
     .filter(({ path }) => places.walls.some((wall) => inside(path, wall)) && writeVerdict(path, places) === 'wall');
   if (found.length === 0) return [];
-  const looks = shell === undefined ? undefined : looksOnly(text, { ...shell, user });
+  const looks = shell === undefined ? undefined : shell.dialect === 'powershell' ? (psLooks(text) ? { unnamed: [] } : undefined) : looksOnly(text, { ...shell, user });
   const mayRead = (path: string): boolean => readable(path, places) && !places.unreadable.some((one) => inside(one, path));
   if (looks !== undefined && [...found.map(({ path }) => path), ...looks.unnamed.map(real)].every(mayRead)) return [];
   const marks: { start: number; end: number }[] = [];

@@ -18,7 +18,7 @@ import { linksIn, linkText, nestedOf, passingBy, renameOver, STAGED, type Home }
 import { inside, real } from '@sccode/hands';
 
 import { standingTurns } from './byhand.ts';
-import { LOOK, LOOK_ENV, passingOver } from './gitlook.ts';
+import { LOOK, LOOK_ENV, oneAtATime, oneThread, passingOver } from './gitlook.ts';
 import { onlyHere, REMADE, unlinked, type OnlyHere } from './onlyhere.ts';
 import type { Unknown } from './programs.ts';
 import type { Ran, Run } from './repository.ts';
@@ -113,6 +113,8 @@ const MOST_LEFT = 12;
 const MOST_FILES = 200;
 /** How long what git ignores is looked through before a copy goes. */
 const ONLY_MS = 8000;
+/** How long one look at a copy may take, when nobody pressed anything. */
+const LOOK_MS = 60_000;
 
 const placeOf = (home: Home): string => join(real(home.root), 'copies');
 /** The copy a folder is, or is in; also when the folder itself is gone. */
@@ -226,11 +228,11 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
   /** As the person's terminal runs it, for what they pressed (`programs.ts`). */
   const git: Runs = (cwd, args, more = {}) => run(cwd, 'git', ['-c', 'core.quotePath=false', ...args], more);
   /** Asked, not told, and no program of the repository is run (`gitlook.ts`). */
-  const ask: Runs = (cwd, args, more = {}) => run(cwd, 'git', [...LOOK, ...args], { ...more, env: { ...LOOK_ENV, ...more.env } });
+  const ask: Runs = (cwd, args, more = {}) => run(cwd, 'git', [...LOOK, ...oneThread(cwd), ...args], { ...more, env: { ...LOOK_ENV, ...more.env } });
   /** The same for what reads the files of a folder: their filters are the person's own or none. `others`: the repository names some, so a file may not be what git keeps of it. */
-  const reading = async (cwd: string): Promise<{ readonly reads: Runs; readonly others: boolean }> => {
+  const reading = async (cwd: string, timeout?: number): Promise<{ readonly reads: Runs; readonly others: boolean }> => {
     const { args: over } = await passingOver((args) => ask(cwd, args));
-    return { reads: (at, args, more) => ask(at, [...over, ...args], more), others: over.length > 0 };
+    return { reads: (at, args, more) => ask(at, [...over, ...args], { ...(timeout === undefined ? {} : { timeout }), ...more }), others: over.length > 0 };
   };
   const failed = (ran: Ran): CopyDone => ({ ok: false, why: 'git', said: ran.said });
   const must = async (cwd: string, args: readonly string[], more?: More, by = git): Promise<Ran> => {
@@ -378,6 +380,30 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
     }
   };
 
+  const lookNow = async (copy: Copy): Promise<CopyView> => {
+    const { project, of, branch, made, left, more, waiting } = copy;
+    const plain = { project, of, branch, made, left, ...(more === undefined ? {} : { more }), ...(waiting === undefined ? {} : { waiting }) };
+    if (!existsSync(copy.folder)) return { ...plain, there: false, files: [], count: 0, commits: 0 };
+    if (!existsSync(copy.git.dir)) throw new Error(`the repository of this copy is not at ${copy.top} any more`);
+    const { reads } = await reading(copy.folder, LOOK_MS);
+    const [{ tree, files, commits }, status, head] = await Promise.all([
+      doneIn(copy, reads),
+      reads(copy.folder, ['status', '--porcelain', '-z', '--ignore-submodules=dirty']),
+      ask(copy.folder, ['symbolic-ref', '--quiet', '--short', 'HEAD']),
+    ]);
+    return {
+      ...plain,
+      ...(head.code === 0 ? { branch: words(head) } : {}),
+      there: true,
+      files: said(files).slice(0, MOST_FILES),
+      count: files.length,
+      commits,
+      ...(status.out.length === 0 ? {} : { uncommitted: true as const }),
+      ...(copy.brought !== undefined && (copy.brought.seen ?? copy.brought.tree) === tree ? { brought: true as const } : {}),
+      ...(copy.kept?.tree === tree ? { kept: true as const } : {}),
+    };
+  };
+
   const its: Copies = {
     async make(asked) {
       // Of a copy: another of the same project.
@@ -440,29 +466,7 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
       }
     },
 
-    async look(copy) {
-      const { project, of, branch, made, left, more, waiting } = copy;
-      const plain = { project, of, branch, made, left, ...(more === undefined ? {} : { more }), ...(waiting === undefined ? {} : { waiting }) };
-      if (!existsSync(copy.folder)) return { ...plain, there: false, files: [], count: 0, commits: 0 };
-      if (!existsSync(copy.git.dir)) throw new Error(`the repository of this copy is not at ${copy.top} any more`);
-      const { reads } = await reading(copy.folder);
-      const [{ tree, files, commits }, status, head] = await Promise.all([
-        doneIn(copy, reads),
-        reads(copy.folder, ['status', '--porcelain', '-z', '--ignore-submodules=dirty']),
-        ask(copy.folder, ['symbolic-ref', '--quiet', '--short', 'HEAD']),
-      ]);
-      return {
-        ...plain,
-        ...(head.code === 0 ? { branch: words(head) } : {}),
-        there: true,
-        files: said(files).slice(0, MOST_FILES),
-        count: files.length,
-        commits,
-        ...(status.out.length === 0 ? {} : { uncommitted: true as const }),
-        ...(copy.brought !== undefined && (copy.brought.seen ?? copy.brought.tree) === tree ? { brought: true as const } : {}),
-        ...(copy.kept?.tree === tree ? { kept: true as const } : {}),
-      };
-    },
+    look: (copy) => oneAtATime(`copy:${copy.folder}`, () => lookNow(copy)),
 
     async bring(copy) {
       if (!existsSync(copy.folder) || !existsSync(copy.top)) return { ok: false, why: 'gone' };
@@ -569,8 +573,8 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
     async untouched(copy) {
       if (!existsSync(copy.folder)) return true;
       if (!existsSync(copy.git.dir) || !existsSync(copy.top)) return false;
-      const { reads } = await reading(copy.folder);
-      const [head, status, ignored] = await Promise.all([headOf(copy.folder), reads(copy.folder, ['status', '--porcelain', '-z', '--ignore-submodules=dirty']), ask(copy.folder, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])]);
+      const { reads } = await reading(copy.folder, LOOK_MS);
+      const [head, status, ignored] = await Promise.all([headOf(copy.folder), reads(copy.folder, ['status', '--porcelain', '-z', '--ignore-submodules=dirty']), ask(copy.folder, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], { timeout: LOOK_MS })]);
       return head === copy.base && status.code === 0 && status.out.length === 0 && ignored.code === 0 && listed(ignored.out).every((path) => REMADE.has(basename(path)));
     },
   };

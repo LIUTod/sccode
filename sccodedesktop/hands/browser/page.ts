@@ -116,6 +116,8 @@ export interface Keeper {
   readable(path: string): boolean;
   /** A dialog opened on it: whether it stays for someone to answer; if not, it is closed at once. */
   asks(page: Page, dialog: Dialog): boolean;
+  /** Its dialog is closed, and the page goes on with what waited behind it. */
+  goesOn(page: Page): void;
   /** A frame of its picture; `drawn` lets the next one come. */
   picture(page: Page, jpeg: string, drawn: () => void): void;
   /** It is at rest: it need not be in front of the browser, where it would run all the same. */
@@ -418,6 +420,7 @@ export class Page {
       case 'Page.javascriptDialogClosed':
         this.dialog = undefined;
         this.#wake(true);
+        this.#keeper.goesOn(this);
         return;
       case 'Page.fileChooserOpened': {
         const { mode, backendNodeId } = params as { mode: string; backendNodeId?: number };

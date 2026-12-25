@@ -36,6 +36,19 @@ function sizeOf(jpeg: string): { width: number; height: number } {
   throw new Error('no size in it');
 }
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+/** Until none has come for a second; how many there are then. More than `most` is known at once. */
+async function settled(pictures: readonly unknown[], most: number): Promise<number> {
+  for (let had = -1; had !== pictures.length && pictures.length <= most; await pause(1000)) had = pictures.length;
+  return pictures.length;
+}
+/** The places the page took a press at, once there are `count`: it takes a moment on a busy computer, and one that is lost never comes. */
+async function taken(page: Page, count: number): Promise<unknown> {
+  let at: unknown;
+  for (const last = Date.now() + 8000; ; await pause(50)) {
+    at = await page.run('at');
+    if ((Array.isArray(at) && at.length >= count) || Date.now() > last) return at;
+  }
+}
 
 const MOVING = '<title>Moving</title><style>@keyframes m{to{transform:translateX(900px)}}div{width:80px;height:80px;background:#36c;animation:m 1s linear infinite alternate}</style><div></div>';
 
@@ -154,9 +167,8 @@ describe.skipIf(!works)('its picture', () => {
     await its.call('open', { url: base });
     const { browsing, pictures } = windowAt(its, { draws: false });
     expect(await until(() => pictures.length > 0)).toBe(true);
-    await pause(600);
-    // Undrawn, the browser sends no more than the few it may have under way.
-    const piled = pictures.length;
+    // Undrawn, the browser sends no more than the few it may have under way, however slowly those come.
+    const piled = await settled(pictures, 3);
     expect(piled).toBeLessThanOrEqual(3);
     await pause(600);
     expect(pictures.length).toBe(piled);
@@ -165,10 +177,25 @@ describe.skipIf(!works)('its picture', () => {
     expect(await until(() => pictures.length > piled)).toBe(true);
 
     browsing.look('window', undefined);
-    await pause(200);
-    const seen = pictures.length;
-    await pause(600);
+    const seen = await settled(pictures, piled + 3);
+    // Drawn, the last one lets no other come: no one looks.
+    browsing.drawn(pictures.at(-1)!.frame);
+    await pause(1000);
     expect(pictures.length).toBe(seen);
+  }, 30_000);
+
+  it('a new name that changes nothing drawn is known all the same, once the page goes on from its question', async () => {
+    const its = world();
+    await its.call('open', { url: 'data:text/html,<title>Asks</title><h1>Still</h1>' });
+    const { browsing } = windowAt(its);
+    expect(await until(() => browsing.view().pages[0]?.title === 'Asks')).toBe(true);
+    // What its first pictures had asked is over.
+    await pause(2000);
+    const page = browsing.page(1)!;
+    void page.run('void (document.title = confirm("Go on?") ? "Went on" : "Stayed")').catch(() => {});
+    expect(await until(() => page.dialog !== undefined)).toBe(true);
+    await page.answer(true);
+    expect(await until(() => browsing.view().pages[0]?.title === 'Went on')).toBe(true);
   }, 30_000);
 
   it('at most a dozen a second while the agent works; the page that comes to the front is the one shown', async () => {
@@ -250,10 +277,10 @@ describe.skipIf(!works)('a page of the person\'s own, on a screen of two points 
       press(its, at.x, at.y);
       await pause(11);
     }
-    await pause(400);
-    expect(await browsing.page(1)!.run('at')).toEqual(made);
+    expect(await taken(browsing.page(1)!, made.length)).toEqual(made);
     // What stands there in the end is the page where it is scrolled to, as finely as the screen is, and it stays so:
     // it does not go back and forth between that and a coarser one.
+    await until(() => sizeOf(pictures.at(-1)!.jpeg).width === 1000);
     expect(sizeOf(pictures.at(-1)!.jpeg)).toEqual({ width: 1000, height: 800 });
     const rested = pictures.length;
     await pause(1500);
@@ -276,8 +303,7 @@ describe.skipIf(!works)('a page of the person\'s own, on a screen of two points 
       await until(() => browsing.view().pages[0]?.title === there);
       await pause(250);
       press(its, 150, 100);
-      await pause(100);
-      const at = await browsing.page(1)!.run('at');
+      const at = await taken(browsing.page(1)!, 1);
       if (JSON.stringify(at) !== '["150,100"]') wrong.push([n, at]);
     }
     expect(wrong).toEqual([]);
@@ -297,7 +323,7 @@ describe.skipIf(!works)('a page that goes on to another while someone looks', ()
     await pause(500);
     const before = pictures.length;
     press(its);
-    return until(() => pictures.length > before, 1500);
+    return until(() => pictures.length > before);
   };
 
   it('looked at in the moment its first page comes, it is seen', async () => {

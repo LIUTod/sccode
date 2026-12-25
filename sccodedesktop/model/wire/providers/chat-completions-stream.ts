@@ -11,6 +11,12 @@ export interface ChatCompletionStreamToolCallDelta {
   readonly function?: ChatCompletionStreamToolFunctionDelta | null;
 }
 
+/** The signature a service put on a call, in a place of its own beside the function; the call goes back with it. */
+export function signatureOf(toolCall: object): string | undefined {
+  const signature = (toolCall as { extra_content?: { google?: { thought_signature?: unknown } | null } | null }).extra_content?.google?.thought_signature;
+  return typeof signature === 'string' && signature !== '' ? signature : undefined;
+}
+
 export interface BufferedChatCompletionToolCall {
   id?: string;
   arguments: string;

@@ -31,27 +31,27 @@ export function useStill<R extends { readonly key: string }>(now: readonly R[], 
   return { rows: shown.current, gone: (row) => !there.has(row.key) };
 }
 
-/** The time now, told again each `every` ms while `on` and the window can be seen. */
-function useClock(on: boolean, every: number): Date {
+/** The time now, told again each `every` ms while `on` and the window can be seen: the one it is drawn in, a hidden one's timers are slowed. */
+function useClock(on: boolean, every: number, page: Window = window): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     if (!on) return;
     let timer: number | undefined;
     const tell = (): void => {
-      window.clearInterval(timer);
-      if (document.visibilityState !== 'visible') return;
+      page.clearInterval(timer);
+      if (page.document.visibilityState !== 'visible') return;
       setNow(new Date());
-      timer = window.setInterval(() => setNow(new Date()), every);
+      timer = page.setInterval(() => setNow(new Date()), every);
     };
     tell();
-    document.addEventListener('visibilitychange', tell);
+    page.document.addEventListener('visibilitychange', tell);
     return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', tell);
+      page.clearInterval(timer);
+      page.document.removeEventListener('visibilitychange', tell);
     };
-  }, [on, every]);
+  }, [on, every, page]);
   return now;
 }
 /** Something shown counts minutes, or seconds. */
-export const useMinute = (on: boolean): Date => useClock(on, 60_000);
-export const useSeconds = (on = true): Date => useClock(on, 1000);
+export const useMinute = (on: boolean, page?: Window): Date => useClock(on, 60_000, page);
+export const useSeconds = (on = true, page?: Window): Date => useClock(on, 1000, page);

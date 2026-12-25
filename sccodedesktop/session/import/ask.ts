@@ -1,16 +1,18 @@
-/** Asking the thread that reads conversations had elsewhere (`thread.ts`): started when first asked, and let go, with the copies it made, once nothing has been asked for a while. */
+/** Asking the thread that reads what was had elsewhere (`thread.ts`): started when first asked, and let go, with the copies it made, once nothing has been asked for a while. */
 
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
 import type { DeskSetup, Listed, Source, Whole } from './desk.ts';
+import type { Offers } from './setup.ts';
 import type { Asked, Told } from './thread.ts';
 
 export interface Elsewhere {
   sources(): Promise<readonly Source[]>;
   list(source: string): Promise<Listed>;
   whole(source: string, key: string): Promise<Whole>;
+  offers(source: string): Promise<Offers>;
   close(): Promise<void>;
 }
 
@@ -72,6 +74,7 @@ export function openElsewhere(setup: DeskSetup, quietMs: number = QUIET_MS): Els
     sources: () => ask('sources'),
     list: (source) => ask('list', source),
     whole: (source, key) => ask('whole', source, key),
+    offers: (source) => ask('offers', source),
     close: () => letGo('sccode is closing'),
   };
 }

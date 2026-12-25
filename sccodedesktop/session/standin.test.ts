@@ -229,7 +229,7 @@ describe('another model chosen while a turn runs', () => {
     });
     ({ session } = start(first, undefined));
     await session.send('Have it looked at.');
-    expect(session.members()[0]).toMatchObject({ model: 'small' });
+    expect(session.members()[0]).toMatchObject({ model: 'other' });
     expect(session.member(session.members()[0]!.session)!.lines.find((line) => line.kind === 'model')).toMatchObject({ asked: 'other (small)' });
   });
 });

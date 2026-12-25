@@ -81,7 +81,7 @@ export interface InstallerSetup {
   readonly now?: () => Date;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof fetch;
-  /** The most one may bring: 2,000 files, 50 MB. */
+  /** The most one may bring, when not `LIMIT`. */
   readonly limit?: { readonly files: number; readonly bytes: number };
   /** The kinds of address taken (`URL.protocol`): https alone, but for tests. */
   readonly addresses?: RegExp;
@@ -90,7 +90,8 @@ export interface InstallerSetup {
 }
 
 export interface Installer {
-  look(from: SkillFrom): Promise<Looked>;
+  /** `as`: what the one skill in a folder is to be called here, for another has its name. */
+  look(from: SkillFrom, as?: string): Promise<Looked>;
   /** Puts the ones named in the home; gives their folders. `replace`: one there already makes way. */
   install(ticket: string, folders: readonly string[], replace?: boolean): Promise<string[]>;
   /** What was brought is let go; without a ticket, whatever is being brought now is stopped. */
@@ -100,7 +101,10 @@ export interface Installer {
 
 /** How much of a SKILL.md is shown. */
 export const START_CHARACTERS = 1_600;
-const LEFT_OUT: ReadonlySet<string> = new Set(['.git', 'node_modules', '__pycache__', '.venv', '.DS_Store']);
+/** The most one may bring: 2,000 files, 50 MB. */
+export const LIMIT = { files: 2_000, bytes: 50 * 1_048_576 };
+/** What tools fill, and what a repository keeps for itself. */
+export const LEFT_OUT: ReadonlySet<string> = new Set(['.git', 'node_modules', '__pycache__', '.venv', '.DS_Store']);
 const RUNS = /^\.(?:sh|bash|zsh|fish|py|rb|pl|php|lua|js|mjs|cjs|ts|mts|tsx|jsx|ps1|psm1|bat|cmd|command|exe|dll|so|dylib|jar|applescript|scpt|vbs|awk|r)$/i;
 
 /** The start of a file as text. */
@@ -136,16 +140,28 @@ export async function filesOf(folder: string, most = 200): Promise<SkillFile[]> 
 }
 
 /** A folder's name for a skill, safe on every system. */
-function folderName(name: string, own: string): string {
+export function folderName(name: string, own: string): string {
   const safe = (text: string): string => text.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 64);
   const chosen = safe(name) || safe(own) || 'skill';
   // Names Windows keeps for itself.
   return /^(?:con|prn|aux|nul|com\d|lpt\d)$/i.test(chosen) ? `${chosen}-skill` : chosen;
 }
 
+/** A SKILL.md with another name in its front matter; the rest of it as it was. */
+function calling(text: string, name: string): string {
+  const lines = text.split('\n');
+  const end = lines.findIndex((line, at) => at > 0 && /^(?:---|\.\.\.)\s*$/.test(line));
+  const at = lines.findIndex((line, n) => n > 0 && n < end && /^(["']?)name\1\s*:/.test(line));
+  let next = at + 1;
+  // A value may go on over lines that are indented, or empty.
+  while (at > 0 && next < end && /^(?:\s|$)/.test(lines[next]!)) next += 1;
+  lines.splice(Math.max(at, 1), at < 0 ? 0 : next - at, `name: ${JSON.stringify(name)}${lines[0]!.endsWith('\r') ? '\r' : ''}`);
+  return lines.join('\n');
+}
+
 export function openInstaller(setup: InstallerSetup): Installer {
   const { home, history } = setup;
-  const limit = setup.limit ?? { files: 2_000, bytes: 50 * 1_048_576 };
+  const limit = setup.limit ?? LIMIT;
   const timeoutMs = setup.timeoutMs ?? 120_000;
   const env = setup.env ?? process.env;
   const addresses = setup.addresses ?? /^https:$/;
@@ -268,7 +284,7 @@ export function openInstaller(setup: InstallerSetup): Installer {
     return { from: { kind: 'git', where: url.href, ...(commit === '' ? {} : { commit }) }, root, own: basename(within === '' || within === '.' ? repository.pathname : within).replace(/\.git$/, '') };
   };
 
-  const look = async (from: SkillFrom): Promise<Looked> => {
+  const look = async (from: SkillFrom, as?: string): Promise<Looked> => {
     await cleared;
     const stop = new AbortController();
     working.add(stop);
@@ -297,6 +313,13 @@ export function openInstaller(setup: InstallerSetup): Installer {
         // Which folders are skills is seen first, so a folder of anything else is not copied.
         if (!existsSync(join(from.folder, 'SKILL.md')) && skillFolders(from.folder).length === 0) throw new Refused('no-skill', 'there is no SKILL.md in it');
         await copyTree(from.folder, to);
+        const its = join(to, 'SKILL.md');
+        if (as !== undefined && existsSync(its) && readSkill(join(from.folder, 'SKILL.md')).name !== as) {
+          const text = calling(await readFile(its, 'utf8'), as);
+          // The copy may be one that is only read, as the file it is of.
+          await chmod(its, 0o644);
+          await writeFile(its, text);
+        }
       }
       const folders = existsSync(join(root, 'SKILL.md')) ? [root] : skillFolders(root);
       if (folders.length === 0) throw new Refused('no-skill', 'there is no SKILL.md in it');

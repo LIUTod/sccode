@@ -372,4 +372,18 @@ describe('what check holds the record to', () => {
       'line 10: turn 2 continues from turn 1, but the record stands at turn 0',
     ]);
   });
+
+  it('the snapshot from before a turn may come within it; its last one, and that of another turn, may not', () => {
+    const tree = 'a'.repeat(40);
+    const lines = record(
+      session('s'),
+      { kind: 'turn-start', n: 1, after: 0, by: 'person' },
+      { kind: 'snapshot', turn: 1, edge: 'start', tree },
+      { kind: 'snapshot', turn: 1, edge: 'end', tree },
+      { kind: 'snapshot', turn: 2, edge: 'start', tree },
+      { kind: 'turn-end', n: 1, reason: 'done' },
+      { kind: 'snapshot', turn: 1, edge: 'end', tree },
+    ).lines;
+    expect(check(lines).broken).toEqual(['line 3: a snapshot inside turn 1', 'line 4: a snapshot inside turn 1']);
+  });
 });

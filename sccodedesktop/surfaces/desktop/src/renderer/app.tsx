@@ -7,6 +7,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { createPortal, flushSync } from 'react-dom';
 
 import { CopyMark } from './copies.tsx';
+import { useBalance } from './balance.ts';
 import { useWaitingCount } from './bench.ts';
 import { BrandMark } from './brand.tsx';
 import { folderItems, useFolders } from './folders.tsx';
@@ -22,6 +23,7 @@ import { phrase, t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { focusInput } from './inputs.ts';
 import { secondPress } from './keys.ts';
+import { balanceIn } from './money.ts';
 import { HANDOFF, metersOf, nearly, percent, seconds, tokens, purseOf } from './meters.ts';
 import { useBrowser, type BrowserView } from './pages.ts';
 import { stopsFirst } from './ownrun.ts';
@@ -32,7 +34,7 @@ import { Removing } from './removing.tsx';
 import { Renaming, tabRenamed } from './renaming.tsx';
 import { standsAt } from './dock.ts';
 import { SideDock } from './sidedock.tsx';
-import { sessionsKey } from './windows/sessions.tsx';
+import { sessionsKey } from './sessionsview.ts';
 import { reducedMotion } from './motion.ts';
 import { Notices } from './notices.tsx';
 import { Menu, type At } from './floating.tsx';
@@ -45,7 +47,7 @@ import { Programs } from './programs.tsx';
 import { useChangedCount } from './review.ts';
 import { Ring } from './ring.tsx';
 import { ofTurn, transcriptOf } from './steady.ts';
-import { actions, BENCH, getState, useStore, type Line, type Tool } from './store.ts';
+import { actions, BENCH, getState, modelIn, useStore, type Line, type Tool } from './store.ts';
 import { middleCloses } from './tabbed.tsx';
 import { TabCard, useStands } from './tabcard.tsx';
 import { isReopen, railKeys, type RailKey } from './tabkeys.ts';
@@ -309,8 +311,11 @@ function Tabs() {
         ))}
       </div>
       <TabCard list={list} />
-      <button type="button" className="tab-add" aria-label={t('新会话')} title={t('新会话')} onClick={() => void actions.newSession()} onContextMenu={(event) => (event.preventDefault(), setMenu({ id: undefined, at: { x: event.clientX, y: event.clientY } }))}>
+      <button type="button" className="tab-add" aria-label={t('新建会话')} title={t('新建会话')} onClick={() => void actions.newSession()} onContextMenu={(event) => (event.preventDefault(), setMenu({ id: undefined, at: event.currentTarget }))}>
         <Icon name="plus" />
+      </button>
+      <button type="button" className="tab-add more" data-act="new-ways" aria-haspopup="menu" aria-expanded={menu !== undefined && menu.id === undefined} aria-label={t('新建会话的方式')} title={t('选择项目，或从其他平台导入')} onClick={(event) => setMenu(menu === undefined ? { id: undefined, at: event.currentTarget } : undefined)}>
+        <Icon name="down" />
       </button>
       {menu === undefined ? null : <TabMenu id={menu.id} at={menu.at} onClose={() => setMenu(undefined)} />}
       <span className="rest" />
@@ -499,8 +504,8 @@ function sessionTools(lines: readonly Line[], working: number | undefined, chang
 
 /**
  * The session's readings at the end of its tools: how full the context is, always, as a ring and its per cent; how soon
- * the last answer began, how fast it writes and how much came from the cache, when the person chose to see them
- * (`readings`); the budget, when one is set. Bars move in front while it works.
+ * the last answer began, how fast it writes, how much came from the cache and what is left with the model service, when
+ * the person chose to see them (`readings`); the budget, when one is set. Bars move in front while it works.
  */
 function Meters({ id, open }: { readonly id: string; readonly open: boolean }) {
   const lines = useStore((state) => state.sessions[id]?.lines ?? NONE);
@@ -510,6 +515,8 @@ function Meters({ id, open }: { readonly id: string; readonly open: boolean }) {
   const meters = useMemo(() => metersOf(lines, size), [lines, size]);
   const purse = useMemo(() => purseOf(lines), [lines]);
   const all = usePref('readings') === 'all';
+  const model = useStore((state) => modelIn(state, id).name);
+  const balance = balanceIn(useBalance(id, model, all, working));
   const { used, window: whole, setAside, estimated } = meters.context;
   // Set aside: what is in it now is known with the next request.
   const share = setAside === true ? 0 : used / whole;
@@ -519,19 +526,22 @@ function Meters({ id, open }: { readonly id: string; readonly open: boolean }) {
     meters.firstMs === undefined ? undefined : t('首字延迟：{seconds}（最近一次请求）', { seconds: seconds(meters.firstMs) }),
     meters.speed === undefined ? undefined : t('输出速度：{n} token/s（最近几次请求，不含首字等待）', { n: Math.round(meters.speed) }),
     meters.hit === undefined ? undefined : t('缓存命中：本会话输入的 {percent}%', { percent: percent(meters.hit) }),
+    balance === '' ? undefined : t('余额：{value}（{model}）', { value: balance, model }),
     t('预算：{value}', { value: purse.limit === undefined ? t('不限') : t('已用 {percent}%', { percent: percent(purse.spent / purse.limit) }) }),
   ].filter((line) => line !== undefined);
+  // How many stand before the context: the more there are, the more room their names wait for (`styles/app.css`).
+  const many = (all ? [meters.firstMs, meters.speed, meters.hit].filter((one) => one !== undefined).length : 0) + (balance === '' ? 0 : 1) + (purse.limit === undefined ? 0 : 1);
   return (
-    <button type="button" data-tool="budget" className={`tool meters${open ? ' on' : ''}`} aria-pressed={open} aria-label={context} title={said.join('\n')} onClick={() => toggleSmallWindow('budget')}>
+    <button type="button" data-tool="budget" data-many={many} className={`tool meters${open ? ' on' : ''}`} aria-pressed={open} aria-label={context} title={said.join('\n')} onClick={() => toggleSmallWindow('budget')}>
       {working ? <Wave /> : null}
       {!all || meters.firstMs === undefined ? null : (
-        <span className="m">
+        <span className="m" data-m="first">
           <small>{t('首字延迟')}</small>
           <b>{seconds(meters.firstMs)}</b>
         </span>
       )}
       {!all || meters.speed === undefined ? null : (
-        <span className="m">
+        <span className="m" data-m="speed">
           <b>{Math.round(meters.speed)}</b>
           <small className="unit">tok/s</small>
         </span>
@@ -540,6 +550,12 @@ function Meters({ id, open }: { readonly id: string; readonly open: boolean }) {
         <span className="m">
           <small>{t('缓存')}</small>
           <b>{percent(meters.hit)}%</b>
+        </span>
+      )}
+      {balance === '' ? null : (
+        <span className="m" data-m="balance">
+          <small>{t('余额')}</small>
+          <b>{balance}</b>
         </span>
       )}
       {purse.limit === undefined ? null : (
@@ -625,6 +641,7 @@ function Stage() {
 export function App() {
   /** A window stands open beside the conversation. */
   const docked = useStore((state) => state.docks[state.active]?.open !== undefined);
+  const home = useStore((state) => state.active === BENCH);
   const app = useRef<HTMLDivElement>(null);
 
   // The floating tools and input leave room for themselves, however tall they are.
@@ -723,7 +740,7 @@ export function App() {
         <div className="main">
           <Tabs />
           <div className="page">
-            <div className={docked ? 'page-main docked' : 'page-main'}>
+            <div className={`page-main${docked ? ' docked' : ''}${home ? ' home' : ''}`}>
               <Tools />
               <Stage />
               <Composer />

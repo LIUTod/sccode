@@ -164,8 +164,8 @@ export function Rail({ items, blind, onRemove }: { readonly items: readonly Pend
 /** How long after the last sign of a drag it is over: the pointer went into a page of its own, or the drag was given up. */
 const GONE_MS = 600;
 
-/** Files dragged across the window, wherever they are: let go, they are in the input. */
-export function DropVeil({ off, onFiles, onFolder }: { readonly off: boolean; readonly onFiles: (files: readonly File[]) => void; readonly onFolder: (path: string) => void }) {
+/** Files dragged across the window, wherever they are: let go, they are taken. */
+export function DropVeil({ off, bench, onFiles, onFolder }: { readonly off: boolean; /** Over the workbench: a new session begins with them. */ readonly bench: boolean; readonly onFiles: (files: readonly File[]) => void; readonly onFolder: (path: string) => void }) {
   const [over, setOver] = useState(false);
   const how = useRef({ off, onFiles, onFolder });
   how.current = { off, onFiles, onFolder };
@@ -219,8 +219,8 @@ export function DropVeil({ off, onFiles, onFolder }: { readonly off: boolean; re
     <div className="drop-veil" role="status">
       <div className="drop-box">
         <Icon name="export" />
-        <span>{t('松开以添加图片或文件')}</span>
-        <small>{t('图片和文件随下一条消息发送')}</small>
+        <span>{bench ? t('松开以新建会话') : t('松开以添加图片或文件')}</span>
+        <small>{bench ? t('文件夹作为项目打开；图片和文件放入输入框') : t('图片和文件随下一条消息发送')}</small>
       </div>
     </div>,
     document.body,

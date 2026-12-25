@@ -20,10 +20,3 @@ export const REFUSED: Readonly<Record<Why, string>> = {
 /** Of a rule taken out or put back: why it was not; undefined when it was. */
 export const ruleRefused = (answer: Response): string | undefined =>
   failure(answer) ?? ('whyNot' in answer && answer.whyNot !== undefined ? t(REFUSED[answer.whyNot]) : 'problem' in answer && typeof answer.problem === 'string' ? answer.problem : undefined);
-
-/** Of notes and skills brought in: what came, or why nothing did. */
-export function broughtIn(answer: Response): { readonly grown?: string; readonly problem?: string } {
-  if (!('grown' in answer)) return { problem: failure(answer) ?? '' };
-  const { notes, skills } = answer.grown;
-  return { grown: notes + skills === 0 ? t('没有新的笔记或技能') : t('已导入 {notes} 条笔记、{skills} 个技能，并记入变更记录', { notes, skills }) };
-}

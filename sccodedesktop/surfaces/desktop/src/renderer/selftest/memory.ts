@@ -5,7 +5,7 @@ import { notes } from '../notes.ts';
 import { toggleSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { openSessions } from '../windows/sessions.tsx';
+import { openSessions } from '../sessionsview.ts';
 import { pause, present, press, running, setField, until, sizeTo, type AreaWalk } from './kit.ts';
 
 const seen = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)].filter((one) => one.getClientRects().length > 0);

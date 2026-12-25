@@ -7,9 +7,10 @@ import type { Response } from '@sccode/session/protocol';
 import { bridge } from '../bridge.ts';
 import { phrase, t } from '../i18n.ts';
 import { More, Part, Way } from '../sections.tsx';
+import { openSessions } from '../sessionsview.ts';
 import { actions } from '../store.ts';
 import type { Controls } from './controls.ts';
-import { goTo, nav } from './nav.ts';
+import { nav } from './nav.ts';
 import { Path, Row, sizeOf, Stands, usePointed } from './parts.tsx';
 import { shortPath } from './paths.ts';
 
@@ -74,6 +75,7 @@ export function Data() {
   const [freed, setFreed] = useState<number | undefined>();
   const [busy, setBusy] = useState(false);
   const box = usePointed<HTMLDivElement>('room');
+  const bringing = usePointed<HTMLDivElement>('import');
   const read = useCallback(async (clear: boolean): Promise<void> => {
     setBusy(clear);
     const [answer, own] = await Promise.all([actions.ask({ kind: 'room', ...(clear ? { clear: true as const } : {}) }), bridge.call('settings.room', clear) as Promise<WindowRoom | undefined>]);
@@ -91,7 +93,9 @@ export function Data() {
   return (
     <>
       <Part name={t('导入和导出')}>
-        <Way act="import" name={t('导入会话、笔记和技能')} note={t('来自本机的旧版本和其他 Agent')} onPress={() => goTo('import')} />
+        <div data-row="import" ref={bringing}>
+          <Way act="import" name={t('从其他平台导入')} note={t('会话、模型连接、MCP 服务、技能和定时任务')} onPress={() => openSessions({ page: {} })} />
+        </div>
         <Copy />
       </Part>
       <Part name={t('存储')} side={room === undefined ? null : <span className="set-total">{t('共 {size}', { size: sizeOf(total) })}</span>}>

@@ -134,6 +134,47 @@ describe('terminals kept beside the sessions', () => {
     expect(await one.settled({ until: () => !one.busy, maxMs: 8000 })).toBe('until');
   });
 
+  describe.skipIf(windows)('what runs in front, as the system lists it', () => {
+    /** A `ps` that says that a program is in front until the file `runs` is gone, then the shell; its first answer comes after `slow` seconds. */
+    const listing = (root: string, slow = 0): { readonly asked: () => number } => {
+      const bin = join(root, 'bin');
+      mkdirSync(bin);
+      writeFileSync(join(root, 'runs'), '');
+      writeFileSync(join(bin, 'ps'), `#!/bin/sh\ncd '${root}'\nif [ -e runs ]; then says='7 7 7 /bin/sh ./build.sh'; else says='7 7 9 other'; fi\necho asked >> asked\nif [ "$(wc -l < asked)" -eq 1 ]; then sleep ${String(slow)}; fi\necho "$says"\n`, { mode: 0o755 });
+      vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
+      return { asked: () => (existsSync(join(root, 'asked')) ? readFileSync(join(root, 'asked'), 'utf8').split('\n').length - 1 : 0) };
+    };
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('a script of the shell’s own name is in front while it runs, and no longer once it ended', async () => {
+      const { person, root } = world();
+      const one = person();
+      await one.settled({ quietMs: 300, maxMs: 8000 });
+      listing(root);
+      // Run by the shell itself, it has its name.
+      writeFileSync(join(root, 'build.sh'), `sleep 1.5\nrm '${root}/runs'\necho bui""lt\n`);
+      one.type(`${SHELL} '${root}/build.sh'\r`);
+      expect(await one.settled({ until: () => one.busy, maxMs: 8000 })).toBe('until');
+      expect(one.view().name).toBe('build.sh');
+      expect(await shows(one, 'built')).toBe('until');
+      expect(await one.settled({ until: () => !one.busy, maxMs: 8000 })).toBe('until');
+    }, 30_000);
+
+    it('an answer that comes after the program ended does not stand for what was asked since', async () => {
+      const { person, root } = world();
+      const one = person();
+      await one.settled({ quietMs: 300, maxMs: 8000 });
+      const { asked } = listing(root, 2);
+      one.type(`sleep 1; rm '${root}/runs'; echo bui""lt\r`);
+      expect(await shows(one, 'built')).toBe('until');
+      const until = Date.now() + 10_000;
+      while ((asked() < 2 || one.busy) && Date.now() < until) await new Promise((done) => setTimeout(done, 50));
+      await new Promise((done) => setTimeout(done, 2500));
+      expect(asked()).toBeGreaterThanOrEqual(2);
+      expect(one.view().busy).toBe(false);
+    }, 30_000);
+  });
+
   it('the agent’s own shell says which command ran, how it ended, and where it is', async () => {
     const { agent, project } = world();
     mkdirSync(join(project, 'src'));

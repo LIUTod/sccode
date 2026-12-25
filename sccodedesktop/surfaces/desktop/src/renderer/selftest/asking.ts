@@ -7,7 +7,7 @@
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { box, keyIn, pause, present, running, setField, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
+import { approveAll, box, keyIn, pause, present, running, setField, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
 
 const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
 const one = <E extends HTMLElement = HTMLElement>(selector: string): E | null => document.querySelector<E>(selector);
@@ -38,6 +38,68 @@ async function opened(): Promise<string> {
   await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
   await pause(200);
   return getState().active;
+}
+
+/** Answered, approved, refused and stopped from the workbench, each where it stands. */
+async function fromBench({ step }: Walk): Promise<void> {
+  const asks = await opened();
+  say('提问：两个');
+  await until(() => present(`${CARD} .opt`), 10_000);
+  const holds = await opened();
+  await actions.send('步骤：逐项');
+  await until(() => getState().questions.some((each) => each.session === holds && each.kind === 'key'), 10_000);
+  actions.activate(BENCH);
+  await pause(400);
+  const row = (session: string): HTMLElement | undefined => all(`.b-ask[data-of="${session}"]`)[0];
+  const press = (session: string, act: string): void => row(session)?.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)?.click();
+  const said = (session: string): string => row(session)?.querySelector('.b-said')?.textContent ?? '';
+  await step('bench-asks', [
+    ['bench-asks-options', () => (row(asks)?.querySelectorAll('[data-act="option"]').length ?? 0) >= 2 && row(asks)?.textContent?.includes('其他回答') === true],
+    ['bench-asks-key', () => row(holds)?.querySelector('.key-said')?.textContent !== '' && row(holds)?.querySelector('[data-act="yes"]') !== null],
+    ['bench-asks-fits', () => all('.b-ask').every((each) => each.scrollWidth <= each.clientWidth)],
+    ['bench-asks-no-input', () => getComputedStyle(one('.composer')!).visibility === 'hidden'],
+  ]);
+  // The pointer is in the column all the while: nothing goes from under it.
+  const column = one('.bench .stack');
+  column?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+  const stood = row(asks)?.getBoundingClientRect().top;
+  press(asks, 'option');
+  press(holds, 'yes');
+  await until(() => said(asks) !== '' && said(holds) !== '', 3000);
+  await pause(300);
+  await step('bench-answered', [
+    ['bench-answered-said', () => said(asks).startsWith('已回答：') && said(holds) === '已批准'],
+    ['bench-answered-stays', () => row(asks)?.getBoundingClientRect().top === stood],
+    ['bench-answered-focus', () => document.activeElement?.matches('.b-ask .b-title') === true],
+  ]);
+  await until(() => getState().questions.some((each) => each.session === asks) && getState().questions.some((each) => each.session === holds), 10_000);
+  column?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
+  await until(() => said(asks) === '' && said(holds) === '', 3000);
+  press(holds, 'no');
+  await until(() => !getState().questions.some((each) => each.session === holds && each.kind === 'key') || said(holds) === '已拒绝', 5000);
+  // The second question takes words of its own: they are written in its session, where its card is open.
+  press(asks, 'open');
+  await until(() => getState().active === asks && present(CARD), 5000);
+  await step('bench-answer-there', [['bench-there', () => getState().active === asks && present(`${CARD} .q-own textarea`)]]);
+  typeIn('0.4.0');
+  main()?.click();
+  await ended();
+  await actions.open(holds);
+  await until(() => (approveAll(), !running()), 30_000);
+
+  const works = await opened();
+  await actions.choose('mode', 'trust');
+  await actions.send('build it slowly: 把构建改为增量');
+  await until(running, 5000);
+  actions.activate(BENCH);
+  const stop = (): HTMLButtonElement | null => one<HTMLButtonElement>(`[data-sec="work"] li[data-of="${works}"] [data-act="stop"]`);
+  await until(() => stop() !== null, 5000);
+  await pause(300);
+  await step('bench-works', [['bench-works-stop', () => stop() !== null && stop()?.disabled === false]]);
+  stop()?.click();
+  const stopped = await until(() => getState().summaries.find((each) => each.id === works)?.last?.state === 'stopped', 8000);
+  await until(() => stop() === null, 3000);
+  await step('bench-stopped', [['bench-stopped-there', () => stopped && one(`[data-sec="ended"] li[data-of="${works}"]`) !== null]]);
 }
 
 async function alone({ step }: Walk): Promise<void> {
@@ -80,7 +142,7 @@ async function together({ step }: Walk): Promise<void> {
   const home = getState().active;
   actions.activate(BENCH);
   await pause(500);
-  const row = texts('.bench [data-sec] li, .bench .sec li').find((each) => each.includes('4 个问题')) ?? '';
+  const row = texts('.bench .b-ask').find((each) => each.includes('4 个问题')) ?? '';
   await step('asking-bench', [['asking-bench-one', () => row.includes('4 个问题：数据保存在哪里？')]]);
   actions.activate(home);
   await pause(300);
@@ -252,7 +314,10 @@ export const walk: AreaWalk = {
     'asking-one-over': '回答完', 'asking-back-in-input': '焦點回到輸入框', 'asking-one-said': '寫的話在對話裡',
     'asking-four': '一步四個問題：一張卡', 'asking-four-place': '第 1 / 4 個，其餘三行「未回答」', 'asking-four-next': '主按鈕是「下一题」',
     'asking-four-several': '第二題可多選，另加說明', 'asking-went-on': '選了第一題，自動到第二題，第一行寫著所選', 'asking-stays': '多選不跳題，兩個勾',
-    'asking-bench': '工作臺「待处理」', 'asking-bench-one': '四個問題一行', 'asking-back': '切到別的標籤再回來', 'asking-kept': '位置、所選和寫的字都在',
+    'bench-asks': '工作台：一個問題和一個批准，就在那一行裡處理', 'bench-asks-options': '選項是按鈕，另有「其他回答」', 'bench-asks-key': '寫著要做的事本身和「批准」「拒绝」', 'bench-asks-fits': '沒有一行超出', 'bench-asks-no-input': '工作台沒有輸入框',
+    'bench-answered': '按了選項和批准', 'bench-answered-said': '各自寫著結果', 'bench-answered-stays': '指針還在裡面，行沒有動', 'bench-answered-focus': '焦點留在那一行',
+    'bench-answer-there': '第二題要自己寫：打開它的會話', 'bench-there': '卡片開著，可以寫', 'bench-works': '進行中：有停止', 'bench-works-stop': '停止可以按', 'bench-stopped': '按了停止', 'bench-stopped-there': '這一輪停了，移到「最近结束」',
+    'asking-bench': '工作台「待处理」', 'asking-bench-one': '四個問題一行', 'asking-back': '切到別的標籤再回來', 'asking-kept': '位置、所選和寫的字都在',
     'asking-four-ready': '全部答完或跳過', 'asking-held': '還有一題沒答時不能發送', 'asking-lines': '每行寫著答了什麼', 'asking-send': '主按鈕變成「发送回答」', 'asking-not-sent': '還沒有發出去',
     'asking-changed': '回到第一題改選', 'asking-was': '看得到原來選的', 'asking-change-stays': '改了仍停在這一題',
     'asking-said': '發送後：對話裡一張卡', 'asking-one-card': '四問一張卡', 'asking-said-all': '每題的回答都在', 'asking-said-options': '展開選項', 'asking-options-marked': '選過的有記號',
@@ -266,6 +331,7 @@ export const walk: AreaWalk = {
     'asking-member': '成員的兩個問題', 'asking-member-named': '寫著是哪個成員，1 / 2', 'asking-member-row': '對話裡那一行寫「待回答」，不是「待批准」',
   },
   async run(walk) {
+    await fromBench(walk);
     await alone(walk);
     await together(walk);
     await several(walk);

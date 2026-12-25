@@ -1,6 +1,6 @@
 /** Being asked, through the host: what goes with the question, and what the person says with the answer. */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -64,6 +64,19 @@ describe('a question about a change to a file', () => {
     expect(gate).toMatchObject({ allow: false, by: 'person', words: '先别改这个文件' });
     expect(JSON.stringify(requests.at(-1)!.messages.at(-1))).toContain('They said: 先别改这个文件');
     expect(transcript(lines()).turns[0]?.items.find((item) => item.kind === 'work')).toMatchObject({ calls: [{ gate: { words: '先别改这个文件' } }] });
+  });
+});
+
+describe('the mode changed while a question waits', () => {
+  it('the card goes when it need not be asked any more, and the turn goes on', async () => {
+    const { ask, project, session, asked, ended, lines, notices } = await setup([said('', [{ tool: 'shell', args: { command: 'echo hi > a.txt' } }, { tool: 'write', args: { path: 'b.txt', content: 'b' } }])]);
+    await ask({ kind: 'send', session, text: 'go' });
+    await until(() => asked(0) !== undefined);
+    await ask({ kind: 'mode', session, mode: 'ask' });
+    await ended();
+    expect(notices.filter((one) => one.notice === 'question')).toHaveLength(notices.filter((one) => one.notice === 'settled').length);
+    expect(lines().flatMap((line) => (line.kind === 'gate' ? [[line.allow, line.by]] : []))).toEqual([[true, 'rule'], [true, 'rule']]);
+    expect([readFileSync(join(project, 'a.txt'), 'utf8').trim(), readFileSync(join(project, 'b.txt'), 'utf8')]).toEqual(['hi', 'b']);
   });
 });
 

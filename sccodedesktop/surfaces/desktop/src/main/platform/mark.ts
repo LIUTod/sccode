@@ -102,20 +102,6 @@ const BLACK: Ink = [0, 0, 0, 1];
 const INK = { dark: [241, 243, 248, 1], light: [18, 21, 28, 1] } as const satisfies Record<string, Ink>;
 export const WAIT = { dark: [245, 165, 36, 1], light: [194, 88, 10, 1] } as const satisfies Record<string, Ink>;
 
-/**
- * The tray's icon. Something waiting is a dot at the corner, cut out of the mark so it reads as a shape, not only as a
- * colour. `template`: macOS shades a menu bar's icon itself and takes only its shape, so the dot is in the bar's ink there.
- */
-export function trayIcon(size: number, bar: 'dark' | 'light' | 'template', waiting: boolean): Picture {
-  const ink = bar === 'template' ? BLACK : INK[bar];
-  // In the corner, clear of the mark's own dot.
-  const corner = { x: 16.6, y: 3.4 };
-  return paint(size, [
-    { shape: mark(size <= 20 ? 2 : 1.8, 1.4), ink },
-    ...(waiting ? [{ shape: disc(corner.x, corner.y, 5), ink, cut: true }, { shape: disc(corner.x, corner.y, 3.3), ink: bar === 'template' ? BLACK : WAIT[bar] }] : []),
-  ]);
-}
-
 /** Digits as strokes in a box 10 wide and 14 high, their middle at 5, 7. */
 const S = 2;
 const DIGITS: Readonly<Record<string, Shape>> = {
@@ -132,15 +118,34 @@ const DIGITS: Readonly<Record<string, Shape>> = {
   '+': either(segment(2, 7.5, 8, 7.5, S), segment(5, 4.5, 5, 10.5, S)),
 };
 
-/** The number over a taskbar button that has none of its own (Windows): what waits, as white digits on the waiting colour; more than nine is 9+. */
-export function countIcon(size: number, count: number): Picture {
+/** A count as strokes in the grid, about its middle; more than nine is 9+. */
+function numeral(count: number): Shape {
   const text = count > 9 ? '9+' : String(Math.max(0, Math.floor(count)));
   const scale = text.length > 1 ? 0.88 : 1.08;
   const step = 9.4 * scale;
-  const digits = [...text].map((digit, at) => moved(DIGITS[digit]!, 10 - 5 * scale + (at - (text.length - 1) / 2) * step, 10 - 7 * scale, scale));
-  return paint(size, [
+  return either(...[...text].map((digit, at) => moved(DIGITS[digit]!, 10 - 5 * scale + (at - (text.length - 1) / 2) * step, 10 - 7 * scale, scale)));
+}
+
+/** The number over a taskbar button that has none of its own (Windows): what waits, as white digits on the waiting colour. */
+export const countIcon = (size: number, count: number): Picture =>
+  paint(size, [
     { shape: disc(10, 10, 9.9), ink: WAIT.light },
-    { shape: either(...digits), ink: [255, 255, 255, 1] },
+    { shape: numeral(count), ink: [255, 255, 255, 1] },
+  ]);
+
+/**
+ * The tray's icon. Something waiting is a dot at the corner, cut out of the mark so it reads as a shape, not only as a
+ * colour; `counted`: a larger one with how many in it. `template`: macOS shades a menu bar's icon itself and takes only
+ * its shape, so the dot is in the bar's ink there, and the number stands beside the icon instead (`tray.ts`).
+ */
+export function trayIcon(size: number, bar: 'dark' | 'light' | 'template', waiting: number, counted = false): Picture {
+  const ink = bar === 'template' ? BLACK : INK[bar];
+  const corner = counted ? { x: 13.4, y: 13.4, radius: 6.6, clear: 7.8 } : { x: 16.6, y: 3.4, radius: 3.3, clear: 5 };
+  const over = bar === 'template' ? BLACK : WAIT[bar];
+  return paint(size, [
+    { shape: mark(size <= 20 ? 2 : 1.8, 1.4), ink },
+    ...(waiting === 0 ? [] : [{ shape: disc(corner.x, corner.y, corner.clear), ink, cut: true }, { shape: disc(corner.x, corner.y, corner.radius), ink: over }]),
+    ...(waiting === 0 || !counted ? [] : [{ shape: moved(numeral(waiting), corner.x - 6.2, corner.y - 6.2, 0.62), ink: bar === 'dark' ? [26, 18, 5, 1] as const : [255, 255, 255, 1] as const }]),
   ]);
 }
 

@@ -1,19 +1,22 @@
 /**
  * The icon in the menu bar or the tray, and the number on the app's own icon, from how the work stands
- * (`standing.ts`). The pictures are the mark drawn at each of the system's scales (`mark.ts`); the menu is the system's
- * own, so only its lines and their order are ours. Made again only when what it shows changed.
+ * (`standing.ts`). A press on it opens the small window (`smallwindow.ts`) and the other button the system's menu; on
+ * Linux, where many desktops tell of no press and of no place, the menu is all there is. The pictures are the mark drawn
+ * at each of the system's scales (`mark.ts`). Made again only when what it shows changed.
  */
 
 import { execFile } from 'node:child_process';
 
 import { programAt } from '@sccode/session/gitlook';
-import { app, Menu, nativeImage, nativeTheme, Tray, type BrowserWindow, type MenuItemConstructorOptions, type NativeImage } from 'electron';
+import { app, Menu, nativeImage, nativeTheme, Tray, type BrowserWindow, type MenuItemConstructorOptions, type NativeImage, type Rectangle } from 'electron';
 
 import { countIcon, menuDot, png, trayIcon, type Picture } from './mark.ts';
 import { badgeOf, trayEntries, trayTip, type Entry, type Language, type Standing } from './standing.ts';
 
 const mac = process.platform === 'darwin';
 const windows = process.platform === 'win32';
+/** The icon tells of its presses and of its place, so a window can open beside it. */
+const opens = mac || windows;
 
 /** A picture of `points` at each scale a screen may have, drawn for each. */
 function scaled(points: number, draw: (pixels: number) => Picture, scales: readonly number[] = [1, 1.25, 1.5, 2, 3]): NativeImage {
@@ -44,8 +47,8 @@ function barShade(read: Shade | undefined): Shade | 'template' {
   return nativeTheme.shouldUseDarkColors || /gnome|unity/i.test(process.env['XDG_CURRENT_DESKTOP'] ?? '') ? 'dark' : 'light';
 }
 
-function trayImage(waiting: boolean, shade: Shade | 'template'): NativeImage {
-  const image = scaled(mac ? 18 : windows ? 16 : 22, (pixels) => trayIcon(pixels, shade, waiting));
+function trayImage(waiting: number, counted: boolean, shade: Shade | 'template'): NativeImage {
+  const image = scaled(mac ? 18 : windows ? 16 : 22, (pixels) => trayIcon(pixels, shade, waiting, counted));
   if (mac) image.setTemplateImage(true);
   return image;
 }
@@ -54,22 +57,25 @@ export interface TrayDoes {
   open(): void;
   session(id: string): void;
   fresh(): void;
+  settings(): void;
   quit(): void;
+  /** The icon was pressed, and there is a small window to open. */
+  small(): void;
 }
 
-export function trayMenu(standing: Standing, language: Language, does: TrayDoes): Menu {
+/** `list`: with what the small window shows, where there is none. */
+export function trayMenu(standing: Standing, language: Language, does: TrayDoes, list = !opens): Menu {
   const click = (entry: Entry): (() => void) | undefined => {
     if (entry.does === 'session') return () => does.session(entry.session ?? '');
-    return entry.does === 'open' ? does.open : entry.does === 'new' ? does.fresh : entry.does === 'quit' ? does.quit : undefined;
+    return entry.does === 'nothing' || entry.does === 'line' ? undefined : { open: does.open, new: does.fresh, settings: does.settings, quit: does.quit }[entry.does];
   };
   return Menu.buildFromTemplate(
-    trayEntries(standing, language, mac).map((entry): MenuItemConstructorOptions => {
+    trayEntries(standing, language, list).map((entry): MenuItemConstructorOptions => {
       if (entry.does === 'line') return { type: 'separator' };
       const run = click(entry);
       const dot = entry.dot;
       return {
         label: entry.label ?? '',
-        ...(entry.sublabel === undefined ? {} : { sublabel: entry.sublabel }),
         ...(run === undefined ? { enabled: false } : { click: run }),
         ...(dot === undefined ? {} : { icon: scaled(16, (pixels) => menuDot(pixels, dot, nativeTheme.shouldUseDarkColors), [1, 2]) }),
       };
@@ -110,26 +116,52 @@ export class TrayIcon {
     }, WRITTEN_MS);
   }
   #again(): void {
-    if (this.#tray !== undefined) this.show(this.#last.standing, this.#last.language);
+    if (this.#tray !== undefined && this.#last !== undefined) this.show(...this.#last);
   }
 
-  #last: { standing: Standing; language: Language } = { standing: { waiting: [], running: 0, jobs: 0, programs: 0, goals: 0, later: 0 }, language: 'zh' };
+  #last: Parameters<TrayIcon['show']> | undefined;
 
   show(standing: Standing, language: Language): void {
-    this.#last = { standing, language };
+    this.#last = [standing, language];
     const shade = barShade(this.#read);
-    const said = JSON.stringify([standing.waiting, standing.running, language, shade, nativeTheme.shouldUseDarkColors]);
+    const { waiting, counted } = standing;
+    const count = waiting.length;
+    const said = JSON.stringify([count, counted, language, shade, nativeTheme.shouldUseDarkColors, ...(opens ? [] : [waiting, standing.going, standing.next])]);
     if (this.#tray !== undefined && said === this.#shown) return;
     this.#shown = said;
     this.shade = shade;
-    const image = trayImage(standing.waiting.length > 0, shade);
-    if (this.#tray === undefined) {
-      this.#tray = new Tray(image);
-      // On Windows a click opens the window and the menu is the other button's; elsewhere a click opens the menu.
-      if (windows) this.#tray.on('click', () => this.#does.open());
-    } else this.#tray.setImage(image);
+    // macOS writes the number beside the icon; elsewhere it is drawn on it.
+    const image = trayImage(mac && counted ? 0 : count, counted, shade);
+    const menu = trayMenu(standing, language, this.#does);
+    if (this.#tray === undefined) this.#tray = this.#made(image);
+    else this.#tray.setImage(image);
     this.#tray.setToolTip(trayTip(standing, language));
-    this.#tray.setContextMenu(trayMenu(standing, language, this.#does));
+    if (mac) {
+      this.#tray.setTitle(counted && count > 0 ? String(count) : '', { fontType: 'monospacedDigit' });
+      this.#menu = menu;
+    } else this.#tray.setContextMenu(menu);
+  }
+
+  /** macOS: a menu set on the icon takes every press for itself, so it is opened from here. */
+  #menu: Menu | undefined;
+
+  #made(image: NativeImage): Tray {
+    const tray = new Tray(image);
+    if (!opens) return tray;
+    const menu = (): void => tray.popUpContextMenu(this.#menu);
+    // Every press is one of its own: the second of two quick ones closes what the first opened.
+    if (mac) tray.setIgnoreDoubleClickEvents(true);
+    tray.on('click', (event) => (mac && event.ctrlKey === true ? menu() : this.#does.small()));
+    if (mac) tray.on('right-click', menu);
+    // On Windows, two quick presses open the app itself.
+    if (windows) tray.on('double-click', () => this.#does.open());
+    return tray;
+  }
+
+  /** Where it is on the screen; undefined where the system does not say. */
+  get place(): Rectangle | undefined {
+    const place = this.#tray?.getBounds();
+    return place === undefined || place.width === 0 || place.height === 0 ? undefined : place;
   }
 
   hide(): void {

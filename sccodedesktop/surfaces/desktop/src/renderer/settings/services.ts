@@ -97,6 +97,14 @@ export function nameFor(model: string, service: string | undefined, taken: reado
   for (let n = 2; ; n += 1) if (free(`${withService.slice(0, 56)} ${String(n)}`)) return `${withService.slice(0, 56)} ${String(n)}`;
 }
 
+/** How much a model listed by its name alone can read at once, as most services of the catalogue have it; where they are even, the least. */
+export function windowOf(catalog: readonly Provider[], id: string): number | undefined {
+  const bare = (name: string): string => name.toLowerCase().split('/').at(-1)!;
+  const times = new Map<number, number>();
+  for (const { models } of catalog) for (const model of models) if (model.window !== undefined && bare(model.id) === bare(id)) times.set(model.window, (times.get(model.window) ?? 0) + 1);
+  return [...times].sort(([one, often], [other, oftener]) => oftener - often || one - other)[0]?.[0];
+}
+
 /** A key already kept for a service: which connection to take it from, how it is shown, and everything that goes by it. */
 export interface SavedKey {
   readonly from: string;

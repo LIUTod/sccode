@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { belongsTo, readLines, rebuild, type Line, type Part, type ShownPage } from '@sccode/home/format';
 import { AGENT } from '@sccode/home/identity';
 import { addRule, BadSettings, changeModels, defaultHome, due, homeModels, lastTurn, listSessions, readRules, removeRule, settleAfterSleep, markMissed, markRan, openHistory, openHome, readRecord, readSchedules, removeSchedule, openSearch, sessionFolder, type Home, type Models, type ModelSettings, keepSession, localZone, noteRun, readRuns, type ReadRecord, type Rule, type Schedule } from '@sccode/home/store';
-import { browserOn, defaultShell, describeRule, findConfinement, findPython, keep, onPath, personsEnvironment, Terminals, textIn, type Confinement, type Environment, type Mode, real } from '@sccode/hands';
+import { browserOn, defaultShell, describeRule, endAsked, findConfinement, findPython, keep, onPath, personsEnvironment, Terminals, textIn, type Confinement, type Environment, type Mode, real } from '@sccode/hands';
 import type { Cost, Model } from '@sccode/kernel';
 import { endedBy, openAllowance, spentThen } from './allowance.ts';
 import { askedAbout, type AskedAbout } from './asking.ts';
@@ -41,6 +41,7 @@ import { foldersTo, projectNotesFile } from './prompt.ts';
 import { repositories, type RepositoriesSetup } from './repository.ts';
 import { findSkills, usable } from './skills.ts';
 import { oldGrown, oldHome } from './from-scream-code.ts';
+import { openInstaller } from './install.ts';
 import { whileAway } from './report.ts';
 import { dayIn, openDigests } from './digest.ts';
 import { describeEvery, nameOf, scheduleView } from './schedule.ts';
@@ -283,6 +284,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   /** One history for the home, shared by every session, so they never commit over each other. */
   const environment = async (): Promise<Environment> => setup.env ?? (await personsEnvironment());
   const history = openHistory(home, environment);
+  const installer = openInstaller({ home, history, now: () => setup.now?.() ?? new Date(), ...(setup.env === undefined ? {} : { env: setup.env }) });
   /** What was said, in every session of the home: `recall`, a new session and the window's search ask it. */
   const search = openSearch(home, { ...(setup.now === undefined ? {} : { now: setup.now }), titled: (id) => titleOf(id) });
   /** The terminals, beside the sessions: they outlast a session's tab and the window, and end with the host. */
@@ -958,6 +960,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     setup,
     confinement,
     history,
+    installer,
     search,
     terminals,
     programs,
@@ -1357,19 +1360,22 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       gathered.flush();
       for (const settle of [...waiting.values()]) settle(undefined);
       const going = [...open.values()].flatMap(({ session }) => (goesByItself(session.goal()) || session.goesOnAt() !== undefined ? [session.id] : []));
-      for (const { session } of open.values()) await session.close();
-      open.clear();
-      // Those put away a moment ago are not among the open ones any more, and may still be ending what ran in them.
-      await Promise.all(leaving.values());
+      // First: whatever is slow to end, or cuts this short, they are known to the next one.
       try {
         writeFileSync(goingOn, JSON.stringify(going));
       } catch {
         // Not written: those that moved lately are found by their records.
       }
+      for (const { session } of open.values()) await session.close();
+      open.clear();
+      // Those put away a moment ago are not among the open ones any more, and may still be ending what ran in them.
+      await Promise.all(leaving.values());
       for (const area of areas) await area.close?.();
+      await installer.close();
       await search.close();
       digests.keep();
       await terminals.closeAll();
+      await endAsked();
     },
   };
 }

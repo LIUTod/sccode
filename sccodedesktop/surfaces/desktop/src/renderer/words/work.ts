@@ -20,7 +20,6 @@ export const words: Readonly<Record<string, string>> = {
   命令未运行: 'The command was not run',
   在成员的会话中不能运行命令: 'Commands cannot be run in a member’s session',
   '在项目文件夹中运行，不经过模型': 'Runs in the project folder, without the model',
-  '在新会话中运行，不经过模型': 'Runs in a new session, without the model',
   运行: 'Run',
   '运行（{keys}）': 'Run ({keys})',
   运行命令: 'Run a command',

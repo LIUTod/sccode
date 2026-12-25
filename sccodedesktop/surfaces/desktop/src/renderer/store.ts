@@ -14,7 +14,7 @@ import type { Asked, Attachment, Carried, GivenAnswer, MemberView, Notice, Reque
 import { transcript } from '@sccode/session/transcript';
 
 import { letGoOf, together } from './answering.ts';
-import { giveBack, takeOver } from './inputs.ts';
+import { giveBack, takeOver, typedIn } from './inputs.ts';
 import { projectOf } from './belongs.ts';
 import { KEY_WHAT } from './approving.ts';
 import { bridge } from './bridge.ts';
@@ -26,6 +26,7 @@ import { connectClient, cutOff, failure, type Asking } from './client.ts';
 import { whyOf } from './problems.ts';
 import { t } from './i18n.ts';
 import { HANDOFF } from './meters.ts';
+import { modelName } from './switches.ts';
 
 export type Line = Extract<Notice, { notice: 'fact' }>['line'];
 export type Mode = Extract<Request, { kind: 'mode' }>['mode'];
@@ -295,8 +296,6 @@ async function changeGoal(session: string, change: Omit<Extract<Request, { kind:
   return 'goal' in answer;
 }
 
-/** A model's name in the settings, from the host's label `main (model-large)`. */
-export const modelName = (label: string): string => label.replace(/ \(.*$/, '');
 /**
  * The model asked next in a session, by its name in the settings; on the workbench, the one new sessions begin with.
  * `gone`: it is not there any more, or none was chosen: the person chooses before anything is asked.
@@ -551,9 +550,8 @@ function heard(notice: Notice): void {
     case 'model': {
       if (state.sessions[notice.session] === undefined) return;
       if (notice.model !== undefined && notice.window !== undefined) return patchSession(notice.session, { model: notice.model, window: notice.window });
-      const named = state.settings?.models[notice.name]?.model ?? notice.name;
       if (notice.stays === 'stopped') return say(t('已停止生成交接摘要，模型未更换'));
-      return fail(t('未能切换模型'), notice.error ?? t('发生错误'), t('当前模型未能生成交接摘要，模型未更换。再次选择 {model} 时，由它根据缩略的对话生成。', { model: named }));
+      return fail(t('未能切换模型'), notice.error ?? t('发生错误'), t('当前模型未能生成交接摘要，模型未更换。再次选择 {model} 时，由它根据缩略的对话生成。', { model: notice.name }));
     }
     case 'live': {
       const session = state.sessions[notice.session];
@@ -683,7 +681,7 @@ export const actions = {
   },
 
   /** A new session in a project: the latest one, unless another is given; a folder is asked for when none is known. */
-  async newSession(project?: string, /** What is typed in that one comes along. */ from?: string): Promise<string | undefined> {
+  async newSession(project?: string, /** What is typed in that one comes along. */ from?: string, /** The one in front stays there. */ behind = false): Promise<string | undefined> {
     const where = project ?? state.projects[0] ?? (await bridge.pickFolder());
     if (where === undefined) return undefined;
     const answer = await ask({ kind: 'open', project: where });
@@ -695,11 +693,21 @@ export const actions = {
     // By the folder's own name, as the record has it: a link to it is the same project.
     const head = answer.lines[0];
     remember(head?.kind === 'session' ? projectOf(head) : where);
-    if (from !== undefined) takeOver(from, id);
-    going += 1;
-    set({ sessions: { ...state.sessions, [id]: fromOpen(answer) }, tabs: [...state.tabs, id], ...front(id), panels: { ...state.panels, [state.active]: undefined } });
+    // What was left in the input where no session was in front comes into the first one there is.
+    if (!behind && (from !== undefined || typedIn(BENCH))) takeOver(from ?? BENCH, id);
+    if (!behind) going += 1;
+    set({ sessions: { ...state.sessions, [id]: fromOpen(answer) }, tabs: [...state.tabs, id], ...(behind ? {} : { ...front(id), panels: { ...state.panels, [state.active]: undefined } }) });
     await asNew(id, answer);
     return id;
+  },
+
+  /** Words said in a new session of a project, behind the one in front; its id, undefined when they did not get there. */
+  async begin(project: string, text: string): Promise<string | undefined> {
+    const id = await actions.newSession(project, undefined, true);
+    if (id === undefined || (await actions.send(text, [], id))) return id;
+    // Nothing was said in it: the words are still where they were written.
+    actions.close(id);
+    return undefined;
   },
 
   /** A new session in place of this one's tab, with its model, thinking and permission; this one stays in the history. In another folder when one is given, and then with what is typed. */
@@ -763,11 +771,9 @@ export const actions = {
     return draft;
   },
 
-  /** Says words in a session, the one in front unless another is named (from the workbench, in a new one); false: they did not get there. */
-  async send(text: string, attachments: readonly Attachment[] = [], to = state.active): Promise<boolean> {
-    if (to === state.active && actions.lacksModel()) return false;
-    const id = to === BENCH ? await actions.newSession() : to;
-    if (id === undefined) return false;
+  /** Says words in a session, the one in front unless another is named; false: they did not get there. */
+  async send(text: string, attachments: readonly Attachment[] = [], id = state.active): Promise<boolean> {
+    if (id === BENCH || (id === state.active && actions.lacksModel())) return false;
     const before = timesSaid(state.sessions[id], text);
     const answer = await ask({ kind: 'send', session: id, text, ...(attachments.length === 0 ? {} : { attachments }) });
     // Given back though they arrived, they would be sent a second time.
@@ -881,7 +887,7 @@ export const actions = {
     const problem = failure(answer);
     if (problem !== undefined) return fail(pick === 'model' ? t('未能切换模型') : pick === 'thinking' ? t('未能更改思考强度') : t('未能更改权限'), problem);
     const model = state.settings?.models[value ?? ''];
-    if ('waits' in answer) return say(t('当前对话超过 {model} 上下文的 {n}%：先由当前模型生成交接摘要，再切换', { model: model?.model ?? value ?? '', n: HANDOFF * 100 }));
+    if ('waits' in answer) return say(t('当前对话超过 {model} 上下文的 {n}%：先由当前模型生成交接摘要，再切换', { model: value ?? '', n: HANDOFF * 100 }));
     patchSession(session, pick === 'model' ? { model: `${value ?? ''} (${model?.model ?? ''})`, ...('window' in answer ? { window: answer.window } : {}) } : pick === 'thinking' ? { thinking: (value ?? undefined) as Thinking | undefined } : { mode: value as Mode });
   },
 

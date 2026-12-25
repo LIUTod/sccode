@@ -2,8 +2,9 @@
  * The service: the host of sessions in a process of its own. One per home, held by a lock with its
  * process number; faces connect over a local socket; each face's requests are answered to that face, and what happens
  * (facts, the model's words, turns, questions) is told to every face. With no face connected and nothing running it
- * leaves, after a grace that lets a window reload — unless it is to stay (the login item's service). Until then a goal
- * ends the turn it is at and begins no other: it goes on when sccode is opened again.
+ * leaves, after a grace that lets a window reload — at once where the last face said that it goes for good — unless it
+ * is to stay (the login item's service). Until then a goal ends the turn it is at and begins no other: it goes on when
+ * sccode is opened again.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -28,6 +29,8 @@ export interface ServiceSetup {
   readonly stay?: boolean;
   /** How long it waits, idle with no face, before it leaves (ms). */
   readonly graceMs?: number;
+  /** The longest what it runs may take to end as it leaves (ms). */
+  readonly closeMs?: number;
   /** Which code it runs (`stamp.ts`); told to a face that asks. */
   readonly stamp?: string;
   /** Another socket and lock than the home's own. */
@@ -55,6 +58,11 @@ export interface Service {
 
 /** Requests that may change which model services there are. */
 const NAMES_SERVICES: ReadonlySet<string> = new Set<Request['kind']>(['save-settings', 'connections', 'old-setup']);
+
+/** What the last face sent as it went for good may still be on its way, or begin a turn: how long the service waits for that (ms). */
+const GONE_MS = 500;
+/** A turn cut off as the service leaves still has its last snapshot taken; whatever takes longer than this is hung (ms). */
+const CLOSE_MS = 30_000;
 
 /** Another service holds this home. */
 export class AlreadyRunning extends Error {}
@@ -160,6 +168,12 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
     void close();
   };
   let leaving: NodeJS.Timeout | undefined;
+  /** Faces that said they go for good (`{service:'gone'}`): sccode was quit. One that only closes may be reloading, or have fallen, and is waited for. */
+  const goes = new WeakSet<Socket>();
+  /** The last face gone was one of them. */
+  let forGood = false;
+  /** Requests not answered yet: one of them may begin a turn. */
+  let answering = 0;
   /**
    * No face for a while: no one can answer, so the person counts as away (`presence`) and questions are settled the
    * way the host settles them then. A face connecting brings them back. The grace keeps a reloading window's question.
@@ -185,7 +199,7 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
     leaving = setTimeout(() => {
       log('idle with no face: leaving');
       void close();
-    }, setup.graceMs ?? 10_000);
+    }, forGood && answering === 0 ? Math.min(GONE_MS, setup.graceMs ?? 10_000) : (setup.graceMs ?? 10_000));
   }
 
   /** Asks a face what the system's proxy is for each address in use: only a window can ask the system. */
@@ -194,13 +208,14 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
 
   const server = createServer((face) => {
     faces.add(face);
+    forGood = false;
     clearTimeout(leaving);
     clearTimeout(goingAway);
     presence(false);
     rest();
     log(`a face connected (${String(faces.size)})`);
     readLines(face, (message) => {
-      // The service's own words, outside the protocol: who it is, whether it stays, the system's proxy, and leave (now if idle, else once idle).
+      // The service's own words, outside the protocol: who it is, whether it stays, the system's proxy, that the face goes for good, and leave (now if idle, else once idle).
       const control = (message as { service?: unknown }).service;
       if (control === 'hello') {
         known.add(face);
@@ -215,6 +230,7 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
         rest();
         return idle();
       }
+      if (control === 'gone') return void goes.add(face);
       if (control === 'leave') {
         log('asked to leave');
         leaveWhenIdle = true;
@@ -226,16 +242,20 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
       const request = message as Partial<Request>;
       if (typeof request.id !== 'number' || typeof request.kind !== 'string') return;
       known.add(face);
+      answering += 1;
       void host.handle(request as Request).then((response) => {
+        answering -= 1;
         writeLine(face, response);
         // The model services may be others now.
         if (setup.network !== undefined && NAMES_SERVICES.has(request.kind!)) askWays(face);
+        if (forGood && answering === 0) idle();
       });
     });
     face.on('error', () => undefined);
     face.on('close', () => {
       faces.delete(face);
       known.delete(face);
+      forGood = goes.has(face);
       log(`a face left (${String(faces.size)})`);
       rest();
       idle();
@@ -287,7 +307,17 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
           }
         }
       });
-      await host.close();
+      let late: NodeJS.Timeout | undefined;
+      await Promise.race([
+        host.close(),
+        new Promise<void>((resolve) => {
+          late = setTimeout(() => {
+            log('something did not end in time: leaving without it');
+            resolve();
+          }, setup.closeMs ?? CLOSE_MS);
+        }),
+      ]);
+      clearTimeout(late);
       keeper?.close();
       if (process.platform !== 'win32') rmSync(place.socket, { force: true });
       if (fell) return;

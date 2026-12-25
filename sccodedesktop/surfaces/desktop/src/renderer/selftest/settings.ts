@@ -183,17 +183,18 @@ export const walk: AreaWalk = {
     'set-apart': '兩種主題分別設置：選「浅色」時預覽淺色主題', 'set-apart-other': '預覽的是沒在前面的主題', 'set-picture-removed': '移除圖片以後，用著它的主題回到沒有壁紙', 'set-wall-again': '移除圖片以後，再選一張自帶的壁紙', 'set-type': '對話字號、代碼字號、間距：下面的預覽跟著變', 'set-type-applied': '字號用上了',
     'set-search': '搜索「字」（板子 7.5）：按名稱找到的直接給控件，字號帶預覽', 'set-search-found': '控件、預覽，和去到那裡的一行', 'set-search-keys': 'Esc 先關搜索，回到原來的分區', 'set-search-none': '沒有相關的設置時寫明',
     'set-notices': '通用：語言和輸入、通知兩種分別開關', 'set-background': '通用：關窗以後在後台繼續，登錄後常駐', 'set-stay-there': '「关闭窗口后继续运行」在這裡', 'set-login-stays': '打開登錄後常驻，同時打開繼續運行', 'set-awake': '通用：有任務時電腦不睡，選了「始终」', 'set-awake-mains': '原來是接通電源時', 'set-awake-kept': '選了的就是服務那裡的',
-    'model-gone': '默認模型移除以後，工作台的輸入框', 'model-gone-said': '寫著未選擇模型，沒有悄悄換成別的', 'model-gone-asked': '按發送打開模型選單，不開新會話', 'model-gone-kept': '寫的字還在',
+    'model-gone': '會話用的模型移除以後，它的輸入框', 'model-gone-said': '寫著已移除，沒有悄悄換成別的', 'model-gone-asked': '按發送打開模型選單，沒有發出', 'model-gone-kept': '寫的字還在',
     'set-models': '模型：已接入的在上，按「添加模型」選服務商', 'set-model-tried': '測試：寫著多久開始回答', 'set-model-open': '展開一個連接：換密鑰、地址、上下文大小、思考強度、順序、移除', 'set-model-open-shown': '展開了', 'set-model-list': '只有一個模型時目錄收著，按「添加模型」才出現', 'set-choice': '後台模型的選項列表', 'set-choice-open': '列表打開', 'set-choice-sent': '後台模型：寫著把什麼發給哪個服務',
+    'set-sponsor': '添加模型：todapi 在最上面', 'set-sponsor-said': '寫明是贊助商', 'set-sponsor-drawn': '標誌畫出來了，不從網上取', 'set-sponsor-form': '點接入：地址已填好', 'set-sponsor-filled': '服務地址是 https://todapi.work/v1', 'set-sponsor-focus': '光標在密鑰框', 'set-sponsor-key-page': '有獲取密鑰的鏈接', 'set-sponsor-listed': '貼上密鑰，模型自己列出來', 'set-sponsor-models': '四個模型',
     'set-first': '還沒有模型：直接是服務商列表', 'set-first-search': '搜索框在，光標在裡面', 'set-first-removed': '移除以後可以撤銷', 'set-first-one-list': '首次引導裡的同一份列表讓開', 'set-service': '選了一個服務商：光標在密鑰框，最新的模型已選好', 'set-service-ready': '光標在密鑰框，選好了模型',
     'set-bad-key': '密鑰不對：一句話說明該做什麼', 'set-bad-key-said': '寫明密鑰無效', 'set-connected': '第一個模型接好了', 'set-key-gone': '密鑰不再出現在頁面上，只有掩碼',
-    'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
+    'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-one-name': '膠囊、菜單和設置裡是同一個名稱', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
     'set-more': '同一家再接模型：沿用已存的密鑰，一次勾兩個，不重貼', 'set-more-ready': '沒有密鑰框，寫著掩碼；接過的標「已接入」不能再選，最新的一個已勾上，光標在它上面', 'set-more-done': '三個模型共用一把密鑰，各自測過', 'set-more-key': '選「使用另一个密钥」才有密鑰框，光標在裡面', 'set-more-kept': '兩個都接上，三個共用一把密鑰', 'set-key-page': '常用服務商：密鑰框右上角有「获取密钥」', 'set-key-page-there': '有直達鏈接；沒有核實過的服務沒有', 'set-here': '本機模型：查找後列出', 'set-here-found': '找到一個服務、兩個模型',
     'set-address': '手動填寫：讀取模型列表', 'set-address-listed': '列出了模型', 'set-row-bad': '已接入的一個密鑰失效：紅字寫明，「更換密鑰」直接到密鑰框', 'set-row-bad-said': '一行寫著密鑰無效', 'set-key-kept': '密鑰寫到一半，先改了上下文大小', 'set-key-typed': '寫到一半的密鑰還在', 'set-size-focus': '焦點還在那一欄', 'set-rules-one': '連按兩次「移除」，只移除那一條', 'set-key-shared': '在一處換密鑰，共用它的三個一起換、一起測試', 'set-row-bad-key': '光標在密鑰框', 'set-default-moved': '設為默認：標記換到另一個', 'set-permissions': '權限（板子 7.3）：默認檔、允許、禁止', 'set-rule-refused': '不合規矩的規則：寫明原因', 'set-rule-refused-said': '說明允許的命令只能是一條', 'set-rules': '移除一條以後', 'set-rules-two': '各一條，允許在前', 'set-rule-undone': '移除後撤銷，回到原處',
     'set-growing': '權限最下面：自動記錄筆記、自動查找以前的會話、自動改進工作方式（關掉以後）', 'set-growing-both': '三個開關都在', 'set-growing-off': '關掉以後，服務說的也是關', 'set-growing-sent': '每一行寫著開了以後把什麼發給哪個模型的服務',
     'set-computer': '本機（板子 5.6）', 'set-computer-facts': '七項，瀏覽器也在', 'set-keys': '快捷鍵：從「通用」進去的一頁，分三塊', 'set-keys-there': '按這個系統寫，有回到「通用」的路', 'set-about': '數據：導入和導出、存儲', 'set-about-order': '數據位置寫成 ~ 或原樣', 'set-data': '數據：佔用空間、清除緩存、導出', 'set-data-sizes': '各類大小讀到了', 'set-exported': '導出到一個新文件夾', 'set-report': '關於：系統信息', 'set-report-private': '系統信息裡沒有路徑和用戶名', 'set-no-licences': '不列依賴和許可',
-    'set-setup': '導入：舊應用的模型連接、MCP 服務、定時任務，導入前先列出來', 'set-setup-kinds': '三類都在，默認全選；帶不過來的寫明原因', 'set-setup-no-key': '寫著「含密鑰」和地址，密鑰本身哪裡都沒有', 'set-setup-done': '逐類導入以後', 'set-setup-there': '每一類都標著已導入', 'set-setup-models': '兩個連接在模型裡，有密鑰；原有的都在，默認模型不變', 'set-setup-masked': '界面和它收到的設置裡都沒有密鑰', 'set-setup-paused': '定時任務導入後都是暫停的',
-    'set-import': '導入（板子 5.5）：多選，全選是半選的樣子', 'set-import-some': '選了兩個，寫著已選 2 / 4', 'set-imported': '導入以後各開一個標籤', 'set-imported-two': '兩個新會話在標籤裡，設置裡標著已導入',
+    'set-setup': '導入：舊應用的模型連接、MCP 服務、定時任務，導入前先列出來', 'set-setup-kinds': '三類都在，默認全選', 'set-setup-list': '逐項選擇：舊應用的模型連接', 'set-setup-why': '帶不過來的寫明原因', 'set-setup-no-key': '寫著「含密鑰」和地址，密鑰本身哪裡都沒有', 'set-setup-done': '一次導入以後：每一類各一行，寫著數目，能點過去看', 'set-setup-there': '四類都在；原文件夹不在的一個等著選位置', 'set-setup-models': '兩個連接在模型裡，有密鑰；原有的都在，默認模型不變', 'set-setup-masked': '界面和它收到的設置裡都沒有密鑰', 'set-setup-paused': '定時任務導入後都是暫停的',
+    'set-import': '逐項選擇會話：全選是半選的樣子', 'set-import-some': '選了三個，寫著已選 3 / 4', 'set-import-lost': '選了文件夾現在的位置：剩下的那個也導入了', 'set-import-found': '會話三個，不再等著選位置', 'set-imported': '再打開同一個應用', 'set-imported-two': '導入過的標著已導入，不再算在要導入的裡面', 'set-imported-day': '會話的時間是它在原處最後一次的時間',
     'set-wall-wide': '寬 1600，對話後面的壁紙：整頁一層紙，從一邊到另一邊', 'set-wall-even': '整頁一層，沒有中間深兩邊淺', 'set-wall-panel': '壁紙上的小窗和輸入框：實心，壁紙在它們周圍', 'set-wall-solid': '小窗和輸入框不透後面，壁紙仍在', 'set-wall-panel-light': '淺色主題的小窗和輸入框', 'set-wall-docked': '壁紙上停靠在右側的窗口', 'set-tools-kept': '停靠以後，工具行還是一行、一樣高', 'set-wall-wide-light': '寬 1600，淺色主題的「黃昏」', 'set-wall-smooth': '壁紙開著時拖滑塊、換壁紙、縮放窗口',
     'set-full': '設置鋪滿整頁', 'set-full-fits': '內容居中，控件不超過 320', 'set-narrow': '寬 480 的窗口', 'set-narrow-fits': '七個分區和每一行都在小窗以內', 'set-narrow-connect': '寬 480：添加模型', 'set-nothing-through': '後面的頁面不透出來', 'set-search-even': '搜索框和標題左邊對齊', 'set-english': '英文界面，外觀', 'set-english-fits': '七個分區一行放得下', 'set-english-models': '英文界面，模型', 'set-english-about': '英文界面，關於', 'set-light': '淺色主題的模型分區', 'set-background-kept': '標出「后台」', 'set-light-look': '淺色主題的外觀分區',
   },
@@ -458,7 +459,7 @@ export const walk: AreaWalk = {
     await until(() => all('.conn').length === 1, 3000);
     await addModel();
     await until(() => present('[data-service="example-cloud"]'), 6000);
-    if (present('[data-page]')) failed('set-connected', 'set-key-page-there');
+    if (present('.set-aside [data-page]')) failed('set-connected', 'set-key-page-there');
     click('[data-service="example-cloud"]');
     await until(() => present('[data-key="saved"]'), 3000);
     const boxes = (): string[] => all('.model-list [role="checkbox"][aria-checked="true"]').map((one) => text(`#${(one.id ||= `pick-${String(Math.random()).slice(2)}`)} .set-name .ell`));
@@ -515,7 +516,9 @@ export const walk: AreaWalk = {
     await until(() => !present('[data-connection="every"]'), 4000);
     press('Escape');
     await until(() => !present('.is-settings'), 3000);
-    const were = getState().defaults;
+    // In a session of its own: the choices are its input's.
+    await actions.newSession(bridge.selftestProject);
+    const its = getState().active;
     const usual = getState().settings?.default ?? '';
     // Choosing a model closes its menu.
     const reopened = async (): Promise<void> => {
@@ -524,37 +527,39 @@ export const walk: AreaWalk = {
       await until(() => present('.pop.model'), 3000);
       await pause(400);
     };
-    await actions.choose('model', nameOf('large-2026'), BENCH);
-    await actions.choose('thinking', 'max', BENCH);
+    await actions.choose('model', nameOf('large-2026'), its);
+    await actions.choose('thinking', 'max', its);
     click('.capsule .pick.model');
     await until(() => present('.pop.model .depth-field[role="slider"]'), 3000);
     await pause(500);
-    await step('menu-levels', [['menu-levels-six', () => all('.pop.model .depth-names span').length === 6 && text('.pop.model .depth-names .on') === '最高'], ['menu-levels-pill', () => text('.capsule .pick.model').includes('最高')], ['menu-levels-under', () => {
+    await step('menu-levels', [['menu-levels-six', () => all('.pop.model .depth-names span').length === 6 && text('.pop.model .depth-names .on') === '最高'], ['menu-levels-pill', () => text('.capsule .pick.model').includes('最高')], ['menu-one-name', () => nameOf('large-2026') !== 'large-2026' && [text('.capsule .pick.model .name'), text('.pop.model [aria-checked="true"] .t > span')].every((one) => one === nameOf('large-2026'))], ['menu-levels-under', () => {
       const [edge, field, name] = ['.depth-edge', '.depth-field', '.depth-names .on'].map((one) => document.querySelector(`.pop.model ${one}`)) as [Element, Element, Element];
       const box = name.getBoundingClientRect();
       return Math.abs(new DOMMatrix(getComputedStyle(edge).transform).e + field.getBoundingClientRect().left - (box.left + box.width / 2)) < 1;
     }], ['menu-levels-room', () => all('.pop.model .depth-names span').every((one, at, row) => one.getBoundingClientRect().height < 20 && (at === 0 || one.getBoundingClientRect().left - row[at - 1]!.getBoundingClientRect().right >= 4))]]);
-    await actions.choose('thinking', 'medium', BENCH);
-    await actions.choose('model', nameOf('medium-2026'), BENCH);
+    await actions.choose('thinking', 'medium', its);
+    await actions.choose('model', nameOf('medium-2026'), its);
     await reopened();
     await step('menu-levels-near', [['menu-levels-said', () => text('.pop.model .pop-note').includes('最接近的「高」') && text('.pop.model .depth-names .on') === '高']]);
-    await actions.choose('model', nameOf('small-2026'), BENCH);
+    await actions.choose('model', nameOf('small-2026'), its);
     await reopened();
     await step('menu-levels-none', [['menu-levels-gone', () => !present('.pop.model .depth-field[role="slider"]') && !text('.capsule .pick.model').includes('思考')]]);
-    await actions.choose('thinking', were.thinking ?? null, BENCH);
-    await actions.choose('model', usual, BENCH);
+    await actions.choose('thinking', null, its);
+    await actions.choose('model', usual, its);
     actions.setPop(undefined);
     // The default taken away with others left: said in the input, and sending opens the choice; nothing is lost of what is typed.
     await changeConnections({ remove: usual });
-    await until(() => text('.capsule .pick.model').includes('未选择模型'), 3000);
+    await until(() => text('.capsule .pick.model') !== '' && getState().settings?.models[usual] === undefined, 3000);
     setField('.capsule textarea', '看一下这个项目');
     await pause(100);
     click('.capsule .round.go');
     await until(() => present('.pop.model'), 3000);
-    await step('model-gone', [['model-gone-said', () => getState().settings?.default === '' && text('.capsule .pick.model').includes('未选择模型')], ['model-gone-asked', () => present('.pop.model') && getState().active === BENCH], ['model-gone-kept', () => $<HTMLTextAreaElement>('.capsule textarea')?.value === '看一下这个项目']]);
+    await step('model-gone', [['model-gone-said', () => getState().settings?.default === '' && text('.pop.model').includes('已移除')], ['model-gone-asked', () => present('.pop.model') && !running() && getState().active === its], ['model-gone-kept', () => $<HTMLTextAreaElement>('.capsule textarea')?.value === '看一下这个项目']]);
     setField('.capsule textarea', '');
     actions.setPop(undefined);
     await changeConnections({ restore: usual });
+    actions.close(its);
+    actions.activate(BENCH);
     openSettings('models');
     await until(() => present('.conn'), 3000);
     await addModel();
@@ -563,6 +568,19 @@ export const walk: AreaWalk = {
     click('[data-service="first"]');
     await until(() => present('input[name="key"]'), 3000);
     await step('set-key-page', [['set-key-page-there', () => present('.set-aside [data-page^="https://"]')]]);
+    click('.connect .icon[aria-label="返回"]');
+    await until(() => present('[data-way="here"]'), 3000);
+
+    // The sponsor: said to be one, its address filled in, its models listed once there is a key.
+    await until(() => present('.sponsor img'), 3000);
+    $('.sponsor')?.scrollIntoView({ block: 'center' });
+    await step('set-sponsor', [['set-sponsor-said', () => text('.sponsor .tag') === '赞助商'], ['set-sponsor-drawn', () => ($('.sponsor img') as HTMLImageElement | null)?.naturalWidth === 288]]);
+    click('[data-way="sponsor"]');
+    await until(() => present('.connect input[name="key"]'), 3000);
+    await step('set-sponsor-form', [['set-sponsor-filled', () => ($('.connect form .set-field input') as HTMLInputElement | null)?.value === 'https://todapi.work/v1'], ['set-sponsor-focus', () => document.activeElement?.matches('input[name="key"]') === true], ['set-sponsor-key-page', () => present('[data-page="https://todapi.work/keys"]')]]);
+    setField('.connect input[name="key"]', 'sk-made-up-0001');
+    await until(() => present('.model-list'), 6000);
+    await step('set-sponsor-listed', [['set-sponsor-models', () => all('.model-list [role="checkbox"]').length === 4]]);
     click('.connect .icon[aria-label="返回"]');
     await until(() => present('[data-way="here"]'), 3000);
 
@@ -728,47 +746,70 @@ export const walk: AreaWalk = {
     await until(() => present('.set-report') && !text('.set-report').startsWith('…'), 5000);
     $(row('report'))?.scrollIntoView({ block: 'start' });
     await step('set-report', [['set-report-private', () => !text('.set-report').includes(bridge.about.home ?? ' ') && !/\/Users\/|\\Users\\|\/home\//.test(text('.set-report'))], ['set-no-licences', () => $('.set-body, .is-settings')?.textContent?.includes('MIT') !== true]]);
-    // What the earlier app was set up with: seen before it comes, each kind by itself, never a key.
-    goTo('import');
-    await until(() => present('[data-import="schedules"]') && present('[data-import="sessions"]'), 5000);
-    const listed = text('[data-row="import"]');
+    // What the earlier app was set up with: seen before it comes, each kind by itself, never a key. The settings lead to it.
+    goTo('data');
+    await until(() => present('[data-row="import"] button'), 3000);
+    click('[data-row="import"] button');
+    await until(() => present('.is-sessions [data-source="scream-code"]'), 5000);
+    click('.is-sessions [data-source="scream-code"]');
+    const kind = (name: string): string => `.bring-kind[data-kind="${name}"]`;
+    await until(() => ['sessions', 'connections', 'services', 'schedules'].every((one) => present(kind(one))), 8000);
     const had = getState().settings;
     await step('set-setup', [
-      ['set-setup-kinds', () => ['connections', 'services', 'schedules'].every((kind) => present(`[data-import="${kind}"] .imp`)) && text('[data-import="connections"] .imp.all').includes('2 / 2') && text('[data-import="connections"] .imp.cannot').includes('不支持此接口')],
+      ['set-setup-kinds', () => ['connections', 'services', 'schedules'].every((one) => $(`${kind(one)} [role="checkbox"]`)?.getAttribute('aria-checked') === 'true') && text(kind('connections')).includes('2 / 2')],
+    ]);
+    click(`${kind('connections')} [data-act="one-by-one"]`);
+    await until(() => present('.bring-list .imp.cannot'), 3000);
+    const listed = text('.bring-list');
+    await step('set-setup-list', [
+      ['set-setup-why', () => text('.bring-list .imp.cannot').includes('不支持此接口') || text('.bring-list .imp.cannot').includes('配置不完整')],
       ['set-setup-no-key', () => listed.includes('含密钥') && listed.includes('relay.example') && !/sk-selftest|tok-selftest/.test(document.body.innerHTML)],
     ]);
-    for (const kind of ['connections', 'services', 'schedules']) {
-      click(`[data-import="${kind}"] .btn.primary`);
-      await until(() => present(`[data-import="${kind}"] .dot.ok`) && !present(`[data-import="${kind}"] .btn.primary`), 8000);
-    }
+    click('[data-act="chosen"]');
+    await until(() => present(kind('sessions')), 3000);
+    click(`${kind('sessions')} [data-act="one-by-one"]`);
+    await until(() => all('.bring-list [role="checkbox"]').length >= 3, 3000);
+    // Of the four, three by hand, one of them from a folder that is gone: none, then those.
+    if ($('[data-act="all"]')?.getAttribute('aria-checked') !== 'true') click('[data-act="all"]');
+    await pause(100);
+    click('[data-act="all"]');
+    await pause(100);
+    for (const at of [1, 2, 4]) all('.bring-list [role="checkbox"]')[at]?.click();
+    await pause(150);
+    await step('set-import', [['set-import-some', () => $('[data-act="all"]')?.getAttribute('aria-checked') === 'mixed' && text('.page-foot').includes('3 / 4')]]);
+    click('[data-act="chosen"]');
+    await until(() => present('[data-act="bring"]'), 3000);
+    click('[data-act="bring"]');
+    await until(() => present('[data-act="done"]'), 20_000);
     const models = getState().settings?.models ?? {};
     const came = Object.keys(models).filter((name) => had?.models[name] === undefined);
-    await step('set-setup-done', [
-      ['set-setup-there', () => ['connections', 'services', 'schedules'].every((kind) => text(`[data-import="${kind}"]`).includes('已导入'))],
-      ['set-setup-models', () => came.length === 2 && came.every((name) => models[name]?.hasKey === true) && Object.keys(had?.models ?? {}).every((name) => models[name] !== undefined) && getState().settings?.default === had?.default],
-      ['set-setup-masked', () => !/sk-selftest|tok-selftest/.test(JSON.stringify(getState().settings) + document.body.innerHTML)],
-    ]);
     const brief = await actions.ask({ kind: 'schedules' });
     const arrived = 'schedules' in brief ? brief.schedules.filter((one) => ['工作日早上跑测试', '每周汇总改动'].includes(one.name ?? '')) : [];
-    $('[data-import="sessions"]')?.scrollIntoView({ block: 'start' });
-    await until(() => all('[data-import="sessions"] .imp').length >= 2, 3000);
-    for (const at of [0, 1]) all('[data-import="sessions"] .imp')[at]?.click();
-    await pause(150);
-    await step('set-import', [
+    await step('set-setup-done', [
+      ['set-setup-there', () => ['sessions', 'connections', 'services', 'schedules'].every((one) => present(`[data-act="view-${one}"]`)) && text('[data-act="view-sessions"] .st') === '2' && all('.bring-lost').length === 1],
+      ['set-setup-models', () => came.length === 2 && came.every((name) => models[name]?.hasKey === true) && Object.keys(had?.models ?? {}).every((name) => models[name] !== undefined) && getState().settings?.default === had?.default],
+      ['set-setup-masked', () => !/sk-selftest|tok-selftest/.test(JSON.stringify(getState().settings) + document.body.innerHTML)],
       ['set-setup-paused', () => arrived.length === 2 && arrived.every((one) => one.paused !== undefined && one.next === undefined)],
-      ['set-import-some', () => $('[data-act="all-sessions"]')?.getAttribute('aria-checked') === 'mixed' && text('[data-act="all-sessions"]').includes('2 / 4')],
     ]);
-    const tabs = getState().tabs.length;
-    click('[data-act="import-sessions"]');
-    await until(() => getState().tabs.length === tabs + 2, 8000);
-    const brought = getState().tabs.slice(-2);
-    actions.activate(BENCH);
-    // Back at the bench the window begins at its top, and rows out of sight are not drawn. The list is there before it is read again with the two marked.
-    await until(() => $('.is-settings [data-import="sessions"]') !== null, 8000);
-    $('.is-settings [data-import="sessions"]')?.scrollIntoView({ block: 'start' });
-    await until(() => all('.is-settings [data-import="sessions"] .imp .dot.ok').length === 2, 8000);
-    await step('set-imported', [['set-imported-two', () => brought.length === 2 && all('[data-import="sessions"] .imp .dot.ok').length === 2]]);
-    for (const id of brought) actions.close(id);
+    click('.bring-lost [data-act="where"]');
+    await until(() => present('[data-act="done"]') && !present('.bring-lost'), 10_000);
+    await step('set-import-lost', [['set-import-found', () => text('[data-act="view-sessions"] .st') === '3' && !present('.bring-lost')]]);
+    // Gone on with: what came is marked, and is not chosen again.
+    click('[data-act="done"]');
+    await until(() => present('.is-sessions [data-source="scream-code"]'), 3000);
+    click('.is-sessions [data-source="scream-code"]');
+    await until(() => present(`${kind('sessions')} [data-act="one-by-one"]`), 3000);
+    const again = text(kind('connections'));
+    click(`${kind('sessions')} [data-act="one-by-one"]`);
+    await until(() => all('.bring-list .dot.ok').length === 3, 5000);
+    // Not opened yet: under the day each was had on, not the day it came.
+    const came3 = getState().summaries.filter((one) => ['给接口加限流', '排查内存上涨', '迁移到新的构建脚本'].includes(one.title) && one.from !== undefined && 'imported' in one.from);
+    await step('set-imported', [
+      ['set-imported-two', () => all('.bring-list .dot.ok').length === 3 && again.includes('已存在')],
+      ['set-imported-day', () => came3.length === 3 && came3.every((one) => one.from !== undefined && 'at' in one.from && one.updated === one.from.at)],
+    ]);
+    openSettings();
+    await until(() => present('.is-settings'), 3000);
     // As it was before, for the walks that follow.
     for (const name of came) await actions.ask({ kind: 'connections', change: { remove: name } }).then((answer) => 'settings' in answer && setSettings(answer.settings));
     for (const name of ['tracker', 'docs']) await actions.ask({ kind: 'service-remove', name });

@@ -1,22 +1,20 @@
 /**
- * The sessions as rows (`windows/sessions.tsx`): what waits for the person first, the pinned ones, then by time or by
- * project; the archived and the deleted ones folded at the end; a scheduled task that ran several times one row.
- * Narrowed by how they stand. Pure: what is drawn can be checked without a window, and a list of thousands is worked
- * out in one pass. What words find is in `found.ts`.
+ * The sessions as rows (`windows/sessions.tsx`): the pinned ones, then by time, a scheduled task that ran several times
+ * one row. Which of them stand there is one choice: all, those that stand in one way, or those of one project. Pure:
+ * what is drawn can be checked without a window, and a list of thousands is worked out in one pass. What words find is
+ * in `found.ts`.
  */
 
 import type { Response, SessionSummary } from '@sccode/session/protocol';
 
 import { projectOf } from './belongs.ts';
-import { goalWaits, WAITING_DOTS, WAITING_TAGS, type WaitingRow } from './benchrows.ts';
+import { ENDS, goalWaits, nowOf, WAITING_DOTS, WAITING_TAGS, type Doings, type WaitingRow } from './benchrows.ts';
 import type { Marked } from './found.ts';
 import { phrase, t } from './i18n.ts';
-import type { TabOf } from './tabwords.ts';
 import { dayName } from './when.ts';
 
 export type DeletedView = Extract<Response, { deleted: unknown }>['deleted'][number];
-export type Filter = 'all' | 'waiting' | 'running' | 'failed' | 'open' | 'schedule';
-export type By = 'time' | 'project';
+export type Filter = 'all' | 'waiting' | 'running' | 'unread' | 'schedule' | 'failed' | 'archived' | 'deleted';
 /** By session: what it waits on the person for. */
 export type Asking = ReadonlyMap<string, WaitingRow['kind']>;
 
@@ -25,13 +23,12 @@ export interface Listed {
   readonly summaries: readonly SessionSummary[];
   readonly deleted: readonly DeletedView[];
   readonly waiting: readonly WaitingRow[];
-  /** The open tabs, in their order: a member's and one nothing was said in too, which are not among the sessions. */
-  readonly tabs: readonly TabOf[];
+  /** Something ended in them that the person has not looked at. */
+  readonly unread: ReadonlySet<string>;
 }
 export interface HistoryAsked extends Listed {
-  readonly by: By;
   readonly filter: Filter;
-  /** Groups the person opened or folded, by the project's path, `archived`, `deleted` or a task's `fold`. */
+  /** The tasks opened to their runs, by their `fold`. */
   readonly open: Folds;
   readonly now: Date;
 }
@@ -40,7 +37,7 @@ export type Folds = Readonly<Record<string, boolean | undefined>>;
 /** What a session waits on the person for: the first of it, and how much more there is. */
 export interface Waits {
   readonly dot: string;
-  readonly tag: string;
+  readonly kind: WaitingRow['kind'];
   readonly why: string;
   /** The turn it came up in, for one that is over. */
   readonly turn?: number;
@@ -48,29 +45,23 @@ export interface Waits {
 }
 
 export type HistoryItem =
-  | { readonly kind: 'head'; readonly key: string; readonly name: string; readonly date?: string; readonly count?: number; readonly open?: boolean; readonly fold?: string; readonly title?: string; /** The folder the group is of: a session can be begun in it. */ readonly project?: string; /** Said at its end; `busy`: only when it takes a while. */ readonly note?: string; readonly hint?: string; readonly busy?: true }
+  | { readonly kind: 'head'; readonly key: string; readonly name: string; readonly date?: string; readonly note?: string; readonly hint?: string; readonly busy?: true }
   | SessionItem
   /** A scheduled task by its runs, the latest first: they are under it once it is open. */
-  | { readonly kind: 'runs'; readonly key: string; readonly fold: string; readonly open: boolean; readonly name: string; readonly its: readonly SessionSummary[]; readonly project: boolean; readonly today: boolean }
-  /** An open tab that is not among the sessions. */
-  | { readonly kind: 'tab'; readonly key: string; readonly tab: Pick<TabOf, 'id' | 'title' | 'project'>; readonly waits?: Waits }
+  | { readonly kind: 'runs'; readonly key: string; readonly fold: string; readonly open: boolean; readonly name: string; readonly its: readonly SessionSummary[]; readonly today: boolean }
   | { readonly kind: 'deleted'; readonly key: string; readonly view: DeletedView };
 export interface SessionItem {
   readonly kind: 'session';
   readonly key: string;
   readonly summary: SessionSummary;
-  /** Its group does not say which project. */
-  readonly project: boolean;
   /** Its group says the day: the time alone is enough. */
   readonly today: boolean;
   /** One of the runs of the task over it. */
   readonly run?: true;
-  readonly waits?: Waits;
   /** Found by words: where in its name they are. */
   readonly found?: Marked;
 }
 
-const DAY = 86_400_000;
 const nameOf = (path: string): string => path.split(/[\\/]/).filter((part) => part !== '').at(-1) ?? path;
 const above = (path: string): string => path.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || path;
 
@@ -83,7 +74,7 @@ export function stateOf(summary: SessionSummary, waiting: Asking, unread: Readon
   if (summary.last?.state === 'lost') return { dot: 'bad', label: t('已中断|session') };
   if (goalWaits(summary.goal)) return { dot: 'hold', label: t('目标受阻') };
   if (asks !== undefined) return { dot: 'hold', label: t(WAITING_TAGS[asks]) };
-  return unread.has(summary.id) ? { dot: 'unread', label: t('已完成，未查看'), word: t('未查看') } : undefined;
+  return unread.has(summary.id) ? { dot: 'unread', label: t('已完成，未读'), word: t('未读') } : undefined;
 }
 
 /** How a run ended, in a word, or what it waits for. */
@@ -102,35 +93,74 @@ export const hasFailed = (summary: SessionSummary): boolean => !summary.running 
 
 export const askingOf = (waiting: readonly WaitingRow[]): Asking => new Map([...waiting].reverse().map((row) => [row.session, row.kind]));
 
-/** Whether a session is one of those looked at. The open ones go by their tabs. */
-export const fits = (summary: SessionSummary, filter: Filter, waiting: Asking): boolean => {
+/** What each session waits for, by session. */
+export function waitsOf(waiting: readonly WaitingRow[]): ReadonlyMap<string, Waits> {
+  const waits = new Map<string, Waits>();
+  for (const { session, kind, why, turn } of waiting) {
+    const was = waits.get(session);
+    waits.set(session, was === undefined ? { dot: WAITING_DOTS[kind], kind, why, more: 0, ...(turn === undefined ? {} : { turn }) } : { ...was, more: was.more + 1 });
+  }
+  return waits;
+}
+
+/** The line under a session's name: what it waits for, what it does now, how it ended, or what the agent said last. */
+export function lineOf(summary: SessionSummary, waits: Waits | undefined, its: Doings[string] | undefined): string {
+  if (waits !== undefined) {
+    const why = waits.why.trim().split('\n')[0]!;
+    const said = waits.kind === 'answer' || waits.kind === 'goal' ? [t(WAITING_TAGS[waits.kind]), why].filter((part) => part !== '').join(t('：')) : why;
+    return waits.more === 0 ? said : `${said} · ${t('其余 {n} 项', { n: waits.more })}`;
+  }
+  const now = its === undefined ? [] : nowOf(its, summary.project);
+  if (now.length > 0) return now.join(' · ');
+  if (summary.running) return t('运行中');
+  const { last, said = '' } = summary;
+  if (last?.state === 'failed' && last.error !== undefined) return t('失败：{error}', { error: last.error.trim().split('\n')[0]! });
+  if (last?.state === 'failed' || last?.state === 'lost' || last?.state === 'stopped' || last?.state === 'budget') return [t(ENDS[last.state]!), said].filter((part) => part !== '').join(' · ');
+  if (said !== '') return said;
+  return summary.from !== undefined && 'imported' in summary.from ? t('来自 {where}', { where: summary.from.imported }) : '';
+}
+
+/** Whether a session is one of those looked at. The deleted ones are not among the sessions. */
+export const fits = (summary: SessionSummary, filter: Filter, asking: Asking, unread: ReadonlySet<string>): boolean => {
+  if (filter === 'archived') return summary.archived !== undefined;
+  if (summary.archived !== undefined) return false;
   switch (filter) {
     case 'all':
-    case 'open':
       return true;
     case 'running':
-      return summary.running && !['key', 'answer'].includes(waiting.get(summary.id) ?? '');
+      return summary.running && !['key', 'answer'].includes(asking.get(summary.id) ?? '');
     case 'waiting':
-      return waiting.has(summary.id);
+      return asking.has(summary.id);
+    case 'unread':
+      return unread.has(summary.id);
     case 'failed':
       return hasFailed(summary);
     case 'schedule':
       return summary.titleBy === 'schedule' || summary.last?.by === 'schedule';
+    case 'deleted':
+      return false;
   }
 };
 
-/** In the order they stand in; each in its place whether there is any of it or not. */
-export const FILTERS: Readonly<Record<Filter, string>> = { all: phrase('全部'), waiting: phrase('待处理'), running: phrase('运行中'), failed: phrase('失败'), open: phrase('已打开'), schedule: phrase('定时') };
+export const FILTERS: Readonly<Record<Filter, string>> = { all: phrase('全部'), waiting: phrase('待处理'), running: phrase('运行中'), unread: phrase('未读'), schedule: phrase('定时'), failed: phrase('失败'), archived: phrase('已归档'), deleted: phrase('已删除') };
+/** Those always there, and those there only while there is any of it. */
+export const ALWAYS: readonly Filter[] = ['all', 'waiting', 'running', 'unread'];
+export const SOMETIMES: readonly Filter[] = ['schedule', 'failed', 'archived', 'deleted'];
 
 /** How many each filter would leave. */
-export function countsOf({ summaries, waiting, tabs }: Omit<Listed, 'deleted'>): Record<Exclude<Filter, 'all'>, number> {
+export function countsOf({ summaries, waiting, unread, deleted }: Listed): Record<Filter, number> {
   const asking = askingOf(waiting);
-  const counts = { waiting: waiting.length, running: 0, failed: 0, open: tabs.length, schedule: 0 };
-  for (const summary of summaries) {
-    if (summary.archived !== undefined) continue;
-    for (const filter of ['running', 'failed', 'schedule'] as const) if (fits(summary, filter, asking)) counts[filter] += 1;
-  }
+  const counts = { all: 0, waiting: 0, running: 0, unread: 0, schedule: 0, failed: 0, archived: 0, deleted: deleted.length };
+  const filters = Object.keys(counts) as Filter[];
+  for (const summary of summaries) for (const filter of filters) if (fits(summary, filter, asking, unread)) counts[filter] += 1;
   return counts;
+}
+
+/** The projects with sessions in them, the one worked in last first, and how many each has. */
+export function projectsOf(summaries: readonly SessionSummary[]): ReadonlyMap<string, number> {
+  const its = new Map<string, number>();
+  for (const summary of summaries) if (summary.archived === undefined) its.set(projectOf(summary), (its.get(projectOf(summary)) ?? 0) + 1);
+  return its;
 }
 
 /** What is of one project. */
@@ -138,7 +168,7 @@ export function within<T extends Listed>(all: T, project: string | undefined): T
   if (project === undefined) return all;
   const summaries = all.summaries.filter((one) => projectOf(one) === project);
   const mine = new Set(summaries.map((one) => one.id));
-  return { ...all, summaries, waiting: all.waiting.filter((row) => mine.has(row.session)), tabs: all.tabs.filter((tab) => tab.project === project), deleted: all.deleted.filter((one) => one.project === project) };
+  return { ...all, summaries, waiting: all.waiting.filter((row) => mine.has(row.session)), deleted: all.deleted.filter((one) => one.project === project) };
 }
 
 /** Each folder by its name; the one it is in beside it where two have the same. */
@@ -164,19 +194,19 @@ export function runsIn(its: readonly SessionSummary[]): Runs {
 }
 
 /** These sessions as rows, in their order; the runs of one task are one row, where its latest stands. */
-export function rowsOf(its: readonly SessionSummary[], runs: Runs, open: Folds, place: { readonly project: boolean; readonly today: boolean }, found?: (summary: SessionSummary) => Marked): HistoryItem[] {
+export function rowsOf(its: readonly SessionSummary[], runs: Runs, open: Folds, today: boolean, found?: (summary: SessionSummary) => Marked): HistoryItem[] {
   const items: HistoryItem[] = [];
   for (const summary of its) {
     const fold = taskOf(summary);
     const ran = fold === undefined ? undefined : runs.get(fold);
     if (fold === undefined || ran === undefined) {
-      items.push({ kind: 'session', key: summary.id, summary, ...place, ...(found === undefined ? {} : { found: found(summary) }) });
+      items.push({ kind: 'session', key: summary.id, summary, today, ...(found === undefined ? {} : { found: found(summary) }) });
       continue;
     }
     if (ran[0] !== summary) continue;
     const shown = open[fold] ?? false;
-    items.push({ kind: 'runs', key: fold, fold, open: shown, name: summary.title, its: ran, ...place });
-    if (shown) for (const one of ran) items.push({ kind: 'session', key: one.id, summary: one, project: false, today: false, run: true });
+    items.push({ kind: 'runs', key: fold, fold, open: shown, name: summary.title, its: ran, today });
+    if (shown) for (const one of ran) items.push({ kind: 'session', key: one.id, summary: one, today: false, run: true });
   }
   return items;
 }
@@ -184,7 +214,6 @@ export function rowsOf(its: readonly SessionSummary[], runs: Runs, open: Folds, 
 // ---------- the list, while nothing is looked for
 
 const NONE: Runs = new Map();
-const DOTS: Readonly<Record<WaitingRow['kind'], string>> = { key: 'waiting', page: 'waiting', answer: 'waiting answer', refused: 'hold', goal: 'hold' };
 
 /** The latest first. As the host tells them they are as a rule: then nothing is moved. */
 function latestFirst(its: SessionSummary[]): SessionSummary[] {
@@ -212,73 +241,25 @@ function byTime(rest: readonly SessionSummary[], runs: Runs, open: Folds, now: D
     const { from, today, ...name } = recent.find((group) => updated >= group.from) ?? { from: month, name: `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, '0')}`, today: false };
     let end = at + 1;
     while (end < rest.length && rest[end]!.updated >= from) end += 1;
-    const its = rowsOf(rest.slice(at, end), runs, open, { project: true, today });
+    const its = rowsOf(rest.slice(at, end), runs, open, today);
     if (its.length > 0) items.push({ kind: 'head', key: `day:${from}`, ...name }, ...its);
     at = end;
   }
   return items;
 }
 
-function byProject(rest: readonly SessionSummary[], runs: Runs, open: Folds, now: Date, all: boolean): HistoryItem[] {
-  const groups = new Map<string, SessionSummary[]>();
-  for (const summary of rest) (groups.get(projectOf(summary)) ?? groups.set(projectOf(summary), []).get(projectOf(summary))!).push(summary);
-  const names = folderNames([...groups.keys()]);
-  return [...groups].flatMap(([path, its], at): HistoryItem[] => {
-    // The one worked in last, and those worked in this week: open. A filter leaves little: all open.
-    const shown = open[path] ?? (at === 0 || !all || now.getTime() - Date.parse(its[0]!.updated) < 7 * DAY);
-    return [{ kind: 'head', key: `project:${path}`, fold: path, open: shown, title: path, name: names.get(path)!, count: its.length, ...(path === '' ? {} : { project: path }) }, ...(shown ? rowsOf(its, runs, open, { project: false, today: false }) : [])];
-  });
-}
-
 export function historyOf(asked: HistoryAsked): HistoryItem[] {
-  const { by, filter, now, open, waiting, tabs } = asked;
+  const { summaries, waiting, unread, filter, open, now } = asked;
+  if (filter === 'deleted') return asked.deleted.map((view) => ({ kind: 'deleted', key: `deleted:${view.id}`, view }));
   const asking = askingOf(waiting);
-  const items: HistoryItem[] = [];
-  const row = (summary: SessionSummary): HistoryItem => ({ kind: 'session', key: summary.id, summary, project: true, today: false });
-  if (filter === 'open') {
-    if (tabs.length === 0) return [];
-    const known = new Map(asked.summaries.map((one) => [one.id, one]));
-    return [{ kind: 'head', key: 'open', name: t('已打开') }, ...tabs.map((tab): HistoryItem => ((one) => (one === undefined ? { kind: 'tab', key: tab.id, tab } : row(one)))(known.get(tab.id)))];
-  }
-
-  const held = new Map<string, Waits>();
-  if (filter === 'all' || filter === 'waiting')
-    for (const { session, kind, why, turn } of waiting) {
-      const was = held.get(session);
-      held.set(session, was === undefined ? { dot: DOTS[kind], tag: t(WAITING_TAGS[kind]), why, more: 0, ...(turn === undefined ? {} : { turn }) } : { ...was, more: was.more + 1 });
-    }
-  const first = new Map<string, SessionSummary>();
   const pinned: SessionSummary[] = [];
-  const archived: SessionSummary[] = [];
   const others: SessionSummary[] = [];
-  for (const summary of asked.summaries) {
-    if (held.has(summary.id)) first.set(summary.id, summary);
-    else if (fits(summary, filter, asking)) (summary.archived !== undefined ? archived : summary.pinned !== undefined ? pinned : others).push(summary);
-  }
-  if (held.size > 0) {
-    items.push({ kind: 'head', key: 'waiting', name: t('待处理') });
-    for (const [id, waits] of held) {
-      const summary = first.get(id);
-      items.push(summary === undefined ? { kind: 'tab', key: id, tab: { id, title: waiting.find((one) => one.session === id)!.title, project: '' }, waits } : { kind: 'session', key: id, summary, project: true, today: false, waits });
-    }
-  }
-  if (pinned.length > 0) items.push({ kind: 'head', key: 'pinned', name: t('置顶') }, ...pinned.sort((a, b) => (a.pinned! < b.pinned! ? 1 : -1)).map(row));
+  for (const summary of summaries) if (fits(summary, filter, asking, unread)) (filter === 'all' && summary.pinned !== undefined ? pinned : others).push(summary);
   const rest = latestFirst(others);
   // Looked for by how they stand, each run is an answer by itself.
   const runs = filter === 'all' || filter === 'schedule' ? runsIn(rest) : NONE;
-  for (const item of by === 'time' ? byTime(rest, runs, open, now) : byProject(rest, runs, open, now, filter === 'all')) items.push(item);
-
-  const deleted = filter === 'all' ? asked.deleted : [];
-  if (archived.length > 0 || deleted.length > 0) items.push({ kind: 'head', key: 'away', name: t('已归档和已删除') });
-  if (archived.length > 0) {
-    const shown = open['archived'] ?? false;
-    items.push({ kind: 'head', key: 'archived', fold: 'archived', open: shown, name: t('已归档'), count: archived.length });
-    if (shown) for (const summary of latestFirst(archived)) items.push(row(summary));
-  }
-  if (deleted.length > 0) {
-    const shown = open['deleted'] ?? false;
-    items.push({ kind: 'head', key: 'deleted', fold: 'deleted', open: shown, name: t('已删除'), count: deleted.length, note: t('保留 30 天') });
-    if (shown) for (const view of deleted) items.push({ kind: 'deleted', key: `deleted:${view.id}`, view });
-  }
-  return items;
+  return [
+    ...(pinned.length === 0 ? [] : [{ kind: 'head' as const, key: 'pinned', name: t('置顶') }, ...pinned.sort((a, b) => (a.pinned! < b.pinned! ? 1 : -1)).map((summary) => ({ kind: 'session' as const, key: summary.id, summary, today: false }))]),
+    ...byTime(rest, runs, open, now),
+  ];
 }

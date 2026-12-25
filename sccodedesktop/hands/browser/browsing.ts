@@ -600,6 +600,10 @@ export class Browsing implements Owner, Keeper {
     for (const { page: other } of this.#entries.values()) if (other !== page && other.dialog !== undefined) return other;
     return undefined;
   }
+  /** What it goes on with may change its name and nothing that is drawn: asked anew, not with what was under way. */
+  goesOn(): void {
+    this.#nameSoon();
+  }
   picture(page: Page, jpeg: string, drawn: () => void): void {
     const { number } = page;
     if (!this.#seen().has(number)) return;
@@ -608,11 +612,7 @@ export class Browsing implements Owner, Keeper {
     // Taking a fine picture makes the browser tell of a plain one, though nothing changed.
     if (last?.jpeg === jpeg && last.of === page.document) return void setTimeout(drawn, PACE_MS.held).unref();
     this.#plain.set(number, { jpeg, at, of: page.document });
-    this.#naming ??= setTimeout(() => {
-      this.#naming = undefined;
-      for (const one of this.#seen()) this.page(one)?.again();
-    }, NAME_MS);
-    this.#naming.unref();
+    if (this.#naming === undefined) this.#nameSoon();
     if (page.layout.scale > 1) {
       if (last === undefined || at - last.at > ALONE_MS) {
         void this.#fine(page, at);
@@ -633,6 +633,15 @@ export class Browsing implements Owner, Keeper {
   readonly #plain = new Map<number, { readonly jpeg: string; readonly at: number; readonly of: number }>();
   #resting: NodeJS.Timeout | undefined;
   #naming: NodeJS.Timeout | undefined;
+  /** What the pages looked at are called, a moment from now: the browser does not tell of every new name by itself. */
+  #nameSoon(): void {
+    clearTimeout(this.#naming);
+    this.#naming = setTimeout(() => {
+      this.#naming = undefined;
+      for (const one of this.#seen()) this.page(one)?.again();
+    }, NAME_MS);
+    this.#naming.unref();
+  }
   /** A page drawn finely, as the person's own are: when it has stopped moving, or only one thing on it changed. */
   async #fine(page: Page, since: number): Promise<void> {
     const jpeg = await page.fine();

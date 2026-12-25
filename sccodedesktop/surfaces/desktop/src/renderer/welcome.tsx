@@ -11,6 +11,8 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { useAnswer } from './answer.ts';
 import { BrandMark } from './brand.tsx';
 import { bridge } from './bridge.ts';
+import { hasNew } from './bringchoice.ts';
+import { apps, bringing } from './bringing.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { MidPath } from './midpath.tsx';
@@ -18,8 +20,10 @@ import { Examples } from './newpage.tsx';
 import { Connect } from './settings/connect.tsx';
 import { LanguageSwitch } from './settings/input.tsx';
 import { tries } from './settings/models.tsx';
-import { nav, openSettings } from './settings/nav.ts';
+import { openSessions } from './sessionsview.ts';
+import { nav } from './settings/nav.ts';
 import { actions, setSettings, useStore } from './store.ts';
+import { AppMarks } from './windows/appmarks.tsx';
 
 /** What is still missing before the first task: undefined once there is a session. */
 export function useFirstRun(): { readonly model: boolean; readonly folder: string | undefined } | undefined {
@@ -35,7 +39,8 @@ const folderName = (path: string): string => path.split(/[\\/]/).filter((part) =
 type Step = 1 | 2 | 3;
 
 export function Welcome({ model, folder }: { readonly model: boolean; readonly folder: string | undefined }) {
-  const elsewhere = useAnswer(() => actions.ask({ kind: 'import-sources' }), (answer) => ('sources' in answer ? answer.sources.length + answer.others > 0 : undefined));
+  const elsewhere = bringing.use((state) => state.sources?.some(hasNew));
+  useEffect(() => void apps(), []);
   const settings = useStore((state) => state.settings);
   // The first one not done is the one to do now.
   const now: Step = !model ? 1 : folder === undefined ? 2 : 3;
@@ -65,7 +70,7 @@ export function Welcome({ model, folder }: { readonly model: boolean; readonly f
   const steps: readonly { readonly name: string; readonly note: string; readonly full?: string }[] = [
     { name: t('配置模型服务'), note: model ? (settings?.default || t('已完成')) : t('选择服务商并填写密钥，或使用本机模型') },
     { name: t('选择项目文件夹'), note: folder === undefined ? t('在其中读写文件、运行命令') : folderName(folder), ...(folder === undefined ? {} : { full: folder }) },
-    { name: t('输入第一个任务'), note: t('在下方输入，或从示例开始') },
+    { name: t('输入第一个任务'), note: t('在新会话中输入，或从示例开始') },
   ];
   return (
     <div className="overview center">
@@ -96,8 +101,9 @@ export function Welcome({ model, folder }: { readonly model: boolean; readonly f
           </ol>
           <div className="w-foot">
             {elsewhere !== true ? null : (
-              <button type="button" className="link w-import" onClick={() => openSettings('import')}>
-                {t('导入本机已有的会话')}
+              <button type="button" className="link w-import" onClick={() => openSessions({ page: {} })}>
+                <AppMarks />
+                {t('从其他平台导入')}
                 <Icon name="right" />
               </button>
             )}
@@ -209,7 +215,12 @@ function Folder({ folder, onChosen }: { readonly folder: string | undefined; rea
 function Tasks({ project }: { readonly project: string }) {
   return (
     <section className="w-page" aria-label={t('输入第一个任务')}>
-      <h4>{t('示例任务')}</h4>
+      <h4>{t('输入第一个任务')}</h4>
+      <button type="button" className="btn primary w-new" data-act="new" onClick={() => void actions.newSession(project)}>
+        <Icon name="plus" />
+        {t('新建会话')}
+      </button>
+      <h5>{t('示例任务')}</h5>
       <Examples project={project} />
       <p className="set-hint">{t('修改文件、运行命令、访问网络前请求批准。可在输入框左下角更改权限。')}</p>
     </section>

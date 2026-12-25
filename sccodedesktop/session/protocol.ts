@@ -28,8 +28,9 @@ import type { ThinkingEffort } from '@sccode/model/thinking';
 import type { Away } from './report.ts';
 import type { ScheduleView } from './schedule.ts';
 
+export type { Balance, Money } from './balance.ts';
 export type { ScheduleView } from './schedule.ts';
-export type { ImportEntry, ImportSaid, ImportSource } from './requests/import.ts';
+export type { ImportEntry, ImportFailed, ImportOffer, ImportOffers, ImportSaid, ImportSource } from './requests/import.ts';
 export type { Looked, LookedSkill, ServiceEdit, ServiceKey, ServiceList, ServicesRead, ServiceTested, ServiceTool, ServiceView, ServiceWhy, SkillFile, SkillFrom, SkillGone, SkillVersionView, SkillView } from './requests/extend.ts';
 
 /** How hard the model thinks, chosen per session (the settings may give each model its own); each model has some of these (`SettingsView`, `levels`). */
@@ -64,6 +65,8 @@ export interface SessionSummary {
   readonly archived?: string;
   /** The turn the conversation stands at: where a session carrying it on would begin. */
   readonly turn: number;
+  /** What the agent said last in it, as one plain line, cut short. */
+  readonly said?: string;
   /** Its last turn: who began it, how it ended, when it began or ended. */
   readonly last?: { readonly n: number; readonly by: TurnBy; readonly state: TurnReason | 'running'; readonly at: string; readonly error?: string };
   /** How its goal stands, when it has one that has not ended. */

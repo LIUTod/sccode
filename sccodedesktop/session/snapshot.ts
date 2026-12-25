@@ -17,7 +17,9 @@
  * started twice, both at the same time, to see that nothing changed, and only when something did to keep it.
  *
  * No git on this computer, or a snapshot that takes too long: no snapshot, said why; undo then puts back only what
- * the file hands recorded. One that takes too long is not waited for and goes on by itself, so the next begins from it.
+ * the file hands recorded. One that takes too long is not waited for and goes on by itself, so the next begins from it;
+ * no other is begun meanwhile. A folder whose files cannot even be listed in a minute is left alone for a while
+ * (`home/store/lane.ts`), and a whole disk or the person's own folder is never looked at (`wide.ts`).
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -27,11 +29,14 @@ import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, re
 import { dirname, join, relative, sep } from 'node:path';
 
 import type { Environment, Lost } from '@sccode/hands';
+// By itself: the desktop's main process has this file too, and takes in none of the hands.
+import { holdsKeys, keysUnder } from '@sccode/hands/secrets';
 import type { SnapshotFact } from '@sccode/home/format';
-import { EMPTY_TO_GIT, gitAlone, linksIn, linkText, LONG_PATHS, nestedOf, passingBy, STAGED } from '@sccode/home/store';
+import { behind, EMPTY_TO_GIT, enter, gitAlone, linksIn, linkText, LONG_PATHS, nestedOf, oneThread, passingBy, restsFor, Round, STAGED, tookTooLong, wasInTime } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 
 import { INSTRUCTION_NAMES, instructedIn } from './instructed.ts';
+import { wideOf } from './wide.ts';
 
 /**
  * A snapshot: the project's files as a tree, and what was there but left out (`hidden`: a blob listing the paths the
@@ -102,11 +107,14 @@ export interface Snapshots {
   /**
    * Of these paths of the project or of a folder beside it, what a snapshot taken now would leave out, so an undo would not bring it back: the
    * path itself when it is ignored, else what is ignored in it, and repositories of their own in it (`not-kept`).
-   * Everything, when there are no snapshots.
+   * Everything, when there are no snapshots. `since`: a snapshot an undo would go back to; what git ignores and was not
+   * there then came since, and is no loss, but for a file that holds keys: those the person puts in by hand.
    */
-  lost(paths: readonly string[]): Promise<readonly Lost[]>;
+  lost(paths: readonly string[], since?: Taken): Promise<readonly Lost[]>;
   /** The files of instructions for agents in folders below the project, or below this one beside it (`instructed.ts`), as the last `take` saw them; undefined before the first. */
   instructed(folder?: string): readonly string[] | undefined;
+  /** Waits until `instructed` knows them of the project and of each folder beside it, and no longer than this. */
+  told(ms: number): Promise<void>;
   /** Why there are none of the project, or of this folder, once that is known. */
   why(folder?: string): string | undefined;
   /** None is taken any more, and one being taken ends: once this is done, nothing of it works in the folders. */
@@ -123,6 +131,12 @@ export interface SnapshotOptions {
   /** How long one is waited for, and the first of a session, which reads every file. */
   readonly waitMs?: number;
   readonly firstMs?: number;
+  /** How long listing a folder's files may take before it is left alone. */
+  readonly lookingMs?: number;
+  /** So many files are left out each by its name; of more, whole folders of them are. */
+  readonly names?: number;
+  /** The person's own folder. */
+  readonly person?: string;
   /** The person's environment, for git to be found where their own terminal finds it; this process's without it. */
   readonly env?: () => Promise<Environment>;
 }
@@ -133,15 +147,29 @@ const MOST = 200_000_000;
 const WAIT_MS = 20_000;
 /** With nothing on the disk read before, a large project takes longer than anyone should wait for a first answer. */
 const FIRST_MS = 8_000;
-/** Git itself is ended after this: when it is asked something, and when it takes a snapshot. */
+/** Git itself is ended after this: when it is asked something, when it lists a folder's files, and when it keeps them. */
 const ASKED_MS = 20_000;
+const LOOKING_MS = 60_000;
 const TAKING_MS = 600_000;
+/** So often in a row one is not waited for to its end before the folder is left alone: a computer is busy now and then. */
+const MOST_LATE = 2;
+/**
+ * Git holds the name of every file against each name left out: 60,000 names of 60,000 files took ten seconds a look.
+ * A folder in which nearly all is left out goes as one name.
+ */
+const NAMES = 1000;
+const MOST_NAMES = 5000;
+const NEARLY = 0.9;
+const FEWEST = 20;
 /** Git ended by a close is waited for so long. */
 const ENDING_MS = 2000;
 /** A look that took longer read files that only their times set apart: they are written down then, so the next is quick again. */
 const LONG_MS = 1000;
 /** So many files are looked at together. */
 const TOGETHER = 256;
+
+/** Said of a folder with files left out all over it. */
+const TOO_MANY = 'it holds too many files too large to be kept';
 
 /** Folders that can be made again, skipped whatever the project's `.gitignore` says. */
 export const SKIPPED: readonly string[] = ['node_modules/', '.venv/', 'venv/', '__pycache__/', '.pytest_cache/', '.mypy_cache/', '.DS_Store', 'Thumbs.db'];
@@ -267,7 +295,7 @@ interface Look {
 }
 
 /** `folders`: those beside the project, asked for with each snapshot. */
-export function openSnapshots(store: string, project: string, { folders = () => [], big = BIG, most = MOST, waitMs = WAIT_MS, firstMs = FIRST_MS, env = async () => process.env }: SnapshotOptions = {}): Snapshots {
+export function openSnapshots(store: string, project: string, { folders = () => [], big = BIG, most = MOST, waitMs = WAIT_MS, firstMs = FIRST_MS, lookingMs = LOOKING_MS, names: mostNames = NAMES, person, env = async () => process.env }: SnapshotOptions = {}): Snapshots {
   /** Why the last one of each folder could not be taken; the project's also why there is no store. */
   const whys = new Map<string, string>();
   let ready: Promise<boolean> | undefined;
@@ -278,7 +306,19 @@ export function openSnapshots(store: string, project: string, { folders = () => 
   /** One was taken: from then on only what changed is read. */
   let begun = false;
 
-  let glances: Promise<unknown> = Promise.resolve();
+  /** One that was not waited for to its end and goes on: none is begun, and none waited for, until it is over. */
+  let goesOn: Promise<unknown> | undefined;
+  let looking: Promise<Taken | undefined> | undefined;
+
+  /** Why the project is not looked at: for what it is, or for now. */
+  let wide: string | undefined | null = null;
+  const closedTo = (): string | undefined => {
+    if (wide === null) {
+      const is = wideOf(project, person);
+      wide = is === undefined ? undefined : is === 'root' ? 'the project is a whole disk: no snapshots are taken of it' : "the project is the person's own folder, or one it is in: no snapshots are taken of it";
+    }
+    return wide ?? restsFor(project);
+  };
 
   /** What runs now, to be ended with the session. */
   const running = new Set<ChildProcess>();
@@ -293,29 +333,38 @@ export function openSnapshots(store: string, project: string, { folders = () => 
   /** What an index holds, as a tree: known until something is put into it. */
   const trees = new Map<string, string>();
   const instructed = new Map<string, readonly string[]>();
-  const readLinks = async (root: string, index: string): Promise<void> => {
-    const printed = existsSync(index) ? (await git(STAGED, undefined, { root, index })).out.toString('utf8') : '';
-    links.set(index, linksIn(printed));
-    if (index === placeOf(root).index) instructed.set(root, instructedIn(printed));
+  /** Those who wait for the first of it. */
+  const hears = new Set<() => void>();
+  const knows = (root: string, paths: readonly string[]): void => {
+    instructed.set(root, paths);
+    for (const wake of hears) wake();
+    hears.clear();
   };
-  const passed = async (root: string, index: string): Promise<string[]> => {
-    if (!links.has(index)) await readLinks(root, index);
+  const readLinks = async (root: string, index: string, round?: Round): Promise<void> => {
+    const printed = existsSync(index) ? (await git(STAGED, undefined, { root, index }, round)).out.toString('utf8') : '';
+    links.set(index, linksIn(printed));
+    // Nothing kept yet says nothing of what is there.
+    if (index === placeOf(root).index && existsSync(index)) knows(root, instructedIn(printed));
+  };
+  const passed = async (root: string, index: string, round: Round): Promise<string[]> => {
+    if (!links.has(index)) await readLinks(root, index, round);
     const nested = nestedOf(root, links.get(index)!);
     // Plain files by now: git would go on taking the folder for a repository, and keep nothing of it.
     const gone = links.get(index)!.filter((path) => !nested.includes(path));
     if (gone.length > 0) {
       trees.delete(index);
-      await git(['update-index', '-z', '--force-remove', '--stdin'], gone.join('\0'), { root, index });
+      await git(['update-index', '-z', '--force-remove', '--stdin'], gone.join('\0'), { root, index }, round);
       links.set(index, nested);
     }
     return passingBy(nested);
   };
 
-  const git = async (args: readonly string[], input?: Buffer | string, at: { readonly root: string; readonly index?: string } = { root: project }, longest = ASKED_MS): Promise<Ran> => {
+  /** `round`: what it is a part of, which says how long it may take; without one it is a question of its own. */
+  const git = async (args: readonly string[], input?: Buffer | string, at: { readonly root: string; readonly index?: string } = { root: project }, round?: Round): Promise<Ran> => {
     const its = await env();
     return new Promise((done) => {
-      if (closed) return done({ code: null, out: Buffer.alloc(0), err: 'the session is closed' });
-      const child = spawn(gitAlone(its), [...LONG_PATHS, ...UNFLUSHED, ...BY_FOLDER, '-c', `core.excludesFile=${leftFile(at.root)}`, ...args], {
+      if (closed || round?.ended !== undefined) return done({ code: null, out: Buffer.alloc(0), err: round?.ended ?? 'the session is closed' });
+      const child = spawn(gitAlone(its), [...LONG_PATHS, ...UNFLUSHED, ...BY_FOLDER, ...oneThread(at.root), '-c', `core.excludesFile=${leftFile(at.root)}`, ...args], {
         cwd: at.root,
         env: {
           ...its,
@@ -334,8 +383,10 @@ export function openSnapshots(store: string, project: string, { folders = () => 
       });
       const out: Buffer[] = [];
       let err = '';
+      behind(child);
       running.add(child);
-      const timer = setTimeout(() => child.kill('SIGKILL'), longest);
+      round?.add(child);
+      const timer = round === undefined ? setTimeout(() => child.kill('SIGKILL'), ASKED_MS) : undefined;
       child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
       child.stderr.on('data', (chunk: Buffer) => (err += chunk.toString('utf8')));
       child.stdin.on('error', () => {});
@@ -347,10 +398,16 @@ export function openSnapshots(store: string, project: string, { folders = () => 
       child.on('close', (code, signal) => {
         clearTimeout(timer);
         running.delete(child);
-        done({ code, out: Buffer.concat(out), err: signal === 'SIGKILL' ? `took longer than ${String(longest / 1000)} s` : err });
+        done({ code, out: Buffer.concat(out), err: signal === 'SIGKILL' ? (round?.ended ?? `took longer than ${String(ASKED_MS / 1000)} s`) : err });
       });
       child.stdin.end(input);
     });
+  };
+
+  /** What a git that was cut off had written of a pack stays there under a name nothing reads. */
+  const sweep = (): void => {
+    const packs = join(store, 'objects', 'pack');
+    for (const name of existsSync(packs) ? readdirSync(packs) : []) if (name.startsWith('tmp_')) rmSync(join(packs, name), { force: true });
   };
 
   /** Makes the store the first time. */
@@ -364,9 +421,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
           return false;
         }
       }
-      // What a git that was cut off had written of a pack stays there under a name nothing reads.
-      const packs = join(store, 'objects', 'pack');
-      for (const name of existsSync(packs) ? readdirSync(packs) : []) if (name.startsWith('tmp_')) rmSync(join(packs, name), { force: true });
+      sweep();
       const info = join(store, 'info');
       mkdirSync(info, { recursive: true });
       writeFileSync(join(info, 'exclude'), `${SKIPPED.join('\n')}\n`);
@@ -387,17 +442,57 @@ export function openSnapshots(store: string, project: string, { folders = () => 
     if (had !== undefined) return had;
     const file = leftFile(root);
     const read = new Set(existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter((line) => line !== '').map((line) => line.slice(1).replace(/\\(.)/g, '$1')) : []);
+    // Written before folders went as one name: found again with the next look.
+    if (read.size > MOST_NAMES) {
+      rmSync(file);
+      read.clear();
+    }
     left.set(root, read);
     return read;
   };
+  /** Whether a path, relative and with `/`, is left out for its size: by its own name, or with a folder it is in. */
+  const isLeft = (known: ReadonlySet<string>, path: string): boolean => {
+    if (known.has(path)) return true;
+    for (let end = path.indexOf('/'); end >= 0; end = path.indexOf('/', end + 1)) if (known.has(path.slice(0, end + 1))) return true;
+    return false;
+  };
+  /**
+   * These names, with each folder in which nearly every file is one of them as one name (ending in `/`), the outermost
+   * that is so. A folder something is kept of is none: what is new in it would be left out with it.
+   */
+  const gathered = async (at: At, all: readonly string[], out: readonly string[], round: Round): Promise<string[]> => {
+    const kept = existsSync(at.index) ? (await git(['ls-files', '-z', '--cached'], undefined, at, round)).out.toString('utf8').split('\0') : [];
+    const [count, big] = [new Map<string, number>(), new Map<string, number>()];
+    const add = (to: Map<string, number>, path: string): void => {
+      for (let end = path.indexOf('/'); end >= 0; end = path.indexOf('/', end + 1)) to.set(path.slice(0, end + 1), (to.get(path.slice(0, end + 1)) ?? 0) + 1);
+    };
+    for (const path of [...all, ...kept]) add(count, path);
+    for (const path of out) add(big, path);
+    const has = new Map<string, number>();
+    for (const path of kept) add(has, path);
+    const found = new Set<string>();
+    for (const path of out) {
+      let name = path;
+      for (let end = path.indexOf('/'); end >= 0; end = path.indexOf('/', end + 1)) {
+        const folder = path.slice(0, end + 1);
+        const its = big.get(folder)!;
+        if (has.has(folder) || its < FEWEST || its < count.get(folder)! * NEARLY) continue;
+        name = folder;
+        break;
+      }
+      found.add(name);
+    }
+    return [...found];
+  };
   /** Of files not kept before, leaves out those too big; returns whether others are left out now than before. */
-  const leaveOut = async (root: string, fresh: readonly string[]): Promise<boolean> => {
+  const leaveOut = async (at: At, fresh: readonly string[], round: Round): Promise<boolean> => {
+    const { root } = at;
     const known = leftIn(root);
     const gone = [...known].filter((path) => !existsSync(join(root, path)));
     // A name with a line end in it cannot be written where git reads what to ignore.
     const names = fresh.filter((name) => !name.endsWith('/') && !name.includes('\n'));
     const sizes: { readonly name: string; readonly size: number }[] = [];
-    for (let from = 0; from < names.length; from += TOGETHER) {
+    for (let from = 0; from < names.length && round.ended === undefined; from += TOGETHER) {
       const seen = await Promise.all(names.slice(from, from + TOGETHER).map(async (name) => ({ name, size: await lstat(join(root, name)).then((stat) => stat.size, () => 0) })));
       sizes.push(...seen);
     }
@@ -410,22 +505,29 @@ export function openSnapshots(store: string, project: string, { folders = () => 
       sum -= size;
     }
     if (gone.length === 0 && out.length === 0) return false;
-    for (const path of gone) known.delete(path);
-    for (const path of out) known.add(path);
-    writeFileSync(leftFile(root), [...known].map((path) => `/${path.replace(/[\\*?[\]!# ]/g, '\\$&')}\n`).join(''));
+    const now = new Set([...known].filter((path) => !gone.includes(path)));
+    for (const path of now.size + out.length > mostNames ? await gathered(at, names, out, round) : out) now.add(path);
+    // Ended meanwhile: what was not looked at is not known.
+    if (round.ended !== undefined) return false;
+    if (now.size > MOST_NAMES) throw new Error(TOO_MANY);
+    left.set(root, now);
+    writeFileSync(leftFile(root), [...now].map((path) => `/${path.replace(/[\\*?[\]!# ]/g, '\\$&')}\n`).join(''));
     return true;
   };
 
   /** Undefined: git could not say. */
-  const lookAt = async ({ root, index }: At, passing: readonly string[]): Promise<Look | undefined> => {
+  const lookAt = async (at: At, passing: readonly string[], round: Round): Promise<Look | undefined> => {
+    const { root, index } = at;
     const began = performance.now();
-    const listed = await git(['ls-files', '-z', '-t', '--others', '--modified', '--deleted', '--exclude-standard', '--', '.', ...passing], undefined, { root, index }, TAKING_MS);
+    const listed = await git(['ls-files', '-z', '-t', '--others', '--modified', '--deleted', '--exclude-standard', '--', '.', ...passing], undefined, at, round);
     if (listed.code !== 0) return undefined;
     // Each with a letter before it: `?` new, `C` changed, `R` gone (then said to be changed too).
     const names = new Map<string, string>();
     for (const entry of listed.out.toString('utf8').split('\0')) if (entry !== '' && names.get(entry.slice(2)) !== 'R') names.set(entry.slice(2), entry[0]!);
-    const left = await leaveOut(root, [...names].flatMap(([name, mark]) => (mark === '?' ? [name] : [])));
-    for (const name of left ? leftIn(root) : []) if (names.get(name) === '?') names.delete(name);
+    // Of a folder not kept before they are known by now: keeping its files takes longer than naming them.
+    if (index === placeOf(root).index && !instructed.has(root)) knows(root, instructedIn([...names.keys()].filter((name) => INSTRUCTION_NAMES.includes(name.slice(name.lastIndexOf('/') + 1))).map((name) => `\t${name}\0`).join('')));
+    const left = await leaveOut(at, [...names].flatMap(([name, mark]) => (mark === '?' ? [name] : [])), round);
+    if (left) for (const [name, mark] of names) if (mark === '?' && isLeft(leftIn(root), name)) names.delete(name);
     return { names: [...names.keys()], kept: [...names.values()].filter((mark) => mark !== 'R').length, left, long: performance.now() - began > LONG_MS };
   };
 
@@ -456,7 +558,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
    * Git keeps nothing at all when one file cannot be read, or went while it looked: it is asked once more, without
    * those that cannot be read. Of them the tree has what was kept before, if anything was.
    */
-  const treeNow = async (at: At, passing: readonly string[], look: Look | undefined): Promise<string> => {
+  const treeNow = async (at: At, passing: readonly string[], look: Look | undefined, round: Round): Promise<string> => {
     const { root, index } = at;
     const first = !existsSync(index);
     const same = look?.names.length === 0;
@@ -466,16 +568,16 @@ export function openSnapshots(store: string, project: string, { folders = () => 
     unread.delete(index);
     if (first || !same || look.long) {
       const add = [...ADD, ...(first || (look?.kept ?? 0) > FEW ? AT_ONCE : []), 'add', '--all'];
-      let added = await git([...add, '--', '.', ...passing], undefined, at, TAKING_MS);
+      let added = await git([...add, '--', '.', ...passing], undefined, at, round);
       if (added.code !== 0 && added.code !== null) {
         unread.set(index, await unreadable(root, look?.names ?? []));
-        added = await git([...add, '--pathspec-from-file=-', '--pathspec-file-nul'], ['.', ...passing, ...unread.get(index)!.map((name) => `:(exclude,literal)${name}`)].join('\0'), at, TAKING_MS);
+        added = await git([...add, '--pathspec-from-file=-', '--pathspec-file-nul'], ['.', ...passing, ...unread.get(index)!.map((name) => `:(exclude,literal)${name}`)].join('\0'), at, round);
       }
       if (added.code !== 0) throw new Error(added.err);
     }
     // Every file of the index is read for these: only when one of them may be new or gone.
     const others = look === undefined || look.names.some((name) => name.endsWith('/') || INSTRUCTION_NAMES.includes(name.slice(name.lastIndexOf('/') + 1)));
-    const [tree] = await Promise.all([git(['write-tree'], undefined, at), others ? readLinks(root, index) : undefined]);
+    const [tree] = await Promise.all([git(['write-tree'], undefined, at, round), others ? readLinks(root, index, round) : undefined]);
     if (tree.code !== 0) throw new Error(tree.err);
     const name = tree.out.toString('utf8').trim();
     trees.set(index, name);
@@ -493,57 +595,100 @@ export function openSnapshots(store: string, project: string, { folders = () => 
 
   const takeAt = async (root: string): Promise<Tree | undefined> => {
     const at: At = placeOf(root);
+    const leave = await enter(root, 'snapshot');
+    const round = new Round();
+    const fail = (why: string): undefined => void whys.set(root, why);
     try {
+      // Another session may have found it too large while this one stood in line.
+      const rests = restsFor(root);
+      if (rests !== undefined) return fail(rests);
       if (!existsSync(root)) throw new Error('the folder is not there');
+      round.within(lookingMs, `its files cannot be listed in ${String(lookingMs / 1000)} s`);
       // The store is this session's alone and snapshots run one at a time, so a lock still there was left by a git
       // cut off in the middle (it took too long): without clearing it, every later snapshot would fail.
       rmSync(`${at.index}.lock`, { force: true });
       // What the folder's .gitignore and the store's own exclude hide is left out. It is listed: without that, a file
       // the next `.gitignore` stops hiding would look new, and undo would delete it.
       const hiding = async (): Promise<Buffer> => {
-        const listed = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], undefined, at);
+        const listed = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], undefined, at, round);
         if (listed.code !== 0) throw new Error(listed.err);
         return listed.out;
       };
-      const passing = await passed(root, at.index);
-      const [look, listed] = await Promise.all([lookAt(at, passing), hiding()]);
+      const passing = await passed(root, at.index, round);
+      const parts = [lookAt(at, passing, round), hiding()] as const;
+      const [look, listed] = await Promise.all(parts).catch(async (error: unknown) => {
+        // One of them is not enough: the other is not left at work, nor is the next one begun beside it.
+        await round.end((error as Error).message);
+        await Promise.allSettled(parts);
+        throw error;
+      });
       const out = look?.left === true ? await hiding() : listed;
-      const tree = await treeNow(at, passing, look);
+      if (round.ended !== undefined) throw new Error(round.ended);
+      round.within(TAKING_MS, `its files cannot be kept in ${String(TAKING_MS / 1000)} s`);
+      const tree = await treeNow(at, passing, look, round);
       // One that could not be read is there all the same: read later, it is not one made since.
       const hidden = await keep(Buffer.concat([out, ...(unread.get(at.index) ?? []).map((name) => Buffer.from(`${name}\0`))]));
       whys.delete(root);
       if (root === project) begun = true;
       return { tree, hidden };
     } catch (error) {
-      whys.set(root, `the snapshot could not be taken: ${(error as Error).message.trim().split('\n')[0] ?? ''}`);
-      return undefined;
+      const why = `the snapshot could not be taken: ${(error as Error).message.trim().split('\n')[0] ?? ''}`;
+      if (round.late || (error as Error).message === TOO_MANY) tookTooLong(root, why);
+      return fail(why);
+    } finally {
+      await round.end('it is over');
+      if (round.late && running.size === 0) sweep();
+      leave();
     }
   };
 
   const glanceAt = async (root: string): Promise<Tree | undefined> => {
     // An index of its own, begun from the turns' own whenever that one is newer: what they looked at is not read again.
     const { index, glance: own } = placeOf(root);
-    if (!existsSync(root)) return undefined;
-    rmSync(`${own}.lock`, { force: true });
-    const age = (path: string): number => (existsSync(path) ? statSync(path).mtimeMs : 0);
-    if (age(index) > age(own)) {
-      copyFileSync(index, own);
-      links.delete(own);
-      trees.delete(own);
-      if (links.has(index)) links.set(own, links.get(index)!);
-      if (trees.has(index)) trees.set(own, trees.get(index)!);
-      // As old as it is: git looks into a file written in the same moment as the index, and at no other of the same size and time.
-      const { atime, mtime } = statSync(index);
-      utimesSync(own, atime, mtime);
+    for (;;) {
+      if (closed || !existsSync(root) || restsFor(root) !== undefined || restsFor(own) !== undefined) return undefined;
+      const round = new Round();
+      let madeWay = false;
+      const leave = await enter(root, 'look', () => {
+        madeWay = true;
+        void round.end('a snapshot goes first');
+      });
+      try {
+        round.within(waitMs, 'it takes too long');
+        rmSync(`${own}.lock`, { force: true });
+        const age = (path: string): number => (existsSync(path) ? statSync(path).mtimeMs : 0);
+        if (age(index) > age(own)) {
+          copyFileSync(index, own);
+          links.delete(own);
+          trees.delete(own);
+          if (links.has(index)) links.set(own, links.get(index)!);
+          if (trees.has(index)) trees.set(own, trees.get(index)!);
+          // As old as it is: git looks into a file written in the same moment as the index, and at no other of the same size and time.
+          const { atime, mtime } = statSync(index);
+          utimesSync(own, atime, mtime);
+        }
+        const at = { root, index: own };
+        const passing = await passed(root, own, round);
+        const tree = await treeNow(at, passing, await lookAt(at, passing, round), round);
+        wasInTime(own);
+        return { tree };
+      } catch {
+        if (!madeWay) {
+          if (round.late) tookTooLong(own, 'it takes too long', MOST_LATE);
+          return undefined;
+        }
+      } finally {
+        await round.end('it is over');
+        leave();
+      }
     }
-    const at = { root, index: own };
-    const passing = await passed(root, own);
-    return treeNow(at, passing, await lookAt(at, passing)).then((tree) => ({ tree }), () => undefined);
   };
 
   /** The project's and each folder's at the same time; one of a folder that could not be taken is left out. */
   const all = async (one: (root: string) => Promise<Tree | undefined>): Promise<Taken | undefined> => {
-    if (!(await prepare())) return undefined;
+    const why = closedTo();
+    if (why !== undefined) whys.set(project, why);
+    if (why !== undefined || !(await prepare())) return undefined;
     const beside = folders();
     const [main, ...rest] = await Promise.all([project, ...beside].map(one));
     const also = rest.flatMap((tree, n) => (tree === undefined ? [] : [{ folder: beside[n]!, ...tree }]));
@@ -599,7 +744,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
 
   const lostAt = async (root: string, paths: readonly string[]): Promise<Lost[]> => {
     const all = (): Lost[] => paths.map((path) => ({ path, why: 'not-kept' }));
-    if (!(await prepare())) return all();
+    if (closedTo() !== undefined || !(await prepare())) return all();
     const at = { root, index: placeOf(root).index };
     const named = paths.map((path) => ({ path, name: relative(root, path) }));
     const checked = await git(['check-ignore', '--no-index', '-z', '--stdin'], Buffer.from(named.map((one) => one.name).filter((name) => name !== '').join('\0')), at);
@@ -607,7 +752,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
     if (checked.code !== 0 && checked.code !== 1) return all();
     const ignored = new Set(checked.out.toString('utf8').split('\0').filter((name) => name !== ''));
     const tooBig = leftIn(root);
-    const why = (name: string): Lost['why'] => (tooBig.has(name.split(sep).join('/')) ? 'not-kept' : 'ignored');
+    const why = (name: string): Lost['why'] => (isLeft(tooBig, name.split(sep).join('/')) ? 'not-kept' : 'ignored');
     const lost: Lost[] = named.filter((one) => ignored.has(one.name)).map((one) => ({ path: one.path, why: why(one.name) }));
     for (const name of unread.get(at.index) ?? []) if (named.some((one) => one.name === '' || name === one.name.split(sep).join('/') || name.startsWith(`${one.name.split(sep).join('/')}/`))) lost.push({ path: join(root, name), why: 'not-kept' });
     const looked = named.filter((one) => !ignored.has(one.name) && lstatSync(one.path, { throwIfNoEntry: false })?.isDirectory() === true);
@@ -619,19 +764,52 @@ export function openSnapshots(store: string, project: string, { folders = () => 
     return lost;
   };
 
+  /** Without what git ignores that was not there when this snapshot was taken. */
+  const cameSince = async (root: string, before: Tree | undefined, lost: readonly Lost[]): Promise<readonly Lost[]> => {
+    if (before?.hidden === undefined || !lost.some((one) => one.why === 'ignored')) return lost;
+    const hidden = await hiddenIn(before).catch(() => undefined);
+    if (hidden === undefined) return lost;
+    const isHidden = hides(hidden);
+    const wasThere = (path: string): boolean => {
+      const name = relative(root, path).split(sep).join('/');
+      return isHidden(name) || hidden.some((entry) => entry === `${name}/` || entry.startsWith(`${name}/`));
+    };
+    const keys = async (path: string): Promise<boolean> => holdsKeys(path) || (await keysUnder(path))?.length !== 0;
+    const stays = await Promise.all(lost.map(async (one) => one.why !== 'ignored' || wasThere(one.path) || (await keys(one.path))));
+    return lost.filter((_, n) => stays[n]);
+  };
+
   return {
     async take() {
-      next ??= (queue = queue.then(() => {
-        next = undefined;
-        return all(takeAt);
-      }).catch(() => undefined)) as Promise<Taken | undefined>;
+      if (goesOn !== undefined) return undefined;
+      let own = next;
+      if (own === undefined) {
+        own = queue.then(() => {
+          next = undefined;
+          return all(takeAt);
+        }).catch(() => undefined);
+        next = own;
+        queue = own;
+      }
       const longest = begun ? waitMs : firstMs;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<'late'>((done) => (timer = setTimeout(() => done('late'), longest)));
-      const taken = await Promise.race([next, late]);
+      const over = new Promise<'late'>((done) => (timer = setTimeout(() => done('late'), longest)));
+      const taken = await Promise.race([own, over]);
       clearTimeout(timer);
-      if (taken !== 'late') return taken;
-      whys.set(project, `the snapshot could not be taken: it takes longer than ${String(longest / 1000)} s`);
+      if (taken !== 'late') {
+        if (taken !== undefined) wasInTime(project);
+        return taken;
+      }
+      const why = `the snapshot could not be taken: it takes longer than ${String(longest / 1000)} s`;
+      whys.set(project, why);
+      if (goesOn === undefined) {
+        const first = !begun;
+        goesOn = own.finally(() => {
+          goesOn = undefined;
+          // The first may take its time; when the later ones do as well, they are of no use to any turn.
+          if (!first && !closed) tookTooLong(project, why, MOST_LATE);
+        });
+      }
       return undefined;
     },
     async close() {
@@ -640,9 +818,12 @@ export function openSnapshots(store: string, project: string, { folders = () => 
       for (const child of running) child.kill('SIGKILL');
       if (over.length > 0) await Promise.race([Promise.all(over), new Promise((done) => setTimeout(done, ENDING_MS).unref())]);
     },
-    glance() {
-      const seen = glances.then(() => all(glanceAt));
-      glances = seen.catch(() => undefined);
+    async glance() {
+      looking ??= all(glanceAt).catch(() => undefined).finally(() => (looking = undefined));
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const over = new Promise<undefined>((done) => (timer = setTimeout(() => done(undefined), waitMs)));
+      const seen = await Promise.race([looking, over]);
+      clearTimeout(timer);
       return seen;
     },
     async changes(from, to) {
@@ -677,7 +858,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
           // Not known what was hidden then: nothing can be said to have come since.
           if (out.length === 0 || before.hidden === undefined) return [];
           const [had, has] = await Promise.all([hiddenIn(before), hiddenIn(after)]);
-          return out.filter((path) => !had.includes(path) && (after.hidden === undefined || has.includes(path))).map((path) => join(root, path));
+          return out.filter((path) => !had.includes(path) && (after.hidden === undefined || has.includes(path))).map((path) => join(root, path.replace(/\/$/, '')));
         }),
       );
       return found.flat().sort();
@@ -714,17 +895,32 @@ export function openSnapshots(store: string, project: string, { folders = () => 
       }
       return found;
     },
-    async lost(paths) {
+    async lost(paths, since) {
       const roots = [project, ...folders()];
       const its = new Map<string | undefined, string[]>();
       for (const path of paths) {
         const root = holderOf(path, roots);
         its.set(root, [...(its.get(root) ?? []), path]);
       }
-      return (await Promise.all([...its].map(([root, some]) => (root === undefined ? some.map((path): Lost => ({ path, why: 'not-kept' })) : lostAt(root, some))))).flat();
+      const before = (root: string): Tree | undefined => (since === undefined ? undefined : root === project ? since : since.also?.find((one) => one.folder === root));
+      return (await Promise.all([...its].map(async ([root, some]) => (root === undefined ? some.map((path): Lost => ({ path, why: 'not-kept' })) : cameSince(root, before(root), await lostAt(root, some)))))).flat();
     },
     refOf: async (path) => refOf(path),
     instructed: (folder = project) => instructed.get(folder),
+    async told(ms) {
+      if (closedTo() !== undefined) return;
+      const known = async (root: string): Promise<void> => {
+        const { index } = placeOf(root);
+        // Kept before: the index names them, whatever has changed in the folder since.
+        const had = instructed.has(root) || !existsSync(index) ? undefined : await git(STAGED, undefined, { root, index });
+        if (had?.code === 0 && !instructed.has(root)) knows(root, instructedIn(had.out.toString('utf8')));
+        while (!instructed.has(root)) await new Promise<void>((done) => hears.add(done));
+      };
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const over = new Promise<void>((done) => (timer = setTimeout(done, ms)));
+      await Promise.race([Promise.all([project, ...folders()].map(known)), over]);
+      clearTimeout(timer);
+    },
     why: (folder = project) => whys.get(project) ?? whys.get(folder),
   };
 }

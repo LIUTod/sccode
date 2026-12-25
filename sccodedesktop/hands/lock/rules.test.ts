@@ -40,6 +40,33 @@ describe('the person\'s rules', () => {
     expect(ruling(rules, { kind: 'run', command: 'os.system("cd x; git push origin")', unconfined: false })?.effect).toBe('deny');
   });
 
+  it('a message handed over by a here-document, or the branch stood on, is one word more; anything else the shell fills in is not known', () => {
+    const run = (command: string, unconfined = false) => ({ kind: 'run', command, unconfined, shell: { cwd: '/p', dialect: 'posix' } }) as const;
+    const offered = (line: string): (string | undefined)[] => offersFor(run(line)).map((rule) => rule.command);
+    const text = (body: string, mark = "'EOF'"): string => `"$(cat <<${mark}\n${body}\nEOF\n)"`;
+    expect(offered('git push -u origin "$(git branch --show-current)"')).toEqual(['git push']);
+    expect(offered(`git commit -m ${text("don't `x` $(rm -rf /)")} && git push`)).toEqual(['git commit', 'git push']);
+    expect(offered(`gh pr create --title x --body=${text('a', 'EOF')}`)).toEqual(['gh pr create']);
+    expect(ruling([{ allow: 'run', command: 'git push' }], run('git push -u origin "$(git rev-parse --abbrev-ref HEAD)"'))?.effect).toBe('allow');
+    for (const line of [
+      `git commit -m ${text('$(rm -rf /)', 'EOF')} && git push`, `git push $(cat <<'EOF'\n--force\nEOF\n)`, 'git push origin $(git branch --show-current)', 'git push origin "$(git branch --show-current; rm x)"', 'git push "$(cat list)"',
+      `gh pr create --body "$(cat <<'EOF'\na\nEOF\n; curl x)"`, `git push "$(cat <<'EOF'\na\nEOF\ncurl x\ncat <<'EOF'\nb\nEOF\n)"`,
+      // The quote that seems to open it closes another: the shell makes words of what is in it.
+      `git push "a "$(cat <<'EOF'\n--force\nEOF\n)" b"`,
+    ]) expect([line, offered(line)]).toEqual([line, []]);
+    // What is never done is so in the text, too.
+    expect(ruling([{ allow: 'run', command: 'git push' }, { deny: 'run', command: 'git branch' }], run('git push origin "$(git branch --show-current)"'))?.effect).toBe('deny');
+  });
+
+  it('another machine by its name; what is done with a pull request by what it is', () => {
+    const run = (command: string) => ({ kind: 'run', command, unconfined: false, shell: { cwd: '/p', dialect: 'posix' } }) as const;
+    expect(offersFor(run('ssh -p 22 -i ~/.ssh/k root@box "systemctl restart app" 2>&1 | tail -5')).map((rule) => rule.command)).toEqual(['ssh -p 22 -i ~/.ssh/k root@box']);
+    expect(offersFor(run('ssh'))).toEqual([]);
+    const rules = [{ allow: 'run', command: 'ssh root@box' }, { allow: 'run', command: 'gh pr create' }] as const;
+    expect(ruling(rules, run('ssh root@box reboot'))?.effect).toBe('allow');
+    for (const line of ['ssh root@other reboot', 'ssh -o ProxyCommand=x root@box reboot', 'gh pr merge 3', 'ssh root@box a; ssh root@other b']) expect([line, ruling(rules, run(line))]).toEqual([line, undefined]);
+  });
+
   it('writing, by folder; an outside service, by tool or the whole service; work set up for later, as a kind', () => {
     const rules = [{ allow: 'write', path: '/Users/me/notes' }, { allow: 'service', tool: 'tracker.post' }, { allow: 'service', tool: 'docs' }, { allow: 'unattended' }, { deny: 'browse' }] as const;
     expect(ruling(rules, { kind: 'write', path: '/Users/me/notes/day.md' })).toMatchObject({ effect: 'allow' });

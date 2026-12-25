@@ -36,10 +36,13 @@ export function down(settings: Settings, kit: Pick<ScriptKit, 'wait' | 'live' | 
   })();
 }
 
-/** What addresses answer with in the self-test: one server on this computer, one gateway; nothing else is there. */
+/** What addresses answer with in the self-test: one server on this computer, one gateway, two services that say what is left; nothing else is there. */
 export const fakeFetchJson: NonNullable<HostSetup['fetchJson']> = async (url) => {
   await new Promise((done) => setTimeout(done, 500));
   if (url.startsWith('http://127.0.0.1:11434/')) return { data: [{ id: 'local-coder-30b' }, { id: 'local-small-8b' }] };
   if (url.startsWith('https://gateway.example.com/')) return { data: Array.from({ length: 9 }, (_, n) => ({ id: `gateway-model-${String(n + 1)}` })) };
+  if (url === 'https://api.deepseek.com/user/balance') return { is_available: true, balance_infos: [{ currency: 'USD', total_balance: '0.00' }, { currency: 'CNY', total_balance: '110.00' }] };
+  if (url === 'https://todapi.work/v1/models') return { data: ['deepseek-v4-flash', 'deepseek-v4-pro', 'kimi-k2.6', 'MiniMax-M3'].map((id) => ({ id })) };
+  if (url === 'https://todapi.work/v1/usage') return { mode: 'unrestricted', remaining: 12.345, unit: 'USD', balance: 12.345 };
   throw new Error('fetch failed');
 };

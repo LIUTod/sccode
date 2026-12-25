@@ -1,15 +1,16 @@
 /**
- * One conversation made up in every format that can be read (`formats.ts`, `stores.ts`), written where the catalogue
- * says an agent keeps it, in the folder of a person made up too. For the tests and the window's self-test
+ * One conversation made up in every format that can be read (`formats.ts`, `stores.ts`), and outside services and a
+ * skill (`setup.ts`), written where the catalogue says an agent keeps them, in the folder of a person made up too. For the tests and the window's self-test
  * (`surfaces/desktop/selftest-seed/import.mjs`); nothing in the product uses it.
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { zstdCompressSync } from 'node:zlib';
 
 import { homeOf, type OtherAgent } from './catalog.ts';
+import { serviceFiles } from './setup.ts';
 
 /** What each says, however it is written; `hidden` stands in every file and is never to be shown. */
 export const TOLD = { title: '购物车总价取整', asked: '满减和优惠券叠加时总价算错了，查一下原因', path: 'src/cart/total.ts', gave: 'return Math.round(sum) * rate;', said: '原因是先取整再打折。已改为先算完折扣再取整。', hidden: '（不该显示）' };
@@ -156,4 +157,24 @@ const writers: Readonly<Record<string, Writer>> = {
 /** One conversation of each agent given, had in `project`, in the folder of `person`; the latest of the first. */
 export function madeUpElsewhere(agents: readonly OtherAgent[], person: string, project: string, now: number = Date.now()): void {
   agents.forEach((agent, n) => writers[agent.format]!(homeOf(agent, person), agent, project, now - (n + 1) * 3_600_000, `6f1c2a40-0000-4000-8000-${String(n).padStart(12, '0')}`));
+}
+
+/** What each was set up with: its own names in `services`, by what comes with them, and one skill, its name ending with the agent's id. The key is in every file and is never to be shown. */
+export const SET_UP = { key: 'not-to-be-shown', services: { tracker: ['npx', 'TRACKER_TOKEN'], docs: ['docs.example'] }, skill: { name: 'release-notes', about: '按提交记录写发布说明' } };
+
+/** Two outside services and a skill of each agent given that can have them, in the folder of `person`. */
+export function madeUpSetup(agents: readonly OtherAgent[], person: string): void {
+  for (const agent of agents) {
+    const [file] = serviceFiles(agent, person);
+    if (file !== undefined) {
+      const [way] = agent.services!.under;
+      const tracker = { command: 'npx', args: ['-y', `${agent.id}-tracker`], env: { TRACKER_TOKEN: SET_UP.key } };
+      const docs = { url: 'https://docs.example/mcp' };
+      const table = (name: string, values: object): string => `[${[...way!, name].join('.')}]\n${Object.entries(values).map(([key, value]) => `${key} = ${JSON.stringify(value)}\n`).join('')}\n`;
+      put(file, extname(file) === '.toml' ? table('tracker', { command: tracker.command, args: tracker.args }) + table('tracker.env', tracker.env) + table('docs', docs) : `${JSON.stringify([...way!].reverse().reduce<object>((inner, name) => ({ [name]: inner }), { tracker, docs }), null, 2)}\n`);
+    }
+    const { about } = SET_UP.skill;
+    const name = `${SET_UP.skill.name}-${agent.id}`;
+    for (const folder of agent.skills?.folders.slice(0, 1) ?? []) put(join(homeOf(agent.setup ?? agent, person), ...folder, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${about}\n---\n\n${about}（${agent.id}）。\n`);
+  }
 }

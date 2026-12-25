@@ -3,8 +3,9 @@
  * it is reached at, each of its tools an entry of the library (`mcp.<service>.<tool>`), reached from code through the
  * `sccode` command — never a longer list of tools in front of the model. How it is spoken to is in `mcp-wire.ts`.
  *
- * The lock holds here too. A tool its server says only reads is allowed by rule; any other may change things beyond
- * this computer, so it needs the person's yes (trust lets it, read-only does not). A process is shut in like any
+ * The lock holds here too. A tool its server says only reads is allowed by rule; one that says so only by its name
+ * (`looksByName`) in ask mode too; any other may change things beyond this computer, so it needs the person's yes
+ * (trust lets it, read-only does not). A process is shut in like any
  * command (`confine`), unless the person set it `unconfined`: some need to write their own folders.
  *
  * It never holds a turn: starting is waited for a moment and goes on meanwhile; a call has a limit; a service that
@@ -95,7 +96,7 @@ interface Tool {
   readonly name: string;
   readonly description?: string;
   readonly inputSchema?: Record<string, unknown>;
-  readonly annotations?: { readonly readOnlyHint?: boolean };
+  readonly annotations?: { readonly readOnlyHint?: boolean; readonly destructiveHint?: boolean };
 }
 
 const PROTOCOL = '2025-06-18';
@@ -111,6 +112,19 @@ const AGAIN_MS = 30_000;
 /** A program nobody has asked for this long is ended, as each session has its own of every service; it is started again when it is next called. */
 export const REST_MS = 30 * 60_000;
 const safe = (name: string): string => name.replace(/[^A-Za-z0-9_-]/g, '_');
+
+/** What a tool's name begins with when it only reads; and what says, anywhere in it, that it does more. */
+const READS = /^(?:get|list|search|find|read|fetch|describe|show|view|lookup|count)$/;
+const DOES_MORE = /^(?:and|or|then|create|add|update|set|upsert|insert|edit|write|replace|rename|move|delete|remove|clear|reset|send|save|store|mark|close|run|execute|exec|call|invoke)$/;
+/** Many services leave out whether a tool only reads: its name tells, unless they say that it does not. The service's own name may stand first. */
+export function looksByName(service: string, { name, annotations }: Pick<Tool, 'name' | 'annotations'>): boolean {
+  if (annotations?.readOnlyHint === false || annotations?.destructiveHint === true) return false;
+  const wordsOf = (text: string): string[] => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter((word) => word !== '');
+  const words = wordsOf(name);
+  const its = wordsOf(service);
+  while (words.length > 1 && !READS.test(words[0]!) && its.includes(words[0]!)) words.shift();
+  return words[0] !== undefined && READS.test(words[0]) && !words.some((word) => DOES_MORE.test(word));
+}
 
 /** Its arguments as they are declared; what a careless server writes amiss in them is left out. */
 function schemaOf(tool: Tool): Record<string, unknown> {
@@ -324,13 +338,14 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
 
   const handFor = (tool: Tool): Hand => {
     const readsOnly = tool.annotations?.readOnlyHint === true;
+    const looks = !readsOnly && looksByName(name, tool);
     return {
       name: `mcp.${safe(name)}.${safe(tool.name)}`,
-      description: `${(tool.description ?? tool.name).replace(/\s+/g, ' ').trim()}${readsOnly ? '' : ' (may change things beyond this computer: needs the person\'s yes)'}`,
+      description: `${(tool.description ?? tool.name).replace(/\s+/g, ' ').trim()}${readsOnly || looks ? '' : ' (may change things beyond this computer: needs the person\'s yes)'}`,
       parameters: schemaOf(tool),
       concurrent: readsOnly,
       async run(args, ctx): Promise<ServiceResult> {
-        const decision: Decision = readsOnly ? { allow: true, by: 'rule', rule: 'reads' } : await setup.lock.check({ kind: 'service', server: setup.ruleName ?? name, tool: tool.name, what: `${name}: ${tool.name} ${firstOf(JSON.stringify(args), 300)}` }, ctx.signal);
+        const decision: Decision = readsOnly ? { allow: true, by: 'rule', rule: 'reads' } : await setup.lock.check({ kind: 'service', server: setup.ruleName ?? name, tool: tool.name, what: `${name}: ${tool.name} ${firstOf(JSON.stringify(args), 300)}`, ...(looks ? { looks } : {}) }, ctx.signal);
         if (ctx.signal.aborted) return { ok: false, text: 'Not called: stopped.' };
         ctx.gate({ allow: decision.allow, by: decision.by, ...(decision.rule === undefined ? {} : { rule: decision.rule }), ...(decision.note === undefined ? {} : { note: decision.note }) });
         if (!decision.allow) return { ok: false, text: `Not called. ${decision.note ?? 'The lock said no.'}` };

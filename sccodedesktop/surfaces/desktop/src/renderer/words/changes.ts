@@ -132,6 +132,7 @@ export const words: Readonly<Record<string, string>> = {
   按列表排列: 'Show as a list',
   按文件夹排列: 'Group by folder',
   '没有项目快照：通过命令修改的文件未列出。': 'No project snapshot: files changed by commands are not listed.',
+  '文件过多：未跟踪的文件未列出。': 'Too many files: untracked files are not listed.',
   '仅列出前 {n} 个文件。': 'Only the first {n} files are listed.',
   '无法读取改动：{error}': 'Could not read the changes: {error}',
   '此项目不是 git 仓库。': 'This project is not a git repository.',

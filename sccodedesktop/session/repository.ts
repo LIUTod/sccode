@@ -21,7 +21,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { killGroup, personsEnvironment, printedText, real, rewritten, type Environment } from '@sccode/hands';
 
 import { stampOf } from './fileside.ts';
-import { gitProgram, LOOK, LOOK_ENV, NOT_FROM_HERE, passingOver, programAt, type Over } from './gitlook.ts';
+import { gitProgram, LOOK, LOOK_ENV, NOT_FROM_HERE, oneAtATime, oneThread, passingOver, programAt, type Over } from './gitlook.ts';
 import type { Unknown } from './programs.ts';
 import { replaced, type Stretch } from './stretch.ts';
 
@@ -286,7 +286,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
   };
   const git = (cwd: string, args: readonly string[], more?: Running): Promise<Ran> => run(cwd, 'git', [...(more?.settings ?? []), ...args], more);
   /** Asked, not told: nothing changes, and not for longer than one waits for an answer. */
-  const ask = (cwd: string, args: readonly string[], env?: Readonly<Record<string, string>>): Promise<Ran> => git(cwd, args, { settings: LOOK, env: { ...LOOK_ENV, ...env }, timeout: LOOK_MS });
+  const ask = (cwd: string, args: readonly string[], env?: Readonly<Record<string, string>>): Promise<Ran> => git(cwd, args, { settings: [...LOOK, ...oneThread(cwd)], env: { ...LOOK_ENV, ...env }, timeout: LOOK_MS });
   /** For a question that reads the project's files, when nobody pressed anything. */
   const over = (cwd: string): Promise<Over> => passingOver((args) => ask(cwd, args));
 
@@ -470,64 +470,66 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     throw error;
   };
 
+  const lookNow = async (project: string): Promise<RepositoryView | undefined> => {
+    const place = await placeOf(project);
+    if (place === undefined) return undefined;
+    const doing = doingIn(place);
+    const [{ branch, conflicts, staged, partly }, remotes] = await Promise.all([statusOf(place), remotesOf(place)]);
+    const lastOf = async (): Promise<RepositoryView['last']> => {
+      if (place.head === undefined) return undefined;
+      const undo = doing === undefined && madeHere.get(place.folder) === place.head && !(await isPushed(place, place.head)) && !(await isMerge(place, place.head));
+      return { commit: place.head, subject: words(await ask(place.root, ['log', '-1', '--format=%s', 'HEAD'])), ...(undo ? { undo: true as const } : {}) };
+    };
+    const between = async (): Promise<Pick<RepositoryView, 'to' | 'follows' | 'outgoing' | 'ahead' | 'behind' | 'pull'>> => {
+      const none = { outgoing: [], ahead: 0, behind: 0 };
+      const ways = branch === undefined ? undefined : await waysOf(place, branch, remotes);
+      if (ways === undefined) return none;
+      const { out, from, its } = ways;
+      const listing = async (range: readonly string[]): Promise<CommitView[]> =>
+        listed((await ask(place.root, ['log', '-z', `-${String(MOST_OUTGOING)}`, '--format=%H%x09%an%x09%s', ...range, '--'])).out).map((line) => {
+          const [commit = '', by = '', ...subject] = line.split('\t');
+          return { commit, subject: subject.join('\t'), by };
+        });
+      const count = async (range: readonly string[]): Promise<number> => Number(words(await ask(place.root, ['rev-list', '--count', ...range, '--'])));
+      const at = async (ref: string): Promise<string | undefined> => {
+        const found = await ask(place.root, ['rev-parse', '--verify', '--quiet', ref]);
+        return found.code === 0 ? words(found) : undefined;
+      };
+      const [there, tip] = await Promise.all([at(out.ref), at(from.ref)]);
+      const to = { remote: out.remote, branch: out.branch };
+      const follows = its !== '' && there !== undefined && its === out.ref ? { follows: true as const } : {};
+      if (place.head === undefined) return { to, ...follows, ...none };
+      const range = there !== undefined ? [`${out.ref}..HEAD`] : ['HEAD', '--not', `--remotes=${out.remote}`];
+      const [outgoing, ahead, behind, incoming, coming, own] = await Promise.all([
+        listing(range),
+        count(range),
+        there === undefined ? 0 : count([`HEAD..${out.ref}`]),
+        tip === undefined ? [] : listing([`HEAD..${tip}`]),
+        tip === undefined ? 0 : count([`HEAD..${tip}`]),
+        tip === undefined ? 0 : count([`${tip}..HEAD`]),
+      ]);
+      return {
+        to,
+        ...follows,
+        outgoing: outgoing.map(({ commit, subject }) => ({ commit, subject })),
+        ahead,
+        behind,
+        ...(tip === undefined ? {} : { pull: { remote: from.remote, branch: from.branch, commit: tip, incoming, count: coming, forward: own === 0 } }),
+      };
+    };
+    const wordsReady = (): string => {
+      const file = join(place.folder, 'MERGE_MSG');
+      return doing === undefined || !isFile(file) ? '' : readFileSync(file, 'utf8').split('\n').filter((line) => !line.startsWith('#')).join('\n').trim();
+    };
+    const [message, heard] = [wordsReady(), heardAt(place)];
+    const unmarked = conflicts.slice(0, MOST_READ).filter((path) => !isMarked(join(place.root, path)));
+    const [last, out] = await Promise.all([lastOf(), between()]);
+    return { ...(branch === undefined ? {} : { branch }), ...(last === undefined ? {} : { last }), remotes, ...out, ...(heard === undefined ? {} : { heard: new Date(heard).toISOString() }), ...(doing === undefined ? {} : { doing }), ...(message === '' ? {} : { message }), ...(unmarked.length === 0 ? {} : { unmarked }), conflicts, staged, partly };
+  };
+
   return {
     run,
-    async look(project) {
-      const place = await placeOf(project);
-      if (place === undefined) return undefined;
-      const doing = doingIn(place);
-      const [{ branch, conflicts, staged, partly }, remotes] = await Promise.all([statusOf(place), remotesOf(place)]);
-      const lastOf = async (): Promise<RepositoryView['last']> => {
-        if (place.head === undefined) return undefined;
-        const undo = doing === undefined && madeHere.get(place.folder) === place.head && !(await isPushed(place, place.head)) && !(await isMerge(place, place.head));
-        return { commit: place.head, subject: words(await ask(place.root, ['log', '-1', '--format=%s', 'HEAD'])), ...(undo ? { undo: true as const } : {}) };
-      };
-      const between = async (): Promise<Pick<RepositoryView, 'to' | 'follows' | 'outgoing' | 'ahead' | 'behind' | 'pull'>> => {
-        const none = { outgoing: [], ahead: 0, behind: 0 };
-        const ways = branch === undefined ? undefined : await waysOf(place, branch, remotes);
-        if (ways === undefined) return none;
-        const { out, from, its } = ways;
-        const listing = async (range: readonly string[]): Promise<CommitView[]> =>
-          listed((await ask(place.root, ['log', '-z', `-${String(MOST_OUTGOING)}`, '--format=%H%x09%an%x09%s', ...range, '--'])).out).map((line) => {
-            const [commit = '', by = '', ...subject] = line.split('\t');
-            return { commit, subject: subject.join('\t'), by };
-          });
-        const count = async (range: readonly string[]): Promise<number> => Number(words(await ask(place.root, ['rev-list', '--count', ...range, '--'])));
-        const at = async (ref: string): Promise<string | undefined> => {
-          const found = await ask(place.root, ['rev-parse', '--verify', '--quiet', ref]);
-          return found.code === 0 ? words(found) : undefined;
-        };
-        const [there, tip] = await Promise.all([at(out.ref), at(from.ref)]);
-        const to = { remote: out.remote, branch: out.branch };
-        const follows = its !== '' && there !== undefined && its === out.ref ? { follows: true as const } : {};
-        if (place.head === undefined) return { to, ...follows, ...none };
-        const range = there !== undefined ? [`${out.ref}..HEAD`] : ['HEAD', '--not', `--remotes=${out.remote}`];
-        const [outgoing, ahead, behind, incoming, coming, own] = await Promise.all([
-          listing(range),
-          count(range),
-          there === undefined ? 0 : count([`HEAD..${out.ref}`]),
-          tip === undefined ? [] : listing([`HEAD..${tip}`]),
-          tip === undefined ? 0 : count([`HEAD..${tip}`]),
-          tip === undefined ? 0 : count([`${tip}..HEAD`]),
-        ]);
-        return {
-          to,
-          ...follows,
-          outgoing: outgoing.map(({ commit, subject }) => ({ commit, subject })),
-          ahead,
-          behind,
-          ...(tip === undefined ? {} : { pull: { remote: from.remote, branch: from.branch, commit: tip, incoming, count: coming, forward: own === 0 } }),
-        };
-      };
-      const wordsReady = (): string => {
-        const file = join(place.folder, 'MERGE_MSG');
-        return doing === undefined || !isFile(file) ? '' : readFileSync(file, 'utf8').split('\n').filter((line) => !line.startsWith('#')).join('\n').trim();
-      };
-      const [message, heard] = [wordsReady(), heardAt(place)];
-      const unmarked = conflicts.slice(0, MOST_READ).filter((path) => !isMarked(join(place.root, path)));
-      const [last, out] = await Promise.all([lastOf(), between()]);
-      return { ...(branch === undefined ? {} : { branch }), ...(last === undefined ? {} : { last }), remotes, ...out, ...(heard === undefined ? {} : { heard: new Date(heard).toISOString() }), ...(doing === undefined ? {} : { doing }), ...(message === '' ? {} : { message }), ...(unmarked.length === 0 ? {} : { unmarked }), conflicts, staged, partly };
-    },
+    look: (project) => oneAtATime(`repository:${project}`, () => lookNow(project)),
 
     async branches(project) {
       const place = await placeOf(project);

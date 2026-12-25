@@ -8,6 +8,9 @@ const system = vi.hoisted(() => {
     /** In the registry; undefined: never chosen. */
     taskbar: 'dark' as 'dark' | 'light' | undefined,
     asked: 0,
+    /** What the icon hears, by its name. */
+    hears: {} as Record<string, (event: object) => void>,
+    did: [] as string[],
     theme: {
       shouldUseDarkColors: true,
       shouldUseDarkColorsForSystemIntegratedUI: true,
@@ -28,7 +31,9 @@ const here = vi.hoisted(() => {
 vi.mock('electron', () => {
   const image = { addRepresentation: () => {}, setTemplateImage: () => {} };
   class Tray {
-    on(): void {}
+    on(name: string, listener: (event: object) => void): void {
+      system.hears[name] = listener;
+    }
     setImage(): void {}
     setToolTip(): void {}
     setContextMenu(): void {}
@@ -49,9 +54,9 @@ import { TrayIcon } from './tray.ts';
 
 Object.defineProperty(process, 'platform', { value: here });
 
-const standing = { waiting: [], running: 0, jobs: 0, programs: 0, goals: 0, later: 0 };
+const standing = { waiting: [], counted: true, going: [], running: 0, jobs: 0, programs: 0, goals: 0, later: 0 };
 const made = (): TrayIcon => {
-  const icon = new TrayIcon({ open: () => {}, session: () => {}, fresh: () => {}, quit: () => {} });
+  const icon = new TrayIcon({ open: () => void system.did.push('open'), session: () => {}, fresh: () => {}, settings: () => {}, quit: () => {}, small: () => void system.did.push('small') });
   icon.show(standing, 'zh');
   return icon;
 };
@@ -76,5 +81,15 @@ describe('Windows: the icon is drawn for the taskbar, which has a shade of its o
     system.taskbar = 'dark';
     await vi.advanceTimersByTimeAsync(3000);
     expect(icon.shade).toBe('dark');
+  });
+});
+
+describe('Windows: a press on the icon', () => {
+  it('opens the small window, two quick ones the app; the menu is the system’s own, on the other button', () => {
+    made();
+    system.hears['click']?.({});
+    system.hears['double-click']?.({});
+    expect(system.did).toEqual(['small', 'open']);
+    expect(system.hears['right-click']).toBeUndefined();
   });
 });

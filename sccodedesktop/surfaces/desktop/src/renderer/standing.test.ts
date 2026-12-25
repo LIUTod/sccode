@@ -25,7 +25,7 @@ describe('how the work stands, for the tray and the badge', () => {
     expect(atWork(doing)).toEqual({ running: 1, jobs: 1, goals: 2, later: 1 });
   });
 
-  it('says each thing that waits in the words of the card, under its session’s title', () => {
+  it('says each thing that waits, and each session at work that does not, under its title', () => {
     const asks = [
       { question: 1, session: 'a', kind: 'key', text: 'run: npm install' },
       { question: 2, session: 'b', kind: 'answer', text: '哪一个？' },
@@ -33,19 +33,21 @@ describe('how the work stands, for the tray and the badge', () => {
       // Of the same step: on the card of the first.
       { question: 4, session: 'b', kind: 'answer', text: '什么时候？' },
     ];
-    const kept = state(asks, [{ id: 'a', title: '整理依赖' }, { id: 'b', title: '' }], { b: { lines: [{ kind: 'said', who: 'person', text: '写迁移脚本' }] } });
-    expect(standingOf(kept, { a: { turn: { n: 1, by: 'person', since: '' } }, c: { jobs: 1 } })).toEqual({
+    const kept = state(asks, [{ id: 'a', title: '整理依赖' }, { id: 'b', title: '' }, { id: 'd', title: '修复构建', project: '/work/shop' }], { b: { lines: [{ kind: 'said', who: 'person', text: '写迁移脚本' }] } });
+    expect(standingOf(kept, { a: { turn: { n: 1, by: 'person', since: '' } }, c: { jobs: 1 }, d: { turn: { n: 1, by: 'person', since: '' } } })).toEqual({
       waiting: [
-        { session: 'a', kind: 'key', title: '整理依赖', words: '运行命令 npm install' },
-        { session: 'b', kind: 'answer', title: '写迁移脚本', words: '2 个问题：哪一个？' },
-        { session: 'c', kind: 'key', title: '新会话', words: 'something the lock says' },
+        { session: 'a', kind: 'key', title: '整理依赖' },
+        { session: 'b', kind: 'answer', title: '写迁移脚本' },
+        { session: 'c', kind: 'key', title: '新会话' },
       ],
-      running: 1,
+      // Held on questions of their own, both that are at work.
+      going: [{ session: 'd', title: '修复构建' }],
+      running: 2,
       jobs: 1,
       goals: 0,
       later: 0,
     });
     setPrefs({ language: 'en' });
-    expect(standingOf(kept, {}).waiting.map((one) => `${one.title} / ${one.words}`)).toEqual(['整理依赖 / Run a command npm install', '写迁移脚本 / 2 questions: 哪一个？', 'New session / something the lock says']);
+    expect(standingOf(kept, {}).waiting.map((one) => one.title)).toEqual(['整理依赖', '写迁移脚本', 'New session']);
   });
 });

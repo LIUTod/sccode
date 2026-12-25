@@ -42,6 +42,8 @@ function held(places: Places): string[] {
   ];
 }
 
+const LISTS_WHAT_RUNS = ['/bin/ps', '/usr/bin/top'];
+
 /**
  * The Seatbelt profile. Everything is allowed, then every file write denied; then the table's entries, least specific
  * first, each allowing or denying writes again, so the most specific one wins (later rules win in Seatbelt). Then the
@@ -52,7 +54,7 @@ function held(places: Places): string[] {
  * `/private/var/…`, never the `/var/…` link.
  */
 export function seatbeltProfile(places: Places): string {
-  const rules = entries(places).map((entry) => `(${entry.kind === 'wall' ? 'deny' : 'allow'} file-write* (subpath ${quoted(entry.path)}))`);
+  const rules = entries(places).map((entry) => `(${entry.kind === 'wall' || entry.kind === 'kept' ? 'deny' : 'allow'} file-write* (subpath ${quoted(entry.path)}))`);
   return [
     '(version 1)',
     '(allow default)',
@@ -70,6 +72,9 @@ export function seatbeltProfile(places: Places): string {
     ...places.closed.flatMap((path) => [`(deny network-outbound (literal ${quoted(path)}))`, `(deny file-write* (literal ${quoted(path)}))`]),
     '(deny appleevent-send)',
     '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))',
+    // The system starts no program that runs as another user from inside. The two that list what runs are such, and
+    // write nothing but what they print.
+    ...LISTS_WHAT_RUNS.map((path) => `(allow process-exec (literal ${quoted(path)}) (with no-sandbox))`),
   ].join('\n');
 }
 
@@ -87,7 +92,7 @@ export function bwrapArguments(places: Places, runtime = process.env['XDG_RUNTIM
     '--proc', '/proc',
     ...entries(places)
       .filter((entry) => existsSync(entry.path))
-      .flatMap((entry) => [entry.kind === 'wall' ? '--ro-bind' : '--bind', entry.path, entry.path]),
+      .flatMap((entry) => [entry.kind === 'wall' || entry.kind === 'kept' ? '--ro-bind' : '--bind', entry.path, entry.path]),
     ...places.unreadable.filter((path) => existsSync(path)).flatMap((path) => (statSync(path).isDirectory() ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path])),
     ...places.closed.filter((path) => existsSync(path)).flatMap((path) => ['--ro-bind', '/dev/null', path]),
     ...(runtime !== undefined && runtime !== '' && existsSync(runtime) ? ['--tmpfs', runtime] : []),

@@ -20,14 +20,21 @@
  * and no rule answers.
  * - What a command does that cannot be taken back (`danger.ts`), run by itself or entered in a terminal: the person is
  * asked each time, in careful and in ask mode; none of their rules answers for them, and no yes becomes one.
+ *
+ * Whatever may change something waits here first for what is kept of how things were before the turn (`ready`): the
+ * model is asked and reads meanwhile, and nothing is touched before there is something to go back to.
  */
+
+import { statSync } from 'node:fs';
 
 import { looking, readable, readOnly, real, unlocked, writeVerdict, type Places } from './places.ts';
 import type { Confinement } from './confine.ts';
 import { dangersIn, outwardIn, type Danger, type LostIn } from './danger.ts';
 import { looksOnly } from './looks.ts';
 import type { Dialect } from './reading.ts';
+import { isOwn } from './opened.ts';
 import { homeNamed } from './ours.ts';
+import { OUTWARD_IN_CODE } from './outward.ts';
 import { describeRule, offersFor, onlyCalls, ruling } from './rules.ts';
 import { holding, keysNamed, keysUnder } from './secrets.ts';
 import type { Rule } from '@sccode/home/store';
@@ -48,12 +55,14 @@ export type Action =
    * `sccode` in it is this session's own command, whose every call is asked about by what it does. `typed`: entered in
    * a terminal, or what one is opened with: it runs in the terminal's table, not in one of its own. `also`: what it may
    * be instead, as far as the terminal shows it: each is looked at, and the first that asks is the one asked about.
-   * `unread`: the terminal does not show all of it.
+   * `unread`: the terminal does not show all of it. `opens`: folders outside the project that are open to it, each with
+   * a yes of its own (`write`, `folder`). `agreed`: the terminal it is entered in was opened without the lock by the
+   * person's yes, which holds for what is entered there after. `begins`: what a terminal is opened with.
    */
-  | { readonly kind: 'run'; readonly command: string; readonly unconfined: boolean; readonly shell?: { readonly cwd: string; readonly dialect?: Dialect }; readonly library?: true; readonly typed?: true; readonly also?: readonly string[]; readonly unread?: true }
+  | { readonly kind: 'run'; readonly command: string; readonly unconfined: boolean; readonly shell?: { readonly cwd: string; readonly dialect?: Dialect }; readonly library?: true; readonly typed?: true; readonly also?: readonly string[]; readonly unread?: true; readonly opens?: readonly string[]; readonly agreed?: true; readonly begins?: true }
   /**
    * `proposed`: worked out only when the person is asked; undefined when it cannot be shown as text. `folder`: anything
-   * in that folder, for as long as the terminal it is asked for is open.
+   * in that folder, for the command it is asked for, or as long as its terminal is open.
    */
   | { readonly kind: 'write'; readonly path: string; readonly proposed?: () => Proposed | undefined; readonly folder?: true }
   | { readonly kind: 'read'; readonly path: string }
@@ -61,8 +70,8 @@ export type Action =
   | { readonly kind: 'seed'; readonly path: string; readonly theirs: boolean; readonly proposed?: () => Proposed | undefined }
   /** Setting up work that will run when no one is watching (a schedule). */
   | { readonly kind: 'unattended'; readonly what: string }
-  /** An outside service's tool that may change things beyond this computer; which service and tool, for the person's rules. */
-  | { readonly kind: 'service'; readonly what: string; readonly server?: string; readonly tool?: string }
+  /** An outside service's tool that may change things beyond this computer; which service and tool, for the person's rules. `looks`: by its name it only reads there. */
+  | { readonly kind: 'service'; readonly what: string; readonly server?: string; readonly tool?: string; readonly looks?: true }
   /** Starting the outside services a project's own file names: what each would run or reach; `changed`: a yes was for what the file said before. */
   | { readonly kind: 'services'; readonly what: string; readonly changed: boolean }
   /** Acting on a web page in the browser (a click, a key, typing, a script): read-only does not; otherwise the model's judgment and the floor decide. */
@@ -121,7 +130,7 @@ export type Ask = (question: Asking, signal: AbortSignal) => Promise<boolean | A
 /**
  * Commands whose effects reach beyond this computer, which the system's lock cannot take back. A rule, not a wall: it
  * reads the command's text, so it can be fooled. Shell commands are told by what they run (`danger.ts`, `outwardIn`);
- * these go by the text, for Python and for a line that cannot be read.
+ * these go by the text, for a line that cannot be read; for code of another kind, see `outward.ts`.
  */
 export const OUTWARD: readonly RegExp[] = [
   /\bgit\b[^|;&\n]*\spush\b/,
@@ -145,13 +154,22 @@ export interface LockSetup {
   readonly places: Places;
   readonly confinement: Confinement;
   readonly mode: () => Mode;
+  /** Aborted when the mode is another: what the person is being asked then is decided again, and asked only if it still has to be. */
+  readonly turned?: () => AbortSignal;
   readonly ask: Ask;
   readonly outward?: readonly RegExp[];
   /** The person's rules (`rules.ts`): read at each decision, so one made a moment ago holds at once. */
   readonly rules?: () => readonly Rule[];
   /** The project and the folders beside it, and what of them an undo would not bring back: for telling which deletions cannot be taken back. */
   readonly undo?: { readonly project: string; readonly folders?: readonly string[]; readonly lost?: LostIn };
+  /** Done once what goes back to before the turn at work is kept, or it is known that there will be none; or once the signal ends the wait. */
+  readonly ready?: (signal: AbortSignal) => Promise<void>;
 }
+
+const isFolder = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+
+/** What only looks: a file read, an address read. */
+const LOOKS: ReadonlySet<Action['kind']> = new Set<Action['kind']>(['read', 'fetch']);
 
 /** What cannot be taken back, in words for the model and the record. */
 const DANGER_WORDS: Readonly<Record<Danger['kind'], string>> = {
@@ -168,17 +186,46 @@ const DANGER_WORDS: Readonly<Record<Danger['kind'], string>> = {
 export const describeDanger = (danger: Danger): string => `${DANGER_WORDS[danger.kind]}${danger.what.length === 0 ? '' : `: ${danger.what.join(', ')}`}`;
 
 export function lockOf(setup: LockSetup): Lock {
+  const once = deciding(setup);
+  return {
+    get places() {
+      return once.places;
+    },
+    confinement: once.confinement,
+    async check(asked, signal) {
+      for (let again = false; ; ) {
+        const turned = setup.turned?.();
+        const decision = await once.check(asked, turned === undefined ? signal : AbortSignal.any([signal, turned]), again);
+        // Undecided only because the mode was changed meanwhile: while the person was asked, or before.
+        const unanswered = decision.rule === 'no-one-to-ask';
+        if ((!unanswered && decision.rule !== 'stopped') || turned?.aborted !== true || signal.aborted) return decision;
+        again ||= unanswered;
+      }
+    },
+  };
+}
+
+/** One decision under the mode as it is then. `again`: the person was being asked about it when the mode changed. */
+function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Action, signal: AbortSignal, again: boolean): Promise<Decision> } {
   const { confinement } = setup;
   const placesNow = (): Places => {
     const kept = (setup.rules?.() ?? []).flatMap((rule) => (rule.deny === 'read' && rule.path !== undefined ? [real(rule.path)] : []));
     return kept.length === 0 ? setup.places : { ...setup.places, unreadable: [...setup.places.unreadable, ...kept] };
   };
 
+  /** The table a command is shut in to: with the folders opened to it, and those a rule of the person's opens to all. Python keeps the one it began with, and what it holds. */
+  const opening = (places: Places, action: Extract<Action, { kind: 'run' }>): Places => {
+    const theirs = (setup.rules?.() ?? []).flatMap((rule) => (rule.allow === 'write' && rule.path !== undefined && isFolder(rule.path) && isOwn(rule.path) ? [real(rule.path)] : []));
+    if (action.shell === undefined) return places;
+    const opened = [...new Set([...theirs, ...(action.opens ?? [])])].filter((path) => writeVerdict(path, places) === 'outside');
+    return opened.length === 0 ? places : { ...places, opened };
+  };
+
   /** Where a command reaches beyond this computer; none when it does not. */
   const outward = (action: Extract<Action, { kind: 'run' }>): readonly { readonly start: number; readonly end: number }[] => {
     const read = setup.outward === undefined && action.shell !== undefined ? outwardIn(action.command, action.shell.dialect) : undefined;
     if (read !== undefined) return read;
-    return (setup.outward ?? OUTWARD).flatMap((pattern) => {
+    return (setup.outward ?? (action.shell === undefined ? OUTWARD_IN_CODE : OUTWARD)).flatMap((pattern) => {
       const found = pattern.exec(action.command);
       return found === null ? [] : [{ start: found.index, end: found.index + found[0].length }];
     });
@@ -186,7 +233,7 @@ export function lockOf(setup: LockSetup): Lock {
 
   /** What a shell command does that cannot be taken back. */
   const irreversible = async (action: Extract<Action, { kind: 'run' }>): Promise<readonly Danger[]> =>
-    action.shell === undefined || setup.undo === undefined ? [] : dangersIn(action.command, { ...setup.undo, ...action.shell, places: setup.places, confined: confinement.working && !action.unconfined });
+    action.shell === undefined || setup.undo === undefined ? [] : dangersIn(action.command, { ...setup.undo, ...action.shell, places: opening(setup.places, action), confined: confinement.working && !action.unconfined });
 
   /** Where a command names something in sccode's home that nothing would keep it from; none where the system does. What the library is asked for asks by itself. */
   const openHome = (action: Extract<Action, { kind: 'run' }>): readonly { readonly start: number; readonly end: number }[] =>
@@ -243,7 +290,11 @@ export function lockOf(setup: LockSetup): Lock {
       return placesNow();
     },
     confinement,
-    async check(asked, signal) {
+    async check(asked, signal, again) {
+      if (!LOOKS.has(asked.kind)) {
+        await setup.ready?.(signal);
+        if (signal.aborted) return { allow: false, by: 'rule', rule: 'stopped', note: 'Stopped before it began.' };
+      }
       const mode = setup.mode();
       const places = placesNow();
       const action = asked.kind === 'run' ? await asRead(asked, setup.rules?.() ?? []) : asked;
@@ -271,6 +322,7 @@ export function lockOf(setup: LockSetup): Lock {
         case 'service':
           if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing leaves this computer now.' };
           if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust' };
+          if (mode === 'ask' && action.looks === true) return { allow: true, by: 'rule', rule: 'reads' };
           return key(action, `use an outside service, which may change things beyond this computer: ${action.what}`, signal);
         case 'services':
           // A repository's commands on this computer: the person's to say, once for what the file holds, trust or not.
@@ -287,9 +339,11 @@ export function lockOf(setup: LockSetup): Lock {
             const entered = await asRead({ kind: 'run', command: line, unconfined: action.unconfined === true, ...(action.shell === undefined ? {} : { shell: action.shell }), ...(action.also === undefined ? {} : { also: action.also }) }, setup.rules?.() ?? []);
             const denied = ruling(setup.rules?.() ?? [], entered);
             if (denied?.effect === 'deny') return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${describeRule(denied.rules[0]!)}` };
-            if (mode !== 'trust') {
+            if (mode !== 'trust' || again) {
               const dangers = await irreversible(entered);
               if (dangers.length > 0) return key(entered, `cannot be taken back: ${entered.command}`, signal, undefined, { dangers, marks: dangers });
+            }
+            if (mode !== 'trust') {
               const home = openHome(entered);
               if (home.length > 0) return key(entered, `${HOME_OPEN}: ${entered.command}`, signal, undefined, { marks: home, offers: [] });
               const marks = outward(entered);
@@ -327,14 +381,15 @@ export function lockOf(setup: LockSetup): Lock {
             if (home.length > 0) return key(action, `${HOME_OPEN}: ${action.command}`, signal, readOnly(places), { marks: home, offers: [] });
             return key(action, `run while read-only, and nothing would stop it writing: ${action.command}`, signal, action.unconfined ? unlocked(places) : readOnly(places), dangers.length === 0 ? {} : { dangers, marks: dangers });
           }
-          const within = action.unconfined ? unlocked(places) : places;
-          if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust', within };
-          const dangers = await irreversible(action);
+          const within = action.unconfined ? unlocked(places) : opening(places, action);
+          // What cannot be taken back and waits for an answer goes on waiting for it: letting all through is for what comes after.
+          const dangers = mode === 'trust' && !again ? [] : await irreversible(action);
+          if (mode === 'trust' && dangers.length === 0) return { allow: true, by: 'rule', rule: 'trust', within };
           if (dangers.length > 0) return key(action, `cannot be taken back: ${action.command}`, signal, within, { dangers, marks: dangers });
           const home = openHome(action);
           if (home.length > 0) return key(action, `${HOME_OPEN}: ${action.command}`, signal, within, { marks: home, offers: [] });
           if (reaches) return key(action, `reaches beyond this computer: ${action.command}`, signal, within, { marks });
-          if (action.unconfined) return key(action, `run without the lock: ${action.command}`, signal, within);
+          if (action.unconfined && !(action.agreed === true && mode === 'ask')) return key(action, `${action.begins === true ? 'open a terminal' : 'run'} without the lock: ${action.command}`, signal, within);
           if (printed.length > 0) return printing(within);
           // A rule of theirs is about a command that is known.
           if (action.unread === true) return key(action, `run in a terminal, whose line does not show all that was typed: ${action.command}`, signal, within, { offers: [] });

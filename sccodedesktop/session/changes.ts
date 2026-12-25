@@ -131,7 +131,8 @@ export function changesIn(session: ChangesOf): Changes {
     const sum = (of: 'added' | 'removed'): number => all.reduce((total, file) => total + (file[of] ?? 0), 0);
     return { files: all.slice(0, MOST_FILES), count: all.length, added: sum('added'), removed: sum('removed'), ...(why === undefined ? {} : { why }), ...(unseen.length === 0 ? {} : { unseen }) };
   };
-  const whyNot = (): string => (session.snapshots() === undefined ? 'snapshots are off for this session' : (session.snapshots()!.why() ?? 'no snapshots were taken for it'));
+  /** `begins`: the turn at work has none yet, and it is being taken, unless it is said why not. */
+  const whyNot = (begins = false): string | undefined => (session.snapshots() === undefined ? 'snapshots are off for this session' : (session.snapshots()!.why() ?? (begins ? undefined : 'no snapshots were taken for it')));
 
   /** Turns asked for in the same moment are compared together, by one run of git. */
   let asked: { readonly turns: Set<number>; readonly answer: Promise<Map<number, TurnChanged>> } | undefined;
@@ -140,7 +141,7 @@ export function changesIn(session: ChangesOf): Changes {
     const running = session.running && edgesOf(lines).get(turns.at(-1) ?? 0)?.end === undefined;
     const now = running ? await session.snapshots()?.glance() : undefined;
     const found = await changesByTurn(lines, session.snapshots(), turns, { folder: session.folder.dir, lines: true, renames: true }, now);
-    return new Map([...found].map(([turn, { files, seen, unseen }]) => [turn, { turn, ...gathered(files, seen ? undefined : whyNot(), unseen) }]));
+    return new Map([...found].map(([turn, { files, seen, unseen }]) => [turn, { turn, ...gathered(files, seen ? undefined : whyNot(running && turn === turns.at(-1)), unseen) }]));
   };
   const one = (turn: number): Promise<TurnChanged> => {
     if (asked === undefined) {
@@ -183,7 +184,7 @@ export function changesIn(session: ChangesOf): Changes {
       const changed = (async (): Promise<Changed> => {
         const each = await turnsOf(branch);
         const by = (path: string): number[] => each.flatMap((turn) => (turn.files.some((file) => file.path === path) ? [turn.turn] : []));
-        if (snapshots === undefined || first?.kind !== 'snapshot' || now === undefined) return gathered(together(each).map((file) => ({ ...file, turns: by(file.path) })), whyNot());
+        if (snapshots === undefined || first?.kind !== 'snapshot' || now === undefined) return gathered(together(each).map((file) => ({ ...file, turns: by(file.path) })), whyNot(session.running && first === undefined));
         // Each folder beside the project from when it was first seen: what is in it from before is not the session's.
         const firsts = new Map<string, NonNullable<Taken['also']>[number]>();
         for (const line of lines) if (line.kind === 'snapshot') for (const one of line.also ?? []) if (!firsts.has(one.folder)) firsts.set(one.folder, one);

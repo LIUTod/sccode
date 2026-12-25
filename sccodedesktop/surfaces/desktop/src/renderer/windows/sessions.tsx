@@ -1,9 +1,7 @@
 /**
- * The sessions, and what is looked for among them, in one window: from the rail's second button or ⌘K / Ctrl+K. The
- * field on top has the keys when it opens. Nothing typed: what waits for the person, then every session, by time or by
- * project, those archived and deleted folded at the end. Typed: the same place holds what the words find
- * (`foundrows.ts`). Under the field, in one row that never changes places: which of them, how they are grouped,
- * choosing several.
+ * The sessions, and what is looked for among them, in one window: from the rail's second button or ⌘K / Ctrl+K. Down
+ * its left the places to look in (`sessionplaces.tsx`); beside them the field, which has the keys when it opens, and
+ * the sessions of that place by time. Typed: the same list holds what the words find (`foundrows.ts`).
  *
  * Thousands of them open at once: the list is what the host already told, and only the rows in view are drawn. While
  * the pointer is over it the order holds. The arrow keys move along the rows from the field, and in the list itself
@@ -19,87 +17,28 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import type { MemoryView, SessionSummary } from '@sccode/session/protocol';
 
 import { projectOf } from '../belongs.ts';
-import { useWaiting } from '../bench.ts';
+import { bench, useUnread, useWaiting } from '../bench.ts';
 import { bridge } from '../bridge.ts';
-import { Choose } from '../choose.tsx';
-import { Segmented } from '../controls.tsx';
 import { useSaid } from '../finding.ts';
 import { Menu, type At, type MenuItem } from '../floating.tsx';
 import { nameOf, wordsOf } from '../found.ts';
-import { ASKED, countsFound, foundRows, type Group } from '../foundrows.ts';
-import { askingOf, countsOf, FILTERS, fits, folderNames, historyOf, within, type By, type DeletedView, type Filter, type Folds, type Listed } from '../historyrows.ts';
+import { ASKED, foundIn, foundRows, type Group } from '../foundrows.ts';
+import { askingOf, countsOf, FILTERS, fits, folderNames, historyOf, projectsOf, waitsOf, within, type DeletedView, type Listed } from '../historyrows.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
-import { live } from '../live.ts';
-import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
 import { allOf, NONE_PICKED, pickOne, pickTo, stillThere, type Picked, type Progress } from '../picking.ts';
 import { remove, useAskedOf } from '../removing.tsx';
-import { carryOn, restore } from '../sessionacts.ts';
+import { carryOn, keep, restore } from '../sessionacts.ts';
 import { awayItems, ownItems } from '../sessionitems.ts';
+import { begin, change, clear, end, field, leave, toField, view } from '../sessionsview.ts';
 import { archiveSessions, exportSessions } from '../several.ts';
 import { commandsOf } from '../slash.ts';
 import { actions, BENCH, getState, useStore } from '../store.ts';
-import { useTabs } from '../tabnames.ts';
 import { called } from '../tabwords.ts';
 import { Windowed, type WindowedHandle } from '../windowed.tsx';
+import { PlaceChoice, Places } from './sessionplaces.tsx';
+import { BringIn } from './bringin.tsx';
 import { heightOf, Row, type Acts, type Item, type Shown } from './sessionrows.tsx';
-
-const KEPT = 'sccode.history';
-interface View {
-  readonly by: By;
-  readonly open: Folds;
-  readonly query: string;
-  readonly filter: Filter;
-  /** Only those of one project. */
-  readonly project?: string | undefined;
-}
-const CLEAR = { query: '', filter: 'all', project: undefined } as const;
-/** How they are grouped and folded is kept between launches; what was looked for is not. */
-const view = live<View>({
-  by: 'time',
-  open: {},
-  ...CLEAR,
-  ...((): object => {
-    try {
-      return JSON.parse(localStorage.getItem(KEPT) ?? '{}') as object;
-    } catch {
-      return {};
-    }
-  })(),
-});
-const change = (what: Partial<View>): void => {
-  view.set(what);
-  const { by, open } = view.get();
-  if ('by' in what || 'open' in what) localStorage.setItem(KEPT, JSON.stringify({ by, open }));
-};
-/** After something was opened from it, what was looked for stands this long: the next one found is one press away. Closed otherwise, it begins anew. */
-const STANDS_MS = 5 * 60_000;
-let stands = 0;
-const begin = (): void => {
-  if (Date.now() > stands) view.set(CLEAR);
-  stands = 0;
-};
-
-const FIELD = '.is-sessions .ses-find input';
-const field = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>(FIELD);
-const isOpen = (): boolean => getState().panels[getState().active]?.tool === 'sessions';
-function toField(): void {
-  field()?.focus();
-  field()?.select();
-}
-/** Opens the window, with words to look for or at the sessions of one project. */
-export function openSessions(at: { readonly query?: string; readonly project?: string } = {}): void {
-  change({ ...CLEAR, ...at });
-  stands = Date.now() + STANDS_MS;
-  if (isOpen()) toField();
-  else toggleSmallWindow('sessions');
-}
-/** ⌘K / Ctrl+K: the window with its field ready; pressed there, it closes. */
-export function sessionsKey(): void {
-  if (!isOpen()) toggleSmallWindow('sessions');
-  else if (document.activeElement === field()) closeSmallWindow();
-  else toField();
-}
 
 /** The order as it was when the pointer came in: a session that grows meanwhile stays where it is. */
 function useHeld(summaries: readonly SessionSummary[]): { readonly shown: readonly SessionSummary[]; readonly on: { readonly onPointerEnter: () => void; readonly onPointerLeave: () => void } } {
@@ -161,7 +100,7 @@ function useMemory(here: string | undefined): MemoryView | undefined {
 export function Sessions() {
   // Before anything follows the view: nothing is drawn twice.
   useState(begin);
-  const { by, open, query, filter, project } = view.use((now) => now);
+  const { open, query, filter, project, page } = view.use((now) => now);
   const summaries = useStore((state) => state.summaries);
   const listed = useStore((state) => state.listedOnce);
   const projects = useStore((state) => state.projectViews);
@@ -170,14 +109,9 @@ export function Sessions() {
   const member = useStore((state) => state.sessions[state.active]?.member !== undefined);
   const turns = useStore((state) => state.sessions[state.active]?.lines.some((line) => line.kind === 'turn-start') ?? false);
   const running = useStore((state) => state.sessions[state.active]?.running === true);
-  const unread = useStore((state) =>
-    Object.values(state.sessions)
-      .filter((session) => session.unread && !session.running)
-      .map((session) => session.id)
-      .join(' '),
-  );
+  const unread = useUnread();
   const waiting = useWaiting();
-  const tabs = useTabs();
+  const doing = bench.use((now) => now.doing);
   const memory = useMemory(here);
   const askedOf = useAskedOf();
   const [deleted, setDeleted] = useState<readonly DeletedView[]>([]);
@@ -185,7 +119,7 @@ export function Sessions() {
   const [menu, setMenu] = useState<{ readonly summary: SessionSummary; readonly at: At } | undefined>();
   const [choosing, setChoosing] = useState(false);
   const [chosen, setChosen] = useState<Picked>(NONE_PICKED);
-  const [doing, setDoing] = useState<Doing | undefined>();
+  const [busy, setBusy] = useState<Doing | undefined>();
   const [more, setMore] = useState<Readonly<Partial<Record<Group, boolean>>>>({});
   const [current, setCurrent] = useState<string | undefined>();
   const halted = useRef(false);
@@ -199,13 +133,15 @@ export function Sessions() {
   // The field has the focus while the window is open; closed, it is where it was before.
   useLayoutEffect(() => {
     const before = document.activeElement;
-    toField();
     return () => {
       const now = document.activeElement;
       if (before instanceof HTMLElement && before.isConnected && (now === null || now === document.body || box.current?.contains(now) === true)) before.focus({ preventScroll: true });
-      if (Date.now() > stands) view.set(CLEAR);
+      end();
     };
   }, []);
+  useLayoutEffect(() => {
+    if (page === undefined) toField();
+  }, [page]);
 
   // ---------- what is listed
 
@@ -213,17 +149,20 @@ export function Sessions() {
   const words = useMemo(() => wordsOf(wanted), [wanted]);
   const typed = words.length > 0;
   const answer = useSaid(query, project, ASKED);
-  const all = useMemo((): Listed => within({ summaries: shown, deleted, waiting, tabs }, project), [shown, deleted, waiting, tabs, project]);
-  const counts = useMemo(() => (typed ? countsFound(all, words, answer?.said) : countsOf(all)), [all, typed, words, answer]);
+  const everything = useMemo((): Listed => ({ summaries: shown, deleted, waiting, unread }), [shown, deleted, waiting, unread]);
+  const all = useMemo(() => within(everything, project), [everything, project]);
+  // Of those the words find, while something is looked for: how many each place holds.
+  const counted = useMemo(() => (typed ? foundIn(everything, words, answer?.said) : everything), [everything, typed, words, answer]);
+  const counts = useMemo(() => countsOf(counted), [counted]);
   const asking = useMemo(() => askingOf(waiting), [waiting]);
   const picking = choosing || chosen.ids.size > 0;
   const items = useMemo((): readonly Item[] => {
-    if (!typed) return historyOf({ ...all, by, filter, open, now: new Date() });
-    const opened = new Set(all.tabs.map((tab) => tab.id));
+    if (!typed) return historyOf({ ...all, filter, open, now: new Date() });
+    if (filter === 'deleted') return historyOf({ ...foundIn(all, words, undefined), filter, open, now: new Date() });
     return foundRows({
       query: wanted,
       words,
-      summaries: filter === 'all' ? all.summaries : all.summaries.filter((one) => (filter === 'open' ? opened.has(one.id) : fits(one, filter, asking))),
+      summaries: filter === 'all' ? all.summaries : all.summaries.filter((one) => fits(one, filter, asking, unread)),
       narrowed: filter !== 'all',
       choosing: picking,
       said: answer?.said,
@@ -234,10 +173,12 @@ export function Sessions() {
       here,
       functions: commandsOf(memory?.skills ?? [], { session: active !== BENCH && !member, turns: turns && !member, open: active !== BENCH, running }).filter((item) => item.group !== 'look'),
     });
-  }, [typed, all, by, filter, open, wanted, words, picking, answer, more, projects, memory, here, active, member, turns, running, asking]);
+  }, [typed, all, filter, open, wanted, words, picking, answer, more, projects, memory, here, active, member, turns, running, asking, unread]);
+
+  const waits = useMemo(() => waitsOf(waiting), [waiting]);
 
   /** Those that can be gone to: not the names over them. */
-  const stops = useMemo(() => items.flatMap((item, index) => (item.kind === 'head' && item.fold === undefined ? [] : [index])), [items]);
+  const stops = useMemo(() => items.flatMap((item, index) => (item.kind === 'head' ? [] : [index])), [items]);
   const at = useMemo(() => {
     const kept = current === undefined ? -1 : items.findIndex((item) => item.key === current);
     // Nothing gone to yet: the first there is, but not the one in front, where the person is already.
@@ -256,7 +197,7 @@ export function Sessions() {
     anew.current = true;
     setCurrent(undefined);
     setMore({});
-  }, [wanted, filter, by, project]);
+  }, [wanted, filter, project]);
 
   // ---------- choosing several
 
@@ -266,19 +207,19 @@ export function Sessions() {
   const which = useMemo(() => items.flatMap((item) => (item.kind === 'session' && picked.ids.has(item.key) ? [item.summary] : [])), [items, picked]);
   /** One row, or with Shift from the last one to it. */
   const choose = (key: string, event: { readonly shiftKey: boolean }): void => {
-    if (doing === undefined) setChosen((now) => (event.shiftKey ? pickTo(now, order, key) : pickOne(now, key)));
+    if (busy === undefined) setChosen((now) => (event.shiftKey ? pickTo(now, order, key) : pickOne(now, key)));
   };
   const letGo = (): void => {
     setChoosing(false);
     setChosen(NONE_PICKED);
   };
   // Escape lets go of the choice, then of the words, before it closes the window; Cmd-A is the list's, wherever in the window the focus is.
-  const front = useRef({ order, picking });
-  front.current = { order, picking };
+  const front = useRef({ order, picking, away: page !== undefined });
+  front.current = { order, picking, away: page !== undefined };
   useEffect(() => {
     const keys = (event: globalThis.KeyboardEvent): void => {
       const from = event.target instanceof HTMLElement ? event.target : undefined;
-      if (event.isComposing || event.repeat || document.querySelector('.floating, .choices:popover-open') !== null || from?.classList.contains('rename') === true) return;
+      if (front.current.away || event.isComposing || event.repeat || document.querySelector('.floating, .choices:popover-open') !== null || from?.classList.contains('rename') === true) return;
       if (event.key === 'Escape' && front.current.picking) letGo();
       else if (event.key === 'Escape' && view.get().query !== '') {
         change({ query: '' });
@@ -296,12 +237,12 @@ export function Sessions() {
     halted.current = false;
     const all = those.length;
     const told = (done: number): boolean => {
-      setDoing({ what, done, all });
+      setBusy({ what, done, all });
       return halted.current;
     };
-    if (all > 1) setDoing({ what, done: 0, all });
+    if (all > 1) setBusy({ what, done: 0, all });
     await how(all > 1 ? told : () => {});
-    setDoing(undefined);
+    setBusy(undefined);
     if (what !== 'export' && all > 1) letGo();
   };
   const putAway = (those: readonly SessionSummary[]): Promise<void> => doTo('archive', those, (told) => archiveSessions(those, those.some((one) => one.archived === undefined), told));
@@ -328,24 +269,19 @@ export function Sessions() {
     if (stops[to] !== undefined) go(stops[to], focus);
     return stops[to] ?? -1;
   };
-  /** The window gives way to what is opened; what was looked for stands for a while. */
-  const leave = (): void => {
-    stands = Date.now() + STANDS_MS;
-    actions.closePanel();
-  };
   const toggle = (fold: string, now: boolean): void => change({ open: { ...open, [fold]: !now } });
   const enter = (item: Item | undefined): void => {
     switch (item?.kind) {
       case undefined:
         return;
-      case 'session':
-      case 'tab': {
-        const session = item.kind === 'tab' ? item.tab.id : item.summary.id;
+      case 'session': {
+        const { id } = item.summary;
+        const turn = waits.get(id)?.turn;
         leave();
-        return void (item.waits?.turn === undefined ? actions.open(session) : actions.openAt(session, item.waits.turn));
+        return void (turn === undefined ? actions.open(id) : actions.openAt(id, turn));
       }
       case 'head':
-        return item.fold === undefined ? undefined : toggle(item.fold, item.open === true);
+        return;
       case 'runs':
       case 'hits':
         return toggle(item.fold, item.open);
@@ -373,18 +309,31 @@ export function Sessions() {
       focused: (item) => setCurrent(item.key),
       pick: (item, event) => (setCurrent(item.key), latest.current.choose(item.key, event)),
       menu: (summary, from) => setMenu({ summary, at: from }),
+      pin: (summary) => void keep(summary.id, { pinned: summary.pinned === undefined }),
       archive: (summary) => latest.current.act('archive', [summary], document.body),
       renamed: (back) => {
         setRenaming(undefined);
         if (back) latest.current.go(latest.current.at, true);
       },
-      begin: (path) => void actions.newSession(path),
       also: (run) => (leave(), run()),
     }),
     [],
   );
-  const names = useMemo(() => folderNames([...new Set([...(here === undefined ? [] : [here]), ...shown.map(projectOf), ...tabs.map((tab) => tab.project)])].filter((path) => path !== '')), [here, shown, tabs]);
-  const drawn = useMemo((): Shown => ({ names, asking, unread: new Set(unread.split(' ')), active, here, words, choosing: picking, picked: picked.ids, busy: doing !== undefined, hot: menu?.summary.id ?? askedOf, renaming }), [asking, unread, active, here, words, picking, picked, doing !== undefined, menu, askedOf, renaming, names]);
+  // Those worked in last come first, and the pinned ones before them.
+  const paths = useMemo(() => {
+    const pinned = new Set(projects.flatMap((one) => (one.pinned === undefined ? [] : [one.path])));
+    const latest = [...projectsOf(shown).keys()];
+    return [...latest.filter((path) => pinned.has(path)), ...latest.filter((path) => !pinned.has(path)), ...(project === undefined || latest.includes(project) ? [] : [project])];
+  }, [shown, projects, project]);
+  const names = useMemo(() => folderNames(paths), [paths]);
+  const places = useMemo(() => {
+    const its = projectsOf(counted.summaries);
+    return { counts, projects: paths.map((path) => ({ path, name: names.get(path)!, count: its.get(path) ?? 0 })), filter, project };
+  }, [counted, counts, paths, names, filter, project]);
+  const drawn = useMemo(
+    (): Shown => ({ names, asking, waits, doing, unread, active, project: project === undefined, words, choosing: picking, picked: picked.ids, busy: busy !== undefined, hot: menu?.summary.id ?? askedOf, renaming }),
+    [names, asking, waits, doing, unread, active, project, words, picking, picked, busy, menu, askedOf, renaming],
+  );
 
   const itemsFor = (summary: SessionSummary): (MenuItem | null)[] => {
     // On one of several chosen, it is about all of them.
@@ -439,15 +388,14 @@ export function Sessions() {
     else if (session !== undefined && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
       event.preventDefault();
       setMenu({ summary: session.summary, at: place(session.summary.id) });
-    } else if (item !== undefined && 'fold' in item && item.fold !== undefined && ((event.key === 'ArrowRight' && item.open === false) || (event.key === 'ArrowLeft' && item.open === true))) toggle(item.fold, item.open);
+    } else if (item !== undefined && 'fold' in item && ((event.key === 'ArrowRight' && !item.open) || (event.key === 'ArrowLeft' && item.open))) toggle(item.fold, item.open);
     // A letter typed on a row is one of the words: it goes on in the field.
     else if (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey && !event.altKey) field()?.focus();
   };
 
   // ---------- drawn
 
-  const filters = (Object.keys(FILTERS) as Filter[]).map((value) => ({ value, name: t(FILTERS[value]), ...(value === 'all' ? {} : { count: counts[value] }) }));
-  const only = project ?? here;
+  const looks = project !== undefined ? t('在 {name} 中搜索', { name: names.get(project) ?? nameOf(project) }) : filter === 'all' ? t('搜索会话、笔记、项目、功能和设置') : t('在「{name}」中搜索', { name: t(FILTERS[filter]) });
   const none = items.length === 0;
   const pending = typed && (answer === undefined || answer.query !== query);
   const rows = useMemo(
@@ -458,9 +406,20 @@ export function Sessions() {
     ),
     [items, at, drawn, acts],
   );
+  if (page !== undefined)
+    return (
+      <div className="ses" ref={box}>
+        <Places {...places} away />
+        <div className="bring">
+          <BringIn />
+        </div>
+      </div>
+    );
   return (
     <div className="ses" ref={box}>
+      <Places {...places} />
       <div className="ses-head">
+        <PlaceChoice {...places} />
         <div className="ses-find">
           <Icon name="search" />
           <input
@@ -471,8 +430,8 @@ export function Sessions() {
             aria-expanded="true"
             aria-haspopup="grid"
             aria-controls={id}
-            aria-label={t('搜索会话、笔记、项目、功能和设置')}
-            placeholder={t('搜索会话、笔记、项目、功能和设置')}
+            aria-label={looks}
+            placeholder={looks}
             spellCheck={false}
             value={query}
             onChange={(event) => change({ query: event.target.value })}
@@ -483,34 +442,10 @@ export function Sessions() {
               <Icon name="x" />
             </button>
           )}
-          {only === undefined ? null : (
-            <button type="button" className="ses-within" title={only} aria-pressed={project !== undefined} onClick={() => (change({ project: project === undefined ? only : undefined }), field()?.focus())}>
-              {project === undefined ? t('全部项目') : t('仅 {name}', { name: nameOf(project) })}
-            </button>
-          )}
         </div>
-        <div className="ses-bar">
-          <span className="ses-show">
-            <Segmented<Filter> label={t('显示')} options={filters} value={filter} onChange={(value) => change({ filter: value })} />
-          </span>
-          <span className="ses-show few">
-            <Choose small label={t('显示')} value={filter} options={filters.map(({ value, name, count }) => ({ value, name: count === undefined ? name : `${name} ${String(count)}` }))} onChange={(value) => change({ filter: value as Filter })} />
-          </span>
-          <span className="ses-by" inert={typed || filter === 'open'}>
-            <Segmented<By>
-              label={t('分组')}
-              options={[
-                { value: 'time', name: t('按时间') },
-                { value: 'project', name: t('按项目') },
-              ]}
-              value={by}
-              onChange={(value) => change({ by: value })}
-            />
-          </span>
-          <button type="button" className="ses-choose" data-act="choose" aria-pressed={picking} onClick={() => (picking ? letGo() : setChoosing(true))}>
-            {t('选择')}
-          </button>
-        </div>
+        <button type="button" className="ses-choose" data-act="choose" aria-pressed={picking} onClick={() => (picking ? letGo() : setChoosing(true))}>
+          {t('选择')}
+        </button>
       </div>
       <div
         className={picking ? 'ses-list soft-end picking' : 'ses-list soft-end'}
@@ -532,8 +467,8 @@ export function Sessions() {
           </div>
         ) : typed || filter !== 'all' || project !== undefined ? (
           <div className="page-none">
-            <p>{typed ? t('没有匹配的结果') : filter === 'all' ? t('此项目暂无会话') : t('暂无「{name}」的会话', { name: t(FILTERS[filter]) })}</p>
-            <button type="button" className="btn quiet small" data-act="all" onClick={() => (change(CLEAR), field()?.focus())}>
+            <p>{typed ? t('没有匹配的结果') : project !== undefined ? t('此项目暂无会话') : t('暂无「{name}」的会话', { name: t(FILTERS[filter]) })}</p>
+            <button type="button" className="btn quiet small" data-act="all" onClick={() => (clear(), field()?.focus())}>
               {t('显示全部会话')}
             </button>
           </div>
@@ -546,7 +481,7 @@ export function Sessions() {
           </div>
         )}
       </div>
-      {!picking ? null : <Chosen which={which} all={which.length > 0 && which.length === order.length} doing={doing} onAll={() => setChosen(allOf(order))} onNone={letGo} onStop={() => (halted.current = true)} act={(what, from) => act(what, which, from)} />}
+      {!picking ? null : <Chosen which={which} all={which.length > 0 && which.length === order.length} doing={busy} onAll={() => setChosen(allOf(order))} onNone={letGo} onStop={() => (halted.current = true)} act={(what, from) => act(what, which, from)} />}
       {menu === undefined ? null : <Menu label={called(menu.summary)} at={menu.at} items={itemsFor(menu.summary)} onClose={() => setMenu(undefined)} />}
     </div>
   );

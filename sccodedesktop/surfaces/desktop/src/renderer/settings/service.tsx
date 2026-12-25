@@ -12,7 +12,6 @@ import { setStay } from '../store.ts';
 import type { Controls } from './controls.ts';
 import { entryOf } from './entries.ts';
 import { Row } from './parts.tsx';
-import { systemControls } from './system.tsx';
 
 /** What the system says of the login item: it keeps it, so it is asked, not remembered. */
 interface Login {
@@ -98,7 +97,6 @@ export const serviceControls = {
 
 export function Service() {
   const { stay: Stay, login: LoginRow, awake: AwakeRow } = serviceControls;
-  const { tray: Tray } = systemControls;
   const { stay } = usePrefs();
   return (
     <Part name={t('后台运行')}>
@@ -106,7 +104,6 @@ export function Service() {
       <Stay key={`stay-${String(stay)}`} />
       <LoginRow key={`login-${String(stay)}`} />
       <AwakeRow />
-      <Tray />
     </Part>
   );
 }

@@ -205,11 +205,11 @@ describe('many files', () => {
 
   it('a file something else changed while the turn ran only its own hands is left, and said; ticked, it goes too', async () => {
     const { session, at, read, told } = setup([
+      calls({ tool: 'write', args: { path: 'mine.txt', content: 'mine\n' } }),
       async () => {
         writeFileSync(at('theirs.txt'), 'from their editor\n');
-        return calls({ tool: 'write', args: { path: 'mine.txt', content: 'mine\n' } });
+        return done;
       },
-      done,
     ]);
     await session.send('one');
     const plan = await session.planUndo(0);

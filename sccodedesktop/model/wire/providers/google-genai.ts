@@ -245,7 +245,7 @@ async function abortRace<T>(signal: AbortSignal | undefined, work: Promise<T>): 
  * back. An answer has a place for what must go back unchanged, its thinking, so the signature is kept there; this is
  * what the service takes instead for a call it never signed (one another model made).
  */
-const UNSIGNED = 'skip_thought_signature_validator';
+export const UNSIGNED = 'skip_thought_signature_validator';
 
 /** `signs`: the model asks for the signature of a call. */
 function messageToGoogleGenAI(message: Message, signs: boolean): GoogleContent {
@@ -731,7 +731,7 @@ function takesLevels(model: string): boolean {
 }
 
 /** Models that sign their calls and want the signature back: Gemini from the third version on. */
-const signsCalls = (model: string): boolean => /gemini/i.test(model) && takesLevels(model);
+export const signsCalls = (model: string): boolean => /gemini/i.test(model) && takesLevels(model);
 
 function classifyGoogleGenAIError(error: unknown): ChatProviderError {
   // Google SDK's exported ApiError carries an HTTP status code (no headers:

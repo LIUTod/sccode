@@ -4,6 +4,7 @@
  * outlives the window — and carries messages unchanged between the window's ports and the socket. A service running
  * other code (an update, a change while developing) is asked to make way. When the socket closes this process leaves,
  * with a code of its own when the service did not mean to go; the main process starts it again, and it reconnects.
+ * When sccode quits it tells the service that no window comes back, so one with nothing to do ends with it.
  */
 
 import { existsSync } from 'node:fs';
@@ -85,12 +86,14 @@ const lost = (): void => {
   void Promise.race([over, new Promise((done) => setTimeout(done, HOW_MS))]).then(() => process.exit(SERVICE_FELL));
 };
 
+/** sccode quits: it has been said to the service, and this process ends once that is on its way. */
+let quits = false;
 /** The socket in use. What one that was given up still says, and that it closes, comes when it comes: maybe after the next one is asked for. */
 let used: object | undefined;
 function open(): Promise<ServiceLink> {
   const own = {};
   used = own;
-  return reachService(socket, start, (message) => (used === own ? fromService(message) : undefined), () => (used === own ? lost() : undefined));
+  return reachService(socket, start, (message) => (used === own ? fromService(message) : undefined), () => (used === own ? lost() : quits ? process.exit(0) : undefined));
 }
 
 async function reach(): Promise<ServiceLink> {
@@ -119,7 +122,19 @@ async function reach(): Promise<ServiceLink> {
   return newer;
 }
 
+/** How long that word may take to be on its way (ms). */
+const LAST_MS = 300;
+/** sccode quits: the last this process does. */
+function goodbye(): void {
+  if (link === undefined) process.exit(0);
+  quits = true;
+  used = undefined;
+  link.leave({ service: 'gone' });
+  setTimeout(() => process.exit(0), LAST_MS);
+}
+
 parent.on('message', (event) => {
+  if ((event.data as { service?: unknown } | undefined)?.service === 'gone') return goodbye();
   if ((event.data as { service?: unknown } | undefined)?.service === 'ways') {
     ways = event.data;
     link?.send(ways);
@@ -141,7 +156,4 @@ void reach().then(
   () => process.exit(1),
 );
 
-process.on('SIGTERM', () => {
-  link?.close();
-  process.exit(0);
-});
+process.on('SIGTERM', goodbye);

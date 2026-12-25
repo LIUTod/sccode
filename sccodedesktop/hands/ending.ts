@@ -221,6 +221,39 @@ export function killGroup(child: ChildProcess, signal: NodeJS.Signals): Promise<
   return Promise.resolve();
 }
 
+/** Programs asked to end, each with what ends the rest of it. */
+const asked = new Map<ChildProcess, NodeJS.Timeout>();
+
+/** Asks a program and everything it started to end. Ended itself by then or not, what is left of them after `ms` is ended: something it started may be deaf to the signal. */
+export function askToEnd(child: ChildProcess, ms = 2000): void {
+  void killGroup(child, 'SIGTERM');
+  const rest = setTimeout(() => {
+    asked.delete(child);
+    void killGroup(child, 'SIGKILL');
+  }, ms);
+  rest.unref();
+  asked.set(child, rest);
+}
+
+/** Before sccode itself ends, when no timer of its goes on: what was asked to end has `ms` at most, then it is ended. None of it is left once this is done. */
+export async function endAsked(ms = 1000): Promise<void> {
+  const ended = (child: ChildProcess, within: number): Promise<void> =>
+    new Promise((done) => {
+      if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return done();
+      const over = setTimeout(done, within);
+      child.once('exit', () => (clearTimeout(over), done()));
+    });
+  await Promise.all(
+    [...asked].map(async ([child, rest]) => {
+      await ended(child, ms);
+      clearTimeout(rest);
+      asked.delete(child);
+      await killGroup(child, 'SIGKILL');
+      await ended(child, ms);
+    }),
+  );
+}
+
 /** On Windows: ends a shell that runs in a terminal, by its number there, and everything started in it. */
 export const endShell = (pid: number, shell: string): Promise<void> => inTurn(steps([pid], [], /\\bash\.exe$/i.test(shell) ? shell : bashOnWindows(), process.pid));
 

@@ -13,10 +13,11 @@ import { AGENT } from '@sccode/home/identity';
 import { NOT_FROM_HERE, programAt } from '@sccode/home/store';
 
 import { decoderFor } from './encoding.ts';
+import { askToEnd } from './ending.ts';
 import { valueOf } from './gitbash.ts';
 import { guarded } from './guard.ts';
 import { firstOf } from './output.ts';
-import { killGroup, type Environment } from './shell.ts';
+import type { Environment } from './shell.ts';
 
 export type TroubleKind =
   /** Not a failure: it has not answered its handshake yet. */
@@ -233,9 +234,7 @@ export function overStdio(settings: StdioSettings, ended: (trouble: Trouble) => 
   /** Asked to end by its stdin closing, as the protocol has it, and by its signal; then ended. */
   const end = (): void => {
     child.stdin?.end();
-    killGroup(child, 'SIGTERM');
-    // Ended itself by then or not: what it started may be deaf to the signal.
-    setTimeout(() => killGroup(child, 'SIGKILL'), 2_000).unref();
+    askToEnd(child);
   };
   child.on('error', (error) => over(error.message, 'failed'));
   const how = (code: number | null, signal: NodeJS.Signals | null): string => (signal !== null ? `by ${signal}` : `exit code ${String(code)}`);

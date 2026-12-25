@@ -10,10 +10,11 @@
  */
 
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 import { asWindows } from '../gitbash.ts';
+import { reachesOut, runThere } from './outward.ts';
 import { inside, real, writeVerdict, type Places } from './places.ts';
 import { commandsIn, type Command, type Dialect, type Word } from './reading.ts';
 
@@ -43,7 +44,7 @@ export interface Danger {
   readonly end: number;
   /** To what, as short as it can be named: paths, a branch, a package, a table. Empty when it cannot be told. */
   readonly what: readonly string[];
-  /** For a delete: why an undo does not bring these back. */
+  /** For a delete: why an undo does not bring these back; absent when only the shell knows what goes. */
   readonly why?: 'ignored' | 'outside' | 'not-kept';
 }
 
@@ -51,6 +52,8 @@ export interface Danger {
 export interface Lost {
   readonly path: string;
   readonly why: 'ignored' | 'outside' | 'not-kept';
+  /** The project's own repository has been asked: it is in no commit as it is, nor ignored. */
+  readonly own?: true;
 }
 
 /**
@@ -74,17 +77,40 @@ export interface Ground {
 }
 
 /**
- * Folders and files that a build, a test run or an install makes again. Only when the project ignores them (what it
- * keeps is in the snapshots anyway): deleting these is everyday work and loses nothing.
+ * Folders and files that a build, a test run or an install makes again: deleting these is everyday work and loses
+ * nothing. Of these names only programs make use, wherever they are.
  */
 const MADE_AGAIN: ReadonlySet<string> = new Set([
   'node_modules', 'bower_components', '.venv', 'venv', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.tox', '.nox', '.eggs', 'htmlcov', '.ipynb_checkpoints',
-  'dist', 'build', 'out', 'target', 'release', 'debug', 'obj', 'coverage', '.nyc_output', '.next', '.nuxt', '.output', '.svelte-kit', '.angular', '.astro', '.docusaurus', '.turbo', '.nx', '.cache', '.parcel-cache', '.vite', '.expo', '.gradle', '.dart_tool', 'deriveddata', 'pods', '.build', 'elm-stuff', '_build', 'deps', 'vendor', 'storybook-static', 'test-results', 'playwright-report',
-  'tmp', 'temp', '.tmp', '.temp', 'logs', '.ds_store', 'thumbs.db', '.eslintcache', '.stylelintcache', '.coverage',
+  '.nyc_output', '.next', '.nuxt', '.output', '.svelte-kit', '.angular', '.astro', '.docusaurus', '.turbo', '.nx', '.cache', '.parcel-cache', '.vite', '.expo', '.gradle', '.dart_tool', 'deriveddata', '.build', 'elm-stuff', 'storybook-static', 'test-results', 'playwright-report',
+  '.ds_store', 'thumbs.db', '.eslintcache', '.stylelintcache', '.coverage',
 ]);
-const MADE_AGAIN_FILE = /\.(?:log|tmp|temp|pyc|pyo|o|obj|class|map|tsbuildinfo|swp|swo|bak|orig|pid|lock\.tmp|egg-info)$/i;
+const MADE_AGAIN_FILE = /\.(?:log|tmp|temp|pyc|pyo|o|class|tsbuildinfo|swp|swo|pid|lock\.tmp)$/i;
+/** People name folders of their own so, too: made again when the project ignores them, or a build is described beside them. */
+const MAYBE_MADE_AGAIN: ReadonlySet<string> = new Set(['dist', 'build', 'out', 'target', 'release', 'debug', 'obj', 'coverage', 'pods', '_build', 'deps', 'vendor', 'tmp', 'temp', '.tmp', '.temp', 'logs']);
+const MAYBE_MADE_AGAIN_FILE = /\.(?:obj|map|bak|orig|egg-info)$/i;
+/** Files that describe a build or what it is made of. */
+const DESCRIBES_A_BUILD = /^(?:package\.json|deno\.jsonc?|tsconfig\.json|cargo\.toml|pyproject\.toml|setup\.(?:py|cfg)|requirements\.txt|go\.mod|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|build\.sbt|cmakelists\.txt|(?:gnu)?makefile|meson\.build|gemfile|composer\.json|podfile|package\.swift|pubspec\.yaml|mix\.exs|.+\.(?:sln|csproj|fsproj|vcxproj|xcodeproj|xcworkspace))$/i;
 
-const madeAgain = (path: string, from: string): boolean => relative(from, path).split(sep).some((part) => MADE_AGAIN.has(part.toLowerCase())) || MADE_AGAIN_FILE.test(path);
+const partsOf = (path: string, from: string): string[] => relative(from, path).split(sep);
+const madeAgain = (path: string, from: string): boolean => partsOf(path, from).some((part) => MADE_AGAIN.has(part.toLowerCase())) || MADE_AGAIN_FILE.test(path);
+const maybeMadeAgain = (path: string, from: string): boolean => partsOf(path, from).some((part) => MAYBE_MADE_AGAIN.has(part.toLowerCase())) || MAYBE_MADE_AGAIN_FILE.test(path);
+/** Whether a build is described in the folder that holds one of these. */
+function builtThere(path: string, from: string): boolean {
+  const parts = partsOf(path, from);
+  return parts.some((part, n) => {
+    if (!MAYBE_MADE_AGAIN.has(part.toLowerCase())) return false;
+    try {
+      return readdirSync(join(from, ...parts.slice(0, n))).some((name) => DESCRIBES_A_BUILD.test(name));
+    } catch {
+      return false;
+    }
+  });
+}
+/** The name of a temporary folder or file made there and then. */
+const MADE_THERE = /^(["']?)(?:\$\(|`)\s*(?:\S*\/)?mktemp\b[^;&|()`]*(?:\)|`)\1$/;
+/** What git leaves when it is cut off, and then refuses to work beside. */
+const LEFT_LOCK = /\.lock$/;
 
 /** The most deleted things named on the card; the rest are counted by the face. */
 const NAMED = 20;
@@ -95,6 +121,10 @@ interface State {
   readonly folders: Map<string, string | undefined>;
   /** The folders `popd` goes back to, the last one left at the end. */
   readonly left: Map<string, (string | undefined)[]>;
+  /** What a loop goes through, by its variable. */
+  readonly loops: Map<string, readonly Word[]>;
+  /** Variables holding a temporary folder or file made on the same line. */
+  readonly made: Set<string>;
 }
 
 /** A word's value, when it can be told without running anything. */
@@ -103,7 +133,7 @@ function valueOf(word: Word, state: State, user: string, cwd: string | undefined
   if (word.open) {
     if (!word.only) return undefined;
     for (const name of word.names) {
-      const value = state.values.get(name) ?? (name === 'HOME' ? user : name === 'PWD' ? cwd : undefined);
+      const value = state.values.get(name) ?? (name === 'HOME' ? user : name === 'PWD' ? cwd : name === 'TMPDIR' ? tmpdir() : undefined);
       if (value === undefined) return undefined;
       text = text.replace(`\${${name}}`, () => value);
     }
@@ -408,7 +438,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   const user = ground.user ?? homedir();
   const commands = commandsIn(line, dialect);
   if (commands === undefined) return [];
-  const state: State = { values: new Map(), folders: new Map([['', ground.cwd]]), left: new Map() };
+  const state: State = { values: new Map(), folders: new Map([['', ground.cwd]]), left: new Map(), loops: new Map(), made: new Set() };
   const dangers: Danger[] = [];
   const project = real(ground.project);
   const roots = [project, ...(ground.folders ?? []).map(real)];
@@ -420,7 +450,10 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     return /^(?:[\\/]|[A-Za-z]:[\\/])/.test(its) ? resolve(its) : cwd === undefined ? undefined : resolve(cwd, its);
   };
 
-  /** Of the paths a command deletes, what is there and would not come back. */
+  /** The repository the project is in lies outside it, and may be written (`repository.ts`): what of it a path is, has or is in. */
+  const isGits = (path: string): boolean => (ground.places.kept ?? []).some((one) => inside(path, dirname(one)) || inside(dirname(one), path));
+
+  /** Of the paths a command deletes, what is there and would not come back. `within`: it deletes all that is in them. */
   const lostOf = async (targets: readonly string[], within: boolean): Promise<Lost[]> => {
     const lost: Lost[] = [];
     const asked: string[] = [];
@@ -434,14 +467,23 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const path = join(real(dirname(target)), basename(target));
       const root = rootOf(path);
       if (root !== undefined) {
-        if (relative(root, path).split(sep).includes('.git')) lost.push({ path, why: 'not-kept' });
-        else if (!madeAgain(path, root)) asked.push(path);
+        if (partsOf(path, root).includes('.git')) {
+          if (!LEFT_LOCK.test(path)) lost.push({ path, why: 'not-kept' });
+        } else if (!madeAgain(path, root)) asked.push(path);
       } else if (roots.some((one) => inside(one, path))) lost.push({ path, why: 'outside' });
-      else if (writeVerdict(path, ground.places) === 'outside' && !ground.confined) lost.push({ path, why: 'outside' });
+      else if (isGits(path)) {
+        if (!LEFT_LOCK.test(path)) lost.push({ path, why: 'not-kept' });
+      } else if ((writeVerdict(path, ground.places) === 'outside' && !ground.confined) || (ground.places.opened ?? []).some((one) => inside(path, one))) lost.push({ path, why: 'outside' });
     }
     if (asked.length > 0) {
       const found = ground.lost === undefined ? asked.map((path): Lost => ({ path, why: 'not-kept' })) : await ground.lost(asked);
-      for (const one of found) if (!madeAgain(one.path, rootOf(one.path) ?? project) && (within || asked.includes(one.path))) lost.push(one);
+      for (const one of found) {
+        const root = rootOf(one.path) ?? project;
+        if (madeAgain(one.path, root) || (maybeMadeAgain(one.path, root) && (one.why === 'ignored' || (one.own !== true && builtThere(one.path, root))))) continue;
+        if (within || asked.includes(one.path)) lost.push(one);
+        // Which of the files in a folder go is not known: the folder is said when some of them are kept nowhere.
+        else if (one.own === true) for (const path of asked) if (inside(one.path, path) && !lost.some((had) => had.path === path)) lost.push({ path, why: 'not-kept' });
+      }
     }
     return lost;
   };
@@ -459,7 +501,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   };
   const addLost = (call: Call, lost: readonly Lost[]): void => {
     if (lost.length === 0) return;
-    const git = lost.filter((one) => basename(one.path) === '.git' || relative(rootOf(one.path) ?? project, one.path).split(sep).includes('.git'));
+    const git = lost.filter((one) => basename(one.path) === '.git' || relative(rootOf(one.path) ?? project, one.path).split(sep).includes('.git') || (rootOf(one.path) === undefined && one.why === 'not-kept'));
     if (git.length > 0) dangers.push({ kind: 'history', start: call.start, end: call.end, what: git.map((one) => say(one.path)).slice(0, NAMED) });
     const rest = lost.filter((one) => !git.includes(one));
     if (rest.length > 0) dangers.push({ kind: 'delete', start: call.start, end: call.end, what: rest.map((one) => say(one.path)).slice(0, NAMED), why: rest[0]!.why });
@@ -468,38 +510,95 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   /** What goes with these: a project deleted whole takes its history with it, which is in no snapshot. */
   const withHistory = (targets: readonly string[]): string[] => targets.flatMap((target) => (roots.includes(real(target)) ? [target, join(target, '.git')] : [target]));
 
+  /** What a word stands for in each round of the loop whose variable is in it; undefined when that cannot be told either. */
+  const inLoop = (word: Word, cwd: string | undefined): readonly { readonly value: string; readonly pattern: boolean }[] | undefined => {
+    const name = word.only ? word.names.find((one) => state.loops.has(one)) : undefined;
+    if (name === undefined) return undefined;
+    const had = state.values.get(name);
+    const found = state.loops.get(name)!.map((one) => {
+      const its = valueOf(one, state, user, cwd);
+      if (its === undefined) return undefined;
+      state.values.set(name, its);
+      const value = valueOf(word, state, user, cwd);
+      return value === undefined ? undefined : { value, pattern: word.pattern || one.pattern };
+    });
+    if (had === undefined) state.values.delete(name);
+    else state.values.set(name, had);
+    return found.includes(undefined) ? undefined : (found as { value: string; pattern: boolean }[]);
+  };
+
   /** Every file the words name, patterns and braces written out; words only the shell knows are left out. */
   const targetsOf = (call: Call, values: readonly (string | undefined)[], words: readonly (Word | undefined)[], cwd: string | undefined): string[] =>
     values.flatMap((value, i) => {
-      if (value === undefined || value === '') return [];
       const word = words[i];
-      const written = word?.pattern === true ? braces(value) : [value];
-      return written.flatMap((one) => {
-        const at = place(one, cwd);
-        if (at === undefined) return [];
-        return word?.pattern === true ? (globbed(at) ?? []) : [at];
+      const each = value !== undefined ? [{ value, pattern: word?.pattern === true }] : word === undefined ? [] : (inLoop(word, cwd) ?? []);
+      return each.flatMap((its) => {
+        if (its.value === '') return [];
+        return (its.pattern ? braces(its.value) : [its.value]).flatMap((one) => {
+          const at = place(one, cwd);
+          if (at === undefined) return [];
+          const all = its.pattern ? (globbed(at) ?? []) : [at];
+          // A link named with a slash after it is what it leads to: a package linked into `node_modules` is the project's own.
+          return /[\\/]$/.test(one) ? all.map(real) : all;
+        });
       });
     });
 
-  const judge = async (call: Call, cwd: string | undefined): Promise<void> => {
+  /**
+   * A folder deleted with all that is in it, which only the shell knows: it may be any, the whole project too. Not one
+   * made on the same line for the time being, nor one a loop goes through whose names stand there, nor one named as
+   * only what is made again is, wherever that is.
+   */
+  const unknown = (words: readonly Word[], cwd: string | undefined, source: string): string[] =>
+    words
+      .filter((word) => {
+        const value = valueOf(word, state, user, cwd);
+        if (value !== undefined) return cwd === undefined && place(value, cwd) === undefined && !madeAgain(value, '.') && !maybeMadeAgain(value, '.');
+        if (!word.open || inLoop(word, cwd) !== undefined || MADE_THERE.test(source.slice(word.start, word.end))) return false;
+        const inMade = word.only && word.names.every((name) => state.made.has(name)) && /^\$\{\w+\}(?:\/|$)/.test(word.text) && !/(?:^|\/)\.\.(?:\/|$)/.test(word.text);
+        return !inMade;
+      })
+      .map((word) => source.slice(word.start, word.end).replace(/^(["'])(.*)\1$/s, '$2').slice(0, 80));
+  const addUnknown = (call: Call, words: readonly Word[], cwd: string | undefined, source: string): void => {
+    const what = unknown(words, cwd, source);
+    if (what.length > 0) dangers.push({ kind: 'delete', start: call.start, end: call.end, what });
+  };
+
+  /** The names a search looks for, when it looks for nothing else than names only programs make use of. */
+  const looksForMadeAgain = (args: readonly (string | undefined)[]): boolean => {
+    const names = args.flatMap((arg, i) => (arg === '-name' || arg === '-iname' ? [args[i + 1]] : []));
+    const plain = !args.some((arg, i) => arg === '!' || arg === '-not' || arg === ',' || ((arg === '-o' || arg === '-or') && !['-name', '-iname', '-type'].includes(args[i + 1] ?? '')));
+    return names.length > 0 && plain && names.every((name) => name !== undefined && (MADE_AGAIN.has(name.toLowerCase()) || (/^\*[\w.]*$/.test(name) && MADE_AGAIN_FILE.test(name.slice(1)))));
+  };
+
+  const judge = async (call: Call, cwd: string | undefined, source: string): Promise<void> => {
     const { program } = call;
     const add = (found: Found): void => void dangers.push({ ...found, start: call.start, end: call.end });
     const wordOf = (value: string | undefined): Word | undefined => (value === undefined ? undefined : call.words[call.args.indexOf(value)]);
+    /** The words that are not options, with those whose value is not known. */
+    const wordsIn = (from: readonly (string | undefined)[]): (Word | undefined)[] => {
+      const open = call.words.filter((_, i) => call.args[i] === undefined);
+      return from.map((value) => (value === undefined ? open.shift() : wordOf(value)));
+    };
     if (program === 'rm' || program === 'unlink' || program === 'shred' || program === 'trash-empty') {
       const targets = operands(call, program === 'shred' ? new Set(['-n', '-s', '--iterations', '--size']) : new Set());
-      return addLost(call, await lostOf(withHistory(targetsOf(call, targets, targets.map(wordOf), cwd)), true));
+      const words = wordsIn(targets);
+      if (program === 'rm' && (letter(call, 'r') || letter(call, 'R') || flag(call, '--recursive'))) addUnknown(call, words.filter((word) => word !== undefined), cwd, source);
+      return addLost(call, await lostOf(withHistory(targetsOf(call, targets, words, cwd)), true));
     }
     if (dialect === 'powershell' && ['remove-item', 'ri', 'del', 'erase', 'rd', 'rmdir'].includes(program)) {
       if (known(call.args).some((arg) => /^-whatif$/i.test(arg))) return;
       const targets = call.args.filter((arg) => arg !== undefined && !arg.startsWith('-'));
+      if (known(call.args).some((arg) => /^-r(?:ecurse)?$/i.test(arg))) addUnknown(call, call.words.filter((_, i) => call.args[i] === undefined), cwd, source);
       return addLost(call, await lostOf(withHistory(targetsOf(call, targets, targets.map(wordOf), cwd)), true));
     }
     if (program === 'find' || program === 'gfind') {
       const first = call.args.findIndex((arg) => arg !== undefined && /^[-(!]/.test(arg));
       const roots = first < 0 ? call.args : call.args.slice(0, first);
       const deletes = known(call.args).includes('-delete') || call.args.some((arg, i) => (arg === '-exec' || arg === '-execdir') && programOf(call.args[i + 1] ?? '') === 'rm');
+      if (!deletes || looksForMadeAgain(call.args)) return;
       // Which of the files in a folder it takes is its own business; only a folder that is itself not kept is said.
-      if (deletes) addLost(call, await lostOf(targetsOf(call, roots.length === 0 ? ['.'] : roots, roots.map(wordOf), cwd), false));
+      addLost(call, await lostOf(targetsOf(call, roots.length === 0 ? ['.'] : roots, roots.map(wordOf), cwd), false));
       return;
     }
     if (program === 'git' || program === 'git-filter-repo') {
@@ -589,13 +688,16 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   };
 
   /** One command as it stands: assignments and starters taken off, what a shell is given read in its place. */
-  const run = async (command: Command, before: Command | undefined, depth: number, range?: { readonly start: number; readonly end: number }): Promise<void> => {
+  const run = async (command: Command, before: Command | undefined, depth: number, source: string, range?: { readonly start: number; readonly end: number }): Promise<void> => {
     const key = command.within.join('.');
     if (!state.folders.has(key)) state.folders.set(key, state.folders.get(command.within.slice(0, -1).join('.')) ?? state.folders.get(''));
     const cwd = state.folders.get(key);
     const remember = (word: Word): void => {
       const set = assigned(word, state, user, cwd);
       if (set === undefined) return;
+      state.loops.delete(set.name);
+      state.made.delete(set.name);
+      if (MADE_THERE.test(source.slice(word.start + set.name.length + 1, word.end))) state.made.add(set.name);
       if (set.value === undefined) state.values.delete(set.name);
       else state.values.set(set.name, set.value);
     };
@@ -647,18 +749,47 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       words.slice(1).forEach(remember);
       return;
     }
+    // What a loop goes through stands before what it does with each.
+    if (program === 'for' && words[2]?.text === 'in') {
+      state.values.delete(words[1]!.text);
+      state.loops.set(words[1]!.text, words.slice(3));
+      return;
+    }
     const start = range?.start ?? words[0]!.start;
     const end = range?.end ?? command.end;
+    // What it is handed through the pipe is known only then.
+    if (program === 'xargs' && args.some((arg, i) => arg === 'rm' && /^-[A-Za-z]*[rR]/.test(args[i + 1] ?? ''))) {
+      const its = before?.then === '|' && programOf(before.words[0]!.text) === 'find' && looksForMadeAgain(before.words.map(({ text }) => text));
+      if (!its) dangers.push({ kind: 'delete', start, end, what: [] });
+      return;
+    }
+    // On another machine the files are its own: what is deleted there is said as it is named, and is in no snapshot.
+    if (program === 'ssh') {
+      const text = runThere(words.slice(1));
+      if (text === undefined || depth >= 3) return;
+      for (const one of commandsIn(text) ?? []) {
+        const its = one.words.map((word) => word.text);
+        const from = its.findIndex((word) => !/^(?:sudo|doas|env|nohup|-\w+|\w+=.*)$/.test(word));
+        const [name = '', ...more] = its.slice(from < 0 ? its.length : from);
+        const does = programOf(name);
+        if (['rm', 'unlink', 'shred'].includes(does)) dangers.push({ kind: 'remote', start, end, what: more.filter((word) => !word.startsWith('-')).slice(0, NAMED) });
+        else if (does === 'find' ? more.includes('-delete') || more.includes('rm') : does === 'git' && more.includes('clean')) dangers.push({ kind: 'remote', start, end, what: [] });
+        else if (!['git', 'cd', 'pushd', 'popd', 'xargs', 'sqlite3', 'duckdb'].includes(does)) await run({ ...one, within: [...command.within, -1] }, undefined, depth + 1, text, { start, end });
+      }
+      return;
+    }
     if (SHELLS.has(program) || program === 'eval') {
       const given = program === 'eval' ? (args.includes(undefined) ? undefined : known(args).join(' ')) : args[args.findIndex((arg) => arg !== undefined && /^-[a-z]*c$/.test(arg)) + 1];
       const isGiven = program === 'eval' || args.some((arg) => arg !== undefined && /^-[a-z]*c$/.test(arg));
-      const text = isGiven ? given : command.input;
+      // A variable in it that is not known stands in the inner line just as unknown.
+      const written = program === 'eval' ? undefined : words[args.findIndex((arg) => arg !== undefined && /^-[a-z]*c$/.test(arg)) + 2];
+      const text = isGiven ? (given ?? (written?.only === true ? written.text : undefined)) : command.input;
       if (text === undefined || depth >= 3) return;
       const inner = commandsIn(text, 'posix');
       let last: Command | undefined;
       const held = state.folders.get(key);
       for (const one of inner ?? []) {
-        await run({ ...one, within: command.within }, last, depth + 1, { start, end });
+        await run({ ...one, within: command.within }, last, depth + 1, text, { start, end });
         last = one;
       }
       if (program !== 'eval') state.folders.set(key, held);
@@ -667,19 +798,19 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     // What `echo` prints goes to the next command's input.
     const from = before !== undefined && before.then === '|' && ['echo', 'printf'].includes(before.words[0]?.text ?? '') ? before.words.slice(1).filter((word) => !word.open).map((word) => word.text).join(' ') : undefined;
     const input = command.input ?? from;
-    await judge({ program, args, words: words.slice(1), start, end, ...(input === undefined ? {} : { input }) }, cwd);
+    await judge({ program, args, words: words.slice(1), start, end, ...(input === undefined ? {} : { input }) }, cwd, source);
   };
 
   let before: Command | undefined;
   for (const command of commands) {
-    await run(command, before, 0);
+    await run(command, before, 0, line);
     before = command;
   }
   return dangers;
 }
 
 /**
- * Commands whose effects reach beyond this computer, by what they run, not by the words that come in them. `undefined`:
+ * Commands whose effects reach beyond this computer (`outward.ts`), by what they run, not by the words that come in them. `undefined`:
  * the line cannot be read, and the text has to be gone by.
  */
 export function outwardIn(line: string, dialect: Dialect = 'posix'): readonly { readonly start: number; readonly end: number }[] | undefined {
@@ -708,17 +839,7 @@ export function outwardIn(line: string, dialect: Dialect = 'posix'): readonly { 
       return;
     }
     const plain = (valued: ReadonlySet<string>): string[] => known(operands({ program, args, words: [], start: 0, end: 0 }, valued));
-    const [first, second] = plain(program === 'git' ? new Set(['-C', '-c', '--git-dir', '--work-tree']) : VALUED);
-    const reaches =
-      (program === 'git' && first === 'push') ||
-      (['npm', 'pnpm', 'yarn', 'bun'].includes(program) && (first === 'publish' || first === 'unpublish' || (first === 'npm' && second === 'publish'))) ||
-      (program === 'gh' && (first === 'api' || (first === 'pr' && ['create', 'merge', 'close', 'comment', 'review'].includes(second ?? '')) || (first === 'release' && ['create', 'delete', 'upload'].includes(second ?? '')) || (first === 'repo' && ['create', 'delete'].includes(second ?? '')) || (first === 'issue' && ['create', 'close', 'comment'].includes(second ?? '')))) ||
-      (program === 'docker' && first === 'push') ||
-      (program === 'kubectl' && ['apply', 'delete', 'scale', 'rollout', 'patch', 'replace'].includes(first ?? '')) ||
-      (program === 'terraform' && ['apply', 'destroy'].includes(first ?? '')) ||
-      ['ssh', 'scp', 'sftp'].includes(program) ||
-      (program === 'rsync' && args.some((arg) => /^[^/]*:/.test(arg) && !arg.startsWith('-')));
-    if (reaches) found.push(here);
+    if (reachesOut(program, words.slice(1), plain(program === 'git' ? new Set(['-C', '-c', '--git-dir', '--work-tree']) : VALUED))) found.push(here);
   };
   for (const command of commands) look(command);
   return found;

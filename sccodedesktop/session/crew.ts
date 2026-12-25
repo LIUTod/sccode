@@ -58,7 +58,7 @@ export interface MemberView {
   readonly cached: number;
   /** Files its file tools changed, over all it did. */
   readonly edited: readonly string[];
-  /** The model it works with, by the model's own name. */
+  /** The model it works with, by its name in the settings. */
   readonly model?: string;
   /** The folder of the project it works in, when not the whole of it; by its whole path, one beside the project. */
   readonly folder?: string;
@@ -423,7 +423,7 @@ export function openCrew(setup: CrewSetup): Crew {
       const began = turn[0]?.kind === 'turn-start' ? turn[0].at : undefined;
       const over = working || last === undefined ? undefined : last;
       const came = over === undefined ? '' : firstLine(wordsOf(turn.findLast((line) => line.kind === 'said' && line.who === 'agent')) || (over.kind === 'turn-end' ? (over.error ?? '') : ''));
-      const model = /\((.*)\)$/.exec(speaker(lines) ?? member.label ?? '')?.[1];
+      const model = (speaker(lines) ?? member.label)?.replace(/ \(.*$/, '');
       const folder = shown(member.project);
       const view: MemberView = {
         session: member.id,

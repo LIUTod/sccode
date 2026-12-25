@@ -85,6 +85,9 @@ function normalizeResponsesFinishReason(
 
 type RawObject = Record<string, unknown>;
 
+/** The kind of piece in which a service gives the thinking itself, noted on it (`ThinkPart.field`): it goes back as that. */
+const REASONING_TEXT = 'reasoning_text';
+
 type ResponseOutputItemView =
   | {
       type: 'message';
@@ -101,6 +104,8 @@ type ResponseOutputItemView =
       type: 'reasoning';
       encryptedContent?: string | undefined;
       summary: RawObject[];
+      /** The thinking itself, from services that give it instead of a summary. */
+      content: RawObject[];
     }
   | {
       type: 'other';
@@ -200,6 +205,7 @@ function readResponseOutputItem(
       type,
       encryptedContent: readStringField(item, 'encrypted_content'),
       summary: readObjectArrayField(item, 'summary') ?? [],
+      content: readObjectArrayField(item, 'content') ?? [],
     };
   }
 
@@ -478,18 +484,21 @@ function convertMessage(
         flushPendingParts();
         // Aggregate consecutive ThinkParts with the same `encrypted` value
         const encryptedValue = part.encrypted;
-        const summaries: unknown[] = [{ type: 'summary_text', text: part.think || '' }];
+        const texts = [part.think || ''];
         i += 1;
         while (i < n) {
           const nextPart = message.content[i];
           if (nextPart === undefined) break;
           if (nextPart.type !== 'think') break;
-          if (nextPart.encrypted !== encryptedValue) break;
-          summaries.push({ type: 'summary_text', text: nextPart.think || '' });
+          if (nextPart.encrypted !== encryptedValue || nextPart.field !== part.field) break;
+          texts.push(nextPart.think || '');
           i += 1;
         }
+        // As it came: a service that gives the thinking itself does not read a summary.
+        const itself = part.field === REASONING_TEXT;
         result.push({
-          summary: summaries,
+          summary: itself ? [] : texts.map((text) => ({ type: 'summary_text', text })),
+          ...(itself ? { content: texts.map((text) => ({ type: REASONING_TEXT, text })) } : {}),
           type: 'reasoning',
           encrypted_content: encryptedValue,
         });
@@ -621,12 +630,14 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
           arguments: outputItem.arguments ?? null,
         } satisfies ToolCall;
       } else if (outputItem.type === 'reasoning') {
-        for (const summary of outputItem.summary) {
-          const text = readStringField(summary, 'text');
+        const itself = outputItem.summary.length === 0;
+        for (const piece of itself ? outputItem.content : outputItem.summary) {
+          const text = readStringField(piece, 'text');
           if (text === undefined) continue;
           const thinkPart: StreamedMessagePart = {
             type: 'think',
             think: text,
+            ...(itself ? { field: REASONING_TEXT } : {}),
           };
           if (outputItem.encryptedContent !== undefined) {
             (thinkPart as { encrypted: string }).encrypted = outputItem.encryptedContent;
@@ -642,6 +653,8 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
   ): AsyncGenerator<StreamedMessagePart> {
     const functionCallArgumentsByIndex = new Map<number | string, string>();
     let unindexedFunctionCallArguments: string | undefined;
+    /** What came of the reasoning sealed, with the item it belongs to. */
+    const sealed = new Set<string>();
 
     const hasFunctionCallArguments = (streamIndex: number | string | undefined): boolean =>
       streamIndex === undefined
@@ -787,6 +800,7 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
               const thinkPart: StreamedMessagePart = { type: 'think', think: '' };
               if (item.encryptedContent !== undefined) {
                 (thinkPart as { encrypted: string }).encrypted = item.encryptedContent;
+                sealed.add(item.encryptedContent);
               }
               yield thinkPart;
             } else if (item.type === 'function_call' && typeof item.arguments === 'string') {
@@ -829,6 +843,9 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
           case 'response.reasoning_summary_text.delta':
             yield { type: 'think', think: requireStringField(chunk, 'delta', type) };
             break;
+          case 'response.reasoning_text.delta':
+            yield { type: 'think', think: requireStringField(chunk, 'delta', type), field: REASONING_TEXT };
+            break;
           case 'response.completed':
           case 'response.incomplete': {
             const responseObject = requireObjectField(chunk, 'response', type);
@@ -843,6 +860,11 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
               this._extractUsage(usage);
             }
             this._captureFinishReasonFromResponse(responseObject);
+            // Some give what is sealed only here, when the whole answer is done.
+            for (const raw of readObjectArrayField(responseObject, 'output') ?? []) {
+              const encrypted = raw['type'] === 'reasoning' ? readStringField(raw, 'encrypted_content') : undefined;
+              if (encrypted !== undefined && encrypted !== '' && !sealed.has(encrypted)) yield { type: 'think', think: '', encrypted };
+            }
             break;
           }
           case 'error': {
@@ -889,6 +911,7 @@ export class OpenAIResponsesChatProvider implements ChatProvider {
   private _baseUrl: string | undefined;
   private _defaultHeaders: Record<string, string> | undefined;
   private _generationKwargs: OpenAIResponsesGenerationKwargs;
+  private _summaries = true;
   private _toolMessageConversion: ToolMessageConversion;
   private _client: OpenAI | undefined;
   private _httpClient: unknown;
@@ -965,10 +988,11 @@ export class OpenAIResponsesChatProvider implements ChatProvider {
     const reasoningEffort = kwargs['reasoning_effort'] as string | undefined;
     delete kwargs['reasoning_effort'];
 
-    if (reasoningEffort !== undefined) {
+    if (reasoningEffort === 'none') kwargs['reasoning'] = { effort: 'none' };
+    else if (reasoningEffort !== undefined) {
       kwargs['reasoning'] = {
         effort: reasoningEffort,
-        summary: 'auto',
+        ...(this._summaries ? { summary: 'auto' } : {}),
       };
       kwargs['include'] = ['reasoning.encrypted_content'];
     }
@@ -1013,13 +1037,20 @@ export class OpenAIResponsesChatProvider implements ChatProvider {
   }
 
   withThinking(effort: ThinkingEffort, ways?: ThinkingWays): OpenAIResponsesChatProvider {
-    const own = effort === 'off' ? 'none' : effort;
-    const reasoningEffort = ways?.efforts?.includes(own) === true ? own : thinkingEffortToReasoningEffort(effort);
+    // The interface has a word for it. Not said, a model that thinks by itself goes on thinking.
+    const reasoningEffort = effort === 'off' ? 'none' : ways?.efforts?.includes(effort) === true ? effort : thinkingEffortToReasoningEffort(effort);
     const clone = this._clone();
     clone._generationKwargs = {
       ...clone._generationKwargs,
       reasoning_effort: reasoningEffort,
     };
+    return clone;
+  }
+
+  /** Some accounts, and some services, are given none: asked for one, they refuse the whole question. */
+  withoutThinkingSummary(): OpenAIResponsesChatProvider {
+    const clone = this._clone();
+    clone._summaries = false;
     return clone;
   }
 

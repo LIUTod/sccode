@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Answer, Model, Request } from '@sccode/kernel';
 
-import { askTitle, greets, titleIn } from './titles.ts';
+import { askTitle, greets, plainLine, titleIn } from './titles.ts';
 
 const answering = (text: string, seen?: Request[]): Model => ({ ask: async (request): Promise<Answer> => (seen?.push(request), { said: [{ type: 'text', text }], calls: [], cost: { in: 60, out: 8 }, finish: 'end' }) });
 
@@ -22,6 +22,25 @@ describe('the name in an answer', () => {
     expect(titleIn('x'.repeat(200))).toBeUndefined();
     // What it answers when nothing says yet what it is about.
     for (const none of ['-', '—', '「-」', '…']) expect(titleIn(none)).toBeUndefined();
+  });
+});
+
+describe('the start of an answer, as one line', () => {
+  it('without its marks', () => {
+    expect(plainLine('## Done\n\n- **Prices** are rounded in `cart.ts`\n- [x] see [the note](docs/a.md)', 120)).toBe('Done Prices are rounded in cart.ts see the note');
+    expect(plainLine('> 首屏*脚本*拆成两份，体积减少 ~~40%~~ **41%**。\n1. 见 `a_b_c`', 120)).toBe('首屏脚本拆成两份，体积减少 40% 41%。 1. 见 a_b_c');
+    expect(plainLine('2 * 3 * 4, snake_case and __init__.py', 120)).toBe('2 * 3 * 4, snake_case and __init__.py');
+  });
+
+  it('without code blocks, tables and pictures, one still open too', () => {
+    expect(plainLine('Before\n```ts\nconst a = 1;\n```\nafter ![shot](a.png)\n| a | b |\n|---|---|\n---\nend', 120)).toBe('Before after end');
+    expect(plainLine('Before\n~~~\nnever closed\nmore', 120)).toBe('Before');
+    expect(plainLine('```\nonly code\n```', 120)).toBe('');
+  });
+
+  it('cut short', () => {
+    expect(plainLine('一'.repeat(300), 10)).toBe(`${'一'.repeat(9)}…`);
+    expect(plainLine('  \n ', 10)).toBe('');
   });
 });
 

@@ -233,7 +233,7 @@ describe('a stop pressed while a turn is wound up', () => {
   /** A project whose picture after a turn takes a while. */
   const slow = (): NonNullable<SessionSetup['snapshots']> => {
     const wait = (): Promise<undefined> => new Promise((done) => setTimeout(done, 300, undefined));
-    return { take: wait, instructed: () => undefined, lost: async () => [], close: async () => {}, leftOut: async () => new Set(), why: () => undefined, glance: async () => undefined, contents: async () => new Map(), tooBig: async () => [] } as unknown as NonNullable<SessionSetup['snapshots']>;
+    return { take: wait, told: async () => {}, instructed: () => undefined, lost: async () => [], close: async () => {}, leftOut: async () => new Set(), why: () => undefined, glance: async () => undefined, contents: async () => new Map(), tooBig: async () => [] } as unknown as NonNullable<SessionSetup['snapshots']>;
   };
   const answered = (session: Session) => settled(() => session.lines().some((line) => line.kind === 'turn-end'));
 

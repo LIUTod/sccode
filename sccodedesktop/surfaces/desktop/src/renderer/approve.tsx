@@ -241,16 +241,41 @@ export const useLookedAt = (cards: readonly Card[]): Card | undefined => {
   return cards.find((card) => card.questions.some((one) => one.question === picked)) ?? cards[0];
 };
 
+/** What is to be done and the thing itself, and what of it cannot be taken back: on the card, and on the workbench. */
+export function KeySaid({ question, project }: { readonly question: Question; readonly project: string }) {
+  const { what, subject: told, page } = askedFor(question.text);
+  const subject = what === 'services' || what === 'services-changed' ? startsOf(told) : told;
+  const { change } = question;
+  const dangers = question.dangers ?? [];
+  return (
+    <div className="key-said">
+      {change !== undefined ? <FileChange change={change} path={within(change.path, project)} /> : page !== undefined ? <PageSaid said={subject} act={page} project={project} /> : what === 'other' ? <p>{subject}</p> : <CommandSaid question={question} subject={FILES.has(what) ? within(subject, project) : subject} />}
+      {dangers.slice(0, 3).map((one, at) => {
+        const { said, why } = consequence(one);
+        return (
+          <div key={at} className="warn" role="note">
+            <Icon name="warn" />
+            <span>
+              <b>{said}</b>
+              {why === undefined ? null : <span className="why">{why}</span>}
+            </span>
+          </div>
+        );
+      })}
+      {dangers.length > 3 ? <p className="rule">{t('另有 {n} 处无法撤销', { n: dangers.length - 3 })}</p> : null}
+    </div>
+  );
+}
+
 /** `waiting`: all that waits in the session. */
 export function KeyCard({ card, cards, waiting, row, writing }: { readonly card: Card; readonly cards: readonly Card[]; readonly waiting: readonly Question[]; readonly row: Row; readonly writing: boolean }) {
   const question = card.questions[0];
   const project = useStore((state) => state.sessions[question.session]?.project ?? '');
   const folded = useFolded(card.id);
-  const { what, subject: told, page } = askedFor(question.text);
+  const { what, subject: told } = askedFor(question.text);
   const subject = what === 'services' || what === 'services-changed' ? startsOf(told) : told;
   const { change } = question;
-  const dangers = question.dangers ?? [];
-  const danger = dangers.length > 0;
+  const danger = (question.dangers ?? []).length > 0;
   const same = alike(waiting, question);
   const place = row.of > 1 ? <span className="rest">{t('{at} / {of}', { at: row.at, of: row.of })}</span> : null;
   if (folded)
@@ -280,20 +305,7 @@ export function KeyCard({ card, cards, waiting, row, writing }: { readonly card:
           <Icon name="down" />
         </button>
       </div>
-      {change !== undefined ? <FileChange change={change} path={within(change.path, project)} /> : page !== undefined ? <PageSaid said={subject} act={page} project={project} /> : what === 'other' ? <p>{subject}</p> : <CommandSaid question={question} subject={FILES.has(what) ? within(subject, project) : subject} />}
-      {dangers.slice(0, 3).map((one, at) => {
-        const { said, why } = consequence(one);
-        return (
-          <div key={at} className="warn" role="note">
-            <Icon name="warn" />
-            <span>
-              <b>{said}</b>
-              {why === undefined ? null : <span className="why">{why}</span>}
-            </span>
-          </div>
-        );
-      })}
-      {dangers.length > 3 ? <p className="rule">{t('另有 {n} 处无法撤销', { n: dangers.length - 3 })}</p> : null}
+      <KeySaid question={question} project={project} />
       {danger ? <p className="rule">{t('无法撤销的命令每次单独批准，不保存规则。')}</p> : question.rule === undefined ? null : <RuleSaid rule={question.rule} project={project} file={forFile(question)} />}
       {same.length > 1 ? <Together others={same.slice(1)} project={project} /> : null}
       {writing ? <p className="rule">{t('正在输入的文字将发送给 Agent，不作为拒绝理由。')}</p> : null}

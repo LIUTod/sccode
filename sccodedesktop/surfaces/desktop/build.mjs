@@ -38,6 +38,7 @@ const built = await Promise.all([
     format: 'iife',
     target: 'chrome140',
     jsx: 'automatic',
+    loader: { '.png': 'dataurl' },
     // The page's library in its fast form unless its checks are asked for: with them each streamed word costs twice as much.
     define: { ...checks, 'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV === 'development' ? 'development' : 'production') },
   }),

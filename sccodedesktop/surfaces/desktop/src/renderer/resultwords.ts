@@ -16,6 +16,7 @@ const NOT: Readonly<Record<string, string>> = {
   'Not written': phrase('未写入'),
   'Not changed': phrase('未修改'),
   'Not fetched': phrase('未获取'),
+  'Not searched': phrase('未搜索'),
   'Not called': phrase('未调用'),
   'Not typed': phrase('未输入'),
   'Not pressed': phrase('未按键'),
@@ -33,7 +34,7 @@ const NOT: Readonly<Record<string, string>> = {
 
 /** Why not. */
 const WHY: readonly Known[] = [
-  [/^stopped\.$/, () => t('已停止')],
+  [/^stopped(?: before it began)?\.$/i, () => t('已停止')],
   [/^The person said no: [\s\S]*?(?:\nThey said: ([\s\S]*))?$/, (found) => (found[1] === undefined ? t('未获批准') : t('未获批准，说明：{words}', { words: found[1] }))],
   [/^Needs the person's yes, and no one can be asked now: /, () => t('需要批准，当时无人处理')],
   [/^the person's rule: never /, () => t('已保存的规则禁止此操作')],
@@ -50,6 +51,7 @@ const WHY: readonly Known[] = [
   [/^(.+) is not text in an encoding known here\.$/, (found) => t('{path} 不是文本，或编码未知', { path: found[1]! })],
   [/^old_string is not in ([^\n]+?)\.(?:\s|$)/, (found) => t('{path} 中没有要替换的文字', { path: found[1]! })],
   [/^old_string appears (\d+) times in (.+) \(lines ([^)]*)\)\.$/, (found) => t('要替换的文字在 {path} 中有 {n} 处（第 {lines} 行），未指明是哪一处', { n: Number(found[1]), path: found[2]!, lines: found[3]! })],
+  [/^writable names folders, and (.+) is a file\.$/, (found) => t('{path} 是文件，不是文件夹', { path: found[1]! })],
   [/^there is no folder (.+)\.$/, (found) => t('未找到文件夹 {path}', { path: found[1]! })],
   [/^there is no file (.+)\.$/, (found) => t('未找到文件 {path}', { path: found[1]! })],
   [/^terminal (\d+) is the person's: /, (found) => t('{n} 号终端不是 Agent 打开的，只能读取', { n: found[1]! })],

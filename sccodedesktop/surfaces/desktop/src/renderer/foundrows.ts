@@ -10,7 +10,7 @@ import { showPart } from './extending.ts';
 import { runFunction, type Said } from './finding.ts';
 import { marked, nameOf, notesFound, projectsFound, saidGroups, sayable, settingNow, settingsFound, titlesFound, type Marked, type SearchHit } from './found.ts';
 import { NOTE_NAMES } from './grown.ts';
-import { askingOf, countsOf, fits, rowsOf, runsIn, taskOf, type Filter, type Folds, type HistoryItem, type Listed } from './historyrows.ts';
+import { rowsOf, runsIn, taskOf, type Folds, type HistoryItem, type Listed } from './historyrows.ts';
 import { phrase, t } from './i18n.ts';
 import type { IconName } from './icons.tsx';
 import { showMemory, showSkill, TITLES } from './panels.tsx';
@@ -72,14 +72,10 @@ function saidNote(said: Said | undefined, n: number): { readonly note: string; r
 /** What a member said was said in the session it works for. */
 const sessionOf = (hit: SearchHit): string => hit.member?.lead ?? hit.session;
 
-/** How many sessions each filter would leave of those the words find, by their names or by what was said in them. */
-export function countsFound({ summaries, waiting, tabs }: Listed, words: readonly string[], said: Said | undefined): ReturnType<typeof countsOf> {
-  const its = new Set([...titlesFound(summaries, words).map((one) => one.id), ...(said?.hits ?? []).map(sessionOf)]);
-  const asking = askingOf(waiting);
-  const opened = new Set(tabs.map((tab) => tab.id));
-  const found = summaries.filter((one) => its.has(one.id));
-  const left = (filter: Filter): number => found.filter((one) => (filter === 'open' ? opened.has(one.id) : fits(one, filter, asking))).length;
-  return { waiting: left('waiting'), running: left('running'), failed: left('failed'), open: left('open'), schedule: left('schedule') };
+/** Those of the sessions that the words find, by their names or by what was said in them: what each place then holds is counted among them. */
+export function foundIn(all: Listed, words: readonly string[], said: Said | undefined): Listed {
+  const its = new Set([...titlesFound(all.summaries, words).map((one) => one.id), ...(said?.hits ?? []).map(sessionOf)]);
+  return { ...all, summaries: all.summaries.filter((one) => its.has(one.id)), deleted: all.deleted.filter((one) => words.every((word) => one.title.toLowerCase().includes(word))) };
 }
 
 export function foundRows(looked: Looked): (HistoryItem | FoundItem)[] {
@@ -92,7 +88,7 @@ export function foundRows(looked: Looked): (HistoryItem | FoundItem)[] {
   const byId = new Map(summaries.map((one) => [one.id, one]));
 
   const titled = titlesFound(summaries, words);
-  const names = rowsOf(titled, runsIn(titled), open, { project: true, today: false }, (summary) => marked(summary.title, words));
+  const names = rowsOf(titled, runsIn(titled), open, false, (summary) => marked(summary.title, words));
   const all = more.titles === true || only || names.length <= TITLES_SHOWN + 1;
   group('titles', t('会话|tabs'), all ? names : [...names.slice(0, TITLES_SHOWN), { kind: 'rest', key: 'rest:titles', of: 'titles', n: names.length - TITLES_SHOWN }], { note: String(titled.length) });
 

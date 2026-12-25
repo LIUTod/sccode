@@ -44,8 +44,11 @@ describe('what a tool answers in fixed sentences', () => {
     expect(resultWords('Noted in person.md:\n- 重试放在请求级')).toBe('已记入笔记\n- 重试放在请求级');
     expect(resultWords('There is no model "fast" set up; there are: main.')).toBe('任务未派出：没有设置模型 fast');
     expect(resultWords('Not given: there is no folder /p/ui.')).toBe('任务未派出：未找到文件夹 /p/ui');
+    expect(resultWords('Not run: writable names folders, and /p/a.sock is a file.')).toBe('未运行：/p/a.sock 是文件，不是文件夹');
     expect(resultWords('Not given: there is no file /p/a.png.')).toBe('未提供：未找到文件 /p/a.png');
     expect(resultWords('No goal set. The lock said no.')).toBe('未设定目标');
+    expect(refusalWords('Stopped before it began.')).toBe('已停止');
+    expect(resultWords('Not kept: stopped before it began.')).toBe('未记录：已停止');
   });
 
   it('a reason from the system stands as it came; what is not the program\'s is not touched', () => {

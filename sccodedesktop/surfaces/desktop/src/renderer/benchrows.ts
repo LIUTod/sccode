@@ -6,7 +6,8 @@
 import type { Response, SessionSummary } from '@sccode/session/protocol';
 import { step } from '@sccode/session/words';
 
-import { askedWords, cardsOf } from './answering.ts';
+import { askedWords, cardsOf, type Card } from './answering.ts';
+import { projectOf } from './belongs.ts';
 import { GOAL_STATES, goalPill, goalWhy } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
 import { keyOf } from './keyed.ts';
@@ -33,6 +34,8 @@ export interface WaitingRow {
   readonly turn?: number;
   readonly title: string;
   readonly why: string;
+  /** What is asked, for one that is answered in place. */
+  readonly card?: Card;
 }
 
 /** What a key asks for, in a few words. */
@@ -95,7 +98,7 @@ export function waitingRows(from: { readonly questions: readonly Question[]; rea
   const asked = cardsOf(from.questions).map((card): WaitingRow => {
     const { session, kind, text, member } = card.questions[0];
     const why = kind === 'key' ? keyWords(text) : askedWords(card);
-    return { key: `q${String(card.id)}`, kind, session, title: called(summaries.get(session)), why: member === undefined ? why : t('成员 {name} · {what}', { name: member, what: why }) };
+    return { key: `q${String(card.id)}`, kind, session, title: called(summaries.get(session)), why: member === undefined ? why : t('成员 {name} · {what}', { name: member, what: why }), card };
   });
   // One deleted or archived since is no longer waited for.
   const refused = from.owed.flatMap(({ session, steps }): WaitingRow[] => {
@@ -124,35 +127,44 @@ export interface WorkRow {
   /** When its turn began; none while only background commands or a wait go on. */
   readonly since?: string;
   readonly facts: readonly string[];
+  /** Its project's folder, by name. */
+  readonly where?: string;
   /** Nothing runs just now: it waits for a time. */
   readonly waits?: true;
   /** How far its list is, or its goal: a share, for the ring. */
   readonly share?: number;
 }
 
+/** What a session does just now, in a few words each: its step, what it waits for, its members, its background commands. */
+export function nowOf(its: Doings[string], project: string): string[] {
+  const said = its.step === undefined ? undefined : step({ id: '', tool: its.step.tool, args: its.step.args, nested: [] }, project, getPrefs().language);
+  const waits = its.turn === undefined;
+  return [
+    waits ? undefined : said === undefined ? t('正在生成回复') : `${said.verb} ${said.object}`.trim(),
+    waits && its.goal?.resumeAt !== undefined ? t('等待模型服务，{time} 重试', { time: clock(its.goal.resumeAt) }) : waits && its.resumeAt !== undefined ? t('将于 {time} 自动继续', { time: clock(its.resumeAt) }) : undefined,
+    (its.members?.working ?? 0) === 0 ? undefined : t('{n} 个成员运行中', { n: its.members!.working }),
+    its.jobs === undefined ? undefined : t('{n} 条后台命令', { n: its.jobs }),
+  ].filter((one) => one !== undefined);
+}
+
 /** `questions`: a session held on one of its own is among what waits, not here. */
 export function atWork(doing: Doings, summaries: readonly SessionSummary[], questions: readonly Question[] = []): WorkRow[] {
   const held = new Set(questions.flatMap((one) => (one.member === undefined ? [one.session] : [])));
   const known = new Map(summaries.map((one) => [one.id, one]));
-  const language = getPrefs().language;
   return Object.entries(doing)
     .filter(([session]) => !held.has(session))
     .map(([session, its]): WorkRow => {
       const summary = known.get(session);
       const waits = its.turn === undefined && (its.goal?.resumeAt !== undefined || its.resumeAt !== undefined);
-      const said = its.step === undefined ? undefined : step({ id: '', tool: its.step.tool, args: its.step.args, nested: [] }, summary?.project ?? '', language);
       const facts = [
         its.goal === undefined ? undefined : goalPill({ text: its.goal.text, budget: its.goal.budget, state: its.goal.state, from: 0 }, its.goal.used),
         its.todo === undefined ? undefined : t('待办 {done}/{all}', { done: its.todo.done, all: its.todo.all }),
-        its.turn === undefined ? undefined : said === undefined ? t('正在生成回复') : `${said.verb} ${said.object}`.trim(),
-        !waits ? undefined : its.goal?.resumeAt !== undefined ? t('等待模型服务，{time} 重试', { time: clock(its.goal.resumeAt) }) : t('将于 {time} 自动继续', { time: clock(its.resumeAt!) }),
-        (its.members?.working ?? 0) === 0 ? undefined : t('{n} 个成员运行中', { n: its.members!.working }),
-        its.jobs === undefined ? undefined : t('{n} 条后台命令', { n: its.jobs }),
-        summary === undefined || summary.project === '' ? undefined : folderName(summary.project),
+        ...nowOf(its, summary?.project ?? ''),
       ].filter((fact) => fact !== undefined);
+      const where = summary === undefined || summary.project === '' ? {} : { where: folderName(summary.project) };
       const turns = its.goal?.budget.turns;
       const share = its.todo !== undefined ? its.todo.done / its.todo.all : turns !== undefined ? its.goal!.used.turns / turns : undefined;
-      return { key: session, session, title: called(summary), ...(its.turn === undefined ? {} : { since: its.turn.since }), facts, ...(waits ? { waits: true as const } : {}), ...(share === undefined ? {} : { share }) };
+      return { key: session, session, title: called(summary), ...(its.turn === undefined ? {} : { since: its.turn.since }), facts, ...where, ...(waits ? { waits: true as const } : {}), ...(share === undefined ? {} : { share }) };
     })
     // Those that began first stay first: a row does not move because another began.
     .sort((a, b) => ((a.since ?? '~') < (b.since ?? '~') ? -1 : (a.since ?? '~') > (b.since ?? '~') ? 1 : a.key < b.key ? -1 : 1));
@@ -168,6 +180,10 @@ export interface AwayRow {
   readonly title: string;
   readonly why: string;
   readonly at: string;
+  /** How many files it changed, where that is known. */
+  readonly changed?: number;
+  /** No one has looked at it since. */
+  readonly fresh?: true;
 }
 
 /** How a turn ended. */
@@ -200,7 +216,7 @@ export function awayRows(report: Report, missed: Missed, summaries: readonly Ses
     const end = goalState ?? (failed && last.error !== undefined ? t('失败：{error}', { error: firstLine(last.error) }) : last.capped === true ? t('已达到每日上限') : t(ENDS[last.state] ?? ''));
     const more = [changed === 0 ? undefined : t('修改 {n} 个文件', { n: changed }), entry.refused.length === 0 ? undefined : t('{n} 项操作未获批准', { n: entry.refused.length })].filter((one) => one !== undefined);
     const dot = failed ? 'bad' : (last.state === 'done' || last.state === 'cut') && (goal === undefined || goal.state === 'done' || goal.state === 'active') ? 'ok' : 'unread';
-    return [{ key: entry.id, dot, session: entry.id, turn: last.n, title: called(entry), why: `${who === undefined ? '' : `${who} · `}${[end, ...more].join(t('，'))}`, at: last.ended ?? last.started }];
+    return [{ key: entry.id, dot, session: entry.id, turn: last.n, title: called(entry), why: `${who === undefined ? '' : `${who} · `}${[end, ...more].join(t('，'))}`, at: last.ended ?? last.started, fresh: true, ...(changed === 0 ? {} : { changed }) }];
   });
   const passed = missed.map((one): AwayRow => ({
     key: one.schedule,
@@ -209,8 +225,44 @@ export function awayRows(report: Report, missed: Missed, summaries: readonly Ses
     title: one.task,
     why: `${t('定时')} · ${one.times > 1 ? t('错过 {n} 次：{why}', { n: one.times, why: missedWhy(one.why, lateOf(one.schedule)) }) : t('错过：{why}', { why: missedWhy(one.why, lateOf(one.schedule)) })}`,
     at: one.at,
+    fresh: true,
   }));
   return [...moved, ...passed].sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+
+const sameDay = (iso: string, now: Date): boolean => new Date(iso).toDateString() === now.toDateString();
+
+/**
+ * What has ended, the latest first: what happened while the person was away, then the other sessions that ended today or
+ * that they have not looked at since. `been`: up to which turn they have seen each.
+ */
+export function endedRows(away: readonly AwayRow[], summaries: readonly SessionSummary[], unread: ReadonlySet<string>, been: Been, now = new Date()): AwayRow[] {
+  const told = new Set(away.map((row) => row.session));
+  const seen = away.map((row): AwayRow => {
+    const { fresh: _fresh, ...rest } = row;
+    return row.session !== undefined && row.turn! <= (been[row.session] ?? 0) ? rest : row;
+  });
+  const others = summaries.flatMap((one): AwayRow[] => {
+    const { last } = one;
+    if (last === undefined || last.state === 'running' || one.running || one.archived !== undefined || told.has(one.id) || !(unread.has(one.id) || sameDay(last.at, now))) return [];
+    const failed = last.state === 'failed' || last.state === 'lost';
+    const why = failed && last.error !== undefined ? t('失败：{error}', { error: firstLine(last.error) }) : t(ENDS[last.state] ?? '');
+    return [{ key: one.id, dot: failed ? 'bad' : last.state === 'done' || last.state === 'cut' ? 'ok' : 'unread', session: one.id, turn: last.n, title: called(one), why, at: last.at, ...(unread.has(one.id) ? { fresh: true as const } : {}) }];
+  });
+  return [...seen, ...others].sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+
+/** A project on the workbench: its sessions that have no place above, the latest first, and how many it has in all. */
+export interface ProjectRow {
+  readonly key: string;
+  readonly sessions: readonly SessionSummary[];
+  readonly all: number;
+}
+/** `paths`: in their order; `placed`: the sessions that stand elsewhere on the page. */
+export function projectRows(paths: readonly string[], summaries: readonly SessionSummary[], placed: ReadonlySet<string>, most: number): ProjectRow[] {
+  const its = new Map(paths.map((path) => [path, [] as SessionSummary[]]));
+  for (const one of summaries) if (one.archived === undefined) its.get(projectOf(one))?.push(one);
+  return [...its].map(([key, all]) => ({ key, all: all.length, sessions: all.filter((one) => !placed.has(one.id)).slice(0, most) }));
 }
 
 /** Up to which turn the person has seen each session. */

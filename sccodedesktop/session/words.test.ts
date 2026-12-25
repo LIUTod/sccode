@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CallView, TurnView } from './transcript.ts';
-import { answersIn, answersSaid, duration, kindOfStep, reveal, step, stretch, turnLine } from './words.ts';
+import { answersIn, answersSaid, duration, kindOfStep, reveal, step, stretch, tookWords, turnLine } from './words.ts';
 
 const call = (tool: string, args: unknown): CallView => ({ id: 'c1.1', tool, args, nested: [] });
 const project = '/work/shop';
@@ -14,6 +14,8 @@ describe('a step', () => {
     expect(step(call('edit', { path: '/elsewhere/a.ts' }), project, 'en')).toEqual({ verb: 'Editing', object: '/elsewhere/a.ts' });
     expect(step(call('shell', { command: 'pnpm test\n--watch=false' }), project, 'zh')).toEqual({ verb: '运行', object: 'pnpm test' });
     expect(step(call('web.fetch', { url: 'https://docs.example/api' }), project, 'en')).toEqual({ verb: 'Opening', object: 'docs.example/api' });
+    expect(step(call('web.search', { query: 'tray icon' }), project, 'en', true)).toEqual({ verb: 'Searched the web for', object: 'tray icon' });
+    expect(stretch([call('web.search', { query: 'a' }), call('web.search', { query: 'b' })], project, 'zh', false)).toBe('已搜索 2 次网页');
     expect(step(call('python', { code: 'x = 1' }), project, 'zh')).toEqual({ verb: '运行 Python', object: '' });
     expect(step(call('read', { path: 'C:\\shop\\src\\a.ts' }), 'C:\\shop', 'zh')).toEqual({ verb: '读取', object: 'src\\a.ts' });
   });
@@ -128,14 +130,16 @@ describe('a stretch of work', () => {
 describe('the line a turn ends with', () => {
   const turn = (state: TurnView['state'], steps: number, ended?: string): TurnView => ({ n: 1, after: 0, by: 'person', state, started: '2026-12-17T09:00:00.000Z', ...(ended === undefined ? {} : { ended }), items: [], steps, tokens: 0, changed: [] });
   it('the state, how long, how many steps', () => {
-    expect(turnLine(turn('done', 9, '2026-12-17T09:01:24.000Z'), 'zh')).toBe('已完成 · 1:24 · 9 步');
-    expect(turnLine(turn('failed', 1, '2026-12-17T09:00:05.000Z'), 'en')).toBe('Failed · 0:05 · 1 step');
-    expect(turnLine(turn('done', 0, '2026-12-17T09:00:02.000Z'), 'en')).toBe('Done · 0:02');
+    expect(turnLine(turn('done', 9, '2026-12-17T09:01:24.000Z'), 'zh')).toBe('已完成 · 用时 1 分 24 秒 · 9 步');
+    expect(turnLine(turn('failed', 1, '2026-12-17T09:00:05.000Z'), 'en')).toBe('Failed · Took 5s · 1 step');
+    expect(turnLine(turn('done', 0, '2026-12-17T09:00:02.000Z'), 'en')).toBe('Done · Took 2s');
     // Stopped by the person, or cut off as sccode closed.
-    expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'person' }, 'zh')).toBe('已停止 · 0:02');
-    expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'app' }, 'zh')).toBe('已中断 · 0:02');
-    expect(turnLine(turn('running', 2), 'zh', new Date('2026-12-17T10:00:03.000Z'))).toBe('运行中 · 1:00:03 · 2 步');
+    expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'person' }, 'zh')).toBe('已停止 · 用时 2 秒');
+    expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'app' }, 'zh')).toBe('已中断 · 用时 2 秒');
+    expect(turnLine(turn('running', 2), 'zh', new Date('2026-12-17T10:00:03.000Z'))).toBe('运行中 · 用时 1 小时 · 2 步');
     expect(duration(59_600)).toBe('1:00');
+    expect([200, 59_600, 192_000, 3_600_000 + 25 * 60_000 + 9000].map((ms) => tookWords(ms, 'zh'))).toEqual(['用时 1 秒', '用时 1 分', '用时 3 分 12 秒', '用时 1 小时 25 分']);
+    expect(tookWords(192_000, 'en')).toBe('Took 3m 12s');
   });
 });
 

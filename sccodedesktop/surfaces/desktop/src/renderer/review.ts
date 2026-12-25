@@ -27,6 +27,8 @@ export interface Head extends Changed {
   readonly branch: string;
   /** Commits not pushed yet; undefined when the branch follows none elsewhere. */
   readonly ahead?: number;
+  /** Files git does not have yet are not among them: looking for them takes too long there. */
+  readonly unlisted?: true;
 }
 /** The changes looked at: the session's own, or what is not committed. */
 export type Scope = 'session' | 'head';

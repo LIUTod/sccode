@@ -7,7 +7,7 @@ import type { Mode } from './store.ts';
 
 export const MODES: Readonly<Record<Mode, { readonly name: string; readonly short: string; readonly note: string; readonly icon: IconName }>> = {
   careful: { name: phrase('默认'), short: phrase('读取直接执行；修改、命令、操作网页前请求批准'), note: phrase('读取和只读命令直接执行；修改文件、运行其他命令、操作网页、读取密钥文件前请求批准'), icon: 'shield' },
-  ask: { name: phrase('自动'), short: phrase('项目内直接执行；写入项目外、对外发布前请求批准'), note: phrase('项目内的读取、修改和命令直接执行；写入项目外、对外发布、设置定时任务、读取密钥文件前请求批准'), icon: 'trusted' },
+  ask: { name: phrase('自动'), short: phrase('项目内直接执行；写入项目外、对外操作、无法撤销时请求批准'), note: phrase('项目内的读取、修改和命令直接执行；写入项目外、不经沙箱运行、更改本机以外的内容（推送、发布、远程主机、外部服务）、无法撤销的操作、读写密钥文件、设置定时任务前请求批准'), icon: 'trusted' },
   trust: { name: phrase('完全放行'), short: phrase('全部直接执行，不请求批准；「禁止」规则仍然生效'), note: phrase('不再请求批准；「禁止」规则仍然生效'), icon: 'freed' },
   'read-only': { name: phrase('只读'), short: phrase('只读取，不做修改'), note: phrase('只读取文件、运行不写入的命令，不做修改'), icon: 'eye' },
 };

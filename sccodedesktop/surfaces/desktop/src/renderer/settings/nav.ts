@@ -10,7 +10,7 @@ import { actions, getState } from '../store.ts';
 
 export type SectionId = 'general' | 'look' | 'models' | 'permissions' | 'memory' | 'data' | 'about';
 /** Pages of their own, each opened from a line of its section. */
-export type PageId = SectionId | 'keys' | 'import' | 'computer';
+export type PageId = SectionId | 'keys' | 'computer';
 
 const KEPT = 'sccode.settings';
 const kept = (() => {

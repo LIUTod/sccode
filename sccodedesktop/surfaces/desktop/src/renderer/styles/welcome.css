@@ -34,7 +34,7 @@
 .w-foot .segmented { min-width: 168px; box-shadow: none; --thumb: var(--hover-strong); --on-thumb: var(--fg); }
 .w-foot .segmented .thumb { box-shadow: none; }
 .w-foot .segmented button { height: 24px; padding: 0 12px; font-size: 12px; }
-.w-foot .w-import { min-height: 24px; border-radius: var(--r-chip); font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.w-foot .w-import { min-height: 24px; gap: 8px; border-radius: var(--r-chip); font-size: 12px; font-weight: 400; color: var(--fg-3); }
 .w-foot .w-import:hover { color: var(--fg); text-decoration: none; }
 .w-foot .w-import svg { width: 12px; height: 12px; }
 
@@ -62,6 +62,8 @@
 .w-name small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .w-tasks .w-go { flex: none; margin-left: auto; font-size: 12px; color: var(--fg-3); }
 .w-tasks button:hover .w-go { color: var(--fg); }
+.w-page h5 { margin: 4px 0 0; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--fg-3); }
+.w-new { align-self: flex-start; }
 .w-page > :last-child { margin-top: auto; }
 
 /* ---------- A narrow window: one under the other, the page scrolls to the sheet ---------- */
@@ -83,13 +85,35 @@
 .sec .w-tasks button { min-height: 44px; padding: 4px 8px; font-size: 14px; }
 .sec .w-name { font-size: 14px; }
 
-/* A new session's page (newpage.tsx): from one height down, so that what is offered comes under the words without moving them. */
-.new-page { width: min(440px, 100%); margin: clamp(12px, 14vh, 160px) auto auto; display: grid; gap: 4px; color: var(--fg-3); font-size: 12px; line-height: 16px; }
-.w-project { justify-self: start; display: flex; align-items: center; gap: 8px; max-width: calc(100% + 8px); height: var(--h-m); margin: 0 0 4px -8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 17px; line-height: 24px; font-weight: 600; text-align: left; transition: background var(--t-press) linear; }
-.w-project:is(:hover, [aria-expanded="true"]) { background: var(--hover); }
-.w-project svg { flex: none; width: 16px; height: 16px; color: var(--fg-3); }
-.w-project svg:last-child { width: 12px; height: 12px; }
-.new-page > .auto-notes { justify-content: flex-start; margin-top: 8px; text-align: left; }
-.new-page .w-tasks button { color: var(--fg); animation: offered var(--t-open) var(--ease-out); }
+/* A new session's page (newpage.tsx): from one height down, so that what comes last comes under the rest without moving it. */
+.new-page { width: min(560px, 100%); margin: clamp(12px, 8vh, 80px) auto 24px; display: grid; gap: 24px; container: newpage / inline-size; color: var(--fg-3); font-size: 12px; line-height: 16px; }
+.new-page > section { display: grid; min-width: 0; }
+.new-page h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--fg); }
+/* Rows on one surface: the projects, and what there is to begin from. */
+.w-places, .new-page .w-tasks { display: grid; min-width: 0; margin: 0; border-radius: var(--r-well); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); overflow: hidden; }
+.w-places > button, .new-page .w-tasks > button { width: 100%; min-width: 0; min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 4px 12px; border: 0; border-radius: 0; background: transparent; color: var(--fg); font-size: 13px; line-height: 20px; text-align: left; transition: background var(--t-press) linear; }
+.w-places > button + button, .new-page .w-tasks > button + button { border-top: 1px solid var(--edge); }
+.w-places > button:hover { background: var(--hover); }
+.w-places > button:active { background: var(--hover-strong); transform: none; }
+.w-places > button:focus-visible { outline-offset: -2px; border-radius: var(--r-well); }
+.w-places > button > svg, .new-page .w-tasks > button > svg { flex: none; width: 16px; height: 16px; color: var(--fg-3); }
+.w-radio { flex: none; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg-3) 80%, transparent); }
+[aria-checked="true"] > .w-radio { box-shadow: inset 0 0 0 5px var(--fg); }
+.w-one { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[aria-checked="true"] > .w-one { font-weight: 500; }
+.w-places .w-path { flex: 1; min-width: 0; }
+.w-branch { flex: none; max-width: 40%; margin-left: auto; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.w-places > .w-more { color: var(--fg-2); }
+.w-places > .w-more:hover { color: var(--fg); }
+.new-page .w-name { flex: 1; display: flex; align-items: baseline; gap: 12px; }
+.new-page .w-name > span { flex: none; }
+.new-page .w-name small { flex: 1; min-width: 0; }
+.new-page .auto-notes { justify-content: flex-start; text-align: left; }
+.w-from { animation: offered var(--t-open) var(--ease-out); }
+@container newpage (max-width: 440px) {
+  .w-places .w-path { display: none; }
+  .w-one { flex: 0 1 auto; }
+  .new-page .w-name { display: grid; gap: 0; }
+}
 @keyframes offered { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .new-page .w-tasks button { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .w-from { animation: none; } }

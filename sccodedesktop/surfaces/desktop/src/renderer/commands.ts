@@ -20,6 +20,7 @@ import { getPrefs, setPrefs, type Theme } from './prefs.ts';
 import { exportOne } from './sessionacts.ts';
 import { openSettings } from './settings/nav.ts';
 import { chipWords, type Chip, type Fn, type Lists } from './slash.ts';
+import { aboutModel } from './settings/whose.ts';
 import { actions, getState, modelIn, type Mode, type SessionState, type Tool } from './store.ts';
 
 export interface Input {
@@ -56,6 +57,9 @@ async function startOver(id: string): Promise<void> {
   if ((await actions.startOver(id)) === undefined) return;
   actions.done(running ? t('已开始新会话。原会话仍在运行，可在「会话」中打开') : t('已开始新会话。原会话可在「会话」中打开'));
 }
+
+/** Whether a row is about the session in front, or writes in its input: from the workbench it is done in a new session. */
+export const forSession = ({ id, group, of }: Fn): boolean => group !== 'look' && !['new', 'resume', 'theme'].includes(of?.id ?? id);
 
 /** Does what a row stands for, with the words typed after it. */
 export function runCommand(item: Fn, words: string, input: Input): void {
@@ -135,7 +139,7 @@ export function listsNow(names: { readonly modes: readonly { readonly value: Mod
   const others = summaries.filter((one) => one.id !== active).sort((a, b) => Number(projectOf(b) === project) - Number(projectOf(a) === project) || (a.updated < b.updated ? 1 : -1));
   return {
     ...(names.goal ? { goal: [{ value: 'pause', name: t('暂停') }, { value: 'resume', name: t('继续') }, { value: 'end', name: t('结束'), also: ['stop', 'clear'] }] } : {}),
-    models: Object.entries(settings?.models ?? {}).map(([name, entry]) => ({ value: name, name: entry.model, hint: settings?.default === name ? `${name} · ${t('默认')}` : name })),
+    models: Object.entries(settings?.models ?? {}).map(([name, entry]) => ({ value: name, name, hint: aboutModel(name, entry, settings?.default).join(' · '), also: [entry.model] })),
     thinking: levelsFor(settings?.models[model], undefined).offered.map((value) => ({ value, name: t(LEVEL_NAMES[value]), also: [value] })),
     modes: names.modes.map(({ value, name }) => ({ value, name: t(name), also: value === 'careful' ? ['default'] : value === 'ask' ? ['auto'] : ['full', 'yolo'] })),
     themes: [

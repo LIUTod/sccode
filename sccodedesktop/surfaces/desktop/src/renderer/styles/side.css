@@ -137,21 +137,30 @@
 .capsule .ask .of-member { min-width: 0; padding: 0 8px; border-radius: var(--r-chip); background: var(--hover-strong); color: var(--fg-2); font-size: 12px; font-weight: 400; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .capsule .ask .q-fold { margin: -1px -6px -1px 0; color: var(--fg-3); }
 .capsule .ask .q-fold svg { width: 14px; height: 14px; }
-.capsule .ask .file-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
-.capsule .ask .file-head > span:first-child { display: flex; min-width: 0; }
+/* What is asked, on the card and on the workbench: its parts stand among those around it. */
+.key-said { display: contents; }
+.capsule .key-said > :is(.file-head, .page-act, .rule, p) { padding-inline: 8px; }
+.key-said .page-act { margin: 0; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; }
+.key-said .page-act > span { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.key-said .page-act > code { flex: 1 1 0; min-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
+/* 長的命令露出半行：看得出下面還有 */
+.key-said .cmd { margin: 0; padding: 8px; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(8px + 7.5lh); overflow: auto; overscroll-behavior: contain; }
+.key-said .cmd:focus-visible { outline-offset: -2px; }
+.key-said .file-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.key-said .file-head > span:first-child { display: flex; min-width: 0; }
 .counts { flex: none; display: inline-flex; gap: 6px; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
-.capsule .ask .file-head .counts { margin-left: auto; }
-.capsule .ask .cmd mark { background: transparent; color: inherit; border-radius: var(--r-hair); -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 1px 2px; margin: 0 -2px; }
-.capsule .ask .cmd mark.asked { background: color-mix(in srgb, var(--wait) 20%, transparent); }
-.capsule .ask .cmd mark.danger { background: color-mix(in srgb, var(--bad) 22%, transparent); }
-.capsule .ask .warn { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--r-row); background: color-mix(in srgb, var(--bad) 12%, transparent); font-size: 13px; line-height: 1.55; color: var(--fg); }
-.capsule .ask .warn svg { width: 14px; height: 20px; color: var(--bad); flex: none; }
-.capsule .ask .warn b { font-weight: 600; overflow-wrap: anywhere; }
-.capsule .ask .warn .why { margin-left: 8px; color: var(--fg-2); }
+.key-said .file-head .counts { margin-left: auto; }
+.key-said .cmd mark { background: transparent; color: inherit; border-radius: var(--r-hair); -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 1px 2px; margin: 0 -2px; }
+.key-said .cmd mark.asked { background: color-mix(in srgb, var(--wait) 20%, transparent); }
+.key-said .cmd mark.danger { background: color-mix(in srgb, var(--bad) 22%, transparent); }
+.key-said .warn { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--r-row); background: color-mix(in srgb, var(--bad) 12%, transparent); font-size: 13px; line-height: 1.55; color: var(--fg); }
+.key-said .warn svg { width: 14px; height: 20px; color: var(--bad); flex: none; }
+.key-said .warn b { font-weight: 600; overflow-wrap: anywhere; }
+.key-said .warn .why { margin-left: 8px; color: var(--fg-2); }
 /* 無法撤銷的：整張卡是紅色，不是橙色 */
 .capsule.danger { --wait: var(--bad); }
 .btn.danger { color: var(--bad); }
-.capsule .ask .btn.danger:hover { background: color-mix(in srgb, var(--bad) 16%, transparent); }
+.btn.quiet.danger:hover { background: color-mix(in srgb, var(--bad) 16%, transparent); }
 .together { font-size: 12px; }
 .capsule .ask > .together { padding-inline: 8px; }
 .together > .link { display: inline-flex; align-items: center; gap: 4px; padding: 0; }

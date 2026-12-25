@@ -81,8 +81,9 @@ export interface Opening {
   readonly name?: string;
   readonly confined: boolean;
   readonly why?: string;
-  /** Opened without the lock, with the person's yes: each line typed at its prompt is asked about as such. */
+  /** Opened without the lock; `agreed`: with the person's yes, not because nothing was asked then. */
   readonly unconfined?: boolean;
+  readonly agreed?: boolean;
   readonly cols?: number;
   readonly rows?: number;
 }
@@ -98,8 +99,9 @@ export type TerminalEvent =
 /** Bytes waiting to be drawn on the screen beside it at which the program is made to wait, and at which it goes on. */
 const FULL = 2 * 1024 * 1024;
 const ROOM = 256 * 1024;
-/** After output or Enter, how soon it is looked at what runs in front. */
+/** After output or Enter, how soon it is looked at what runs in front; and while the name alone cannot tell a script from the shell. */
 const LOOK_MS = 200;
+const UNSURE_MS = 1000;
 /** While a terminal goes on printing, how often that is told. */
 const PRINTED_MS = 2000;
 /** What the agent did stays marked this long, so a glance at the screen can be seen. */
@@ -191,6 +193,7 @@ export class Terminal {
   readonly by: 'person' | 'agent';
   readonly session: string | undefined;
   readonly unconfined: boolean;
+  readonly agreed: boolean;
   readonly shell: string;
   readonly screen: Screen;
   readonly opened = new Date().toISOString();
@@ -213,6 +216,8 @@ export class Terminal {
   #front: string | undefined;
   #looked: string | undefined;
   #entered = false;
+  /** It is being asked what runs in front; `again`: something changed since it was asked. */
+  #asking: 'once' | 'again' | undefined;
   #lookTimer: ReturnType<typeof setTimeout> | undefined;
   #exited: { readonly code: number; readonly signal?: number } | undefined;
   #given: string | undefined;
@@ -232,6 +237,7 @@ export class Terminal {
     this.by = opening.by;
     this.session = opening.session;
     this.unconfined = opening.unconfined === true;
+    this.agreed = opening.agreed === true;
     this.shell = shellName(opening.shell);
     this.#opening = opening;
     this.#given = opening.name;
@@ -473,7 +479,9 @@ export class Terminal {
     this.#pty.write(data);
     if (/[\r\n]/.test(data)) {
       this.#entered = true;
-      this.#lookSoon();
+      clearTimeout(this.#lookTimer);
+      this.#lookTimer = undefined;
+      this.#lookSoon(LOOK_MS);
     }
   }
 
@@ -515,38 +523,54 @@ export class Terminal {
     this.#tell({ kind: 'changed', project: this.project });
   }
 
-  #lookSoon(): void {
+  #lookSoon(after = this.#unsure ? UNSURE_MS : LOOK_MS): void {
     this.#lookTimer ??= setTimeout(() => {
       this.#lookTimer = undefined;
       void this.#look();
-    }, LOOK_MS);
+    }, after);
+  }
+
+  /** Of a name the shell has too, nothing more is known: a script run by the same shell, say. */
+  #named(name: string): string | undefined {
+    const own = shellName(name).replace(/^-/, '');
+    return this.shell === own || SHELLS.has(own) ? undefined : commandName(name);
+  }
+  /** Something runs in front under the shell's own name: that name stays when it ends. */
+  get #unsure(): boolean {
+    return this.#front !== undefined && this.#looked !== undefined && this.#named(this.#looked) === undefined;
   }
 
   /**
    * What runs in front, asked of the system: only after something was printed or entered, and the whole answer only
-   * when the program's name changed since. On Windows the system does not say which program a console waits for.
+   * when the program's name changed since, or tells nothing. Asked once at a time: on a busy computer an answer can take
+   * longer than the program runs, and would stand for what was asked after it. On Windows the system does not say which
+   * program a console waits for.
    */
   async #look(): Promise<void> {
     if (this.#exited !== undefined || process.platform === 'win32') return;
+    if (this.#asking !== undefined) return void (this.#asking = 'again');
     let name: string;
     try {
       name = this.#pty.process;
     } catch {
       return;
     }
-    if (name === this.#looked && !this.#entered) return;
+    if (name === this.#looked && !this.#entered && !this.#unsure) return;
     this.#looked = name;
     this.#entered = false;
+    this.#asking = 'once';
     const listed = await this.#processes();
+    const again = (this.#asking as 'once' | 'again') === 'again';
+    this.#asking = undefined;
     if (this.#exited !== undefined) return;
+    if (again) this.#lookSoon(LOOK_MS);
     const rows = listed.map((line) => /^\s*(\d+)\s+(-?\d+)\s+(-?\d+)\s+(.*)$/.exec(line)).filter((found) => found !== null);
     const front = rows.filter((row) => row[2] === row[3]);
     const leader = front.find((row) => row[1] === row[2]) ?? front[0];
     const own = this.#opening.start.argv;
     const atShell = leader === undefined || Number(leader[1]) === this.#pty.pid || (leader[4] ?? '') === own.slice(-(own.length - own.indexOf(this.#opening.shell))).join(' ');
     // The system's list says nothing (it may not be asked here): the name alone, as the terminal has it.
-    const byName = this.shell === shellName(name).replace(/^-/, '') || SHELLS.has(shellName(name).replace(/^-/, '')) ? undefined : commandName(name);
-    const now = listed.length === 0 ? byName : atShell ? undefined : commandName(leader[4]!);
+    const now = listed.length === 0 ? this.#named(name) : atShell ? undefined : commandName(leader[4]!);
     if (now === this.#front) return;
     this.#front = now;
     this.#wake();

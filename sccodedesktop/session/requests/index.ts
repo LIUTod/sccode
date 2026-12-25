@@ -14,12 +14,13 @@ import { folders, type Answers as FoldersAnswers, type Notices as FoldersNotices
 import { sessions, type Answers as SessionsAnswers, type Notices as SessionsNotices, type Requests as SessionsRequests } from './sessions.ts';
 import { side, type Answers as SideAnswers, type Notices as SideNotices, type Requests as SideRequests } from './side.ts';
 import { work, type Answers as WorkAnswers, type Notices as WorkNotices, type Requests as WorkRequests } from './work.ts';
+import { balance, type Answers as BalanceAnswers, type Notices as BalanceNotices, type Requests as BalanceRequests } from './balance.ts';
 import { importing, type Answers as ImportAnswers, type Notices as ImportNotices, type Requests as ImportRequests } from './import.ts';
 import { platform, type Answers as PlatformAnswers, type Notices as PlatformNotices, type Requests as PlatformRequests } from './platform.ts';
 import { moving, type Answers as MovingAnswers, type Notices as MovingNotices, type Requests as MovingRequests } from './moving.ts';
 
-export type AreaRequest = MemoryRequests | GrowthRequests | ExtendRequests | TerminalRequests | BrowserRequests | SettingsRequests | ChangesRequests | CopiesRequests | FoldersRequests | SessionsRequests | SideRequests | WorkRequests | PlatformRequests | MovingRequests | ImportRequests;
-export type AreaAnswer = MemoryAnswers | GrowthAnswers | ExtendAnswers | TerminalAnswers | BrowserAnswers | SettingsAnswers | ChangesAnswers | CopiesAnswers | FoldersAnswers | SessionsAnswers | SideAnswers | WorkAnswers | PlatformAnswers | MovingAnswers | ImportAnswers;
-export type AreaNotice = MemoryNotices | GrowthNotices | ExtendNotices | TerminalNotices | BrowserNotices | SettingsNotices | ChangesNotices | CopiesNotices | FoldersNotices | SessionsNotices | SideNotices | WorkNotices | PlatformNotices | MovingNotices | ImportNotices;
+export type AreaRequest = MemoryRequests | GrowthRequests | ExtendRequests | TerminalRequests | BrowserRequests | SettingsRequests | ChangesRequests | CopiesRequests | FoldersRequests | SessionsRequests | SideRequests | WorkRequests | PlatformRequests | MovingRequests | ImportRequests | BalanceRequests;
+export type AreaAnswer = MemoryAnswers | GrowthAnswers | ExtendAnswers | TerminalAnswers | BrowserAnswers | SettingsAnswers | ChangesAnswers | CopiesAnswers | FoldersAnswers | SessionsAnswers | SideAnswers | WorkAnswers | PlatformAnswers | MovingAnswers | ImportAnswers | BalanceAnswers;
+export type AreaNotice = MemoryNotices | GrowthNotices | ExtendNotices | TerminalNotices | BrowserNotices | SettingsNotices | ChangesNotices | CopiesNotices | FoldersNotices | SessionsNotices | SideNotices | WorkNotices | PlatformNotices | MovingNotices | ImportNotices | BalanceNotices;
 
-export const openAreas = (parts: HostParts): HostArea<{ readonly kind: string }, object>[] => [memory, growth, extend, terminal, browser, settings, changes, copies, folders, sessions, side, work, platform, moving, importing].map((open) => open(parts) as unknown as HostArea<{ readonly kind: string }, object>);
+export const openAreas = (parts: HostParts): HostArea<{ readonly kind: string }, object>[] => [memory, growth, extend, terminal, browser, settings, changes, copies, folders, sessions, side, work, platform, moving, importing, balance].map((open) => open(parts) as unknown as HostArea<{ readonly kind: string }, object>);

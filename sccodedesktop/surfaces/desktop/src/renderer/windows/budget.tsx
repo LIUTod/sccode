@@ -248,7 +248,7 @@ function Speed({ session }: { readonly session: SessionState }) {
       <div className="set-row readings-which">
         <div className="set-name">
           <span>{t('工具栏数据')}</span>
-          <small>{readings === 'few' ? t('显示上下文和已设定的预算') : t('另外显示首字延迟、速度和缓存')}</small>
+          <small>{readings === 'few' ? t('显示上下文和已设定的预算') : t('另外显示首字延迟、速度、缓存，以及 DeepSeek 和 todapi 的余额')}</small>
         </div>
         <div className="set-control">
           <Segmented

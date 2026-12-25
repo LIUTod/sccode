@@ -250,8 +250,9 @@ describe('the model', () => {
     actions.setPop(undefined);
     actions.activate(BENCH);
     expect(modelIn(getState(), BENCH)).toEqual({ name: '', gone: true });
+    // Nothing is said from the workbench: there is no session to say it in.
     expect(await actions.send('Hello.')).toBe(false);
-    expect(getState().pop).toBe('model');
+    expect(getState().pop).toBe(undefined);
     expect(port.asked.filter(({ kind }) => kind !== undefined)).toEqual([]);
   });
 
@@ -277,14 +278,14 @@ describe('the model', () => {
     };
     await choose();
     expect(getState().sessions['a']!.model).toBe(was);
-    expect(getState().message?.text).toContain('先由当前模型生成交接摘要，再切换');
+    expect(getState().message?.text).toMatch(/^当前对话超过 b 上下文的 \d+%：先由当前模型生成交接摘要，再切换$/);
 
     port.give({ notice: 'model', session: 'a', name: 'b', stays: 'stopped' });
     expect(getState().message?.text).toBe('已停止生成交接摘要，模型未更换');
     expect(getState().sessions['a']!.model).toBe(was);
 
     port.give({ notice: 'model', session: 'a', name: 'b', stays: 'failed', error: 'the key was refused' });
-    expect(getState().problem).toMatchObject({ what: '未能切换模型', note: expect.stringContaining('再次选择 mb 时') as string });
+    expect(getState().problem).toMatchObject({ what: '未能切换模型', note: expect.stringContaining('再次选择 b 时') as string });
     expect(getState().sessions['a']!.model).toBe(was);
 
     await choose();
@@ -389,6 +390,34 @@ describe('the way to the service falls', () => {
     sent = actions.send('More.');
     await answers(attach(), { said: { open: { lines: [...head, said(3, 'Go on.')], spoken: [{ parts: [{ type: 'text', text: 'More.' }], who: 'person', at: '', joins: true }] } } });
     expect(await sent).toBe(true);
+  });
+});
+
+describe('a task begun from the small window of the system’s bar', () => {
+  const made = { open: { session: 'new' }, settings: { settings: { default: 'main', models: { main: {} } } } };
+  it('is a session behind the one in front, with the words said in it', async () => {
+    const { actions, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port, { said: { settings: made.settings } });
+    await actions.open('a');
+    const sent: unknown[] = [];
+    const begun = actions.begin('/work', 'Fix the build.');
+    await answers(port, { said: made, wrong: (request) => void (request.kind === 'send' && sent.push(request)) });
+    expect(await begun).toBe('new');
+    expect(sent).toMatchObject([{ session: 'new', text: 'Fix the build.' }]);
+    expect([getState().active, getState().tabs]).toEqual(['a', ['a', 'new']]);
+  });
+
+  it('that did not get there leaves no empty session, and says why', async () => {
+    const { actions, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port, { said: { settings: made.settings } });
+    await actions.open('a');
+    const begun = actions.begin('/work', 'Fix the build.');
+    await answers(port, { said: made, wrong: ({ kind }) => (kind === 'send' ? 'the disk is full' : undefined) });
+    expect(await begun).toBeUndefined();
+    expect([getState().active, getState().tabs]).toEqual(['a', ['a']]);
+    expect(getState().problem?.what).toBe('消息未发送');
   });
 });
 

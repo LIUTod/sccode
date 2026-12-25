@@ -13,7 +13,7 @@ import { approveAll, keyIn, pause, present, running, sizeTo, toolButtons, typeIn
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
 
 const LONG = 'deepseek-v4.1-flash-1214-preview';
-const SECTIONS = ['general', 'look', 'models', 'permissions', 'memory', 'data', 'about', 'keys', 'import', 'computer'] as const;
+const SECTIONS = ['general', 'look', 'models', 'permissions', 'memory', 'data', 'about', 'keys', 'computer'] as const;
 const WHAT = '每個按鈕和輸入處都完整，點得到';
 const steps = {
   'least-bench': '工作台', 'least-session': '新會話', 'least-running': '進行中，寫著補充：停止和發送都在，模型的名字很長', 'least-queued': '目標、待辦和排隊',

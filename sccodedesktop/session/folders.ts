@@ -5,7 +5,7 @@
  */
 
 import { existsSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 import { inside, real } from '@sccode/hands';
 import type { Line } from '@sccode/home/format';
@@ -13,6 +13,7 @@ import type { Home } from '@sccode/home/store';
 
 import type { Digests } from './digest.ts';
 import { formerly } from './moved.ts';
+import { wideOf } from './wide.ts';
 
 /**
  * Why a folder cannot be added. `missing`: there is no such folder; `root`: a drive, or all of the system; `person`:
@@ -47,25 +48,13 @@ const isFolder = (path: string): boolean => {
     return false;
   }
 };
-/** Where a system puts other drives: one of these is a drive when it is on another device than the folder it is in. */
-const DRIVES: ReadonlySet<string> = new Set(['/Volumes', '/mnt', '/media', '/run/media']);
-function isDrive(path: string): boolean {
-  const up = dirname(path);
-  if (up === path) return true;
-  if (process.platform === 'win32' || !(DRIVES.has(up) || DRIVES.has(dirname(up)))) return false;
-  try {
-    return statSync(path).dev !== statSync(up).dev;
-  } catch {
-    return false;
-  }
-}
 
 /** Why this folder cannot be one of them; undefined when it can. */
 export function cannotAdd(folder: string, ground: Ground): FolderWhy | undefined {
   if (!isAbsolute(folder) || !isFolder(folder)) return 'missing';
   const path = real(folder);
-  if (isDrive(path)) return 'root';
-  if (inside(real(ground.person), path)) return 'person';
+  const wide = wideOf(path, ground.person);
+  if (wide !== undefined) return wide;
   const home = real(ground.home);
   if (inside(path, home) || inside(home, path)) return 'home';
   for (const project of [ground.project, ...(ground.of === undefined ? [] : [ground.of])].map(real)) {

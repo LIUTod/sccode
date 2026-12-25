@@ -33,7 +33,7 @@ export async function example(root, { first = false } = {}) {
   // What an area needs to be there before the window opens: selftest-seed/<area>.mjs, given the folders; what it gives
   // back is set in the app's environment.
   const seeds = join(here, 'selftest-seed');
-  for (const name of existsSync(seeds) ? readdirSync(seeds).sort() : []) if (first ? name === 'settings.mjs' : name.endsWith('.mjs')) Object.assign(made.env, await (await import(pathToFileURL(join(seeds, name)).href)).default({ home, data, old, project, person }));
+  for (const name of existsSync(seeds) ? readdirSync(seeds).sort() : []) if (first ? ['settings.mjs', 'import.mjs'].includes(name) : name.endsWith('.mjs')) Object.assign(made.env, await (await import(pathToFileURL(join(seeds, name)).href)).default({ home, data, old, project, person, first }));
   // Just installed: only the catalogue that came with the program.
   if (first) rmSync(join(home, 'derived', 'model-catalog.json'), { force: true });
 

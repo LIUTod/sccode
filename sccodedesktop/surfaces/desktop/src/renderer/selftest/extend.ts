@@ -4,7 +4,7 @@ import { bridge } from '../bridge.ts';
 import { extending, showPart } from '../extending.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { openSessions } from '../windows/sessions.tsx';
+import { openSessions } from '../sessionsview.ts';
 import { box, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, type AreaWalk } from './kit.ts';
 
 /** The key the seed keeps for a service. */

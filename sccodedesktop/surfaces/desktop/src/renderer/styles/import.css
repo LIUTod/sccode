@@ -1,16 +1,36 @@
-/* Conversations had elsewhere (settings, 導入): where from. */
-.import-from { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
-.import-from button { display: inline-flex; align-items: center; gap: 8px; height: var(--h-m); padding: 0 12px 0 10px; border: 0; border-radius: var(--r-pill); background: var(--hover); color: var(--fg-2); font-size: 13px; }
-.import-from button:hover { background: var(--hover-strong); color: var(--fg); }
-.import-from button[aria-checked="true"] { background: var(--fg); color: var(--on-fg); }
-.import-from img, .import-from svg { width: 16px; height: 16px; flex: none; }
-.import-from img { border-radius: var(--r-chip); }
+/* What other apps have, in place of the sessions (`windows/bringin.tsx`). */
+.bring { grid-area: 1 / 2 / -1; min-width: 0; min-height: 0; }
+@container ses (max-width: 599px) { .bring { grid-column: 1; } }
+.bring-app { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; border: 0; background: transparent; text-align: left; }
+.bring-app:active { transform: none; }
+.bring-name { flex: 1; }
+.bring-app > .num { flex: none; font-family: inherit; font-size: 12px; color: var(--fg-3); }
+.bring-app > svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out), color var(--t-press) linear; }
+.bring-app:hover > svg { transform: translateX(2px); color: var(--fg); }
+.bring-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
+.bring-mark :is(img, svg) { width: 20px; height: 20px; border-radius: var(--r-chip); }
 /* Drawn for a dark ground: on a light one it stands on a dark plate of its own. */
-.import-from img.light { background: #1b1b1b; }
-.import-from .num { font-size: 12px; color: var(--fg-3); }
-/* In view however long the list is, over it as the settings' other buttons are (`.set-finish`). */
-.import-foot { position: sticky; bottom: -16px; z-index: 2; margin: 0 -12px; padding: 8px 12px; border-radius: 0 0 var(--r-well) var(--r-well); background: linear-gradient(var(--sunk), var(--sunk)) var(--sheet-solid); }
-.soft-end:has(.import-foot) { -webkit-mask-image: none; mask-image: none; animation: none; }
+.bring-mark img.light { background: #1b1b1b; }
+/* On what leads there: a few of the same marks, each on a round plate, one over the edge of the other. */
+.app-marks { flex: none; display: flex; }
+.app-marks > img { width: 20px; height: 20px; padding: 2px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--edge); object-fit: contain; }
+.app-marks > img.light { background: #1b1b1b; }
+.app-marks > img + img { margin-left: -4px; }
+.bring-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 56px; padding: 8px 0; }
+.bring-kind > button[role="checkbox"] { flex: 1 1 200px; min-width: 0; min-height: 36px; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent; text-align: left; }
+.bring-kind > button[role="checkbox"]:active { transform: none; }
+.bring-kind .num { margin-left: 8px; font-family: inherit; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.bring-kind > .link { flex: none; min-height: 24px; font-size: 12px; }
+.bring-wait { padding: 8px 0; }
+.bring-list { min-width: 0; padding: 4px 12px; border-radius: var(--r-well); background: var(--sunk); }
+.bring-all { box-shadow: 0 1px 0 var(--edge); }
+.bring-going { display: grid; gap: 12px; }
+.bring-going > p { margin: 0; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.bring-bar { height: 4px; border-radius: var(--r-hair); background: var(--hover-strong); overflow: hidden; }
+.bring-bar > i { display: block; height: 100%; background: var(--fg); transform-origin: 0 50%; transition: transform var(--t-open) linear; }
+.bring-lost { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; }
+.bring-lost > .btn { flex: none; }
+@media (prefers-reduced-motion: reduce) { .bring-app > svg, .bring-bar > i { transition: none; } }
 
 /* A conversation brought in, at the top of the one that carries it on: one line, its messages under it when opened. */
 .brought-head { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-well); background: var(--sunk); color: var(--fg-3); font-size: 13px; text-align: left; }

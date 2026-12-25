@@ -7,14 +7,14 @@ import { actions, BENCH, getState } from '../store.ts';
 import { pause, present, setField, sizeTo, until, type AreaWalk } from './kit.ts';
 
 /** What the list holds by itself: the runs of a task folded into one row are not in it, and not chosen with it. */
-const alone = (): number => historyOf({ summaries: getState().summaries, deleted: [], waiting: [], tabs: [], by: 'time', filter: 'all', open: {}, now: new Date() }).filter((item) => item.kind === 'session').length;
+const alone = (): number => historyOf({ summaries: getState().summaries, deleted: [], waiting: [], unread: new Set(), filter: 'all', open: {}, now: new Date() }).filter((item) => item.kind === 'session').length;
 const FIELD = '.is-sessions .ses-find input';
 const mac = bridge.platform === 'darwin';
 const all = <T extends HTMLElement = HTMLElement>(selector: string): T[] => [...document.querySelectorAll<T>(selector)];
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
 const rows = (): HTMLElement[] => all('.hist-row.can');
 const boxOf = (at: number): HTMLElement | null => rows()[at]?.querySelector<HTMLElement>('.pick-box') ?? null;
-const titles = (): string[] => all('.hist-row.picked .title .ell').map((one) => one.textContent ?? '');
+const titles = (): string[] => all('.hist-row.picked .title .line > .ell').map((one) => one.textContent ?? '');
 const said = (): string => document.querySelector('.chosen-bar .said')?.textContent ?? '';
 const key = (name: string, held: KeyboardEventInit = {}): void => void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...held }));
 const pressed = (on: Element | null | undefined, held: MouseEventInit = {}): void => void on?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...held }));
@@ -53,8 +53,7 @@ export const walk: AreaWalk = {
     actions.activate(BENCH);
     if (!present('.is-sessions')) click('.rail [data-tool="sessions"]');
     await until(() => present(FIELD), 5000);
-    all('.ses-show [role="radio"]')[0]?.click();
-    all('.ses-by [role="radio"]')[0]?.click();
+    click('.places [data-place="all"]');
     setField(FIELD, '');
     await until(() => rows().length > 6, 5000);
     await pause(300);

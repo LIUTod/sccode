@@ -12,6 +12,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
     expect(keyOf('write outside the project: /Users/me/.zshrc')).toEqual({ what: 'write-outside', subject: '/Users/me/.zshrc' });
     expect(keyOf('reaches beyond this computer: git push origin main')).toEqual({ what: 'outward', subject: 'git push origin main' });
     expect(keyOf('run without the lock: npm i -g x')).toEqual({ what: 'unconfined', subject: 'npm i -g x' });
+    expect(keyOf('open a terminal without the lock: htop')).toEqual({ what: 'unconfined-terminal', subject: 'htop' });
     expect(keyOf('act on a page: click e12')).toEqual({ what: 'page', subject: 'click e12' });
     expect(keyOf('reach the network: https://docs.example.com/a')).toEqual({ what: 'network', subject: 'https://docs.example.com/a' });
     expect(keyOf('set up work that runs when no one is watching: every day 09:00')).toEqual({ what: 'unattended', subject: 'every day 09:00' });

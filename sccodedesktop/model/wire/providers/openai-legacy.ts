@@ -1,6 +1,6 @@
 import type { ModelCapability } from '#/capability';
 import { API_KEY_COOLDOWN_MS, createKeyRing, resolveApiKeys, type KeyRing } from '#/keys';
-import type { ContentPart, Message, StreamedMessagePart, ThinkPart, ToolCall } from '#/message';
+import type { ContentPart, Message, StreamedMessagePart, ToolCall } from '#/message';
 import {
   normalizeToolCallIdsForProvider,
   sanitizeToolCallId,
@@ -35,10 +35,13 @@ import {
   thinkingEffortToReasoningEffort,
   toolToOpenAI,
 } from './openai-common.ts';
+import { signsCalls, UNSIGNED } from './google-genai.ts';
 import {
   convertChatCompletionStreamToolCall,
+  signatureOf,
   type BufferedChatCompletionToolCall,
 } from './chat-completions-stream.ts';
+import { detailsIn, inTags, ReasoningDetails, TaggedThinking, thinkingOf, USUAL_FIELD, withTags } from './chat-reasoning.ts';
 import {
   keepConfiguredHeaders,
   mergeRequestHeaders,
@@ -47,32 +50,10 @@ import {
 } from './request-auth.ts';
 import { streamFetch } from './whole-body.ts';
 
-// Inbound: scan in priority order; first string value wins. Outbound: the field
-// it came in (`ThinkPart.field`), else the first entry. Both arms can be
-// overridden by an explicit `reasoningKey` on the provider config.
-const KNOWN_REASONING_KEYS = ['reasoning_content', 'reasoning_details', 'reasoning'] as const;
-const DEFAULT_OUTBOUND_REASONING_KEY = KNOWN_REASONING_KEYS[0];
-
 const OPENAI_CHAT_TOOL_CALL_ID_POLICY: ToolCallIdPolicy = {
   normalize: (id) => sanitizeToolCallId(id, 64),
   maxLength: 64,
 };
-
-function thinkingOf(
-  source: unknown,
-  explicitKey: string | undefined,
-): ThinkPart | undefined {
-  if (typeof source !== 'object' || source === null) return undefined;
-  const record = source as Record<string, unknown>;
-  const keys: readonly string[] = explicitKey !== undefined ? [explicitKey] : KNOWN_REASONING_KEYS;
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value !== 'string' || value.length === 0) continue;
-    const usual = explicitKey !== undefined || key === DEFAULT_OUTBOUND_REASONING_KEY;
-    return { type: 'think', think: value, ...(usual ? {} : { field: key }) };
-  }
-  return undefined;
-}
 
 export interface OpenAILegacyOptions {
   /**
@@ -123,24 +104,43 @@ interface OpenAIToolCallOut {
   type: string;
   id: string;
   function: { name: string; arguments: string | null };
+  extra_content?: { google: { thought_signature: string } };
 }
 
 function convertMessage(
   message: Message,
   reasoningKey: string | undefined,
   toolMessageConversion: ToolMessageConversion,
+  signs: boolean,
 ): OpenAIMessage {
-  let reasoningContent = '';
+  /** Undefined: nothing is said of it. Empty: that there was none. */
+  let reasoningContent: string | undefined;
   let cameIn: string | undefined;
+  /** What of it stood in the text. */
+  let tagged = '';
+  let details: unknown[] | undefined;
   const nonThinkParts: ContentPart[] = [];
 
   for (const part of message.content) {
     if (part.type === 'think') {
-      reasoningContent += part.think;
+      details ??= detailsIn(part);
+      // Only signed, it has no words for this protocol.
+      if (part.think === '' && part.encrypted !== undefined) continue;
+      if (inTags(part.field)) {
+        tagged += withTags(part.field, part.think);
+        continue;
+      }
+      reasoningContent = (reasoningContent ?? '') + part.think;
       cameIn ??= part.field;
     } else {
       nonThinkParts.push(part);
     }
+  }
+
+  if (tagged !== '') {
+    const [first] = nonThinkParts;
+    if (first?.type === 'text') nonThinkParts[0] = { ...first, text: tagged + first.text };
+    else nonThinkParts.unshift({ type: 'text', text: tagged });
   }
 
   // Build the OpenAI message.
@@ -191,11 +191,17 @@ function convertMessage(
   }
 
   if (message.toolCalls.length > 0) {
-    result.tool_calls = message.toolCalls.map((tc) => ({
-      type: tc.type,
-      id: tc.id,
-      function: { name: tc.name, arguments: tc.arguments },
-    }));
+    // Kept as the native protocol keeps them (`google-genai.ts`): in the thinking, which goes back unchanged.
+    const signatures = message.content.flatMap((part) => (part.type === 'think' && part.encrypted !== undefined && detailsIn(part) === undefined ? [part.encrypted] : []));
+    result.tool_calls = message.toolCalls.map((tc, index) => {
+      const signature = signatures[index] ?? (signs && index === 0 ? UNSIGNED : undefined);
+      return {
+        type: tc.type,
+        id: tc.id,
+        function: { name: tc.name, arguments: tc.arguments },
+        ...(signature === undefined ? {} : { extra_content: { google: { thought_signature: signature } } }),
+      };
+    });
   }
 
   if (message.toolCallId !== undefined) {
@@ -204,10 +210,10 @@ function convertMessage(
 
   // Round-trip thinking content back to the server in the field it came in;
   // without one noted, in the de facto `reasoning_content`. Some servers refuse
-  // a message with a field they do not have.
-  if (reasoningContent) {
-    result[reasoningKey ?? cameIn ?? DEFAULT_OUTBOUND_REASONING_KEY] = reasoningContent;
-  }
+  // a message with a field they do not have, others one whose field is not there: an empty part is an empty field.
+  // Details hold the words as well, with what was signed or sealed of them.
+  if (details !== undefined) result['reasoning_details'] = details;
+  else if (reasoningContent !== undefined) result[reasoningKey ?? cameIn ?? USUAL_FIELD] = reasoningContent;
 
   return result;
 }
@@ -341,18 +347,21 @@ export class OpenAILegacyStreamedMessage implements StreamedMessage {
     const message = response.choices[0]?.message;
     if (!message) return;
 
-    // Reasoning content: honor the explicit key when set, otherwise scan the
-    // de facto field set so hand-written configs work without it.
+    const details = new ReasoningDetails();
     const reasoning = thinkingOf(message, reasoningKey);
-    if (reasoning !== undefined) yield reasoning;
+    const detailed = details.add(message, reasoning !== undefined);
+    for (const part of [reasoning, detailed, details.sealed()]) if (part !== undefined) yield part;
 
     if (message.content) {
-      yield { type: 'text', text: message.content } satisfies StreamedMessagePart;
+      const tags = new TaggedThinking();
+      yield* [...tags.take(message.content), ...tags.rest()];
     }
 
     if (message.tool_calls) {
       for (const toolCall of message.tool_calls) {
         if (!isFunctionToolCall(toolCall)) continue;
+        const signature = signatureOf(toolCall);
+        if (signature !== undefined) yield { type: 'think', think: '', encrypted: signature };
         yield {
           type: 'function',
           id: toolCall.id || crypto.randomUUID(),
@@ -368,6 +377,8 @@ export class OpenAILegacyStreamedMessage implements StreamedMessage {
     reasoningKey: string | undefined,
   ): AsyncGenerator<StreamedMessagePart> {
     const bufferedToolCalls = new Map<number | string, BufferedChatCompletionToolCall>();
+    const details = new ReasoningDetails();
+    const tags = new TaggedThinking();
 
     try {
       for await (const chunk of response) {
@@ -402,15 +413,13 @@ export class OpenAILegacyStreamedMessage implements StreamedMessage {
         const delta = choice.delta as typeof choice.delta | null | undefined;
         if (delta === undefined || delta === null) continue;
 
-        // Reasoning content: honor the explicit key when set, otherwise scan
-        // the de facto field set so hand-written configs work without it.
         const reasoning = thinkingOf(delta, reasoningKey);
         if (reasoning !== undefined) yield reasoning;
+        const detailed = details.add(delta, reasoning !== undefined);
+        if (detailed !== undefined) yield detailed;
 
         // text content
-        if (delta.content) {
-          yield { type: 'text', text: delta.content } satisfies StreamedMessagePart;
-        }
+        if (delta.content) yield* tags.take(delta.content);
 
         // A refusal comes in a field of its own, with no text beside it.
         if (delta.refusal) {
@@ -419,12 +428,18 @@ export class OpenAILegacyStreamedMessage implements StreamedMessage {
 
         // tool calls — preserve `index` on every yielded part so the generate
         // loop can route interleaved argument deltas from parallel tool calls.
+        if ((delta.tool_calls ?? []).length > 0) yield* tags.rest();
         for (const toolCall of delta.tool_calls ?? []) {
+          const signature = signatureOf(toolCall);
+          if (signature !== undefined) yield { type: 'think', think: '', encrypted: signature };
           for (const part of convertChatCompletionStreamToolCall(toolCall, bufferedToolCalls)) {
             yield part;
           }
         }
       }
+      yield* tags.rest();
+      const sealed = details.sealed();
+      if (sealed !== undefined) yield sealed;
     } catch (error: unknown) {
       throw convertOpenAIError(error);
     }
@@ -518,8 +533,10 @@ export class OpenAILegacyChatProvider implements ChatProvider {
       messages.push({ role: 'system', content: systemText });
     }
     const normalizedHistory = normalizeToolCallIdsForProvider(history, OPENAI_CHAT_TOOL_CALL_ID_POLICY);
+    // Only the service that signs is sent the word for a call it did not: others have no place for one.
+    const signs = /googleapis\.com/i.test(this._baseUrl ?? '') && signsCalls(this._model);
     for (const msg of mediaAfterResults(normalizedHistory)) {
-      const next = convertMessage(msg, this._reasoningKey, this._toolMessageConversion);
+      const next = convertMessage(msg, this._reasoningKey, this._toolMessageConversion, signs);
       const last = messages.at(-1);
       if (last?.role === 'user' && next.role === 'user') last.content = joined(last.content, next.content);
       else messages.push(next);

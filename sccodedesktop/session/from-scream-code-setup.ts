@@ -11,6 +11,7 @@ import { basename, join } from 'node:path';
 
 import { serviceFrom, type Every, type ModelSettings, type ServiceSettings } from '@sccode/home/store';
 
+import { aboutService, callable, type Found } from './import/offered.ts';
 import { cleanKey, hostAt } from './keys.ts';
 import { BadToml, parseToml } from './toml.ts';
 
@@ -41,15 +42,7 @@ export type OldWithout =
   /** Its folder is not on this computer. */
   | 'folder';
 
-export interface Old<T> {
-  readonly id: string;
-  readonly name: string;
-  /** Where it leads, for a person to tell it by; never a key, nor what may hold one. */
-  readonly about: readonly string[];
-  readonly without: readonly OldWithout[];
-  readonly off?: true;
-  readonly is: T | OldWhy;
-}
+export type Old<T> = Found<T, OldWhy, OldWithout>;
 export interface OldSetup {
   readonly connections: readonly Old<ModelSettings>[];
   /** The one new sessions began with. */
@@ -139,25 +132,17 @@ function signedIn(kept: readonly string[], name: string, address: string): boole
 }
 
 function service(id: string, raw: unknown, signs: readonly string[]): Old<ServiceSettings> {
-  // Only what code can write as a name: `mcp.<name>.<tool>`.
-  const name = id.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64) || 'service';
+  const name = callable(id);
   const read = serviceFrom(raw);
   if (typeof read === 'string' || !isMap(raw)) return { id, name, about: [], without: [], is: 'unfinished' };
   const variable = text(raw['bearerTokenEnvVar']);
   const is: ServiceSettings = 'url' in read && variable !== undefined ? { ...read, headers: { Authorization: `Bearer \${${variable}}`, ...read.headers } } : read;
   const { off: _off, ...settings } = is;
-  let host: string | undefined;
-  try {
-    host = 'url' in is ? new URL(is.url).host : undefined;
-  } catch {
-    // An address with a variable where its host is.
-  }
   const some = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
   return {
     id,
     name,
-    // Not its arguments, nor all of its address: a key may stand in either.
-    about: [...('url' in is ? (host === undefined ? [] : [host]) : [basename(is.command.replaceAll('\\', '/'))]), ...Object.keys(('url' in is ? is.headers : is.env) ?? {})],
+    about: aboutService(is),
     without: [...('url' in is && signedIn(signs, id, is.url) ? ['sign-in' as const] : []), ...(some(raw['enabledTools']) || some(raw['disabledTools']) ? ['tools' as const] : [])],
     ...(is.off === true ? { off: true } : {}),
     is: settings as ServiceSettings,

@@ -1,11 +1,14 @@
 /** English of the phrases of one area: the first run. */
 
 export const words: Readonly<Record<string, string>> = {
+  在哪个项目中工作: 'Project to work in',
+  从已有的内容开始: 'Start from existing work',
+  新建会话的方式: 'More ways to start a session',
+  '选择项目，或从其他平台导入': 'Choose a project, or import from another app',
   '选择服务商并填写密钥，或使用本机模型': 'Choose a provider and enter its API key, or use a model on this computer',
   '在其中读写文件、运行命令': 'Files are read and written, and commands run, in this folder',
   '输入第一个任务': 'Enter the first task',
-  '在下方输入，或从示例开始': 'Type it below, or start from an example',
-  '导入本机已有的会话': 'Import sessions from this computer',
+  '在新会话中输入，或从示例开始': 'In a new session, typed or from an example',
   '旧版已配置 {n} 个模型': '{n} {n|model is|models are} set up in the earlier version',
   '连同密钥导入': 'Import with API keys',
   '未能导入': 'Could not import',
@@ -31,7 +34,6 @@ export const words: Readonly<Record<string, string>> = {
   '整理文件': 'Organize files',
   '检查这个文件夹中的文件，提出归类和命名建议，暂不移动': 'Look at the files in this folder and suggest groups and names, without moving anything yet',
   '打开其他文件夹': 'Open another folder',
-  '项目：{name}': 'Project: {name}',
   '今天 {n} token': '{n} tokens today',
   'sccode 使用你自己的模型账号，费用由服务商收取。': 'sccode uses your own model account; the provider charges for it.',
   '更多服务': 'More providers',

@@ -1,6 +1,7 @@
 /** The self-test's part of the row of tabs from the keyboard and the middle button: closed and opened again, back to the last used (`selftest-seed/sessions.mjs`). */
 
 import { bridge } from '../bridge.ts';
+import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { keep } from '../sessionacts.ts';
 import { openSettings } from '../settings/nav.ts';
@@ -29,6 +30,7 @@ export const walk: AreaWalk = {
     'tabs-menu': '標籤的菜單：關閉、關閉其他、關閉右側、重新打開，帶快捷鍵',
     'tabs-menu-items': '四項，快捷鍵照這個系統寫',
     'tabs-others': '關閉其他，再從「+」的菜單一個個打開',
+    'tabs-ways': '「+」旁邊的箭頭：在哪個項目新建、打開文件夾、導入', 'tabs-ways-listed': '第一項是當前項目，下面是其他項目，再是打開文件夾和導入', 'tabs-ways-import': '選了另一個項目，再選導入', 'tabs-ways-there': '在那個項目裡開了會話；導入打開會話窗口的導入頁',
     'tabs-one-left': '只剩一個',
     'tabs-order': '全部回來，順序和原來一樣',
     'tabs-tap': '輕按一下 ⌃Tab：回到上一個，再按一下又回來，不出現列表',
@@ -97,6 +99,24 @@ export const walk: AreaWalk = {
       await until(() => getState().tabs.length === more + 2, 5000);
     }
     await step('tabs-others', [['tabs-one-left', () => left], ['tabs-order', () => getState().tabs.join() === ids.join()]]);
+
+    // Beside the button for a new session: in which project, or from another app.
+    document.querySelector<HTMLElement>('.tab-add.more')?.click();
+    await until(() => present('.floating.menu'), 3000);
+    await pause(200);
+    const [ways, elsewhere] = [items(), document.querySelector<HTMLElement>('.floating.menu [data-item^="new:"]')?.dataset['item']?.slice(4)];
+    await step('tabs-ways', [['tabs-ways-listed', () => ways[0] === 'new' && ways.includes('open-folder') && ways.includes('import') && elsewhere !== undefined && !ways.includes('new:')]]);
+    document.querySelector<HTMLElement>('.floating.menu [data-item^="new:"]')?.click();
+    await until(() => getState().tabs.length === 5, 5000);
+    const there = getState().sessions[getState().active]?.project;
+    actions.close(getState().active);
+    document.querySelector<HTMLElement>('.tab-add.more')?.click();
+    await until(() => present('[data-item="import"]'), 3000);
+    document.querySelector<HTMLElement>('[data-item="import"]')?.click();
+    await until(() => present('.is-sessions .bring'), 3000);
+    await step('tabs-ways-import', [['tabs-ways-there', () => there === elsewhere && present('.is-sessions .bring')]]);
+    closeSmallWindow();
+    await until(() => !present('.panel'), 3000);
 
     // Used in this order: c, a, d. Tapped, back and forth; held, the list.
     for (const id of [c, a, d]) await actions.open(id);
