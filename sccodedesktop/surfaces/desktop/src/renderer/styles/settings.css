@@ -50,6 +50,8 @@
 .set-control > .slider { contain: layout; }
 /* Of another font than the button's words after it, and on their line. */
 .set-control:has(> .path) { align-items: baseline; }
+/* What the row says comes first: a path gives way in its middle. */
+.set-row:has(> .set-control > .path) { grid-template-columns: minmax(0, max-content) minmax(200px, 1fr); }
 .set-control > .path { max-width: 280px; line-height: 16px; color: var(--fg-3); }
 .set-row.off .set-name > span, .set-row.off .set-control { opacity: 0.45; }
 .set-row.off .set-control { pointer-events: none; }
@@ -260,7 +262,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .set-facts li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 44px; padding: 8px 0; font-size: 13px; }
 .set-facts .set-name { color: var(--fg-2); }
 .set-facts li + li { border-top: 1px solid var(--edge); }
-.set-facts .path { font-size: 12px; overflow-wrap: anywhere; }
+.set-facts .path { line-height: 16px; color: var(--fg-3); }
 .fact-more { grid-column: 2 / -1; display: grid; gap: 4px; margin: 4px 0 0 -4px; padding-bottom: 4px; font-size: 12px; line-height: 20px; user-select: text; }
 .fact-more p { margin: 0; color: var(--fg-3); }
 .fact-more b { margin-top: 4px; font-weight: 500; }

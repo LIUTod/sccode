@@ -12,7 +12,7 @@ import { Icon } from '../icons.tsx';
 import { Part, Way } from '../sections.tsx';
 import { actions } from '../store.ts';
 import { goTo, openConnect } from './nav.ts';
-import { usePointed } from './parts.tsx';
+import { Path, usePointed } from './parts.tsx';
 import { shortPath } from './paths.ts';
 import { howSandbox } from './sandbox.ts';
 
@@ -92,7 +92,7 @@ export function Computer() {
             <span className="fact">{fact.name}</span>
             <span className="set-name">
               <span>{fact.value}</span>
-              {fact.detail === undefined ? null : <small className="path">{fact.detail}</small>}
+              {fact.detail === undefined ? null : <Path path={fact.detail} whole={fact.detail} />}
             </span>
             {fact.id === 'models' && fact.state !== 'ok' ? (
               <button type="button" className="btn quiet small" onClick={() => openConnect()}>
