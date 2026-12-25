@@ -194,7 +194,9 @@ export function CopyMark({ id }: { readonly id: string }) {
   return (
     <>
       <button type="button" className={`copy-mark${at === undefined ? '' : ' on'}`} data-act="copy" aria-haspopup="dialog" aria-expanded={at !== undefined} title={t('此会话在项目的独立副本中工作')} onClick={(event) => setAt(at === undefined ? event.currentTarget : undefined)}>
-        {t('副本')}
+        <span>
+          <small>{t('副本')}</small>
+        </span>
       </button>
       {at === undefined ? null : <CopyBox project={project} at={at} onClose={() => setAt(undefined)} />}
     </>

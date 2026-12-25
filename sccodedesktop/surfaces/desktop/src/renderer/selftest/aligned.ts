@@ -75,12 +75,16 @@ function pieces(root: Element): Piece[] {
   return found;
 }
 
-/** Begins at its left because of what stands there, not because its middle or its end was placed. */
+/** Begins at its left because of what stands there, not because its middle or its end was placed, nor, in a row that is turned sideways, where those before it end. */
 function placedByStart(one: Element): boolean {
   for (let [at, n] = [one as Element | null, 0]; at !== null && n < 4; [at, n] = [at.parentElement, n + 1]) {
     const { textAlign, justifyContent, justifySelf, marginLeft, display, alignItems, flexDirection } = getComputedStyle(at);
     if (textAlign === 'center' || textAlign === 'right' || textAlign === 'end' || /center|end/.test(justifySelf)) return false;
     if (display.includes('flex') && (flexDirection.startsWith('column') ? alignItems === 'center' : /center|end/.test(justifyContent))) return false;
+    if (at.previousElementSibling !== null && at.parentElement !== null) {
+      const row = getComputedStyle(at.parentElement);
+      if (row.display.includes('flex') && row.flexDirection === 'row' && /auto|scroll/.test(row.overflowX)) return false;
+    }
     if (marginLeft !== '0px' && at.previousElementSibling !== null && at.getBoundingClientRect().left - at.previousElementSibling.getBoundingClientRect().right > 24) return false;
   }
   return true;

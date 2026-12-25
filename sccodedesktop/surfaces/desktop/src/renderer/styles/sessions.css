@@ -167,6 +167,8 @@
 .tab:has(> .beside) { min-width: 156px; }
 .tab.on:has(> .beside) { min-width: 180px; }
 .tab:has(> .beside) .name { flex: 0 1 auto; min-width: 46px; }
+/* On one baseline, whatever the fonts of both. */
+.tab > :is(.name, .beside) { align-self: baseline; line-height: 34px; }
 .beside { flex: 1 0 auto; max-width: calc(100% - 53px); font-size: 11px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tab:not(.on):is(:hover, :has(.x:focus-visible)) .name:has(+ .beside) { -webkit-mask-image: none; mask-image: none; }
 .tab:not(.on):is(:hover, :has(.x:focus-visible)) .beside { -webkit-mask-image: linear-gradient(to left, transparent 14px, #000 34px); mask-image: linear-gradient(to left, transparent 14px, #000 34px); }

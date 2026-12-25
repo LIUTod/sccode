@@ -1,7 +1,9 @@
 /* 項目的獨立副本（`copies.tsx`）：標題列的標記、帶回與移除的框；新會話頁上的選擇在 `newpage.css` */
 
 /* ---------- 標題列：項目後面 ---------- */
-.where .copy-mark { flex: none; padding: 0 8px; font-size: 12px; }
+.where .copy-mark { flex: none; padding: 0 8px; }
+/* Smaller within a line of the project's: both stand on one line. */
+.where .copy-mark small { font-size: 12px; line-height: 1; }
 .where .copy-mark::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 
 /* ---------- 副本裡有什麼，能做什麼 ---------- */

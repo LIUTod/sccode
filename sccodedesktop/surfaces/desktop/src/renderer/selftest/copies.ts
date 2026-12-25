@@ -5,6 +5,7 @@ import type { FileView } from '../projectfiles.ts';
 import { openFile } from '../projectfiles.ts';
 import { openTool, setView } from '../review.ts';
 import { actions, getState, type SessionState } from '../store.ts';
+import { aligned } from './aligned.ts';
 import { approveAll, box, pause, present, press, running, setField, sizeTo, typeIn, until, type Walk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -40,6 +41,7 @@ export const titles: Readonly<Record<string, string>> = {
   'works-apart': '新文件只在副本裡',
   'works-files': '文件窗能看副本裡的文件',
   'works-changes': '修改窗列出副本裡的改動',
+  'works-in-line': '標題欄的「副本」和項目的名字在一條線上',
   'copy-box': '點「副本」：改了哪些文件、能做什麼',
   'box-files': '兩個文件，新增和修改',
   'box-fits': '框在窗口之內，沒有橫向溢出',
@@ -96,6 +98,7 @@ export async function copied(step: Walk['step'], folder: string): Promise<void> 
     ['works-apart', () => theirs?.text?.includes('retries: 3') === true && ours === undefined],
     ['works-files', () => shown],
     ['works-changes', () => listed],
+    ['works-in-line', () => present('.titlebar .copy-mark') && aligned('.titlebar')],
   ]);
   press('Escape');
   await until(() => !present('.panel'), 3000);

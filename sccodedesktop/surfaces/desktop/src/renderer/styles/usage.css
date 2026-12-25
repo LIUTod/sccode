@@ -65,15 +65,16 @@
 /* One grid for all of them: the names have the room the longest needs, up to half, and the bars one beginning. */
 .use-shares ul { list-style: none; margin: 0 -8px; padding: 0; display: grid; grid-template-columns: fit-content(50%) minmax(40px, 1fr) max-content max-content; column-gap: 12px; }
 .use-shares li, .split { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.split { align-items: center; min-height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; line-height: 20px; text-align: left; }
+.split { align-items: baseline; align-content: center; min-height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; line-height: 20px; text-align: left; }
 .split.rest { color: var(--fg-3); }
-.split.alone { display: flex; }
+.split.alone { display: flex; align-items: center; }
 button.split:hover { background: var(--hover); }
 button.split:active { background: var(--hover-strong); transform: none; }
 button.split:focus-visible { outline-offset: -2px; }
 .split .num { white-space: nowrap; text-align: right; font-family: inherit; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--fg-2); }
 .split .pct { min-width: 32px; text-align: right; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.split-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.split-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+:is(.split > .meter, .split-name > .dot) { align-self: center; }
 /* What is beside a name gives way before the name loses a letter. */
 .split-name small { flex: 0 99999 auto; font-size: 12px; color: var(--fg-3); }
 .use-shares[data-by="model"] .split-name > .ell { padding: 4px 0; line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
