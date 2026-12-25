@@ -127,7 +127,9 @@ export const walk: AreaWalk = {
     await step('side-command-words', [['side-words-row', () => all('.fn .fn-item').length === 1], ['side-words-said', () => present('.fn .fn-item code i')]]);
     typeIn('/think ');
     await pause(200);
-    await step('side-command-values', [['side-values', () => all('.fn .fn-item').length > 0 && all('.fn .fn-item').length === levelsFor(getState().settings?.models[modelName(getState().sessions[getState().active]?.model ?? '')], undefined).offered.length]]);
+    const levels = levelsFor(getState().settings?.models[modelName(getState().sessions[getState().active]?.model ?? '')], undefined).offered.length;
+    // The model of this session may have none to choose from; the menu says so then.
+    await step('side-command-values', [['side-values', () => all('.fn .fn-item').length === levels && (levels > 0 || text('.fn').includes('没有匹配的选项'))]]);
     typeIn('/etc/hosts 里有这个域名');
     await pause(200);
     const path = !present('.fn');

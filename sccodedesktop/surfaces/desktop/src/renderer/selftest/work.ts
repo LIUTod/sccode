@@ -133,7 +133,13 @@ async function everyday({ step }: Walk): Promise<void> {
 
   // Another session's window of the same kind is its own: what was typed in this one is not in it.
   const own = getState().active;
-  const standsIn = async (session: string): Promise<boolean> => (await until(() => getState().active === session && getState().panels[session]?.tool === 'budget' && (present('#budget-more') || (click('[data-act="budget-edit"]'), false)), 5000), await pause(400), getState().panels[session]?.tool === 'budget');
+  // The keyboard goes back to the input a moment after a tab is chosen, and an empty field closes when it is left.
+  const standsIn = async (session: string): Promise<boolean> => {
+    if (!(await until(() => getState().active === session && getState().panels[session]?.tool === 'budget' && present('.panel .budget'), 5000))) return false;
+    await pause(400);
+    if (!present('#budget-more')) click('[data-act="budget-edit"]');
+    return until(() => present('#budget-more'), 3000);
+  };
   await actions.newSession(bridge.selftestProject);
   const other = getState().active;
   toggleSmallWindow('budget');

@@ -37,6 +37,8 @@ const whole = (selector: string): boolean => {
 };
 /** What the mark says ends at the mark: where it begins is nobody's column. */
 const MEANT = ['Compacts automatically', '达到 80%', '已过 80%'];
+/** What the conversation takes of it, as its row says. */
+const talked = (): number => ((said) => Number.parseFloat(/[\d.]+/.exec(said)?.[0] ?? '-1') * (said.includes('万') ? 10_000 : 1))(words('.ctx-kinds [data-part="talk"] .num'));
 const full = (): number => Number.parseFloat(/(\d+)%/.exec(words('.ctx-now b'))?.[1] ?? '-1');
 /** The five rows and the lines under them stand in columns, and nothing in the window nearly lines up. */
 const columnsStand = (): boolean => aligned('.panel', MEANT) && oneEdge('.ctx-kind > .nm', 'left') && oneEdge('.ctx-kind > small', 'left') && oneEdge('.ctx-kind > .num', 'right') && oneEdge('.budget-line h4', 'left') && oneEdge('.ctx-kind > small, .of-speed .budget-said > :first-child, .of-purse .budget-said > :first-child', 'left');
@@ -57,7 +59,7 @@ export const walk: AreaWalk = {
     'budget-unlimited': '取消上限', 'unlimited-said': '寫著未設上限',
     'budget-turns': '鋪滿：左邊同小窗，右邊一輪一根', 'turns-each': '每一輪一根，末尾一根是現在', 'turns-reads': '旁邊是模型收到的原文', 'turns-keys': '左鍵走到前一輪，寫出那一輪之後的佔用',
     'budget-turn-gone': '按下一根：回到對話裡的那一輪', 'gone-there': '對話裡是那一輪',
-    'budget-handed': '壓縮以後：液面落下，寫明是估的', 'handed-falls': '比壓縮前低', 'handed-near': '寫「约」和「下一次请求后更新」',
+    'budget-handed': '壓縮以後：液面落下，寫明是估的', 'handed-falls': '對話那一行比壓縮前少', 'handed-near': '寫「约」和「下一次请求后更新」',
     'budget-handed-turns': '鋪滿時標出交接的地方', 'handed-mark': '那一輪前面一道虛線，寫「交接」',
     'budget-near': '過了 80%：線和百分比變色，寫明下一次請求前壓縮', 'near-warn': '窗裡和工具行都變色', 'near-said': '寫明「下一次请求前压缩」',
     'budget-english': '英文、淺色', 'budget-english-wide': '英文、鋪滿', 'english-fits': '沒有一處超出或疊在一起',
@@ -134,11 +136,11 @@ export const walk: AreaWalk = {
     if (!present('.panel.is-budget')) toggleSmallWindow('budget');
     await until(() => present('.budget .ctx-kinds'), 5000);
 
-    const stood = full();
+    const stood = talked();
     click('.panel [data-act="compact"]');
     await until(() => words('.ctx-now').includes('下一次请求后更新') && !running(), 30_000);
     await pause(600);
-    await step('budget-handed', [['handed-falls', () => full() >= 0 && full() <= stood], ['handed-near', () => words('.ctx-now b').startsWith('约')], ['level-stands', stands]]);
+    await step('budget-handed', [['handed-falls', () => talked() > 0 && talked() < stood], ['handed-near', () => words('.ctx-now b').startsWith('约')], ['level-stands', stands]]);
     await turn('load: turn 5');
     click('.panel [data-act="full"]');
     await until(() => present('.ctx-course .handed'), 5000);
