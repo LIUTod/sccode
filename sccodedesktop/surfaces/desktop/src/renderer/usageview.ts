@@ -11,6 +11,25 @@ export function scaleOf(most: number): number {
   return ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((step) => step * unit >= most) ?? 10) * unit;
 }
 
+/** More than this many times the most any other day came to: far above them. */
+const FAR = 2;
+/** A label of a cut day needs about this part of the chart at its narrowest. */
+const LABEL = 0.2;
+/**
+ * The days far above all others, two at most and never more than a third of those used: drawn cut, with their figure, on
+ * a scale that ends with the others, so that those can still be told apart. `high`: its figure stands a line higher, the
+ * other's being beside it.
+ */
+export function cutOf(days: readonly Pick<UsageDay, 'tokens'>[]): { readonly top: number; readonly cut: ReadonlyMap<number, { readonly high: boolean }> } {
+  const used = days.map(({ tokens }, at) => ({ tokens, at })).filter((day) => day.tokens > 0).sort((a, b) => b.tokens - a.tokens);
+  const count = [2, 1].find((n) => used.length >= 3 * n && used[n - 1]!.tokens > FAR * used[n]!.tokens) ?? 0;
+  const [one, other] = used.slice(0, count).map((day) => day.at).sort((a, b) => a - b);
+  const cut = new Map<number, { readonly high: boolean }>();
+  if (one !== undefined) cut.set(one, { high: other !== undefined && (other - one) / days.length < LABEL });
+  if (other !== undefined) cut.set(other, { high: false });
+  return { top: scaleOf(used[count]?.tokens ?? 0), cut };
+}
+
 /** The part of all that was read that came from the cache; undefined where no service said. */
 export function cacheShare(sum: Sum): number | undefined {
   if (sum.cached === 0 && sum.kept === 0) return undefined;

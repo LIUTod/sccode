@@ -124,7 +124,7 @@ export interface UsageDay {
   readonly turns: number;
 }
 
-/** Tokens spent, as the records say, over the last days (`span`, 14 unless asked for more): by day (the person's days), by model, project and session; and today. */
+/** Tokens spent, as the records say, over so many days (`span`, 14 unless asked for more) up to today or the day asked for (`until`): by day (the person's days), by model, project and session; and the last of the days. */
 export interface UsageView {
   readonly days: readonly UsageDay[];
   readonly total: Omit<UsageDay, 'day'>;
@@ -132,6 +132,8 @@ export interface UsageView {
   readonly projects: readonly { readonly project: string; readonly tokens: number }[];
   /** Those that spent the most, the most first. */
   readonly sessions: readonly UsageSession[];
+  /** What sccode asked a model on its own, outside any session, by what it was for (`look`, `message`, `growth`, `review`, `tidy`, `title`), the most first. */
+  readonly own: readonly { readonly what: string; readonly tokens: number }[];
   readonly today: { readonly tokens: number; readonly turns: number; readonly sessions: readonly UsageSession[] };
   /** Questions whose service did not say what they used: in none of the sums. */
   readonly unsaid?: number;
@@ -250,8 +252,8 @@ export type Request =
   | { readonly id: number; readonly kind: 'import-grown' }
   /** What this computer gives sccode: the sandbox, git, Python, the shell, models, a proxy. */
   | { readonly id: number; readonly kind: 'computer' }
-  /** Tokens spent over the last `span` days (14 without it), by day, model, project and session. */
-  | { readonly id: number; readonly kind: 'usage'; readonly span?: number }
+  /** Tokens spent over the last `span` days (14 without it), by day, model, project and session; with `until` (`2026-12-17`), over so many days up to that one. */
+  | { readonly id: number; readonly kind: 'usage'; readonly span?: number; readonly until?: string }
   /** The questions waiting for the person now (a face that connects late was not told them). */
   | { readonly id: number; readonly kind: 'questions' }
   /** What happened since a moment (the person left, the app was last opened): every session that moved since. */

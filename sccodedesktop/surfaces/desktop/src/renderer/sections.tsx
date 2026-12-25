@@ -116,7 +116,7 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, valu
 
 /** `note`: said of it, under its name; `foot`: said under all of it; `bare`: what is in it has surfaces of its own. */
 export function Part({ name, count, note, side, foot, bare = false, children }: {
-  readonly name: string;
+  readonly name: ReactNode;
   readonly count?: number | undefined;
   readonly note?: ReactNode;
   readonly side?: ReactNode;

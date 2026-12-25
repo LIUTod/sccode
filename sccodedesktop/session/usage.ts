@@ -17,15 +17,17 @@ import type { UsageDay, UsageView } from './protocol.ts';
 /** Asked by sccode itself, outside any session's record. */
 export interface OwnSpent {
   readonly day: string;
+  /** What for (`noteSpent`). */
+  readonly what?: string;
   readonly model: string;
   readonly project?: string;
   readonly spent: Spent;
 }
 
 export interface UsageSetup {
-  /** How many days, today the last of them. */
+  /** How many days, `today` the last of them. */
   readonly span: number;
-  /** The person's day now: `2026-12-17`. */
+  /** The person's day now, `2026-12-17`; or an earlier one, to look at the days up to it. */
   readonly today: string;
   /** The model a session used before it chose any: the default of the settings. */
   readonly model: string;
@@ -60,6 +62,7 @@ export function usageOf(digests: readonly Digest[], setup: UsageSetup): UsageVie
   const byProject = new Map<string, number>();
   const bySession = new Map<string, number>();
   const bySessionToday = new Map<string, number>();
+  const byWhat = new Map<string, number>();
   const more = (sums: Map<string, number>, name: string, tokens: number): void => void sums.set(name, (sums.get(name) ?? 0) + tokens);
   const known = new Map(digests.map((digest) => [digest.id, digest]));
   let unsaid = 0;
@@ -84,13 +87,14 @@ export function usageOf(digests: readonly Digest[], setup: UsageSetup): UsageVie
       }
     }
   }
-  for (const { day, model, project, spent } of setup.own ?? []) {
+  for (const { day, what, model, project, spent } of setup.own ?? []) {
     const sum = byDay.get(day);
     if (sum === undefined) continue;
     add(sum, spent);
     unsaid += spent[5] ?? 0;
     estimated += spent[6] ?? 0;
     more(byModel, model, all(spent));
+    more(byWhat, what ?? '', all(spent));
     if (project !== undefined) more(byProject, project, all(spent));
   }
 
@@ -104,6 +108,7 @@ export function usageOf(digests: readonly Digest[], setup: UsageSetup): UsageVie
     models: ranked(byModel).map(([model, tokens]) => ({ model, tokens })),
     projects: ranked(byProject).map(([project, tokens]) => ({ project, tokens })),
     sessions: sessions(bySession, MOST_SESSIONS),
+    own: ranked(byWhat).map(([what, tokens]) => ({ what, tokens })),
     today: { tokens: today.tokens, turns: today.turns, sessions: sessions(bySessionToday, 5) },
     ...(unsaid === 0 ? {} : { unsaid }),
     ...(estimated === 0 ? {} : { estimated }),

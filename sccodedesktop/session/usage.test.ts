@@ -50,6 +50,20 @@ describe('usage', () => {
     expect(sessions).toEqual([]);
   });
 
+  it('one day alone: what that day went to, and nothing of the days after it', () => {
+    const own = [
+      { day: '2026-03-08', what: 'title', model: 'small', project: '/w/shop', spent: [5, 1, 0, 0, 1] as const },
+      { day: '2026-03-08', what: 'tidy', model: 'small', spent: [20, 4, 0, 0, 1] as const },
+      { day: '2026-03-08', what: 'tidy', model: 'small', spent: [6, 0, 0, 0, 1] as const },
+      { day: '2026-03-09', what: 'review', model: 'small', spent: [900, 0, 0, 0, 1] as const },
+    ];
+    const both = digest('a', { '2026-03-08': { turns: 2, by: { main: [100, 0, 0, 0, 1] } }, '2026-03-09': { turns: 1, by: { main: [700, 0, 0, 0, 1] } } });
+    const day = usageOf([both, digest('b', { '2026-03-09': { turns: 1, by: { main: [50, 0, 0, 0, 1] } } })], { span: 1, today: '2026-03-08', model: 'main', titleOf: (id) => id, own });
+    expect(day).toMatchObject({ days: [{ day: '2026-03-08', tokens: 136, turns: 2 }], total: { tokens: 136, turns: 2 }, sessions: [{ id: 'a', tokens: 100 }], projects: [{ project: '/w/shop', tokens: 106 }] });
+    expect(day.own).toEqual([{ what: 'tidy', tokens: 30 }, { what: 'title', tokens: 6 }]);
+    expect(day.models).toEqual([{ model: 'main', tokens: 100 }, { model: 'small', tokens: 36 }]);
+  });
+
   it('what sccode asked a model on its own is counted with the rest', () => {
     const { days, models } = usageOf([], { span: 1, today: '2026-03-10', model: 'main', titleOf: () => '', own: [{ day: '2026-03-10', model: 'small', spent: [30, 5, 0, 0, 1] }, { day: '2026-03-01', model: 'small', spent: [30, 5, 0, 0, 1] }] });
     expect(days).toEqual([{ day: '2026-03-10', tokens: 35, read: 30, written: 5, cached: 0, kept: 0, turns: 0 }]);

@@ -1,7 +1,7 @@
 import type { UsageDay } from '@sccode/session/protocol';
 import { describe, expect, it } from 'vitest';
 
-import { cacheShare, folded, inksOf, madeOf, paceOf, scaleOf } from './usageview.ts';
+import { cacheShare, cutOf, folded, inksOf, madeOf, paceOf, scaleOf } from './usageview.ts';
 
 const sum = (over: Partial<UsageDay>): Omit<UsageDay, 'day'> => ({ tokens: 0, read: 0, written: 0, cached: 0, kept: 0, turns: 0, ...over });
 
@@ -9,6 +9,23 @@ describe('usage as the window draws it', () => {
   it('a scale that ends on a round figure above the most, never far above it', () => {
     expect([1, 950, 1001, 23_400, 172_000, 200_000, 512_000, 7_900_000].map(scaleOf)).toEqual([1, 1000, 1500, 25_000, 200_000, 200_000, 600_000, 8_000_000]);
     expect(scaleOf(0)).toBe(1);
+  });
+
+  it('one day far above the others is cut, the scale ends with those; two of them as well; a day merely the most is not', () => {
+    const cut = (...all: number[]): unknown => {
+      const made = cutOf(all.map((tokens) => ({ tokens })));
+      return { top: made.top, cut: [...made.cut].map(([at, { high }]) => `${String(at)}${high ? ' high' : ''}`) };
+    };
+    expect(cut(380_000, 0, 230_000, 2_138_000)).toEqual({ top: 400_000, cut: ['3'] });
+    expect(cut(380_000, 0, 230_000, 700_000)).toEqual({ top: 800_000, cut: [] });
+    expect(cut(20, 200, 190, 15, 0, 18, 16, 0, 0, 0, 0)).toEqual({ top: 20, cut: ['1 high', '2'] });
+    expect(cut(200, 20, 15, 18, 16, 190)).toEqual({ top: 20, cut: ['0', '5'] });
+    // One far above, another far above the rest: both, or the second would hide them all the same.
+    expect(cut(2000, 20, 15, 18, 800, 16)).toEqual({ top: 20, cut: ['0', '4'] });
+    // Three such days are how it usually is; and one of two is not far above the others.
+    expect(cut(200, 190, 180, 15, 20, 18, 16)).toEqual({ top: 200, cut: [] });
+    expect(cut(100, 900)).toEqual({ top: 1000, cut: [] });
+    expect(cut(0, 0)).toEqual({ top: 1, cut: [] });
   });
 
   it('how much of what was read came from the cache; none said by any service: not known', () => {

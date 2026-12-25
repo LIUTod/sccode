@@ -1,4 +1,4 @@
-/* the sessions, projects, schedules, usage, the workbench */
+/* the sessions, projects, schedules, the workbench */
 
 /* ---------- A session opened at a turn (place.ts) ---------- */
 /* The words looked for, marked where they are; the turn's first row lit for a moment, to see where one arrived. */
@@ -237,76 +237,7 @@
 .project-row:is(:hover, .hot, :focus-within) .more-acts { opacity: 1; }
 .others .project-row:is(:hover, .hot, :focus-within) .end .time { opacity: 0; }
 .more-acts { display: flex; align-items: center; gap: 4px; }
-
-/* ---------- 5.3 Tokens spent ---------- */
-.usage > * { transition: opacity var(--t-open) linear; }
-.usage.stale > :not(.use-failed) { opacity: 0.45; }
-.use-failed { display: flex; align-items: center; gap: 12px; margin: 0; }
-/* One line of figures: all of them first and strongest, then a day's. */
-.use-numbers { display: flex; flex-wrap: wrap; gap: 12px 40px; }
-.use-numbers .reading { min-width: 104px; gap: 0; }
-.use-numbers .reading b { line-height: 28px; }
-.use-numbers .reading:not(:first-child) b { font-weight: 500; }
-.use-numbers .reading small { line-height: 16px; }
-.use-numbers .warn { color: var(--wait); }
-/* The scale in a column of its own at the left, two hairlines behind the columns, the days under them. */
-.use-days { margin: 0; padding: 12px 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 8px; }
-.use-scale { position: relative; height: 112px; min-width: 34px; text-align: right; font-size: 11px; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.use-scale span { display: block; line-height: 14px; }
-.use-scale span:first-child { margin-top: -8px; }
-.use-scale span:last-child { position: absolute; right: 0; top: calc(50% - 7px); }
-.use-bars { position: relative; display: flex; align-items: stretch; height: 112px; cursor: default; background: linear-gradient(var(--edge), var(--edge)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--edge), var(--edge)) 0 50% / 100% 1px no-repeat, linear-gradient(var(--edge), var(--edge)) 0 100% / 100% 1px no-repeat; }
-.use-bars > span { flex: 1 1 0; min-width: 0; padding: 0 2px; display: flex; align-items: flex-end; justify-content: center; }
-.use-bars.many > span { padding: 0 1px; }
-.use-bars i { display: block; width: 100%; max-width: 24px; border-radius: var(--r-hair) var(--r-hair) 0 0; background: color-mix(in srgb, var(--fg-3) 55%, transparent); transform-origin: 50% 100%; animation: use-grow var(--t-slide) var(--ease-out) backwards; transition: background var(--t-press) linear; }
-.use-bars i.now { background: var(--fg); }
-.use-bars .on { background: var(--hover); }
-.use-bars .on i:not(.now) { background: var(--fg-2); }
-@keyframes use-grow { from { transform: scaleY(0); } }
-.use-days figcaption { position: relative; grid-column: 2; height: 14px; font-size: 11px; line-height: 14px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.use-days figcaption span { position: absolute; white-space: nowrap; }
-.use-scroll { overflow-x: auto; }
-.use-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
-.use-table :is(th, td) { height: 28px; padding: 0 0 0 8px; text-align: right; font-weight: 400; color: var(--fg-3); white-space: nowrap; }
-.use-table :is(th, td):first-child { padding-left: 0; text-align: left; }
-.use-table thead th { border-bottom: 1px solid var(--edge); }
-.use-table tbody tr:first-child > * { height: 32px; padding-top: 4px; }
-.use-table tbody th { color: var(--fg-2); }
-.use-table td b { font-weight: 500; color: var(--fg); }
-.use-made { display: grid; gap: 12px; padding: 4px 0 0; }
-.use-parts { display: flex; gap: 2px; height: 8px; border-radius: var(--r-pill); overflow: hidden; }
-.use-parts i { flex: 0 1 0; min-width: 3px; }
-.use-made [data-part] { background: color-mix(in srgb, var(--fg) var(--of, 60%), transparent); }
-.use-made [data-part="cached"] { --of: 84%; }
-.use-made [data-part="kept"] { --of: 60%; }
-.use-made [data-part="read"] { --of: 40%; }
-.use-made [data-part="written"] { --of: 22%; }
-.use-made ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 12px; color: var(--fg-3); }
-.use-made li { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-.use-made li i { width: 8px; height: 8px; border-radius: var(--r-hair); }
-.use-made li b { font-weight: 500; color: var(--fg); font-variant-numeric: tabular-nums; }
-.use-made li small { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.use-shares { min-width: 0; }
-.use-only { margin: 0; padding: 6px 0; font-size: 12px; color: var(--fg-3); }
-.use-shares ul { list-style: none; margin: 0 -8px; padding: 0; display: grid; }
-/* One grid for all of them: the names have the room the longest needs, up to half, and the bars one beginning. */
-.use-shares ul { grid-template-columns: fit-content(50%) minmax(40px, 1fr) max-content max-content; column-gap: 12px; }
-.use-shares li, .split { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.split { align-items: center; min-height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; }
-button.split:hover { background: var(--hover); }
-button.split:active { background: var(--hover-strong); transform: none; }
-button.split:focus-visible { outline-offset: -2px; }
-.split .num { white-space: nowrap; text-align: right; font-family: inherit; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--fg-2); }
-.split .pct { min-width: 32px; text-align: right; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.split .split-note { font-size: 12px; color: var(--fg-3); text-align: right; }
-.use-shares ul.plain { grid-template-columns: minmax(0, 1fr) fit-content(40%) max-content max-content; }
-.split-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.use-shares[data-by="model"] .split-name > .ell { padding: 4px 0; line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
-.use-shares .plain .split.rest { display: flex; }
-.split.rest { color: var(--fg-3); }
 @container set (max-width: 479px) { .projects.now .time { display: none; } }
-@container set (max-width: 479px) { .use-numbers { gap: 12px 24px; } .use-numbers .reading { min-width: 80px; } .use-shares ul.plain { grid-template-columns: minmax(0, 1fr) max-content max-content; } .use-shares .plain .split-note { display: none; } }
-@media (prefers-reduced-motion: reduce) { .use-bars i { animation: none; } .usage > * { transition: none; } }
 
 /* ---------- 5.4, 5.9 Scheduled tasks and goals (windows/tasks.tsx) ---------- */
 .task-rows { list-style: none; margin: 0 -8px; padding: 0; }

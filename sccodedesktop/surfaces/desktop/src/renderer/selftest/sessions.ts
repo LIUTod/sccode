@@ -3,13 +3,14 @@
 import { bench, refreshReport } from '../bench.ts';
 import { bridge } from '../bridge.ts';
 import { openers } from '../openers.ts';
-import { closeSmallWindow } from '../panels.tsx';
+import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
 import { getPrefs, NO_BACKING, setPrefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
-import { actions, BENCH, getState } from '../store.ts';
+import { actions, BENCH, getState, setSettings } from '../store.ts';
 import { openTasks } from '../taskview.ts';
 import { leave, openSessions } from '../sessionsview.ts';
 import { folderName } from '../workbench.tsx';
+import { aligned } from './aligned.ts';
 import { pause, present, running, setField, sizeTo, slashed, until, type AreaWalk } from './kit.ts';
 import { fits, plain } from './sight.ts';
 
@@ -179,17 +180,40 @@ export const walk: AreaWalk = {
     'usage-days': '三十格，用過的天有柱子，今天是強調色',
     'usage-numbers': '合計、日均、今天和日均比',
     'usage-plain': '每塊有名字，一眼看得完',
+    'usage-cut': '特別多的一天截短、寫著數字；別的天最高的過半',
+    'sessions-usage-left': '餘額：說得出的服務，一個賬戶一格',
+    'usage-left': '兩個賬戶、兩種貨幣各寫各的，同一個賬戶的兩個連接只寫一次，寫著哪一家、幾點',
+    'sessions-usage-day': '按下一天：下面換成那天的會話',
+    'usage-day': '那天是最深的一根，標題寫著日期、token 和輪數', 'usage-day-went': '會話能打開；後台工作在最後一行；加起來是全部', 'usage-day-figures': '上面的數仍是 30 天的',
+    'sessions-usage-day-by': '那天按項目',
+    'usage-day-by': '沒有歸到項目的後台工作另一行',
+    'sessions-usage-day-back': '再按一次：回到 30 天',
+    'usage-day-back': '沒有選中的天，標題是「近 30 天」',
+    'sessions-usage-day-keys': '方向鍵走到那一天，回車',
+    'usage-day-keys': '和按下它一樣；再按回車，回到 30 天',
     'sessions-usage-by': '用在哪裡：換成按項目',
     'usage-shares': '一次一種；幾個項目，都帶百分比',
     'sessions-usage-made': '按會話；展開構成',
     'usage-sessions': '會話能打開',
     'usage-made': '構成和緩存佔比寫著',
+    'sessions-usage-rest': '按「显示前 20 个」',
+    'usage-rest': '都列出來，後台工作仍在最後',
+    'sessions-usage-to-project': '按一個項目',
+    'usage-to-project': '到「會話」窗口的那個項目',
+    'sessions-usage-to-session': '按一個會話',
+    'usage-to-session': '打開它',
     'sessions-usage-table': '同樣的天數，表格',
     'usage-table': '每個用過的天一行，今天在最上面',
+    'usage-table-day': '按一行，和按那根柱子一樣',
     'sessions-usage-400': '400 寬，淺色，表格',
     'sessions-usage-480': '480 寬，淺色',
     'sessions-usage-480-en': '480 寬，英文',
     'usage-in': '沒有超出窗口',
+    'usage-line': '沒有差一點點沒對上的',
+    'usage-ends': '日期、刻度和數字不越過頁的左右兩條線；每格的字寫得全',
+    'sessions-usage-en': '全寬，英文',
+    'sessions-usage-day-failed': '那一天讀不到',
+    'usage-day-failed': '寫著怎麼了、按什麼，不拿別的天的數頂替；重試後出來',
     'sessions-usage-failed': '讀不到：原來的還在，寫著怎麼了、按什麼',
     'usage-failed': '「重试」；九十天的柱子沒有丟',
     'sessions-usage-none': '這幾天沒有用量',
@@ -840,6 +864,20 @@ async function tasks(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   actions.closePanel();
 }
 
+/** What is left where a service says so: two accounts, one of them with two connections. */
+async function left(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void> {
+  const had = getState().settings!;
+  const { ask } = actions;
+  const keyed = (keyMask: string, service: string) => ({ protocol: 'openai', model: 'm', baseUrl: 'https://service.example/v1', service, hasKey: true, keyMask });
+  const money: Readonly<Record<string, { readonly currency: string; readonly amount: number }>> = { here: { currency: 'CNY', amount: 31.2 }, again: { currency: 'CNY', amount: 31.2 }, there: { currency: 'USD', amount: 12.5 } };
+  actions.ask = (request) => (request.kind === 'balance' ? Promise.resolve({ id: 0, ok: true, balance: { money: money[request.name] === undefined ? [] : [money[request.name]!] } }) : ask(request));
+  setSettings({ ...had, models: { ...had.models, here: keyed('sk-····0001', 'Example'), again: keyed('sk-····0001', 'Example'), there: keyed('sk-····0002', 'Other') } });
+  await until(() => all('[data-reading="balance"]').length === 2, 3000);
+  await step('sessions-usage-left', [['usage-left', () => /^余额¥31\.20Example · \d\d:\d\d\n余额\$12\.50Other · \d\d:\d\d$/.test(words('[data-reading="balance"]'))]]);
+  actions.ask = ask;
+  setSettings(had);
+}
+
 async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void> {
   actions.activate(BENCH);
   await until(() => all('.rail-used i').length === 30, 5000);
@@ -885,7 +923,48 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
     ['usage-days', () => all('.use-bars > span').length === 30 && all('.use-bars i').length >= 5 && present('.use-bars i.now')],
     ['usage-numbers', () => /近 30 天的 token/.test(line('total')) && /有用量的 \d+ 天/.test(line('mean')) && /今天/.test(line('today'))],
     ['usage-plain', () => plain('usage')],
+    ['usage-cut', () => all('.use-bars i.cut').length >= 1 && all('.use-said').length === all('.use-bars i.cut').length && all('.use-said').every((one) => /\d/.test(one.textContent ?? '')) && Math.max(...all('.use-bars i:not(.cut)').map((one) => one.offsetHeight)) >= place('.use-bars').height / 2],
   ]);
+  const inLine: readonly [string, () => boolean] = ['usage-line', () => aligned('.panel')];
+  /** Where the words end: a label's own box can be wider. */
+  const wordsOf = (one: Element): DOMRect => {
+    const range = document.createRange();
+    range.selectNodeContents(one);
+    return range.getBoundingClientRect();
+  };
+  const ends: readonly [string, () => boolean] = ['usage-ends', () => all('.use-days figcaption span, .use-said').every((one) => wordsOf(one).right <= place('.use-bars').right + 0.5) && all('.use-scale span').every((one) => wordsOf(one).left >= place('.use-days').left - 0.5) && all('.reading small, .reading b').every((one) => one.scrollWidth <= one.clientWidth + 1)];
+  await left(step);
+  // One day looked at: pressed, by its keys, and gone back from; the figures above stay those of all the days.
+  const bar = (): HTMLElement => all('.use-bars > span').at(-4)!;
+  const looked = (): Promise<boolean> => until(() => present('.use-day small') && !present('.use-went.stale'), 3000);
+  const back = (): Promise<boolean> => until(() => !present('.use-day small'), 3000);
+  const all30 = line('total');
+  bar().click();
+  await looked();
+  await step('sessions-usage-day', [
+    ['usage-day', () => bar().matches('.seen') && all('.use-bars .seen').length === 1 && /^\d\d-\d\d 周.*\d.* · \d+ 轮$/.test(words('.use-day'))],
+    ['usage-day-went', () => all('[data-by="session"] button.split').length >= 1 && /后台工作.*记录笔记/.test(words('[data-by="session"] li:last-child')) && Math.abs(all('.use-shares .pct').reduce((sum, one) => sum + Number.parseInt(one.textContent ?? '', 10), 0) - 100) <= 2],
+    ['usage-day-figures', () => line('total') === all30],
+    inLine,
+  ]);
+  radio('用量分布', '项目');
+  await until(() => present('[data-by="project"]'), 2000);
+  await step('sessions-usage-day-by', [['usage-day-by', () => /未归入项目.*后台工作/.test(words('[data-by="project"] li:last-child'))]]);
+  radio('用量分布', '会话');
+  bar().click();
+  const gone = await back();
+  await step('sessions-usage-day-back', [['usage-day-back', () => gone && !present('.use-bars .seen') && all('.is-usage .part h4').at(-1)?.textContent === '近 30 天']]);
+  document.querySelector<HTMLElement>('.use-bars')!.focus();
+  for (let n = 0; n < 4; n += 1) {
+    press('ArrowLeft');
+    await pause(50);
+  }
+  press('Enter');
+  const byKeys = await looked();
+  const same = bar().matches('.seen');
+  await step('sessions-usage-day-keys', [['usage-day-keys', () => byKeys && same]]);
+  press('Enter');
+  await back();
   const shares = async (by: string, name: string): Promise<boolean> => {
     radio('用量分布', name);
     return until(() => all(`[data-by="${by}"] li`).length >= 2 && all('[data-by]').length === 1, 3000);
@@ -898,21 +977,32 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   await until(() => present('.use-made'), 2000);
   document.querySelector('.use-made')?.scrollIntoView({ block: 'end' });
   await step('sessions-usage-made', [['usage-sessions', () => sessions && all('[data-by="session"] button.split').length >= 3], ['usage-made', () => all('.use-made li').length >= 3 && /缓存占读取量的 \d+%/.test(words('.is-usage .part-more > button'))]]);
+  click('.split.rest');
+  await until(() => all('[data-by="session"] li').length > 7, 2000);
+  await step('sessions-usage-rest', [['usage-rest', () => all('[data-by="session"] button.split:not(.rest)').length > 5 && !present('.split.rest') && words('[data-by="session"] li:last-child').startsWith('后台工作')]]);
   const drawn = all('.use-bars i').length;
   radio('显示为', '表格');
   await until(() => present('.use-table'), 3000);
-  await step('sessions-usage-table', [['usage-table', () => all('.use-table tbody tr').length === drawn && all('.use-table tbody th')[0]?.textContent === '今天']]);
+  document.querySelectorAll<HTMLElement>('.use-table tbody button')[1]?.click();
+  await looked();
+  await step('sessions-usage-table', [
+    ['usage-table', () => all('.use-table tbody tr').length === drawn && all('.use-table tbody th')[0]?.textContent === '今天'],
+    ['usage-table-day', () => all('.use-table .seen').length === 1 && words('.use-day').startsWith(words('.use-table .seen th'))],
+    inLine,
+  ]);
   setPrefs({ theme: 'light' });
   await sizeTo(400);
   await step('sessions-usage-400', [['usage-in', () => fits()]]);
   radio('显示为', '图表');
   await sizeTo(480);
-  await step('sessions-usage-480', [['usage-in', () => fits()]]);
+  await step('sessions-usage-480', [['usage-in', () => fits()], inLine]);
   setPrefs({ theme: 'dark', language: 'en' });
   await pause(300);
-  await step('sessions-usage-480-en', [['usage-in', () => fits()]]);
-  setPrefs({ language: 'zh' });
+  await step('sessions-usage-480-en', [['usage-in', () => fits()], inLine, ends]);
   await sizeTo();
+  await step('sessions-usage-en', [['usage-in', () => fits()], inLine, ends]);
+  setPrefs({ language: 'zh' });
+  await until(() => /近 30 天的 token/.test(line('total')), 3000);
   radio('时间范围', '今天');
   await until(() => !present('.use-days') && /今天的 token/.test(line('total')), 5000);
   await step('sessions-usage-today', [['usage-today', () => all('.is-usage .part').length === 1 && all('[data-by="session"] li').length >= 1]]);
@@ -925,6 +1015,15 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   await step('sessions-usage-90', [['usage-point', () => /token/.test(words('.use-tip span')) && /轮/.test(words('.use-tip small'))]]);
   // Days that cannot be read: what stood there stays, and what to press is said; then days with nothing in them.
   const { ask } = actions;
+  actions.ask = (request) => (request.kind === 'usage' ? Promise.resolve({ id: 0, ok: false, error: 'EACCES: permission denied' }) : ask(request));
+  bar().click();
+  await until(() => present('.part .use-failed'), 3000);
+  await step('sessions-usage-day-failed', [['usage-day-failed', () => /无法读取用量/.test(words('.part .use-failed')) && !present('.use-shares')]]);
+  actions.ask = ask;
+  click('.part .use-failed .link');
+  await looked();
+  bar().click();
+  await back();
   actions.ask = (request) => (request.kind === 'usage' ? Promise.resolve({ id: 0, ok: false, error: 'EACCES: permission denied' }) : ask(request));
   radio('时间范围', '7 天');
   await until(() => present('.use-failed'), 3000);
@@ -939,6 +1038,26 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   actions.ask = ask;
   radio('时间范围', '30 天');
   await until(() => all('.use-bars > span').length === 30, 5000);
-  radio('用量分布', '模型');
+  // A row leads to what it names: a project to its sessions, a session to itself.
+  radio('用量分布', '项目');
+  await until(() => present('[data-by="project"] button.split'), 2000);
+  const project = document.querySelector('[data-by="project"] button.split .ell')?.textContent ?? '';
+  click('[data-by="project"] button.split');
+  await until(() => present(FIELD), 3000);
+  await step('sessions-usage-to-project', [['usage-to-project', () => project !== '' && document.querySelector<HTMLInputElement>(FIELD)?.placeholder.startsWith(`在 ${project}`) === true]]);
+  actions.closePanel();
+  await pause(200);
+  click('.rail-used');
+  await until(() => present('[data-by="project"]'), 5000);
+  radio('用量分布', '会话');
+  await until(() => present('[data-by="session"] button.split'), 2000);
+  const session = document.querySelector('[data-by="session"] button.split .ell')?.textContent ?? '';
+  click('[data-by="session"] button.split');
+  await until(() => getState().active !== BENCH, 5000);
+  await step('sessions-usage-to-session', [['usage-to-session', () => session !== '' && getState().summaries.find((one) => one.id === getState().active)?.title === session && !present('.is-usage')]]);
+  actions.activate(BENCH);
+  toggleSmallWindow('usage');
+  await until(() => present('.use-shares'), 5000);
+  radio('用量分布', '项目');
   actions.closePanel();
 }

@@ -68,6 +68,13 @@ export default function seed({ home, project: given }) {
       });
     }
   }
+  // One day far above the others.
+  session({ at: now - 12 * DAY, turns: [900_000, 700_000, 400_000].map((tokens, n) => ({ said: n === 0 ? '把全部接口改为流式返回' : '继续下一组接口', answer: '这一组改完了，测试全过。', tokens })) });
+  // What sccode asked a model on its own, in no session's record.
+  mkdirSync(join(home, 'derived'), { recursive: true });
+  const dayOf = (at) => ((day) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`)(new Date(at));
+  const own = [[3, 'review', 21_000, project], [3, 'title', 900, others[0]], [3, 'tidy', 6_000], [8, 'growth', 15_000]];
+  writeFileSync(join(home, 'derived', 'spent.jsonl'), own.map(([back, what, spent, where]) => `${JSON.stringify({ day: dayOf(now - back * DAY), what, model: 'fast', ...(where === undefined ? {} : { project: where }), spent: [spent, 300, 0, 0, 1] })}\n`).join(''));
   // Of a project whose folder is gone since.
   session({ at: now - 25 * DAY, where: join(project, '..', 'old-site'), turns: [{ said: '把旧站的内容导出', answer: '导出了 42 页。' }] });
   const paging = session({ at: now - 27 * HOUR, where: others[0], turns: [{ said: '给列表接口加分页，默认每页 20 条', answer: '分页参数 page 从 1 开始，默认每页 20 条，上限 100。', changed: ['src/list.ts'] }, { said: '导出时一次读出全部记录，内存会上涨，改为分页读取', answer: '改为分页读取，每批 500 条。', changed: ['src/export.ts'] }, { said: '补上测试', answer: '补了三个用例，全过。' }] });

@@ -142,10 +142,16 @@ describe('sessions kept in order', () => {
     await until(() => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length === 3);
     await new Promise((wait) => setTimeout(wait, 30));
     expect(titled).toHaveLength(1);
-    // What it cost is counted with the rest.
+    // What it cost is counted with the rest, and said apart.
     const { usage } = await ask<Extract<Response, { usage: unknown }>>({ kind: 'usage', span: 7 });
     expect(usage.total.tokens).toBe(3 * 11 + 56);
     expect(usage.days).toHaveLength(7);
+    expect(usage.own).toEqual([{ what: 'title', tokens: 56 }]);
+    // One day of them alone.
+    const dayOf = async (until: string) => (await ask<Extract<Response, { usage: unknown }>>({ kind: 'usage', span: 1, until })).usage;
+    expect(await dayOf(usage.days[6]!.day)).toMatchObject({ days: [usage.days[6]], total: { tokens: 3 * 11 + 56 }, own: usage.own });
+    expect(await dayOf(usage.days[5]!.day)).toMatchObject({ days: [{ day: usage.days[5]!.day, tokens: 0 }], sessions: [], own: [] });
+    expect(await ask({ kind: 'usage', span: 1, until: 'yesterday' })).toMatchObject({ ok: false, error: 'not a day: yesterday' });
   });
 
   it('begun with a greeting: called by the first words that say what it is about, and named from that turn; the greeting is not asked about', async () => {

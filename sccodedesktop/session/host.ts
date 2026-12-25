@@ -471,7 +471,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     return picture === undefined ? { type: 'file', path: kept.path, name, bytes: bytes.length } : { type: 'image', path: kept.path, mime: picture, name };
   };
 
-  const usageView = (now: Date, span: number): UsageView => {
+  const usageView = (now: Date, span: number, until?: string): UsageView => {
     let model = 'default';
     try {
       model = homeModels(home).default || model;
@@ -482,7 +482,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     const all = digests.all();
     const words = new Map(all.map((digest) => [digest.id, digest]));
     const titleOf = titles((id) => words.get(id), kept);
-    return usageOf(all, { span, today: dayIn(setup.timeZone ?? localZone(), now), model, own: readSpent(home), titleOf });
+    return usageOf(all, { span, today: until ?? dayIn(setup.timeZone ?? localZone(), now), model, own: readSpent(home), titleOf });
   };
 
   const memoryView = (project: string | undefined): MemoryView => {
@@ -1318,8 +1318,9 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
           case 'questions':
             return { id, ok: true, questions: [...asking.values()] };
           case 'usage':
+            if (request.until !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(request.until)) return { id, ok: false, error: `not a day: ${request.until}` };
             await digests.sweep();
-            return { id, ok: true, usage: usageView(setup.now?.() ?? new Date(), Math.min(366, Math.max(1, request.span ?? 14))) };
+            return { id, ok: true, usage: usageView(setup.now?.() ?? new Date(), Math.min(366, Math.max(1, request.span ?? 14)), request.until) };
           case 'schedules':
             return { id, ok: true, schedules: readSchedules(home).map((entry) => scheduleView(entry, setup.now?.() ?? new Date(), allowance.held())) };
           case 'remove-schedule':
