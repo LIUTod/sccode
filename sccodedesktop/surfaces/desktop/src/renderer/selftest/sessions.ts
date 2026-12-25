@@ -8,11 +8,11 @@ import { getPrefs, NO_BACKING, setPrefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, setSettings } from '../store.ts';
 import { openTasks } from '../taskview.ts';
-import { leave, openSessions } from '../sessionsview.ts';
+import { goTo, leave, openSessions } from '../sessionsview.ts';
 import { folderName } from '../workbench.tsx';
 import { aligned } from './aligned.ts';
 import { groupOf, pause, present, running, setField, sizeTo, slashed, until, type AreaWalk } from './kit.ts';
-import { fits, plain } from './sight.ts';
+import { fits, plain, seen } from './sight.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const words = (selector: string): string => all(selector).map((one) => one.textContent ?? '').join('\n');
@@ -222,6 +222,16 @@ export const walk: AreaWalk = {
     'usage-today': '一塊，按會話',
     'sessions-usage-90': '90 天：指著一天，說出那天的數',
     'usage-point': '方向鍵停在一天上，提示寫著 token 和輪數',
+    'sessions-namesakes': '四個項目兩個名字，所在的文件夾不同',
+    'sessions-namesakes-480': '同名的項目，480 寬，英文',
+    'sessions-namesakes-380': '同名的項目，380 寬，英文',
+    'sessions-namesakes-chosen': '380 寬：四個都選過一次',
+    'sessions-namesakes-new': '同名的項目，新會話的頁',
+    'namesakes-column': '左欄四行看到的字各不相同，名字也看得到',
+    'namesakes-rows': '每行的項目名看到的字各不相同，名字也看得到',
+    'namesakes-whole': '指著時是完整的路徑',
+    'namesakes-chosen': '範圍按鈕上看到的字各不相同，名字也看得到',
+    'window-in-line': '沒有差一點點沒對上的',
   },
   async run({ step }) {
     // One that ends in front of the person: of a time away that takes it in, it is nothing new. Its turn makes this file,
@@ -332,8 +342,60 @@ export const walk: AreaWalk = {
     await projects(step);
     await tasks(step);
     await usage(step);
+    await namesakes(step);
   },
 };
+
+/** Projects of one name, in what little room a list has for it: read where they are drawn, no two are alike, and something of the name itself is there. */
+async function namesakes(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void> {
+  const its = ['north/customer-portal', 'south/customer-portal', 'customer-one/src', 'customer-two/src'].map((name) => `${bridge.selftestProject}/../${name}`);
+  for (const folder of its) {
+    await actions.newSession(folder);
+    await until(() => getState().active !== BENCH && getState().sessions[getState().active]?.project.endsWith(folder.split('/').at(-1)!) === true, 5000);
+    await actions.send('还在吗');
+    await until(running, 5000);
+    await until(() => !running(), 15_000);
+  }
+  const paths = getState().tabs.slice(-4).map((id) => getState().sessions[id]?.project ?? '');
+  const apart = (names: readonly string[], room: string): boolean => {
+    const good = names.length === 4 && new Set(names).size === 4 && names.every((name) => /^(cu|s)/.test(name));
+    if (!good) console.warn(`not told apart, ${room}: ${JSON.stringify(names)}`);
+    return good;
+  };
+  const inColumn = (): boolean => apart(paths.map((path) => ((one) => (one === undefined ? '' : seen(one.querySelector('.ell, .named')!)))(place(path))), 'the column');
+  const inRows = (): boolean => apart(paths.map((path) => ((one) => (one === undefined ? '' : seen(one)))(all('.hist-row .proj').find((one) => one.title === path))), 'the rows');
+  const toldBy = (): boolean => paths.every((path) => all('.hist-row .proj').some((one) => one.title === path));
+  openSessions();
+  await until(() => present('.is-sessions .place-row') && all('.hist-row .proj').length > 4, 5000);
+  goTo({ filter: 'all' });
+  await pause(300);
+  await step('sessions-namesakes', [['namesakes-column', inColumn], ['namesakes-rows', inRows], ['namesakes-whole', toldBy], ['window-in-line', () => aligned('.panel')]]);
+  setPrefs({ theme: 'light', language: 'en' });
+  for (const width of [480, 380]) {
+    await sizeTo(width);
+    await step(`sessions-namesakes-${String(width)}`, [['namesakes-rows', inRows], ['window-in-line', () => aligned('.panel')]]);
+  }
+  setPrefs({ theme: 'dark', language: 'zh' });
+  // Every word is drawn anew.
+  await pause(300);
+  const chosen: string[] = [];
+  for (const path of paths) {
+    goTo({ project: path });
+    await until(() => document.querySelector<HTMLElement>('.ses-head > .choose')?.title.endsWith(path) === true, 3000);
+    await pause(100);
+    chosen.push(seen(document.querySelector('.ses-head > .choose')!));
+  }
+  await step('sessions-namesakes-chosen', [['namesakes-chosen', () => apart(chosen, 'the choice')], ['window-in-line', () => aligned('.panel')]]);
+  goTo({ filter: 'all' });
+  actions.closePanel();
+  await sizeTo();
+  await actions.newSession(paths[0]!);
+  await until(() => present('.n-list'), 5000);
+  click('.n-list ~ [data-act="project-all"]');
+  await pause(200);
+  const inNew = (): boolean => apart(paths.map((path) => ((one) => (one === null ? '' : seen(one)))(document.querySelector(`.n-list [data-project="${CSS.escape(path)}"] .n-name`))), 'a new session');
+  await step('sessions-namesakes-new', [['namesakes-rows', inNew], ['window-in-line', () => aligned('.new-page')]]);
+}
 
 /** A file of the project, opened outside of this window from each place that names one. Nothing is started here: what would have been is looked at. */
 async function opening(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void> {

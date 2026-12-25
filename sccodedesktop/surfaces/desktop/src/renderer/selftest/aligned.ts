@@ -101,7 +101,9 @@ function pieces(root: Element): Piece[] {
     const [ascent, capital] = heights(getComputedStyle(one), zoom);
     const base = box.top + ascent;
     const right = cut(one, box.right);
-    found.push({ words: node.textContent!.trim().slice(0, 22), one, left: box.left, right, ends: right < box.right || endGiven(one, right), middle: (box.top + box.bottom) / 2, base, letter: base - capital / 2 });
+    // Cut at its beginning, words begin where what holds them does.
+    const left = Math.max(box.left, one.closest('[dir="rtl"]')?.getBoundingClientRect().left ?? box.left);
+    found.push({ words: node.textContent!.trim().slice(0, 22), one, left, right, ends: right < box.right || endGiven(one, right), middle: (box.top + box.bottom) / 2, base, letter: base - capital / 2 });
   }
   return found;
 }

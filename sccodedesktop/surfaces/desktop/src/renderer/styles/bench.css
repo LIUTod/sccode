@@ -80,8 +80,8 @@
 .b-name { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 14px; text-align: left; transition: background var(--t-press) linear; }
 .b-name:hover { background: var(--hover); }
 .b-name:active { transform: none; }
-:is(.bench-row, .b-name) .grow > span:first-child:has(> .ell) { display: flex; align-items: center; gap: 8px; }
-.b-name b { min-width: 0; font-weight: 500; }
+:is(.bench-row, .b-name) .grow > span:first-child:has(> :is(.ell, .named)) { display: flex; align-items: center; gap: 8px; }
+.b-name .named { font-weight: 500; }
 .b-name > svg { flex: none; width: var(--mark); height: var(--mark); color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
 .b-name[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .b-in { list-style: none; margin: 0; padding: 0 8px 8px; display: grid; }

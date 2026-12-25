@@ -47,3 +47,32 @@ export function plain(name: string, most = 15): boolean {
   void keepNumbers(`sight: ${name}`, now);
   return now.parts <= 5 && now.unnamed === 0 && now.mains <= 1 && now.icons <= 4 && now.presses <= most && fits();
 }
+
+/** Of the words of an element those that are seen: not what a narrow place cuts off, nor the letter its three dots stand on. */
+export function seen(one: Element): string {
+  const range = document.createRange();
+  const texts = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
+  let words = '';
+  for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+    /** As far as each box it is in shows it. */
+    let [left, top, right, bottom] = [-Infinity, -Infinity, Infinity, Infinity];
+    for (let box = text.parentElement; box !== null; box = box === one ? null : box.parentElement) {
+      const style = getComputedStyle(box);
+      if (style.overflowX === 'visible') continue;
+      range.selectNodeContents(box);
+      const at = box.getBoundingClientRect();
+      const whole = range.getBoundingClientRect();
+      const dots = whole.width > at.width + 0.1 && style.textOverflow === 'ellipsis' ? parseFloat(style.fontSize) * 0.8 : 0;
+      const [before, after] = style.direction === 'rtl' ? [dots, 0] : [0, dots];
+      [left, top, right, bottom] = [Math.max(left, at.left + before), Math.max(top, at.top), Math.min(right, at.right - after), Math.min(bottom, at.bottom)];
+    }
+    for (let n = 0; n < (text.nodeValue ?? '').length; n += 1) {
+      range.setStart(text, n);
+      range.setEnd(text, n + 1);
+      const at = range.getBoundingClientRect();
+      const middle = (at.top + at.bottom) / 2;
+      if (at.width > 0 && at.left >= left - 0.1 && at.right <= right + 0.1 && middle > top && middle < bottom) words += text.nodeValue![n]!;
+    }
+  }
+  return words;
+}

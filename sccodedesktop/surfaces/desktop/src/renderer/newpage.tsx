@@ -18,11 +18,12 @@ import { CopyChoice, workIn } from './copies.tsx';
 import { FoldersLine } from './folders.tsx';
 import { NEW_GOAL } from './goaldraft.ts';
 import { useGitState, useGitStates } from './gitstates.ts';
-import { askingOf, folderNames, lineOf, projectsStand, stateOf, waitsOf } from './historyrows.ts';
+import { askingOf, folderNames, folderPieces, lineOf, projectsStand, stateOf, waitsOf } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { focusInput, keepDraft } from './inputs.ts';
 import { MidPath } from './midpath.tsx';
+import { Named } from './named.tsx';
 import { EXAMPLES, kindOf, lastOf, type Example, type FolderKind } from './newpage.ts';
 import { Noted } from './noted.tsx';
 import { setView } from './review.ts';
@@ -114,7 +115,7 @@ function Projects({ id, project }: { readonly id: string; readonly project: stri
     return known.length === stood.length && known.every((path) => stood.includes(path)) ? stood : (stood = known);
   }, [project, views, latest]);
   const few = all || paths.length <= LAST + 1 ? paths : paths.filter((path, at) => at < LAST || path === project);
-  const names = useMemo(() => folderNames(paths), [paths]);
+  const names = useMemo(() => folderPieces(paths), [paths]);
   const stands = useMemo(() => projectsStand(summaries, askingOf(waiting), unread), [summaries, waiting, unread]);
   const git = useGitStates(few);
   return (
@@ -138,7 +139,7 @@ function Projects({ id, project }: { readonly id: string; readonly project: stri
           const now = stands.get(path);
           return (
             <button key={path} type="button" role="radio" data-project={path} aria-checked={path === project} tabIndex={path === project ? 0 : -1} title={path} onClick={() => path !== project && void workIn(id, path)}>
-              <span className="n-name ell">{names.get(path)}</span>
+              <Named className="n-name" of={names.get(path)!} />
               {now === undefined ? null : <i className={`dot ${now.dot}`} role="img" aria-label={now.label} title={now.label} />}
               {/* Its room is there before what it says: where it is no repository, the folder it is in. */}
               <small className="ell">{its === undefined ? '\u00a0' : its === null ? tilde(path) : its.changed === 0 ? its.branch : `${its.branch} · ${t('{n} 处未提交', { n: its.changed })}`}</small>

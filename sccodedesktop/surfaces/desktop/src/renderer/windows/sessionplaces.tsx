@@ -7,16 +7,17 @@
 import { useRef, useState } from 'react';
 
 import { Choose } from '../choose.tsx';
-import { ALWAYS, FILTERS, SOMETIMES, type Filter } from '../historyrows.ts';
+import { ALWAYS, FILTERS, SOMETIMES, type Filter, type Pieces } from '../historyrows.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
+import { Named } from '../named.tsx';
 import { change, goTo, leave, view } from '../sessionsview.ts';
 import { actions } from '../store.ts';
 import { AppMarks } from './appmarks.tsx';
 
 export interface PlacesShown {
   readonly counts: Readonly<Record<Filter, number>>;
-  readonly projects: readonly { readonly path: string; readonly name: string; readonly count: number }[];
+  readonly projects: readonly { readonly path: string; readonly name: string; readonly pieces: Pieces; readonly count: number }[];
   readonly filter: Filter;
   readonly project: string | undefined;
   /** Something else is shown beside them: none is the one in front. */
@@ -59,10 +60,10 @@ export function Places(shown: PlacesShown) {
     >
       {ALWAYS.map(place)}
       {projects.length === 0 ? null : <h4>{t('项目')}</h4>}
-      {few.map(({ path, name, count }) => (
+      {few.map(({ path, name, pieces, count }) => (
         <div key={path} className="place-row">
           <button type="button" className="place on-line" data-place={path} title={path} aria-current={front(path === project)} tabIndex={path === project ? 0 : -1} onClick={() => goTo({ project: path })}>
-            <span className="ell">{name}</span>
+            <Named of={pieces} />
             {count === 0 ? null : <span className="num">{count}</span>}
           </button>
           {path === '' ? null : (
@@ -94,7 +95,7 @@ export function PlaceChoice(shown: PlacesShown) {
       value={project === undefined ? filter : `project:${project}`}
       options={[
         ...[...ALWAYS, ...sometimes(shown)].map((value) => ({ value, name: value === 'all' ? t(FILTERS.all) : count(t(FILTERS[value]), counts[value]) })),
-        ...projects.map((one) => ({ value: `project:${one.path}`, name: count(one.name, one.count), note: one.path })),
+        ...projects.map((one) => ({ value: `project:${one.path}`, name: count(one.name, one.count), note: one.path, drawn: <Named of={one.pieces} after={count('', one.count)} /> })),
       ]}
       onChange={(value) => goTo(value.startsWith('project:') ? { project: value.slice('project:'.length) } : { filter: value as Filter })}
     />

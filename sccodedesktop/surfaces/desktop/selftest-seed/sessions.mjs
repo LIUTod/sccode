@@ -13,7 +13,9 @@ export default function seed({ home, project: given }) {
   const now = Date.now();
   const iso = (at) => new Date(at).toISOString();
   const others = ['api', 'docs-site', '移动端 App'].map((name) => join(project, '..', name));
-  for (const folder of others) mkdirSync(folder, { recursive: true });
+  // Two and two of one name: `selftest/sessions.ts` begins a session in each at its end.
+  const namesakes = ['north/customer-portal', 'south/customer-portal', 'customer-one/src', 'customer-two/src'].map((name) => join(project, '..', name));
+  for (const folder of [...others, ...namesakes]) mkdirSync(folder, { recursive: true });
   let made = 0;
 
   /** One session: `turns` of `{ said, answer?, by?, end?, error?, refused?, changed?, minutes?, tokens? }`, the first at `at`. */

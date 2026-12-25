@@ -19,10 +19,11 @@ import { apart, atWork, awayRows, endedRows, glance, projectRows, type AwayRow, 
 import { projectOf } from './belongs.ts';
 import { everyWords } from './every.ts';
 import { useGitStates } from './gitstates.ts';
-import { askingOf, folderNames, projectsStand } from './historyrows.ts';
+import { askingOf, folderNames, folderPieces, projectsStand } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { live } from './live.ts';
+import { Named } from './named.tsx';
 import { Examples } from './newpage.tsx';
 import { GrowthOffers } from './offers.tsx';
 import { toggleSmallWindow } from './panels.tsx';
@@ -178,7 +179,7 @@ function Projects({ held }: { readonly held: Held<ProjectRow> }) {
   useEffect(() => void actions.refreshProjects(), []);
   const paths = useMemo(() => held.rows.map((row) => row.key), [held.rows]);
   const git = useGitStates(paths);
-  const names = folderNames(paths);
+  const [names, pieces] = [folderNames(paths), folderPieces(paths)];
   const waiting = useWaiting();
   const unread = useUnread();
   const stands = useMemo(() => projectsStand(summaries, askingOf(waiting), unread), [summaries, waiting, unread]);
@@ -214,7 +215,7 @@ function Projects({ held }: { readonly held: Held<ProjectRow> }) {
                     <Icon name="right" />
                     <span className="grow">
                       <span>
-                        <b className="ell">{name}</b>
+                        <Named of={pieces.get(path)!} />
                         {now === undefined ? null : <i className={`dot ${now.dot}`} role="img" aria-label={now.label} title={now.label} />}
                       </span>
                       {/* Its room is there before it is known; where it is no repository, the folder it is in. */}

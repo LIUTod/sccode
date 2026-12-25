@@ -2,7 +2,7 @@ import type { SessionSummary } from '@sccode/session/protocol';
 import { describe, expect, it } from 'vitest';
 
 import type { WaitingRow } from './benchrows.ts';
-import { askingOf, countsOf, folderNames, folderParts, historyOf, lineOf, outcomeOf, projectsOf, projectsStand, rowsOf, runsIn, runsStand, stateOf, waitsOf, within, type HistoryAsked, type HistoryItem } from './historyrows.ts';
+import { askingOf, countsOf, folderNames, folderParts, folderPieces, historyOf, lineOf, outcomeOf, projectsOf, projectsStand, rowsOf, runsIn, runsStand, stateOf, waitsOf, within, type HistoryAsked, type HistoryItem } from './historyrows.ts';
 
 const now = new Date(2026, 11, 23, 10, 0);
 const at = (month: number, day: number, hour = 9): string => new Date(2026, month - 1, day, hour).toISOString();
@@ -71,6 +71,15 @@ describe('the sessions, as rows', () => {
     // As much of it as none of the others ends with.
     expect(said(['/w/customers-2026-a/web', '/w/customers-2026-b/web', '/w/suppliers-2026-a/web'], true)).toEqual(['web — …mers-2026-a', 'web — …b', 'web — suppliers-2026-a']);
     expect(said(['/w/customer-a/web', '/w/customer-b/web'], true)).toEqual(['web — customer-a', 'web — customer-b']);
+  });
+  it('folders of one name in pieces: what their places share, and what tells them apart, however short they are', () => {
+    const pieces = (...paths: string[]) => [...folderPieces(paths).values()];
+    expect(pieces('/w/north/customer-portal', '/w/south/customer-portal', '/w/api')).toEqual([['customer-portal', '', 'north'], ['customer-portal', '', 'south'], ['api']]);
+    expect(pieces('/w/customer-one/src', '/w/customer-two/src')).toEqual([['src', 'customer-', 'one'], ['src', 'customer-', 'two']]);
+    expect(pieces('/w/release-2026-spring/api', '/w/release-2026-autumn/api', '/w/release-2027/api')).toEqual([['api', 'release-2026-', 'spring'], ['api', 'release-2026-', 'autumn'], ['api', 'release-', '2027']]);
+    // One folder, by a link in its path: nothing tells them apart, and nothing is missing.
+    expect(pieces('/var/tmp/web', '/private/var/tmp/web')).toEqual([['web', '', 'tmp'], ['web', '', 'tmp']]);
+    expect(pieces('')).toEqual([['无项目']]);
   });
   it('deleted ones have a place of their own until they are gone', () => {
     const deleted = [{ id: 'z', title: 'old', project: '/w/shop', deleted: at(12, 20), until: at(12, 30) }];

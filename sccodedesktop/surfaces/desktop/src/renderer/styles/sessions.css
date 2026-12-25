@@ -130,7 +130,7 @@
 /* When over which project; what can be done comes in their place. */
 .hist-row .end { position: relative; flex: none; display: grid; justify-items: end; align-content: center; min-width: 84px; max-width: 30%; font-size: 12px; color: var(--fg-3); }
 .hist-row .end > .time { line-height: 20px; font-size: 12px; white-space: nowrap; }
-.hist-row .end > .proj { max-width: 100%; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-row .end > .proj { justify-self: end; max-width: 100%; line-height: 16px; }
 .hist-row .more-acts { position: absolute; right: -6px; top: 50%; display: flex; gap: 0; transform: translateY(-50%); opacity: 0; pointer-events: none; }
 .hist-row .more-acts .icon { width: 28px; height: 28px; }
 .hist-row .more-acts [aria-pressed="true"] { color: var(--fg); }

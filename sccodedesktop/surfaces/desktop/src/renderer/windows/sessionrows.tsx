@@ -13,9 +13,10 @@ import { projectOf } from '../belongs.ts';
 import { nameOf as folder, type Marked, type SearchHit } from '../found.ts';
 import type { FoundItem } from '../foundrows.ts';
 import type { Doings } from '../benchrows.ts';
-import { hasFailed, lineOf, outcomeOf, runsStand, stateOf, type Asking, type HistoryItem, type SessionItem, type Waits } from '../historyrows.ts';
+import { hasFailed, lineOf, outcomeOf, runsStand, stateOf, type Asking, type HistoryItem, type Pieces, type SessionItem, type Waits } from '../historyrows.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
+import { Named } from '../named.tsx';
 import { Renaming } from '../renaming.tsx';
 import { called } from '../tabwords.ts';
 import { Told } from '../told.tsx';
@@ -34,7 +35,7 @@ export interface Shown {
   /** The place does not say which project. */
   readonly project: boolean;
   /** Each project by its name; two with the same are told apart. */
-  readonly names: ReadonlyMap<string, string>;
+  readonly pieces: ReadonlyMap<string, Pieces>;
   readonly words: readonly string[];
   readonly choosing: boolean;
   readonly picked: ReadonlySet<string>;
@@ -79,7 +80,7 @@ function End({ iso, today = false, path, shown, children }: { readonly iso: stri
   return (
     <span className="end">
       <span className="time">{iso === '' ? '' : today ? clock(iso) : stamp(iso, undefined, true)}</span>
-      {path === undefined || path === '' || !shown.project ? null : <span className="proj" title={path}>{shown.names.get(path) ?? folder(path)}</span>}
+      {path === undefined || path === '' || !shown.project ? null : <Named className="proj" title={path} of={shown.pieces.get(path) ?? [folder(path)]} />}
       {children}
     </span>
   );
@@ -166,20 +167,23 @@ function RowOf({ item, tab, shown, acts }: { readonly item: Item; readonly tab: 
           )}
         </div>
       );
-    case 'deleted':
+    case 'deleted': {
+      const { project, until } = item.view;
+      const gone = t('{date} 清除', { date: dayName(until).date ?? dayName(until).name });
       return (
         <div role="gridcell" className="hist-row two off">
           <span className="title">
             <span className="line">
               <span className="ell">{called(item.view)}</span>
             </span>
-            <small className="ell">{[t('{date} 清除', { date: dayName(item.view.until).date ?? dayName(item.view.until).name }), shown.project && item.view.project !== '' ? (shown.names.get(item.view.project) ?? folder(item.view.project)) : undefined].filter((part) => part !== undefined).join(' · ')}</small>
+            <small className="ell">{shown.project && project !== '' ? <Named before={`${gone} · `} of={shown.pieces.get(project) ?? [folder(project)]} /> : gone}</small>
           </span>
           <button {...main} className="btn quiet small">
             {t('恢复')}
           </button>
         </div>
       );
+    }
     case 'runs': {
       const latest = item.its[0]!;
       const stands = runsStand(item.its, shown.asking, shown.unread);

@@ -3,7 +3,7 @@
  * so no window cuts it off; a long one has a field to narrow it by. The keys are the list's while it is open.
  */
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -12,6 +12,8 @@ export interface Option {
   readonly value: string;
   readonly name: string;
   readonly note?: string | undefined;
+  /** Its name as the button shows it, where a part of it gives way before the rest. */
+  readonly drawn?: ReactNode;
 }
 
 /** From this many on there is a field to find one by. */
@@ -106,7 +108,7 @@ export function Choose({ label, value, options, onChange, shown, small = false, 
           show();
         }}
       >
-        <span className="ell">{shown ?? now?.name ?? value}</span>
+        <span className="ell">{shown ?? now?.drawn ?? now?.name ?? value}</span>
         {word === undefined ? <Icon name="down" /> : null}
       </button>
       {!open ? null : (

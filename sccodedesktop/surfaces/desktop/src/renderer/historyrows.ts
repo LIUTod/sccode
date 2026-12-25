@@ -199,10 +199,9 @@ function placeOf(path: string, others: readonly string[]): string {
 }
 /** How much room signs take: one of Han as much as two letters. */
 const roomOf = (signs: readonly string[]): number => signs.reduce((sum, sign) => sum + (sign.codePointAt(0)! >= 0x1100 ? 2 : 1), 0);
-/** Without what it begins with as another does, where it is long: from the word or number they part in (`…2026` and `…2027`), and as much more as no other ends with. */
-function parted(place: string, others: readonly string[]): string {
+/** Where a place parts from the others: at the word or number they differ in (`2026` and `2027`), and before that as far as no other ends with the same. */
+function partsAt(place: string, others: readonly string[]): number {
   const signs = [...place];
-  if (roomOf(signs) <= 12) return place;
   const alike = others.map((other) => {
     const its = [...other];
     const at = signs.findIndex((sign, n) => sign !== its[n]);
@@ -212,21 +211,28 @@ function parted(place: string, others: readonly string[]): string {
   let from = same - [.../(?:\d+|\p{Lu}?[^-_.\s\\/\d\p{Lu}]*)$/u.exec(signs.slice(0, same).join(''))![0]].length;
   while (roomOf(signs.slice(from, same)) > 8) from += 1;
   while (from > 0 && others.some((other) => other.endsWith(signs.slice(from).join('')))) from -= 1;
-  return from === 0 ? place : `…${signs.slice(from).join('')}`;
+  return signs.slice(0, from).join('').length;
 }
-/** Each folder by its name, and where two have the same, the one it is in. `parting`: that one only from where they differ, for a place with little room. */
-export function folderParts(paths: readonly string[], parting = false): ReadonlyMap<string, readonly [name: string, place?: string]> {
+/** Each folder by its name, and where two have the same, the one it is in: how that begins as another's does, and its own from where they part. Drawn by `named.tsx`. */
+export type Pieces = readonly [name: string, alike?: string, own?: string];
+export function folderPieces(paths: readonly string[]): ReadonlyMap<string, Pieces> {
   const namesakes = new Map<string, string[]>();
   for (const path of new Set(paths)) namesakes.set(nameOf(path), [...(namesakes.get(nameOf(path)) ?? []), path]);
-  const parts = new Map<string, readonly [string, string?]>();
+  const pieces = new Map<string, Pieces>();
   for (const [name, its] of namesakes) {
     const places = its.map((path) => placeOf(path, its.filter((one) => one !== path)));
-    const said = parting ? places.map((place) => parted(place, places.filter((one) => one !== place))) : places;
-    for (const [at, path] of its.entries()) parts.set(path, path === '' ? [t('无项目')] : its.length === 1 ? [name] : [name, said[at]!]);
+    for (const [n, path] of its.entries()) {
+      const place = places[n]!;
+      const at = partsAt(place, places.filter((one) => one !== place));
+      pieces.set(path, path === '' ? [t('无项目')] : its.length === 1 ? [name] : [name, place.slice(0, at), place.slice(at)]);
+    }
   }
-  return new Map(paths.map((path) => [path, parts.get(path)!]));
+  return new Map(paths.map((path) => [path, pieces.get(path)!]));
 }
-export const folderNames = (paths: readonly string[], parting = false): ReadonlyMap<string, string> => new Map([...folderParts(paths, parting)].map(([path, parts]) => [path, parts.join(' — ')]));
+/** The same as two. `parting`: a long place only from where it parts from the others, for one with little room. */
+export const folderParts = (paths: readonly string[], parting = false): ReadonlyMap<string, readonly [name: string, place?: string]> =>
+  new Map([...folderPieces(paths)].map(([path, [name, alike = '', own]]) => [path, own === undefined ? [name] : [name, parting && alike !== '' && roomOf([...alike, ...own]) > 12 ? `…${own}` : alike + own]]));
+export const folderNames = (paths: readonly string[]): ReadonlyMap<string, string> => new Map([...folderParts(paths)].map(([path, parts]) => [path, parts.join(' — ')]));
 
 // ---------- the runs of a task
 

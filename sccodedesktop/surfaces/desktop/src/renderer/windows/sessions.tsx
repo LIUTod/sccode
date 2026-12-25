@@ -23,7 +23,7 @@ import { useSaid } from '../finding.ts';
 import { Menu, type At, type MenuItem } from '../floating.tsx';
 import { nameOf, wordsOf } from '../found.ts';
 import { ASKED, foundIn, foundRows, type Group } from '../foundrows.ts';
-import { askingOf, countsOf, FILTERS, fits, folderNames, historyOf, projectsOf, waitsOf, within, type DeletedView, type Listed } from '../historyrows.ts';
+import { askingOf, countsOf, FILTERS, fits, folderNames, folderPieces, historyOf, projectsOf, waitsOf, within, type DeletedView, type Listed } from '../historyrows.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { allOf, NONE_PICKED, pickOne, pickTo, stillThere, type Picked, type Progress } from '../picking.ts';
@@ -326,14 +326,14 @@ export function Sessions() {
     return [...latest.filter((path) => pinned.has(path)), ...latest.filter((path) => !pinned.has(path)), ...(project === undefined || latest.includes(project) ? [] : [project])];
   }, [shown, projects, project]);
   const names = useMemo(() => folderNames(paths), [paths]);
-  const brief = useMemo(() => folderNames(paths, true), [paths]);
+  const pieces = useMemo(() => folderPieces(paths), [paths]);
   const places = useMemo(() => {
     const its = projectsOf(counted.summaries);
-    return { counts, projects: paths.map((path) => ({ path, name: brief.get(path)!, count: its.get(path) ?? 0 })), filter, project };
-  }, [counted, counts, paths, brief, filter, project]);
+    return { counts, projects: paths.map((path) => ({ path, name: names.get(path)!, pieces: pieces.get(path)!, count: its.get(path) ?? 0 })), filter, project };
+  }, [counted, counts, paths, names, pieces, filter, project]);
   const drawn = useMemo(
-    (): Shown => ({ names, asking, waits, doing, unread, active, project: project === undefined, words, choosing: picking, picked: picked.ids, busy: busy !== undefined, hot: menu?.summary.id ?? askedOf, renaming }),
-    [names, asking, waits, doing, unread, active, project, words, picking, picked, busy, menu, askedOf, renaming],
+    (): Shown => ({ pieces, asking, waits, doing, unread, active, project: project === undefined, words, choosing: picking, picked: picked.ids, busy: busy !== undefined, hot: menu?.summary.id ?? askedOf, renaming }),
+    [pieces, asking, waits, doing, unread, active, project, words, picking, picked, busy, menu, askedOf, renaming],
   );
 
   const itemsFor = (summary: SessionSummary): (MenuItem | null)[] => {
