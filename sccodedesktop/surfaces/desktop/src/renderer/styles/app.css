@@ -202,8 +202,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .rail-menu .rail-btn:is(:hover, .on) { background: var(--hover-strong); }
 /* Narrower than 640: the rail folds into one button at the start of the sessions' row; the page stands at
    the window's edge; one margin of 16. */
-.rail-menu { display: none; position: relative; flex: none; margin: 0 0 4px var(--gutter); -webkit-app-region: no-drag; }
-.rail-pop { position: absolute; top: calc(100% + 7px); left: 0; z-index: 30; width: 248px; padding: 6px; display: grid; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); transform-origin: 16px 0; animation: pop-in var(--t-open) var(--ease-out); }
+.rail-menu { display: none; position: relative; flex: none; margin: 0 0 1px var(--gutter); -webkit-app-region: no-drag; }
+.rail-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: 248px; padding: 6px; display: grid; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); transform-origin: 16px 0; animation: pop-in var(--t-open) var(--ease-out); }
 .rail-pop button { display: flex; align-items: center; gap: 10px; height: var(--h-m); padding: 0 10px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; }
 .rail-pop button:hover, .rail-pop button:focus-visible { background: var(--hover-strong); outline: 0; }
 .rail-pop svg { color: var(--fg-2); }

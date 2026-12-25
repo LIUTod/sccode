@@ -47,7 +47,7 @@ export const walk: AreaWalk = {
     'frame-name-least': '60 個字的模型名字，480 寬', 'name-end': '從中間縮短，結尾完整，指著它有全名', 'frame-name-whole': '同一個名字，1200 寬', 'name-whole': '名字完整，別的字也都在', 'name-fits': '480 到 1200 寬，中文和英文，都沒有超出輸入框，別的字先讓', 'frame-name-short': '換回短的名字', 'name-words': '「权限」「思考」都回來',
     'frame-readings': '一輪之後：工具行右端是上下文的液面和百分比', 'frame-context': '只有液面和百分比，輸入框旁不再寫一次', 'frame-never-faint': '回退點、瀏覽器、終端、文件不變淡',
     'frame-notices': '頁頂的提示：完成的一閃而過，沒做成的留著', 'notice-done': '完成：綠點加一句', 'notice-failed': '沒做成：哪件事、為什麼，詳情是原話', 'notice-whole': '程序自己的原因已說全，沒有英文的詳情', 'frame-missed': '錯過的定時任務合成一條', 'notice-closed': '錯誤關掉後不再出現', 'missed-one': '一條裡三項，各有原因',
-    'frame-bench-rest': '別的會話在寫、以及什麼都沒發生時的工作台', 'bench-rest-behind': '別的會話出字時，工作台一處都沒有重畫', 'bench-rest-still': '閒著兩秒：沒有改動，沒有排版，腳本不到 40 毫秒', 'frame-narrow': '520 寬：按鈕欄收成一顆，六個工具圖標在上字在下', 'frame-narrow-fits': '工具都在窗口裡', 'frame-narrow-rail': '按鈕欄收起', 'frame-least': '400 寬：六個工具和上下文的液面都在', 'frame-least-english': '同樣寬，英文，淺色',
+    'frame-bench-rest': '別的會話在寫、以及什麼都沒發生時的工作台', 'bench-rest-behind': '別的會話出字時，工作台一處都沒有重畫', 'bench-rest-still': '閒著兩秒：沒有改動，沒有排版，腳本不到 40 毫秒', 'frame-narrow': '520 寬：按鈕欄收成一顆，六個工具圖標在上字在下', 'frame-narrow-fits': '工具都在窗口裡', 'frame-narrow-rail': '按鈕欄收起', 'frame-narrow-row': '那一顆和標籤、「+」在一條中線上', 'frame-least': '400 寬：六個工具和上下文的液面都在', 'frame-least-english': '同樣寬，英文，淺色',
     'frame-narrow-menu': '點開是全局菜單', 'frame-narrow-rows': '六項，設置前有一條線', 'frame-narrow-shut': '菜單收起之後', 'frame-narrow-closed': 'Esc 收起菜單',
   },
   async run({ step }) {
@@ -270,6 +270,7 @@ export const walk: AreaWalk = {
     await step('frame-narrow', [
       ['frame-narrow-fits', () => all('.tools .tool').length >= 6 && fits('.tools .tool:not(.meters)')],
       ['frame-narrow-rail', () => !present('.rail') && present('.rail-menu .rail-btn')],
+      ['frame-narrow-row', () => new Set(['.rail-menu .rail-btn > svg', '.tab.on', '.tab-add'].map((one) => document.querySelector(one)?.getBoundingClientRect()).map((its) => (its === undefined ? undefined : Math.round(its.top + its.bottom)))).size === 1],
     ]);
     await sizeTo(400, 820);
     await step('frame-least', [['frame-narrow-fits', () => all('.tools .tool').length >= 7 && fits('.tools .tool') && document.documentElement.scrollWidth <= window.innerWidth]]);
