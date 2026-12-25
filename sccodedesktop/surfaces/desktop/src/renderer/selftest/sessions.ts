@@ -401,13 +401,15 @@ async function many(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void>
     return on !== undefined && on.left >= row.left - 0.5 && on.right <= row.right + 0.5;
   };
   const tabs = (): HTMLElement[] => all('.tab-list .tab');
+  /** The project's name that stands before a tab and those with it. */
+  const groupOf = (tab: Element | null): string => (tab === null ? '' : tab.matches('.tab-project') ? (tab.textContent ?? '') : groupOf(tab.previousElementSibling));
   await pause(500);
   await step('sessions-tabs', [
     ['tabs-over', () => strip.scrollWidth > strip.clientWidth * 1.5 && strip.hasAttribute('data-before')],
     ['tabs-in-sight', inSight],
     ['tabs-add', () => (document.querySelector('.tab-add')?.getBoundingClientRect().right ?? 1e6) <= window.innerWidth],
     ['tabs-one-stop', () => tabs().filter((one) => one.tabIndex === 0).length === 1],
-    ['tabs-told-apart', () => ((said) => new Set(said).size === said.length && tabs().some((one) => one.querySelector('.beside') !== null))(tabs().map((one) => `${one.querySelector('.name')?.textContent ?? ''} · ${one.querySelector('.beside')?.textContent ?? ''}`))],
+    ['tabs-told-apart', () => ((said) => new Set(said).size === said.length && tabs().some((one) => one.querySelector('.beside') !== null))(tabs().map((one) => `${one.querySelector('.name')?.textContent ?? ''} · ${one.querySelector('.beside')?.textContent ?? ''} · ${groupOf(one)}`))],
   ]);
   const seen = tabs().filter((one) => one.getBoundingClientRect().left > strip.getBoundingClientRect().left + 30).slice(0, 2);
   const over = (tab: HTMLElement | undefined): void => void tab?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));

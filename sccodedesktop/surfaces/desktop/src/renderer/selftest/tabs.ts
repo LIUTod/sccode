@@ -7,7 +7,8 @@ import { setPrefs } from '../prefs.ts';
 import { keep } from '../sessionacts.ts';
 import { openSettings } from '../settings/nav.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { box, pause, present, setField, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
+import { aligned } from './aligned.ts';
+import { approveAll, box, pause, present, running, setField, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 
 const mac = bridge.platform === 'darwin';
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -21,8 +22,88 @@ const middle = (tab: HTMLElement | null): void => {
   tab?.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }));
 };
 
+/** The row as it is read: a project's name, then its tabs. */
+const row = (): string => all('.tab-list > :is(.tab, .tab-project)').map((one) => one.dataset['session'] ?? `[${one.textContent}]`).join(' ');
+
+/** The title bar, the tabs and the tools; a number in a pill of its own stands at the middle of the pill, not on the line of the words before it. */
+const inLine = (): boolean => {
+  const pills = all('.tools .badge').flatMap(({ textContent }) => [`baseline: “${textContent ?? ''}”`, `from “${textContent ?? ''}”`]);
+  return ['.titlebar', '.tabs', '.tools'].map((part) => aligned(part, pills)).every(Boolean);
+};
+
+/** Tabs of one project stand together, its name before them; and one that waits, out of sight, is one press away. */
+async function together(step: Walk['step'], plus: () => void): Promise<void> {
+  // None that waits: the one that does is begun here.
+  const kept = getState().summaries.filter((one) => one.archived === undefined && one.titleBy !== 'schedule' && !getState().questions.some((its) => its.session === one.id));
+  const of = (project: string): string[] => kept.filter((one) => projectOf(one) === project).map((one) => one.id);
+  const [web, api] = [...new Set(kept.map(projectOf))].filter((project) => of(project).length > 5) as [string, string];
+  const [w, a] = [of(web), of(api)];
+  const name = (path: string): string => path.split(/[\\/]/).at(-1) ?? '';
+  actions.close(...getState().tabs);
+  for (const id of [w[0]!, a[0]!]) await actions.open(id);
+  const first = tabOf(a[0]!)!.getBoundingClientRect().left;
+  await actions.open(w[1]!);
+  const grew = tabOf(a[0]!)!.getBoundingClientRect().left > first;
+  await actions.open(a[1]!);
+  const placed = `[${name(web)}] ${w[0]!} ${w[1]!} [${name(api)}] ${a[0]!} ${a[1]!}`;
+  await step('tabs-together', [['tabs-by-project', () => grew && row() === placed], ['tabs-in-line', inLine]]);
+  // The keys go by what is seen; a new one comes to the end of its own, and none of the others goes anywhere.
+  heard('keydown', '4', { metaKey: mac, ctrlKey: !mac });
+  const third = getState().active === a[0]!;
+  tabOf(a[0]!)?.focus();
+  heard('keydown', 'ArrowLeft');
+  const back = getState().active === w[1]!;
+  plus();
+  await until(() => getState().tabs.length === 5, 5000);
+  const made = getState().active;
+  const joined = getState().tabs.join(' ') === [w[0], w[1], made, a[0], a[1]].join(' ');
+  heard('keydown', 'w', { metaKey: mac, ctrlKey: !mac });
+  middle(tabOf(w[0]!));
+  reopen();
+  await until(() => getState().tabs.length === 4 && getState().active === w[0], 5000);
+  await step('tabs-together-keys', [['tabs-keys-seen', () => third && back], ['tabs-joins', () => joined], ['tabs-same-place', () => row() === placed]]);
+  setPrefs({ theme: 'light', language: 'en' });
+  await sizeTo(1000);
+  await step('tabs-together-en', [['tabs-by-project', () => row() === placed], ['tabs-in-line', inLine]]);
+  setPrefs({ theme: 'dark', language: 'zh' });
+  actions.close(a[0]!, a[1]!);
+  await step('tabs-one-project', [['tabs-no-name', () => row() === `${w[0]!} ${w[1]!}`]]);
+
+  // One waits for the person at the left end of a row that goes on past it, then at the right end.
+  await actions.newSession(web);
+  await actions.send('self-test: every kind of answer');
+  await until(() => getState().questions.some((one) => one.session === getState().active), 20_000);
+  const waits = getState().active;
+  await sizeTo(800);
+  for (const id of a.slice(0, 5)) await actions.open(id);
+  const mark = (): HTMLElement | null => document.querySelector('.tab-waits');
+  await until(() => mark() !== null, 3000);
+  const plusAt = (): number => Math.round(document.querySelector('.tab-add')?.getBoundingClientRect().left ?? 0);
+  const stood = plusAt();
+  await step('tabs-waits-left', [['tabs-waits-there', () => mark()?.dataset['waits'] === waits && mark()?.classList.contains('before') === true && mark()?.querySelector('.dot.waiting') !== null && (mark()?.getAttribute('aria-label') ?? '').includes(tabOf(waits)?.querySelector('.name')?.textContent ?? '-')]]);
+  mark()?.click();
+  const went = await until(() => getState().active === waits && mark() === null, 3000);
+  const steady = plusAt() === stood;
+  // At the other end, turned to and away from by hand: the row says where it is as it moves.
+  for (const id of w.slice(2, 6)) await actions.open(id);
+  actions.close(waits);
+  await actions.open(waits);
+  actions.activate(w[0]!);
+  document.querySelector('.tab-list')!.scrollLeft = 0;
+  const gone = await until(() => mark()?.classList.contains('after') === true, 3000);
+  await step('tabs-waits-right', [['tabs-waits-went', () => went && steady], ['tabs-waits-after', () => gone && mark()?.dataset['waits'] === waits]]);
+  tabOf(waits)?.scrollIntoView({ inline: 'center' });
+  const seen = await until(() => mark() === null, 3000);
+  await step('tabs-waits-seen', [['tabs-waits-in-sight', () => seen && getState().active === w[0]]]);
+  actions.activate(waits);
+  await until(() => (approveAll(), !running()), 60_000);
+  await sizeTo();
+}
+
 export const walk: AreaWalk = {
   titles: {
+    'tabs-together': '兩個項目各開兩個標籤：同一個項目的站在一起，前面寫著名字', 'tabs-by-project': '項目的名字、它的標籤，一組接一組', 'tabs-in-line': '標題欄、標籤、工具行：沒有差一點點沒對上的', 'tabs-together-keys': '⌘1–9 和左右鍵照看得見的順序；新的一個到自己那一組的末尾', 'tabs-keys-seen': '⌘4 是第三個標籤，左鍵到它左邊那個', 'tabs-joins': '新會話在自己項目那一組的末尾，別的不動', 'tabs-same-place': '關掉再打開，還在原來的位置', 'tabs-together-en': '淺色、英文，1000 寬',
+    'tabs-one-project': '只剩一個項目的標籤', 'tabs-no-name': '不寫項目的名字', 'tabs-waits-left': '等我處理的標籤翻到看不見的地方：行末出現它的點和箭頭', 'tabs-waits-there': '是那個會話，箭頭朝著它在的一邊，讀屏有它的名字', 'tabs-waits-right': '在另一頭看不見時，箭頭朝另一邊', 'tabs-waits-went': '按一下就到了那個標籤，「+」沒有挪位置', 'tabs-waits-after': '是同一個會話，箭頭朝右', 'tabs-waits-seen': '翻到它看得見的地方', 'tabs-waits-in-sight': '行末的收起，在前面的標籤沒有換',
     'tabs-closed': '關掉三個標籤：命令鍵、中鍵、標籤的叉',
     'tabs-shut': '三個都不在，會話還在',
     'tabs-again': '連按三次重開：都回來了',
@@ -62,8 +143,8 @@ export const walk: AreaWalk = {
     // Four of the sessions there are, and nothing else: the row as this walk knows it.
     const before = getState().active;
     actions.close(...getState().tabs);
-    const ids = getState().summaries.filter((one) => one.archived === undefined).slice(0, 4).map((one) => one.id);
-    for (const id of ids) await actions.open(id);
+    for (const { id } of getState().summaries.filter((one) => one.archived === undefined).slice(0, 4)) await actions.open(id);
+    const ids = getState().tabs;
     const [a, b, c, d] = ids as [string, string, string, string];
     await actions.open(b);
     typeIn('还没有发出的一句话');
@@ -138,6 +219,10 @@ export const walk: AreaWalk = {
     const here = projectOf(getState().sessions[mine] ?? { project: '' });
     const madeIn = [await begunIn(BENCH, plus), await begunIn(mine, plus), await begunIn(mine, () => void heard('keydown', 't', { metaKey: mac, ctrlKey: !mac }))];
     await step('tabs-new-here', [['tabs-new-latest', () => madeIn[0] === elsewhere], ['tabs-new-front', () => here !== elsewhere && madeIn[1] === here && madeIn[2] === here]]);
+
+    await together(step, plus);
+    actions.close(...getState().tabs);
+    for (const id of ids) await actions.open(id);
 
     // Used in this order: c, a, d. Tapped, back and forth; held, the list.
     for (const id of [c, a, d]) await actions.open(id);

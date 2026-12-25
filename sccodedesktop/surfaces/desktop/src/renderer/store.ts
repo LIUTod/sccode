@@ -20,13 +20,14 @@ import { KEY_WHAT } from './approving.ts';
 import { bridge } from './bridge.ts';
 import { keyOf } from './keyed.ts';
 import { docks, folded, openAt, putAt, putDown, standsAt, takenFrom, waits, wide, type Side } from './dock.ts';
-import { back, closed, lately, putBack, type Closed } from './lasttabs.ts';
+import { back, closed, lately, type Closed } from './lasttabs.ts';
 import { getPrefs } from './prefs.ts';
 import { connectClient, cutOff, failure, type Asking } from './client.ts';
 import { whyOf } from './problems.ts';
 import { t } from './i18n.ts';
 import { HANDOFF } from './meters.ts';
 import { modelName } from './switches.ts';
+import { grouped, placedIn } from './tabgroups.ts';
 
 export type Line = Extract<Notice, { notice: 'fact' }>['line'];
 export type Mode = Extract<Request, { kind: 'mode' }>['mode'];
@@ -313,10 +314,15 @@ export function modelIn({ settings, sessions }: { readonly settings?: SettingsVi
 }
 
 /** The project a tab is about: one not read yet by what the list says of it; on the workbench, and where neither knows, the one worked in last. */
-export function projectIn(state: State, id: string): string | undefined {
-  const its = state.sessions[id] ?? state.summaries.find((one) => one.id === id);
-  return its === undefined || projectOf(its) === '' ? state.projects[0] : projectOf(its);
-}
+export const projectIn = (state: State, id: string): string | undefined => tabOf(state)(id) ?? state.projects[0];
+
+/** The project a tab stands with, undefined while it is not known. */
+const tabOf = (from: { readonly sessions: State['sessions']; readonly summaries: State['summaries'] }) => (id: string): string | undefined => {
+  const its = from.sessions[id] ?? from.summaries.find((one) => one.id === id);
+  return its === undefined || projectOf(its) === '' ? undefined : projectOf(its);
+};
+/** The tabs with one more, at its project's. */
+const withTab = (id: string, at?: number, sessions = state.sessions): readonly string[] => placedIn(state.tabs, id, tabOf({ sessions, summaries: state.summaries }), at);
 
 const say = (text: string, act?: MessageAct): void => set({ message: { text, act } });
 /** `what` could not be done, `error` being the cause as it came; undefined: it was done, and what was said of it before goes. */
@@ -373,7 +379,10 @@ function readFirst(): readonly string[] {
 
 async function refreshSummaries(): Promise<void> {
   const answer = await ask({ kind: 'sessions' });
-  if ('sessions' in answer) set({ summaries: answer.sessions, listedOnce: true });
+  if (!('sessions' in answer)) return;
+  // The tabs kept from the last time get their names now: those of one project stand together from here on.
+  const tabs = state.listedOnce ? state.tabs : grouped(state.tabs, tabOf({ ...state, summaries: answer.sessions }));
+  set({ summaries: answer.sessions, listedOnce: true, tabs });
 }
 
 /** One session's line changed, or left the list: told by the host, so the whole of it is not fetched again. */
@@ -657,12 +666,14 @@ export const actions = {
   async open(id: string): Promise<void> {
     const asked = (going += 1);
     const had = state.tabs.includes(id);
-    if (!had) set({ tabs: [...state.tabs, id] });
+    const known = tabOf(state)(id) !== undefined;
+    if (!had) set({ tabs: withTab(id) });
     if (state.sessions[id] === undefined) {
       const error = await load(id);
       fail(t('未能打开会话'), error);
       if (error !== undefined) return had ? undefined : set({ tabs: state.tabs.filter((tab) => tab !== id) });
       if (!state.tabs.includes(id)) return;
+      if (!had && !known) set({ tabs: withTab(id, state.tabs.indexOf(id)) });
     }
     if (asked === going) actions.activate(id);
   },
@@ -690,7 +701,7 @@ export const actions = {
     const one = async (): Promise<void> => {
       for (let last = back(state.closed, state.tabs); last !== undefined; last = back(state.closed, state.tabs)) {
         const { tab } = last;
-        set({ closed: last.closed, tabs: putBack(state.tabs, tab) });
+        set({ closed: last.closed, tabs: withTab(tab.id, tab.at) });
         if ((await load(tab.id)) !== undefined) {
           set({ tabs: state.tabs.filter((one) => one !== tab.id) });
           continue;
@@ -721,7 +732,8 @@ export const actions = {
     if (!behind && (from !== undefined || typedIn(BENCH))) takeOver(from ?? BENCH, id);
     if (!behind) going += 1;
     const open = state.panels[state.active];
-    set({ sessions: { ...state.sessions, [id]: fromOpen(answer) }, tabs: [...state.tabs, id], ...(behind ? {} : { ...front(id), panels: { ...state.panels, [state.active]: open === undefined || !wide(open.tool) ? open : open.under } }) });
+    const sessions = { ...state.sessions, [id]: fromOpen(answer) };
+    set({ sessions, tabs: withTab(id, undefined, sessions), ...(behind ? {} : { ...front(id), panels: { ...state.panels, [state.active]: open === undefined || !wide(open.tool) ? open : open.under } }) });
     await asNew(id, answer);
     return id;
   },
@@ -746,9 +758,7 @@ export const actions = {
     if (modelName(was.model) !== modelName(now.model) && !modelIn(state, id).gone) await actions.choose('model', modelName(was.model), made);
     if (was.thinking !== now.thinking) await actions.choose('thinking', was.thinking ?? null, made);
     if (was.mode !== now.mode) await actions.choose('mode', was.mode, made);
-    const others = state.tabs.filter((tab) => tab !== made);
-    const place = others.indexOf(id);
-    set({ tabs: [...others.slice(0, place), made, ...others.slice(place)] });
+    set({ tabs: withTab(made, state.tabs.filter((tab) => tab !== made).indexOf(id)) });
     actions.close(id);
     return made;
   },

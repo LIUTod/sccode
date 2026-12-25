@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { back, closed, lastUsed, lately, MOST_CLOSED, putBack, stepped } from './lasttabs.ts';
+import { back, closed, lastUsed, lately, MOST_CLOSED, stepped, type Closed } from './lasttabs.ts';
+import { placedIn } from './tabgroups.ts';
+
+/** As the window puts one back; all of them of one project here. */
+const putBack = (tabs: readonly string[], { id, at }: Closed): string[] => [...placedIn(tabs, id, () => 'one', at)];
 
 describe('the tabs in the order last used', () => {
   it('the one that comes to the front is first; the rest keep their order', () => {
@@ -51,8 +55,6 @@ describe('tabs closed, to be opened again', () => {
     const was = closed(closed([], ['a', 'b', 'c'], ['c']), ['a', 'b'], ['b']);
     expect(back(was, ['a', 'b'])).toEqual({ tab: { id: 'c', at: 2 }, closed: [] });
     expect(putBack([], { id: 'c', at: 2 })).toEqual(['c']);
-    // Opened another way while it was being read.
-    expect(putBack(['c', 'a'], { id: 'c', at: 2 })).toEqual(['c', 'a']);
   });
   it('closed twice, it is there once, where it last stood; the oldest go when there are too many', () => {
     const twice = closed(closed([], ['a', 'b'], ['b']), ['b', 'a'], ['b']);

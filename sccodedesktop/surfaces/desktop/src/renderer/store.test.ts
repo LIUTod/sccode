@@ -166,6 +166,42 @@ describe('the tabs', () => {
     expect(await asked()).toBe('/its');
   });
 
+  it('those of one project stand together: kept from before they did, opened, begun, closed and opened again; the others keep their order', async () => {
+    const { actions, getState } = await opened(['a1', 'b1', 'a2'], ['a1']);
+    const port = attach();
+    const one = (id: string) => ({ id, project: `/${id[0]!}`, title: id, updated: '2026-01-01T00:00:00Z', running: false, turn: 1 });
+    const said = { sessions: { sessions: ['a1', 'a2', 'a3', 'b1', 'b2', 'c1'].map(one) } };
+    const row = (): string => getState().tabs.join(' ');
+    // What the record says it is of is what the list says: `usual` has every one in `/work`.
+    const lines = (id: string): Record<string, object> => ({ open: { session: id, lines: [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project: `/${id[0]!}` }] } });
+    await answers(port, { said, held: ({ kind }) => kind === 'open' });
+    expect(row()).toBe('a1 a2 b1');
+    await answers(port, { said: { ...said, ...lines('a1') } });
+    const open = async (id: string): Promise<void> => {
+      void actions.open(id);
+      await answers(port, { said: lines(id) });
+    };
+    await open('b2');
+    expect(row()).toBe('a1 a2 b1 b2');
+    await open('c1');
+    await open('a3');
+    expect(row()).toBe('a1 a2 a3 b1 b2 c1');
+    const begun = actions.newSession('/b');
+    await answers(port, { said: lines('b3') });
+    await begun;
+    expect(row()).toBe('a1 a2 a3 b1 b2 b3 c1');
+    actions.close('a2', 'b1');
+    await answers(port);
+    expect(row()).toBe('a1 a3 b2 b3 c1');
+    for (const id of ['a2', 'b1']) {
+      const back = actions.reopen();
+      await answers(port, { said: lines(id) });
+      await back;
+    }
+    expect(row()).toBe('a1 a2 a3 b1 b2 b3 c1');
+    expect(getState().active).toBe('b1');
+  });
+
   it('a session asked for twice is read once', async () => {
     const { actions } = await opened(['a', 'b']);
     const port = attach();

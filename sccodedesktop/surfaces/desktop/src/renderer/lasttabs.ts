@@ -37,6 +37,3 @@ export function back(was: readonly Closed[], tabs: readonly string[]): { readonl
   const tab = was[last];
   return tab === undefined ? undefined : { tab, closed: was.slice(0, last) };
 }
-
-/** The row with it where it stood, or at the end of a shorter one. */
-export const putBack = (tabs: readonly string[], { id, at }: Closed): string[] => (tabs.includes(id) ? [...tabs] : [...tabs.slice(0, at), id, ...tabs.slice(at)]);

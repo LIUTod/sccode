@@ -137,7 +137,7 @@ async function small({ step }: Walk, command: string, question: string, long: st
   its('.s-begin .go')?.click();
   const before = getState().tabs;
   await until(() => getState().tabs.length > before.length, 5000);
-  const made = getState().tabs.at(-1) ?? '';
+  const made = getState().tabs.find((id) => !before.includes(id)) ?? '';
   const seen = await until(() => row(made) !== null, 8000);
   const emptied = (its('.s-begin > input') as HTMLInputElement).value === '';
   await picture('begun');

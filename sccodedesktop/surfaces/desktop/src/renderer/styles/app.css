@@ -255,6 +255,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .lens::before, .lens::after { content: ""; position: absolute; bottom: 0; width: 12px; height: 12px; }
 .lens::before { left: -12px; background: radial-gradient(circle at 0 0, transparent 11.5px, var(--mat-page) 12px); }
 .lens::after { right: -12px; background: radial-gradient(circle at 100% 0, transparent 11.5px, var(--mat-page) 12px); }
+/* A project's name before its tabs, where there are several: its first letter on the line of a tab's */
+.tab-project { flex: none; display: block; max-width: 156px; padding: 0 8px 0 12px; font-size: 12px; line-height: 34px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: none; }
+.tab + .tab-project { margin-left: 8px; }
 .tab {
   position: relative; height: 34px; padding: 0 8px 0 12px; display: flex; align-items: center; gap: 8px; flex: 0 1 auto; width: 196px; min-width: 120px;
   font-size: 13px; color: var(--fg-2); border: 0; background: transparent; user-select: none; border-radius: var(--r-well) var(--r-well) 0 0; isolation: isolate;
@@ -273,7 +276,13 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* How many there are: a quiet number; orange when they wait for the person. */
 .count, .badge { font-size: 11px; line-height: 16px; height: 16px; min-width: 16px; padding: 0 4px; border-radius: var(--r-pill); background: var(--hover-strong); color: var(--fg-2); font-weight: 600; text-align: center; font-style: normal; font-variant-numeric: tabular-nums; }
 .count.wait { background: var(--wait); color: var(--on-strong); }
-.tab-add { margin-left: -8px; }
+.tab-add, .tab-waits { margin-left: -8px; }
+.tab-waits { flex: none; display: flex; align-items: center; gap: 4px; height: 30px; margin-bottom: 2px; padding: 0 6px 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); transition: background var(--t-press) linear; }
+.tab-waits:hover { background: var(--hover-strong); color: var(--fg); }
+.tab-waits svg { width: 12px; height: 12px; }
+.tab-waits.before { flex-direction: row-reverse; padding: 0 10px 0 6px; }
+.tab-waits.before svg { transform: rotate(180deg); }
+.tab-waits + .tab-add { margin-left: 0; }
 .tab-add { width: 30px; height: 30px; display: grid; place-items: center; border: 0; background: transparent; color: var(--fg-2); border-radius: var(--r-pill); flex: none; margin-bottom: 2px; transition: background var(--t-press) linear; }
 .tab-add:hover { background: var(--hover-strong); color: var(--fg); }
 .tab-add svg { width: 16px; height: 16px; }
