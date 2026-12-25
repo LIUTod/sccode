@@ -80,7 +80,7 @@ async function input({ step }: Walk): Promise<void> {
   // A drag goes on saying it is there, as the system does while the pointer is over the window.
   const over = setInterval(() => drag('dragover', files), 100);
   await until(() => present('.drop-veil'), 2000);
-  await step('talk-drop', [['talk-drop-whole', () => { const veil = document.querySelector('.drop-veil')?.getBoundingClientRect(); return veil !== undefined && veil.width === innerWidth && veil.height === innerHeight; }]]);
+  await step('talk-drop', [['talk-drop-whole', () => { const veil = document.querySelector('.drop-veil')?.getBoundingClientRect(); return veil !== undefined && veil.width === innerWidth && veil.height === innerHeight; }], ['talk-drop-read', () => /^rgb\(/.test(getComputedStyle(document.querySelector('.drop-box')!).backgroundColor)]]);
   clearInterval(over);
   drag('drop', files);
   await until(() => all('.with-rail [role="listitem"]').length === 4, 5000);
@@ -161,7 +161,7 @@ export const walk: AreaWalk = {
     'talk-goal-form': '目標表單：會話是「默认」時，一句後果和一個開關', 'talk-goal-asks': '說明在，開關關著', 'talk-goal-auto': '開關打開：說明換成「自动」的範圍', 'talk-goal-on': '開關開著',
     'talk-goal-over': '目標停止後，權限恢復為「默认」', 'talk-goal-ran-auto': '在做的時候是「自动」，沒有請求批准', 'talk-goal-back': '輸入框下寫著「默认」',
     'talk-plus': '「+」的菜單', 'talk-plus-wide': '寬 340', 'talk-plus-mention': '第二項是引用文件或會話',
-    'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-gone': '鬆開後那一層沒了',
+    'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-read': '提示有自己的實底，底下的字不透上來', 'talk-drop-gone': '鬆開後那一層沒了',
     'talk-attached': '附件：圖片 56 方的縮略圖，文件是寫明類型和大小的卡片，大圖寫明會縮小', 'talk-attached-four': '兩張圖、兩張卡', 'talk-attached-sizes': '類型和大小', 'talk-attached-large': '寫明哪一張較大',
     'talk-attached-narrow': '附件：480 寬', 'talk-fits': '沒有東西出界', 'talk-attached-sent': '發出去：圖片在氣泡裡，發的是縮小過的', 'talk-rail-gone': '附件條和字都空了', 'talk-sent-smaller': '長邊 2000', 'talk-sent-sizes': '文件寫名字和大小',
     'talk-dropped-late': '文件拖進一個會話，還沒讀完就換到工作台，再回來', 'talk-late-not-there': '工作台的輸入框裡沒有', 'talk-late-here': '兩個都在原來的會話裡',
