@@ -542,4 +542,22 @@ describe('a window about the whole app over a session’s own', () => {
     actions.closePanel();
     expect(now()).toBeUndefined();
   });
+
+  it.each([
+    ['by its key', (actions: typeof import('./store.ts').actions) => actions.togglePanel('terminal', undefined, true)],
+    ['by its mark in the strip', (actions: typeof import('./store.ts').actions) => actions.openDock('terminal')],
+  ])('does not put that one back when it went to the right meanwhile, %s: it is in one place', async (_how, press) => {
+    const { actions, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port);
+    await actions.open('a');
+    actions.togglePanel('terminal');
+    actions.dockPanel();
+    actions.growDock();
+    actions.togglePanel('settings');
+    press(actions);
+    expect([getState().docks['a']?.open, getState().panels['a']?.tool]).toEqual(['terminal', 'settings']);
+    actions.closePanel();
+    expect([getState().docks['a']?.open, getState().panels['a']]).toEqual(['terminal', undefined]);
+  });
 });

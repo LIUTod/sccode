@@ -634,6 +634,11 @@ let going = 0;
 /** Tabs come back one after another, however quickly they are asked for: the last asked for ends in front. */
 let reopening: Promise<void> = Promise.resolve();
 const shut = (id: string, tool: Tool): Partial<State> => (docks(tool) ? { docks: { ...state.docks, [id]: takenFrom(state.docks[id], tool) }, away: { ...state.away, [id]: [...new Set([...(state.away[id] ?? []), tool])] } } : {});
+/** It stands at the right from now on, so the small window over it no longer keeps it under itself: a thing is in one place at a time. */
+const uncovered = (id: string, tool: Tool): Partial<State> => {
+  const open = state.panels[id];
+  return open?.under?.tool === tool ? { panels: { ...state.panels, [id]: { ...open, under: undefined } } } : {};
+};
 
 export const actions = {
   /** The pointer is on a tab whose session was not read yet: it is, so that it is there when the tab is pressed. */
@@ -935,7 +940,7 @@ export const actions = {
     }
     const open = state.panels[state.active];
     if (room && open?.tool !== tool && state.docked.includes(tool)) {
-      set({ pop: undefined, docks: { ...state.docks, [state.active]: putAt(side, { tool, turn }) }, ...seen(state.active, tool) });
+      set({ pop: undefined, docks: { ...state.docks, [state.active]: putAt(side, { tool, turn }) }, ...uncovered(state.active, tool), ...seen(state.active, tool) });
       return;
     }
     const same = open?.tool === tool && turn === undefined;
@@ -949,7 +954,7 @@ export const actions = {
   showTool(id: string, tool: Tool): void {
     const side = state.docks[id];
     if (side?.open === tool) return;
-    if (standsAt(side, tool) && state.docked.includes(tool)) set({ docks: { ...state.docks, [id]: putAt(side, { tool }) }, ...seen(id, tool) });
+    if (standsAt(side, tool) && state.docked.includes(tool)) set({ docks: { ...state.docks, [id]: putAt(side, { tool }) }, ...uncovered(id, tool), ...seen(id, tool) });
     else if (state.panels[id]?.tool !== tool) set({ panels: { ...state.panels, [id]: { tool, full: false } }, ...seen(id, tool) });
   },
 
@@ -994,7 +999,7 @@ export const actions = {
   /** One of those at the right opened beside the conversation; none: all of them in the strip. */
   openDock(tool: Tool | undefined): void {
     const side = state.docks[state.active];
-    if (tool !== undefined) set({ docks: { ...state.docks, [state.active]: putAt(side, { tool }) }, ...seen(state.active, tool) });
+    if (tool !== undefined) set({ docks: { ...state.docks, [state.active]: putAt(side, { tool }) }, ...uncovered(state.active, tool), ...seen(state.active, tool) });
     else if (side !== undefined) set({ docks: { ...state.docks, [state.active]: folded(side) } });
   },
 
