@@ -1,8 +1,8 @@
 /**
  * One turn: ask the model, do what it says, until it stops, is stopped, fails, or the purse is empty.
- * No reminders, no modes: every decision about the work is the model's; the
- * kernel only carries it out and hands every fact over, that an answer came
- * back empty or named a step it did not take (`noend.ts`) among them.
+ * No reminders, no loop detection, no modes: every decision about the work is
+ * the model's; the kernel only carries it out and hands every fact over, that an
+ * answer came back empty or named a step it did not take (`noend.ts`) among them.
  */
 
 import type { CallFact, Fact, FailureKind, TurnReason } from '@sccode/home/format';
