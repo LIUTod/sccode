@@ -246,6 +246,9 @@ describe('an answer that is no end', () => {
     // What it looks into for itself, how things stand, and a dash between.
     '确认是端口占用，我来改配置。', '确认了，我来改。', '测试失败，我再看看。', '启动失败，我马上查日志。', '编译不过，我来改。', '改动很小，我来做。', '看起来是配置错了，我来改。', '端口被占用，我来换一个。', '先复现问题，我再修复。', '把日志看了一遍，我再检查配置。',
     "The build is broken; I'll fix it now.", "Checking the config, then I'll run the tests.", "Confirm the tests pass, then I'll update the docs.", 'Wait — let me check the config first.', '等等——我再看看配置。', "Found it — I'll fix the parser now.",
+    // How things stand, though it begins with a word for something to do.
+    '关于第二点，我来查一下。', '关键在于超时设置，我来改。', '登录页报错，我来看一下。', '登录失败，我马上查日志。', '登录接口超时，我来加上重试。', '提供的参数不对，我来改。', '停止按钮没反应，我来修。', '确认按钮的颜色不对，我来改。', '关闭窗口后进程还在，我来处理。', '选项太多，我来分组。', '重启后配置丢了，我再查一遍。', '备份脚本有错误，我来修。', '授权的范围不够，我来调整。', '输入框没有焦点，我来改。',
+    "Two tests fail; then I'll fix them.", "Tests pass, and then I'll update the docs.", "Line 40 is wrong; then I'll fix it.", "Build fails on line 3, then I'll fix it.", "Results look right, then I'll write the summary.", "Share links are broken; then I'll fix them.",
     'OK, let me check the logs.', "Found it. I'll fix the parser now.", 'Now let me run the tests', "I'm going to update the config.", 'Running the tests now', 'Here is what I will change:',
   ])('is about to: %s', (text) => expect(announces(text)).toBe(true));
 
@@ -269,6 +272,9 @@ describe('an answer that is no end', () => {
     "Choose which issue to start with, then I'll fix it.", "Specify which behavior is right, then I'll update the code.", "Decide on the simplest or the complete one, then I'll start.", "Specify the expected behavior, then I'll add the test.",
     "Provide the reason for the change, then I'll write the commit message.", "Provide the issue link, then I'll read it.", "Pick a fix, then I'll implement it.", "Confirm the assumptions above, then I'll start.", "Approve the command, then I'll run it.", "Restart the app, then I'll test again.", "Log in once, then I'll continue.", "Run `gh auth login`, then I'll open the pull request.",
     '确认一下接口地址，我再继续。', '提供日志，我再排查。', '选一个测试框架，我再开始写。', '登录好了，我再继续。', '确认无误，我就开始删除。', '选一个方案，我来实现。', '选 A 或 B，我马上改。', '先备份数据库，我再运行迁移。', '把服务停掉，我再改配置。', '回复确认，我再执行删除。', '确认没有问题，我就开始改。', '先把数据库备份一下，然后我再运行迁移。',
+    // It asks, though it says what is not so, or how it is to be.
+    '手动重启服务，我再测试。', '登录 GitHub，我再推送。', '登录账号后，我再继续。', '关掉不用的程序，我再试一次。', '选一个没被占用的端口，我再启动。', '确认不需要保留旧数据，我再删除。', '把没提交的改动提交一下，我再合并。', '关闭代理，我再下载。', '停止服务，我再改配置。',
+    "Restart the app, then I'll test it.", "Run `gh auth login`, then I'll push.", "Make sure the server is running, then I'll test it.", "Check that the port is free, then I'll start it.", "Decide which one is right, then I'll continue.", "Log in to the console, and then I'll read the logs.", "Access the page once, then I'll look at the logs.",
     'Put this in the file:\n\n```yaml\nservices:\n```',
   ])('is an end: %s', (text) => expect(announces(text)).toBe(false));
 });

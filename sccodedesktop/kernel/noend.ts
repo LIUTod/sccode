@@ -35,7 +35,7 @@ export function announces(text: string): boolean {
   // It goes on once the person has done what it asks of them: 请先告诉我用哪个，我再继续.
   const ahead = clauses.slice(0, at).filter((clause) => !OWN.test(clause));
   if (ahead.some((clause) => ASKS.test(clause))) return false;
-  return !AFTER.test(clauses[at]!) || !(ahead.some((clause) => THEIRS.test(clause)) || sentences.some((sentence) => clausesOf(sentence).some((clause) => ASKS.test(clause) && !OWN.test(clause))));
+  return !AFTER.test(clauses[at]!) || !(ahead.some(theirs) || sentences.some((sentence) => clausesOf(sentence).some((clause) => ASKS.test(clause) && !OWN.test(clause))));
 }
 /** What a sentence is made of, without what asks for no more than a moment. */
 const clausesOf = (sentence: string): string[] =>
@@ -70,10 +70,25 @@ const ASKS = new RegExp(
 );
 /**
  * The person's too, before a step that follows on it: whoever says "I" only there has someone else do what comes first,
- * whatever it is (选一个方案，我来实现; "restart the app, then I'll test"). How things stand is no such thing: 测试失败，我再看看.
+ * whatever it is (选一个方案，我来实现; "restart the app, then I'll test"). Only where it can be nothing else: one who is
+ * asked again answers that it waits, while a step taken for the person's leaves both waiting.
  */
+const theirs = (clause: string): boolean => THEIRS.test(clause) && !STANDS.test(clause);
 const THEIRS =
-  /^(?:(?:那么?|所以|现在|首先)\s*)*(?:登录|授权|批准|同意|允许|回复|(?:先\s*)?(?:把|确认|确定|选|挑|决定|指定|提供|填|输入|备份|停|关|重启)(?!.*(?:(?<!没)有问题|是|被|了|已|失败))|先(?!.*(?:了|已)))|^(?:(?:so|but|and|now|first)\s+)*(?!(?:i|we|let|the|an?|this|that|these|those|it|there|please|first|next|now|\w+(?:ing|ed))\b)\w+\s+\S/iu;
+  /^(?:(?:那么?|所以|现在|首先)\s*)*(?:登录|授权|批准|同意|允许|回复|手动|(?:先\s*)?(?:把|确认|确定|选|挑|决定|指定|提供|填|输入|备份|停|关|重启)|先)|^(?:(?:so|but|and|now|first)\s+)*(?!(?:i|we|let|the|an?|this|that|these|those|it|there|please|first|next|now|no|none|some|all|both|most|many|several|each|every|one|two|three|\d+|\w+(?:ing|ed|[^s\W]s))\b)\w+\s+\S/iu;
+/** How things stand, though it begins with a word for something to do: 登录页报错, 提供的参数不对, 关于第二点, "build fails". */
+const STANDS = new RegExp(
+  [
+    '^(?:关[于键系联]|选项|选择器|登录[页态框]|(?!把).{1,2}的)',
+    // Said of something, not in a word that tells which one: not 选一个没被占用的端口.
+    '(?:不(?!需|用|要|再|会|影响)|没(?!有?(?:问题|异议|意见))|被|太)(?!.*的)',
+    '(?<!没)有问题|是|已|(?<!(?:登录|授权)好)了|有误|有错|在于|还在|仍',
+    '(?:报错|出错|失败|超时|过期|崩溃)(?!的|信息|日志|内容|截图|记录)',
+    // But "make sure the server is running" asks for it, and so does "choose which one is right".
+    '^(?!(?:(?:so|but|and|now|first)\\s+)*(?:make sure|ensure|check|verify|confirm|see)\\b)(?:(?!\\b(?:wh\\w+|how|that|if)\\b).)*\\b(?:is|are|was|were|has|have|had|does|did|can(?:no|[\'’])t|(?:is|are|was|were|does|did|wo)n[\'’]t|fails|breaks|broke|passes|works|hangs|crashes|looks|seems|needs)\\b',
+  ].join('|'),
+  'iu',
+);
 /** But not what the model sees to for itself: 先确认原因，我再改; "confirm the root cause, then I'll fix it". */
 const OWN = /原因|根因|复现|影响|通过|^(?!.*\b(?:which|or)\b)(?:\w+ ){0,1}(?:confirm|pick|choose|find|reproduce)\b.*\b(?:causes?|bugs?|problem|repro|simplest|smallest|easiest|safest|pass)\b/iu;
 /** What follows on something before it: 我再继续, 我来改, then I'll. Not 我先, 我现在. */
