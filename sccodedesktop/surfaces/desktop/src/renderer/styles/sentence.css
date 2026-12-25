@@ -1,9 +1,12 @@
 /* A sentence whose words are changed where they stand (`sentence.tsx`) */
 
 .sentence { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
-.sentence-says { font-size: 14px; line-height: 32px; color: var(--fg-2); overflow-wrap: anywhere; }
+/* `--says`: the colour of its words that are not pressed, where they say more than usual. */
+.sentence-says { font-size: 14px; line-height: 32px; color: var(--says, var(--fg-2)); overflow-wrap: anywhere; }
 /* The room between a word and what is beside it is behind each of them: whichever begins a line begins it at the page's edge. */
-.sentence-says > * { margin: 0 2px 0 0; }
+.sentence-says > :not(.sentence-kept), .sentence-kept > .sentence-word { margin: 0 2px 0 0; }
+.sentence-kept { white-space: nowrap; }
+.sentence-kept > [popover] { white-space: normal; }
 /* As high as the smallest thing to press; the line is higher, so that two of them never touch. The longest leaves its line room for a full stop. */
 .sentence-word { display: inline-flex; max-width: calc(100% - 20px); height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-chip); background: var(--sunk); color: var(--fg); font-size: 14px; font-weight: 500; line-height: 24px; vertical-align: baseline; font-variant-numeric: tabular-nums; }
 .sentence-word:is(:hover, [aria-expanded="true"]) { background: var(--hover-strong); }

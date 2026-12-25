@@ -35,9 +35,14 @@ describe('a sentence whose words can be pressed', () => {
     expect(said(drawn(t('查找：{what}')))).toBe('Find: 每天 03:00');
   });
 
-  it('what closes a clause does not begin a line without the word before it', () => {
-    expect(said(drawn('{what}，{keys}。'))).toBe('每天 03:00\u2060，自动\u2060。');
-    expect(said(drawn('{what}在{keys}中'))).toBe('每天 03:00在自动中');
+  it('what closes a clause does not begin a line without the word before it: they are held together, and nothing else is', () => {
+    const html = drawn('（{what}），每次{keys}。中');
+    expect(said(html)).toBe('（每天 03:00），每次自动。中');
+    const held = [...html.matchAll(/<span class="sentence-kept">(.*?<\/button>)(.*?)<\/span>/g)];
+    expect(held.map(([, word, marks]) => [said(word!), marks])).toEqual([['每天 03:00', '），'], ['自动', '。']]);
+    expect(drawn('{what}在{keys}中')).toMatch(/<\/button><\/span><span>在<\/span>/);
+    // A word that is only read is a word like others.
+    expect(drawn('{who}，{what}', { who: 'x', what: 'y' })).not.toContain('sentence-kept');
   });
 
   it('a word that cannot be changed is said as it is; what a name is like cuts nothing; one that is wrong says so', () => {

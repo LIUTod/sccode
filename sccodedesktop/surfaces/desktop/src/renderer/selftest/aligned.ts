@@ -63,7 +63,7 @@ function pieces(root: Element): Piece[] {
   const shown = root.getBoundingClientRect();
   for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
     const one = node.parentElement;
-    if (one === null || node.textContent?.trim() === '' || one.closest('pre, .md, .bubble, [aria-hidden="true"], [inert], textarea, .cm-editor, .xterm') !== null) continue;
+    if (one === null || node.textContent?.trim() === '' || one.closest('pre, .md, .bubble, .sentence-says, [aria-hidden="true"], [inert], textarea, .cm-editor, .xterm') !== null) continue;
     if (!one.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const range = document.createRange();
     range.selectNodeContents(node);

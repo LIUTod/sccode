@@ -101,7 +101,7 @@ export function useChanges(): Changes {
 }
 
 /** What is typed counts once, whichever way the field is left; not when Escape drops it, nor while it cannot be read. */
-function Typing({ its, close }: { readonly its: Written; readonly close: () => void }) {
+export function Typing({ its, close }: { readonly its: Written; readonly close: () => void }) {
   const [typed, setTyped] = useState(its.typed);
   /** Typed, and not counted yet. */
   const open = useRef<string | undefined>(undefined);
@@ -176,7 +176,8 @@ function Pressed({ name, its }: { readonly name: string; readonly its: Written |
   );
 }
 
-const CLOSES = /^[\p{Pe}\p{Pf}\p{Po}]/u;
+/** What closes a clause at the beginning of a text: `，`, `。）`. */
+const CLOSES = /^[\p{Pe}\p{Pf}\p{Po}]+/u;
 
 interface Props {
   /** What the sentence says, for those who hear the page. */
@@ -200,8 +201,9 @@ export function Sentence({ label, text, words, changes, children }: Props) {
     const words = [...(box.current?.querySelectorAll<HTMLElement>('[data-word]') ?? [])];
     (words.find((one) => one.dataset['word'] === last.word) ?? words[0])?.focus({ preventScroll: true });
   };
-  /** Whether it is a word to press, not only text. */
-  const pressed = (piece: ReturnType<typeof piecesOf>[number] | undefined): boolean => piece !== undefined && 'word' in piece && typeof words[piece.word] === 'object';
+  type Piece = ReturnType<typeof piecesOf>[number] | undefined;
+  /** What closes the clause of the word to press before it, in the text after that. */
+  const closes = (piece: Piece, before: Piece): string => (piece !== undefined && 'text' in piece && before !== undefined && 'word' in before && typeof words[before.word] === 'object' ? (CLOSES.exec(piece.text)?.[0] ?? '') : '');
   /** The keys that undo, anywhere in the sentence; in a field they are the field's. */
   const keys = (event: KeyboardEvent): void => {
     if (event.key.toLowerCase() !== 'z' || event.shiftKey || event.altKey || !(bridge.platform === 'darwin' ? event.metaKey : event.ctrlKey) || last === undefined) return;
@@ -212,11 +214,19 @@ export function Sentence({ label, text, words, changes, children }: Props) {
     <div className="sentence" role="group" aria-label={label} ref={box} onKeyDown={keys}>
       <div className="sentence-says">
         {piecesOf(text).map((piece, at, all) => {
-          // What closes a clause stays on the line of the word before it: a button is no letter, and a line may end after one.
-          if ('text' in piece) return <span key={at}>{pressed(all[at - 1]) && CLOSES.test(piece.text) ? `\u2060${piece.text}` : piece.text}</span>;
+          if ('text' in piece) {
+            const rest = piece.text.slice(closes(piece, all[at - 1]).length);
+            return rest === '' ? null : <span key={at}>{rest}</span>;
+          }
           const its = words[piece.word];
           if (its === undefined || typeof its === 'string') return <span key={at}>{its ?? `{${piece.word}}`}</span>;
-          return 'options' in its ? <Choose key={at} word={piece.word} label={its.label} value={its.value} options={its.options} wrong={its.wrong} {...(its.shown === undefined ? {} : { shown: its.shown })} onChange={its.onChange} /> : <Pressed key={at} name={piece.word} its={its} />;
+          // A line may always end after a button, whatever comes next: what closes its clause is held on its line with it.
+          return (
+            <span key={at} className="sentence-kept">
+              {'options' in its ? <Choose word={piece.word} label={its.label} value={its.value} options={its.options} wrong={its.wrong} {...(its.shown === undefined ? {} : { shown: its.shown })} onChange={its.onChange} /> : <Pressed name={piece.word} its={its} />}
+              {closes(all[at + 1], piece)}
+            </span>
+          );
         })}
       </div>
       {changes === undefined && (children === undefined || children === null) ? null : (
