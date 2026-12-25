@@ -206,7 +206,9 @@ async function everyday({ step }: Walk): Promise<void> {
     ['writing-one-row', () => !present('.waiting-row')],
   ]);
   await until(() => present('.stretch-line .meanwhile.thinking'), 10_000);
-  await step('step-between', [['between-in-line', () => present('.stretch-line .meanwhile.thinking .object') && !present('.waiting-row')]]);
+  // Looked at as it is seen: on a slow computer the thinking is over by the time its picture is taken.
+  const between = present('.stretch-line .meanwhile.thinking .object') && !present('.waiting-row');
+  await step('step-between', [['between-in-line', () => between]]);
   await ended();
   watching = false;
   await step('step-one-line', [

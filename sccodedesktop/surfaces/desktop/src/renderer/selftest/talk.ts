@@ -192,10 +192,10 @@ export const walk: AreaWalk = {
     // A yes that is kept leaves a line of its own.
     for (const question of getState().questions) if (question.session === getState().active && question.kind === 'key') actions.answer(question.question, true, 'session');
     await until(() => /\d/.test(document.querySelector('.stretch-line:has(.meanwhile.thinking) .step-time')?.textContent ?? ''), 10_000);
-    await step('talk-thinking', [
-      ['talk-thinking-row', () => present('.stretch-line .meanwhile.thinking .object') && !present('.thought.active') && !present('.waiting-row')],
-      ['talk-thinking-time', () => (document.querySelector('.stretch-line:has(.meanwhile)')?.getBoundingClientRect().right ?? 0) - (document.querySelector('.stretch-line:has(.meanwhile) .spin')?.getBoundingClientRect().right ?? -99) < 16],
-    ]);
+    // Looked at as it is seen: on a slow computer the thinking is over by the time its picture is taken.
+    const inRow = present('.stretch-line .meanwhile.thinking .object') && !present('.thought.active') && !present('.waiting-row');
+    const atEnd = (document.querySelector('.stretch-line:has(.meanwhile)')?.getBoundingClientRect().right ?? 0) - (document.querySelector('.stretch-line:has(.meanwhile) .spin')?.getBoundingClientRect().right ?? -99) < 16;
+    await step('talk-thinking', [['talk-thinking-row', () => inRow], ['talk-thinking-time', () => atEnd]]);
     await ended();
     show('.thought');
     await step('talk-thought', [['talk-thought-row', () => ground('.thought') !== '' && ground('.thought') === ground('.msg.work') && document.querySelector('.thought-head')?.clientHeight === document.querySelector('.stretch-line')?.clientHeight]]);
