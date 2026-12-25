@@ -541,10 +541,12 @@ interface StretchProps extends Omit<Shared, 'awaited' | 'answers'> {
   readonly calls: readonly CallView[];
   /** Of the stretch, for whether it is open. */
   readonly name: string;
+  /** A later step of the turn, in another stretch, went through. */
+  readonly went?: boolean;
 }
 
 /** How a stretch of steps stands: what of it runs, whether it is open, the step that failed while the person watched. */
-export function useStretch({ calls: made, name, ...given }: StretchProps) {
+export function useStretch({ calls: made, name, went = false, ...given }: StretchProps) {
   const { session, live } = given;
   const lead = leadOf(session);
   const awaited = useStore((state) => (live ? state.questions.flatMap((one) => (one.session === lead && one.member !== undefined ? [one.member] : [])).join('\n') : ''));
@@ -556,9 +558,11 @@ export function useStretch({ calls: made, name, ...given }: StretchProps) {
   const first = calls[0]?.id;
   const [onlyOpen, setOnlyOpen] = useKept(`step:${session}:${first ?? ''}`, false);
   const [allOpen, setAllOpen] = useKept(`steps:${session}:${name}`, false);
-  const [open, setOpen] = only === undefined ? [first !== undefined && allOpen, setAllOpen] : [onlyOpen, setOnlyOpen];
   /** The step that failed while the person watched: its row stays with the line, open to what it says. */
   const [told, setTold] = useKept<string | undefined>(`told:${session}:${name}`, undefined);
+  /** One that is its own line is the person's once they opened or closed it. */
+  const setOnly = (value: boolean): void => (setTold(undefined), setOnlyOpen(value));
+  const [open, setOpen] = only === undefined ? [first !== undefined && allOpen, setAllOpen] : [onlyOpen, setOnly];
   const under = calls.find((call) => call.id === told);
   const failed = live ? calls.findLast((call) => worthOpening(call, stateOf(call, live))) : undefined;
   useEffect(() => {
@@ -574,18 +578,21 @@ export function useStretch({ calls: made, name, ...given }: StretchProps) {
     was.current = only;
   }, [only === undefined, first]);
   const running = live ? calls.filter((call) => call.result === undefined) : [];
-  return { shared, calls, only, open, setOpen, under, running, failures: failuresIn(calls), more: only === undefined || only.nested.length > 0 };
+  return { shared, calls, only, open, setOpen, under, went, running, failures: failuresIn(calls), more: only === undefined || only.nested.length > 0 };
 }
 
 /** So many steps at once, taking long, have a row each by themselves; more of them would be a wall: the line counts them, and opens to them. */
 const BESIDE = 3;
 
 /** What is in a stretch besides its line: opened, all of it; closed, what matters now: the one that failed, and what runs and takes long. */
-export function StretchBody({ of: { shared, calls, only, open, under, running }, thoughts }: { readonly of: ReturnType<typeof useStretch>; /** What was thought before each (`stretches.ts`). */ readonly thoughts: ReadonlyMap<string, Thinking> }) {
+export function StretchBody({ of: { shared, calls, only, open, setOpen, under, went, running }, thoughts }: { readonly of: ReturnType<typeof useStretch>; /** What was thought before each (`stretches.ts`). */ readonly thoughts: ReadonlyMap<string, Thinking> }) {
   const { session, project } = shared;
   /** Put away once work went on, but not from under the pointer of someone reading it. */
   const [read, setRead] = useState(false);
-  const stands = under !== undefined && (read || !wentOn(calls, under));
+  const stands = under !== undefined && (read || !(went || wentOn(calls, under)));
+  /** The same of one that is its own line. */
+  const over = only !== undefined && under !== undefined && open && !stands;
+  useEffect(() => void (over && setOpen(false)), [over]);
   const one = running.length === 1 ? running[0] : undefined;
   const waits = running.filter((call) => standsAt(call, shared) === 'waiting').length;
   const long = useLong(one?.began ?? running[0]?.began, running.length > 0 && waits < running.length);
@@ -632,7 +639,7 @@ export function StretchBody({ of: { shared, calls, only, open, under, running },
         </Fold>
       )}
       <Fold open={together}>{() => rows(calls.filter((call) => beside.current.includes(call.id)))}</Fold>
-      <Fold open={open}>
+      <Fold open={open} {...(only === undefined ? {} : { over: setRead })}>
         {() =>
           only === undefined ? (
             rows(calls, true)

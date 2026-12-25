@@ -102,6 +102,39 @@ describe('a turn that is over', () => {
   });
 });
 
+describe('the output of a step that failed, opened by itself', () => {
+  const output = (id: string): string => `why ${id} failed`;
+  const fails = (id: string): object[] => [{ kind: 'call', id, tool: 'read', args: { path: `${id}.ts` } }, { kind: 'result', call: id, ok: false, text: output(id), ms: 5 }];
+  /** Whether it is on the page once what goes has gone. */
+  const there = async (id: string): Promise<boolean> => (await settled(), page.root.textContent.includes(output(id)));
+
+  it('is put away once a later step of the turn went through, whatever was said between them', async () => {
+    await recorded(...says('One.'), ...does('l'), ...fails('m'));
+    expect(await there('m')).toBe(true);
+    await recorded(...says('Two.'), ...fails('n'));
+    expect(await there('m')).toBe(true);
+    expect(await there('n')).toBe(true);
+    await recorded(...says('Three.'), { kind: 'call', id: 'o', tool: 'read', args: { path: 'o.ts' } });
+    expect(await there('m')).toBe(true);
+    await recorded({ kind: 'result', call: 'o', ok: true, text: 'a', ms: 5 });
+    expect(await there('m')).toBe(false);
+    expect(await there('n')).toBe(false);
+  });
+
+  it('is said to have failed all the same, and is there again when its line is pressed', async () => {
+    const line = (says: string): PageElement => page.root.querySelectorAll('.stretch-line').findLast((one) => one.textContent.includes(says))!;
+    expect(line('步失败').textContent).toContain('1 步失败');
+    expect(line('n.ts').querySelector('.step-what')?.classList.contains('bad')).toBe(true);
+    await press(line('n.ts'));
+    expect(await there('n')).toBe(true);
+    // Opened by hand it stays, whatever goes through after it.
+    await recorded(...says('Four.'), ...does('r'));
+    expect(await there('n')).toBe(true);
+    await press(line('n.ts'));
+    expect(await there('n')).toBe(false);
+  });
+});
+
 describe('what is in the line of a turn that is over', () => {
   const its = (kind: string, says: string): PageElement => page.root.querySelectorAll(kind).find((one) => one.textContent.includes(says))!;
 

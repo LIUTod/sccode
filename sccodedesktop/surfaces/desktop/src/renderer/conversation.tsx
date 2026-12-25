@@ -422,13 +422,13 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   const sayUntil = (line: number): void => {
     for (let one = asides[said]; one !== undefined && one.line < line; one = asides[(said += 1)]) entries.push(asideRow(one));
   };
-  const steps = (key: string, { calls, thoughts }: Extract<Piece, { kind: 'steps' }>): Entry => ({
+  const steps = (key: string, { calls, thoughts }: Pick<Extract<Piece, { kind: 'steps' }>, 'calls' | 'thoughts'>, went = false): Entry => ({
     key,
     kind: 'work',
     said: false,
     guess: LINE_HEIGHT,
     find: () => workWords(calls, project),
-    body: <Steps session={session} project={project} name={key} calls={calls} thoughts={thoughts} live={live} asking={live && asking} />,
+    body: <Steps session={session} project={project} name={key} calls={calls} thoughts={thoughts} live={live} asking={live && asking} went={went} />,
     part: { kind: 'steps', key, calls, thoughts },
   });
   /** The last steps, and which row they are. */
@@ -503,6 +503,13 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
     } else if (item.kind === 'crowded') {
       note(key, crowdedWords(item));
     }
+  }
+  // What a step that failed says is put away once a later one went through, whatever was said between them.
+  let went = false;
+  for (const [at, { part }] of [...entries.entries()].reverse()) {
+    if (part?.kind !== 'steps') continue;
+    if (went && part.calls.some(({ result }) => result?.ok === false)) entries[at] = steps(part.key, part, went);
+    went ||= part.calls.some(({ result }) => result?.ok === true);
   }
   if (prefix !== '') return [...withCourses(turn, entries, { session, project }).entries];
   if (live) {
