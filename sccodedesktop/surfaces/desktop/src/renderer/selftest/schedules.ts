@@ -1,6 +1,5 @@
 /** The self-test's part of the scheduled tasks: their table, one of them changed word by word, a new one; all paused and going on, and the day's limit, reached by a real run at its time. */
 
-import { projectOf } from '../belongs.ts';
 import { bench } from '../bench.ts';
 import { bridge } from '../bridge.ts';
 import { NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
@@ -482,7 +481,7 @@ async function written(step: Walk['step']): Promise<void> {
   await step('form-made', [
     ['form-made-said', () => /^工作日 09:00在.+中运行，权限只读，每次最多20 万 token。$/.test(says())],
     ['form-made-late', () => made?.lateHours === 3],
-    ['form-made-where', () => made?.project === projectOf(getState().sessions[getState().active]!) && made.project.endsWith(bridge.selftestProject)],
+    ['form-made-where', () => made !== undefined && made.project === getState().projects[0]],
     ['form-made-draft', () => drafts.get().of[''] === undefined],
   ]);
   // Away again: asked first, and back to the list.
@@ -539,7 +538,7 @@ async function seldom(step: Walk['step']): Promise<void> {
   await day(2);
   await day(4);
   await until(() => /下一次：/.test(words('.task-next-times')), 3000);
-  await step('when-week', [['when-week-said', () => none && /^每.*三.*五.*09:00在/.test(says())], ['form-in', () => fits()], ['form-aligned', () => aligned('.task-when')]]);
+  await step('when-week', [['when-week-said', () => none && /^每.*三.*五.*09:00/.test(says())], ['form-in', () => fits()], ['form-aligned', () => aligned('.task-when')]]);
   kind('间隔')?.click();
   await until(() => /第几分/.test(words('.task-when')), 2000);
   type(hour, '99');
@@ -571,6 +570,10 @@ async function seldom(step: Walk['step']): Promise<void> {
 
   // Its folder is gone: said at the row and at the word, and another is chosen there.
   const { schedules } = bench.get();
+  // Kept again when it was taken off the list by what was walked before.
+  const site = getState().summaries.find((one) => /old-site$/.test(one.project))?.project ?? '';
+  await actions.ask({ kind: 'keep-project', project: site, added: true });
+  await actions.refreshProjects();
   const away = getState().projectViews.find((one) => !one.there)?.path ?? '';
   const its = rowsOf('needs')[0]?.dataset['schedule'] ?? '';
   const lost = schedules.map((one) => (one.id === its ? { ...one, project: away } : one));
@@ -597,7 +600,7 @@ async function seldom(step: Walk['step']): Promise<void> {
   const byHand = /手动/.test(words('.runs .run'));
   click('.sections [data-section="goals"]');
   await until(() => present('[data-group="goals"] li'), 3000);
-  await step('tasks-goals', [['task-by-hand', () => byHand], ['tasks-goals-said', () => all('[data-group="goals"] .btn').every((one) => /暂停|继续/.test(one.textContent ?? '')) && /轮/.test(words('[data-group="goals"] small'))], ['tasks-aligned', () => aligned('.panel')]]);
+  await step('tasks-goals', [['task-by-hand', () => byHand], ['tasks-goals-said', () => all('[data-group="goals"] .btn').every((one) => /暂停|继续/.test(one.textContent ?? '')) && /^受阻 · .+ · project/.test(words('[data-group="goals"] small'))], ['tasks-aligned', () => aligned('.panel')]]);
 
   // The ways in: the workbench's own list, one of its rows, and the rail.
   actions.closePanel();
@@ -711,7 +714,7 @@ export const walk: AreaWalk = {
     'form-made': '建好以後：任務的頁面',
     'form-made-said': '只讀、工作日 09:00 寫在一句裡',
     'form-made-late': '補做時限是選的 3 小時',
-    'form-made-where': '在前面那個會話的項目裡',
+    'form-made-where': '從工作台建的，在最近用的那個項目裡',
     'form-made-draft': '創建之後，留著的草稿清掉了',
     'tasks-many': '一百六十個任務',
     'tasks-many-said': '先出十二個，按一下全部；有搜索框',
@@ -733,7 +736,7 @@ export const walk: AreaWalk = {
     'tasks-unread-said': '寫著修復前不按時運行，不說每日上限',
     'tasks-goals': '目標',
     'task-by-hand': '手動的那次寫著手動',
-    'tasks-goals-said': '每個目標能暫停或繼續，寫著幾輪',
+    'tasks-goals-said': '每個目標能暫停或繼續，寫著怎樣了、為什麼、哪個項目',
     'tasks-ways': '從工作台的「全部」、其中一行、圖標軌進來',
     'tasks-ways-in': '都到任務窗',
     'all-paused': '全部暫停：寫著從什麼時候起',
