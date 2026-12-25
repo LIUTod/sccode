@@ -8,7 +8,7 @@ import { appendFileSync, closeSync, copyFileSync, cpSync, existsSync, lstatSync,
 import { basename, extname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { belongsTo, readLines, rebuild, type Line, type Part, type ShownPage } from '@sccode/home/format';
+import { belongsTo, readLines, rebuild, type Line, type Part, type SessionFact, type ShownPage } from '@sccode/home/format';
 import { AGENT } from '@sccode/home/identity';
 import { addRule, BadSettings, changeModels, defaultHome, due, homeModels, lastTurn, listSessions, readRules, removeRule, settleAfterSleep, markMissed, markRan, openHistory, openHome, readRecord, readSchedules, removeSchedule, openSearch, sessionFolder, type Home, type Models, type ModelSettings, keepSession, localZone, noteRun, readRuns, type ReadRecord, type Rule, type Schedule } from '@sccode/home/store';
 import { browserOn, defaultShell, describeRule, endAsked, findConfinement, findPython, keep, onPath, personsEnvironment, Terminals, textIn, type Confinement, type Environment, type Mode, real } from '@sccode/hands';
@@ -323,12 +323,16 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
 
   /** What each record comes to, kept, so lists and sums do not read them again (`digest.ts`). */
   const digests = openDigests(home, setup.timeZone ?? localZone());
+  /** The first line of a session's record, open or not: where it works, and whose it is. */
+  const begunAs = (id: string): SessionFact | undefined => {
+    const { records } = sessionFolder(home, id);
+    const first = existsSync(records) ? readLines(head(records)).lines.find((line) => line.kind === 'session') : undefined;
+    return first?.kind === 'session' ? first : undefined;
+  };
   /** Whose member a session is, and what that session calls it; undefined for one of the person's own. */
   const leadOf = (id: string): { readonly lead: string; readonly name: string } | undefined => {
-    const { records } = sessionFolder(home, id);
-    if (!existsSync(records)) return undefined;
-    const first = readLines(head(records)).lines.find((line) => line.kind === 'session');
-    return first?.kind === 'session' && first.parent !== null ? { lead: first.parent.session, name: first.parent.name ?? 'member' } : undefined;
+    const first = begunAs(id);
+    return first === undefined || first.parent === null ? undefined : { lead: first.parent.session, name: first.parent.name ?? 'member' };
   };
   /** Members' sessions a face has open: what they do is told as it happens. */
   const shown = new Set<string>();
@@ -1098,10 +1102,11 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
               await known(of.lead).tellMember(request.session, request.text, its.length === 0 ? undefined : its);
               return { id, ok: true };
             }
-            const session = known(request.session);
-            const first = session.lines()[0];
+            // Also of one that is closed: it was with its copy, and no window may have read it again yet.
+            const first = open.get(request.session)?.session.lines()[0] ?? begunAs(request.session);
             // Moved, or on a drive that is not there: at work, it would make the folder anew where it was.
             if (first?.kind === 'session' && !existsSync(first.project)) throw new Error(first.copy === undefined ? `the project folder is not there: ${first.project}` : 'the copy of the project this session worked in was taken away');
+            const session = known(request.session);
             const { name } = open.get(request.session)!;
             if (gone.has(name)) throw new Error(notThere(name));
             const parts = (request.attachments ?? []).map((attachment) => attach(session.folder.files, attachment));

@@ -110,8 +110,11 @@ describe('a session in a copy', () => {
     expect(await act(where, { what: 'branch', name: 'fix/a', message: 'Two' })).toEqual({ ok: true, branch: 'fix/a' });
     expect(await act(where, { what: 'remove' })).toEqual({ ok: true });
     expect([existsSync(where), git('show', 'fix/a:c.txt'), git('branch', '--format=%(refname:short)')]).toEqual([false, 'two', 'fix/a\nmain']);
+    // It was closed with its copy: words sent there are refused for that, also before a window has read it again.
+    const refused = { ok: false, error: 'the copy of the project this session worked in was taken away' };
+    expect(await ask({ kind: 'send', session, text: 'go on' })).toMatchObject(refused);
     await ask({ kind: 'open', session });
-    expect(await ask({ kind: 'send', session, text: 'go on' })).toMatchObject({ ok: false });
+    expect(await ask({ kind: 'send', session, text: 'go on' })).toMatchObject(refused);
     expect(existsSync(where)).toBe(false);
     const { forked } = await ask<{ forked: string }>({ kind: 'fork', session, turn: 1 });
     await turn(forked, 'go on');
