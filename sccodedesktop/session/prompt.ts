@@ -12,6 +12,7 @@ import { arch, release, version } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 
 import type { Mode } from '@sccode/hands';
+import { textIn } from '@sccode/hands/encoding';
 import { readNote, type SessionFact } from '@sccode/home/format';
 import { readGrowth, type Home } from '@sccode/home/store';
 import { sameSentence } from '@sccode/ruler/memory';
@@ -355,6 +356,12 @@ export function projectNotesFile(home: Home, folder: string): string {
 }
 
 const readIfThere = (path: string): string | undefined => (existsSync(path) ? readFileSync(path, 'utf8') : undefined);
+/** A file a person wrote with a program of theirs, in whatever encoding that uses: as the hands and the window read it. */
+function writtenIn(path: string): string | undefined {
+  if (!existsSync(path)) return undefined;
+  const bytes = readFileSync(path);
+  return textIn(bytes)?.text ?? bytes.toString('utf8');
+}
 
 /** The branch of the git repository that holds `project`, read from `.git/HEAD`; `null` when there is none. */
 export function gitOf(project: string): { branch?: string } | null {
@@ -401,7 +408,7 @@ export function instructionsFor(project: string, user?: string, folders: readonl
     });
   const read = (paths: readonly string[]): { path: string; text: string }[] =>
     paths.flatMap((path) => {
-      const text = readIfThere(path)?.trim();
+      const text = writtenIn(path)?.trim();
       return text === undefined || text === '' ? [] : [{ path, text }];
     });
   const ofProject = [...(user !== undefined && existsSync(join(user, '.agents', 'AGENTS.md')) ? [join(user, '.agents', 'AGENTS.md')] : []), ...named(project)];

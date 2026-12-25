@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { bytesOf } from '@sccode/hands/encoding';
 import { openHome } from '@sccode/home/store';
 
 import { FLOOR } from './floor.ts';
@@ -390,6 +391,24 @@ describe('reading the home and the project', () => {
     mkdirSync(loose);
     writeFileSync(join(loose, 'AGENTS.md'), 'Loose.');
     expect(instructionsFor(loose)).toEqual({ files: [{ path: join(loose, 'AGENTS.md'), text: 'Loose.' }] });
+  });
+
+  it('a file of instructions in another encoding is read as it was written; one in UTF-8 as before, mark or not', () => {
+    const at = root();
+    const read = (bytes: Uint8Array): string => {
+      writeFileSync(join(at, 'AGENTS.md'), bytes);
+      return instructionsFor(at)!.files[0]!.text;
+    };
+    const said = '# 约定\n回答用中文，先写测试再改代码。\n提交说明写清楚原因。';
+    const gbk = bytesOf(said, { encoding: 'gbk', bom: false }) as Uint8Array;
+    expect(Buffer.from(gbk).toString('utf8')).not.toContain('约定');
+    expect(read(gbk)).toBe(said);
+    expect(read(Buffer.from(`\ufeff${said}\n`, 'utf16le'))).toBe(said);
+    expect(read(Buffer.from(`\ufeff${said}\n`, 'utf16le').swap16())).toBe(said);
+    expect(read(Buffer.from(`${said}\n`))).toBe(said);
+    expect(read(Buffer.from(`\ufeff${said}\n`))).toBe(said);
+    // One byte of it broken: all the rest is still there.
+    expect(read(Buffer.concat([Buffer.from(said), Buffer.from([0xff, 0x00])]))).toContain(said);
   });
 
   it('too much together: the broadest are left out first and named; one file alone too long is cut, saying where the rest is', () => {
