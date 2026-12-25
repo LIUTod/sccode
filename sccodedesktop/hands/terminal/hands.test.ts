@@ -259,6 +259,53 @@ describe('the agent’s terminals', () => {
     expect(asked).toHaveLength(2);
   });
 
+  it('however the line that runs goes to another folder, a line entered behind it is judged by that folder', async () => {
+    const wait = `node -e "setTimeout(() => {}, 60000)"`;
+    for (const goes of ['command cd sub', 'builtin cd sub', 'X=1 cd sub', 'D=sub; cd $D', 'export D=sub && cd "$D"', 'cd nowhere; cd sub']) {
+      const { call, asked, project } = world('ask', { say: false, scratch: false });
+      mkdirSync(join(project, 'sub'));
+      writeFileSync(join(project, 'sub', 'b.key'), 'x');
+      await call('open', { command: `${goes}; ${wait}` });
+      expect([goes, (await call('type', { terminal: 1, text: 'rm b.key', enter: true })).ok]).toEqual([goes, false]);
+      expect([goes, asked.length]).toEqual([goes, 1]);
+    }
+    // In a shell of its own it goes nowhere: the one the line waits for stays.
+    const { call, asked, project } = world('ask', { say: false, scratch: false });
+    mkdirSync(join(project, 'sub'));
+    writeFileSync(join(project, 'sub', 'b.key'), 'x');
+    await call('open', { command: `(cd sub; ${wait})` });
+    expect((await call('type', { terminal: 1, text: 'rm b.key', enter: true })).ok).toBe(true);
+    expect(asked).toEqual([]);
+  });
+
+  it.skipIf(windows)('in a shell that does not mark its prompt, what was entered so far says where it stands: also what it was opened with, and the way back', async () => {
+    const { call, asked, project } = world('ask', { say: false, scratch: false, shell: '/bin/sh' });
+    mkdirSync(join(project, 'sub', 'keys'), { recursive: true });
+    for (const file of ['sub/b.key', 'sub/keys/c.key']) writeFileSync(join(project, file), 'x');
+    await call('open', { command: 'cd sub' });
+    expect((await call('type', { terminal: 1, text: 'rm b.key', enter: true })).ok).toBe(false);
+    expect(asked).toHaveLength(1);
+    await call('press', { terminal: 1, key: 'Ctrl+U' });
+    // Back in the project, nothing there is lost.
+    await call('type', { terminal: 1, text: 'cd -', enter: true });
+    expect((await call('type', { terminal: 1, text: 'rm -rf keys', enter: true })).ok).toBe(true);
+    expect(asked).toHaveLength(1);
+    expect([existsSync(join(project, 'sub', 'b.key')), existsSync(join(project, 'sub', 'keys', 'c.key'))]).toEqual([true, true]);
+  });
+
+  it('of several lines entered at once, those behind the first count as waiting where the shell takes them one by one', async () => {
+    for (const shell of [SHELL, ...(!windows && existsSync('/bin/bash') ? ['/bin/bash'] : [])]) {
+      const { call, asked, project } = world('ask', { say: false, scratch: false, shell });
+      mkdirSync(join(project, 'sub', 'deeper'), { recursive: true });
+      for (const file of ['sub/b.key', 'sub/deeper/c.key']) writeFileSync(join(project, file), 'x');
+      await call('open');
+      const wait = `node -e "setTimeout(() => {}, 60000)"`;
+      await call('type', { terminal: 1, text: `${wait}\ncd sub\ncd deeper`, enter: true });
+      expect([shell, (await call('type', { terminal: 1, text: 'rm c.key', enter: true })).ok]).toEqual([shell, false]);
+      expect([shell, asked.length]).toEqual([shell, 1]);
+    }
+  });
+
   it('what cannot be taken back is asked about however it gets into a terminal, and no rule answers for it', async () => {
     const { call, asked, project } = world('ask', { say: false, scratch: false, rules: [{ allow: 'run', command: 'rm' }, { allow: 'type' }] });
     mkdirSync(join(project, 'sub'));

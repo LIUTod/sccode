@@ -18,10 +18,11 @@ import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 import { fenced } from '../fence.ts';
 import { toGate } from '../gate.ts';
 import { asWindows, withItsTools } from '../gitbash.ts';
+import { goesIn } from '../lock/danger.ts';
 import type { Decision, Lock } from '../lock/lock.ts';
 import { foldersNamed, madeFor, refusedSaid } from '../lock/opened.ts';
 import { writeVerdict, type Places } from '../lock/places.ts';
-import { commandsIn, dialectOf, type Dialect } from '../lock/reading.ts';
+import { dialectOf, type Dialect } from '../lock/reading.ts';
 import { firstOf, lastOf } from '../output.ts';
 import { personsEnvironment, type Environment } from '../shell.ts';
 import { KEY_NAMES, keyBytes, pasted } from './keys.ts';
@@ -78,11 +79,12 @@ const readBy = (shell: string, cwd: string): { readonly cwd: string; readonly di
   return { cwd, ...(dialect === undefined ? {} : { dialect }) };
 };
 
-/** Of a line, what goes to another folder, a line each: a shell stands elsewhere once it has run. */
-const goesTo = (line: string, dialect: Dialect | undefined): string =>
-  (commandsIn(line, dialect) ?? [])
-    .flatMap(({ words }) => (/^(?:cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)$/i.test(words[0]?.text ?? '') ? [`${line.slice(words[0]!.start, words.at(-1)!.end)}\n`] : []))
-    .join('');
+/** Of what is entered, what goes to another folder, for each row that does: a shell stands elsewhere once it has run. */
+const goesTo = (line: string, dialect: Dialect | undefined): readonly { readonly row: number; readonly way: string }[] => {
+  const rows = new Map<number, string>();
+  for (const { text, row } of goesIn(line, dialect)) rows.set(row, `${rows.get(row) ?? ''}${text}\n`);
+  return [...rows].map(([row, way]) => ({ row, way }));
+};
 
 /** Characters that are keys, not text. */
 const CONTROL = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/;
@@ -128,19 +130,32 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     return sent;
   };
 
-  /** What of the lines entered goes to another folder, where the shell has not told of it: while one runs, those behind it wait; one that does not mark its prompt never tells. */
-  const gone = new WeakMap<Terminal, readonly string[]>();
+  /**
+   * What of the lines entered goes to another folder, where the shell has not told of it: while one runs, those behind
+   * it wait; one that does not mark its prompt never tells. `prompts`: how many it had marked as the first was entered;
+   * `first`: how many of them came with the line that runs, which may have them in it.
+   */
+  const gone = new WeakMap<Terminal, { readonly prompts: number; readonly first: number; readonly ways: readonly string[] }>();
+  /** Notes where a line goes that is entered now. */
+  const leaves = (one: Terminal, line: string): void => {
+    // At a prompt that is marked, the line that runs next says so itself: all of it where it goes in as one paste, else its first row.
+    const told = one.screen.at !== 'prompt' ? -1 : one.screen.bracketedPaste ? Infinity : 0;
+    const ways = goesTo(line, dialectOf(one.shell)).flatMap(({ row, way }) => (row > told ? [way] : []));
+    if (ways.length === 0) return;
+    const had = gone.get(one) ?? { prompts: one.screen.prompts, first: 0, ways: [] };
+    gone.set(one, { ...had, first: had.first + (told < 0 ? 0 : ways.length), ways: [...had.ways, ...ways] });
+  };
   /**
    * What the shell may still go through before a line entered now, each from the folder it last told of: the line that
-   * runs, then those behind it, of which some may have run by now. Empty when it stands where it says.
+   * runs, then those behind it, of which one may have run for each prompt since. Empty when it stands where it says.
    */
   const goesFirst = (one: Terminal, dialect: Dialect | undefined): readonly string[] => {
-    const { at, command } = one.screen;
-    if (at === 'prompt') gone.delete(one);
-    const waiting = gone.get(one) ?? [];
-    const now = at === 'running' ? goesTo(command?.line ?? '', dialect) : '';
-    const ways = at === 'running' ? [...waiting.keys(), waiting.length].map((from) => `${now}${waiting.slice(from).join('')}`) : [waiting.join('')];
-    return ways.filter((way) => way !== '');
+    const { at, command, prompts } = one.screen;
+    // A prompt drawn just now may be about to take one that waits.
+    if (at === 'prompt' && one.quiet > QUIET_MS) gone.delete(one);
+    const { ways: waiting, prompts: since, first } = gone.get(one) ?? { ways: [], prompts, first: 0 };
+    const now = at === 'running' ? goesTo(command?.line ?? '', dialect).map(({ way }) => way).join('') : '';
+    return Array.from({ length: Math.min(waiting.length, prompts - since + first) + 1 }, (_, from) => `${now}${waiting.slice(from).join('')}`).filter((way) => way !== '');
   };
 
   const whose = (one: Terminal): string => (one.by === 'person' ? "the person's" : one.session === setup.session ? 'yours' : "another session's");
@@ -269,9 +284,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     if (ctx.signal.aborted) return { ok: false, text: 'Not typed: stopped.' };
     ctx.gate(toGate(decision));
     if (!decision.allow) return refused('Not typed', decision);
-    // At a prompt that is marked, it is the line that runs next, which says so itself.
-    const goes = line === undefined || one.screen.at === 'prompt' ? '' : goesTo(line.command, its.dialect);
-    if (goes !== '') gone.set(one, [...(gone.get(one) ?? []), goes]);
+    if (line !== undefined) leaves(one, line.command);
     // The person may have been asked, and typed in it themselves meanwhile.
     return heldBack(one, 'Not typed');
   };
@@ -518,6 +531,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
         if (ready === 'ended') return screenOf(one, first);
         if (command === '') return screenOf(one, first);
         if (completes(one, command)) return { ok: false, text: `${first} Its command was not typed: ${COMPLETES}` };
+        leaves(one, command);
         return typeInto(one, command, true, ctx, `${first} Its command was not typed`, first);
       });
     },
