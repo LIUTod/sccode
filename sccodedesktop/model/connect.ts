@@ -83,7 +83,7 @@ export function connect(connection: Connection, retry: RetryPolicy = DEFAULT_RET
   const ways = connection.ways ?? waysByName(connection.model);
   const depth = connection.thinks === false ? undefined : openDepth(connection.thinking, ways, connection.protocol, refusedBy(connection));
   const window = connection.window ?? provider.getContextSizeLimit?.();
-  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth, backTo(connection)), window };
+  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth, backTo(connection), endOf(connection)), window };
 }
 
 /** What each connection's service refused of thinking, kept as `sights` are. */
@@ -127,26 +127,33 @@ function sightOf({ protocol, baseUrl, model, pictures }: Pick<Connection, 'proto
 /** Whether a connection takes pictures, as far as is known: its settings, or its service since the program started. */
 export const takesPictures = (connection: Pick<Connection, 'protocol' | 'baseUrl' | 'model' | 'pictures'>): boolean | undefined => sightOf(connection).takes();
 
+/**
+ * Whether a service marks where an answer ends, from what it has done: a stream without the mark is an answer cut on
+ * the way, except from a service that never sends one. Which it is, is not known before the first is seen: an answer
+ * without is then asked for once more, and the service taken for one of those when that one has none either.
+ */
+interface End {
+  marked: boolean | undefined;
+}
+/** Of each connection's service, kept as `sights` are. */
+const ends = new Map<string, End>();
+function endOf({ protocol, baseUrl, model }: Connection): End {
+  const name = JSON.stringify([protocol, baseUrl, model]);
+  const had = ends.get(name) ?? { marked: undefined };
+  ends.set(name, had);
+  return had;
+}
+
 /** Forgets what the services answered: each is sent pictures, the level chosen, the length known and the thinking it is taken to want again, and answers anew. */
-export const forgetAnswered = (): void => (sights.clear(), refusals.clear(), lengths.clear(), backs.clear());
+export const forgetAnswered = (): void => (sights.clear(), refusals.clear(), lengths.clear(), backs.clear(), ends.clear());
 
 /** What a service said, without the key: some say back the one they were given, and what failed is shown and recorded. */
 export function withoutKey(words: string, key: string | readonly string[] | undefined): string {
   return (typeof key === 'string' ? [key] : (key ?? [])).reduce((text, one) => (one.length < 6 ? text : text.replaceAll(one, '····')), words);
 }
 
-/** The wire layer's names of the protocols whose every answer ends with a mark (a stop reason, a last event). */
-const MARKS_ITS_END: ReadonlySet<string> = new Set(['anthropic', 'openai-responses', 'google_genai']);
-
 /** The kernel's model over any wire-layer provider (also how tests give it a scripted one). `hide`: takes out of a failure's words what must not be told. */
-export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RETRY, hide: (words: string) => string = (words) => words, sight: Sight = openSight(), length: Length = openLength(), depth?: Depth, back: Wanted = wantedBy({ protocol: '', model: '' })): Model {
-  /**
-   * Whether this service marks where an answer ends, from what it has done: a stream without the mark is an answer cut
-   * on the way, except from a service that never sends one (some speaking the chat protocol, which has none before the
-   * first is seen; one speaking another is asked once more before it is taken for one of those).
-   */
-  let marks: boolean | undefined;
-  const cutShort = (unmarked: number, last: boolean): boolean => marks ?? (unmarked === 0 && !last && MARKS_ITS_END.has(provider.name));
+export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RETRY, hide: (words: string) => string = (words) => words, sight: Sight = openSight(), length: Length = openLength(), depth?: Depth, back: Wanted = wantedBy({ protocol: '', model: '' }), end: End = { marked: undefined }): Model {
   return {
     async ask(request: Request, signal: AbortSignal, live: (event: ModelLive) => void, waiting?: (askNow: () => void) => void): Promise<Answer | Failure> {
       let pictures = sight.prepare(request.messages);
@@ -196,13 +203,16 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           }, { signal, onStream: (stream) => { opened = stream; } });
           sight.took(pictures);
           if (signal.aborted) return stopped(written, spent());
-          if (result.finishReason !== null) marks = true;
+          if (result.finishReason !== null) end.marked = true;
           else {
-            if (cutShort(unmarked, attempt >= retry.retries)) {
+            const last = attempt >= retry.retries;
+            if (end.marked ?? (unmarked === 0 && !last)) {
               unmarked += 1;
+              // Without the mark every time, where there was one before: what stands there now is another, and found out anew.
+              if (last && unmarked > retry.retries) end.marked = undefined;
               throw new APIConnectionError(`${ENDED_EARLY} the service said the answer was complete (no finish reason).`);
             }
-            if (unmarked > 0) marks = false;
+            if (unmarked > 0) end.marked = false;
           }
           if (result.finishReason === 'truncated') length.cut(asked);
           return outcomeOf(result, spent());
@@ -331,7 +341,7 @@ function outcomeOf(result: GenerateResult, cost: Cost): Answer | Failure {
   switch (result.finishReason) {
     case null:
       // Nothing came and nothing said it was done: a broken stream, tried again. Words or calls that reach here come
-      // from a service that never marks an end (`marks`), and every answer from it would fail otherwise.
+      // from a service that never marks an end (`End`), and every answer from it would fail otherwise.
       if (!something) throw new APIConnectionError(`${ENDED_EARLY} the service said the answer was complete (no finish reason).`);
       return { said, calls, cost, finish: calls.length > 0 ? 'calls' : 'end' };
     case 'failed':

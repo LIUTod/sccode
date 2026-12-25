@@ -8,10 +8,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FailureKind } from '@sccode/home/format';
 import type { Answer, Failure, ModelLive } from '@sccode/kernel';
 
-import { connect, type Connection } from './connect.ts';
+import { connect, forgetAnswered, type Connection } from './connect.ts';
 import { proxyRefused } from './failures.ts';
 
 afterEach(() => {
+  forgetAnswered();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -303,7 +304,7 @@ describe('a stream that breaks after the answer began', () => {
     expect(seen.count).toBe(2);
   });
 
-  it.each(['anthropic', 'openai_responses', 'google-genai'] as const)('%s: a stream cut before its end is asked again', async (protocol) => {
+  it.each(protocols)('%s: a stream cut before its end is asked again, the first of a connection too', async (protocol) => {
     const { words, end } = SHAPES[protocol];
     const seen = network([sse(...words('Half of it')), sse(...words('All of it.'), ...end)]);
     expect(await ask(protocol)).toMatchObject({ finish: 'end', said: [{ type: 'text', text: 'All of it.' }] });
@@ -318,23 +319,46 @@ describe('a stream that breaks after the answer began', () => {
   };
   const answered = (text: string): object => ({ finish: 'end', said: [{ type: 'text', text }] });
 
-  it('chat: cut is told from a service that never marks an end by whether this one has marked one before', async () => {
-    const { words, end } = SHAPES.openai;
-    const { ask: again, seen } = connection('openai', [sse(...words('Unmarked.')), sse(...words('Marked.'), ...end), sse(...words('Half of')), sse(...words('Whole.'), ...end)]);
-    expect(await again()).toMatchObject(answered('Unmarked.'));
-    expect(seen.count).toBe(1);
-    expect(await again()).toMatchObject(answered('Marked.'));
-    expect(await again()).toMatchObject(answered('Whole.'));
-    expect(seen.count).toBe(4);
-  });
-
-  it('a service that speaks a protocol with a marked end but never marks one is asked once more, once, and then believed', async () => {
-    const { words } = SHAPES.anthropic;
-    const { ask: again, seen } = connection('anthropic', [sse(...words('Unmarked.'))]);
+  it.each(protocols)('%s: one that never marks an end is asked once more, once, and then believed, in the next session as well', async (protocol) => {
+    const { words } = SHAPES[protocol];
+    const { ask: again, seen } = connection(protocol, [sse(...words('Unmarked.'))]);
     expect(await again()).toMatchObject(answered('Unmarked.'));
     expect(seen.count).toBe(2);
     expect(await again()).toMatchObject(answered('Unmarked.'));
     expect(seen.count).toBe(3);
+    const next = connection(protocol, [sse(...words('Unmarked.'))]);
+    expect(await next.ask()).toMatchObject(answered('Unmarked.'));
+    expect(next.seen.count).toBe(1);
+    // The connection was changed: found out anew.
+    forgetAnswered();
+    const anew = connection(protocol, [sse(...words('Unmarked.'))]);
+    expect(await anew.ask()).toMatchObject(answered('Unmarked.'));
+    expect(anew.seen.count).toBe(2);
+  });
+
+  it.each(protocols)('%s: one that marked an end before is known by it in the next session: cut twice running is still cut', async (protocol) => {
+    const { words, end } = SHAPES[protocol];
+    expect(await connection(protocol, [sse(...words('Marked.'), ...end)]).ask()).toMatchObject(answered('Marked.'));
+    const { ask: again, seen } = connection(protocol, [sse(...words('Half')), sse(...words('Half of')), sse(...words('Whole.'), ...end)]);
+    expect(await again()).toMatchObject(answered('Whole.'));
+    expect(seen.count).toBe(3);
+  });
+
+  it('one that marked an end before and now marks none, however often it is asked, is found out anew at the next question', async () => {
+    const { words, end } = SHAPES.openai;
+    expect(await connection('openai', [sse(...words('Marked.'), ...end)]).ask()).toMatchObject(answered('Marked.'));
+    const { ask: again, seen } = connection('openai', [sse(...words('Unmarked.'))]);
+    expect(await again()).toMatchObject({ failure: 'other', kind: 'service' });
+    expect(seen.count).toBe(4);
+    expect(await again()).toMatchObject(answered('Unmarked.'));
+    expect(seen.count).toBe(6);
+  });
+
+  it('a question asked only once is answered by what came', async () => {
+    const seen = network([sse(...SHAPES.openai.words('OK'))]);
+    const { model } = connect({ protocol: 'openai', model: 'm', key: 'k', baseUrl: 'https://service.example/v1' }, { retries: 0, sleep: async () => undefined });
+    expect(await model.ask({ system: 'S', tools: [], messages: [{ role: 'user', who: 'person', parts: [{ type: 'text', text: 'Hi' }], source: { session: 's', line: 0 } }] }, new AbortController().signal, () => undefined)).toMatchObject(answered('OK'));
+    expect(seen.count).toBe(1);
   });
 });
 

@@ -6,7 +6,7 @@ import type { Message as Said } from '@sccode/home/format';
 import type { ModelLive, Request } from '@sccode/kernel';
 
 import { openLength, type Length } from './answer-length.ts';
-import { connect, modelOf, type Connection, type RetryPolicy } from './connect.ts';
+import { connect, forgetAnswered, modelOf, type Connection, type RetryPolicy } from './connect.ts';
 import { APIConnectionError, APIContextOverflowError, APIProviderRateLimitError, APIStatusError } from './wire/errors.ts';
 import type { Message, StreamedMessagePart } from './wire/message.ts';
 import type { ChatProvider, FinishReason, StreamedMessage } from './wire/provider.ts';
@@ -669,10 +669,11 @@ describe('how the answer ended', () => {
     expect(waits).toEqual([1000]);
   });
 
-  it('words with no finish reason (a compatible service that never sends one) are taken as the answer, not retried', async () => {
-    const { provider, sent } = service([{ parts: [{ type: 'text', text: 'All of it.' }], finish: null }]);
+  it('words with no finish reason twice running (a compatible service that never sends one) are taken as the answer', async () => {
+    const unmarked = { parts: [{ type: 'text' as const, text: 'All of it.' }], finish: null };
+    const { provider, sent } = service([unmarked, unmarked]);
     expect(await modelOf(provider, instant).ask(request(), new AbortController().signal, () => {})).toMatchObject({ finish: 'end', said: [{ type: 'text', text: 'All of it.' }] });
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(2);
   });
 
   it('a stream that keeps ending with nothing fails as "other" after the last retry', async () => {
