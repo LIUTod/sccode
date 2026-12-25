@@ -68,13 +68,16 @@ async function everyday({ step }: Walk): Promise<void> {
   // Work goes on after a failed step: what it says is put away, the line still tells of it.
   await ask('步骤：之后做成');
   const newest = (what: string): Element | null | undefined => [...document.querySelectorAll('.stretch')].at(-1)?.querySelector(what);
-  await until(() => newest('.output') != null, 10_000);
+  // Each looked at as it comes to be: by the time its picture is taken the next step may be there, or the turn over.
+  const opened = await until(() => newest('.output')?.textContent?.includes('expected 5000') === true && running(), 10_000);
   await pause(300);
-  await step('steps-failed-now', [['steps-failed-open', () => newest('.output')?.textContent?.includes('expected 5000') === true && running()]]);
-  await until(() => newest('.step-word.bad') != null && newest('.step') == null, 10_000);
+  await step('steps-failed-now', [['steps-failed-open', () => opened]]);
+  // Alone it is the line itself, with no row: what it says is what goes.
+  const away = await until(() => newest('.output') == null && newest('.step') == null && running(), 10_000);
+  const told = newest('.stretch-line .step-word.bad')?.textContent?.includes('1') === true;
   await step('steps-went-on', [
-    ['steps-put-away', () => newest('.step') == null && running()],
-    ['steps-failed', () => newest('.stretch-line .step-word.bad')?.textContent?.includes('1') === true],
+    ['steps-put-away', () => away && newest('.output') == null],
+    ['steps-failed', () => told],
   ]);
   await ended();
 
