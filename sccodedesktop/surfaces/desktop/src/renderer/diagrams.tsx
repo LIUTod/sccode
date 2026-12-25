@@ -7,11 +7,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Pres
 import { createPortal } from 'react-dom';
 
 import { bridge } from './bridge.ts';
-import { CopyButton } from './copying.tsx';
+import { copiedWords, CopyButton, useCopied } from './copying.tsx';
 import { engine } from './engines.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { DIAGRAM_TALL, diagramKind, diagramView, diagramWidth, standaloneSvg, type DiagramKind } from './md.ts';
+import { putPicture } from './picturecopy.ts';
 
 type Drawn = { readonly ok: true; readonly svg: string; readonly width: number; readonly height: number } | { readonly ok: false; readonly line?: number; readonly message: string };
 type Drawing = Extract<Drawn, { ok: true }>;
@@ -78,20 +79,18 @@ function alone(drawing: Drawing, at: HTMLElement): string {
   return standaloneSvg(drawing.svg, { ...colours, bg: ground, font: of('--font') || 'system-ui', 'font-mono': of('--mono') || 'monospace', radius: of('--pele-radius') || '8px' }, ground);
 }
 
-/** Puts the drawing on the clipboard as a picture, at twice its size. */
-async function copyPicture(drawing: Drawing, at: HTMLElement): Promise<void> {
+/** Puts the drawing on the clipboard as a picture. Gives whether it is there. */
+async function copyPicture(drawing: Drawing, at: HTMLElement): Promise<boolean> {
   const picture = new Image();
   picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(alone(drawing, at))}`;
   await picture.decode();
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(drawing.width * 2);
-  canvas.height = Math.ceil(drawing.height * 2);
-  const pen = canvas.getContext('2d');
-  if (pen === null) return;
-  pen.scale(2, 2);
-  pen.drawImage(picture, 0, 0, drawing.width, drawing.height);
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
-  if (blob !== null) await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  const made = (width: number, height: number): Promise<Blob | null> => {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [width, height];
+    canvas.getContext('2d')?.drawImage(picture, 0, 0, width, height);
+    return new Promise((done) => canvas.toBlob(done, 'image/png'));
+  };
+  return putPicture(drawing.width, drawing.height, made, (blob) => navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]));
 }
 
 interface Look {
@@ -114,7 +113,7 @@ function DiagramViewer({ drawing, source, title, onClose }: { readonly drawing: 
   const [look, setLook] = useState<Look>({ scale: 1, x: 0, y: 0 });
   const [wantsSource, setWantsSource] = useState(false);
   const [held, setHeld] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { how, take } = useCopied();
   const from = useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
   const fit = (): void => {
     const box = canvas.current;
@@ -210,8 +209,8 @@ function DiagramViewer({ drawing, source, title, onClose }: { readonly drawing: 
         <button type="button" className="text" data-act="export-svg" onClick={() => void (canvas.current === null ? undefined : bridge.saveText(`${title}.svg`, alone(drawing, canvas.current.firstElementChild as HTMLElement)))}>
           {t('导出 SVG')}
         </button>
-        <button type="button" className="text" onClick={() => void (canvas.current === null ? undefined : copyPicture(drawing, canvas.current.firstElementChild as HTMLElement).then(() => setCopied(true)))}>
-          {copied ? t('已复制') : t('复制为图片')}
+        <button type="button" className="text" data-act="copy-picture" onClick={() => (canvas.current === null ? undefined : take(copyPicture(drawing, canvas.current.firstElementChild as HTMLElement)))}>
+          {copiedWords(how, t('复制为图片'))}
         </button>
       </div>
     </div>,

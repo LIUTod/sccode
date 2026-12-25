@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import type { ComputerView } from '@sccode/session/protocol';
 
 import { bridge } from '../bridge.ts';
+import { copiedIcon, copiedWords, copyText, useCopied } from '../copying.tsx';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { actions } from '../store.ts';
@@ -34,22 +35,12 @@ export const aboutControls = {
   ),
   report: ({ query }) => {
     const text = useReport();
-    const [copied, setCopied] = useState(false);
+    const { how, take } = useCopied();
     return (
       <Row id="report" query={query ?? ''} more={query === undefined ? <More name={t('查看内容')}><pre className="set-report">{text ?? '…'}</pre></More> : undefined}>
-        <button
-          type="button"
-          className="btn quiet"
-          disabled={text === undefined}
-          onClick={() => {
-            void navigator.clipboard.writeText(text ?? '').then(() => {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 2000);
-            });
-          }}
-        >
-          <Icon name={copied ? 'check' : 'copy'} />
-          {copied ? t('已复制') : t('复制')}
+        <button type="button" className="btn quiet" disabled={text === undefined} onClick={() => take(copyText(text ?? ''))}>
+          <Icon name={copiedIcon(how)} />
+          {copiedWords(how, t('复制'))}
         </button>
       </Row>
     );

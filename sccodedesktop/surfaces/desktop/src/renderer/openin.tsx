@@ -8,7 +8,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { bridge } from './bridge.ts';
-import { copyText } from './copying.tsx';
+import { copyAndSay } from './copied.ts';
 import { Menu, type At, type MenuItem } from './floating.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -16,7 +16,6 @@ import { favourite, forFolders, type FileAt, type Opener } from './openchoice.ts
 import { openers, openInSystem, openNow, openWith, showInFolder, showProject, wantOpeners } from './openers.ts';
 import { setPrefs, usePrefs } from './prefs.ts';
 import { showWords } from './saved.ts';
-import { actions } from './store.ts';
 
 const inWords = (best: Opener | undefined): string => (best === undefined ? t('用默认应用打开') : t('在 {app} 中打开', { app: best.name }));
 
@@ -47,7 +46,7 @@ function Ways({ at, file, first = [], closed = false, onClose }: { readonly at: 
   return <Menu at={at} label={t('打开方式')} items={items} onClose={onClose} />;
 }
 
-const copyPath = (path: string): void => void copyText(path).then(() => actions.done(t('已复制路径')));
+const copyPath = (path: string): void => void copyAndSay(path, t('已复制路径'));
 
 /** The ways a project's folder opens outside of this window, as a menu's entries; `best`: the editor a single press opens it in. */
 export function useFolderWays(): { readonly best: Opener | undefined; readonly waysOf: (project: string) => (MenuItem | null)[] } {

@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { addQuote, focusInput, keepDraft, type Paste, type Quote } from './inputs.ts';
-import { copyText } from './copying.tsx';
+import { copiedIcon, copiedWords, copyText, useCopied } from './copying.tsx';
 import { KeptPictures } from './pictures.tsx';
 import { answerOfKey } from './pieces.ts';
 import { handedName } from './requestnow.ts';
@@ -20,12 +20,7 @@ const linesOf = (text: string): number => text.replace(/\n$/, '').split('\n').le
 
 /** What can be done with words of an answer; `aside`: a question can be asked beside this session. */
 function Taking({ words, turn, session, aside, onDone }: { readonly words: () => string; readonly turn: number | undefined; readonly session: string; readonly aside: boolean; readonly onDone?: () => void }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  const { how, take } = useCopied();
   const quote = (askAside: boolean): void => {
     addQuote(session, { text: words(), turn });
     if (askAside) keepDraft(session, { chip: { kind: 'aside', name: '' } });
@@ -44,9 +39,9 @@ function Taking({ words, turn, session, aside, onDone }: { readonly words: () =>
           {t('顺便问')}
         </button>
       ) : null}
-      <button type="button" onClick={() => void copyText(words()).then(() => setCopied(true))}>
-        <Icon name={copied ? 'check' : 'copy'} />
-        {copied ? t('已复制') : t('复制')}
+      <button type="button" onClick={() => take(copyText(words()))}>
+        <Icon name={copiedIcon(how)} />
+        {copiedWords(how, t('复制'))}
       </button>
     </>
   );

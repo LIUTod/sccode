@@ -13,7 +13,7 @@ import { showPart } from './extending.ts';
 import { openFind } from './findbar.tsx';
 import { addFolder } from './folders.tsx';
 import { t } from './i18n.ts';
-import { copyText } from './copying.tsx';
+import { copyAndSay } from './copied.ts';
 import { LEVEL_NAMES, levelsFor } from './levels.ts';
 import { toggleSmallWindow } from './panels.tsx';
 import { getPrefs, setPrefs, type Theme } from './prefs.ts';
@@ -110,7 +110,7 @@ export function runCommand(item: Fn, words: string, input: Input): void {
       return value === undefined ? openWindow('sessions') : void actions.open(value);
     case 'copy': {
       const answer = lastAnswer(sessions[active]);
-      return answer === undefined ? actions.say(t('暂无回复')) : void copyText(answer).then(() => actions.done(t('已复制上一条回复')));
+      return answer === undefined ? actions.say(t('暂无回复')) : void copyAndSay(answer, t('已复制上一条回复'));
     }
     case 'export':
       return void exportOne(active, getState().summaries.find((one) => one.id === active)?.title ?? '');

@@ -101,6 +101,7 @@ export const EN: Readonly<Record<string, string>> = {
   自动换行: 'Wrap lines',
   复制: 'Copy',
   已复制: 'Copied',
+  未能复制: 'Not copied',
   收起: 'Collapse',
   '展开全部 {n} 行': 'Show all {n} lines',
   复制表格: 'Copy table',

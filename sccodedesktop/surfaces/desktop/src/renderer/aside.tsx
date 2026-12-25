@@ -16,7 +16,7 @@ import { keepAtEnd } from './follow.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { addQuote, draftOf, focusInput, keepDraft } from './inputs.ts';
-import { copyText } from './copying.tsx';
+import { copiedWords, copyText, useCopied } from './copying.tsx';
 import { tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
 import { useSeconds } from './still.ts';
@@ -63,16 +63,11 @@ export function AsideCard({ session }: { readonly session: string }) {
   const project = useStore((state) => state.sessions[session]?.project ?? '');
   const view = useMemo(() => (talk === undefined ? undefined : asideView(talk)), [talk]);
   const body = useRef<HTMLDivElement>(null);
-  const [copied, setCopied] = useState(false);
+  const { how, take } = useCopied();
   const count = view?.questions.length ?? 0;
   // A new question comes into view; an answer growing is followed while the end is what is being read. The foot that
   // comes back with the answer takes room from the end: that is followed too.
   useEffect(() => (body.current === null ? undefined : keepAtEnd(body.current)), [count, talk?.open]);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(timer);
-  }, [copied]);
   if (talk === undefined || view === undefined || !talk.open) return null;
   const answered = view.questions.some((one) => one.answer !== '');
   return (
@@ -114,8 +109,8 @@ export function AsideCard({ session }: { readonly session: string }) {
           >
             {t('放入输入框')}
           </button>
-          <button type="button" className="btn quiet small" onClick={() => void copyText(told(view)).then(() => setCopied(true))}>
-            {copied ? t('已复制') : t('复制')}
+          <button type="button" className="btn quiet small" onClick={() => take(copyText(told(view)))}>
+            {copiedWords(how, t('复制'))}
           </button>
           <button type="button" className="btn quiet small" title={t('保留为一个会话，在新标签中继续')} onClick={() => void asides.keep(session)}>
             {t('转为会话')}

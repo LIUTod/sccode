@@ -530,6 +530,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .md .codeblock .unfold button:hover { background: var(--hover-strong); color: var(--fg); }
 .copied { display: inline-flex; align-items: center; gap: 4px; height: var(--h-s); padding: 0 10px 0 8px; border-radius: var(--r-pill); background: var(--hover); color: var(--fg); font-family: var(--font); font-size: 12px; white-space: nowrap; }
 .copied svg { width: 14px; height: 14px; color: var(--ok); }
+.copied.failed svg { color: var(--bad); }
 /* 表格：沒有外框，行與行之間一條線；外面一層橫向滾動；懸停右上角複製 */
 .md .table-box { position: relative; margin: 0 0 12px; }
 /* 橫向捲動的表格和代碼：哪一邊還有，哪一邊淡出；到頭就是實的 */

@@ -19,7 +19,7 @@ import { goalIn } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { useKept } from './kept.ts';
-import { copyText } from './copying.tsx';
+import { copiedIcon, copiedWords, copyText, useCopied } from './copying.tsx';
 import { tokens } from './meters.ts';
 import { toggleSmallWindow } from './panels.tsx';
 import { getPrefs } from './prefs.ts';
@@ -30,23 +30,13 @@ import { modelAsked } from './switches.ts';
 import { openTasks } from './taskview.ts';
 import { continueTurn, retryTurn } from './work.ts';
 
-/** A word that copies, and says it did for a moment. */
+/** A word that copies, and says for a moment how it went. */
 export function CopyWords({ text, label, icon = false }: { readonly text: () => string; readonly label: string; readonly icon?: boolean }) {
-  const [done, setDone] = useState(false);
+  const { how, take } = useCopied();
   return (
-    <button
-      type="button"
-      data-act="copy"
-      title={label}
-      onClick={() =>
-        void copyText(text()).then(() => {
-          setDone(true);
-          setTimeout(() => setDone(false), 1500);
-        })
-      }
-    >
-      {icon ? <Icon name={done ? 'check' : 'copy'} /> : null}
-      {done ? t('已复制') : t('复制')}
+    <button type="button" data-act="copy" title={label} onClick={() => take(copyText(text()))}>
+      {icon ? <Icon name={copiedIcon(how)} /> : null}
+      {copiedWords(how, t('复制'))}
     </button>
   );
 }

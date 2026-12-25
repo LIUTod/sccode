@@ -13,6 +13,7 @@ import { bridge } from './bridge.ts';
 import { ofTurns } from './changed.ts';
 import { failure } from './client.ts';
 import { readComments } from './comments.ts';
+import { copiedWords, copyText, useCopied } from './copying.tsx';
 import { PathName, sizeOf } from './filechange.tsx';
 import { handElements, isCopy, sentAgain, type SentAlong } from './handed.ts';
 import { folderNames } from './historyrows.ts';
@@ -282,6 +283,7 @@ function RewriteSheet({ session, after, text, pasted, sent, mentions, onClose }:
   const [problem, setProblem] = useState<string | undefined>();
   const [doing, setDoing] = useState(false);
   const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
+  const { how, take } = useCopied();
   const cancel = useFocusFirst<HTMLButtonElement>();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -350,8 +352,8 @@ function RewriteSheet({ session, after, text, pasted, sent, mentions, onClose }:
         </p>
       )}
       <div className="row">
-        <button type="button" className="btn quiet small" onClick={() => (void navigator.clipboard.writeText(text), onClose())}>
-          {t('仅复制文字')}
+        <button type="button" className="btn quiet small" onClick={() => take(copyText(text).then((there) => (there && onClose(), there)))}>
+          {copiedWords(how, t('仅复制文字'))}
         </button>
         <span className="spacer" />
         <button ref={cancel} type="button" className="btn quiet small" onClick={onClose}>

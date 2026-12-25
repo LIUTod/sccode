@@ -15,7 +15,7 @@ import remarkMath from 'remark-math';
 
 import { growingBlocks, soleFence } from './blocks.ts';
 import { bridge } from './bridge.ts';
-import { CopyButton, copyText } from './copying.tsx';
+import { CopiedSaid, CopyButton, copyText, useCopied } from './copying.tsx';
 import { Diagram } from './diagrams.tsx';
 import { engine } from './engines.ts';
 import { FileLink } from './filelinks.tsx';
@@ -173,7 +173,7 @@ function TableBox({ whole, children }: { /** All of it is here. */ readonly whol
   const around = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { how, take } = useCopied();
   const cells = (): string[][] => [...(box.current?.querySelectorAll('tr') ?? [])].map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent ?? ''));
   /** The menu goes, and the keys are on the button it came from. */
   const closed = (): void => {
@@ -182,13 +182,8 @@ function TableBox({ whole, children }: { /** All of it is here. */ readonly whol
   };
   const copy = (as: 'markdown' | 'csv'): void => {
     closed();
-    void copyText(as === 'csv' ? csvOf(cells()) : markdownTableOf(cells())).then(() => setCopied(true));
+    take(copyText(as === 'csv' ? csvOf(cells()) : markdownTableOf(cells())));
   };
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(timer);
-  }, [copied]);
   useEffect(() => {
     const element = box.current;
     if (element === null) return;
@@ -238,12 +233,7 @@ function TableBox({ whole, children }: { /** All of it is here. */ readonly whol
           <Icon name="copy" />
         </button>
       )}
-      {!copied ? null : (
-        <span className="copied table-copied" role="status">
-          <Icon name="check" />
-          {t('已复制')}
-        </span>
-      )}
+      {how === undefined ? null : <CopiedSaid how={how} className="table-copied" />}
       {menu ? (
         <div className="table-menu" role="menu">
           <button type="button" role="menuitem" onClick={() => copy('markdown')}>

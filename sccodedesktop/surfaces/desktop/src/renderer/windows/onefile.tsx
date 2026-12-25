@@ -15,7 +15,7 @@ import { isFind } from '../commands.ts';
 import { Empty, Waiting } from '../controls.tsx';
 import { Difference } from '../difference.tsx';
 import { ended, fixedBy, stands, type Fixed, type Stands } from '../editing.ts';
-import { copyText } from '../copying.tsx';
+import { copyAndSay } from '../copied.ts';
 import { PathName, pictureOf, sizeOf } from '../filechange.tsx';
 import { endWords, fileDraft, putFileDraft, saveFile, typed, useFileDraft, useWords } from '../filedrafts.ts';
 import { Paper, type Hits, type PaperHandle } from '../filepaper.tsx';
@@ -172,7 +172,7 @@ export function OneFile({ session, path, mark, turns, onBack }: One) {
             {t('引用')}
           </button>
           <OpenIn project={project} path={path} line={asked?.path === path ? asked.from : undefined} />
-          <button type="button" className="btn quiet small" onClick={() => void copyText(path).then(() => actions.done(t('已复制路径')))}>
+          <button type="button" className="btn quiet small" onClick={() => void copyAndSay(path, t('已复制路径'))}>
             {t('复制路径')}
           </button>
         </span>

@@ -6,7 +6,7 @@ import type { DocumentKind } from '@sccode/session/documents';
 
 import { bridge } from './bridge.ts';
 import { besideName, namesIn, type Finished } from './changed.ts';
-import { copyText } from './copying.tsx';
+import { copyAndSay } from './copied.ts';
 import { sizeOf } from './filechange.tsx';
 import { Menu, type At, type MenuItem } from './floating.tsx';
 import { useFolders } from './folders.tsx';
@@ -14,7 +14,6 @@ import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { openInSystem, saveCopy, showInFolder } from './openers.ts';
 import { shortPath, showWords } from './saved.ts';
-import { actions } from './store.ts';
 
 const ICONS: Readonly<Record<DocumentKind, IconName>> = { document: 'doc', note: 'doc', sheet: 'sheet', slides: 'monitor', page: 'browser', picture: 'image', sound: 'play', film: 'play', archive: 'archive' };
 
@@ -58,7 +57,7 @@ export function FinishedRow({ project, doc, size, onChange, onPage }: { readonly
     null,
     { id: 'open-folder', icon: 'folder', name: showWords(), run: () => showInFolder(file) },
     { id: 'save-copy', icon: 'download', name: t('保存副本…'), run: () => saveCopy(file) },
-    { id: 'open-copy', icon: 'copy', name: t('复制路径'), run: () => void copyText(doc.path).then(() => actions.done(t('已复制路径'))) },
+    { id: 'open-copy', icon: 'copy', name: t('复制路径'), run: () => void copyAndSay(doc.path, t('已复制路径')) },
     ...(onChange === undefined ? [] : [null, { id: 'see-change', icon: 'diff' as const, name: t('查看改动'), run: onChange }]),
   ];
   return (

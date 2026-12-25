@@ -12,7 +12,7 @@ import { missedWhy } from './benchrows.ts';
 import { tail } from './extendwords.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { copyText } from './copying.tsx';
+import { copiedWords, copyText, useCopied } from './copying.tsx';
 import { actions, BENCH, useStore, type Message, type Problem } from './store.ts';
 import { openTasks } from './taskview.ts';
 import { terms } from './terminals.ts';
@@ -76,7 +76,7 @@ function Failed({ problem }: { readonly problem: Problem }) {
   const { what, why, raw, note } = problem;
   // With no words for the cause, the cause as it came is what there is to read.
   const [open, setOpen] = useState(why === undefined);
-  const [copied, setCopied] = useState(false);
+  const { how, take } = useCopied();
   const id = useId();
   const head = why === undefined ? what : t('{what}：{why}', { what, why });
   return (
@@ -92,8 +92,8 @@ function Failed({ problem }: { readonly problem: Problem }) {
               <Icon name="right" />
               {t('详情')}
             </button>
-            <button type="button" className="btn quiet small" onClick={() => void copyText([head, ...raw].join('\n')).then(() => setCopied(true))}>
-              {copied ? t('已复制') : t('复制详情')}
+            <button type="button" className="btn quiet small" onClick={() => take(copyText([head, ...raw].join('\n')))}>
+              {copiedWords(how, t('复制详情'))}
             </button>
           </>
         )}

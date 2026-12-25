@@ -3,7 +3,7 @@
 import { failure } from './client.ts';
 import { bridge } from './bridge.ts';
 import { t } from './i18n.ts';
-import { copyText } from './copying.tsx';
+import { copyAndSay } from './copied.ts';
 import { saidSaved } from './saved.ts';
 import { getPrefs } from './prefs.ts';
 import { actions } from './store.ts';
@@ -33,9 +33,7 @@ export async function exportOne(session: string, title: string): Promise<void> {
 
 export async function copyOne(session: string): Promise<void> {
   const markdown = await markdownOf(session);
-  if (markdown === undefined) return;
-  await copyText(markdown);
-  actions.done(t('已复制为 Markdown'));
+  if (markdown !== undefined) await copyAndSay(markdown, t('已复制为 Markdown'));
 }
 
 /** A new session carrying this one on from where it stands. */

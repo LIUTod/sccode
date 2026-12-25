@@ -3,7 +3,7 @@
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { atEnd, box, chat, clearOfSystem, keyIn, pause, present, press, running, show, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
+import { atEnd, box, chat, clearOfSystem, keyIn, ownClipboard, pause, present, press, running, show, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
 
 const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
 const one = <E extends HTMLElement = HTMLElement>(selector: string): E | null => document.querySelector<E>(selector);
@@ -85,10 +85,34 @@ async function documents({ step }: Walk): Promise<void> {
   ]);
   one<HTMLButtonElement>('[data-act="export-svg"]')?.click();
   await pause(500);
+  const clipboard = ownClipboard();
+  const copies = (): string => one('[data-act="copy-picture"]')?.textContent ?? '';
+  one<HTMLButtonElement>('[data-act="copy-picture"]')?.click();
+  await until(() => copies() === '已复制', 5000);
+  const taken = [copies(), ...clipboard.copied];
+  await until(() => copies() === '复制为图片', 3000);
+  clipboard.takes = false;
+  one<HTMLButtonElement>('[data-act="copy-picture"]')?.click();
+  await until(() => copies() === '未能复制', 5000);
+  await step('answer-viewer-copied', [
+    ['answer-picture-there', () => taken[0] === '已复制' && taken[1] instanceof Blob && taken[1].type === 'image/png' && taken[1].size > 1000],
+    ['answer-picture-refused', () => copies() === '未能复制' && clipboard.copied.length === 1],
+  ]);
   one<HTMLButtonElement>('.diagram-view-head .text')?.click();
   await step('answer-viewer-source', [['answer-source', () => (one('.diagram-view-source')?.textContent ?? '').startsWith('flowchart TD')]]);
   press('Escape');
   await until(() => !present('.diagram-view'), 2000);
+  // A key that is only a sign says it in its place.
+  show('.md .of-diff');
+  one<HTMLButtonElement>('.codeblock:has(.of-diff) .code-head .icon')?.click();
+  await until(() => present('.codeblock:has(.of-diff) .copied.failed'), 3000);
+  await step('answer-copy-refused', [['answer-copy-said', () => (one('.codeblock:has(.of-diff) .copied.failed')?.textContent ?? '') === '未能复制']]);
+  clipboard.takes = true;
+  await until(() => !present('.codeblock:has(.of-diff) .copied'), 6000);
+  one<HTMLButtonElement>('.codeblock:has(.of-diff) .code-head .icon')?.click();
+  await until(() => present('.codeblock:has(.of-diff) .copied'), 3000);
+  await step('answer-copy-taken', [['answer-copy-there', () => (one('.codeblock:has(.of-diff) .copied:not(.failed)')?.textContent ?? '') === '已复制' && String(clipboard.copied.at(-1)).includes('withTimeout')]]);
+  clipboard.back();
 
   await sizeTo(480);
   setPrefs({ theme: 'light', language: 'en' });
@@ -262,6 +286,8 @@ export const walk: AreaWalk = {
     'answer-code': '代碼塊：語言和文件名；diff 只有複製；折疊的內容打開', 'answer-fade-gone': '滾到頭不再漸隱', 'answer-diff-named': 'diff 寫著文件名，沒有換行按鈕', 'answer-details-open': '折疊的內容跨幾塊也在裡面',
     'answer-diagram': '流程圖：畫出來的和畫不出來的', 'answer-diagram-drawn': '畫出來了', 'answer-diagram-bad': '寫明原因，標出那一行',
     'answer-viewer': '流程圖鋪滿窗口：先適合窗口', 'answer-viewer-reached': '標題和按鈕不被系統的按鈕壓住，點得到', 'answer-viewer-fits': '整張在畫布裡', 'answer-viewer-moved': '滾輪縮放、拖動平移', 'answer-wheel-zooms': '滾輪放大', 'answer-wheel-point': '指著的那一點不動', 'answer-drag-moves': '拖多少走多少',
+    'answer-viewer-copied': '複製為圖片：剪貼板收下了一次，拒絕了一次', 'answer-picture-there': '收下時寫著已複製，那裡是一張圖片', 'answer-picture-refused': '拒絕時寫著未能複製',
+    'answer-copy-refused': '代碼的複製按鈕：剪貼板拒絕', 'answer-copy-said': '按鈕那裡寫著未能複製', 'answer-copy-taken': '代碼的複製按鈕：剪貼板收下', 'answer-copy-there': '寫著已複製，內容在剪貼板裡',
     'answer-viewer-source': '源碼', 'answer-source': '原文', 'answer-narrow': '480 寬、淺色、英文', 'answer-fits': '沒有東西出界', 'answer-narrow-diagram': '480 寬：流程圖',
     'answer-pictures': '回答裡的本地圖片：項目裡的直接顯示', 'answer-pictures-two': '兩張都在（PNG 和 SVG）', 'answer-pictures-whole': '原比例', 'answer-pictures-named': '顯示不了的寫名字', 'answer-picture-big': '太大：名字、大小、「打开」', 'answer-picture-none': '沒有的、在項目外的：「图片无法显示」', 'answer-picture-web': '網上的圖仍是鏈接',
     'answer-picture-large': '點開放大', 'answer-picture-larger': '比原處大', 'answer-picture-held': '焦點在大圖上', 'answer-picture-saved': '大圖：另存為', 'answer-picture-save': '存成一個圖片文件，名字帶時間', 'answer-pictures-narrow': '圖片：480 寬、淺色、英文', 'answer-picture-back': 'Esc 關掉，焦點回到原處',

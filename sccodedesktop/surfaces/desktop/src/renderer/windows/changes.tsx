@@ -23,7 +23,7 @@ import { Choose } from '../choose.tsx';
 import type { Comment } from '../comments.ts';
 import { CommitBox, Tick } from '../committing.tsx';
 import { Empty, Segmented, Waiting } from '../controls.tsx';
-import { copyText } from '../copying.tsx';
+import { copyAndSay } from '../copied.ts';
 import type { ChangePlace, DifferenceHandle, Parts, Range } from '../difference.tsx';
 import { Counts, FileSides, Kind, Lines, PathName } from '../filechange.tsx';
 import type { MenuItem } from '../floating.tsx';
@@ -38,7 +38,7 @@ import { change, mark, resolve, useRepository } from '../repository.ts';
 import { closeAll, useRequest } from '../requests.ts';
 import { commentsOf, nameIn, setComments, setLooks, setView, useComments, useHead, useLooks, useSides, useTurnChanged, useView, useWhole, useWidth, type Scope, type Sides, type View } from '../review.ts';
 import { transcriptOf } from '../steady.ts';
-import { actions, useStore, type SessionState } from '../store.ts';
+import { useStore, type SessionState } from '../store.ts';
 import { Settling } from '../settling.tsx';
 import { useTakingBack } from '../takingback.tsx';
 import { askedOf } from '../turnwords.ts';
@@ -444,7 +444,7 @@ function FileInFront({ session, file, scope, parting, turn, now, name, wide, pla
       {text && layout === 'column' ? <Tool icon="wrap" on={looks.wrap} label={t('自动换行')} onClick={() => setLooks({ wrap: !looks.wrap })} /> : null}
       {back.file}
       {kindOf(file) === 'gone' ? null : <OpenIn project={session.project} path={path} line={() => handle.current?.here()} compact />}
-      <Tool icon="copy" label={t('复制路径')} onClick={() => void copyText(path).then(() => actions.done(t('已复制路径')))} />
+      <Tool icon="copy" label={t('复制路径')} onClick={() => void copyAndSay(path, t('已复制路径'))} />
     </div>
   );
   const body =

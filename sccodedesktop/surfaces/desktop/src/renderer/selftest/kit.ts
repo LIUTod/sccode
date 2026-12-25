@@ -54,6 +54,28 @@ export function show(selector: string): void {
   document.querySelector(selector)?.scrollIntoView({ block: 'center' });
 }
 
+/** A clipboard of the page's own for as long as it is wanted: the person's is not touched. `takes`: whether it takes what is copied. */
+export function ownClipboard(): { readonly copied: (string | Blob)[]; takes: boolean; back: () => void } {
+  const refused = (): Promise<never> => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+  const its = {
+    copied: [] as (string | Blob)[],
+    takes: true,
+    back: (): void => {
+      Reflect.deleteProperty(navigator, 'clipboard');
+      Reflect.deleteProperty(document, 'execCommand');
+    },
+  };
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => (its.takes ? void its.copied.push(text) : refused()),
+      write: async ([item]: ClipboardItem[]) => (its.takes ? void its.copied.push(await item!.getType(item!.types[0]!)) : refused()),
+    },
+  });
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: () => false });
+  return its;
+}
+
 /** A key as a person presses it: where the keys are, so that what is innermost hears it first. */
 export const press = (key: string): void => void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 /** Where words are typed now: the input, or in its place the field of the question that waits. */
