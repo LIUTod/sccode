@@ -556,7 +556,7 @@ describe('the agent’s terminals', () => {
 
   it('a task given to a program with a box: Enter sends it, however slow it draws, and what comes back is its screen', async () => {
     const { call, terminals } = world();
-    await call('open', { command: `${node} box.cjs 250` });
+    await call('open', { command: `${node} box.cjs 400` });
     await call('wait', { terminal: 1, until: 'waited' });
     const one = await call('type', { terminal: 1, text: 'fix the test in a.ts', enter: true });
     expect(one.text).toContain('sent: "fix the test in a.ts"');

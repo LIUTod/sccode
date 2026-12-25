@@ -264,7 +264,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     return undefined;
   };
 
-  /** `shows`: a prompt draws what it is given. On a busy computer that comes later than what is still for a moment is taken for done: it is waited for first. */
+  /** `shows`: a prompt draws what it is given, and a program with a box what came of Enter. On a busy computer that comes later than what is still for a moment is taken for done: it is waited for first. */
   const settle = async (one: Terminal, ended: number, ctx: HandContext, shows = false): Promise<void> => {
     const began = performance.now();
     if (shows) await one.settled({ until: () => one.quiet < performance.now() - began, maxMs: SHOWN_MS, signal: ctx.signal });
@@ -315,7 +315,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       if (no !== undefined) return no;
       sent.pressed('\r');
     }
-    await settle(one, ended, ctx, prompt);
+    await settle(one, ended, ctx, prompt || (box && enter));
     // Whether the program took it, or the text still stands in its box, is read off all of its screen.
     return box && enter && one.busy ? screenOf(one, first) : after(one, first);
   };
