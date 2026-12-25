@@ -57,6 +57,21 @@
 .is-settings .btn:focus-visible, .is-settings .link:focus-visible { outline-offset: 2px; }
 .is-settings .btn svg { width: 14px; height: 14px; }
 .is-settings .btn.quiet.danger { color: var(--bad); }
+/* The person's own instructions (`personal.tsx`): the file as one sheet, its place and how it stands above its words; it lights up while they are written. */
+.personal { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 12px; border-radius: var(--r-well); background: var(--sunk); }
+.personal:is(.pointed, :has(> .personal-text:focus)) { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.personal-head { display: flex; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--edge); }
+.personal-head > .path { flex: 1; color: var(--fg-3); }
+.personal-head > :not(.path) { flex: none; }
+.personal > .personal-text { field-sizing: content; width: 100%; min-height: 84px; max-height: 320px; padding: 12px 0; resize: none; border: 0; outline: none; background: transparent; color: var(--fg); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; scrollbar-width: thin; }
+.personal > .personal-said { display: flex; align-items: center; gap: 8px 12px; margin: 0; padding: 8px 0 12px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.personal > .personal-said + .personal-text { padding-top: 0; }
+.personal > [role="alert"] { margin: 12px 0 0; }
+/* The two versions lie on the sheet itself, from one side to the other. */
+.personal > .personal-sides { margin: 8px -12px 0; }
+.personal > .personal-sides > :first-child { max-height: 320px; border-radius: 0 0 var(--r-well) var(--r-well); background: none; }
+/* The files of instructions a session read (`windows/budget.tsx`): one after the other as words, a long path going on in the next line. */
+.set-row[data-row="instructed"] button { display: inline; text-align: start; overflow-wrap: anywhere; }
 .set-hint, .set-text { margin: 0; font-size: 12px; line-height: 20px; color: var(--fg-3); }
 .set-text.within { padding: 8px 0; }
 .set-hint code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; user-select: text; }

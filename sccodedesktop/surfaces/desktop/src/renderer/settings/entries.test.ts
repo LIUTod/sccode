@@ -15,6 +15,11 @@ describe('the settings', () => {
     expect(SECTIONS.map((one) => one.id)).toContain(entryOf('stay').section);
   });
 
+  it('the person\'s own instructions are found by the name of their file, and by what they are for', () => {
+    for (const query of ['AGENTS.md', '偏好', '提示词', 'instructions', 'preferences']) expect(found(query), query).toContain('personal');
+    expect(found('personal', ['personal'])).toEqual([]);
+  });
+
   it('one with a page of its own is opened there, any other in its section', () => {
     expect((['keys', 'import', 'computer', 'stay', 'room'] as const).map(placeOf)).toEqual(['keys', 'data', 'computer', 'general', 'data']);
   });

@@ -3,9 +3,11 @@
 import type { NoteKind } from '@sccode/home/format';
 import { changeSettings, localZone, readSettings, type SearchHit } from '@sccode/home/store';
 
+import type { Edited } from '../byhand.ts';
 import { dayIn } from '../digest.ts';
 import { formerly } from '../moved.ts';
 import { notedSince, notesView, openNotebook, type NoteAbout, type NotedReview, type NotesView } from '../notebook.ts';
+import { personalOf, savePersonal, type Personal } from '../personal.ts';
 import { openReviews } from '../reviews.ts';
 import type { HostArea, HostParts } from './kit.ts';
 
@@ -26,7 +28,9 @@ export type Requests =
   /** Other words for a note, named by its line as it stands; what it rests on stays. */
   | { readonly kind: 'note-edit'; readonly about: NoteAbout; readonly project?: string; readonly line: string; readonly text: string }
   /** A note taken out (`forget`) put back, before the line it stood before. */
-  | { readonly kind: 'note-back'; readonly about: NoteAbout; readonly project?: string; readonly line: string; readonly before?: string };
+  | { readonly kind: 'note-back'; readonly about: NoteAbout; readonly project?: string; readonly line: string; readonly before?: string }
+  /** The person's own instructions for every agent (`session/personal.ts`); `save` writes them first, over what they were changed from (`Edit`). */
+  | { readonly kind: 'own-instructions'; readonly save?: { readonly text: string; readonly was?: string } };
 export type Answers =
   /**
    * `close`: no turn holds every word, these hold most of them. `reading`: records are still being read for the index
@@ -39,6 +43,8 @@ export type Answers =
   | { readonly noted: readonly NotedReview[] }
   /** The line as it is written now. */
   | { readonly line: string }
+  /** As the file is now; `edited`: how saving went. Neither where this host was given no folder of the person's. */
+  | { readonly personal: Personal; readonly edited?: Edited }
   | object;
 export type Notices =
   /** The notes changed: kept, tidied, or changed by the person. */
@@ -82,7 +88,7 @@ export function memory(parts: HostParts): HostArea<Requests, Answers> {
   /** Calls of `remember` under way, by session and call. */
   const remembering = new Set<string>();
   return {
-    kinds: ['search', 'memory-settings', 'notes', 'notes-kept', 'note-add', 'note-edit', 'note-back'],
+    kinds: ['search', 'memory-settings', 'notes', 'notes-kept', 'note-add', 'note-edit', 'note-back', 'own-instructions'],
     async handle(request) {
       switch (request.kind) {
         case 'notes': {
@@ -106,6 +112,12 @@ export function memory(parts: HostParts): HostArea<Requests, Answers> {
           await notebook.putBack(request.about, request.project, request.line, request.before);
           parts.tell({ notice: 'notes' });
           return {};
+        case 'own-instructions': {
+          const { user } = parts.setup;
+          if (user === undefined) return {};
+          const edited = request.save === undefined ? undefined : await savePersonal(parts.home.root, user, request.save);
+          return { personal: personalOf(parts.home.root, user), ...(edited === undefined ? {} : { edited }) };
+        }
         default:
       }
       if (request.kind === 'memory-settings') {

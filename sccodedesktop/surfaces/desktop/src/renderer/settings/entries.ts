@@ -75,6 +75,7 @@ export const ENTRIES = {
   fallbackModel: { section: 'models', name: phrase('备用模型'), note: phrase('当前模型持续无法使用时，本轮由备用模型继续'), words: phrase('后备 故障 繁忙 切换模型') },
   mode: { section: 'permissions', name: phrase('权限模式'), words: phrase('新会话 默认 批准 自动 完全放行') },
   rules: { section: 'permissions', name: phrase('规则'), note: phrase('不再请求批准的操作和始终禁止的操作'), words: phrase('允许 禁止 命令 文件夹 网站') },
+  personal: { section: 'memory', name: phrase('个人说明'), note: phrase('全部项目的会话都会读取'), words: phrase('偏好 习惯 指令 规则 提示词 AGENTS.md') },
   keep: { section: 'memory', name: phrase('自动记录笔记'), note: phrase('会话结束后提取可复用的内容'), words: phrase('记忆 笔记') },
   lookBack: { section: 'memory', name: phrase('自动查找以前的会话'), note: phrase('新会话开始时附上相关的以前会话，查找使用 token'), words: phrase('记忆 历史 以前') },
   grow: { section: 'memory', name: phrase('自动改进工作方式'), note: phrase('试用新的工作方式和 Agent 编写的技能；撤销、停止、更正增多时自动恢复原样'), words: phrase('成长 工作方式 试用') },

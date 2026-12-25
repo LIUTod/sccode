@@ -2,6 +2,14 @@
 
 export const words: Readonly<Record<string, string>> = {
   '权限|section': 'Permissions',
+  // settings/personal.tsx
+  个人说明: 'Personal instructions',
+  全部项目的会话都会读取: 'Read in sessions of every project',
+  '偏好 习惯 指令 规则 提示词 AGENTS.md': 'preferences habits instructions rules prompt AGENTS.md',
+  '全部项目的会话都会读取，修改从新会话起生效。其他使用此文件的 Agent 同样读取。停止输入后自动保存。': 'Read in sessions of every project; changes apply from the next session. Other agents that use this file read it too. Saved when typing stops.',
+  尚未创建: 'Not created yet',
+  '例如：回答使用简体中文；提交说明使用英文': 'For example: answer in English; keep commit messages to one line',
+  '共 {n} 个字符，会话最多读取 {most} 个': '{n} characters; a session reads at most {most}',
   '未能更改：{why}': 'Could not change: {why}',
   '没有与「{query}」相关的设置': 'No settings match “{query}”',
   '{n} 项匹配': '{n} {n|match|matches}',

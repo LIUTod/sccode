@@ -167,6 +167,8 @@ const REQUESTS = [
   'old-setup',
   'open',
   'output',
+  // The person's own instructions for every agent, read and changed in the settings (`personal.ts`): the window showed nothing of a file every session is told.
+  'own-instructions',
   'presence',
   'projects',
   'questions',

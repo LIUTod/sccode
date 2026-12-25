@@ -29,6 +29,7 @@ export const words: Readonly<Record<string, string>> = {
   '该文件在磁盘上已被修改。− 为磁盘上的版本，+ 为你的修改。': 'The file changed on disk. − is the version on disk, + is yours.',
   '该文件在磁盘上已被修改，你的修改尚未保存。': 'The file changed on disk. Your changes are not saved.',
   合并两边的修改: 'Merge both',
+  两处修改没有重叠: 'The two changes do not overlap',
   '两处修改没有重叠，合并后仍需保存': 'The two changes do not overlap; the result still has to be saved',
   用我的修改覆盖: 'Overwrite with mine',
   使用磁盘上的版本: 'Use the version on disk',

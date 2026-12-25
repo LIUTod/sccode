@@ -251,7 +251,7 @@ const countLines = (text: string): number => {
   for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) n += 1;
   return n;
 };
-const whyFixed = (fixed: Fixed): string =>
+export const whyFixed = (fixed: Fixed): string =>
   fixed.why === 'encoding'
     ? t('该文件的编码无法原样写回，不能在此编辑。')
     : fixed.why === 'lines'
@@ -259,7 +259,7 @@ const whyFixed = (fixed: Fixed): string =>
       : fixed.why === 'line'
         ? t('该文件有一行长达 {n} 个字符，不能在此编辑。', { n: fixed.n.toLocaleString('en-US') })
         : '';
-const whySaid = ({ why, said = '' }: Edited, view: FileView | undefined): string =>
+export const whySaid = ({ why, said = '' }: Edited, view: FileView | undefined): string =>
   why === 'letters' ? t('未保存：该文件的编码（{encoding}）不包含字符 {letters}', { encoding: (view?.encoding ?? 'utf-8').toUpperCase(), letters: said }) : t('未保存：{error}', { error: whyOf(said).why ?? said });
 
 interface WordsProps extends Omit<Parameters<typeof Paper>[0], 'handle' | 'text'> {
@@ -284,20 +284,22 @@ interface ClashProps {
   readonly state: Extract<Stands, { is: 'moved' }> | undefined;
   readonly compared: boolean;
   readonly busy: boolean;
+  /** What is chosen is saved with it; else it is still to be. */
+  readonly atOnce?: boolean;
   readonly onCompare: () => void;
   readonly onBoth: (both: string) => void;
   readonly onMine: () => void;
   readonly onTheirs: () => void;
 }
 /** The file on the disk is not the one the changes were begun from: what there is to choose. */
-function Clash({ gone, state, compared, busy, onCompare, onBoth, onMine, onTheirs }: ClashProps) {
+export function Clash({ gone, state, compared, busy, atOnce = false, onCompare, onBoth, onMine, onTheirs }: ClashProps) {
   const both = state?.both;
   return (
     <div className="fs-clash" role="alert">
       <p>{gone ? t('该文件已从磁盘上删除，你的修改尚未保存。') : state?.theirs === undefined ? t('该文件在磁盘上已不是可编辑的文本，你的修改尚未保存。') : compared ? t('该文件在磁盘上已被修改。− 为磁盘上的版本，+ 为你的修改。') : t('该文件在磁盘上已被修改，你的修改尚未保存。')}</p>
       <span className="fs-ways">
         {both === undefined ? null : (
-          <button type="button" className="btn primary small" data-act="both" disabled={busy} title={t('两处修改没有重叠，合并后仍需保存')} onClick={() => onBoth(both)}>
+          <button type="button" className="btn primary small" data-act="both" disabled={busy} title={atOnce ? t('两处修改没有重叠') : t('两处修改没有重叠，合并后仍需保存')} onClick={() => onBoth(both)}>
             {t('合并两边的修改')}
           </button>
         )}

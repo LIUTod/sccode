@@ -1,18 +1,26 @@
 /** One session: its budget and what is used of it, how full its context is and what that is made of, how fast the model answers. */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { Composition, Told } from '@sccode/session/requests/work';
+import { toldFiles } from '@sccode/session/toldfiles';
 import { transcript } from '@sccode/session/transcript';
 
+import { bridge } from '../bridge.ts';
 import { Segmented } from '../controls.tsx';
 import { CopyButton } from '../copying.tsx';
 import { phrase, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { HANDOFF, metersOf, nearly, percent, purseOf, seconds, sharesOf, tokens } from '../meters.ts';
 import { setPrefs, usePrefs } from '../prefs.ts';
+import { openFile } from '../projectfiles.ts';
+import { nameIn } from '../review.ts';
+import { shortPath, showWords } from '../saved.ts';
 import { More, Part } from '../sections.tsx';
+import { own } from '../settings/instructions.ts';
+import { openSettings } from '../settings/nav.ts';
 import { Field } from '../settings/parts.tsx';
+import { useOwn } from '../settings/personal.tsx';
 import { actions, type SessionState } from '../store.ts';
 import { grouped } from '../taskdrafts.ts';
 import { amountOf } from '../taskrows.ts';
@@ -40,8 +48,8 @@ const ORDER: readonly PartId[] = ['system', 'tools', 'talk', 'known', 'files'];
 /** A part for each kind, always the same five. */
 const partsOf = (made: Composition, used: number): readonly { readonly id: PartId; readonly tokens: number; readonly share: number }[] => sharesOf(ORDER.map((id) => made[id]), used).map((part, at) => ({ ...part, id: ORDER[at]! }));
 
-/** What the model is given of one kind, as it is given: nothing goes to it that the person cannot read. */
-function Given({ session, part, id }: { readonly session: SessionState; readonly part: PartId; readonly id: string }) {
+/** What the model is told beside what was said, asked again after each answer of the model's. */
+function useTold(session: SessionState): Told | undefined {
   const [told, setTold] = useState<Told | undefined>();
   const last = useMemo(() => lastAsked(session.lines), [session.lines]);
   useEffect(() => {
@@ -51,6 +59,11 @@ function Given({ session, part, id }: { readonly session: SessionState; readonly
       live = false;
     };
   }, [session.id, last]);
+  return told;
+}
+
+/** What the model is given of one kind, as it is given: nothing goes to it that the person cannot read. */
+function Given({ told, part, id }: { readonly told: Told | undefined; readonly part: PartId; readonly id: string }) {
   const text = told === undefined ? undefined : part === 'system' ? [told.system, told.here].filter((one) => one !== '').join('\n\n') : part === 'tools' ? told.tools.map(({ name, description, parameters }) => `${name}\n${description}\n${JSON.stringify(parameters)}`).join('\n\n') : part === 'known' ? told.known : told.words.join('\n\n');
   return (
     <div className="ctx-given" id={id}>
@@ -131,8 +144,13 @@ function Purse({ session }: { readonly session: SessionState }) {
   );
 }
 
+interface MadeProps {
+  readonly session: SessionState;
+  readonly made: Composition;
+  readonly used: number;
+}
 /** What the context is made of: the same five kinds, each to be read as it is sent. */
-function Made({ session, made, used }: { readonly session: SessionState; readonly made: Composition; readonly used: number }) {
+function Made({ session, made, used, told }: MadeProps & { readonly told: Told | undefined }) {
   const held = useTurnsHeld(session);
   const [reads, setReads] = useState<PartId | undefined>();
   const parts = partsOf(made, used);
@@ -172,10 +190,64 @@ function Made({ session, made, used }: { readonly session: SessionState; readonl
           )}
           <span className="tk">{tokens(part.tokens)}</span>
           <span className="pc">{part.share > 0 && part.share < 0.005 ? '<1%' : `${String(Math.round(part.share * 100))}%`}</span>
-          {reads === part.id ? <Given session={session} part={part.id} id={`ctx-${part.id}`} /> : null}
+          {reads === part.id ? <Given told={told} part={part.id} id={`ctx-${part.id}`} /> : null}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The files of instructions the session was told, in their order, and those left out; each opens where it is read and changed. */
+function Instructed({ session, told }: { readonly session: SessionState; readonly told: Told }) {
+  useOwn();
+  const mine = own.use((now) => now.personal?.path);
+  const { read, left } = useMemo(() => toldFiles(`${told.system}\n\n${told.here}`), [told]);
+  if (read.length === 0 && left === undefined) return null;
+  const inside = nameIn(session);
+  const wayTo = (path: string): readonly [name: string, goes: string, go: () => void] =>
+    path === mine
+      ? [shortPath(path), t('在设置中打开'), () => openSettings('memory', 'personal')]
+      : inside(path) === path
+        ? [shortPath(path), showWords(), () => void bridge.showFile(path)]
+        : [inside(path), t('在「文件」中打开'), () => openFile(session, inside(path))];
+  const links = (paths: readonly string[]): ReactNode =>
+    paths.map((path, at) => {
+      const [name, goes, go] = wayTo(path);
+      return (
+        <Fragment key={path}>
+          {at === 0 ? null : ' · '}
+          <button type="button" className="link quiet" title={`${path}\n${goes}`} onClick={go}>
+            {name}
+          </button>
+        </Fragment>
+      );
+    });
+  const [before, after] = left === undefined ? [] : t('合计超过 {most} 个字符，未读取：{paths}', { most: left.most.toLocaleString('en-US') }).split('{paths}');
+  return (
+    <div className="set-row" data-row="instructed">
+      <div className="set-name">
+        <span>{t('已读取的说明文件')}</span>
+        {read.length === 0 ? null : <small>{links(read)}</small>}
+        {left === undefined ? null : (
+          <small>
+            {before}
+            {links(left.files)}
+            {after}
+          </small>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** What is folded under the whole: the kinds, and the files of instructions among them. */
+function Inside(props: MadeProps) {
+  const told = useTold(props.session);
+  return (
+    <>
+      <Made {...props} told={told} />
+      {told === undefined ? null : <Instructed session={props.session} told={told} />}
+    </>
   );
 }
 
@@ -213,7 +285,7 @@ function Context({ session }: { readonly session: SessionState }) {
       </div>
       {made === undefined ? null : (
         <More name={t('构成')} now={most.map((part) => `${t(KINDS[part.id])} ${String(Math.round(part.share * 100))}%`).join(' · ')}>
-          <Made session={session} made={made} used={used} />
+          <Inside session={session} made={made} used={used} />
         </More>
       )}
     </Part>

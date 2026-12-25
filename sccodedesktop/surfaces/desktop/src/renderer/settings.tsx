@@ -26,6 +26,7 @@ import { find, goTo, nav, type PageId } from './settings/nav.ts';
 import { noticeControls } from './settings/notices.tsx';
 import { Marked } from './settings/parts.tsx';
 import { permissionControls, Permissions } from './settings/permissions.tsx';
+import { useOwn } from './settings/personal.tsx';
 import { serviceControls } from './settings/service.tsx';
 import { systemControls } from './settings/system.tsx';
 import { updateControls, useUpdates } from './settings/updates.tsx';
@@ -46,8 +47,9 @@ const VALUES: Partial<Record<EntryId, () => string>> = {
 function Found({ query }: { readonly query: string }) {
   usePrefs();
   const growing = useGrowing();
+  const personal = useOwn();
   const updates = useUpdates();
-  const hidden: EntryId[] = [...(growing ? [] : (['keep', 'lookBack', 'grow'] as const)), ...(updates === undefined ? (['update', 'autoUpdate'] as const) : []), ...(updates?.previews === true ? [] : (['channel'] as const))];
+  const hidden: EntryId[] = [...(personal ? [] : (['personal'] as const)), ...(growing ? [] : (['keep', 'lookBack', 'grow'] as const)), ...(updates === undefined ? (['update', 'autoUpdate'] as const) : []), ...(updates?.previews === true ? [] : (['channel'] as const))];
   const words = wordsIn(query);
   const hits = found(query, hidden);
   if (words.length === 0) return <p className="set-hint">{t('按名称和说明搜索全部分区。')}</p>;

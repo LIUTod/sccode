@@ -1,8 +1,8 @@
 /**
- * Whether it keeps notes by itself, looks for the earlier sessions a new one is about, and changes its own way of
- * working (记忆). The switches belong
- * to the areas `memory` and `growth` (`session/requests/`); each is shown only while the service answers its request (an
- * older service still running may not).
+ * What the person tells every agent, and whether it keeps notes by itself, looks for the earlier sessions a new one is
+ * about, and changes its own way of working (记忆). The switches belong to the areas `memory` and `growth`
+ * (`session/requests/`); each is shown only while the service answers its request (an older service still running may
+ * not).
  */
 
 import { useEffect, useState } from 'react';
@@ -19,6 +19,7 @@ import type { Asking } from '../client.ts';
 import type { Control, Controls } from './controls.ts';
 import { entryOf, type EntryId } from './entries.ts';
 import { Row } from './parts.tsx';
+import { Personal } from './personal.tsx';
 import { sentBy } from './sent.ts';
 
 interface Upkeep {
@@ -111,6 +112,7 @@ export function Growing() {
   useEffect(() => void refresh(), []);
   return (
     <>
+      <Personal />
       {problem === undefined ? null : (
         <p className="set-problem" role="alert">
           {problem}

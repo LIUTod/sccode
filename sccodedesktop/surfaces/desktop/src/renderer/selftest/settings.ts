@@ -191,6 +191,9 @@ export const walk: AreaWalk = {
     'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-one-name': '膠囊、菜單和設置裡是同一個名稱', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
     'set-more': '同一家再接模型：沿用已存的密鑰，一次勾兩個，不重貼', 'set-more-ready': '沒有密鑰框，寫著掩碼；接過的標「已接入」不能再選，最新的一個已勾上，光標在它上面', 'set-more-done': '三個模型共用一把密鑰，各自測過', 'set-more-key': '選「使用另一个密钥」才有密鑰框，光標在裡面', 'set-more-kept': '兩個都接上，三個共用一把密鑰', 'set-key-page': '常用服務商：密鑰框右上角有「获取密钥」', 'set-key-page-there': '有直達鏈接；沒有核實過的服務沒有', 'set-here': '本機模型：查找後列出', 'set-here-found': '找到一個服務、兩個模型',
     'set-address': '手動填寫：讀取模型列表', 'set-address-listed': '列出了模型', 'set-row-bad': '已接入的一個密鑰失效：紅字寫明，「更換密鑰」直接到密鑰框', 'set-row-bad-said': '一行寫著密鑰無效', 'set-key-kept': '密鑰寫到一半，先改了上下文大小', 'set-key-typed': '寫到一半的密鑰還在', 'set-size-focus': '焦點還在那一欄', 'set-rules-one': '連按兩次「移除」，只移除那一條', 'set-key-shared': '在一處換密鑰，共用它的三個一起換、一起測試', 'set-row-bad-key': '光標在密鑰框', 'set-default-moved': '設為默認：標記換到另一個', 'set-permissions': '權限（板子 7.3）：默認檔、允許、禁止', 'set-rule-refused': '不合規矩的規則：寫明原因', 'set-rule-refused-said': '說明允許的命令只能是一條', 'set-rules': '移除一條以後', 'set-rules-two': '各一條，允許在前', 'set-rule-undone': '移除後撤銷，回到原處',
+    'set-personal': '記憶：個人說明，還沒有這個文件', 'set-personal-none': '寫著位置和「尚未创建」', 'set-personal-saved': '寫了三行，停下以後自己保存', 'set-personal-kept': '文件建好了，一字不差，末尾有換行',
+    'set-personal-moved': '別的程序同時改了這個文件', 'set-personal-stands': '它寫的還在，沒有被蓋過', 'set-personal-ways': '合併、用我的、用磁盤上的、查看差異，四條路都在', 'set-personal-both': '合併兩邊的修改', 'set-personal-merged': '兩邊改的都在，一次就保存了',
+    'set-personal-read': '用量小窗：這個會話讀取了哪些說明文件', 'set-personal-listed': '個人的在前，項目的在後', 'set-personal-emptied': '從那一行回到設置，把內容清空', 'set-personal-empty': '文件是空的，仍在原處',
     'set-growing': '權限最下面：自動記錄筆記、自動查找以前的會話、自動改進工作方式（關掉以後）', 'set-growing-both': '三個開關都在', 'set-growing-off': '關掉以後，服務說的也是關', 'set-growing-sent': '每一行寫著開了以後把什麼發給哪個模型的服務',
     'set-computer': '本機（板子 5.6）', 'set-computer-facts': '七項，瀏覽器也在', 'set-keys': '快捷鍵：從「通用」進去的一頁，分三塊', 'set-keys-there': '按這個系統寫，有回到「通用」的路', 'set-about': '數據：導入和導出、存儲', 'set-about-order': '數據位置寫成 ~ 或原樣', 'set-data': '數據：佔用空間、清除緩存、導出', 'set-data-sizes': '各類大小讀到了', 'set-exported': '導出到一個新文件夾', 'set-report': '關於：系統信息', 'set-report-private': '系統信息裡沒有路徑和用戶名', 'set-no-licences': '不列依賴和許可',
     'set-setup': '導入：舊應用的模型連接、MCP 服務、定時任務，導入前先列出來', 'set-setup-kinds': '三類都在，默認全選', 'set-setup-list': '逐項選擇：舊應用的模型連接', 'set-setup-why': '帶不過來的寫明原因', 'set-setup-no-key': '寫著「含密鑰」和地址，密鑰本身哪裡都沒有', 'set-setup-done': '一次導入以後：每一類各一行，寫著數目，能點過去看', 'set-setup-there': '四類都在；原文件夹不在的一個等著選位置', 'set-setup-models': '兩個連接在模型裡，有密鑰；原有的都在，默認模型不變', 'set-setup-masked': '界面和它收到的設置裡都沒有密鑰', 'set-setup-paused': '定時任務導入後都是暫停的',
@@ -659,8 +662,32 @@ export const walk: AreaWalk = {
     await step('set-light-look');
     await inTheme('dark');
 
-    // Memory and growth: each switch is the service's own setting, asked again after it is turned.
+    // The person's own instructions, the file itself: saved when typing rests, never over what another program wrote.
     goTo('memory');
+    const sheet = '[data-row="personal"]';
+    const head = (): string => text(`${sheet} .personal-head`);
+    const written = (): Promise<boolean> => until(() => head().includes('已保存'), 5000);
+    const instructions = async (save?: { readonly text: string; readonly was?: string }): Promise<{ readonly text?: string; readonly hash?: string }> => {
+      const answer = await actions.ask({ kind: 'own-instructions', ...(save === undefined ? {} : { save }) });
+      return ('personal' in answer ? answer.personal.file : undefined) ?? {};
+    };
+    await until(() => present(`${sheet} textarea`), 3000);
+    await step('set-personal', [['set-personal-none', () => head().includes('.agents') && head().includes('尚未创建') && !present(`${sheet} [data-act="show-own"]`)]]);
+    setField(`${sheet} textarea`, '回答使用简体中文。\n提交说明使用英文。\n先说结论。');
+    await written();
+    const begun = await instructions();
+    await step('set-personal-saved', [['set-personal-kept', () => begun.text === '回答使用简体中文。\n提交说明使用英文。\n先说结论。\n']]);
+    await instructions({ text: '回答使用简体中文。\n提交说明使用英文。\n先说结论，再说依据。', was: begun.hash ?? '' });
+    setField(`${sheet} textarea`, '回答使用简体中文，用词中性。\n提交说明使用英文。\n先说结论。');
+    await until(() => present(`${sheet} [data-act="both"]`), 5000);
+    const theirs = await instructions();
+    await step('set-personal-moved', [['set-personal-stands', () => theirs.text === '回答使用简体中文。\n提交说明使用英文。\n先说结论，再说依据。\n'], ['set-personal-ways', () => ['both', 'mine', 'theirs', 'compare'].every((act) => present(`${sheet} [data-act="${act}"]`))]]);
+    click(`${sheet} [data-act="both"]`);
+    await written();
+    const merged = await instructions();
+    await step('set-personal-both', [['set-personal-merged', () => merged.text === '回答使用简体中文，用词中性。\n提交说明使用英文。\n先说结论，再说依据。\n' && !present(`${sheet} .fs-clash`)]]);
+
+    // Memory and growth: each switch is the service's own setting, asked again after it is turned.
     const upkeep = (): HTMLElement[] => all('[data-row="keep"] .switch, [data-row="lookBack"] .switch, [data-row="grow"] .switch');
     const stands = async (): Promise<string> => {
       const [notes, growing] = [await actions.ask({ kind: 'memory-settings' }), await actions.ask({ kind: 'growth' })];
@@ -921,6 +948,26 @@ export const walk: AreaWalk = {
     await step('set-english-about', [['set-english-fits', fits]]);
     setPrefs({ language: 'zh', theme: before.theme });
     goTo('look');
+    press('Escape');
+    await until(() => !present('.is-settings'), 3000);
+
+    // A session begun now is told the person's own instructions and its project's: its usage names both files, and leads back to the first.
+    await actions.newSession(bridge.selftestProject.replace(/[^\\/]+$/, 'beside/api'));
+    await actions.send('side: check');
+    await until(running, 5000);
+    await until(() => (approveAll(), !running()), 60_000);
+    toggleSmallWindow('budget');
+    await until(() => present('.budget .part-more > button'), 5000);
+    click('.budget .part-more > button');
+    await until(() => all(`${row('instructed')} button`).length === 2, 5000);
+    $(row('instructed'))?.scrollIntoView({ block: 'center' });
+    await step('set-personal-read', [['set-personal-listed', () => /[\\/]\.agents[\\/]AGENTS\.md AGENTS\.md$/.test(all(`${row('instructed')} button`).map((one) => one.textContent).join(' '))]]);
+    click(`${row('instructed')} button`);
+    await until(() => present(`.is-settings ${sheet} textarea`), 5000);
+    setField(`${sheet} textarea`, '');
+    await written();
+    const emptied = await instructions();
+    await step('set-personal-emptied', [['set-personal-empty', () => emptied.text === '' && !head().includes('尚未创建')]]);
     press('Escape');
     await until(() => !present('.is-settings'), 3000);
     actions.activate(session);
