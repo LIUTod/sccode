@@ -135,6 +135,12 @@ const PNG_POINTS = 500_000;
 /** In how many moves the pointer goes from one place to another while it drags. */
 const DRAG_STEPS = 14;
 
+/** Asked, and nothing came for so long (ms). */
+class Unanswered extends Error {
+  constructor(ms: number) {
+    super(`the page did not answer within ${String(Math.round(ms / 1000))} s`);
+  }
+}
 /** A page that cannot answer now: a dialog is open. */
 export class Blocked extends Error {}
 /** What was asked of a page was lost when it went on to another. */
@@ -201,6 +207,8 @@ export class Page {
   readonly #within = new Map<string, { readonly frame: string; readonly at: number }>();
   /** The last reading's numbers, by what they stand for: a page that is loaded again gives them to the same things (`reader.js`). */
   #had: { readonly url: string; readonly names: Readonly<Record<string, string>>; readonly context: number | undefined } | undefined;
+  /** The worlds that left a question unanswered, and since when: they may answer again. */
+  readonly #silent = new WeakMap<object, number>();
   readonly #wakes = new Set<() => void>();
   #cast: string | undefined;
   #size: { readonly width: number; readonly height: number; readonly quality: number } | undefined;
@@ -656,22 +664,38 @@ export class Page {
     if (crashed()) throw new Error(CRASHED);
     const other = this.#keeper.blockedBy(this);
     if (this.dialog !== undefined || other !== undefined) throw new Blocked(other === undefined ? 'a dialog is open on it' : `a dialog is open on page ${String(other.number)}, and this page waits for it too`);
-    throw new Error(`the page did not answer within ${String(ms / 1000)} s`);
+    throw new Unanswered(ms);
   }
 
-  /** Runs something in the reader's world of a frame. */
+  /**
+   * Runs something in the reader's world of a frame. One that left a question unanswered is not asked for the small
+   * things (those with less time than `ANSWER_MS`) until it answers again, and for the others the time counts from that
+   * first question on: a page whose script never ends is waited for once, not by each question anew.
+   */
   async #ask(frame: string, expression: string, ms = ANSWER_MS, byValue = true): Promise<unknown> {
     for (let attempt = 0; ; attempt += 1) {
       if (!(await this.until(() => this.#worlds.has(frame) || this.dialog !== undefined || this.gone, 3000)) || !this.#worlds.has(frame)) {
         if (this.dialog !== undefined) throw new Blocked('a dialog is open on it');
         throw new Error(this.gone ? 'the page is gone' : 'the page has nothing to read yet');
       }
-      const { session, context } = this.#worlds.get(frame)!;
+      const world = this.#worlds.get(frame)!;
+      const { session, context } = world;
+      const from = performance.now();
+      const since = this.#silent.get(world);
+      if (since !== undefined && ms < ANSWER_MS) throw new Unanswered(from - since);
+      const sent = this.#cdp.send('Runtime.evaluate', { expression, contextId: context, returnByValue: byValue, awaitPromise: true, silent: true }, session);
       try {
-        const answer = (await this.#reply(this.#cdp.send('Runtime.evaluate', { expression, contextId: context, returnByValue: byValue, awaitPromise: true, silent: true }, session), ms)) as { result?: { value?: unknown; objectId?: string }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
+        const answer = (await this.#reply(sent, since === undefined ? ms : Math.max(1000, since + ANSWER_MS - from))) as { result?: { value?: unknown; objectId?: string }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
+        this.#silent.delete(world);
         if (answer.exceptionDetails !== undefined) throw new Error(answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text ?? 'the script threw');
         return byValue ? answer.result?.value : answer.result?.objectId;
       } catch (error) {
+        if (error instanceof Unanswered) {
+          if (since !== undefined) throw new Unanswered(performance.now() - since);
+          this.#silent.set(world, from);
+          const answers = (): void => void this.#silent.delete(world);
+          sent.then(answers, answers);
+        }
         // The page went on to another while it was asked: asked again there, once or twice.
         if (attempt < 2 && error instanceof Error && /context|navigated|Inspected target/i.test(error.message) && !(error instanceof Blocked)) {
           if (this.#worlds.get(frame)?.context === context) this.#worlds.delete(frame);

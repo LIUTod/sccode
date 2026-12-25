@@ -243,7 +243,14 @@ describe.skipIf(!works)('the errors of a page in the browser', () => {
     await call('open', { url: 'data:text/html,<title>busy</title><script>console.error("before it hangs");setTimeout(()=>{for(;;);},50)</script>' });
     const hung = await call('errors');
     expect(hung.text).toContain('error: before it hangs');
+    // It was waited for once; asked again, it is not waited for as long anew.
+    const from = performance.now();
+    expect((await call('snapshot')).text).toContain('It could not be read: the page did not answer within');
+    expect(performance.now() - from).toBeLessThan(6000);
     await call('open', { url: 'data:text/html,<title>asks</title><script>console.error("before it asks");confirm("Sure?")</script>' });
-    expect((await call('errors')).text).toContain('error: before it asks');
+    // On a busy computer the page is still on its way: the one before it takes a whole core.
+    let asks = '';
+    for (const end = Date.now() + 20_000; !asks.includes('before it asks') && Date.now() < end; await new Promise((done) => setTimeout(done, 100))) asks = (await call('errors')).text ?? '';
+    expect(asks).toContain('error: before it asks');
   }, 60_000);
 });
