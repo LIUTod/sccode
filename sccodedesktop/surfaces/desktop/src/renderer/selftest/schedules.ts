@@ -116,6 +116,9 @@ async function shut(): Promise<void> {
   await until(() => !present('.sentence-field'), 3000);
 }
 
+/** The tasks there are when it begins (`selftest-seed/sessions.mjs`). */
+const SEEDED: ReadonlySet<string> = new Set(['s-a1b2c3', 's-d4e5f6', 's-0718ab', 's-c0ffee']);
+
 /** The list as it is found in the morning: what failed first, then what runs, then what does not. */
 async function listed(step: Walk['step']): Promise<void> {
   await step('tasks-list', [
@@ -751,6 +754,10 @@ export const walk: AreaWalk = {
     actions.activate(BENCH);
     openTasks({ page: 'list' });
     await until(() => present('[data-act="pause-all"]') && all('[data-schedule]').length >= 4, 8000);
+    // Other walks set tasks too: only those it was begun with are counted here.
+    const there = await actions.ask({ kind: 'schedules' });
+    for (const { id } of 'schedules' in there ? there.schedules : []) if (!SEEDED.has(id)) await actions.ask({ kind: 'remove-schedule', schedule: id });
+    await until(() => all('[data-schedule]').length === SEEDED.size, 5000);
     await pause(300);
     await listed(step);
     const before = times();
