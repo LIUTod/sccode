@@ -41,7 +41,7 @@ import { recallHand, type RecallSetup } from './recall.ts';
 import { scheduleHands } from './schedule.ts';
 import { sidesSpentSince, type AsideGround } from './side.ts';
 import { todoHand } from './todo.ts';
-import { give } from './give.ts';
+import { give, put } from './give.ts';
 import { noticeSeed } from './grow.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
 import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget } from './goal.ts';
@@ -509,9 +509,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const { length } = writer.lines();
     settling = true;
     try {
-      give(results, append);
-      give(owed, append);
-      for (const { at: _at, ...fact } of mend(writer.lines(), now(), { why: unsaved, atWork: (id) => inside.has(id) || ownRuns.printed(id) !== undefined })) write(fact);
+      give(results, put(append));
+      give(owed, put(append));
+      mend(writer.lines(), now(), { why: unsaved, atWork: (id) => inside.has(id) || ownRuns.printed(id) !== undefined }).forEach(put(record));
       writeSettings();
     } finally {
       settling = false;
@@ -2574,7 +2574,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       try {
         endInside(undefined, true);
         settle();
-        give(results, append);
+        give(results, put(append));
       } catch {
         // The record cannot be written now: a later opening says of them that they were lost.
       }
@@ -2612,7 +2612,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   shell.jobs.onEnd((job, told) => {
     try {
       endInside(job.id);
-      give(results, append);
+      give(results, put(append));
     } catch {
       // The record cannot be written now: they were ended all the same, and it is written with the next that can be.
     }

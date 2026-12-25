@@ -20,7 +20,7 @@ import { fileHands, lockOf, shellHand, type Confinement, type Environment, type 
 import { runTurn, type Hand, type HandResult, type Live, type Model, type Request, type TurnEnd, type World } from '@sccode/kernel';
 
 import { copyAt, copyFact } from './copies.ts';
-import { give } from './give.ts';
+import { give, put } from './give.ts';
 import { renameOver } from './over.ts';
 import { recallHand, type RecallSetup } from './recall.ts';
 
@@ -131,8 +131,8 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
   const settle = (): void => {
     if (broke === undefined) return;
     const why = broke;
-    give(results, append);
-    for (const { at: _at, ...fact } of mend(writer.lines(), now(), { why, atWork: () => false })) record(fact);
+    give(results, put(append));
+    mend(writer.lines(), now(), { why, atWork: () => false }).forEach(put(record));
     broke = undefined;
   };
   const record = (fact: Draft & { readonly at?: string }): void => {

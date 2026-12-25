@@ -176,6 +176,23 @@ describe('a record that cannot be written', () => {
     expect(session.lines().filter((line) => line.kind === 'result' || line.kind === 'turn-end')).toMatchObject([{ kind: 'result', ok: true, text: expect.stringContaining('pushed') as unknown }, { kind: 'turn-end', reason: 'failed', error: FULL }]);
   });
 
+  it('closed with the disk not sure of any line: what each call came to is in the record all the same', async () => {
+    const { session, disk, project } = setup([() => said('', [{ tool: 'read', args: { path: 'a.txt' } }, { tool: 'read', args: { path: 'b.txt' } }])]);
+    writeFileSync(join(project, 'a.txt'), 'one');
+    writeFileSync(join(project, 'b.txt'), 'two');
+    let on = false;
+    disk.full = (fact) => (on ||= fact.kind === 'result');
+    expect(await session.send('go')).toEqual({ reason: 'failed', error: FULL });
+    disk.full = () => false;
+    disk.unsure = () => true;
+    await session.close();
+    const { lines } = readRecord(session.folder);
+    const results = lines.filter((line) => line.kind === 'result');
+    expect(results.map((line) => [line.ok, /one|two/.exec(line.text ?? '')?.[0]]).sort()).toEqual([[true, 'one'], [true, 'two']]);
+    expect(lines.at(-1)).toMatchObject({ kind: 'turn-end', reason: 'failed', error: FULL });
+    expect(check(lines)).toEqual({ broken: [], unfinished: false });
+  });
+
   it('a result that is in the file, though making sure of it failed, is there once', async () => {
     const { session, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'echo hi' } }]), () => said('Went on.')]);
     disk.unsure = (fact) => fact.kind === 'result';
@@ -649,6 +666,18 @@ describe('a side question whose record cannot be written', () => {
     expect(side.lines().filter((line) => line.kind === 'shown')).toHaveLength(1);
     expect(requests[0]!.system).not.toBe('');
     await side.close();
+  });
+
+  it('closed with the disk not sure of any line: what was missing is in its record all the same', async () => {
+    const { side, disk } = await aside([said('', READS)]);
+    let on = false;
+    disk.full = (fact) => (on ||= fact.kind === 'result');
+    expect(await side.ask('Why?')).toEqual({ reason: 'failed', error: FULL });
+    disk.full = () => false;
+    disk.unsure = () => true;
+    await side.close();
+    expect(side.lines().filter((line) => line.kind === 'result' && line.lost !== true)).toHaveLength(2);
+    expect(check(side.lines())).toEqual({ broken: [], unfinished: false });
   });
 
   it('a question it broke off in is closed before the next, or as it is closed itself', async () => {
