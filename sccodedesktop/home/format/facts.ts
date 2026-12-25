@@ -368,6 +368,9 @@ export type Fact =
 
 export type Kind = Fact['kind'];
 
+/** Written as a record was opened again, to mend what a crash left in it: its time is that of the opening, not of the work. */
+export const mends = (fact: Fact): boolean => ((fact.kind === 'result' || fact.kind === 'command-end') && fact.lost === true) || (fact.kind === 'turn-end' && fact.reason === 'lost');
+
 export const KINDS: readonly Kind[] = ['session', 'shown', 'said', 'call', 'gate', 'result', 'model', 'turn-start', 'turn-end', 'set', 'forgot', 'undo', 'restore', 'edit', 'snapshot', 'made', 'command', 'command-end'];
 
 /** Kinds written only between a `turn-start` and its `turn-end`; but for the calls inside a command that went on in the background (`ResultFact.job`), with their gates and results. */

@@ -8,7 +8,7 @@ import { closeSync, existsSync, fdatasyncSync, fstatSync, mkdirSync, openSync, r
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 
-import { readLines, writeLine, type Fact, type Line, type Read, type TurnBy, type TurnReason } from '../format/index.ts';
+import { mends, readLines, writeLine, type Fact, type Line, type Read, type TurnBy, type TurnReason } from '../format/index.ts';
 import { thisProcess } from './holder.ts';
 import type { Home } from './home.ts';
 import { guardIn, holds, letGo, takeLock } from './lock.ts';
@@ -110,8 +110,7 @@ function lastTurnIn(text: string): LastTurn | undefined {
       const value = line.to as { at?: unknown } | null;
       resumeAt = typeof value?.at === 'string' ? value.at : undefined;
     }
-    const mending = ((line.kind === 'result' || line.kind === 'command-end') && line.lost === true) || (line.kind === 'turn-end' && line.reason === 'lost');
-    if (!mending && line.at > stopped) stopped = line.at;
+    if (!mends(line) && line.at > stopped) stopped = line.at;
     if (line.kind === 'turn-start') found = { n: line.n, by: line.by, ...(line.continues === undefined ? {} : { continues: line.continues }) };
     else if (line.kind === 'turn-end' && found !== undefined && line.n === found.n) found.ended = line.reason;
   }

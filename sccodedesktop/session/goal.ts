@@ -4,7 +4,7 @@
  * `goal.blocked`); the program only keeps to the budget, and pauses when the person stops a turn or a turn fails.
  */
 
-import type { Line } from '@sccode/home/format';
+import { mends, type Line } from '@sccode/home/format';
 import type { Decision, Lock } from '@sccode/hands';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
@@ -69,13 +69,16 @@ export function used(goal: Goal, lines: readonly Line[], spent: (from: number) =
   let turns = 0;
   let ms = 0;
   let began: number | undefined;
+  /** When it was last at work: a turn cut off by a crash was over then, not when its record was mended. */
+  let seen = '';
   for (const line of lines) {
     if (line.line <= goal.from) continue;
+    if (!mends(line)) seen = line.at;
     if (line.kind === 'turn-start') {
       turns += 1;
       began = Date.parse(line.at);
     } else if (line.kind === 'turn-end' && began !== undefined) {
-      ms += Math.max(0, Date.parse(line.at) - began);
+      ms += Math.max(0, Date.parse(seen) - began);
       began = undefined;
     } else if (line.kind === 'model' && (line.before?.why === 'unreachable' || line.before?.why === 'proxy')) ms -= line.before.ms;
   }

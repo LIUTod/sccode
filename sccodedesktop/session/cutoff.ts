@@ -47,19 +47,6 @@ export function goesOnAt(lines: readonly Line[]): { readonly turn: number; reado
   return undefined;
 }
 
-/** When a turn was last at work: the last line of its own, before what a reopening wrote to mend it. */
-function lastSeen(lines: readonly Line[], n: number): string | undefined {
-  let at: string | undefined;
-  for (const line of lines) {
-    if (line.kind === 'turn-start') {
-      if (at !== undefined) break;
-      if (line.n === n) at = line.at;
-    } else if (at !== undefined && line.kind === 'turn-end') break;
-    else if (at !== undefined && !((line.kind === 'result' || line.kind === 'command-end') && line.lost === true)) at = line.at;
-  }
-  return at;
-}
-
 const MOST_CALLS = 10;
 const CHARACTERS = 160;
 const cut = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
@@ -75,14 +62,13 @@ const callLines = (calls: readonly CallView[]): string => [...calls.slice(0, MOS
  * calls have no result, and that the person chose it. `set`: the time they had set for it. The background commands that
  * ended meanwhile are told of as ever, beside it (`hands/jobs.ts`).
  */
-export function goOnNews(turn: TurnView, lines: readonly Line[], now: Date, set?: string): string {
+export function goOnNews(turn: TurnView, now: Date, set?: string): string {
   const by = cutOff(turn);
-  const at = (by === 'stopped' ? lastSeen(lines, turn.n) : turn.ended) ?? turn.started;
   const why = by === 'stopped' ? 'sccode stopped' : by === 'closed' ? 'sccode was closed' : by === 'silent' ? 'the answer that ended it had no words' : `the model service gave no answer (${PASSES[turn.failure!] ?? turn.failure!}): ${cut((turn.error ?? 'no reason given').replace(/\s+/g, ' '), 400)}`;
   const lost = turn.items.flatMap((item) => (item.kind === 'work' ? item.calls.filter((call) => call.result?.lost === true) : []));
   const [began, waited] = [lost.filter((call) => call.gate?.allow === true), lost.filter((call) => call.gate?.allow !== true)];
   return [
-    `Turn ${String(turn.n)} was cut off at ${at}: ${why}${/[.!?]$/.test(why) ? '' : '.'}`,
+    `Turn ${String(turn.n)} was cut off at ${turn.ended ?? turn.started}: ${why}${/[.!?]$/.test(why) ? '' : '.'}`,
     set === undefined ? `The person chose to go on with it; it is now ${now.toISOString()}.` : `The person had set it to go on at ${set}, when the service said it could be asked again; it is now ${now.toISOString()}.`,
     ...(began.length === 0 ? [] : [`These calls had begun and no result was recorded; they may have run, in part or whole:\n${callLines(began)}`]),
     ...(waited.length === 0 ? [] : [`These had not begun:\n${callLines(waited)}`]),

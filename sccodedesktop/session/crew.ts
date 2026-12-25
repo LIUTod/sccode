@@ -10,7 +10,7 @@ import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { inside, real, waitedFor } from '@sccode/hands';
-import type { FailureKind, Line, Part, TurnReason } from '@sccode/home/format';
+import { mends, type FailureKind, type Line, type Part, type TurnReason } from '@sccode/home/format';
 import { listSessions, readRecord, sessionFolder, type Home } from '@sccode/home/store';
 import type { JobView, LetGo } from '@sccode/hands';
 import type { Hand, HandResult, TurnEnd } from '@sccode/kernel';
@@ -158,9 +158,12 @@ const tokensOf = (line: { readonly in?: number; readonly out?: number; readonly 
 function worked(lines: readonly Line[], now: number): number {
   let sum = 0;
   let began: number | undefined;
+  let seen = '';
   for (const line of lines) {
+    // A turn cut off by a crash was over when it was last at work, not when its record was mended.
+    if (!mends(line)) seen = line.at;
     if (line.kind === 'turn-start') began = Date.parse(line.at);
-    else if (line.kind === 'turn-end' && began !== undefined) [sum, began] = [sum + Date.parse(line.at) - began, undefined];
+    else if (line.kind === 'turn-end' && began !== undefined) [sum, began] = [sum + Date.parse(seen) - began, undefined];
   }
   return began === undefined ? sum : sum + Math.max(0, now - began);
 }

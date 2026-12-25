@@ -6,6 +6,7 @@ import type { Fact, Line } from '@sccode/home/format';
 
 import { HANDOFF, HANDOFF_ASKED } from './handoff.ts';
 import { transcript } from './transcript.ts';
+import { turnLine } from './words.ts';
 
 type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> & { at?: string } : never) : never;
 function record(...facts: Draft[]): Line[] {
@@ -26,6 +27,26 @@ describe('a turn as it reads', () => {
     expect(silent({ kind: 'model', in: 1, out: 0, finish: 'end' })).toBe(true);
     expect(silent({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: ' ' })).toBe(true);
     expect(silent({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: 'Done.' })).toBeUndefined();
+  });
+
+  it('cut off by a crash, it is over when it was last at work, not when its record was opened again and mended', () => {
+    const next = '2026-12-18T08:30:00.000Z';
+    const cut = (...mended: Draft[]) =>
+      transcript(
+        record(
+          { kind: 'session', format: 1, id: 's', project: '/p', app: 't', parent: null, from: null },
+          { kind: 'turn-start', n: 1, after: 0, by: 'person' },
+          { kind: 'said', who: 'person', text: 'go' },
+          { kind: 'call', id: 'c1.1', tool: 'shell', args: { command: 'pnpm test' } },
+          { kind: 'gate', call: 'c1.1', allow: true, by: 'rule', rule: 'confined' },
+          ...mended,
+        ),
+      ).turns[0]!;
+    const lost = cut({ kind: 'result', call: 'c1.1', ok: false, text: 'No result.', lost: true, at: next }, { kind: 'turn-end', n: 1, reason: 'lost', by: 'app', at: next });
+    expect(lost).toMatchObject({ state: 'lost', started: '2026-12-17T09:00:01.000Z', ended: '2026-12-17T09:00:04.000Z' });
+    expect(turnLine(lost, 'zh')).toBe('已中断 · 用时 3 秒 · 1 步');
+    // One that was closed was at work until then.
+    expect(cut({ kind: 'turn-end', n: 1, reason: 'stopped', by: 'app', at: next }).ended).toBe(next);
   });
 
   it('words, and the work between them gathered into one segment per stretch', () => {

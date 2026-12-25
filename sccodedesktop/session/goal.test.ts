@@ -7,10 +7,11 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import type { Confinement } from '@sccode/hands';
+import type { Line } from '@sccode/home/format';
 import { openHome } from '@sccode/home/store';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
-import { goalNews as goalNewsOf, goalTurnOf } from './goal.ts';
+import { goalNews as goalNewsOf, goalTurnOf, used, type Goal } from './goal.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { counting } from './tokens.ts';
 import { LONG_MS, posixShell, until as came } from './testing.ts';
@@ -81,6 +82,22 @@ describe('a goal', () => {
     expect(use).toMatchObject({ turns: 2 });
     expect(use!.tokens).toBeGreaterThan(0);
     expect(use!.minutes).toBeGreaterThanOrEqual(0);
+  });
+
+  it('the hours sccode was not running after a crash are none of its minutes', () => {
+    const at = (day: number, minute: number): string => new Date(Date.UTC(2026, 11, day, 22, minute)).toISOString();
+    const lines = [
+      { kind: 'set', at: at(17, 0), what: 'goal', to: {}, by: 'person' },
+      { kind: 'turn-start', at: at(17, 1), n: 1, after: 0, by: 'app' },
+      { kind: 'call', at: at(17, 5), id: 'c1.1', tool: 'shell', args: {} },
+      // Opened again the next day.
+      { kind: 'result', at: at(18, 0), call: 'c1.1', ok: false, lost: true },
+      { kind: 'turn-end', at: at(18, 0), n: 1, reason: 'lost', by: 'app' },
+      { kind: 'turn-start', at: at(18, 1), n: 2, after: 1, by: 'app', continues: 1 },
+      { kind: 'turn-end', at: at(18, 3), n: 2, reason: 'done' },
+    ].map((line, n) => ({ ...line, line: n })) as Line[];
+    const goal: Goal = { text: 'x', budget: { minutes: 60 }, state: 'active', from: 0 };
+    expect(used(goal, lines, () => 0)).toMatchObject({ turns: 2, minutes: 6 });
   });
 
   it('waits for what asked to wake it when it ends, instead of a turn after another meanwhile', { timeout: 30_000 }, async () => {

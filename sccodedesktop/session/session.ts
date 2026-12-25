@@ -1501,7 +1501,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** Goes on with that turn, in one of the program's own that tells the model what happened. `set`: the time the person had set for it. */
   const goOnWith = async (set?: string): Promise<TurnEnd> => {
     const turn = cutTurn();
-    return begin(goOnNews(turn, writer.lines(), clock(), set), 'app', 'app', undefined, turn.n);
+    return begin(goOnNews(turn, clock(), set), 'app', 'app', undefined, turn.n);
   };
   const changeMode = (next: Mode, by: 'person' | 'app'): void => {
     const was = mode;
@@ -2063,8 +2063,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (last === undefined || (last.state !== 'failed' && last.state !== 'lost')) throw new Error('the last turn did not fail');
       // A turn that failed left the conversation at a question to ask, unless words of the answer had come by then; one
       // cut off may have ended anywhere. The model is told what happened: its own words last would be no question.
-      const seen = writer.lines().findLast((line) => line.at < (last.ended ?? '') && line.kind !== 'snapshot')?.at ?? last.started;
-      const told = last.state === 'lost' ? `sccode stopped during turn ${String(last.n)} (last seen at ${seen}) and runs again; the person asks you to go on from there.` : rebuildNow().messages.at(-1)?.role === 'assistant' ? `Your answer in turn ${String(last.n)} was broken off: the model service failed. The person asks you to go on from there.` : '';
+      const told = last.state === 'lost' ? `sccode stopped during turn ${String(last.n)} (last seen at ${last.ended ?? last.started}) and runs again; the person asks you to go on from there.` : rebuildNow().messages.at(-1)?.role === 'assistant' ? `Your answer in turn ${String(last.n)} was broken off: the model service failed. The person asks you to go on from there.` : '';
       return begin(told, 'person', 'app', undefined, undefined, { again: last.n });
     },
     goOn: () => goOnWith(),

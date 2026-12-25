@@ -8,7 +8,7 @@
  * and counted where the undo happened.
  */
 
-import { tokensOf, type Change, type FailureKind, type Line, type Part, type ShownPage, type TurnBy, type TurnReason, type UndoFact, type Who } from '@sccode/home/format';
+import { mends, tokensOf, type Change, type FailureKind, type Line, type Part, type ShownPage, type TurnBy, type TurnReason, type UndoFact, type Who } from '@sccode/home/format';
 
 import { isCutWords } from '@sccode/kernel';
 
@@ -93,6 +93,7 @@ export interface TurnView {
   /** The turn cut off that this one goes on with. */
   readonly continues?: number;
   readonly started: string;
+  /** When it was over; cut off by a crash, when it was last at work. */
   readonly ended?: string;
   /** Done, and the model wrote no words at its end: there is no answer to read. */
   readonly silent?: true;
@@ -153,6 +154,8 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
   let thinkMs: number | undefined;
   /** The model's last answer has come, and no words of it so far. */
   let wordless = false;
+  /** When the record last moved by work, not by being mended. */
+  let seen = '';
   const undos: Mutable<Transcript['undos'][number]>[] = [];
   /** Where the conversation stood at each point of the record, as it is read. */
   let standing = 0;
@@ -162,6 +165,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
   };
 
   for (const line of lines) {
+    if (!mends(line)) seen = line.at;
     switch (line.kind) {
       case 'turn-start':
         standing = line.n;
@@ -174,7 +178,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         if (open !== undefined) {
           open.state = line.reason;
           if (line.reason === 'done' && wordless) open.silent = true;
-          open.ended = line.at;
+          open.ended = seen;
           if (line.error !== undefined) open.error = line.error;
           if (line.failure !== undefined) open.failure = line.failure;
           if (line.by !== undefined) open.endedBy = line.by;
