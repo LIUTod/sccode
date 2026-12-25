@@ -210,15 +210,27 @@ function leave(field: string, how: 'page' | 'window'): void {
   its?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 }
 const stood = (id: string) => bench.get().schedules.find((schedule) => schedule.id === id);
-/** Written twice while the field is open: what it says last counts, also when that is what it said when it was opened; and each change is sent once. */
-async function twice(step: Walk['step'], id: string): Promise<void> {
-  const hour = '.task-when [inputmode="numeric"]';
+/** What is sent to change a task, from here on. */
+function listen(): { readonly sent: string[]; readonly end: () => void } {
   const sent: string[] = [];
   const { ask } = actions;
   actions.ask = (request) => {
     if (request.kind === 'save-schedule') sent.push(Object.keys(request.set).join('+'));
     return ask(request);
   };
+  return { sent, end: () => void (actions.ask = ask) };
+}
+/** How late a missed run is still made, chosen in the open word. */
+async function late(id: string, hours: number): Promise<void> {
+  click('.task-when .choose[aria-label^="错过后的补做时限"]');
+  await until(() => all('[role="option"]').length > 0, 2000);
+  all('[role="option"]').find((one) => one.textContent === `${String(hours)} 小时`)?.click();
+  await until(() => stood(id)?.lateHours === hours, 3000);
+}
+/** Written twice while the field is open: what it says last counts, also when that is what it said when it was opened; and each change is sent once. */
+async function twice(step: Walk['step'], id: string): Promise<void> {
+  const hour = '.task-when [inputmode="numeric"]';
+  const { sent, end } = listen();
   await open('when');
   document.querySelector<HTMLElement>(hour)?.focus();
   type(hour, '10:00');
@@ -233,16 +245,13 @@ async function twice(step: Walk['step'], id: string): Promise<void> {
   const last = JSON.stringify(stood(id)?.every) === '{"kind":"day","at":"03:00"}';
   sent.length = 0;
   await open('when');
-  click('.task-when .choose[aria-label^="错过后的补做时限"]');
-  await until(() => all('[role="option"]').length > 0, 2000);
-  all('[role="option"]').find((one) => one.textContent === '3 小时')?.click();
-  await until(() => stood(id)?.lateHours === 3, 3000);
+  await late(id, 3);
   type(hour, '10:00');
   press('Enter', document.querySelector(hour));
   await until(() => /每天 10:00/.test(says()) && !present('.task-when'), 3000);
   await pause(300);
   const each = sent.join(' ') === 'lateHours every+timeZone';
-  actions.ask = ask;
+  end();
   await step('task-twice', [['task-stays', () => stays], ['task-last', () => last], ['task-each', () => each]]);
   await actions.ask({ kind: 'save-schedule', schedule: id, set: { every: { kind: 'day', at: '03:00' }, lateHours: null } });
   await again(id);
@@ -278,10 +287,22 @@ async function halfWritten(step: Walk['step'], id: string): Promise<void> {
     ['task-half', () => stays],
     ['task-refused-said', () => kept && /ENOSPC/.test(words('.sentence-problem')) && /有未保存的修改/.test(words('.task-draft')) && !present(field)],
   ]);
+  // What was changed meanwhile stays when the words are saved.
+  await take('mode', '只读');
+  await until(() => stood(id)?.mode === 'read-only', 3000);
+  await open('budget');
+  type('.sentence-typed input', '5 万');
+  press('Enter', document.querySelector('.sentence-typed input'));
+  await until(() => stood(id)?.budget === 50_000, 3000);
+  const heard = listen();
   click('[data-act="save-kept"]');
   await until(() => stood(id)?.task === `${task} 先看日志。`, 3000);
-  await step('task-refused-again', [['task-refused-kept', () => stood(id)?.task === `${task} 先看日志。` && drafts.get().of[id] === undefined && !present('.task-draft')]]);
-  await actions.ask({ kind: 'save-schedule', schedule: id, set: { task } });
+  heard.end();
+  await step('task-refused-again', [
+    ['task-refused-kept', () => stood(id)?.task === `${task} 先看日志。` && drafts.get().of[id] === undefined && !present('.task-draft')],
+    ['task-refused-only', () => heard.sent.join(' ') === 'task' && stood(id)?.mode === 'read-only' && stood(id)?.budget === 50_000],
+  ]);
+  await actions.ask({ kind: 'save-schedule', schedule: id, set: { task, mode: null, budget: 200_000 } });
   keepDraft(id, undefined);
   await again(id);
 }
@@ -682,6 +703,7 @@ export const walk: AreaWalk = {
     'task-half': '整個窗口失去焦點時，寫了一半的任務內容不存，也不關上',
     'task-refused-said': '寫明原因，寫的字還在，頂上有「有未保存的修改」',
     'task-refused-again': '再存一次',
+    'task-refused-only': '只送任務內容；期間改過的權限、預算還在',
     'task-refused-kept': '存成了，草稿才清掉',
     'task-kept': '寫到一半程序結束了：再開時還在',
     'task-kept-said': '空的說出來；寫的時候留草稿，⌘Enter 存下並清掉；舊的草稿能保存或放棄',

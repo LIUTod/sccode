@@ -6,11 +6,9 @@ import { bench, type Schedules } from '../bench.ts';
 import { t } from '../i18n.ts';
 import { Sectioned } from '../sections.tsx';
 import { actions, useStore } from '../store.ts';
+import type { ScheduleForm } from '../taskdrafts.ts';
 import { goalRows, type GoalRow } from '../taskrows.ts';
 import { openTasks } from '../taskview.ts';
-
-/** What is saved of a task: made with all of it, changed by what is given. */
-export type ScheduleForm = Extract<Parameters<typeof actions.ask>[0], { readonly kind: 'save-schedule' }>['set'];
 
 export const nameOf = (schedule: Pick<Schedules[number], 'task'> & { readonly name?: string | undefined }): string => schedule.name ?? schedule.task.trim().split('\n')[0]!;
 

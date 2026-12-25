@@ -19,14 +19,14 @@ import { Sentence, Typing, useChanges } from '../sentence.tsx';
 import { useMinute } from '../still.ts';
 import { actions } from '../store.ts';
 import { countWords, daysOf, dayWords } from '../taskdays.ts';
-import { differs, draftOf, drafts, keepDraft, type Draft, type Schedule } from '../taskdrafts.ts';
+import { draftOf, drafts, keepDraft, unsavedOf, type Draft, type Schedule, type ScheduleForm } from '../taskdrafts.ts';
 import { amountOf, isOver, runWords, type Run } from '../taskrows.ts';
 import { useRuns } from '../taskruns.ts';
 import { openTasks } from '../taskview.ts';
 import { amid, dayAndTime, dayName, soon, weekdayOf } from '../when.ts';
 import { localZone } from '../zones.ts';
 import { Month } from './taskdots.tsx';
-import { isLeft, nameOf, saveTask, TasksPage, useHeld, type ScheduleForm } from './taskparts.tsx';
+import { isLeft, nameOf, saveTask, TasksPage, useHeld } from './taskparts.tsx';
 import { Alone, budgetWords, modeWords, taskSays, useProjects, useWords, whenWords } from './tasksays.tsx';
 import { PauseAll } from './taskstogether.tsx';
 import { askNext, hoursOf, useNext, When } from './taskwhen.tsx';
@@ -86,7 +86,7 @@ function Words({ schedule, writing, onWriting, count }: { readonly schedule: Sch
     open.current = text;
     setTyped(text);
     // Kept as it is written: the program may end meanwhile.
-    keepDraft(schedule.id, { ...draftOf(schedule), task: text });
+    keepDraft(schedule.id, { ...draftOf(schedule), task: text, words: true });
   };
   const end = (keep: boolean): void => {
     const its = open.current;
@@ -263,11 +263,10 @@ export function OneTask({ schedule, day }: { readonly schedule: Schedule; readon
   };
 
   /** Written and not saved: the program ended meanwhile, or it could not be saved. */
-  const kept = drafts.use((now) => now.of[schedule.id]);
-  const unsaved = !writing && !saving && kept !== undefined && differs(kept, draft) && everyOf(kept.every) !== undefined && amountOf(kept.budget) !== undefined && kept.task.trim() !== '';
-  const saveKept = async (): Promise<void> => {
-    const its = kept!;
-    const failed = await why({ name: its.name, task: its.task, project: its.project, every: everyOf(its.every)!, timeZone: its.timeZone, budget: amountOf(its.budget)!, lateHours: Number(its.lateHours), mode: its.mode === 'ask' ? null : its.mode });
+  const kept = unsavedOf(schedule, drafts.use((now) => now.of[schedule.id]));
+  const unsaved = writing || saving ? undefined : kept;
+  const saveKept = async (set: ScheduleForm): Promise<void> => {
+    const failed = await why(set);
     if (failed === undefined) keepDraft(schedule.id, undefined);
     actions.fail(t('未能更改任务'), failed);
   };
@@ -293,10 +292,10 @@ export function OneTask({ schedule, day }: { readonly schedule: Schedule; readon
         </span>
       }
     >
-      {!unsaved ? null : (
+      {unsaved === undefined ? null : (
         <div className="task-draft" role="status">
           <span className="ell">{t('有未保存的修改')}</span>
-          <button type="button" className="link" data-act="save-kept" onClick={() => void saveKept()}>
+          <button type="button" className="link" data-act="save-kept" onClick={() => void saveKept(unsaved)}>
             {t('保存修改')}
           </button>
           <button type="button" className="link quiet" onClick={() => keepDraft(schedule.id, undefined)}>

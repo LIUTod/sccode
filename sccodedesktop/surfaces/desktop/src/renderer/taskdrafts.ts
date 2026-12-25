@@ -3,9 +3,12 @@
  * window or the program is closed meanwhile. One for each task, and one for a new one (under '').
  */
 
+import type { Request } from '@sccode/session/protocol';
+
 import { bench, type Schedules } from './bench.ts';
-import { formOf, type EveryForm } from './every.ts';
+import { everyOf, formOf, type EveryForm } from './every.ts';
 import { live } from './live.ts';
+import { amountOf } from './taskrows.ts';
 import { localZone } from './zones.ts';
 
 export type Schedule = Schedules[number];
@@ -21,7 +24,11 @@ export interface Draft {
   readonly budget: string;
   readonly lateHours: string;
   readonly mode: RunMode;
+  /** Only what a task there already is to do was written. */
+  readonly words?: true;
 }
+/** What is saved of a task: made with all of it, changed by what is given. */
+export type ScheduleForm = Extract<Request, { readonly kind: 'save-schedule' }>['set'];
 
 export const LATE_HOURS = 12;
 export const grouped = (n: number): string => n.toLocaleString('en-US');
@@ -33,6 +40,29 @@ export function draftOf(had: Schedule | undefined, project = ''): Draft {
 }
 /** Whether anything in it was changed by the person. */
 export const differs = (draft: Draft, first: Draft): boolean => JSON.stringify(draft) !== JSON.stringify({ ...draft, ...first });
+
+/** What of a draft differs from the task as it stands: only that is sent, so what was changed meanwhile stays. Undefined while something in it cannot be read. */
+export function changesIn(schedule: Schedule, its: Draft): ScheduleForm | undefined {
+  const now = draftOf(schedule);
+  const [every, budget, task] = [everyOf(its.every), amountOf(its.budget), its.task.trim()];
+  if (every === undefined || budget === undefined || task === '') return undefined;
+  return {
+    ...(its.name === now.name ? {} : { name: its.name }),
+    ...(task === now.task.trim() ? {} : { task }),
+    ...(its.project === now.project ? {} : { project: its.project }),
+    // The same time in other words is no change: saved, the runs would be counted anew from then.
+    ...(JSON.stringify(every) === JSON.stringify(everyOf(now.every)) ? {} : { every }),
+    ...(its.timeZone === now.timeZone ? {} : { timeZone: its.timeZone }),
+    ...(budget === schedule.budget ? {} : { budget }),
+    ...(its.lateHours === now.lateHours ? {} : { lateHours: Number(its.lateHours) }),
+    ...(its.mode === now.mode ? {} : { mode: its.mode === 'ask' ? null : its.mode }),
+  };
+}
+/** What was written of a task, is not in it, and could be saved. */
+export function unsavedOf(schedule: Schedule, kept: Draft | undefined): ScheduleForm | undefined {
+  const set = kept === undefined ? undefined : changesIn(schedule, kept.words === true ? { ...draftOf(schedule), task: kept.task } : kept);
+  return set === undefined || Object.keys(set).length === 0 ? undefined : set;
+}
 
 const KEPT = 'sccode.task-drafts';
 /** What was written down before, by whichever version: what it did not have yet is as in a new form. */
