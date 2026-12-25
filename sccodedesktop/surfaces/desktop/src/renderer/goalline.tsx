@@ -32,9 +32,9 @@ function Limit({ name, bare, unit, value, wrong, onChange, onKeyDown }: { readon
   const step = (event: KeyboardEvent): void => {
     const by = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0;
     const now = value.trim() === '' ? 0 : amountOf(value);
-    if (by === 0 || now === undefined || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return onKeyDown(event);
+    if (by === 0 || now === undefined || now + by < 1 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return onKeyDown(event);
     event.preventDefault();
-    onChange(String(Math.max(1, now + by)));
+    onChange(String(now + by));
   };
   return (
     <label className="goal-limit">
