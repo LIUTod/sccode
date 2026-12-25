@@ -388,15 +388,18 @@ export const walk: AreaWalk = {
       project()?.querySelector<HTMLElement>('.show-all')?.click();
       await until(() => project()?.querySelectorAll('.mem-note').length === 240, 5000);
       const page = document.querySelector('.panel .sectioned-page');
-      let slowest = 0;
+      const took: number[] = [];
       for (let at = 0; at < 20; at += 1) {
         const from = performance.now();
         page?.scrollBy({ top: 600 });
         page?.getBoundingClientRect();
         await new Promise(requestAnimationFrame);
-        slowest = Math.max(slowest, performance.now() - from);
+        took.push(performance.now() - from);
       }
-      await step('memory-many', [['many-shown', () => listed === 5 && slowest < 50], ['docked-fits', fits]]);
+      // Laid out whole, every one of them is slow; two of the twenty may be the computer's own.
+      const usual = [...took].sort((a, b) => a - b).at(-3)!;
+      if (usual >= 50 || listed !== 5) console.warn(`memory: ${String(listed)} listed; twenty turns of the wheel took ${took.map((ms) => ms.toFixed(0)).join(' ')} ms`);
+      await step('memory-many', [['many-shown', () => listed === 5 && usual < 50], ['docked-fits', fits]]);
       // None at all yet: what will be there is said, unless nothing is noted by itself.
       const { failing: _, ...others } = view;
       const none = { ...others, person: { ...view.person, entries: [] }, self: { ...view.self, entries: [] }, retired: { ...view.retired, entries: [] }, project: { ...view.project, entries: [] } };

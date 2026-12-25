@@ -32,8 +32,9 @@ const member = (name: string): MemberView => ({ name, session: name, task: `task
 const given = (...some: readonly object[]): Promise<void> => act(async () => some.forEach((one) => port.give(one)));
 const words = (session: string, text: string): object => ({ notice: 'live', session, live: { kind: 'delta', part: { type: 'text', text } } });
 const frame = (): Promise<void> => act(async () => void page.frame());
+/** Until every word is out: they come by the clock, however fast the frames do. */
 const settled = async (): Promise<void> => {
-  for (let n = 0; n < 200 && page.waiting() > 0; n += 1) await frame();
+  while (page.waiting() > 0) await act(async () => (await new Promise((done) => setTimeout(done, 10)), void page.frame()));
   drawnSince();
 };
 const count = (name: string): number => drawnSince().filter((one) => one.name === name).length;
@@ -75,8 +76,8 @@ describe('members side by side while they write', () => {
     await settled();
     await given(words('a', 'more'));
     await frame();
-    // The other column writes nothing: nothing of it is gone through.
-    expect(new Set(drawnSince().map((one) => one.under[0]))).toEqual(new Set(['a']));
+    // The other column writes nothing: nothing of it is gone through, but the seconds it has been at work when one is over.
+    expect(new Set(drawnSince().flatMap((one) => (one.name === 'Took' ? [] : [one.under[0]])))).toEqual(new Set(['a']));
   });
 
   it('keeps the words where they are as they reach the record, and draws the new row alone', async () => {
