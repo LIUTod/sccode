@@ -41,6 +41,7 @@ import { recallHand, type RecallSetup } from './recall.ts';
 import { scheduleHands } from './schedule.ts';
 import { sidesSpentSince, type AsideGround } from './side.ts';
 import { todoHand } from './todo.ts';
+import { give } from './give.ts';
 import { noticeSeed } from './grow.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
 import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget } from './goal.ts';
@@ -508,26 +509,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const { length } = writer.lines();
     settling = true;
     try {
-      give(results);
-      give(owed);
+      give(results, append);
+      give(owed, append);
       for (const { at: _at, ...fact } of mend(writer.lines(), now(), { why: unsaved, atWork: (id) => inside.has(id) || ownRuns.printed(id) !== undefined })) write(fact);
       writeSettings();
     } finally {
       settling = false;
     }
     if (gap !== 'turn' || writer.lines().length > length) missing(undefined);
-  };
-  /** Writes these, in their order; throws at one that is refused. That one stays, unless it is there all the same. */
-  const give = (facts: Fact[]): void => {
-    while (facts.length > 0) {
-      try {
-        append(facts[0]!);
-      } catch (error) {
-        if (error instanceof Unsure) facts.shift();
-        throw error;
-      }
-      facts.shift();
-    }
   };
   const record = (fact: Fact): Line => {
     // A call's own library calls end with it, given their results before its own; a turn's
@@ -540,7 +529,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (fact.kind === 'turn-end') endInside(undefined);
     // A turn left open there is closed before anything is written after it.
     if (unsaved !== undefined && running === undefined) settle();
-    give(results);
+    give(results, append);
     if (fact.kind === 'result') return writer.lines().at(-1)!;
     if (fact.kind === 'turn-end') {
       // A turn is stopped by whoever stopped it: the loop takes it to be the person, and only here is it known that sccode closed.
@@ -2585,7 +2574,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       try {
         endInside(undefined, true);
         settle();
-        give(results);
+        give(results, append);
       } catch {
         // The record cannot be written now: a later opening says of them that they were lost.
       }
@@ -2623,7 +2612,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   shell.jobs.onEnd((job, told) => {
     try {
       endInside(job.id);
-      give(results);
+      give(results, append);
     } catch {
       // The record cannot be written now: they were ended all the same, and it is written with the next that can be.
     }

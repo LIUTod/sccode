@@ -14,12 +14,13 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { tokensOf, type Fact, type Line, type Read, type ToolDeclaration } from '@sccode/home/format';
-import { listSessions, openWriter, readRecord, sessionFolder, sessionId, type Home, type Rule, type Search } from '@sccode/home/store';
+import { tokensOf, Unsure, type Fact, type Line, type Read, type ToolDeclaration } from '@sccode/home/format';
+import { listSessions, mend, openWriter, readRecord, sessionFolder, sessionId, type Home, type Rule, type Search, type WriterIo } from '@sccode/home/store';
 import { fileHands, lockOf, shellHand, type Confinement, type Environment, type Places } from '@sccode/hands';
 import { runTurn, type Hand, type HandResult, type Live, type Model, type Request, type TurnEnd, type World } from '@sccode/kernel';
 
 import { copyAt, copyFact } from './copies.ts';
+import { give } from './give.ts';
 import { renameOver } from './over.ts';
 import { recallHand, type RecallSetup } from './recall.ts';
 
@@ -95,21 +96,45 @@ export function sidesSpentSince(home: Home, session: string, at: string): number
 
 type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> : never) : never;
 
-export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, now: () => Date = () => new Date()): Side {
+/** `io`: given only by tests, as a session's. */
+export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, now: () => Date = () => new Date(), io?: WriterIo): Side {
   const home = sidesOf(ground.home, ground.from.session);
   // Never the id of another side question, nor of a session: kept, it becomes one.
   let id = sessionId(now());
   while (existsSync(sessionFolder(home, id).dir) || existsSync(sessionFolder(ground.home, id).dir)) id = sessionId(now());
   const copy = copyAt(ground.home, ground.project);
-  const writer = openWriter(home, id, { kind: 'session', at: now().toISOString(), format: 1, id, project: ground.project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), app: ground.app, parent: null, from: ground.from });
+  const writer = openWriter(home, id, { kind: 'session', at: now().toISOString(), format: 1, id, project: ground.project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), app: ground.app, parent: null, from: ground.from }, io);
   const { files } = writer.folder;
   let last = writer.lines()[0]!.at;
+  /** What calls came to, until the record has it. */
+  const results: Fact[] = [];
+  /** Why the record could not be written, until what is missing in it is there. */
+  let broke: string | undefined;
+  const append = (fact: Fact): void => {
+    try {
+      hear({ kind: 'line', line: writer.append(fact) });
+    } catch (error) {
+      // In the record all the same: a line like the others.
+      if (error instanceof Unsure) hear({ kind: 'line', line: error.line });
+      broke = error instanceof Error ? error.message : String(error);
+      throw error;
+    }
+  };
+  /** Writes what is missing in the record, and closes a question that broke off there; throws while it still cannot be. */
+  const settle = (): void => {
+    if (broke === undefined) return;
+    const why = broke;
+    give(results, append);
+    for (const { at: _at, ...fact } of mend(writer.lines(), now(), { why, atWork: () => false })) record(fact);
+    broke = undefined;
+  };
   const record = (fact: Draft & { readonly at?: string }): void => {
     const at = [fact.at ?? '', now().toISOString(), last].sort().at(-1)!;
     last = at;
     const whole = { ...fact, at, ...(fact.kind === 'said' && fact.who === 'agent' && ground.speaking !== undefined ? { model: ground.speaking } : {}) } as Fact;
-    const line = writer.append(whole);
-    hear({ kind: 'line', line });
+    if (whole.kind === 'result') results.push(whole);
+    give(results, append);
+    if (whole.kind !== 'result') append(whole);
     // The conversation's own calls, still running as this begins: the step they are in needs a result for each.
     if (fact.kind === 'turn-start' && fact.after === 0) {
       for (const call of ground.pending) record({ kind: 'result', call, ok: true, text: STILL_RUNNING });
@@ -172,30 +197,36 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
         waiting.push({ who: 'person', text, typedAt: now().toISOString() });
         return running;
       }
-      const lines = writer.lines();
-      const before = lines.findLast((line) => line.kind === 'turn-start');
-      const after = before?.kind === 'turn-start' ? before.n : 0;
-      // Numbered on from the conversation's turns: its calls and these are in one request, and no two may share an id.
-      const n = after === 0 ? ground.from.turn + 1 : after + 1;
-      if (after === 0) waiting = [{ who: 'app', text: ASIDE }];
       stop = new AbortController();
       const its = stop;
-      running = runTurn({ n, after, by: 'person', said: { who: 'person', text } }, world(its.signal)).finally(() => {
-        its.abort();
-        running = undefined;
-        // Nothing it started outlives its answer.
-        shell.close('the side question was answered');
-        // Words that came as it ended reached no step: they are the next question.
-        const late = waiting.splice(0);
-        if (late.length > 0) void side.ask(late.map((one) => one.text).join('\n\n'));
-      });
+      const answered = async (): Promise<TurnEnd> => {
+        settle();
+        const before = writer.lines().findLast((line) => line.kind === 'turn-start');
+        const after = before?.kind === 'turn-start' ? before.n : 0;
+        // Numbered on from the conversation's turns: its calls and these are in one request, and no two may share an id.
+        const n = after === 0 ? ground.from.turn + 1 : after + 1;
+        if (after === 0) waiting = [{ who: 'app', text: ASIDE }];
+        return runTurn({ n, after, by: 'person', said: { who: 'person', text } }, world(its.signal));
+      };
+      running = answered()
+        // Its end could not be written either.
+        .catch((error: unknown): TurnEnd => ({ reason: 'failed', error: error instanceof Error ? error.message : String(error) }))
+        .finally(() => {
+          its.abort();
+          running = undefined;
+          // Nothing it started outlives its answer.
+          shell.close('the side question was answered');
+          // Words that came as it ended reached no step: they are the next question.
+          const late = waiting.splice(0);
+          if (late.length > 0) void side.ask(late.map((one) => one.text).join('\n\n'));
+        });
       return running;
     },
     stop: () => stop?.abort(),
     keep() {
       if (running !== undefined) throw new Error('it is still answering');
-      const lines = writer.lines();
-      const before = lines.findLast((line) => line.kind === 'turn-start');
+      settle();
+      const before = writer.lines().findLast((line) => line.kind === 'turn-start');
       if (before?.kind !== 'turn-start') throw new Error('nothing was asked yet');
       record({ kind: 'turn-start', n: before.n + 1, after: before.n, by: 'app' });
       record({ kind: 'said', who: 'app', text: ASIDE_KEPT });
@@ -208,6 +239,11 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
       stop?.abort();
       await running;
       shell.close();
+      try {
+        settle();
+      } catch {
+        // It stays as it broke off.
+      }
       writer.close();
     },
   };

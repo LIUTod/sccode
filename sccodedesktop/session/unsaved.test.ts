@@ -7,13 +7,14 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { check, type Fact, type Line, type Part } from '@sccode/home/format';
-import { openHome, readRecord, sessionFolder } from '@sccode/home/store';
+import { openHome, readRecord, sessionFolder, type WriterIo } from '@sccode/home/store';
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
 import { openHost, type Host } from './host.ts';
 import type { Notice, Request as Asks, Response } from './protocol.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
+import { openSide, type SideEvent } from './side.ts';
 import { LONG_MS, posixShell, until } from './testing.ts';
 import { transcript } from './transcript.ts';
 
@@ -33,13 +34,29 @@ const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: tex
 type Step = (request: Request) => Answer | Failure | Promise<Answer | Failure>;
 
 /** `full`: the facts the disk has no room for, by what they are; `unsure`: those that go in, and whether they are safe there it cannot say. None at first. */
+interface Disk {
+  full: (fact: Fact) => boolean;
+  unsure: (fact: Fact) => boolean;
+}
+const on = (disk: Disk): Required<WriterIo> => {
+  let put: Fact | undefined;
+  return {
+    write(fd, bytes, from, length) {
+      put = JSON.parse(bytes.toString('utf8')) as Fact;
+      if (disk.full(put)) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+      return writeSync(fd, bytes, from, length);
+    },
+    sync() {
+      if (put !== undefined && disk.unsure(put)) throw Object.assign(new Error('EIO: i/o error, fdatasync'), { code: 'EIO' });
+    },
+  };
+};
 function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'sccode-unsaved-'));
   made.push(root);
   const project = join(root, 'project');
   mkdirSync(project);
-  const disk: { full: (fact: Fact) => boolean; unsure: (fact: Fact) => boolean } = { full: () => false, unsure: () => false };
-  let put: Fact | undefined;
+  const disk: Disk = { full: () => false, unsure: () => false };
   const model: Model & { requests: Request[] } = {
     requests: [],
     async ask(request) {
@@ -57,16 +74,7 @@ function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
     shell: posixShell,
     env: process.env,
     timeZone: 'UTC',
-    io: {
-      write(fd, bytes, from, length) {
-        put = JSON.parse(bytes.toString('utf8')) as Fact;
-        if (disk.full(put)) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
-        return writeSync(fd, bytes, from, length);
-      },
-      sync() {
-        if (put !== undefined && disk.unsure(put)) throw Object.assign(new Error('EIO: i/o error, fdatasync'), { code: 'EIO' });
-      },
-    },
+    io: on(disk),
     ...more,
   });
   open.push(session);
@@ -546,5 +554,58 @@ describe('what a face is told of it', () => {
     await ask({ kind: 'later', session: member, say: 1 });
     await until(() => over(member) === 2);
     expect(readRecord(sessionFolder(home, member)).lines).toContainEqual(expect.objectContaining({ kind: 'said', who: 'person', text: 'And the tests.' }));
+  });
+});
+
+describe('a side question whose record cannot be written', () => {
+  /** One beside a session that has answered, or whose call still runs; its answers are these. */
+  async function aside(answers: Answer[]) {
+    const { session } = setup([() => said('Main.')]);
+    await session.send('Do it.');
+    const disk: Disk = { full: () => false, unsure: () => false };
+    const heard: SideEvent[] = [];
+    const requests: Request[] = [];
+    const side = openSide({ ...session.aside(), model: { ask: async (request) => (requests.push(request), answers.shift() ?? said('More.')) } }, (event) => heard.push(event), undefined, on(disk));
+    const told = (): number[] => heard.flatMap((event) => (event.kind === 'line' ? [event.line.line] : []));
+    return { side, disk, heard, told, requests };
+  }
+  const READS = [{ tool: 'read', args: { path: 'a.txt' } }, { tool: 'read', args: { path: 'b.txt' } }];
+
+  it('a line that is in the file, though making sure of it failed, is shown like the others; its call has a result', async () => {
+    const { side, disk, told } = await aside([said('', READS)]);
+    disk.unsure = (fact) => fact.kind === 'call';
+    expect(await side.ask('Why?')).toEqual({ reason: 'failed', error: UNSURE });
+    expect(side.lines().filter((line) => line.kind === 'call')).toHaveLength(1);
+    expect(told()).toEqual(side.lines().flatMap((line) => (line.kind === 'session' || line.kind === 'set' ? [] : [line.line])));
+    expect(check(side.lines()).broken).toEqual([]);
+    await side.close();
+  });
+
+  it('what a call came to, refused once, is kept and written before what follows it', async () => {
+    const { side, disk, requests } = await aside([said('', READS)]);
+    let full = true;
+    disk.full = (fact) => fact.kind === 'result' && full && !(full = false);
+    expect(await side.ask('Why?')).toEqual({ reason: 'failed', error: FULL });
+    expect(side.lines().filter((line) => line.kind === 'result')).toHaveLength(2);
+    expect(await side.ask('And then?')).toEqual({ reason: 'done' });
+    expect(check(side.lines()).broken).toEqual([]);
+    expect(requests.at(-1)!.messages.filter((message) => message.role === 'tool')).toHaveLength(2);
+    await side.close();
+  });
+
+  it('a question it broke off in is closed before the next, or as it is closed itself', async () => {
+    for (const next of ['ask', 'keep', 'close'] as const) {
+      const { side, disk } = await aside([said('', READS)]);
+      let on = false;
+      disk.full = (fact) => (on ||= fact.kind === 'gate');
+      expect(await side.ask('Why?')).toEqual({ reason: 'failed', error: FULL });
+      expect(check(side.lines()).unfinished).toBe(true);
+      disk.full = () => false;
+      if (next === 'ask') expect(await side.ask('And then?')).toEqual({ reason: 'done' });
+      if (next === 'keep') side.keep();
+      await side.close();
+      expect(check(side.lines())).toEqual({ broken: [], unfinished: false });
+      expect(side.lines().find((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'failed', error: FULL });
+    }
   });
 });
