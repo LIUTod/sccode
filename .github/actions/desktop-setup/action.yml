@@ -27,5 +27,7 @@ runs:
         # A server that does not answer is asked again, not waited for.
         printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/80-ask-again > /dev/null
         sudo apt-get update
+        # 60 MB of letters: a download that crawls is broken off and gone on with, only while nothing is being installed.
+        for try in 1 2 3; do sudo timeout 140 apt-get install -y --download-only xvfb fonts-noto-cjk && break; done
         sudo apt-get install -y xvfb fonts-noto-cjk
         sudo apt-get install -y --no-install-recommends dbus xdg-desktop-portal xdg-desktop-portal-gtk gsettings-desktop-schemas dconf-gsettings-backend dconf-service libglib2.0-bin
