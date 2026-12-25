@@ -237,11 +237,10 @@ export async function run(): Promise<void> {
     await until(() => (approveAll(), !running()), 60_000);
     const ended = await until(() => document.querySelectorAll('.panel li[data-member] .dot.ok').length === 2, 5000);
     document.querySelector<HTMLButtonElement>('.panel li[data-member="api"] [data-act="tell"]')?.click();
-    await until(() => present('.panel .tell textarea'), 2000);
-    const tell = document.querySelector<HTMLTextAreaElement>('.panel .tell textarea');
-    if (tell !== null) tell.value = 'check the retries too';
-    await step('member-tell', [['members-ended', () => ended], ['tell-open', () => present('.panel .tell textarea')]]);
-    document.querySelector<HTMLButtonElement>('.panel .tell .btn.primary')?.click();
+    await until(() => present('.panel .mb-tell textarea'), 2000);
+    setField('.panel .mb-tell textarea', 'check the retries too');
+    await step('member-tell', [['members-ended', () => ended], ['tell-open', () => present('.panel .mb-tell textarea')]]);
+    document.querySelector<HTMLButtonElement>('.panel .mb-tell .btn.primary')?.click();
     const again = await until(() => present('.panel li[data-member="api"] .dot.running'), 5000);
     await until(() => (approveAll(), document.querySelectorAll('.panel li[data-member] .dot.ok').length === 2), 30_000);
     const lead = getState().active;

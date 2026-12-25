@@ -321,7 +321,8 @@ export const walk: AreaWalk = {
     click('.terminal [data-act="more"]');
     await until(() => present('.tmenu'), 2000);
     document.querySelector<HTMLElement>('.tmenu [role="menuitem"]')?.click();
-    const pasted = await shows('echo again-out-42', 3000);
+    // The prompt can be so long that the command goes on in the next row.
+    const pasted = await until(() => text(true).replaceAll('\n', '').includes('echo again-out-42'), 3000);
     await enter();
     const ran = await until(() => /^again-out-42$/m.test(text(true)), 3000);
     await step('term-pasted', [['term-paste-ran', () => pasted && ran && inside()]]);
