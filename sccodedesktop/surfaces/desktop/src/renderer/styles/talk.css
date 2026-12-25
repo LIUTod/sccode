@@ -11,8 +11,8 @@
 .with-element .ic img { width: 32px; height: 32px; border-radius: inherit; object-fit: contain; }
 .with-file .t { display: grid; gap: 2px; min-width: 0; }
 .with-file .t > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.with-file .t span { font-size: 13px; }
-.with-file .t small { font-size: 11px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.with-file .t span { font-size: 13px; line-height: 17px; }
+.with-file .t small { font-size: 11px; line-height: 14px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .with-picture .off, .with-file .off { position: absolute; z-index: 1; top: 4px; right: 4px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / 0.55); color: #fff; }
 .with-picture .off::before, .with-file .off::before { content: ""; position: absolute; inset: -4px; }
 .with-file .off { background: transparent; color: var(--fg-3); }

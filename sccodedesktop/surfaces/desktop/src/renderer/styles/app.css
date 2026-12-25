@@ -115,7 +115,9 @@
 ::selection { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 [hidden] { display: none !important; }
 html, body, #root { height: 100%; margin: 0; }
-body { background: var(--mat-window); color: var(--fg); font-family: var(--font); font-size: 14px; caret-color: var(--accent); overflow: hidden; -webkit-font-smoothing: antialiased; }
+/* A number for the line's height: without one, a line whose letters are of two fonts is as high as both together, and the words are not at its middle. As high as each script stands by itself. */
+body { background: var(--mat-window); color: var(--fg); font-family: var(--font); font-size: 14px; line-height: 1.42; caret-color: var(--accent); overflow: hidden; -webkit-font-smoothing: antialiased; }
+:root:lang(en) body { line-height: 1.25; }
 button, input, textarea, select { font: inherit; color: inherit; }
 input { text-overflow: ellipsis; }
 ::placeholder { color: var(--fg-3); opacity: 1; }
@@ -807,8 +809,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .fn-item { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; width: 100%; min-height: var(--h-m); padding: 4px 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); text-align: left; }
 .fn-item svg { width: 16px; height: 16px; color: var(--fg-3); }
 .fn-item .t { display: grid; gap: 1px; min-width: 0; }
-.fn-item .t > span { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fn-item .t small { font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-item .t > span { font-size: 13px; line-height: 17px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-item .t small { font-size: 12px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fn-item .t mark { background: transparent; color: var(--accent); font-weight: 600; }
 .fn-item .how { font-size: 11px; color: var(--fg-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fn-item.on { background: var(--hover-strong); }
@@ -941,7 +943,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* The mark of the chosen one; the icon before a name stays quiet. */
 .menu-row[aria-checked="true"] > svg:last-child { color: var(--fg); }
 .menu-row .t { display: grid; gap: 2px; min-width: 0; }
-.menu-row .t > span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-row .t > span { font-size: 13px; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-row[aria-checked="true"] .t > span { font-weight: 600; }
 .menu-row .t small { font-size: 12px; color: var(--fg-3); line-height: 1.45; overflow: hidden; text-overflow: ellipsis; }
 .menu-row .t small.where-from { font-family: var(--mono); white-space: nowrap; }
