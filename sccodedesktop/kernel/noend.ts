@@ -2,8 +2,9 @@
  * Whether an answer without a call ends the turn, as far as its form tells: it does, unless it holds nothing, a call
  * written as words, or words that stop at a step they announce. The model takes that step for one under way, and the
  * person is left waiting: what the model is told is only that nothing came of it. Whether the work is done stays the
- * model's to say: asked again, it goes on or ends. In doubt it is an end: advice to the person, or what the model said
- * it leaves alone, taken for a step of its own would have it do what no one asked for.
+ * model's to say: asked again, it goes on or ends, so to ask once too often costs an answer, and once too seldom leaves
+ * the person with a turn that said it would and did not. What is plainly the person's ends the turn: advice, a choice
+ * put to them, a step that waits for them, and what the model said it leaves alone.
  */
 
 import type { TurnLeft } from '@sccode/home/format';
