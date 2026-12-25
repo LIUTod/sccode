@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { alike, askedFor, commandPieces, consequence, countOf, placed, type Danger } from './approving.ts';
+import { alike, askedFor, commandPieces, consequence, countOf, follows, keptIn, keptParts, placed, type Danger } from './approving.ts';
 import { setPrefs } from './prefs.ts';
 import type { Question } from './store.ts';
 
@@ -54,6 +54,20 @@ describe('the command with its parts told apart', () => {
     // Places outside the line change nothing.
     expect(commandPieces('ls', [{ start: 5, end: 9 }], [])).toEqual([{ text: 'ls' }]);
   });
+
+  it('what a rule would keep of it, the whole and within one of its parts', () => {
+    const line = 'git commit -am x && git push';
+    const kept = keptIn(line, 'commands beginning "git commit"\ncommands beginning "git push"');
+    expect(kept).toEqual([{ start: 0, end: 10 }, { start: 20, end: 28 }]);
+    expect(keptParts(line, 0, kept)).toEqual([{ text: 'git commit', kept: true }, { text: ' -am x && ', kept: false }, { text: 'git push', kept: true }]);
+    expect(keptParts('x && git', 15, kept)).toEqual([{ text: 'x && ', kept: false }, { text: 'git', kept: true }]);
+    // Whole words only, and nothing where the line has them otherwise or the rule is for no command.
+    expect(keptIn('scp a b && cp a b', 'commands beginning "cp"')).toEqual([{ start: 11, end: 13 }]);
+    expect(keptIn('git -C x push', 'commands beginning "git push"')).toEqual([]);
+    expect(keptIn('a (b', 'commands beginning "a (b", run without the lock')).toEqual([{ start: 0, end: 4 }]);
+    expect(keptIn('x', 'writing in /x')).toEqual([]);
+    expect(keptIn('x', undefined)).toEqual([]);
+  });
 });
 
 describe('several waiting', () => {
@@ -69,6 +83,16 @@ describe('several waiting', () => {
     row = countOf(row, []);
     row = countOf(row, [5]);
     expect([row.at, row.of]).toEqual([1, 1]);
+  });
+
+  it('one answered, the one under it is next; the last one answered, the one over it', () => {
+    expect(follows([1, 2, 3], 2, [1, 3])).toBe(3);
+    expect(follows([1, 2, 3], 3, [1, 2])).toBe(2);
+    expect(follows([1, 2, 3], 1, [3])).toBe(3);
+    expect(follows([1, 2, 3], 1, [3, 4])).toBe(3);
+    // None of that list is left, or it was not in it: whatever stands first.
+    expect(follows([1, 2, 3], 2, [7])).toBeUndefined();
+    expect(follows([4, 5], 2, [4, 5])).toBeUndefined();
   });
 
   it('together only with those of the same kind, and never what cannot be taken back', () => {

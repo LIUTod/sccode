@@ -1,0 +1,61 @@
+/* 等著批准的（approve.tsx）：每一條都在，一條一行；手上的那一條攤開，鍵就在它自己身上 */
+
+.waits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+/* 幾條一起時有個上限，多的在裡面滾，還沒到的那一頭淡出；一條時和原來一樣長 */
+.waits:has(> :nth-child(2)) {
+  max-height: clamp(160px, calc(100vh - 320px), 440px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--less), #000 calc(100% - var(--more)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--less), #000 calc(100% - var(--more)), transparent);
+  animation: more-below 1s linear both, less-above 1s linear both; animation-timeline: scroll(self), scroll(self); animation-range: calc(100% - 40px) 100%, 0 40px;
+}
+.wait-one { position: relative; display: flex; align-items: center; min-width: 0; border-radius: var(--r-well); }
+.wait-one:not(.on):hover { background: var(--hover); }
+.wait-one.on { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; background: var(--sunk); }
+/* 攤開的那一條自己就是底，裡面的命令和差異不再疊一層；凡有底的，邊和字的那一列對齊 */
+.wait-one.on > :first-child { --sunk: transparent; }
+.wait-one.on .warn { margin-inline: 8px; }
+.wait-one.on > .rule { padding-inline: 8px; }
+
+/* 沒攤開的一行：說的事都從同一處起，是什麼事、誰問的、加減行數在行尾 */
+.wait-line { flex: 1; min-width: 0; min-height: var(--h-m); display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border: 0; border-radius: inherit; background: transparent; color: var(--fg-2); font-size: 13px; line-height: 20px; text-align: left; }
+.wait-line:focus-visible { outline-offset: -2px; }
+.wait-line > :is(code, .ell) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 放不下時省中間：同一步的幾條命令常常開頭一樣，差在末尾 */
+.wait-line > code { display: flex; font-family: var(--mono); font-size: 13px; }
+.wait-line > code > span { flex: none; white-space: pre; }
+.wait-line > code > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wait-line > .kind { flex: none; margin: 0; padding: 0; background: none; font-size: 12px; }
+.wait-end { flex: none; display: inline-flex; gap: 8px; font-size: 12px; color: var(--fg-3); }
+.wait-end:empty { display: none; }
+.wait-end > .bad { color: var(--bad); }
+/* 指到或用鍵盤走到一行，行尾換成它的兩個鍵 */
+.wait-quick { flex: none; display: inline-flex; padding-right: 4px; }
+.wait-one:not(:hover, :focus-within) > .wait-quick { position: absolute; right: 0; opacity: 0; pointer-events: none; }
+.wait-one:is(:hover, :focus-within):has(> .wait-quick) .wait-end { display: none; }
+/* 「全部批准」會答的是哪幾條 */
+.ask:has(.wait-all:is(:hover, :focus-visible)) .wait-one[data-with] { background: var(--hover-strong); }
+.wait-all { color: var(--fg-2); }
+
+/* 兩頭是拒絕和批准，位置不動，邊和上面的字對齊；中間的規則長了自己換行，不把批准擠到下一行 */
+.capsule .ask .wait-keys { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 4px 8px 8px; }
+.wait-keep { display: flex; align-items: baseline; justify-content: flex-end; min-width: 0; }
+.wait-keep .btn { flex: none; }
+.capsule .ask .wait-keep .rule { min-width: 0; margin-right: 4px; line-height: 16px; }
+.capsule .ask .wait-keep .rule code { margin: 0; }
+.capsule .ask .wait-keep .rule code:first-of-type { margin-left: 4px; }
+.capsule .ask .wait-keep .rule code:last-of-type { margin-right: 4px; }
+/* 會被記住的那一段：指著「本会话」「始终」時，在命令上畫出來 */
+.wait-one:has(.keep:is(:hover, :focus-visible)) .kept { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+
+/* 窄的時候規則在兩個鍵下面自己一行：字從命令的那一列起，鍵到批准的那一頭止 */
+@container dock (max-width: 639px) {
+  .wait-keep { grid-area: 2 / 1 / auto / -1; justify-content: space-between; }
+  .wait-keep .btn { padding-inline: 8px; }
+  .wait-keep .btn:last-child { margin-right: -8px; }
+  .wait-keys > .btn:last-child { grid-column: 3; }
+}
+@container dock (max-width: 459px) {
+  .wait-keep { flex-wrap: wrap; justify-content: flex-start; }
+  .capsule .ask .wait-keep .rule { flex-basis: 100%; margin: 0; }
+  .wait-keep .rule + .btn { margin-left: -8px; }
+}

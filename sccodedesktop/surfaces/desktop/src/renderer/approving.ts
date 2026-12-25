@@ -5,7 +5,7 @@
  */
 
 import { phrase, t } from './i18n.ts';
-import { intoTerminal, keyOf, pageAct, type KeyWhat, type PageAct } from './keyed.ts';
+import { intoTerminal, keyOf, pageAct, ruleWords, type KeyWhat, type PageAct } from './keyed.ts';
 import type { Question } from './store.ts';
 
 export type Danger = NonNullable<Question['dangers']>[number];
@@ -138,7 +138,22 @@ export interface Piece {
   readonly as?: 'danger' | 'asked';
 }
 
-type Places = readonly { readonly start: number; readonly end: number }[] | undefined;
+type Place = { readonly start: number; readonly end: number };
+type Places = readonly Place[] | undefined;
+
+/** Where a command has the words that the rules of a yes (one a line, as the lock says them) would allow from then on. */
+export function keptIn(command: string, rules: string | undefined): Place[] {
+  return (rules ?? '').split('\n').flatMap((rule) => {
+    const words = ruleWords(rule);
+    if (words?.kind !== 'command' || words.subject === '') return [];
+    const found = new RegExp(`(?<![\\w./-])${words.subject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).exec(command);
+    return found === null ? [] : [{ start: found.index, end: found.index + words.subject.length }];
+  });
+}
+
+/** The same within one piece of the command, which begins at `from`. */
+export const keptParts = (text: string, from: number, kept: readonly Place[]): { readonly text: string; readonly kept: boolean }[] =>
+  commandPieces(text, kept.map(({ start, end }) => ({ start: start - from, end: end - from })), undefined).map((part) => ({ text: part.text, kept: part.as !== undefined }));
 
 export function commandPieces(command: string, asked: Places, dangers: Places): Piece[] {
   const inside = (places: Places, at: number): boolean => (places ?? []).some((one) => at >= one.start && at < one.end);
@@ -169,6 +184,14 @@ export function countOf(before: Row | undefined, waiting: readonly number[]): Ro
 
 /** Where the card shown stands in its row, when the person went on to another of those that wait. */
 export const placed = (row: Row, waiting: readonly number[], shown: number): Row => ({ ...row, at: row.at + Math.max(0, waiting.indexOf(shown)) });
+
+/** One of a list answered, of those left the one that stood after it, else the last before it; undefined: neither is there. */
+export function follows(listed: readonly number[], gone: number, left: readonly number[]): number | undefined {
+  const at = listed.indexOf(gone);
+  if (at < 0) return undefined;
+  const still = (id: number): boolean => left.includes(id);
+  return listed.slice(at + 1).find(still) ?? listed.slice(0, at).findLast(still);
+}
 
 const kindOf = (question: Question): KeyWhat | undefined => (question.kind !== 'key' || (question.dangers ?? []).length > 0 ? undefined : keyOf(question.text).what);
 

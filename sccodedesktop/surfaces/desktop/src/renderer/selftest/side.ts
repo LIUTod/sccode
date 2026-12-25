@@ -6,10 +6,18 @@ import { modelName } from '../switches.ts';
 import { approveAll, box, chat, keyIn, pause, present, running, typeIn, until, type AreaWalk } from './kit.ts';
 
 const text = (selector: string): string => document.querySelector(selector)?.textContent ?? '';
-const pager = (): readonly HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('.capsule .ask .pager button')];
+/** Those that wait, each in its line; the one in hand by its place. */
+const lines = (): readonly HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.capsule .waits > .wait-one')];
+const inHand = (): number => lines().findIndex((one) => one.classList.contains('on'));
+const goLine = (at: number): void => lines()[at]?.querySelector<HTMLButtonElement>('.wait-line')?.click();
+/** The answers of the one in hand stand at the two ends of its row, no at the left, yes at the right. */
+const atEnds = (): boolean => {
+  const row = document.querySelector('.capsule .wait-one.on .wait-keys')?.getBoundingClientRect();
+  const [no, yes] = [document.querySelector('.capsule .wait-keys > .btn')?.getBoundingClientRect(), [...document.querySelectorAll('.capsule .wait-keys > .btn')].at(-1)?.getBoundingClientRect()];
+  return row !== undefined && no !== undefined && yes !== undefined && Math.abs(no.left - row.left - 8) < 1 && Math.abs(row.right - yes.right - 8) < 1 && Math.abs(no.top - yes.top) < 1;
+};
 const all = (selector: string): readonly Element[] => [...document.querySelectorAll(selector)];
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
-const button = (within: string, words: RegExp): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].find((one) => words.test(one.textContent ?? ''));
 const mac = bridge.platform === 'darwin';
 /** A key with ⌘ or Ctrl, in the input or on the window. */
 const command = (key: string, target: EventTarget = window): void => void target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...(mac ? { metaKey: true } : { ctrlKey: true }) }));
@@ -41,7 +49,7 @@ export const walk: AreaWalk = {
   titles: {
     'side-kept-foot': '末尾只有一行收尾',
     'side-english-words': '480 寬的英文：氣泡和下面的按鈕都在窗口裡',
-    'side-approve-paged': '幾項待批准：翻到第二項', 'side-back-there': '兩邊都能翻',
+    'side-approve-gone-to': '幾項待批准：按第三行，它攤開', 'side-third-open': '攤開的是第三條', 'side-focus-back': '鍵盤回到輸入框',
     'side-answer-acts': '指着一條回答：引用、順便問、複製', 'side-answer-acts-shown': '操作出現了',
     'side-commands': '打 /：每一行寫着可以直接打的命令', 'side-commands-written': '每個動作都有命令', 'side-commands-groups': '按用途分組',
     'side-command-words': '/compact 後面寫要留下的內容', 'side-words-row': '只剩這一條命令', 'side-words-said': '寫明接的是甚麼',
@@ -59,10 +67,14 @@ export const walk: AreaWalk = {
     'side-queue': '⌘Enter：兩條消息排到本輪之後', 'side-queued': '兩條在輸入框上方', 'side-queue-edit': '取回一條改', 'side-queue-back': '回到了輸入框', 'side-queue-left': '列表裡少一條',
     'side-queue-sent': '本輪結束，排隊的消息自動發出', 'side-queue-gone': '列表清空', 'side-queue-said': '對話裡有這條消息', 'side-aside-apart': '順便問的問答不在對話裡',
     'side-kept': '順便問轉為會話：在新標籤中打開', 'side-kept-tab': '多了一個標籤', 'side-kept-words': '問答都在', 'side-kept-pages': '從主對話來的一行',
-    'side-approve-file': '修改文件：批准卡上是改動本身', 'side-diff': '增減的行都在', 'side-one-of-three': '寫着 1 / 3', 'side-same-kind': '同類的可以一次批准',
-    'side-approve-several': '同一步的三條命令一起等：寫着第幾個、共幾個',
-    'side-english': '英文、淺色、480 寬：五個按鈕都放得下',
-    'side-approve-second': '批准一個，換下一個', 'side-two-of-three': '寫着 2 / 3', 'side-approve-together': '展開同類的：每一個都寫明', 'side-together-named': '寫明是哪些命令',
+    'side-approve-file': '修改文件：批准卡上是改動本身', 'side-diff': '增減的行都在', 'side-three-lines': '三條一條一行，第一條攤開，寫着 3 项', 'side-all-read': '三條的命令都讀得到', 'side-same-kind': '同類的可以一次批准', 'side-at-ends': '拒絕在左端，批准在右端',
+    'side-approve-kept': '指着「本会话」：命令裡會被記住的那段有下劃線', 'side-kept-drawn': '只在指着時有',
+    'side-approve-several': '同一步的三條命令一起等：都列出來',
+    'side-english': '英文、淺色、480 寬：每個按鈕都放得下', 'side-narrow-ends': '拒絕和批准仍在兩端，同一行',
+    'side-approve-second': '批准中間的一條，它下面的那條接上', 'side-next-up': '攤開的是下一條', 'side-two-left': '寫着還有 2 项',
+    'side-approve-line': '不攤開，在行尾批准', 'side-line-shown': '走到那裡就看得見', 'side-approve-last': '雙擊只算一次', 'side-once': '最後一條還在等',
+    'side-approve-kinds': '推送、命令、無法撤銷的命令、提問一起等', 'side-kinds-said': '每行寫明是什麼事', 'side-kinds-danger': '無法撤銷的在行尾寫明，行尾沒有批准', 'side-kinds-column': '每一條的字都從同一處起', 'side-kinds-apart': '沒有同類的，不出現全部批准',
+    'side-approve-question': '按提問的那一行：換成提問的卡片', 'side-question-open': '選項在，可以翻回去',
     'side-folded': '收起：批准卡成一行，輸入框照常用', 'side-fold-line': '一行', 'side-fold-controls': '輸入框的按鈕都在',
     'side-receipts': '批准之後：記在那兩步上', 'side-receipt-files': '點開，兩步各寫着已批准；對話裡不另起一行',
     'side-approve-command': '運行命令：標出要批准的那一段', 'side-command-mark': '標出 git push', 'side-rules-both': '一行兩條命令：批准一次，兩條都記得', 'side-danger': '無法撤銷的命令：紅色卡片，一句話寫明後果', 'side-danger-red': '整張是紅色', 'side-danger-said': '寫明刪除甚麼、為甚麼撤銷不了', 'side-danger-two': '只有拒絕和僅批准這一次',
@@ -216,33 +228,82 @@ export const walk: AreaWalk = {
     // Several waiting: one after another, and those of a kind together.
     await actions.send('side: check');
     await until(() => waiting() === 3 && present('.capsule .ask .cmd'), 10_000);
-    await step('side-approve-several', [['side-one-of-three', () => /1\D+3/.test(text('.capsule .ask .q-head .rest'))], ['side-same-kind', () => button('.capsule .ask .row', /3/) !== undefined]]);
-    // Another of them looked at first, and back.
-    pager()[1]?.click();
-    await step('side-approve-paged', [['side-two-of-three', () => /2\D+3/.test(text('.capsule .ask .q-head .rest'))], ['side-back-there', () => pager().every((one) => !one.disabled)]]);
-    pager()[0]?.click();
-    await until(() => /1\D+3/.test(text('.capsule .ask .q-head .rest')), 2000);
+    await step('side-approve-several', [['side-three-lines', () => lines().length === 3 && inHand() === 0 && text('.capsule .q-head').includes('待批准 3 项')], ['side-all-read', () => lines().every((one) => /node --test|git log|wc -l/.test(one.textContent ?? ''))], ['side-same-kind', () => text('.capsule .wait-all') === '全部批准'], ['side-at-ends', atEnds]]);
+    // Another of them looked at first, and back: by a press on its line, and with the arrows, which stop at the ends.
+    goLine(2);
+    await until(() => inHand() === 2, 2000);
+    await step('side-approve-gone-to', [['side-third-open', () => inHand() === 2 && text('.capsule .wait-one.on .cmd').includes('wc -l')], ['side-focus-back', () => document.activeElement === box()]]);
+    keyIn('ArrowDown');
+    keyIn('ArrowUp');
+    await until(() => inHand() === 1, 2000);
+    keyIn('ArrowUp');
+    await until(() => inHand() === 0, 2000);
+    // What a yes for longer would keep is drawn on the command while that yes has the pointer or the keys.
+    const kept = (): string => getComputedStyle(document.querySelector('.capsule .wait-one.on .kept')!).textDecorationLine;
+    const before = kept();
+    document.querySelector<HTMLElement>('.capsule .keep')?.focus({ focusVisible: true } as FocusOptions);
+    await step('side-approve-kept', [['side-kept-drawn', () => before === 'none' && kept() === 'underline' && text('.capsule .wait-one.on .kept') === text('.capsule .wait-keep .rule code')]]);
+    box()?.focus();
     // The longest words the card has, in the narrowest window.
     const { outerWidth, outerHeight } = window;
     const { language } = getPrefs();
     setPrefs({ language: 'en', theme: 'light' });
     window.resizeTo(480, outerHeight);
     await pause(600);
-    await step('side-english', [['side-english-words', () => all('.chat .bubble').every((one) => one.getBoundingClientRect().right <= innerWidth - 8) && all('.chat .msg.person .acts').every((one) => one.getBoundingClientRect().left >= 0)], ['side-narrow-card-fits', () => all('.capsule .ask .row .btn').length === 5 && all('.capsule .ask .row .btn').every((one) => one.getBoundingClientRect().right <= window.innerWidth && one.getBoundingClientRect().left >= 0)]]);
+    await step('side-english', [['side-english-words', () => all('.chat .bubble').every((one) => one.getBoundingClientRect().right <= innerWidth - 8) && all('.chat .msg.person .acts').every((one) => one.getBoundingClientRect().left >= 0)], ['side-narrow-card-fits', () => all('.capsule .ask .row .btn').length === 4 && all('.capsule .ask :is(.row .btn, .wait-all)').every((one) => one.getBoundingClientRect().right <= window.innerWidth && one.getBoundingClientRect().left >= 0)], ['side-narrow-ends', atEnds]]);
     setPrefs({ language, theme: 'dark' });
     window.resizeTo(outerWidth, outerHeight);
     await pause(400);
+    // The middle one answered, the one under it comes up; then a line's own answer, which a double press gives once.
+    goLine(1);
+    await until(() => inHand() === 1, 2000);
     keyIn('Enter');
     await until(() => waiting() === 2, 3000);
-    click('.capsule .ask .together .link');
-    await step('side-approve-second', [['side-two-of-three', () => /2\D+3/.test(text('.capsule .ask .q-head .rest'))], ['side-together-named', () => all('.capsule .ask .together li').length === 1]]);
-    button('.capsule .ask .row', /2/)?.click();
+    await step('side-approve-second', [['side-next-up', () => lines().length === 2 && inHand() === 1 && text('.capsule .wait-one.on .cmd').includes('wc -l')], ['side-two-left', () => text('.capsule .q-head').includes('待批准 2 项')]]);
+    const yes = lines()[0]?.querySelector<HTMLButtonElement>('.wait-quick button:last-child');
+    yes?.focus({ focusVisible: true } as FocusOptions);
+    await step('side-approve-line', [['side-line-shown', () => yes !== undefined && yes !== null && getComputedStyle(yes.parentElement!).opacity === '1' && yes.textContent === '批准']]);
+    yes?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await until(() => waiting() === 1, 3000);
+    document.querySelector('.capsule .wait-keys > .btn.primary')?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    await pause(300);
+    await step('side-approve-last', [['side-once', () => waiting() === 1 && lines().length === 1 && !present('.capsule .wait-all')]]);
+    box()?.focus();
+    keyIn('Enter');
+    await until(() => !running(), 20_000);
+
+    // Different things at the same time: each line says what it is for, and only what one yes may answer is answered together.
+    await actions.send('side: all kinds');
+    await until(() => waiting() === 4 && lines().length === 4, 10_000);
+    await step('side-approve-kinds', [
+      ['side-kinds-said', () => text('.capsule .q-head').includes('待批准 3 项 · 对外操作') && lines().slice(1).map((one) => one.querySelector('.wait-end')?.textContent).join() === '运行命令,无法撤销,待回答'],
+      ['side-kinds-danger', () => present('.wait-one:nth-child(3) .wait-end .bad') && lines()[2]?.querySelectorAll('.wait-quick button').length === 1],
+      ['side-kinds-column', () => new Set([document.querySelector('.wait-one.on .cmd'), ...document.querySelectorAll('.wait-line > :first-child')].map((one) => Math.round((one!.getBoundingClientRect().left + parseFloat(getComputedStyle(one!).paddingLeft)) * 2))).size === 1],
+      ['side-kinds-apart', () => !present('.capsule .wait-all')],
+    ]);
+    goLine(3);
+    await until(() => present('.capsule .ask .opt'), 3000);
+    await step('side-approve-question', [['side-question-open', () => present('.capsule.answer .ask .pager')]]);
+    click('.capsule .ask .pager button');
+    await until(() => present('.capsule .waits'), 3000);
+    keyIn('Escape');
+    await until(() => waiting() === 3, 3000);
+    click('.capsule .ask .q-fold');
+    click('.capsule .ask-fold');
+    await until(() => present('.capsule .waits'), 3000);
+    for (const _ of [1, 2]) {
+      const now = waiting();
+      keyIn('Escape');
+      await until(() => waiting() < now, 3000);
+    }
+    await until(() => present('.capsule .ask .opt'), 3000);
+    keyIn('Escape');
     await until(() => !running(), 20_000);
 
     // Commands: the part that asks, then one that cannot be undone, refused with a reason.
     await actions.send('side: clean up');
     await until(() => present('.capsule .ask .cmd'), 10_000);
-    await step('side-approve-command', [['side-command-mark', () => text('.capsule .ask .cmd mark.asked').includes('git push')], ['side-rules-both', () => all('.capsule .ask .rule code').map((one) => one.textContent).join() === 'cp,git push']]);
+    await step('side-approve-command', [['side-command-mark', () => text('.capsule .ask .cmd mark.asked').includes('git push')], ['side-rules-both', () => all('.capsule .ask .rule code').map((one) => one.textContent).join() === 'cp,git push' && all('.capsule .ask .cmd .kept').map((one) => one.textContent).join() === 'cp,git push']]);
     keyIn('Escape');
     await until(() => present('.capsule.danger .ask .warn'), 10_000);
     await step('side-danger', [['side-danger-red', () => present('.capsule.danger')], ['side-danger-said', () => text('.capsule .ask .warn').includes('uploads') && present('.capsule .ask .warn .why')], ['side-danger-two', () => all('.capsule .ask .row .btn').length === 2]]);

@@ -49,12 +49,29 @@ export const script: Script = (request, kit) => {
         '改这两个文件。',
       );
     })();
-  // Three commands at the same time: three questions wait together. None only looks: such a one is not asked about where it can be shut in.
+  // Three commands at the same time, or as many as it is asked for: their questions wait together. None only looks: such a one is not asked about where it can be shut in.
   if (words.includes('side: check'))
     return (async () => {
       await kit.wait(400);
       if (step > 0) return kit.say('类型和格式都没有问题。');
+      const many = Number(/side: check (\d+)/.exec(words)?.[1] ?? 0);
+      if (many > 0) return kit.call(Array.from({ length: many }, (_, n) => ({ tool: 'shell', args: { command: `mkdir -p out && node --test server/part-${String(n + 1)}.test.ts --test-reporter=spec` } })), '分开核对。');
       return kit.call([{ tool: 'shell', args: { command: 'node --test server' } }, { tool: 'shell', args: { command: 'mkdir -p out && git log --oneline -3' } }, { tool: 'shell', args: { command: 'mkdir -p out && wc -l server/refresh.ts server/config.ts' } }], '核对环境和文件。');
+    })();
+  // A file, a command, one that cannot be taken back and a question at the same time: each waits in its own way.
+  if (words.includes('side: all kinds'))
+    return (async () => {
+      await kit.wait(400);
+      if (step > 0) return kit.say('按各自的回答继续。');
+      return kit.call(
+        [
+          { tool: 'shell', args: { command: 'git push origin main' } },
+          { tool: 'shell', args: { command: 'mkdir -p out && node --test server --test-reporter=spec --test-name-pattern="refresh token|login timeout|retry after 401"' } },
+          { tool: 'shell', args: { command: 'du -sh server/uploads && rm -rf server/uploads' } },
+          { tool: 'ask', args: { question: '超时之后重试几次？', options: ['一次', '不重试'] } },
+        ],
+        '一起处理。',
+      );
     })();
   if (words.includes('side: clean up'))
     return (async () => {

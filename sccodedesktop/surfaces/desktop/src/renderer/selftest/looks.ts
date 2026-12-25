@@ -158,7 +158,7 @@ export const walk: AreaWalk = {
     await until(() => questionsIn(getState(), getState().active).length === 3 && present('.capsule .ask .cmd'), 10_000);
     const buttons = (): HTMLElement[] => all('.capsule .ask .row .btn');
     const bare = (element: Element | undefined): boolean => element !== undefined && getComputedStyle(element).backgroundColor === 'rgba(0, 0, 0, 0)';
-    const answers = [['looks-one-primary', () => buttons().filter((each) => each.classList.contains('primary')).length === 1], ['looks-back', () => buttons().slice(-2).every(bare)]] as const;
+    const answers = [['looks-one-primary', () => buttons().filter((each) => each.classList.contains('primary')).length === 1], ['looks-back', () => buttons().filter((each) => each.classList.contains('keep')).length === 2 && buttons().filter((each) => each.classList.contains('keep')).every(bare)]] as const;
     await step('looks-answers', answers);
     await theme('light');
     setPrefs({ language: 'en' });

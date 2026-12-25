@@ -18,7 +18,7 @@ import { AlongsideLine } from './alongsideline.tsx';
 import { CopyLine } from './copies.tsx';
 import { AnswerCard } from './answercard.tsx';
 import { cardsOf, type Card } from './answering.ts';
-import { COMMAND_ENTER, COMMAND_SHIFT_ENTER, KeyCard, useFolded, useLookedAt } from './approve.tsx';
+import { COMMAND_ENTER, COMMAND_SHIFT_ENTER, KeyCard, lookAlong, useFolded, useLookedAt } from './approve.tsx';
 import { countOf, type Row, placed } from './approving.ts';
 import { AsideCard } from './aside.tsx';
 import { asides, useTalk } from './asides.ts';
@@ -616,7 +616,7 @@ export function Composer() {
         data-keys={byKeys ? '' : undefined}
       >
         <DropVeil off={!ready} bench={active === BENCH} onFiles={(files) => void takeFiles(files)} onFolder={(path) => void takeFolder(path)} />
-        {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard key={waiting.id} card={waiting} cards={cards} waiting={keys} row={row} writing={writing} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
+        {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard card={waiting} cards={cards} waiting={keys} row={row} writing={writing} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
         {recalled === undefined ? null : (
           <div className="recall">
             <span>
@@ -779,6 +779,11 @@ export function Composer() {
                 setRecalled(undefined);
                 return;
               }
+            }
+            // Several keys wait: the arrows go along them, while no words are written.
+            if (plain && key !== undefined && text === '' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+              lookAlong(cards, card!, event.key === 'ArrowUp' ? -1 : 1);
+              return event.preventDefault();
             }
             // At the very start, Backspace takes the mark away.
             if (event.key === 'Backspace' && chip !== undefined && selectionStart === 0 && selectionEnd === 0) {

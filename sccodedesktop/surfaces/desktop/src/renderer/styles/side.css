@@ -140,6 +140,7 @@
 /* What is asked, on the card and on the workbench: its parts stand among those around it. */
 .key-said { display: contents; }
 .capsule .key-said > :is(.file-head, .page-act, .rule, p) { padding-inline: 8px; }
+.capsule .key-said > .file-head { padding-block: 8px 4px; }
 .key-said .page-act { margin: 0; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; }
 .key-said .page-act > span { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .key-said .page-act > code { flex: 1 1 0; min-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
@@ -161,14 +162,6 @@
 .capsule.danger { --wait: var(--bad); }
 .btn.danger { color: var(--bad); }
 .btn.quiet.danger:hover { background: color-mix(in srgb, var(--bad) 16%, transparent); }
-.together { font-size: 12px; }
-.capsule .ask > .together { padding-inline: 8px; }
-.together > .link { display: inline-flex; align-items: center; gap: 4px; padding: 0; }
-.together > .link svg { width: 12px; height: 12px; transition: transform var(--t-slide) var(--ease-out); }
-.together > .link[aria-expanded="true"] svg { transform: rotate(90deg); }
-.together ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; max-height: 108px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.together li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; padding: 0 0 0 16px; color: var(--fg-3); }
-.together code { min-width: 0; font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .capsule .ask-fold { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: var(--r-composer) var(--r-composer) 0 0; background: transparent; box-shadow: 0 1px 0 var(--edge); color: var(--fg-2); font-size: 12px; text-align: left; white-space: nowrap; }
 .capsule .ask-fold:hover { background: var(--hover); }
 .capsule .ask-fold .w { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--wait); font-weight: 600; }
@@ -187,5 +180,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .aside, .queue, .quote-in, .text-view, .text-view section, .selbar.over-words, .findbar { animation: none; }
-  .together > .link svg, .queue-fold svg { transition: none; }
+  .queue-fold svg { transition: none; }
 }

@@ -95,7 +95,7 @@ export const walk: AreaWalk = {
     await step('keys-write', [['keys-write-said', () => card().includes('修改密钥文件') && /写入文件\.env\.local/.test(card())]]);
     yes();
     await shown('读取密钥文件');
-    await step('keys-read', [['keys-read-said', () => document.querySelector('.capsule .ask .cmd')?.textContent === '.env.local' && /允许读取\.env\.local。/.test(card())]]);
+    await step('keys-read', [['keys-read-said', () => document.querySelector('.capsule .ask .cmd')?.textContent === '.env.local' && /允许读取\.env\.local本会话/.test(card())]]);
     yes();
     await shown('运行会读取密钥文件的命令');
     await step('keys-print', [['keys-print-said', () => all('.capsule .ask mark.asked').some((one) => one.textContent === '.env.local')]]);

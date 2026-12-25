@@ -273,8 +273,6 @@ export const EN: Readonly<Record<string, string>> = {
   '访问|about': 'Access',
   上的网页: '',
   'MCP 服务|one': 'the MCP server ',
-  '选择「本会话批准」或「始终批准」将保存规则：允许': '“Approve for this session” and “Always approve” save a rule: allow ',
-  '。可在「设置 › 权限」中移除。': '. It can be removed in Settings › Permissions.',
   本会话批准: 'Approve for this session',
   始终批准: 'Always approve',
   '或输入拒绝理由，按回车键发送': 'Or enter a reason to deny and press Enter',
