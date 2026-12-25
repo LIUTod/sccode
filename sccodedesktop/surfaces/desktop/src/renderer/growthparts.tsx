@@ -1,6 +1,6 @@
 /** Parts the views of how it grows share: the person's words with their turn, a trial's lines and numbers. */
 
-import type { AgainstView, TrialView, Words } from '@sccode/session/protocol';
+import type { AgainstView, MarkView, TrialView, Words } from '@sccode/session/protocol';
 
 import { openWords } from './growth.ts';
 import { percentOf, plain, together } from './growthwords.ts';
@@ -77,7 +77,7 @@ export function Against({ against, folds }: { readonly against: readonly Against
 }
 
 /** What a trial comes to so far, in a sentence: its own turns, and those before it. */
-export function SoFar({ before, after }: { readonly before: NonNullable<TrialView['before']>; readonly after: NonNullable<TrialView['after']> }) {
+function soFar(before: NonNullable<TrialView['before']>, after: NonNullable<TrialView['after']>): string {
   const its =
     after.turns === 0
       ? t('试用开始后暂无完成的轮次。')
@@ -85,7 +85,40 @@ export function SoFar({ before, after }: { readonly before: NonNullable<TrialVie
         ? t('试用开始后的 {n} 轮中没有撤销、停止或更正。', { n: after.turns })
         : t('试用开始后的 {n} 轮中有 {bad} 轮被撤销、停止或更正（{share}）。', { n: after.turns, bad: after.bad, share: percentOf(after) });
   const was = before.turns === 0 ? '' : t('试用前 {n} 轮中有 {bad} 轮（{share}）。', { n: before.turns, bad: before.bad, share: percentOf(before) });
-  return <p className="g-sofar">{sentences(its, was)}</p>;
+  return sentences(its, was);
+}
+
+/** One side: a dot for each turn, a larger red one, to be pressed, where it went badly; `of`: with room for so many. */
+function Side({ name, turns, bad, of = turns.length }: { readonly name: string; readonly turns: readonly MarkView[]; readonly bad: number; readonly of?: number }) {
+  return (
+    <>
+      <span>{name}</span>
+      <span className="g-turns">
+        {turns.map((one) => {
+          if (one.why === undefined) return <i key={`${one.session} ${String(one.turn)}`} className="ok" />;
+          const why = `${one.why.map((why) => t(WHY[why])).join(t('、'))}${one.same === undefined ? '' : t('（与上一轮计为 1 次）')}${t('：')}${plain(one.words ?? t('第 {n} 轮', { n: one.turn }))}`;
+          return <button key={`${one.session} ${String(one.turn)}`} type="button" aria-label={why} title={why} onClick={() => openWords(one.session, one.turn)} />;
+        })}
+        {Array.from({ length: Math.max(0, of - turns.length) }, (_, at) => (
+          <i key={at} />
+        ))}
+      </span>
+      <span className="r">{t('{bad} 次 / {n} 轮', { bad, n: turns.length })}</span>
+    </>
+  );
+}
+
+/** The turns a trial is judged by, one by one: its own, with room for those to come, over as many from before it. */
+export function Sides({ trial }: { readonly trial: TrialView }) {
+  const { sides, before, after, of, most } = trial;
+  if (sides === undefined || before === undefined || after === undefined) return null;
+  return (
+    <div className="g-sides" role="group" aria-label={soFar(before, after)}>
+      <Side name={t('试用|side')} turns={sides.after} bad={after.bad} of={of} />
+      {sides.before.length === 0 ? null : <Side name={t('此前|side')} turns={sides.before} bad={before.bad} />}
+      <small>{sentences(t('红点为被撤销、停止或更正的轮次。'), most === undefined ? t('满 {of} 轮后保留。', { of }) : t('试用中达到 {most} 次时恢复原样；满 {of} 轮未达到则保留。', { most, of }))}</small>
+    </div>
+  );
 }
 
 /** The two sides of a trial, counted the same way. */

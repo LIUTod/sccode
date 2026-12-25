@@ -102,6 +102,19 @@ const toggle = (one: Upkeep): Control =>
       </Row>
     );
   };
+/** The same setting beside what it does, in the memory window; what stopped it from being changed is said at the top. */
+export function UpkeepSwitch({ id }: { readonly id: Upkeep['id'] }) {
+  const on = state.use((now) => now.on[id]);
+  useEffect(() => void refresh(), []);
+  if (on === undefined) return null;
+  const set = async (value: boolean): Promise<void> => {
+    const answer = await actions.ask(UPKEEP.find((one) => one.id === id)!.set(value) as Asking);
+    actions.fail(t('更改未生效'), answer.ok ? undefined : answer.error);
+    await refresh();
+  };
+  return <Switch label={t(entryOf(id).name)} on={on} onChange={(value) => void set(value)} />;
+}
+
 export const growingControls = { keep: toggle(UPKEEP[0]!), lookBack: toggle(UPKEEP[1]!), grow: toggle(UPKEEP[2]!) } satisfies Controls;
 
 export function Growing() {

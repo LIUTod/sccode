@@ -6,10 +6,6 @@
 .g-row > .sub { margin: 0; }
 .g-name { font-size: 13px; font-weight: 600; color: var(--fg); display: inline-flex; align-items: center; gap: 8px; }
 .g-line { display: grid; gap: 16px; width: 100%; max-width: 720px; }
-.g-well { display: grid; gap: 12px; padding: 4px 0 0; font-size: 13px; }
-/* The text of a file: the one thing here with a well */
-.g-text { margin: 0; padding: 12px; border-radius: var(--r-well); background: var(--sunk); font: 12px/20px var(--mono); color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.g-text .h { color: var(--fg); font-weight: 600; }
 
 /* What the person said: their own words, and the way to where they said them */
 .g-said { min-width: 0; max-width: 100%; border: 0; background: transparent; padding: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-spacing-trim: trim-start; }
@@ -18,22 +14,13 @@ button.g-said, .g-turn { border-radius: var(--r-chip); }
 .g-from { display: grid; justify-items: start; min-width: 0; margin: 0; }
 .g-turn { border: 0; background: transparent; padding: 0; color: inherit; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.g-began { display: block; }
-
-.g-facts { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; line-height: 20px; }
-.g-facts dt { font-size: 12px; color: var(--fg-3); }
-.g-facts dd { margin: 0; min-width: 0; color: var(--fg-2); user-select: text; }
-
 /* Lines put in and taken out: the mark carries it, the colour only helps */
 .g-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; line-height: 20px; }
-.g-facts .g-lines { margin-left: -12px; }
 .g-lines li { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 4px; color: var(--fg); overflow-wrap: anywhere; user-select: text; }
 .g-lines .g-mark { font-family: var(--mono); font-size: 12px; color: var(--ok); }
 .g-lines .del { color: var(--fg-3); }
 .g-lines .del .g-mark { color: var(--bad); }
 
-/* The two sides of a trial, one under the other */
-.g-sofar { margin: 0; line-height: 20px; font-variant-numeric: tabular-nums; }
 .g-how summary { width: fit-content; min-height: 24px; display: flex; align-items: center; gap: 4px; list-style: none; border-radius: var(--r-chip); font-size: 12px; color: var(--fg-3); cursor: default; transition: color var(--t-press) linear; }
 .g-how summary::-webkit-details-marker { display: none; }
 .g-how summary:hover { color: var(--fg); }
@@ -54,6 +41,36 @@ button.g-said, .g-turn { border-radius: var(--r-chip); }
 .g-against ul li:has(> code) { flex-wrap: wrap; row-gap: 0; }
 .g-against li > code:last-child { flex: 1 0 100%; padding: 0; background: none; font: 12px/16px var(--mono); color: var(--fg-3); overflow-wrap: anywhere; user-select: text; }
 .g-against li > code:last-child { padding-bottom: 4px; }
+
+/* The change on trial: one thing on a ground of its own, its turns in two rows whose dots stand under one another */
+.g-trial { display: grid; gap: 12px; padding: 12px 16px; border-radius: var(--r-well); background: var(--sunk); font-size: 13px; }
+.g-trial > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h-s); }
+.g-trial > header > .btn { flex: none; background: var(--hover-strong); }
+.g-on { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; font-size: 13px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.g-on::before { content: ""; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.g-on > small { font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.g-what { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.g-what > .g-lines { width: 100%; font-size: 14px; font-weight: 500; }
+.g-what .g-said { font-weight: 400; }
+.g-one { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; user-select: text; }
+.g-why { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-2); overflow-wrap: anywhere; user-select: text; }
+.g-why > span { color: var(--fg-3); }
+.g-sides { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; gap: 0 12px; font-size: 12px; line-height: 28px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.g-sides > .r { text-align: right; color: var(--fg-2); }
+.g-sides > small { grid-column: 1 / -1; margin-top: 4px; font-size: 12px; line-height: 16px; }
+.g-turns { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); max-width: 480px; }
+.g-turns > * { display: grid; place-items: center; width: 100%; height: 20px; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent; }
+.g-turns > *::before { content: ""; width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--fg-3); opacity: 0.6; }
+.g-turns > .ok::before { background: var(--fg-3); box-shadow: none; opacity: 1; }
+.g-turns > button::before { width: 10px; height: 10px; background: var(--bad); box-shadow: none; opacity: 1; }
+.g-turns > button:hover { background: var(--hover-strong); }
+
+/* What the next change comes from: a dot for each thing said */
+.g-next { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; gap: 12px; min-height: 40px; padding: 8px 0; }
+.g-three { display: flex; gap: 4px; }
+.g-three > i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.g-three > .on { background: var(--fg-3); }
+.g-coming { display: grid; min-width: 0; font-size: 13px; line-height: 20px; }
 
 /* How changes come about by themselves */
 .g-drafting { display: grid; gap: 8px; padding: 4px 0 8px; }
@@ -117,6 +134,13 @@ button.g-said, .g-turn { border-radius: var(--r-chip); }
   .g-offer.taken { animation: g-open var(--t-slide) var(--ease-out); }
 }
 @keyframes g-open { from { opacity: 0; transform: translateY(-4px); } }
+
+@container set (max-width: 479px) {
+  .g-trial { padding: 12px; }
+  /* The name and the count of a side stand over its dots, which keep the whole width: the count goes back up beside the name. */
+  .g-sides { grid-template-columns: minmax(0, 1fr) max-content; grid-auto-flow: dense; line-height: 20px; }
+  .g-turns { grid-column: 1 / -1; }
+}
 
 /* On the workbench: a task asked for as a habit, to be taken up or not. Two rows high, its words under the heading's. */
 .g-offers { list-style: none; margin: 0; padding: 0; display: grid; }

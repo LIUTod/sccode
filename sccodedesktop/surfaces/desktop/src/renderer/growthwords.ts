@@ -2,10 +2,13 @@
 
 import type { AgainstView, AsideView, GrowthStep, GrowthView, SkillTrialView, TrialView } from '@sccode/session/protocol';
 
+type SeedRow = GrowthView['seed']['rows'][number];
+
 import { everyWords } from './every.ts';
 import { grownLine } from './grown.ts';
 import { phrase, t } from './i18n.ts';
 import { tokens } from './meters.ts';
+import { dayName } from './when.ts';
 
 /** Why a draft was not used, as the host says it, in the window's words; the model's own reason is kept as it wrote it. */
 export function refusedWords(why: string): string {
@@ -93,6 +96,40 @@ export function noteLine(line: string): { readonly kind: string; readonly text: 
 
 /** A line of the seed without its list mark. */
 export const plain = (line: string): string => line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').replace(/^#+\s+/, '');
+
+/** The lines of the way of working there are to read: blank ones and notes about the file (in comment marks) are not. */
+export function linesOf(rows: readonly SeedRow[]): SeedRow[] {
+  let note = false;
+  return rows.filter(({ text }) => {
+    const was = note;
+    if (text.includes('<!--')) note = !text.includes('-->', text.indexOf('<!--'));
+    else if (note && text.includes('-->')) note = false;
+    return !was && !text.trimStart().startsWith('<!--') && text.trim() !== '';
+  });
+}
+/** How far in a line stands, by the spaces before its mark; a heading's level. */
+export const depthOf = (line: string): number => Math.min(3, Math.floor((/^\s*/.exec(line)?.[0].replaceAll('\t', '  ').length ?? 0) / 2));
+export const isHeading = (line: string): boolean => /^#+\s/.test(line);
+/** The words written for a line, with the mark the line had; a new one is one of a list. */
+export const marked = (words: string, was?: string): string => `${was === undefined ? '- ' : (/^\s*(?:(?:[-*+]|\d+[.)])\s+|#+\s+)?/.exec(was)?.[0] ?? '')}${words.trim()}`;
+
+/** Where a line of it comes from: the trial that put it there, and how that went. */
+export function lineWords({ from }: SeedRow): string | undefined {
+  if (from?.ended === undefined) return undefined;
+  const when = dayName(from.ended.at).name;
+  if (from.ended.to !== 'kept') return t('{when} 试用提前结束，无比较结果', { when });
+  const kept = t('{when} 试用后保留', { when });
+  return from.before === undefined || from.after === undefined ? kept : `${kept} · ${t('撤销、停止、更正占比 {before} → {after}', { before: percentOf(from.before), after: percentOf(from.after) })}`;
+}
+
+/** Why a line could not be changed, as the host says it, in the window's words. */
+export function lineRefusal(error: string): string {
+  if (error === 'a line needs words') return t('内容为空');
+  if (error === 'that line is not there any more') return t('该行已不在文件中');
+  if (error.startsWith('it holds what looks like a key')) return t('内容疑似包含密钥或密码，未保存。工作方式会随每个会话发送给模型');
+  const most = /^the seed would be \d+ characters; at most (\d+)$/.exec(error);
+  return most === null ? error : t('工作方式最多 {n} 个字符', { n: Number(most[1]) });
+}
 
 /** What began a trial, when it was not the words themselves that asked for it. */
 export function beganWords({ began }: Pick<TrialView, 'began'>): string {

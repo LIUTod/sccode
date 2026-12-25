@@ -2,8 +2,11 @@ import { bridge } from '../bridge.ts';
 import { showPart } from '../extending.ts';
 import { showMemory } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
+import { openSettings } from '../settings/nav.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { approveAll, pause, present, press, running, until, sizeTo, type AreaWalk } from './kit.ts';
+import { aligned } from './aligned.ts';
+import { approveAll, pause, present, press, running, setField, until, sizeTo, type AreaWalk } from './kit.ts';
+import { plain } from './sight.ts';
 
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
 const text = (selector: string): string => document.querySelector(selector)?.textContent ?? '';
@@ -44,11 +47,30 @@ export const walk: AreaWalk = {
     'growth-offer-taken': '點「设为定时任务」：原地確認，任務真的在',
     'growth-scheduled': '宿主裡多了一個定時任務',
     'growth-next': '「接下来」裡有了它',
-    'growth-ways': '記憶 · 工作方式：試用中的改動、進度、兩邊的數字、當前全文',
+    'growth-ways': '記憶 · 工作方式：試用中的改動一塊，兩排點就是進度；在用的逐行；下一次修改',
+    'ways-aligned': '一列字從一條線開始，右邊對齊，一行的字同一基線',
+    'ways-plain': '一眼看得過來：部分、主按鈕、圖標按鈕、能按的不超過數',
     'growth-ways-lines': '寫著新加的一行和它憑的原話',
-    'growth-ways-sofar': '先用一句話說到目前為止的結果，數字和方法收在下面', 'growth-ways-numbers': '試用前和試用中兩行數字',
-    'growth-ways-whole': '記憶 · 工作方式的下半：停用的技能、當前全文、文件位置',
-    'growth-ways-text': '全文在，註釋不在',
+    'growth-ways-sofar': '兩排點：試用一排三十格、此前一排，紅點和數字一樣多；數字和方法收在下面', 'growth-ways-numbers': '試用前和試用中兩行數字',
+    'growth-ways-details': '比較方法和數據：展開',
+    'growth-ways-1440': '1440 寬', 'growth-ways-380': '380 寬，淺色',
+    'growth-ways-whole': '記憶 · 工作方式的下半：在用的各行、下一次修改',
+    'growth-ways-text': '每行都在，註釋不在；試用後保留的一行寫著是什麼時候、前後的占比',
+    'growth-ways-coming': '下一次修改：幾條裡有了幾條，開關在旁邊',
+    'growth-way-writing': '在原處改一行：輸入框裡是那一行的字，下面先說存了試用就結束',
+    'way-writing': '光標在字上，寫著保存後試用結束',
+    'way-trial': '試用中的那一行只在上面那一塊，不再在下面列一次',
+    'growth-way-asked': '試用中刪除一行：先問，寫明試用會結束',
+    'way-asked': 'Esc 放棄剛才的編輯，窗口還在，文件沒動；問的時候試用還在',
+    'growth-way-out': '刪除一行：留在原處，可以撤銷',
+    'way-out': '文件裡沒有那一行了，焦點在「撤销」',
+    'growth-way-ended': '試用結束了：「上次试用」寫著是哪一條、到第幾輪、為什麼',
+    'way-ended': '上面那一塊沒了，下面有一行說結束的原因；試用中的那一行還在用',
+    'growth-way-changed': 'Enter 存下：下面寫著原來是什麼，可以撤銷；沒有試用時不提試用',
+    'way-changed': '文件裡是新的字，別的行沒動',
+    'growth-way-back': '撤銷後和原來一字不差；添加的一行在最後',
+    'way-back': '兩次撤銷後文件一字不差',
+    'way-added': '添加的一行在文件的最後',
     'growth-skills': '技能：每個一行，寫著試用中、已自動停用、已恢復到之前的版本',
     'growth-skills-states': '三種狀態都在，停用的開關是關的',
     'growth-skills-harm': '點開停用的一個：三輪和各自的報錯，帶「恢复使用」和「移除」',
@@ -91,13 +113,14 @@ export const walk: AreaWalk = {
     'growth-drafting': '重新開啟：程序照同樣的筆記再起草一次',
     'growth-again': '起草好的進入試用',
     'growth-again-trial': '新的一次試用在進行，來自假模型的回答',
-    'growth-paused': '從這一行進設置，關掉自動改進',
-    'growth-paused-said': '這一行寫著已關閉',
+    'growth-paused': '在這裡關掉自動改進',
+    'growth-paused-said': '這一行寫著已關閉，設置裡同一個開關也關了；從設置裡關，這裡也跟著',
     'growth-ways-light': '工作方式，淺色',
     'growth-light': '變更記錄，淺色，被恢復的一步點開',
     'growth-light-on': '換成了淺色',
     'growth-narrow': '窗口 480 寬：工作台上的建議',
     'growth-narrow-line': '窗口 480 寬：變更記錄',
+    'growth-narrow-sides': '380 寬時，每排點都在自己的名字下面，說明在最後',
     'growth-narrow-fits': '沒有橫向溢出',
     'growth-english': '英文：變更記錄',
     'growth-english-line': '每步都有英文',
@@ -160,16 +183,37 @@ export const walk: AreaWalk = {
       await until(() => present('.g-ways'), 5000);
     };
     await ways();
+    const dots = (at: number, which: string): number => document.querySelectorAll('.g-trial .g-turns')[at]?.querySelectorAll(which).length ?? 0;
+    const bad = (at: number): number => Number(/^\d+/.exec(document.querySelectorAll('.g-sides > .r')[at]?.textContent ?? '')?.[0] ?? -1);
+    await until(() => present('.g-trial .g-turns'), 5000);
     await step('growth-ways', [
-      ['growth-ways-lines', () => text('.g-well .g-lines').includes('先说结论，再说依据。') && text('.g-well').includes('「以后先说结论，再说依据」')],
-      ['growth-ways-sofar', () => /试用开始后的 \d+ 轮中有 \d+ 轮被/.test(text('.g-sofar')) && document.querySelector<HTMLDetailsElement>('.g-how')?.open === false],
-      ['growth-ways-numbers', () => document.querySelectorAll('.g-well .g-numbers tbody tr').length === 2],
+      ['growth-ways-lines', () => text('.g-trial .g-what').includes('先说结论，再说依据。') && text('.g-trial').includes('「以后先说结论，再说依据」')],
+      ['growth-ways-sofar', () => /试用开始后的 \d+ 轮中有 \d+ 轮被/.test(document.querySelector('.g-sides')?.getAttribute('aria-label') ?? '') && dots(0, '*') === 30 && bad(0) > 0 && dots(0, 'button') >= bad(0) && dots(1, 'button') >= bad(1) && document.querySelector<HTMLDetailsElement>('.g-how')?.open === false],
+      ['growth-ways-numbers', () => document.querySelectorAll('.g-trial .g-numbers tbody tr').length === 2],
+      ['ways-aligned', () => aligned('.panel')],
+      ['ways-plain', () => plain('memory, ways')],
     ]);
+    const how = document.querySelector<HTMLDetailsElement>('.g-trial .g-how');
+    if (how !== null) how.open = true;
+    await step('growth-ways-details', [['ways-aligned', () => aligned('.panel')]]);
+    if (how !== null) how.open = false;
     const body = document.querySelector('.sectioned-page');
     body?.scrollTo({ top: body.scrollHeight });
     await step('growth-ways-whole', [
-      ['growth-ways-text', () => text('.g-text').includes('修改 3 个以上文件前') && !text('.g-text').includes('<!--')],
+      ['growth-ways-text', () => text('.way-list').includes('修改 3 个以上文件前') && !text('.way-list').includes('<!--') && /试用后保留 · 撤销、停止、更正占比 10% → 3%/.test(text('.way-list'))],
+      ['growth-ways-coming', () => /新的更正和决定 \d \/ \d 条/.test(text('.g-next')) && document.querySelector('.g-next .switch')?.getAttribute('aria-checked') === 'true'],
+      ['ways-aligned', () => aligned('.panel')],
     ]);
+    await sizeTo(1440, 860);
+    await step('growth-ways-1440', [['ways-aligned', () => aligned('.panel')]]);
+    setPrefs({ theme: 'light' });
+    await sizeTo(380);
+    // Down the page: a side's name, its marks, the other's, and what they mean.
+    const down = [...document.querySelectorAll('.g-sides > :not(.r)')].map((one) => one.getBoundingClientRect().top);
+    await step('growth-ways-380', [['growth-narrow-fits', fits], ['growth-narrow-sides', () => down.length === 5 && down.every((top, at) => at === 0 || top > down[at - 1]!)], ['ways-aligned', () => aligned('.panel')]]);
+    setPrefs({ theme: 'dark' });
+    await sizeTo();
+
     press('Escape');
     await until(() => !present('.panel'), 3000);
 
@@ -300,19 +344,30 @@ export const walk: AreaWalk = {
     buttonIn('.g-drafting', '重新开启')?.click();
     await until(() => text('.g-drafting').includes('正在起草'), 45_000);
     await step('growth-drafting', []);
-    const again = await until(() => text('.g-well .g-lines').includes('回答的第一句是结论'), 45_000);
+    const again = await until(() => text('.g-trial .g-what').includes('回答的第一句是结论'), 45_000);
     await step('growth-again', [['growth-again-trial', () => again]]);
-    // Its switch is in the settings: the row leads there, and says what was chosen.
-    const improving = (): HTMLElement | null => document.querySelector<HTMLElement>('.panel .part-way[data-act="grow"]');
-    improving()?.click();
-    await until(() => present('.is-settings [data-row="grow"] .switch'), 5000);
-    document.querySelector<HTMLButtonElement>('.is-settings [data-row="grow"] .switch')?.click();
-    await until(() => document.querySelector('.is-settings [data-row="grow"] .switch')?.getAttribute('aria-checked') === 'false', 5000);
-    press('Escape');
-    await until(() => !present('.is-settings'), 3000);
+    // Its switch is here and in the settings: one and the same.
+    const improving = (): string | null | undefined => document.querySelector('.panel .g-next .switch')?.getAttribute('aria-checked');
+    const inSettings = async (press: boolean): Promise<string | null | undefined> => {
+      openSettings('memory', 'grow');
+      await until(() => present('.is-settings [data-row="grow"] .switch'), 5000);
+      await pause(200);
+      const was = document.querySelector('.is-settings [data-row="grow"] .switch')?.getAttribute('aria-checked');
+      if (press) {
+        click('.is-settings [data-row="grow"] .switch');
+        await until(() => document.querySelector('.is-settings [data-row="grow"] .switch')?.getAttribute('aria-checked') !== was, 5000);
+      }
+      return was;
+    };
+    click('.panel .g-next .switch');
+    await until(() => improving() === 'false' && text('.g-next').includes('已关闭'), 5000);
+    const [here, there] = [improving(), await inSettings(true)];
     await ways();
-    improving()?.scrollIntoView({ block: 'center' });
-    await step('growth-paused', [['growth-paused-said', () => improving()?.textContent?.includes('已关闭') === true]]);
+    const on = await until(() => improving() === 'true' && !text('.g-next').includes('已关闭'), 5000);
+    click('.panel .g-next .switch');
+    await until(() => improving() === 'false' && text('.g-next').includes('已关闭'), 5000);
+    document.querySelector('.g-next')?.scrollIntoView({ block: 'center' });
+    await step('growth-paused', [['growth-paused-said', () => here === 'false' && there === 'false' && on && text('.g-next').includes('已关闭')], ['ways-aligned', () => aligned('.panel')]]);
 
     // Light, then narrow.
     setPrefs({ theme: 'light' });
@@ -341,10 +396,73 @@ export const walk: AreaWalk = {
     await until(() => present('.panel [data-section="ways"]'), 5000);
     document.querySelector<HTMLElement>('.panel [data-section="ways"]')?.click();
     await until(() => present('.g-ways'), 5000);
-    await step('growth-english-ways', [['growth-narrow-fits', fits]]);
+    document.querySelector('.sectioned-page')?.scrollTo({ top: 0 });
+    await step('growth-english-ways', [['growth-narrow-fits', fits], ['ways-aligned', () => aligned('.panel')]]);
     press('Escape');
     await until(() => !present('.panel'), 3000);
     setPrefs({ language: 'zh' });
+
+    // One line of it, changed where it stands, taken out, put back, and one added: the file each time as it is told. A
+    // trial runs: that it ends by this is said before, and after.
+    await ways();
+    await until(() => present('.g-trial'), 5000);
+    const seed = async (): Promise<string> => {
+      const answer = await actions.ask({ kind: 'growth' });
+      return 'growth' in answer ? answer.growth.seed.text : '';
+    };
+    const wayOf = (words: string): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.way')].find((one) => (one.textContent ?? '').includes(words));
+    const enter = (): void => void document.querySelector('.panel .mem-edit textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const actOf = (words: string, act: string): void => wayOf(words)?.querySelector<HTMLElement>(`[data-act="${act}"]`)?.click();
+    const whole = await seed();
+    const [above, listed] = [text('.g-trial .g-what'), text('.way-list')];
+    actOf('修改 3 个以上文件前', 'edit');
+    await until(() => present('.way .mem-edit textarea'), 3000);
+    await step('growth-way-writing', [
+      ['way-writing', () => document.activeElement?.matches('.way .mem-edit textarea') === true && (document.activeElement as HTMLTextAreaElement).value.startsWith('修改 3 个以上文件前') && text('.way .mem-foot').includes('保存后试用结束')],
+      ['way-trial', () => above.includes('回答的第一句是结论') && !listed.includes('回答的第一句是结论')],
+      ['ways-aligned', () => aligned('.panel')],
+    ]);
+    press('Escape');
+    await until(() => !present('.way .mem-edit'), 3000);
+    const kept = present('.panel') && (await seed()) === whole;
+    actOf('修改 3 个以上文件前', 'out');
+    await until(() => present('.confirm'), 3000);
+    await step('growth-way-asked', [['way-asked', () => kept && text('.confirm').includes('删除后试用结束') && present('.g-trial')]]);
+    click('.confirm [data-act="yes"]');
+    await until(() => present('.way.gone'), 5000);
+    const without = await seed();
+    await step('growth-way-out', [['way-out', () => !without.includes('修改 3 个以上文件前') && (document.activeElement as HTMLElement | null)?.dataset['act'] === 'back' && text('.way.gone').includes('修改 3 个以上文件前')], ['ways-aligned', () => aligned('.panel')]]);
+    document.querySelector('.panel [data-ended]')?.scrollIntoView({ block: 'center' });
+    await step('growth-way-ended', [['way-ended', () => !present('.g-trial') && /上次试用.*回答的第一句是结论.*试用到第 \d+ 轮时，工作方式被手动修改/.test(text('[data-ended="person"]')) && without.includes('回答的第一句是结论')], ['ways-aligned', () => aligned('.panel')]]);
+    actOf('修改 3 个以上文件前', 'back');
+    await until(() => !present('.way.gone'), 5000);
+    const once = await seed();
+    actOf('修改 3 个以上文件前', 'edit');
+    await until(() => present('.way .mem-edit textarea'), 3000);
+    const silent = text('.way .mem-foot').includes('试用');
+    setField('.way .mem-edit textarea', '修改 5 个以上文件前，先列出文件');
+    enter();
+    await until(() => wayOf('修改 5 个以上文件前')?.querySelector('[data-act="back"]') != null, 5000);
+    const changed = await seed();
+    await step('growth-way-changed', [
+      ['way-changed', () => !silent && changed.includes('- 修改 5 个以上文件前，先列出文件') && changed.split('\n').length === whole.split('\n').length && text('.way-was').includes('原为「修改 3 个以上文件前')],
+      ['ways-aligned', () => aligned('.panel')],
+    ]);
+    actOf('修改 5 个以上文件前', 'back');
+    await until(() => wayOf('修改 3 个以上文件前')?.querySelector('[data-act="edit"]') != null && !present('.way-was'), 5000);
+    const twice = await seed();
+    click('.panel [data-act="add"]');
+    await until(() => present('.panel .mem-edit textarea'), 3000);
+    setField('.panel .mem-edit textarea', '改接口前先看调用方');
+    enter();
+    await until(() => wayOf('改接口前先看调用方') !== undefined && !present('.panel .mem-edit'), 5000);
+    const longer = await seed();
+    await step('growth-way-back', [
+      ['way-back', () => once === whole && twice === whole],
+      ['way-added', () => longer.trimEnd().endsWith('\n- 改接口前先看调用方')],
+    ]);
+    press('Escape');
+    await until(() => !present('.panel'), 3000);
 
     // The person's words open where they were said.
     await line();

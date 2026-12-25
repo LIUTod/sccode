@@ -1,7 +1,7 @@
 import type { GrowthStep, GrowthView } from '@sccode/session/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { endedWords, foundWhen, noteLine, percentOf, plain, refusedWords, stepTitle, together } from './growthwords.ts';
+import { depthOf, endedWords, foundWhen, isHeading, lineRefusal, linesOf, lineWords, marked, noteLine, percentOf, plain, refusedWords, stepTitle, together } from './growthwords.ts';
 import { setPrefs } from './prefs.ts';
 
 afterEach(() => setPrefs({ language: 'zh' }));
@@ -66,5 +66,42 @@ describe('how it grows, in words', () => {
     expect(noteLine('# Notes')).toBeUndefined();
     expect([plain('- One.'), plain('2. Two.'), plain('## Work')]).toEqual(['One.', 'Two.', 'Work']);
     expect([percentOf({ bad: 1, turns: 6 }), percentOf({ bad: 0, turns: 0 })]).toEqual(['17%', '0%']);
+  });
+});
+
+describe('the way of working, line by line', () => {
+  const rowsOf = (text: string) => text.split('\n').map((text, at) => ({ at, text }));
+
+  it('only what the agent is told is a line of it: no blank ones, no notes about the file', () => {
+    expect(linesOf(rowsOf('<!-- made of\ncorrections -->\n\n## Answers\n- First.\n<!-- one line -->\n  - Within it.\n')).map(({ at, text }) => [at, text])).toEqual([[3, '## Answers'], [4, '- First.'], [6, '  - Within it.']]);
+  });
+
+  it('a heading and how far in a line stands', () => {
+    expect([isHeading('## Answers'), isHeading('- First.'), isHeading('#tag')]).toEqual([true, false, false]);
+    expect(['- a', '  - a', '\t- a', '          - a'].map(depthOf)).toEqual([0, 1, 1, 3]);
+  });
+
+  it('the words written for a line keep the mark it had; a new one is one of a list', () => {
+    expect(marked(' Second. ', '  - First.')).toBe('  - Second.');
+    expect(marked('Second.', '3. First.')).toBe('3. Second.');
+    expect(marked('Answers, short', '## Answers')).toBe('## Answers, short');
+    expect(marked('Second.', 'First.')).toBe('Second.');
+    expect(marked('First.')).toBe('- First.');
+  });
+
+  it('where a line comes from: its trial and how that went; none for one written by hand, or still on trial', () => {
+    const count = (bad: number, turns = 30) => ({ turns, undone: 0, stopped: 0, corrected: bad, bad });
+    const from = { id: 't', at: '2025-03-01T10:00:00Z', by: 'program' as const, began: 'again' as const, words: [], of: 30 };
+    expect(lineWords({ at: 0, text: '- a' })).toBeUndefined();
+    expect(lineWords({ at: 0, text: '- a', from })).toBeUndefined();
+    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1) } })).toMatch(/ 试用后保留 · 撤销、停止、更正占比 10% → 3%$/);
+    // Ended by a change of the person's: it stands, and nothing was found out about it.
+    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'person', by: 'person' }, before: count(3), after: count(1, 5) } })).toMatch(/ 试用提前结束，无比较结果$/);
+  });
+
+  it('why a line could not be changed, in the window\'s words; one not known here as it was said', () => {
+    expect(lineRefusal('that line is not there any more')).toBe('该行已不在文件中');
+    expect(lineRefusal('the seed would be 9000 characters; at most 8000')).toBe('工作方式最多 8000 个字符');
+    expect(lineRefusal('disk full')).toBe('disk full');
   });
 });

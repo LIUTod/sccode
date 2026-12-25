@@ -30,8 +30,8 @@ function whose(entry: NoteEntry): string | undefined {
   return entry.date === undefined ? t('手动添加') : undefined;
 }
 
-/** What it is, when it was noted, whose doing it is; and that a file it rests on is not as it was. */
-function Sort({ entry }: { readonly entry: NoteEntry }) {
+/** What it is, when it was noted, whose doing it is; that a file it rests on is not as it was; and the person's words, while it is closed. */
+function Sort({ entry, words }: { readonly entry: NoteEntry; readonly words: boolean }) {
   const stale = entry.files?.find((file) => file.state !== undefined);
   const parts = [entry.kind === undefined ? undefined : nameOfKind(entry.kind), entry.date === undefined ? undefined : dayName(`${entry.date}T12:00:00`).name, whose(entry)].filter((part) => part !== undefined);
   return (
@@ -42,6 +42,12 @@ function Sort({ entry }: { readonly entry: NoteEntry }) {
           {parts.length === 0 ? '' : ' · '}
           {stale.state === 'gone' ? t('依据的文件已删除') : t('依据的文件已变更')}
         </span>
+      )}
+      {!words || entry.quote === undefined ? null : (
+        <>
+          {parts.length === 0 && stale === undefined ? '' : ' · '}
+          <Told text={t('「{said}」', { said: entry.quote })} />
+        </>
       )}
     </small>
   );
@@ -207,8 +213,8 @@ export function NoteForm({ abouts, onDone }: { readonly abouts: readonly { reado
 /** Which element is to have the focus once the rows are drawn again: a row's line and one of its buttons. */
 type Next = { readonly line: string; readonly act: string } | undefined;
 
-/** The notes of one section: `rows` in order, `shown` of them those looked for. */
-export function NoteList({ section, name, rows, shown, words }: { readonly section: Section; readonly name: string; readonly rows: readonly NoteRow[]; readonly shown: readonly NoteRow[]; readonly words: readonly string[] }) {
+/** The notes of one section: `rows` in order, `shown` of them those looked for; `fresh`: the lines not seen before. */
+export function NoteList({ section, name, rows, shown, words, fresh }: { readonly section: Section; readonly name: string; readonly rows: readonly NoteRow[]; readonly shown: readonly NoteRow[]; readonly words: readonly string[]; readonly fresh?: ReadonlySet<string> }) {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | undefined>();
   const [editing, setEditing] = useState<string | undefined>();
@@ -273,9 +279,10 @@ export function NoteList({ section, name, rows, shown, words }: { readonly secti
               <button type="button" className="mem-head" aria-expanded={shows} onClick={() => setOpen(open === key ? undefined : key)}>
                 <span className="mem-body">
                   <span className="mem-text">
+                    {fresh?.has(entry.line) === true ? <i className="mem-new" role="img" aria-label={t('新增')} /> : null}
                     <Told text={entry.text} words={words} />
                   </span>
-                  <Sort entry={entry} />
+                  <Sort entry={entry} words={!shows} />
                 </span>
                 <Icon name="right" />
               </button>

@@ -34,6 +34,13 @@ mark.told { background: transparent; color: inherit; font-weight: 700; }
 .mem-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: -4px; }
 .mem-find > .search { flex: 1 1 160px; min-width: 0; width: auto; font-size: 13px; }
 
+/* Nothing is kept by itself any more: over the notes, with the way out */
+.mem-failing { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: var(--r-well); background: color-mix(in srgb, var(--wait) 14%, transparent); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mem-failing > span { flex: 1; min-width: 0; }
+.mem-failing > .btn { flex: none; }
+/* One not seen before: its dot is in the page's margin, so that every note begins at one place. */
+.mem-new { position: absolute; top: 15px; left: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
 /* A note's words being written: a box that grows with them */
 .mem-form, .mem-edit { display: grid; gap: 12px; min-width: 0; }
 .mem-form { animation: found-in var(--t-open) var(--ease-out); }
@@ -49,8 +56,8 @@ mark.told { background: transparent; color: inherit; font-weight: 700; }
 .mem-foot > small.bad { color: var(--bad); }
 
 /* The notes. Rows out of view are laid out when they come into it: a file may hold very many. */
-.mem-list { list-style: none; margin: 0 -8px; padding: 0; }
-.mem-note { content-visibility: auto; contain-intrinsic-size: auto 52px; }
+.mem-list { list-style: none; margin: 0 -8px 0 -16px; padding: 0; }
+.mem-note { position: relative; padding-left: 8px; content-visibility: auto; contain-intrinsic-size: auto 52px; }
 .mem-head { width: 100%; padding: 8px; display: flex; align-items: center; gap: 12px; border: 0; border-radius: var(--r-row); background: transparent; color: inherit; font: inherit; text-align: left; transition: background var(--t-press) linear; }
 .mem-head:hover { background: var(--hover); }
 .mem-note > .mem-head:active { background: var(--hover-strong); transform: none; }
@@ -59,7 +66,7 @@ mark.told { background: transparent; color: inherit; font-weight: 700; }
 .mem-head[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .mem-body { flex: 1; min-width: 0; display: grid; }
 .mem-text { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg); overflow-wrap: anywhere; user-select: text; }
-.mem-body > small { font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.mem-body > small { font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; text-spacing-trim: trim-start; }
 .mem-stale { color: var(--wait); }
 .mem-note mark { padding: 0 1px; border-radius: var(--r-hair); background: color-mix(in srgb, var(--accent) 26%, transparent); font-weight: inherit; }
 
@@ -74,7 +81,7 @@ mark.told { background: transparent; color: inherit; font-weight: 700; }
 .mem-acts { display: flex; gap: 8px; }
 
 /* Just taken out: in its place, faded, to be put back */
-.mem-note.gone { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px; content-visibility: visible; animation: mem-gone var(--t-open) var(--ease-out); }
+.mem-note.gone { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px 0 16px; content-visibility: visible; animation: mem-gone var(--t-open) var(--ease-out); }
 .mem-note.gone > .mem-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); text-decoration: line-through; }
 .mem-note.gone > .btn { flex: none; }
 @keyframes mem-gone { from { opacity: 0.4; } }
@@ -93,4 +100,21 @@ mark.told { background: transparent; color: inherit; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
   .mem-form, .mem-more, .mem-note.gone { animation: none; }
   .mem-head > svg { transition: none; }
+}
+
+/* The lines the agent is told: a ground reaches 8 beyond the words, as in every list; the keys come with the pointer */
+.way-list { list-style: none; margin: 0 -8px; padding: 0; }
+.way { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 8px 8px 8px calc(8px + var(--in, 0) * 16px); border-radius: var(--r-row); content-visibility: auto; contain-intrinsic-size: auto 52px; transition: background var(--t-press) linear; }
+.way:not(:has(.mem-edit), .gone):is(:hover, :focus-within) { background: var(--hover); }
+.way.h > .mem-text { font-weight: 600; }
+.way > .mem-edit { grid-column: 1 / -1; padding: 0; }
+.way-acts { grid-area: 1 / 2 / span 2; align-self: center; display: flex; margin: -4px 0; opacity: 0; transition: opacity var(--t-press) linear; }
+.way:is(:hover, :focus-within) > .way-acts { opacity: 1; }
+.way-from { display: flex; flex-wrap: wrap; gap: 0 8px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.way-from > * { min-width: 0; }
+.way-was { display: inline-flex; gap: 8px; max-width: 100%; }
+.way .link { flex: none; }
+.way.gone > .mem-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); text-decoration: line-through; }
+@container set (max-width: 479px) {
+  .way-acts { opacity: 1; }
 }

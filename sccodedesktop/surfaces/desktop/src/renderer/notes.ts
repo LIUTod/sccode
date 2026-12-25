@@ -3,7 +3,7 @@
  * host says they changed; the person's changes to them, each asked of the host, and what was just taken out.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { NoteAbout, NoteEntry, NotesView } from '@sccode/session/protocol';
 
@@ -72,6 +72,38 @@ export function useNotes(where: string | undefined, connected: boolean): void {
       notes.set({ gone: [] });
     };
   }, [where, connected]);
+}
+
+/** Up to when the person has seen the notes in their window. */
+const LOOKED = 'notesLooked';
+const NONE: ReadonlySet<string> = new Set();
+
+/** The lines kept by themselves since the notes were last on screen; the first time ever nothing is new. `seen`: they are on screen now. */
+export function useFresh(view: NotesView | null | undefined, seen: boolean): ReadonlySet<string> {
+  const [since] = useState(() => localStorage.getItem(LOOKED));
+  const [fresh, setFresh] = useState(NONE);
+  const looked = useRef(false);
+  if (seen) looked.current = true;
+  useEffect(() => {
+    if (since === null || view === null || view === undefined) return;
+    let live = true;
+    void actions.ask({ kind: 'notes-kept', since }).then((answer) => live && 'noted' in answer && setFresh(new Set(answer.noted.flatMap((one) => one.notes.map((note) => note.line)))));
+    return () => {
+      live = false;
+    };
+  }, [since, view]);
+  useEffect(
+    () => () => {
+      if (!looked.current) return;
+      try {
+        localStorage.setItem(LOOKED, new Date().toISOString());
+      } catch {
+        // No room to keep it: the same ones are marked the next time.
+      }
+    },
+    [],
+  );
+  return fresh;
 }
 
 const where = (about: NoteAbout): { readonly about: NoteAbout; readonly project?: string } => ({ about, ...(about === 'project' ? named() : {}) });

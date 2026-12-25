@@ -9,6 +9,7 @@ import type { GrowthStep, GrowthView } from '@sccode/session/protocol';
 
 import { failure } from './client.ts';
 import { refusal } from './grown.ts';
+import { lineRefusal } from './growthwords.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
 import { actions, onNotice } from './store.ts';
@@ -86,6 +87,14 @@ export const answerOffer = (offer: string, yes: boolean): Promise<boolean> => do
 /** Takes a change back, or (given the change that took it back) restores it. */
 export const revert = (step: string, change: string): Promise<boolean> => doing(step, { kind: 'revert', change });
 export const cancelSchedule = (step: string, schedule: string): Promise<boolean> => doing(step, { kind: 'remove-schedule', schedule });
+
+/** The person changes a line of the way of working: other words, out (`now` left out), a new one before it (`was` left out). Why not, when it was not. */
+export async function changeLine(change: { readonly at: number; readonly was?: string; readonly now?: string }): Promise<string | undefined> {
+  const answer = await actions.ask({ kind: 'seed-line', ...change });
+  if ('growth' in answer) growth.set({ view: answer.growth });
+  const problem = failure(answer);
+  return problem === undefined ? undefined : lineRefusal(problem);
+}
 
 /** Opens the turn the person said something in, the words marked. */
 export function openWords(session: string | undefined, turn: number | undefined, words?: string): void {

@@ -9,7 +9,7 @@ export interface Sight {
   readonly unnamed: number;
   readonly mains: number;
   readonly icons: number;
-  /** Everything that takes the keys, one of a few (tabs, a segmented choice) counted once. */
+  /** Everything that takes the keys; one of a few (tabs, a segmented choice) and the marks of one row, read as a picture, counted once. */
   readonly presses: number;
 }
 
@@ -24,12 +24,13 @@ export function sight(): Sight {
   const inSight = (selector: string): HTMLElement[] => [...body.querySelectorAll<HTMLElement>(selector)].filter(seenIn(body.getBoundingClientRect()));
   const parts = inSight('.part');
   const pressed = inSight('button, input, textarea, [role="slider"]');
-  const groups = new Set(pressed.map((one) => one.closest('[role="tablist"], [role="radiogroup"]') ?? one));
+  const marks = '.g-turns';
+  const groups = new Set(pressed.map((one) => one.closest(`[role="tablist"], [role="radiogroup"], ${marks}`) ?? one));
   return {
     parts: parts.length,
     unnamed: parts.filter((part) => ((name) => name === null || name.textContent === '' || getComputedStyle(name).fontSize !== '14px')(part.querySelector<HTMLElement>('.part-head h4'))).length,
     mains: inSight('.btn.primary').length,
-    icons: pressed.filter((one) => one.tagName === 'BUTTON' && (one.textContent ?? '').trim() === '').length,
+    icons: pressed.filter((one) => one.tagName === 'BUTTON' && (one.textContent ?? '').trim() === '' && one.closest(marks) === null).length,
     presses: groups.size,
   };
 }

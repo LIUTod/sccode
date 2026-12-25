@@ -40,7 +40,6 @@ export const words: Readonly<Record<string, string>> = {
   '该笔记已不在文件中': 'This note is no longer in the file',
 
   // Kept and tidied by itself.
-  '自动记录': 'Automatic notes',
   '立即整理': 'Clean up now',
   '正在整理…': 'Cleaning up…',
   '尚未整理。': 'Not cleaned up yet.',
@@ -92,4 +91,6 @@ export const words: Readonly<Record<string, string>> = {
   '模型的回复无法读取': 'the model’s reply could not be read',
   '结果未通过检查': 'the result did not pass its check',
   '模型没有回复：{why}': 'no reply from the model: {why}',
+  '搜索 {n} 条笔记': 'Search {n} {n|note|notes}',
+  更换模型: 'Change model',
 };
