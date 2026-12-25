@@ -179,20 +179,22 @@ export async function run(): Promise<void> {
     const sentWords = await until(() => [...document.querySelectorAll('.msg.person')].some((one) => (one.textContent ?? '').includes(t('记住：{words}', { words: 'commits in English' }))), 5000);
     await until(() => (approveAll(), !running()), 60_000);
     await step('fn-sent', [['chip-words-sent', () => sentWords]]);
-    // A goal, from the menu: the form, two turns of budget; it runs turn after turn, then stops with the reason shown.
+    // A goal, from the menu: written in the input, two turns of budget; it runs turn after turn, then stops with the reason shown.
     await slashPick('goal');
-    const goalForm = await until(() => present('.pop.goal textarea'), 3000);
-    setField('.pop.goal textarea', 'self-test goal: look around twice');
-    setField('.pop.goal .goal-budget input', '2');
-    await step('goal-form', [['goal-form-open', () => goalForm], ['goal-start-ready', () => !(document.querySelector<HTMLButtonElement>('.pop.goal .btn.primary')?.disabled ?? true)]]);
-    document.querySelector<HTMLButtonElement>('.pop.goal .btn.primary')?.click();
+    const goalLine = await until(() => present('.goal-line'), 3000);
+    typeIn('self-test goal: look around twice');
+    setField('.goal-line .goal-limit input', '2');
+    const go = (): HTMLButtonElement | null => document.querySelector('.capsule .round.go');
+    await until(() => go()?.disabled === false, 2000);
+    await step('goal-form', [['goal-form-open', () => goalLine], ['goal-start-ready', () => go()?.disabled === false]]);
+    go()?.click();
     const goalPill = await until(() => present('.capsule .pick.goal'), 5000);
     await until(running, 5000);
     await step('goal-pill', [['goal-pill-shown', () => goalPill]]);
     const goalOut = await until(() => (approveAll(), !running() && present('.capsule .pick.goal.out')), 60_000);
     document.querySelector<HTMLButtonElement>('.capsule .pick.goal')?.click();
     await until(() => present('.pop.goal .goal-part'), 3000);
-    await step('goal-pop', [['goal-ran-out', () => goalOut], ['goal-reason', () => present('.pop.goal .goal-why')], ['goal-parts', () => present('.pop.goal .goal-part .meter')], ['goal-turn-notes', () => [...document.querySelectorAll('.msg.note')].filter((one) => (one.textContent ?? '').includes('2/2')).length === 1]]);
+    await step('goal-pop', [['goal-ran-out', () => goalOut], ['goal-reason', () => present('.pop.goal .goal-why')], ['goal-parts', () => document.querySelectorAll('.pop.goal .goal-part').length === 3 && document.querySelectorAll('.pop.goal .goal-rounds li').length === 2], ['goal-turn-notes', () => [...document.querySelectorAll('.msg.note')].filter((one) => (one.textContent ?? '').includes('2/2')).length === 1]]);
     document.querySelector<HTMLButtonElement>('.pop.goal [data-act="end"]')?.click();
     const goalGone = await until(() => !present('.capsule .pick.goal'), 3000);
     await step('goal-ended', [['goal-pill-gone', () => goalGone]]);
