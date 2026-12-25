@@ -273,8 +273,8 @@ export interface Session {
   composition(): Composition | undefined;
   /** What the model is given besides the conversation, word for word (`composition.ts`); undefined before the first question. */
   told(): Told | undefined;
-  /** Tokens spent since the budget was set (ever, without one), its members' counted in. */
-  spent(): number;
+  /** Tokens spent since the budget was set (ever, without one); `beside`: of those, what is not in its own record, its members' and its side questions'. */
+  spent(): { readonly all: number; readonly beside: number };
   /** A member's record as it stands and whether it works now; undefined when it is not one of this session's. */
   member(id: string): { readonly lines: readonly Line[]; readonly working: boolean; readonly model?: string; readonly spoken?: readonly Spoken[] } | undefined;
   /** The person speaks to a member: into the turn it is at, or a new one; this session's model is told when it ends. */
@@ -1446,20 +1446,16 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     return undefined;
   };
 
-  /** Tokens spent after line `from`: this session's questions, and its members' from that moment on. */
-  const spentSince = (from: number): number => {
-    let total = 0;
-    let at = '';
-    for (const line of writer.lines()) {
-      if (line.line <= from) at = line.at;
-      else if (line.kind === 'model') total += tokensOf(line);
-    }
-    return total + (crew?.spentSince(at) ?? 0);
-  };
-  /** Tokens this session spent after line `from`, side questions asked of it counted in: the person's purse, not a goal's. */
-  const spentWithSides = (from: number): number => spentSince(from) + sidesSpentSince(setup.home, id, writer.lines().findLast((line) => line.line <= from)?.at ?? '');
-  /** Tokens spent since the budget was set. */
-  const spent = (): number => (budget === undefined ? 0 : spentWithSides(budget.from));
+  /** When line `from` was written; empty: before the first. */
+  const momentOf = (from: number): string => writer.lines().findLast((line) => line.line <= from)?.at ?? '';
+  /** Tokens this session's own questions spent after line `from`. */
+  const ownSince = (from: number): number => writer.lines().reduce((total, line) => (line.line > from && line.kind === 'model' ? total + tokensOf(line) : total), 0);
+  /** The same with its members' from that moment on. */
+  const spentSince = (from: number): number => ownSince(from) + (crew?.spentSince(momentOf(from)) ?? 0);
+  /** What its members and the side questions asked of it spent from that moment on. */
+  const besideSince = (from: number): number => (crew?.spentSince(momentOf(from)) ?? 0) + sidesSpentSince(setup.home, id, momentOf(from));
+  /** Tokens spent since the budget was set, side questions counted in: the person's purse, not a goal's. */
+  const spent = (): number => (budget === undefined ? 0 : ownSince(budget.from) + besideSince(budget.from));
   /** What a goal has used by now, the turn at work with it. */
   const goalUsed = (its: Goal): ReturnType<typeof used> => used(its, writer.lines(), spentSince, running === undefined ? undefined : clock().getTime());
   /** Whether another question may be asked: this session's purse, a goal's, and its lead's when it is a member. */
@@ -1997,7 +1993,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const context = rebuildFor();
       return context.system === '' && context.messages.length === 0 ? undefined : toldIn(context);
     },
-    spent: () => spentWithSides(budget?.from ?? -1),
+    spent: () => {
+      const from = budget?.from ?? -1;
+      const beside = besideSince(from);
+      return { all: ownSince(from) + beside, beside };
+    },
     member: (one) => crew?.look(one),
     tellMember: (one, text, parts) => crew?.say(one, text, parts),
     stopMember: (one) => crew?.stop(one),

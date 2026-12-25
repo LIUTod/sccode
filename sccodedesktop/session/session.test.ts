@@ -269,7 +269,7 @@ describe('the person\'s hand', () => {
     const { session } = setup([step, () => said('never asked')]);
     session.setBudget(25);
     expect(await session.send('go')).toEqual({ reason: 'budget' });
-    expect(session.spent()).toBe(25);
+    expect(session.spent()).toEqual({ all: 25, beside: 0 });
   });
 
   it('modes: read-only now refuses writing the project, tells the model, and is recorded between turns', async () => {

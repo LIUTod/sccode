@@ -79,6 +79,7 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
         // Its words before what follows them.
         flush();
         parts.tell({ notice: 'aside', session: session.id, aside: made.id, ...(event.kind === 'line' ? { line: event.line } : { live: event.live }) });
+        if (event.kind === 'line' && event.line.kind === 'model') parts.spentBeside(session.id);
       },
       parts.now,
     );
@@ -100,8 +101,10 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
           known(request.aside).stop();
           return { aside: request.aside };
         case 'aside-keep': {
-          const kept = known(request.aside).keep();
+          const its = known(request.aside);
+          const kept = its.keep();
           open.delete(request.aside);
+          parts.spentBeside(its.session);
           return { kept };
         }
         case 'later': {

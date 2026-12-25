@@ -186,11 +186,16 @@ describe('the side question', () => {
   });
 
   it('what it spent counts: in the session’s budget and the usage, not in a goal’s', async () => {
-    const { askAside, answered, ask, session } = await setup(() => said('Main.'), () => ({ ...said('Aside.'), cost: { ...said('').cost, before: { tries: 1, ms: 3, why: 'service', in: 90 } } }));
+    const { askAside, answered, ask, session, notices } = await setup(() => said('Main.'), () => ({ ...said('Aside.'), cost: { ...said('').cost, before: { tries: 1, ms: 3, why: 'service', in: 90 } } }));
     await ask({ kind: 'budget', session, tokens: 100_000 });
     const aside = await askAside('Hm?');
     await answered(aside);
-    expect(await ask({ kind: 'members', session })).toMatchObject({ spent: 1200 });
+    expect(await ask({ kind: 'members', session })).toMatchObject({ spent: 1200, beside: 1200 });
+    // Told as it is spent, there being no member whose work would tell it.
+    await until(() => notices.some((one) => one.notice === 'members' && one.session === session && one.beside === 1200));
+    // From where a new budget begins, nothing of it is counted: told too.
+    await ask({ kind: 'budget', session, tokens: 50_000 });
+    await until(() => notices.findLast((one) => one.notice === 'members')?.beside === 0);
     const { usage } = (await ask({ kind: 'usage' })) as { usage: UsageView };
     expect(usage.today).toMatchObject({ tokens: 1200, sessions: [{ id: session, tokens: 1200 }] });
     expect(usage.models).toEqual([{ model: 'main', tokens: 1200 }]);

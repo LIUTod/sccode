@@ -4,6 +4,8 @@
  * left out, but for the size of the context: counted by length then, and marked so.
  */
 
+import { tokensOf } from '@sccode/session/transcript';
+
 import { t } from './i18n.ts';
 import { getPrefs } from './prefs.ts';
 import { scanned } from './scanned.ts';
@@ -111,10 +113,10 @@ export const HANDOFF = 0.8;
 /** Whole percent of a share, never 100 before it is full. */
 export const percent = (share: number): number => (share >= 1 ? 100 : Math.min(99, Math.round(share * 100)));
 
-/** What the record says of this session's purse: the last budget set, and what was spent since. */
-export function purseOf(lines: readonly Line[]): { limit?: number; spent: number } {
+/** This session's purse: the last budget set, and what was spent since, `beside` its record too (members, side questions). */
+export function purseOf(lines: readonly Line[], beside = 0): { limit?: number; spent: number } {
   const { budget, spent } = spendingIn(lines);
-  return budget === undefined ? { spent } : { limit: budget.tokens, spent };
+  return { ...(budget === undefined ? {} : { limit: budget.tokens }), spent: spent + beside };
 }
 const spendingIn = scanned<{ budget: { readonly tokens: number; readonly from: number } | undefined; spent: number; readonly each: { readonly line: number; readonly tokens: number }[] }>(
   () => ({ budget: undefined, spent: 0, each: [] }),
@@ -125,7 +127,7 @@ const spendingIn = scanned<{ budget: { readonly tokens: number; readonly from: n
       seen.spent = seen.each.filter(since).reduce((sum, { tokens }) => sum + tokens, 0);
     }
     if (line.kind !== 'model') return;
-    const one = { line: line.line, tokens: read(line) + (line.out ?? 0) };
+    const one = { line: line.line, tokens: tokensOf(line) };
     seen.each.push(one);
     if (since(one)) seen.spent += one.tokens;
   },

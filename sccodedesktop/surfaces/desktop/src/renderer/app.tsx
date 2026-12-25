@@ -24,7 +24,7 @@ import { Icon, type IconName } from './icons.tsx';
 import { focusInput } from './inputs.ts';
 import { secondPress } from './keys.ts';
 import { balanceIn } from './money.ts';
-import { HANDOFF, metersOf, nearly, percent, seconds, tokens, purseOf } from './meters.ts';
+import { HANDOFF, metersOf, nearly, percent, seconds, tokens } from './meters.ts';
 import { useReadingsRoom } from './readingsroom.ts';
 import { useBrowser, type BrowserView } from './pages.ts';
 import { stopsFirst } from './ownrun.ts';
@@ -45,6 +45,7 @@ import { isFind } from './commands.ts';
 import { closeFind, openFind } from './findbar.tsx';
 import { usePref } from './prefs.ts';
 import { Programs } from './programs.tsx';
+import { usePurse } from './purse.ts';
 import { useChangedCount } from './review.ts';
 import { Ring } from './ring.tsx';
 import { ofTurn, transcriptOf } from './steady.ts';
@@ -514,7 +515,7 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
   // Working, not waiting for the person: a turn blocked on a question is not at work.
   const working = useStore((state) => state.sessions[id]?.running === true && !state.questions.some((question) => question.session === id));
   const meters = useMemo(() => metersOf(lines, size), [lines, size]);
-  const purse = useMemo(() => purseOf(lines), [lines]);
+  const purse = usePurse(id, lines);
   const all = usePref('readings') === 'all';
   const model = useStore((state) => modelIn(state, id).name);
   const balance = balanceIn(useBalance(id, model, all, working));

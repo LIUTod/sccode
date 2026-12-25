@@ -256,6 +256,8 @@ describe('members', () => {
     // Each asks only while something is left: at most one question each past the purse.
     expect(total).toBeGreaterThanOrEqual(500);
     expect(total).toBeLessThanOrEqual(500 + 2 * 110);
+    // What a face adds to the session's own record to say where the purse stands.
+    expect(session.spent()).toEqual({ all: total, beside: total - 110 });
     for (const id of members) expect(readRecord(sessionFolder(home, id)).lines.find((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'budget' });
     await session.close();
     open.splice(open.indexOf(session), 1);

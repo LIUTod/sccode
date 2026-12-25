@@ -17,13 +17,13 @@ it('what ended with the service is not shown as running once it is back', async 
   await answers(first);
   first.give({ notice: 'job', job: JOB });
   first.give({ notice: 'job', job: { ...JOB, session: 'closed' } });
-  first.give({ notice: 'members', session: 'a', members: [MEMBER], spent: 5 });
+  first.give({ notice: 'members', session: 'a', members: [MEMBER], spent: 5, beside: 5 });
   first.give({ notice: 'live', session: 'a', live: { kind: 'delta', part: { type: 'think', text: 'so' } } });
   first.give({ notice: 'live', session: 'a', live: { kind: 'retry', attempt: 1, inMs: 60_000, reason: 'overloaded' } });
   expect(work.get().jobs['a']).toHaveLength(1);
 
   const again = attach();
-  await answers(again, { said: { jobs: { jobs: [{ ...JOB, ended: { at: '2026-01-01T00:01:00Z', code: null, signal: null, lost: 'ended' } }] }, members: { members: [{ ...MEMBER, working: false }], spent: 5 } } });
+  await answers(again, { said: { jobs: { jobs: [{ ...JOB, ended: { at: '2026-01-01T00:01:00Z', code: null, signal: null, lost: 'ended' } }] }, members: { members: [{ ...MEMBER, working: false }], spent: 5, beside: 5 } } });
   await settle();
   expect(work.get().jobs['a']?.filter((job) => job.ended === undefined)).toEqual([]);
   expect(work.get().jobs['closed']).toBeUndefined();

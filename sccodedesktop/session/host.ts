@@ -332,16 +332,20 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   };
   /** Members' sessions a face has open: what they do is told as it happens. */
   const shown = new Set<string>();
-  /** Sessions whose members changed, told together a few times a second. */
+  /** Sessions whose members, or what was spent beside them, changed: told together a few times a second. */
   const changed = new Set<string>();
   let tellingMembers: ReturnType<typeof setTimeout> | undefined;
+  const crewOf = (session: Session): Pick<Extract<Notice, { notice: 'members' }>, 'members' | 'spent' | 'beside'> => {
+    const { all, beside } = session.spent();
+    return { members: session.members(), spent: all, beside };
+  };
   const membersChanged = (lead: string): void => {
     changed.add(lead);
     tellingMembers ??= setTimeout(() => {
       tellingMembers = undefined;
       for (const id of changed) {
         const entry = open.get(id);
-        if (entry !== undefined) tell({ notice: 'members', session: id, members: entry.session.members(), spent: entry.session.spent() });
+        if (entry !== undefined) tell({ notice: 'members', session: id, ...crewOf(entry.session) });
       }
       changed.clear();
     }, MEMBERS_MS);
@@ -974,6 +978,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     programs,
     now: () => setup.now?.() ?? new Date(),
     tell,
+    spentBeside: (id) => membersChanged(id),
     sessions: () => [...open.values()].map((entry) => entry.session),
     known,
     opened: (id) => openOne(id, undefined).session,
@@ -1066,7 +1071,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             return { id, ok: true, sessions: listed.sort((a, b) => (a.updated < b.updated ? 1 : -1)) };
           }
           case 'members':
-            return { id, ok: true, members: known(request.session).members(), spent: known(request.session).spent() };
+            return { id, ok: true, ...crewOf(known(request.session)) };
           case 'open': {
             const of = request.session === undefined ? undefined : leadOf(request.session);
             await leaving.get(of?.lead ?? request.session ?? '');
@@ -1169,6 +1174,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
           }
           case 'budget':
             known(request.session).setBudget(request.tokens ?? undefined);
+            membersChanged(request.session);
             return { id, ok: true };
           case 'catalog': {
             // What there is, at once; the face asks for a newer one behind it (`refresh`).

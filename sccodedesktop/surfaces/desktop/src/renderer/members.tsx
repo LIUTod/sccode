@@ -17,8 +17,9 @@ import { Empty, Hint } from './controls.tsx';
 import { IN_LINE } from './crewview.ts';
 import { t } from './i18n.ts';
 import { useKept } from './kept.ts';
-import { HANDOFF, percent, purseOf, tokens } from './meters.ts';
+import { HANDOFF, percent, tokens } from './meters.ts';
 import { MODES } from './modes.ts';
+import { usePurse } from './purse.ts';
 import { actions, useStore, type SessionState } from './store.ts';
 
 const NONE: readonly MemberView[] = [];
@@ -146,11 +147,10 @@ function Row({ member, lead, project, asking }: { readonly member: MemberView; r
 export function Members({ session }: { readonly session: SessionState }) {
   const crew = useStore((state) => state.members[session.id]);
   const members = crew?.members ?? NONE;
-  const spent = crew?.spent ?? 0;
   const questions = useStore((state) => state.questions);
   useEffect(() => void actions.refreshMembers(session.id), [session.id]);
-  const purse = useMemo(() => purseOf(session.lines), [session.lines]);
-  const share = purse.limit === undefined ? 0 : Math.min(1, spent / purse.limit);
+  const purse = usePurse(session.id, session.lines, true);
+  const share = purse.limit === undefined ? 0 : Math.min(1, purse.spent / purse.limit);
   const cards = useMemo(() => cardsOf(questions), [questions]);
   const asking = (name: string): Card | undefined => cards.find(({ questions: [one] }) => one.session === session.id && one.member === name);
   if (members.length === 0) return <Empty>{t('本会话没有成员。任务可拆分给多个成员并行执行。')}</Empty>;
@@ -166,7 +166,7 @@ export function Members({ session }: { readonly session: SessionState }) {
         <span className="sub">{t('预算')}</span>
         <p className="spent">
           <span>
-            {t('与本会话共用 · 已用')} <b>{tokens(spent)}</b> {purse.limit === undefined ? t('token，未设上限') : t('/ {limit} token', { limit: tokens(purse.limit) })}
+            {t('与本会话共用 · 已用')} <b>{tokens(purse.spent)}</b> {purse.limit === undefined ? t('token，未设上限') : t('/ {limit} token', { limit: tokens(purse.limit) })}
           </span>
           {purse.limit === undefined ? null : (
             <span className={share >= HANDOFF ? 'meter warn' : 'meter'} role="img" aria-label={`${String(Math.round(share * 100))}%`}>

@@ -35,6 +35,8 @@ export interface HostParts {
   readonly programs: Programs;
   readonly now: () => Date;
   readonly tell: (notice: Notice) => void;
+  /** Something was spent beside a session, on its purse: told with its members, soon. */
+  spentBeside(session: string): void;
   /** The sessions open now. */
   sessions(): readonly Session[];
   /** One that is open; throws, saying so, when it is not. */

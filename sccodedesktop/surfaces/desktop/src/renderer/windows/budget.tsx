@@ -11,9 +11,10 @@ import { Segmented } from '../controls.tsx';
 import { CopyButton } from '../copying.tsx';
 import { phrase, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
-import { HANDOFF, metersOf, nearly, percent, purseOf, seconds, sharesOf, tokens } from '../meters.ts';
+import { HANDOFF, metersOf, nearly, percent, seconds, sharesOf, tokens } from '../meters.ts';
 import { setPrefs, usePrefs } from '../prefs.ts';
 import { openFile } from '../projectfiles.ts';
+import { usePurse } from '../purse.ts';
 import { nameIn } from '../review.ts';
 import { shortPath, showWords } from '../saved.ts';
 import { More, Part } from '../sections.tsx';
@@ -94,7 +95,7 @@ function useTurnsHeld({ lines }: SessionState): string {
 
 /** The most this session may use from now on: typed as a person types a number, set with Enter or the key, or taken away. */
 function Purse({ session }: { readonly session: SessionState }) {
-  const { limit, spent } = useMemo(() => purseOf(session.lines), [session.lines]);
+  const { limit, spent } = usePurse(session.id, session.lines, true);
   const [typed, setTyped] = useState(limit === undefined ? '' : grouped(Math.max(0, limit - spent)));
   const more = amountOf(typed);
   const wrong = typed.trim() !== '' && more === undefined;

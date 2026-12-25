@@ -318,8 +318,8 @@ export type Response =
   | { readonly id: number; readonly ok: true; readonly grown: { readonly notes: number; readonly skills: number } }
   | { readonly id: number; readonly ok: true; readonly history: readonly { readonly id: string; readonly at: string; readonly message: string; readonly files: readonly string[] }[] }
   | { readonly id: number; readonly ok: true; readonly forked: string }
-  /** `spent`: the session's tokens since its budget was set (ever, without one), its members' counted in. */
-  | { readonly id: number; readonly ok: true; readonly members: readonly MemberView[]; readonly spent: number }
+  /** `spent`: the session's tokens since its budget was set (ever, without one), its members' counted in; `beside`: of those, what is not in its own record (members, side questions). */
+  | { readonly id: number; readonly ok: true; readonly members: readonly MemberView[]; readonly spent: number; readonly beside: number }
   /** A compaction: begun as a turn of its own, to come before the running turn's next question, or nothing to set aside. */
   | { readonly id: number; readonly ok: true; readonly compacting: 'turn' | 'next' | 'nothing' }
   | { readonly id: number; readonly ok: true; readonly schedules: readonly ScheduleView[] }
@@ -344,8 +344,8 @@ export type Notice =
   /** `rule`: for a key, the rule a yes "for this session" or "from now on" would become, in words. */
   /** `options`: for an answer, the answers the model offers to choose from (the person may write their own). */
   | ({ readonly notice: 'question' } & Asked)
-  /** A session's members as they stand now, when one of them changed (at most a few times a second). */
-  | { readonly notice: 'members'; readonly session: string; readonly members: readonly MemberView[]; readonly spent: number }
+  /** A session's members as they stand now, when one of them, or what was spent beside the session, changed (at most a few times a second). */
+  | { readonly notice: 'members'; readonly session: string; readonly members: readonly MemberView[]; readonly spent: number; readonly beside: number }
   /** A question no longer waits (answered elsewhere, or its turn stopped). */
   | { readonly notice: 'settled'; readonly question: number }
   /** A schedule came due: the session it runs in, or why it could not run. */

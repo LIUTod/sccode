@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Line } from './store.ts';
 
-import { metersOf, nearly, percent, seconds, tokens, sharesOf } from './meters.ts';
+import { metersOf, nearly, percent, purseOf, seconds, tokens, sharesOf } from './meters.ts';
 import { setPrefs } from './prefs.ts';
 
 let n = 0;
@@ -81,5 +81,17 @@ describe('a session’s meters', () => {
     expect(sharesOf([100, 300, 0], 8000)).toEqual([{ share: 0.25, tokens: 2000 }, { share: 0.75, tokens: 6000 }, { share: 0, tokens: 0 }]);
     expect(sharesOf([100, 300], 0).map((part) => part.tokens)).toEqual([100, 300]);
     expect(sharesOf([0, 0], 0)).toEqual([{ share: 0, tokens: 0 }, { share: 0, tokens: 0 }]);
+  });
+});
+
+describe('the purse', () => {
+  const budget = (to: { tokens: number; from: number } | null): Line => ({ kind: 'set', line: ++n, at: '2026-12-17T08:00:00Z', what: 'budget', to, by: 'person' }) as Line;
+
+  it('is what the core stops at: this session since it was set, a question tried again with all it cost, and what was spent beside it', () => {
+    const lines = [model({ in: 5000 })];
+    lines.push(budget({ tokens: 1000, from: lines[0]!.line }), model({ in: 100, cacheRead: 200, out: 50, before: { tries: 1, in: 90, out: 10 } }));
+    expect(purseOf(lines)).toEqual({ limit: 1000, spent: 450 });
+    expect(purseOf(lines, 550)).toEqual({ limit: 1000, spent: 1000 });
+    expect(purseOf([...lines, budget(null)], 550)).toEqual({ spent: 6000 });
   });
 });

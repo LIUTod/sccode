@@ -71,10 +71,10 @@ export interface SessionState {
 /** What waits for the person, as the host told it (`protocol.ts`, `Asked`). */
 export type Question = Asked;
 
-/** A session's members, and what it and they spent since its budget was set. */
+/** A session's members, and what was spent beside its own record since its budget was set (`purse.ts`). */
 export interface CrewState {
   readonly members: readonly MemberView[];
-  readonly spent: number;
+  readonly beside: number;
 }
 
 export interface Panel {
@@ -610,7 +610,7 @@ function heard(notice: Notice): void {
       listed(notice.session, notice.summary);
       return;
     case 'members':
-      set({ members: { ...state.members, [notice.session]: { members: notice.members, spent: notice.spent } } });
+      set({ members: { ...state.members, [notice.session]: { members: notice.members, beside: notice.beside } } });
       return;
   }
 }
@@ -816,7 +816,7 @@ export const actions = {
 
   async refreshMembers(session: string): Promise<void> {
     const answer = await ask({ kind: 'members', session });
-    if ('members' in answer) set({ members: { ...state.members, [session]: { members: answer.members, spent: answer.spent } } });
+    if ('members' in answer) set({ members: { ...state.members, [session]: { members: answer.members, beside: answer.beside } } });
   },
 
   /** The person says more to a member: into the turn it is at, or a new one. */
