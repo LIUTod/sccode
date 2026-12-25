@@ -201,7 +201,8 @@ function UsedFor({ settings }: { readonly settings: SettingsView }) {
   const stands = (value: string): string => (value === '' ? t('不更换') : t('换用 {name}', { name: value }));
   const several = Object.keys(models).length > 1;
   const words: Readonly<Record<string, Word>> = {
-    usual: { label: t('默认模型'), value: usual, options: choicesOf(models), shown: usual === '' ? t('未选择') : usual, wrong: usual === '' ? t('未选择默认模型') : undefined, onChange: (next) => put('default', t('默认模型'), usual, next, (value) => (value === '' ? t('未选择') : value)) },
+    // From none chosen there is no way back: the service has one from then on.
+    usual: { label: t('默认模型'), value: usual, options: choicesOf(models), shown: usual === '' ? t('未选择') : usual, wrong: usual === '' ? t('未选择默认模型') : undefined, onChange: (next) => (usual === '' ? makeDefault(next) : put('default', t('默认模型'), usual, next, (value) => value)) },
     thinking: {
       label: t('思考强度'),
       value: chosen ?? '',
