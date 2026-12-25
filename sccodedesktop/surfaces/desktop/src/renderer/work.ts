@@ -20,6 +20,8 @@ export type OutputPiece = Extract<Response, { output: unknown }>['output'];
 export interface Retrying {
   readonly attempt: number;
   readonly of?: number | undefined;
+  /** It has not been reached since then, and is waited for. */
+  readonly since?: string | undefined;
   /** When it is asked, on `Date.now()`'s clock. */
   readonly until: number;
   readonly why?: FailureKind | undefined;
@@ -104,7 +106,7 @@ export function hear(notice: Notice, now = Date.now()): void {
       }
       heard.set(session, now);
       at(session, now, event.kind === 'writing' ? { tool: event.tool, lines: event.lines, ...(event.path === undefined ? {} : { path: event.path }) } : event.kind === 'retry' ? 'over' : event.part.type === 'think' ? 'thinking' : 'words');
-      if (event.kind === 'retry') work.set(({ retrying }) => ({ retrying: { ...retrying, [session]: { attempt: event.attempt, of: event.of, until: now + event.inMs, why: event.why, reason: event.reason } } }));
+      if (event.kind === 'retry') work.set(({ retrying }) => ({ retrying: { ...retrying, [session]: { attempt: event.attempt, of: event.of, since: event.since, until: now + event.inMs, why: event.why, reason: event.reason } } }));
       else if (work.get().retrying[session] !== undefined) work.set(({ retrying }) => ({ retrying: without(retrying, session) }));
       return;
     }

@@ -95,6 +95,7 @@ export const words: Readonly<Record<string, string>> = {
   '正在重试模型请求（第 {n} 次）': 'Retrying the model request (attempt {n})',
   '正在重试模型请求（{n}/{of}）': 'Retrying the model request ({n}/{of})',
   '{n} 秒后': 'in {n} s',
+  '自 {time} 起，恢复后自动继续': 'since {time}, continues once it is back',
   立即重试: 'Retry now',
 
   // Failures

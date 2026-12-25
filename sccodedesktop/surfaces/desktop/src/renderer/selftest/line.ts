@@ -51,6 +51,7 @@ const STATES: readonly (readonly [string, () => boolean])[] = [
   ['handed', () => as('waiting') && timed()],
   ['running', () => as('running') && (line()?.querySelector('.tail-box')?.textContent ?? '').includes('case 3')],
   ['retrying', () => as('retrying') && timed()],
+  ['away', () => as('retrying') && timed() && /\d\d:\d\d/.test(line()?.querySelector('.turn-words .step-word')?.textContent ?? '')],
   ['answering', () => as('answering') && timed()],
 ];
 
@@ -134,7 +135,7 @@ async function strip(name: string): Promise<void> {
 export const walk: AreaWalk = {
   titles: {
     'line-dark': '工作的那一行：一輪走完', 'line-light-en': '淺色、英文、寬 480', 'line-light': '淺色', 'line-wall': '壁紙上', 'line-wall-light': '壁紙上，淺色', 'line-narrow': '寬 400',
-    'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '在屏幕上只站過一個位置', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
+    'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '在屏幕上只站過一個位置', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
   },
   async run(walk) {
     const byName = bridge.selftestAreas.includes('line');

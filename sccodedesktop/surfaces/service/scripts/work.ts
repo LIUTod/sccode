@@ -146,8 +146,13 @@ export const script: Script = (request, kit) => {
     if (step === 0) return kit.wait(1400).then(() => thoughtOut(kit, '先把每一步写成一个文件，再同时核对二十个源文件，最后运行一遍测试。', { tool: 'write', args: { path: `src/steps-${String((written += 1))}.ts`, content: LONG_FILE } }, 160));
     if (step === 1) return Promise.resolve(kit.call(TOGETHER));
     if (step === 2) return kit.wait(2600).then(() => thoughtOut(kit, '二十个文件都核对过了，运行测试。', { tool: 'shell', args: { command: slowly(4, 'case') } }, 1));
-    if (step === 3) kit.live({ kind: 'retry', attempt: 2, of: 5, inMs: 3000, why: 'overloaded', reason: FAILURES['overloaded']! });
-    return kit.wait(step === 3 ? 3000 : 0).then(() => stream(kit, longAnswer(2600), 15, 16));
+    return (async () => {
+      kit.live({ kind: 'retry', attempt: 2, of: 5, inMs: 3000, why: 'overloaded', reason: FAILURES['overloaded']! });
+      await kit.wait(3000);
+      kit.live({ kind: 'retry', attempt: 7, since: new Date(Date.now() - 180_000).toISOString(), inMs: 3000, why: 'unreachable', reason: FAILURES['unreachable']! });
+      await kit.wait(3000);
+      return stream(kit, longAnswer(2600), 15, 16);
+    })();
   }
   if (last.includes('步骤：只有清单')) {
     if (step < LISTED.length) return thoughtOut(kit, LISTED[step]!, listed(step), 1);

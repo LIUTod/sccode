@@ -12,6 +12,7 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import type { CallView } from '@sccode/session/transcript';
 import { duration, step } from '@sccode/session/words';
 
+import { clock } from './clock.ts';
 import { Wave } from './controls.tsx';
 import { FAILURES, shortReason } from './failures.ts';
 import { t } from './i18n.ts';
@@ -266,6 +267,7 @@ function TurnHead({ session, project, handoff, readying, latest, running, steps,
   // Members at work have their own rows (`crewtree.tsx`): the line says what is waited for.
   const members = latest.every((call) => call.tool === 'member');
   const telling = (): Told => {
+    if (retrying?.since !== undefined) return { as: 'retrying', verb: t(FAILURES[retrying.why ?? 'unreachable'].title), more: t('自 {time} 起，恢复后自动继续', { time: clock(retrying.since) }) };
     if (retrying !== undefined) return { as: 'retrying', verb: retrying.of === undefined ? t('正在重试模型请求（第 {n} 次）', { n: retrying.attempt }) : t('正在重试模型请求（{n}/{of}）', { n: retrying.attempt, of: retrying.of }), object: shortReason(retrying.reason) };
     if (handoff) return { as: 'waiting', verb: t('正在生成交接摘要'), ...(slow ? { more: t('模型服务响应较慢') } : {}), ...(went === undefined ? {} : { since: went, timed: TIMED_MS }) };
     if (running.length > 1 && still) return { as: 'running', verb: t('{n} 步', { n: waits }) };
