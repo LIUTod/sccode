@@ -46,7 +46,7 @@ function setup(more: Partial<HostSetup> = {}) {
       fetchJson: async (url, headers) => {
         asked.push(`${url} ${headers['authorization'] ?? ''}`.trim());
         if (url.startsWith('http://127.0.0.1:') && !url.includes(':1234/')) throw new Error('connect ECONNREFUSED');
-        return { data: [{ id: 'one' }, { id: 'two' }] };
+        return { data: [{ id: 'one' }, { id: 'two', context_length: 262_144 }] };
       },
       shell: posixShell,
       env: process.env,
@@ -405,9 +405,9 @@ describe('a connection tried before it is saved', () => {
   it('the models an address offers, with the saved key; this computer’s usual ones when no address is given', async () => {
     const { ask, change, asked } = setup();
     await change({ put: 'a', settings: large, key: 'sk-saved' });
-    expect(await ask({ kind: 'models-at', at: { protocol: 'openai', baseUrl: 'https://x.example/v1', name: 'a' } })).toMatchObject({ found: [{ baseUrl: 'https://x.example/v1', models: ['one', 'two'] }] });
+    expect(await ask({ kind: 'models-at', at: { protocol: 'openai', baseUrl: 'https://x.example/v1', name: 'a' } })).toMatchObject({ found: [{ baseUrl: 'https://x.example/v1', models: ['one', 'two'], windows: { two: 262_144 } }] });
     expect(asked).toEqual(['https://x.example/v1/models Bearer sk-saved']);
-    expect(await ask({ kind: 'models-at' })).toMatchObject({ found: [{ baseUrl: 'http://127.0.0.1:1234/v1', models: ['one', 'two'] }] });
+    expect(await ask({ kind: 'models-at' })).toMatchObject({ found: [{ baseUrl: 'http://127.0.0.1:1234/v1', models: ['one', 'two'], windows: { two: 262_144 } }] });
   });
 });
 

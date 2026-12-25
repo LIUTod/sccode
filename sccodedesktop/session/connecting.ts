@@ -115,8 +115,18 @@ export const fetchJson: FetchJson = async (url, headers, ms) => {
 
 const trimmed = (address: string): string => address.replace(/\/+$/, '');
 
+/** What an address lists: the names of its models and, for those it says so of, how many tokens each can hold. */
+export interface Listed {
+  readonly models: readonly string[];
+  readonly windows?: Readonly<Record<string, number>>;
+}
+
+/** The names services have for a model's window in their lists. How much a model was trained with is another thing: it may run with less. */
+const WINDOW_FIELDS = ['context_length', 'context_window', 'max_context_length', 'max_model_len', 'max_input_tokens', 'inputTokenLimit'];
+const windowIn = (entry: object): number | undefined => WINDOW_FIELDS.map((field) => (entry as Record<string, unknown>)[field]).find((size): size is number => Number.isSafeInteger(size) && (size as number) > 0);
+
 /** The models an address lists, by the names it goes by; at most 500. Why it gave none never says the key back. */
-export async function modelsAt(settings: Pick<ModelSettings, 'protocol' | 'baseUrl' | 'key'>, get: FetchJson = fetchJson, ms = 10_000): Promise<string[]> {
+export async function modelsAt(settings: Pick<ModelSettings, 'protocol' | 'baseUrl' | 'key'>, get: FetchJson = fetchJson, ms = 10_000): Promise<Listed> {
   const { key } = settings;
   const at = (own: string): string => trimmed(addressFor(settings.protocol, settings.baseUrl ?? own));
   const [url, headers] =
@@ -129,16 +139,18 @@ export async function modelsAt(settings: Pick<ModelSettings, 'protocol' | 'baseU
     throw new Error(withoutKey(error instanceof Error ? error.message : String(error), key));
   })) as { data?: unknown; models?: unknown } | null;
   const entries = Array.isArray(listed?.data) ? listed.data : Array.isArray(listed?.models) ? listed.models : [];
-  const names = entries.flatMap((entry: unknown) => {
+  const sizes = new Map<string, number | undefined>();
+  for (const entry of entries as unknown[]) {
     const one = (entry ?? {}) as { id?: unknown; name?: unknown };
     const name = typeof one.id === 'string' ? one.id : typeof one.name === 'string' ? one.name.replace(/^models\//, '') : '';
-    return name === '' ? [] : [name];
-  });
-  return [...new Set(names)].slice(0, 500);
+    if (name !== '' && !sizes.has(name) && sizes.size < 500) sizes.set(name, windowIn(one));
+  }
+  const said = [...sizes].filter((one): one is [string, number] => one[1] !== undefined);
+  return { models: [...sizes.keys()], ...(said.length === 0 ? {} : { windows: Object.fromEntries(said) }) };
 }
 
 /** This computer's usual addresses, tried at the same time, briefly: those that answer with at least one model. */
-export async function localModels(get: FetchJson = fetchJson): Promise<{ readonly baseUrl: string; readonly models: readonly string[] }[]> {
-  const answers = await Promise.all(LOCAL_ADDRESSES.map(async (baseUrl) => ({ baseUrl, models: await modelsAt({ protocol: 'openai', baseUrl }, get, 1500).catch(() => []) })));
+export async function localModels(get: FetchJson = fetchJson): Promise<(Listed & { readonly baseUrl: string })[]> {
+  const answers = await Promise.all(LOCAL_ADDRESSES.map(async (baseUrl) => ({ baseUrl, ...(await modelsAt({ protocol: 'openai', baseUrl }, get, 1500).catch((): Listed => ({ models: [] }))) })));
   return answers.filter((one) => one.models.length > 0);
 }

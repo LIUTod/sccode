@@ -24,7 +24,7 @@ import { changeConnections, factsOf, KeyPage, taken, tries, Trouble, tryConnecti
 import { Field, Stands, Tick, usePointed } from './parts.tsx';
 import { Sponsor } from './sponsor.tsx';
 import type { Preset } from './sponsored.ts';
-import { addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed as listedBy, nameFor, savedKeys, searched, windowOf, wordsOf, type SavedKey, type CatalogModel, type Provider } from './services.ts';
+import { addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed as listedBy, nameFor, savedKeys, searched, windowsOf, wordsOf, type SavedKey, type CatalogModel, type Listed, type Provider } from './services.ts';
 import { fieldOf, type Failed, type Tried } from './trouble.ts';
 import { protocolName } from './whose.ts';
 
@@ -329,12 +329,12 @@ function Service({ provider, query, first, onKept }: { readonly provider: Provid
   );
 }
 
-/** Models an address lists by name only: nothing more is known of them. */
-const named = (ids: readonly string[]): CatalogModel[] => ids.map((id) => ({ id, thinking: false, pictures: false }));
+/** Models an address lists: their names, and how much some of them hold; nothing more is known of them. */
+const named = (ids: readonly string[], windows: ReadonlyMap<string, number>): CatalogModel[] => ids.map((id) => ({ id, thinking: false, pictures: false, ...(windows.has(id) ? { window: windows.get(id)! } : {}) }));
 
 /** What runs on this computer: its usual addresses are tried when this is opened, and not before. */
 function Here({ first, onKept, onAddress }: { readonly first: boolean; readonly onKept: Kept; readonly onAddress: () => void }) {
-  const [found, setFound] = useState<readonly { readonly baseUrl?: string; readonly models: readonly string[] }[] | undefined>();
+  const [found, setFound] = useState<readonly (Listed & { readonly baseUrl?: string })[] | undefined>();
   /** `<address> <model>`: more than one service may run here. */
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const connected = useStore((state) => state.settings?.models);
@@ -373,7 +373,7 @@ function Here({ first, onKept, onAddress }: { readonly first: boolean; readonly 
       </div>
     );
   }
-  const wanted = found.flatMap(({ baseUrl, models }) => models.filter((model) => chosen.includes(`${baseUrl!} ${model}`) && !isThere(baseUrl, model)).map((model) => ({ title: model, draft: { protocol: 'openai', model, baseUrl } })));
+  const wanted = found.flatMap((one) => one.models.filter((model) => chosen.includes(`${one.baseUrl!} ${model}`) && !isThere(one.baseUrl, model)).map((model) => ({ title: model, draft: { protocol: 'openai', model, baseUrl: one.baseUrl, window: windowsOf(one).get(model) } })));
   const add = (anyway: boolean): void => void adding.add(wanted, { key: '' }, anyway);
   return (
     <form className="set-form plain" onSubmit={(event) => (event.preventDefault(), add(false))}>
@@ -381,7 +381,7 @@ function Here({ first, onKept, onAddress }: { readonly first: boolean; readonly 
         <ModelList
           key={one.baseUrl}
           label={one.baseUrl!.replace(/^http:\/\//, '').replace(/\/v1$/, '')}
-          models={named(one.models)}
+          models={named(one.models, windowsOf(one))}
           chosen={one.models.filter((model) => chosen.includes(`${one.baseUrl!} ${model}`))}
           there={one.models.filter((model) => isThere(one.baseUrl, model))}
           onToggle={(model) => (setChosen(toggled(chosen, `${one.baseUrl!} ${model.id}`)), adding.clear())}
@@ -410,7 +410,7 @@ function Address({ first, preset, onKept }: { readonly first: boolean; readonly 
   const [address, setAddress] = useState(preset?.baseUrl ?? '');
   const [protocol, setProtocol] = useState('openai');
   const [model, setModel] = useState('');
-  const [listed, setListed] = useState<{ readonly busy: boolean; readonly at?: string; readonly models?: readonly string[]; readonly problem?: boolean }>({ busy: false });
+  const [listed, setListed] = useState<{ readonly busy: boolean; readonly at?: string; readonly found?: Listed | undefined; readonly problem?: boolean }>({ busy: false });
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [touched, setTouched] = useState(false);
   const adding = useAdding(first, onKept);
@@ -420,7 +420,8 @@ function Address({ first, preset, onKept }: { readonly first: boolean; readonly 
   const to: Reached | undefined = baseUrl === undefined ? undefined : { protocol, baseUrl, ...(service === undefined ? {} : { service }) };
   const key = useKey(to);
   // A list is of the address it was read from.
-  const models = listed.at === `${protocol} ${baseUrl ?? ''}` ? (listed.models ?? []) : [];
+  const its = listed.at === `${protocol} ${baseUrl ?? ''}` ? listed.found : undefined;
+  const models = its?.models ?? [];
   const there = Object.values(connected ?? {}).flatMap((one) => (one.baseUrl === baseUrl ? [one.model] : []));
   // What is typed looks through the list; matching nothing in it, it is a name of its own.
   const typed = model.trim();
@@ -435,8 +436,8 @@ function Address({ first, preset, onKept }: { readonly first: boolean; readonly 
     const answer = await actions.ask({ kind: 'models-at', at: { protocol, baseUrl, ...('keyFrom' in key.use ? { name: key.use.keyFrom } : key.use.key === '' ? {} : { key: key.use.key }) } });
     // Another key was given meanwhile: what this one lists is not asked for any more.
     if (mine !== asked.current) return;
-    const found = 'found' in answer ? (answer.found[0]?.models ?? []) : [];
-    setListed({ busy: false, at: `${protocol} ${baseUrl}`, models: found, problem: found.length === 0 });
+    const found = 'found' in answer ? answer.found[0] : undefined;
+    setListed({ busy: false, at: `${protocol} ${baseUrl}`, found, problem: (found?.models ?? []).length === 0 });
     setChosen([]);
   };
   const using = 'keyFrom' in key.use ? `from ${key.use.keyFrom}` : key.use.key;
@@ -446,9 +447,9 @@ function Address({ first, preset, onKept }: { readonly first: boolean; readonly 
     const timer = setTimeout(() => void list(), READ_MS);
     return () => (clearTimeout(timer), void (asked.current += 1));
   }, [itsOwn, baseUrl, protocol, using, key.fault]);
-  // What the catalogue knows of a model by that name: the services beside a gateway have the same.
+  // Of a service known, also what the catalogue has of a model by that name: the services beside a gateway have the same.
   const known = catalog.use((now) => now.list);
-  const windows = useMemo(() => new Map(preset === undefined ? [] : models.map((id) => [id, windowOf(known ?? [], id)] as const)), [preset, known, listed]);
+  const windows = useMemo(() => windowsOf(its, preset === undefined ? [] : (known ?? [])), [preset, known, its]);
   const add = (anyway: boolean): void => {
     if (ready) void adding.add(wanted.map((one) => ({ title: one, draft: { protocol, model: one, baseUrl, service, window: windows.get(one) } })), key.use, anyway);
     else setTouched(true);
@@ -477,7 +478,7 @@ function Address({ first, preset, onKept }: { readonly first: boolean; readonly 
       >
         <input value={model} spellCheck={false} placeholder={models.length > 0 ? t('在 {n} 个模型中查找', { n: models.length }) : 'model-name'} onChange={(event) => (setModel(event.target.value), adding.clear())} />
       </Field>
-      {models.length === 0 ? null : <ModelList label={t('模型')} models={named(models).map((one) => ({ ...one, ...(windows.get(one.id) === undefined ? {} : { window: windows.get(one.id)! }) }))} chosen={chosen} there={there} typed={models.includes(typed) ? '' : typed} onToggle={(next) => (setChosen(toggled(chosen, next.id)), adding.clear())} />}
+      {models.length === 0 ? null : <ModelList label={t('模型')} models={named(models, windows)} chosen={chosen} there={there} typed={models.includes(typed) ? '' : typed} onToggle={(next) => (setChosen(toggled(chosen, next.id)), adding.clear())} />}
       <Finish adding={adding} ready={ready} count={wanted.length} onAdd={add} />
     </form>
   );

@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { connect, forgetAnswered, withoutKey } from '@sccode/model';
 import { addRule, BadSettings, changeModels, homeModels, readRules, type ModelSettings, type RawModels, type Rule } from '@sccode/home/store';
 
-import { fetchJson, goodName, localModels, modelsAt, tryModel, type Tried } from '../connecting.ts';
+import { fetchJson, goodName, localModels, modelsAt, tryModel, type Listed, type Tried } from '../connecting.ts';
 import { cleanKey, sameService, type Reached } from '../keys.ts';
 import { clearCaches, copyHome, roomOf, type Room } from '../housekeeping.ts';
 import type { SettingsView } from '../protocol.ts';
@@ -74,7 +74,7 @@ export type Requests =
 export type Answers =
   | { readonly settings: SettingsView }
   | { readonly tried: Tried }
-  | { readonly found: readonly { readonly baseUrl?: string; readonly models: readonly string[] }[] }
+  | { readonly found: readonly (Listed & { readonly baseUrl?: string })[] }
   | { readonly rules: readonly Rule[]; readonly whyNot?: RuleWhy }
   | { readonly allowed: readonly { readonly session: string; readonly rules: readonly Rule[] }[] }
   | { readonly room: readonly Room[]; readonly freed?: number }
@@ -271,8 +271,8 @@ export function settings(parts: HostParts): HostArea<Requests, Answers> {
           if (request.at === undefined) return { found: await localModels(get) };
           const { protocol, baseUrl, name } = request.at;
           const key = request.at.key === undefined ? savedKey(name, { protocol, baseUrl }) : cleanKey(request.at.key);
-          const models = await modelsAt({ protocol, ...(baseUrl === undefined ? {} : { baseUrl }), ...(key === undefined || key === '' ? {} : { key }) }, get);
-          return { found: [{ ...(baseUrl === undefined ? {} : { baseUrl }), models }] };
+          const listed = await modelsAt({ protocol, ...(baseUrl === undefined ? {} : { baseUrl }), ...(key === undefined || key === '' ? {} : { key }) }, get);
+          return { found: [{ ...(baseUrl === undefined ? {} : { baseUrl }), ...listed }] };
         }
         case 'add-rule': {
           const rule = checkedRule(request.rule, home.root, request.place !== undefined);

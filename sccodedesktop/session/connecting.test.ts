@@ -74,9 +74,9 @@ describe('the models an address offers', () => {
       asked.push([url, { ...headers }]);
       return url.includes('v1beta') ? { models: [{ name: 'models/g-1' }] } : { data: [{ id: 'a' }, { id: 'b' }, { id: 'a' }, {}] };
     };
-    expect(await modelsAt({ protocol: 'openai', baseUrl: 'https://x.example/v1/', key: 'sk-1' }, get)).toEqual(['a', 'b']);
-    expect(await modelsAt({ protocol: 'anthropic', baseUrl: 'https://y.example', key: 'sk-2' }, get)).toEqual(['a', 'b']);
-    expect(await modelsAt({ protocol: 'google-genai', key: 'sk-3' }, get)).toEqual(['g-1']);
+    expect(await modelsAt({ protocol: 'openai', baseUrl: 'https://x.example/v1/', key: 'sk-1' }, get)).toEqual({ models: ['a', 'b'] });
+    expect(await modelsAt({ protocol: 'anthropic', baseUrl: 'https://y.example', key: 'sk-2' }, get)).toEqual({ models: ['a', 'b'] });
+    expect(await modelsAt({ protocol: 'google-genai', key: 'sk-3' }, get)).toEqual({ models: ['g-1'] });
     expect(asked).toEqual([
       ['https://x.example/v1/models', { authorization: 'Bearer sk-1' }],
       ['https://y.example/v1/models?limit=500', { 'anthropic-version': '2023-06-01', 'x-api-key': 'sk-2' }],
@@ -89,14 +89,24 @@ describe('the models an address offers', () => {
     for (const [protocol, baseUrl] of [['anthropic', 'https://y.example/v1'], ['anthropic', 'https://y.example/api/v1/'], ['google-genai', 'https://z.example/v1beta'], ['google-genai', 'https://z.example/v1/'], ['openai', 'https://x.example/v1'], ['openai_responses', 'https://x.example/v1/']] as const) await modelsAt({ protocol, baseUrl }, get);
     expect(asked).toEqual(['https://y.example/v1/models?limit=500', 'https://y.example/api/v1/models?limit=500', 'https://z.example/v1beta/models?pageSize=500', 'https://z.example/v1beta/models?pageSize=500', 'https://x.example/v1/models', 'https://x.example/v1/models']);
   });
+  it('how much each reads at once, where the list says it, by whichever name; what is no such number is not taken', async () => {
+    const list = (...data: object[]) => modelsAt({ protocol: 'openai', baseUrl: 'https://x.example/v1' }, async () => ({ data }));
+    // The names their services document.
+    const named = ['context_length', 'context_window', 'max_context_length', 'max_model_len', 'max_input_tokens'].map((field, at) => ({ id: field, [field]: 400_000 + at }));
+    expect((await list(...named)).windows).toEqual({ context_length: 400_000, context_window: 400_001, max_context_length: 400_002, max_model_len: 400_003, max_input_tokens: 400_004 });
+    expect(await modelsAt({ protocol: 'google-genai' }, async () => ({ models: [{ name: 'models/g-1', inputTokenLimit: 1_048_576, outputTokenLimit: 65_536 }] }))).toEqual({ models: ['g-1'], windows: { 'g-1': 1_048_576 } });
+    expect(await list({ id: 'a' }, ...[0, null, '128000', -1, 12.5, { max: 9 }].map((context_length, at) => ({ id: `n${String(at)}`, context_length })), { id: '__proto__', context_window: 64_000 })).toEqual({ models: ['a', 'n0', 'n1', 'n2', 'n3', 'n4', 'n5', '__proto__'], windows: Object.fromEntries([['__proto__', 64_000]]) });
+    // A null beside the number, as one service has it for what it does not know.
+    expect((await list({ id: 'a', max_input_tokens: null, context_length: 262_144 })).windows).toEqual({ a: 262_144 });
+  });
   it('this computer: only the usual addresses, those that answer', async () => {
     const asked: string[] = [];
     const found = await localModels(async (url) => {
       asked.push(url);
       if (!url.includes(':1234/')) throw new Error('connect ECONNREFUSED');
-      return { data: [{ id: 'small-local' }] };
+      return { data: [{ id: 'small-local', max_model_len: 32_768 }] };
     });
     expect(asked).toEqual(LOCAL_ADDRESSES.map((address) => `${address}/models`));
-    expect(found).toEqual([{ baseUrl: 'http://127.0.0.1:1234/v1', models: ['small-local'] }]);
+    expect(found).toEqual([{ baseUrl: 'http://127.0.0.1:1234/v1', models: ['small-local'], windows: { 'small-local': 32_768 } }]);
   });
 });

@@ -105,6 +105,17 @@ export function windowOf(catalog: readonly Provider[], id: string): number | und
   return [...times].sort(([one, often], [other, oftener]) => oftener - often || one - other)[0]?.[0];
 }
 
+/** What an address lists (`models-at`). */
+export type Listed = Extract<Response, { readonly found: unknown }>['found'][number];
+/** How much each model of a list can read at once: as the address itself says, else as the catalogue has it. */
+export function windowsOf(listed: Listed | undefined, catalog: readonly Provider[] = []): ReadonlyMap<string, number> {
+  const beside = (listed?.models ?? []).flatMap((id) => {
+    const size = windowOf(catalog, id);
+    return size === undefined ? [] : [[id, size] as const];
+  });
+  return new Map([...beside, ...Object.entries(listed?.windows ?? {})]);
+}
+
 /** A key already kept for a service: which connection to take it from, how it is shown, and everything that goes by it. */
 export interface SavedKey {
   readonly from: string;

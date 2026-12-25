@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readCatalog } from '../../../../../model/catalog.ts';
 import { shippedCatalog } from '../../../../../model/shipped.ts';
 
-import { addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed, nameFor, savedKeys, searched, windowOf, wordsOf, type Provider } from './services.ts';
+import { addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed, nameFor, savedKeys, searched, windowOf, windowsOf, wordsOf, type Provider } from './services.ts';
 import { keyPageFor } from './keypages.ts';
 import { familyOf, KNOWN, titleOf, usualIds } from './known.ts';
 import { SPONSOR } from './sponsored.ts';
@@ -20,6 +20,15 @@ describe('a model listed by its name alone', () => {
     const with_ = (name: string, id: string, window?: number): Provider => provider(name, { models: [model(id, window === undefined ? {} : { window })] });
     const catalog = [with_('A', 'large-2026', 64_000), with_('B', 'maker/Large-2026', 1_000_000), with_('C', 'large-2026', 1_000_000), with_('D', 'small', 32_000), with_('E', 'small', 128_000), with_('F', 'bare')];
     expect([windowOf(catalog, 'large-2026'), windowOf(catalog, 'small'), windowOf(catalog, 'bare'), windowOf(catalog, 'large'), windowOf([], 'small')]).toEqual([1_000_000, 32_000, undefined, undefined, undefined]);
+  });
+
+  it('what its own address says of it comes before what others say; an address nothing is known of has only its own', () => {
+    const catalog = [provider('A', { models: [model('large', { window: 1_000_000 }), model('small', { window: 32_000 })] })];
+    const listed = { models: ['large', 'small', 'bare', 'constructor'], windows: { large: 262_144 } };
+    expect([...windowsOf(listed, catalog)].sort()).toEqual([['large', 262_144], ['small', 32_000]]);
+    expect([...windowsOf(listed)]).toEqual([['large', 262_144]]);
+    expect([...windowsOf({ models: ['large'] })]).toEqual([]);
+    expect([...windowsOf(undefined, catalog)]).toEqual([]);
   });
 });
 
