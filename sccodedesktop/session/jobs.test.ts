@@ -141,6 +141,35 @@ describe('background jobs', () => {
     expect(JSON.stringify(requests.at(-1)!.messages)).toContain('It ended with:\\npassed');
   });
 
+  const SERVES = 'echo up; while [ ! -e go ]; do sleep 0.05; done';
+  it.each([
+    ['stopped it', (session: Session) => void session.stopJob('c1.1')],
+    ['set read-only', (session: Session) => session.setMode('read-only')],
+  ])('ended by the person (%s), it begins none: the model is told with what they say next', async (_how, ends) => {
+    const { session, requests } = setup([() => shell({ command: SERVES }), () => said('The server runs.'), () => said('It is off.')], { defaultTimeout: 0.3 });
+    await session.send('Start the server.');
+    ends(session);
+    await until(() => session.jobList()[0]?.ended !== undefined);
+    await new Promise((wait) => setTimeout(wait, 200));
+    expect([requests.length, session.running]).toEqual([2, false]);
+    await session.send('And now?');
+    expect(appSaid(session.lines()).filter((text) => text.startsWith('Background job'))).toEqual([expect.stringMatching(/^Background job c1\.1 .*(?:by the person|the person set read-only)/)]);
+  });
+
+  it.each([
+    ['went there by its time and may never end: it is over', { command: SERVES }, undefined],
+    ['is waited for, as the model asked: it goes on', { command: SERVES, background: true, wake: true }, true],
+  ])('a turn that leaves a command at work which %s', async (_what, args, goesOn) => {
+    const { session, project } = setup([() => shell(args), () => said('The server runs.'), () => said('It has ended.')], { defaultTimeout: 0.3 });
+    const ends: unknown[] = [];
+    session.on((event) => void (event.kind === 'turn' && !event.running && ends.push(event.goesOn)));
+    await session.send('Start it.');
+    expect(ends).toEqual([goesOn]);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => ends.length === 2);
+    expect(ends[1]).toBeUndefined();
+  });
+
   it('of a turn the person stopped, its end begins none', async () => {
     let stop = (): void => undefined;
     const { session, project } = setup([

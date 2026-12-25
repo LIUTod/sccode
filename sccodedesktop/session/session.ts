@@ -1506,6 +1506,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     turning = new AbortController();
     if (next === 'read-only') {
       // At once: what runs now was started under a table that writes.
+      for (const job of shell.jobs.list()) if (job.ended === undefined) endedQuietly.add(job.id);
       shell.close('the person set read-only');
       python.close('the person set read-only');
     }
@@ -1629,8 +1630,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const stands = (call: string | undefined): boolean => call === undefined || standingTurns(writer.lines()).has(Number(/^c(\d+)/.exec(call)?.[1]));
   /** Something at work whose end is waited for, and begins a turn. */
   const waking = (): boolean => shell.jobs.list().some((job) => waitedFor(job) && stands(job.id)) || crew?.wakes() === true;
-  /** Whether something at work, or ended just now, begins the next turn: a command that went to the background by its time too. */
-  const comesBack = (): boolean => waking() || shell.jobs.list().some((job) => job.wake && job.ended === undefined && stands(job.id)) || news.some((one) => one.wake && stands(one.call));
+  /** Whether something at work, or ended just now, begins the next turn. Not a command that went to the background by its time: it may never end. */
+  const comesBack = (): boolean => waking() || news.some((one) => one.wake && stands(one.call));
   /** The person ended the last turn themselves: nothing it left at work begins another. */
   const letLie = (): boolean => {
     const last = writer.lines().findLast((line) => line.kind === 'turn-end');
@@ -1649,7 +1650,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (!waking()) goalTurn();
     }
   };
-  /** Background commands whose end begins no turn: the person ended them, for an undo. */
+  /** Background commands whose end begins no turn: the person ended them. */
   const endedQuietly = new Set<string>();
   /** The words and what goes with them, as one said line holds them: the text first, then the pictures and files. */
   /**
@@ -2114,7 +2115,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     jobs: () => shell.jobs.running(),
     services: () => services.now(),
     jobList: () => shell.jobs.list(),
-    stopJob: (one) => shell.jobs.stop(one, 'by the person') === 'stopping',
+    stopJob(one) {
+      endedQuietly.add(one);
+      return shell.jobs.stop(one, 'by the person') === 'stopping';
+    },
     endJob(one) {
       endedQuietly.add(one);
       return shell.jobs.end(one, 'by the person');
