@@ -9,7 +9,7 @@ const DAY = 24 * HOUR;
 
 export default function seed({ home, project: given }) {
   // By the folder's own name, as the host records it (the temporary folder is a link on macOS).
-  const project = realpathSync(given);
+  const project = realpathSync.native(given);
   const now = Date.now();
   const iso = (at) => new Date(at).toISOString();
   const others = ['api', 'docs-site', '移动端 App'].map((name) => join(project, '..', name));

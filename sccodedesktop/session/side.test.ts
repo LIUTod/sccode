@@ -303,7 +303,7 @@ it('the project folder moved away: nothing is said to the session, so nothing ma
   const { ask, send, session, project, asked, turns } = await setup(() => said('Done.'), () => said(''));
   await send('Work.');
   await until(() => turns() === 1);
-  const where = realpathSync(project);
+  const where = realpathSync.native(project);
   renameSync(project, `${project}-moved`);
   expect(await send('More.')).toMatchObject({ ok: false, error: `the project folder is not there: ${where}` });
   expect(asked.main).toHaveLength(1);

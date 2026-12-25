@@ -8,7 +8,7 @@ const DAY = 24 * 60 * MINUTE;
 
 export default function seed({ home, project: given }) {
   if (!(process.env.SCCODE_SELFTEST_AREAS ?? '').split(',').includes('year')) return;
-  const project = realpathSync(given);
+  const project = realpathSync.native(given);
   const now = Date.now();
   const iso = (at) => new Date(at).toISOString();
   let made = 0;

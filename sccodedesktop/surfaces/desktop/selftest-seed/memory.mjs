@@ -15,7 +15,7 @@ export default async function seed({ home: root, project: given }) {
   if (areas.length > 0 && !areas.includes('memory') && !areas.includes('looks')) return;
   const { madeUp } = await import('../../../session/madeup.ts');
   const { projectNotesFile } = await import('../../../session/prompt.ts');
-  const project = realpathSync(given);
+  const project = realpathSync.native(given);
   const now = Date.now();
   const ago = (days, hours = 0) => new Date(now - days * 24 * HOUR - hours * HOUR);
   const day = (at) => `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;

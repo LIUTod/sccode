@@ -68,7 +68,7 @@ export const TURNS = 3000;
 /** `sessions` and `projects`: how many. Gives `example`'s folders and, by what is hard about it, each hard session's id. */
 export async function madeUp(root, { sessions = 3000, projects = 20 } = {}) {
   const made = await example(root);
-  const project = realpathSync(made.project);
+  const project = realpathSync.native(made.project);
   // Where the system lets no one list processes, one that lists none: a terminal then does not say what runs in it, and prints as ever.
   if (process.platform !== 'win32' && spawnSync('ps').error !== undefined) {
     const programs = join(root, 'programs');
@@ -79,7 +79,7 @@ export async function madeUp(root, { sessions = 3000, projects = 20 } = {}) {
   const now = Date.now();
   const write = writer(made.home);
 
-  const folders = [project, ...Array.from({ length: projects - 1 }, (_, n) => join(realpathSync(root), 'projects', `project-${String(n + 1).padStart(2, '0')}`))];
+  const folders = [project, ...Array.from({ length: projects - 1 }, (_, n) => join(realpathSync.native(root), 'projects', `project-${String(n + 1).padStart(2, '0')}`))];
   for (const folder of folders) mkdirSync(folder, { recursive: true });
   const few = [];
   for (let n = 0; n < sessions; n += 1) {
