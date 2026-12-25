@@ -105,7 +105,8 @@ export function nearMisses(within = 'body'): string[] {
 
   // Right: what ends a row close to the end of what holds the rows.
   const side = root.getBoundingClientRect().right;
-  const controls = [...root.querySelectorAll('button, input, [role="switch"]')].flatMap((one) => {
+  // Keys on one ground end where the ground does: it is what is seen, and each stands within it.
+  const controls = [...root.querySelectorAll('button:not(.segmented > button), .segmented, input, [role="switch"]')].flatMap((one) => {
     const box = one.getBoundingClientRect();
     return box.width < 2 || box.width > 260 || !one.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? [] : [{ at: box.right, middle: (box.top + box.bottom) / 2, name: one.getAttribute('aria-label') ?? one.textContent!.trim().slice(0, 22) }];
   });
