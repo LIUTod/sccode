@@ -335,6 +335,9 @@ describe('normalizeAPIStatusError', () => {
     [400, 'Prompt has 40,000 tokens, but the configured context size is 32,768 tokens'],
     [400, '输入 token 数超过模型上限'],
     [400, '请求的 Token 数量超出限制'],
+    [400, '请求 token 数超过模型限制（输入与输出之和）'],
+    [400, 'ValidationException: Input is too long.'],
+    [400, 'input tokens exceed the limit of 32768'],
   ])('normalizes %i "%s" to APIContextOverflowError', (statusCode, message) => {
     const error = normalizeAPIStatusError(statusCode, message, 'req-context');
     expect(error).toBeInstanceOf(APIContextOverflowError);
@@ -359,6 +362,18 @@ describe('normalizeAPIStatusError', () => {
     [400, '每分钟输入 token 频率超过限制'],
     [400, '请求的 token 额度已超过'],
     [400, 'Tool description: input name is too long'],
+    // About how much may be asked in a time, what is left to spend, or how long an answer may be: a shorter conversation changes none of it.
+    [400, 'Number of input tokens per minute exceeded the limit of 40000'],
+    [400, 'Daily input token quota exceeded the limit of 1000000'],
+    [400, 'Input tokens (TPM) exceeded the limit of 40000'],
+    [400, '请求 token 数超过每分钟限制，请稍后重试'],
+    [400, '当前请求 token 超过 TPM 限制'],
+    [400, '请求消耗 token 超出账户余额'],
+    [400, '输入 token 超出套餐限制'],
+    [400, '请求的 max_tokens 超过模型最大输出长度 8192'],
+    [400, '输入的 max_tokens 超过最大长度 8192'],
+    [400, 'Input is too long to be moderated'],
+    [400, 'tools.0.function.description: input is too long'],
   ])('keeps %i "%s" as APIStatusError', (statusCode, message) => {
     const error = normalizeAPIStatusError(statusCode, message);
     expect(error).toBeInstanceOf(APIStatusError);

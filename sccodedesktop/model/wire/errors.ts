@@ -321,7 +321,7 @@ export function isRetryableProviderMessage(message: string): boolean {
   return RETRYABLE_PROVIDER_MESSAGE_PATTERNS.some((pattern) => pattern.test(message));
 }
 
-/** Matched against the lower-cased message. Each names the input (or the context) being over a limit. */
+/** Matched against the lower-cased message. Each names the context window, or the length of the prompt as what is over it. */
 const CONTEXT_OVERFLOW_MESSAGE_PATTERNS = [
   /context[ _-]?length/,
   /(?:context[ _-]?window.*exceed|exceed.*context[ _-]?window)/,
@@ -340,27 +340,47 @@ const CONTEXT_OVERFLOW_MESSAGE_PATTERNS = [
   /exceed(?:ed|s)?\s+the available context size/,
   // "`inputs` tokens + `max_new_tokens` must be <= 8192"
   /`?inputs`? tokens \+ `?max_new_tokens`? must be/,
-  // "Input is too long for requested model."
-  /\binput is too long\b/,
+  // "Input is too long for requested model.", or nothing but that; not the input of a check or of a tool
+  /\binput is too long for (?:the |this )?(?:requested )?model\b/,
+  /^(?:\d{3}\s+)?(?:[\w.]*(?:error|exception):\s*)?input is too long\.?$/,
   // "This model's maximum prompt length is 131072 but the request contains 160000 tokens."
   /maximum prompt length is \d/,
   // "Please reduce the length of the messages or completion."
   /reduce the length of the (?:messages|prompt|input)/,
   // "Input length 210000 exceeds the maximum allowed input length of 200000 tokens."
   /exceed(?:ed|s)?\s+(?:the\s+)?maximum (?:allowed )?(?:input|prompt) length/,
-  // "prompt token count of 140000 exceeds the limit of 128000"
-  /(?:prompt|input) tokens?(?: count)?[^.;]{0,40}exceed(?:ed|s)?\s+the limit of \d/,
   // "Prompt has 40,000 tokens, but the configured context size is 32,768 tokens"
   /context size is [\d,]+ tokens/,
-  // Chinese wording: the prompt, the input or the context named as too long or over its maximum length.
+  // Chinese wording: the prompt or the context named as too long or over its maximum length.
   /prompt\s*(?:超长|超長|过长|過長)/,
   /(?:输入|輸入)(?:内容|內容)?(?:过长|過長|超长|超長)/,
-  /(?:输入|輸入|提示词|提示詞|prompt|消息|訊息|对话|對話|问题|問題|内容|內容)[^，。,.;；!！]{0,12}(?:超出|超过|超過)[^，。,.;；!！]{0,6}(?:最大)?(?:长度|長度)/,
   /上下文[^，。,.;；!！]{0,8}(?:超出|超过|超過|超限|过长|過長)/,
   /(?:超出|超过|超過)[^，。,.;；!！]{0,8}上下文/,
-  // "输入 token 数超过模型上限", not "每分钟 token 数" and not how long an answer may be
-  /(?:输入|輸入|请求|請求|提示词|提示詞|prompt)[^，。,.;；!！]{0,6}(?:tokens?|词元|詞元)[^，。,.;；!！额額配频頻]{0,10}(?:超出|超过|超過|超限)/,
 ] as const;
+
+/** Each names the input as over a limit: the model's, where nothing in the message says that it is another (`OF_ANOTHER_LIMIT`). */
+const INPUT_OVER_LIMIT_PATTERNS = [
+  // "prompt token count of 140000 exceeds the limit of 128000"
+  /(?:prompt|input) tokens?(?: count)?[^.;]{0,40}exceed(?:ed|s)?\s+the limit of \d/,
+  /(?:输入|輸入|提示词|提示詞|prompt|消息|訊息|对话|對話|问题|問題|内容|內容)[^，。,.;；!！]{0,12}(?:超出|超过|超過)[^，。,.;；!！]{0,6}(?:最大)?(?:长度|長度)/,
+  // "输入 token 数超过模型上限"
+  /(?:输入|輸入|请求|請求|提示词|提示詞|prompt)[^，。,.;；!！]{0,6}(?:tokens?|词元|詞元)[^，。,.;；!！]{0,10}(?:超出|超过|超過|超限)/,
+] as const;
+
+/**
+ * The words of the other limits an input can be over: how much may be asked in a time, what is left to spend, how long
+ * an answer may be. A shorter conversation changes none of them, and taken for the model's window they would have it
+ * thought far smaller than it is.
+ */
+const OF_ANOTHER_LIMIT = new RegExp(
+  [
+    String.raw`\bper[ _-]?(?:second|minute|min|hour|day|week|month)\b|\b(?:daily|hourly|weekly|monthly)\b|\b[tri]p[mdh]\b|\brate\b`,
+    String.raw`\b(?:quota|balance|credits?|billing|plan)\b`,
+    String.raw`\bmax[ _-]?(?:\w+[ _-])?tokens?\b`,
+    '每(?:秒|分|小时|小時|天|日|周|週|月)|频率|頻率|频次|頻次|限流|额度|額度|配额|配額|余额|餘額|套餐|用量',
+    '(?:最大|最长|最長)(?:输出|輸出)|(?:输出|輸出)(?:长度|長度|上限)',
+  ].join('|'),
+);
 
 export function isContextOverflowErrorCode(code: string | null | undefined): boolean {
   return code === 'context_length_exceeded';
@@ -373,8 +393,9 @@ export function isContextOverflowErrorCode(code: string | null | undefined): boo
  * {@link isContextOverflowStatusError}, which also checks the status.
  */
 export function isContextOverflowMessage(message: string): boolean {
-  const lowerMessage = message.toLowerCase();
-  return CONTEXT_OVERFLOW_MESSAGE_PATTERNS.some((pattern) => pattern.test(lowerMessage));
+  const lowerMessage = message.trim().toLowerCase();
+  if (CONTEXT_OVERFLOW_MESSAGE_PATTERNS.some((pattern) => pattern.test(lowerMessage))) return true;
+  return INPUT_OVER_LIMIT_PATTERNS.some((pattern) => pattern.test(lowerMessage)) && !OF_ANOTHER_LIMIT.test(lowerMessage);
 }
 
 export function normalizeAPIStatusError(
