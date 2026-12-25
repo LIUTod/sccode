@@ -74,6 +74,25 @@ const until = async (check: () => boolean, ms = 20_000): Promise<void> => {
 };
 
 describe('the service', () => {
+  it('one held by its work writes in its log for how long, and what was at work in numbers alone', async () => {
+    const { home: at, project } = home();
+    const said: string[] = [];
+    const holding = answering(async () => {
+      for (const end = Date.now() + 2300; Date.now() < end; );
+      return words('a private answer');
+    });
+    const service = await startService({ home: at, host: { connect: holding, scheduleEveryMs: 0 }, graceMs: 60_000, log: (line) => said.push(line) });
+    services.push(service);
+    const a = await face(service.socket);
+    await a.ask({ kind: 'save-settings', models });
+    const opened = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    await a.ask({ kind: 'send', session: opened.session, text: 'private words' });
+    await until(() => said.some((line) => line.includes('answered nothing')));
+    expect(said.filter((line) => line.includes('answered nothing'))).toEqual([expect.stringMatching(/^the service answered nothing for [2-9]\.\d s, computing for \d+\.\d s: sessions 1, turns 1, steps 0, members 0, background commands 0, terminals 0$/)]);
+    expect(said.join('\n')).not.toContain('private');
+    expect(said.join('\n')).not.toContain(project);
+  });
+
   it('two faces: each gets its own answers, both are told what happens', async () => {
     const { home: at, project } = home();
     const service = await startService({ home: at, host: { connect: answering(async () => words('done')), scheduleEveryMs: 0 }, graceMs: 60_000 });

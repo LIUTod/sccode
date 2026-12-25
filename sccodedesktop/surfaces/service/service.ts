@@ -17,6 +17,7 @@ import { guardIn, holderGone, letGo, nameThisProcess, openHost, readSettings, ta
 
 import type { Awake, Keeper, KeeperSetup } from './awake.ts';
 import { codeStamp } from './stamp.ts';
+import { watchStrain, type Strain } from './strain.ts';
 import { readLines, writeLine } from './wire.ts';
 
 export { servicePlace } from '@sccode/session/place';
@@ -126,7 +127,9 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
   const inTerminals = new Map<string, number>();
   const atWork = (): number => [...inTerminals.values()].reduce((sum, count) => sum + count, running.size);
   let keeper: Keeper | undefined;
+  let strain: Strain | undefined;
   const tell = (notice: Notice): void => {
+    strain?.look();
     if (notice.notice === 'turn' || notice.notice === 'jobs' || notice.notice === 'members') {
       const set = notice.notice === 'turn' ? turns : notice.notice === 'jobs' ? withJobs : withMembers;
       if (notice.notice === 'members' ? notice.members.some((member) => member.working) : notice.notice === 'turn' ? notice.running : notice.running > 0) set.add(notice.session);
@@ -153,6 +156,13 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
       return 'mains';
     }
   };
+  strain = watchStrain({
+    log,
+    who: 'the service',
+    running: () => Object.entries(host.counts()).map(([kind, count]) => `${kind} ${String(count)}`).join(', '),
+    memory: () => ({ 'the service': process.memoryUsage.rss() / 1_048_576 }),
+    waited: () => performance.eventLoopUtilization().idle,
+  });
   keeper = setup.awake?.({ wanted: () => (host.atWork() ? chosen() : undefined), log });
 
   const stamp = setup.stamp ?? codeStamp();
@@ -243,6 +253,7 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
       if (typeof request.id !== 'number' || typeof request.kind !== 'string') return;
       known.add(face);
       answering += 1;
+      strain?.look();
       void host.handle(request as Request).then((response) => {
         answering -= 1;
         writeLine(face, response);
@@ -319,6 +330,7 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
       ]);
       clearTimeout(late);
       keeper?.close();
+      strain?.rest();
       if (process.platform !== 'win32') rmSync(place.socket, { force: true });
       if (fell) return;
       letGo(place.lock, token);

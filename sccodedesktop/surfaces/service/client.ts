@@ -10,7 +10,9 @@ import { readLines, writeLine } from './wire.ts';
 export { keepDebuggerShut, servicePlace } from '@sccode/session/place';
 export { withoutImage } from './image.ts';
 export { codeStamp } from './stamp.ts';
+export { logLine } from './log.ts';
 export { SERVICE_FELL, startApart } from './start.ts';
+export { watchStrain, type Strain } from './strain.ts';
 
 export interface ServiceLink {
   send(message: unknown): void;

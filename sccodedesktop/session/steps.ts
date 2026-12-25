@@ -17,6 +17,8 @@ export const STEP_STOPPED = '(The person stopped this step; the turn goes on.)';
 export interface Steps {
   /** Ends one running call alone. False when nothing runs under that name. */
   stop(call: string): boolean;
+  /** How many calls run now, those a script made too. */
+  readonly running: number;
   /** Moves the command one running call is waiting for to the background. False when it runs none. */
   background(call: string): boolean;
 }
@@ -109,5 +111,8 @@ export function openSteps(move: (call: string) => boolean, letGo: (call: string)
       return end !== undefined;
     },
     background: (call) => running.has(call) && move(call),
+    get running() {
+      return running.size;
+    },
   };
 }

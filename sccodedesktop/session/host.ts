@@ -110,6 +110,8 @@ export interface Host {
   rest(rests: boolean): void;
   /** Whether something goes on now that the person need not be there for (`doing.ts`, `goesOn`). */
   atWork(): boolean;
+  /** What is open and at work, by kind, in numbers alone: for the service's log. */
+  counts(): Readonly<Record<'sessions' | 'turns' | 'steps' | 'members' | 'background commands' | 'terminals', number>>;
   /** Where the model services that are set up are served: the system may have a proxy for each. */
   addresses(): string[];
   /** Tidies the notes if it is due tonight (`tidy.ts`); the service's beat calls it. */
@@ -1035,6 +1037,18 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     },
     addresses,
     atWork: () => [...open.values()].some(({ session }) => goesOn(session, new Set([...asking.values()].flatMap((one) => (one.session === session.id ? [one.member] : []))))),
+    counts() {
+      const sessions = [...open.values()].map(({ session }) => session);
+      const sum = (of: (session: Session) => number): number => sessions.reduce((all, one) => all + of(one), 0);
+      return {
+        sessions: sessions.length,
+        turns: sum(({ running }) => Number(running)),
+        steps: sum(({ steps }) => steps.running),
+        members: sum((one) => one.members().filter(({ working }) => working).length),
+        'background commands': sum((one) => one.jobs()),
+        terminals: terminals.list().filter(({ exited }) => exited === undefined).length,
+      };
+    },
     tidyTonight,
     async handle(request) {
       const { id } = request;

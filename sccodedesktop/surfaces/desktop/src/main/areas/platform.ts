@@ -1,15 +1,19 @@
 /**
  * The main process's part of one area: the systems it runs on. Here: the icon in the menu bar or the tray with its small
  * window, the number on the app's icon, what closing the window does, and the word before quitting. The page says
- * how the work stands when it changes; nothing here asks for it, so nothing runs while all is still.
+ * how the work stands when it changes; nothing here asks for it. All that runs while all is still is one look a second
+ * at whether this process answers, with a window in front (`platform/hung.ts`).
  */
 
 import { execFile } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { app, nativeTheme, Notification, powerMonitor, type BrowserWindow, type BrowserWindowConstructorOptions } from 'electron';
+import { app, BrowserWindow, nativeTheme, Notification, powerMonitor, type BrowserWindowConstructorOptions } from 'electron';
 
+import { logLine, watchStrain } from '@sccode/service/client';
+
+import { tellOfPage, whileInFront } from '../platform/hung.ts';
 import { SmallWindow } from '../platform/smallwindow.ts';
 import { asksFirst, closing, standingFrom, trayTip, type Language } from '../platform/standing.ts';
 import { systemTheme } from '../platform/systemtheme.ts';
@@ -122,6 +126,12 @@ export function platform(kit: MainKit): void {
   kit.answer('platform.small-size', (height: unknown) => opening.sized(height));
   kit.answer('platform.leave', () => real && does.quit());
 
+  // ---------- what it leaves in the log
+
+  const log = (line: string): void => logLine(kit.home, line);
+  const running = (): string => `windows ${String(BrowserWindow.getAllWindows().length)}, turns ${String(standing.running)}, background commands ${String(standing.jobs)}, terminals ${String(standing.programs)}`;
+  if (real) app.on('web-contents-created', (_event, page) => tellOfPage(page, log, running));
+
   // ---------- closing the window
 
   const told = (): string => join(app.getPath('userData'), 'tray-told');
@@ -210,6 +220,10 @@ export function platform(kit: MainKit): void {
   void app.whenReady().then(async () => {
     // The computer is shutting down: no question holds it up.
     powerMonitor.on('shutdown', () => (leaving = true));
+    if (real) {
+      const memory = (): Record<string, number> => Object.fromEntries(app.getAppMetrics().map(({ pid, type, memory: { workingSetSize } }) => [`the ${type} process ${String(pid)}`, workingSetSize / 1024]));
+      whileInFront(watchStrain({ log, who: 'the main process', running, memory, round: Infinity }), app as never, powerMonitor as never, () => BrowserWindow.getFocusedWindow() !== null);
+    }
     if (linux) trays = await traysShown(ran);
     look();
   });
