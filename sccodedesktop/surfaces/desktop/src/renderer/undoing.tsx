@@ -25,6 +25,7 @@ import { lookAtUndo, nameIn, planOf, setComments, undo, type Of } from './review
 import { handedName } from './requestnow.ts';
 import { actions, getState } from './store.ts';
 import { Tick } from './tick.tsx';
+import { filesSaid } from './undoplan.ts';
 
 const KEPT_WHY = { changed: phrase('之后又被修改'), gone: phrase('文件已不存在'), others: phrase('写入时本会话没有命令在运行'), unclear: phrase('无法确认是否由本会话新建'), asked: phrase('已选择保留'), refused: phrase('系统拒绝写入') } as const;
 
@@ -158,7 +159,7 @@ export function UndoPreview({ session, plan, onCancel }: { readonly session: Of;
       {plan.files.length === 0 ? <p>{t('没有需要还原的文件。')}</p> : null}
       {back.length === 0 ? null : (
         <div className="group">
-          <span className="sub">{t('将还原 {n} 个文件', { n: back.length - keep.size })}</span>
+          <span className="sub">{filesSaid(back, force, keep)}</span>
           <FileList
             files={back}
             row={(file) =>
