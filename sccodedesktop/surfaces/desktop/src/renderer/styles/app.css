@@ -807,7 +807,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .fn-foot kbd { min-width: 0; margin-right: 4px; padding: 0 4px; font-size: 11px; line-height: 16px; border-radius: var(--r-chip); }
 @media (prefers-reduced-motion: reduce) { .fn, .chip-fn { animation: none; } }
 /* 控件行 44 高：左邊加文件、權限；右邊上下文、模型和思考、發送。選擇是字，不是膠囊，比要寫的字輕；指著或打開時亮起 */
-.controls { display: flex; align-items: center; gap: 2px; height: 44px; padding: 4px 8px 8px; }
+/* It ends where its last key may end (`inputroom.ts`): the room after that is beside it, not in it. */
+.controls { display: flex; align-items: center; gap: 2px; height: 44px; margin-right: 8px; padding: 4px 0 8px 8px; }
 .controls .spacer { flex: 1; }
 .controls .follows { padding: 0 8px; font-size: 12px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pick {
@@ -818,11 +819,21 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .pick svg { width: 14px; height: 14px; color: var(--fg-3); }
 .pick:is(:hover, [aria-expanded="true"]) > svg:first-child { color: inherit; }
 .pick .chev { width: 12px; height: 12px; color: var(--fg-3); }
-/* 放不下時只有模型的名字縮短，別的都完整 */
-.controls > .pick:not(.model) { flex: none; }
-.pick.model > :not(.name) { flex: none; }
-.pick.model .name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
-.pick .sep, .pick .dim { color: var(--fg-3); }
+/* What the row has no room for gives way in steps (`inputroom.ts`): what each choice is for, the model's service where its name says enough,
+   the goal's word, the permission's word. The model's name stays whole until the last step, then gives way before its end. */
+.controls > .pick { flex: none; }
+.pick .sep, .pick .dim, .pick.model .whose { color: var(--fg-3); }
+.pick.model .name { white-space: pre; }
+.controls[data-room] .pick .dim { display: none; }
+.controls:is([data-room="2"], [data-room="3"], [data-room="4"], [data-room="5"]) .whose.spare { display: none; }
+.controls:is([data-room="3"], [data-room="4"], [data-room="5"]) .pick.goal .what { display: none; }
+.controls:is([data-room="4"], [data-room="5"]) .pick.mode .now { display: none; }
+.controls[data-room="5"] > .pick.model { flex: 0 1 auto; }
+.controls[data-room="5"] .pick.model > :not(.name) { flex: none; }
+.controls[data-room="5"] .name { display: flex; min-width: 0; }
+.controls[data-room="5"] .name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.controls[data-room="5"] .name > .whose { flex-shrink: 100; }
+.controls[data-room="5"] .name > .head { flex-shrink: 10000; min-width: 2em; }
 .pick .num { font-variant-numeric: tabular-nums; }
 /* 待批准長在輸入框裡（原型 3.3）：一圈橙邊，卡片在字的上面，控件行收起，字區只寫拒絕的理由。凹槽離邊 8，裡面的字和別的字同在 16 */
 .capsule.wait { box-shadow: inset 0 1px 0 var(--shine), inset 0 0 0 1px color-mix(in srgb, var(--wait) 60%, transparent), var(--float-shadow); }
@@ -878,7 +889,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .capsule .ask .q-line > .a.none { color: var(--fg-3); }
 .capsule .ask-fold .t { flex: 1; min-width: 0; font-size: 13px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
 /* 完全放行：橙色，一眼看得出不再問 */
-.pick.mode.risky, .pick.mode.risky .chev { color: var(--wait); }
+.pick.mode.risky, .pick.mode.risky svg { color: var(--wait); }
 .level { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
 .level i { width: 3px; border-radius: var(--r-hair); background: currentColor; opacity: 0.25; }
 .level i:nth-child(1) { height: 4px; }
@@ -922,6 +933,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .menu-row[aria-checked="true"] .t > span { font-weight: 600; }
 .menu-row .t small { font-size: 12px; color: var(--fg-3); line-height: 1.45; overflow: hidden; text-overflow: ellipsis; }
 .menu-row .t small.where-from { font-family: var(--mono); white-space: nowrap; }
+/* A model is chosen by its name: all of it, on as many lines as it takes. */
+.pop.model .menu-row .t > span { white-space: normal; overflow-wrap: anywhere; }
 .menu-row.off { color: var(--fg-2); }
 .menu-list { display: grid; gap: 0; max-height: min(320px, 44vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 /* In little room the list gives way first: the rest of this menu takes 210. */
@@ -979,6 +992,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .choice { width: 100%; border: 0; background: transparent; text-align: left; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 8px; min-height: var(--h-m); padding: 6px 8px; border-radius: var(--r-row); }
 .choice:hover { background: var(--hover); }
 .choice[data-at="true"] { background: var(--hover-strong); }
+/* One of a list is chosen by its name: all of it. */
+.choice > .ell:not(.name, small) { white-space: normal; overflow-wrap: anywhere; }
 .choice > svg { grid-area: 1 / 2; width: 14px; height: 14px; }
 .choice small { grid-column: 1 / -1; font-size: 12px; color: var(--fg-3); }
 .choices .find-none { margin: 0; padding: 8px; font-size: 12px; color: var(--fg-3); }

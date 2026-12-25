@@ -12,6 +12,7 @@ import { badBudget, type Goal, type GoalBudget } from '@sccode/session/goal';
 import { GOAL_STATES, goalIn, goalPill, goalWhy, type GoalUse } from './goalview.ts';
 import { Switch } from './controls.tsx';
 import { sentences, t } from './i18n.ts';
+import { useInputWords } from './inputroom.ts';
 import { tokens } from './meters.ts';
 import { scanned } from './scanned.ts';
 import { useShutIn } from './shutin.ts';
@@ -50,15 +51,22 @@ function useGoal(id: string): { readonly goal: Goal | undefined; readonly use: G
   return { goal, use };
 }
 
-/** The pill: shown only while the session has a goal. */
-export function GoalPill({ id, open, pickRef, onOpen }: { readonly id: string; readonly open: boolean; readonly pickRef: (element: HTMLButtonElement | null) => void; readonly onOpen: () => void }) {
+/** The pill: shown only while the session has a goal. `row`: what it stands in, which has room for all of its words or not (`inputroom.ts`). */
+export function GoalPill({ id, open, row, pickRef, onOpen }: { readonly id: string; readonly open: boolean; readonly row: HTMLElement | null; readonly pickRef: (element: HTMLButtonElement | null) => void; readonly onOpen: () => void }) {
   const { goal, use } = useGoal(id);
-  if (goal === undefined) return null;
-  const said = `${goalPill(goal, use)} · ${t(GOAL_STATES[goal.state])}`;
+  const words = goal === undefined ? undefined : goalPill(goal, use);
+  useInputWords(row, words);
+  if (goal === undefined || words === undefined) return null;
+  const said = `${words} · ${t(GOAL_STATES[goal.state])}`;
+  // How far it is says enough beside its dot.
+  const far = words.indexOf(' · ') + 1;
   return (
     <button ref={pickRef} type="button" className={`pick goal ${goal.state}`} aria-haspopup="dialog" aria-expanded={open} title={said} aria-label={said} onClick={onOpen}>
       <i className={`dot ${DOTS[goal.state]}`} />
-      <span>{goalPill(goal, use)}</span>
+      <span>
+        {far === 0 ? null : <span className="what">{words.slice(0, far + 2)}</span>}
+        {words.slice(far === 0 ? 0 : far + 2)}
+      </span>
     </button>
   );
 }

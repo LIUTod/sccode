@@ -280,7 +280,7 @@ function Line({ name, connection, isDefault, inBackground, standsIn, open, onOpe
       <div className="conn-head">
         <button type="button" className="conn-name" aria-expanded={open !== undefined} title={t('{name} 的设置', { name })} onClick={toggle}>
           <span className="conn-title">
-            <b className="ell">{name}</b>
+            <b>{name}</b>
             {isDefault ? <span className="kind">{t('默认|model')}</span> : null}
             {inBackground ? <span className="kind">{t('后台|model')}</span> : null}
             {standsIn ? <span className="kind">{t('备用|model')}</span> : null}

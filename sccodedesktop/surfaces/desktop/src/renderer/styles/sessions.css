@@ -301,6 +301,7 @@ button.split:focus-visible { outline-offset: -2px; }
 .split .split-note { font-size: 12px; color: var(--fg-3); text-align: right; }
 .use-shares ul.plain { grid-template-columns: minmax(0, 1fr) fit-content(40%) max-content max-content; }
 .split-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.use-shares[data-by="model"] .split-name > .ell { padding: 4px 0; line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
 .use-shares .plain .split.rest { display: flex; }
 .split.rest { color: var(--fg-3); }
 @container set (max-width: 479px) { .projects.now .time { display: none; } }

@@ -43,6 +43,7 @@ export const walk: AreaWalk = {
     'frame-budget': '上下文和預算：這個會話的上限、上下文、響應', 'budget-plain': '每塊有名字，一眼看得完', 'budget-in': '沒有超出窗口',
     'frame-usage': '展開構成：五類，每類一行', 'usage-kinds': '表頭加五類', 'usage-whole': '各類加起來是全部', 'usage-mark': '標出 80%', 'usage-width': '小窗寬 480', 'frame-usage-all': '讀數選「詳細」', 'usage-all': '首字延遲、速度、緩存在圓環前面',
     'frame-balance': '換到會報餘額的服務：緩存後面多一格餘額', 'balance-cny': '人民幣寫 ¥，沒有錢的美元一筆不寫', 'frame-balance-zh': '寬窗口，中文', 'frame-balance-en': '寬窗口，英文', 'frame-balance-zh-budget': '再加上預算，中文', 'frame-balance-en-budget': '再加上預算，英文', 'balance-fits': '844 到 1304 寬都沒有超出工具行', 'frame-balance-other': '換到另一家', 'balance-dropped': '上一家的數先撤下', 'balance-usd': '美元寫 $', 'frame-balance-none': '換回不報餘額的服務', 'balance-none': '這一格沒有了',
+    'frame-name-least': '60 個字的模型名字，480 寬', 'name-end': '從中間縮短，結尾完整，指著它有全名', 'frame-name-whole': '同一個名字，1200 寬', 'name-whole': '名字完整，別的字也都在', 'name-fits': '480 到 1200 寬，中文和英文，都沒有超出輸入框，別的字先讓', 'frame-name-short': '換回短的名字', 'name-words': '「权限」「思考」都回來',
     'frame-readings': '一輪之後：工具行右端是上下文的圓環和百分比', 'frame-context': '只有圓環和百分比，輸入框旁不再寫一次', 'frame-never-faint': '回退點、瀏覽器、終端、文件不變淡',
     'frame-notices': '頁頂的提示：完成的一閃而過，沒做成的留著', 'notice-done': '完成：綠點加一句', 'notice-failed': '沒做成：哪件事、為什麼，詳情是原話', 'notice-whole': '程序自己的原因已說全，沒有英文的詳情', 'frame-missed': '錯過的定時任務合成一條', 'notice-closed': '錯誤關掉後不再出現', 'missed-one': '一條裡三項，各有原因',
     'frame-bench-rest': '別的會話在寫、以及什麼都沒發生時的工作台', 'bench-rest-behind': '別的會話出字時，工作台一處都沒有重畫', 'bench-rest-still': '閒著兩秒：沒有改動，沒有排版，腳本不到 40 毫秒', 'frame-narrow': '520 寬：按鈕欄收成一顆，六個工具圖標在上字在下', 'frame-narrow-fits': '工具都在窗口裡', 'frame-narrow-rail': '按鈕欄收起', 'frame-least': '400 寬：六個工具和上下文的圓環都在', 'frame-least-english': '同樣寬，英文，淺色',
@@ -168,7 +169,38 @@ export const walk: AreaWalk = {
     await actions.choose('model', usual, here);
     await until(() => left() === '', 5000);
     await step('frame-balance-none', [['balance-none', () => !present('.tool.meters [data-m="balance"]') && all('.tool.meters .m').length === 3]]);
-    for (const name of ['left-cny', 'left-usd']) await changeConnections({ remove: name });
+    // A name as long as one may be: whole while there is room, the words around it giving way first; then its end stays.
+    const LONG = 'reasoner-large-context-instruct-2026-0528-thinking · Example';
+    const one = (selector: string): HTMLElement | null => document.querySelector<HTMLElement>(`.pick.model ${selector}`);
+    const shown = (selector: string): boolean => (one(selector)?.getClientRects().length ?? 0) > 0;
+    const row = (): HTMLElement => document.querySelector<HTMLElement>('.controls')!;
+    const apart: string[] = [];
+    press('Escape');
+    await until(() => !present('.panel'), 3000);
+    await changeConnections({ put: LONG, settings: { protocol: 'openai', model: 'vendor/reasoner', baseUrl: 'https://gateway.example.com/v1', window: 128_000 }, key: 'sk-made-up', add: true });
+    await actions.choose('model', LONG, here);
+    typeIn('x');
+    for (const language of ['en', 'zh'] as const) {
+      setPrefs({ language });
+      for (const width of [480, 560, 640, 720, 800, 900, 1200]) {
+        await sizeTo(width);
+        const past = row().lastElementChild!.getBoundingClientRect().right - row().getBoundingClientRect().right;
+        const cut = one('.head')!.scrollWidth > one('.head')!.clientWidth;
+        // Shortened only with every other word gone; and nothing open between what is left of it and its end.
+        const open = one('.tail')!.getBoundingClientRect().left - one('.head')!.getBoundingClientRect().right;
+        if (past > 0.5 || open > 0.5 || (cut && (row().dataset['room'] !== '5' || shown('.dim') || shown('.whose') || one('.tail')!.scrollWidth > one('.tail')!.clientWidth))) apart.push(`${language} ${String(width)}: step ${row().dataset['room'] ?? '0'}, ${String(Math.round(past))} past`);
+        if (language === 'zh' && width === 480) await step('frame-name-least', [['name-end', () => cut && words('.pick.model .tail') === '-thinking' && document.querySelector<HTMLElement>('.pick.model')!.title.includes(LONG)]]);
+      }
+    }
+    if (apart.length > 0) console.warn(`the row under the input: ${apart.join('; ')}`);
+    await step('frame-name-whole', [['name-whole', () => row().dataset['room'] === undefined && shown('.dim') && shown('.whose') && words('.pick.model .name') === LONG], ['name-fits', () => apart.length === 0]]);
+    typeIn('');
+    await actions.choose('model', usual, here);
+    await sizeTo(...was);
+    await step('frame-name-short', [['name-words', () => words('.pick.mode') === '权限默认' && shown('.dim') && row().dataset['room'] === undefined]]);
+    for (const name of ['left-cny', 'left-usd', LONG]) await changeConnections({ remove: name });
+    document.querySelector<HTMLButtonElement>('.tool.meters')?.click();
+    await until(() => present('.readings-which'), 5000);
     [...document.querySelectorAll<HTMLElement>('.readings-which [role="radio"]')][0]?.click();
     await until(() => !present('.tool.meters .m'), 2000);
     press('Escape');

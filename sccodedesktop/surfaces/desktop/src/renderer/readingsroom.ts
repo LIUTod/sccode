@@ -8,11 +8,13 @@ import { useLayoutEffect, type RefObject } from 'react';
 
 const STEPS = 4;
 
-/** Takes the first step with which the row holds all it has. */
-export function fitReadings(row: Pick<HTMLElement, 'scrollWidth' | 'clientWidth'>, readings: Pick<HTMLElement, 'dataset'>): void {
-  delete readings.dataset['room'];
-  for (let step = 1; step <= STEPS && row.scrollWidth > row.clientWidth; step += 1) readings.dataset['room'] = String(step);
+/** Takes the first of the steps with which nothing is past the row's end, or the last. */
+export function fitSteps(look: Pick<HTMLElement, 'dataset'>, steps: number, past: () => boolean): void {
+  delete look.dataset['room'];
+  for (let step = 1; step <= steps && past(); step += 1) look.dataset['room'] = String(step);
 }
+/** Takes the first step with which the row holds all it has. */
+export const fitReadings = (row: Pick<HTMLElement, 'scrollWidth' | 'clientWidth'>, readings: Pick<HTMLElement, 'dataset'>): void => fitSteps(readings, STEPS, () => row.scrollWidth > row.clientWidth);
 
 /** Fitted again when the row or a tool in it has another size, and with what is read (`words`); `tools`: which tools are there. */
 export function useReadingsRoom(readings: RefObject<HTMLElement | null>, words: string, tools: string): void {

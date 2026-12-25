@@ -97,7 +97,7 @@ export function Choose({ label, value, options, onChange, shown, small = false, 
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`${label}: ${now?.name ?? shown ?? ''}`}
-        title={now?.note ?? now?.name}
+        title={[...new Set([shown ?? now?.name ?? value, now?.note])].filter((one) => one !== undefined && one !== '').join('\n')}
         onClick={() => (open ? close() : show())}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;

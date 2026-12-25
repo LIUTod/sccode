@@ -6,13 +6,15 @@
 import { bridge } from '../bridge.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
+import { changeConnections } from '../settings/models.tsx';
 import { openSettings } from '../settings/nav.ts';
-import { actions, BENCH, getState } from '../store.ts';
+import { actions, BENCH, getState, modelIn } from '../store.ts';
 import { approveAll, keyIn, pause, present, running, sizeTo, toolButtons, typeIn, until, whole, type AreaWalk } from './kit.ts';
 
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
 
-const LONG = 'deepseek-v4.1-flash-1214-preview';
+/** As long as a model is called in the lists of those that serve them; the made-up one's name is short. */
+const LONG = 'reasoner-v4.1-flash-1214-preview';
 const SECTIONS = ['general', 'look', 'models', 'permissions', 'memory', 'data', 'about', 'keys', 'computer'] as const;
 const WHAT = '每個按鈕和輸入處都完整，點得到';
 const steps = {
@@ -23,24 +25,20 @@ const steps = {
 };
 
 export const walk: AreaWalk = {
-  titles: { ...Object.fromEntries(Object.entries(steps).map(([name, what]) => [name, `最小的窗口（380 × 520）：${what}`])), 'least-whole': WHAT, 'least-named': '模型的名字縮短，仍看得見', 'least-names': '每一項的名字沒有被擠成一列', 'least-under': '整個在標籤欄下面，第一行看得到' },
+  titles: { ...Object.fromEntries(Object.entries(steps).map(([name, what]) => [name, `最小的窗口（380 × 520）：${what}`])), 'least-whole': WHAT, 'least-named': '模型的名字縮短，結尾完整', 'least-names': '每一項的名字沒有被擠成一列', 'least-under': '整個在標籤欄下面，第一行看得到' },
   async run({ step }) {
     const was = [window.innerWidth, window.innerHeight] as const;
     const seen = (name: keyof typeof steps | string, more: readonly (readonly [string, () => boolean])[] = []): Promise<void> => step(name, [['least-whole', () => whole()], ...more]);
-    /** The longest a model is called in the lists of those that serve them; the made-up one's name is short. */
-    const named = (): void => {
-      const name = document.querySelector('.pick.model .name')?.firstChild;
-      if (name !== null && name !== undefined) name.nodeValue = LONG;
-    };
     await sizeTo(380, 520);
     actions.activate(BENCH);
     await until(() => present('.bench'), 5000);
-    named();
     await seen('least-bench');
     await actions.newSession(bridge.selftestProject);
     await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+    const usual = modelIn(getState(), getState().active).name;
+    await changeConnections({ put: LONG, settings: { protocol: 'openai', model: LONG, baseUrl: 'https://gateway.example.com/v1', window: 128_000 }, key: 'sk-made-up', add: true });
+    await actions.choose('model', LONG);
     await pause(200);
-    named();
     await seen('least-session');
     for (const [name, pick, shown] of [['least-mode', '.pick.mode', '.pop.mode'], ['least-model', '.pick.model', '.pop.model'], ['least-add', '.round.add', '.fn']] as const) {
       click(pick);
@@ -92,8 +90,10 @@ export const walk: AreaWalk = {
     await until(running, 5000);
     typeIn('先看测试');
     await pause(200);
-    named();
-    await seen('least-running', [['least-named', () => (document.querySelector('.pick.model .name')?.getBoundingClientRect().width ?? 0) >= 56]]);
+    await seen('least-running', [['least-named', () => {
+      const [name, end] = ['.name', '.name > .tail'].map((one) => document.querySelector<HTMLElement>(`.pick.model ${one}`)!);
+      return name!.getBoundingClientRect().width >= 56 && end!.textContent === '-preview' && end!.scrollWidth <= end!.clientWidth;
+    }]]);
     keyIn('Enter');
     await pause(400);
     await seen('least-queued');
@@ -117,6 +117,8 @@ export const walk: AreaWalk = {
     }
     closeSmallWindow();
     await until(() => !present('.panel:not([inert])'), 3000);
+    await actions.choose('model', usual);
+    await changeConnections({ remove: LONG });
     await sizeTo(...was);
   },
 };

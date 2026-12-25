@@ -211,8 +211,9 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 /* Which key it is stays readable: the rest gives way. */
 .conn-facts { display: flex; min-width: 0; white-space: pre; }
 .conn-facts > :last-child { flex: none; }
-.conn-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.conn-title b { font-weight: 500; }
+.conn-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+/* Here it is told from the others: all of it, on as many lines as it takes. */
+.conn-title b { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
 .conn-title .kind { margin: 0; padding: 0; flex: none; background: none; font-size: 12px; color: var(--fg-3); }
 .conn-state { flex: none; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 /* Under the name, on the ground it stands on already. */

@@ -36,6 +36,7 @@ import { goalIn } from './goalview.ts';
 import { handed } from './handed.ts';
 import { phrase, sentences, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { partsOf, useInputRoom } from './inputroom.ts';
 import { draftOf, earlier, enterMeans, isLong, keepDraft, noteSaid, pasteNames, pressOf, saidIn, tookFrom, useDraft, withQuotes, type Paste, type Quote } from './inputs.ts';
 import { named } from './mention.ts';
 import { MentionList, MentionMarks, useMentions } from './mentions.tsx';
@@ -536,6 +537,14 @@ export function Composer() {
   /** The level chosen here; undefined: the model's settings decide. */
   const thinking = session === undefined ? defaults.thinking : session.thinking;
   const levels = levelsFor(settings?.models[model], thinking);
+  /** The level in words, as its key says it. */
+  const level = levels.now === undefined ? t('默认|thinking') : t(LEVEL_NAMES[levels.now]);
+  /** The model by its name, in the parts that give way apart where there is little room (`inputroom.ts`). */
+  const called = partsOf(gone && model === '' ? t('未选择模型') : model === '' ? t('模型') : model, Object.keys(settings?.models ?? {}));
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  useInputRoom(bar, [t(MODES[mode].name), called.head, called.tail, called.whose, called.spare, gone, levels.fixed, level, running && something].join('\n'));
+  /** What the key of the model says when it is pointed at or read out: all of it, whatever its row has room for. */
+  const modelSaid = gone ? (model === '' ? t('未选择模型') : t('{model} 已移除', { model })) : t('模型：{model}；思考强度：{level}', { model, level: levels.fixed !== undefined ? t(FIXED[levels.fixed].name) : levels.now === undefined ? t('由服务决定') : t(LEVEL_NAMES[levels.now]) });
   const scope = gone && pop === 'model' ? (model === '' ? t('未选择') : t('{model} 已移除', { model })) : pop === 'mode' ? t('立即生效') : t('下一次请求起生效');
 
   /** What the empty input says: what to write there now, its keys in brackets (`Hint`). */
@@ -843,7 +852,7 @@ export function Composer() {
           />
         )}
         {key !== undefined || onCard ? null : (
-        <div className="controls">
+        <div className="controls" ref={setBar}>
           <button
             type="button"
             className="round add"
@@ -871,12 +880,13 @@ export function Composer() {
             aria-haspopup="dialog"
             aria-expanded={pop === 'mode'}
             title={t('权限：{mode}', { mode: t(MODES[mode].name) })}
+            aria-label={t('权限：{mode}', { mode: t(MODES[mode].name) })}
             disabled={!ready}
             onClick={() => actions.setPop(pop === 'mode' ? undefined : 'mode')}
           >
             <Icon name={MODES[mode].icon} />
             <span className="dim">{t('权限')}</span>
-            <span>{t(MODES[mode].name)}</span>
+            <span className="now">{t(MODES[mode].name)}</span>
             <Icon name="down" className="chev" />
           </button>
           )}
@@ -885,6 +895,7 @@ export function Composer() {
             <GoalPill
               id={active}
               open={pop === 'goal'}
+              row={bar}
               pickRef={(element) => {
                 picks.current.goal = element;
               }}
@@ -905,11 +916,16 @@ export function Composer() {
             className="pick model"
             aria-haspopup="dialog"
             aria-expanded={pop === 'model'}
-            title={gone ? (model === '' ? t('未选择模型') : t('{model} 已移除', { model })) : t('模型：{model}；思考强度：{level}', { model, level: levels.fixed !== undefined ? t(FIXED[levels.fixed].name) : levels.now === undefined ? t('由服务决定') : t(LEVEL_NAMES[levels.now]) })}
+            title={[modelSaid, ...(settings?.models[model] === undefined ? [] : [aboutModel(model, settings.models[model]).join(' · ')])].join('\n')}
+            aria-label={modelSaid}
             disabled={!ready}
             onClick={() => actions.setPop(pop === 'model' ? undefined : 'model')}
           >
-            <span className="name">{gone && model === '' ? t('未选择模型') : model === '' ? t('模型') : model}</span>
+            <span className="name">
+              {called.head === '' ? null : <span className="head">{called.head}</span>}
+              <span className="tail">{called.tail}</span>
+              {called.whose === '' ? null : <span className={called.spare ? 'whose spare' : 'whose'}>{called.whose}</span>}
+            </span>
             {!gone || model === '' ? null : (
               <>
                 <span className="sep">·</span>
@@ -920,7 +936,7 @@ export function Composer() {
               <>
                 <span className="sep">·</span>
                 <span className="dim">{t('思考')}</span>
-                <Roll at={levels.now === undefined ? -1 : DEPTHS.indexOf(levels.now)} word={levels.now === undefined ? t('默认|thinking') : t(LEVEL_NAMES[levels.now])} />
+                <Roll at={levels.now === undefined ? -1 : DEPTHS.indexOf(levels.now)} word={level} />
               </>
             )}
             <Icon name="down" className="chev" />
@@ -960,7 +976,7 @@ export function Composer() {
                     const missing = lacksKey(entry);
                     const about = missing ? [t('未设置密钥')] : aboutModel(name, entry, settings?.default);
                     return (
-                      <button key={name} type="button" className={missing ? 'menu-row off' : 'menu-row'} role="menuitemradio" aria-checked={name === model} title={missing ? t('打开模型设置') : undefined} onClick={() => (missing ? (actions.setPop(undefined), openSettings('models')) : void actions.choose('model', name))}>
+                      <button key={name} type="button" className={missing ? 'menu-row off' : 'menu-row'} role="menuitemradio" aria-checked={name === model} title={missing ? t('打开模型设置') : [name, about.join(' · ')].join('\n')} onClick={() => (missing ? (actions.setPop(undefined), openSettings('models')) : void actions.choose('model', name))}>
                         <Icon name={isLocal(entry.baseUrl) ? 'monitor' : 'chip'} />
                         <span className="t">
                           <span>{name}</span>
