@@ -467,7 +467,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .opt-mark > i { width: 8px; height: 8px; border-radius: 50%; background: var(--on-fg); }
 .opt-mark:not(:empty) { background: var(--fg); color: var(--on-fg); box-shadow: none; }
 .opt-mark svg { width: 12px; height: 12px; }
-.q-head { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--wait); min-height: var(--h-s); }
+.q-head { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--wait); min-height: var(--h-s); }
 .q-head svg { width: 16px; height: 16px; }
 .row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
 .row.start { justify-content: flex-start; }
