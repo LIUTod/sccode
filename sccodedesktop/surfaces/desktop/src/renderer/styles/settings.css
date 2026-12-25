@@ -30,8 +30,8 @@
 .set-row:has(> .set-control > :is(.segmented, .slider, .choose):only-child) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
 /* The words of a choice are whole in any font: the name gives way first. */
 .set-row:has(> .set-control > .segmented:only-child) { grid-template-columns: minmax(0, 1fr) minmax(min-content, 1.25fr); }
-.set-row::before, .conn::before { content: ""; position: absolute; inset: 0 -8px; border-radius: var(--r-row); background: var(--accent); opacity: 0; pointer-events: none; transition: opacity 500ms linear; }
-.set-row.pointed::before, .conn.pointed::before { opacity: 0.14; transition-duration: var(--t-press); }
+.set-row::before { content: ""; position: absolute; inset: 0 -8px; border-radius: var(--r-row); background: var(--accent); opacity: 0; pointer-events: none; transition: opacity 500ms linear; }
+.set-row.pointed::before { opacity: 0.14; transition-duration: var(--t-press); }
 .set-name { min-width: 0; display: grid; gap: 0; font-size: 13px; line-height: 20px; }
 .set-name small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .set-name small.bad { color: var(--bad); }
@@ -140,6 +140,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .set-aside .link { min-height: 16px; font-size: 12px; line-height: 16px; }
 .set-field > small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .set-field.wrong > small:not(.quiet) { color: var(--bad); }
+.set-field > small .dot { margin-right: 6px; vertical-align: 1px; }
 .set-field output { height: var(--h-m); display: flex; align-items: center; color: var(--fg-2); font-size: 13px; }
 .set-field .choose { width: 100%; }
 /* A switch at the end of its row, its words under the label. */
@@ -213,42 +214,17 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .set-sample > header { display: flex; justify-content: space-between; font-size: 12px; color: var(--fg-3); }
 
 /* ---------- 模型 ---------- */
-.conns { list-style: none; margin: 0; padding: 0; }
-.conn { position: relative; padding: 8px 0; }
-.conn + .conn { border-top: 1px solid var(--edge); }
-.conn-head { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; }
-/* How it stands: the dot is part of the words. */
-.conn-head .dot { flex: none; margin-right: 6px; vertical-align: 1px; }
-.conn-name { flex: 1; min-width: 0; display: grid; gap: 0; padding: 0; border: 0; background: transparent; text-align: left; font-size: 13px; line-height: 20px; border-radius: var(--r-chip); }
-.conn-name:active { transform: none; }
-.conn-name small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
-.conn-name small.bad { color: var(--bad); }
-/* Which key it is stays readable: the rest gives way. */
-.conn-facts { display: flex; min-width: 0; white-space: pre; }
-.conn-facts > :last-child { flex: none; }
-.conn-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-/* Here it is told from the others: all of it, on as many lines as it takes. */
-.conn-title b { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
-.conn-title .kind { margin: 0; padding: 0; flex: none; background: none; font-size: 12px; color: var(--fg-3); }
-.conn-state { flex: none; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-/* Under the name, on the ground it stands on already. */
-.conn-more { display: grid; gap: 16px; padding: 12px 0 8px; animation: swap var(--t-open) var(--ease-out); }
-.conn-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.conn-acts { display: flex; align-items: center; gap: 8px; }
 @container set (max-width: 419px) {
   /* A path and what is done with it are wider than half of this: under the name, not beside it. */
   .set-row:has(> .set-control > :is(.path, .segmented:only-child)) { grid-template-columns: minmax(0, 1fr); }
   .set-control > .segmented { max-width: none; }
   .set-control:has(> .path) { justify-content: flex-start; }
   .set-control > .path { flex: 0 1 auto; max-width: none; }
-  .conn-head { flex-wrap: wrap; justify-content: flex-end; }
-  .conn-name { flex: 1 1 calc(100% - 24px); }
 }
 .connect { display: grid; gap: 12px; scroll-margin-top: 4px; }
 .connect > header { display: flex; align-items: center; gap: 6px; min-height: var(--h-m); }
 .connect > header h4 { flex: 1; margin: 0; font-size: 14px; font-weight: 600; }
 .connect > header .icon { margin-left: -6px; }
-.connect > header .segmented { flex: none; min-width: 180px; }
 .services { display: grid; gap: 8px; }
 .services > .set-search { margin: 0; }
 .service-group { display: grid; }
@@ -276,6 +252,12 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .service:hover > .go { color: var(--fg); }
 /* The usual ones: side by side, each its own small block, so that all of them are seen at once. */
 .service-group.usual > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; margin-top: 8px; }
+/* All of them: a name and how many models it has, side by side. */
+.service-group.every > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px; margin: 4px -8px 0; }
+.service-group.every .service { width: 100%; min-height: var(--h-m); margin: 0; padding: 0 8px; border-radius: var(--r-row); contain-intrinsic-size: auto 32px; font-size: 13px; }
+.every .service > .ell { flex: 1; }
+.every .service > .num { flex: none; font-family: inherit; font-size: 12px; color: var(--fg-3); }
+@container set (max-width: 479px) { .service-group.every > div { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .usual .service { min-height: 52px; padding: 8px 12px; border-radius: var(--r-row); background: var(--sunk); }
 .usual .service > .go { display: none; }
 .usual .service > svg { opacity: 0; }
@@ -298,6 +280,8 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 /* The way on stays in sight, whatever is scrolled above it. */
 .set-finish { position: sticky; bottom: -16px; z-index: 2; display: grid; gap: 12px; margin: 0 0 -16px; padding: 12px 0; background: var(--sheet-solid); box-shadow: 0 -1px 0 var(--edge); }
 .connect .set-finish + .set-hint { margin-top: 12px; }
+/* A button that stays at the end is not faded with what goes on under it. */
+.soft-end:has(.set-finish) { -webkit-mask-image: none; mask-image: none; animation: none; }
 /* What is said after the way on is not covered by it. */
 .connect form:has(+ .set-hint) > .set-finish { margin-bottom: 0; padding-bottom: 4px; }
 
@@ -414,7 +398,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 :root[data-still] .round:is(.stop, .ghost-stop)::before { display: none; }
 :root[data-still] :is(.btn:active, .round:active, .pick:active, .rail-btn:active) { transform: none; }
 @media (prefers-reduced-motion: reduce) {
-  .wall, .wall > div, .set-body.enter, .conn-more, .set-gone, .set-ready, .service-wait i { animation: none; transition: none; }
+  .wall, .wall > div, .set-body.enter, .set-gone, .set-ready, .service-wait i { animation: none; transition: none; }
 }
 
 /* 會話內允許過的：輸入框的權限菜單裡，和設置 → 權限 */

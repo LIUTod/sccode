@@ -64,13 +64,13 @@ async function standsIn({ step }: Walk): Promise<void> {
   await changeConnections({ put: 'spare', settings: { protocol: 'openai', model: 'small-2026', baseUrl: 'http://spare.test/v1', window: 128_000 }, add: true });
   await changeConnections({ put: OWN, settings: { ...own, baseUrl: 'http://down.test/v1' } });
   openSettings('models');
-  await until(() => present('[data-row="fallbackModel"] .choose'), 5000);
-  show('[data-row="fallbackModel"]');
-  click('[data-row="fallbackModel"] .choose');
+  await until(() => present('[data-word="fallback"]'), 5000);
+  show('.sentence');
+  click('[data-word="fallback"]');
   await until(() => [...document.querySelectorAll('[role="option"]')].length > 1, 3000);
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((one) => one.textContent?.includes('spare') === true)?.click();
   await until(() => getState().settings?.fallback === 'spare', 3000);
-  await step('calls-fallback-row', [['calls-fallback-named', () => text('[data-row="fallbackModel"] .choose').includes('spare')], ['calls-fallback-tag', () => text('[data-connection="spare"] .conn-title').includes('备用')]]);
+  await step('calls-fallback-row', [['calls-fallback-named', () => text('[data-word="fallback"]').includes('spare')], ['calls-fallback-tag', () => text('[data-connection="spare"] .conn-uses').includes('备用')]]);
   press('Escape');
   await until(() => !present('.panel'), 3000);
   await session();

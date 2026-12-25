@@ -140,7 +140,7 @@ export const aligned = (within?: string, but: readonly string[] = []): boolean =
 };
 
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
-const SECTIONS = ['general', 'look', 'models', 'permissions', 'memory', 'data', 'about', 'keys', 'computer'] as const;
+const SECTIONS = ['general', 'look', 'models', 'permissions', 'memory', 'data', 'about', 'keys', 'computer', 'connect'] as const;
 
 /** Every page and window as it is, measured: walked when it is asked for by name. */
 export const walk: AreaWalk = {

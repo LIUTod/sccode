@@ -29,10 +29,10 @@
 .sectioned-page:focus { outline: none; }
 .page-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: var(--h-m); margin: 0 0 16px; }
 .page-name h3 { margin: 0; font-size: 17px; font-weight: 600; line-height: 24px; overflow-wrap: anywhere; }
-.page-name .link { grid-column: 1 / -1; justify-self: start; }
-.page-name .link { margin-left: -2px; min-height: 24px; color: var(--fg-3); font-weight: 400; }
-.page-name .link:hover { color: var(--fg); text-decoration: none; }
-.page-name .link svg { width: 12px; height: 12px; }
+/* The way back stands over the name; what else is beside the name stands at its right. */
+.page-name > [data-act="back"] { grid-column: 1 / -1; justify-self: start; margin-left: -2px; min-height: 24px; color: var(--fg-3); font-weight: 400; }
+.page-name > [data-act="back"]:hover { color: var(--fg); text-decoration: none; }
+.page-name > .link svg { width: 12px; height: 12px; }
 .page-foot { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 24px; box-shadow: 0 -1px 0 var(--edge); }
 .sectioned.alone .page-foot { padding-inline: 16px; }
 .page-top > .search { flex: 1 1 180px; width: auto; max-width: 360px; }

@@ -1,7 +1,7 @@
 /**
- * 添加模型: from the public catalogue, from what runs on this computer, or any compatible address filled
- * in by hand. A service is chosen, the key pasted (the newest model is chosen already), and one button tries it and
- * keeps it: a click, a paste, a click. As many models at once as are wanted; a service already connected goes on with
+ * 添加模型: from the public catalogue, from what runs on this computer, or any compatible address. A service is chosen,
+ * the key pasted (the newest model is chosen already, and the key is tried at once), and one button keeps it: a click, a
+ * paste, a click. As many models at once as are wanted; a service already connected goes on with
  * the key it has, which is never seen here: the host is told which connection's it is.
  */
 
@@ -12,19 +12,20 @@ import type { Response } from '@sccode/session/protocol';
 
 import { Choose } from '../choose.tsx';
 import { bridge } from '../bridge.ts';
-import { Segmented } from '../controls.tsx';
 import { sentences, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { live } from '../live.ts';
+import { seconds } from '../meters.ts';
 import { keyNote, useShutIn } from '../shutin.ts';
 import { actions, getState, useStore } from '../store.ts';
 import { keyPageFor } from './keypages.ts';
 import { familyOf, titleOf } from './known.ts';
 import { changeConnections, factsOf, KeyPage, taken, tries, Trouble, tryConnection } from './models.tsx';
+import { goTo, nav } from './nav.ts';
 import { Field, Stands, Tick, usePointed } from './parts.tsx';
 import { Sponsor } from './sponsor.tsx';
 import type { Preset } from './sponsored.ts';
-import { addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed as listedBy, nameFor, savedKeys, searched, windowsOf, wordsOf, type SavedKey, type CatalogModel, type Listed, type Provider } from './services.ts';
+import { addressIn, addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed as listedBy, nameFor, savedKeys, searched, servedAt, windowsOf, wordsOf, type SavedKey, type CatalogModel, type Listed, type Provider } from './services.ts';
 import { fieldOf, type Failed, type Tried } from './trouble.ts';
 import { protocolName } from './whose.ts';
 
@@ -45,7 +46,7 @@ async function fetchCatalog(): Promise<void> {
   if (list !== undefined && at !== undefined && Date.now() - Date.parse(at) > DAY) await pull(true);
 }
 
-type Way = { readonly at: 'few' } | { readonly at: 'services' } | { readonly at: 'service'; readonly provider: Provider; readonly query: string } | { readonly at: 'here' } | { readonly at: 'address'; readonly preset?: Preset };
+type Way = { readonly at: 'few' } | { readonly at: 'services' } | { readonly at: 'service'; readonly provider: Provider; readonly query: string } | { readonly at: 'here' } | { readonly at: 'address'; readonly preset?: Preset; /** Typed or pasted already. */ readonly address?: string };
 type Kept = () => void;
 
 /** What a connection is made of, as it stands in the form. */
@@ -70,12 +71,26 @@ interface Wanted {
 /** The key to go by: one just pasted, or the one a connection has (the window knows only which). */
 type KeyUse = { readonly key: string } | { readonly keyFrom: string };
 
-/** Tries the first of the models asked for, then keeps them all: the button every way of adding ends with. `anyway`: kept though it did not answer. */
+/** Where a try went, and with which key; `askedOf`: through which model as well: the same again is not asked again. */
+const wentTo = ({ draft }: Wanted, use: KeyUse): string => JSON.stringify([draft.protocol, draft.baseUrl, use]);
+const askedOf = (wanted: Wanted, use: KeyUse): string => `${wentTo(wanted, use)} ${wanted.draft.model}`;
+
+/**
+ * Tries the first of the models asked for, then keeps them all: the button every way of adding ends with. `anyway`:
+ * kept though it did not answer. `check`: tried before the button is pressed, which then only keeps them.
+ */
 function useAdding(first: boolean, onKept: Kept) {
   const names = Object.keys(useStore((state) => state.settings?.models) ?? {});
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ readonly failed: Failed; readonly baseUrl: string | undefined; readonly model: string } | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
+  const [passed, setPassed] = useState<{ readonly of: string; readonly to: string; readonly tried: Extract<Tried, { answered: true }> } | undefined>();
+  /** What is asked now; another one asked, or something changed, and its answer is not waited for. */
+  const asked = useRef<{ readonly of: string; readonly answer: Promise<Tried | undefined> } | undefined>(undefined);
+  /** The last one asked since something was changed: it is not asked again by itself. */
+  const last = useRef<string | undefined>(undefined);
+  /** The button was pressed, and they are not all kept yet. */
+  const [going, setGoing] = useState(false);
   const keep = async (wanted: readonly Wanted[], use: KeyUse, tried: Tried | undefined): Promise<void> => {
     const made: string[] = [];
     for (const { draft, title } of wanted) {
@@ -97,29 +112,49 @@ function useAdding(first: boolean, onKept: Kept) {
     const { models } = getState().settings ?? {};
     for (const name of made.slice(1)) if (models?.[name] !== undefined) void tryConnection(name, models[name]);
   };
+  const ask = (wanted: Wanted, use: KeyUse): Promise<Tried | undefined> => {
+    const of = askedOf(wanted, use);
+    if (passed?.of === of) return Promise.resolve(passed.tried);
+    if (asked.current?.of === of) return asked.current.answer;
+    const { draft } = wanted;
+    const answer = (async () => {
+      const said = (await actions.ask({ kind: 'try-connection', settings: compact(draft) as never, ...('keyFrom' in use ? { name: use.keyFrom } : use) })) as Response & { readonly tried?: Tried };
+      if (asked.current?.of !== of) return undefined;
+      asked.current = undefined;
+      setBusy(false);
+      if (said.tried === undefined) setProblem(said.ok ? undefined : said.error);
+      else if (said.tried.answered) setPassed({ of, to: wentTo(wanted, use), tried: said.tried });
+      else setFailed({ failed: said.tried, baseUrl: draft.baseUrl, model: draft.model });
+      return said.tried;
+    })();
+    asked.current = { of, answer };
+    last.current = of;
+    setBusy(true);
+    setFailed(undefined);
+    setProblem(undefined);
+    return answer;
+  };
   return {
     busy,
+    going,
     failed,
     problem,
-    clear: () => (setFailed(undefined), setProblem(undefined)),
+    /** How it answered with this key at this address, whichever model was asked. */
+    passed: (wanted: readonly Wanted[], use: KeyUse) => (wanted[0] !== undefined && passed?.to === wentTo(wanted[0], use) ? passed.tried : undefined),
+    clear: () => (setFailed(undefined), setProblem(undefined), setBusy(false), void (asked.current = last.current = undefined)),
+    check: (wanted: readonly Wanted[], use: KeyUse): void => void (wanted[0] === undefined || last.current === askedOf(wanted[0], use) ? undefined : ask(wanted[0], use)),
     async add(wanted: readonly Wanted[], use: KeyUse, anyway = false): Promise<void> {
-      const one = wanted[0];
-      if (one === undefined) return;
-      if (anyway) return keep(wanted, use, failed?.failed);
-      setBusy(true);
-      setFailed(undefined);
-      setProblem(undefined);
-      const answer = (await actions.ask({ kind: 'try-connection', settings: compact(one.draft) as never, ...('keyFrom' in use ? { name: use.keyFrom } : use) })) as Response & { readonly tried?: Tried };
-      setBusy(false);
-      if (answer.tried === undefined) return setProblem(answer.ok ? undefined : answer.error);
-      if (!answer.tried.answered) return setFailed({ failed: answer.tried, baseUrl: one.draft.baseUrl, model: one.draft.model });
-      await keep(wanted, use, answer.tried);
+      if (wanted[0] === undefined || going) return;
+      setGoing(true);
+      const tried = anyway ? failed?.failed : await ask(wanted[0], use);
+      if (anyway || tried?.answered === true) await keep(wanted, use, tried);
+      setGoing(false);
     },
   };
 }
 
 /** The end of both forms: what went wrong, if anything, and the button that tries and keeps. */
-function Finish({ adding, ready, count = 1, onAdd }: { readonly adding: ReturnType<typeof useAdding>; readonly ready: boolean; /** How many models it is for. */ readonly count?: number; readonly onAdd: (anyway: boolean) => void }) {
+function Finish({ adding, ready, count = 1, passed = false, onAdd }: { readonly adding: ReturnType<typeof useAdding>; readonly ready: boolean; /** How many models it is for. */ readonly count?: number; /** The first of them answered already. */ readonly passed?: boolean; readonly onAdd: (anyway: boolean) => void }) {
   return (
     <div className="set-finish">
       {adding.problem === undefined ? null : <p className="set-problem">{adding.problem}</p>}
@@ -128,12 +163,12 @@ function Finish({ adding, ready, count = 1, onAdd }: { readonly adding: ReturnTy
         {adding.busy ? <Stands how="busy">{t('正在测试连接…')}</Stands> : null}
         <span className="spacer" />
         {adding.failed === undefined ? null : (
-          <button type="button" className="btn quiet" disabled={adding.busy || !ready} onClick={() => onAdd(true)}>
+          <button type="button" className="btn quiet" disabled={adding.busy || adding.going || !ready} onClick={() => onAdd(true)}>
             {t('仍然保存')}
           </button>
         )}
-        <button type="submit" className="btn primary" disabled={adding.busy || !ready}>
-          {adding.failed !== undefined ? t('重新测试') : count > 1 ? t('测试并接入（{n}）', { n: count }) : t('测试并接入')}
+        <button type="submit" className="btn primary" disabled={adding.going || !ready}>
+          {adding.failed !== undefined ? t('重新测试') : passed ? (count > 1 ? t('接入 {n} 个模型', { n: count }) : t('接入')) : count > 1 ? t('测试并接入（{n}）', { n: count }) : t('测试并接入')}
         </button>
       </div>
     </div>
@@ -239,7 +274,7 @@ function useKey(to: Reached | undefined) {
   return { typed, saved, from, fault: from === undefined ? keyWords(keyFault(typed)) : undefined, given: from !== undefined || key !== '', use: (from === undefined ? { key } : { keyFrom: from.from }) as KeyUse, type: setTyped, ask: setAsked };
 }
 
-function KeyField({ its, to, onChange, wrong, names, autoFocus, page = to === undefined ? null : <KeyPage to={to} /> }: { readonly page?: ReactNode; readonly its: ReturnType<typeof useKey>; readonly to: Reached | undefined; readonly onChange: () => void; readonly wrong: string | undefined; readonly names?: readonly string[] | undefined; readonly autoFocus: boolean }) {
+function KeyField({ its, to, onChange, wrong, names, autoFocus, stands, page = to === undefined ? null : <KeyPage to={to} /> }: { readonly page?: ReactNode; /** In place of the hint: that it was taken. */ readonly stands?: string | undefined; readonly its: ReturnType<typeof useKey>; readonly to: Reached | undefined; readonly onChange: () => void; readonly wrong: string | undefined; readonly names?: readonly string[] | undefined; readonly autoFocus: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const fresh = its.from === undefined;
   useEffect(() => {
@@ -265,7 +300,7 @@ function KeyField({ its, to, onChange, wrong, names, autoFocus, page = to === un
         </div>
       )}
       {!fresh ? null : (
-        <Field label={its.saved.length === 0 ? t('密钥') : t('新的密钥')} aside={page} wrong={wrong} hint={name === undefined ? t('只保存在本机，保存后不再显示') : t('只保存在本机，保存后不再显示。服务商处的名称通常是 {name}', { name })}>
+        <Field label={its.saved.length === 0 ? t('密钥') : t('新的密钥')} aside={page} wrong={wrong} hint={stands !== undefined ? <><i className="dot ok" />{stands}</> : name === undefined ? t('只保存在本机，保存后不再显示') : t('只保存在本机，保存后不再显示。服务商处的名称通常是 {name}', { name })}>
           <input ref={input} type="password" name="key" autoComplete="off" value={its.typed} placeholder={t('粘贴密钥')} onChange={(event) => (its.type(event.target.value), onChange())} />
         </Field>
       )}
@@ -273,6 +308,8 @@ function KeyField({ its, to, onChange, wrong, names, autoFocus, page = to === un
   );
 }
 
+/** How long after the last change to a key it is tried, or the models are read with it. */
+const READ_MS = 500;
 /** One more chosen, or one less. */
 const toggled = (chosen: readonly string[], id: string): readonly string[] => (chosen.includes(id) ? chosen.filter((one) => one !== id) : [...chosen, id]);
 
@@ -292,14 +329,17 @@ function Service({ provider, query, first, onKept }: { readonly provider: Provid
   const to: Reached = { protocol: picked[0]?.protocol ?? provider.protocol, baseUrl: filled(addressFor(picked[0]), values), service: provider.name };
   const key = useKey(to);
   const ready = picked.length > 0 && key.given && key.fault === undefined && blanks.every((name) => (values[name] ?? '').trim() !== '');
-  const add = (anyway: boolean): void => {
-    if (!ready) return;
-    void adding.add(
-      picked.map((model) => ({ title: model.name ?? model.id, draft: { protocol: model.protocol ?? provider.protocol, model: model.id, baseUrl: filled(addressFor(model), values), window: model.window, service: provider.name, output: model.output, pictures: model.pictures, thinks: model.thinking, ways: model.ways } })),
-      key.use,
-      anyway,
-    );
-  };
+  const wanted: readonly Wanted[] = picked.map((model) => ({ title: model.name ?? model.id, draft: { protocol: model.protocol ?? provider.protocol, model: model.id, baseUrl: filled(addressFor(model), values), window: model.window, service: provider.name, output: model.output, pictures: model.pictures, thinks: model.thinking, ways: model.ways } }));
+  const add = (anyway: boolean): void => void (ready ? adding.add(wanted, key.use, anyway) : undefined);
+  // A key just given is tried by itself: what is wrong with it is said while it can still be pasted anew. Not where part of
+  // the address is typed here: half typed, it may be someone else's.
+  const fresh = ready && blanks.length === 0 && 'key' in key.use ? key.use.key : undefined;
+  useEffect(() => {
+    if (fresh === undefined) return;
+    const timer = setTimeout(() => adding.check(wanted, key.use), READ_MS);
+    return () => clearTimeout(timer);
+  }, [fresh, to.baseUrl]);
+  const passed = adding.passed(wanted, key.use);
   const wrong = key.fault ?? (adding.failed !== undefined && fieldOf(adding.failed.failed.why) === 'key' ? '' : undefined);
   const usual = left[0];
   const page = keyPageFor(to) ?? provider.doc;
@@ -321,10 +361,10 @@ function Service({ provider, query, first, onKept }: { readonly provider: Provid
           <input value={values[name] ?? ''} spellCheck={false} autoFocus={index === 0} onChange={(event) => setValues({ ...values, [name]: event.target.value })} />
         </Field>
       ))}
-      <KeyField its={key} to={to} onChange={adding.clear} wrong={wrong} names={provider.keyNames} autoFocus={blanks.length === 0} {...(first ? { page: null } : {})} />
+      <KeyField its={key} to={to} onChange={adding.clear} wrong={wrong} names={provider.keyNames} stands={!('key' in key.use) || passed === undefined ? undefined : t('密钥可用 · {seconds}，只保存在本机', { seconds: seconds(passed.firstMs ?? passed.ms) })} autoFocus={blanks.length === 0} {...(first ? { page: null } : {})} />
       <ModelList label={first ? t('模型') : t('模型（可多选）')} short={first && found === undefined ? SHORTEST : SHORT} usual={first ? usual?.id : undefined} models={models} chosen={chosen} there={there} query={found === undefined ? '' : query} autoFocus={blanks.length === 0 && key.from !== undefined} onToggle={(model) => (setChosen(toggled(chosen, model.id)), adding.clear())} />
       {first && usual?.released !== undefined ? <p className="set-hint">{t('默认为模型目录中最新发布的模型，之后可更换。')}</p> : null}
-      <Finish adding={adding} ready={ready} count={picked.length} onAdd={add} />
+      <Finish adding={adding} ready={ready} count={picked.length} passed={passed !== undefined} onAdd={add} />
     </form>
   );
 }
@@ -332,38 +372,41 @@ function Service({ provider, query, first, onKept }: { readonly provider: Provid
 /** Models an address lists: their names, and how much some of them hold; nothing more is known of them. */
 const named = (ids: readonly string[], windows: ReadonlyMap<string, number>): CatalogModel[] => ids.map((id) => ({ id, thinking: false, pictures: false, ...(windows.has(id) ? { window: windows.get(id)! } : {}) }));
 
-/** What runs on this computer: its usual addresses are tried when this is opened, and not before. */
+type Found = Listed & { readonly baseUrl?: string };
+/** What runs on this computer, kept while the window is open: its usual addresses are tried when models are being added, and not before. */
+const around = live<{ readonly busy: boolean; readonly found?: readonly Found[] | undefined }>({ busy: false });
+async function lookAround(): Promise<void> {
+  if (around.get().busy) return;
+  around.set({ busy: true });
+  const answer = await actions.ask({ kind: 'models-at' });
+  around.set({ busy: false, found: 'found' in answer ? answer.found : [] });
+}
+
+/** Which of the models that run on this computer. */
 function Here({ first, onKept, onAddress }: { readonly first: boolean; readonly onKept: Kept; readonly onAddress: () => void }) {
-  const [found, setFound] = useState<readonly (Listed & { readonly baseUrl?: string })[] | undefined>();
-  /** `<address> <model>`: more than one service may run here. */
-  const [chosen, setChosen] = useState<readonly string[]>([]);
+  const { busy, found } = around.use((now) => now);
+  /** `<address> <model>`: more than one service may run here. Undefined: not chosen yet, the first that is not connected. */
+  const [own, setChosen] = useState<readonly string[] | undefined>();
   const connected = useStore((state) => state.settings?.models);
   const isThere = (baseUrl: string | undefined, model: string): boolean => Object.values(connected ?? {}).some((one) => one.baseUrl === baseUrl && one.model === model);
   const adding = useAdding(first, onKept);
-  const look = (): void => {
-    setFound(undefined);
-    void actions.ask({ kind: 'models-at' }).then((answer) => {
-      const list = 'found' in answer ? answer.found : [];
-      setFound(list);
-      const one = list.flatMap(({ baseUrl, models }) => models.map((model) => ({ baseUrl, model }))).find(({ baseUrl, model }) => !isThere(baseUrl, model));
-      setChosen(one === undefined ? [] : [`${one.baseUrl!} ${one.model}`]);
-    });
-  };
-  useEffect(look, []);
-  if (found === undefined) {
+  useEffect(() => void lookAround(), []);
+  if (found === undefined || (busy && found.length === 0)) {
     return (
       <p className="set-hint">
         <Stands how="busy">{t('正在本机的常用端口上查找…')}</Stands>
       </p>
     );
   }
+  const one = found.flatMap(({ baseUrl, models }) => models.map((model) => ({ baseUrl, model }))).find(({ baseUrl, model }) => !isThere(baseUrl, model));
+  const chosen = own ?? (one === undefined ? [] : [`${one.baseUrl!} ${one.model}`]);
   if (found.length === 0) {
     return (
       <div className="set-empty">
         <p>{t('未找到正在运行的模型服务。')}</p>
         <p className="set-hint">{t('已查找端口 11434、1234、8000、8080、1337。启动本机的模型服务后重新查找；使用其他端口时，填写服务地址。')}</p>
         <div className="set-acts start">
-          <button type="button" className="btn quiet" onClick={look}>
+          <button type="button" className="btn quiet" onClick={() => void lookAround()}>
             {t('重新查找')}
           </button>
           <button type="button" className="btn quiet" onClick={onAddress}>
@@ -400,14 +443,12 @@ const INTERFACES: readonly { readonly value: string; readonly note: string; read
   { value: 'google-genai', note: ':generateContent', adds: '/v1beta' },
 ];
 
-/** How long after the last change to a key the models are read with it. */
-const READ_MS = 500;
 /**
  * Any address that speaks one of the interfaces: the address, a key if it wants one, and the models: chosen from its
  * list, or one by its name. `preset`: the address is known, so its list is read as soon as there is a key.
  */
-function Address({ first, preset, onKept }: { readonly first: boolean; readonly preset?: Preset | undefined; readonly onKept: Kept }) {
-  const [address, setAddress] = useState(preset?.baseUrl ?? '');
+function Address({ first, preset, given, onKept }: { readonly first: boolean; readonly preset?: Preset | undefined; /** The address, typed before this was opened. */ readonly given?: string | undefined; readonly onKept: Kept }) {
+  const [address, setAddress] = useState(preset?.baseUrl ?? given ?? '');
   const [protocol, setProtocol] = useState('openai');
   const [model, setModel] = useState('');
   const [listed, setListed] = useState<{ readonly busy: boolean; readonly at?: string; readonly found?: Listed | undefined; readonly problem?: boolean }>({ busy: false });
@@ -459,13 +500,13 @@ function Address({ first, preset, onKept }: { readonly first: boolean; readonly 
   return (
     <form className="set-form plain" onSubmit={(event) => (event.preventDefault(), add(false))}>
       <Field label={t('服务地址')} wrong={(touched || address.includes(' ')) && baseUrl === undefined && address !== '' ? t('网址无效，例如 https://api.example.com/v1') : failure === 'address' ? '' : undefined} hint={adds === undefined ? t('通常以 /v1 结尾') : t('末尾有无 {version} 均可', { version: adds })}>
-        <input autoFocus={preset === undefined} value={address} spellCheck={false} placeholder={adds === undefined ? 'https://…/v1' : 'https://…'} onBlur={() => setTouched(true)} onChange={(event) => (setAddress(event.target.value), adding.clear())} />
+        <input autoFocus={preset === undefined && given === undefined} value={address} spellCheck={false} placeholder={adds === undefined ? 'https://…/v1' : 'https://…'} onBlur={() => setTouched(true)} onChange={(event) => (setAddress(event.target.value), adding.clear())} />
       </Field>
       <div className="set-field">
         <span className="set-label">{t('接口格式')}</span>
         <Choose label={t('接口格式')} options={INTERFACES.map((one) => ({ value: one.value, name: protocolName(one.value), note: one.note }))} value={protocol} onChange={(next) => (setProtocol(next), adding.clear())} />
       </div>
-      <KeyField its={key} to={to} onChange={adding.clear} wrong={key.fault ?? (failure === 'key' ? '' : undefined)} autoFocus={preset !== undefined} />
+      <KeyField its={key} to={to} onChange={adding.clear} wrong={key.fault ?? (failure === 'key' ? '' : undefined)} autoFocus={preset !== undefined || given !== undefined} />
       <Field
         label={t('模型')}
         wrong={failure === 'model' ? '' : undefined}
@@ -497,7 +538,17 @@ function Choice({ name, note, does, onPress, ...data }: { readonly name: string;
     </button>
   );
 }
-const HereChoice = ({ onWay }: { readonly onWay: (way: Way) => void }) => <Choice data-way="here" name={t('本机模型')} note={t('查找本机正在运行的模型服务，不需要密钥')} does={t('查找')} onPress={() => onWay({ at: 'here' })} />;
+const HereChoice = ({ onWay, note = t('查找本机正在运行的模型服务，不需要密钥') }: { readonly onWay: (way: Way) => void; readonly note?: string }) => <Choice data-way="here" name={t('本机模型')} note={note} does={t('查找')} onPress={() => onWay({ at: 'here' })} />;
+
+const AddressChoice = ({ onWay }: { readonly onWay: (way: Way) => void }) => <Choice data-way="address" name={t('手动填写')} note={t('兼容接口的服务地址和模型名称')} does={t('打开')} onPress={() => onWay({ at: 'address' })} />;
+/** What runs on this computer, looked for by itself where models are added: what was found is said, and a press chooses among it. */
+function HereFound({ onWay }: { readonly onWay: (way: Way) => void }) {
+  const { busy, found } = around.use((now) => now);
+  useEffect(() => void lookAround(), []);
+  const models = (found ?? []).flatMap((one) => one.models);
+  if (models.length === 0) return <HereChoice onWay={onWay} note={busy || found === undefined ? t('正在本机的常用端口上查找…') : t('未找到正在运行的模型服务。')} />;
+  return <Choice data-way="here" name={t('本机正在运行 {n} 个模型', { n: models.length })} note={[models.join(t('、')), t('不需要密钥')].join(' · ')} does={t('选择')} onPress={() => onWay({ at: 'here' })} />;
+}
 
 /** So many of the services most used where the window's language is spoken. */
 const FEW = 4;
@@ -525,29 +576,33 @@ function Few({ onWay }: { readonly onWay: (way: Way) => void }) {
       <div className="service-group">
         <Choice data-way="services" name={t('更多服务')} note={all.length === 0 ? t('按名称或模型搜索') : t('模型目录中有 {n} 家，按名称或模型搜索', { n: all.length })} does={t('打开')} onPress={() => onWay({ at: 'services' })} />
         <HereChoice onWay={onWay} />
-        <Choice data-way="address" name={t('手动填写')} note={t('兼容接口的服务地址和模型名称')} does={t('打开')} onPress={() => onWay({ at: 'address' })} />
+        <AddressChoice onWay={onWay} />
       </div>
     </div>
   );
 }
 
-/** The services: found by name or by a model's name, or looked through; what runs on this computer is one of them. */
-function Services({ focused, onWay }: { /** Come here to add one: the search is where the typing goes. */ readonly focused: boolean; readonly onWay: (way: Way) => void }) {
+/**
+ * The services: found by name, by a model's name or by an address, or looked through; what runs on this computer is one
+ * of them. The search is where the typing goes. `start`: what it was left at.
+ */
+function Services({ start, onQuery, onWay }: { readonly start?: string; readonly onQuery?: (query: string) => void; readonly onWay: (way: Way) => void }) {
   const { list: newest, at, behind, problem, busy } = catalog.use((now) => now);
   const settings = useStore((state) => state.settings);
-  const [query, setQuery] = useState('');
+  const [query, setTyped] = useState(start ?? '');
+  const setQuery = (next: string): void => (setTyped(next), onQuery?.(next));
   const asked = useDeferredValue(query);
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => void fetchCatalog(), []);
-  useEffect(() => {
-    if (focused) input.current?.focus({ preventScroll: true });
-  }, [focused]);
+  useEffect(() => input.current?.focus({ preventScroll: true }), []);
   const usedNames = useMemo(() => Object.values(settings?.models ?? {}).flatMap((one) => (one.service === undefined ? [] : [one.service])), [settings]);
   /** The one looked through: a newer one takes its place when other words are searched for, not under the pointer. */
   const [list, setList] = useState(newest);
   const { used, usual, all } = useMemo(() => listedBy(list ?? [], usedNames), [list, usedNames]);
-  const hits = useMemo(() => (list === undefined ? [] : searched(list, asked)), [list, asked]);
+  const typed = useMemo(() => addressIn(asked), [asked]);
+  /** By an address first the services that are there; by words, those they name. */
+  const hits = useMemo(() => (list === undefined ? [] : typed?.sure === true ? servedAt(list, typed.address) : searched(list, asked)), [list, asked, typed]);
   // Nothing in it by that name: it may have come since.
   if ((list === undefined || (hits.length === 0 && asked.trim() !== '')) && list !== newest) setList(newest);
   const choose = (provider: Provider, models: readonly CatalogModel[]): void => onWay({ at: 'service', provider, query: models.length > 0 ? asked.trim() : '' });
@@ -577,6 +632,14 @@ function Services({ focused, onWay }: { /** Come here to add one: the search is 
         </button>
       </span>
     );
+  const toAddress = (address: string): void => onWay({ at: 'address', address });
+  /** One of all of them: its name and how many models it has; what else is known of it is said of the one pointed at. */
+  const cell = (provider: Provider) => (
+    <button key={provider.id} type="button" className="service" data-service={provider.id} title={[titleOf(provider.name), about(provider, [], false)].filter((one) => one !== undefined).join('\n')} aria-label={`${titleOf(provider.name)} · ${t('{n} 个模型', { n: provider.models.length })}`} onClick={() => choose(provider, [])}>
+      <span className="ell">{titleOf(provider.name)}</span>
+      <span className="num">{provider.models.length}</span>
+    </button>
+  );
   return (
     <div
       className="services"
@@ -606,18 +669,24 @@ function Services({ focused, onWay }: { /** Come here to add one: the search is 
           ref={input}
           type="search"
           value={query}
-          placeholder={t('搜索服务商或模型')}
-          aria-label={t('搜索服务商或模型')}
+          placeholder={t('搜索服务商或模型，或粘贴服务地址')}
+          aria-label={t('搜索服务商或模型，或粘贴服务地址')}
           spellCheck={false}
           onChange={(event) => (setQuery(event.target.value), setList(newest))}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && hits[0] !== undefined) (event.preventDefault(), choose(hits[0].provider, hits[0].models));
+            else if (event.key === 'Enter' && typed !== undefined) (event.preventDefault(), toAddress(typed.address));
             if (event.key === 'Escape' && query !== '') (event.stopPropagation(), setQuery(''));
           }}
         />
       </div>
       {searching ? null : <Sponsor onChoose={(preset) => onWay({ at: 'address', preset })} />}
-      {searching ? null : <HereChoice onWay={onWay} />}
+      {searching ? null : (
+        <div className="service-group">
+          <HereFound onWay={onWay} />
+          <AddressChoice onWay={onWay} />
+        </div>
+      )}
       {list === undefined && problem === undefined ? (
         <div className="service-wait" aria-busy="true" aria-label={t('正在加载模型目录')}>
           {Array.from({ length: 5 }, (_, index) => (
@@ -634,7 +703,7 @@ function Services({ focused, onWay }: { /** Come here to add one: the search is 
           </div>
         </div>
       ) : searching ? (
-        hits.length === 0 ? (
+        hits.length === 0 && typed === undefined ? (
           <div className="set-empty">
             <p>{t('模型目录中没有「{query}」，可手动填写服务地址。', { query: asked.trim() })}</p>
             <div className="set-acts start">
@@ -645,14 +714,17 @@ function Services({ focused, onWay }: { /** Come here to add one: the search is 
             </div>
           </div>
         ) : (
-          <div className="service-group">{hits.map((hit) => row(hit.provider, hit.models))}</div>
+          <div className="service-group">
+            {hits.map((hit) => row(hit.provider, hit.models))}
+            {typed === undefined ? null : <Choice data-way="address" name={t('使用此地址')} note={typed.address} does={t('打开')} onPress={() => toAddress(typed.address)} />}
+          </div>
         )
       ) : (
         <>
           {used.length === 0 ? null : (
-            <section className="service-group" aria-label={t('最近用过')}>
+            <section className="service-group usual" aria-label={t('最近用过')}>
               <h5>{t('最近用过')}</h5>
-              {used.map((provider) => row(provider))}
+              <div>{used.map((provider) => row(provider, [], true))}</div>
             </section>
           )}
           {usual.length === 0 ? null : (
@@ -661,12 +733,12 @@ function Services({ focused, onWay }: { /** Come here to add one: the search is 
               <div>{usual.map((provider) => row(provider, [], true))}</div>
             </section>
           )}
-          <section className="service-group" aria-label={t('全部')}>
+          <section className="service-group every" aria-label={t('全部')}>
             <h5>
               {t('全部 · {n} 家', { n: all.length })}
               {stale}
             </h5>
-            {all.map((provider) => row(provider))}
+            <div>{all.map(cell)}</div>
           </section>
         </>
       )}
@@ -674,18 +746,70 @@ function Services({ focused, onWay }: { /** Come here to add one: the search is 
   );
 }
 
-const presetOf = (way: Way): Preset | undefined => (way.at === 'address' ? way.preset : undefined);
+/** The form a way leads to. */
+function Form({ way, first, onKept, onWay }: { readonly way: Exclude<Way, { at: 'few' | 'services' }>; readonly first: boolean; readonly onKept: Kept; readonly onWay: (way: Way) => void }) {
+  if (way.at === 'service') return <Service key={way.provider.id} provider={way.provider} query={way.query} first={first} onKept={onKept} />;
+  if (way.at === 'here') return <Here first={first} onKept={onKept} onAddress={() => onWay({ at: 'address' })} />;
+  return <Address key={way.preset?.name ?? ''} first={first} preset={way.preset} given={way.address} onKept={onKept} />;
+}
+const nameOf = (way: Way): string => (way.at === 'service' ? titleOf(way.provider.name) : way.at === 'here' ? t('本机模型') : way.at === 'address' ? (way.preset?.name ?? t('手动填写')) : way.at === 'services' ? t('更多服务') : t('接入第一个模型'));
+
+/** The service's own words on its models and keys, in the person's browser. */
+const Documents = ({ way }: { readonly way: Way }) => {
+  const doc = way.at === 'service' ? way.provider.doc : undefined;
+  if (doc === undefined) return null;
+  return (
+    <button type="button" className="link" onClick={() => void bridge.openExternal(doc)}>
+      {t('服务文档')}
+      <Icon name="external" />
+    </button>
+  );
+};
+/** What is said under a form. A key's field says where it is kept; that a command could read it there is added where that is so. */
+function Said({ way }: { readonly way: Way }) {
+  const shutIn = useShutIn();
+  if (way.at === 'few' || way.at === 'services' || way.at === 'here' || (way.at === 'service' && shutIn)) return null;
+  return <p className="set-hint">{sentences(keyNote(shutIn), way.at === 'address' && t('测试会发送一条简短消息，使用几十个 token。'))}</p>;
+}
 
 /**
- * Adding one: `first`, the first there is, begins with a few services; `asked`, come here for this. Within a service the
- * form stands alone (`onAlone`), and the list is where it was left when it is gone back to.
+ * One more, on a page of the settings: the services, and within it the form of the one chosen, which says its own name
+ * and the way back. Gone back to, the list is as it was left.
  */
-export function Connect({ first, asked, onAlone }: { readonly first: boolean; readonly asked: boolean; readonly onAlone: (alone: boolean, kept?: boolean) => void }) {
-  const shutIn = useShutIn();
-  const home: Way = first ? { at: 'few' } : { at: 'services' };
-  const [way, setWay] = useState<Way>(home);
+export function Adding() {
+  const [way, setWay] = useState<Way>({ at: 'services' });
+  const query = useRef('');
+  const from = useRef(0);
+  const box = usePointed<HTMLElement>('connect');
+  const page = (): Element | null | undefined => box.current?.closest('.sectioned-page');
+  const back = (): void => {
+    setWay({ at: 'services' });
+    nav.set({ inside: undefined });
+    requestAnimationFrame(() => page()?.scrollTo(0, from.current));
+  };
+  const go = (next: Way): void => {
+    if (way.at === 'services') from.current = page()?.scrollTop ?? 0;
+    setWay(next);
+    nav.set({ inside: { name: nameOf(next), back: t('添加模型'), run: back, side: <Documents way={next} /> } });
+    requestAnimationFrame(() => page()?.scrollTo(0, 0));
+  };
+  useEffect(() => () => nav.set({ inside: undefined }), []);
+  return (
+    <section className="connect" aria-label={t('添加模型')} ref={box} data-row="connect">
+      {way.at === 'services' || way.at === 'few' ? <Services start={query.current} onQuery={(next) => (query.current = next)} onWay={go} /> : <Form way={way} first={false} onKept={() => goTo('models')} onWay={go} />}
+      <Said way={way} />
+    </section>
+  );
+}
+
+/**
+ * On a page that is about something else, as the first there is (`first`) is added: a few services, the others a press
+ * away. Within one of them the form stands alone (`onAlone`), under its own name.
+ */
+export function Connect({ first, onAlone }: { readonly first: boolean; readonly onAlone: (alone: boolean, kept?: boolean) => void }) {
+  const [way, setWay] = useState<Way>({ at: 'few' });
   /** Where a form was come to from. */
-  const from = useRef<Way>(home);
+  const from = useRef<Way>({ at: 'few' });
   const box = usePointed<HTMLElement>('connect');
   /** The line of the first list that led on: the focus is back on it with the list. */
   const line = useRef<string | undefined>(undefined);
@@ -693,25 +817,13 @@ export function Connect({ first, asked, onAlone }: { readonly first: boolean; re
     if (way.at === 'few' && line.current !== undefined) box.current?.querySelector<HTMLElement>(line.current)?.focus();
   }, [way]);
   const go = (next: Way): void => {
-    from.current = way.at === 'services' ? way : home;
-    if (way.at === 'few') line.current = next.at === 'service' ? `[data-service="${CSS.escape(next.provider.id)}"]` : `[data-way="${presetOf(next) === undefined ? next.at : 'sponsor'}"]`;
+    from.current = way.at === 'services' ? way : { at: 'few' };
+    if (way.at === 'few') line.current = next.at === 'service' ? `[data-service="${CSS.escape(next.provider.id)}"]` : `[data-way="${next.at === 'address' && next.preset !== undefined ? 'sponsor' : next.at}"]`;
     setWay(next);
-    onAlone(next.at === 'service' || next.at === 'here' || presetOf(next) !== undefined || (first && next.at !== 'few'));
+    onAlone(next.at !== 'few');
   };
-  const kept = (): void => {
-    setWay({ at: 'services' });
-    onAlone(false, true);
-  };
-  // Asked for again from elsewhere while a form is open: the list, from its beginning.
-  useEffect(() => {
-    if (asked) setWay(home);
-  }, [asked]);
-  const preset = presetOf(way);
-  const alone = way.at === 'service' || way.at === 'here' || preset !== undefined;
-  /** One page of its own, to be gone back from. */
-  const inside = alone || (first && way.at !== 'few');
-  const back = (): void => go(alone ? from.current : home);
-  const doc = way.at === 'service' ? way.provider.doc : undefined;
+  const inside = way.at !== 'few';
+  const back = (): void => go(way.at === 'services' ? { at: 'few' } : from.current);
   return (
     <section
       className="connect"
@@ -719,7 +831,7 @@ export function Connect({ first, asked, onAlone }: { readonly first: boolean; re
       ref={box}
       data-row="connect"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !first || !inside) return;
+        if (event.key !== 'Escape' || !inside) return;
         event.stopPropagation();
         back();
       }}
@@ -730,38 +842,11 @@ export function Connect({ first, asked, onAlone }: { readonly first: boolean; re
             <Icon name="left" />
           </button>
         ) : null}
-        <h4>{way.at === 'service' ? titleOf(way.provider.name) : preset !== undefined ? preset.name : way.at === 'here' ? t('本机模型') : !first ? t('添加模型') : way.at === 'services' ? t('更多服务') : way.at === 'address' ? t('手动填写') : t('接入第一个模型')}</h4>
-        {alone || first ? null : (
-          <Segmented<'services' | 'address'>
-            label={t('添加方式')}
-            options={[
-              { value: 'services', name: t('从模型目录') },
-              { value: 'address', name: t('手动填写') },
-            ]}
-            value={way.at === 'address' ? 'address' : 'services'}
-            onChange={(at) => setWay({ at })}
-          />
-        )}
-        {doc === undefined ? null : (
-          <button type="button" className="link" onClick={() => void bridge.openExternal(doc)}>
-            {t('服务文档')}
-            <Icon name="external" />
-          </button>
-        )}
+        <h4>{!first && way.at === 'few' ? t('添加模型') : nameOf(way)}</h4>
+        <Documents way={way} />
       </header>
-      {way.at === 'few' ? (
-        <Few onWay={go} />
-      ) : way.at === 'services' ? (
-        <Services focused={first || asked} onWay={go} />
-      ) : way.at === 'service' ? (
-        <Service key={way.provider.id} provider={way.provider} query={way.query} first={first} onKept={kept} />
-      ) : way.at === 'here' ? (
-        <Here first={first} onKept={kept} onAddress={() => go({ at: 'address' })} />
-      ) : (
-        <Address key={preset?.name ?? ''} first={first} preset={preset} onKept={kept} />
-      )}
-      {/* A key's field says where it is kept; that a command could read it there is added where that is so. */}
-      {way.at === 'few' || way.at === 'here' || (way.at === 'service' && shutIn) ? null : <p className="set-hint">{sentences(way.at === 'services' && t('选择后自动填写协议、地址和上下文大小；密钥需手动填写。'), keyNote(shutIn), way.at === 'address' && t('测试会发送一条简短消息，使用几十个 token。'))}</p>}
+      {way.at === 'few' ? <Few onWay={go} /> : way.at === 'services' ? <Services onWay={go} /> : <Form way={way} first={first} onKept={() => (setWay({ at: 'few' }), onAlone(false, true))} onWay={go} />}
+      <Said way={way} />
     </section>
   );
 }

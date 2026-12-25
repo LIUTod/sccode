@@ -21,7 +21,8 @@ import { General } from './settings/general.tsx';
 import { Growing, growingControls, useGrowing } from './settings/growing.tsx';
 import { inputControls, Keys } from './settings/input.tsx';
 import { Look, lookControls, Sample } from './settings/look.tsx';
-import { modelControls, Models } from './settings/models.tsx';
+import { Adding } from './settings/connect.tsx';
+import { modelControls, Models, ModelsHead } from './settings/models.tsx';
 import { find, goTo, nav, type PageId } from './settings/nav.ts';
 import { noticeControls } from './settings/notices.tsx';
 import { Marked } from './settings/parts.tsx';
@@ -31,7 +32,9 @@ import { serviceControls } from './settings/service.tsx';
 import { systemControls } from './settings/system.tsx';
 import { updateControls, useUpdates } from './settings/updates.tsx';
 
-const SHOWN: Readonly<Record<PageId, ComponentType>> = { general: General, look: Look, models: Models, permissions: Permissions, memory: Growing, data: Data, about: About, keys: Keys, computer: Computer };
+const SHOWN: Readonly<Record<PageId, ComponentType>> = { general: General, look: Look, models: Models, permissions: Permissions, memory: Growing, data: Data, about: About, keys: Keys, computer: Computer, connect: Adding };
+/** Beside a page's name: the one main thing to do there. */
+const HEADS: Partial<Record<PageId, ComponentType>> = { models: ModelsHead };
 
 /** The settings that are one row with its control, shown as they are where a search finds them. */
 const CONTROLS: Controls = { ...lookControls, ...inputControls, ...noticeControls, ...modelControls, ...permissionControls, ...growingControls, ...serviceControls, ...dataControls, ...aboutControls, ...systemControls, ...updateControls };
@@ -143,9 +146,10 @@ export function SettingsHead() {
 }
 
 export function Settings() {
-  const { section, finding, query } = nav.use((now) => now);
+  const { section, finding, query, inside } = nav.use((now) => now);
   const page = useRef<HTMLDivElement>(null);
   const Page = SHOWN[section];
+  const Head = HEADS[section];
   const here = pageOf(section);
   // Another section begins at its top.
   useEffect(() => {
@@ -172,8 +176,9 @@ export function Settings() {
       onChange={(next) => goTo(next)}
       top={finding ? <Search query={query} /> : undefined}
       page={page}
-      name={finding ? undefined : t(here.name)}
-      back={here.own && !finding ? { name: t(here.section.name), run: () => goTo(here.section.id) } : undefined}
+      name={finding ? undefined : (inside?.name ?? t(here.name))}
+      back={finding ? undefined : inside !== undefined ? { name: inside.back, run: inside.run } : here.own ? { name: t(here.section.name), run: () => goTo(here.section.id) } : undefined}
+      side={finding ? undefined : inside !== undefined ? inside.side : Head === undefined ? undefined : <Head />}
     >
       <div className="set-body enter" key={finding ? '' : section} data-section={finding ? 'found' : section}>
         {finding ? <Found query={query} /> : <Page />}

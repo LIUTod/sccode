@@ -384,7 +384,7 @@ export const walk: AreaWalk = {
     await step('platform-contrast', [['contrast-on', () => matchMedia('(forced-colors: active)').matches]]);
     toggleSmallWindow('settings');
     await step('platform-contrast-settings');
-    openSettings('models', 'connect');
+    openSettings('connect');
     await until(() => present('[data-service="example-cloud"]'), 6000);
     document.querySelector<HTMLElement>('[data-service="example-cloud"]')?.click();
     await until(() => present('.model-list'), 3000);

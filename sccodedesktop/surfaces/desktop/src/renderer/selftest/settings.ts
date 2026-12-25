@@ -7,6 +7,7 @@ import { changeConnections } from '../settings/models.tsx';
 import { goTo, openSettings } from '../settings/nav.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, setSettings } from '../store.ts';
+import { aligned } from './aligned.ts';
 import { limit } from './card.ts';
 import { approveAll, pause, present, press, running, setField, until, type AreaWalk } from './kit.ts';
 import { keepNumbers, watchFrames, type Frames } from './smooth.ts';
@@ -184,13 +185,13 @@ export const walk: AreaWalk = {
     'set-search': '搜索「字」（板子 7.5）：按名稱找到的直接給控件，字號帶預覽', 'set-search-found': '控件、預覽，和去到那裡的一行', 'set-search-keys': 'Esc 先關搜索，回到原來的分區', 'set-search-none': '沒有相關的設置時寫明',
     'set-notices': '通用：語言和輸入、通知兩種分別開關', 'set-background': '通用：關窗以後在後台繼續，登錄後常駐', 'set-stay-there': '「关闭窗口后继续运行」在這裡', 'set-login-stays': '打開登錄後常驻，同時打開繼續運行', 'set-awake': '通用：有任務時電腦不睡，選了「始终」', 'set-awake-mains': '原來是接通電源時', 'set-awake-kept': '選了的就是服務那裡的',
     'model-gone': '會話用的模型移除以後，它的輸入框', 'model-gone-said': '寫著已移除，沒有悄悄換成別的', 'model-gone-asked': '按發送打開模型選單，沒有發出', 'model-gone-kept': '寫的字還在',
-    'set-models': '模型：已接入的在上，按「添加模型」選服務商', 'set-model-tried': '測試：寫著多久開始回答', 'set-model-open': '展開一個連接：換密鑰、地址、上下文大小、思考強度、順序、移除', 'set-model-open-shown': '展開了', 'set-model-list': '只有一個模型時目錄收著，按「添加模型」才出現', 'set-choice': '後台模型的選項列表', 'set-choice-open': '列表打開', 'set-choice-sent': '後台模型：寫著把什麼發給哪個服務',
+    'set-models': '模型：一個服務一塊，測過，狀態只說一次', 'set-model-tried': '測試：寫著多久開始回答', 'set-model-still': '測試前後下面的東西不動', 'set-model-add': '添加模型：搜索服務商、模型，或貼地址', 'set-model-around': '本機正在運行的自己找到', 'set-model-back': 'Esc 回到「模型」', 'set-aligned': '沒有差一點點沒對上的', 'set-more-one': '同一家三個模型在一塊，狀態一處', 'set-address-pasted': '搜索框裡貼地址按回車：地址填好，光標在密鑰框', 'set-key-left': 'Esc 收起密鑰框，不關窗', 'set-order': '在菜單裡的位置移了一個', 'set-narrow-models': '寬 480：一個模型展開', 'set-english-connect': '英文：添加模型', 'set-narrow-english': '寬 480，英文：最後一個分區', 'set-narrow-tab': '選中的分區看得到', 'set-model-open': '展開一個模型：地址、上下文大小、思考強度、圖片、在菜單裡的位置、移除', 'set-model-open-shown': '展開了', 'set-model-list': '「添加模型」是自己的一頁，光標在搜索框，列著目錄裡的服務商', 'set-choice': '後台模型的選項列表', 'set-choice-open': '列表打開', 'set-choice-sent': '後台模型：寫著把什麼發給哪個服務',
     'set-sponsor': '添加模型：todapi 在最上面', 'set-sponsor-said': '寫明是贊助商', 'set-sponsor-drawn': '標誌畫出來了，不從網上取', 'set-sponsor-form': '點接入：地址已填好', 'set-sponsor-filled': '服務地址是 https://todapi.work/v1', 'set-sponsor-focus': '光標在密鑰框', 'set-sponsor-key-page': '有獲取密鑰的鏈接', 'set-sponsor-listed': '貼上密鑰，模型自己列出來', 'set-sponsor-models': '四個模型',
     'set-first': '還沒有模型：直接是服務商列表', 'set-first-search': '搜索框在，光標在裡面', 'set-first-removed': '移除以後可以撤銷', 'set-first-one-list': '首次引導裡的同一份列表讓開', 'set-service': '選了一個服務商：光標在密鑰框，最新的模型已選好', 'set-service-ready': '光標在密鑰框，選好了模型',
     'set-bad-key': '密鑰不對：一句話說明該做什麼', 'set-bad-key-said': '寫明密鑰無效', 'set-connected': '第一個模型接好了', 'set-key-gone': '密鑰不再出現在頁面上，只有掩碼',
     'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-one-name': '膠囊、菜單和設置裡是同一個名稱', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
     'set-more': '同一家再接模型：沿用已存的密鑰，一次勾兩個，不重貼', 'set-more-ready': '沒有密鑰框，寫著掩碼；接過的標「已接入」不能再選，最新的一個已勾上，光標在它上面', 'set-more-done': '三個模型共用一把密鑰，各自測過', 'set-more-key': '選「使用另一个密钥」才有密鑰框，光標在裡面', 'set-more-kept': '兩個都接上，三個共用一把密鑰', 'set-key-page': '常用服務商：密鑰框右上角有「获取密钥」', 'set-key-page-there': '有直達鏈接；沒有核實過的服務沒有', 'set-here': '本機模型：查找後列出', 'set-here-found': '找到一個服務、兩個模型',
-    'set-address': '手動填寫：讀取模型列表', 'set-address-listed': '列出了模型', 'set-row-bad': '已接入的一個密鑰失效：紅字寫明，「更換密鑰」直接到密鑰框', 'set-row-bad-said': '一行寫著密鑰無效', 'set-key-kept': '密鑰寫到一半，先改了上下文大小', 'set-key-typed': '寫到一半的密鑰還在', 'set-size-focus': '焦點還在那一欄', 'set-rules-one': '連按兩次「移除」，只移除那一條', 'set-key-shared': '在一處換密鑰，共用它的三個一起換、一起測試', 'set-row-bad-key': '光標在密鑰框', 'set-default-moved': '設為默認：標記換到另一個', 'set-permissions': '權限（板子 7.3）：默認檔、允許、禁止', 'set-rule-refused': '不合規矩的規則：寫明原因', 'set-rule-refused-said': '說明允許的命令只能是一條', 'set-rules': '移除一條以後', 'set-rules-two': '各一條，允許在前', 'set-rule-undone': '移除後撤銷，回到原處',
+    'set-address': '手動填寫：讀取模型列表', 'set-address-listed': '列出了模型', 'set-row-bad': '一把密鑰失效：塊頭說一次，「更換密鑰」直接到密鑰框', 'set-row-bad-said': '三個模型共用它，只有一處紅字', 'set-key-kept': '密鑰寫到一半，先改了上下文大小', 'set-key-typed': '寫到一半的密鑰還在', 'set-size-focus': '焦點還在那一欄', 'set-rules-one': '連按兩次「移除」，只移除那一條', 'set-key-shared': '在一處換密鑰，共用它的三個一起換、一起測試', 'set-row-bad-key': '光標在密鑰框', 'set-default-moved': '設為默認：標記換到另一個', 'set-permissions': '權限（板子 7.3）：默認檔、允許、禁止', 'set-rule-refused': '不合規矩的規則：寫明原因', 'set-rule-refused-said': '說明允許的命令只能是一條', 'set-rules': '移除一條以後', 'set-rules-two': '各一條，允許在前', 'set-rule-undone': '移除後撤銷，回到原處',
     'set-personal': '記憶：個人說明，還沒有這個文件', 'set-personal-none': '寫著位置和「尚未创建」', 'set-personal-saved': '寫了三行，停下以後自己保存', 'set-personal-kept': '文件建好了，一字不差，末尾有換行',
     'set-personal-moved': '別的程序同時改了這個文件', 'set-personal-stands': '它寫的還在，沒有被蓋過', 'set-personal-ways': '合併、用我的、用磁盤上的、查看差異，四條路都在', 'set-personal-both': '合併兩邊的修改', 'set-personal-merged': '兩邊改的都在，一次就保存了',
     'set-personal-read': '用量小窗：這個會話讀取了哪些說明文件', 'set-personal-listed': '個人的在前，項目的在後', 'set-personal-emptied': '從那一行回到設置，把內容清空', 'set-personal-empty': '文件是空的，仍在原處',
@@ -408,18 +409,25 @@ export const walk: AreaWalk = {
     all('[data-row="awake"] [role="radio"]')[1]?.click();
     await until(() => awake() === '接通电源时', 3000);
 
-    // The connections there are.
+    // The connections there are, by the service they are of; one more is added on a page of its own.
     goTo('models');
     await until(() => present('.conn'), 3000);
+    // Not while the page is still coming in.
+    await pause(400);
+    const roomy = $('.conns')!.getBoundingClientRect().top;
     say('测试');
-    await until(() => present('.conn .conn-state'), 6000);
-    const folded = !present('.connect');
+    await until(() => present('.service-stands .dot.ok'), 6000);
+    await step('set-models', [['set-model-tried', () => /\d/.test(text('.service-stands .is-ok'))], ['set-model-still', () => $('.conns')!.getBoundingClientRect().top === roomy], ['set-aligned', () => aligned('.settings')]]);
+    const apart = !present('.connect');
     await addModel();
-    await until(() => present('.service-group .service'), 6000);
-    await step('set-models', [['set-model-tried', () => /\d/.test(text('.conn .conn-state')) && present('.conn .dot.ok')], ['set-model-list', () => folded && all('.service-group .service').length > 20]]);
-    click('.conn .conn-name');
+    await until(() => present('.every .service'), 6000);
+    await until(() => text('[data-way="here"]').includes('正在运行'), 6000);
+    await step('set-model-add', [['set-model-list', () => apart && !present('.conn') && all('.every .service').length > 20 && text('.page-name h3') === '添加模型' && document.activeElement?.matches('.services input') === true], ['set-model-around', () => text('[data-way="here"]').includes('2 个模型')], ['set-aligned', () => aligned('.settings')]]);
+    press('Escape');
+    if (!(await until(() => present('.conn'), 3000))) failed('set-model-add', 'set-model-back');
+    click('.conn-line');
     await pause(200);
-    await step('set-model-open', [['set-model-open-shown', () => present('.conn-more')], ['set-nothing-native', () => drawnBySystem() === 0]]);
+    await step('set-model-open', [['set-model-open-shown', () => present('.conn-more')], ['set-nothing-native', () => drawnBySystem() === 0], ['set-aligned', () => aligned('.settings')]]);
 
     // From nothing: the last one taken away, then the first one connected, the clicks counted.
     say('移除');
@@ -485,9 +493,9 @@ export const walk: AreaWalk = {
     all('.choices [role="option"]')[0]?.click();
     await until(() => !present('input[name="key"]'), 2000);
     say('测试并接入（2）');
-    await until(() => all('.conn .conn-state').length === 3, 8000);
+    await until(() => all('.conn').length === 3 && !present('.service-stands .dot.running'), 8000);
     const shared = Object.values(getState().settings?.models ?? {});
-    await step('set-more-done', [['set-more-key', () => asked], ['set-more-kept', () => shared.length === 3 && shared.every((one) => one.hasKey && one.keyMask === 'sk-····0001' && one.keyWith?.length === 2)]]);
+    await step('set-more-done', [['set-more-key', () => asked], ['set-more-one', () => all('.service-of').length === 1 && all('.service-stands .dot').length === 1], ['set-more-kept', () => shared.length === 3 && shared.every((one) => one.hasKey && one.keyMask === 'sk-····0001' && one.keyWith?.length === 2)]]);
     // How hard each thinks: its own levels, the usual one marked; none to choose for one that does not think.
     const nameOf = (model: string): string => Object.entries(getState().settings?.models ?? {}).find(([, one]) => one.model === model)?.[0] ?? '';
     const levelsIn = async (model: string): Promise<string> => {
@@ -573,7 +581,7 @@ export const walk: AreaWalk = {
     click('[data-service="first"]');
     await until(() => present('input[name="key"]'), 3000);
     await step('set-key-page', [['set-key-page-there', () => present('.set-aside [data-page^="https://"]')]]);
-    click('.connect .icon[aria-label="返回"]');
+    click('.page-name [data-act="back"]');
     await until(() => present('[data-way="here"]'), 3000);
 
     // The sponsor: said to be one, its address filled in, its models listed once there is a key.
@@ -586,7 +594,7 @@ export const walk: AreaWalk = {
     setField('.connect input[name="key"]', 'sk-made-up-0001');
     await until(() => present('.model-list'), 6000);
     await step('set-sponsor-listed', [['set-sponsor-models', () => all('.model-list [role="checkbox"]').length === 4]]);
-    click('.connect .icon[aria-label="返回"]');
+    click('.page-name [data-act="back"]');
     await until(() => present('[data-way="here"]'), 3000);
 
     // One on this computer, one at an address of its own; another for the background.
@@ -596,11 +604,19 @@ export const walk: AreaWalk = {
     say('测试并接入');
     // Its row comes a moment before its form goes; the next one is asked for after that.
     await until(() => all('.conn').length === 4 && !present('.connect'), 6000);
+    // An address typed where a service is looked for, and Enter; without one, a line of its own.
     await addModel();
-    say('手动填写');
+    await until(() => present('[data-way="address"]'), 3000);
+    click('[data-way="address"]');
     await until(() => present('.connect form'), 3000);
-    setField('.connect form .set-field input', 'gateway.example.com/v1');
-    await pause(100);
+    const empty = $<HTMLInputElement>('.connect form .set-field input')?.value === '' && document.activeElement?.matches('.connect form .set-field input') === true;
+    press('Escape');
+    await until(() => present('.services input'), 3000);
+    setField('.services input', 'gateway.example.com/v1');
+    await until(() => text('[data-way="address"]').includes('https://gateway.example.com/v1'), 2000);
+    key('.services input', 'Enter');
+    await until(() => present('.connect form'), 3000);
+    if (!empty || $<HTMLInputElement>('.connect form .set-field input')?.value !== 'https://gateway.example.com/v1' || document.activeElement?.matches('input[name="key"]') !== true) failed('set-address', 'set-address-pasted');
     say('读取列表');
     await until(() => present('.model-list'), 6000);
     $('.connect')?.scrollIntoView({ block: 'start' });
@@ -610,34 +626,34 @@ export const walk: AreaWalk = {
     say('测试并接入');
     await until(() => all('.conn').length === 5, 6000);
     await pause(1700);
-    click('[data-row="backgroundModel"] .choose');
+    click('[data-word="background"]');
     await until(() => present('.choices'), 2000);
-    await step('set-choice', [['set-choice-open', () => all('.choices [role="option"]').length === 6], ['set-choice-sent', () => /^发送给 .+（.+）：.*会话内容/.test(text('[data-row="backgroundModel"] .sent'))]]);
+    await step('set-choice', [['set-choice-open', () => all('.choices [role="option"]').length === 6], ['set-choice-says', () => /新会话用 .+，思考强度.+；后台工作用 .*同一个模型.*；模型无法使用时.*不更换.*。/.test(text('.sentence-says'))]]);
     all('.choices [role="option"]')[2]?.click();
     await until(() => getState().settings?.background !== undefined, 3000);
     const names = Object.keys(getState().settings?.models ?? {});
     const cloud = names.find((name) => getState().settings!.models[name]!.hasKey) ?? '';
-    // One whose key the service no longer takes: said in its line, and one press from the field for another.
-    click(`[data-connection="${cloud}"] .conn-name`);
-    await until(() => present('.conn-more input[type="password"]'), 2000);
-    setField('.conn-more input[type="password"]', 'sk-bad-0000');
+    // A key the service no longer takes: said once, for all that go by it, and one press from the field for another.
+    const keyField = '.service-of input[type="password"]';
+    say('更换密钥');
+    await until(() => document.activeElement?.matches(keyField) === true, 2000);
+    setField(keyField, 'sk-bad-0000');
     await pause(100);
     say('更换');
-    await until(() => present(`[data-connection="${cloud}"] .dot.bad`), 6000);
-    click(`[data-connection="${cloud}"] .conn-name`);
-    await until(() => !present('.conn-more'), 2000);
-    const badly = text(`[data-connection="${cloud}"] small.bad`);
-    const seen = all('.conn .btn').some((one) => one.textContent === '更换密钥');
-    await step('set-row-bad', [['set-row-bad-said', () => badly.includes('密钥无效') && seen]]);
+    await until(() => present('.service-stands .dot.bad'), 6000);
+    await step('set-row-bad', [['set-row-bad-said', () => all('.dot.bad').length === 1 && text('.service-stands .is-bad').includes('密钥无效')], ['set-aligned', () => aligned('.settings')]]);
     say('更换密钥');
     await pause(150);
-    if (document.activeElement?.matches('.conn-more input[type="password"]') !== true) failed('set-row-bad', 'set-row-bad-key');
-    setField('.conn-more input[type="password"]', 'sk-selftest-0123456789');
+    if (document.activeElement?.matches(keyField) !== true) failed('set-row-bad', 'set-row-bad-key');
+    setField(keyField, 'sk-selftest-0123456789');
     await pause(100);
-    say('更换');
-    await until(() => all('.conn .conn-state').length >= 3, 6000);
+    key(keyField, 'Enter');
+    await until(() => present('.service-stands .dot.ok') && !present('.dot.bad, .dot.running') && !present(keyField), 6000);
     const [, ...others] = [cloud, ...(getState().settings?.models[cloud]?.keyWith ?? [])];
-    await step('set-key-shared', [['set-key-shared', () => others.length === 2 && others.every((name) => getState().settings?.models[name]?.keyMask === 'sk-····6789' && present(`[data-connection="${name}"] .conn-state`))]]);
+    await step('set-key-shared', [['set-key-shared', () => others.length === 2 && others.every((name) => getState().settings?.models[name]?.keyMask === 'sk-····6789') && all('.service-stands').some((one) => one.textContent?.includes('sk-····6789') === true)]]);
+    click(`[data-connection="${cloud}"] .conn-line`);
+    say('更换密钥');
+    await until(() => present('.conn-more') && present(keyField), 2000);
     // One field is kept as another is being written in: what is typed there, and the keys, stay.
     const windowWas = getState().settings?.models[cloud]?.window;
     const sizeField = '.conn-more input[inputmode="numeric"]';
@@ -649,17 +665,26 @@ export const walk: AreaWalk = {
       await until(() => getState().settings?.models[cloud]?.window === size, 3000);
       await pause(150);
     };
-    setField('.conn-more input[type="password"]', 'sk-half');
+    setField(keyField, 'sk-half');
     await enterSize('123k', 123_000);
-    await step('set-key-kept', [['set-key-typed', () => $<HTMLInputElement>('.conn-more input[type="password"]')?.value === 'sk-half'], ['set-size-focus', () => document.activeElement === $(sizeField)]]);
-    setField('.conn-more input[type="password"]', '');
+    await step('set-key-kept', [['set-key-typed', () => $<HTMLInputElement>(keyField)?.value === 'sk-half'], ['set-size-focus', () => document.activeElement === $(sizeField)]]);
+    // Out of the field first, not out of the window.
+    key(keyField, 'Escape');
+    await until(() => !present(keyField), 2000);
+    if (!present('.is-settings') || document.activeElement?.matches('[data-act="edit-key"]') !== true) failed('set-key-kept', 'set-key-left');
     await enterSize(windowWas === undefined ? '' : String(windowWas), windowWas);
-    click(`[data-connection="${cloud}"] .conn-name`);
-    const was = getState().settings?.default;
-    say('设为默认');
+    // Its place among the others, then another for new sessions.
+    const was = getState().settings?.default ?? '';
+    const next = names.find((name) => name !== was && name !== getState().settings?.background) ?? '';
+    if (present(`[data-connection="${next}"] [aria-expanded="false"]`)) click(`[data-connection="${next}"] .conn-line`);
+    await until(() => present(`[data-connection="${next}"] .conn-more`), 2000);
+    const place = Object.keys(getState().settings?.models ?? {}).indexOf(next);
+    click(`.conn-order [aria-label="${place === 0 ? '下移' : '上移'}"]`);
+    if (!(await until(() => Object.keys(getState().settings?.models ?? {}).indexOf(next) === (place === 0 ? 1 : place - 1), 3000))) failed('set-key-kept', 'set-order');
+    say('用于新会话');
     await until(() => getState().settings?.default !== was, 3000);
     await inTheme('light');
-    await step('set-light', [['set-background-kept', () => text('.conns').includes('后台')], ['set-default-moved', () => getState().settings?.default !== was && all('.conn-title .kind').filter((one) => one.textContent === '默认').length === 1], ['set-key-gone', () => text('.conns').includes('sk-····6789') && !document.body.innerHTML.includes('0123456789')]]);
+    await step('set-light', [['set-background-kept', () => text('.conns').includes('后台')], ['set-default-moved', () => getState().settings?.default !== was && all('.conn-uses').filter((one) => one.textContent?.includes('新会话') === true).length === 1 && text(`[data-connection="${next}"] .conn-uses`).includes('新会话')], ['set-key-gone', () => all('.service-stands').some((one) => one.textContent?.includes('sk-····6789') === true) && !document.body.innerHTML.includes('0123456789')]]);
     goTo('look');
     await step('set-light-look');
     await inTheme('dark');
@@ -924,8 +949,8 @@ export const walk: AreaWalk = {
     click('.is-settings .panel-head [data-act="full"]');
     await bridge.call('settings.size', 480, 760);
     await pause(400);
-    const fits = (): boolean => {
-      const wider = ['.sectioned-page', '.sections'].flatMap((held) => {
+    const fits = (within: readonly string[] = ['.sectioned-page', '.sections']): boolean => {
+      const wider = within.flatMap((held) => {
         const its = $(held)!;
         if (its.scrollWidth <= its.clientWidth) return [];
         const right = its.getBoundingClientRect().left + its.clientLeft + its.clientWidth;
@@ -934,17 +959,33 @@ export const walk: AreaWalk = {
       if (wider.length > 0) console.warn(`wider than its place: ${wider.join('; ')}`);
       return wider.length === 0 && $('.panel.is-settings')!.getBoundingClientRect().right <= innerWidth;
     };
-    await step('set-narrow', [['set-narrow-fits', fits], ['set-nothing-through', () => all('.chat, .overview').every((one) => getComputedStyle(one).visibility === 'hidden')]]);
-    goTo('models', 'connect');
+    await step('set-narrow', [['set-narrow-fits', () => fits()], ['set-nothing-through', () => all('.chat, .overview').every((one) => getComputedStyle(one).visibility === 'hidden')]]);
+    goTo('models');
+    await until(() => present('.conn'), 3000);
+    click('.conn-line');
+    await until(() => present('.conn-more'), 2000);
+    await pause(300);
+    await step('set-narrow-models', [['set-narrow-fits', () => fits()], ['set-aligned', () => aligned('.settings')]]);
+    goTo('connect');
     await until(() => present('.service-group .service'), 6000);
-    await step('set-narrow-connect', [['set-narrow-fits', fits], ['set-search-even', () => Math.abs($('.services > .set-search')!.getBoundingClientRect().left - $('.connect h4')!.getBoundingClientRect().left) <= 1]]);
-    await bridge.call('settings.size', 1000, 860);
+    await step('set-narrow-connect', [['set-narrow-fits', () => fits()], ['set-search-even', () => Math.abs($('.services > .set-search')!.getBoundingClientRect().left - $('.page-name h3')!.getBoundingClientRect().left) <= 1], ['set-aligned', () => aligned('.settings')]]);
+    // More sections than the row is wide: the one in front is in sight.
     setPrefs({ language: 'en' });
+    goTo('about');
+    await pause(300);
+    await step('set-narrow-english', [['set-narrow-fits', () => fits(['.sectioned-page'])], ['set-narrow-tab', () => {
+      const [row, tab] = ['.sections', '.sections [aria-selected="true"]'].map((one) => $(one)!.getBoundingClientRect()) as [DOMRect, DOMRect];
+      return tab.left >= row.left && tab.right <= row.right;
+    }]]);
+    await bridge.call('settings.size', 1000, 860);
     goTo('look');
     await step('set-english', [['set-english-fits', () => fits() && text('.sections').includes('Appearance')]]);
     goTo('models');
+    await until(() => present('.conn'), 3000);
+    await step('set-english-models', [['set-english-fits', fits], ['set-aligned', () => aligned('.settings')]]);
+    goTo('connect');
     await until(() => present('.service-group .service'), 6000);
-    await step('set-english-models', [['set-english-fits', fits]]);
+    await step('set-english-connect', [['set-english-fits', fits], ['set-aligned', () => aligned('.settings')]]);
     goTo('about');
     await pause(300);
     await step('set-english-about', [['set-english-fits', fits]]);

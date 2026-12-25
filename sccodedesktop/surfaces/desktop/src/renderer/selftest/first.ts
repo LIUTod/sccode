@@ -86,11 +86,14 @@ export const walk: AreaWalk = {
     ]);
     const key = (name: string): void => void document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
     $('.services input')?.focus();
-    const passed = ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].map((name) => (key(name), all('.usual .service').indexOf(document.activeElement as HTMLElement)));
+    // Down over the rows above the usual ones, however many there are, to the first of these.
+    const above = all('.services .service').indexOf(all('.usual .service')[0]!);
+    for (let n = 0; n < above; n += 1) key('ArrowDown');
+    const passed = ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].map((name) => (key(name), all('.usual .service').indexOf(document.activeElement as HTMLElement)));
     all('.w-foot [role="radio"]')[1]?.click();
     await until(() => present('.w-sheet [data-service]') && !/\p{Script=Han}/u.test(text('.w-sheet h4')), 3000);
     await more();
-    await step('first-list-english', [['first-keys', () => passed.join() === '-1,0,2,3,1,0'], ['first-abroad', () => all('.usual .service .ell').every((one) => !/\p{Script=Han}/u.test(one.textContent ?? ''))], ['first-fits', fits]]);
+    await step('first-list-english', [['first-keys', () => above > 0 && passed.join() === '0,2,3,1,0'], ['first-abroad', () => all('.usual .service .ell').every((one) => !/\p{Script=Han}/u.test(one.textContent ?? ''))], ['first-fits', fits]]);
     // Another language draws the window again from its root.
     all('.w-foot [role="radio"]')[0]?.click();
     await until(() => text('.w-sheet h4') === '接入第一个模型', 3000);

@@ -57,7 +57,7 @@ export type Requests =
   | ({ readonly kind: 'connections' } & { readonly change: ConnectionChange })
   /** One short question through settings not saved yet (with a saved connection's key, when `key` is absent and `name` is given: one to the same service). Spends a few tokens. */
   | { readonly kind: 'try-connection'; readonly settings: ConnectionSettings; readonly name?: string; readonly key?: string }
-  /** Which models an address offers; without one, this computer's usual addresses are tried (only when the person asks). */
+  /** Which models an address offers; without one, this computer's usual addresses are tried (when models are being added, and not before). */
   | { readonly kind: 'models-at'; readonly at?: { readonly protocol: string; readonly baseUrl?: string; readonly name?: string; readonly key?: string } }
   /** A rule of the person's written by hand, or one taken away put back in its place (`place`). */
   | { readonly kind: 'add-rule'; readonly rule: Rule; readonly place?: number }

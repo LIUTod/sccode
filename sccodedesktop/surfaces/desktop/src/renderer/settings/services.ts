@@ -153,6 +153,19 @@ export function addressOf(text: string): string | undefined {
     return undefined;
   }
 }
+/** What is typed where a service is looked for, when it is an address; `sure`: it can be nothing else, neither a service's name nor a model's. */
+export function addressIn(typed: string): { readonly address: string; readonly sure: boolean } | undefined {
+  const address = addressOf(typed);
+  if (address === undefined) return undefined;
+  const sure = /[/:]/.test(typed);
+  return sure || /\.[a-z]{2,}$/i.test(new URL(address).host) ? { address, sure } : undefined;
+}
+/** The services of the catalogue whose models answer at the host of an address. */
+export function servedAt(catalog: readonly Provider[], address: string): Hit[] {
+  const { host } = new URL(address);
+  const hosts = (one: { readonly baseUrl?: string | undefined }): boolean => one.baseUrl !== undefined && addressOf(one.baseUrl) !== undefined && new URL(addressOf(one.baseUrl)!).host === host;
+  return catalog.filter((provider) => !onThisComputer(provider) && hosts(provider)).sort((a, b) => placeOf(a.id) - placeOf(b.id)).map((provider) => ({ provider, models: [] }));
+}
 /**
  * A known service whose address stands as it is known: only there is a key given sent by itself. An address being typed
  * may at any moment be someone else's.

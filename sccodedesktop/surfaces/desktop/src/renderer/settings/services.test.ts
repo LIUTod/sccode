@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readCatalog } from '../../../../../model/catalog.ts';
 import { shippedCatalog } from '../../../../../model/shipped.ts';
 
-import { addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed, nameFor, savedKeys, searched, windowOf, windowsOf, wordsOf, type Provider } from './services.ts';
+import { addressIn, addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed, nameFor, savedKeys, searched, servedAt, windowOf, windowsOf, wordsOf, type Provider } from './services.ts';
 import { keyPageFor } from './keypages.ts';
 import { familyOf, KNOWN, titleOf, usualIds } from './known.ts';
 import { SPONSOR } from './sponsored.ts';
@@ -84,6 +84,17 @@ describe('choosing a service', () => {
     expect(addressOf('http://nas/v1')).toBe('http://nas/v1');
     expect(addressOf('gpu-box:8000/v1')).toBe('http://gpu-box:8000/v1');
     for (const bad of ['', 'word/v1', 'http://', 'not an address', 'ftp://x.example', 'word']) expect(addressOf(bad), bad).toBeUndefined();
+  });
+
+  it('an address typed where a service is looked for: told from a name when it can be nothing else, and the services that are there', () => {
+    expect(addressIn('https://x.example/v1/chat/completions')).toEqual({ address: 'https://x.example/v1', sure: true });
+    expect(addressIn('localhost:8000')).toEqual({ address: 'http://localhost:8000', sure: true });
+    // A service may be called so.
+    expect(addressIn('x.example')).toEqual({ address: 'https://x.example', sure: false });
+    for (const name of ['large-4.6v', 'large-2026', 'maker/large-4.6', 'a service', 'localhost', '']) expect(addressIn(name), name).toBeUndefined();
+    const catalog = [provider('Beta'), provider('Alpha'), provider('Plan', { baseUrl: 'https://alpha.example/plan/v1' }), provider('Own', { baseUrl: undefined }), provider('Blank', { baseUrl: 'https://${NAME}/v1' })];
+    expect(servedAt(catalog, 'https://alpha.example/v2').map((hit) => hit.provider.name)).toEqual(['Alpha', 'Plan']);
+    expect(servedAt(catalog, 'https://gamma.example')).toEqual([]);
   });
 
   it('a key goes out by itself only to a known service at its own address, not to one half typed', () => {

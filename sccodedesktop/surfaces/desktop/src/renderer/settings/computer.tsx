@@ -11,7 +11,7 @@ import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { Part, Way } from '../sections.tsx';
 import { actions } from '../store.ts';
-import { goTo } from './nav.ts';
+import { goTo, openConnect } from './nav.ts';
 import { usePointed } from './parts.tsx';
 import { shortPath } from './paths.ts';
 import { howSandbox } from './sandbox.ts';
@@ -95,7 +95,7 @@ export function Computer() {
               {fact.detail === undefined ? null : <small className="path">{fact.detail}</small>}
             </span>
             {fact.id === 'models' && fact.state !== 'ok' ? (
-              <button type="button" className="btn quiet small" onClick={() => goTo('models', 'connect')}>
+              <button type="button" className="btn quiet small" onClick={() => openConnect()}>
                 {t('接入模型')}
               </button>
             ) : fact.more === undefined ? null : (

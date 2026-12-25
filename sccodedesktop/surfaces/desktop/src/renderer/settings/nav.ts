@@ -4,13 +4,15 @@
  * anywhere in the window.
  */
 
+import type { ReactNode } from 'react';
+
 import { live } from '../live.ts';
 import { morph } from '../motion.ts';
 import { actions, getState } from '../store.ts';
 
 export type SectionId = 'general' | 'look' | 'models' | 'permissions' | 'memory' | 'data' | 'about';
 /** Pages of their own, each opened from a line of its section. */
-export type PageId = SectionId | 'keys' | 'computer';
+export type PageId = SectionId | 'keys' | 'computer' | 'connect';
 
 const KEPT = 'sccode.settings';
 const kept = (() => {
@@ -29,11 +31,13 @@ export interface Nav {
   readonly query: string;
   /** The row to bring into view and point out, once. */
   readonly row?: string | undefined;
+  /** Within the page in front: another one, by its own name, and the way back (`back` says where to); `side`: beside its name. */
+  readonly inside?: { readonly name: string; readonly back: string; readonly run: () => void; readonly side?: ReactNode } | undefined;
 }
 export const nav = live<Nav>({ section: SECTIONS.includes(kept) ? (kept as SectionId) : 'general', finding: false, query: '' });
 
 export function goTo(section: PageId, row?: string): void {
-  nav.set({ section, finding: false, query: '', row });
+  nav.set({ section, finding: false, query: '', row, inside: undefined });
   if (!SECTIONS.includes(section)) return;
   try {
     localStorage.setItem(KEPT, section);
@@ -52,4 +56,4 @@ export function openSettings(section?: PageId, row?: string): void {
 }
 
 /** The first model, or one more: the services to choose from, in sight. */
-export const openConnect = (): void => openSettings('models', 'connect');
+export const openConnect = (): void => openSettings(getState().settings?.problem === undefined ? 'connect' : 'models');

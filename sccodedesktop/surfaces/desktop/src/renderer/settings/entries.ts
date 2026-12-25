@@ -27,6 +27,7 @@ export const SECTIONS: readonly Section[] = [
 export const PAGES: Readonly<Record<Exclude<PageId, SectionId>, { readonly name: string; readonly of: SectionId }>> = {
   keys: { name: phrase('快捷键'), of: 'general' },
   computer: { name: phrase('本机环境'), of: 'about' },
+  connect: { name: phrase('添加模型'), of: 'models' },
 };
 /** A page's name and the section it belongs to. */
 export function pageOf(id: PageId): { readonly name: string; readonly section: Section; readonly own: boolean } {

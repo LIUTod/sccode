@@ -117,7 +117,6 @@ export function Welcome({ model, folder }: { readonly model: boolean; readonly f
               {model || alone || old === undefined || old.length === 0 ? null : <FromBefore ids={old.map((one) => one.id)} names={old.map((one) => one.name)} />}
               <Connect
                 first={!model}
-                asked={false}
                 onAlone={(on, kept) => {
                   setAlone(on);
                   if (kept === true) onward();

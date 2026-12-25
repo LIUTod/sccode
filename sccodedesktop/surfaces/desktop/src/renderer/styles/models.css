@@ -1,0 +1,54 @@
+/* The models in the settings (`settings/block.tsx`): a block for each service, its name with its key and how it stands,
+   then its models, each a line that opens to what is set for it. */
+
+.service-acts { display: flex; justify-self: end; gap: 8px; }
+/* Always there and always one line high at least: a test begun, passed or failed moves nothing under it. */
+.service-stands { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; min-height: 20px; font-size: 12px; line-height: 20px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.service-stands > span { min-width: 0; overflow-wrap: anywhere; }
+.service-stands .link { min-height: 20px; line-height: 20px; }
+.service-stands .link svg { width: 12px; height: 12px; transition: transform var(--t-open) var(--ease-out); }
+.service-stands .link[aria-expanded="true"] svg { transform: rotate(180deg); }
+.service-stands code { flex: 1 0 100%; max-height: 120px; overflow: auto; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-2); user-select: text; }
+/* How it stands: the dot is part of the words. */
+:is(.service-stands, .conn-line, .conn-acts) .dot:not(.running) { margin-right: 6px; vertical-align: 1px; }
+
+.conns { display: grid; margin: 0; padding: 4px; border-radius: var(--r-well); background: var(--sunk); list-style: none; }
+.conn { position: relative; min-width: 0; }
+.conn::before { content: ""; position: absolute; inset: 0; border-radius: var(--r-row); background: var(--accent); opacity: 0; pointer-events: none; transition: opacity 500ms linear; }
+.conn.pointed::before { opacity: 0.14; transition-duration: var(--t-press); }
+/* The columns are the same in every block: what is known of the models, and what they are used for, stand under one another. */
+.conn-line { position: relative; width: 100%; display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr) 96px 12px; align-items: baseline; gap: 0 12px; min-height: 36px; padding: 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; font-size: 13px; line-height: 20px; transition: background var(--t-press) linear; }
+.conn-line:hover { background: var(--hover); }
+.conn-line:active { background: var(--hover-strong); transform: none; }
+.conn-line:focus-visible { outline-offset: -2px; }
+/* Here it is told from the others: all of it, on as many lines as it takes. */
+.conn-name { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.conn-facts { min-width: 0; font-size: 12px; color: var(--fg-3); }
+.is-bad:is(.conn-facts, .service-stands > *) { color: var(--bad); }
+.conn-uses { font-size: 12px; text-align: right; color: var(--fg-2); }
+.conn-line > svg { align-self: center; width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.conn-line[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.conn-line:hover > svg { color: var(--fg); }
+.conn-rest { width: 100%; min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; font-size: 12px; color: var(--fg-3); }
+.conn-rest:hover { background: var(--hover); color: var(--fg); }
+.conn-rest:focus-visible { outline-offset: -2px; }
+
+/* Under the name, on the ground it stands on already. */
+/* What slides within the depth's field reaches past its end. */
+.conn-more { display: grid; gap: 16px; padding: 4px 8px 12px; overflow-x: clip; animation: swap var(--t-open) var(--ease-out); }
+.conn-is { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; margin: 0; font-size: 12px; line-height: 20px; color: var(--fg-3); }
+.conn-is > span { min-width: 0; overflow-wrap: anywhere; }
+.conn-is b { margin-left: 8px; font-weight: 400; color: var(--fg-2); user-select: text; }
+.conn-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
+.conn-more .conn-order { grid-area: 1 / 2 / span 2; display: flex; gap: 4px; margin-right: -8px; }
+.conn-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.conn-state { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
+@container set (max-width: 479px) {
+  .conn-line { grid-template-columns: minmax(0, 1fr) auto 12px; }
+  .conn-line > .conn-facts { grid-area: 2 / 1 / auto / span 2; }
+  .conn-line > .conn-facts:empty { display: none; }
+  .conn-line > svg { grid-area: 1 / 3; }
+  .conn-two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .conn-more { animation: none; } .conn-line > svg, .service-stands .link svg { transition: none; } }
