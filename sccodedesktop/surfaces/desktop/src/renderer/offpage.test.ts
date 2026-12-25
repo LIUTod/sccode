@@ -88,6 +88,17 @@ describe('the page’s worker', () => {
     expect(await answered(3)).toBeUndefined();
   });
 
+  it('makes a file of what the page has drawn, and lets go of the drawing; undefined when it cannot', async () => {
+    const close = vi.fn();
+    ask({ id: 1, kind: 'drawn', ask: { drawn: { width: 960, height: 600, close } } });
+    expect(await answered(1)).toMatchObject({ type: 'image/jpeg' });
+    expect(drawn).toEqual([{ width: 960, height: 600, type: 'image/jpeg' }]);
+    weighs = () => -1;
+    ask({ id: 2, kind: 'drawn', ask: { drawn: { width: 960, height: 600, close } } });
+    expect(await answered(2)).toBeUndefined();
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
   it('stands a photograph up as the file says', async () => {
     opened = { width: 500, height: 1000 };
     ask({ id: 1, kind: 'lighter', ask: { picture: new Blob(['x'], { type: 'image/jpeg' }), size: { width: 1000, height: 500 }, heaviest: 10 } });

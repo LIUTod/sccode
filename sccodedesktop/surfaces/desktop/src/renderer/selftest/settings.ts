@@ -280,7 +280,9 @@ export const walk: AreaWalk = {
     setPrefs({ backLight: { ...getPrefs().backDark, blur: 12, dim: 0.2, saturation: 0.4 }, backDark: { ...getPrefs().backDark, fit: 'cover', blur: 12, dim: 0.2, saturation: 0.4 } });
     // The filter is there from when the page has drawn the change until the copy takes its place, `REST_MS` later at the least.
     const live = await until(() => $('.wall > .on')!.style.filter.includes('blur(12px)'), 4000);
+    const since = performance.now();
     await until(() => $('.wall > .on')!.style.filter === 'none', 4000);
+    console.warn(`wallpaper: ms from the filter to the copy in its place: ${(performance.now() - since).toFixed(0)}`);
     await pause(400);
     await step('set-tuned', [['set-tuned-baked', () => live && $('.wall > .on')!.style.filter === 'none' && $('.wall > .on')!.style.backgroundImage.includes('blob:')]]);
     setPrefs({ backLight: { ...none, kind: 'own', id: hills ?? '' }, backDark: { ...none, kind: 'own', id: hills ?? '' } });

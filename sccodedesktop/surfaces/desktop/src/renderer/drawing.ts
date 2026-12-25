@@ -30,6 +30,17 @@ function fileOf(from: ImageBitmap, width: number, height: number, how: { readonl
   return canvas.convertToBlob(how);
 }
 
+/** What the page has drawn, as a file; undefined when it cannot be made one. */
+export async function fileOfDrawn(drawn: ImageBitmap): Promise<Blob | undefined> {
+  try {
+    return await fileOf(drawn, drawn.width, drawn.height, { type: 'image/jpeg', quality: 0.94 });
+  } catch {
+    return undefined;
+  } finally {
+    drawn.close();
+  }
+}
+
 /** A picture as a wallpaper is kept: whole, and a small one of its middle, in the shape of the choices. */
 export async function wallpaperOf(picture: Blob): Promise<WallpaperMade> {
   let bitmap: ImageBitmap | undefined;

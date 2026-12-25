@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 
 import { bridge } from '../bridge.ts';
 import { live } from '../live.ts';
+import { offPage } from '../offpage.ts';
 import { getPrefs, onPrefs, type Backing } from '../prefs.ts';
 import { DRAWN, drawnUrl, type DrawnId } from './drawn.ts';
 import { coversFor, cssOf, extremesOf, partsOf, saturated, type Covers, type Extremes, type Size } from './legible.ts';
@@ -168,15 +169,19 @@ function extremesFor(plain: Plain, back: Backing, quick = false): Extremes {
   return now;
 }
 
-/** A copy with the blur and the colours in it, as an address, loaded. */
-async function copyOf(plain: Plain, back: Backing): Promise<string> {
+/**
+ * Makes the copy with the blur and the colours in it, loaded; says whether it is there. The file of it is made in the
+ * page's worker: a page that draws without rest has no idle moment for it, and the filter would stay for seconds, and
+ * with it what every frame costs.
+ */
+async function copied(plain: Plain, back: Backing): Promise<boolean> {
   const key = treatment(back);
-  const had = plain.copies.get(key);
-  if (had !== undefined) return had;
+  if (plain.copies.has(key)) return true;
   const sharp = Math.ceil(window.innerWidth * window.devicePixelRatio);
   const { canvas } = treated(plain.image, back, Math.min(plain.image.naturalWidth, back.blur >= SOFT_FROM ? SOFT : Math.max(sharp, SOFT)), false);
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.94));
-  if (blob === null) return plain.url;
+  const drawn = await createImageBitmap(canvas);
+  const blob = await offPage('drawn', { drawn }, [drawn]);
+  if (blob === undefined) return false;
   const url = URL.createObjectURL(blob);
   await picture(url);
   plain.copies.set(key, url);
@@ -185,7 +190,7 @@ async function copyOf(plain: Plain, back: Backing): Promise<string> {
     plain.copies.delete(old);
     setTimeout(() => URL.revokeObjectURL(gone), 2000);
   }
-  return url;
+  return true;
 }
 
 /** The least paper the tools lay over the picture. */
@@ -357,7 +362,11 @@ export function hangWall(): void {
       put(plain.url, { filter: filterOf(back), ...placedStyle(back, enlarged(back.blur, window.innerWidth)) }, themeTurned || !wallState.get().shown);
       rests = window.setTimeout(() => {
         extremesFor(plain, back);
-        void copyOf(plain, back).then(() => mine === turn && soon());
+        // No copy could be made: the filter stays, and nothing is tried again until something changes.
+        void copied(plain, back).then(
+          (there) => there && mine === turn && soon(),
+          () => undefined,
+        );
       }, REST_MS);
     }
     layer.classList.add('there');

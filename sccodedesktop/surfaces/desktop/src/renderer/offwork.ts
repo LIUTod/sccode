@@ -3,7 +3,7 @@
 import { lineDiff } from '@sccode/session/linediff';
 
 import { colouredLines } from './colour.ts';
-import { lighter, wallpaperOf } from './drawing.ts';
+import { fileOfDrawn, lighter, wallpaperOf } from './drawing.ts';
 import type { OffKind, OffWork } from './offpage.ts';
 
 type Given<K extends OffKind> = OffWork[K]['given'] | Promise<OffWork[K]['given']>;
@@ -12,6 +12,7 @@ const WORK: { readonly [K in OffKind]: (ask: OffWork[K]['ask']) => Given<K> } = 
   colour: ({ text, language }) => colouredLines(text, language)?.join('\n'),
   diff: ({ before, after }) => lineDiff(before, after),
   wallpaper: ({ picture }) => wallpaperOf(picture),
+  drawn: ({ drawn }) => fileOfDrawn(drawn),
   lighter: ({ picture, size, heaviest }) => lighter(picture, size, heaviest),
 };
 
