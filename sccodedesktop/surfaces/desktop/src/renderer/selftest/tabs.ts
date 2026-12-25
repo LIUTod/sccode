@@ -133,8 +133,10 @@ export const walk: AreaWalk = {
       return made;
     };
     const plus = (): void => document.querySelector<HTMLElement>('.tab-add:not(.more)')?.click();
-    const here = projectOf(getState().sessions[b] ?? { project: '' });
-    const madeIn = [await begunIn(BENCH, plus), await begunIn(b, plus), await begunIn(b, () => void heard('keydown', 't', { metaKey: mac, ctrlKey: !mac }))];
+    // One of another project than that: which sessions these four are depends on what was walked before.
+    const mine = ids.find((id) => projectOf(getState().sessions[id] ?? { project: '' }) !== elsewhere) ?? b;
+    const here = projectOf(getState().sessions[mine] ?? { project: '' });
+    const madeIn = [await begunIn(BENCH, plus), await begunIn(mine, plus), await begunIn(mine, () => void heard('keydown', 't', { metaKey: mac, ctrlKey: !mac }))];
     await step('tabs-new-here', [['tabs-new-latest', () => madeIn[0] === elsewhere], ['tabs-new-front', () => here !== elsewhere && madeIn[1] === here && madeIn[2] === here]]);
 
     // Used in this order: c, a, d. Tapped, back and forth; held, the list.
