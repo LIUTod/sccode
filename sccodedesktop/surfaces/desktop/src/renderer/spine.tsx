@@ -14,7 +14,7 @@ import { clock } from './clock.ts';
 import { t } from './i18n.ts';
 import { reducedMotion } from './motion.ts';
 import { goneTo } from './place.ts';
-import { beginsIn, factsOf, lineAt, sameBegins, sameRows, spineRows, turnAt, type Begin, type SpineRow } from './spinerows.ts';
+import { beginsIn, factsOf, lineAt, sameBegins, sameRows, spineRows, turnAt, turnsShown, type Begin, type SpineRow } from './spinerows.ts';
 import { transcriptOf } from './steady.ts';
 import { actions, useStore, type SessionState } from './store.ts';
 import { Windowed, type WindowedHandle } from './windowed.tsx';
@@ -135,9 +135,9 @@ export function Spine({ session, lines, entries, rows, chat }: SpineProps) {
   const [latest, standing] = [useRef(turns), useRef(rows)];
   latest.current = turns;
   standing.current = rows;
-  const items = useSame(useMemo(() => spineRows(turns), [turns]), sameRows);
   const begins = useSame(useMemo(() => beginsIn(entries), [entries]), sameBegins);
-  return turns.length < LEAST ? null : <Turns session={session} items={items} turns={latest} begins={begins} rows={standing} chat={chat} />;
+  const items = useSame(useMemo(() => spineRows(turnsShown(turns, begins)), [turns, begins]), sameRows);
+  return begins.length < LEAST ? null : <Turns session={session} items={items} turns={latest} begins={begins} rows={standing} chat={chat} />;
 }
 
 const Turns = memo(function Turns({ session, items: every, turns, begins, rows, chat }: TurnsProps) {

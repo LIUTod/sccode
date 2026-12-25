@@ -2,7 +2,7 @@ import type { TurnView } from '@sccode/session/transcript';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { setPrefs } from './prefs.ts';
-import { beginsIn, factsOf, lineAt, sameBegins, sameRows, spineRows, turnAt } from './spinerows.ts';
+import { beginsIn, factsOf, lineAt, sameBegins, sameRows, spineRows, turnAt, turnsShown } from './spinerows.ts';
 
 const at = (minute: number): string => new Date(2026, 0, 5, 9, minute).toISOString();
 const turn = (n: number, minute: number, more: Partial<TurnView> = {}): TurnView => ({
@@ -16,6 +16,11 @@ describe('the directory of a session', () => {
   it('a row for each turn, by its words and what came of it', () => {
     const rows = spineRows([turn(1, 0), turn(2, 3, { steps: 4 }), turn(3, 6, { steps: 4, changed: ['a.ts'] }), turn(4, 9, { state: 'failed', changed: ['a.ts'] })]);
     expect(rows.flatMap((row) => (row.kind === 'turn' ? [[row.n, row.said, row.came]] : []))).toEqual([[1, 'ask 1', 'said'], [2, 'ask 2', 'ran'], [3, 'ask 3', 'did'], [4, 'ask 4', 'bad']]);
+  });
+
+  it('a turn in which the program only noted something, which the conversation has no row of, is not among them', () => {
+    const shown = turnsShown([turn(1, 0), turn(2, 3, { by: 'app' as TurnView['by'] }), turn(3, 6)], beginsIn([{ key: 'a', turn: 1 }, { key: 'b' }, { key: 'c', turn: 3 }]));
+    expect(shown.map(({ n }) => n)).toEqual([1, 3]);
   });
 
   it('the time stands at the beginning, and where nothing went on for an hour', () => {

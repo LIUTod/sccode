@@ -73,6 +73,12 @@ export interface Begin {
 export const beginsIn = (entries: readonly { readonly key: string; readonly turn?: number | undefined }[]): readonly Begin[] => entries.flatMap(({ turn }, row) => (turn === undefined ? [] : [{ row, turn }]));
 export const sameBegins = (was: readonly Begin[], now: readonly Begin[]): boolean => was.length === now.length && was.every((one, at) => one.row === now[at]!.row && one.turn === now[at]!.turn);
 
+/** The turns the conversation has rows of: one in which the program only noted something for the model is not shown there, and there is nowhere to go. */
+export function turnsShown(turns: readonly TurnView[], begins: readonly Begin[]): readonly TurnView[] {
+  const shown = new Set(begins.map(({ turn }) => turn));
+  return turns.filter(({ n }) => shown.has(n));
+}
+
 /** The turn a row belongs to: the last that began at it or before; of what stands above the first, the first. */
 export function turnAt(begins: readonly Begin[], row: number): number | undefined {
   let low = 0;

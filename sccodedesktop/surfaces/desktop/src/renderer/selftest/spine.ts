@@ -8,7 +8,7 @@ import { aligned } from './aligned.ts';
 import { chat, pause, present, press, running, sizeTo, until, type AreaWalk } from './kit.ts';
 import { keepNumbers } from './smooth.ts';
 
-/** The sessions made for this walk (`selftest-seed/spine.mjs`): of four hundred turns, of six, of three, and of six after one taken back. */
+/** The sessions made for this walk (`selftest-seed/spine.mjs`): of four hundred turns, of six, of three, and of six after one taken back, with a note of the program's between them. */
 const LONG = '20261103T010000Z-0410';
 const SHORT = '20261103T020000Z-0411';
 const THREE = '20261103T030000Z-0412';
@@ -91,6 +91,7 @@ export const walk: AreaWalk = {
     ...Object.fromEntries([['tr', 1920], ['tr', 1440], ['tr', 1180], ['tl', 1440], ['tl', 2000]].map(([side, width]) => [`spine-window-${String(side)}-${String(width)}`, `會話自己的小窗在${side === 'tr' ? '右' : '左'}邊，${String(width)} 寬`])), 'spine-form': '該有字、只有格子還是都沒有，按空出來的寬',
     'spine-back': '去過第 3 輪、回到末尾，換一個標籤頁再回來', 'spine-stayed': '還在末尾，沒有又去第 3 輪', 'spine-again': '同一個搜索結果再按兩次，第二次從別的標籤頁', 'spine-asked-again': '兩次都去了第 3 輪',
     'spine-above': '第一輪上面還有一行（撤回了更早的一輪），滾到頂', 'spine-before': '最上面那一行說的是撤回，不屬於哪一輪', 'spine-from-first': '第一輪是深色的，Tab 也停在它',
+    'spine-noted': '程序記了一筆的那一輪，對話裡沒有它的行：目錄裡也沒有', 'spine-each': '按 ↓ 從第一輪走到最後一輪，不停在半路',
     'spine-strip': '右邊的窗口收成一條', 'spine-all': '對話左邊空著的都是它的，不多不少',
     'spine-wheel': '四百輪的目錄自己滾', 'spine-wheel-list': '在一行上滾，目錄動，對話不動', 'spine-wheel-end': '目錄到底了，再滾是對話動', 'spine-drawings': '寫長回答和走二十步時，目錄只在一輪開始和結束時重畫', 'spine-many-frames': '回答寫了兩百幀以上，二十步記了四十行以上', 'spine-few-drawings': '目錄每次重畫不過六回', 'spine-gone': '目錄不在', 'spine-quick': '四百輪的目錄跟得上滾動', 'spine-quick-ms': '換一次正在讀的輪，中間值不到 8 毫秒',
   },
@@ -313,11 +314,22 @@ export const walk: AreaWalk = {
 
     // Above the first turn stands a line of none: the first is the one read there, and the keys begin with it.
     await actions.open(AFTER);
-    await until(() => row(7) !== null, 5000);
+    await until(() => row(8) !== null, 5000);
     await pause(400);
     chat()?.scrollTo(0, 0);
     await until(() => current() === '2', 2000);
     await step('spine-above', [['spine-before', () => chat()?.scrollTop === 0 && /已撤销/.test(document.querySelector('.chat .col > *')?.textContent ?? '')], ['spine-from-first', () => current() === '2' && all('.spine-row').filter((one) => one.tabIndex === 0).map((one) => one.dataset['turn']).join() === '2']]);
+    // The arrows go from one turn to the next that the conversation has rows of.
+    const passed: string[] = [];
+    row(2)?.focus();
+    for (let n = 0; n < 5; n += 1) {
+      const before = current();
+      press('ArrowDown');
+      await until(() => current() !== before, 1500);
+      await pause(600);
+      passed.push(current());
+    }
+    await step('spine-noted', [['spine-each', () => all('.spine-row').map((one) => one.dataset['turn']).join() === '2,3,4,6,7,8' && passed.join() === '3,4,6,7,8']]);
     actions.close(AFTER);
 
     // Three turns are all a turn of the wheel away: nothing beside them.

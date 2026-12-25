@@ -1,6 +1,7 @@
 // For the directory of a session (`spine.tsx`): four hundred turns of several days, as they come: long and short words, words
 // alone, steps, files changed, one that failed, some the program began; and short sessions with long answers: of three
-// turns, of six, and of six after one taken back, which a line says before any of them. Neutral words, made up.
+// turns, of six, and of six after one taken back, which a line says before any of them, with one among them in which the
+// program only noted something, which the conversation does not show. Neutral words, made up.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -8,7 +9,7 @@ const SESSIONS = [
   { id: '20261103T010000Z-0410', turns: 400, long: 1 },
   { id: '20261103T020000Z-0411', turns: 6, long: 40 },
   { id: '20261103T030000Z-0412', turns: 3, long: 40 },
-  { id: '20261103T040000Z-0413', turns: 7, long: 40, undone: true },
+  { id: '20261103T040000Z-0413', turns: 8, long: 40, undone: true, noted: 5 },
 ];
 const MINUTE = 60_000;
 
@@ -32,7 +33,7 @@ export default function seed(given) {
   for (const session of SESSIONS) write(given, session);
 }
 
-function write({ home, project }, { id: name, turns, long, undone = false }) {
+function write({ home, project }, { id: name, turns, long, undone = false, noted = 0 }) {
   const dir = join(home, 'sessions', name);
   mkdirSync(join(dir, 'files'), { recursive: true });
   const lines = [];
@@ -45,6 +46,12 @@ function write({ home, project }, { id: name, turns, long, undone = false }) {
     const [words, came] = SAID[(n - 1) % SAID.length];
     // The person was away before some of them.
     const program = n % 90 === 0;
+    if (n === noted) {
+      add({ kind: 'turn-start', n, after: n - 1, by: 'app' });
+      add({ kind: 'said', who: 'app', text: 'The person made a session of its own of this: it goes on as any session does, and what you may do is as they set it here.' });
+      add({ kind: 'turn-end', n, reason: 'done' });
+      continue;
+    }
     add({ kind: 'turn-start', n, after: undone && n === 2 ? 0 : n - 1, by: program ? 'app' : 'person' }, n % 23 === 0 ? 190 * MINUTE : 2 * MINUTE);
     add({ kind: 'said', who: program ? 'app' : 'person', text: program ? `sccode stopped at ${new Date(clock - 5 * MINUTE).toISOString()} and started again at ${new Date(clock).toISOString()}; turn ${n - 1} did not finish. No one is watching this run.` : words });
     add({ kind: 'model', model: 'large-2026', in: 900, out: 60, cacheRead: 21_000, ms: 1800, firstMs: 640, finish: 'calls' });
