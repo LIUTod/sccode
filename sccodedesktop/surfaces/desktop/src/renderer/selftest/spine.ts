@@ -37,12 +37,17 @@ const mouse = (kind: 'mouseMove' | 'mouseDown' | 'mouseUp' | 'wheel', x: number,
 const wheel = async (x: number, y: number, by: number): Promise<string> => {
   const list = document.querySelector('.spine-list');
   const was = [chat()?.scrollTop ?? 0, list?.scrollTop ?? 0] as const;
+  const went = (): string => [Math.abs((chat()?.scrollTop ?? 0) - was[0]) > 20 ? 'talk' : '', Math.abs((list?.scrollTop ?? 0) - was[1]) > 20 ? 'list' : ''].join('');
   await mouse('mouseMove', x, y);
   await pause(100);
   await mouse('wheel', x, y, -by);
-  await pause(600);
-  return [Math.abs((chat()?.scrollTop ?? 0) - was[0]) > 20 ? 'talk' : '', Math.abs((list?.scrollTop ?? 0) - was[1]) > 20 ? 'list' : ''].join('');
+  await until(() => went() !== '', 3000);
+  // The other has had its chance to go too.
+  await pause(300);
+  return went();
 };
+/** Out of the way: a list the pointer is over is not brought to the turn being read. */
+const aside = (): Promise<unknown> => mouse('mouseMove', window.innerWidth - 40, 300);
 /** A real press at a place, as often as `times`: what took it, and what it selected. */
 const pressAt = async (x: number, y: number, times: number): Promise<{ readonly took: string; readonly chosen: string }> => {
   let took = '';
@@ -240,6 +245,7 @@ export const walk: AreaWalk = {
     }
     // A long one scrolls under the wheel itself, and passes it on where it has come to its end.
     await sizeTo(1440, 900);
+    await aside();
     await actions.open(LONG);
     await until(() => row(TURNS) !== null, 15_000);
     await pause(400);
@@ -253,7 +259,7 @@ export const walk: AreaWalk = {
     const past = await wheel(at.left + 60, at.top + 6, 300);
     await keepNumbers('spine-wheel', { within, past });
     await step('spine-wheel', [['spine-wheel-list', () => within === 'list'], ['spine-wheel-end', () => past === 'talk']]);
-    await mouse('mouseMove', window.innerWidth - 40, 300);
+    await aside();
 
     // While an answer is written, frame after frame, and while steps are taken, line after line of the record, the
     // directory is drawn as a turn begins and ends.
