@@ -152,7 +152,7 @@ export function BranchRow({ project }: { readonly project: string }) {
       <div className="git-row">
         <Icon name="branch" />
         <span className="grow" title={name(its)}>
-          <span className="way">
+          <span className="bl-names">
             {repository.branch ?? t('不在任何分支上')}
             {into === undefined ? null : <span className="to"> → {into}</span>}
           </span>
@@ -218,7 +218,7 @@ export function BranchLine(next: Next) {
           <i className="bl-dot" />
           <span className="grow" title={name(its)}>
             {/* Under another name there, or nowhere: its own is said. */}
-            <span className="way">{to === undefined || into === undefined ? (branch ?? t('不在任何分支上')) : to.branch === branch ? into : name(its)}</span>
+            <span className="bl-names">{to === undefined || into === undefined ? (branch ?? t('不在任何分支上')) : to.branch === branch ? into : name(its)}</span>
             <Apart project={project} its={its} />
           </span>
           {doing === 'fetch' ? (
