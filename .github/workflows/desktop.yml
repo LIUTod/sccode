@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  # On main a run goes on to its end; the next one waits for it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # Computers with macOS are few: a job that none was found for in fifteen minutes is ended by the service, and that time
