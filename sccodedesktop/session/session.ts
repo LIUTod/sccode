@@ -573,6 +573,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (line.at > last) last = line.at;
     if (gap === 'turn' && !settling) missing(undefined);
     if (line.kind === 'said' && line.who !== 'agent' && line.who !== 'app') later.said([line.text ?? '', ...(line.parts ?? []).map((part) => (part.type === 'text' ? part.text : ''))].join('\n'));
+    if (line.kind === 'said' && line.who === 'app') {
+      const at = handing.findIndex((one) => one.text === line.text);
+      if (at >= 0) handing.splice(at, 1);
+    }
     // A member's result: from now on its spending is read from its record.
     emit({ kind: 'fact', line });
     written(line);
@@ -1788,6 +1792,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * or the next. Kept apart from the person's words, which begin a turn of their own when they come late.
    */
   let news: { readonly text: string; readonly wake: boolean; readonly call?: string }[] = [];
+  /** Handed to the turn at work, or what it began with, until the record has it: what it does not take is news again as the turn ends. */
+  const handing: typeof news = [];
   /** Whether what this call began belongs to the conversation as it stands: that of a turn undone since does not. */
   const stands = (call: string | undefined): boolean => call === undefined || standingTurns(writer.lines()).has(Number(/^c(\d+)/.exec(call)?.[1]));
   /** Something at work whose end is waited for, and begins a turn. */
@@ -1806,14 +1812,22 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const tell = (text: string, wake: boolean, call?: string): void => {
     if (running !== undefined) news.push({ text, wake, ...(call === undefined ? {} : { call }) });
     else if (wake && stands(call)) {
-      // It could not begin, its record not to be written: the news is told with the next that does.
-      void session.run(text, 'app').then(() => gap === 'turn' && news.push({ text, wake: false, ...(call === undefined ? {} : { call }) }));
+      handing.push({ text, wake, ...(call === undefined ? {} : { call }) });
+      void session.run(text, 'app');
     }
     else {
       news.push({ text, wake: false, ...(call === undefined ? {} : { call }) });
       // A goal that waited for it goes on.
       if (!waking()) goalTurn();
     }
+  };
+  /** News that was to begin a turn and has not: it does now. */
+  const wakeNow = (): boolean => {
+    const at = news.findIndex((one) => one.wake && stands(one.call));
+    if (at < 0) return false;
+    const [{ text, call }] = news.splice(at, 1) as [(typeof news)[number]];
+    tell(text, true, call);
+    return true;
   };
   /** Background commands whose end begins no turn: the person ended them. */
   const endedQuietly = new Set<string>();
@@ -1841,18 +1855,15 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       found = [];
     }
     const told: string[] = [];
+    let mark = budgetShown;
     if (budget !== undefined) {
       const left = Math.max(0, budget.tokens - spent());
       const share = left / budget.tokens;
-      const mark = share <= 0.1 ? 10 : share <= 0.25 ? 25 : share <= 0.5 ? 50 : 100;
+      mark = share <= 0.1 ? 10 : share <= 0.25 ? 25 : share <= 0.5 ? 50 : 100;
       if (mark < budgetShown) told.push(`Budget: ${left.toLocaleString('en-US')} of ${budget.tokens.toLocaleString('en-US')} tokens left.`);
-      budgetShown = mark;
     }
-    if (presenceNews !== undefined) {
-      told.push(presenceNews);
-      presenceNews = undefined;
-    }
-    told.push(...terminalNews.splice(0));
+    if (presenceNews !== undefined) told.push(presenceNews);
+    told.push(...terminalNews);
     const putBack = putBackNews(writer.lines());
     if (putBack !== undefined) told.push(putBack);
     const byHand = byHandNews(writer.lines(), folder.dir);
@@ -1864,6 +1875,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const changed = sinceStretch();
     if (changed !== undefined) told.push(changed);
     if (told.length > 0) write({ kind: 'said', who: 'app', text: told.join('\n') });
+    // Only now: what the record refused is told with the next question.
+    [budgetShown, presenceNews, terminalNews] = [mark, undefined, []];
     // What the person ran themselves meanwhile: a line of its own, which says which they were.
     const own = commandNews(writer.lines(), (id) => ownRuns.printed(id) ?? '');
     if (own !== undefined) write({ kind: 'said', who: 'app', ...own });
@@ -1933,6 +1946,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         if (asked !== undefined && memberOf === undefined) browser.browsing.spoken(clock().getTime() - Date.parse(asked.typedAt));
         const told = news.filter((one) => stands(one.call));
         news = news.filter((one) => !told.includes(one));
+        handing.push(...told);
         // The words and what goes with them, as one said line: never the pictures without the words.
         return [...taken.map((word) => ({ who: word.who, ...withParts(word.text, word.parts), typedAt: word.typedAt })), ...told.map(({ text }) => ({ who: 'app' as const, text }))];
       },
@@ -2083,6 +2097,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         controller = undefined;
         hearing = false;
         waitFor(undefined);
+        news.unshift(...handing.splice(0));
         takeUp();
         if (servicesWait) services.restart();
         servicesWait = false;
@@ -2141,9 +2156,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           rest.unref();
         } else if (goalGoesOn) goalTurn();
         else if (well) {
-          // News that was to begin a turn, come after the turn's last question.
-          const at = news.findIndex((one) => one.wake && stands(one.call));
-          if (at >= 0) tell(news.splice(at, 1)[0]!.text, true);
+          // Come after the turn's last question.
+          wakeNow();
         }
       }
       return end;
@@ -2294,7 +2308,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       }
       // No turn has to be asked again: what was missing is in the record now, and a goal goes on.
       if (was !== undefined && whose !== 'end') {
-        goalTurn();
+        if (!wakeNow()) goalTurn();
         return running ?? { reason: 'done' };
       }
       if (last === undefined || (last.state !== 'failed' && last.state !== 'lost')) throw new Error('the last turn did not fail');

@@ -1,6 +1,6 @@
 /** A record that cannot be written: a full disk, a folder without the right to write. */
 
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -71,7 +71,7 @@ function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
   open.push(session);
   const told: SessionEvent[] = [];
   session.on((event) => told.push(event));
-  return { session, model, disk, told };
+  return { session, model, disk, told, project };
 }
 const kinds = (lines: readonly Line[]): string[] => lines.map((line) => (line.kind === 'said' ? `said ${line.who}` : line.kind === 'turn-end' ? `turn-end ${line.reason}` : line.kind));
 const words = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'person' ? [line.text ?? ''] : []));
@@ -228,6 +228,43 @@ describe('a record that cannot be written', () => {
     disk.full = () => false;
     await session.send('well?');
     expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain('Background job c1.1');
+  });
+
+  it('news that came while a turn ran, refused as it was handed over, is told once the turn is gone on from', async () => {
+    const { session, model, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'echo ready', background: true } }]), async () => {
+      await until(() => session.jobs() === 0);
+      return said('', [{ tool: 'shell', args: { command: 'true' } }]);
+    }, () => said('Seen.')]);
+    let full = true;
+    disk.full = (fact) => fact.kind === 'said' && fact.who === 'app' && full && !(full = false);
+    expect(await session.send('go')).toEqual({ reason: 'failed', error: FULL });
+    expect(await session.again()).toEqual({ reason: 'done' });
+    expect(JSON.stringify(model.requests.at(-1)!.messages).match(/Background job c1\.1 /g)).toHaveLength(1);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('news that begins a turn, refused after its beginning or with it: gone on from, the model has it', async () => {
+    for (const refused of ['said', 'turn-start']) {
+      const { session, model, disk, project } = setup([() => said('', [{ tool: 'shell', args: { command: 'until [ -f go ]; do sleep 0.05; done; echo ready', background: true, wake: true } }]), () => said('Waiting.'), () => said('Seen.')]);
+      session.setMode('trust');
+      await session.send('go');
+      let full = true;
+      disk.full = (fact) => fact.kind === refused && full && !(full = false);
+      writeFileSync(join(project, 'go'), '');
+      await until(() => !full && !session.running, LONG_MS);
+      expect(model.requests).toHaveLength(2);
+      expect(await session.again()).toEqual({ reason: 'done' });
+      expect(JSON.stringify(model.requests.at(-1)!.messages).match(/Background job c1\.1 /g)).toHaveLength(1);
+    }
+  });
+
+  it('that the person stepped away, refused as it was told, is told with the next question', async () => {
+    const { session, model, disk } = setup([() => (session.presence(true), said('', [{ tool: 'shell', args: { command: 'true' } }])), () => said('Done.')]);
+    let full = true;
+    disk.full = (fact) => fact.kind === 'said' && fact.who === 'app' && full && !(full = false);
+    expect(await session.send('go')).toEqual({ reason: 'failed', error: FULL });
+    expect(await session.again()).toEqual({ reason: 'done' });
+    expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain('The person has stepped away');
   });
 
   it('the words alone could not be written: the turn has its end in the record, with the reason, and the words wait', async () => {
