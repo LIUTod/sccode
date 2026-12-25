@@ -110,12 +110,18 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
   const results: Fact[] = [];
   /** Why the record could not be written, until what is missing in it is there. */
   let broke: string | undefined;
+  /** Said by the person while it answers, until the record has it. */
+  let waiting: readonly { readonly text: string; readonly typedAt: string }[] = [];
+  const taken = (line: Line): void => {
+    if (line.kind === 'said' && line.typedAt !== undefined) waiting = waiting.filter((one) => one.typedAt !== line.typedAt || one.text !== line.text);
+    hear({ kind: 'line', line });
+  };
   const append = (fact: Fact): void => {
     try {
-      hear({ kind: 'line', line: writer.append(fact) });
+      taken(writer.append(fact));
     } catch (error) {
       // In the record all the same: a line like the others.
-      if (error instanceof Unsure) hear({ kind: 'line', line: error.line });
+      if (error instanceof Unsure) taken(error.line);
       broke = error instanceof Error ? error.message : String(error);
       throw error;
     }
@@ -135,10 +141,11 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
     if (whole.kind === 'result') results.push(whole);
     give(results, append);
     if (whole.kind !== 'result') append(whole);
-    // The conversation's own calls, still running as this begins: the step they are in needs a result for each.
-    if (fact.kind === 'turn-start' && fact.after === 0) {
-      for (const call of ground.pending) record({ kind: 'result', call, ok: true, text: STILL_RUNNING });
-      if (ground.shown !== undefined) record({ kind: 'shown', system: ground.shown.system, here: ground.shown.here, tools: [...ground.shown.tools] });
+    if (fact.kind === 'turn-start') {
+      // The conversation's own calls, still running as this begins: the step they are in needs a result for each. With the first question, or the next where that one could not be written.
+      const has = writer.lines();
+      for (const call of ground.pending) if (!has.some((line) => line.kind === 'result' && line.call === call)) record({ kind: 'result', call, ok: true, text: STILL_RUNNING });
+      if (ground.shown !== undefined && !has.some((line) => line.kind === 'shown')) record({ kind: 'shown', system: ground.shown.system, here: ground.shown.here, tools: [...ground.shown.tools] });
     }
   };
   if (ground.label !== undefined) writer.append({ kind: 'set', at: last, what: 'model', to: ground.label, by: 'person' });
@@ -165,7 +172,6 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
   const context = (): Request => ground.request({ lines: writer.lines(), torn: false, unknown: [], broken: [] });
   let running: Promise<TurnEnd> | undefined;
   let stop: AbortController | undefined;
-  let waiting: { readonly who: 'person' | 'app'; readonly text: string; readonly typedAt?: string }[] = [];
 
   const world = (signal: AbortSignal): World => ({
     model: ground.model,
@@ -178,7 +184,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
     live: (live) => hear({ kind: 'live', live }),
     person: {
       signal,
-      interjections: () => waiting.splice(0),
+      interjections: () => [...(writer.lines().some((line) => line.kind === 'said' && line.who === 'app' && line.text === ASIDE) ? [] : [{ who: 'app' as const, text: ASIDE }]), ...waiting],
       // Asked by the person: answered, and counted, whatever is left of a budget.
       canSpend: () => true,
     },
@@ -194,7 +200,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
     lines: () => writer.lines(),
     ask(text) {
       if (running !== undefined) {
-        waiting.push({ who: 'person', text, typedAt: now().toISOString() });
+        waiting = [...waiting, { text, typedAt: now().toISOString() }];
         return running;
       }
       stop = new AbortController();
@@ -205,7 +211,6 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
         const after = before?.kind === 'turn-start' ? before.n : 0;
         // Numbered on from the conversation's turns: its calls and these are in one request, and no two may share an id.
         const n = after === 0 ? ground.from.turn + 1 : after + 1;
-        if (after === 0) waiting = [{ who: 'app', text: ASIDE }];
         return runTurn({ n, after, by: 'person', said: { who: 'person', text } }, world(its.signal));
       };
       running = answered()
@@ -216,9 +221,12 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
           running = undefined;
           // Nothing it started outlives its answer.
           shell.close('the side question was answered');
+          // Where it broke at its record, the next would too: what waits goes with the person's next question.
+          if (broke !== undefined || waiting.length === 0) return;
           // Words that came as it ended reached no step: they are the next question.
-          const late = waiting.splice(0);
-          if (late.length > 0) void side.ask(late.map((one) => one.text).join('\n\n'));
+          const late = waiting;
+          waiting = [];
+          void side.ask(late.map((one) => one.text).join('\n\n'));
         });
       return running;
     },

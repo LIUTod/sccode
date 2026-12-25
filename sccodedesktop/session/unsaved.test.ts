@@ -14,7 +14,7 @@ import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 import { openHost, type Host } from './host.ts';
 import type { Notice, Request as Asks, Response } from './protocol.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
-import { openSide, type SideEvent } from './side.ts';
+import { ASIDE, openSide, STILL_RUNNING, type SideEvent } from './side.ts';
 import { LONG_MS, posixShell, until } from './testing.ts';
 import { transcript } from './transcript.ts';
 
@@ -590,6 +590,51 @@ describe('a side question whose record cannot be written', () => {
     expect(await side.ask('And then?')).toEqual({ reason: 'done' });
     expect(check(side.lines()).broken).toEqual([]);
     expect(requests.at(-1)!.messages.filter((message) => message.role === 'tool')).toHaveLength(2);
+    await side.close();
+  });
+
+  it('one that cannot begin is tried once; the next has the program\'s word of where it is asked, and only the person\'s words are theirs', async () => {
+    for (const refused of ['turn-start', 'said']) {
+      const { side, disk, requests } = await aside([]);
+      let tried = 0;
+      // Were it asked again and again by itself, it would go on for good: the disk takes it after a while.
+      disk.full = (fact) => fact.kind === refused && (tried += 1) < 30;
+      expect(await side.ask('Why?')).toEqual({ reason: 'failed', error: FULL });
+      await until(() => !side.running);
+      expect(tried).toBe(1);
+      expect(requests).toHaveLength(0);
+      disk.full = () => false;
+      expect(await side.ask('And then?')).toEqual({ reason: 'done' });
+      expect(side.lines().flatMap((line) => (line.kind === 'said' && line.who !== 'agent' ? [`${line.who}: ${line.text ?? ''}`] : []))).toEqual(['person: And then?', `app: ${ASIDE}`]);
+      expect(check(side.lines()).broken).toEqual([]);
+      await side.close();
+    }
+  });
+
+  it('words that came while it answered, not in its record as it broke, go with the next question', async () => {
+    const { side, disk } = await aside([said('', READS)]);
+    disk.full = (fact) => fact.kind === 'said' && fact.text === 'More to it.';
+    const going = side.ask('Why?');
+    void side.ask('More to it.');
+    expect(await going).toEqual({ reason: 'failed', error: FULL });
+    disk.full = () => false;
+    expect(await side.ask('And then?')).toEqual({ reason: 'done' });
+    expect(side.lines().flatMap((line) => (line.kind === 'said' && line.who === 'person' ? [line.text] : []))).toEqual(['Why?', 'And then?', 'More to it.']);
+    await side.close();
+  });
+
+  it('what still ran in the conversation, and what the model is shown first, are told with the next question where they were refused', async () => {
+    const { session } = setup([]);
+    const disk: Disk = { full: (fact) => fact.kind === 'result', unsure: () => false };
+    const requests: Request[] = [];
+    // As beside a session that has asked nothing yet, with a call that still runs.
+    const side = openSide({ ...session.aside(), pending: ['c0.1'], model: { ask: async (request) => (requests.push(request), said('Yes.')) } }, () => {}, undefined, on(disk));
+    expect(await side.ask('Why?')).toEqual({ reason: 'failed', error: FULL });
+    disk.full = () => false;
+    expect(await side.ask('And then?')).toEqual({ reason: 'done' });
+    expect(side.lines().filter((line) => line.kind === 'result')).toMatchObject([{ call: 'c0.1', text: STILL_RUNNING }]);
+    expect(side.lines().filter((line) => line.kind === 'shown')).toHaveLength(1);
+    expect(requests[0]!.system).not.toBe('');
     await side.close();
   });
 
