@@ -29,6 +29,13 @@ const linedUp = (): boolean =>
     return words.every((left) => Math.abs(left - heading) < 1) && new Set(boxes.map((one) => Math.round(one.right))).size <= 1 && new Set(boxes.map((one) => Math.round(one.height))).size <= 1;
   });
 
+/** On how many lines the words of it stand. */
+const linesIn = (one: Element | null): number => {
+  const range = document.createRange();
+  if (one !== null) range.selectNodeContents(one);
+  return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size;
+};
+
 /**
  * Three weeks of a made-up life are there when the window opens (`selftest-seed/growth.mjs`): a trial kept, one taken
  * back, a skill set aside, a habit. What it looks at under way is begun here, by asking the agent as a person would: the
@@ -42,6 +49,8 @@ export const walk: AreaWalk = {
     'growth-rows': '工作台每個列表的字從標題的左邊起，點在字前面，行尾對齊、行高一樣',
     'growth-offer': '提議寫著人自己的話、哪幾天、多久一次、每次的預算',
     'growth-offer-declined': '點「不需要」：原地說明不再建議，需要時在哪裡新建',
+    'offer-answers': '「忽略」和「设为定时任务」在一行上，行尾對齊',
+    'offer-link': '「定时任务」不折成兩行',
     'growth-declined': '那一條沒了，另一條還在',
     'growth-code': '反引號裡的字畫成代碼，不顯示反引號',
     'growth-offer-taken': '點「设为定时任务」：原地確認，任務真的在',
@@ -162,13 +171,21 @@ export const walk: AreaWalk = {
       ['growth-bench-skills', () => ['rename-photos', 'price-table'].every((name) => text(`[data-growth] [data-aside="${name}"]`).includes('脚本连续 3 轮出错')) && !present('[data-growth] [data-aside="release-notes"]')],
       ['growth-rows', linedUp],
       ['growth-offer', () => text('.g-offer').includes('汇总上周合并的改动') && text('.g-offer').includes('09:00') && text('.g-offer').includes('token')],
+      [
+        'offer-answers',
+        () =>
+          [...document.querySelectorAll('.g-offer .g-row')].every((row) => {
+            const [no, yes] = [...row.querySelectorAll('button')].map((one) => one.getBoundingClientRect());
+            return Math.abs(no!.top - yes!.top) < 1 && Math.abs(yes!.right - row.getBoundingClientRect().right) < 1;
+          }),
+      ],
       ['growth-code', () => present('.g-offer code.told') && !text('.bench').includes('`')],
     ]);
     // The older one declined: said where it stood, and not offered again.
     [...document.querySelectorAll<HTMLElement>('.g-offer')].find((one) => (one.textContent ?? '').includes('更新依赖并跑测试'))?.querySelector<HTMLButtonElement>('.btn.plain')?.click();
     await until(() => text('.g-offer.taken').includes('不再建议此任务'), 5000);
     const left = await actions.ask({ kind: 'growth' });
-    await step('growth-offer-declined', [['growth-declined', () => text('.g-offer.taken').includes('不再建议此任务') && 'growth' in left && left.growth.offers.length === 1]]);
+    await step('growth-offer-declined', [['offer-link', () => linesIn(document.querySelector('.g-offer.taken button')) === 1], ['growth-declined', () => text('.g-offer.taken').includes('不再建议此任务') && 'growth' in left && left.growth.offers.length === 1]]);
     buttonIn('.g-offer', '设为定时任务')?.click();
     await until(() => text('.g-offer.taken').includes('已设为定时任务'), 5000);
     const tasks = await actions.ask({ kind: 'schedules' });

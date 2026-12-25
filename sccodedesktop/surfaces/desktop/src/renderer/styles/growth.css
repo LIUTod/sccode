@@ -151,7 +151,9 @@ button.g-said, .g-turn { border-radius: var(--r-chip); }
 /* What stands between two dates stays with the one before it. */
 .g-offer .g-day { white-space: nowrap; }
 .g-offer .g-row { margin-top: 4px; flex-wrap: wrap; }
+.g-answers { flex: none; display: flex; gap: 8px; margin-left: auto; }
 .g-when { display: grid; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .g-when b { font-weight: 400; color: var(--fg-2); }
 .g-when small { font-size: inherit; }
 .g-offer.taken { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 4px 0; font-size: 13px; }
+.g-offer.taken > button { flex: none; }

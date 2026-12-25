@@ -52,13 +52,14 @@ function Offer({ offer, onAnswer }: { readonly offer: OfferView; readonly onAnsw
           <b>{everyWords(offer.every)}</b>
           <small>{t('每次最多 {n} token', { n: tokens(offer.budget) })}</small>
         </span>
-        <span className="spacer" />
-        <button type="button" className="btn plain small" disabled={busy !== undefined} onClick={() => void answerOffer(offer.id, false).then((done) => done && onAnswer(false))}>
-          {t('忽略')}
-        </button>
-        <button type="button" className="btn quiet small" disabled={busy !== undefined} onClick={() => void answerOffer(offer.id, true).then((done) => done && onAnswer(true))}>
-          {t('设为定时任务')}
-        </button>
+        <span className="g-answers">
+          <button type="button" className="btn plain small" disabled={busy !== undefined} onClick={() => void answerOffer(offer.id, false).then((done) => done && onAnswer(false))}>
+            {t('忽略')}
+          </button>
+          <button type="button" className="btn quiet small" disabled={busy !== undefined} onClick={() => void answerOffer(offer.id, true).then((done) => done && onAnswer(true))}>
+            {t('设为定时任务')}
+          </button>
+        </span>
       </div>
     </li>
   );
