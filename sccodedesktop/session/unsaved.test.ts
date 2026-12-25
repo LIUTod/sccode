@@ -225,6 +225,25 @@ describe('a record that cannot be written', () => {
     expect(told.filter((event) => event.kind === 'unsaved')).toEqual([]);
   });
 
+  it('a command of the person\'s that is in the file, though making sure of it failed: not run, and the record has its end, now or with the next that can be written', async () => {
+    for (const full of [false, true]) {
+      const { session, disk, project } = setup([() => said('Done.')]);
+      disk.unsure = (fact) => fact.kind === 'command';
+      disk.full = (fact) => full && fact.kind === 'command-end';
+      expect(() => session.runOwn('touch made')).toThrow(UNSURE);
+      disk.full = disk.unsure = () => false;
+      if (full) await session.send('go');
+      expect(session.lines().filter((line) => line.kind === 'command' || line.kind === 'command-end')).toMatchObject([
+        { kind: 'command', command: 'touch made' },
+        { kind: 'command-end', ok: false, text: `(could not run: ${UNSURE})` },
+      ]);
+      expect(session.unsaved()).toBeUndefined();
+      expect(check(session.lines()).broken).toEqual([]);
+      expect(session.stopOwn('p1')).toBe(false);
+      expect(existsSync(join(project, 'made'))).toBe(false);
+    }
+  });
+
   it('what a command called from the library came to, once: the command has it, and the record both in their order', async () => {
     const { session, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'sccode call jobs.list "{}" && echo after' } }]), () => said('Done.')]);
     let full = true;

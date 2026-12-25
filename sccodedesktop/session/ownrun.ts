@@ -6,7 +6,7 @@
  */
 
 import { personsCommand, type Environment } from '@sccode/hands';
-import type { CommandEndFact, CommandFact, Line } from '@sccode/home/format';
+import { Unsure, type CommandEndFact, type CommandFact, type Line } from '@sccode/home/format';
 
 export interface OwnRuns {
   /** Runs one; its name in the record. */
@@ -47,10 +47,26 @@ export function openOwnRuns(setup: {
     return true;
   };
 
+  const over = (end: Draft<CommandEndFact>): void => {
+    try {
+      setup.write(end);
+    } catch {
+      // The record cannot be written now (a full disk, or taken over).
+      setup.owed(end);
+    }
+  };
+  const couldNot = (error: unknown): string => `(could not run: ${error instanceof Error ? error.message : String(error)})`;
+
   return {
     run(command) {
       const id = `p${String((last += 1))}`;
-      setup.write({ kind: 'command', id, command, cwd: setup.project, by: 'person' });
+      try {
+        setup.write({ kind: 'command', id, command, cwd: setup.project, by: 'person' });
+      } catch (error) {
+        // In the record all the same, and not run: without an end it would stand there as running.
+        if (error instanceof Unsure) over({ kind: 'command-end', id, ok: false, text: couldNot(error) });
+        throw error;
+      }
       const began = Date.now();
       const controller = new AbortController();
       const ended = personsCommand(command, {
@@ -66,17 +82,11 @@ export function openOwnRuns(setup: {
           setup.heard(id, text);
         },
       })
-        .catch((error: unknown) => ({ ok: false, text: `(could not run: ${error instanceof Error ? error.message : String(error)})`, file: undefined }))
+        .catch((error: unknown) => ({ ok: false, text: couldNot(error), file: undefined }))
         .then((result) => {
           const by = controller.signal.aborted ? running.get(id)?.by : undefined;
           running.delete(id);
-          const end = { kind: 'command-end', id, ok: result.ok, ...(result.text === undefined ? {} : { text: result.text }), ...(result.file === undefined ? {} : { file: result.file }), ms: Date.now() - began, ...(by === undefined ? {} : { stopped: by }) } as const;
-          try {
-            setup.write(end);
-          } catch {
-            // The record cannot be written now (a full disk, or taken over).
-            setup.owed(end);
-          }
+          over({ kind: 'command-end', id, ok: result.ok, ...(result.text === undefined ? {} : { text: result.text }), ...(result.file === undefined ? {} : { file: result.file }), ms: Date.now() - began, ...(by === undefined ? {} : { stopped: by }) });
         });
       running.set(id, { controller, by: 'person', printed: '', ended });
       return id;
