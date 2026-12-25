@@ -22,6 +22,13 @@ const middle = (tab: HTMLElement | null): void => {
   tab?.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }));
 };
 
+/** The row turned as a wheel does it, so far to the right. */
+const turnRow = (by: number): void => void document.querySelector('.tab-list')?.dispatchEvent(new WheelEvent('wheel', { deltaY: by, bubbles: true, cancelable: true }));
+/** All of a tab is in the part of the row that is seen. */
+const wholly = (id: string): boolean => {
+  const [tab, list] = [tabOf(id)?.getBoundingClientRect(), document.querySelector('.tab-list')?.getBoundingClientRect()];
+  return tab !== undefined && list !== undefined && tab.left >= list.left - 0.5 && tab.right <= list.right + 0.5;
+};
 /** The row as it is read: a project's name, then its tabs. */
 const row = (): string => all('.tab-list > :is(.tab, .tab-project)').map((one) => one.dataset['session'] ?? `[${one.textContent}]`).join(' ');
 
@@ -89,12 +96,27 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
   actions.close(waits);
   await actions.open(waits);
   actions.activate(w[0]!);
-  document.querySelector('.tab-list')!.scrollLeft = 0;
+  turnRow(-1e5);
   const gone = await until(() => mark()?.classList.contains('after') === true, 3000);
   await step('tabs-waits-right', [['tabs-waits-went', () => went && steady], ['tabs-waits-after', () => gone && mark()?.dataset['waits'] === waits]]);
-  tabOf(waits)?.scrollIntoView({ inline: 'center' });
+  turnRow((tabOf(waits)?.offsetLeft ?? 0) - 160);
   const seen = await until(() => mark() === null, 3000);
   await step('tabs-waits-seen', [['tabs-waits-in-sight', () => seen && getState().active === w[0]]]);
+  // The mark at the end takes room from the row: the tab in front is whole all the same, one after the other as fast as they come, and in a narrower row.
+  for (const id of getState().tabs) {
+    actions.activate(id);
+    await pause(40);
+  }
+  const last = getState().tabs.at(-1)!;
+  const marked = await until(() => mark() !== null && wholly(last), 3000);
+  await sizeTo(660, 860);
+  await pause(500);
+  await step('tabs-front-whole', [['tabs-front-in-sight', () => marked && mark() !== null && wholly(last)]]);
+  // From the workbench, the tabs at the right gone: the row does not stand open where they were.
+  actions.activate(BENCH);
+  actions.close(...getState().tabs.filter((id) => id !== waits && id !== w[0]));
+  await pause(500);
+  await step('tabs-row-closed', [['tabs-row-there', () => wholly(getState().tabs[0]!) && wholly(waits) && mark() === null]]);
   actions.activate(waits);
   await until(() => (approveAll(), !running()), 60_000);
   await sizeTo();
@@ -103,7 +125,7 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
 export const walk: AreaWalk = {
   titles: {
     'tabs-together': '兩個項目各開兩個標籤：同一個項目的站在一起，前面寫著名字', 'tabs-by-project': '項目的名字、它的標籤，一組接一組', 'tabs-in-line': '標題欄、標籤、工具行：沒有差一點點沒對上的', 'tabs-together-keys': '⌘1–9 和左右鍵照看得見的順序；新的一個到自己那一組的末尾', 'tabs-keys-seen': '⌘4 是第三個標籤，左鍵到它左邊那個', 'tabs-joins': '新會話在自己項目那一組的末尾，別的不動', 'tabs-same-place': '關掉再打開，還在原來的位置', 'tabs-together-en': '淺色、英文，1000 寬',
-    'tabs-one-project': '只剩一個項目的標籤', 'tabs-no-name': '不寫項目的名字', 'tabs-waits-left': '等我處理的標籤翻到看不見的地方：行末出現它的點和箭頭', 'tabs-waits-there': '是那個會話，箭頭朝著它在的一邊，讀屏有它的名字', 'tabs-waits-right': '在另一頭看不見時，箭頭朝另一邊', 'tabs-waits-went': '按一下就到了那個標籤，「+」沒有挪位置', 'tabs-waits-after': '是同一個會話，箭頭朝右', 'tabs-waits-seen': '翻到它看得見的地方', 'tabs-waits-in-sight': '行末的收起，在前面的標籤沒有換',
+    'tabs-one-project': '只剩一個項目的標籤', 'tabs-no-name': '不寫項目的名字', 'tabs-waits-left': '等我處理的標籤翻到看不見的地方：行末出現它的點和箭頭', 'tabs-waits-there': '是那個會話，箭頭朝著它在的一邊，讀屏有它的名字', 'tabs-waits-right': '在另一頭看不見時，箭頭朝另一邊', 'tabs-waits-went': '按一下就到了那個標籤，「+」沒有挪位置', 'tabs-waits-after': '是同一個會話，箭頭朝右', 'tabs-front-whole': '行末有記號，窗口再變窄：在前面的標籤還是完整的', 'tabs-front-in-sight': '一個接一個很快地換過去，最後一個整個看得見', 'tabs-row-closed': '在工作台上，右邊的標籤都關掉了', 'tabs-row-there': '剩下的兩個整個看得見，行末的記號收起', 'tabs-waits-seen': '翻到它看得見的地方', 'tabs-waits-in-sight': '行末的收起，在前面的標籤沒有換',
     'tabs-closed': '關掉三個標籤：命令鍵、中鍵、標籤的叉',
     'tabs-shut': '三個都不在，會話還在',
     'tabs-again': '連按三次重開：都回來了',

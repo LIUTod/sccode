@@ -167,8 +167,8 @@ function Tabs() {
   const list = useRef<HTMLDivElement>(null);
   const lens = useRef<HTMLDivElement>(null);
   const placed = useRef(false);
-  /** Whether the tab in front was in sight, or on its way there (`slides`), and how wide the row was then. */
-  const sight = useRef({ on: true, slides: false, width: 0 });
+  /** Whether the row was turned by hand since the tab in front came there; whether that tab was in sight, and how wide the row was then. */
+  const [turned, sight] = [useRef(false), useRef({ on: true, width: 0 })];
   /** Watches how wide each tab is. */
   const each = useRef<ResizeObserver>(undefined);
   /** The menu of one tab, or (no tab) of the button for a new session. */
@@ -183,8 +183,7 @@ function Tabs() {
     box.toggleAttribute('data-before', before);
     box.toggleAttribute('data-after', after);
     const front = box.querySelector<HTMLElement>('.tab.on');
-    if (sight.current.slides) sight.current.on = true;
-    else if (sight.current.width === box.clientWidth) sight.current.on = front !== null && front.offsetLeft >= from - 1 && front.offsetLeft + front.offsetWidth <= to + 1;
+    if (sight.current.width === box.clientWidth) sight.current.on = front !== null && front.offsetLeft >= from - 1 && front.offsetLeft + front.offsetWidth <= to + 1;
     const dots = (waits.current === '' ? [] : waits.current.split('\n')).flatMap((id) => {
       const tab = box.querySelector<HTMLElement>(`[data-session="${CSS.escape(id)}"]`);
       const dot = tab?.querySelector<HTMLElement>(':scope > .dot');
@@ -203,26 +202,30 @@ function Tabs() {
     if (box === null || !slide || reducedMotion() || box.scrollLeft === from) return;
     // The farther it slides the longer it takes, the tab in front out of sight meanwhile: a far one is gone to at once, but for the last stretch.
     const to = box.scrollLeft;
-    sight.current.slides = true;
     box.scrollLeft = to + Math.max(-SLIDES, Math.min(SLIDES, from - to));
     void box.scrollTo({ left: to, behavior: 'smooth' });
   };
   // The lens slides under the tab in front; the first time, and when the window changes size, it is simply there.
   const place = (slide: boolean): void => {
-    ends();
-    const box = list.current;
     const shape = lens.current;
-    const on = box?.querySelector<HTMLElement>('.tab.on');
-    if (shape === null) return;
-    // The workbench in front: no tab is, and the lens is not shown.
-    shape.style.opacity = on === null || on === undefined ? '0' : '1';
-    if (on === null || on === undefined) return;
-    shape.classList.toggle('still', !slide || reducedMotion());
+    const on = list.current?.querySelector<HTMLElement>('.tab.on') ?? null;
+    // The workbench in front: no tab is, and the lens is away. Left where it stood it would hold the row open as far as there.
+    if (shape !== null && on === null) {
+      shape.classList.add('still');
+      Object.assign(shape.style, { opacity: '0', width: '0', transform: 'none' });
+    }
+    ends();
+    if (shape === null || on === null) return;
+    shape.classList.toggle('still', !slide || shape.style.opacity !== '1' || reducedMotion());
+    shape.style.opacity = '1';
     shape.style.width = `${String(on.offsetWidth)}px`;
     shape.style.transform = `translateX(${String(on.offsetLeft)}px)`;
   };
   // Only another tab in front moves the row: a row turned by hand stays where it was left while others change.
-  useLayoutEffect(() => show(placed.current), [active]);
+  useLayoutEffect(() => {
+    turned.current = false;
+    show(placed.current);
+  }, [active]);
   useLayoutEffect(() => {
     place(placed.current);
     placed.current = true;
@@ -232,7 +235,7 @@ function Tabs() {
     if (box === null) return;
     // As wide as the window and what stands at its end leave it: the tab in front stays in sight, but a row turned away from it by hand stays where it is.
     const observer = new ResizeObserver(() => {
-      if (sight.current.on) show(false);
+      if (!turned.current || sight.current.on) show(false);
       sight.current.width = box.clientWidth;
       place(false);
     });
@@ -246,14 +249,13 @@ function Tabs() {
     });
     each.current = sizes;
     box.addEventListener('scroll', ends, { passive: true });
-    const stands = (): void => {
-      sight.current.slides = false;
-      ends();
-    };
-    box.addEventListener('scrollend', stands);
+    const byHand = (): void => void (turned.current = true);
+    box.addEventListener('touchmove', byHand, { passive: true });
     // Listened to here: the page's own wheel listeners cannot stop what a wheel does by itself.
     const turn = (event: WheelEvent): void => {
-      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || box.scrollWidth <= box.clientWidth) return;
+      if (event.ctrlKey) return;
+      byHand();
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || box.scrollWidth <= box.clientWidth) return;
       event.preventDefault();
       box.scrollLeft += event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 32 : event.deltaY;
     };
@@ -262,7 +264,7 @@ function Tabs() {
       observer.disconnect();
       sizes.disconnect();
       box.removeEventListener('scroll', ends);
-      box.removeEventListener('scrollend', stands);
+      box.removeEventListener('touchmove', byHand);
       box.removeEventListener('wheel', turn);
     };
   }, []);
