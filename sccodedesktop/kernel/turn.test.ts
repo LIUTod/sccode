@@ -236,6 +236,8 @@ describe('an answer that is no end', () => {
     // Of a request it is not asking the person for, or one it needs no answer to.
     '请求参数不对，我再检查一遍。', '请放心，我马上改。', '请看上面的日志，我接着改配置。', '麻烦在于缓存没有清，我再看一下。', '日志里没有原因。我再看看配置。', '先确认测试都通过，我再修改文档。',
     '请注意，接口的返回值变了，我来更新调用的地方。', '请注意接口变了。我再检查一遍调用。', '请参考上面的日志，我继续改配置。', '请忽略上面的报错，我马上修复。',
+    '给我一点时间，我先跑一下测试。', '给我一分钟，我来查一下日志。', '给我几分钟时间，我先看看。', '麻烦了，我来看看是哪里出的问题。', '请允许我先看一下代码，我先读入口文件。', '把消息发给我们的队列有问题，我来修一下。',
+    'Give me a moment, let me check the logs.', "First, confirm the root cause, then I'll fix it.", 'Pick the simplest fix, let me implement it.', "Please be patient, I'm going to run the build now.",
     "Please be aware the API changed; I'll update the callers.", "Please ignore the warning, I'll fix it now.", "Please note the API changed. Then I'll update the callers.",
     "Let me check the config, then I'll fix it.", "Please hold on, I'll check the logs.", "Share links are broken; I'll fix them now.",
     'OK, let me check the logs.', "Found it. I'll fix the parser now.", 'Now let me run the tests', "I'm going to update the config.", 'Running the tests now', 'Here is what I will change:',
@@ -252,6 +254,7 @@ describe('an answer that is no end', () => {
     // Asked for first, by the person: it goes on once they have answered.
     '请先告诉我要用哪个数据库，我再继续。', '请确认一下端口，然后我再改配置。', '麻烦把日志发给我，我继续排查。', '先告诉我选哪个方案，我马上开始改。', '请先在本机登录一次，我再运行部署。', '把报错贴给我，我来看一下。',
     '请问用哪个数据库，我再继续。', '请先告诉我要用哪个数据库。我再继续。', '请选一个：\n1. PostgreSQL\n2. SQLite\n\n我再继续。',
+    'Confirm which port to use, then I\'ll continue.', 'Pick one of the two, then I\'ll implement it.', '给我日志，我来看一下。', '给我一份日志，我来看一下。', 'Give me the log, then I\'ll look into it.',
     "Tell me which one first, then I'll continue.", "Please confirm the port, and I'll update the config.", "Choose one of the two; I'll implement it.", "Tell me which one. Then I'll continue.", "First, send me the log, then I'll look into it.",
     'Put this in the file:\n\n```yaml\nservices:\n```',
   ])('is an end: %s', (text) => expect(announces(text)).toBe(false));

@@ -49,9 +49,12 @@ const SAYS: readonly RegExp[] = [
   new RegExp(`^(?:(?:ok(?:ay)?|sure|now|next|first|then|great|alright|so|and)\\s+)*(?:let me|let's|i'll|i’ll|i will|i'm going to|i’m going to|i am going to|i'm about to)\\s+(?:(?:now|first|then|next|just|also|quickly|start by|begin by|go ahead and)\\s+)*(?:${DOES})\\b`, 'iu'),
   /^(?:now |next )?(?:checking|running|reading|looking|searching|fixing|updating|testing|writing|building|installing|opening|creating|starting)\b.*(?:\bnow|…|\.\.\.)$/iu,
 ];
-/** Asked of the person: to tell, give, choose or do something. Not 请求, 请注意 or "please note", which wait for no one. */
+/**
+ * Asked of the person: to tell, give, choose or do something. Not 请求, 请注意, "please note" or "give me a moment", which
+ * wait for no one; nor a choice or a check with nothing in it that is the person's to say: "confirm the root cause".
+ */
 const ASKS =
-  /^(?:(?:那么?|所以|不过|但是?|现在|先)\s*)*(?:请(?!求|放心|看|稍|注意|留意|记住|参[考阅见]|见|知悉|忽略|允许|耐心|谅解|原谅)|麻烦(?!在|的|是)|劳驾|烦请|(?:告诉|回复|答复|通知)我|[跟和]我说|(?:发|传|贴|交)?给我(?!的)|发我|把.{1,30}(?:发|传|贴|交|告诉)(?:给)?我)|^(?:(?:so|but|and|now|first)\s+)*(?:please\b(?! (?:hold|bear|note|see|ignore|allow|excuse|forgive|remember|be (?:aware|patient|advised))\b)|(?:tell|give|send|show) me\b|(?:choose|pick|confirm|decide|specify|provide)\b)/iu;
+  /^(?:(?:那么?|所以|不过|但是?|现在|先)\s*)*(?:请(?!求|放心|看|稍|注意|留意|记住|参[考阅见]|见|知悉|忽略|允许|耐心|谅解|原谅)|麻烦(?!在|的|是|了)|劳驾|烦请|(?:告诉|回复|答复|通知)我|[跟和]我说|(?:发|传|贴|交)?给我(?!的|们|[^，。]{0,4}(?:时间|分钟|秒|会儿?))|发我|把.{1,30}(?:发|传|贴|交|告诉)(?:给)?我(?!们))|^(?:(?:so|but|and|now|first)\s+)*(?:please\b(?! (?:hold|bear|note|see|ignore|allow|excuse|forgive|remember|be (?:aware|patient|advised))\b)|(?:tell|give|send|show) me\b(?! (?:just )?(?:a|one|some|another|a few) (?:moment|minute|second|sec|bit|time|while)s?\b)|(?:choose|pick|confirm|decide|specify|provide)\b.*\b(?:which|whether|what|where|how|one|either|an? option)\b)/iu;
 /** What follows on something before it: 我再继续, then I'll. */
 const AFTER = /^(?:然后|之后)?我们?(?:就|才|会|将)*再|^(?:and )?then\b/iu;
 /** Done, not about to be: 我先跑了一遍. */
