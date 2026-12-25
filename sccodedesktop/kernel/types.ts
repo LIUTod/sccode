@@ -172,6 +172,7 @@ export interface World {
   /**
    * Every fact, in order. The session writes them to `records.jsonl`. Throws when one could not be written, which ends
    * the turn: a result it keeps, and writes before whatever comes next, for the call was made and is not made again.
+   * `Unsure` says that the fact is in the record all the same: the turn ends too, and a call among them gets its result.
    */
   record(fact: import('@sccode/home/format').Fact): void;
   /** For people watching; never recorded. */

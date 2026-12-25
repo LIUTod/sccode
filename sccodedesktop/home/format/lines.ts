@@ -7,6 +7,18 @@ import { KINDS, type Fact, type Kind } from './facts.ts';
 /** A fact and the line it is on (from 0). Lines are only appended, so a line number never changes. */
 export type Line = Fact & { readonly line: number };
 
+/**
+ * Thrown for a fact that is in the record all the same: its whole line is in the file, and only that it is safe on the
+ * disk could not be made sure of. Nothing is to be done on it, and it is not to be written a second time.
+ */
+export class Unsure extends Error {
+  readonly line: Line;
+  constructor(why: string, line: Line) {
+    super(why);
+    this.line = line;
+  }
+}
+
 export interface Read {
   /** The facts in file order. Unknown fields are kept as they are. */
   readonly lines: readonly Line[];

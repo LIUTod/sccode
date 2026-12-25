@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { check, readLines, writeLine, type Fact } from '@sccode/home/format';
+import { check, readLines, Unsure, writeLine, type Fact } from '@sccode/home/format';
 
 import { announces } from './noend.ts';
 import { answer, fake, hand, sendable, type Fake } from './testing.ts';
@@ -428,6 +428,25 @@ describe('when the model fails', () => {
     // What each came to, not that it was not run or that it failed: it did run.
     expect(f.facts.filter((fact) => fact.kind === 'result')).toMatchObject([{ call: 'c1.1', ok: true, text: 'a' }, { call: 'c1.2', ok: true, text: 'b' }]);
     sound(f.facts);
+  });
+
+  it('a call the world has, though not surely, gets its result as the turn ends; one it does not have gets none', async () => {
+    for (const has of [true, false]) {
+      const ran: string[] = [];
+      const f = fake([() => answer('', [{ tool: 'shell', args: { command: 'one' } }, { tool: 'shell', args: { command: 'two' } }])], [hand('shell', async (args) => (ran.push((args as { command: string }).command), { ok: true }))]);
+      const world: World = {
+        ...f.world,
+        record: (fact) => {
+          const second = fact.kind === 'call' && fact.id === 'c1.2';
+          if (!second || has) f.world.record(fact);
+          if (second) throw has ? new Unsure('i/o error', { ...fact, line: f.facts.length - 1 }) : new Error('i/o error');
+        },
+      };
+      expect(await runTurn({ n: 1, after: 0, by: 'person' }, world)).toEqual({ reason: 'failed', error: 'i/o error' });
+      expect(ran).toEqual([]);
+      expect(f.facts.flatMap((fact) => (fact.kind === 'result' ? [`${fact.call}: ${fact.text ?? ''}`] : []))).toEqual((has ? ['c1.1', 'c1.2'] : ['c1.1']).map((call) => `${call}: Not run: the turn ended first.`));
+      sound(f.facts);
+    }
   });
 
   it('a decision of the lock that could not be written: the call is not run, nothing of its step is, and the turn ends with the reason', async () => {

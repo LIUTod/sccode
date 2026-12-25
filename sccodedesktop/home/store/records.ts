@@ -8,7 +8,7 @@ import { closeSync, existsSync, fdatasyncSync, fstatSync, mkdirSync, openSync, r
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 
-import { mends, readLines, writeLine, type Fact, type Line, type Read, type TurnBy, type TurnReason } from '../format/index.ts';
+import { mends, readLines, Unsure, writeLine, type Fact, type Line, type Read, type TurnBy, type TurnReason } from '../format/index.ts';
 import { thisProcess } from './holder.ts';
 import type { Home } from './home.ts';
 import { guardIn, letGo, lost, takeLock } from './lock.ts';
@@ -122,7 +122,7 @@ export interface Writer {
   readonly folder: SessionFolder;
   /** The record as it stands, kept in step with every line written. */
   lines(): readonly Line[];
-  /** Appends a fact; it is on disk when this returns. Gives the line it became. */
+  /** Appends a fact; it is on disk when this returns. Gives the line it became. Throws when it could not be written, `Unsure` when it is in the file all the same. */
   append(fact: Fact): Line;
   /** Lets go of the session. */
   close(): void;
@@ -201,13 +201,15 @@ function writerOf(folder: SessionFolder, token: string, fd: number, { put, sync 
         while (done < bytes.length) done += put(fd, bytes, done, bytes.length - done);
         sync(fd);
       } catch (error) {
-        const failed = new Error(`the record could not be written (${error instanceof Error ? error.message : String(error)})`);
+        const why = `the record could not be written (${error instanceof Error ? error.message : String(error)})`;
         const own = done - (cut ? 1 : 0);
         if (done === bytes.length) {
           // All of it went in, and only making sure it is on disk failed: it is in the file, so it is a line.
           cut = false;
-          lines.push({ ...fact, line: next } as Line);
+          const line = { ...fact, line: next } as Line;
+          lines.push(line);
           next += 1;
+          throw new Unsure(why, line);
         } else if (own > 0) {
           // Part of it is in: read as a broken line, which has a number of its own; the next line begins anew.
           cut = true;
@@ -216,7 +218,7 @@ function writerOf(folder: SessionFolder, token: string, fd: number, { put, sync 
           // Only the newline that ends the earlier broken line went in.
           cut = false;
         }
-        throw failed;
+        throw new Error(why);
       }
       cut = false;
       const line = { ...fact, line: next } as Line;

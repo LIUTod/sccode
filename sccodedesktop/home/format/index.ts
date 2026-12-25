@@ -4,7 +4,7 @@
  */
 
 export * from './facts.ts';
-export { isKind, readLines, writeLine, type Line, type Read } from './lines.ts';
+export { isKind, readLines, Unsure, writeLine, type Line, type Read } from './lines.ts';
 export { KEPT_STEPS, LOST_RESULT, rebuild, type Context, type ContextCall, type Loader, type Message, type Source } from './context.ts';
 export { check, type Checked } from './check.ts';
 export { bothUsed, paidFor, tokensOf, type AskedBefore, type Used } from './used.ts';

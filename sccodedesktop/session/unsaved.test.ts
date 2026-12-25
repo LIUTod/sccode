@@ -27,6 +27,7 @@ afterAll(async () => {
 });
 
 const FULL = 'the record could not be written (ENOSPC: no space left on device, write)';
+const UNSURE = 'the record could not be written (EIO: i/o error, fdatasync)';
 const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
 const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });
 type Step = (request: Request) => Answer | Failure | Promise<Answer | Failure>;
@@ -174,6 +175,22 @@ describe('a record that cannot be written', () => {
     expect(await session.again()).toEqual({ reason: 'done' });
     expect(kinds(session.lines()).filter((kind) => kind === 'result')).toHaveLength(1);
     expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('a call that is in the file, though making sure of it failed: not run, and told as that; the record closes it', async () => {
+    for (const which of ['c1.1', 'c1.2']) {
+      const { session, model, disk, project } = setup([() => said('', [{ tool: 'shell', args: { command: 'touch one' } }, { tool: 'shell', args: { command: 'touch two' } }]), () => said('Went on.')]);
+      disk.unsure = (fact) => fact.kind === 'call' && fact.id === which;
+      expect(await session.send('go')).toEqual({ reason: 'failed', error: UNSURE });
+      expect(check(session.lines()).broken).toEqual([]);
+      const calls = session.lines().flatMap((line) => (line.kind === 'call' ? [line.id] : []));
+      expect(calls).toEqual(which === 'c1.1' ? ['c1.1'] : ['c1.1', 'c1.2']);
+      expect(session.lines().flatMap((line) => (line.kind === 'result' ? [[line.call, line.ok, line.text]] : []))).toEqual(calls.map((call) => [call, false, 'Not run: the turn ended first.']));
+      expect([existsSync(join(project, 'one')), existsSync(join(project, 'two'))]).toEqual([false, false]);
+      expect(session.unsaved()).toBeUndefined();
+      expect(await session.again()).toEqual({ reason: 'done' });
+      expect(model.requests.at(-1)!.messages.filter((message) => message.role === 'tool')).toHaveLength(calls.length);
+    }
   });
 
   it('what a command called from the library came to, once: the command has it, and the record both in their order', async () => {

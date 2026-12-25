@@ -5,7 +5,7 @@
  * answer came back empty or named a step it did not take (`noend.ts`) among them.
  */
 
-import type { CallFact, Fact, FailureKind, TurnLeft, TurnReason } from '@sccode/home/format';
+import { Unsure, type CallFact, type Fact, type FailureKind, type TurnLeft, type TurnReason } from '@sccode/home/format';
 
 import { noEnd } from './noend.ts';
 import type { Answer, Failure, Hand, HandResult, ProposedCall, TurnEnd, TurnStart, World } from './types.ts';
@@ -52,8 +52,14 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
     last = now > last ? now : last;
     // One that cannot be written is the world's to keep (`World.record`).
     if (fact.kind === 'result') pending.delete(fact.call);
-    world.record({ ...fact, at: last } as Fact);
     if (fact.kind === 'call') pending.add(fact.id);
+    try {
+      world.record({ ...fact, at: last } as Fact);
+    } catch (error) {
+      // No call in the record, and so none to give a result.
+      if (fact.kind === 'call' && !(error instanceof Unsure)) pending.delete(fact.id);
+      throw error;
+    }
   };
   const end = (reason: TurnReason, extra: { by?: 'person' | 'app'; left?: TurnLeft; error?: string; failure?: FailureKind } = {}): TurnEnd => {
     for (const id of pending) record({ kind: 'result', call: id, ok: false, text: NOT_RUN_ENDED });

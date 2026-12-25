@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { belongsTo, rebuild, type Context, type Fact, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
+import { belongsTo, rebuild, Unsure, type Context, type Fact, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { mend, openHistory, openWriter, readRecord, readRules, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
@@ -517,15 +517,16 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
     if (gap !== 'turn' || writer.lines().length > length) missing(undefined);
   };
-  /** Writes these, in their order; throws at one that is refused. That one stays, unless its line is there all the same. */
+  /** Writes these, in their order; throws at one that is refused. That one stays, unless it is there all the same. */
   const give = (facts: Fact[]): void => {
     while (facts.length > 0) {
-      const { length } = writer.lines();
       try {
         append(facts[0]!);
-      } finally {
-        if (writer.lines().length > length) facts.shift();
+      } catch (error) {
+        if (error instanceof Unsure) facts.shift();
+        throw error;
       }
+      facts.shift();
     }
   };
   const record = (fact: Fact): Line => {
@@ -557,14 +558,13 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const append = (fact: Fact): Line => {
     // A fact made a moment ago may come after facts written since: the record's clock never goes back.
     const at = fact.at < last ? last : fact.at;
-    const { length } = writer.lines();
     try {
       return taken(writer.append(at === fact.at ? fact : ({ ...fact, at } as Fact)));
     } catch (error) {
       refused = error instanceof Error ? error.message : String(error);
       refusals.add(refused);
-      // It went in, and only making sure of it failed: a line like the others.
-      if (writer.lines().length > length) taken(writer.lines().at(-1)!);
+      // A line like the others.
+      if (error instanceof Unsure) taken(error.line);
       throw error;
     }
   };
