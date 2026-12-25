@@ -47,10 +47,11 @@ describe('a project whose repository lies outside it', () => {
     const { top, table } = world();
     const places = table(join(top, 'app'));
     const profile = seatbeltProfile(places);
-    const at = (line: string): number => profile.indexOf(line);
-    expect(at(`(allow file-write* (subpath "${join(top, '.git')}"))`)).toBeGreaterThan(-1);
-    expect(at(`(deny file-write* (subpath "${join(top, '.git', 'hooks')}"))`)).toBeGreaterThan(at(`(allow file-write* (subpath "${join(top, '.git')}"))`));
-    expect(at(`(deny file-write* (subpath "${join(top, '.git', 'config')}"))`)).toBeGreaterThan(at(`(allow file-write* (subpath "${join(top, '.git')}"))`));
+    // A path stands in the profile as a string does, a backslash in it written twice.
+    const at = (says: 'allow' | 'deny', ...path: string[]): number => profile.indexOf(`(${says} file-write* (subpath ${JSON.stringify(join(top, ...path))}))`);
+    expect(at('allow', '.git')).toBeGreaterThan(-1);
+    expect(at('deny', '.git', 'hooks')).toBeGreaterThan(at('allow', '.git'));
+    expect(at('deny', '.git', 'config')).toBeGreaterThan(at('allow', '.git'));
     const args = bwrapArguments(places).join(' ');
     expect(args).toContain(`--bind ${join(top, '.git')} ${join(top, '.git')}`);
     expect(args).toContain(`--ro-bind ${join(top, '.git', 'config')} ${join(top, '.git', 'config')}`);

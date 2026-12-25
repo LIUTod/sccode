@@ -147,6 +147,8 @@ function speaksOf(rule: Rule, action: Action, effect: 'allow' | 'deny'): boolean
     case 'write':
     case 'read':
       if (rule.path === undefined || !inside(action.path, rule.path)) return false;
+      // Leave for files to be written in a folder is not leave for whatever a command runs to write there.
+      if (effect === 'allow' && action.kind === 'write' && action.folder === true && rule.opens !== true) return false;
       // Leave given for a folder is not leave for the keys in it: a file that holds some has only a rule of its own.
       return effect === 'deny' || relative(rule.path, action.path) === '' || !holding(action.path);
     case 'service': {
@@ -329,8 +331,8 @@ function offerOf(action: Exclude<Action, Run>, alone: boolean): Rule | undefined
       return holdsKeys(action.path) ? { allow: 'read', path: action.path } : undefined;
     case 'write':
       // A folder is opened to all that runs: for longer than once only when it is a program's own.
-      if (action.folder === true && !isOwn(action.path)) return undefined;
-      return { allow: 'write', path: alone || action.folder === true || holdsKeys(action.path) ? action.path : dirname(action.path) };
+      if (action.folder === true) return isOwn(action.path) ? { allow: 'write', path: action.path, opens: true } : undefined;
+      return { allow: 'write', path: alone || holdsKeys(action.path) ? action.path : dirname(action.path) };
     case 'service':
       return action.server === undefined ? undefined : { allow: 'service', tool: action.tool === undefined ? action.server : `${action.server}.${action.tool}` };
     case 'unattended':
@@ -352,7 +354,7 @@ export function describeRule(rule: Rule): string {
     case 'run':
       return `commands beginning "${rule.command ?? ''}"${rule.unconfined === true ? ', run without the lock' : ''}`;
     case 'write':
-      return `writing in ${rule.path ?? ''}`;
+      return `${rule.opens === true ? 'commands ' : ''}writing in ${rule.path ?? ''}`;
     case 'read':
       return `reading in ${rule.path ?? ''}`;
     case 'service':

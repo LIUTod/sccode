@@ -303,7 +303,7 @@ describe('the lock\'s decisions', () => {
     expect(asked.map(({ offers }) => offers)).toEqual([[{ allow: 'write', path: join(user, '.zshrc') }], [{ allow: 'write', path: join(project, 'src') }], [{ allow: 'write', path: join(user, '.review-bot', 'settings.json') }]]);
     // A folder opened for a terminal is asked about, and kept, as that folder.
     await lock.check({ kind: 'write', path: join(user, '.review-bot'), folder: true }, signal);
-    expect(asked.at(-1)!.offers).toEqual([{ allow: 'write', path: join(user, '.review-bot') }]);
+    expect(asked.at(-1)!.offers).toEqual([{ allow: 'write', path: join(user, '.review-bot'), opens: true }]);
     asked.length = 0;
     rules.push({ allow: 'write', path: user }, { allow: 'write', path: project }, { allow: 'read', path: user });
     expect(await write(join(user, '.zshrc'))).toMatchObject({ by: 'rule', rule: 'yours' });
@@ -533,6 +533,22 @@ describe('the lock\'s decisions', () => {
     const { lock: l, asked } = lock('ask', true);
     expect(await l.check({ kind: 'write', path: '/Users/someone/.review-bot', folder: true }, signal)).toMatchObject({ allow: true, by: 'person' });
     expect(asked).toEqual(['write in a folder outside the project: /Users/someone/.review-bot']);
+  });
+
+  it('a yes to files being written in a folder, from now on, opens it to no command; one to a folder opened to commands does, and answers for its files too', async () => {
+    const { user, project, places } = world();
+    const [other, own] = [join(user, 'work', 'other'), join(user, '.review-bot')];
+    for (const folder of [other, own]) mkdirSync(folder, { recursive: true });
+    const asked: string[] = [];
+    const rules: Rule[] = [{ allow: 'write', path: other }, { allow: 'write', path: own, opens: true }];
+    const lock = lockOf({ places, confinement: working, mode: () => 'ask', ask: async (question) => (asked.push(question.why), false), rules: () => rules });
+    const ran = await lock.check({ kind: 'run', command: 'make', unconfined: false, shell: { cwd: project, dialect: 'posix' } }, signal);
+    expect([other, own].map((folder) => writeVerdict(join(folder, 'x'), ran.within!))).toEqual(['outside', 'writable']);
+    for (const path of [other, own]) expect(await lock.check({ kind: 'write', path: join(path, 'x') }, signal)).toMatchObject({ allow: true, rule: 'yours' });
+    expect(await lock.check({ kind: 'write', path: own, folder: true }, signal)).toMatchObject({ allow: true, rule: 'yours' });
+    expect(asked).toEqual([]);
+    expect((await lock.check({ kind: 'write', path: other, folder: true }, signal)).allow).toBe(false);
+    expect(asked).toEqual([`write in a folder outside the project: ${other}`]);
   });
 
   it('where nothing shuts commands in, one that names sccode\'s own folder is asked about, whatever the rules say; its skills, the project, and looking at what may be read are not', async () => {

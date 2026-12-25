@@ -23,9 +23,11 @@ afterAll(async () => {
 });
 
 const shutIn: Confinement = { kind: 'none', working: true, wrap: (argv) => [...argv] };
+/** For what writes a file: where commands are shut in a shut-in `/bin/sh` does it, which Windows, where nothing is, does not have. */
+const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
 const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });
 
-async function setup(answers: Answer[], mode: 'careful' | 'ask' = 'careful', again?: string) {
+async function setup(answers: Answer[], mode: 'careful' | 'ask' = 'careful', again?: string, confinement = shutIn) {
   const root = again ?? mkdtempSync(join(tmpdir(), 'sccode-approving-'));
   made.push(root);
   const project = join(root, 'project');
@@ -38,7 +40,7 @@ async function setup(answers: Answer[], mode: 'careful' | 'ask' = 'careful', aga
       return answers.shift() ?? said('Done.');
     },
   };
-  const host = openHost({ home: join(root, '.sccode'), confinement: shutIn, connect: () => ({ model }), shell: posixShell, env: process.env, timeZone: 'UTC' }, (notice) => notices.push(notice));
+  const host = openHost({ home: join(root, '.sccode'), confinement, connect: () => ({ model }), shell: posixShell, env: process.env, timeZone: 'UTC' }, (notice) => notices.push(notice));
   hosts.push(host);
   let id = 0;
   const ask = async (request: Record<string, unknown>): Promise<Response> => host.handle({ id: (id += 1), ...request } as Request);
@@ -69,7 +71,7 @@ describe('a question about a change to a file', () => {
 
 describe('the mode changed while a question waits', () => {
   it('the card goes when it need not be asked any more, and the turn goes on', async () => {
-    const { ask, project, session, asked, ended, lines, notices } = await setup([said('', [{ tool: 'shell', args: { command: 'echo hi > a.txt' } }, { tool: 'write', args: { path: 'b.txt', content: 'b' } }])]);
+    const { ask, project, session, asked, ended, lines, notices } = await setup([said('', [{ tool: 'shell', args: { command: 'echo hi > a.txt' } }, { tool: 'write', args: { path: 'b.txt', content: 'b' } }])], 'careful', undefined, notShutIn);
     await ask({ kind: 'send', session, text: 'go' });
     await until(() => asked(0) !== undefined);
     await ask({ kind: 'mode', session, mode: 'ask' });

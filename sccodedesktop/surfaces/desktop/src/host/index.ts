@@ -93,7 +93,7 @@ let used: object | undefined;
 function open(): Promise<ServiceLink> {
   const own = {};
   used = own;
-  return reachService(socket, start, (message) => (used === own ? fromService(message) : undefined), () => (used === own ? lost() : quits ? process.exit(0) : undefined));
+  return reachService(socket, start, (message) => (used === own ? fromService(message) : undefined), () => (used === own ? lost() : quits ? process.exit(0) : undefined), { held: () => existsSync(lock) });
 }
 
 async function reach(): Promise<ServiceLink> {

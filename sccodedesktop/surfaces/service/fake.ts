@@ -25,8 +25,21 @@ const wait = (ms: number, signal: AbortSignal): Promise<void> =>
 
 const wordsIn = (message: Request['messages'][number]): string => (message.role === 'user' ? message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') : '');
 
-/** What is answered: the last thing said. What has changed since is told right after a person's words (`session/prompt.ts`); the words are answered, not that. */
-const lastSaid = (request: Request): number => request.messages.findLastIndex((message) => message.role === 'user' && !wordsIn(message).startsWith('Since this part of the conversation began'));
+/**
+ * Told beside the work (`session/session.ts`, `beforeAsking`): what has changed since, earlier sessions that speak of the
+ * same thing, what is left of a budget. It stands right after the words or the results it comes with, at any question
+ * from the first on, whenever it is known; what the program says by itself, such as a goal's next turn, follows an answer.
+ */
+const beside = ({ messages }: Request, at: number): boolean => {
+  const message = messages[at];
+  return message?.role === 'user' && message.who === 'app' && at > 0 && messages[at - 1]!.role !== 'assistant' && handoffRequest(wordsIn(message)) === undefined;
+};
+
+/** What is answered: the last thing said, not what is told beside it. */
+const lastSaid = (request: Request): number => request.messages.findLastIndex((message, at) => message.role === 'user' && !beside(request, at));
+
+/** Whether results came since: then the next thing is the answer. */
+const hasResults = (request: Request): boolean => request.messages.findLast((_, at) => !beside(request, at))?.role === 'tool';
 
 const textOf = (request: Request): string => {
   const last = request.messages[lastSaid(request)];
@@ -120,7 +133,7 @@ const ask: Ask = async (request, signal, live, waiting) => {
     return { said: [{ type: 'text', text: '四项都已完成。' }], calls: [], cost: cost(20, 300), finish: 'end' } satisfies Outcome;
   }
   // Asked to split the work: two members at the same time, then a word on what they found.
-  if (/split the work|分头/i.test(textOf(request)) && request.messages.at(-1)?.role !== 'tool') {
+  if (/split the work|分头/i.test(textOf(request)) && !hasResults(request)) {
     await wait(400, signal);
     return {
       said: [{ type: 'text', text: '拆成两件，同时进行。' }],
@@ -133,7 +146,7 @@ const ask: Ask = async (request, signal, live, waiting) => {
     } satisfies Outcome;
   }
   // After its look around: the answer, streamed.
-  if (request.messages.at(-1)?.role === 'tool') {
+  if (hasResults(request)) {
     await wait(650, signal);
     const first = Date.now() - started;
     let said = '';

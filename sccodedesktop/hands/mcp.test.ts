@@ -92,7 +92,7 @@ describe('an outside service', () => {
   it('a tool that says nothing of it but only reads by its name', () => {
     const reads = (name: string, annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }): boolean => looksByName('issue-tracker', { name, ...(annotations === undefined ? {} : { annotations }) });
     for (const name of ['get_issue', 'listProjects', 'search-docs', 'get', 'tracker_list_issues', 'issue_tracker_get_user', 'get_merge_request', 'count_rows']) expect([name, reads(name)]).toEqual([name, true]);
-    for (const name of ['create_issue', 'get_or_create_user', 'fetchAndDelete', 'find_replace', 'list_then_run', 'query', 'run_query', 'getaway', 'other_list_issues', 'post_get', 'resolve_issue', 'tracker', '查找', '']) expect([name, reads(name)]).toEqual([name, false]);
+    for (const name of ['create_issue', 'get_or_create_user', 'fetchAndDelete', 'find_replace', 'list_then_run', 'query', 'run_query', 'getaway', 'other_list_issues', 'post_get', 'find_element_click', 'show_dialog_and_submit', 'resolve_issue', 'tracker', '查找', '']) expect([name, reads(name)]).toEqual([name, false]);
     // What the service says of it comes before its name.
     expect([reads('get_issue', { readOnlyHint: false }), reads('get_issue', { destructiveHint: true }), reads('get_issue', { destructiveHint: false })]).toEqual([false, false, true]);
   });

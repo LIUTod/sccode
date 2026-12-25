@@ -902,7 +902,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
   transform-origin: var(--from, 24px) 100%; animation: pop-in var(--t-slide) var(--ease-out);
 }
 .pop.model, .pop.mode { width: 340px; max-width: 100%; padding: 8px; gap: 0; }
-.pop.mode { width: 380px; }
+/* As wide as its longest line takes, for each to stand on one; the notes under them go by that width. */
+.pop.mode { width: max-content; min-width: min(100%, 380px); max-width: min(100%, 460px); }
+.pop.mode > :not(.menu-list) { contain: inline-size; }
 .pop.model > .pop-head, .pop.mode > .pop-head { padding: 4px 8px 8px; }
 /* 一行：圖標、名字和一句說明、勾 */
 .menu-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 16px; column-gap: 8px; align-items: start; width: 100%; padding: 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); text-align: left; }
@@ -1090,13 +1092,9 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 /* The other readings when there is room after the six tools: the numbers, then with their names. */
 @container app (min-width: 780px) { .tool.meters { gap: 12px; } .tool.meters :is(.m, .wave) { display: inline-flex; } .meters .m small { display: none; } .meters .m small.unit { display: inline; } }
 @container app (min-width: 900px) { .meters .m small { display: inline; } }
-/* A fourth and a fifth (what is left with the service, the budget) take the room of the names, then of the speed, then of how soon the last answer began. */
-@container app (max-width: 899px) { .tool.meters:is([data-many="4"], [data-many="5"]) [data-m="speed"], .tool.meters[data-many="5"] [data-m="first"] { display: none; } }
-@container app (max-width: 1019px) { .meters[data-many="4"] .m small:not(.unit) { display: none; } }
-@container app (max-width: 1099px) { .meters[data-many="5"] .m small:not(.unit) { display: none; } }
-@container app (max-width: 999px) { :lang(en) .tool.meters:is([data-many="4"], [data-many="5"]) [data-m="speed"], :lang(en) .tool.meters[data-many="5"] [data-m="first"] { display: none; } }
-@container app (max-width: 1139px) { :lang(en) .meters[data-many="4"] .m small:not(.unit) { display: none; } }
-@container app (max-width: 1239px) { :lang(en) .meters[data-many="5"] .m small:not(.unit) { display: none; } }
+/* What reaches past the row with all that stands in it gives way (`readingsroom.ts`): the names, the speed, how soon the last answer began, then all but the context. */
+.tool.meters[data-room] .m small:not(.unit) { display: none; }
+.tool.meters:is([data-room="2"], [data-room="3"]) [data-m="speed"], .tool.meters[data-room="3"] [data-m="first"], .tool.meters[data-room="4"] .m { display: none; }
 @container app (min-width: 860px) {
   .stage:not(.full):has(> .panel:is(.at-tr, .at-tl)) ~ .notices { top: calc(var(--tools-h) + 8px); max-width: calc(100% - 522px); }
   .stage:not(.full):has(> .panel.at-tr) ~ .notices { left: calc((100% - 490px) / 2); }

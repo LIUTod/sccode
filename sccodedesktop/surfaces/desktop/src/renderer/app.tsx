@@ -25,6 +25,7 @@ import { focusInput } from './inputs.ts';
 import { secondPress } from './keys.ts';
 import { balanceIn } from './money.ts';
 import { HANDOFF, metersOf, nearly, percent, seconds, tokens, purseOf } from './meters.ts';
+import { useReadingsRoom } from './readingsroom.ts';
 import { useBrowser, type BrowserView } from './pages.ts';
 import { stopsFirst } from './ownrun.ts';
 import { closeSmallWindow, SmallWindow, toggleSmallWindow } from './panels.tsx';
@@ -507,7 +508,7 @@ function sessionTools(lines: readonly Line[], working: number | undefined, chang
  * the last answer began, how fast it writes, how much came from the cache and what is left with the model service, when
  * the person chose to see them (`readings`); the budget, when one is set. Bars move in front while it works.
  */
-function Meters({ id, open }: { readonly id: string; readonly open: boolean }) {
+function Meters({ id, open, tools }: { readonly id: string; readonly open: boolean; /** Which tools stand beside them. */ readonly tools: string }) {
   const lines = useStore((state) => state.sessions[id]?.lines ?? NONE);
   const size = useStore((state) => state.sessions[id]?.window ?? 128_000);
   // Working, not waiting for the person: a turn blocked on a question is not at work.
@@ -529,10 +530,10 @@ function Meters({ id, open }: { readonly id: string; readonly open: boolean }) {
     balance === '' ? undefined : t('余额：{value}（{model}）', { value: balance, model }),
     t('预算：{value}', { value: purse.limit === undefined ? t('不限') : t('已用 {percent}%', { percent: percent(purse.spent / purse.limit) }) }),
   ].filter((line) => line !== undefined);
-  // How many stand before the context: the more there are, the more room their names wait for (`styles/app.css`).
-  const many = (all ? [meters.firstMs, meters.speed, meters.hit].filter((one) => one !== undefined).length : 0) + (balance === '' ? 0 : 1) + (purse.limit === undefined ? 0 : 1);
+  const self = useRef<HTMLButtonElement>(null);
+  useReadingsRoom(self, [all, working, ...said].join('\n'), tools);
   return (
-    <button type="button" data-tool="budget" data-many={many} className={`tool meters${open ? ' on' : ''}`} aria-pressed={open} aria-label={context} title={said.join('\n')} onClick={() => toggleSmallWindow('budget')}>
+    <button ref={self} type="button" data-tool="budget" className={`tool meters${open ? ' on' : ''}`} aria-pressed={open} aria-label={context} title={said.join('\n')} onClick={() => toggleSmallWindow('budget')}>
       {working ? <Wave /> : null}
       {!all || meters.firstMs === undefined ? null : (
         <span className="m" data-m="first">
@@ -616,7 +617,7 @@ function Tools() {
           </button>
         ),
       )}
-      {active === BENCH ? null : <Meters id={active} open={open === 'budget'} />}
+      {active === BENCH ? null : <Meters id={active} open={open === 'budget'} tools={[...buttons.map((tool) => (tool === 'gap' ? tool : tool.id)), jobs > 0 && !member].join()} />}
       {jobs === 0 || member ? null : (
         <button type="button" data-tool="jobs" className={`tool jobs${open === 'jobs' || docked === 'jobs' ? ' on' : ''}${running === 0 ? ' idle' : ''}`} aria-pressed={open === 'jobs' || docked === 'jobs'} title={t('后台命令：{n} 个运行中', { n: running })} aria-label={t('后台命令：{n} 个运行中', { n: running })} onClick={() => toggleSmallWindow('jobs')}>
           <Icon name="background" />

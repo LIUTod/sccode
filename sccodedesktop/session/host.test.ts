@@ -952,6 +952,9 @@ describe('carrying on after the program stopped', () => {
     expect(host.carryOn()).toEqual(['20261222T000004Z-dddd']);
     const folder = sessionFolder(host.home, '20261222T000004Z-dddd');
     await until(() => readRecord(folder).lines.some((line) => line.kind === 'turn-end' && line.n === 2));
+    // Nothing was said in either: a session set to work on a goal is called by it.
+    const { sessions } = await ask<Extract<Response, { sessions: unknown }>>({ kind: 'sessions' });
+    expect(sessions.map((one) => one.title)).toEqual(['Keep the docs current.', 'Keep the docs current.']);
     const news = readRecord(folder).lines.find((line) => line.kind === 'said' && line.who === 'app' && line.text?.includes('Turn 2 of it') === true);
     expect(news).toBeDefined();
   });

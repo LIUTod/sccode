@@ -115,7 +115,7 @@ const safe = (name: string): string => name.replace(/[^A-Za-z0-9_-]/g, '_');
 
 /** What a tool's name begins with when it only reads; and what says, anywhere in it, that it does more. */
 const READS = /^(?:get|list|search|find|read|fetch|describe|show|view|lookup|count)$/;
-const DOES_MORE = /^(?:and|or|then|create|add|update|set|upsert|insert|edit|write|replace|rename|move|delete|remove|clear|reset|send|save|store|mark|close|run|execute|exec|call|invoke)$/;
+const DOES_MORE = /^(?:and|or|then|create|add|update|set|upsert|insert|edit|write|replace|rename|move|delete|remove|clear|reset|send|save|store|mark|close|run|execute|exec|call|invoke|click|tap|fill|submit|upload|drag|drop|apply|install|uninstall|publish|deploy|approve|cancel|kill|purge|enable|disable)$/;
 /** Many services leave out whether a tool only reads: its name tells, unless they say that it does not. The service's own name may stand first. */
 export function looksByName(service: string, { name, annotations }: Pick<Tool, 'name' | 'annotations'>): boolean {
   if (annotations?.readOnlyHint === false || annotations?.destructiveHint === true) return false;

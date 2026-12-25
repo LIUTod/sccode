@@ -1,6 +1,6 @@
 /** The main process's part of one area: changes, undo, review, project files. */
 
-import { copyFile, stat, mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 
@@ -93,8 +93,9 @@ export function changes(kit: MainKit): void {
     return 'opened';
   });
   if (kit.selftest === undefined) return;
-  // The self-test's own hands: a file changed or made as an editor would, and the window at another size.
+  // The self-test's own hands: a file changed, made or taken away as an editor would, and the window at another size.
   kit.answer('changes.test-write', async (project, path, content) => writeFile(join(await files.place(text(project), dirname(text(path))), basename(text(path))), text(content)));
+  kit.answer('changes.test-remove', async (project, path) => rm(join(await files.place(text(project), dirname(text(path))), basename(text(path))), { force: true }));
   // An empty folder beside the project.
   kit.answer('changes.test-folder', async (project, name) => {
     const made = join(dirname(text(project)), basename(text(name)));

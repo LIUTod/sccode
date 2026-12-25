@@ -8,7 +8,7 @@ import { getPrefs, NO_BACKING, setPrefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { openTasks } from '../taskview.ts';
-import { openSessions } from '../sessionsview.ts';
+import { leave, openSessions } from '../sessionsview.ts';
 import { folderName } from '../workbench.tsx';
 import { pause, present, running, setField, sizeTo, slashed, until, type AreaWalk } from './kit.ts';
 import { fits, plain } from './sight.ts';
@@ -200,7 +200,9 @@ export const walk: AreaWalk = {
     'usage-point': '方向鍵停在一天上，提示寫著 token 和輪數',
   },
   async run({ step }) {
-    // One that ends in front of the person: of a time away that takes it in, it is nothing new.
+    // One that ends in front of the person: of a time away that takes it in, it is nothing new. Its turn makes this file,
+    // whatever the walks before left of it.
+    await bridge.call('changes.test-remove', bridge.selftestProject, 'docs/build.md');
     await actions.newSession(bridge.selftestProject);
     await until(() => getState().active !== BENCH);
     const watched = getState().active;
@@ -460,6 +462,11 @@ async function menuOf(on: HTMLElement | undefined): Promise<void> {
 async function listing(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void> {
   actions.activate(BENCH);
   await until(() => bench.get().owed.length > 0, 5000);
+  // Left at what other apps have, as when a session brought in is opened from there: the key gives the field all the same.
+  openSessions({ page: {} });
+  await until(() => present('.is-sessions') && !present(FIELD), 3000);
+  leave();
+  await until(() => !present('.is-sessions'), 3000);
   commandK();
   const focused = await until(() => document.activeElement?.matches(FIELD) === true, 3000);
   // What another area looked for and opened something from stands for some minutes.

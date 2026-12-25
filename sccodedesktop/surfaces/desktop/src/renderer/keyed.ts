@@ -93,7 +93,7 @@ export function pageAct(subject: string): PageAct | undefined {
   return undefined;
 }
 
-export type RuleKindWords = 'command' | 'folder' | 'reading' | 'site' | 'pages' | 'service' | 'unattended' | 'typing' | 'other';
+export type RuleKindWords = 'command' | 'folder' | 'opened' | 'reading' | 'site' | 'pages' | 'service' | 'unattended' | 'typing' | 'other';
 
 /** The rule a yes "for this session" or "always" would keep, as its parts; undefined when none is offered. */
 export function ruleWords(rule: string | undefined): { readonly kind: RuleKindWords; readonly subject: string; readonly unconfined: boolean } | undefined {
@@ -104,6 +104,7 @@ export function ruleWords(rule: string | undefined): { readonly kind: RuleKindWo
   if (typing !== null) return { kind: 'typing', subject: typing[1]!, unconfined: false };
   const simple: readonly (readonly [string, RuleKindWords])[] = [
     ['writing in ', 'folder'],
+    ['commands writing in ', 'opened'],
     ['reading in ', 'reading'],
     ['reading pages on ', 'site'],
     ['the outside service ', 'service'],
@@ -116,13 +117,13 @@ export function ruleWords(rule: string | undefined): { readonly kind: RuleKindWo
 }
 
 /** The parts of a rule as it is kept (`home/store/rules.ts`), the same as those read from the lock's words. */
-export function partsOfRule(rule: { readonly allow?: string; readonly deny?: string; readonly command?: string; readonly unconfined?: boolean; readonly path?: string; readonly tool?: string; readonly host?: string }): { readonly kind: RuleKindWords; readonly subject: string; readonly unconfined: boolean } {
+export function partsOfRule(rule: { readonly allow?: string; readonly deny?: string; readonly command?: string; readonly unconfined?: boolean; readonly path?: string; readonly opens?: boolean; readonly tool?: string; readonly host?: string }): { readonly kind: RuleKindWords; readonly subject: string; readonly unconfined: boolean } {
   const unconfined = rule.unconfined === true;
   switch (rule.allow ?? rule.deny) {
     case 'run':
       return { kind: 'command', subject: rule.command ?? '', unconfined };
     case 'write':
-      return { kind: 'folder', subject: rule.path ?? '', unconfined: false };
+      return { kind: rule.opens === true ? 'opened' : 'folder', subject: rule.path ?? '', unconfined: false };
     case 'read':
       return { kind: 'reading', subject: rule.path ?? '', unconfined: false };
     case 'fetch':

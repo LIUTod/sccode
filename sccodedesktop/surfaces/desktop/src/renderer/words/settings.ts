@@ -283,6 +283,7 @@ export const words: Readonly<Record<string, string>> = {
   '已发送。未显示时，在系统设置的通知中允许 sccode。': 'Sent. If it does not appear, allow sccode under Notifications in the system settings.',
   '运行': 'Run',
   '写入': 'Write to',
+  '命令写入': 'Commands write to',
   '读取': 'Read',
   '其他操作': 'Other actions',
   '内容不能为空': 'This field is required',

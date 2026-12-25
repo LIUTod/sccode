@@ -31,6 +31,9 @@ const taskOf = (request: Request): string => {
   return first?.role === 'user' && first.parts[0]?.type === 'text' ? first.parts[0].text : '';
 };
 
+/** The time stands still unless a test moves it: a report says how long a member worked, and a slow computer takes a second where a fast one does not. */
+const still = (): Date => new Date(Date.UTC(2026, 11, 17, 9));
+
 function setup(lead: (request: Request) => Answer | Promise<Answer>, member: (request: Request, signal: AbortSignal) => Answer | Promise<Answer>, more: Partial<SessionSetup> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'sccode-member-'));
   made.push(root);
@@ -44,7 +47,7 @@ function setup(lead: (request: Request) => Answer | Promise<Answer>, member: (re
       return isMember(request) ? member(request, signal) : lead(request);
     },
   };
-  const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', ...more });
+  const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: still, ...more });
   open.push(session);
   return { home, project, session, asked, model };
 }
@@ -257,7 +260,7 @@ describe('members', () => {
     await session.close();
     open.splice(open.indexOf(session), 1);
     const model: Model = { ask: async () => said('Should not be asked.') };
-    const again = openSession({ home, project, model, id: session.id, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC' });
+    const again = openSession({ home, project, model, id: session.id, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: still });
     open.push(again);
     expect(await again.send('more')).toEqual({ reason: 'budget' });
   });
@@ -755,7 +758,7 @@ describe('a member sent back to its work', () => {
     );
     await made.session.send('Have the tests looked at.');
     await made.session.close();
-    const again = openSession({ home: made.home, project: made.project, model: { ask: async (request, signal) => made.model.ask(request, signal, () => undefined) }, id: made.session.id, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC' });
+    const again = openSession({ home: made.home, project: made.project, model: { ask: async (request, signal) => made.model.ask(request, signal, () => undefined) }, id: made.session.id, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: still });
     open.push(again);
     await again.send('Have them fixed.');
     expect(seen[1]!.join('\n')).toContain('Two fail.');
@@ -781,7 +784,7 @@ describe('a member sent back to its work', () => {
     await made.session.send('Have it looked at.');
     await made.session.close();
     const questions: string[] = [];
-    const again = openSession({ home: made.home, project: made.project, model: { ask: async (request, signal) => made.model.ask(request, signal, () => undefined) }, id: made.session.id, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', ask: async ({ why }) => (questions.push(why), false) });
+    const again = openSession({ home: made.home, project: made.project, model: { ask: async (request, signal) => made.model.ask(request, signal, () => undefined) }, id: made.session.id, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: still, ask: async ({ why }) => (questions.push(why), false) });
     open.push(again);
     again.setMode('ask');
     await again.send('Have it written.');

@@ -64,8 +64,9 @@ const kept = (name: string): HTMLElement | undefined => all('.undo-preview .kept
 /** Files written by others while a turn ran, and a command it left running: told apart in the preview, stopped from it. */
 async function beside(step: Walk['step']): Promise<void> {
   await turn('beside', async () => {
-    // After the snapshot the turn begins with, before any command runs; then beside the one in the background.
-    await until(() => getState().sessions[getState().active]?.lines.some((line) => line.kind === 'turn-start') === true, 10_000);
+    // After the snapshot the turn begins with, which is taken beside its first request, before any command runs; then
+    // beside the one in the background.
+    await until(() => getState().sessions[getState().active]?.lines.some((line) => line.kind === 'snapshot' && line.edge === 'start') === true, 20_000);
     await put('docs/会议记录.md', '周三 10:00 讨论超时。\n');
     await put('docs/录屏.mov', ' '.repeat(12_000_000));
     await until(() => (approveAll(), words('.chat').includes('preview.txt')), 10_000);

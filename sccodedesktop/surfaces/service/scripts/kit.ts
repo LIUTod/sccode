@@ -14,7 +14,7 @@ export interface ScriptKit {
   wait(ms: number): Promise<void>;
   /** Given, before a wait to ask again: how to end that wait now (the person pressed it). */
   readonly waiting?: Parameters<Ask>[3];
-  /** What the person (or the program) last said. */
+  /** What the person (or the program by itself) last said; what is told beside the work is not it (`fake.ts`). */
   readonly last: string;
   /** The model's answers so far since those words: which step of a script this is. */
   readonly step: number;

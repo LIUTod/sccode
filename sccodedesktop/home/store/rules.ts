@@ -22,6 +22,8 @@ export type Rule = ({ readonly allow: RuleKind; readonly deny?: never } | { read
   readonly unconfined?: boolean;
   /** For `write`: the folder or file (absolute). For `read`: the folder or file; allowed, it is one that holds keys, since reading any other asks nothing. */
   readonly path?: string;
+  /** For `write`: the folder is open to what commands run as well, as one asked for it to be; without it the rule is of files written by the hand alone. */
+  readonly opens?: boolean;
   /** For `service`: `<service>.<tool>`, or a whole `<service>`. */
   readonly tool?: string;
   /** For `fetch`: the site (an address's host, lower case). */

@@ -100,7 +100,8 @@ describe('the person\'s rules', () => {
     expect(describeRule({ allow: 'type', command: 'python3' })).toBe('typing into python3 in its terminals');
     expect(describeRule({ deny: 'type' })).toBe('typing into programs in its terminals');
     // A whole folder: that folder, not the one it is in.
-    expect(offerFor({ kind: 'write', path: '/Users/me/.review-bot', folder: true })).toEqual({ allow: 'write', path: '/Users/me/.review-bot' });
+    expect(offerFor({ kind: 'write', path: '/Users/me/.review-bot', folder: true })).toEqual({ allow: 'write', path: '/Users/me/.review-bot', opens: true });
+    expect(describeRule({ allow: 'write', path: '/x', opens: true })).toBe('commands writing in /x');
   });
 
   it('what is offered to remember: a command\'s first word or two, the folder written in, the tool; said in words', () => {

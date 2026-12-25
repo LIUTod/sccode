@@ -22,17 +22,17 @@ const type = (selector: string, value: string): void => {
   its.dispatchEvent(new Event('input', { bubbles: true }));
 };
 const two = (n: number): string => String(n).padStart(2, '0');
-/** A task for the minute it is: the host's next beat runs it. */
+/** A task for the minute that comes next: the host's first beat in it runs it. */
 async function onceNow(name: string): Promise<string> {
-  // Not in the last seconds of a minute: the minute it is made in is the one it is for.
-  const now = new Date();
-  if (now.getSeconds() > 55) await pause(6000);
-  const at = new Date();
+  // Not made in the last seconds of a minute: the next one is still to come when it is saved.
+  if (new Date().getSeconds() > 55) await pause(6000);
+  const at = new Date(Date.now() + 60_000);
   const answer = await actions.ask({
     kind: 'save-schedule',
-    set: { name, task: '步骤：检查链接', project: bridge.selftestProject, every: { kind: 'once', at: `${String(at.getFullYear())}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes() + 1 > 59 ? at.getMinutes() : at.getMinutes() + 1)}` }, timeZone: localZone(), budget: 200_000 },
+    set: { name, task: '步骤：检查链接', project: bridge.selftestProject, every: { kind: 'once', at: `${String(at.getFullYear())}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}` }, timeZone: localZone(), budget: 200_000 },
   });
-  return 'schedule' in answer ? answer.schedule.id : '';
+  if (!('schedule' in answer)) throw new Error(`the task ${name} was not saved: ${JSON.stringify(answer)}`);
+  return answer.schedule.id;
 }
 /** To the next minute and the beat after it. */
 const BEAT = 100_000;

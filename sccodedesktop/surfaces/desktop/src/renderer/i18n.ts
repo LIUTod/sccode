@@ -263,6 +263,7 @@ export const EN: Readonly<Record<string, string>> = {
   开头的命令: '',
   '（不经沙箱）': ' (outside the sandbox)',
   在: 'writing in ',
+  命令在: 'commands writing in ',
   中写入: '',
   写入文件: 'writing the file ',
   访问: 'reading pages on ',

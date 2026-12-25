@@ -24,7 +24,7 @@ export interface AllowedRow {
 }
 
 /** What a rule is about, before its command, folder or site. */
-export const RULE_ABOUT: Readonly<Record<RuleKindWords, string>> = { command: phrase('运行'), folder: phrase('写入'), reading: phrase('读取'), site: phrase('访问|about'), service: phrase('使用 MCP 服务'), pages: phrase('操作网页'), typing: phrase('在终端的程序中输入'), unattended: phrase('设置无人值守的任务'), other: phrase('其他操作') };
+export const RULE_ABOUT: Readonly<Record<RuleKindWords, string>> = { command: phrase('运行'), folder: phrase('写入'), opened: phrase('命令写入'), reading: phrase('读取'), site: phrase('访问|about'), service: phrase('使用 MCP 服务'), pages: phrase('操作网页'), typing: phrase('在终端的程序中输入'), unattended: phrase('设置无人值守的任务'), other: phrase('其他操作') };
 
 const same = (a: { readonly session: string; readonly rule: Rule }, b: { readonly session: string; readonly rule: Rule }): boolean => a.session === b.session && JSON.stringify(a.rule) === JSON.stringify(b.rule);
 

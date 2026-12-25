@@ -215,7 +215,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
 
   /** The table a command is shut in to: with the folders opened to it, and those a rule of the person's opens to all. Python keeps the one it began with, and what it holds. */
   const opening = (places: Places, action: Extract<Action, { kind: 'run' }>): Places => {
-    const theirs = (setup.rules?.() ?? []).flatMap((rule) => (rule.allow === 'write' && rule.path !== undefined && isFolder(rule.path) && isOwn(rule.path) ? [real(rule.path)] : []));
+    const theirs = (setup.rules?.() ?? []).flatMap((rule) => (rule.allow === 'write' && rule.opens === true && rule.path !== undefined && isFolder(rule.path) && isOwn(rule.path) ? [real(rule.path)] : []));
     if (action.shell === undefined) return places;
     const opened = [...new Set([...theirs, ...(action.opens ?? [])])].filter((path) => writeVerdict(path, places) === 'outside');
     return opened.length === 0 ? places : { ...places, opened };

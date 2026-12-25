@@ -33,18 +33,30 @@ export function connectService(socket: string, take: (message: unknown) => void,
   });
 }
 
-/** Connects; when nothing listens, calls `start` once and tries again for up to `waitMs`. */
-export async function reachService(socket: string, start: () => void, take: (message: unknown) => void, closed: () => void, waitMs = 8000): Promise<ServiceLink> {
+/**
+ * Connects; when nothing listens, calls `start` and tries again for up to `waitMs`. `held`: whether a service still has
+ * its place. One that is leaving listens no more and has its place for a while yet, and one started then ends at once:
+ * another is started when the place is free, and has as long.
+ */
+export async function reachService(socket: string, start: () => void, take: (message: unknown) => void, closed: () => void, { held = () => false, waitMs = 8000 }: { readonly held?: () => boolean; readonly waitMs?: number } = {}): Promise<ServiceLink> {
   try {
     return await connectService(socket, take, closed);
   } catch {
-    start();
+    // Started below.
   }
-  const until = Date.now() + waitMs;
+  let behind = held();
+  start();
+  // One that leaves has up to ten seconds for it (`service.ts`).
+  let until = Date.now() + waitMs + (behind ? 4000 : 0);
   for (;;) {
     try {
       return await connectService(socket, take, closed);
     } catch (error) {
+      if (behind && !held()) {
+        behind = false;
+        start();
+        until = Date.now() + waitMs;
+      }
       if (Date.now() > until) throw error;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readCatalog } from '../../../../../model/catalog.ts';
 import { shippedCatalog } from '../../../../../model/shipped.ts';
 
-import { addressOf, arranged, blanksIn, filled, keyFault, listed, nameFor, savedKeys, searched, windowOf, wordsOf, type Provider } from './services.ts';
+import { addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed, nameFor, savedKeys, searched, windowOf, wordsOf, type Provider } from './services.ts';
 import { keyPageFor } from './keypages.ts';
 import { familyOf, KNOWN, titleOf, usualIds } from './known.ts';
 import { SPONSOR } from './sponsored.ts';
@@ -75,6 +75,12 @@ describe('choosing a service', () => {
     expect(addressOf('http://nas/v1')).toBe('http://nas/v1');
     expect(addressOf('gpu-box:8000/v1')).toBe('http://gpu-box:8000/v1');
     for (const bad of ['', 'word/v1', 'http://', 'not an address', 'ftp://x.example', 'word']) expect(addressOf(bad), bad).toBeUndefined();
+  });
+
+  it('a key goes out by itself only to a known service at its own address, not to one half typed', () => {
+    expect(atItsOwn(SPONSOR, addressOf(SPONSOR.baseUrl))).toBe(true);
+    for (const typed of ['https://todapi.wo', 'https://todapi.work.example/v1', 'http://todapi.work/v1', 'https://todapi.work/v', '']) expect(atItsOwn(SPONSOR, addressOf(typed)), typed).toBe(false);
+    expect(atItsOwn(undefined, addressOf('https://x.example/v1'))).toBe(false);
   });
 });
 

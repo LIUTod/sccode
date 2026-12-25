@@ -1,26 +1,32 @@
 /** web.search: what is a result and what is the engine's own, engines passed over, and what is said when none has any. */
 
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { HandContext, HandResult } from '@sccode/kernel';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
-import { findBrowser } from './browser.ts';
+import { browserOn } from './browser.ts';
 import type { Action, Lock } from './lock/lock.ts';
 import { ENGINES, fits, plainHeadings, resultsIn, webSearchHand, type EngineSpec, type SearchHand, type SearchSetup } from './search.ts';
+import { takeAway } from './testing.ts';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'sccode-search-')));
 const open: SearchHand[] = [];
 afterEach(async () => void (await Promise.all(open.splice(0).map((one) => one.close()))));
-afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+afterAll(() => takeAway([root]));
+
+/** This computer's browser, by its place: looked for in the few settings a test passes on, it is found on no Windows computer. */
+const found = browserOn();
+/** No test asks a real engine: none is there unless the test names it, and a request that is not made up fails. */
+const noNetwork = (async (address: unknown) => Promise.reject(new Error(`a test asked the network for ${String(address)}`))) as typeof fetch;
 
 function setup(more: Partial<SearchSetup> = {}, allow = true) {
   const asked: Action[] = [];
   const gates: unknown[] = [];
   const lock = { check: async (action: Action) => (asked.push(action), allow ? { allow, by: 'rule', rule: 'reads' } : { allow, by: 'person', note: 'The person said no.' }) } as unknown as Lock;
-  const its = webSearchHand({ profile: join(root, 'browser'), files: root, lock, env: { SCCODE_BROWSER_NO_SANDBOX: process.env['SCCODE_BROWSER_NO_SANDBOX'] }, ...more });
+  const its = webSearchHand({ profile: join(root, 'browser'), files: root, lock, env: { SCCODE_BROWSER_NO_SANDBOX: process.env['SCCODE_BROWSER_NO_SANDBOX'] }, ...(found === undefined ? {} : { found }), engines: [], fetch: noNetwork, ...more });
   open.push(its);
   const search = (query: unknown, signal = new AbortController().signal): Promise<HandResult> => its.hand.run({ query }, { call: 'c1', signal, gate: (one: unknown) => gates.push(one), progress: () => undefined } as unknown as HandContext);
   return { search, asked, gates };
@@ -101,7 +107,7 @@ describe('without a browser', () => {
   });
 });
 
-describe.skipIf(findBrowser() === undefined)('in the browser', () => {
+describe.skipIf(found === undefined)('in the browser', () => {
   /** An engine of this test's: the same page, whatever is looked for. */
   const engine = (name: string, body: string): EngineSpec => ({ name, url: `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><title>${name}</title><body>${body}`)}<!--%s-->`, own: /(?:^|\.)engine\.example$/ });
   const LIST = `<h1>Results</h1><ol>${['Tray', 'Menu', 'Icon'].map((title, n) => `<li><div><a href="https://${title.toLowerCase()}.example/${String(n)}"><h2>${title} of the app</h2><cite>https://${title.toLowerCase()}.example › docs</cite></a></div><button>More about this result, and quite a lot of words on it here</button><div><span>2026-01-0${String(n + 1)} — </span><span>The ${title.toLowerCase()} is <em>said</em> here.</span></div></li>`).join('')}<li><h2><a href="https://www.engine.example/ads">Bought</a></h2></li></ol>`;

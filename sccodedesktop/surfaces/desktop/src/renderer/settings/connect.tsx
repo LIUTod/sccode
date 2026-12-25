@@ -24,7 +24,7 @@ import { changeConnections, factsOf, KeyPage, taken, tries, Trouble, tryConnecti
 import { Field, Stands, Tick, usePointed } from './parts.tsx';
 import { Sponsor } from './sponsor.tsx';
 import type { Preset } from './sponsored.ts';
-import { addressOf, arranged, blanksIn, filled, keyFault, listed as listedBy, nameFor, savedKeys, searched, windowOf, wordsOf, type SavedKey, type CatalogModel, type Provider } from './services.ts';
+import { addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed as listedBy, nameFor, savedKeys, searched, windowOf, wordsOf, type SavedKey, type CatalogModel, type Provider } from './services.ts';
 import { fieldOf, type Failed, type Tried } from './trouble.ts';
 import { protocolName } from './whose.ts';
 
@@ -440,11 +440,12 @@ function Address({ first, preset, onKept }: { readonly first: boolean; readonly 
     setChosen([]);
   };
   const using = 'keyFrom' in key.use ? `from ${key.use.keyFrom}` : key.use.key;
+  const itsOwn = atItsOwn(preset, baseUrl);
   useEffect(() => {
-    if (preset === undefined || !key.given || key.fault !== undefined) return;
+    if (!itsOwn || !key.given || key.fault !== undefined) return;
     const timer = setTimeout(() => void list(), READ_MS);
     return () => (clearTimeout(timer), void (asked.current += 1));
-  }, [preset, baseUrl, protocol, using, key.fault]);
+  }, [itsOwn, baseUrl, protocol, using, key.fault]);
   // What the catalogue knows of a model by that name: the services beside a gateway have the same.
   const known = catalog.use((now) => now.list);
   const windows = useMemo(() => new Map(preset === undefined ? [] : models.map((id) => [id, windowOf(known ?? [], id)] as const)), [preset, known, listed]);

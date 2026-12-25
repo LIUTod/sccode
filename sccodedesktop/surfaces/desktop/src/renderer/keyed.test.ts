@@ -54,6 +54,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
     expect(ruleWords('commands beginning "pnpm test"')).toEqual({ kind: 'command', subject: 'pnpm test', unconfined: false });
     expect(ruleWords('commands beginning "npm i", run without the lock')).toEqual({ kind: 'command', subject: 'npm i', unconfined: true });
     expect(ruleWords('writing in /p/src')).toEqual({ kind: 'folder', subject: '/p/src', unconfined: false });
+    expect(ruleWords('commands writing in /p/x')).toEqual({ kind: 'opened', subject: '/p/x', unconfined: false });
     expect(ruleWords('reading in /p/.env')).toEqual({ kind: 'reading', subject: '/p/.env', unconfined: false });
     expect(ruleWords('reading pages on docs.example.com')).toEqual({ kind: 'site', subject: 'docs.example.com', unconfined: false });
     expect(ruleWords('acting on web pages')).toEqual({ kind: 'pages', subject: '', unconfined: false });

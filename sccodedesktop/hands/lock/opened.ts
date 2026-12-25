@@ -47,6 +47,8 @@ export function isOwn(folder: string, user = homedir(), env: Readonly<Record<str
   if (dirname(path) === path || dirname(dirname(path)) === dirname(path) || inside(home, path) || holdsKeys(path)) return false;
   const onPath = (env['PATH'] ?? env['Path'] ?? '').split(delimiter).filter((one) => isAbsolute(one)).map(real);
   if (onPath.some((one) => inside(one, path) || inside(path, one))) return false;
+  // A repository's hooks run by themselves, whoever works in it next.
+  for (let at = path; at !== home && dirname(at) !== at; at = dirname(at)) if (existsSync(join(at, '.git'))) return false;
   if (inside(path, home)) {
     const its = folded(relative(home, path));
     return !SHARED.has(its) && !STARTS.some((one) => meets(its, one.toLowerCase()));
@@ -73,9 +75,9 @@ export function madeFor(folders: readonly string[]): void {
 
 /** What programs print when the sandbox refuses: other refusals (a file of another user) are worded otherwise. */
 const SAYS_NO = /operation not permitted|read-only file system|\bEPERM\b|\bEROFS\b/i;
-const IN_QUOTES = /(["'`])((?:~[\\/]|\/)[^"'`\n]*)\1|[‘“]((?:~[\\/]|\/)[^’”\n]*)[’”]/g;
+const IN_QUOTES = /(["'`])((?:~[\\/]|\/|[A-Za-z]:[\\/])[^"'`\n]*)\1|[‘“]((?:~[\\/]|\/|[A-Za-z]:[\\/])[^’”\n]*)[’”]/g;
 /** Up to a colon or the end of the line, for a name with spaces; and up to the first space. */
-const BARE = /(?:^|[\s:=(])((?:~\/|\/)(?:[^:"'`\n]|:(?=\S))*)/g;
+const BARE = /(?:^|[\s:=(])((?:~\/|\/|[A-Za-z]:[\\/])(?:[^:"'`\n]|:(?=\S))*)/g;
 /** How many are named. */
 const NAMED = 2;
 

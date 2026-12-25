@@ -71,10 +71,10 @@ export function openSessions(at: { readonly query?: string; readonly project?: s
 }
 /** ⌘K / Ctrl+K: the window with its field ready; pressed there, it closes. */
 export function sessionsKey(): void {
-  if (!isOpen()) toggleSmallWindow('sessions');
-  else if (document.activeElement === field()) closeSmallWindow();
-  else {
-    if (view.get().page !== undefined) change({ page: undefined });
-    requestAnimationFrame(toField);
-  }
+  const there = isOpen();
+  if (there && document.activeElement === field()) return closeSmallWindow();
+  // What other apps have is a page without the field, and may be what was left standing.
+  if (view.get().page !== undefined) change({ page: undefined });
+  if (there) requestAnimationFrame(toField);
+  else toggleSmallWindow('sessions');
 }

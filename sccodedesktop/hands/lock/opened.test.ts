@@ -2,7 +2,7 @@
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 import type { Rule } from '@sccode/home/store';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -36,9 +36,16 @@ function world(mode: Mode = 'ask', { rules = [], say = false, confinement = shut
 }
 
 describe('a program\'s own folder', () => {
+  it('is no repository, nor a folder in one: what is left among its hooks runs by itself', () => {
+    const user = real(mkdtempSync(join(tmpdir(), 'sccode-own-')));
+    made.push(user);
+    for (const path of ['work/tool/.git', 'work/tool/src', '.tool/run', '.git']) mkdirSync(join(user, path), { recursive: true });
+    expect(['work/tool', 'work/tool/src', '.tool', '.tool/run'].map((path) => isOwn(join(user, path), user, {}))).toEqual([false, false, true, true]);
+  });
+
   it('is one in the person\'s folder that nothing starts from, no other program shares, and that holds no sign-ins', () => {
     const user = '/home/person';
-    const own = (path: string, env = { PATH: '/usr/bin:/home/person/.tool/bin' }): boolean => isOwn(join(user, path), user, env);
+    const own = (path: string, env = { PATH: ['/usr/bin', '/home/person/.tool/bin'].join(delimiter) }): boolean => isOwn(join(user, path), user, env);
     for (const path of ['.own', '.own/run', '.config/tool', '.local/share/tool', '.local/state/tool', 'Library/Application Support/Tool', 'AppData/Roaming/Tool', 'work/other-project', '.tool/run']) expect([path, own(path)]).toEqual([path, true]);
     for (const path of [
       '', '..', '../..', '.config', '.local', '.local/share', 'Library', 'Library/Application Support', 'Documents', 'Desktop',
@@ -67,10 +74,12 @@ describe('opened to a command', () => {
     expect(asked).toEqual([]);
     expect([join(own, 'run', 's.sock'), join(user, '.zshrc'), join(user, '.sccode', 'rules.json'), join(project, 'a')].map((path) => writeVerdict(path, within!))).toEqual(['writable', 'outside', 'wall', 'writable']);
     expect(writeVerdict(own, (await lock.check(run('tool'), signal)).within!)).toBe('outside');
-    await lock.check(run(`rm -rf ${own}/run`, { opens: [own] }), signal);
-    expect(asked).toEqual([{ why: `cannot be taken back: rm -rf ${own}/run`, offers: 0, dangers: 1 }]);
+    // In quotes: bare, a shell takes the backslashes of a path on Windows away.
+    const deletes = `rm -rf '${join(own, 'run')}'`;
+    await lock.check(run(deletes, { opens: [own] }), signal);
+    expect(asked).toEqual([{ why: `cannot be taken back: ${deletes}`, offers: 0, dangers: 1 }]);
     // Shut in without it, the system refuses that anyway.
-    await lock.check(run(`rm -rf ${own}/run`), signal);
+    await lock.check(run(deletes), signal);
     expect(asked).toHaveLength(1);
   });
 
@@ -81,7 +90,7 @@ describe('opened to a command', () => {
       const rules: Rule[] = [];
       const { lock, run, user: its } = world('ask', { rules });
       writeFileSync(join(its, 'notes.md'), '');
-      rules.push({ allow: 'write', path: rule(its) });
+      rules.push({ allow: 'write', path: rule(its), opens: true });
       return writeVerdict(path(its), (await lock.check(run('tool'), signal)).within!);
     };
     expect(await open((its) => join(its, '.ssh'), (its) => join(its, '.ssh', 'config'))).toBe('outside');

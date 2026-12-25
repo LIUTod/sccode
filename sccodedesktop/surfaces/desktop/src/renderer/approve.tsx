@@ -57,7 +57,7 @@ function RuleSaid({ rule, project, file = false }: { readonly rule: string; read
   const words = ruleWords(first);
   if (words === undefined) return null;
   // A folder of the project, or a file the rule is for alone, by its place in it; the project itself, and what lies elsewhere, whole.
-  const inner = words.kind === 'folder' ? within(words.subject, project) : '';
+  const inner = words.kind === 'folder' || words.kind === 'opened' ? within(words.subject, project) : '';
   const subject = <code title={words.subject}>{inner === '' || inner === words.subject ? words.subject : file ? inner : `${inner}/`}</code>;
   const what =
     words.kind === 'command' ? (
@@ -78,9 +78,9 @@ function RuleSaid({ rule, project, file = false }: { readonly rule: string; read
         {t('写入文件')}
         {subject}
       </>
-    ) : words.kind === 'folder' ? (
+    ) : words.kind === 'folder' || words.kind === 'opened' ? (
       <>
-        {t('在')}
+        {words.kind === 'opened' ? t('命令在') : t('在')}
         {subject}
         {t('中写入')}
       </>

@@ -13,7 +13,7 @@ import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { APP_SEED, openSession, type Session } from './session.ts';
 import type { UndoPlan } from './restore.ts';
-import { posixShell } from './testing.ts';
+import { posixShell, until } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -224,8 +224,10 @@ describe('many files', () => {
       calls({ tool: 'shell', args: { command: 'until [ -e ../go ]; do sleep 0.05; done; echo late > late.txt; sleep 20', background: true } }),
       done,
       async () => {
+        // The question is asked while the picture of the turn's beginning is still being taken: what is written before it is there is not the turn's.
+        await until(() => session.lines().some((line) => line.kind === 'snapshot' && line.turn === 2 && line.edge === 'start'));
         writeFileSync(at('../go'), '');
-        while (!existsSync(at('late.txt'))) await new Promise((wait) => setTimeout(wait, 20));
+        await until(() => existsSync(at('late.txt')));
         return done;
       },
     ]);

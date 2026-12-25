@@ -21,12 +21,12 @@ export function shelfOf(home: Home): Shelf {
 /** One nothing was ever said or run in, and that came from nowhere: opened and left. It has no place in a list. */
 export const empty = (digest: Digest): boolean => digest.turns === 0 && digest.commands === undefined && digest.from === undefined;
 
-/** `titled`: what another session is called, for a fork nothing was said in yet. */
+/** `titled`: what another session is called, for a fork nothing was said in yet. One set to work on a goal before anything was said is called by the goal. */
 export function summaryOf(digest: Digest, kept: KeptSession | undefined, running: boolean, titled?: (id: string) => string): SessionSummary {
   const { last, goal, from } = digest;
   const own = kept?.title ?? (digest.words !== '' ? unmarked(digest.words) : from !== undefined && 'imported' in from ? (from.title ?? '') : '');
   const source = own === '' && from !== undefined && 'session' in from ? (titled?.(from.session) ?? '') : '';
-  const title = own === '' ? source : own;
+  const title = own || source || (goal?.text ?? '');
   return {
     id: digest.id,
     project: digest.project,

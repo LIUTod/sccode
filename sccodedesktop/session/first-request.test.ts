@@ -64,7 +64,7 @@ describe('a snapshot that is slow', () => {
     { name: 'a file written', before: reads, call: { tool: 'write', args: { path: 'a.txt', content: 'after\n' } } },
     { name: 'a file edited', call: { tool: 'edit', args: { path: 'a.txt', old_string: 'before', new_string: 'after' } } },
     { name: 'a command', call: { tool: 'shell', args: { command: 'echo after > a.txt' } } },
-    { name: 'Python', call: { tool: 'python', args: { code: "open('a.txt', 'w').write('after\\n')" } } },
+    { name: 'Python', call: { tool: 'python', args: { code: "open('a.txt', 'w', newline='\\n').write('after\\n')" } } },
     { name: 'a member', call: { tool: 'member', args: { task: 'Change it.' } }, member: calls({ tool: 'shell', args: { command: 'echo after > a.txt' } }) },
   ];
   it.each(touches)('$name, the model is asked at once, the file is touched only once it is there, and an undo puts it back', async ({ before, call, member }) => {

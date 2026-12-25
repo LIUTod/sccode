@@ -30,6 +30,8 @@ const ask = async (text: string): Promise<void> => {
 /** Steps, one step under the person's hand, background commands, waiting and failing, messages. */
 async function everyday({ step }: Walk): Promise<void> {
   await actions.choose('mode', 'trust');
+  // Its steps make this file, whatever the walks before left of it.
+  await bridge.call('changes.test-remove', bridge.selftestProject, 'src/timeout.ts');
   // Steps of every kind: one line; the failed one stays under it, open to what it says.
   await ask('步骤：逐项');
   await ended();
@@ -395,14 +397,11 @@ async function smooth({ step }: Walk): Promise<void> {
   // The walk of the settings took the model this session names away, and connected others.
   if (modelIn(getState(), LONG).gone) await actions.choose('model', getState().settings?.default ?? '');
 
-  /** The long answer, streamed into the session in front, at this computer's speed over `rate`. */
-  const streamed = async (name: string, rate: number): Promise<boolean> => {
-    await slowed(rate);
-    const before = await counters(true);
-    await actions.send('流畅度：长回答');
-    if (!(await until(running, 5000))) return false;
-    const stop = watchFrames();
-    // Asked each time the words grew, once the view has had its chance to follow: this observer comes after the view's.
+  /**
+   * How often the view was not at its end when it had to be: asked at the next frame and each time the words grow, once
+   * the view has had its chance to follow, since this observer comes after the view's. A timer may look in between.
+   */
+  const watchEnd = (): (() => { readonly looks: number; readonly lost: number }) => {
     let lost = 0;
     let looks = 0;
     const looking = new ResizeObserver(() => {
@@ -410,10 +409,20 @@ async function smooth({ step }: Walk): Promise<void> {
       if (!atEnd()) lost += 1;
     });
     looking.observe(chat()!.firstElementChild!);
+    return () => (looking.disconnect(), { looks, lost });
+  };
+  /** The long answer, streamed into the session in front, at this computer's speed over `rate`. */
+  const streamed = async (name: string, rate: number): Promise<boolean> => {
+    await slowed(rate);
+    const before = await counters(true);
+    await actions.send('流畅度：长回答');
+    if (!(await until(running, 5000))) return false;
+    const stop = watchFrames();
+    const looked = watchEnd();
     while (running()) {
       await pause(250);
     }
-    looking.disconnect();
+    const { looks, lost } = looked();
     const frames = stop();
     const after = await counters();
     await slowed(1);
@@ -447,8 +456,10 @@ async function smooth({ step }: Walk): Promise<void> {
     // Written out again it has a line or two of what was there; a chart drawn from its source has fewer words as well.
     if (now.row === was.row && now.words < was.words / 2) begunAgain += 1;
     await pause(300);
-    // Between the words being drawn and the view following them it is a line short of the end.
-    if (!(await until(atEnd, 300)) || present('.to-latest')) endLost += 1;
+    const looked = watchEnd();
+    await pause(200);
+    const { looks, lost } = looked();
+    if (looks === 0 || lost > 0 || present('.to-latest')) endLost += 1;
   }
   const still = running();
   await keepNumbers('switch', { begunAgain, endLost });

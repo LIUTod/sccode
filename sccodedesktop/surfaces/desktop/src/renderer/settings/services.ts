@@ -142,3 +142,10 @@ export function addressOf(text: string): string | undefined {
     return undefined;
   }
 }
+/**
+ * A known service whose address stands as it is known: only there is a key given sent by itself. An address being typed
+ * may at any moment be someone else's.
+ */
+export function atItsOwn(known: { readonly baseUrl: string } | undefined, address: string | undefined): boolean {
+  return known !== undefined && address !== undefined && address === addressOf(known.baseUrl);
+}

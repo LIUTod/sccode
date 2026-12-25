@@ -564,11 +564,22 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     if (what.length > 0) dangers.push({ kind: 'delete', start: call.start, end: call.end, what });
   };
 
-  /** The names a search looks for, when it looks for nothing else than names only programs make use of. */
+  /**
+   * Whether a search takes nothing else than names only programs make use of: each of its alternatives is by such a
+   * name. One without a name takes whatever the others left: `-name node_modules -prune -o -type f -delete` deletes all
+   * but what is made again.
+   */
   const looksForMadeAgain = (args: readonly (string | undefined)[]): boolean => {
-    const names = args.flatMap((arg, i) => (arg === '-name' || arg === '-iname' ? [args[i + 1]] : []));
-    const plain = !args.some((arg, i) => arg === '!' || arg === '-not' || arg === ',' || ((arg === '-o' || arg === '-or') && !['-name', '-iname', '-type'].includes(args[i + 1] ?? '')));
-    return names.length > 0 && plain && names.every((name) => name !== undefined && (MADE_AGAIN.has(name.toLowerCase()) || (/^\*[\w.]*$/.test(name) && MADE_AGAIN_FILE.test(name.slice(1)))));
+    if (args.some((arg) => arg === '!' || arg === '-not' || arg === ',')) return false;
+    const alternatives: (string | undefined)[][] = [[]];
+    for (const arg of args) {
+      if (arg === '-o' || arg === '-or') alternatives.push([]);
+      else alternatives.at(-1)!.push(arg);
+    }
+    return alternatives.every((one) => {
+      const names = one.flatMap((arg, i) => (arg === '-name' || arg === '-iname' ? [one[i + 1]] : []));
+      return names.length > 0 && names.every((name) => name !== undefined && (MADE_AGAIN.has(name.toLowerCase()) || (/^\*[\w.]*$/.test(name) && MADE_AGAIN_FILE.test(name.slice(1)))));
+    });
   };
 
   const judge = async (call: Call, cwd: string | undefined, source: string): Promise<void> => {
@@ -758,25 +769,30 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     const start = range?.start ?? words[0]!.start;
     const end = range?.end ?? command.end;
     // What it is handed through the pipe is known only then.
-    if (program === 'xargs' && args.some((arg, i) => arg === 'rm' && /^-[A-Za-z]*[rR]/.test(args[i + 1] ?? ''))) {
+    const deleter = program === 'xargs' ? args.findIndex((arg) => arg !== undefined && programOf(arg) === 'rm') : -1;
+    if (deleter >= 0 && args.slice(deleter + 1).some((arg) => arg === '--recursive' || /^-[A-Za-z]*[rR]/.test(arg ?? ''))) {
       const its = before?.then === '|' && programOf(before.words[0]!.text) === 'find' && looksForMadeAgain(before.words.map(({ text }) => text));
       if (!its) dangers.push({ kind: 'delete', start, end, what: [] });
       return;
     }
     // On another machine the files are its own: what is deleted there is said as it is named, and is in no snapshot.
     if (program === 'ssh') {
-      const text = runThere(words.slice(1));
-      if (text === undefined || depth >= 3) return;
-      for (const one of commandsIn(text) ?? []) {
-        const its = one.words.map((word) => word.text);
-        const from = its.findIndex((word) => !/^(?:sudo|doas|env|nohup|-\w+|\w+=.*)$/.test(word));
-        const [name = '', ...more] = its.slice(from < 0 ? its.length : from);
-        const does = programOf(name);
-        if (['rm', 'unlink', 'shred'].includes(does)) dangers.push({ kind: 'remote', start, end, what: more.filter((word) => !word.startsWith('-')).slice(0, NAMED) });
-        else if (does === 'find' ? more.includes('-delete') || more.includes('rm') : does === 'git' && more.includes('clean')) dangers.push({ kind: 'remote', start, end, what: [] });
-        else if (!['git', 'cd', 'pushd', 'popd', 'xargs', 'sqlite3', 'duckdb'].includes(does)) await run({ ...one, within: [...command.within, -1] }, undefined, depth + 1, text, { start, end });
-      }
-      return;
+      const there = async (text: string | undefined, deep: number): Promise<void> => {
+        if (text === undefined || deep >= 3) return;
+        for (const one of commandsIn(text) ?? []) {
+          const its = one.words.map((word) => word.text);
+          const from = its.findIndex((word) => !/^(?:sudo|doas|env|nohup|-\w+|\w+=.*)$/.test(word));
+          const [name = '', ...more] = its.slice(from < 0 ? its.length : from);
+          const does = programOf(name);
+          // A line given to a shell there is as much of that machine.
+          const given = more.findIndex((word) => /^-[a-z]*c$/.test(word));
+          if (SHELLS.has(does) && given >= 0) await there(more[given + 1], deep + 1);
+          else if (['rm', 'unlink', 'shred'].includes(does)) dangers.push({ kind: 'remote', start, end, what: more.filter((word) => !word.startsWith('-')).slice(0, NAMED) });
+          else if (does === 'find' ? more.includes('-delete') || more.includes('rm') : does === 'git' && more.includes('clean')) dangers.push({ kind: 'remote', start, end, what: [] });
+          else if (!['git', 'cd', 'pushd', 'popd', 'xargs', 'sqlite3', 'duckdb'].includes(does)) await run({ ...one, within: [...command.within, -1] }, undefined, deep + 1, text, { start, end });
+        }
+      };
+      return there(runThere(words.slice(1)), depth);
     }
     if (SHELLS.has(program) || program === 'eval') {
       const given = program === 'eval' ? (args.includes(undefined) ? undefined : known(args).join(' ')) : args[args.findIndex((arg) => arg !== undefined && /^-[a-z]*c$/.test(arg)) + 1];

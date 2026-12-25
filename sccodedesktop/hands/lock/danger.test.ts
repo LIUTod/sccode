@@ -115,7 +115,10 @@ describe('deleting', () => {
     expect(await what('find . -type d -name node_modules -prune -exec rm -rf {} +', bare)).toEqual([]);
     expect(await what("find . \\( -name '*.pyc' -o -name .DS_Store \\) -delete", bare)).toEqual([]);
     expect(await what('find . -name node_modules | xargs rm -rf', bare)).toEqual([]);
-    for (const line of ["find . -name '*.png' -delete", "find . -not -name '*.pyc' -delete", "find . -name '*.pyc' -o -delete", 'ls | xargs rm -rf']) {
+    expect(await what("find . -type d -name __pycache__ -o -type d -name node_modules | xargs rm -r", bare)).toEqual([]);
+    // All but what is made again.
+    const rest = ['-delete', '-exec rm -f {} +', '-print | xargs rm -rf'].map((end) => `find . -name node_modules -prune -o -type f ${end}`);
+    for (const line of [...rest, "find . -name '*.png' -delete", "find . -not -name '*.pyc' -delete", "find . -name '*.pyc' -o -delete", 'ls | xargs rm -rf', 'ls | xargs rm -f -r', 'ls | xargs -n 1 /bin/rm --recursive']) {
       expect(await what(line, bare), line).not.toEqual([]);
     }
   });
@@ -416,6 +419,7 @@ describe('reaching beyond this computer', () => {
     const what = async (line: string): Promise<unknown> => (await dangersIn(line, ground)).map((one) => [one.kind, ...one.what]);
     expect(await what('ssh box "cd /srv && sudo rm -rf app"')).toEqual([['remote', 'app']]);
     expect(await what("ssh -p 22 me@box 'find /srv -name x -delete'")).toEqual([['remote']]);
+    expect(await what(`ssh box "bash -c 'cd /srv && rm -rf app'"`)).toEqual([['remote', 'app']]);
     expect(await what('ssh box "docker compose down -v"')).toEqual([['volume']]);
     expect(await what(`ssh box "psql -c 'drop table a'"`)).toEqual([['database', 'a']]);
     expect(await what('ssh box "systemctl restart app"; ssh box "echo rm -rf x"')).toEqual([]);

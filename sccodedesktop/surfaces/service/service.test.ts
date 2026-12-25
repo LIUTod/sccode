@@ -1,6 +1,7 @@
 /** The service over its socket: two faces, one lock per home, leaving when idle, and staying when asked to. */
 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -20,7 +21,8 @@ const made: string[] = [];
 const services: Service[] = [];
 afterAll(async () => {
   for (const service of services) await service.close();
-  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  // Not in one go: what a service left without goes on closing its files here meanwhile.
+  for (const dir of made) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 /** A home and a project folder, under a short path: a socket's path has a length limit. */
@@ -466,33 +468,36 @@ describe('the service', () => {
     it.skipIf(process.platform === 'win32')('a program of a service deaf to its end is ended with it', async () => {
       const { home: at, project } = home();
       const deaf = join(project, 'deaf.sh');
-      writeFileSync(deaf, `#!/bin/sh\ntrap '' TERM HUP INT\necho $$ > '${join(project, 'pid')}'\nwhile :; do sleep 0.2; done\n`, { mode: 0o755 });
+      writeFileSync(deaf, `#!/bin/sh\ntrap '' TERM HUP INT\nwhile :; do echo . >> '${join(project, 'beats')}'; sleep 0.05; done\n`, { mode: 0o755 });
       const service = await startService({ home: at, host: { connect: answering(async () => words('done')), scheduleEveryMs: 0 }, graceMs: LONG });
       services.push(service);
       const a = await face(service.socket);
       expect(await a.ask({ kind: 'service-save', name: 'deaf', service: { command: deaf, args: '', env: {} }, add: true })).toMatchObject({ ok: true });
       void a.ask({ kind: 'service-test', name: 'deaf' });
-      await until(() => existsSync(join(project, 'pid')) && readFileSync(join(project, 'pid'), 'utf8').trim() !== '');
-      const pid = Number(readFileSync(join(project, 'pid'), 'utf8'));
-      const lives = (): boolean => {
-        try {
-          return process.kill(pid, 0);
-        } catch {
-          return false;
-        }
-      };
-      expect(lives()).toBe(true);
+      // By what it writes: shut in under Linux it has numbers of its own, which mean nothing out here.
+      const beats = (): number => (existsSync(join(project, 'beats')) ? readFileSync(join(project, 'beats')).length : 0);
+      await until(() => beats() > 0);
+      const begun = beats();
+      await until(() => beats() > begun);
       await service.close();
-      expect(lives()).toBe(false);
+      const left = beats();
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(beats()).toBe(left);
     });
 
     it('what does not end does not hold it for ever', async () => {
       const { home: at, project } = home();
       const said: string[] = [];
       let asked = false;
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
       // Hears no signal.
-      const hung: Ask = () => ((asked = true), new Promise(() => undefined));
-      const service = await startService({ home: at, host: { connect: answering(hung), scheduleEveryMs: 0 }, closeMs: 400, log: (line) => void said.push(line) });
+      const hung: Ask = async () => {
+        asked = true;
+        await released;
+        return words('late');
+      };
+      const service = await startService({ home: at, host: { connect: answering(hung), scheduleEveryMs: 0, shell: posixShell, env: process.env }, closeMs: 400, log: (line) => void said.push(line) });
       services.push(service);
       const a = await face(service.socket);
       await a.ask({ kind: 'save-settings', models });
@@ -502,6 +507,11 @@ describe('the service', () => {
       await service.close();
       expect(said).toContain('something did not end in time: leaving without it');
       expect(existsSync(join(at, 'service.lock'))).toBe(false);
+      // A service's process ends with it. This one goes on, and Windows takes away no file it holds open: the turn is let end, and the session closes after all.
+      const held = join(at, 'sessions', opened.session, 'writer.lock');
+      expect(existsSync(held)).toBe(true);
+      release();
+      await until(() => !existsSync(held));
     });
   });
 
@@ -515,6 +525,28 @@ describe('the service', () => {
       () => undefined,
     );
     expect(started).toBeDefined();
+    link.close();
+  });
+
+  it('reaching it while one that leaves still has its place: another is started once the place is free', async () => {
+    const { home: at } = home();
+    const { socket, lock } = servicePlace(at);
+    mkdirSync(at, { recursive: true });
+    writeFileSync(lock, 'leaving');
+    setTimeout(() => rmSync(lock), 700);
+    let starts = 0;
+    const link = await reachService(
+      socket,
+      () => {
+        starts += 1;
+        // As the service does: its place taken, it ends.
+        if (!existsSync(lock)) void startService({ home: at, host: { scheduleEveryMs: 0 }, graceMs: 60_000 }).then((service) => services.push(service));
+      },
+      () => undefined,
+      () => undefined,
+      { held: () => existsSync(lock) },
+    );
+    expect(starts).toBe(2);
     link.close();
   });
 });
