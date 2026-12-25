@@ -143,14 +143,10 @@ describe('started apart', () => {
 
 describe('the service itself', () => {
   const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
-  const until = async (check: () => boolean, ms = 15_000): Promise<void> => {
-    for (const end = Date.now() + ms; !check(); ) {
-      if (Date.now() > end) throw new Error('waited too long');
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  /** The most a start waits for, all together: the system asked twice when a process began (3 s each), the home's guard (5 s), the lock on commands tried twice (10 s each). */
+  const START_MS = 31_000;
 
-  it('a fault ends it: the cause is in the log and no word said is, no goodbye is said, and the next one says it was so', { timeout: 40_000 }, async () => {
+  it('a fault ends it: the cause is in the log and no word said is, no goodbye is said, and the next one says it was so', { timeout: 90_000 }, async () => {
     const root = folder();
     const home = join(root, 'h');
     const project = join(root, 'p');
@@ -161,9 +157,21 @@ describe('the service itself', () => {
       running.push(child);
       return child;
     };
+    const until = async (check: () => boolean, ms = 15_000): Promise<void> => {
+      for (const end = Date.now() + ms; !check(); ) {
+        if (Date.now() > end) throw new Error(`waited too long; its log until now:\n${logged()}`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    /** Until it has started; one that ends instead is not waited for. */
+    const begins = async (child: ChildProcess): Promise<void> => {
+      const said = `started (process ${String(child.pid)})`;
+      await until(() => logged().includes(said) || child.exitCode !== null || child.signalCode !== null, START_MS);
+      expect(logged()).toContain(said);
+    };
     const first = start();
     const over = new Promise<number | null>((done) => first.on('exit', done));
-    await until(() => logged().includes('started (process'));
+    await begins(first);
     const heard: Record<string, unknown>[] = [];
     let closed = false;
     const link = await connectService(servicePlace(home).socket, (message) => heard.push(message as Record<string, unknown>), () => (closed = true));
@@ -181,8 +189,7 @@ describe('the service itself', () => {
     expect(logged()).toMatch(/ a fault no one caught, leaving: TypeError: Cannot read properties of undefined \(reading 'state'\)\n    at /);
     expect(logged()).not.toContain('自检');
     expect(logged()).not.toMatch(/ left\n/);
-    start();
-    await until(() => (logged().match(/started \(process/g) ?? []).length === 2);
+    await begins(start());
     expect(logged()).toContain(` the one before it (process ${String(first.pid)}) ended without leaving`);
   });
 });
