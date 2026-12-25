@@ -29,9 +29,8 @@ export function announces(text: string): boolean {
   const sentences = words.split(/\n+|(?<=[。！!？?])(?=[^。！!？?])|(?<=\.)\s+/u);
   const last = sentences.pop() ?? '';
   const clauses = clausesOf(last);
-  if (NOT_YET.test(clauses.join(', '))) return false;
   const at = clauses.findIndex((clause) => SAYS.some((one) => one.test(clause)) && !DONE.test(clause));
-  if (at < 0) return false;
+  if (at < 0 || NOT_YET.test(clauses[at]!) || (at > 0 && CONDITION.test(clauses[at - 1]!)) || clauses.some((clause, n) => n !== at && (HANDS.test(clause) || (n > at && CONDITION.test(clause))))) return false;
   // It goes on once the person has done what it asks of them: 请先告诉我用哪个，我再继续.
   const ahead = clauses.slice(0, at).filter((clause) => !OWN.test(clause));
   if (ahead.some((clause) => ASKS.test(clause))) return false;
@@ -40,7 +39,7 @@ export function announces(text: string): boolean {
 /** What a sentence is made of, without what asks for no more than a moment. */
 const clausesOf = (sentence: string): string[] =>
   sentence
-    .split(/[，,；;、—–]/u)
+    .split(/[，,；;、—–]|(?<=：|:\s)/u)
     .map((clause) => clause.replace(/^[\s*_`>#-]+|\s+$/gu, ''))
     .filter((clause) => !MOMENT.test(clause));
 
@@ -56,8 +55,8 @@ const DOES =
   'check|look|take a|run|start|begin|investigate|fix|update|read|search|open|try|inspect|review|test|write|create|add|implement|find|explore|examine|debug|verify|edit|change|install|build|make|fetch|analy[sz]e|rename|remove|move|refactor|set up|apply|trace|compare|continue|proceed|get|do' +
   '|adjust|address|calculate|clean|collect|compile|compute|configure|convert|copy|correct|count|delete|dig|download|draft|drop|extract|finish|format|gather|generate|go (?:through|over|ahead)|grab|handle|hook|improve|insert|measure|merge|migrate|optimi[sz]e|patch|prepare|pull|re(?:build|check|duce|generate|group|install|load|order|organi[sz]e|place|produce|run|set|solve|start|store|test|try|vert|work|write)|scan|see (?:what|which|how|why|whether|if)|sort|split|swap|switch|tidy|tweak|undo|upgrade|wire';
 /** What is said or left with the same words, and is no step: 我来说明一下, 我来到, "let me know", "let me explain". */
-const NO_STEP = '自|到|回|走|不|别|没|说|讲|谈|聊|解释|总结|概括|归纳|介绍|补充|举|打个|负责|保持|停|歇|休息|待|在|很|有|感|觉|意|惊';
-const NO_STEP_EN = "know|explain|summari[sz]e|say|be|leave|stop|note|clarify|point|answer|recap|mention|describe|put (?:it|this)|assume|guess|pause|hold|keep|introduce|outline|walk|stay|not|skip|pass|let";
+const NO_STEP = '等|自|到|回|走|不|别|没|说|讲|谈|聊|解释|总结|概括|归纳|介绍|补充|举|打个|负责|保持|停|歇|休息|待|在|很|有|感|觉|意|惊';
+const NO_STEP_EN = "know|explain|summari[sz]e|say|be|leave|stop|note|clarify|point|answer|recap|mention|describe|put (?:it|this)|assume|guess|pause|hold|keep|introduce|outline|walk|stay|wait|not|skip|pass|let|end|wrap up|finish (?:by|with)|close (?:by|with)";
 /** What may stand before the step, up to so many characters: nothing that turns it into what it will not do. */
 const before = (most: number, but = ''): string => `(?:(?!不|别|没${but})[^。]){0,${String(most)}}?`;
 const SAYS: readonly RegExp[] = [
@@ -75,7 +74,7 @@ const SAYS: readonly RegExp[] = [
 const ASKS = new RegExp(
   [
     '^(?:(?:那么?|所以|不过|但是?|现在|先)\\s*)*(?:请(?!求|放心|看|稍|注意|留意|记住|参[考阅见]|见|知悉|忽略|允许我(?!们)|耐心|谅解|原谅)|麻烦(?!在|的|是|了)|劳驾|烦请|(?:请.{0,40})?(?:告诉|回复|答复|通知)我(?!们)|[跟和]我说|(?:发|传|贴|交)?给我(?!的|们)|发我|把.{1,30}(?:发|传|贴|交|告诉)(?:给)?我(?!们))',
-    `^(?:(?:so|but|and|now|first)\\s+)*(?:please\\b(?! (?:hold|bear|note|see|ignore|allow me|excuse|forgive|remember|be (?:aware|patient|advised))\\b)|(?:tell|give|send|show) me\\b|(?:choose|pick|confirm|decide|specify|provide)\\b)`,
+    `^(?:(?:so|but|and|now|first)\\s+)*(?:please\\b(?! (?:hold|bear|note|see|ignore|allow me|excuse|forgive|remember|be (?:aware|patient|advised))\\b)|(?:tell|give|send|show) me\\b|(?:just )?(?:say|ping|reply|respond)\\b|(?:choose|pick|confirm|decide|specify|provide)\\b)`,
   ].join('|'),
   'iu',
 );
@@ -106,5 +105,18 @@ const OWN = /原因|根因|复现|影响|通过|^(?!.*\b(?:which|or)\b)(?:\w+ ){
 const AFTER = /^(?:然后|之后|接着)?我们?(?:就|才|会|将|来|马上|立刻|立即|这就|继续|接着)*(?:再|就|来|马上|立刻|立即|这就|继续|接着)|^(?:and )?then\b/iu;
 /** Done, not about to be: 我先跑了一遍. */
 const DONE = /已|刚|了(?!解)/u;
-/** Advice, an offer, a condition, a wait, a goodbye, or what is left for another time: what comes next is someone else's. */
-const NOT_YET = /如果|要是|的话|是否|要不要|需要的?时候|可以|建议|推荐|只需|即可|就行|先不|暂不|暂时不|不会|不再|不动|等|你|您|先到这|先这样|稍后|稍候|之后|以后|后续|下次|下一?个?版|完成后|结束后|\b(?:if|whether|unless|once|when|until|wait|you|your|know|anytime|later|after|afterwards|nothing|recommend|suggest|separate|future|follow-?up)\b/iu;
+/** The step itself put off, on a condition, or none: 我稍后来看, "I'll merge it once you agree", "I'll add nothing". Not what it is about: "let me see what happens after login". */
+const NOT_YET = new RegExp(
+  [
+    '先不|暂不|暂时不|稍后|稍候|以后再|下一?次|下一?个?版|(?:完成|结束|确认|同意|批准)后|先到这|先这样|^.{0,6}等(?![待等级于价])',
+    "\\b(?:do|add|change|touch|remove|delete|run|fix|write) nothing\\b|\\b(?:later|afterwards|follow-?up|on (?:request|approval|demand)|in (?:the|a) future|next (?:time|version|release)|separate(?:ly)? (?:change|pr|pull request|commit|branch|pass|issue|ticket))\\b",
+    "^(?:(?!\\b(?:wh(?!en)\\w+|how|if)\\b).)*\\b(?:once|unless|until|if|when(?:ever)? (?:you|needed|ready|(?:it|that|this|the \\w+)(?:['’]s| is| are| has| finishes| ends| completes))|after (?:you|your|that|approval|review|(?:it|the \\w+) (?:is|are|has|have|finish|end|complete|pass)\\w*))\\b(?<!\\b(?:check|see|test|verify|confirm|determine|find out|look) if)",
+  ].join('|'),
+  'iu',
+);
+/** What the clause after it hangs on: 等测试跑完，我来合并; "once it is approved, I'll merge it". Further ahead it is how things stand: "when the port is taken, it fails; I'll fix that". */
+const CONDITION =
+  /^(?:如果|要是|若是?|倘若|一旦|只要|除非|等(?![待等级于价]))|的话$|(?:需要|必要|方便)的?时候?$|(?:完成|结束|确认|确定|同意|批准|选好|跑完|定下来|定)了?(?:之后|以后|后)$|^(?:(?:and|but|so|or)\s+)*(?:if|once|when(?:ever)?|unless|after|until|as soon as|assuming|should you|on (?:your )?(?:request|approval|demand|ok|go-ahead))\b/iu;
+/** Put into the person's hands: an offer, advice, what is theirs to see to. Not what is said of them: 你说得对, "you're right". */
+const HANDS =
+  /先不|暂不|建议|推荐|留[给到]|(?:随时|就|尽管|直接)(?:可以)?(?:说|提|问|找我|叫我|告诉我|联系)|(?:告诉我|[跟和]我说|找我)$|说一?声|[发贴传](?:进|过|上)来$|[你您](?:先|来|再|自己|也|可以)*(?:可以|看|定|选|挑|决定|确认|同意|批准|试|检查|登录|授权)(?![的得到见过完错])|^let me know\b|\bwhen(?:ever)? (?:needed|ready|you)\b|\byou (?:can|may|could|should|choose|pick|decide|approve|confirm|say|prefer|agree|review|try)\b|\byour (?:call|choice|approval|ok|go-ahead)\b|\b(?:happy|glad|feel free) to\b|\bi(?:['’]d| would)? (?:recommend|suggest)\b/iu;
