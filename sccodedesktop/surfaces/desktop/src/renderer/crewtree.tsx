@@ -60,8 +60,8 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
   return (
     <li className="limb" data-member={branch.name} data-state={state}>
       <div className="branch-row">
-        <button type="button" className="branch-line" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="branch-dot">
+        <button type="button" className="branch-line on-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="slot">
             <i className={state === 'waiting' && question?.kind === 'answer' ? 'dot waiting answer' : branch.left === undefined ? DOTS[state] : 'dot unread'} />
           </span>
           <b>{branch.name}</b>
@@ -135,7 +135,7 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
   const longest = Math.max(0, ...limbs.map(({ branch }) => branch.took ?? 0));
   return (
     <div className="crew" data-going={going ? '' : undefined}>
-      <button type="button" className="crew-head" aria-expanded={!shut} onClick={() => setShut(!shut)}>
+      <button type="button" className="crew-head on-line" aria-expanded={!shut} onClick={() => setShut(!shut)}>
         <Icon name="right" className="crew-chev" />
         <span>{t('{n} 个成员', { n: calls.length })}</span>
         {running === 0 ? null : <span className="crew-count">{t('{n} 个运行中', { n: running })}</span>}

@@ -193,7 +193,7 @@ export function CopyMark({ id }: { readonly id: string }) {
   if (copy === undefined) return null;
   return (
     <>
-      <button type="button" className={`copy-mark${at === undefined ? '' : ' on'}`} data-act="copy" aria-haspopup="dialog" aria-expanded={at !== undefined} title={t('此会话在项目的独立副本中工作')} onClick={(event) => setAt(at === undefined ? event.currentTarget : undefined)}>
+      <button type="button" className={`copy-mark on-line${at === undefined ? '' : ' on'}`} data-act="copy" aria-haspopup="dialog" aria-expanded={at !== undefined} title={t('此会话在项目的独立副本中工作')} onClick={(event) => setAt(at === undefined ? event.currentTarget : undefined)}>
         <span>
           <small>{t('副本')}</small>
         </span>
@@ -220,7 +220,7 @@ export function CopyLine({ session: id }: { readonly session: string }) {
     void goOn(session).finally(() => setGoing(false));
   };
   return (
-    <button type="button" className="alongside copy-gone" disabled={going} onClick={go}>
+    <button type="button" className="alongside on-line copy-gone" disabled={going} onClick={go}>
       <span className="slot">{going ? <span className="spin" aria-hidden="true" /> : <Icon name="branch" />}</span>
       <span className="ell">{t('副本已移除，此会话保留为记录。在项目中继续')}</span>
       <Icon name="right" />

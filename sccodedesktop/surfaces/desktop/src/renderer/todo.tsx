@@ -38,7 +38,7 @@ export function TodoStrip({ id }: { readonly id: string }) {
     <section className={open ? 'todo open' : 'todo'} aria-label={t('待办')}>
       <button
         type="button"
-        className="todo-head"
+        className="todo-head on-line"
         aria-expanded={open}
         onClick={() => {
           if (!over) opened = !open;

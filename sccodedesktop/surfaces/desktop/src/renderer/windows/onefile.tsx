@@ -167,7 +167,7 @@ export function OneFile({ session, path, mark, turns, onBack }: One) {
               {t('结束编辑')}
             </button>
           )}
-          <button type="button" className="btn quiet small" title={t('在输入框中引用该文件')} onClick={() => cite(session.id, path)}>
+          <button type="button" className="btn quiet small on-line" title={t('在输入框中引用该文件')} onClick={() => cite(session.id, path)}>
             <span className="at">@</span>
             {t('引用')}
           </button>

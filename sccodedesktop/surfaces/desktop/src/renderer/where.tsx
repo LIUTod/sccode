@@ -92,7 +92,7 @@ export function Where() {
       <button
         ref={button}
         type="button"
-        className={open || menu ? 'on' : undefined}
+        className={open || menu ? 'on-line on' : 'on-line'}
         data-tool="projects"
         aria-haspopup="menu"
         aria-expanded={menu}

@@ -383,8 +383,8 @@ export function KeyCard({ card, cards, waiting, row, writing }: { readonly card:
   const { what, subject } = wanted(question, project);
   if (folded)
     return (
-      <button type="button" className="ask-fold" aria-expanded="false" onClick={unfoldCard}>
-        <span className="w">
+      <button type="button" className="ask-fold on-line" aria-expanded="false" onClick={unfoldCard}>
+        <span className="w on-line">
           <Icon name="shield" />
           {t('待批准')}
         </span>

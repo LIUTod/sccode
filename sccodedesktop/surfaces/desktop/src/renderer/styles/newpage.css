@@ -29,13 +29,12 @@
 .n-there .n-path { flex: 1; min-width: 96px; }
 /* A press as high as any, around words in line with those over and under them. On one baseline in any font, the glyphs placed from it, as in the title bar. */
 .n-git { grid-column: 1; display: flex; align-items: baseline; height: var(--h-s); margin-left: -8px; font-size: 13px; white-space: nowrap; }
-.n-git > button { display: flex; align-items: baseline; gap: 4px; min-width: 0; height: var(--h-s); line-height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 13px; transition: background var(--t-press) linear; }
+.n-git > button { display: flex; gap: 4px; min-width: 0; height: var(--h-s); line-height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 13px; transition: background var(--t-press) linear; }
 .n-git > button:hover, .n-git > button.on { background: var(--hover); color: var(--fg); }
 .n-git > button:active { transform: none; }
 .n-git > .branch > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .n-git code { font-family: var(--mono); font-size: 12px; }
 .n-git svg { flex: none; width: 13px; height: 13px; color: var(--fg-3); }
-.n-git > button > svg { position: relative; top: 2px; }
 .n-git > .n-changed { flex: none; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 /* Its parts stand in the sheet's own rows: the choice at the right of the name, what it means under both. */
 .copy-choice { display: contents; }
@@ -59,7 +58,7 @@
 .n-rows li > button:active { background: var(--hover-strong); transform: none; }
 .n-rows li > button:focus-visible { outline-offset: -2px; }
 .n-rows small { font-size: 12px; color: var(--fg-3); }
-.n-rows .n-end { justify-self: end; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.n-rows .n-end { justify-self: end; display: flex; gap: 8px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 
 /* ---------- What else there is to begin from ---------- */
 .n-ways { min-height: var(--h-s); display: flex; flex-wrap: wrap; gap: 8px; }

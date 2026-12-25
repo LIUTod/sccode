@@ -1,7 +1,7 @@
 /* members at the same time, a branch each (crewtree.tsx, lately.tsx) */
 
 .crew { min-width: 0; font-size: 13px; color: var(--fg-2); }
-.crew-head { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--h-m); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-well); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: color var(--t-press) linear; }
+.crew-head { display: flex; gap: 6px; width: 100%; height: var(--h-m); line-height: var(--h-m); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-well); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: color var(--t-press) linear; }
 .crew-head:is(:hover, :active) { color: var(--fg); }
 button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 :is(.crew-head, .branch-line) { user-select: none; }
@@ -17,13 +17,12 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 .limb { position: relative; min-width: 0; padding-left: 24px; }
 .limb::before { content: ""; position: absolute; left: 14.5px; top: -2px; width: 10px; height: 16px; border: solid var(--limb); border-width: 0 0 1px 1px; border-bottom-left-radius: var(--r-chip); pointer-events: none; }
 .limb:not(:last-child)::after { content: ""; position: absolute; left: 14.5px; top: -2px; bottom: 0; width: 0; border-left: 1px solid var(--limb); pointer-events: none; }
-.branch-row { display: flex; align-items: center; min-width: 0; gap: 8px; padding-right: 12px; }
+.branch-row { display: flex; align-items: baseline; min-width: 0; gap: 8px; padding-right: 12px; }
 .branch-row > .link { flex: none; font-size: 12px; font-weight: 400; color: var(--fg-3); }
 .branch-row:hover > .link { color: var(--fg); }
 .branch-row > .branch-ask, .branch-row:hover > .branch-ask { color: var(--wait); }
-.branch-line { flex: 1; min-width: 0; height: var(--h-s); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); font-size: 13px; text-align: left; transition: background var(--t-press) linear; }
+.branch-line { flex: 1; min-width: 0; height: var(--h-s); line-height: var(--h-s); display: flex; gap: 8px; padding: 0 8px 0 4px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); font-size: 13px; text-align: left; transition: background var(--t-press) linear; }
 .branch-line:hover { background: var(--hover); }
-.branch-dot { width: 12px; height: 12px; flex: none; display: grid; place-items: center; }
 .branch-line b { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--fg); }
 .branch-task { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .branch-meta { flex: none; display: inline-flex; gap: 8px; color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }

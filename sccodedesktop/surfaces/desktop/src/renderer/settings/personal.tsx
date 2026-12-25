@@ -70,7 +70,7 @@ export function Personal() {
   return (
     <Part name={t('个人说明')} foot={t('全部项目的会话都会读取，修改从新会话起生效。其他使用此文件的 Agent 同样读取。停止输入后自动保存。')} bare>
       <div className="personal" data-row="personal" ref={box}>
-        <div className="personal-head">
+        <div className="personal-head on-line">
           <Path path={shortPath(path, bridge.platform)} whole={path} />
           {busy ? <Stands how="busy">{t('正在保存…')}</Stands> : draft !== undefined ? null : saved ? <Stands how="ok">{t('已保存')}</Stands> : file === undefined && problem === undefined ? <span className="muted small">{t('尚未创建')}</span> : null}
           {file === undefined && problem === undefined ? null : (

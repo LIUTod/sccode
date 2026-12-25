@@ -178,7 +178,7 @@ function Line({ title, about, end, data, open }: { readonly title: string; reado
       <button type="button" title={about === '' ? title : `${title}\n${about}`} data-session={data} onClick={open}>
         <span className="ell">{title}</span>
         <small className="ell">{about}</small>
-        <span className="n-end">{end}</span>
+        <span className="n-end on-line">{end}</span>
       </button>
     </li>
   );
@@ -251,7 +251,7 @@ function There({ session, project, git }: { readonly session: SessionState; read
             <>
               <BranchPlace project={session.project} git={git} counted open={open} setOpen={setOpen} beside={head} />
               {git.changed === 0 ? null : (
-                <button type="button" className="n-changed" data-act="changes" title={t('查看未提交的改动')} onClick={() => (setView(id, { scope: 'head' }), actions.showTool(id, 'changes'))}>
+                <button type="button" className="n-changed on-line" data-act="changes" title={t('查看未提交的改动')} onClick={() => (setView(id, { scope: 'head' }), actions.showTool(id, 'changes'))}>
                   {t('{n} 处未提交', { n: git.changed })}
                 </button>
               )}

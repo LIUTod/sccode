@@ -43,7 +43,7 @@
 :is(.brought-head, .brought-tool):active { transform: none; }
 .brought-head > svg:last-child, .brought-tool > svg:last-child { transition: transform var(--t-open) var(--ease-out); }
 :is(.brought-head, .brought-tool)[aria-expanded="true"] > svg:last-child { transform: rotate(90deg); }
-.brought-tool { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); font-size: 13px; text-align: left; }
+.brought-tool { width: 100%; display: flex; gap: 8px; min-height: 32px; line-height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); font-size: 13px; text-align: left; }
 button.brought-tool:hover { color: var(--fg); }
 .brought-tool > svg { flex: none; width: 16px; height: 14px; }
 .brought-what { flex: none; }
@@ -51,7 +51,7 @@ button.brought-tool:hover { color: var(--fg); }
 .brought-object { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
 .brought-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); }
 .brought-steps { padding: 0 0 8px 24px; }
-.brought-steps .brought-tool { min-height: 28px; }
+.brought-steps .brought-tool { min-height: 28px; line-height: 28px; }
 .brought-output { margin: 0 12px 12px 36px; user-select: text; max-height: 300px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 20px; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .brought-head > small { display: none; } }
 @media (prefers-reduced-motion: reduce) { .brought-head > svg:last-child, .brought-tool > svg:last-child { transition: none; } }

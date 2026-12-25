@@ -1006,7 +1006,7 @@ export function Composer() {
                     const missing = lacksKey(entry);
                     const about = missing ? [t('未设置密钥')] : aboutModel(name, entry, settings?.default);
                     return (
-                      <button key={name} type="button" className={missing ? 'menu-row off' : 'menu-row'} role="menuitemradio" aria-checked={name === model} title={missing ? t('打开模型设置') : [name, about.join(' · ')].join('\n')} onClick={() => (missing ? (actions.setPop(undefined), openSettings('models')) : void actions.choose('model', name))}>
+                      <button key={name} type="button" className={missing ? 'menu-row on-line off' : 'menu-row on-line'} role="menuitemradio" aria-checked={name === model} title={missing ? t('打开模型设置') : [name, about.join(' · ')].join('\n')} onClick={() => (missing ? (actions.setPop(undefined), openSettings('models')) : void actions.choose('model', name))}>
                         <Icon name={isLocal(entry.baseUrl) ? 'monitor' : 'chip'} />
                         <span className="t">
                           <span>{name}</span>
@@ -1040,7 +1040,7 @@ export function Composer() {
                         : t(LEVEL_NOTES[levels.now])}
                 </p>
                 <div className="pop-sep" />
-                <button type="button" className="menu-row" onClick={() => (actions.setPop(undefined), openConnect())}>
+                <button type="button" className="menu-row on-line" onClick={() => (actions.setPop(undefined), openConnect())}>
                   <Icon name="plus" />
                   <span className="t">
                     <span>{t('从目录添加模型…')}</span>
@@ -1051,7 +1051,7 @@ export function Composer() {
               <>
                 <div role="menu" aria-label={t('权限')} className="menu-list">
                   {TIERS.map((value) => (
-                    <button key={value} type="button" className="menu-row" role="menuitemradio" aria-checked={value === mode} onClick={() => (void actions.choose('mode', value), actions.setPop(undefined))}>
+                    <button key={value} type="button" className="menu-row on-line" role="menuitemradio" aria-checked={value === mode} onClick={() => (void actions.choose('mode', value), actions.setPop(undefined))}>
                       <Icon name={MODES[value].icon} />
                       <span className="t">
                         <span>{t(MODES[value].name)}</span>

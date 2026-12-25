@@ -29,7 +29,7 @@ export function BranchPlace({ project, git, counted = false, open, setOpen, besi
   const said = git.branch === 'HEAD' ? t('不在任何分支上') : git.branch;
   return (
     <>
-      <button ref={button} type="button" className={`branch${open ? ' on' : ''}`} data-act="branches" aria-haspopup="dialog" aria-expanded={open} title={git.ahead > 0 ? t('分支 {branch}，领先 {n} 个提交', { branch: said, n: git.ahead }) : t('分支 {branch}', { branch: said })} onClick={() => setOpen(!open)}>
+      <button ref={button} type="button" className={`branch on-line${open ? ' on' : ''}`} data-act="branches" aria-haspopup="dialog" aria-expanded={open} title={git.ahead > 0 ? t('分支 {branch}，领先 {n} 个提交', { branch: said, n: git.ahead }) : t('分支 {branch}', { branch: said })} onClick={() => setOpen(!open)}>
         <Icon name="branch" />
         <code>{said}</code>
         {git.changed > 0 && !counted ? <i className="dirty">{t('{n} 处未提交', { n: git.changed })}</i> : null}

@@ -62,7 +62,7 @@
 /* The person's own instructions (`personal.tsx`): the file as one sheet, its place and how it stands above its words; it lights up while they are written. */
 .personal { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 12px; border-radius: var(--r-well); background: var(--sunk); }
 .personal:is(.pointed, :has(> .personal-text:focus)) { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.personal-head { display: flex; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--edge); }
+.personal-head { display: flex; gap: 12px; min-height: 44px; padding-top: 8px; line-height: var(--h-s); border-bottom: 1px solid var(--edge); }
 .personal-head > .path { flex: 1; color: var(--fg-3); }
 .personal-head > :not(.path) { flex: none; }
 .personal > .personal-text { field-sizing: content; width: 100%; min-height: 84px; max-height: 320px; padding: 12px 0; resize: none; border: 0; outline: none; background: transparent; color: var(--fg); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; scrollbar-width: thin; }
@@ -97,7 +97,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .set-lead > svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
 .set-lead:hover > svg { transform: translateX(2px); color: var(--fg); }
 
-.set-stands { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-3); }
+.set-stands { display: inline-flex; gap: 6px; font-size: 12px; color: var(--fg-3); }
 .set-stands svg { flex: none; width: 14px; height: 14px; }
 .set-stands > span { min-width: 0; overflow-wrap: anywhere; }
 .set-stands.ok svg { color: var(--ok); }

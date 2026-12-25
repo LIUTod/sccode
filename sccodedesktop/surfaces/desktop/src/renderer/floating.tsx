@@ -148,7 +148,7 @@ export function Menu({ at, label, items, begin = false, onClose }: { readonly at
               tabIndex={-1}
               data-item={item.id}
               title={item.hint}
-              className={`menu-item${item.danger === true ? ' danger' : ''}`}
+              className={`menu-item on-line${item.danger === true ? ' danger' : ''}`}
               onPointerMove={(event) => event.currentTarget.focus({ preventScroll: true })}
               onClick={() => {
                 onClose();

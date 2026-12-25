@@ -31,7 +31,7 @@ export function AlongsideLine({ session }: { readonly session: string }) {
   if (found === undefined) return null;
   const words = alongsideWords(found);
   return (
-    <button type="button" className="alongside" title={`${words}\n${t('打开该会话')}`} data-session={found.session} onClick={() => void actions.open(found.session)}>
+    <button type="button" className="alongside on-line" title={`${words}\n${t('打开该会话')}`} data-session={found.session} onClick={() => void actions.open(found.session)}>
       <span className="slot">
         <i className={`dot ${found.held ? 'waiting' : 'running'}`} />
       </span>

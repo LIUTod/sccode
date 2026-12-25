@@ -88,10 +88,10 @@ function Tool({ name, said }: { readonly name: string; readonly said: ImportSaid
       {target === undefined ? null : <span className="brought-object">{target}</span>}
     </>
   );
-  if (said.output === undefined || said.output === '') return <div className="brought-tool">{line}</div>;
+  if (said.output === undefined || said.output === '') return <div className="brought-tool on-line">{line}</div>;
   return (
     <>
-      <button type="button" className="brought-tool" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="brought-tool on-line" aria-expanded={open} onClick={() => setOpen(!open)}>
         {line}
         <Icon name="right" />
       </button>
@@ -106,7 +106,7 @@ function Tools({ name, said }: { readonly name: string; readonly said: readonly 
   const failed = said.filter((one) => one.failed === true).length;
   return (
     <>
-      <button type="button" className="brought-tool" data-more="" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="brought-tool on-line" data-more="" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="brought-what">{t('{n} 步', { n: said.length })}</span>
         <span className="brought-names">{[...new Set(said.map((one) => one.text.split(' ', 1)[0]))].join(' · ')}</span>
         {failed === 0 ? null : <span className="brought-what bad">{t('{n} 步失败', { n: failed })}</span>}

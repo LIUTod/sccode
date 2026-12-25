@@ -150,7 +150,7 @@ export function More({ name, now, open = false, children }: { readonly name: str
   }, [open]);
   return (
     <div className="part-more">
-      <button type="button" aria-expanded={shown} aria-controls={id} onClick={() => setShown(!shown)}>
+      <button type="button" className="on-line" aria-expanded={shown} aria-controls={id} onClick={() => setShown(!shown)}>
         <Icon name="right" />
         {name}
         {now === undefined ? null : <span className="ell">{now}</span>}

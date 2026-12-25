@@ -537,7 +537,8 @@
 .fs-view { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1px; padding: 0 12px; }
 .fs-view.none { grid-template-rows: minmax(0, 1fr); place-items: center; }
 /* 文件的頭和「改動」裡的一樣高：下面一條線，字從線下開始，不套框 */
-.view-head { display: flex; align-items: center; gap: 4px 8px; min-width: 0; min-height: 40px; margin: 0 -12px; padding: 0 12px; box-shadow: 0 1px 0 var(--edge); }
+.view-head { display: flex; align-items: baseline; gap: 4px 8px; min-width: 0; min-height: 40px; margin: 0 -12px; padding: 6px 12px; line-height: var(--h-s); box-shadow: 0 1px 0 var(--edge); }
+.view-head > :is(svg, .icon) { align-self: center; }
 .view-head > svg { width: 14px; height: 14px; flex: none; color: var(--fg-3); }
 .view-head > .icon { margin-left: -6px; color: var(--fg-3); }
 .view-head > .icon:hover { color: var(--fg); }
@@ -549,7 +550,7 @@
 .view-acts .btn:not(.primary) { padding: 0 8px; background: transparent; color: var(--fg-2); font-weight: 400; }
 .view-acts .btn:not(.primary):hover { background: var(--hover-strong); color: var(--fg); }
 .view-acts [data-act="open-ways"]:not(:hover, [aria-expanded="true"]) { background: transparent; color: var(--fg-3); }
-.fs:not(.wide) .view-head { flex-wrap: wrap; padding: 6px 12px; }
+.fs:not(.wide) .view-head { flex-wrap: wrap; }
 .fs:not(.wide) .view-acts { flex: 1 0 100%; margin: 0 -8px; }
 /* 一行 20 高；行號和字各一欄，遠處的塊不排版 */
 .fs-text { position: relative; min-height: 0; margin: 0 -12px; overflow: auto; overscroll-behavior: contain; padding: 10px 0; user-select: text; --no: calc(var(--digits) * 1ch + 20px); font-family: var(--mono); font-size: 13px; line-height: 20px; font-variant-ligatures: none; tab-size: 4; }

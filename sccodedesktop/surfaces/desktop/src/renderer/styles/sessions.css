@@ -28,7 +28,7 @@
 /* 可能蓋在標題欄或標籤上，那裡一按就拖動窗口 */
 .floating { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; border: 0; color: var(--fg); border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); transform-origin: var(--from-x, 0) var(--from-y, 0); animation: pop-in var(--t-press) var(--ease-out); }
 .floating.menu { width: 216px; padding: 8px; font-size: 13px; }
-.menu-item { display: flex; align-items: center; gap: 8px; width: 100%; height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; white-space: nowrap; }
+.menu-item { display: flex; gap: 8px; width: 100%; height: var(--h-m); line-height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; white-space: nowrap; }
 .menu-item svg { width: 16px; height: 14px; color: var(--fg-3); }
 .menu-item:hover, .menu-item:focus { background: var(--hover); outline: none; }
 :is(.menu-item:hover, .menu-item:focus) svg { color: var(--fg); }
@@ -55,7 +55,7 @@
 
 .ses > .places { grid-area: 1 / 1 / -1; display: flex; flex-direction: column; gap: 2px; padding: 16px 8px; overflow-y: auto; scrollbar-width: none; box-shadow: 1px 0 0 var(--edge); }
 .places h4 { flex: none; margin: 12px 8px 4px; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--fg-3); }
-.place { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.place { flex: none; display: flex; gap: 8px; width: 100%; height: var(--h-m); line-height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: background var(--t-press) linear, color var(--t-press) linear; }
 .place:hover, .place-row:hover > .place { background: var(--hover); color: var(--fg); }
 .place:active { transform: none; background: var(--hover-strong); }
 .place:focus-visible { outline-offset: -2px; }
@@ -203,7 +203,7 @@
 .floating.menu:has([data-item^="open-"], [data-item^="project:"]) { width: max-content; min-width: 208px; max-width: min(380px, calc(100vw - 16px)); }
 
 /* ---------- Over the input: another session at work in this project ---------- */
-.alongside { position: absolute; left: 16px; bottom: calc(100% + 6px); pointer-events: auto; max-width: calc(100% - 32px); height: var(--h-s); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; border: 0; border-radius: var(--r-pill); background: var(--mat-float); box-shadow: var(--ring); color: var(--fg-2); font-size: 12px; animation: pop-in var(--t-slide) var(--ease-out); transition: color var(--t-press) linear; }
+.alongside { position: absolute; left: 16px; bottom: calc(100% + 6px); pointer-events: auto; max-width: calc(100% - 32px); height: var(--h-s); line-height: var(--h-s); display: flex; gap: 8px; padding: 0 8px 0 10px; border: 0; border-radius: var(--r-pill); background: var(--mat-float); box-shadow: var(--ring); color: var(--fg-2); font-size: 12px; animation: pop-in var(--t-slide) var(--ease-out); transition: color var(--t-press) linear; }
 .alongside:hover { color: var(--fg); }
 /* 「回到最新」在同一條的右端：讓出它的寬 */
 .page-main:has(.to-latest) .alongside { max-width: calc(100% - 180px); }

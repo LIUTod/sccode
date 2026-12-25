@@ -75,7 +75,7 @@ export const walk: AreaWalk = {
     await step('ends-member', [['ends-member-row', () => (given?.textContent ?? '').includes('未执行下一步') && words('.member-card').includes('未执行下一步') && !present('.member-card .dot.ok')]]);
     await ask('成员未完，两个');
     const branches = (): string[] => all('.crew .branch-meta').map((one) => one.textContent ?? '');
-    await step('ends-branch', [['ends-branch-only', () => branches().length === 2 && branches()[0]!.includes('未执行下一步') && !branches()[1]!.includes('未执行') && all('.crew .branch-dot .dot.ok').length <= 1]]);
+    await step('ends-branch', [['ends-branch-only', () => branches().length === 2 && branches()[0]!.includes('未执行下一步') && !branches()[1]!.includes('未执行') && all('.crew .branch-line > .slot .dot.ok').length <= 1]]);
 
     // Left as it ended, for the lists.
     await actions.newSession(bridge.selftestProject);

@@ -219,7 +219,7 @@ export function PasteChip({ paste, onChange, onPour, onRemove }: { readonly past
   const name = handed ?? t('粘贴的文字 · {n} 行', { n: linesOf(paste.text) });
   return (
     <span className="chip paste">
-      <button type="button" className="paste-open" title={handed === undefined ? t('查看和编辑') : t('查看')} onClick={() => setOpen(true)}>
+      <button type="button" className="paste-open on-line" title={handed === undefined ? t('查看和编辑') : t('查看')} onClick={() => setOpen(true)}>
         <Icon name="doc" />
         {name}
       </button>

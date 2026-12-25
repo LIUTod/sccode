@@ -139,6 +139,9 @@ button:disabled { opacity: 0.45; pointer-events: none; }
 :is(.btn.primary, .round.go):disabled { opacity: 1; background: var(--hover-strong); color: var(--fg-3); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* A row whose words are of more than one size or font: they stand on one line, and a glyph or a dot has its middle where a letter has its own. Counted from that line, so with the letters of any system; they take no room above it. A row of a set height has that as its `line-height`. */
+.on-line { align-items: baseline; }
+.on-line > :is(svg, .slot, .dot, .state-dot, .opt-mark) { contain: layout; margin-top: -1em; translate: 0 round(50% - 0.38em, 1px); }
 .muted { color: var(--fg-3); }
 .small { font-size: 12px; }
 .add { color: var(--ok); }
@@ -230,12 +233,10 @@ html[data-platform="win32"] .titlebar, html[data-platform="linux"] .titlebar { p
 .brand .mark { width: 16px; height: 16px; stroke-width: 2; }
 .brand .mark circle { fill: currentColor; stroke: none; }
 .where { position: absolute; left: 50%; transform: translateX(-50%); display: none; align-items: baseline; gap: 2px; height: var(--h-s); font-size: 13px; white-space: nowrap; max-width: 42%; }
-.where button { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--h-s); padding: 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); transition: background var(--t-press) linear, color var(--t-press) linear; }
+.where button { display: flex; gap: 4px; min-width: 0; height: var(--h-s); line-height: var(--h-s); padding: 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); transition: background var(--t-press) linear, color var(--t-press) linear; }
 .where button:hover, .where button.on { background: var(--hover); color: var(--fg); }
 .where button:active { transform: none; }
-.where > button { align-items: baseline; line-height: var(--h-s); }
 .where > button::before { align-self: center; }
-.where > button > svg { position: relative; top: 2px; }
 .where span { overflow: hidden; text-overflow: ellipsis; }
 .gear { position: absolute; right: 10px; top: 6px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); transition: background var(--t-press) linear; }
 html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 152px; }
@@ -385,7 +386,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .tool.jobs { flex: none; flex-direction: row; gap: 4px; height: var(--h-m); min-width: 0; padding: 0 10px; border-radius: var(--r-pill); }
 .tool.jobs svg { width: 14px; height: 14px; color: var(--fg-3); }
 .tool.jobs b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.meters .m { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.meters .m { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .meters .m small { font-size: 12px; color: var(--fg-3); }
 .meters .m b { font-size: 13px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
 .wave { display: inline-flex; align-items: center; gap: 2px; height: 13px; }
@@ -475,9 +476,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .asked-more svg { width: 14px; height: 14px; transition: transform var(--t-open) var(--ease-out); }
 .asked-more[aria-expanded="true"] svg { transform: rotate(90deg); }
 .asked-opts { display: grid; gap: 4px; }
-.asked-opts > li { display: flex; align-items: flex-start; gap: 8px; color: var(--fg-3); overflow-wrap: anywhere; }
+.asked-opts > li { display: flex; gap: 8px; color: var(--fg-3); overflow-wrap: anywhere; }
 .asked-opts > li.on { color: var(--fg); font-weight: 500; }
-.asked-opts .opt-mark { margin-top: 2px; }
 /* 選項的記號：可選幾個是方框和勾，只選一個是圓圈和點；輸入框裡的卡和對話裡的卡同一個 */
 .opt-mark { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: calc(var(--r-chip) - 2px); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg-3) 80%, transparent); }
 .opt-mark.one { border-radius: 50%; }
@@ -635,6 +635,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-s); padding: 0 12px; border-radius: var(--r-pill); border: 0; font-size: 13px; font-weight: 500; white-space: nowrap; transition: background var(--t-press) linear, transform var(--t-press) var(--ease-out); }
+.btn.on-line { align-items: baseline; line-height: var(--h-s); }
 .btn:active { transform: scale(0.985); }
 .btn.primary { background: var(--fg); color: var(--on-fg); }
 .btn.primary:hover { background: color-mix(in srgb, var(--fg) 86%, var(--accent)); }
@@ -738,7 +739,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .dock { container: dock / inline-size; width: 100%; max-width: var(--wide); position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* 待辦：輸入框上面一條，平時一行，點開是整張單子 */
 .todo { pointer-events: auto; justify-self: center; width: calc(100% - 32px); border-radius: var(--r-float); background: var(--mat-float); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-slide) var(--ease-out); user-select: none; }
-.todo-head { width: 100%; height: var(--h-m); display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-radius: var(--r-float); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; }
+.todo-head { width: 100%; height: var(--h-m); line-height: var(--h-m); display: flex; gap: 8px; padding: 0 12px; border: 0; border-radius: var(--r-float); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; }
 .todo-head:active { background: var(--hover); }
 .todo-head:focus-visible { outline-offset: -2px; }
 .todo-head:hover { color: var(--fg); }
@@ -877,7 +878,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .capsule .ask .q-one.skipped :is(.opts, .q-own) { opacity: 0.5; }
 /* 選項是一張單子，不是一疊盒子：指著才有底，選中的看記號 */
 .capsule .ask .opts { display: grid; }
-.capsule .ask .opt { display: flex; align-items: center; gap: 8px; min-height: var(--h-m); padding: 6px 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; }
+.capsule .ask .opt { display: flex; gap: 8px; min-height: var(--h-m); line-height: 20px; padding: 6px 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; }
 .capsule .ask .opt:hover { background: var(--hover); }
 .capsule .ask .opt:active { transform: none; background: var(--hover-strong); }
 .capsule .ask :is(.opt, .q-line):focus-visible { outline-offset: -2px; }
@@ -894,7 +895,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 @keyframes q-open { from { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) { .capsule .ask .q-list > .q-one:not(:only-child) { animation: none; } }
 .capsule .ask .q-n { flex: none; width: 16px; color: var(--fg-3); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.capsule .ask .q-line { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); font-size: 13px; text-align: left; }
+.capsule .ask .q-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; min-height: var(--h-m); line-height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); font-size: 13px; text-align: left; }
 .capsule .ask .q-line:hover { background: var(--hover); color: var(--fg); }
 .capsule .ask .q-line:active { transform: none; background: var(--hover-strong); }
 .capsule .ask .q-one > .q-text { padding-inline: 8px; }
@@ -934,12 +935,12 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .pop.mode > :not(.menu-list) { contain: inline-size; }
 .pop.model > .pop-head, .pop.mode > .pop-head { padding: 4px 8px 8px; }
 /* 一行：圖標、名字和一句說明、勾 */
-.menu-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 16px; column-gap: 8px; align-items: start; width: 100%; padding: 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); text-align: left; }
+.menu-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 16px; column-gap: 8px; width: 100%; padding: 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; }
 /* 選中的：右邊的勾和重一級的字；底只說指著哪一行 */
 .menu-row:hover { background: var(--hover); }
 .menu-row:active { background: var(--hover-strong); }
 .menu-row:focus-visible { outline-offset: -2px; }
-.menu-row svg { width: 16px; height: 16px; margin-top: 1px; color: var(--fg-3); }
+.menu-row svg { width: 16px; height: 16px; color: var(--fg-3); }
 /* The mark of the chosen one; the icon before a name stays quiet. */
 .menu-row[aria-checked="true"] > svg:last-child { color: var(--fg); }
 .menu-row .t { display: grid; gap: 2px; min-width: 0; }

@@ -51,7 +51,7 @@ function One({ call, open, live, alone }: { readonly call: CallView; readonly op
       {open && put.options.length > 0 ? (
         <ul className="asked-opts">
           {put.options.map((option) => (
-            <li key={option} className={chosen.includes(option) ? 'on' : undefined} aria-current={chosen.includes(option) ? 'true' : undefined}>
+            <li key={option} className={chosen.includes(option) ? 'on-line on' : 'on-line'} aria-current={chosen.includes(option) ? 'true' : undefined}>
               <Mark on={chosen.includes(option)} multiple={put.multiple} />
               <span>{option}</span>
             </li>

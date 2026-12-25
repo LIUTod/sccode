@@ -35,7 +35,7 @@ export function Places(shown: PlacesShown) {
   const is = (one: Filter): boolean => project === undefined && filter === one;
   const front = (on: boolean): 'true' | undefined => (on && !away ? 'true' : undefined);
   const place = (one: Filter) => (
-    <button key={one} type="button" className="place" data-place={one} aria-current={front(is(one))} tabIndex={is(one) ? 0 : -1} onClick={() => goTo({ filter: one })}>
+    <button key={one} type="button" className="place on-line" data-place={one} aria-current={front(is(one))} tabIndex={is(one) ? 0 : -1} onClick={() => goTo({ filter: one })}>
       <span className="ell">{t(FILTERS[one])}</span>
       {one === 'all' || counts[one] === 0 ? null : <span className="num">{counts[one]}</span>}
     </button>
@@ -61,7 +61,7 @@ export function Places(shown: PlacesShown) {
       {projects.length === 0 ? null : <h4>{t('项目')}</h4>}
       {few.map(({ path, name, count }) => (
         <div key={path} className="place-row">
-          <button type="button" className="place" data-place={path} title={path} aria-current={front(path === project)} tabIndex={path === project ? 0 : -1} onClick={() => goTo({ project: path })}>
+          <button type="button" className="place on-line" data-place={path} title={path} aria-current={front(path === project)} tabIndex={path === project ? 0 : -1} onClick={() => goTo({ project: path })}>
             <span className="ell">{name}</span>
             {count === 0 ? null : <span className="num">{count}</span>}
           </button>

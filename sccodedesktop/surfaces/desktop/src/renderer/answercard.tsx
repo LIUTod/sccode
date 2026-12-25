@@ -78,8 +78,8 @@ export function AnswerCard({ card, cards, row, beside }: { readonly card: Card; 
 
   if (folded)
     return (
-      <button type="button" className="ask-fold" aria-expanded="false" onClick={unfoldCard}>
-        <span className="w">
+      <button type="button" className="ask-fold on-line" aria-expanded="false" onClick={unfoldCard}>
+        <span className="w on-line">
           <Icon name="question" />
           {t('待回答')}
         </span>
@@ -167,7 +167,7 @@ export function AnswerCard({ card, cards, row, beside }: { readonly card: Card; 
           {options.map((text, n) => {
             const on = given.chosen.includes(text);
             return (
-              <button key={text} type="button" className="opt" data-option={n} {...(quick ? { role: 'option', 'aria-selected': false } : { role: multiple ? 'checkbox' : 'radio', 'aria-checked': on })} onClick={(event) => clicked(event, text)}>
+              <button key={text} type="button" className="opt on-line" data-option={n} {...(quick ? { role: 'option', 'aria-selected': false } : { role: multiple ? 'checkbox' : 'radio', 'aria-checked': on })} onClick={(event) => clicked(event, text)}>
                 {quick ? null : <Mark on={on} multiple={multiple} />}
                 <kbd>{n + 1}</kbd>
                 <span className="t">{text}</span>

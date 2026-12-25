@@ -172,7 +172,7 @@ export function Tick({ on }: { readonly on: boolean | 'mixed' }) {
 /** How something stands, said beside or under it: going on, as it should be, needing the person, or failed. */
 export function Stands({ how, children }: { readonly how: 'busy' | 'ok' | 'wait' | 'bad'; readonly children: ReactNode }) {
   return (
-    <span className={`set-stands ${how}${how === 'busy' ? ' late' : ''}`} role="status">
+    <span className={`set-stands on-line ${how}${how === 'busy' ? ' late' : ''}`} role="status">
       {how === 'busy' ? <i className="dot running" /> : <Icon name={how === 'ok' ? 'check' : how === 'wait' ? 'info' : 'warn'} />}
       <span>{children}</span>
     </span>
