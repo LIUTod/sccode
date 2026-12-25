@@ -192,6 +192,7 @@ export const walk: AreaWalk = {
     'set-bad-key': '密鑰不對：一句話說明該做什麼', 'set-bad-key-said': '寫明密鑰無效', 'set-connected': '第一個模型接好了', 'set-key-gone': '密鑰不再出現在頁面上，只有掩碼',
     'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-one-name': '膠囊、菜單和設置裡是同一個名稱', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
     'set-more': '同一家再接模型：沿用已存的密鑰，一次勾兩個，不重貼', 'set-more-ready': '沒有密鑰框，寫著掩碼；接過的標「已接入」不能再選，最新的一個已勾上，光標在它上面', 'set-more-done': '三個模型共用一把密鑰，各自測過', 'set-more-key': '選「使用另一个密钥」才有密鑰框，光標在裡面', 'set-more-kept': '兩個都接上，三個共用一把密鑰', 'set-key-page': '常用服務商：密鑰框右上角有「获取密钥」', 'set-key-page-there': '有直達鏈接；沒有核實過的服務沒有', 'set-here': '本機模型：查找後列出', 'set-here-found': '找到一個服務、兩個模型',
+    'set-late': '地址改對以後，舊地址的測試才超時', 'set-late-kept': '仍寫著連接正常，舊的回答不算',
     'set-address': '手動填寫：讀取模型列表', 'set-address-listed': '列出了模型', 'set-row-bad': '一把密鑰失效：塊頭說一次，「更換密鑰」直接到密鑰框', 'set-row-bad-said': '三個模型共用它，只有一處紅字', 'set-key-kept': '密鑰寫到一半，先改了上下文大小', 'set-key-typed': '寫到一半的密鑰還在', 'set-size-focus': '焦點還在那一欄', 'set-rules-one': '連按兩次「移除」，只移除那一條', 'set-key-shared': '在一處換密鑰，共用它的三個一起換、一起測試', 'set-row-bad-key': '光標在密鑰框', 'set-default-moved': '設為默認：標記換到另一個', 'set-permissions': '權限（板子 7.3）：默認檔、允許、禁止', 'set-rule-refused': '不合規矩的規則：寫明原因', 'set-rule-refused-said': '說明允許的命令只能是一條', 'set-rules': '移除一條以後', 'set-rules-two': '各一條，允許在前', 'set-rule-undone': '移除後撤銷，回到原處',
     'set-personal': '記憶：個人說明，還沒有這個文件', 'set-personal-none': '寫著位置和「尚未创建」', 'set-personal-saved': '寫了三行，停下以後自己保存', 'set-personal-kept': '文件建好了，一字不差，末尾有換行',
     'set-personal-moved': '別的程序同時改了這個文件', 'set-personal-stands': '它寫的還在，沒有被蓋過', 'set-personal-ways': '合併、用我的、用磁盤上的、查看差異，四條路都在', 'set-personal-both': '合併兩邊的修改', 'set-personal-merged': '兩邊改的都在，一次就保存了',
@@ -751,6 +752,25 @@ export const walk: AreaWalk = {
     await until(() => !present(keyField), 2000);
     if (!present('.is-settings') || document.activeElement?.matches('[data-act="edit-key"]') !== true) failed('set-key-kept', 'set-key-left');
     await enterSize(windowWas === undefined ? '' : String(windowWas), windowWas);
+    // Another address while the one before it is still being tried: its late answer says nothing of this one.
+    const house = names.find((name) => getState().settings!.models[name]!.baseUrl?.includes('gateway.example.com') === true) ?? '';
+    const addressField = `[data-connection="${house}"] .conn-more input[spellcheck="false"]`;
+    click(`[data-connection="${house}"] .conn-line`);
+    await until(() => present(addressField), 2000);
+    const enterAddress = async (to: string): Promise<void> => {
+      setField(addressField, to);
+      await pause(50);
+      key(addressField, 'Enter');
+      await until(() => getState().settings?.models[house]?.baseUrl === to, 3000);
+    };
+    const stood = (): string => $(`[data-connection="${house}"]`)?.closest('.service-of')?.querySelector('.service-stands')?.textContent ?? '';
+    await enterAddress('https://slow.nowhere.example.com/v1');
+    await until(() => stood().includes('正在测试'), 2000);
+    await enterAddress('https://gateway.example.com/v1');
+    await until(() => stood().includes('连接正常'), 4000);
+    const answered = stood();
+    await pause(2600);
+    await step('set-late', [['set-late-kept', () => answered.includes('连接正常') && stood() === answered && !present('.dot.bad')]]);
     // Its place among the others, then another for new sessions.
     const was = getState().settings?.default ?? '';
     const next = names.find((name) => name !== was && name !== getState().settings?.background) ?? '';

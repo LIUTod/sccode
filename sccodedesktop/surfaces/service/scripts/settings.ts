@@ -9,12 +9,12 @@ export const script: Script = () => undefined;
 type Settings = Parameters<Connect>[1];
 /**
  * The one short question of a test (`session/connecting.ts`): answered soon, or refused as a service refuses, by the
- * key or the address it is given (`bad` in the key, `nowhere` in the address).
+ * key or the address it is given (`bad` in the key, `nowhere` in the address); late, from an address with `slow` in it.
  */
 export function tried(settings: Settings, request: Asked, kit: Pick<ScriptKit, 'wait' | 'cost'>): Promise<Outcome> | undefined {
   if (request.system !== 'Answer with one word.') return undefined;
   return (async () => {
-    await kit.wait(700);
+    await kit.wait(settings.baseUrl?.includes('slow') === true ? 2500 : 700);
     if (settings.key?.includes('bad') === true) return { failure: 'other', message: '401 {"error":{"message":"Incorrect API key provided.","type":"invalid_request_error","code":"invalid_api_key"}}' };
     if (settings.baseUrl?.includes('nowhere') === true) return { failure: 'other', message: 'Connection error. getaddrinfo ENOTFOUND' };
     return { said: [{ type: 'text', text: 'OK' }], calls: [], cost: kit.cost(2, 620), finish: 'end' };

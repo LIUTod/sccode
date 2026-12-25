@@ -55,10 +55,16 @@ export async function change(what: Change): Promise<boolean> {
 
 export const settingsOf = ({ hasKey: _hasKey, keyMask: _keyMask, keyWith: _keyWith, levels: _levels, usual: _usual, like: _like, refused: _refused, sees: _sees, ...rest }: Connection): Omit<Connection, 'hasKey' | 'keyMask' | 'keyWith' | 'levels' | 'like' | 'refused' | 'usual' | 'sees'> => rest;
 
-/** Asks one short question through a saved connection. */
+/** The question each was asked last. */
+const asking = new Map<string, symbol>();
+/** Asks one short question through a saved connection; asked again before it answered, the last question counts. */
 export async function tryConnection(name: string, connection: Connection): Promise<void> {
+  const mine = Symbol(name);
+  asking.set(name, mine);
   tries.set(({ of }) => ({ of: { ...of, [name]: 'busy' } }));
   const answer = (await actions.ask({ kind: 'try-connection', name, settings: settingsOf(connection) })) as Response & { readonly tried?: Tried };
+  // Not waited for any more: another question was asked, or its key or address is another by now.
+  if (asking.get(name) !== mine || tries.get().of[name] !== 'busy') return;
   tries.set(({ of }) => ({ of: { ...of, [name]: answer.tried ?? { answered: false, why: 'other', detail: answer.ok ? '' : answer.error } } }));
 }
 
