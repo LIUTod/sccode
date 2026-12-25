@@ -315,12 +315,13 @@ export function Difference(props: DifferenceProps) {
 
   const digits = String(Math.max(change.old.lines.length, change.now.lines.length) + first - 1).length;
   const isPicked = (side: Side, line: number): boolean => chosen !== undefined && chosen.side === side && line >= chosen.from && line <= chosen.to;
+  const chooses = t('点击行号添加意见，拖动可选多行。意见随下一条消息发送。');
   const number = (side: Side, line: number | undefined, extra: string): ReactNode => {
     const className = `no${extra}${line !== undefined && isPicked(side, line + 1) ? ' picked' : ''}`;
     return line === undefined ? (
       <span className={className} />
     ) : (
-      <span className={className} data-line={line + 1} data-side={side}>
+      <span className={className} data-line={line + 1} data-side={side} title={onPick === undefined ? undefined : chooses}>
         {line + first}
       </span>
     );

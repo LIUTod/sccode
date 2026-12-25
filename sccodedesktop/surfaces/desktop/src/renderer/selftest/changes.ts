@@ -60,6 +60,15 @@ async function scrolled(selector: string): Promise<void> {
   await pause(100);
 }
 
+/** One thing stands whole in a box: not cut by its edge, nor by what scrolls in it, and nothing lies over it. */
+function inSight(selector: string, within: string): boolean {
+  const [one, box] = [document.querySelector(selector), document.querySelector(within)];
+  if (one === null || box === null) return false;
+  const { left, top, bottom, height } = one.getBoundingClientRect();
+  const over = (y: number): boolean => one.contains(document.elementFromPoint(left + 20, y));
+  return height > 0 && bottom <= box.getBoundingClientRect().bottom + 1 && over(top + 2) && over(bottom - 2);
+}
+
 const kept = (name: string): HTMLElement | undefined => all('.undo-preview .kept').find((row) => (row.textContent ?? '').includes(name));
 /** Files written by others while a turn ran, and a command it left running: told apart in the preview, stopped from it. */
 async function beside(step: Walk['step']): Promise<void> {
@@ -416,7 +425,7 @@ async function pulled(step: Walk['step']): Promise<void> {
   click('.panel [data-act="full"]');
   await until(() => present('.review.wide .git-ask.merging'), 5000);
   await pause(400);
-  await step('pull-conflict-wide', [['conflict-sides', () => all('.dr .cf-ours, .dr.cf-ours').length > 0 && all('.dr .cf-theirs, .dr.cf-theirs').length > 0 && all('.dr .cut.from').length === 3], ['conflict-fits', () => all('.git-part, .git-ask, .git-row').every((element) => element.scrollWidth <= element.clientWidth + 1)]]);
+  await step('pull-conflict-wide', [['conflict-sides', () => all('.dr .cf-ours, .dr.cf-ours').length > 0 && all('.dr .cf-theirs, .dr.cf-theirs').length > 0 && all('.dr .cut.from').length === 3], ['conflict-fits', () => all('.git-part, .git-ask, .git-row').every((element) => element.scrollWidth <= element.clientWidth + 1)], ['conflict-row', () => inSight('.files-col .branch-box > .git-row', '.files-col')]]);
   // One place settled, the settling taken back, settled again by both; then the file.
   const readmeNow = async (): Promise<string> => ((await bridge.call('changes.read', project(), 'README.md')) as { readonly text?: string }).text ?? '';
   click('.review .file-row', 'README.md');
@@ -477,6 +486,7 @@ export const walk: AreaWalk = {
     'changes-undo-look': '回退點：撤銷之前先列出每個文件會怎樣',
     'undo-lists-kept': '手動改過的文件列在不會還原裡',
     'undo-lists-back': '會還原的文件列出來了',
+    'undo-counts': '還原的和刪除的分開數',
     'changes-rewrite': '改寫：先說將撤銷什麼，再放回輸入框',
     'rewrite-lists': '列出會還原的文件',
     'changes-undone': '撤銷之後：對話裡一行結果，沒有還原的寫明原因',
@@ -566,6 +576,7 @@ export const walk: AreaWalk = {
     'settled-both': '兩邊的內容都在',
     'resolved-left': '只剩另一個文件',
     'conflict-fits': '窄的一列裡放得下',
+    'conflict-row': '有衝突時分支那一行整行都在',
     'pull-handed': '交給 Agent：話放進輸入框，不自動發',
     'handed-words': '寫着哪些文件、怎樣算解決',
     'pull-leave': '放棄合併前先說會失去什麼',
@@ -574,6 +585,7 @@ export const walk: AreaWalk = {
     'left-disk': '文件是合併之前的樣子',
     'left-row': '領先和落後照舊',
     'changes-head': '未提交（git）：按文件夾排，分支和提交、推送',
+    'head-count': '標題欄寫的未提交數和窗裡列的一樣',
     'head-branch': '寫著分支',
     'head-files': '文件列出來了',
     'head-ticks': '每個文件前面能選進提交；人手動暫存過一個文件，開始時就只選它',
@@ -715,6 +727,7 @@ export const walk: AreaWalk = {
     await step('changes-undo-look', [
       ['undo-lists-kept', () => words('.undo-preview .kept').includes('config.ts')],
       ['undo-lists-back', () => words('.undo-preview .undo-files').includes('.md')],
+      ['undo-counts', () => (rows => words('.undo-preview .group:not(.left) .sub') === [`将还原 ${String(rows.filter((row) => !row.includes('将删除')).length)} 个文件`, `将删除 ${String(rows.filter((row) => row.includes('将删除')).length)} 个文件`].filter((said) => !said.includes(' 0 ')).join('，'))(all('.undo-preview .group:not(.left) .undo-files li').map((row) => row.textContent ?? ''))],
     ]);
     document.querySelector<HTMLButtonElement>('.panel [aria-label="关闭"]')?.click();
     await until(() => !present('.panel'), 3000);
@@ -855,6 +868,7 @@ export const walk: AreaWalk = {
     await step('changes-head', [
       ['head-branch', () => words('.git-row').includes('main') && words('.git-row').includes('origin/main')],
       ['head-files', () => all('.file-row:not(.folder)').length >= 6],
+      ['head-count', () => /^(\d+)/.exec(words('.dirty'))?.[1] === /\/ (\d+)/.exec(words('.files-sum'))?.[1]],
       ['head-ticks', () => taken()[0] === 1 && taken()[1] >= 6 && boxOf('rows.txt')?.getAttribute('aria-checked') === 'true'],
     ]);
     all('.files-sum .icon')[0]?.click();

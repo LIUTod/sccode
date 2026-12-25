@@ -219,7 +219,6 @@ export function Changes({ session }: { readonly session: SessionState }) {
           {list}
           {notes}
           {git}
-          <p className="muted small files-foot">{t('点击行号添加意见，拖动可选多行。意见随下一条消息发送。')}</p>
         </nav>
         {apart ? <RequestApart project={session.project} /> : file === undefined ? <div className="diff-col">{nothing}</div> : difference}
       </div>

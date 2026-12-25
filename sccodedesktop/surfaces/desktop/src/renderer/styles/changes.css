@@ -311,7 +311,6 @@
 .files-col .files-sum { padding: 0 8px; flex: none; }
 .files-col .changed-files { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .files-col .changed-files .long-list { flex: 1; max-height: none; margin: 0; }
-.files-col .files-foot { flex: none; margin: 0; padding: 4px 8px 0; line-height: 1.55; }
 .diff-col { overflow: auto; padding: 0 12px 12px; }
 .diff-col > .file-head { position: sticky; top: 0; z-index: 3; margin: 0 -12px 12px; padding: 0 8px 0 12px; background: var(--mat-sheet); box-shadow: 0 1px 0 var(--edge); }
 .diff-col > .difference { overflow: visible; }
@@ -341,7 +340,7 @@
 .git-part, .git-row, .request-now, .check-list li, .git-ask:has(> .request-all) { margin: 0 -8px; padding: 0 8px; }
 .git-part { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 /* 清單下面，一條線隔開；裡面除了要填的，都直接站在窗口上 */
-.files-col .git-part { flex: none; max-height: 60%; overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
+.files-col .git-part { flex: none; max-height: max(50%, calc(100% - 240px)); overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
 .commit-box, .branch-box { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .commit-box:empty { display: none; }
 .commit-box > p { margin: 0; line-height: 1.5; }
