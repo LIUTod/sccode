@@ -73,9 +73,9 @@ describe('the turn the view is at', () => {
     expect(sameBegins(beginsIn(rows), beginsIn([...rows, { key: 'e', turn: 3 }]))).toBe(false);
   });
 
-  it('is found by the row where it begins', () => {
+  it('is found by the row where it begins; above the first, what came before any turn, it is the first', () => {
     const begins = [{ row: 2, turn: 1 }, { row: 5, turn: 2 }, { row: 9, turn: 4 }];
-    expect([0, 2, 4, 5, 8, 9, 40].map((row) => turnAt(begins, row))).toEqual([undefined, 1, 1, 2, 2, 4, 4]);
+    expect([0, 2, 4, 5, 8, 9, 40].map((row) => turnAt(begins, row))).toEqual([1, 1, 1, 2, 2, 4, 4]);
     expect(turnAt([], 3)).toBeUndefined();
   });
 });

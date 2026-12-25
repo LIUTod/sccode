@@ -65,7 +65,8 @@ function useReadNow({ session, begins, rows, chat }: Pick<TurnsProps, 'session' 
   useLayoutEffect(() => {
     if (place === undefined || goneTo(place)) return;
     asked.current = { turn: place.turn, settles: performance.now() + SETTLES_MS };
-    setHere(place.turn);
+    // What came before any turn has no row here: where that is read from is worked out as it comes into view.
+    if (begins.some((one) => one.turn === place.turn)) setHere(place.turn);
   }, [place]);
   useLayoutEffect(() => {
     const box = chat.current;

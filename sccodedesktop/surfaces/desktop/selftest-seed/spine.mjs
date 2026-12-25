@@ -1,6 +1,6 @@
 // For the directory of a session (`spine.tsx`): four hundred turns of several days, as they come: long and short words, words
-// alone, steps, files changed, one that failed, some the program began; and two short sessions with long answers, of
-// three turns and of six. Neutral words, made up.
+// alone, steps, files changed, one that failed, some the program began; and short sessions with long answers: of three
+// turns, of six, and of six after one taken back, which a line says before any of them. Neutral words, made up.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -8,6 +8,7 @@ const SESSIONS = [
   { id: '20261103T010000Z-0410', turns: 400, long: 1 },
   { id: '20261103T020000Z-0411', turns: 6, long: 40 },
   { id: '20261103T030000Z-0412', turns: 3, long: 40 },
+  { id: '20261103T040000Z-0413', turns: 7, long: 40, undone: true },
 ];
 const MINUTE = 60_000;
 
@@ -31,7 +32,7 @@ export default function seed(given) {
   for (const session of SESSIONS) write(given, session);
 }
 
-function write({ home, project }, { id: name, turns, long }) {
+function write({ home, project }, { id: name, turns, long, undone = false }) {
   const dir = join(home, 'sessions', name);
   mkdirSync(join(dir, 'files'), { recursive: true });
   const lines = [];
@@ -44,7 +45,7 @@ function write({ home, project }, { id: name, turns, long }) {
     const [words, came] = SAID[(n - 1) % SAID.length];
     // The person was away before some of them.
     const program = n % 90 === 0;
-    add({ kind: 'turn-start', n, after: n - 1, by: program ? 'app' : 'person' }, n % 23 === 0 ? 190 * MINUTE : 2 * MINUTE);
+    add({ kind: 'turn-start', n, after: undone && n === 2 ? 0 : n - 1, by: program ? 'app' : 'person' }, n % 23 === 0 ? 190 * MINUTE : 2 * MINUTE);
     add({ kind: 'said', who: program ? 'app' : 'person', text: program ? `sccode stopped at ${new Date(clock - 5 * MINUTE).toISOString()} and started again at ${new Date(clock).toISOString()}; turn ${n - 1} did not finish. No one is watching this run.` : words });
     add({ kind: 'model', model: 'large-2026', in: 900, out: 60, cacheRead: 21_000, ms: 1800, firstMs: 640, finish: 'calls' });
     const call = (k, tool, args, more = {}) => {
@@ -58,6 +59,7 @@ function write({ home, project }, { id: name, turns, long }) {
     const failed = n === 382;
     if (!failed) add({ kind: 'said', who: 'agent', parts: [{ type: 'text', text: `第 ${n} 项已处理。${'相关的测试已运行，全部通过。'.repeat(1 + (n % 5))}`.concat(long === 1 ? '' : '\n\n相关的测试已运行，全部通过。'.repeat(long)) }], model: 'main (large-2026)' });
     add({ kind: 'turn-end', n, reason: failed ? 'failed' : 'done', ...(failed ? { error: 'The model service answered 500.' } : {}) });
+    if (undone && n === 1) add({ kind: 'undo', to: 0, by: 'person' });
   }
   writeFileSync(join(dir, 'records.jsonl'), `${lines.join('\n')}\n`);
 }

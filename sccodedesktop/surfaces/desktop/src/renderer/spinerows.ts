@@ -73,7 +73,7 @@ export interface Begin {
 export const beginsIn = (entries: readonly { readonly key: string; readonly turn?: number | undefined }[]): readonly Begin[] => entries.flatMap(({ turn }, row) => (turn === undefined ? [] : [{ row, turn }]));
 export const sameBegins = (was: readonly Begin[], now: readonly Begin[]): boolean => was.length === now.length && was.every((one, at) => one.row === now[at]!.row && one.turn === now[at]!.turn);
 
-/** The turn a row belongs to: the last that began at it or before; none before the first. */
+/** The turn a row belongs to: the last that began at it or before; of what stands above the first, the first. */
 export function turnAt(begins: readonly Begin[], row: number): number | undefined {
   let low = 0;
   let high = begins.length;
@@ -82,5 +82,5 @@ export function turnAt(begins: readonly Begin[], row: number): number | undefine
     if (begins[middle]!.row <= row) low = middle + 1;
     else high = middle;
   }
-  return begins[low - 1]?.turn;
+  return begins[Math.max(0, low - 1)]?.turn;
 }
