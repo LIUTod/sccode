@@ -93,8 +93,14 @@ export const walk: AreaWalk = {
     await until(running, 5000);
     await until(() => !running(), 30_000);
 
-    document.querySelector<HTMLButtonElement>('.msg.agent .answer-acts button')?.focus();
+    // From the last link of the answer the keyboard goes on into what can be done with it.
+    await bridge.call('work.focused', true);
+    [...document.querySelectorAll<HTMLElement>('.msg.agent .md :is(a, button)')].at(-1)?.focus();
+    await bridge.call('terminal.selftest-key', 'Tab', []);
+    await until(() => document.activeElement?.closest('.answer-acts') != null, 2000);
+    await pause(400);
     await step('side-answer-acts', [['side-answer-acts-shown', () => present('.msg.agent .answer-acts') && getComputedStyle(document.querySelector('.msg.agent .answer-acts')!).opacity === '1']]);
+    await bridge.call('work.focused', false);
 
     // Commands.
     typeIn('/');

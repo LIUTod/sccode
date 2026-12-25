@@ -155,6 +155,22 @@ async function links({ step }: Walk): Promise<void> {
   setPrefs({ theme: 'dark', language: 'zh' });
   await sizeTo();
   actions.closeProblem();
+  // What can be done with an answer is there while the pointer is on it, or a key has gone into it: not left behind by a press.
+  const link = all('.md a[href^="mailto:"]').at(-1);
+  const at = link?.getBoundingClientRect();
+  const mouse = (kind: string, x: number, y: number, count?: number): Promise<unknown> => bridge.call('browser.selftest-mouse', kind, x, y, count);
+  const [x, y] = [(at?.left ?? 0) + 20, (at?.top ?? 0) + (at?.height ?? 0) / 2];
+  const acts = (): number => Number(getComputedStyle(all('.answer-acts').at(-1)!).opacity);
+  await mouse('mouseMove', x, y);
+  const pointed = await until(() => acts() === 1, 2000);
+  await mouse('mouseDown', x, y, 1);
+  await mouse('mouseUp', x, y, 1);
+  await until(() => document.activeElement === link, 2000);
+  const pressed = document.activeElement === link;
+  await mouse('mouseMove', innerWidth / 2, innerHeight - 10);
+  await until(() => acts() === 0, 1500);
+  await step('answer-acts-gone', [['answer-acts-pointed', () => pointed && pressed], ['answer-acts-left', () => acts() === 0]]);
+  actions.closeProblem();
 }
 
 /** Read further up, what is at the top of the view stays there: at any width, beside a window, and in the other language. */
@@ -343,7 +359,7 @@ export const walk: AreaWalk = {
     'answer-copy-refused': '代碼的複製按鈕：剪貼板拒絕', 'answer-copy-said': '按鈕那裡寫著未能複製', 'answer-copy-taken': '代碼的複製按鈕：剪貼板收下', 'answer-copy-there': '寫著已複製，內容在剪貼板裡',
     'answer-exported': '導出 SVG 之後寫著導出到哪裡',
     'answer-link': '點一個不是網頁的鏈接：寫明沒打開', 'answer-link-said': '寫著原因和地址', 'answer-link-quiet': '點網頁的鏈接，什麼都不寫', 'answer-link-narrow': '沒打開的鏈接：380 寬、淺色、英文',
-    'answer-still-end': '仍在最新處，沒有「回到最新」',
+    'answer-still-end': '仍在最新處，沒有「回到最新」', 'answer-acts-gone': '點過回答裡的鏈接，指針移開', 'answer-acts-pointed': '指著時那一條操作在，點到了鏈接', 'answer-acts-left': '那一條操作收起了',
     'answer-kept': '往上翻著讀：改寬度、開關小窗、換語言和主題', 'answer-kept-found': '記下了正在讀的一段', 'answer-kept-place': '那一段的位置沒有動', 'answer-end-kept': '在最新處：改寬度、換語言、開關小窗',
     'answer-viewer-source': '源碼', 'answer-source': '原文', 'answer-narrow': '480 寬、淺色、英文', 'answer-fits': '沒有東西出界', 'answer-narrow-diagram': '480 寬：流程圖',
     'answer-pictures': '回答裡的本地圖片：項目裡的直接顯示', 'answer-pictures-two': '兩張都在（PNG 和 SVG）', 'answer-pictures-whole': '原比例', 'answer-pictures-named': '顯示不了的寫名字', 'answer-picture-big': '太大：名字、大小、「打开」', 'answer-picture-none': '沒有的、在項目外的：「图片无法显示」', 'answer-picture-web': '網上的圖仍是鏈接',

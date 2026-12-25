@@ -30,6 +30,13 @@ export function work(kit: MainKit): void {
     if (!page.debugger.isAttached()) page.debugger.attach('1.3');
     await page.debugger.sendCommand('Emulation.setCPUThrottlingRate', { rate: typeof rate === 'number' && rate >= 1 ? rate : 1 });
   });
+  // The page as it is with its window in front, which one drawn off the screen never is: what shows only for the focus.
+  kit.answer('work.focused', async (on: unknown) => {
+    const page = kit.window()?.webContents;
+    if (page === undefined) return;
+    if (!page.debugger.isAttached()) page.debugger.attach('1.3');
+    await page.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: on === true });
+  });
   // Where the page's time goes, as a profile beside the pictures (opened in the developer tools).
   kit.answer('work.profile', async (name: unknown) => {
     const page = kit.window()?.webContents;

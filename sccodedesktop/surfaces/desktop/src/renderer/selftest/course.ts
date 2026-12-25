@@ -10,7 +10,7 @@ import { NO_BACKING, setPrefs, type Prefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
-import { atEnd, chat, pause, readThrough, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
+import { atEnd, chat, ownClipboard, pause, readThrough, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
 const SESSION = '20261103T080000Z-0410';
 const HUGE = '20261103T090000Z-0411';
@@ -165,7 +165,10 @@ async function read(walk: Walk): Promise<void> {
   // What can be done with words said on the way is what can be done with the last ones.
   const said = all('.course-said', chapters()[0] ?? null).find((one) => one.querySelector('.answer-acts') !== null);
   const acts = said?.querySelector<HTMLElement>('.answer-acts');
+  // A window off the screen has no focus of its own, and keys show what they have come to only where there is one.
+  await bridge.call('work.focused', true);
   acts?.querySelector('button')?.focus();
+  await bridge.call('terminal.selftest-key', 'Tab', []);
   await pause(600);
   await walk.step('course-acts', [
     ['acts-shown', () => acts != null && getComputedStyle(acts).opacity === '1' && acts.querySelectorAll('button').length === 3],
@@ -173,6 +176,22 @@ async function read(walk: Walk): Promise<void> {
     ['acts-clear', () => acts != null && acts.getBoundingClientRect().bottom <= topOf(said) + 1],
   ]);
   (document.activeElement as HTMLElement | null)?.blur();
+  await bridge.call('work.focused', false);
+  // By the pointer: there while it is on the words, and gone once it has left them, also after one of the three was pressed.
+  const clipboard = ownClipboard();
+  const mouse = (kind: string, one: Element | null | undefined, count?: number): Promise<unknown> => {
+    const box = one?.getBoundingClientRect() ?? new DOMRect(innerWidth / 2, innerHeight - 10);
+    return bridge.call('browser.selftest-mouse', kind, box.left + box.width / 2, box.top + box.height / 2, count);
+  };
+  const seen = (): string => (acts == null ? '' : getComputedStyle(acts).opacity);
+  await mouse('mouseMove', said?.querySelector('.md'));
+  const pointed = await until(() => seen() === '1', 2000);
+  for (const kind of ['mouseMove', 'mouseDown', 'mouseUp']) await mouse(kind, acts?.querySelector('button:last-of-type'), 1);
+  const took = await until(() => clipboard.copied.length === 1, 2000);
+  clipboard.back();
+  await mouse('mouseMove', undefined);
+  await until(() => seen() === '0', 1500);
+  await walk.step('course-acts-gone', [['acts-pointed', () => pointed && took], ['acts-left', () => seen() === '0']]);
   document.getSelection()?.selectAllChildren(said?.querySelector('.md') ?? document.body);
   document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
   await until(() => document.querySelector('.selbar.over-words') !== null, 1500);
@@ -367,6 +386,7 @@ export const walk: AreaWalk = {
     'course-open': '按這一行：每說一句話是一行', 'open-chapters': '十段', 'open-stands': '按下的那一行留在原處', 'open-said': '寫著它說的話', 'open-failed': '有失敗的一段寫著幾步失敗',
     'course-chapter': '展開一段：原話和每一步', 'chapter-words': '說的話完整', 'chapter-steps': '五步各一行', 'chapter-thought': '思考的那一行也在', 'chapter-arrow': '打開的那一段箭頭朝下',
     'course-acts': '指著中間說過的話：引用、順便問、複製', 'acts-shown': '三個操作出現了', 'acts-whole': '整條看得見，沒有被裁掉', 'acts-clear': '不蓋住那段話和它下面的步驟',
+    'course-acts-gone': '指著時按了「复制」，指針移開', 'acts-pointed': '指著時三個操作在，複製到了', 'acts-left': '收起了',
     'course-selected': '選中中間說過的一段話', 'selected-bar': '浮出一條操作',
     'course-parts': '從一段選到另一段', 'parts-no-bar': '中間隔著步驟，不出現操作',
     'course-kept': '去別的標籤再回來', 'kept-open': '打開的那一段還開著',
