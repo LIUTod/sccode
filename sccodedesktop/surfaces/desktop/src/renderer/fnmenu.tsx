@@ -33,7 +33,8 @@ function marked(name: string, query: string): ReactNode {
 /** What the words after a command are, while there are none: `[要留下的内容]`. */
 const wants = (item: Fn): string => (item.takes === undefined ? '' : item.takes.need === true ? t(item.takes.what) : `[${t(item.takes.what)}]`);
 
-export function FnMenu({ id, items, view, at, onPick, onHover }: { readonly id: string; readonly items: readonly Fn[]; readonly view: Menu | undefined; readonly at: number; readonly onPick: (item: Fn) => void; readonly onHover: (at: number) => void }) {
+/** `over`: it is open over words that stay, so nothing in them is completed. */
+export function FnMenu({ id, items, view, over, at, onPick, onHover }: { readonly id: string; readonly items: readonly Fn[]; readonly view: Menu | undefined; readonly over: boolean; readonly at: number; readonly onPick: (item: Fn) => void; readonly onHover: (at: number) => void }) {
   const list = useRef<HTMLDivElement>(null);
   // A block, not an expression: scrolling returns a promise in this engine, and an effect may return only its cleanup.
   useEffect(() => {
@@ -111,7 +112,7 @@ export function FnMenu({ id, items, view, at, onPick, onHover }: { readonly id: 
               {t('选择')}
             </span>
           )}
-          {alone ? null : (
+          {alone || over ? null : (
             <span>
               <kbd>Tab</kbd>
               {t('补全')}

@@ -37,6 +37,9 @@ export function drag(kind: 'dragover' | 'drop' | 'dragleave', files: readonly Fi
   at.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: carried }));
 }
 
+/** A row of the input's menu, pressed. */
+const row = (name: string): void => all<HTMLButtonElement>('.fn .fn-item').find((one) => one.textContent?.includes(name) === true)?.click();
+
 /** What goes with the words and how the input stands at its sizes. */
 /** A goal written in the input, where the person is asked each time: the line under it says what comes of that, and offers 自动 for this goal alone. */
 async function goalAlone({ step }: Walk): Promise<void> {
@@ -299,7 +302,20 @@ async function goalAside(step: Walk['step']): Promise<void> {
   all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '顺便问')?.click();
   const asides = await until(() => box()?.value === 'half a sentence' && beside().length === 4 && document.querySelector('.chip-fn')?.textContent === '顺便问', 1500);
   cross();
-  await step('talk-goal-ways', [['talk-goal-erased', () => erased], ['talk-goal-escaped', () => escaped], ['talk-goal-from-budget', () => fromBudget], ['talk-goal-switched', () => switched], ['talk-goal-reopened', () => reopened], ['talk-goal-asked-beside', () => asides]]);
+  // Another thing chosen from the whole list: until then the goal is still being changed, and after it what was there is there.
+  const list = async (name: string): Promise<void> => {
+    document.querySelector<HTMLButtonElement>('.capsule .round.add')?.click();
+    await until(() => present('.fn.short'), 3000);
+    row('全部功能');
+    await until(() => present('.fn.lines .fn-group'), 3000);
+    row(name);
+  };
+  was = await fill();
+  await edit();
+  await list('定时…');
+  const listed = await until(() => document.querySelector('.chip-fn')?.textContent === '定时' && beside().length === 3 && box()?.value === 'half a sentence', 1500);
+  cross();
+  await step('talk-goal-ways', [['talk-goal-listed', () => listed], ['talk-goal-erased', () => erased], ['talk-goal-escaped', () => escaped], ['talk-goal-from-budget', () => fromBudget], ['talk-goal-switched', () => switched], ['talk-goal-reopened', () => reopened], ['talk-goal-asked-beside', () => asides]]);
 
   // Not taken by the service: the goal is still being written, and what was written meanwhile is set aside with the rest.
   const { setGoal } = actions;
@@ -334,6 +350,11 @@ async function goalAside(step: Walk['step']): Promise<void> {
   await step('talk-goal-saved', [['talk-goal-meanwhile', () => meanwhile], ['talk-goal-more', () => more], ['talk-goal-whole', () => saved && stands() === was], ['talk-goal-own-words', () => goal() === 'look around, then the docs'], ['talk-in-line', () => aligned('.capsule')]]);
   await actions.goalState('ended');
   await until(() => (approveAll(), !running()), 20_000);
+  // Words the window has of its own, sent from there, go alone.
+  await list('写项目说明');
+  await until(() => running() && words('.msg.person .bubble').some((one) => one.includes('AGENTS.md')), 5000);
+  await step('talk-goal-sent-alone', [['talk-goal-whole', () => stands() === was], ['talk-goal-own-sent', () => words('.msg.person .bubble').at(-1)?.startsWith('在项目里写一份 AGENTS.md') === true && all('.msg.person').at(-1)?.textContent?.includes('server.log') !== true]]);
+  await until(() => (approveAll(), !running()), 30_000);
   await clear();
 }
 
@@ -396,8 +417,15 @@ async function input({ step }: Walk): Promise<void> {
     ['talk-plus-wide', () => Math.round(document.querySelector('.fn.short')?.getBoundingClientRect().width ?? 0) === 340],
     ['talk-plus-mention', () => /引用文件或会话/.test(all('.fn.short .fn-item')[1]?.textContent ?? '')],
   ]);
-  document.querySelector<HTMLButtonElement>('.capsule .round.add')?.click();
-  await until(() => !present('.fn.short'), 3000);
+  // Everything there is, over words that are typed: they stay, and a command to run is made of them.
+  typeIn('ls out');
+  row('全部功能');
+  await until(() => present('.fn.lines .fn-group'), 3000);
+  await step('talk-all-over-words', [['talk-all-listed', () => all('.fn.lines .fn-item').length > 10], ['talk-words-stay', () => box()?.value === 'ls out'], ['talk-in-line', () => aligned('.capsule')]]);
+  row('运行命令');
+  await pause(200);
+  await step('talk-run-of-words', [['talk-words-run', () => box()?.value === '!ls out' && !present('.fn') && present('.recall.own-typed')]]);
+  typeIn('');
   const files = [await drawnFile('报错截图.png', 640, 420, '#3a4a66', '#1d2433'), await drawnFile('设计稿.png', 2600, 1800, '#e8e2d6', '#b9c4d6'), new File(['x'.repeat(86_000)], 'server.log', { type: 'text/plain' }), new File(['x'.repeat(1_200_000)], '接口说明.pdf', { type: 'application/pdf' })];
   // A drag goes on saying it is there, as the system does while the pointer is over the window.
   const over = setInterval(() => drag('dragover', files), 100);
@@ -488,6 +516,8 @@ export const walk: AreaWalk = {
     'talk-goal-ways': '放下不改的其他辦法，之後都和原來一樣', 'talk-goal-erased': '最前面按退格', 'talk-goal-escaped': '按 Esc', 'talk-goal-from-budget': '在預算的格裡按 Esc', 'talk-goal-switched': '換個標籤再回來，還在改；放下後都在', 'talk-goal-reopened': '關了標籤再打開，還在改；放下後都在', 'talk-goal-asked-beside': '改的時候對一段回答「顺便问」：原來的都在，多一段引用',
     'talk-goal-refused': '服務沒有接受改的目標', 'talk-goal-still': '改的話還在輸入框裡，目標沒變', 'talk-goal-saved': '改好了', 'talk-goal-meanwhile': '按下保存，還沒回答時：原來的已經回來', 'talk-goal-more': '沒接受的那次，等的時候接著寫的也在', 'talk-goal-own-words': '目標只有它自己的話',
     'talk-goal-over': '目標停止後，權限恢復為「默认」', 'talk-goal-ran-auto': '在做的時候是「自动」，沒有請求批准', 'talk-goal-back': '輸入框下寫著「默认」',
+    'talk-all-over-words': '寫了話再打開「全部功能」', 'talk-all-listed': '全部的行都在', 'talk-words-stay': '寫的話還在', 'talk-run-of-words': '選「运行命令」', 'talk-words-run': '寫的話成了要運行的命令',
+    'talk-goal-listed': '改的時候從「全部功能」選「定时」：原來的都在', 'talk-goal-sent-alone': '從「全部功能」選「写项目说明」', 'talk-goal-own-sent': '發出去的只有那一句',
     'talk-plus': '「+」的菜單', 'talk-plus-wide': '寬 340', 'talk-plus-mention': '第二項是引用文件或會話',
     'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-read': '提示有自己的實底，底下的字不透上來', 'talk-drop-gone': '鬆開後那一層沒了',
     'talk-attached': '附件：圖片 56 方的縮略圖，文件是寫明類型和大小的卡片，大圖寫明會縮小', 'talk-attached-four': '兩張圖、兩張卡', 'talk-attached-sizes': '類型和大小', 'talk-attached-large': '寫明哪一張較大',

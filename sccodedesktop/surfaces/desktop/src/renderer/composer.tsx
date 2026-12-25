@@ -111,7 +111,8 @@ function Hint({ text }: { readonly text: string }) {
 let shown: Card | undefined;
 export const cardShown = (): Card | undefined => shown;
 
-type Open = { readonly from: 'slash' | 'plus' | 'skills'; readonly at: number };
+/** `slash`: by what is typed; `all`: everything a slash alone lists, over words that stay. */
+type Open = { readonly from: 'slash' | 'all' | 'plus' | 'skills'; readonly at: number };
 
 export function Composer() {
   const sendKeys = usePref('send') === 'enter' ? { enter: 'Enter', keys: COMMAND_ENTER } : { enter: COMMAND_ENTER, keys: COMMAND_SHIFT_ENTER };
@@ -254,8 +255,8 @@ export function Composer() {
     const command = typedCommand(text);
     return command === undefined ? undefined : menuFor(command, commandsOf(known, has), lists());
   };
-  const view = useMemo(() => (menu?.from === 'slash' ? viewOf(value) : undefined), [menu?.from, value, skills, active, settings, turns, running]);
-  const items: readonly Fn[] = menu === undefined ? [] : menu.from === 'slash' ? (view?.items ?? []) : menu.from === 'plus' ? plusOf(skills.length, has) : commandsOf(skills, has).filter((item) => item.group === 'skills');
+  const view = useMemo(() => (menu?.from === 'slash' ? viewOf(value) : menu?.from === 'all' ? viewOf('/') : undefined), [menu?.from, value, skills, active, settings, turns, running]);
+  const items: readonly Fn[] = menu === undefined ? [] : menu.from === 'slash' || menu.from === 'all' ? (view?.items ?? []) : menu.from === 'plus' ? plusOf(skills.length, has) : commandsOf(skills, has).filter((item) => item.group === 'skills');
   const chosen = menu === undefined ? -1 : Math.min(menu.at, items.length - 1);
 
   const ready = settings !== undefined && settings.problem === undefined;
@@ -496,6 +497,7 @@ export function Composer() {
     keepDraft(active, { mentions: [...(draftOf(active).mentions ?? []).filter((one) => one.text !== text), { text, kind: 'folder' }] });
     input.current?.focus();
   };
+  const wordsIn = (): boolean => (input.current?.value ?? '').trim() !== '';
   const hands: Input = {
     mark: (next) => (leaveGoal(), setChip(next)),
     goal(words) {
@@ -508,16 +510,24 @@ export function Composer() {
       setChip({ kind: 'goal', name: '', goal: NEW_GOAL });
       if (words !== '') write(words);
     },
-    // Sent while a goal is changed, they go alone: the input stays with the goal.
-    send: (text) => (goal?.stood === undefined ? sendWords(text) : void actions.send(text)),
+    send(text) {
+      if (goal?.stood === undefined && !wordsIn()) return sendWords(text);
+      // What is typed is for something else: they go alone.
+      if (!running) showEnd(active);
+      void actions.send(text);
+    },
     run(command) {
       leaveGoal();
       if (command.trim() !== '') return runTyped(`!${command.trim()}`, command.trim());
       setChip(undefined);
-      write('!');
+      // Words that are typed are the command.
+      const had = input.current?.value ?? '';
+      const now = /^[!\uff01]/.test(had) ? had : `!${had}`;
+      write(now);
+      setCommanding(member === undefined && (now.length === 1 || typedOwn(now) !== undefined));
     },
     list() {
-      leaveGoal();
+      if (goal?.stood !== undefined || wordsIn()) return setMenu({ from: 'all', at: 0 });
       // A mark and a command do not go together: the slash is one again.
       setChip(undefined);
       write('/');
@@ -732,7 +742,7 @@ export function Composer() {
           </div>
         )}
         {menu === undefined ? null : (
-          <FnMenu id="fn-list" items={items} view={view} at={chosen} onPick={(item) => choose(item, view?.kind === 'words' ? view.words : view?.kind === 'unknown' && item.id !== 'as-text' ? (typedCommand(value)?.words?.trim() ?? '') : '')} onHover={(at) => setMenu({ ...menu, at })} />
+          <FnMenu id="fn-list" items={items} view={view} over={menu.from === 'all'} at={chosen} onPick={(item) => choose(item, view?.kind === 'words' ? view.words : view?.kind === 'unknown' && item.id !== 'as-text' ? (typedCommand(value)?.words?.trim() ?? '') : '')} onHover={(at) => setMenu({ ...menu, at })} />
         )}
         {menu !== undefined || naming.list === undefined || !naming.open ? null : <MentionList id="fn-list" list={naming.list} />}
         <div className="words" hidden={onCard}>
@@ -773,7 +783,7 @@ export function Composer() {
             if (now !== undefined && !(key !== undefined && now.kind === 'unknown')) {
               setValue(text);
               setMenu({ from: 'slash', at: now.kind === 'unknown' || (now.kind === 'values' && now.query === '') ? -1 : 0 });
-            } else if (menu?.from === 'slash') setMenu(undefined);
+            } else if (menu?.from === 'slash' || menu?.from === 'all') setMenu(undefined);
             naming.look();
           }}
           // The caret moved with the mouse or the arrows: into a name, or out of it.
@@ -807,7 +817,7 @@ export function Composer() {
               }
               if (event.key === 'Tab' && !event.shiftKey) {
                 const item = items[Math.max(0, chosen)];
-                const whole = item === undefined || view === undefined ? undefined : completed(view, item);
+                const whole = item === undefined || view === undefined || menu.from === 'all' ? undefined : completed(view, item);
                 if (item !== undefined && view?.kind !== 'words') {
                   event.preventDefault();
                   if (whole === undefined) return choose(item);
