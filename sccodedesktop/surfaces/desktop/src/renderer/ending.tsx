@@ -172,7 +172,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
       </header>
       <p>
         {t(what).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{model}</code>, part]))}
-        {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : null}
+        {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? t('自 {time} 起未能连接。', { time: clock(turn.since) }) : null}
         {turn.steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: turn.steps }) : null}
         {turn.changed.length === 0 ? t('本轮未修改文件。') : null}
       </p>

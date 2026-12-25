@@ -451,7 +451,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       endInside(undefined);
       // A turn is stopped by whoever stopped it: the loop takes it to be the person, and only here is it known that sccode closed.
       if (fact.reason === 'stopped' && cutByClosing) fact = { ...fact, by: 'app' };
-      if (fact.reason === 'failed' && fact.failure !== undefined && lastFailure?.until !== undefined) fact = { ...fact, until: lastFailure.until };
+      if (fact.reason === 'failed' && fact.failure !== undefined) {
+        const { until, since } = lastFailure ?? {};
+        fact = { ...fact, ...(until === undefined ? {} : { until }), ...(since === undefined ? {} : { since }) };
+      }
     }
     // The model's words say which model said them.
     if (fact.kind === 'said' && fact.who === 'agent' && fact.model === undefined && speaking !== undefined) fact = { ...fact, model: speaking };
@@ -728,7 +731,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /**
    * Asks the model. One that keeps failing (`standin.ts`) is left for the one the person named, with the same question,
-   * until the turn ends; not when the conversation does not fit that one's window, which the record says (`noStandIn`).
+   * until the turn ends; not when the conversation does not fit that one's window, which the record says (`noStandIn`),
+   * nor when that one is out of reach as well: the network is away then, and it is the session's own that is waited for.
    * `messages`: the conversation as the one answering by then is to see it.
    */
   const askModel = async (request: Request, signal: AbortSignal, live: (event: ModelLive) => void, messages = (): readonly Message[] => rebuildFor().messages.map(located)): Promise<Answer | Failure> => {
@@ -762,7 +766,17 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     relieved = { model, window, speaking, unseen };
     [model, window, speaking, unseen] = [other.model, size, other.label, new Set()];
     answering = { error: failed.message, ...(failed.kind === undefined ? {} : { why: failed.kind }) };
-    const its = await askNamed(model, { ...request, messages: messages() }, signal, live);
+    const neither = new AbortController();
+    const outOfReach = patience();
+    const its = await askNamed(model, { ...request, messages: messages() }, AbortSignal.any([signal, neither.signal]), (event) => {
+      if (failed.transient !== true || event.kind !== 'retry' || event.since === undefined || !outOfReach(event)) return live(event);
+      neither.abort();
+    });
+    if (neither.signal.aborted && !signal.aborted) {
+      write({ kind: 'model', ...its.cost, finish: 'other' });
+      ownAgain();
+      return askNamed(model, request, signal, live);
+    }
     if (!('failure' in its) || signal.aborted) return its;
     if (its.failure === 'full') {
       // Counted differently there, it does not fit after all: not a reason to set anything aside for the session's own.

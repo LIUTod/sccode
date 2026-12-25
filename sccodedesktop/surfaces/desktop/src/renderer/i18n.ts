@@ -190,6 +190,7 @@ export const EN: Readonly<Record<string, string>> = {
   '上一轮失败：{error}': 'The last turn failed: {error}',
   '模型服务暂时无法连接（{error}），{at} 重试': 'The model service cannot be reached ({error}); retrying at {at}',
   '模型服务无法连接（{error}），已重试 {n} 次，等待处理': 'The model service cannot be reached ({error}); retried {n} times, needs attention',
+  '自 {time} 起未能连接。': 'Not reached since {time}. ',
   '{n} token 已用完': '{n} tokens used up',
   '{n} 轮已用完': '{n} {n|turn|turns} used up',
   '{n} 分钟已用完': '{n} {n|minute|minutes} used up',

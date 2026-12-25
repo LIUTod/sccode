@@ -122,6 +122,44 @@ describe('a connection that keeps failing', () => {
     expect(main.asked).toHaveLength(2);
   });
 
+  /** The network is away: neither is reached, however often it is asked, until `back` of these questions; then `answer`. */
+  const outOfReach = (since: string, tries: number, answer?: Answer): Step => async (live, signal) => {
+    for (let attempt = 1; attempt <= tries; attempt += 1) {
+      live({ kind: 'retry', attempt, since, inMs: 1000, why: 'unreachable', reason: 'Connection error. (getaddrinfo ENOTFOUND)' });
+      if (signal.aborted) return { said: [], calls: [], cost: {}, finish: 'stopped' };
+    }
+    return answer ?? { failure: 'other', kind: 'unreachable', message: 'Connection error. (getaddrinfo ENOTFOUND)', transient: true, since };
+  };
+
+  it('neither is reached: its own is waited for, and answers when the network is back', async () => {
+    const main = scripted(outOfReach('2026-01-01T10:00:00.000Z', 20), outOfReach('2026-01-01T10:00:06.000Z', 20, say('Back.', { calls: [{ tool: 'shell', args: { command: 'echo hi' } }], finish: 'calls' })), say('It says hi.'));
+    const spare = scripted(outOfReach('2026-01-01T10:00:03.000Z', 20));
+    const { session } = start(main, spare);
+    expect(await session.send('x')).toEqual({ reason: 'done' });
+    expect([main.asked.length, spare.asked.length]).toEqual([3, 1]);
+    expect(main.asked[1]!.messages).toEqual(main.asked[0]!.messages);
+    // One line for each that was left, however often it was asked; what answers is its own.
+    expect(models(session).map((line) => [line.finish, line.standIn?.by])).toEqual([['other', undefined], ['other', 'spare (small)'], ['calls', undefined], ['end', undefined]]);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('neither is reached for as long as is waited: the turn ends, saying since when its own was not', async () => {
+    const main = scripted(outOfReach('2026-01-01T10:00:00.000Z', 20), outOfReach('2026-01-01T10:00:06.000Z', 20));
+    const { session } = start(main, scripted(outOfReach('2026-01-01T10:00:03.000Z', 20)));
+    expect(await session.send('x')).toMatchObject({ reason: 'failed', failure: 'unreachable' });
+    expect(session.lines().findLast((line) => line.kind === 'turn-end')).toMatchObject({ failure: 'unreachable', since: '2026-01-01T10:00:06.000Z' });
+  });
+
+  it('only its own is out of reach: the other takes over at the third failure, as ever; with no key that its own takes, the other is waited for', async () => {
+    const main = scripted(outOfReach('2026-01-01T10:00:00.000Z', 20), key);
+    const spare = scripted(say('Here.'), outOfReach('2026-01-01T10:00:03.000Z', 20, say('Late.')));
+    const { session, retries } = start(main, spare);
+    expect(await session.send('x')).toEqual({ reason: 'done' });
+    expect(retries()).toEqual([1000, 1000, 0]);
+    expect(await session.send('y')).toEqual({ reason: 'done' });
+    expect([main.asked.length, spare.asked.length]).toEqual([2, 2]);
+  });
+
   it('the conversation does not fit the other: it is not asked, its own goes on trying, and the record says why', async () => {
     const main = scripted(say('Long.', { cost: { in: 150_000, out: 1000 } }), overloaded, say('Fine.', { cost: { in: 150_000, out: 1000 } }), key);
     const spare = scripted();

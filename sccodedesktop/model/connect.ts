@@ -179,7 +179,11 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
       let before: Omit<AskedBefore, 'ms'> | undefined;
       /** What the last attempt that got to write anything had written: on the screen until another one writes. */
       let shown: readonly Part[] = [];
-      for (let attempt = 0; ; attempt += 1) {
+      /** Attempts that came to nothing, but for those that did not reach the service. */
+      let tries = 0;
+      /** Not reached, time after time: since when, how often, and how long it was tried and waited for. */
+      let away: { readonly since: string; readonly tries: number; ms: number } | undefined;
+      for (;;) {
         // Each attempt starts empty: nothing of a retried attempt is kept, and what it used is told apart from the next one's (`before`).
         const written: Part[] = [];
         const started = Date.now();
@@ -206,7 +210,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           if (signal.aborted) return stopped(written, spent());
           if (result.finishReason !== null) end.marked = true;
           else {
-            const last = attempt >= retry.retries;
+            const last = tries >= retry.retries;
             if (end.marked ?? (unmarked === 0 && !last)) {
               unmarked += 1;
               // Without the mark every time, where there was one before: what stands there now is another, and found out anew.
@@ -220,7 +224,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
         } catch (error) {
           const ended = spent();
           if (written.length > 0) shown = written;
-          if (signal.aborted) return stopped(written, ended);
+          if (signal.aborted) return stopped(shown, ended);
           // A request the service answered counts what the service reported, however it ended.
           const cost = opened !== undefined ? { cost: ended } : ended.before === undefined ? {} : { cost: { before: ended.before } };
           const kind = failureKind(error, opened !== undefined);
@@ -236,7 +240,6 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           if (otherwise || (ofThinking === 'missing' && !unthinking)) {
             unthinking ||= !otherwise;
             history = wired();
-            attempt -= 1;
             continue;
           }
           // Refused for its pictures: the same question without them, at once. Each time there are fewer.
@@ -244,27 +247,27 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           if (fewer !== undefined) {
             pictures = fewer;
             history = wired();
-            attempt -= 1;
             continue;
           }
           // Refused for the length asked for, or too long only together with it: the same question with another or none, at once.
           if (first === undefined && error instanceof APIStatusError && (kind === 'too-large' ? asked !== undefined : refusesLength(reason) && length.refused(asked, reason, lengthsRefused))) {
             lengthsRefused += 1;
             asked = kind === 'too-large' ? undefined : length.ask(request);
-            attempt -= 1;
             continue;
           }
           // Refused for how hard it was to think: the same question with the nearest level left, at once.
-          if (kind === 'request' && ofThinking === undefined && first === undefined && error instanceof APIStatusError && depth?.refused(reason) === true) {
-            attempt -= 1;
-            continue;
-          }
+          if (kind === 'request' && ofThinking === undefined && first === undefined && error instanceof APIStatusError && depth?.refused(reason) === true) continue;
           if (kind === 'too-large') return { failure: 'full', kind, message: reason, ...cost };
           const again = worthAsking(error, kind, opened !== undefined);
-          const left = again && attempt < retry.retries;
-          const told = { kind: 'retry', attempt: attempt + 1, of: retry.retries, why: kind } as const;
+          // Nothing of it got there: no attempt at an answer, but a network to wait for, where someone waits beside it.
+          const took = Math.max(0, Date.now() - started);
+          const notThere = waiting !== undefined && again && (kind === 'unreachable' || kind === 'proxy') && opened === undefined && took < STOOD_MS;
+          if (notThere) away = { since: away?.since ?? new Date(started).toISOString(), tries: (away?.tries ?? 0) + 1, ms: (away?.ms ?? 0) + took };
+          else [away, tries] = [undefined, tries + 1];
+          const left = away === undefined ? again && tries <= retry.retries : away.ms < AWAY_MS;
+          const told = { kind: 'retry', ...(away === undefined ? { attempt: tries, of: retry.retries } : { attempt: away.tries, since: away.since }), why: kind } as const;
           // A key with a limit reached, or nothing left, gives way to the next one at once; otherwise wait, longer each time.
-          if (attempt < retry.retries && error instanceof APIProviderRateLimitError && provider.rotateApiKey?.() === true) {
+          if (tries <= retry.retries && error instanceof APIProviderRateLimitError && provider.rotateApiKey?.() === true) {
             live({ ...told, inMs: 0, reason: 'rate limited: next key' });
             continue;
           }
@@ -273,14 +276,16 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           // pass later, said so (work no one watches tries again then), with when the service said it does.
           if (!left || asksFor > retry.retries * LONGEST_WAIT_MS) {
             const until = asksFor > LONGEST_WAIT_MS ? { until: new Date(Date.now() + asksFor).toISOString() } : {};
-            return { failure: failureOf(error), kind, message: reason, ...(again ? { transient: true as const } : {}), ...until, ...(shown.length === 0 ? {} : { said: shown }), ...cost };
+            return { failure: failureOf(error), kind, message: reason, ...(again ? { transient: true as const } : {}), ...until, ...(away === undefined ? {} : { since: away.since }), ...(shown.length === 0 ? {} : { said: shown }), ...cost };
           }
-          const inMs = waitFor(error, attempt);
+          const inMs = waitFor(error, told.attempt - 1);
           live({ ...told, inMs, reason });
           const now = new AbortController();
           waiting?.(() => now.abort());
           await retry.sleep(inMs, AbortSignal.any([signal, now.signal]));
-          if (signal.aborted) return stopped(written, ended);
+          if (signal.aborted) return stopped(shown, ended);
+          // By what was to be waited, not by the clock: a computer asleep uses up none of it, nor does the person who has it asked now.
+          if (away !== undefined && !now.signal.aborted) away.ms += inMs;
         }
       }
     },
@@ -289,6 +294,15 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
 
 /** The longest one attempt waits, whatever the service asks for. */
 const LONGEST_WAIT_MS = 60_000;
+
+/**
+ * A service that cannot be reached is waited for this long in all, asked every half a minute: a router that starts
+ * again, a train out of reach, another network. What is not back by then is no short loss, and the person has the turn
+ * to go on with.
+ */
+const AWAY_MS = 10 * 60_000;
+/** A request cut off after this long had reached something, which may have worked at it and is paid for each time. */
+const STOOD_MS = 30_000;
 
 /** How long before the next attempt: what the service asked for, else 1, 2, 4, 8, 16 s, at most 30 s. */
 function waitFor(error: unknown, attempt: number): number {

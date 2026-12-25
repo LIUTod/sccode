@@ -8,7 +8,7 @@ import type { Line } from '@sccode/home/format';
 import type { Decision, Lock } from '@sccode/hands';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
-/** At least one of them. Minutes count the time turns of the goal ran, not the time between them. */
+/** At least one of them. Minutes count the time turns of the goal ran, not the time between them nor what a model service was out of reach. */
 export interface GoalBudget {
   readonly tokens?: number;
   readonly turns?: number;
@@ -77,10 +77,10 @@ export function used(goal: Goal, lines: readonly Line[], spent: (from: number) =
     } else if (line.kind === 'turn-end' && began !== undefined) {
       ms += Math.max(0, Date.parse(line.at) - began);
       began = undefined;
-    }
+    } else if (line.kind === 'model' && (line.before?.why === 'unreachable' || line.before?.why === 'proxy')) ms -= line.before.ms;
   }
   if (began !== undefined && now !== undefined) ms += Math.max(0, now - began);
-  return { turns, minutes: ms / 60_000, tokens: spent(goal.from) };
+  return { turns, minutes: Math.max(0, ms) / 60_000, tokens: spent(goal.from) };
 }
 
 /** Which part of the budget has run out, in words; undefined while it all lasts. */

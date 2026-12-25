@@ -428,6 +428,89 @@ describe('when it fails', () => {
   });
 });
 
+describe('when nothing is reached', () => {
+  const name = (): Error => Object.assign(new APIConnectionError('Connection error.'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND service.example'), { code: 'ENOTFOUND' }) });
+  const ok: Reply = { parts: [{ type: 'text', text: 'Here.' }] };
+  /** As a turn asks: the person can end each wait. */
+  const watched = async (replies: Reply[], waiting: (askNow: () => void) => void = () => undefined, policy = instant) => {
+    waits.length = 0;
+    const live: ModelLive[] = [];
+    const { provider, sent } = service(replies);
+    const outcome = await modelOf(provider, policy).ask(request(), new AbortController().signal, (event) => live.push(event), waiting);
+    return { outcome, sent, retries: live.flatMap((event) => (event.kind === 'retry' ? [event] : [])) };
+  };
+
+  it('a turn waits for the network, calmly, far past the retries, and goes on when it is back; since when is told all the while', async () => {
+    const before = Date.now();
+    const { outcome, sent, retries } = await watched([...Array.from({ length: 9 }, name), ok]);
+    expect(outcome).toMatchObject({ finish: 'end', said: [{ type: 'text', text: 'Here.' }], cost: { before: { tries: 9, why: 'unreachable' } } });
+    expect(sent).toHaveLength(10);
+    expect(waits).toEqual([1000, 2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000, 30_000]);
+    // No number it ends at: it is not one of so many.
+    expect(retries.map(({ attempt, of, why }) => [attempt, of, why])).toEqual(waits.map((_, n) => [n + 1, undefined, 'unreachable']));
+    const since = new Set(retries.map((one) => one.since));
+    expect(since.size).toBe(1);
+    expect(Date.parse([...since][0]!)).toBeGreaterThanOrEqual(before);
+  });
+
+  it('after ten minutes of waiting it ends, saying since when; waits the person cut short do not count', async () => {
+    const never = Array.from({ length: 200 }, name);
+    const { outcome, retries } = await watched([...never]);
+    expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThanOrEqual(600_000);
+    expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(631_000);
+    expect(outcome).toMatchObject({ failure: 'other', kind: 'unreachable', transient: true, since: retries[0]!.since, message: 'Connection error. (getaddrinfo ENOTFOUND service.example)' });
+    let pressed = 0;
+    const patient = await watched([...never.slice(0, 60), ok], (askNow) => ((pressed += 1) <= 50 ? askNow() : undefined));
+    expect(patient.outcome).toMatchObject({ finish: 'end' });
+    expect(patient.sent).toHaveLength(61);
+  });
+
+  it('what the service answered in between counts as ever, and the time before it does not', async () => {
+    const busy = (): Error => new APIStatusError(529, 'overloaded');
+    const { outcome, sent, retries } = await watched([name(), name(), name(), busy(), name(), busy(), name(), busy(), ok]);
+    expect(outcome).toMatchObject({ failure: 'other', kind: 'overloaded' });
+    expect(outcome).not.toHaveProperty('since');
+    expect(sent).toHaveLength(8);
+    expect(retries.map(({ attempt, of }) => [attempt, of])).toEqual([[1, undefined], [2, undefined], [3, undefined], [1, 2], [1, undefined], [2, 2], [1, undefined]]);
+  });
+
+  it('an answer broken off counts among the retries, however long the network was away before and after', async () => {
+    const breaks = (): Reply => async function* () {
+      yield { type: 'text', text: 'Half' };
+      throw new APIConnectionError('socket hang up');
+    };
+    const { outcome, sent } = await watched([breaks(), name(), name(), name(), breaks(), name(), breaks(), ok]);
+    expect(outcome).toMatchObject({ failure: 'other', kind: 'unreachable', said: [{ type: 'text', text: 'Half' }] });
+    expect(outcome).not.toHaveProperty('since');
+    expect(sent).toHaveLength(7);
+  });
+
+  it('a request that stood for long before it was cut had reached something: it counts among the retries', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const stood = Array.from({ length: 5 }, name);
+      const { provider, sent } = service(stood);
+      const slow: ChatProvider = { ...provider, withThinking: () => slow, generate: async (...asked) => (vi.setSystemTime(Date.now() + 60_000), provider.generate(...asked)) };
+      const outcome = await modelOf(slow, instant).ask(request(), new AbortController().signal, () => undefined, () => undefined);
+      expect(outcome).toMatchObject({ failure: 'other', kind: 'unreachable' });
+      expect(sent).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stopped while it waits: at once; a question no one waits beside has the retries alone', async () => {
+    const controller = new AbortController();
+    const { provider, sent } = service(Array.from({ length: 50 }, name));
+    const stopping: RetryPolicy = { retries: 2, sleep: async () => (sent.length === 7 ? controller.abort() : undefined) };
+    expect(await modelOf(provider, stopping).ask(request(), controller.signal, () => undefined, () => undefined)).toMatchObject({ finish: 'stopped', said: [] });
+    expect(sent).toHaveLength(7);
+    const small = service(Array.from({ length: 50 }, name));
+    expect(await modelOf(small.provider, instant).ask(request(), new AbortController().signal, () => undefined)).toMatchObject({ kind: 'unreachable', transient: true });
+    expect(small.sent).toHaveLength(3);
+  });
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Through the real protocol adapters: every request the SDKs make goes to `network` instead of the network.
 // ---------------------------------------------------------------------------------------------------------------------

@@ -101,6 +101,7 @@ const FAILURES: Readonly<Record<string, string>> = {
   overloaded: '529 {"type":"overloaded_error","message":"Overloaded"}',
   rate: '429 {"type":"rate_limit_error","message":"This request would exceed your rate limit."}',
   certificate: 'fetch failed: unable to get local issuer certificate (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)',
+  unreachable: 'Connection error. (getaddrinfo ENOTFOUND api.example.com)',
 };
 
 export const script: Script = (request, kit) => {
@@ -174,7 +175,7 @@ export const script: Script = (request, kit) => {
     // A step is done first, so the retry has something to go on from.
     if (step === 0) return Promise.resolve(kit.call([{ tool: 'shell', args: { command: 'echo checked' } }], '先检查一遍。'));
     // A limit says when it ends: soon enough for the walk to wait for it.
-    const failed = { failure: 'unavailable', kind, message: FAILURES[kind]!, cost: kit.cost(0), ...(kind === 'rate' ? { transient: true, until: new Date(Date.now() + 20_000).toISOString() } : {}) } as Outcome;
+    const failed = { failure: 'unavailable', kind, message: FAILURES[kind]!, cost: kit.cost(0), ...(kind === 'rate' ? { transient: true, until: new Date(Date.now() + 20_000).toISOString() } : {}), ...(kind === 'unreachable' ? { transient: true, since: new Date(Date.now() - 600_000).toISOString() } : {}) } as Outcome;
     return times(last) === 0 ? kit.wait(300).then(() => failed) : kit.say('继续：检查已经做过，其余没有问题。');
   }
   return undefined;

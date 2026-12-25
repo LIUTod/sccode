@@ -227,6 +227,8 @@ export interface TurnEndFact extends At {
   readonly failure?: FailureKind;
   /** With `failure`: when the service said it can be asked again, where that is further off than a minute (a limit of hours). */
   readonly until?: string;
+  /** With `failure`: since when it could not be reached, though it was waited for. */
+  readonly since?: string;
 }
 
 export interface SetFact extends At {

@@ -325,11 +325,11 @@ async function everyday({ step }: Walk): Promise<void> {
     ['continued-line', () => /^继续第 \d+ 轮/m.test(noted())],
     ['failure-gone', () => !present('.failure')],
   ]);
-  for (const kind of ['key', 'too-large', 'certificate']) {
+  for (const kind of ['key', 'too-large', 'certificate', 'unreachable']) {
     await ask(`失败：${kind}`);
     await ended();
     await until(() => present('.failure'), 3000);
-    await step(`failed-${kind}`, [['failure-card', () => present('.failure .btn')], ['failure-raw', () => present('.failure-raw')], ...(kind === 'key' ? [['failure-names-model', () => words('.failure p code') === modelName(getState().sessions[getState().active]?.model)] as const] : [])]);
+    await step(`failed-${kind}`, [['failure-card', () => present('.failure .btn')], ['failure-raw', () => present('.failure-raw')], ...(kind === 'key' ? [['failure-names-model', () => words('.failure p code') === modelName(getState().sessions[getState().active]?.model)] as const] : []), ...(kind === 'unreachable' ? [['failure-since', () => /自 .*\d\d:\d\d 起未能连接/.test(words('.failure header + p'))] as const] : [])]);
   }
 
   // Messages: a long one folded; the turn's end and its answer copied.
@@ -538,7 +538,7 @@ export const walk: AreaWalk = {
     'rate-set': '選了到時自動繼續', 'rate-said': '寫著幾點自動繼續', 'rate-back': '可以取消', 'rate-went-on': '到了時間自己繼續', 'rate-by-itself': '對話裡一行：按設定時間繼續',
     'failed-continued': '失敗後點「继续」', 'continued-line': '對話裡一行：繼續第幾輪',
     'cut-off': '程序中斷的一輪：末尾有「继续」和「重试本轮」', 'cut-said': '寫著已中斷', 'cut-choices': '兩個按鈕都在', 'cut-continued': '點「继续」後：新的一輪', 'cut-line': '一行：繼續第 1 輪', 'cut-job': '寫明後台命令已停止', 'cut-answer': '接著回答', 'cut-gone': '按鈕沒了',
-    'failed-key': '失敗：密鑰無效', 'failed-too-large': '失敗：請求過大', 'failed-certificate': '失敗：證書不受信任', 'failure-raw': '服務的原話點開看得見',
+    'failed-key': '失敗：密鑰無效', 'failed-too-large': '失敗：請求過大', 'failed-certificate': '失敗：證書不受信任', 'failed-unreachable': '失敗：等了很久仍連不上', 'failure-since': '寫著從幾點起', 'failure-raw': '服務的原話點開看得見',
     'message-long': '長消息摺起來', 'message-folded': '摺著', 'message-unfold': '有展開',
     narrow: '480 寬', 'narrow-end': '480 寬：末尾', light: '淺色', 'light-end': '淺色：末尾',
     'smooth-stream-slow': '流暢度：四分之一速度再流一次', 'smooth-followed': '一直貼在底部', 'smooth-lines': '記錄有五千行以上',

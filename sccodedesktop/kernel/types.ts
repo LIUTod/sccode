@@ -66,6 +66,8 @@ export interface Failure {
   readonly transient?: true;
   /** When the service said it can be asked again, where that is further off than the model's side waits for (a limit of hours). */
   readonly until?: string;
+  /** Not reached though it was waited for (`Model.ask`): since when. */
+  readonly since?: string;
   /** What had been written when it broke off for good: it was on the screen, and it stays. */
   readonly said?: readonly Part[];
   readonly cost?: Cost;
@@ -76,11 +78,17 @@ export type ModelLive =
   | { readonly kind: 'delta'; readonly part: Part }
   /** A call being written: its tool, how many lines of it so far, and the file it names once that is said. */
   | { readonly kind: 'writing'; readonly tool: string; readonly lines: number; readonly path?: string }
-  /** Asked again after `inMs`: the `attempt`-th time of at most `of`; `why`, and the service's own words (`reason`). */
-  | { readonly kind: 'retry'; readonly attempt: number; readonly of?: number; readonly inMs: number; readonly why?: FailureKind; readonly reason: string };
+  /**
+   * Asked again after `inMs`: the `attempt`-th time of at most `of`; `why`, and the service's own words (`reason`).
+   * `since`: it has not been reached since then, and is waited for, however many times that is.
+   */
+  | { readonly kind: 'retry'; readonly attempt: number; readonly of?: number; readonly since?: string; readonly inMs: number; readonly why?: FailureKind; readonly reason: string };
 
 export interface Model {
-  /** `waiting`: given, each time it waits before asking again, how to end that wait now. */
+  /**
+   * `waiting`: given, each time it waits before asking again, how to end that wait now. Who gives it waits beside the
+   * question and can end it: a service that cannot be reached is then waited for much longer than one that fails.
+   */
   ask(request: Request, signal: AbortSignal, live: (event: ModelLive) => void, waiting?: (askNow: () => void) => void): Promise<Answer | Failure>;
 }
 

@@ -86,6 +86,8 @@ export interface TurnView {
   readonly endedBy?: 'person' | 'app';
   /** When the model service said it can be asked again, where that is not soon. */
   readonly until?: string;
+  /** Since when the model service could not be reached, where it was waited for. */
+  readonly since?: string;
   /** The failed turn this one asked again. */
   readonly again?: number;
   /** The turn cut off that this one goes on with. */
@@ -177,6 +179,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
           if (line.failure !== undefined) open.failure = line.failure;
           if (line.by !== undefined) open.endedBy = line.by;
           if (line.until !== undefined) open.until = line.until;
+          if (line.since !== undefined) open.since = line.since;
         }
         open = undefined;
         work = undefined;
