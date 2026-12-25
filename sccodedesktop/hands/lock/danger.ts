@@ -9,7 +9,7 @@
  * way, a command gets past it, and the sandbox and the undo are what hold then.
  */
 
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
@@ -119,6 +119,8 @@ const NAMED = 20;
 interface State {
   readonly values: Map<string, string>;
   readonly folders: Map<string, string | undefined>;
+  /** The folder it stood in before that one, which `cd -` goes back to. */
+  readonly past: Map<string, string | undefined>;
   /** The folders `popd` goes back to, the last one left at the end. */
   readonly left: Map<string, (string | undefined)[]>;
   /** What a loop goes through, by its variable. */
@@ -185,7 +187,7 @@ function globbed(path: string): string[] | undefined {
   return found;
 }
 
-const programOf = (text: string): string => basename(text.replace(/\\/g, '/')).replace(/\.(?:exe|cmd|bat|ps1)$/i, '').toLowerCase();
+export const programOf = (text: string): string => basename(text.replace(/\\/g, '/')).replace(/\.(?:exe|cmd|bat|ps1)$/i, '').toLowerCase();
 
 /** Programs that only start another: their own options, and the ones that take a value. */
 const STARTERS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -210,6 +212,40 @@ const STARTERS: Readonly<Record<string, ReadonlySet<string>>> = {
   dotenv: new Set(['-e', '-c']),
 };
 const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash']);
+/** What a shell goes to another folder by. */
+export const GOES = /^(?:cd|chdir|sl|set-location|pushd|push-location|popd|pop-location)$/;
+const SETS = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
+/** A command as it is written, without the assignments before it and the programs that only start it. */
+export function startedIn(all: readonly Word[]): readonly Word[] {
+  let words = all;
+  while (words.length > 0 && SETS.test(words[0]!.text)) words = words.slice(1);
+  for (;;) {
+    const program = programOf(words[0]?.text ?? '');
+    const valued = STARTERS[program];
+    if (valued === undefined) return words;
+    let next = 1;
+    while (next < words.length && (words[next]!.text.startsWith('-') || SETS.test(words[next]!.text))) next += valued.has(words[next]!.text) ? 2 : 1;
+    if (/^g?timeout$/.test(program)) next += 1;
+    words = words.slice(next);
+  }
+}
+
+/**
+ * What of a line says where the shell stands once it has run: the folders it goes to, and the variables that may name
+ * them. Of each, the row of the line it begins in. What a shell of its own does (`( … )`) stays in that one.
+ */
+export function goesIn(line: string, dialect: Dialect = 'posix'): readonly { readonly text: string; readonly row: number }[] {
+  return (commandsIn(line, dialect) ?? []).flatMap((command) => {
+    if (command.within.length > 0) return [];
+    const words = startedIn(command.words);
+    const sets = words.length === 0 || /^(?:export|local|readonly)$/.test(words[0]!.text);
+    const its = words.length === 0 ? command.words : words;
+    // What is worked out on the way (`$(…)`) is a command of its own, and is not known.
+    if (sets ? its.some((word) => word.open && !word.only) : !GOES.test(programOf(words[0]!.text))) return [];
+    return [{ text: line.slice(its[0]!.start, its.at(-1)!.end), row: line.slice(0, its[0]!.start).split('\n').length - 1 }];
+  });
+}
 
 interface Call {
   readonly program: string;
@@ -438,7 +474,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   const user = ground.user ?? homedir();
   const commands = commandsIn(line, dialect);
   if (commands === undefined) return [];
-  const state: State = { values: new Map(), folders: new Map([['', ground.cwd]]), left: new Map(), loops: new Map(), made: new Set() };
+  const state: State = { values: new Map(), folders: new Map([['', ground.cwd]]), past: new Map(), left: new Map(), loops: new Map(), made: new Set() };
   const dangers: Danger[] = [];
   const project = real(ground.project);
   const roots = [project, ...(ground.folders ?? []).map(real)];
@@ -698,11 +734,32 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     }
   };
 
+  const isThere = (folder: string): boolean => {
+    try {
+      return statSync(folder).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  /** The folder the line stays in once what hangs on the way to one that is not there (`&&`) has been passed by. */
+  let stays: { readonly key: string; readonly folder: string | undefined } | undefined;
+
   /** One command as it stands: assignments and starters taken off, what a shell is given read in its place. */
   const run = async (command: Command, before: Command | undefined, depth: number, source: string, range?: { readonly start: number; readonly end: number }): Promise<void> => {
     const key = command.within.join('.');
-    if (!state.folders.has(key)) state.folders.set(key, state.folders.get(command.within.slice(0, -1).join('.')) ?? state.folders.get(''));
+    if (!state.folders.has(key)) {
+      const outer = command.within.slice(0, -1).join('.');
+      state.past.set(key, state.past.get(outer));
+      state.folders.set(key, state.folders.get(outer) ?? state.folders.get(''));
+    }
     const cwd = state.folders.get(key);
+    const past = state.past.get(key);
+    if (past === undefined) state.values.delete('OLDPWD');
+    else state.values.set('OLDPWD', past);
+    const goes = (to: string | undefined): void => {
+      state.past.set(key, cwd);
+      state.folders.set(key, to);
+    };
     const remember = (word: Word): void => {
       const set = assigned(word, state, user, cwd);
       if (set === undefined) return;
@@ -746,15 +803,19 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     if (words.length === 0) return;
     const program = programOf(valueOf(words[0]!, state, user, cwd)!);
     const args = words.slice(1).map((word) => valueOf(word, state, user, cwd));
-    if (/^(?:cd|chdir|sl|set-location|pushd|push-location)$/.test(program)) {
-      const to = args.filter((arg) => arg === undefined || !arg.startsWith('-'))[0];
-      if (program.startsWith('push')) state.left.set(key, [...(state.left.get(key) ?? []), cwd]);
-      state.folders.set(key, args.length === 0 ? user : to === undefined || args.includes('-') ? undefined : place(to, cwd));
-      return;
-    }
-    if (program === 'popd' || program === 'pop-location') {
-      state.folders.set(key, state.left.get(key)?.pop());
-      return;
+    if (GOES.test(program)) {
+      if (program.startsWith('pop')) return goes(state.left.get(key)?.pop());
+      const pushes = program.startsWith('push');
+      // `pushd` alone: this folder and the last one left change places.
+      const swapped = pushes && args.length === 0 ? state.left.get(key)?.pop() : undefined;
+      if (pushes) state.left.set(key, [...(state.left.get(key) ?? []), cwd]);
+      if (args.length === 0) return goes(pushes ? swapped : user);
+      if (args.includes('-')) return goes(past);
+      const named = args.filter((arg) => arg === undefined || !arg.startsWith('-'))[0];
+      const to = named === undefined ? undefined : place(named, cwd);
+      // One that is not there is not gone to, unless the line has made it by then.
+      if (to !== undefined && !isThere(to) && !source.slice(0, words[0]!.start).includes(basename(to))) stays = { key, folder: cwd };
+      return goes(to);
     }
     if (program === 'export' || program === 'local' || program === 'readonly') {
       words.slice(1).forEach(remember);
@@ -802,12 +863,8 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const text = isGiven ? (given ?? (written?.only === true ? written.text : undefined)) : command.input;
       if (text === undefined || depth >= 3) return;
       const inner = commandsIn(text, 'posix');
-      let last: Command | undefined;
       const held = state.folders.get(key);
-      for (const one of inner ?? []) {
-        await run({ ...one, within: command.within }, last, depth + 1, text, { start, end });
-        last = one;
-      }
+      await runAll((inner ?? []).map((one) => ({ ...one, within: command.within })), depth + 1, text, { start, end });
       if (program !== 'eval') state.folders.set(key, held);
       return;
     }
@@ -817,11 +874,19 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     await judge({ program, args, words: words.slice(1), start, end, ...(input === undefined ? {} : { input }) }, cwd, source);
   };
 
-  let before: Command | undefined;
-  for (const command of commands) {
-    await run(command, before, 0, line);
-    before = command;
-  }
+  const runAll = async (all: readonly Command[], depth: number, source: string, range?: { readonly start: number; readonly end: number }): Promise<void> => {
+    let before: Command | undefined;
+    for (const [n, command] of all.entries()) {
+      await run(command, before, depth, source, range);
+      before = command;
+      if (stays === undefined || command.then === '&&' || command.then === '|') continue;
+      // `cd x || exit`: nothing more runs.
+      if (command.then !== '||' || !/^(?:exit|return)$/.test(all[n + 1]?.words[0]?.text ?? '')) state.folders.set(stays.key, stays.folder);
+      stays = undefined;
+    }
+  };
+
+  await runAll(commands, 0, line);
   return dangers;
 }
 
@@ -834,16 +899,7 @@ export function outwardIn(line: string, dialect: Dialect = 'posix'): readonly { 
   if (commands === undefined) return undefined;
   const found: { start: number; end: number }[] = [];
   const look = (command: Command, range?: { readonly start: number; readonly end: number }, depth = 0): void => {
-    let words = command.words;
-    while (words.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]!.text)) words = words.slice(1);
-    for (;;) {
-      const valued = STARTERS[programOf(words[0]?.text ?? '')];
-      if (valued === undefined) break;
-      let next = 1;
-      while (next < words.length && (words[next]!.text.startsWith('-') || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[next]!.text))) next += valued.has(words[next]!.text) ? 2 : 1;
-      if (/^g?timeout$/.test(programOf(words[0]!.text))) next += 1;
-      words = words.slice(next);
-    }
+    const words = startedIn(command.words);
     if (words.length === 0) return;
     const program = programOf(words[0]!.text);
     const args = words.slice(1).map((word) => word.text);

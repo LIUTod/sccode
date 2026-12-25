@@ -153,6 +153,18 @@ describe('deleting', () => {
     expect(await what('cd "$X" && rm -rf data')).toEqual([['delete', 'data']]);
     expect(await what('pushd web >/dev/null && ls && popd && rm .env.local')).toEqual([['delete', '.env.local']]);
     expect(await what('pushd web; pushd src; popd; rm .env; popd; rm .env.local; popd; rm .env.local')).toEqual([['delete', 'web/.env'], ['delete', '.env.local']]);
+    // Back where it came from, by either name of it; two folders change places.
+    for (const back of ['cd -', 'cd "$OLDPWD"', 'cd - >/dev/null']) expect([back, await what(`cd web; rm .env; ${back}; rm .env.local`)]).toEqual([back, [['delete', 'web/.env'], ['delete', '.env.local']]]);
+    expect(await what('cd web; (cd src; cd -); cd -; rm .env.local')).toEqual([['delete', '.env.local']]);
+    expect(await what('pushd web; pushd; rm .env.local; pushd; rm .env')).toEqual([['delete', '.env.local'], ['delete', 'web/.env']]);
+    // Where it was before the line began is not known.
+    expect(await what('cd -; rm -rf data')).toEqual([['delete', 'data']]);
+  });
+
+  it('a folder that is not there is not gone to: what comes after runs where the shell stood', async () => {
+    for (const line of ['cd nowhere; rm -rf data', 'cd nowhere\nrm -rf data', 'cd nowhere && ls; rm -rf data', 'cd nowhere 2>/dev/null || true; rm -rf data', 'cd package.json; rm -rf data', 'cd nowhere && ls | wc -l; rm -rf data']) expect([line, await what(line)]).toEqual([line, [['delete', 'data/']]]);
+    // Nothing after it runs, or the line makes the folder first.
+    for (const line of ['cd nowhere && rm -rf data', 'cd nowhere && ls && rm -rf data', 'cd nowhere || exit 1; rm -rf data', 'mkdir -p new/one; cd new/one; rm -rf data', 'git clone https://example.com/shop.git; cd shop; rm -rf data']) expect([line, await what(line)]).toEqual([line, []]);
   });
 
   it('a folder of many files, all of them named by a pattern', async () => {

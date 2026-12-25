@@ -8,6 +8,7 @@
 import { homedir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 
+import { GOES, programOf, startedIn } from './danger.ts';
 import { looksOnly } from './looks.ts';
 import { inside, readable, real, writeVerdict, type Places } from './places.ts';
 import { commandsIn, type Dialect, type Word } from './reading.ts';
@@ -61,7 +62,8 @@ function inWords(line: string, shell: { readonly cwd: string; readonly dialect?:
   };
   for (const { words } of commandsIn(line, shell.dialect) ?? []) {
     words.forEach(look);
-    const to = /^(?:cd|chdir|sl|set-location|pushd|push-location)$/i.test(words[0]!.text) && words[1] !== undefined ? pathOf(words.at(-1)!, stood.at(-1)!, user) : undefined;
+    const [first, ...more] = startedIn(words);
+    const to = first !== undefined && GOES.test(programOf(first.text)) && more.length > 0 ? pathOf(more.at(-1)!, stood.at(-1)!, user) : undefined;
     if (to !== undefined) stood.push(to);
   }
   for (const one of line.matchAll(INTO)) {
