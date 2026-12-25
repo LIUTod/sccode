@@ -27,7 +27,7 @@ import { openLimits } from './limits.ts';
 import { lastTidy, notesHash, tidyDue, tidyNotes } from './tidy.ts';
 import { counting } from './tokens.ts';
 import { notesIn, repeatedCorrections } from '@sccode/ruler/memory';
-import { CATALOG_URL, connect, takesPictures } from '@sccode/model';
+import { CATALOG_URL, connect, noteSystemResume, takesPictures } from '@sccode/model';
 import { otherWay, systemProxies, unusableProxy, wayTo } from '@sccode/model/proxy';
 
 import { THINKING, type Asked, type Attachment, type Carried, type ComputerView, type GivenAnswer, type MemoryView, type Notice, type Request, type Response, type SessionSummary, type SettingsView, type Thinking, type UsageView, type WordsSoFar } from './protocol.ts';
@@ -995,14 +995,17 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     settings: settingsView,
     remake,
   });
-  // A beat every `every` ms while the computer is awake; beats far apart mean it slept, and schedules wait two minutes.
+  // A beat every `every` ms while the computer is awake; beats far apart mean it slept: schedules wait two minutes, and an answer whose connection the sleep broke is not waited for much longer.
   let lastBeat: number | undefined;
   let settled = 0;
   const beat = (): void => {
     const real = Date.now();
     const until = settleAfterSleep(lastBeat, real, every);
     lastBeat = real;
-    if (until !== undefined) settled = until;
+    if (until !== undefined) {
+      settled = until;
+      noteSystemResume();
+    }
     if (real >= settled) {
       void tick();
       void tidyTonight();

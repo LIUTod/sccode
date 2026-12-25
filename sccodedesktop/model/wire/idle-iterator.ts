@@ -30,12 +30,28 @@ const RACER_REMINT_INTERVAL = 1024;
  */
 export const RESUME_STALL_MS = 20_000;
 
-/** The streams being waited on, each told when the computer wakes. */
+/** The streams, and the requests not answered yet, being waited on, each told when the computer wakes. */
 const watching = new Set<() => void>();
 
 /** The computer woke from sleep: every stream waited on checks its deadline now (see RESUME_STALL_MS). */
 export function noteSystemResume(): void {
   for (const nudge of [...watching]) nudge();
+}
+
+/** What a service answers a request with; given up RESUME_STALL_MS after the computer wakes, when it was asked before the sleep and nothing came since. */
+export async function unlessAsleep<T>(answer: Promise<T>, message: string): Promise<T> {
+  const { promise: woken, reject } = withResolvers<never>();
+  let timer: NodeJS.Timeout | undefined;
+  const nudge = (): void => {
+    timer ??= setTimeout(() => reject(new StreamIdleTimeoutError('first-item', message)), RESUME_STALL_MS);
+  };
+  watching.add(nudge);
+  try {
+    return await Promise.race([answer, woken]);
+  } finally {
+    watching.delete(nudge);
+    clearTimeout(timer);
+  }
 }
 
 function withResolvers<T>(): {

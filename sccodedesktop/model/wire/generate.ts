@@ -3,6 +3,7 @@ import {
   getStreamFirstItemTimeoutMs,
   getStreamIdleTimeoutMs,
   iterateWithIdleTimeout,
+  unlessAsleep,
 } from './idle-iterator.ts';
 import {
   isContentPart,
@@ -141,7 +142,7 @@ async function readAnswer(
   }
 
   options?.onRequestStart?.();
-  const stream = await provider.generate(systemPrompt, tools, history, options);
+  const stream = await unlessAsleep(provider.generate(systemPrompt, tools, history, options), `No answer since the computer slept. Provider: ${provider.name}, model: ${provider.modelName}`);
   options?.onStream?.(stream);
 
   // Post-await abort check: `provider.generate()` may have resolved before
