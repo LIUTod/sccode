@@ -72,6 +72,12 @@ const STEPS: readonly (readonly { readonly tool: string; readonly args: unknown 
   [{ tool: 'shell', args: { command: "printf '\\033[31mFAIL\\033[0m  auth/refresh.test.ts > waits at most 5 s\\nError: expected 5000, got 30000\\n    at refresh.test.ts:12:9\\n'; exit 1" } }],
 ];
 
+/** Twenty commands of one answer, each over at its own time within three seconds. */
+const TOGETHER = [1.31, 0.42, 2.74, 0.88, 1.95, 0.35, 2.21, 1.07, 0.61, 2.9, 1.58, 0.74, 2.46, 1.22, 0.53, 1.79, 2.63, 0.97, 2.08, 1.44].map((seconds, n) => ({
+  tool: 'shell',
+  args: { command: `${['wc -l', 'grep -c refresh', 'git log -1 --oneline --', 'ls -l'][n % 4]!} src/auth/${['session', 'token', 'refresh', 'login', 'guard'][n % 5]!}-${String(n + 1)}.ts; sleep ${String(seconds)}` },
+}));
+
 const library = (name: string, args: unknown): string => `sccode call ${name} '${JSON.stringify(args)}'`;
 
 /** Each about something else; the goal comes last, since it begins as the turn ends. */
@@ -111,6 +117,7 @@ export const script: Script = (request, kit) => {
   const step = request.messages.slice(from + 1).filter((message) => message.role === 'assistant').length;
   // Smoothness (`selftest/smooth.ts`): a long answer at the pace of a fast service; an hour's words, run fast.
   if (last.includes('流畅度：长回答')) return stream(kit, longAnswer(20_000), 16, 16);
+  if (last.includes('流畅度：并行')) return step === 0 ? Promise.resolve(kit.call(TOGETHER)) : kit.say('二十个文件都已核对。');
   if (last.includes('流畅度：一小时')) return stream(kit, longAnswer(12_000), 240, 16);
 
   // Steps (`selftest/work.ts`)

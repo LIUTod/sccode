@@ -2,13 +2,14 @@
 
 const at = (sorted: readonly number[], share: number): number => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0;
 const round = (value: number): number => Math.round(value * 10) / 10;
+const over = (all: readonly number[], limit: number): number => all.filter((ms) => ms > limit).length;
 
 export interface Frames {
   readonly frames: number;
   /** Time from the start of a frame's work to its picture handed over (scripts, styles, layout, paint), in ms. */
-  readonly work: { readonly p50: number; readonly p95: number; readonly p99: number; readonly max: number; readonly over16: number };
+  readonly work: { readonly p50: number; readonly p95: number; readonly p99: number; readonly max: number; readonly over16: number; readonly over33: number; readonly over50: number };
   /** Time between frames, in ms; `missed`: longer than a frame and a half. */
-  readonly gap: { readonly p50: number; readonly p95: number; readonly max: number; readonly missed: number };
+  readonly gap: { readonly p50: number; readonly p95: number; readonly max: number; readonly missed: number; readonly over33: number; readonly over50: number };
   /** Tasks over 50 ms: how many, the longest, all of them together. */
   readonly long: { readonly count: number; readonly max: number; readonly total: number };
 }
@@ -54,8 +55,8 @@ export function watchFrames(after?: (work: number) => void): () => Frames {
     const g = [...gaps].sort((a, b) => a - b);
     return {
       frames: w.length,
-      work: { p50: round(at(w, 0.5)), p95: round(at(w, 0.95)), p99: round(at(w, 0.99)), max: round(w.at(-1) ?? 0), over16: w.filter((ms) => ms > 16).length },
-      gap: { p50: round(at(g, 0.5)), p95: round(at(g, 0.95)), max: round(g.at(-1) ?? 0), missed: g.filter((ms) => ms > 25).length },
+      work: { p50: round(at(w, 0.5)), p95: round(at(w, 0.95)), p99: round(at(w, 0.99)), max: round(w.at(-1) ?? 0), over16: over(w, 16), over33: over(w, 33.4), over50: over(w, 50) },
+      gap: { p50: round(at(g, 0.5)), p95: round(at(g, 0.95)), max: round(g.at(-1) ?? 0), missed: over(g, 25), over33: over(g, 34), over50: over(g, 51) },
       long: { count: long.length, max: round(Math.max(0, ...long)), total: round(long.reduce((sum, ms) => sum + ms, 0)) },
     };
   };
