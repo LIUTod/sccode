@@ -614,7 +614,7 @@
 .pick-row.conflict .file-row > .kind { color: var(--wait); }
 .pick-row.conflict > .link { flex: none; height: 24px; padding: 0 8px 0 0; font-size: 12px; color: var(--fg); }
 .pick-row.conflict > .link:disabled { opacity: 0.45; }
-.git-ask.merging { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; }
+.git-ask.merging { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 8px 8px 8px 12px; }
 .git-ask.merging > p { flex: 1 1 auto; font-weight: 500; color: var(--fg); }
 .git-ask.merging > :is(ul, p.muted) { flex: 1 0 100%; }
 .git-ask.merging > p.muted { font-weight: 400; color: var(--fg-2); }
