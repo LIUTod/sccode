@@ -186,6 +186,15 @@ describe.skipIf(python === undefined)('python', () => {
     expect(await hand.run({ code: 'before' }, context().ctx)).toEqual({ ok: true, text: '7' });
   });
 
+  it('an interrupt that comes as the error the code ended with is being seen to ends no more than the code', async () => {
+    const { hand } = setup();
+    await hand.run({ code: 'import os, signal\nbefore = 7' }, context().ctx);
+    // The driver asks which process it is once the code is over: just then.
+    const result = await hand.run({ code: 'asked = os.getpid\ndef getpid():\n    os.getpid = asked\n    signal.raise_signal(signal.SIGINT)\n    return asked()\nos.getpid = getpid\n1 / 0' }, context().ctx);
+    expect(text(result)).toMatch(/ZeroDivisionError: division by zero$/);
+    expect(await hand.run({ code: 'before' }, context().ctx)).toEqual({ ok: true, text: '7' });
+  });
+
   it('code that will not stop: the session is ended, said, and the next call starts afresh', async () => {
     const { hand } = setup({ grace: 500 });
     await hand.run({ code: 'lost = 1' }, context().ctx);

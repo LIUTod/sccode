@@ -295,8 +295,18 @@ def reader():
     return following
 
 
-def main():
+def ended(number, error, interrupts):
+    """The code of a request is over. What it forked ends here; the rest is this session's again."""
     global begun, over
+    begun = over = number
+    if os.getpid() != SESSION:
+        leave(error)
+    if interrupts is not None:
+        interrupts.end()
+
+
+def main():
+    global begun
     interrupts = None if MESSAGES else Interrupts()
     following = reader() if interrupts is None else interrupts.following
     number = 0
@@ -308,34 +318,33 @@ def main():
         if not line:
             return
         number += 1
-        ok = True
         saved = []
+        error = None
         try:
-            request = json.loads(line)
-            # What `sccode` reports as the call it runs inside, for this request and whatever it starts.
-            os.environ["SCCODE_CALL"] = request.get("call", "")
-            if "token" in request:
-                os.environ["SCCODE_TOKEN"] = request["token"]
-            begun = number
-            if interrupts is not None:
-                interrupts.begin(number)
-            run(request["code"])
-            over = number
-            if os.getpid() != SESSION:
-                leave(None)
-            if interrupts is not None:
-                interrupts.end()
-        except BaseException as error:  # noqa: B036 - an interrupt, an exit and an error all end this request only
-            begun = over = number
-            if os.getpid() != SESSION:
-                leave(error)
-            if interrupts is not None:
-                interrupts.end()
-            ok = False
+            try:
+                request = json.loads(line)
+                # What `sccode` reports as the call it runs inside, for this request and whatever it starts.
+                os.environ["SCCODE_CALL"] = request.get("call", "")
+                if "token" in request:
+                    os.environ["SCCODE_TOKEN"] = request["token"]
+                begun = number
+                if interrupts is not None:
+                    interrupts.begin(number)
+                run(request["code"])
+            except BaseException as raised:  # noqa: B036 - an interrupt, an exit and an error all end this request only
+                error = raised
+            ended(number, error, interrupts)
+        except BaseException as late:  # noqa: B036 - an interrupt that came as the code ended, by itself or with an error
+            error = late if error is None else error
+            ended(number, error, interrupts)
+        ok = error is None
+        if not ok:
             try:
                 report(error)
             except BaseException:
                 pass
+            # Nothing is kept of what the code's frames hold.
+            error = None
         try:
             saved = figures(number)
         except BaseException as error:
