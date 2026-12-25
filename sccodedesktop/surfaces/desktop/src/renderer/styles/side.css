@@ -65,7 +65,7 @@
 .queue-row .icon:hover { color: var(--fg); }
 .queue-row .icon svg { width: 14px; height: 14px; }
 .round.ghost-stop { background: var(--hover-strong); color: var(--fg); }
-.round.ghost-stop svg { fill: currentColor; stroke: none; width: 12px; height: 12px; }
+.round.ghost-stop:hover { background: color-mix(in srgb, var(--fg) 8%, var(--hover-strong)); }
 .round.ghost-stop + .round.go { margin-left: 4px; }
 
 /* ---------- What is written: quotes, long pastes, words said before ---------- */

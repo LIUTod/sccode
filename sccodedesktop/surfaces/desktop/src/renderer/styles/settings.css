@@ -392,6 +392,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
    where nothing says otherwise), and what measures itself right after a change would read the size it had before. */
 :root[data-still] *, :root[data-still] *::before, :root[data-still] *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 :root[data-still] .wave i { transform: scaleY(0.6); }
+:root[data-still] .round:is(.stop, .ghost-stop)::before { display: none; }
 :root[data-still] :is(.btn:active, .round:active, .pick:active, .rail-btn:active) { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .wall, .wall > div, .set-body.enter, .conn-more, .set-gone, .set-ready, .service-wait i { animation: none; transition: none; }

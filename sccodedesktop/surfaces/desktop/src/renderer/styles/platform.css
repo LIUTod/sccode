@@ -149,5 +149,6 @@ html[data-bar="system"] .where button:not(.branch) { flex-shrink: 1000; min-widt
   .dot.ok { width: 6px; height: 10px; margin: 0 4px 2px; border: solid CanvasText; border-width: 0 2px 2px 0; transform: rotate(45deg); }
   .dot:is(.bad, .failed) { background: linear-gradient(45deg, transparent 43%, CanvasText 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, CanvasText 43% 57%, transparent 57%); }
   .spin { border-color: CanvasText; border-right-color: transparent; forced-color-adjust: none; }
+  .round:is(.stop, .ghost-stop)::before { display: none; }
   .tool .live { background: CanvasText; forced-color-adjust: none; }
 }

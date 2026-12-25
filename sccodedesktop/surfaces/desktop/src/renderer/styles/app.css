@@ -889,12 +889,14 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .round { width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center; background: transparent; color: var(--fg-2); flex: none; transition: background var(--t-press) linear, transform var(--t-press) var(--ease-out); }
 .round:hover { background: var(--hover-strong); color: var(--fg); }
 .round.add[aria-expanded="true"] { background: var(--hover-strong); color: var(--fg); }
-.round.go { background: var(--fg); color: var(--on-fg); }
-.round.go:hover { background: color-mix(in srgb, var(--fg) 88%, var(--accent)); color: var(--on-fg); }
-/* 停止：實心的方塊 */
-.round.stop { background: var(--fg); color: var(--on-fg); }
-.round.stop svg { fill: currentColor; stroke: none; width: 12px; height: 12px; }
+.round:is(.go, .stop) { background: var(--fg); color: var(--on-fg); }
+.round:is(.go, .stop):hover { background: color-mix(in srgb, var(--fg) 88%, var(--accent)); color: var(--on-fg); }
 .round svg { width: 16px; height: 16px; }
+/* 停止：實心的方塊，和發送的箭頭一樣大；外面一道弧在這一輪進行時轉 */
+.round:is(.stop, .ghost-stop) { position: relative; padding: 0; }
+.round:is(.stop, .ghost-stop) svg { fill: currentColor; stroke: none; width: 24px; height: 24px; animation: stop-in var(--t-open) var(--ease-out); }
+.round:is(.stop, .ghost-stop)::before { content: ""; position: absolute; inset: 3px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: currentColor; opacity: 0.55; animation: turn 1.6s steps(32) infinite; pointer-events: none; }
+@keyframes stop-in { from { opacity: 0; transform: scale(0.5); } }
 /* A choice opened: the control itself, grown out of its pill */
 .pop {
   position: absolute; bottom: calc(100% + 8px); z-index: 8; width: 288px; max-height: var(--over-room); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: var(--r-float); padding: 12px; display: grid; gap: 12px;

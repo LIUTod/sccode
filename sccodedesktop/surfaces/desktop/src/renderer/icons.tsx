@@ -37,7 +37,7 @@ const PATHS = {
   send: '<path d="M10 16V4.5M5 9l5-5 5 5"/>',
   play: '<path d="M6.5 4.5l9 5.5-9 5.5z"/>',
   pause: '<path d="M7.5 4.5v11M12.5 4.5v11"/>',
-  stop: '<rect x="6" y="6" width="8" height="8" rx="1.5"/>',
+  stop: '<rect x="5" y="5" width="10" height="10" rx="2"/>',
   grow: '<path d="M12 3.5h4.5V8M8 16.5H3.5V12M16.5 3.5l-5.5 5.5M3.5 16.5L9 11"/>',
   shrink: '<path d="M3.5 12H8v4.5M16.5 8H12V3.5M8 12l-4.5 4.5M12 8l4.5-4.5"/>',
   right: '<path d="M8 5l5 5-5 5"/>',

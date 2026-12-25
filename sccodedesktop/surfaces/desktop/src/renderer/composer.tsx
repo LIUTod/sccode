@@ -551,7 +551,7 @@ export function Composer() {
           : key !== undefined
             ? t('或输入拒绝理由，按回车键发送')
             : running
-              ? t('补充说明 · [{enter}] 下一步前加入 · [{keys}] 本轮之后', sendKeys)
+              ? t('补充说明 · [{enter}] 下一步前加入 · [{keys}] 本轮之后 · 连按两次 [Esc] 停止', sendKeys)
               : t('输入任务，[/] 功能，[@] 文件');
 
   // A menu grows out of its pill: the permission's stands at the input's left edge, the model's at its right,

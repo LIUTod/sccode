@@ -403,7 +403,7 @@ export const EN: Readonly<Record<string, string>> = {
   '另存为…': 'Save as…',
   '已保存': 'Saved',
   '未能保存图片': 'Could not save the image',
-  '补充说明 · [{enter}] 下一步前加入 · [{keys}] 本轮之后': 'Add details · [{enter}] before the next step · [{keys}] after this turn',
+  '补充说明 · [{enter}] 下一步前加入 · [{keys}] 本轮之后 · 连按两次 [Esc] 停止': 'Add details · [{enter}] before the next step · [{keys}] after this turn · [Esc] twice to stop',
   '继续提问，[Esc] 关闭': 'Ask a follow-up, [Esc] to close',
   '输入文件名、会话标题或笔记内容': 'Type a file name, session title or note text',
   '{ago}前修改': 'modified {ago} ago',
