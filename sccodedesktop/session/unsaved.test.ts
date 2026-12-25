@@ -244,6 +244,26 @@ describe('a record that cannot be written', () => {
     }
   });
 
+  it('a call from the library that is in the file, though making sure of it failed: not made, and it has its result before the command it came from', async () => {
+    const { session, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'sccode call jobs.list "{}" || echo refused' } }]), () => said('Done.')]);
+    disk.unsure = (fact) => fact.kind === 'call' && fact.id === 'c1.1.1';
+    expect(await session.send('go')).toEqual({ reason: 'done' });
+    expect(session.lines().filter((line) => line.kind === 'result')).toMatchObject([
+      { call: 'c1.1.1', ok: false, text: `Not run: ${UNSURE}` },
+      { call: 'c1.1', ok: true, text: expect.stringContaining('refused') as unknown },
+    ]);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('the decision on a call from the library, refused: it is not made, and told as that, not as a tool that failed', async () => {
+    const { session, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'sleep 30', background: true } }]), () => said('', [{ tool: 'shell', args: { command: `sccode call jobs.stop '{"id":"c1.1"}' || echo refused` } }]), () => said('Done.')]);
+    disk.full = (fact) => fact.kind === 'gate' && fact.call === 'c1.2.1';
+    expect(await session.send('go')).toEqual({ reason: 'done' });
+    expect(session.lines().find((line) => line.kind === 'result' && line.call === 'c1.2.1')).toMatchObject({ ok: false, text: `Not run: ${FULL}` });
+    expect(session.jobs()).toBe(1);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
   it('what a command called from the library came to, once: the command has it, and the record both in their order', async () => {
     const { session, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'sccode call jobs.list "{}" && echo after' } }]), () => said('Done.')]);
     let full = true;

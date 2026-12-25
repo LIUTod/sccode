@@ -1174,8 +1174,17 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const k = (nested.get(parent) ?? 0) + 1;
       nested.set(parent, k);
       const call = `${parent}.${String(k)}`;
-      write({ kind: 'call', id: call, tool: name, args: given, parent });
+      const notRun = (error: unknown): string => `Not run: ${error instanceof Error ? error.message : String(error)}`;
+      try {
+        write({ kind: 'call', id: call, tool: name, args: given, parent });
+      } catch (error) {
+        // In the record all the same: the command it came from may only end after it.
+        if (error instanceof Unsure) noted({ kind: 'result', call, ok: false, text: notRun(error), ms: 0 });
+        throw error;
+      }
       let gated = false;
+      /** The decision could not be written: it is not made. */
+      let broke = false;
       // Arguments that do not fit are answered with how it is called: a guess costs a step, not a search.
       const args = fitted(declaration(hand), given);
       const wrong = badArguments(declaration(hand), args);
@@ -1198,7 +1207,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           gate: (decision) => {
             if (gated || !inside.has(call)) return;
             gated = true;
-            write({ kind: 'gate', call, ...decision });
+            try {
+              write({ kind: 'gate', call, ...decision });
+            } catch (error) {
+              broke = true;
+              throw error;
+            }
           },
           live: (text) => {
             if (!inside.has(call)) return;
@@ -1206,7 +1220,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
             emit({ kind: 'live', event: { kind: 'progress', call, text } });
           },
         }))
-        .catch((error: unknown): HandResult => ({ ok: false, text: `The tool failed: ${error instanceof Error ? error.message : String(error)}` }));
+        .catch((error: unknown): HandResult => ({ ok: false, text: broke ? notRun(error) : `The tool failed: ${error instanceof Error ? error.message : String(error)}` }));
       const result = await Promise.race([ran, ended]);
       halting.removeEventListener('abort', stopWithAll);
       if (!inside.delete(call)) return result;
