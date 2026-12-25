@@ -265,9 +265,8 @@ export function OneTask({ schedule, day }: { readonly schedule: Schedule; readon
   };
   const [saving, setSaving] = useState(false);
   const write = async (task: string): Promise<boolean> => {
-    const first = schedule.task.split('\n')[0]!;
     setSaving(true);
-    return change({ word: 'task', label: t('任务内容'), was: first, now: task === schedule.task ? first : task, to: { task }, from: { task: schedule.task } }).finally(() => setSaving(false));
+    return change({ word: 'task', label: t('任务内容'), was: schedule.task, now: task, to: { task }, from: { task: schedule.task } }).finally(() => setSaving(false));
   };
   const words = useWords(draft, { put, opens: (close) => <Rhythm schedule={schedule} count={count} close={close} /> });
   const ask = async (request: Parameters<typeof actions.ask>[0]): Promise<void> => {

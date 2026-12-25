@@ -51,7 +51,7 @@ export function piecesOf(text: string): readonly ({ readonly text: string } | { 
   });
 }
 
-/** A word that was changed: what it was, as the sentence said it, and how it is that again; `back` says why it could not be. */
+/** A word that was changed: what it was, whole (of several lines the first is shown), and how it is that again; `back` says why it could not be. */
 export interface Changed {
   readonly word: string;
   readonly label: string;
@@ -176,6 +176,9 @@ function Pressed({ name, its }: { readonly name: string; readonly its: Written |
   );
 }
 
+/** Of several lines the first, and that there are more. */
+const firstOf = (text: string): string => ((at) => (at === -1 ? text : `${text.slice(0, at).trimEnd()}…`))(text.indexOf('\n'));
+
 /** What closes a clause at the beginning of a text: `，`, `。）`. */
 const CLOSES = /^[\p{Pe}\p{Pf}\p{Po}]+/u;
 
@@ -239,7 +242,7 @@ export function Sentence({ label, text, words, changes, children }: Props) {
           )}
           {last === undefined ? null : (
             <span className="sentence-was" role="status">
-              <span className="ell">{t('{label}原为「{was}」', { label: last.label, was: last.was })}</span>
+              <span className="ell">{t('{label}原为「{was}」', { label: last.label, was: firstOf(last.was) })}</span>
               <button type="button" className="link" data-act="take-back" title={bridge.platform === 'darwin' ? '⌘Z' : 'Ctrl+Z'} onClick={() => void back()}>
                 {t('撤销')}
               </button>

@@ -227,8 +227,9 @@ async function late(id: string, hours: number): Promise<void> {
   all('[role="option"]').find((one) => one.textContent === `${String(hours)} 小时`)?.click();
   await until(() => stood(id)?.lateHours === hours, 3000);
 }
-/** A task as another may have written it: the time in words the window does not write itself, more than a day apart, and changed while its word is open. */
+/** A task as another may have written it: the time in words the window does not write itself, more than a day apart, changed while its word is open; and what to do in several lines. */
 async function byOthers(step: Walk['step'], id: string): Promise<void> {
+  const { task } = stood(id)!;
   const every = async (its: NonNullable<ReturnType<typeof stood>>['every']): Promise<void> => {
     await actions.ask({ kind: 'save-schedule', schedule: id, set: { every: its } });
     await until(() => JSON.stringify(stood(id)?.every) === JSON.stringify(its), 3000);
@@ -264,7 +265,21 @@ async function byOthers(step: Walk['step'], id: string): Promise<void> {
   await shut();
   await step('task-meanwhile', [['task-meanwhile-stays', () => stood(id)?.lateHours === 24 && JSON.stringify(stood(id)?.every) === JSON.stringify(four) && /每天 04:00/.test(says())]]);
 
-  await actions.ask({ kind: 'save-schedule', schedule: id, set: { every: { kind: 'day', at: '03:00' }, lateHours: null } });
+  const lines = '运行测试\n整理失败的用例\n不修改代码';
+  await actions.ask({ kind: 'save-schedule', schedule: id, set: { task: lines, every: { kind: 'day', at: '03:00' }, lateHours: null } });
+  await again(id);
+  click('[data-act="edit"]');
+  await until(() => present('.task-says-field textarea'), 2000);
+  type('.task-says-field textarea', '运行测试');
+  leave('.task-says-field textarea', 'page');
+  await until(() => stood(id)?.task === '运行测试', 3000);
+  await until(() => present('.sentence-was'), 1000);
+  const was = words('.sentence-was .ell') === '任务内容原为「运行测试…」';
+  await step('task-lines', [['task-lines-was', () => was]]);
+  click('[data-act="take-back"]');
+  await until(() => stood(id)?.task === lines, 2000);
+  await step('task-lines-back', [['task-lines-all', () => stood(id)?.task === lines]]);
+  await actions.ask({ kind: 'save-schedule', schedule: id, set: { task } });
   await again(id);
 }
 /** Written twice while the field is open: what it says last counts, also when that is what it said when it was opened; and each change is sent once. */
@@ -766,6 +781,10 @@ export const walk: AreaWalk = {
     'task-long-kept': '當成規則讀出來；補做時限存得進去',
     'task-meanwhile': '打開著的時候 agent 改了時間',
     'task-meanwhile-stays': '只改這裡動過的，時間是新的那個',
+    'task-lines': '多行的任務內容刪到只剩第一行',
+    'task-lines-was': '寫著原來是什麼，能撤銷',
+    'task-lines-back': '撤銷',
+    'task-lines-all': '每一行都回來了',
     'task-refused-kept': '存成了，草稿才清掉',
     'task-kept': '寫到一半程序結束了：再開時還在',
     'task-kept-said': '空的說出來；寫的時候留草稿，⌘Enter 存下並清掉；舊的草稿能保存或放棄',

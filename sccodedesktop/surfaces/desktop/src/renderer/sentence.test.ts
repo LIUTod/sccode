@@ -66,6 +66,15 @@ describe('what was changed in it', () => {
     expect(steps.map(({ word, was }) => [word, was])).toEqual([['mode', 'auto'], ['when', '03:00']]);
   });
 
+  it('one of several lines cut to its first is a change, told by its first line', () => {
+    const steps = after([], step('what', 'run it\nsay what failed'), 'run it');
+    expect(steps).toHaveLength(1);
+    const changes = { steps, problem: undefined, change: () => Promise.resolve(), back: () => Promise.resolve() };
+    const html = renderToStaticMarkup(createElement(Sentence, { label: 'its name', text: '{what}', words, changes }));
+    expect(said(html)).toContain('what原为「run it…」');
+    expect(said(html)).not.toContain('say what failed');
+  });
+
   it('changed to what it was, there is nothing to take back', () => {
     expect(after(after([], step('when', '03:00'), '04:00'), step('when', '04:00'), '03:00')).toEqual([]);
     expect(after([], step('when', '03:00'), '03:00')).toEqual([]);
