@@ -4,7 +4,6 @@
  * button for a new session opens: in which project, or from what another app has.
  */
 
-import { projectOf } from './belongs.ts';
 import { bridge } from './bridge.ts';
 import { Menu, type At, type MenuItem } from './floating.tsx';
 import { folderNames } from './historyrows.ts';
@@ -15,7 +14,7 @@ import { tabRenamed } from './renaming.tsx';
 import { awayItems, renameItem } from './sessionitems.ts';
 import { archiveSessions } from './several.ts';
 import { openSessions } from './sessionsview.ts';
-import { actions, BENCH, useStore } from './store.ts';
+import { actions, projectIn, useStore } from './store.ts';
 import { tabKeys } from './tabkeys.ts';
 import { useTabName } from './tabnames.ts';
 
@@ -32,7 +31,7 @@ export function TabMenu({ id, at, onClose }: { readonly id: string | undefined; 
   const active = useStore((state) => state.active);
   /** A member's, or one nothing was said in, is not among the sessions: there is nothing of them to keep or put away. */
   const summary = useStore((state) => state.summaries.find((one) => one.id === id));
-  const front = useStore((state) => (state.active === BENCH || state.sessions[state.active] === undefined ? state.projects[0] : projectOf(state.sessions[state.active]!)));
+  const front = useStore((state) => projectIn(state, state.active));
   const latest = useStore((state) => state.projects);
   const views = useStore((state) => state.projectViews);
   const projects = [...new Set([...(front === undefined ? [] : [front]), ...latest.filter((path) => views.some((one) => one.path === path && one.there))])].slice(0, PROJECTS);

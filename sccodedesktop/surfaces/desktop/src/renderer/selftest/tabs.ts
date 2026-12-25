@@ -1,5 +1,6 @@
 /** The self-test's part of the row of tabs from the keyboard and the middle button: closed and opened again, back to the last used (`selftest-seed/sessions.mjs`). */
 
+import { projectOf } from '../belongs.ts';
 import { bridge } from '../bridge.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
@@ -31,6 +32,7 @@ export const walk: AreaWalk = {
     'tabs-menu-items': '四項，快捷鍵照這個系統寫',
     'tabs-others': '關閉其他，再從「+」的菜單一個個打開',
     'tabs-ways': '「+」旁邊的箭頭：在哪個項目新建、打開文件夾、導入', 'tabs-ways-listed': '第一項是當前項目，下面是其他項目，再是打開文件夾和導入', 'tabs-ways-import': '選了另一個項目，再選導入', 'tabs-ways-there': '在那個項目裡開了會話；導入打開會話窗口的導入頁',
+    'tabs-new-here': '「+」和 ⌘T：在前面這個會話的項目裡新建', 'tabs-new-latest': '工作台上是最近做過的項目', 'tabs-new-front': '會話在前面時是它的項目，按鈕和快捷鍵一樣',
     'tabs-one-left': '只剩一個',
     'tabs-order': '全部回來，順序和原來一樣',
     'tabs-tap': '輕按一下 ⌃Tab：回到上一個，再按一下又回來，不出現列表',
@@ -117,6 +119,23 @@ export const walk: AreaWalk = {
     await step('tabs-ways-import', [['tabs-ways-there', () => there === elsewhere && present('.is-sessions .bring')]]);
     closeSmallWindow();
     await until(() => !present('.panel'), 3000);
+
+    // Begun without saying where: in the project of the session in front, by the button and by its key; on the workbench, in the one worked in last.
+    const begunIn = async (from: string, begin: () => void): Promise<string | undefined> => {
+      await actions.newSession(elsewhere);
+      actions.close(getState().active);
+      actions.activate(from);
+      begin();
+      await until(() => getState().tabs.length === 5, 5000);
+      const { active, sessions } = getState();
+      const made = sessions[active] === undefined ? undefined : projectOf(sessions[active]);
+      actions.close(active);
+      return made;
+    };
+    const plus = (): void => document.querySelector<HTMLElement>('.tab-add:not(.more)')?.click();
+    const here = projectOf(getState().sessions[b] ?? { project: '' });
+    const madeIn = [await begunIn(BENCH, plus), await begunIn(b, plus), await begunIn(b, () => void heard('keydown', 't', { metaKey: mac, ctrlKey: !mac }))];
+    await step('tabs-new-here', [['tabs-new-latest', () => madeIn[0] === elsewhere], ['tabs-new-front', () => here !== elsewhere && madeIn[1] === here && madeIn[2] === here]]);
 
     // Used in this order: c, a, d. Tapped, back and forth; held, the list.
     for (const id of [c, a, d]) await actions.open(id);

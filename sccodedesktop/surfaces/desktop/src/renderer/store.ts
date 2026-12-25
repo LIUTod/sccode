@@ -310,6 +310,12 @@ export function modelIn({ settings, sessions }: { readonly settings?: SettingsVi
   return { name, gone: known && settings.models[name] === undefined };
 }
 
+/** The project a tab is about: one not read yet by what the list says of it; on the workbench, and where neither knows, the one worked in last. */
+export function projectIn(state: State, id: string): string | undefined {
+  const its = state.sessions[id] ?? state.summaries.find((one) => one.id === id);
+  return its === undefined || projectOf(its) === '' ? state.projects[0] : projectOf(its);
+}
+
 const say = (text: string, act?: MessageAct): void => set({ message: { text, act } });
 /** `what` could not be done, `error` being the cause as it came; undefined: it was done, and what was said of it before goes. */
 const fail = (what: string, error: string | undefined, note?: string): void => {
@@ -691,9 +697,9 @@ export const actions = {
     return reopening;
   },
 
-  /** A new session in a project: the latest one, unless another is given; a folder is asked for when none is known. */
+  /** A new session in a project: the one in front, unless another is given; a folder is asked for when none is known. */
   async newSession(project?: string, /** What is typed in that one comes along. */ from?: string, /** The one in front stays there. */ behind = false): Promise<string | undefined> {
-    const where = project ?? state.projects[0] ?? (await bridge.pickFolder());
+    const where = project ?? projectIn(state, state.active) ?? (await bridge.pickFolder());
     if (where === undefined) return undefined;
     const answer = await ask({ kind: 'open', project: where });
     if (!('lines' in answer)) {

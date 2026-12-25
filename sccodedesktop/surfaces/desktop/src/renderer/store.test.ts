@@ -138,6 +138,34 @@ describe('the tabs', () => {
     expect(getState().sessions['a']?.live).toBe('Hello, world');
   });
 
+  it('a new session is of the project in front, read or not yet; on the workbench, of the one worked in last', async () => {
+    const { actions, BENCH, getState } = await opened(['a', 'b', 'copy'], ['a']);
+    const port = attach();
+    const said = {
+      sessions: { sessions: [{ id: 'b', project: '/other', title: 'b', updated: '2026-01-01T00:00:00Z', running: false, turn: 1 }, { id: 'copy', project: '/copies/1', belongs: '/its', title: 'copy', updated: '2026-01-01T00:00:00Z', running: false, turn: 1 }] },
+      projects: { projects: [{ path: '/latest', last: '2026-01-02T00:00:00Z', there: true }, { path: '/work', last: '2026-01-01T00:00:00Z', there: true }] },
+    };
+    const waits = ({ kind, session }: Asked): boolean => kind === 'open' && (session === 'b' || session === 'copy');
+    await answers(port, { said, held: waits });
+    const asked = async (): Promise<unknown> => {
+      const made = actions.newSession();
+      await settle();
+      const request = port.asked.find((one) => one.kind === 'open' && one.session === undefined);
+      await answers(port, { said, held: waits, wrong: ({ kind }) => (kind === 'open' ? 'not now' : undefined) });
+      await made;
+      return (request as { project?: string } | undefined)?.project;
+    };
+    expect(getState().active).toBe(BENCH);
+    expect(await asked()).toBe('/latest');
+    actions.activate('a');
+    expect(await asked()).toBe('/work');
+    // In front and not read yet: what the list says of it; a copy is its project's.
+    actions.activate('b');
+    expect(await asked()).toBe('/other');
+    actions.activate('copy');
+    expect(await asked()).toBe('/its');
+  });
+
   it('a session asked for twice is read once', async () => {
     const { actions } = await opened(['a', 'b']);
     const port = attach();
