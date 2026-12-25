@@ -21,7 +21,7 @@ const ANSWERED: readonly AsideNotice[] = [
   said({ line: 10, kind: 'model', model: 'm', in: 4, out: 5, ms: 900, before: { tries: 1, ms: 30, why: 'service', in: 6 }, finish: 'end' }),
   said({ line: 11, kind: 'turn-end', n: 5, reason: 'done' }),
 ];
-const after = (count: number, from: Talk = { ...NO_TALK, id: 'x', asked: 'does it cancel the request?' }): Talk => ANSWERED.slice(0, count).reduce(heardAside, from);
+const after = (count: number, from: Talk = { ...NO_TALK, id: 'x', asked: ['does it cancel the request?'] }): Talk => ANSWERED.slice(0, count).reduce(heardAside, from);
 
 describe('a side question as its card shows it', () => {
   it('asked, before anything came back: the question is there, and it is answering', () => {
@@ -38,20 +38,20 @@ describe('a side question as its card shows it', () => {
   });
 
   it('a question that follows is under it at once', () => {
-    const next = asideView({ ...after(ANSWERED.length), asked: 'and with a signal?' });
+    const next = asideView({ ...after(ANSWERED.length), asked: ['and with a signal?'] });
     expect(next.questions.map((one) => one.text)).toEqual(['does it cancel the request?', 'and with a signal?']);
     expect(next.running).toBe(true);
   });
 
   it('one asked while the last is being answered waits under it, then is answered from there', () => {
-    const talk: Talk = { ...after(9), asked: 'and in Python?' };
+    const talk: Talk = { ...after(9), asked: ['and in Python?'] };
     expect(asideView(talk).questions.map((one) => [one.text, one.answer])).toEqual([['does it cancel the request?', 'It does not.'], ['and in Python?', '']]);
-    const told = [said({ line: 10, kind: 'said', who: 'person', text: 'and in Python?', typedAt: at }), said({ line: 12, kind: 'said', who: 'agent', text: 'The same.' })].reduce(heardAside, { ...after(10), asked: 'and in Python?' });
+    const told = [said({ line: 10, kind: 'said', who: 'person', text: 'and in Python?', typedAt: at }), said({ line: 12, kind: 'said', who: 'agent', text: 'The same.' })].reduce(heardAside, { ...after(10), asked: ['and in Python?'] });
     expect(asideView(told).questions.map((one) => [one.text, one.answer, one.state])).toEqual([['does it cancel the request?', 'It does not.', 'done'], ['and in Python?', 'The same.', 'running']]);
   });
 
   it('one that failed says so', () => {
-    const failed = asideView([...ANSWERED.slice(0, 3), said({ line: 5, kind: 'turn-end', n: 5, reason: 'failed', error: 'the service is down' })].reduce(heardAside, { ...NO_TALK, id: 'x', asked: 'does it cancel the request?' }));
+    const failed = asideView([...ANSWERED.slice(0, 3), said({ line: 5, kind: 'turn-end', n: 5, reason: 'failed', error: 'the service is down' })].reduce(heardAside, { ...NO_TALK, id: 'x', asked: ['does it cancel the request?'] }));
     expect(failed).toMatchObject({ running: false, questions: [{ state: 'failed', error: 'the service is down' }] });
   });
 
@@ -63,12 +63,18 @@ describe('a side question as its card shows it', () => {
       expect(view.questions).toHaveLength(1);
     }
     // One waiting under it, that the record does not have either.
-    const two = asideView(heardAside({ ...after(5), asked: 'and in Python?' }, broke));
+    const two = asideView(heardAside({ ...after(5), asked: ['and in Python?'] }, broke));
     expect(two.questions.map((one) => [one.text, one.state])).toEqual([['does it cancel the request?', 'failed'], ['and in Python?', 'failed']]);
   });
 
+  it('asked again as it was told that the record broke: being answered, it has not failed', () => {
+    const broke: AsideNotice = { notice: 'aside', session: 's', aside: 'x', problem: 'the record could not be written (ENOSPC)' };
+    const talk = ANSWERED.slice(0, 5).reduce(heardAside, heardAside(after(0), broke));
+    expect(asideView(talk)).toMatchObject({ running: true, questions: [{ text: 'does it cancel the request?', state: 'running' }] });
+  });
+
   it('what is told of an older one changes nothing', () => {
-    const now = { ...NO_TALK, id: 'y', asked: 'new' };
+    const now = { ...NO_TALK, id: 'y', asked: ['new'] };
     expect(heardAside(now, ANSWERED[0]!)).toBe(now);
   });
 });

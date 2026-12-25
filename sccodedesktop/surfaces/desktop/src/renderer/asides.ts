@@ -27,12 +27,14 @@ export const asides = {
   /** Asks beside the session: on from the card that is open, or a new one. */
   async ask(session: string, text: string): Promise<void> {
     const had = talkOf(session);
-    const goesOn = had !== undefined && had.open && had.id !== undefined && had.problem === undefined;
-    put(session, goesOn ? { ...had, asked: text } : { ...NO_TALK, asked: text, past: had?.id });
+    const goesOn = had !== undefined && had.open && had.id !== undefined && had.gone !== true;
+    // What its record did not take waits, and goes with this one; asked again, it is among that.
+    const again = goesOn && had.problem !== undefined && had.asked.includes(text);
+    put(session, goesOn ? { ...had, problem: undefined, asked: again ? had.asked : [...had.asked, text] } : { ...NO_TALK, asked: [text], past: had?.id });
     const answer = await actions.ask({ kind: 'aside', session, text, ...(goesOn ? { aside: had.id! } : {}) });
     const problem = failure(answer);
     const now = talkOf(session);
-    if (problem !== undefined && now !== undefined && now.asked === text) put(session, { ...now, problem });
+    if (problem !== undefined && now !== undefined && now.asked.includes(text)) put(session, { ...now, problem, gone: true });
     else if ('aside' in answer && now !== undefined && now.id === undefined) put(session, { ...now, id: answer.aside });
   },
   /** The last question again, after it failed or was stopped. */

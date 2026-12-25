@@ -18,23 +18,31 @@ export interface Talk {
   readonly lines: readonly Line[];
   readonly live: string;
   readonly thought: string;
-  /** The question just asked, until the record has it. */
-  readonly asked?: string | undefined;
-  /** It could not be asked at all, or its record could not be written. */
+  /** What was asked, until the record has it. */
+  readonly asked: readonly string[];
+  /** Why the last could not be asked at all, or that its record could not be written; until the next is asked. */
   readonly problem?: string | undefined;
+  /** The service does not have it any more: the next question is one of its own. */
+  readonly gone?: boolean;
   readonly open: boolean;
 }
-export const NO_TALK: Talk = { lines: [], live: '', thought: '', open: true };
+export const NO_TALK: Talk = { lines: [], live: '', thought: '', asked: [], open: true };
+
+/** What the record does not have yet, when it has these words: one question, or several told as one (`session/side.ts`). */
+function notYet(asked: readonly string[], text: string): readonly string[] {
+  for (let from = 0; from < asked.length; from += 1) for (let to = from + 1; to <= asked.length; to += 1) if (asked.slice(from, to).join('\n\n') === text) return [...asked.slice(0, from), ...asked.slice(to)];
+  return asked.slice(1);
+}
 
 /** The question with one more thing told of it. */
 export function heardAside(talk: Talk, notice: AsideNotice): Talk {
-  if (talk.id === undefined ? notice.aside === talk.past || talk.asked === undefined : notice.aside !== talk.id) return talk;
+  if (talk.id === undefined ? notice.aside === talk.past || talk.asked.length === 0 : notice.aside !== talk.id) return talk;
   const now = { ...talk, id: notice.aside };
   const { line } = notice;
   if (line !== undefined) {
     if (now.lines.some((had) => had.line === line.line)) return talk;
     const spoken = line.kind === 'said' && line.who === 'agent';
-    return { ...now, lines: [...now.lines, line], ...(spoken || line.kind === 'turn-end' ? { live: '', thought: '' } : {}), ...(line.kind === 'said' && line.who === 'person' ? { asked: undefined } : {}) };
+    return { ...now, lines: [...now.lines, line], ...(spoken || line.kind === 'turn-end' ? { live: '', thought: '' } : {}), ...(line.kind === 'said' && line.who === 'person' ? { asked: notYet(now.asked, line.text ?? '') } : {}), ...(line.kind === 'turn-start' ? { problem: undefined } : {}) };
   }
   if (notice.problem !== undefined) return { ...now, problem: notice.problem };
   if (notice.live?.kind !== 'delta') return now;
@@ -78,10 +86,8 @@ export function asideView(talk: Talk): AsideView {
   }
   const last = questions.at(-1);
   // Asked, and not in the record yet: under what is there, or in the place of a turn just begun.
-  if (talk.asked !== undefined) {
-    if (last?.state === 'running' && last.text === '') last.text = talk.asked;
-    else questions.push({ key: `asked.${String(questions.length)}`, text: talk.asked, answer: '', calls: [], state: talk.problem === undefined ? 'running' : 'failed', ...(talk.problem === undefined ? {} : { error: talk.problem }) });
-  }
+  if (last?.state === 'running' && last.text === '') last.text = talk.asked.join('\n\n');
+  else for (const text of talk.asked) questions.push({ key: `asked.${String(questions.length)}`, text, answer: '', calls: [], state: talk.problem === undefined ? 'running' : 'failed', ...(talk.problem === undefined ? {} : { error: talk.problem }) });
   if (last?.state === 'running' && talk.live !== '') last.answer += `${last.answer === '' ? '' : '\n\n'}${talk.live}`;
   // Its end may not be in the record: that could not be written.
   if (last?.state === 'running' && talk.problem !== undefined) Object.assign(last, { state: 'failed', error: talk.problem });
