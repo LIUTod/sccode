@@ -1,7 +1,7 @@
 // A home with something in it, for the self-test and for looking at the app (preview.mjs): a fake model, a project with
 // git and a picture, and what each area made up (selftest-seed/<area>.mjs). Never the person's own home.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { deflateSync } from 'node:zlib';
@@ -34,6 +34,13 @@ export async function example(root, { first = false } = {}) {
   // back is set in the app's environment.
   const seeds = join(here, 'selftest-seed');
   for (const name of existsSync(seeds) ? readdirSync(seeds).sort() : []) if (first ? ['settings.mjs', 'import.mjs'].includes(name) : name.endsWith('.mjs')) Object.assign(made.env, await (await import(pathToFileURL(join(seeds, name)).href)).default({ home, data, old, project, person, first }));
+  // Each session's file is as old as the last fact in it: those that seem to have just gone quiet are looked back over first (`session/reviews.ts`).
+  const sessions = join(home, 'sessions');
+  for (const id of existsSync(sessions) ? readdirSync(sessions) : []) {
+    const file = join(sessions, id, 'records.jsonl');
+    const at = existsSync(file) ? new Date(/.*"at":"([^"]+)"/s.exec(readFileSync(file, 'utf8'))?.[1] ?? '') : undefined;
+    if (at !== undefined && !Number.isNaN(at.getTime())) utimesSync(file, at, at);
+  }
   // Just installed: only the catalogue that came with the program.
   if (first) rmSync(join(home, 'derived', 'model-catalog.json'), { force: true });
 
