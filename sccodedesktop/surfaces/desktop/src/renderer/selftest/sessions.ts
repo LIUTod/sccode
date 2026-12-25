@@ -366,9 +366,11 @@ async function opening(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
   closeSmallWindow();
   await until(() => present('.changes-card .cc-row'), 5000);
   click('.changes-card .cc-row');
-  await until(() => present('.file-head [data-act="open-in"]') && present('.stepper .time'), 5000);
+  await until(() => present('.file-head [data-act="file-more"]') && present('.stepper .time'), 5000);
   await pause(600);
-  const change = await launched(() => click('.file-head [data-act="open-in"]'));
+  click('.file-head [data-act="file-more"]');
+  await until(() => present('.floating.menu'), 3000);
+  const change = await launched(() => click('[data-item="open-zed"]'));
   await step('sessions-open-change', [['open-change-line', () => change.endsWith('/docs/build.md:1')]]);
   closeSmallWindow();
   setPrefs({ openWith: before });

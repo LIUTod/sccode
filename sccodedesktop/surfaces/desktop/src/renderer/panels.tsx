@@ -20,7 +20,7 @@ import { Settings, SettingsHead } from './settings.tsx';
 import { actions, BENCH, getState, useStore, type Corner, type Panel, type SessionState, type Tool } from './store.ts';
 import { BrowserFollow, BrowserWindow } from './windows/browser.tsx';
 import { Budget } from './windows/budget.tsx';
-import { Changes } from './windows/changes.tsx';
+import { Changes, ChangesHead } from './windows/changes.tsx';
 import { Files, FilesHead } from './windows/files.tsx';
 import { Jobs } from './windows/jobs.tsx';
 import { Memory } from './windows/memory.tsx';
@@ -112,7 +112,7 @@ export function HeadExtra({ tool }: { readonly tool: Tool }) {
   if (tool === 'settings') return <SettingsHead />;
   if (tool === 'sessions') return <SessionsHead />;
   if (session === BENCH) return null;
-  return tool === 'browser' ? <BrowserFollow session={session} /> : tool === 'terminal' ? <TerminalFollow session={session} /> : tool === 'files' ? <FilesHead session={session} /> : null;
+  return tool === 'browser' ? <BrowserFollow session={session} /> : tool === 'terminal' ? <TerminalFollow session={session} /> : tool === 'files' ? <FilesHead session={session} /> : tool === 'changes' ? <ChangesHead session={session} /> : null;
 }
 
 /** The small window of the tab in front, if one is open. */

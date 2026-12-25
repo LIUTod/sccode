@@ -70,7 +70,12 @@
 .dr-head .num { font-family: var(--font); margin-right: 4px; white-space: nowrap; }
 /* 放不下時，這一段能做的事換到下一行，仍靠右 */
 .dr-head .spacer { flex: 0 0 0; margin-left: -4px; }
-.dr-head .spacer + *, .dr-head .spacer + .part-tick { margin-left: auto; }
+.dr-head .spacer + * { margin-left: auto; }
+/* 能做的事只在指到、走到的那一段，別的段是乾淨的；觸屏沒有「指到」，一直在 */
+.dr-acts { display: inline-flex; gap: 4px; transition: opacity var(--t-press) linear; }
+@media (hover: hover) { .dr-head:not([data-pointed], .on, :hover, :focus-within) .dr-acts { opacity: 0; } }
+@container review (max-width: 440px) { .dr-acts button { padding: 0 6px; } .dr-acts button > span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .dr-acts { transition: none; } }
 .compact .dr-fold { min-height: 20px; }
 .dr-fold button, .dr-head button { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; white-space: nowrap; }
 .dr-fold button:first-child { margin-left: -8px; }
@@ -250,22 +255,27 @@
 }
 
 /* ---------- 改動小窗（4.1）、鋪滿審閱（4.7） ---------- */
-.review { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.scope-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.scope-row .segmented { flex: 1 0 auto; }
-.scope-row .segmented button { padding: 0 10px; white-space: nowrap; }
-.scope-row .choose { flex: 0 1 auto; }
-.review .segmented button { height: 26px; }
+/* 高是定的：清單翻過去、換一個文件，窗口都不跳。一頁裡先是文件，再是在看的那一個；提交固定在底下 */
+.panel.is-changes:has(.diff-under) { height: min(620px, calc(100% - var(--tools-h) - var(--composer-h) - 44px)); }
+.stage.full .panel.is-changes { height: auto; }
+.panel-body:has(> .review) { padding: 0; overflow: hidden; display: flex; -webkit-mask-image: none; mask-image: none; animation: none; }
+.review { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: review / inline-size; }
+.review-page { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.review-page > :is(.empty, p, .waiting-dots) { margin: 12px; }
+.review-files { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); padding: 6px 12px 12px; }
 .files-sum { display: flex; align-items: center; gap: 8px; min-height: var(--h-s); }
+.files-sum .choose { flex: 0 1 auto; }
 .files-sum .icon { margin-right: -6px; color: var(--fg-3); }
 .files-sum .icon:hover { color: var(--fg); }
 .files-sum .sub { margin: 0; }
 .files-sum .spacer { flex: 1; }
 .sum { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sum .plus, .sum .minus { min-width: 0; }
+.sum :is(.plus, .minus) { min-width: 0; }
 .icon.on { background: var(--hover-strong); color: var(--fg); }
-/* 窄：文件一行一個，最多八行多一點，再多在裡面滾，看得出還有。行離窗口的邊 4，行裡 8：字和窗口的名字在一條線上 */
-.changed-files .long-list { max-height: 238px; margin: 0 -8px; }
+/* 窄：文件一行一個，最多十二行半，再多在裡面滾，看得出還有；窗口矮，或底下站着提交，就少幾行，代碼的開頭總在眼前。
+   行離窗口的邊 4，行裡 8：字和窗口的名字在一條線上 */
+.changed-files .long-list { --rows: calc(100vh - 560px); max-height: clamp(126px, var(--rows), 350px); margin: 0 -8px; }
+.review:has(> .git-part) .long-list { --rows: calc(100vh - 662px); }
 .file-row, .files-head { width: 100%; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); text-align: left; min-width: 0; }
 :is(.file-row, .files-head):active { transform: none; background: var(--hover-strong); }
 .file-row:hover, .files-head:hover { background: var(--hover); }
@@ -287,25 +297,29 @@
 .noted svg { width: 12px; height: 12px; }
 /* 差異在下面：頭貼在頂上，長文件裡也看得見是哪個 */
 .diff-under, .diff-col { min-width: 0; outline: none; }
-.diff-under { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+/* 至少有一頁高：短的文件也翻得到頂上 */
+.diff-under { min-height: 100%; padding: 0 12px 12px; display: grid; gap: 12px; align-content: start; grid-template-columns: minmax(0, 1fr); }
 .review .file-head { display: flex; align-items: center; gap: 2px; min-width: 0; min-height: 40px; }
 .review .file-head .path-name { margin-right: 6px; font-size: 13px; }
 .review .file-head > :is(.kind, .time) { margin-right: 6px; }
+.review .file-head > .n-add { margin-right: 6px; }
+.review .file-head > .n-del { margin-right: 6px; }
+/* 第幾個文件；按下回到清單 */
+.to-list { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 24px; margin: 0 6px 0 -6px; padding: 0 8px 0 2px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.to-list:hover { background: var(--hover); color: var(--fg); }
+.to-list svg { width: 14px; height: 14px; }
+/* 看完一個，下一個在末尾 */
+.next-file { display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); text-align: left; }
+.next-file:hover { background: var(--hover); }
+.next-file:active { transform: none; background: var(--hover-strong); }
 .review .file-head .icon { flex: none; color: var(--fg-3); }
 .review .file-head .icon:is(:hover, .on, [aria-expanded="true"]) { color: var(--fg); }
 /* 頭是窗口自己的底色，上下各一條線；下面的差異從線下開始 */
-.diff-under > .file-head { position: sticky; top: -12px; z-index: 3; margin: 0 -12px; padding: 0 8px 0 12px; background: var(--mat-sheet); box-shadow: 0 1px 0 var(--edge), 0 -1px 0 var(--edge); }
+.diff-under > .file-head { position: sticky; top: 0; z-index: 3; margin: 0 -12px; padding: 0 8px 0 12px; background: var(--mat-sheet); box-shadow: 0 1px 0 var(--edge), 0 -1px 0 var(--edge); }
 .review .file-head + .difference { margin-top: -12px; }
 .stepper { display: inline-flex; align-items: center; flex: none; margin-right: 4px; }
 .stepper .time { min-width: 40px; text-align: center; }
-.review .empty, .review > p { margin: 0; }
-/* 寬：頂上一條範圍，左邊文件，右邊差異，各滾各的 */
-.panel-body:has(> .review.wide) { padding: 0; overflow: hidden; display: flex; -webkit-mask-image: none; mask-image: none; animation: none; }
-.review.wide { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0; }
-.scope-bar { display: flex; align-items: center; gap: 8px; height: 48px; position: relative; z-index: 4; padding: 0 12px; flex: none; box-shadow: 0 1px 0 var(--edge); }
-.scope-bar .segmented { width: 236px; flex: none; }
-.scope-bar .spacer { flex: 1; }
-
+/* 寬：左邊文件，右邊差異，各滾各的 */
 .review-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 288px minmax(0, 1fr); }
 .files-col { min-height: 0; display: flex; flex-direction: column; gap: 4px; position: relative; z-index: 4; padding: 6px 4px 12px; box-shadow: 1px 0 0 var(--edge); }
 .files-col .files-sum { padding: 0 8px; flex: none; }
@@ -339,7 +353,10 @@
 /* 每一層往外讓出 8：行尾圖標的留白在裡面，圖標本身對齊窗口的邊距 */
 .git-part, .git-row, .request-now, .check-list li, .git-ask:has(> .request-all) { margin: 0 -8px; padding: 0 8px; }
 .git-part { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
-/* 清單下面，一條線隔開；裡面除了要填的，都直接站在窗口上。清單至少留標題和兩行半，其餘給這裡 */
+/* 清單下面，一條線隔開；裡面除了要填的，都直接站在窗口上。清單至少留標題和三行多，其餘給這裡 */
+/* 小窗：固定在底下，太高時自己滾 */
+.review > .git-part { flex: 0 1 auto; max-height: 60%; overflow: auto; margin: 0; padding: 8px 12px 12px; box-shadow: 0 -1px 0 var(--edge); }
+.review:not(:has(.diff-under)) > .git-part { max-height: none; }
 .files-col .git-part { flex: none; max-height: max(50%, calc(100% - 150px)); overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
 .commit-box, .branch-box { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .commit-box:empty { display: none; }
@@ -505,12 +522,14 @@
 /* ---------- 文件：項目的（4.8）、生成的（4.5） ---------- */
 .panel.is-files:has(.fs) { height: min(620px, calc(100% - var(--tools-h) - var(--composer-h) - 44px)); }
 .stage.full .panel.is-files { height: auto; }
-.is-files .panel-head .segmented, .dock-head .segmented { flex: none; width: 168px; margin-right: 8px; padding: 2px; }
-.is-files .panel-head .segmented button, .dock-head .segmented button { height: 26px; }
-.is-files .panel-head .segmented .thumb, .dock-head .segmented .thumb { top: 2px; bottom: 2px; }
+:is(.is-files, .is-changes) .panel-head .segmented, .dock-head .segmented { flex: none; width: 168px; margin-right: 8px; padding: 2px; }
+.is-changes .panel-head .segmented, .dock-head:has(+ .panel-body > .review) .segmented { width: auto; }
+:is(.is-files, .is-changes) .panel-head .segmented button, .dock-head .segmented button { height: 26px; }
+.is-changes .panel-head .segmented button, .dock-head:has(+ .panel-body > .review) .segmented button { padding: 0 12px; white-space: nowrap; }
+:is(.is-files, .is-changes) .panel-head .segmented .thumb, .dock-head .segmented .thumb { top: 2px; bottom: 2px; }
 /* 鋪滿時分區挨着標題，像圖紙 */
-.stage.full .is-files .panel-title { flex: none; margin-right: 12px; }
-.stage.full .is-files .panel-head .segmented { margin-right: auto; }
+.stage.full :is(.is-files, .is-changes) .panel-title { flex: none; margin-right: 12px; }
+.stage.full :is(.is-files, .is-changes) .panel-head .segmented { margin-right: auto; }
 .panel-body:has(> .fs) { padding: 0; overflow: hidden; display: flex; -webkit-mask-image: none; mask-image: none; animation: none; }
 .fs { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
 .fs.wide { grid-template-columns: 288px minmax(0, 1fr); }

@@ -115,7 +115,7 @@ export function useTakingBack(session: SessionState, file: FileChange, scope: Sc
           return (
             <button type="button" disabled={doing || session.running || !there} title={busy ?? (there ? t('只还原这一段，本文件的其他改动保留') : t('这一段已不在当前文件中'))} onClick={() => void send({ path: file.path, part: stretch() }, t('已撤销一段修改'), t('未能撤销这段修改'))}>
               <Icon name="undo" />
-              {t('撤销这段')}
+              <span>{t('撤销这段')}</span>
             </button>
           );
         }

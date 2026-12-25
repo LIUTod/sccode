@@ -19,7 +19,8 @@ export interface ChangedFilesProps {
   readonly files: readonly FileChange[];
   readonly name: (path: string) => string;
   readonly picked: string | undefined;
-  readonly onPick: (file: FileChange) => void;
+  /** `pressed`: with the pointer or Enter, to read it; not by going through the list with the arrows. */
+  readonly onPick: (file: FileChange, pressed: boolean) => void;
   readonly wide: boolean;
   readonly tree: boolean;
   /** By the file's name: comments waiting on it. */
@@ -64,10 +65,10 @@ export function ChangedFiles({ files, name, picked, onPick, wide, tree, noted, t
     if (!next.delete(row.path)) next.add(row.path);
     setClosed(next);
   };
-  const go = (index: number): void => {
+  const go = (index: number, pressed = false): void => {
     setStop(index);
     const row = rows[index];
-    if (row?.kind === 'file') onPick(row.file);
+    if (row?.kind === 'file') onPick(row.file, pressed);
   };
   const widest = Math.max(1, ...files.map((file) => String(file.added ?? 0).length));
   const widestGone = Math.max(1, ...files.map((file) => String(file.removed ?? 0).length));
@@ -118,7 +119,7 @@ export function ChangedFiles({ files, name, picked, onPick, wide, tree, noted, t
       </>
     );
     return (
-      <button type="button" {...props} className={`file-row${kindOf(file) === 'gone' ? ' gone' : ''}`} style={tree ? inset : undefined} title={file.from === undefined ? row.path : `${name(file.from)} → ${row.path}`} aria-current={file.path === picked} onClick={() => go(props['data-at'])}>
+      <button type="button" {...props} className={`file-row${kindOf(file) === 'gone' ? ' gone' : ''}`} style={tree ? inset : undefined} title={file.from === undefined ? row.path : `${name(file.from)} → ${row.path}`} aria-current={file.path === picked} onClick={() => go(props['data-at'], true)}>
         {wide && !tree ? (
           <span className="t">
             <span>
@@ -147,7 +148,7 @@ export function ChangedFiles({ files, name, picked, onPick, wide, tree, noted, t
         row={draw}
         label={t('改动的文件')}
         at={at}
-        onAt={go}
+        onAt={(index) => go(index)}
         onKey={(event, row) => {
           if (event.key === ' ' && ticks !== undefined && !ticks.disabled) {
             event.preventDefault();

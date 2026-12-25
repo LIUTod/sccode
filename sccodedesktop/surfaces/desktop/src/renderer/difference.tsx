@@ -77,6 +77,8 @@ export interface DifferenceProps {
   /** What can be done with a conflict of a merge that stopped, after its first mark. */
   readonly settle?: ((conflict: () => Conflict | undefined) => ReactNode) | undefined;
   readonly handle?: Ref<DifferenceHandle> | undefined;
+  /** Where in the box it scrolls in the file begins: going to a change never shows what stands above that. */
+  readonly begins?: (() => number) | undefined;
   readonly onPlace?: ((place: ChangePlace) => void) | undefined;
   readonly style?: CSSProperties | undefined;
 }
@@ -158,7 +160,7 @@ type Item = Row | SideRow | Chunk | { readonly kind: 'under'; readonly key: stri
 const keyOf = (item: Item): string => (item.kind === 'under' ? `u${item.key}` : item.kind === 'chunk' ? `c${String(item.blocks[0])}` : item.kind === 'fold' ? `f${String(item.at)}` : `${'a' in item && item.a !== undefined ? String(item.a) : ''}|${'b' in item && item.b !== undefined ? String(item.b) : ''}`);
 
 export function Difference(props: DifferenceProps) {
-  const { path, first = 1, compact = false, layout = 'column', wrap = true, picked, onPick, under, actions, settle, handle, onPlace, style } = props;
+  const { path, first = 1, compact = false, layout = 'column', wrap = true, picked, onPick, under, actions, settle, handle, begins, onPlace, style } = props;
   // Line ends are not lines of change: a file that went from one kind to the other is said so, once, in words.
   const before = useMemo(() => (props.before ?? '').replaceAll('\r\n', '\n'), [props.before]);
   const after = useMemo(() => (props.after ?? '').replaceAll('\r\n', '\n'), [props.after]);
@@ -245,8 +247,17 @@ export function Difference(props: DifferenceProps) {
   }, [here, blocks]);
   const bring = (index: number): void => {
     if (index < 0) return;
-    if (virtual) drawn.scrollToIndex(index, { align: 'center' });
-    else list.current?.querySelector(`[data-at="${String(index)}"]`)?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'instant' : 'smooth' });
+    const least = begins?.() ?? 0;
+    if (virtual) {
+      const to = least === 0 ? undefined : drawn.getOffsetForIndex(index, 'center')?.[0];
+      return to !== undefined && to < least ? drawn.scrollToOffset(least) : drawn.scrollToIndex(index, { align: 'center' });
+    }
+    const row = list.current?.querySelector(`[data-at="${String(index)}"]`);
+    const behavior = reducedMotion() ? 'instant' : 'smooth';
+    const box = least === 0 ? null : scrollerOf(root.current);
+    if (row === null || row === undefined || box === null) return row?.scrollIntoView({ block: 'center', behavior });
+    const [its, holds] = [row.getBoundingClientRect(), box.getBoundingClientRect()];
+    box.scrollTo({ top: Math.max(least, box.scrollTop + its.top - holds.top - (holds.height - its.height) / 2), behavior });
   };
   const go = (block: number): void => {
     at.current = block;
@@ -291,6 +302,18 @@ export function Difference(props: DifferenceProps) {
       seek();
     },
   }));
+
+  // ---- the stretch pointed at: what can be done with it stands in its head (`styles/changes.css`)
+  const pointed = useRef<Element | undefined>(undefined);
+  const point = (target: Element | undefined): void => {
+    let at = target?.closest('[data-at], [data-index]') ?? null;
+    while (at !== null && at.firstElementChild?.classList.contains('dr-head') !== true) at = at.previousElementSibling;
+    const head = at?.firstElementChild ?? undefined;
+    if (head === pointed.current) return;
+    pointed.current?.removeAttribute('data-pointed');
+    head?.setAttribute('data-pointed', '');
+    pointed.current = head;
+  };
 
   // ---- choosing lines by their numbers
   const [choosing, setChoosing] = useState<{ readonly side: Side; readonly start: number; readonly end: number } | undefined>();
@@ -389,7 +412,7 @@ export function Difference(props: DifferenceProps) {
       const added = change.blocks.slice(item.blocks[0], item.blocks[1] + 1).some((block) => block.add > 0);
       const range: Range = added ? { side: 'new', from: first.b + 1, to: Math.max(first.b + 1, last.b + last.add) } : { side: 'old', from: first.a + 1, to: last.a + last.del };
       return (
-        <div className="dr-head">
+        <div className={here >= item.blocks[0] && here <= item.blocks[1] ? 'dr-head on' : 'dr-head'}>
           <span className="num">{item.from === item.to ? t('第 {n} 行', { n: item.from }) : t('第 {from}–{to} 行', { from: item.from, to: item.to })}</span>
           {item.fold === undefined ? null : foldRow(item.fold)}
           <span className="spacer" />
@@ -454,7 +477,9 @@ export function Difference(props: DifferenceProps) {
         if (event.shiftKey && picked !== undefined && picked.side === from.side) return onPick({ side: from.side, from: Math.min(picked.from, from.line), to: Math.max(picked.to, from.line) });
         setChoosing({ side: from.side, start: from.line, end: from.line });
       }}
+      onMouseLeave={actions === undefined ? undefined : () => point(undefined)}
       onMouseOver={(event) => {
+        if (actions !== undefined) point(event.target as Element);
         if (choosing === undefined) return;
         const over = numberAt(event) ?? lineUnder(event, choosing.side);
         if (over !== undefined && over.side === choosing.side && over.line !== choosing.end) setChoosing({ ...choosing, end: over.line });

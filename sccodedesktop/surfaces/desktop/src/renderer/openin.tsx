@@ -26,19 +26,22 @@ function useBest(): Opener | undefined {
   return openers.use((now) => favourite(now.all, chosen));
 }
 
-/** `first`: what a press on it does here in the window, said first. */
-function Ways({ at, file, first, onClose }: { readonly at: At; readonly file: FileAt; readonly first?: MenuItem | undefined; readonly onClose: () => void }) {
+/** `first`: what else can be done with it here in the window, said first. `closed`: there is nothing to open. */
+function Ways({ at, file, first = [], closed = false, onClose }: { readonly at: At; readonly file: FileAt; readonly first?: readonly MenuItem[] | undefined; readonly closed?: boolean; readonly onClose: () => void }) {
   const all = openers.use((now) => now.all);
   const ways = (kind: Opener['kind']): MenuItem[] =>
     all.flatMap((one) => (one.kind === kind ? [{ id: `open-${one.id}`, icon: kind === 'editor' ? ('external' as const) : ('terminal' as const), name: kind === 'editor' ? inWords(one) : t('在 {app} 中打开所在文件夹', { app: one.name }), run: () => openWith(one, file) }] : []));
   const terminals = ways('terminal');
-  const items: (MenuItem | null)[] = [
-    ...(first === undefined ? [] : [first, null]),
+  const opens: (MenuItem | null)[] = [
     ...ways('editor'),
     { id: 'open-system', icon: 'external', name: t('用默认应用打开'), run: () => (setPrefs({ openWith: 'system' }), openInSystem(file)) },
     null,
     ...(terminals.length === 0 ? [] : [...terminals, null]),
     { id: 'open-folder', icon: 'folder', name: showWords(), run: () => showInFolder(file) },
+  ];
+  const items: (MenuItem | null)[] = [
+    ...(first.length === 0 ? [] : [...first, null]),
+    ...(closed ? [] : opens),
     { id: 'open-copy', icon: 'copy', name: t('复制路径'), run: () => copyPath(file.path) },
   ];
   return <Menu at={at} label={t('打开方式')} items={items} onClose={onClose} />;
@@ -88,6 +91,20 @@ export function OpenIn({ project, path, line, compact = false }: { readonly proj
   );
 }
 
+/** What else can be done with a file where there is little room: `first`, the ways it opens, its path to copy, behind one key. `gone`: it is not there to be opened. */
+export function MoreOfFile({ project, path, line, first, gone }: { readonly project: string; readonly path: string; readonly line: () => number | undefined; readonly first: readonly MenuItem[]; readonly gone: boolean }) {
+  useEffect(wantOpeners, []);
+  const [at, setAt] = useState<{ readonly under: Element; readonly file: FileAt } | undefined>();
+  return (
+    <>
+      <button type="button" className="icon" data-act="file-more" aria-haspopup="menu" aria-expanded={at !== undefined} aria-label={t('更多操作')} title={t('更多操作')} onClick={(event) => setAt({ under: event.currentTarget, file: { project, path, line: line() } })}>
+        <Icon name="more" />
+      </button>
+      {at === undefined ? null : <Ways at={at.under} file={at.file} first={first} closed={gone || OUTSIDE.test(path)} onClose={() => setAt(undefined)} />}
+    </>
+  );
+}
+
 const command = (event: MouseEvent): boolean => (bridge.platform === 'darwin' ? event.metaKey : event.ctrlKey);
 
 /** What is pressed in a menu is not pressed in the row that names the file. */
@@ -125,7 +142,7 @@ export function useOpenMenu(of: (event: MouseEvent) => FileAt | undefined, first
         ? null
         : createPortal(
             <div role="none" onClick={stop} onContextMenu={stop}>
-              <Ways {...open} first={first} onClose={() => setOpen(undefined)} />
+              <Ways {...open} first={first === undefined ? [] : [first]} onClose={() => setOpen(undefined)} />
             </div>,
             document.body,
           ),

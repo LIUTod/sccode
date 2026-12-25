@@ -33,6 +33,13 @@ export interface LongListProps<T> {
 
 const ALL_DRAWN = 80;
 
+/** Brings a row into the box that holds it, moving nothing else. */
+function within(box: HTMLElement, row: HTMLElement): void {
+  const [holds, its] = [box.getBoundingClientRect(), row.getBoundingClientRect()];
+  if (its.top < holds.top) box.scrollTop -= holds.top - its.top;
+  else if (its.bottom > holds.bottom) box.scrollTop += its.bottom - holds.bottom;
+}
+
 export function LongList<T>({ items, keyOf, height, row, label, role = 'list', at, onAt, onKey, passed, className }: LongListProps<T>) {
   const box = useRef<HTMLDivElement>(null);
   const virtual = items.length > ALL_DRAWN;
@@ -48,7 +55,11 @@ export function LongList<T>({ items, keyOf, height, row, label, role = 'list', a
     if (virtual) drawn.scrollToIndex(at, { align: 'auto' });
     const take = (): void => {
       const element = box.current?.querySelector<HTMLElement>(`[data-at="${String(at)}"]`);
-      if (!virtual) element?.scrollIntoView({ block: 'nearest' });
+      if (element !== null && element !== undefined && !virtual) {
+        // A key brings the row into sight wherever the list stands; anything else moves the list alone, not what it stands in.
+        if (focusing.current) element.scrollIntoView({ block: 'nearest' });
+        else within(box.current!, element);
+      }
       if (focusing.current && element !== null && element !== undefined) {
         focusing.current = false;
         element.focus({ preventScroll: true });

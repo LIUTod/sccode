@@ -1,7 +1,8 @@
 /**
  * What changed: the session from its first moment to now, one of its turns, or what git says is
- * not committed; the files, and the difference of the one in front. In a small window one under the other; where there
- * is room the files stand beside, and old and new side by side. Comments written on lines gather for the next words.
+ * not committed; the files, and the difference of the one in front. In a small window one under the other, and the one
+ * chosen takes the whole place, the list out of sight over it; where there is room the files stand beside, and old and
+ * new side by side. Comments written on lines gather for the next words.
  *
  * Keys, with the window in front: N and P go from change to change (and on to the next file), ] and [ from file to
  * file, C comments on the change gone to. A stretch, or the whole file, can be put back as it was (`takingback.tsx`).
@@ -10,7 +11,7 @@
  * pushed (`committing.tsx`).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { Changed, FileChange } from '@sccode/session/requests/changes';
 
@@ -23,12 +24,14 @@ import { BranchRow, CommitBox, ofBranch, RequestApart, Tick } from '../committin
 import { Empty, Segmented, Waiting } from '../controls.tsx';
 import { copyText } from '../copying.tsx';
 import type { ChangePlace, DifferenceHandle, Parts, Range } from '../difference.tsx';
-import { Counts, FileSides, Kind, PathName } from '../filechange.tsx';
+import { Counts, FileSides, Kind, Lines, PathName } from '../filechange.tsx';
+import type { MenuItem } from '../floating.tsx';
 import { t } from '../i18n.ts';
 import { Icon, type IconName } from '../icons.tsx';
 import { useKept } from '../kept.ts';
+import { reducedMotion } from '../motion.ts';
 import { NoteBox, NoteKept } from '../notes.tsx';
-import { OpenIn } from '../openin.tsx';
+import { MoreOfFile, OpenIn } from '../openin.tsx';
 import { Merging } from '../pulling.tsx';
 import { change, mark, useRepository } from '../repository.ts';
 import { closeAll, useRequest } from '../requests.ts';
@@ -42,6 +45,25 @@ import { askedOf } from '../turnwords.ts';
 /** From this width the files stand beside the difference; from the next, old and new do too. */
 const WIDE = 720;
 const SIDES = 640;
+
+/** Which changes the window shows, in its head. */
+export function ChangesHead({ session }: { readonly session: string }) {
+  const view = useView(session);
+  return (
+    <Segmented<Scope>
+      label={t('范围')}
+      options={[
+        { value: 'session', name: t('本会话') },
+        { value: 'head', name: t('未提交') },
+      ]}
+      value={view.scope}
+      onChange={(scope) => setView(session, { ...view, line: undefined, scope, turn: undefined })}
+    />
+  );
+}
+
+/** The files asked for that were gone to: opened again, the window begins at the list. */
+const gone = new WeakSet<View>();
 
 export function Changes({ session }: { readonly session: SessionState }) {
   const view = useView(session.id);
@@ -64,6 +86,32 @@ export function Changes({ session }: { readonly session: SessionState }) {
   const wanted = view.path === undefined ? undefined : files.find((file) => name(file.path) === name(view.path!));
   const file = wanted ?? files.find((each) => each.turns?.length !== 0) ?? files[0];
   const look = (next: Partial<View>): void => setView(session.id, { ...view, line: undefined, ...next });
+
+  // In a small window a file chosen, or asked for from elsewhere, takes the place; one passed by the arrows does not.
+  const page = useRef<HTMLDivElement>(null);
+  const passing = useRef(false);
+  const toFile = (): void => {
+    const [box, its] = [page.current, page.current?.querySelector('.diff-under')];
+    if (box === null || its === null || its === undefined) return;
+    const top = box.scrollTop + its.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    // From inside another file there is no way to show: it is another text.
+    box.scrollTo({ top, behavior: box.scrollTop > top || reducedMotion() ? 'instant' : 'smooth' });
+    // The arrows move the page now, not the list it left.
+    if (document.activeElement?.closest('.changed-files') !== null) (its as HTMLElement).focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => {
+    if (wide || page.current === null || changed === undefined || gone.has(view)) return;
+    gone.add(view);
+    const passed = passing.current;
+    passing.current = false;
+    if (passed) return;
+    if (wanted === undefined) page.current.scrollTop = 0;
+    else toFile();
+  }, [view, changed, wide]);
+  const toList = (): void => {
+    page.current?.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' });
+    page.current?.querySelector<HTMLElement>('.long-list [tabindex="0"]')?.focus({ preventScroll: true });
+  };
 
   const comments = useComments(session.id);
   const noted = useMemo(() => {
@@ -94,23 +142,12 @@ export function Changes({ session }: { readonly session: SessionState }) {
   const busy = useStore((state) => Object.values(state.sessions).some((one) => one.running && one.project === session.project));
 
   if (conversation.length === 0 && head.value === null) return <Empty>{t('本会话暂无文件改动。')}</Empty>;
-  const scope = (
-    <Segmented<Scope>
-      label={t('范围')}
-      options={[
-        { value: 'session', name: t('本会话') },
-        { value: 'head', name: t('未提交（git）') },
-      ]}
-      value={view.scope}
-      onChange={(next) => look({ scope: next, turn: undefined })}
-    />
-  );
   const byTurn =
     view.scope === 'head' || shown.length < 2 ? null : (
       <Choose small label={t('按轮筛选')} options={[{ value: '', name: t('全部轮次') }, ...shown.map((each) => ({ value: String(each.n), name: t('第 {n} 轮', { n: each.n }), note: askedOf(each) }))]} value={turn === undefined ? '' : String(turn)} onChange={(value) => look({ turn: value === '' ? undefined : Number(value) })} />
     );
   const sum = changed === undefined || changed === null ? null : <Sum changed={changed} />;
-  const list = file === undefined ? null : <ChangedFiles files={files} name={name} picked={apart ? '' : file.path} onPick={(next) => (change(session.project, { beside: undefined }), look({ path: next.path }))} wide={wide} tree={looks.tree} noted={noted} ticks={ticks} />;
+  const list = file === undefined ? null : <ChangedFiles files={files} name={name} picked={apart ? '' : file.path} onPick={(next, pressed) => ((passing.current = !pressed), change(session.project, { beside: undefined }), look({ path: next.path }))} wide={wide} tree={looks.tree} noted={noted} ticks={ticks} />;
   const every = ticks === undefined || waiting.length === 0 ? null : (
     <>
       <Tick choice={taken([...byPath.keys()])} disabled={ticks.disabled} label={t('提交全部文件')} onToggle={() => ticks.toggle([...byPath.keys()])} />
@@ -139,7 +176,22 @@ export function Changes({ session }: { readonly session: SessionState }) {
     ) : (
       <Empty>{view.scope === 'head' ? t('没有未提交的改动。') : t('本会话暂无文件改动。')}</Empty>
     );
-  const step = (by: 1 | -1): FileChange | undefined => files[files.indexOf(file!) + by];
+  const at = file === undefined ? -1 : files.indexOf(file);
+  const step = (by: 1 | -1): FileChange | undefined => files[at + by];
+  /** How much there is, which of it, how it is laid out: one line over the files. */
+  const top = (
+    <div className={`files-sum${every === null ? '' : ' with-tick'}`}>
+      {every ?? sum}
+      <span className="spacer" />
+      {every === null || changed === undefined || changed === null ? null : (
+        <span className="sum">
+          <Counts added={changed.added} removed={changed.removed} />
+        </span>
+      )}
+      {byTurn}
+      {arrange}
+    </div>
+  );
   const difference =
     file === undefined ? null : (
       <FileInFront
@@ -152,6 +204,7 @@ export function Changes({ session }: { readonly session: SessionState }) {
         now={turn === undefined ? undefined : whole.value?.files.find((each) => each.path === file.path)}
         name={name}
         wide={wide}
+        place={{ at, of: files.length, next: step(1), onList: toList }}
         room={wide ? width - 288 : width}
         line={wanted === undefined ? undefined : view.line}
         onStep={(by) => {
@@ -173,49 +226,28 @@ export function Changes({ session }: { readonly session: SessionState }) {
   if (!wide)
     return (
       <div className="review" ref={box}>
-        <div className="scope-row">
-          {scope}
-          {byTurn}
-        </div>
-        {file === undefined ? (
-          <>
-            {nothing}
-            {git}
-          </>
-        ) : (
-          <>
-            <div className="group">
-              <div className={`files-sum${every === null ? '' : ' with-tick'}`}>
-                {every}
-                {every === null ? null : <span className="spacer" />}
-                {sum}
-                {every === null ? <span className="spacer" /> : null}
-                {arrange}
+        <div className="review-page" ref={page}>
+          {file === undefined ? (
+            nothing
+          ) : (
+            <>
+              <div className="review-files">
+                {top}
+                {list}
+                {notes}
               </div>
-              {list}
-              {notes}
-            </div>
-            {git}
-            {difference}
-          </>
-        )}
+              {difference}
+            </>
+          )}
+        </div>
+        {git}
       </div>
     );
   return (
     <div className="review wide" ref={box}>
-      <div className="scope-bar">
-        {scope}
-        {byTurn}
-        <span className="spacer" />
-        {sum}
-      </div>
       <div className="review-cols">
         <nav className="files-col" aria-label={t('改动的文件')}>
-          <div className={`files-sum${every === null ? '' : ' with-tick'}`}>
-            {every ?? <span className="sub">{view.scope === 'head' ? t('未提交') : turn === undefined ? t('全部轮次') : t('第 {n} 轮', { n: turn })}</span>}
-            <span className="spacer" />
-            {arrange}
-          </div>
+          {top}
           {list}
           {notes}
           {git}
@@ -252,6 +284,8 @@ interface InFront {
   readonly now: FileChange | undefined;
   readonly name: (path: string) => string;
   readonly wide: boolean;
+  /** Which of the files it is, the one after it, and the way back to the list. */
+  readonly place: { readonly at: number; readonly of: number; readonly next: FileChange | undefined; readonly onList: () => void };
   /** The width the difference has. */
   readonly room: number;
   readonly line: View['line'];
@@ -262,7 +296,7 @@ interface InFront {
 /** Which end of a file to begin at, when it was reached by going from change to change. */
 let arriving: 'first' | 'last' | undefined;
 
-function FileInFront({ session, file, scope, parting, turn, now, name, wide, room, line, onStep }: InFront) {
+function FileInFront({ session, file, scope, parting, turn, now, name, wide, place: among, room, line, onStep }: InFront) {
   const { sides, problem } = useSides(session, file, scope);
   const looks = useLooks();
   const back = useTakingBack(session, file, scope, sides, turn, now, () => void (onStep(1) || onStep(-1)));
@@ -277,6 +311,12 @@ function FileInFront({ session, file, scope, parting, turn, now, name, wide, roo
   const text = sides !== undefined && [sides.before, sides.after].every((side) => side === undefined || side.text !== undefined) && (sides.before ?? sides.after) !== undefined;
   const beside = room >= SIDES;
   const layout = beside ? looks.layout : 'column';
+
+  /** Where the file begins in the page it shares with the list. */
+  const begins = useCallback((): number => {
+    const [own, page] = [box.current, box.current?.parentElement];
+    return own === null || page === null || page === undefined ? 0 : own.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop;
+  }, []);
 
   const go = (by: 1 | -1): void => {
     if (handle.current?.step(by) === true) return;
@@ -353,18 +393,37 @@ function FileInFront({ session, file, scope, parting, turn, now, name, wide, roo
       </span>
     );
 
-  const head = (
+  const stepper = text ? (
+    <span className="stepper">
+      <Tool icon="up" label={t('上一处改动（P）')} onClick={() => go(-1)} />
+      <span className="time">{place === undefined || place.of === 0 ? '' : place.at < 0 ? t('{n} 处|changes', { n: place.of }) : `${String(place.at + 1)} / ${String(place.of)}`}</span>
+      <Tool icon="down" label={t('下一处改动（N）')} onClick={() => go(1)} />
+    </span>
+  ) : null;
+  // Where there is little room: which file, its changes one after another, putting it back; the rest behind one key.
+  const others: readonly MenuItem[] = [
+    ...(text && beside ? [{ id: 'sides', icon: 'sides' as const, name: looks.layout === 'sides' ? t('单栏显示') : t('左右对比'), run: () => setLooks({ layout: looks.layout === 'sides' ? 'column' : 'sides' }) }] : []),
+    ...(text && layout === 'column' ? [{ id: 'wrap', icon: 'wrap' as const, name: looks.wrap ? t('不自动换行') : t('自动换行'), run: () => setLooks({ wrap: !looks.wrap }) }] : []),
+  ];
+  const head = !wide ? (
+    <div className="file-head">
+      <button type="button" className="to-list" data-act="to-list" aria-label={t('第 {n} 个文件，共 {all} 个。回到文件列表', { n: among.at + 1, all: among.of })} title={t('回到文件列表')} onClick={among.onList}>
+        <Icon name="left" />
+        {`${String(among.at + 1)} / ${String(among.of)}`}
+      </button>
+      <PathName path={path} />
+      <Kind file={file} />
+      <Lines file={file} />
+      {stepper}
+      {back.file}
+      <MoreOfFile project={session.project} path={path} line={() => handle.current?.here()} first={others} gone={kindOf(file) === 'gone'} />
+    </div>
+  ) : (
     <div className="file-head">
       <PathName path={path} />
       <Kind file={file} />
-      {file.turns !== undefined && file.turns.length > 0 && wide ? <span className="time">{t('第 {turns} 轮', { turns: ofTurns(file.turns, t('、')) })}</span> : null}
-      {text ? (
-        <span className="stepper">
-          <Tool icon="up" label={t('上一处改动（P）')} onClick={() => go(-1)} />
-          <span className="time">{place === undefined || place.of === 0 ? '' : place.at < 0 ? t('{n} 处|changes', { n: place.of }) : `${String(place.at + 1)} / ${String(place.of)}`}</span>
-          <Tool icon="down" label={t('下一处改动（N）')} onClick={() => go(1)} />
-        </span>
-      ) : null}
+      {file.turns !== undefined && file.turns.length > 0 ? <span className="time">{t('第 {turns} 轮', { turns: ofTurns(file.turns, t('、')) })}</span> : null}
+      {stepper}
       {text && beside ? <Tool icon="sides" on={looks.layout === 'sides'} label={t('左右对比')} onClick={() => setLooks({ layout: looks.layout === 'sides' ? 'column' : 'sides' })} /> : null}
       {text && layout === 'column' ? <Tool icon="wrap" on={looks.wrap} label={t('自动换行')} onClick={() => setLooks({ wrap: !looks.wrap })} /> : null}
       {back.file}
@@ -386,6 +445,7 @@ function FileInFront({ session, file, scope, parting, turn, now, name, wide, roo
         layout={layout}
         wrap={looks.wrap}
         handle={handle}
+        begins={wide ? undefined : begins}
         onPlace={setPlace}
         picked={writing}
         onPick={pick}
@@ -395,11 +455,13 @@ function FileInFront({ session, file, scope, parting, turn, now, name, wide, roo
         actions={(stretch, range, its) => (
           <>
             {partTick(its)}
-            {back.part?.(stretch)}
-            <button type="button" aria-label={t('对这一段添加意见')} title={t('对这一段添加意见（C）')} onClick={() => setWriting(range)}>
-              <Icon name="comment" />
-              {t('添加意见')}
-            </button>
+            <span className="dr-acts">
+              {back.part?.(stretch)}
+              <button type="button" aria-label={t('对这一段添加意见')} title={t('对这一段添加意见（C）')} onClick={() => setWriting(range)}>
+                <Icon name="comment" />
+                <span>{t('添加意见')}</span>
+              </button>
+            </span>
           </>
         )}
       />
@@ -414,6 +476,14 @@ function FileInFront({ session, file, scope, parting, turn, now, name, wide, roo
       {head}
       {back.asked}
       {body}
+      {wide || among.next === undefined || sides === undefined ? null : (
+        <button type="button" className="next-file" title={t('下一个文件（]）')} onClick={() => onStep(1)}>
+          <span className="time">{t('下一个')}</span>
+          <PathName path={name(among.next.path)} />
+          <Kind file={among.next} />
+          <Lines file={among.next} />
+        </button>
+      )}
     </div>
   );
 }

@@ -3,7 +3,9 @@
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { askRequest } from '../requests.ts';
+import { aligned } from './aligned.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { keepNumbers } from './smooth.ts';
 import { approveAll, atEnd, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, whole, type AreaWalk, type Walk } from './kit.ts';
 
 /** One turn of the fake model's changes (`surfaces/service/scripts/changes.ts`), its keys approved, to its end. */
@@ -125,6 +127,78 @@ const taken = (): readonly [number, number] => {
 };
 const field = (selector: string): string => document.querySelector<HTMLTextAreaElement | HTMLInputElement>(selector)?.value ?? '';
 const WORDS = '.commit-words textarea';
+
+/** The small window: the list first, then the file chosen in its whole place, and back. */
+async function smallWindow(step: Walk['step']): Promise<void> {
+  const page = (): HTMLElement => document.querySelector<HTMLElement>('.review-page')!;
+  const top = (): number => page().getBoundingClientRect().top;
+  /** The file's head is at the top, the list over it out of sight. */
+  const reads = (name: string): boolean => words('.diff-under .file-head').includes(name) && Math.abs(document.querySelector('.diff-under')!.getBoundingClientRect().top - top()) < 1;
+  /** Lines of code the page takes under the file's head, and how many are there. */
+  const room = (): { readonly takes: number; readonly shows: number } => {
+    const [from, to] = [document.querySelector('.diff-under .file-head')!.getBoundingClientRect().bottom, page().getBoundingClientRect().bottom];
+    return { takes: Math.floor((to - from) / 20), shows: all('.review .dr').filter((row) => row.getBoundingClientRect().top >= from - 1 && row.getBoundingClientRect().bottom <= to + 1).length };
+  };
+  const acts = (): number[] => all('.dr-acts').map((one) => Number(getComputedStyle(one).opacity));
+  const list = (): DOMRect => document.querySelector('.review .long-list')!.getBoundingClientRect();
+  await pause(300);
+  await step('changes-window', [
+    ['window-files', () => words('.review .sum').includes('8')],
+    ['window-diff', () => present('.review .dr')],
+    ['window-turns', () => words('.review .n-turn').includes('2')],
+    ['window-whole', () => all('.review .file-row').length === 8 && all('.review .file-row').every((row) => row.getBoundingClientRect().bottom <= list().bottom + 1) && room().shows >= 5],
+    ['window-lines', () => aligned('.panel')],
+  ]);
+  const chosen = (): number => all('.review .file-row').findIndex((row) => row.getAttribute('aria-current') === 'true');
+  const [was, stood] = [chosen(), list().top];
+  document.querySelector<HTMLElement>('.review .file-row[aria-current="true"]')?.focus();
+  press('ArrowDown');
+  await pause(400);
+  await step('changes-arrows', [['arrows-stay', () => chosen() === was + 1 && Math.abs(list().top - stood) < 1]]);
+  for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 860]] as const) {
+    await sizeTo(width, height);
+    page().scrollTop = 0;
+    click('.review .file-row', 'session.ts');
+    await until(() => reads('session.ts') && present('.review .dr.add'), 5000);
+    await pause(300);
+    void keepNumbers(`changes: lines at ${String(width)}×${String(height)}`, room());
+    await step(`changes-read-${name}`, [
+      ['read-there', () => reads('session.ts')],
+      ['read-room', () => room().takes >= 16],
+      ['read-place', () => /^\d+ \/ 8$/.test(words('.to-list'))],
+      ['window-lines', () => aligned('.panel')],
+    ]);
+  }
+  click('[data-act="file-more"]');
+  await until(() => present('.floating.menu'), 3000);
+  await step('changes-more', [['more-all', () => ['不自动换行', '用默认应用打开', '复制路径'].every((name) => words('.floating.menu').includes(name)) && present('[data-item="open-folder"]')]]);
+  press('Escape');
+  await until(() => !present('.floating.menu'), 3000);
+  document.querySelector('.difference')?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+  await pause(200);
+  const none = acts();
+  all('.review .dr.add').at(-1)?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  await pause(300);
+  await step('changes-acts', [['acts-none', () => none.length === 2 && none.every((one) => one === 0)], ['acts-one', () => acts().join() === '0,1']]);
+  const next = words('.next-file .base');
+  for (let at = 0; at < 3; at += 1) {
+    keyOn('.diff-under', 'n');
+    await pause(500);
+  }
+  await until(() => next !== '' && reads(next), 5000);
+  await step('changes-next', [['next-top', () => next !== '' && reads(next)], ['read-place', () => /^\d+ \/ 8$/.test(words('.to-list'))]]);
+  setPrefs({ language: 'en', theme: 'light' });
+  await until(() => words('.panel-title') === 'Changes', 5000);
+  await pause(200);
+  await step('changes-read-en', [['window-lines', () => aligned('.panel')], ['read-room', () => room().takes >= 16]]);
+  setPrefs({ language: 'zh', theme: 'dark' });
+  await until(() => words('.panel-title') === '改动', 5000);
+  click('[data-act="to-list"]');
+  await until(() => page().scrollTop === 0, 3000);
+  await step('changes-list-back', [['list-back', () => page().scrollTop === 0 && document.activeElement?.getAttribute('aria-current') === 'true']]);
+  click('.review .file-row', 'session.ts');
+  await until(() => reads('session.ts'), 5000);
+}
 
 /** What is not committed, chosen, committed, taken back and pushed; then another branch. */
 async function committed(step: Walk['step']): Promise<void> {
@@ -365,8 +439,8 @@ async function pulled(step: Walk['step']): Promise<void> {
   await actions.newSession(bridge.selftestProject.replace(/[^/\\]+$/, 'pulling'));
   await until(() => present('.tools [data-tool="changes"]'), 5000);
   click('.tools [data-tool="changes"]');
-  await until(() => present('.panel') && present('.scope-bar [role="radio"], .scope-row [role="radio"]'), 5000);
-  all('.panel [role="radio"]').find((one) => one.textContent?.includes('git') === true)?.click();
+  await until(() => present('.panel') && present('.panel-head [role="radio"]'), 5000);
+  all('.panel [role="radio"]').find((one) => one.textContent?.includes('未提交') === true)?.click();
   await until(() => words('.git-row').includes('落后'), 15_000);
   const [readme, retry] = [await bridge.call('changes.read', project(), 'README.md'), await bridge.call('changes.read', project(), 'src/retry.ts').catch(() => undefined)];
   await step('pull-behind', [
@@ -526,7 +600,17 @@ export const walk: AreaWalk = {
     'kept-pictures': '兩張圖片',
     'kept-output': '長輸出寫明命令',
     'kept-sizes': '寫明大小',
-    'changes-window': '改動小窗：整個會話的文件，下面是選中的差異',
+    'changes-window': '改動小窗，剛打開：整個會話的文件，下面是第一個的差異',
+    'window-whole': '八個文件都在眼前，代碼的開頭也在',
+    'window-lines': '名字、數字、鍵都在線上',
+    'changes-arrows': '方向鍵在清單裡走：下面換成那個文件，清單還在',
+    'arrows-stay': '清單沒有動，選中的是下一個',
+    'changes-read-1440': '按下一個文件，1440×900：它佔住窗口', 'changes-read-1000': '1000×860：同樣', 'changes-read-en': '英文、淺色',
+    'read-there': '清單在上面看不見了，文件頭貼着頂上', 'read-room': '放得下至少十六行代碼', 'read-place': '寫着是第幾個文件',
+    'changes-more': '「⋯」：換行、打開方式、複製路徑都在裡面', 'more-all': '每一樣都有名字',
+    'changes-acts': '指着一段：這一段的鍵才出現', 'acts-one': '別的段沒有', 'acts-none': '沒指着時一個都沒有',
+    'changes-next': 'N 走完這個文件的兩處，再到下一個；末尾有「下一个」', 'next-top': '從它的開頭看起',
+    'changes-list-back': '按左上角的數回到清單', 'list-back': '清單在眼前，光標在看過的那個文件上',
     'window-files': '兩輪改的文件都在',
     'window-diff': '差異畫出來了',
     'window-turns': '每個文件寫著是第幾輪改的',
@@ -584,7 +668,7 @@ export const walk: AreaWalk = {
     'pull-left': '回到合併之前',
     'left-disk': '文件是合併之前的樣子',
     'left-row': '領先和落後照舊',
-    'changes-head': '未提交（git）：按文件夾排，分支和提交、推送',
+    'changes-head': '未提交：按文件夾排，分支和提交、推送',
     'head-count': '標題欄寫的未提交數和窗裡列的一樣',
     'head-branch': '寫著分支',
     'head-files': '文件列出來了',
@@ -787,13 +871,7 @@ export const walk: AreaWalk = {
     // The whole session in the small window, a file chosen.
     click('.tools [data-tool="changes"]');
     await until(() => present('.review .file-row') && present('.review .dr'), 8000);
-    click('.review .file-row', 'session.ts');
-    await until(() => words('.diff-under .file-head').includes('session.ts') && present('.review .dr.add'), 5000);
-    await step('changes-window', [
-      ['window-files', () => words('.review .sum').includes('8')],
-      ['window-diff', () => present('.review .dr.add')],
-      ['window-turns', () => words('.review .n-turn').includes('2')],
-    ]);
+    await smallWindow(step);
 
     // The page filled: files beside, old and new side by side; comments on lines.
     await sizeTo(1400, 900);
@@ -860,7 +938,7 @@ export const walk: AreaWalk = {
     await until(() => present('.panel'), 3000);
     click('.panel [data-act="full"]');
     await until(() => present('.review.wide'), 5000);
-    click('.scope-bar [role="radio"]', 'git');
+    click('.panel-head [role="radio"]', '未提交');
     await until(() => present('.git-row') && present('.review .file-row'), 8000);
     all('.files-sum .icon')[0]?.click();
     await until(() => present('.file-row.folder'), 3000);
@@ -900,9 +978,9 @@ export const walk: AreaWalk = {
     await until(() => present('.review .file-row'), 5000);
     click('.panel [data-act="full"]');
     // It was opened at one turn: over git's view to the whole session again.
-    click('.scope-bar [role="radio"]', 'git');
+    click('.panel-head [role="radio"]', '未提交');
     await until(() => present('.git-row'), 8000);
-    click('.scope-bar [role="radio"]', '本会话');
+    click('.panel-head [role="radio"]', '本会话');
     await until(() => words('.review .file-row').includes('session.ts') && !present('.git-row'), 8000);
     click('.review .file-row', 'session.ts');
     await until(() => words('.diff-col .file-head').includes('session.ts') && all('.dr-head').length === 2, 5000);
