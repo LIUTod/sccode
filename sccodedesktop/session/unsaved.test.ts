@@ -272,6 +272,19 @@ describe('a record that cannot be written', () => {
     expect(check(session.lines()).broken).toEqual([]);
   });
 
+  it('a command of the person\'s that ends while a turn is still missing its end there has one end, what it came to', async () => {
+    const { session, disk, project } = setup([() => said('', [{ tool: 'read', args: { path: 'a.txt' } }])]);
+    session.runOwn('until [ -f go ]; do sleep 0.05; done; echo made');
+    let on = false;
+    disk.full = (fact) => (on ||= fact.kind === 'result');
+    expect(await session.send('go')).toEqual({ reason: 'failed', error: FULL });
+    disk.full = () => false;
+    writeFileSync(join(project, 'go'), '');
+    await until(() => session.lines().some((line) => line.kind === 'command-end'), LONG_MS);
+    expect(session.lines().filter((line) => line.kind === 'command-end')).toMatchObject([{ ok: true, text: expect.stringContaining('made') as unknown }]);
+    expect(check(session.lines())).toEqual({ broken: [], unfinished: false });
+  });
+
   it('what a command called from the library came to, once: the command has it, and the record both in their order', async () => {
     const { session, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'sccode call jobs.list "{}" && echo after' } }]), () => said('Done.')]);
     let full = true;

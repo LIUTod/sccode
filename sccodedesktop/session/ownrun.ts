@@ -85,8 +85,9 @@ export function openOwnRuns(setup: {
         .catch((error: unknown) => ({ ok: false, text: couldNot(error), file: undefined }))
         .then((result) => {
           const by = controller.signal.aborted ? running.get(id)?.by : undefined;
-          running.delete(id);
           over({ kind: 'command-end', id, ok: result.ok, ...(result.text === undefined ? {} : { text: result.text }), ...(result.file === undefined ? {} : { file: result.file }), ms: Date.now() - began, ...(by === undefined ? {} : { stopped: by }) });
+          // Only now: what is missing in the record is written before this end, and one that does not run is taken there for lost.
+          running.delete(id);
         });
       running.set(id, { controller, by: 'person', printed: '', ended });
       return id;
