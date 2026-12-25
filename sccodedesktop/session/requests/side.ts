@@ -1,23 +1,33 @@
 /**
- * The host's part of one area: the side question (`../side.ts`) and the words kept for after the turn at work
- * (`../later.ts`). What cannot be taken back is the lock's (`hands/lock/danger.ts`); commands and finding in a session
+ * The host's part of one area: the side question (`../side.ts`) and the words said while a turn is at work, those kept
+ * for after it (`../later.ts`) and those that wait for its next question (`../spoken.ts`). What cannot be taken back is the lock's (`hands/lock/danger.ts`); commands and finding in a session
  * are the window's own.
  */
 
-import type { Line } from '@sccode/home/format';
+import { basename } from 'node:path';
+
+import type { Line, Part } from '@sccode/home/format';
 import type { Live } from '@sccode/kernel';
 
 import type { Attachment } from '../protocol.ts';
-import type { Session } from '../session.ts';
+import { withParts, type Session } from '../session.ts';
 import { openSide, type Side } from '../side.ts';
+import { partsOf } from '../transcript.ts';
 import type { HostArea, HostParts } from './kit.ts';
 
 /** Words waiting for after the turn, as a face shows them. */
 export interface LaterView {
   readonly n: number;
   readonly text: string;
-  /** Pictures and files that go with them. */
+  /** Pictures and files that go with them: how many, and with the words as the record will have them. */
   readonly files: number;
+  readonly parts: readonly Part[];
+}
+
+/** Words taken back, and what went with them as a face sends it. */
+interface Back {
+  readonly text: string;
+  readonly attachments: readonly Attachment[];
 }
 
 export type Requests =
@@ -27,9 +37,20 @@ export type Requests =
   | { readonly kind: 'aside-stop'; readonly aside: string }
   /** Makes a session of its own of it. */
   | { readonly kind: 'aside-keep'; readonly aside: string }
-  /** Words for after the turn at work: added, taken back, or said now; answered with those waiting. */
-  | { readonly kind: 'later'; readonly session: string; readonly add?: { readonly text: string; readonly attachments?: readonly Attachment[] }; readonly drop?: number; readonly say?: number };
-export type Answers = { readonly aside: string } | { readonly kept: string } | { readonly later: readonly LaterView[]; readonly gone?: true };
+  /** Words for after the turn at work: added, taken back (then given with the answer), or said now, into that turn; `now` as well: and read now (`hear-now`). Answered with those waiting. */
+  | { readonly kind: 'later'; readonly session: string; readonly add?: { readonly text: string; readonly attachments?: readonly Attachment[] }; readonly drop?: number; readonly say?: number; readonly now?: true }
+  /** Words said to the turn at work are taken back, by when they were said (`Spoken.at`); not once the model has them. */
+  | { readonly kind: 'unsay'; readonly session: string; readonly at: string }
+  /** Those that wait for its next question are read now (`Session.hearNow`). */
+  | { readonly kind: 'hear-now'; readonly session: string };
+export type Answers =
+  | { readonly aside: string }
+  | { readonly kept: string }
+  | ({ readonly later: readonly LaterView[]; readonly gone?: true; readonly waits?: 'step' } & Partial<Back>)
+  | { readonly back: false }
+  | ({ readonly back: true } & Back)
+  /** What they wait for all the same: a step that cannot be half done. */
+  | { readonly waits?: 'step' };
 export type Notices =
   /** A side question at work: each fact of its record as it is written, and its words as they come. */
   | { readonly notice: 'aside'; readonly session: string; readonly aside: string; readonly line?: Line; readonly live?: Live }
@@ -39,7 +60,16 @@ export type Notices =
 /** How long an answer's words are gathered before they are told: one frame. */
 const GATHER_MS = 16;
 
-const laterOf = (session: Session): LaterView[] => session.later().map((one) => ({ n: one.n, text: one.text, files: one.parts?.length ?? 0 }));
+const laterOf = (session: Session): LaterView[] => session.later().map((one) => ({ n: one.n, text: one.text, files: one.parts?.length ?? 0, parts: partsOf(withParts(one.text, one.parts)) }));
+
+/** Parts that went with words, as a face sends them: by the copy the session keeps, or by the place of a file too large to be copied. */
+const attachmentsOf = (session: string, parts: readonly Part[] = []): Attachment[] =>
+  parts.flatMap((part): Attachment[] => {
+    if (part.type === 'think') return [];
+    if (part.type === 'text') return [{ name: part.name ?? '', text: part.text }];
+    return [part.path.startsWith('files/') ? { name: part.name ?? basename(part.path), session, kept: part.path } : { path: part.path }];
+  });
+const backOf = (session: string, { text, parts }: { readonly text: string; readonly parts?: readonly Part[] }): Back => ({ text, attachments: attachmentsOf(session, parts) });
 
 export function side(parts: HostParts): HostArea<Requests, Answers> {
   /** The side questions open now, one a session: a new one takes the place of the last. */
@@ -48,6 +78,12 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
     const found = open.get(id);
     if (found === undefined) throw new Error(`there is no side question ${id}`);
     return found;
+  };
+
+  /** One of the person's own, or a member's while that is at work. */
+  const at = (id: string): Session | undefined => {
+    const of = parts.leadOf(id);
+    return of === undefined ? parts.known(id) : parts.known(of.lead).at(id);
   };
 
   const begin = async (session: Session): Promise<Side> => {
@@ -88,7 +124,7 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
   };
 
   return {
-    kinds: ['aside', 'aside-stop', 'aside-keep', 'later'],
+    kinds: ['aside', 'aside-stop', 'aside-keep', 'later', 'unsay', 'hear-now'],
     async handle(request) {
       switch (request.kind) {
         case 'aside': {
@@ -109,7 +145,7 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
         }
         case 'later': {
           const of = parts.leadOf(request.session);
-          const session = of === undefined ? parts.known(request.session) : parts.known(of.lead).at(request.session);
+          const session = at(request.session);
           const { add } = request;
           // A member that is not at work: nothing waits to be said to it.
           if (session === undefined && add === undefined) return { later: [] };
@@ -117,8 +153,18 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
           if (add !== undefined) session.sayLater(add.text, parts.attach(session, add.attachments ?? []));
           const named = request.drop ?? request.say;
           // Not waiting any more: they went as the person reached for them.
-          const gone = named !== undefined && session.takeLater(named, request.drop === undefined) === undefined;
-          return { later: laterOf(session), ...(gone ? { gone } : {}) };
+          const taken = named === undefined ? undefined : session.takeLater(named, request.drop === undefined);
+          const waits = taken !== undefined && request.drop === undefined && request.now === true ? session.hearNow() : undefined;
+          return { later: laterOf(session), ...(named !== undefined && taken === undefined ? { gone: true } : {}), ...(taken === undefined || request.drop === undefined ? {} : backOf(session.id, taken)), ...(waits === undefined ? {} : { waits }) };
+        }
+        case 'unsay': {
+          const of = parts.leadOf(request.session);
+          const back = of === undefined ? parts.known(request.session).unsay(request.at) : parts.known(of.lead).unsayMember(request.session, request.at);
+          return back === undefined ? { back: false } : { back: true, ...backOf(request.session, back) };
+        }
+        case 'hear-now': {
+          const waits = at(request.session)?.hearNow();
+          return waits === undefined ? {} : { waits };
         }
       }
     },

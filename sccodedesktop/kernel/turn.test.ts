@@ -126,6 +126,51 @@ describe('a turn', () => {
   });
 });
 
+describe('an answer broken off for the person\'s words', () => {
+  const heard = (text: string): Answer => ({ ...answer(text), finish: 'heard' });
+
+  it('stands so far, without its calls; the turn goes on, and the next question ends with the words', async () => {
+    const f: Fake = fake([() => (f.say('Rather the tests.'), { ...heard('First I look at'), calls: [{ tool: 'shell', args: {} }] }), () => answer('The tests, then.')]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person', said: { who: 'person', text: 'Go' } }, f.world)).toEqual({ reason: 'done' });
+    expect(f.facts.slice(3)).toMatchObject([
+      { kind: 'model', finish: 'heard' },
+      { kind: 'said', who: 'agent', parts: [{ text: 'First I look at' }], heard: true },
+      { kind: 'said', who: 'person', text: 'Rather the tests.' },
+      { kind: 'model', finish: 'end' },
+      { kind: 'said', who: 'agent' },
+      { kind: 'turn-end', reason: 'done' },
+    ]);
+    expect(sendable(f.requests[1]!.messages)).toBe(true);
+    expect(f.problems).toEqual([]);
+    sound(f.facts);
+  });
+
+  it('is none of those that nothing came of: neither counted with them nor told of', async () => {
+    const next = (): Answer => answer('Let me check the logs.');
+    const off = (): Answer => heard('Let me check');
+    const f = fake([next, off, off, off, next, next]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'done', left: 'named' });
+    expect(f.requests).toHaveLength(6);
+    expect(f.facts.filter((fact) => fact.kind === 'said' && fact.who === 'app')).toHaveLength(2);
+  });
+
+  it('stopped in the same moment, it is a stop', async () => {
+    const f: Fake = fake([() => (f.stop(), f.say('And this.'), heard('Half'))]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'stopped' });
+    expect(f.facts.find((fact) => fact.kind === 'said' && fact.who === 'agent')).toMatchObject({ stopped: true });
+    expect(f.facts.find((fact) => fact.kind === 'said' && fact.who === 'agent')).not.toHaveProperty('heard');
+    sound(f.facts);
+  });
+
+  it('words said while room is made go with the question after it', async () => {
+    const f = fake([() => answer('Both.')]);
+    const world: World = { ...f.world, makeRoom: async () => f.say('And the logout.') };
+    expect(await runTurn({ n: 1, after: 0, by: 'person', said: { who: 'person', text: 'Look at the login' } }, world)).toEqual({ reason: 'done' });
+    expect(f.requests).toHaveLength(1);
+    expect(JSON.stringify(f.requests[0]!.messages.at(-1))).toContain('And the logout.');
+  });
+});
+
 describe('an answer that is no end', () => {
   const told = (f: Fake): (string | undefined)[] => f.facts.flatMap((fact) => (fact.kind === 'said' && fact.who === 'app' ? [fact.text] : []));
 

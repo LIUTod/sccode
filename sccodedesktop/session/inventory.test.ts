@@ -132,6 +132,8 @@ const REQUESTS = [
   'growth',
   'growth-going',
   'growth-steps',
+  // What the person said to the turn at work is read now, not before the next question (`Session.hearNow`).
+  'hear-now',
   'history',
   'import',
   'import-grown',
@@ -249,6 +251,8 @@ const REQUESTS = [
   'try-connection',
   'undo',
   'undo-plan',
+  // Words said to the turn at work, taken back while the model has not read them.
+  'unsay',
   'usage',
   'when-next',
 ];

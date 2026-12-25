@@ -186,7 +186,7 @@ export type SessionEvent =
   | { readonly kind: 'member'; readonly member: string; readonly event: SessionEvent };
 
 /** The words and what goes with them, as one said line holds them. */
-const withParts = (text: string, parts: readonly Part[] | undefined): { text: string } | { parts: Part[] } =>
+export const withParts = (text: string, parts: readonly Part[] | undefined): { text: string } | { parts: Part[] } =>
   parts === undefined || parts.length === 0 ? { text } : { parts: [...(text === '' ? [] : [{ type: 'text' as const, text }]), ...parts] };
 
 export interface Session {
@@ -209,6 +209,14 @@ export interface Session {
    * that begin one for the picture of the project taken first. Shown meanwhile, so that no one takes them for lost.
    */
   spoken(): readonly Spoken[];
+  /** The person takes back words of theirs that join the turn at work, by when they were said (`Spoken.at`); undefined, and nothing done, once the model has them or is being given them. */
+  unsay(at: string): { readonly text: string; readonly parts?: readonly Part[] } | undefined;
+  /**
+   * The words that wait for the next question are read now: the model's answer is broken off where it is, and stands so
+   * far; a step that only waits, for commands and members, is let go of. `step`: what runs cannot be half done, and is
+   * waited for. Nothing is done when no words wait.
+   */
+  hearNow(): 'step' | undefined;
   /**
    * Why the record could not be written, when something of the session is missing in it: a turn that could not begin or
    * whose end is not there, the end of a command. What is missing is written before the next that can be; words the
@@ -289,6 +297,8 @@ export interface Session {
   member(id: string): { readonly lines: readonly Line[]; readonly working: boolean; readonly model?: string; readonly spoken?: readonly Spoken[] } | undefined;
   /** The person speaks to a member: into the turn it is at, or a new one; this session's model is told when it ends. */
   tellMember(id: string, text: string, parts?: readonly Part[]): void | Promise<void>;
+  /** They take words of theirs back that a member has not read (`unsay`). */
+  unsayMember(id: string, at: string): ReturnType<Session['unsay']>;
   stopMember(id: string): void;
   /** Its pages in the browser, and the person beside them (`hands/browser/browsing.ts`); a member's are its lead's. */
   readonly browser: Browsing;
@@ -448,9 +458,24 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** Said, and not in the record yet (`Session.spoken`). */
   let spoken: readonly Spoken[] = [];
+  /** What words that join the turn at work wait for now. */
+  let holds: Spoken['waits'];
   const speak = ({ who, text, typedAt: at, parts }: { readonly who: Spoken['who']; readonly text: string; readonly typedAt: string; readonly parts?: readonly Part[] }, joins: boolean): void => {
-    spoken = [...spoken, { parts: partsOf(withParts(text, parts)), who, at, joins }];
+    spoken = [...spoken, { parts: partsOf(withParts(text, parts)), who, at, joins, ...(joins && holds !== undefined ? { waits: holds } : {}) }];
     emit({ kind: 'spoken', spoken });
+  };
+  const waitFor = (now: Spoken['waits']): void => {
+    if (holds === now) return;
+    holds = now;
+    if (!spoken.some((one) => one.joins)) return;
+    spoken = spoken.map(({ waits: _waits, ...one }) => ({ ...one, ...(one.joins && now !== undefined ? { waits: now } : {}) }));
+    emit({ kind: 'spoken', spoken });
+  };
+  /** The moment words are said at: another for each that is on its way, for it is what they are known by. */
+  const saidAt = (): string => {
+    let at = clock().getTime();
+    while (spoken.some((one) => Date.parse(one.at) === at)) at += 1;
+    return new Date(at).toISOString();
   };
   /** The record has some of them. */
   const written = (line: Line): void => {
@@ -1449,6 +1474,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    */
   const handoff = async (signal: AbortSignal, live: (event: Live) => void, why: 'soon' | 'asked' | 'smaller' | 'full', words?: string, size = windowNow()): Promise<TurnEnd | undefined> => {
     const tell = (text: string): number => write({ kind: 'said', who: 'app', text, handoff: true }).line;
+    waitFor('step');
     /** Its text; how asking for it failed; or undefined when no words came. */
     const written = async (short: boolean): Promise<string | Failure | undefined> => {
       const from = tell(why === 'asked' ? handoffAsked(words) : why === 'smaller' ? HANDOFF_SMALLER : HANDOFF);
@@ -1693,6 +1719,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let heard: { who: 'person' | 'lead'; text: string; typedAt: string; parts?: readonly Part[]; taken?: true }[] = [];
   /** Said after the turn at work was stopped, while it ends: not that turn's, but what comes next. */
   const afterStop: typeof heard = [];
+  /** Breaks off the answer being written for them, while one is; and whether it was, until the turn has them. */
+  let breakOff: AbortController | undefined;
+  let hearing = false;
   /**
    * News for the model from the program (a background job that ended): given before its next question, in this turn
    * or the next. Kept apart from the person's words, which begin a turn of their own when they come late.
@@ -1782,11 +1811,19 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const world = (signal: AbortSignal): World => ({
     model: {
       ask: async (request, signal, live) => {
-        const outcome = await askModel(request, signal, live);
-        tookLess(outcome);
-        // How the last question failed, if it did: a goal waits on one that may pass later.
-        lastFailure = 'failure' in outcome ? outcome : undefined;
-        return outcome;
+        const its = new AbortController();
+        breakOff = its;
+        waitFor('answer');
+        try {
+          const outcome = await askModel(request, AbortSignal.any([signal, its.signal]), live);
+          tookLess(outcome);
+          // How the last question failed, if it did: a goal waits on one that may pass later.
+          lastFailure = 'failure' in outcome ? outcome : undefined;
+          waitFor('calls' in outcome && outcome.calls.length > 0 ? 'step' : undefined);
+          return its.signal.aborted && !signal.aborted && 'finish' in outcome && outcome.finish === 'stopped' ? { ...outcome, finish: 'heard' } : outcome;
+        } finally {
+          breakOff = undefined;
+        }
       },
     },
     hands: {
@@ -1822,6 +1859,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       interjections: () => {
         const taken = heard;
         heard = [];
+        hearing = false;
         steps.heard();
         for (const words of taken) words.taken = true;
         const asked = taken.findLast((word) => word.who === 'person');
@@ -1976,6 +2014,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         for (const [call, { stop }] of inside) if (!loose(call)) stop.abort();
         running = undefined;
         controller = undefined;
+        hearing = false;
+        waitFor(undefined);
         takeUp();
         if (servicesWait) services.restart();
         servicesWait = false;
@@ -2056,9 +2096,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     send(text, parts, by) {
       // A member's task is the lead's words, not the person's; the person may speak to it too, and says so.
       const who = memberOf === undefined ? 'person' : (by ?? 'lead');
-      if (who === 'person') later.saying(text, parts);
+      const typedAt = saidAt();
+      if (who === 'person') later.saying(text, typedAt, parts);
       if (running !== undefined) {
-        const words: (typeof heard)[number] = { who, text, typedAt: clock().toISOString(), ...(parts === undefined || parts.length === 0 ? {} : { parts }) };
+        const words: (typeof heard)[number] = { who, text, typedAt, ...(parts === undefined || parts.length === 0 ? {} : { parts }) };
         if (controller?.signal.aborted === true) {
           afterStop.push(words);
           speak(words, false);
@@ -2072,6 +2113,30 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         return running.then((end) => (words.taken === true ? end : (running ?? end)));
       }
       return begin(text, who, who, parts);
+    },
+    unsay(at) {
+      // The answer was broken off for them: a question with none after it would be the model's own words last.
+      if (hearing) return undefined;
+      const from = [heard, afterStop].find((words) => words.some((one) => one.typedAt === at && one.who === 'person'));
+      if (from === undefined) return undefined;
+      const [words] = from.splice(from.findIndex((one) => one.typedAt === at), 1);
+      later.unsaid(at);
+      if (!heard.some((one) => one.who === 'person')) steps.unsaid();
+      spoken = spoken.filter((one) => one.at !== at);
+      emit({ kind: 'spoken', spoken });
+      return { text: words!.text, ...(words!.parts === undefined ? {} : { parts: words!.parts }) };
+    },
+    hearNow() {
+      if (heard.length === 0 || controller?.signal.aborted !== false) return undefined;
+      // Also of the step an answer that was whole just then goes on to.
+      const lets = steps.now();
+      if (breakOff !== undefined) {
+        hearing = true;
+        breakOff.abort();
+        return undefined;
+      }
+      // A handoff being written is waited for as a step is: half of one is none.
+      return holds === 'step' && !lets ? 'step' : undefined;
     },
     spoken: () => spoken,
     unsaved: () => unsaved,
@@ -2091,6 +2156,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
     member: (one) => crew?.look(one),
     tellMember: (one, text, parts) => crew?.say(one, text, parts),
+    unsayMember: (one, at) => crew?.unsay(one, at),
     stopMember: (one) => crew?.stop(one),
     run(text, by, continues) {
       if (running !== undefined) return running;

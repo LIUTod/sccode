@@ -44,13 +44,14 @@ export interface ProposedCall {
 
 /**
  * The model's answer. `stopped`: the person stopped it while it wrote; `said` is what it had written, and calls not
- * complete by then are not included.
+ * complete by then are not included. `heard`: the same, broken off for words of the person's, which `interjections`
+ * has: the turn goes on with them.
  */
 export interface Answer {
   readonly said: readonly Part[];
   readonly calls: readonly ProposedCall[];
   readonly cost: Cost;
-  readonly finish: 'end' | 'calls' | 'cut' | 'stopped';
+  readonly finish: 'end' | 'calls' | 'cut' | 'stopped' | 'heard';
   /** It ended with a call written out as words, which its service did not read as one: nothing of it ran, and it is not in `said`. */
   readonly written?: true;
 }

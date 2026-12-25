@@ -6,6 +6,7 @@
  * What the person says meanwhile is heard before the next question, and that waits for the step. A step that only waits,
  * for commands and members, is let go of soon after: they go on, each call comes back with how far it is, and the end
  * of each is told as of any that was not waited for. Any other call is waited for whole: a file is never half written.
+ * What the person has read now is not waited with: the same, at once.
  */
 
 import type { LetGo } from '@sccode/hands';
@@ -28,6 +29,10 @@ export interface StepKeeper extends Steps {
   under(hand: Hand, inside?: boolean): Hand;
   /** The person said something for the next question. */
   spoke(): void;
+  /** They have it read now. Gives whether a step is let go of for it; false when something in it is waited for whole, or when none runs. */
+  now(): boolean;
+  /** They took it back, and nothing else waits. */
+  unsaid(): void;
   /** The next question has what was said. */
   heard(): void;
 }
@@ -51,30 +56,43 @@ export function openSteps(move: (call: string) => boolean, letGo: (call: string)
   const awaited = new Set<string>();
   /** When the person spoke, until that is heard. */
   let spoke: number | undefined;
+  let soon = false;
   /** The first call let go of for it: what the same answer has after that was to come after its end. */
   let left: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const look = (): void => {
+  /** Gives whether the step at work is let go of. */
+  const look = (): boolean => {
     clearTimeout(timer);
-    if (spoke === undefined || awaited.size === 0) return;
+    if (spoke === undefined || awaited.size === 0) return false;
     const waits = [...awaited].flatMap((call) => letGo(call) ?? []);
     // Held by something else as well: letting go of the others would not end it.
-    const wait = waits.length < awaited.size ? LOOK_MS : Math.max(spoke, ...waits.map((one) => one.began)) + ms - performance.now();
+    const wait = waits.length < awaited.size ? LOOK_MS : soon ? 0 : Math.max(spoke, ...waits.map((one) => one.began)) + ms - performance.now();
     if (wait > 0) {
       timer = setTimeout(look, Math.ceil(wait));
-      return;
+      return false;
     }
     [left] = awaited;
     for (const one of waits) one.go();
+    return true;
   };
   return {
     spoke() {
       spoke ??= performance.now();
       look();
     },
+    now() {
+      spoke ??= performance.now();
+      soon = true;
+      return look();
+    },
+    unsaid() {
+      clearTimeout(timer);
+      // What was let go of for it goes on, and what was to come after that still does not begin.
+      [spoke, soon] = [undefined, false];
+    },
     heard() {
       clearTimeout(timer);
-      [spoke, left] = [undefined, undefined];
+      [spoke, soon, left] = [undefined, false, undefined];
     },
     under: (hand, inside = false) => ({
       ...hand,

@@ -172,8 +172,8 @@ describe('the person\'s hand', () => {
     expect(session.lines().some((line) => line.kind === 'said')).toBe(false);
     expect(session.spoken()).toMatchObject([{ parts: [{ type: 'text', text: 'echo a' }], joins: false }]);
     await end;
-    // Never in neither place: told gone right after the record has them.
-    expect(told).toEqual(['echo a', 'written: 1 left', 'none', 'and use printf', 'written: 1 left', 'none']);
+    // Never in neither place: told gone right after the record has them. Told twice what waits for the answer, then for its step.
+    expect(told).toEqual(['echo a', 'written: 1 left', 'none', 'and use printf', 'and use printf', 'written: 1 left', 'none']);
     expect(session.spoken()).toEqual([]);
   });
 

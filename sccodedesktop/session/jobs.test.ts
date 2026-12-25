@@ -199,8 +199,8 @@ describe('background jobs', () => {
     expect(reopened.list()).toEqual([{ n: 1, text: 'Use tabs, not spaces.' }]);
     // Said, and the same words once more: the record of the first leaves the second.
     reopened.take(1, true);
-    reopened.saying('Use tabs, not spaces.');
-    reopened.saying('Use tabs, not spaces.');
+    reopened.saying('Use tabs, not spaces.', '2026-12-18T08:00:00.000Z');
+    reopened.saying('Use tabs, not spaces.', '2026-12-18T08:00:01.000Z');
     reopened.said('Use tabs, not spaces.');
     expect(JSON.parse(readFileSync(copy, 'utf8'))).toHaveLength(1);
     reopened.said('Use tabs, not spaces.');

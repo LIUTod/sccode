@@ -84,6 +84,8 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
       heard();
       await world.makeRoom('soon');
       if (signal.aborted) return end('stopped', { by: 'person' });
+      // Said while room was made, which may take as long as an answer: with this question too.
+      heard();
 
       let outcome: Answer | Failure;
       try {
@@ -109,9 +111,11 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
       madeRoom = false;
       const stopped = answer.finish === 'stopped' || signal.aborted;
       record({ kind: 'model', ...answer.cost, finish: answer.finish });
-      if (answer.said.length > 0) record({ kind: 'said', who: 'agent', parts: [...answer.said], ...(stopped ? { stopped: true } : {}) });
+      if (answer.said.length > 0) record({ kind: 'said', who: 'agent', parts: [...answer.said], ...(stopped ? { stopped: true } : answer.finish === 'heard' ? { heard: true } : {}) });
       // Stopped while writing: calls not complete by then were never a request.
       if (stopped) return end('stopped', { by: 'person' });
+      // Nor where it was broken off for the person's words: what it says so far stands, and they follow it.
+      if (answer.finish === 'heard') continue;
 
       if (answer.calls.length === 0) {
         // The person spoke as the model finished: the turn goes on.

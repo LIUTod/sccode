@@ -112,6 +112,8 @@ export interface Crew {
   look(member: string): { readonly lines: readonly Line[]; readonly working: boolean; readonly model?: string; readonly spoken?: readonly Spoken[] } | undefined;
   /** The person speaks to a member: into the turn it is at, or a new one. The lead is told when it ends. */
   say(member: string, text: string, parts?: readonly Part[]): void | Promise<void>;
+  /** They take words of theirs back that it has not read (`Session.unsay`). */
+  unsay(member: string, at: string): ReturnType<Session['unsay']>;
   /** The wait of this call for a member, which goes on when it is let go of; undefined when it waits for none. */
   letGo(call: string): LetGo | undefined;
   /** Whether one at work is to begin a turn of the lead's when it ends. */
@@ -182,7 +184,8 @@ function timeOf(ms: number): string | undefined {
 const counted = (n: number, what: string): string => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
 /** What a member spent; most of it is what every step reads again, which is not work done again. */
 const spentOf = ({ tokens, cached }: { readonly tokens: number; readonly cached: number }): string => (cached === 0 ? counted(tokens, 'token') : `${counted(tokens - cached, 'new token')}, and ${cached.toLocaleString('en-US')} read again from the cache`);
-const wordsOf = (line: Line | undefined): string => (line?.kind === 'said' ? (line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')).trim() : '');
+const textOf = ({ text, parts = [] }: { readonly text?: string; readonly parts?: readonly Part[] }): string => (text ?? parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')).trim();
+const wordsOf = (line: Line | undefined): string => (line?.kind === 'said' ? textOf(line) : '');
 const stepsIn = (lines: readonly Line[]): number => lines.filter((line) => line.kind === 'call' && line.parent === undefined).length;
 /** So many of its latest steps a face is told, several times a second. */
 const LATELY = 3;
@@ -576,6 +579,15 @@ export function openCrew(setup: CrewSetup): Crew {
         void awake(member).send(text, parts, 'person');
       };
       return member.leaving === undefined ? speak() : member.leaving.then(speak);
+    },
+    unsay(id, at) {
+      const member = members().get(id);
+      const back = member?.session?.unsay(at);
+      if (member === undefined || back === undefined) return undefined;
+      // What it was last given again: words still on their way, else the last its record has.
+      const spoken = member.session!.spoken().at(-1);
+      member.task = spoken === undefined ? wordsOf(linesOf(member).findLast((line) => line.kind === 'said' && (line.who === 'lead' || line.who === 'person'))) : textOf(spoken);
+      return back;
     },
     letGo: (call) => waits.get(call),
     wakes: () => read !== undefined && [...read.values()].some((one) => (one.wake || one.goesOn) && one.session !== undefined && (one.session.running || atWork(one.session).some(waitedFor))),

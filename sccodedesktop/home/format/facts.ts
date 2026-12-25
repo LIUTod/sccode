@@ -71,6 +71,8 @@ export interface SaidFact extends At {
   readonly typedAt?: string;
   /** Cut short by a stop: what had been written by then. */
   readonly stopped?: boolean;
+  /** The model's words, broken off for what the person said, which comes next: what had been written by then. The turn goes on. Not in records from before. */
+  readonly heard?: true;
   /** Material handed to the agent (an import), kept in `files/`: not anyone's words in this session. */
   readonly file?: string;
   readonly imported?: { readonly from: string; readonly at?: string };

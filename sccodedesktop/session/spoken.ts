@@ -10,10 +10,12 @@ export interface Spoken {
   /** As the record will have them. */
   readonly parts: readonly Part[];
   readonly who: 'person' | 'lead';
-  /** When they were said; the record keeps it of words that joined a turn (`typedAt`). */
+  /** When they were said, no two of a session's at one moment; the record keeps it of words that joined a turn (`typedAt`). */
   readonly at: string;
   /** They join the turn at work, before its next question; otherwise they begin one. */
   readonly joins: boolean;
+  /** Of those that join: what they wait for, the model to have written its answer, or a step to end. Absent: nothing, they go with the question asked next. */
+  readonly waits?: 'answer' | 'step';
 }
 
 /** Those still on their way once the record has this line; the same list when it is none of them. */

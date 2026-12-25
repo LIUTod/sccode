@@ -23,7 +23,9 @@ export interface Later {
   /** Takes one out, the first when no number is given; undefined when it is not there (it has gone already). `toSay`: it is said now, and stays in the file until the record has it. */
   take(n?: number, toSay?: boolean): LaterWords | undefined;
   /** Said now, into the turn at work or as the beginning of one: in the file until the record has them. */
-  saying(text: string, parts?: readonly Part[]): void;
+  saying(text: string, at: string, parts?: readonly Part[]): void;
+  /** Those said at that moment (`saying`) were taken back before the record had them. */
+  unsaid(at: string): void;
   /** These words are in the record. */
   said(text: string): void;
   /** The record could not take the words being said: they wait again, before the others. */
@@ -45,12 +47,12 @@ export function openLater(file: string, changed: () => void): Later {
   let given = Math.max(0, ...read.map((one) => one.n));
   // Those that were on their way wait like the others now, each with a number of its own.
   let waiting: readonly LaterWords[] = read.map((one) => (one.n > 0 ? one : { ...one, n: (given += 1) }));
-  /** Being said, and not in the record yet: only in the file. */
-  let going: readonly LaterWords[] = [];
+  /** Being said, and not in the record yet: only in the file. `at`: when, once they are said. */
+  let going: readonly { readonly words: LaterWords; readonly at?: string }[] = [];
   /** The one taken out last to be said, until it is. */
   let taken: LaterWords | undefined;
   const keep = (): void => {
-    const all = [...going, ...waiting];
+    const all = [...going.map((one) => one.words), ...waiting];
     try {
       if (all.length === 0) rmSync(file, { force: true });
       else {
@@ -72,24 +74,32 @@ export function openLater(file: string, changed: () => void): Later {
     take(n, toSay = false) {
       const found = n === undefined ? waiting[0] : waiting.find((one) => one.n === n);
       if (found === undefined) return undefined;
-      if (toSay) going = [...going, (taken = found)];
+      if (toSay) going = [...going, { words: (taken = found) }];
       put(waiting.filter((one) => one !== found));
       return found;
     },
-    saying(text, parts) {
-      const already = taken?.text === text;
+    saying(text, at, parts) {
+      const already = taken?.text === text ? taken : undefined;
       taken = undefined;
-      if (already) return;
-      // No number: none of those that wait.
-      going = [...going, { n: 0, text, ...(parts === undefined || parts.length === 0 ? {} : { parts }) }];
+      if (already !== undefined) going = going.map((one) => (one.words === already ? { ...one, at } : one));
+      else {
+        // No number: none of those that wait.
+        going = [...going, { words: { n: 0, text, ...(parts === undefined || parts.length === 0 ? {} : { parts }) }, at }];
+        keep();
+      }
+    },
+    unsaid(at) {
+      const left = going.filter((one) => one.at !== at);
+      if (left.length === going.length) return;
+      going = left;
       keep();
     },
     said(text) {
       // In their order, and each once: said twice, the same words are two.
       let from = 0;
       const left = going.filter((one) => {
-        const at = text.indexOf(one.text, from);
-        if (at >= 0) from = at + one.text.length;
+        const at = text.indexOf(one.words.text, from);
+        if (at >= 0) from = at + one.words.text.length;
         return at < 0;
       });
       if (left.length === going.length) return;
@@ -98,7 +108,7 @@ export function openLater(file: string, changed: () => void): Later {
     },
     back() {
       if (going.length === 0) return;
-      const again = going.map((one) => (one.n > 0 ? one : { ...one, n: (given += 1) }));
+      const again = going.map(({ words }) => (words.n > 0 ? words : { ...words, n: (given += 1) }));
       going = [];
       taken = undefined;
       put([...again, ...waiting]);

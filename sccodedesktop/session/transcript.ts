@@ -44,7 +44,7 @@ export interface CallView {
 }
 
 export type Item =
-  | { readonly kind: 'words'; readonly who: Who; readonly parts: readonly Part[]; readonly at?: string; readonly typedAt?: string; readonly stopped?: boolean; /** How long the model thought before saying it, in ms. */ readonly thinkMs?: number; /** Of a handoff being written. */ readonly handoff?: true; readonly line: number }
+  | { readonly kind: 'words'; readonly who: Who; readonly parts: readonly Part[]; readonly at?: string; readonly typedAt?: string; readonly stopped?: boolean; /** Broken off for what the person said, which follows. */ readonly heard?: true; /** How long the model thought before saying it, in ms. */ readonly thinkMs?: number; /** Of a handoff being written. */ readonly handoff?: true; readonly line: number }
   | { readonly kind: 'work'; readonly calls: readonly CallView[]; readonly line: number }
   /**
    * Working memory set aside. `why`: it was nearly full, the person asked, or the model chose to (its own hand). The
@@ -202,7 +202,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         if (open === undefined) break;
         if (line.handoff !== true) letGo();
         else if (line.who === 'app' && handoffRequest(line.text ?? '') === 'full') wanted ??= { line: line.line };
-        open.items.push({ kind: 'words', who: line.who, parts: partsOf(line), at: line.at, line: line.line, ...(line.typedAt === undefined ? {} : { typedAt: line.typedAt }), ...(line.stopped === true ? { stopped: true } : {}), ...(line.who !== 'agent' || thinkMs === undefined ? {} : { thinkMs }), ...(line.handoff === true ? { handoff: true } : {}) });
+        open.items.push({ kind: 'words', who: line.who, parts: partsOf(line), at: line.at, line: line.line, ...(line.typedAt === undefined ? {} : { typedAt: line.typedAt }), ...(line.stopped === true ? { stopped: true } : {}), ...(line.heard === true ? { heard: true } : {}), ...(line.who !== 'agent' || thinkMs === undefined ? {} : { thinkMs }), ...(line.handoff === true ? { handoff: true } : {}) });
         if (line.who === 'agent') thinkMs = undefined;
         if (line.who === 'agent' && line.handoff !== true && partsOf(line).some((part) => part.type === 'text' && part.text.trim() !== '')) answered = true;
         work = undefined;
