@@ -472,6 +472,23 @@ describe('members not waited for', () => {
     expect(given?.kind === 'result' ? given.text : '').toBe('Member w: done, 1 step. It wrote no last answer; what follows is what it said on the way.\n\nThe files first.');
   });
 
+  it.each([
+    ['asked on, as its answer seemed to name a next step', said('All three are fixed; the tests pass. Let me check them again.'), said('That is all.'), 'That is all.'],
+    ['asked on, and nothing came then', said('All three are fixed; the tests pass. Let me check them again.'), said(''), ''],
+    ['cut off at its length, and gone on from', { ...said('All three are fixed; the tests'), finish: 'cut' as const }, said('pass.'), 'pass.'],
+  ])('all it said since its last step is its report: %s', async (_how, first, then, end) => {
+    let memberAsks = 0;
+    let leadAsks = 0;
+    const { session } = setup(
+      () => ((leadAsks += 1) === 1 ? said('', [{ tool: 'member', args: { task: 'Fix them.', name: 'w' } }]) : said('Ok.')),
+      () => ((memberAsks += 1) === 1 ? said('The files first.', [{ tool: 'shell', args: { command: 'true' } }]) : memberAsks === 2 ? first : then),
+    );
+    await session.send('go');
+    const given = session.lines().find((line) => line.kind === 'result' && line.call === 'c1.1');
+    const report = first.said.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
+    expect(given?.kind === 'result' ? given.text : '').toBe(`Member w: done, 1 step.\n\n${report}${end === '' ? '' : `\n\n${end}`}`);
+  });
+
   it.each([true, false])('sccode stopped while it worked (waited for: %s): opened again, the lead is told what became of it, once', async (wait) => {
     let leadAsks = 0;
     const { session, home, project, model } = setup(

@@ -27,6 +27,8 @@ describe('a turn as it reads', () => {
     expect(silent({ kind: 'model', in: 1, out: 0, finish: 'end' })).toBe(true);
     expect(silent({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: ' ' })).toBe(true);
     expect(silent({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: 'Done.' })).toBeUndefined();
+    // Asked on after an answer, it had nothing more to say.
+    expect(silent({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: 'Done.' }, { kind: 'said', who: 'app', text: 'The turn goes on.' }, { kind: 'model', in: 1, out: 0, finish: 'end' })).toBeUndefined();
   });
 
   it('cut off by a crash, it is over when it was last at work, not when its record was opened again and mended', () => {

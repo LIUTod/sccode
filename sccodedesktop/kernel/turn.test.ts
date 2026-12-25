@@ -163,13 +163,17 @@ describe('an answer that is no end', () => {
   });
 
   it.each([
-    '好的，我来看一下。', '明白了。让我先看看日志', '接下来我先跑一下测试。', '正在处理…', '好，我这就去改', '问题在解析这一步，我现在修改 parse.ts。', '先从入口看起：',
+    '好的，我来看一下。', '明白了。让我先看看日志', '接下来我先跑一下测试。', '正在处理…', '好，我这就去改', '问题在解析这一步，我现在修改 parse.ts。', '让我看看为什么测试不过。', '我们来看一下日志。', '我马上把配置改掉', '先从入口看起：',
     'OK, let me check the logs.', "Found it. I'll fix the parser now.", 'Now let me run the tests', "I'm going to update the config.", 'Running the tests now', 'Here is what I will change:',
   ])('is about to: %s', (text) => expect(announces(text)).toBe(true));
 
   it.each([
     '已修好，测试都通过了。', '我先跑了一遍测试，全部通过。', '我改好了。', '如果需要，我来补一下文档。', '要我现在去改吗？', '我先到这，有问题再找我。', '测试在后台运行，我等它结束。', '构建在后台运行，我稍后来看结果。', 'It runs; I will look later.', '现在运行 npm start 就能看到效果。', '下一步可以加上缓存。', '好的，以后都用 tab。',
     'Done. Everything works.', "If you want, I'll update the docs.", 'Let me know if anything else breaks.', "I'll wait for the build to finish.", 'Run `npm test` to check it.', 'You can start it with npm start.', '端口是 5173。', 'It listens on http://localhost:5173',
+    // Advice, what it will not do, how things stand, a plan to agree on: nothing it is about to do.
+    '三处都修好了。接下来建议删掉旧的 `old/` 目录。', '接下来运行 npm install，然后重启。', '接下来需要在 CI 里加上 TOKEN 变量。', '接下来只需重启服务即可生效。', '接下来的改动建议放到下一个版本。', '立即更换这个密钥。',
+    '这个目录还有人在用，我先不删除任何文件。', '我现在先不改。', '我先把方案写在这里，先不改代码。', '正在运行的服务有三个：a、b、c。', '正在运行：a、b。', '马上就能运行。', '我们先做登录，再做支付。', '我会在后续版本里继续改。',
+    'I will do the rest in a follow-up PR.', "I'd recommend removing it; I'll do that in a separate change.",
     'Put this in the file:\n\n```yaml\nservices:\n```',
   ])('is an end: %s', (text) => expect(announces(text)).toBe(false));
 });

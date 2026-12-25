@@ -152,8 +152,10 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
   let work: { kind: 'work'; calls: CallView[]; line: number } | undefined;
   /** How long the model thought for the answer that comes next. */
   let thinkMs: number | undefined;
-  /** The model's last answer has come, and no words of it so far. */
-  let wordless = false;
+  /** The model's last answer made no call. */
+  let over = false;
+  /** It has said something since the last step of the turn. */
+  let answered = false;
   /** When the record last moved by work, not by being mended. */
   let seen = '';
   const undos: Mutable<Transcript['undos'][number]>[] = [];
@@ -172,12 +174,13 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         open = { n: line.n, after: line.after, by: line.by, state: 'running', ...(line.again === undefined ? {} : { again: line.again }), ...(line.continues === undefined ? {} : { continues: line.continues }), started: line.at, items: [], steps: 0, tokens: 0, changed: [] };
         turns.set(line.n, open);
         work = undefined;
+        [over, answered] = [false, false];
         break;
       case 'turn-end':
         letGo();
         if (open !== undefined) {
           open.state = line.reason;
-          if (line.reason === 'done' && wordless) open.silent = true;
+          if (line.reason === 'done' && over && !answered) open.silent = true;
           open.ended = seen;
           if (line.error !== undefined) open.error = line.error;
           if (line.failure !== undefined) open.failure = line.failure;
@@ -193,7 +196,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         if (line.handoff !== true) letGo();
         open.items.push({ kind: 'words', who: line.who, parts: partsOf(line), at: line.at, line: line.line, ...(line.typedAt === undefined ? {} : { typedAt: line.typedAt }), ...(line.stopped === true ? { stopped: true } : {}), ...(line.who !== 'agent' || thinkMs === undefined ? {} : { thinkMs }), ...(line.handoff === true ? { handoff: true } : {}) });
         if (line.who === 'agent') thinkMs = undefined;
-        if (line.who === 'agent' && partsOf(line).some((part) => part.type === 'text' && part.text.trim() !== '')) wordless = false;
+        if (line.who === 'agent' && line.handoff !== true && partsOf(line).some((part) => part.type === 'text' && part.text.trim() !== '')) answered = true;
         work = undefined;
         break;
       case 'call': {
@@ -205,6 +208,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         }
         if (open === undefined) break;
         open.steps += 1;
+        answered = false;
         if (work === undefined) {
           letGo();
           work = { kind: 'work', calls: [], line: line.line };
@@ -241,7 +245,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
       }
       case 'model':
         thinkMs = line.thinkMs;
-        wordless = line.finish === 'end';
+        over = line.finish === 'end';
         if (UNANSWERED.has(line.finish)) letGo();
         if (open !== undefined) open.tokens += tokensOf(line);
         break;

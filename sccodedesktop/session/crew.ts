@@ -273,9 +273,10 @@ export function openCrew(setup: CrewSetup): Crew {
     // One cut off with sccode was ended in its record when that was next opened: no time to tell.
     const time = end.reason === 'lost' ? undefined : timeOf(worked(turn, setup.now().getTime()));
     const head = `Member ${member.name}: ${end.reason}${end.error === undefined ? '' : ` (${end.error})`}, ${counted(steps, 'step')}.${time === undefined ? '' : ` It took ${time}.`}${files}`;
-    // Said before its last question, they are no answer: a member may end without a word.
-    const asked = turn.findLastIndex((line) => line.kind === 'model');
-    const answer = wordsOf(turn.slice(Math.max(0, asked)).findLast((line) => line.kind === 'said' && line.who === 'agent'));
+    // All since its last step, for it may have been asked on, its answer cut off or taken for none (`kernel/turn.ts`). What
+    // it said before that step is no answer: a member may end without a word.
+    const acted = turn.findLastIndex((line) => line.kind === 'call' && line.parent === undefined);
+    const answer = turn.slice(acted + 1).flatMap((line) => (line.kind === 'said' && line.who === 'agent' && line.handoff !== true ? [wordsOf(line)] : [])).filter((words) => words !== '').join('\n\n');
     const before = answer === '' ? wordsOf(turn.findLast((line) => line.kind === 'said' && line.who === 'agent')) : '';
     const none = answer === '' && end.reason === 'done' ? ` It wrote no last answer${before === '' ? '' : '; what follows is what it said on the way'}.` : '';
     const left = member.session === undefined ? [] : atWork(member.session);
