@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import fc from 'fast-check';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { check, type Fact, type Line, type Part } from '@sccode/home/format';
@@ -84,7 +85,7 @@ function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
   return { session, model, disk, told, project };
 }
 const kinds = (lines: readonly Line[]): string[] => lines.map((line) => (line.kind === 'said' ? `said ${line.who}` : line.kind === 'turn-end' ? `turn-end ${line.reason}` : line.kind));
-const words = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'person' ? [line.text ?? ''] : []));
+const words = (session: Pick<Session, 'lines'>): string[] => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'person' ? [line.text ?? ''] : []));
 
 describe('a record that cannot be written', () => {
   it('words that would begin a turn: it says why, they wait with those that were to follow, and go when they are sent again', async () => {
@@ -819,5 +820,84 @@ describe.each([['refused', 'full'], ['in the file, though making sure of it fail
       const unheard = side.lines().filter((line) => line.kind !== 'session' && line.kind !== 'set' && !heard.some((event) => event.kind === 'line' && event.line.line === line.line));
       return [...wrongIn(side.lines(), [...(began ? [end.reason] : []), next.reason]), ...unheard.map((line) => `${line.kind} was not shown`)];
     });
+  }, 4 * LONG_MS);
+});
+
+/** Lines taken, refused and unsure in any order, in a turn, with a command of the person's beside it or not; then the disk is seen to. */
+describe('lines refused and unsure, mixed', () => {
+  const READS = [{ tool: 'read', args: { path: 'a.txt' } }, { tool: 'read', args: { path: 'b.txt' } }];
+  /** A disk is well for some lines, then in one state after another. */
+  const verdicts = fc
+    .tuple(fc.nat(9), fc.array(fc.tuple(fc.constantFrom('refused', 'unsure', 'in'), fc.integer({ min: 1, max: 5 })), { minLength: 1, maxLength: 3 }))
+    .map(([well, states]) => [['in', well] as const, ...states].flatMap(([state, length]) => Array.from({ length }, () => state)));
+  const endings = fc.constantFrom('closed', 'closed unsure', 'asked on');
+  /** The disk does this with one line after another, and stays as it was with the last until it is seen to. */
+  const mixed = (order: readonly string[]): Disk => {
+    let count = -1;
+    const next = (fact: Fact): string | undefined => (fact.kind === 'session' || fact.kind === 'set' ? undefined : order[Math.min((count += 1), order.length - 1)]);
+    let now: string | undefined;
+    return { full: (fact) => (now = next(fact)) === 'refused', unsure: () => now === 'unsure' };
+  };
+  const calm = (disk: Disk, unsure: boolean): void => void Object.assign(disk, { full: () => false, unsure: () => unsure });
+  /** What is wrong: the record is whole, and knows what became of all that was done. */
+  const wrong = (lines: readonly Line[]): string[] => {
+    const { broken, unfinished } = check(lines);
+    const unknown = lines.filter((line) => (line.kind === 'result' && line.text?.startsWith('No result') === true) || (line.kind === 'command-end' && line.lost === true));
+    return [...broken, ...(unfinished ? ['a turn has no end'] : []), ...unknown.map((line) => `${line.kind} ${String(line.line)}: what it came to is not there`)];
+  };
+  const times = (all: readonly string[], one: string): number => all.join('\n').split(one).length - 1;
+
+  it('in a session', async () => {
+    await fc.assert(
+      fc.asyncProperty(verdicts, endings, fc.boolean(), async (order, ending, beside) => {
+        const disk = mixed(order);
+        const steps = [said('First.', READS)];
+        const { session, project } = setup(Array.from({ length: 6 }, () => () => steps.shift() ?? said('Done.')), { snapshots: false, io: on(disk) });
+        try {
+          if (beside) session.runOwn('until [ -f go ]; do sleep 0.02; done; echo mine');
+        } catch {
+          // Refused, or unsure: not run.
+        }
+        await session.send('Look into it.');
+        calm(disk, ending === 'closed unsure');
+        writeFileSync(join(project, 'go'), '');
+        await until(() => session.lines().filter((line) => line.kind === 'command').length === session.lines().filter((line) => line.kind === 'command-end').length);
+        if (ending === 'asked on') await session.send('And then?');
+        await until(() => !session.running);
+        await session.close();
+        expect(wrong(readRecord(session.folder).lines)).toEqual([]);
+        expect(times([...words(session), ...session.later().map((one) => one.text)], 'Look into it.')).toBe(1);
+      }),
+      { numRuns: 25 },
+    );
+  }, 4 * LONG_MS);
+
+  it('in a side question', async () => {
+    const { session } = setup([() => said('Main.')]);
+    await session.send('Do it.');
+    await fc.assert(
+      fc.asyncProperty(verdicts, endings, async (order, ending) => {
+        const disk = mixed(order);
+        const steps = [said('First.', READS)];
+        let late = false;
+        const side = openSide({ ...session.aside(), model: { ask: async () => steps.shift() ?? said('Done.') } }, (event) => {
+          // Said as the first answer ends: no step hears it.
+          if (event.kind !== 'line' || event.line.kind !== 'turn-end' || late) return;
+          late = true;
+          if (side.running) void side.ask('Late words.');
+          else late = false;
+        }, undefined, on(disk));
+        const going = side.ask('Why?');
+        void side.ask('More to it.');
+        await going;
+        await until(() => !side.running);
+        calm(disk, ending === 'closed unsure');
+        if (ending === 'asked on') await side.ask('And then?');
+        await side.close();
+        expect(wrong(side.lines())).toEqual([]);
+        if (ending === 'asked on') expect(['Why?', 'More to it.', 'And then?', ...(late ? ['Late words.'] : [])].filter((one) => times(words(side), one) !== 1)).toEqual([]);
+      }),
+      { numRuns: 200 },
+    );
   }, 4 * LONG_MS);
 });
