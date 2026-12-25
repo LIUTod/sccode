@@ -98,6 +98,8 @@ interface Entry {
   readonly part?: CoursePart<ReactNode>;
   /** Opens what in it is closed over the words for which `says` holds; whether anything was. */
   readonly open?: (says: (text: string) => boolean) => boolean;
+  /** The rows it stands for, by their keys. */
+  readonly holds?: readonly string[];
 }
 
 /** What was said, without a long text brought along with it (`name`): that stands on its own below the words. */
@@ -575,6 +577,7 @@ function withCourses(turn: TurnView, rows: readonly Entry[], { session, project 
       guess: LINE_HEIGHT,
       find: () => wordsOfCourse(chapters, project),
       open: (says) => openCourse(session, name, chapters, project, says),
+      holds: one.rows.map(({ key }) => key),
       body: <Course session={session} project={project} name={name} chapters={chapters} ms={ms} />,
     };
   });
@@ -714,11 +717,11 @@ const measuredIn = (id: string): Map<string, number> => {
   return fresh;
 };
 
-/** Where a view stands: following its end, or at a row, so far under the top of the view. */
+/** Where a view stands: following its end, or at a row, so far under the top of the view; without `offset`, right under the tools over it. */
 interface Stand {
   readonly following: boolean;
   readonly key?: string | undefined;
-  readonly offset: number;
+  readonly offset?: number;
 }
 /** Where each session's view was left. */
 const left = new Map<string, Stand>();
@@ -857,10 +860,13 @@ export function Conversation({ id }: { readonly id: string }) {
     const selection = document.getSelection();
     return now !== undefined && selection !== null && !selection.isCollapsed && column.current?.contains(selection.anchorNode) === true ? together(span, now) : span;
   };
-  // Brought back where it was left: around that row, before anything is measured.
-  if (drawn.current === undefined && was?.following === false) {
-    const at = entries.findIndex((entry) => entry.key === was.key);
-    if (at >= 0) lastTop.current = Math.max(0, roomsOf(rows, { from: at, to: rows.count }).above - was.offset);
+  // Brought back where it was left: around that row, or the line it has been folded into since, before anything is measured.
+  const back = useRef(was);
+  if (drawn.current === undefined && back.current?.following === false) {
+    const { key = '' } = back.current;
+    const at = entries.findIndex((entry: Entry) => entry.key === key || entry.holds?.includes(key) === true);
+    if (at >= 0 && entries[at]!.key !== key) back.current = { following: false, key: entries[at]!.key };
+    if (at >= 0) lastTop.current = Math.max(0, roomsOf(rows, { from: at, to: rows.count }).above - (back.current.offset ?? 0));
   }
   drawn.current = choose();
   const { from, to } = drawn.current;
@@ -924,9 +930,10 @@ export function Conversation({ id }: { readonly id: string }) {
     const box = chat.current;
     if (box === null) return;
     const rowOf = (key: string | undefined): HTMLElement | undefined => [...box.querySelectorAll<HTMLElement>('[data-entry]')].find((row) => row.dataset['entry'] === key);
-    const row = was === undefined || was.following ? undefined : rowOf(was.key);
+    const { following: atEnd, key, offset } = back.current ?? { following: true };
+    const row = atEnd ? undefined : rowOf(key);
     if (row === undefined) box.scrollTop = box.scrollHeight;
-    else box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - (was?.offset ?? 0);
+    else box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - (offset ?? (parseFloat(getComputedStyle(box).getPropertyValue('--tools-h')) || 0) + 14);
     seenAt(box);
     const stand = (): Stand => {
       const top = box.getBoundingClientRect().top;

@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { goalNews, type Goal } from '@sccode/session/goal';
 
-import { openPage, type Page, type PageElement, type PageMark } from './pagekit.ts';
+import { laid, openPage, type Page, type PageElement, type PageMark } from './pagekit.ts';
 import { answers, attach, heard, type Port } from './storekit.ts';
 
 const LOADED_MS = 60_000;
@@ -184,6 +184,57 @@ describe('how many steps a turn had', () => {
     expect(told('[data-of="3"]').slice(0, 3).map((one) => one.replace(/[\d :-]+复制$/, ''))).toEqual(['目标Make the tests pass.', '目标 · 第 1/4 轮', '已读取 2 个文件2 步12 秒']);
     expect(told('.foot-line')[2]).toBe('');
     page.root.removeChild(place);
+  });
+});
+
+describe('a session whose tab was closed', () => {
+  it('is back at the line that holds the row it was left at, where that is folded by now', async () => {
+    const [{ createRoot }, { actions, getState }, { Conversation }] = [await import('react-dom/client'), await import('./store.ts'), await import('./conversation.tsx')];
+    line = -1;
+    const before = facts({ kind: 'session', project: '/work' }, ...begins(1), ...says('said 1'), ends(1), ...begins(2));
+    const tell = (notice: object): Promise<void> => act(async () => void port.give({ session: 'e', ...notice }));
+    const open = async (lines: readonly object[]): Promise<{ readonly place: PageElement; readonly leave: () => Promise<void> }> => {
+      const opened = actions.open('e');
+      await answers(port, { said: { open: { session: 'e', lines, running: false, mode: 'careful', model: 'main (m)', window: 1000 } } });
+      await opened;
+      const place = document.createElement('div') as unknown as PageElement;
+      page.root.appendChild(place);
+      const root = createRoot(place as never);
+      await act(async () => root.render(createElement(Conversation, { id: 'e' })));
+      await settled();
+      return { place, leave: async () => (await act(async () => root.unmount()), page.root.removeChild(place), undefined) };
+    };
+    const { place, leave } = await open(before);
+    await tell({ notice: 'turn', running: true });
+    const its = facts(...says('Looking.'), ...does('a', 'b'), ...says('Changing.'), ...does('c', 'd'), ...says('said 2'), ends(2));
+    for (const one of its) await tell({ notice: 'fact', line: one });
+    await tell({ notice: 'turn', running: false });
+    await settled();
+    const rowsIn = (where: PageElement): PageElement[] => where.querySelectorAll('[data-entry]');
+    /** A row is 100 high, and the view begins in the middle of the one that says `Changing.`. */
+    let from = 0;
+    laid.by = (element) => {
+      if (element.classList.contains('chat')) return { top: 0, height: 300, scrollHeight: 5000 };
+      const at = element.hasAttribute('data-entry') ? rowsIn(element.closest('.chat')!).indexOf(element) : -1;
+      return at < 0 ? undefined : { top: at * 100 - from, height: 100 };
+    };
+    const at = rowsIn(place).findIndex((row) => row.textContent.includes('Changing.'));
+    expect(at).toBeGreaterThan(3);
+    from = at * 100 + 50;
+    const { openFind, closeFind } = await import('./findbar.tsx');
+    await act(async () => openFind('e', 'Looking'));
+    await act(async () => void closeFind('e'));
+    await leave();
+    actions.close('e');
+    expect(getState().tabs).not.toContain('e');
+    from = 0;
+    const back = await open([...before, ...its]);
+    const course = rowsIn(back.place).findIndex((row) => row.classList.contains('course-row'));
+    expect(course).toBeGreaterThan(0);
+    // Not under the bar that lies over the view's top.
+    expect(back.place.querySelector('.chat')!['scrollTop']).toBe(course * 100 - 14);
+    await back.leave();
+    delete laid.by;
   });
 });
 

@@ -116,7 +116,7 @@ export class PageElement extends PageNode {
     super(1, tag);
     this.tagName = tag;
     this.namespaceURI = space;
-    for (const size of ['offsetHeight', 'offsetWidth', 'clientHeight', 'clientWidth', 'scrollHeight', 'scrollWidth', 'scrollTop', 'scrollLeft']) this[size] = 0;
+    for (const size of ['offsetHeight', 'offsetWidth', 'clientHeight', 'clientWidth', 'scrollWidth', 'scrollTop', 'scrollLeft']) this[size] = 0;
   }
   setAttribute(name: string, value: unknown): void {
     this.attributes.set(name, String(value));
@@ -170,8 +170,12 @@ export class PageElement extends PageNode {
   closest(selector: string): PageElement | null {
     return this.matches(selector) ? this : this.parentNode instanceof PageElement ? this.parentNode.closest(selector) : null;
   }
+  get scrollHeight(): number {
+    return laid.by?.(this)?.scrollHeight ?? 0;
+  }
   getBoundingClientRect(): object {
-    return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+    const { top = 0, height = 0 } = laid.by?.(this) ?? {};
+    return { top, bottom: top + height, left: 0, right: 0, width: 0, height };
   }
   getAnimations(): readonly unknown[] {
     return [];
@@ -185,6 +189,9 @@ export class PageElement extends PageNode {
     for (let one: PageNode | null = this; one !== null; one = one.parentNode) for (const heard of one.listeners.get('click') ?? []) heard(event);
   }
 }
+
+/** Where an element stands and how much there is to scroll in it, where a test says so; all of it is nothing else. */
+export const laid: { by?: (element: PageElement) => { readonly top?: number; readonly height?: number; readonly scrollHeight?: number } | undefined } = {};
 
 /** From one place in the words of the page to another. */
 class PageRange {
