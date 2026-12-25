@@ -82,6 +82,7 @@ export const walk: AreaWalk = {
     'way-added': '添加的一行在文件的最後',
     'growth-skills': '技能：每個一行，寫著試用中、已自動停用、已恢復到之前的版本',
     'growth-skills-states': '三種狀態都在，停用的開關是關的',
+    'skills-aligned': '一列字從一條線開始，右邊對齊，一行的字同一基線',
     'growth-skills-harm': '點開停用的一個：三輪和各自的報錯，帶「恢复使用」和「移除」',
     'growth-skills-turns': '三輪各有報錯，兩個按鈕都在',
     'growth-skills-open': '點開改壞的一個：原因、報錯、各個版本',
@@ -246,23 +247,24 @@ export const walk: AreaWalk = {
     row('rename-photos')?.querySelector<HTMLButtonElement>('.ext-row')?.click();
     await until(() => row('rename-photos')?.querySelector('[data-act="again"]') != null, 5000);
     for (const one of row('rename-photos')?.querySelectorAll('details') ?? []) one.open = true;
-    await step('growth-skills-harm', [['growth-skills-turns', () => row('rename-photos')?.querySelectorAll('.g-against li code').length === 3 && row('rename-photos')?.querySelector('[data-act="remove"]') != null]]);
+    await step('growth-skills-harm', [['growth-skills-turns', () => row('rename-photos')?.querySelectorAll('.g-against li code').length === 3 && row('rename-photos')?.querySelector('[data-act="remove"]') != null], ['skills-aligned', () => aligned('.panel')]]);
     row('price-table')?.querySelector<HTMLButtonElement>('.ext-row')?.click();
     await until(() => (row('price-table')?.querySelectorAll('.ext-versions li').length ?? 0) > 0, 5000);
     row('price-table')?.scrollIntoView({ block: 'start' });
     await step('growth-skills-open', [
       ['growth-skills-versions', () => row('price-table')?.querySelectorAll('.ext-versions li').length === 3 && (row('price-table')?.querySelector('.ext-versions li')?.textContent ?? '').includes('当前')],
+      ['skills-aligned', () => aligned('.panel')],
     ]);
     setPrefs({ theme: 'light' });
     await sizeTo(400);
     row('price-table')?.scrollIntoView({ block: 'start' });
-    await step('growth-skills-light', [['growth-narrow-fits', fits]]);
+    await step('growth-skills-light', [['growth-narrow-fits', fits], ['skills-aligned', () => aligned('.panel')]]);
     setPrefs({ theme: 'dark', language: 'en' });
     await until(() => (row('price-table')?.textContent ?? '').includes('Added by the agent'), 5000);
     if (!present('.ext-versions')) row('price-table')?.querySelector<HTMLButtonElement>('.ext-row')?.click();
     await until(() => present('.ext-versions'), 5000);
     row('price-table')?.scrollIntoView({ block: 'start' });
-    await step('growth-skills-english', [['growth-narrow-fits', fits]]);
+    await step('growth-skills-english', [['growth-narrow-fits', fits], ['skills-aligned', () => aligned('.panel')]]);
     setPrefs({ language: 'zh' });
     await sizeTo();
     await until(() => (row('price-table')?.textContent ?? '').includes('Agent 添加'), 5000);
