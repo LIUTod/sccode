@@ -187,6 +187,29 @@ describe('how many steps a turn had', () => {
   });
 });
 
+describe('words selected in what was said on the way', () => {
+  it('are of one answer however many pieces it is drawn in, and not of two', async () => {
+    const long = Array.from({ length: 40 }, (_, n) => `${String(n)} ${'word '.repeat(100)}`).join('\n\n');
+    const place = await beside('f', {}, ...begins(1), ...says(long), ...does('a', 'b'), ...says('Changing.'), ...does('c'), ...says('answer'), ends(1));
+    await press(place.querySelector('.course-button')!);
+    for (const line of place.querySelectorAll('.course-chapters .step-line')) await press(line);
+    await settled();
+    const pieces = place.querySelectorAll('.course-said .md');
+    expect(pieces.length).toBeGreaterThan(2);
+    const select = async (from: PageElement, to: PageElement): Promise<boolean> => {
+      const range = { startContainer: from.texts()[0], endContainer: to.texts()[0], commonAncestorContainer: from === to ? from : place, getBoundingClientRect: () => from.getBoundingClientRect() };
+      Object.assign(document, { getSelection: () => ({ isCollapsed: false, rangeCount: 1, anchorNode: range.startContainer, toString: () => 'word', getRangeAt: () => range }) });
+      await act(async () => (document as unknown as PageElement).listeners.get('selectionchange')!.forEach((heard) => heard({})));
+      return place.querySelector('.over-words') !== null;
+    };
+    expect(await select(pieces[0]!, pieces[0]!)).toBe(true);
+    expect(await select(pieces[0]!, pieces[1]!)).toBe(true);
+    expect(await select(pieces[0]!, pieces.at(-1)!)).toBe(false);
+    Object.assign(document, { getSelection: () => null });
+    page.root.removeChild(place);
+  });
+});
+
 describe('a session whose tab was closed', () => {
   it('is back at the line that holds the row it was left at, where that is folded by now', async () => {
     const [{ createRoot }, { actions, getState }, { Conversation }] = [await import('react-dom/client'), await import('./store.ts'), await import('./conversation.tsx')];
