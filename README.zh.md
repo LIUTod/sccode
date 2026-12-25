@@ -1,19 +1,19 @@
 <p align="center">
   <a href="https://scream.chat">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dots-dark.svg" />
-      <img width="420" alt="sccode" src="assets/logo-dots-light.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg" />
+      <img src="assets/logo-dark.svg" height="60" alt="sccode" />
     </picture>
   </a>
 </p>
 
-<p align="center"><b>每个人自己的编程 Agent。</b><br/>同一个 sccode，到了每个人手里，长成不同的样子。<br/>装在你自己的电脑上，7×24 小时；会话、笔记和密钥留在本机。</p>
+<p align="center"><b>每个人自己的编程 Agent。</b><br/>一千个人，一千个 sccode。<br/>装在你自己的电脑上，7×24 小时能干活；会话、笔记、密钥都存在本机。</p>
 
 <p align="center">
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-MAC.dmg"><img src="assets/readme/download-macos.svg" alt="macOS 下载" height="44" /></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-WINDOWS.exe"><img src="assets/readme/download-windows.svg" alt="Windows 下载" height="44" /></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb"><img src="assets/readme/download-linux.svg" alt="Linux 下载" height="44" /></a>
-  <a href="#命令行"><img src="assets/readme/download-cli.svg" alt="命令行安装" height="44" /></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="macOS 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Windows 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Linux 下载" height="44" /></picture></a>
+  <a href="#命令行"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-cli-light.svg" /><img src="assets/readme/download-cli-dark.svg" alt="命令行安装" height="44" /></picture></a>
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="assets/readme/hero-zh-light.webp" />
-    <img src="assets/readme/hero-zh.webp" width="920" alt="sccode 桌面版：中间是对话，右侧浏览器里是 Agent 刚做好的网页" />
+    <img src="assets/readme/hero-zh-dark.webp" width="920" alt="sccode 桌面版：中间是对话，右侧浏览器里是 Agent 刚做好的网页" />
   </picture>
 </p>
 
@@ -37,37 +37,76 @@
 </tr>
 </table>
 
-## 和它一起做事
+## 它怎么干活
+
+### <img src="assets/readme/icon-talk.svg" width="20" height="20" alt="" />&nbsp; 你在的时候
+
+说一句要做什么，它自己翻代码、动手改、跑测试。要推送了，先停下来问你。改得不满意，整轮退回去。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/asks-zh-light.webp" />
+    <img src="assets/readme/asks-zh-dark.webp" width="920" alt="批准卡片：推送到远端之前先询问" />
+  </picture>
+</p>
+
+### <img src="assets/readme/icon-away.svg" width="20" height="20" alt="" />&nbsp; 你不在的时候
+
+给个目标和预算，或者定个时间，打开“关闭窗口后继续运行”，关了窗口它接着干。断电或崩溃，重新打开就从断的地方接上。回来看一眼工作台或状态栏的小窗，等你回话的都在上面，当场就能回。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/away-zh-light.webp" />
+    <img src="assets/readme/away-zh-dark.webp" width="920" alt="工作台和状态栏的小窗：两件事等待处理，一件正在进行" />
+  </picture>
+</p>
+
+### <img src="assets/readme/icon-members.svg" width="20" height="20" alt="" />&nbsp; 活大的时候
+
+它会叫人。几个成员分头干，谁干到哪一步都看得见。要返工，再把人叫回来，之前做过什么它还记得。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/crew-zh-light.webp" />
+    <img src="assets/readme/crew-zh-dark.webp" width="920" alt="三个成员同时检查接口、文档和测试" />
+  </picture>
+</p>
+
+### <img src="assets/readme/icon-grows.svg" width="20" height="20" alt="" />&nbsp; 用久了
+
+说过一次“用 pnpm”，它会记下来。同一个毛病又被你纠正，它就改自己的做事方式，先试 30 轮，变差了撤回。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/memory-zh-light.webp" />
+    <img src="assets/readme/memory-zh-dark.webp" width="920" alt="记忆窗口：关于你、协作方式和项目的笔记" />
+  </picture>
+</p>
+
+## 一双手，一个家，一道锁
+
+模型几个月就换一代，今天教它的规矩，下一代多半嫌碍事。所以 sccode 不教模型干活，只给它三样它自己没有的东西。
 
 <table>
-<tr><td nowrap><b>你在时</b></td><td>说一件事，它在你的项目里读代码、修改、运行测试，做完或需要你时才停。随时可以插话、停下，或接手它的终端和浏览器。</td></tr>
-<tr><td nowrap><b>你不在时</b></td><td>给它一个目标和预算，或定好时间。打开“关闭窗口后继续运行”，关了窗口也在后台做；断电、崩溃后从记录接上。回来时，工作台列出离开期间做了什么、哪些在等你。</td></tr>
-<tr><td nowrap><b>活大时</b></td><td>分头做：按任务派出成员，写明各自要做什么，每个在做什么都看得见。做完的成员记得做过的事，可以叫回来接着改。</td></tr>
-<tr><td nowrap><b>用久了</b></td><td>越来越像你：说过的偏好、做过的决定记成笔记，每条写明出处。同样的纠正再次出现，它改自己的做事方式：先试用 30 轮，结果变差就退回。</td></tr>
+<tr>
+<td width="33%" valign="top"><img src="assets/readme/icon-computer.svg" width="20" height="20" alt="" /><br/><b>一双手</b><br/>命令、Python、文件、终端、浏览器、Git，一台真电脑交给它用。要做什么，自己写代码去做。</td>
+<td width="33%" valign="top"><img src="assets/readme/icon-home.svg" width="20" height="20" alt="" /><br/><b>一个家</b><br/>聊过的、记住的、学会的，都是你电脑上的文件，能看能改能拷走。换了模型，它照样认得你。</td>
+<td width="33%" valign="top"><img src="assets/readme/icon-line.svg" width="20" height="20" alt="" /><br/><b>一道锁</b><br/>推送、成片删除，先问你。命令、脚本、成员都过这一道。哪些要问，你说了算。</td>
+</tr>
 </table>
 
-## 设计
+刚装好的 sccode 人人一样，几乎是空的。用上几个月，写游戏的、跑数据的、管服务器的，手里已经是三个不同的 sccode。
 
-模型会一代比一代强。sccode 不替模型做判断，只做模型自己带不来的三样，其余交给模型：
-
-<table>
-<tr><td nowrap><b>能放手用的电脑</b></td><td>命令、Python、文件、终端、浏览器、Git。Agent 用代码做事，不靠一张越写越长的工具清单。</td></tr>
-<tr><td nowrap><b>记得你的家</b></td><td>会话、笔记、做事方式、技能，都是你电脑上的文件：看得见，改得了，带得走。换了模型，它们还在。</td></tr>
-<tr><td nowrap><b>你掌握的线</b></td><td>每一步看得见，要紧的先问你，每一轮的改动退得回。命令、脚本和成员过的是同一道锁，要问哪些由你定。</td></tr>
-</table>
-
-出厂时它几乎是空的，对所有人都一样。之后怎么长，来自你说过的话、你的纠正和你做的事：写游戏的、做数据的、管服务器的，各有各的 sccode。
-
-还有：技能（SKILL.md）、MCP 服务，以及从其他 Agent 导入会话。模型服务自己选；没有账号，没有遥测。
+技能（SKILL.md）和 MCP 服务都能接，其他 Agent 里的会话也能搬过来。模型服务自己选，不用注册账号，没有遥测。
 
 ## 下载
 
 | | 安装包 | 运行环境 |
 | --- | --- | --- |
-| **macOS** | [`SCCODE-V1.0.0-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-MAC.dmg) | Apple 芯片 |
-| **Windows** | [`SCCODE-V1.0.0-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-WINDOWS.exe) | Windows 10 / 11, x64 |
-| **Linux** | [`SCCODE-V1.0.0-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb) | Debian / Ubuntu, x64 |
-| **命令行** | [`npm install -g scream-code`](sccodecli/README.zh.md) | macOS、Windows、Linux，需要 Node.js 22.19 或更高版本 |
+| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.0-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-MAC.dmg) | Apple 芯片 |
+| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.0-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-WINDOWS.exe) | Windows 10 / 11, x64 |
+| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.0-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb) | Debian / Ubuntu, x64 |
+| <img src="assets/readme/icon-cli.svg" width="20" height="20" alt="" />&nbsp; **命令行** | [`npm install -g scream-code`](sccodecli/README.zh.md) | macOS、Windows、Linux，需要 Node.js 22.19 或更高版本 |
 
 macOS 用这一行命令安装，打开时不会被系统拦下：
 
@@ -75,7 +114,7 @@ macOS 用这一行命令安装，打开时不会被系统拦下：
 curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
 ```
 
-已安装旧版桌面端的，可在应用内更新；旧版的模型连接、MCP 服务、定时任务和会话在“设置 → 导入”中带入。更新内容见 [v1.0.0](https://github.com/LIUTod/sccode/releases/tag/v1.0.0)。
+装过旧版桌面端的，在应用里直接更新，原来的模型连接、MCP 服务、定时任务和会话到“设置 → 导入”里搬过来。更新内容见 [v1.0.0](https://github.com/LIUTod/sccode/releases/tag/v1.0.0)。
 
 > [!NOTE]
 > 安装包暂未经平台厂商签名，第一次打开时系统会拦一次，文件没有损坏。
@@ -86,7 +125,7 @@ curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac
 
 ## 命令行
 
-在终端里使用的版本，单独更新，用法和全部命令见[命令行说明](sccodecli/README.zh.md)。
+喜欢待在终端里的，用这个版本。它单独更新，用法和全部命令见[命令行说明](sccodecli/README.zh.md)。
 
 ```bash
 npm install -g scream-code

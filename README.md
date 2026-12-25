@@ -1,19 +1,19 @@
 <p align="center">
   <a href="https://scream.chat">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dots-dark.svg" />
-      <img width="420" alt="sccode" src="assets/logo-dots-light.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg" />
+      <img src="assets/logo-dark.svg" height="60" alt="sccode" />
     </picture>
   </a>
 </p>
 
-<p align="center"><b>A coding agent of your own.</b><br/>The same sccode grows into a different one in each person’s hands.<br/>On your own computer, 24/7; sessions, notes and keys stay there.</p>
+<p align="center"><b>A coding agent of your own.</b><br/>A thousand people, a thousand sccodes.<br/>It runs on your computer, around the clock; sessions, notes and keys are stored there.</p>
 
 <p align="center">
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-MAC.dmg"><img src="assets/readme/download-macos.svg" alt="Download for macOS" height="44" /></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-WINDOWS.exe"><img src="assets/readme/download-windows.svg" alt="Download for Windows" height="44" /></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb"><img src="assets/readme/download-linux.svg" alt="Download for Linux" height="44" /></a>
-  <a href="#command-line"><img src="assets/readme/download-cli.svg" alt="Install the command line" height="44" /></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="Download for macOS" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Download for Windows" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Download for Linux" height="44" /></picture></a>
+  <a href="#command-line"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-cli-light.svg" /><img src="assets/readme/download-cli-dark.svg" alt="Install the command line" height="44" /></picture></a>
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="assets/readme/hero-en-light.webp" />
-    <img src="assets/readme/hero-en.webp" width="920" alt="sccode for the desktop: the conversation in the middle, the page the agent made in the browser on the right" />
+    <img src="assets/readme/hero-en-dark.webp" width="920" alt="sccode for the desktop: the conversation in the middle, the page the agent made in the browser on the right" />
   </picture>
 </p>
 
@@ -37,37 +37,76 @@
 </tr>
 </table>
 
-## Working with it
+## How it works for you
+
+### <img src="assets/readme/icon-talk.svg" width="20" height="20" alt="" />&nbsp; When you’re there
+
+Tell it what you want. It reads the code, makes the change and runs the tests. Before a push it stops and asks. Don’t like the result? Roll the whole turn back.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/asks-en-light.webp" />
+    <img src="assets/readme/asks-en-dark.webp" width="920" alt="The card that asks before a push" />
+  </picture>
+</p>
+
+### <img src="assets/readme/icon-away.svg" width="20" height="20" alt="" />&nbsp; When you’re not
+
+Give it a goal and a budget, or a time to start, turn on “Keep running when the window is closed”, and it carries on without the window. After a crash or a power cut, open it again and it picks up where it stopped. When you’re back, whatever needs an answer is on the workbench and in the small window at the menu bar or tray, and you can answer right there.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/away-en-light.webp" />
+    <img src="assets/readme/away-en-dark.webp" width="920" alt="The workbench and the small window at the menu bar: two things wait, one is in progress" />
+  </picture>
+</p>
+
+### <img src="assets/readme/icon-members.svg" width="20" height="20" alt="" />&nbsp; When the job is too big
+
+It calls in help. Members split the work, and you can see how far each one has got. If something needs redoing, a member comes back and still remembers what it did.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/crew-en-light.webp" />
+    <img src="assets/readme/crew-en-dark.webp" width="920" alt="Three members at work on the API, the docs and the tests at the same time" />
+  </picture>
+</p>
+
+### <img src="assets/readme/icon-grows.svg" width="20" height="20" alt="" />&nbsp; After a few months
+
+Say “pnpm, not npm” once and it writes that down. Correct the same habit again and it changes how it works, on trial for 30 turns. If that makes things worse, the change is dropped.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/memory-en-light.webp" />
+    <img src="assets/readme/memory-en-dark.webp" width="920" alt="The memory window: notes about you, how you work together, and the project" />
+  </picture>
+</p>
+
+## Hands, a home, a lock
+
+A new generation of models arrives every few months, and most of the rules written for the last one just get in its way. So sccode doesn’t teach the model how to work. It gives it three things no model comes with.
 
 <table>
-<tr><td nowrap><b>You are there</b></td><td>Say what you want. It reads the code in your project, changes it and runs the tests, and stops when it is done or needs you. Add a word, stop it, or take over its terminal and browser at any moment.</td></tr>
-<tr><td nowrap><b>You are away</b></td><td>Give it a goal and a budget, or a time. With “Keep running when the window is closed” on, it works in the background after you close the window, and picks up from its record after a crash or a power cut. When you are back, the workbench lists what was done and what waits for you.</td></tr>
-<tr><td nowrap><b>Large work</b></td><td>Shared out: it sends the members a task needs, tells each what to do, and you see what every one is doing. A finished member remembers its work and can be called back to change it.</td></tr>
-<tr><td nowrap><b>Over time</b></td><td>More like you: preferences and decisions become notes, each with its source. When the same correction comes up again, it changes how it works: on trial for 30 turns, and taken back when results get worse.</td></tr>
+<tr>
+<td width="33%" valign="top"><img src="assets/readme/icon-computer.svg" width="20" height="20" alt="" /><br/><b>Hands</b><br/>Commands, Python, files, terminals, a browser, Git: a real computer to use. It gets things done by writing code.</td>
+<td width="33%" valign="top"><img src="assets/readme/icon-home.svg" width="20" height="20" alt="" /><br/><b>A home</b><br/>What you talked about, what it noted and what it learned are files on your computer. Read them, edit them, copy them. Switch models and it still knows you.</td>
+<td width="33%" valign="top"><img src="assets/readme/icon-line.svg" width="20" height="20" alt="" /><br/><b>A lock</b><br/>A push or a mass delete asks you first. Commands, scripts and members all go through it. What it asks about is up to you.</td>
+</tr>
 </table>
 
-## Design
+Fresh from the installer, every sccode is the same and nearly empty. A few months later the one that writes games, the one that works on data and the one that looks after servers are three different sccodes.
 
-Models get stronger with every generation. sccode does not make the model’s judgements for it. It does the three things a model cannot bring along, and leaves the rest to the model:
-
-<table>
-<tr><td nowrap><b>A computer to work on</b></td><td>Commands, Python, files, terminals, a browser, Git. The agent works in code, not from an ever longer list of tools.</td></tr>
-<tr><td nowrap><b>A home that remembers</b></td><td>Sessions, notes, its way of working and skills are files on your computer: you can read them, change them and take them with you. Another model finds them still there.</td></tr>
-<tr><td nowrap><b>A line that is yours</b></td><td>You see every step, what matters is asked first, and each turn’s changes can be undone. Commands, scripts and members pass the same lock; you decide what it asks about.</td></tr>
-</table>
-
-It starts out nearly empty, and the same for everyone. What it becomes comes from what you said, what you corrected and what you do: someone writing games, working with data or running servers each has an sccode of their own.
-
-Also: skills (SKILL.md), MCP servers, and sessions brought in from other agents. You choose the model service; no account, no telemetry.
+It takes skills (SKILL.md) and MCP servers, and sessions from other agents can be moved in. Pick your own model service. No account, no telemetry.
 
 ## Download
 
 | | Installer | Runs on |
 | --- | --- | --- |
-| **macOS** | [`SCCODE-V1.0.0-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-MAC.dmg) | Apple silicon |
-| **Windows** | [`SCCODE-V1.0.0-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-WINDOWS.exe) | Windows 10 / 11, x64 |
-| **Linux** | [`SCCODE-V1.0.0-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb) | Debian / Ubuntu, x64 |
-| **Command line** | [`npm install -g scream-code`](sccodecli/README.md) | macOS, Windows, Linux; Node.js 22.19 or later |
+| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.0-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-MAC.dmg) | Apple silicon |
+| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.0-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-WINDOWS.exe) | Windows 10 / 11, x64 |
+| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.0-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb) | Debian / Ubuntu, x64 |
+| <img src="assets/readme/icon-cli.svg" width="20" height="20" alt="" />&nbsp; **Command line** | [`npm install -g scream-code`](sccodecli/README.md) | macOS, Windows, Linux; Node.js 22.19 or later |
 
 On macOS, installed with this line, it opens without being stopped by the system:
 
@@ -75,7 +114,7 @@ On macOS, installed with this line, it opens without being stopped by the system
 curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
 ```
 
-An older desktop version updates from inside the app; its model connections, MCP servers, schedules and sessions can be brought in under Settings → Import. What is new: [v1.0.0](https://github.com/LIUTod/sccode/releases/tag/v1.0.0).
+Have an older desktop version? Update from inside the app, then bring your model connections, MCP servers, schedules and sessions over under Settings → Import. What is new: [v1.0.0](https://github.com/LIUTod/sccode/releases/tag/v1.0.0).
 
 > [!NOTE]
 > The installers are not signed by a platform vendor yet: the system stops the first start once. The file is not damaged.
@@ -86,7 +125,7 @@ An older desktop version updates from inside the app; its model connections, MCP
 
 ## Command line
 
-The edition for the terminal, updated on its own. How to use it, and every command: [command line](sccodecli/README.md).
+For those who would rather stay in the terminal. It updates on its own; how to use it, and every command: [command line](sccodecli/README.md).
 
 ```bash
 npm install -g scream-code
