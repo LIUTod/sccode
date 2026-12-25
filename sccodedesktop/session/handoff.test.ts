@@ -3,7 +3,7 @@
 import type { Line, Message } from '@sccode/home/format';
 import { describe, expect, it } from 'vitest';
 
-import { carried, EARLIER_TOKENS, HANDOFF, handoffRequest, keptFrom, retold } from './handoff.ts';
+import { carried, EARLIER_TOKENS, HANDOFF, handoffRequest, keptFrom, retold, unanswered } from './handoff.ts';
 import { roughTokens } from './tokens.ts';
 
 const at = '2026-12-23T08:00:00.000Z';
@@ -110,6 +110,12 @@ describe('what stays word for word beside a handoff', () => {
     { role: 'tool', call: `c1.${String(line)}b`, ok: true, parts: picture ? [{ type: 'image', path: 'files/a.png' }] : [], source: at(line + 4) },
   ];
 
+  /** One step with a result of each of these sizes. */
+  const read = (line: number, sizes: readonly number[]): Message[] => [
+    { role: 'assistant', parts: [], calls: sizes.map((_, n) => ({ id: `c1.${String(line + n)}`, tool: 'read', args: {} })), source: at(line) },
+    ...sizes.map((size, n): Message => ({ role: 'tool', call: `c1.${String(line + n)}`, ok: true, parts: [{ type: 'text', text: 'x'.repeat(size * 3) }], source: at(line + 4 + n) })),
+  ];
+
   it('whole steps from the end within an eighth of the window, 20,000 tokens at most; nothing when the last is larger', () => {
     const all = [user('person', 'Go.', 3), ...step(10, 5_000), ...step(20, 5_000), ...step(30, 5_000)];
     expect(keptFrom(all, 1_000_000, undefined, 's', true)).toBe(3);
@@ -124,6 +130,27 @@ describe('what stays word for word beside a handoff', () => {
     expect(keptFrom([user('person', 'Theirs.', 90, 'parent'), user('person', 'Ours.', 3)], 128_000, at(80, 'parent'), 's', true)).toBe(3);
     expect(keptFrom([...step(10, 10), ...step(20, 10, true), ...step(30, 10)], 128_000, undefined, 's', false)).toBe(30);
     expect(keptFrom([...step(10, 10), ...step(20, 10, true), ...step(30, 10)], 128_000, undefined, 's', true)).toBe(10);
+  });
+
+  it('results the model has not answered to: whole as far as a quarter of the window goes, in their order; those there is no room for by where they stand', () => {
+    const all = [user('person', 'Go.', 3), ...step(10, 100), ...read(20, [9_000, 30_000, 2_000])];
+    // They fit among the last steps: nothing more is needed.
+    expect(unanswered([...step(10, 100), ...read(20, [500, 500])], 128_000, undefined, 's', true)).toBeUndefined();
+    const { from, without } = unanswered(all, 60_000, undefined, 's', true)!;
+    expect(from).toBe(20);
+    expect(without.map((message) => message.source.line)).toEqual([25]);
+    // Words the person said since stay beside them, and do not take their place.
+    expect(unanswered([...all, user('person', 'And this.', 40)], 60_000, undefined, 's', true)).toMatchObject({ from: 20, without: [{ source: { line: 25 } }] });
+    // A picture may be what did not fit.
+    expect(unanswered([...step(10, 6_000, true)], 60_000, undefined, 's', false)).toMatchObject({ from: 10, without: [{ source: { line: 14 } }] });
+  });
+
+  it('nothing of the kind where the model has answered since, where the step is not of this stretch, or where what it wrote takes all the room itself', () => {
+    expect(unanswered([...read(20, [30_000]), { role: 'assistant', parts: [{ type: 'text', text: 'Read.' }], calls: [], source: at(30) }], 60_000, undefined, 's', true)).toBeUndefined();
+    expect(unanswered(read(20, [30_000]), 60_000, at(29), 's', true)).toBeUndefined();
+    expect(unanswered(read(20, [30_000]), 60_000, at(2, 'parent'), 'other', true)).toBeUndefined();
+    const [wrote, ...results] = read(20, [30_000]);
+    expect(unanswered([{ ...wrote!, parts: [{ type: 'text', text: 'x'.repeat(60_000) }] } as Message, ...results], 60_000, undefined, 's', true)).toBeUndefined();
   });
 
   it('a request in the words of older records is still known for one', () => {

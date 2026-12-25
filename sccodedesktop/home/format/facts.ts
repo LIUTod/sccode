@@ -244,6 +244,8 @@ export interface ForgotFact extends At {
   readonly keep_from: number;
   readonly note: string;
   readonly by: 'agent' | 'app';
+  /** Results of the calls kept that were set aside all the same, there being no room for them; `note`: what stands in the place of each. */
+  readonly without?: readonly { readonly call: string; readonly note: string }[];
 }
 
 /** The person said: carry on from after turn `to`. An absolute turn, never "the last N". */

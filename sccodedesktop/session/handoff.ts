@@ -56,6 +56,42 @@ export function keptFrom(messages: readonly Message[], window: number, since: So
   return from;
 }
 
+/** Results the model has not answered to yet may take this part of the window: set aside, it would only ask for them again. */
+const UNANSWERED_PART = 4;
+
+/**
+ * The last step, where its results are too large to be kept among the last steps and the model has not answered to
+ * them yet: from where it is kept, and which of its results there is no room for (`without`). In the order of the
+ * calls, each whole or not at all. `keptFrom` says the rest. Undefined when there is no such step, or when its words
+ * and its calls alone leave no room.
+ */
+export function unanswered(messages: readonly Message[], window: number, since: Source | undefined, session: string, pictures: boolean): { readonly from: number; readonly without: readonly Result[] } | undefined {
+  const at = messages.findLastIndex((message) => message.role === 'assistant');
+  const [asked, ...after] = messages.slice(Math.max(at, 0));
+  const results = after.filter((message) => message.role === 'tool');
+  if (asked?.role !== 'assistant' || results.length === 0) return undefined;
+  const from = asked.source.line;
+  if (asked.source.session !== session || (since?.session === session && from <= since.line)) return undefined;
+  if ((keptFrom(messages, window, since, session, pictures) ?? Infinity) <= from) return undefined;
+  let left = window / UNANSWERED_PART - messageTokens(asked) - after.reduce((sum, message) => sum + (message.role === 'tool' ? 0 : messageTokens(message)), 0);
+  if (left < 0) return undefined;
+  const without = results.filter((result) => {
+    const size = messageTokens(result);
+    if (size > left || (!pictures && result.parts.some((part) => part.type === 'image'))) return true;
+    left -= size;
+    return false;
+  });
+  return { from, without };
+}
+
+type Result = Extract<Message, { role: 'tool' }>;
+
+/** What stands in the place of a result there was no room for; `records`: the record it is in, its lines counted from one as files are read. */
+export function setAsideHere(result: Result, records: string): string {
+  const files = result.parts.flatMap((part) => (part.type === 'image' || part.type === 'file' ? [part.path] : []));
+  return `[Set aside with what came before, for there was no room for it here: this result, about ${Math.ceil(messageTokens(result)).toLocaleString('en-US')} tokens. It is whole in line ${String(result.source.line + 1)} of ${records}${files.length === 0 ? '' : `; its files: ${files.join(', ')}`}.]`;
+}
+
 /** What the program says when the answer to it was a call and no words. */
 export const NO_HANDOFF = 'That answer was a call and no words: the call was not run, and there is no handoff yet.';
 

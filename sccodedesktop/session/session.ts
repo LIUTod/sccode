@@ -29,7 +29,7 @@ import { doorsOf, kindOf, within } from './doors.ts';
 import { earlier, MOST_EARLIER } from './earlier.ts';
 import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
 import { foundNews, type Earlier } from './found.ts';
-import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold } from './handoff.ts';
+import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold, setAsideHere, unanswered } from './handoff.ts';
 import { openLater, type LaterWords } from './later.ts';
 import { openLimits, type Limits } from './limits.ts';
 import { madeIn } from './made.ts';
@@ -1434,8 +1434,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const itself = writer.lines().at(-1)!.line + 1;
     const now = rebuildNow();
     // What the person asked to be set aside is, whole.
-    const kept = why === 'asked' || typeof its !== 'string' ? undefined : keptFrom(now.messages, Math.min(windowNow(), size), now.forgot, id, why !== 'full' && !short);
-    write({ kind: 'forgot', keep_from: kept ?? itself, note, by: typeof its === 'string' ? 'agent' : 'app' });
+    const keeping = why === 'asked' || typeof its !== 'string' ? undefined : ([now.messages, Math.min(windowNow(), size), now.forgot, id, why !== 'full' && !short] as const);
+    const step = keeping && unanswered(...keeping);
+    const kept = step?.from ?? (keeping && keptFrom(...keeping));
+    const without = step?.without.map((result) => ({ call: result.call, note: setAsideHere(result, folder.records) })) ?? [];
+    write({ kind: 'forgot', keep_from: kept ?? itself, note, by: typeof its === 'string' ? 'agent' : 'app', ...(without.length === 0 ? {} : { without }) });
     context(true);
     carryOver();
     return undefined;

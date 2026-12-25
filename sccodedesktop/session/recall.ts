@@ -44,15 +44,17 @@ export interface RecallSetup {
   readonly meant?: (search: Search, text: string, where: { readonly project: readonly string[]; readonly session: string }, signal: AbortSignal) => Promise<readonly Earlier[]>;
 }
 
-/** What this session set aside that holds every word, the latest turn first, as the index would give it. */
+/** What this session set aside that holds every word, the latest turn first, as the index would give it; a result set aside from among the last steps too. */
 function setAside(lines: readonly Line[], query: string): { readonly turn: number; readonly at: string; readonly who: string; readonly text: string }[] {
   const looked = wanted(query);
-  const keep = lines.reduce((from, line) => (line.kind === 'forgot' ? line.keep_from : from), 0);
+  const last = lines.findLast((line) => line.kind === 'forgot');
+  const keep = last?.keep_from ?? 0;
+  const without = new Set(last?.without?.map(({ call }) => call));
   const turns = turnsOf(lines);
   const echoes = new Set(lines.flatMap((line) => (line.kind === 'call' && ECHOES.has(line.tool) ? [line.id] : [])));
   const found = new Map<number, { met: Set<number>; best: number; at: string; who: string; text: string }>();
   for (const line of lines) {
-    const what = line.line >= keep || (line.kind === 'result' && echoes.has(line.call)) ? undefined : saying(line);
+    const what = (line.line >= keep && !(line.kind === 'result' && without.has(line.call))) || (line.kind === 'result' && echoes.has(line.call)) ? undefined : saying(line);
     const turn = turns.get(line.line) ?? 0;
     if (what === undefined || turn === 0) continue;
     const here = matches(what.text, looked);

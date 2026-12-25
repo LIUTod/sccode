@@ -244,8 +244,10 @@ export function rebuild(read: Read, load?: Loader, upTo?: number): Context {
           const kept = messages.filter((message) => message.source.session === walk.id && message.source.line >= line.keep_from);
           // A result kept without its call cannot be sent: the tail starts after it.
           const calls = new Set(kept.flatMap((message) => (message.role === 'assistant' ? message.calls.map((call) => call.id) : [])));
-          const tail = kept.filter((message) => message.role !== 'tool' || calls.has(message.call));
-          if (tail.length !== kept.length) problems.push(`forgot at line ${String(line.line)} splits a call from its result`);
+          const whole = kept.filter((message) => message.role !== 'tool' || calls.has(message.call));
+          if (whole.length !== kept.length) problems.push(`forgot at line ${String(line.line)} splits a call from its result`);
+          const without = new Map(line.without?.map(({ call, note }) => [call, note]));
+          const tail = without.size === 0 ? whole : whole.map((message) => (message.role === 'tool' && without.has(message.call) ? { ...message, parts: [{ type: 'text' as const, text: without.get(message.call)! }] } : message));
           messages = [{ role: 'user', who: 'app', parts: [{ type: 'text', text: tail.length === 0 ? line.note : `${line.note}\n\n${KEPT_STEPS}` }], source }, ...tail];
           [forgot, counted] = [source, undefined];
           break;

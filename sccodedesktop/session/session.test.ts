@@ -650,6 +650,35 @@ describe('when working memory fills', () => {
     sound(session);
   });
 
+  it('results just read and not used yet: the first question after the handoff has them whole, as far as they fit, and says where the others stand', async () => {
+    const { session, project, model } = setup([
+      () => ({ ...said('', [call('read', { path: 'a.txt' }), call('read', { path: 'b.txt' }), call('read', { path: 'c.txt' })]), cost: { in: 20_000, out: 10 } }),
+      () => said('Handoff: three files are to be compared.'),
+      (request) => {
+        const results = request.messages.filter((message) => message.role === 'tool').map((message) => message.parts.map((part) => (part.type === 'text' ? part.text : '')).join(''));
+        expect(results).toHaveLength(3);
+        expect(results[0]!.match(/alpha/g)).toHaveLength(1_000);
+        expect(results[1]).toMatch(/^\[Set aside with what came before, for there was no room for it here: this result, about \d,\d{3} tokens\. It is whole in line \d+ of .*records\.jsonl\.\]$/);
+        expect(results[2]!.match(/gamma/g)).toHaveLength(500);
+        // What it says is where that is.
+        const [, line, file] = /in line (\d+) of (.*)\.\]$/.exec(results[1]!)!;
+        expect(JSON.parse(readFileSync(file!, 'utf8').split('\n')[Number(line) - 1]!)).toMatchObject({ kind: 'result', text: expect.stringContaining('beta\n') as unknown });
+        return said('', [call('recall', { query: 'beta' })]);
+      },
+      (request) => {
+        // What is not in front of it is found.
+        expect(textsOf(request).at(-1)).toMatch(/this session, set aside\n {2}tool: .*beta/);
+        return said('Compared.');
+      },
+    ], { window: 32_000 });
+    writeFileSync(join(project, 'a.txt'), 'alpha\n'.repeat(1_000));
+    writeFileSync(join(project, 'b.txt'), 'beta\n'.repeat(7_000));
+    writeFileSync(join(project, 'c.txt'), 'gamma\n'.repeat(500));
+    expect(await session.send('compare the three')).toEqual({ reason: 'done' });
+    expect(model.requests).toHaveLength(4);
+    sound(session);
+  });
+
   it('the person sets the working memory aside between turns: a turn of its own, the handoff and what they had said', async () => {
     const steps: Step[] = [
       () => said('Read the config.'),
