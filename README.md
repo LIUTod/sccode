@@ -10,14 +10,14 @@
 <p align="center"><b>A coding agent of your own.</b><br/>A thousand people, a thousand sccodes.<br/>It runs on your computer, around the clock; sessions, notes and keys are stored there.</p>
 
 <p align="center">
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="Download for macOS" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Download for Windows" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Download for Linux" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.1/SCCODE-V1.0.1-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="Download for macOS" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.1/SCCODE-V1.0.1-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Download for Windows" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.1/SCCODE-V1.0.1-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Download for Linux" height="44" /></picture></a>
   <a href="#command-line"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-cli-light.svg" /><img src="assets/readme/download-cli-dark.svg" alt="Install the command line" height="44" /></picture></a>
 </p>
 
 <p align="center">
-  Desktop <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.0"><b>v1.0.0</b></a> ·
+  Desktop <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.1"><b>v1.0.1</b></a> ·
   English · <a href="README.zh.md">简体中文</a> ·
   <a href="https://scream.chat">scream.chat</a><br/>
   <sub>Special edition: <a href="https://github.com/LIUTod/sccode/releases/tag/v0.22.4">v0.22.4</a></sub>
@@ -103,9 +103,9 @@ It takes skills (SKILL.md) and MCP servers, and sessions from other agents can b
 
 | | Installer | Runs on |
 | --- | --- | --- |
-| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.0-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-MAC.dmg) | Apple silicon |
-| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.0-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-WINDOWS.exe) | Windows 10 / 11, x64 |
-| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.0-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.0/SCCODE-V1.0.0-LINUX.deb) | Debian / Ubuntu, x64 |
+| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.1-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.1/SCCODE-V1.0.1-MAC.dmg) | Apple silicon |
+| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.1-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.1/SCCODE-V1.0.1-WINDOWS.exe) | Windows 10 / 11, x64 |
+| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.1-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.1/SCCODE-V1.0.1-LINUX.deb) | Debian / Ubuntu, x64 |
 | <img src="assets/readme/icon-cli.svg" width="20" height="20" alt="" />&nbsp; **Command line** | [`npm install -g scream-code`](sccodecli/README.md) | macOS, Windows, Linux; Node.js 22.19 or later |
 
 On macOS, installed with this line, it opens without being stopped by the system:
@@ -114,7 +114,7 @@ On macOS, installed with this line, it opens without being stopped by the system
 curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
 ```
 
-Have an older desktop version? Update from inside the app, then bring your model connections, MCP servers, schedules and sessions over under Settings → Import. What is new: [v1.0.0](https://github.com/LIUTod/sccode/releases/tag/v1.0.0).
+Have an older desktop version? Update from inside the app, then bring your model connections, MCP servers, schedules and sessions over under Settings → Import. What is new: [v1.0.1](https://github.com/LIUTod/sccode/releases/tag/v1.0.1).
 
 > [!NOTE]
 > The installers are not signed by a platform vendor yet: the system stops the first start once. The file is not damaged.
