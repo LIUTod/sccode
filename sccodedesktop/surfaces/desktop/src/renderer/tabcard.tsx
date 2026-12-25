@@ -22,7 +22,7 @@ const CLOSES = 140;
 /** How a session in a tab stands, where that is something to see: a member too, which has no summary. */
 export function useStands(id: string): ReturnType<typeof stateOf> {
   const summary = useStore((state) => state.summaries.find((one) => one.id === id));
-  const running = useStore((state) => state.sessions[id]?.running === true);
+  const running = useStore((state) => state.sessions[id]?.running === true || state.sessions[id]?.goesOn === true);
   const unread = useStore((state) => state.sessions[id]?.unread === true);
   const asks = useStore((state) => questionsIn(state, id).sort(byPressing)[0]?.kind);
   return useMemo(() => {

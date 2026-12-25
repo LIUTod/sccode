@@ -229,7 +229,7 @@ export function useUnread(): ReadonlySet<string> {
   const been = bench.use((now) => now.been);
   const ids = useStore((state) => {
     const open = Object.values(state.sessions).flatMap((session) => (session.unread && !session.running ? [session.id] : []));
-    const away = report.flatMap(({ id, turns }) => (turns.length > 0 && turns.at(-1)!.state !== 'running' && turns.at(-1)!.n > (been[id] ?? 0) && state.sessions[id]?.running !== true ? [id] : []));
+    const away = report.flatMap(({ id, turns }) => (turns.length > 0 && turns.at(-1)!.state !== 'running' && turns.at(-1)!.n > (been[id] ?? 0) && state.sessions[id]?.running !== true && state.sessions[id]?.goesOn !== true ? [id] : []));
     return [...new Set([...open, ...away])].join(' ');
   });
   return useMemo(() => new Set(ids === '' ? [] : ids.split(' ')), [ids]);

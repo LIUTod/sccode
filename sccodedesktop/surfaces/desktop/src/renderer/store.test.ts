@@ -435,3 +435,43 @@ describe('a terminal the agent shows', () => {
     expect([getState().away['a'], getState().panels['a']]).toEqual([[], undefined]);
   });
 });
+
+describe('a turn that ended while something at work in it is to begin the next', () => {
+  /** Two tabs, the second in front; what the person was notified of, as it is said. */
+  const away = async () => {
+    const said: string[] = [];
+    const { actions, getState } = await opened(['a', 'b']);
+    vi.stubGlobal('document', { hasFocus: () => false });
+    vi.stubGlobal('Notification', class { constructor(_title: string, { body }: { readonly body: string }) { said.push(body); } });
+    const port = attach();
+    await answers(port);
+    await actions.open('b');
+    const over = (more: object = {}): void => port.give({ notice: 'turn', session: 'a', running: false, end: { reason: 'done' }, ...more });
+    return { port, said, over, its: () => (({ running, goesOn, unread }) => ({ running, goesOn, unread }))(getState().sessions['a']!) };
+  };
+
+  it('is not said to be done until the turn that nothing follows', async () => {
+    const { port, said, over, its } = await away();
+    over({ goesOn: true });
+    expect([said, its()]).toEqual([[], { running: false, goesOn: true, unread: false }]);
+    port.give({ notice: 'turn', session: 'a', running: true });
+    expect(its()).toEqual({ running: true, goesOn: false, unread: false });
+    over();
+    expect([said, its()]).toEqual([['已完成'], { running: false, goesOn: false, unread: true }]);
+  });
+
+  it('is over without a turn once nothing is at work in it any more', async () => {
+    const { port, said, over, its } = await away();
+    over({ goesOn: true });
+    port.give({ notice: 'doing', session: 'a', doing: { members: { working: 1, all: 2 } } });
+    expect(its()).toMatchObject({ goesOn: true, unread: false });
+    port.give({ notice: 'doing', session: 'a', doing: null });
+    expect([said, its()]).toEqual([[], { running: false, goesOn: false, unread: true }]);
+  });
+
+  it('a turn that failed is told of all the same', async () => {
+    const { said, over, its } = await away();
+    over({ goesOn: true, end: { reason: 'failed', error: 'no service' } });
+    expect([said, its()]).toEqual([['未完成：no service'], { running: false, goesOn: false, unread: true }]);
+  });
+});

@@ -46,6 +46,8 @@ export interface SessionState {
   /** What was said to it and is not in the record yet, in order. */
   readonly spoken: readonly Spoken[];
   readonly running: boolean;
+  /** Between its turns: something at work in it begins the next one when it ends. */
+  readonly goesOn: boolean;
   readonly mode: Mode;
   /** The model in use as the host names it: `main (model-large)`. */
   readonly model: string;
@@ -445,6 +447,7 @@ const fromOpen = (answer: Extract<Response, { lines: unknown }>, unread = false)
     lines: answer.lines,
     spoken: answer.spoken ?? [],
     running: answer.running,
+    goesOn: false,
     mode: answer.mode,
     model: answer.model,
     window: answer.window,
@@ -564,16 +567,23 @@ function heard(notice: Notice): void {
       else if (notice.live.part.type === 'text') patchSession(notice.session, { live: from.live + notice.live.part.text, liveThought: from.liveThought, broken: false });
       return;
     }
-    case 'turn':
+    case 'turn': {
+      const goesOn = !notice.running && notice.goesOn === true && notice.end?.reason !== 'failed';
+      const over = (): Partial<SessionState> => ({ goesOn, unread: !goesOn && state.active !== notice.session });
       // In a tab not read yet: from now on it is followed as the others are.
-      if (state.sessions[notice.session] === undefined && state.tabs.includes(notice.session)) void load(notice.session).then(() => !notice.running && state.active !== notice.session && patchSession(notice.session, { unread: true }));
-      patchSession(notice.session, notice.running ? { running: true } : { running: false, live: '', liveThought: '', broken: false, unread: state.active !== notice.session });
+      if (state.sessions[notice.session] === undefined && state.tabs.includes(notice.session)) void load(notice.session).then(() => !notice.running && patchSession(notice.session, over()));
+      patchSession(notice.session, notice.running ? { running: true, goesOn: false } : { running: false, live: '', liveThought: '', broken: false, ...over() });
       // A turn the person stopped needs no word; one that ended by itself does, if they are elsewhere.
-      // A member's end is its lead's news.
-      if (!notice.running && notice.end !== undefined && notice.end.reason !== 'stopped' && state.sessions[notice.session]?.member === undefined) {
+      // A member's end is its lead's news. Where it goes on, what was asked for is not done yet.
+      if (!notice.running && notice.end !== undefined && notice.end.reason !== 'stopped' && !(goesOn && notice.end.reason === 'done') && state.sessions[notice.session]?.member === undefined) {
         const end = notice.end;
         tell('tellDone', notice.session, end.reason === 'done' ? t('已完成') : end.reason === 'budget' ? t('预算已用完，已停止') : end.reason === 'cut' ? t('回复被截断，已停止') : t('未完成：{error}', { error: end.error ?? t('发生错误') }));
       }
+      return;
+    }
+    case 'doing':
+      // What it went on for has ended and began no turn (it was stopped): over after all.
+      if (state.sessions[notice.session]?.goesOn === true && (notice.doing?.members?.working ?? 0) === 0 && (notice.doing?.jobs ?? 0) === 0) patchSession(notice.session, { goesOn: false, unread: state.active !== notice.session });
       return;
     case 'question': {
       const { notice: _notice, ...asked } = notice;
