@@ -351,6 +351,10 @@ const CONTEXT_OVERFLOW_MESSAGE_PATTERNS = [
   /exceed(?:ed|s)?\s+(?:the\s+)?maximum (?:allowed )?(?:input|prompt) length/,
   // "Prompt has 40,000 tokens, but the configured context size is 32,768 tokens"
   /context size is [\d,]+ tokens/,
+  // "Unable to submit request because the input token count is 1056234 but model only supports up to 1048576."
+  /input token count is [\d,]+ but (?:the )?model only supports up to [\d,]+/,
+  // "The decoder prompt (length 8359) is longer than the maximum model length of 8192."
+  /prompt \(length [\d,]+\) is longer than the maximum model length of [\d,]+/,
   // Chinese wording: the prompt or the context named as too long or over its maximum length.
   /prompt\s*(?:超长|超長|过长|過長)/,
   /(?:输入|輸入)(?:内容|內容)?(?:过长|過長|超长|超長)/,

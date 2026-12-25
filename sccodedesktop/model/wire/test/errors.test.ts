@@ -457,6 +457,8 @@ describe('isContextOverflowMessage (errors without a status: inside a stream alr
     ['输入与最大输出 token 之和超过模型上限 32768', true],
     ['Input tokens exceed the configured limit of 272000 tokens. Your messages resulted in 285163 tokens.', true],
     ['Request body too large for gpt-4o model. Max size: 8000 tokens.', true],
+    ['Unable to submit request because the input token count is 1056234 but model only supports up to 1048576. Reduce the input token count and try again.', true],
+    ['The decoder prompt (length 8359) is longer than the maximum model length of 8192. Make sure that `max_model_len` is no smaller than the number of text tokens.', true],
     ['输入 token 数量超过模型上限 32768', true],
     // Over a limit that a shorter conversation does not change.
     ['您的账户本月 token 用量超过模型上限，请充值后再试', false],
