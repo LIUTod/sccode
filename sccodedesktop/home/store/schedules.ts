@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import type { TurnReason } from '../format/facts.ts';
 import type { Home } from './home.ts';
 import { renameOver } from './over.ts';
 
@@ -62,6 +63,28 @@ export interface ScheduleRun {
   readonly at: string;
   readonly session?: string;
   readonly why?: string;
+  /** How it came out, once it has ended: in a line of its own there. */
+  readonly end?: RunEnd;
+}
+
+/**
+ * How a run came out, written when it ended, so that nobody reads its session again to know. A line without a schedule:
+ * whoever reads the list and knows nothing of these passes it over. A run that goes on after all has a later one.
+ */
+export interface RunEnd {
+  readonly session: string;
+  readonly ended: string;
+  readonly state: TurnReason;
+  readonly error?: string;
+  /** How long its own work took, and the tokens it spent. */
+  readonly ms: number;
+  readonly tokens: number;
+  /** What needed a yes and was refused, no one being there. */
+  readonly refused?: number;
+  /** The day's limit for all schedules ended it, not its own budget. */
+  readonly capped?: true;
+  /** The last the agent said in it, as one plain line. */
+  readonly said?: string;
 }
 
 export const DEFAULT_RUN_BUDGET = 200_000;
@@ -426,22 +449,32 @@ export function changeSchedule(home: Home, id: string, change: ScheduleChange, n
 
 const runsFile = (home: Home): string => join(home.root, 'schedule-runs.jsonl');
 
-/** Notes a run, or a time it was not made, at the end of the list. */
-export function noteRun(home: Home, run: ScheduleRun): void {
+function addLines(home: Home, lines: readonly object[]): void {
   const path = runsFile(home);
   // A last line cut short by a power loss is ended first, so it does not swallow this one.
   const before = existsSync(path) ? readFileSync(path, 'utf8') : '';
-  appendFileSync(path, `${before === '' || before.endsWith('\n') ? '' : '\n'}${JSON.stringify(run)}\n`);
+  appendFileSync(path, `${before === '' || before.endsWith('\n') ? '' : '\n'}${lines.map((line) => `${JSON.stringify(line)}\n`).join('')}`);
+}
+/** Notes a run, or a time it was not made, at the end of the list. */
+export const noteRun = (home: Home, run: ScheduleRun): void => addLines(home, [run]);
+/** Notes how runs came out. */
+export function noteRunEnds(home: Home, ends: readonly RunEnd[]): void {
+  if (ends.length > 0) addLines(home, ends);
 }
 
-/** What is written of the runs, the latest first; a line that cannot be read is passed over. */
+/** What is written of the runs, the latest first, each with how it came out; a line that cannot be read is passed over. */
 function* runsBack(home: Home): Generator<ScheduleRun> {
   const path = runsFile(home);
   if (!existsSync(path)) return;
+  /** By session: the last one said, which stands after its run in the list. */
+  const ends = new Map<string, RunEnd>();
   for (const line of readFileSync(path, 'utf8').split('\n').reverse()) {
     try {
-      const run = JSON.parse(line) as Partial<ScheduleRun> | null;
-      if (typeof run?.schedule === 'string' && typeof run.at === 'string') yield run as ScheduleRun;
+      const its = JSON.parse(line) as Partial<ScheduleRun & RunEnd> | null;
+      if (typeof its?.schedule === 'string' && typeof its.at === 'string') {
+        const end = its.session === undefined ? undefined : ends.get(its.session);
+        yield { ...its, ...(end === undefined ? {} : { end }) } as ScheduleRun;
+      } else if (typeof its?.session === 'string' && typeof its.ended === 'string' && !ends.has(its.session)) ends.set(its.session, its as RunEnd);
     } catch {
       continue;
     }
@@ -458,13 +491,13 @@ export function readRuns(home: Home, which: { readonly schedule?: string; readon
   return runs;
 }
 
-/** The last run of each of these schedules, the latest first; none of one that has not run yet. */
-export function lastRuns(home: Home, schedules: readonly string[]): ScheduleRun[] {
+/** The last run of each of these schedules, the latest first; none of one that has not run yet. `made`: times it was not run passed over. */
+export function lastRuns(home: Home, schedules: readonly string[], made = false): ScheduleRun[] {
   const wanted = new Set(schedules);
   const runs: ScheduleRun[] = [];
   for (const run of runsBack(home)) {
     if (wanted.size === 0) break;
-    if (wanted.delete(run.schedule)) runs.push(run);
+    if ((!made || run.session !== undefined) && wanted.delete(run.schedule)) runs.push(run);
   }
   return runs;
 }

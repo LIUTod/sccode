@@ -6,7 +6,7 @@ import { basename, join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { keepSession, openHome, sessionFolder } from '@sccode/home/store';
+import { keepSession, noteRun, noteRunEnds, openHome, readRuns, sessionFolder } from '@sccode/home/store';
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Model, Request as ModelRequest } from '@sccode/kernel';
 
@@ -455,6 +455,66 @@ describe('schedules, from a face', () => {
     expect(await ask({ kind: 'send', session: last, text: 'And the other ones?' })).toMatchObject({ ok: true });
     await until(() => notices.slice(before).some((notice) => notice.notice === 'turn' && !notice.running));
     expect(await lasts()).toEqual(answered);
+  });
+
+  it('how a run came out is written down as it ends, with its last words: asked for later, no session is read', async () => {
+    const answers = [said('', [{ tool: 'shell', args: { command: 'true' } }]), said('All **412** pass.\n\n- one was slow'), said('Yes, the others too.')];
+    const { ask, project, notices, home } = await setup(() => answers.shift()!, { now: () => now });
+    const { schedule } = await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task: 'Run the tests.', project, every: { kind: 'day', at: '03:00' }, budget: 5000 } });
+    const ended = (): number => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length;
+    const { ran } = await ask<{ ran: string }>({ kind: 'run-schedule', schedule: schedule.id });
+    await until(() => ended() === 1);
+    const end = { session: ran, ended: now.toISOString(), state: 'done', tokens: 22, ms: 0, said: 'All 412 pass. one was slow' };
+    expect(readRuns(home)).toEqual([{ schedule: schedule.id, name: 'Run the tests.', at: now.toISOString(), session: ran, end }]);
+    // What the person goes on with there is theirs, and changes nothing of it.
+    await ask({ kind: 'open', session: ran });
+    await ask({ kind: 'send', session: ran, text: 'And the other ones?' });
+    await until(() => ended() === 2);
+    expect(readRuns(home)).toEqual([expect.objectContaining({ end })]);
+    const runs = async () => (await ask<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', schedule: schedule.id })).runs;
+    const { ended: _, ...kept } = end;
+    expect(await runs()).toEqual([{ schedule: schedule.id, name: 'Run the tests.', at: now.toISOString(), ...kept }]);
+    // Its session is gone: what came of it stays, and there is nothing to open.
+    rmSync(sessionFolder(home, ran).dir, { recursive: true });
+    expect(await runs()).toEqual([{ schedule: schedule.id, name: 'Run the tests.', at: now.toISOString(), ...kept, gone: true }]);
+  });
+
+  it('the runs of a home from before: read from their sessions once, and written down then', async () => {
+    const { ask, project, notices, home, open, asking } = await setup(() => said('Done.'), { now: () => now });
+    const { schedule } = await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task: 'Run the tests.', project, every: { kind: 'day', at: '03:00' }, budget: 5000 } });
+    const { ran } = await ask<{ ran: string }>({ kind: 'run-schedule', schedule: schedule.id });
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+    // As it was written then: a line for each run, and nothing of how it went.
+    const file = join(home.root, 'schedule-runs.jsonl');
+    const before = readFileSync(file, 'utf8').split('\n').filter((line) => line.includes('"schedule"')).join('\n');
+    writeFileSync(file, `${before}\n${JSON.stringify({ schedule: schedule.id, name: 'Run the tests.', at: '2026-12-16T03:00:00.000Z', session: '20261216T030000Z-gone' })}\n`);
+    const later = asking(open());
+    const { runs } = await later<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', schedule: schedule.id });
+    expect(runs).toMatchObject([{ session: '20261216T030000Z-gone', gone: true }, { session: ran, state: 'done', tokens: 11, said: 'Done.' }]);
+    expect(readRuns(home).map((run) => run.end?.state)).toEqual([undefined, 'done']);
+    expect(readFileSync(file, 'utf8').startsWith(before)).toBe(true);
+  });
+
+  it('the days before today in one answer: how many runs of each task came out how, by the person\'s day', async () => {
+    const { ask, project, home } = await setup(() => said('Done.'), { now: () => now });
+    const add = async (task: string): Promise<string> => (await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task, project, every: { kind: 'day', at: '03:00' }, budget: 5000 } })).schedule.id;
+    const [tests, links] = [await add('Run the tests.'), await add('Look at the links.')];
+    const run = (schedule: string, due: string, state?: 'done' | 'failed', n = 0): void => {
+      const session = `20261201T000000Z-${String(n)}`;
+      noteRun(home, { schedule, due, at: due, ...(state === undefined ? { why: 'sccode was not running then' } : { session }) });
+      if (state !== undefined) noteRunEnds(home, [{ session, ended: due, state, ms: 1, tokens: 1 }]);
+    };
+    run(tests, '2026-12-03T23:59:00.000Z', 'done', 1);
+    run(tests, '2026-12-04T00:00:00.000Z', 'done', 2);
+    run(tests, '2026-12-04T12:00:00.000Z', 'failed', 3);
+    run(links, '2026-12-16T03:00:00.000Z');
+    run(tests, '2026-12-17T03:00:00.000Z', 'done', 4);
+    const { runs, days } = await ask<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', days: 14 });
+    expect(days).toEqual({ [tests]: { '2026-12-04': { done: 1, failed: 1 }, '2026-12-17': { done: 1 } }, [links]: { '2026-12-16': { missed: 1 } } });
+    expect(runs.map((one) => one.schedule)).toEqual([tests, links]);
+    // One alone, and the runs of one of its days.
+    expect((await ask<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', schedule: tests, days: 30 })).days).toEqual({ [tests]: { '2026-12-03': { done: 1 }, '2026-12-04': { done: 1, failed: 1 }, '2026-12-17': { done: 1 } } });
+    expect((await ask<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', schedule: tests, day: '2026-12-04' })).runs.map((one) => one.state)).toEqual(['failed', 'done']);
   });
 });
 

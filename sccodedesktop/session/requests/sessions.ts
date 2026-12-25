@@ -5,11 +5,12 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 
-import { addSchedule, badEvery, bringBack, changeSchedule, changeSettings, holderGone, keepProject, keepSession, lastRuns, latest, localZone, markMissed, moveAside, next, noteRun, purge, readRecord, readRuns, readSchedules, sessionFolder, settleShelf, TRASH_DAYS, type Every, type Schedule, type ScheduleChange, type ScheduleRun } from '@sccode/home/store';
-import type { TurnReason } from '@sccode/home/format';
+import { addSchedule, badEvery, bringBack, changeSchedule, changeSettings, holderGone, keepProject, keepSession, lastRuns, latest, localZone, markMissed, moveAside, next, noteRun, noteRunEnds, purge, readRecord, readRuns, readSchedules, sessionFolder, settleShelf, TRASH_DAYS, type Every, type RunEnd, type Schedule, type ScheduleChange, type ScheduleRun } from '@sccode/home/store';
+import type { Line, TurnReason } from '@sccode/home/format';
 import { real } from '@sccode/hands';
 
 import { capped, PAUSED_THEN, type Together } from '../allowance.ts';
+import { dayStart } from '../clock.ts';
 import { type Digest, dayIn } from '../digest.ts';
 import { doingOf, follow, type Doing } from '../doing.ts';
 import { goesByItself } from '../goal.ts';
@@ -19,7 +20,7 @@ import { whileAway } from '../report.ts';
 import { nameOf, scheduleView, type ScheduleView } from '../schedule.ts';
 import { empty, shelfOf, titles } from '../summary.ts';
 import type { Session } from '../session.ts';
-import { askTitle, greets } from '../titles.ts';
+import { askTitle, greets, plainLine } from '../titles.ts';
 import { transcript } from '../transcript.ts';
 import { noteSpent } from '../usage.ts';
 import type { HostArea, HostParts } from './kit.ts';
@@ -51,18 +52,21 @@ export interface DeletedView {
   readonly until: string;
 }
 
-/** A time a schedule came due or was run by hand: how it went, for those that began. */
-export interface RunView extends ScheduleRun {
+/**
+ * A time a schedule came due or was run by hand: how it went, for those that began (what the person did in its session
+ * later is not in it). Without a state, and with a session: nothing is known of it any more.
+ */
+export interface RunView extends Omit<ScheduleRun, 'end'>, Partial<Omit<RunEnd, 'session' | 'ended' | 'state'>> {
   readonly state?: TurnReason | 'running';
-  readonly error?: string;
-  /** How long its own work took, and the tokens it spent (what the person did in that session later is not in them). */
-  readonly ms?: number;
-  readonly tokens?: number;
-  /** What needed a yes and was refused, no one being there. */
-  readonly refused?: number;
-  /** The day's limit for all of them ended it, not its own budget. */
-  readonly capped?: true;
+  /** Its session is not there any more. */
+  readonly gone?: true;
 }
+
+/** How a run went, as far as its session's record says. */
+type Went = Partial<Omit<RunEnd, 'session' | 'state'>> & Pick<RunView, 'state'>;
+
+/** How many runs came out how: by a schedule's id, and a day of the person's (`2026-12-23`). One not made is `missed`, one nothing is known of `unknown`. */
+export type RunDays = Readonly<Record<string, Readonly<Record<string, Readonly<Partial<Record<TurnReason | 'running' | 'missed' | 'unknown', number>>>>>>>;
 
 export type Requests =
   /** What the person sets about a session: its name ('' for none of theirs), pinned, archived. */
@@ -84,8 +88,11 @@ export type Requests =
   | { readonly kind: 'run-schedule'; readonly schedule: string }
   /** What holds for all of them together, what is given changed first: every one paused or going on; the tokens their runs may spend in a day (null: no limit). */
   | { readonly kind: 'all-schedules'; readonly paused?: boolean; readonly cap?: number | null }
-  /** Its runs, the latest first: ten unless more are asked for. Without `schedule`, the last run of each there is. */
-  | { readonly kind: 'schedule-runs'; readonly schedule?: string; readonly limit?: number }
+  /**
+   * Its runs, the latest first: ten unless more are asked for, or those of one of the person's days (`day`). Without
+   * `schedule`, the last run of each there is. `days`: how those of so many days came out as well, today's among them.
+   */
+  | { readonly kind: 'schedule-runs'; readonly schedule?: string; readonly limit?: number; readonly day?: string; readonly days?: number }
   /** The next times something would run, as the person writes when; or why it cannot be used. */
   | { readonly kind: 'when-next'; readonly every: Every; readonly timeZone?: string };
 export type Answers =
@@ -99,7 +106,7 @@ export type Answers =
   | { readonly schedule: ScheduleView }
   | { readonly together: Together }
   | { readonly ran: string }
-  | { readonly runs: readonly RunView[] }
+  | { readonly runs: readonly RunView[]; readonly days?: RunDays }
   | { readonly next: readonly string[]; readonly bad?: string };
 export type Notices =
   /** A session's line in the lists changed, or it left them (deleted). */
@@ -116,6 +123,8 @@ const MOST_NAMELESS = 3;
 /** How many of the next times are said as the person writes when. */
 const NEXT_TIMES = 3;
 const RUNS = 10;
+/** The last words of a run are kept so long: a line or two of a list. */
+const SAID = 300;
 /** How long the runs' records are read before other work is let through: less than a frame. */
 const SLICE_MS = 10;
 
@@ -366,49 +375,91 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
     }
   };
   /** How a run went, from its session's record: the turns of its own, not what the person did there later. */
-  const howItWent = (run: ScheduleRun, session: string): RunView => {
-    const { lines } = readRecord(sessionFolder(home, session));
+  const howItWent = (lines: readonly Line[], working: boolean): Went => {
     const { turns } = transcript(lines);
     const person = turns.findIndex((turn) => turn.by === 'person');
     const its = person < 0 ? turns : turns.slice(0, person);
     const end = its.at(-1);
-    if (end === undefined) return run;
-    const working = parts.sessions().some((one) => one.id === session && one.running);
+    if (end === undefined) return {};
     const mine = new Set(its.map((turn) => turn.n));
     const refused = whileAway(lines, '').refused.filter((one) => mine.has(one.turn)).length;
+    const said = plainLine(its.flatMap((turn) => turn.items).flatMap((item) => (item.kind === 'words' && item.who === 'agent' && item.handoff !== true ? [item.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')] : [])).at(-1) ?? '', SAID);
     return {
-      ...run,
+      ...(end.ended === undefined ? {} : { ended: end.ended }),
       state: end.state === 'running' && !working ? 'lost' : end.state,
       tokens: its.reduce((sum, turn) => sum + turn.tokens, 0),
       ms: its.reduce((sum, turn) => sum + (Date.parse(turn.ended ?? parts.now().toISOString()) - Date.parse(turn.started)), 0),
       ...(end.error === undefined ? {} : { error: end.error }),
       ...(refused === 0 ? {} : { refused }),
       ...(capped(end) ? { capped: true } : {}),
+      ...(said === '' ? {} : { said }),
     };
   };
-
-  /** Those looked at before, by session: as they were while the record is the same. One under way is read each time. */
-  const known = new Map<string, { readonly size: number; readonly mtimeMs: number; readonly view: RunView }>();
-  const runView = (run: ScheduleRun): RunView => {
-    if (run.session === undefined) return run;
-    const { size, mtimeMs } = statSync(sessionFolder(home, run.session).records, { throwIfNoEntry: false }) ?? { size: 0, mtimeMs: 0 };
-    const had = known.get(run.session);
-    if (had !== undefined && had.size === size && had.mtimeMs === mtimeMs) return had.view;
-    const view = howItWent(run, run.session);
-    if (view.state === 'running') known.delete(run.session);
-    else known.set(run.session, { size, mtimeMs, view });
-    return view;
+  /** Whether that is how it came out: one cut short by a crash may be taken up again, and has not ended for good. */
+  const isEnd = (went: Went): went is Omit<RunEnd, 'session'> & Went => went.ended !== undefined && went.state !== undefined && went.state !== 'running';
+  /** A run is over, or goes on after all and is over again: how it came out is written down. */
+  const noteEnd = (session: Session): void => {
+    const lines = session.lines();
+    // Begun by a schedule, and not gone on with by the person yet.
+    if (lines.find((line) => line.kind === 'turn-start')?.by !== 'schedule' || lines.some((line) => line.kind === 'turn-start' && line.by === 'person')) return;
+    const went = howItWent(lines, false);
+    // Of a session carried on from one, the run is the other's.
+    if (!isEnd(went) || !readRuns(home).some((run) => run.session === session.id)) return;
+    noteRunEnds(home, [{ session: session.id, ...went }]);
   };
-  const runViews = async (runs: readonly ScheduleRun[]): Promise<RunView[]> => {
-    const views: RunView[] = [];
+
+  /** Those of a home from before, or cut short, by session: as they were while the record is the same. */
+  const known = new Map<string, { readonly size: number; readonly mtimeMs: number; readonly went: Went }>();
+  /** `found`: how those came out that were not written down. */
+  const wentOf = (run: ScheduleRun, session: string, found: RunEnd[]): Went => {
+    const working = parts.sessions().find((one) => one.id === session && one.running);
+    if (working !== undefined && !working.lines().some((line) => line.kind === 'turn-start' && line.by === 'person')) return howItWent(working.lines(), true);
+    if (run.end !== undefined) return run.end;
+    const folder = sessionFolder(home, session);
+    const its = statSync(folder.records, { throwIfNoEntry: false });
+    if (its === undefined) return {};
+    const had = known.get(session);
+    if (had !== undefined && had.size === its.size && had.mtimeMs === its.mtimeMs) return had.went;
+    const went = howItWent(readRecord(folder).lines, false);
+    if (isEnd(went)) found.push({ session, ...went });
+    known.set(session, { size: its.size, mtimeMs: its.mtimeMs, went });
+    return went;
+  };
+  /** Goes through runs, letting other work through between. */
+  const through = async (runs: readonly ScheduleRun[], look: (run: ScheduleRun, went: Went) => void): Promise<void> => {
+    const found: RunEnd[] = [];
     let since = performance.now();
     for (const run of runs) {
-      views.push(runView(run));
+      look(run, run.session === undefined ? {} : wentOf(run, run.session, found));
       if (performance.now() - since < SLICE_MS) continue;
       await new Promise((done) => setImmediate(done));
       since = performance.now();
     }
+    try {
+      noteRunEnds(home, found);
+    } catch {
+      // It cannot be written now: they are read again another time.
+    }
+  };
+  const runViews = async (runs: readonly ScheduleRun[]): Promise<RunView[]> => {
+    const views: RunView[] = [];
+    await through(runs, ({ end: _end, ...run }, { ended: _ended, ...went }) => {
+      views.push({ ...run, ...went, ...(run.session === undefined || existsSync(sessionFolder(home, run.session).records) ? {} : { gone: true as const }) });
+    });
     return views;
+  };
+  const dayOf = (run: ScheduleRun): string => dayIn(zone, new Date(run.due ?? run.at));
+  /** Late or on time, a run is made after it was due: none of these days is before the first one's beginning. */
+  const runDays = async (count: number, schedule: string | undefined): Promise<RunDays> => {
+    const from = dayStart(new Date(dayStart(parts.now(), zone).getTime() - (count - 1) * 86_400_000 + 43_200_000), zone).toISOString();
+    const there = new Set(schedule === undefined ? readSchedules(home).map((one) => one.id) : [schedule]);
+    const days: Record<string, Record<string, Partial<Record<string, number>>>> = {};
+    await through(readRuns(home, { since: from }).filter((run) => there.has(run.schedule) && (run.due ?? run.at) >= from), (run, { state }) => {
+      const how = run.session === undefined ? 'missed' : (state ?? 'unknown');
+      const its = ((days[run.schedule] ??= {})[dayOf(run)] ??= {});
+      its[how] = (its[how] ?? 0) + 1;
+    });
+    return days;
   };
 
   let purged = '';
@@ -463,7 +514,10 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
           setTogether(request);
           return { together: parts.allowance.view() };
         case 'schedule-runs':
-          return { runs: await runViews(request.schedule === undefined ? lastRuns(home, readSchedules(home).map((one) => one.id)) : readRuns(home, { schedule: request.schedule, limit: request.limit ?? RUNS })) };
+          return {
+            runs: await runViews(request.schedule === undefined ? lastRuns(home, readSchedules(home).map((one) => one.id)) : request.day !== undefined ? readRuns(home, { schedule: request.schedule }).filter((run) => dayOf(run) === request.day) : readRuns(home, { schedule: request.schedule, limit: request.limit ?? RUNS })),
+            ...(request.days === undefined ? {} : { days: await runDays(request.days, request.schedule) }),
+          };
         case 'when-next': {
           const timeZone = request.timeZone ?? zone;
           const bad = badZone(timeZone) ?? badEvery(request.every);
@@ -474,10 +528,17 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
     heard(session, event) {
       // Words as they stream, the session's own or a member's, change nothing told here.
       if (event.kind === 'live' || (event.kind === 'member' && event.event.kind === 'live')) return;
-      // The model set up a schedule, or took one away (`schedule.ts`).
-      if (event.kind === 'fact' && event.line.kind === 'call' && /^schedule\.(add|remove)$/.test(event.line.tool)) scheduling.add(event.line.id);
+      // The model set up a schedule, changed one or took one away (`schedule.ts`).
+      if (event.kind === 'fact' && event.line.kind === 'call' && /^schedule\.(add|change|remove)$/.test(event.line.tool)) scheduling.add(event.line.id);
       if (event.kind === 'fact' && event.line.kind === 'result' && scheduling.delete(event.line.call)) parts.tell({ notice: 'schedules-changed' });
-      if (event.kind === 'turn' && !event.running) void name(session).catch(() => undefined);
+      if (event.kind === 'turn' && !event.running) {
+        try {
+          if (event.goesOn !== true) noteEnd(session);
+        } catch {
+          // It cannot be written now: read from its session when it is asked for.
+        }
+        void name(session).catch(() => undefined);
+      }
       const line = event.kind === 'fact' ? event.line.kind : undefined;
       soon(session.id, { doing: true, ...(event.kind === 'turn' || line === 'turn-start' || line === 'undo' || line === 'set' || line === 'command' || (event.kind === 'fact' && event.line.kind === 'said' && event.line.who === 'person') ? { listed: true as const } : {}) });
     },

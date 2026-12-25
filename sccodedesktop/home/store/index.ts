@@ -9,7 +9,7 @@ export { approvalOf, approveServices, changeService, expandService, projectServi
 export { joinLine, pastedServices, plainJson, splitLine } from './pasted.ts';
 export { readSignIn, writeSignIn, type SignIn } from './signins.ts';
 export { readSkillSettings, setSkill, skillKey, type SkillSettings, type SkillSource } from './skills.ts';
-export { addSchedule, badEvery, DEFAULT_RUN_BUDGET, due, LATE_MS, latest, localZone, markMissed, markRan, next, readSchedules, removeSchedule, settleAfterSleep, type Every, type Schedule, changeSchedule, lastRuns, noteRun, readRuns, startOf, type ScheduleChange, type ScheduleRun } from './schedules.ts';
+export { addSchedule, badEvery, DEFAULT_RUN_BUDGET, due, LATE_MS, latest, localZone, markMissed, markRan, next, readSchedules, removeSchedule, settleAfterSleep, type Every, type Schedule, changeSchedule, lastRuns, noteRun, noteRunEnds, readRuns, startOf, type RunEnd, type ScheduleChange, type ScheduleRun } from './schedules.ts';
 export { BadSettings, changeModels, homeModels, readModels, type Models, type ModelSettings, type RawModels } from './models.ts';
 export { holderGone, nameThisProcess, startedAt, thisProcess, type Holder } from './holder.ts';
 export { guardIn, holds, letGo, takeLock } from './lock.ts';

@@ -1,13 +1,13 @@
 /** Schedules: when each is due, in local time; the latest missed run once, never a pile; one-time ones go. */
 
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { openHome } from './home.ts';
-import { addSchedule, badEvery, changeSchedule, due, latest, markRan, next, noteRun, readRuns, readSchedules, removeSchedule, settleAfterSleep, startOf, type Schedule } from './schedules.ts';
+import { addSchedule, badEvery, changeSchedule, due, lastRuns, latest, markRan, next, noteRun, noteRunEnds, readRuns, readSchedules, removeSchedule, settleAfterSleep, startOf, type Schedule } from './schedules.ts';
 
 const made: string[] = [];
 afterAll(() => {
@@ -175,6 +175,25 @@ describe('its runs', () => {
     expect(readRuns(home).map((run) => run.session ?? run.why)).toEqual(['b', 'sccode was not running then', 'a']);
     noteRun(home, { schedule: 's-1', at: '2026-12-18T05:00:00.000Z', session: 'c' });
     expect(readRuns(home, { schedule: 's-1', limit: 2 }).map((run) => run.session ?? run.why)).toEqual(['c', 'sccode was not running then']);
+  });
+
+  it('how one came out, in a line of its own that whoever knows nothing of it passes over; the last one said holds', () => {
+    const root = mkdtempSync(join(tmpdir(), 'sccode-schedules-'));
+    made.push(root);
+    const home = openHome(join(root, '.sccode'), '');
+    noteRun(home, { schedule: 's-1', at: '2026-12-16T01:00:00.000Z', session: 'a' });
+    noteRun(home, { schedule: 's-1', at: '2026-12-17T01:00:00.000Z', session: 'b' });
+    noteRunEnds(home, [{ session: 'a', ended: '2026-12-16T01:04:00.000Z', state: 'failed', error: 'no network', ms: 240_000, tokens: 12 }]);
+    noteRunEnds(home, [{ session: 'a', ended: '2026-12-16T01:09:00.000Z', state: 'done', ms: 500_000, tokens: 40, said: 'All 412 pass.' }]);
+    noteRunEnds(home, []);
+    expect(readRuns(home)).toEqual([
+      { schedule: 's-1', at: '2026-12-17T01:00:00.000Z', session: 'b' },
+      { schedule: 's-1', at: '2026-12-16T01:00:00.000Z', session: 'a', end: { session: 'a', ended: '2026-12-16T01:09:00.000Z', state: 'done', ms: 500_000, tokens: 40, said: 'All 412 pass.' } },
+    ]);
+    expect(lastRuns(home, ['s-1'])).toEqual([{ schedule: 's-1', at: '2026-12-17T01:00:00.000Z', session: 'b' }]);
+    // A run is a line with a schedule: these have none.
+    const lines = readFileSync(join(home.root, 'schedule-runs.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as object);
+    expect(lines.map((line) => 'schedule' in line)).toEqual([true, true, false, false]);
   });
 });
 
