@@ -27,6 +27,10 @@ export const docks = (tool: Tool): boolean => AT_RIGHT.includes(tool);
 const WAITS: readonly Tool[] = ['browser', 'terminal', 'files'];
 export const waits = (tool: Tool): boolean => WAITS.includes(tool);
 
+/** Those about the whole app, not the session in front: larger, in the middle of the page (`styles/sections.css`). */
+const WIDE: readonly Tool[] = ['settings', 'memory', 'grown', 'skills', 'sessions', 'tasks', 'usage', 'projects'];
+export const wide = (tool: Tool): boolean => WIDE.includes(tool);
+
 /** Whether a page this wide holds a docked window and the conversation. */
 export const roomToDock = (page: number): boolean => page >= DOCK_LEAST + CHAT_LEAST;
 

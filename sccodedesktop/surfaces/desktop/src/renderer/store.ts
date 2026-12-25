@@ -19,7 +19,7 @@ import { projectOf } from './belongs.ts';
 import { KEY_WHAT } from './approving.ts';
 import { bridge } from './bridge.ts';
 import { keyOf } from './keyed.ts';
-import { docks, folded, openAt, putAt, putDown, standsAt, takenFrom, waits, type Side } from './dock.ts';
+import { docks, folded, openAt, putAt, putDown, standsAt, takenFrom, waits, wide, type Side } from './dock.ts';
 import { back, closed, lately, putBack, type Closed } from './lasttabs.ts';
 import { getPrefs } from './prefs.ts';
 import { connectClient, cutOff, failure, type Asking } from './client.ts';
@@ -82,6 +82,8 @@ export interface Panel {
   readonly full: boolean;
   /** For the changes: one turn's only. */
   readonly turn?: number | undefined;
+  /** Of one about the whole app: the session's own that was open, which is there again when this one closes. */
+  readonly under?: Panel | undefined;
 }
 
 /** Where a conversation is to be shown: at one of its turns, with words marked in it (`place.ts`). */
@@ -713,7 +715,8 @@ export const actions = {
     // What was left in the input where no session was in front comes into the first one there is.
     if (!behind && (from !== undefined || typedIn(BENCH))) takeOver(from ?? BENCH, id);
     if (!behind) going += 1;
-    set({ sessions: { ...state.sessions, [id]: fromOpen(answer) }, tabs: [...state.tabs, id], ...(behind ? {} : { ...front(id), panels: { ...state.panels, [state.active]: undefined } }) });
+    const open = state.panels[state.active];
+    set({ sessions: { ...state.sessions, [id]: fromOpen(answer) }, tabs: [...state.tabs, id], ...(behind ? {} : { ...front(id), panels: { ...state.panels, [state.active]: open === undefined || !wide(open.tool) ? open : open.under } }) });
     await asNew(id, answer);
     return id;
   },
@@ -936,7 +939,10 @@ export const actions = {
       return;
     }
     const same = open?.tool === tool && turn === undefined;
-    set({ pop: undefined, panels: { ...state.panels, [state.active]: same ? undefined : { tool, full: open?.full ?? false, turn } }, ...seen(state.active, tool) });
+    const under = open === undefined || wide(open.tool) ? open?.under : open;
+    // One about the whole app keeps the session's own under it; that one, pressed, is there as it was.
+    const next = same ? open.under : under?.tool === tool && turn === undefined ? under : { tool, full: open?.full ?? false, turn, ...(wide(tool) ? { under } : {}) };
+    set({ pop: undefined, panels: { ...state.panels, [state.active]: next }, ...seen(state.active, tool) });
   },
 
   /** Shows a tool in a session's page if it is not there yet: the way it was last used, beside the conversation or in its small window. */
@@ -952,10 +958,10 @@ export const actions = {
     if (state.away[id]?.includes(tool) === true) set(seen(id, tool));
   },
 
-  /** Closed: nothing of it stays at the right, but for what goes on in it by itself. */
+  /** Closed: nothing of it stays at the right, but for what goes on in it by itself. Where one about the whole app was, the session's own is there again. */
   closePanel(): void {
     const open = state.panels[state.active];
-    set({ panels: { ...state.panels, [state.active]: undefined }, ...(open === undefined ? {} : shut(state.active, open.tool)) });
+    set({ panels: { ...state.panels, [state.active]: open?.under }, ...(open === undefined ? {} : shut(state.active, open.tool)) });
   },
 
   /** Out of sight and kept: its mark is in the strip until it is closed. Members and commands have theirs while they are at work. */

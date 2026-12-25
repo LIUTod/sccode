@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 
 import { Empty } from './controls.tsx';
 import { extending } from './extending.ts';
-import { atRight, docks, dockWidth, roomToDock, waits } from './dock.ts';
+import { atRight, docks, dockWidth, roomToDock, waits, wide } from './dock.ts';
 import { Icon } from './icons.tsx';
 import { phrase, t } from './i18n.ts';
 import { Members } from './members.tsx';
@@ -53,9 +53,6 @@ export const TITLES: Readonly<Record<Tool, string>> = {
   sessions: phrase('会话|tabs'),
   projects: phrase('项目'),
 };
-
-/** Those about the whole app, not the session in front: larger, in the middle of the page (`styles/sections.css`). */
-const WIDE: ReadonlySet<Tool> = new Set(['settings', 'memory', 'grown', 'skills', 'sessions', 'tasks', 'usage', 'projects']);
 
 /** What a window holds: the same whether it floats, fills the page or is docked. */
 export function Body({ panel }: { readonly panel: Pick<Panel, 'tool' | 'turn'> }) {
@@ -127,12 +124,12 @@ export function SmallWindow() {
   /** Held at the right edge: let go there, it docks. */
   const [aimed, setAimed] = useState(false);
   if (panel === undefined) return null;
-  const wide = WIDE.has(panel.tool);
+  const large = wide(panel.tool);
 
   const drag = (event: React.PointerEvent<HTMLElement>): void => {
     const element = box.current;
     const stage = element?.parentElement?.getBoundingClientRect();
-    if (element === null || stage === undefined || panel.full || wide || event.button !== 0 || (event.target as HTMLElement).closest('button') !== null) return;
+    if (element === null || stage === undefined || panel.full || large || event.button !== 0 || (event.target as HTMLElement).closest('button') !== null) return;
     const start = element.getBoundingClientRect();
     const dx = event.clientX - start.left;
     const dy = event.clientY - start.top;
@@ -179,8 +176,8 @@ export function SmallWindow() {
   const page = document.querySelector<HTMLElement>('.page');
 
   return (
-    <section ref={box} className={`panel ${wide ? 'wide' : `at-${corner}`} is-${panel.tool}`} aria-label={t(TITLES[panel.tool])}>
-      <header className="panel-head" title={wide ? t('双击放大') : t('拖动移动位置，双击放大')} onPointerDown={drag} onDoubleClick={(event) => (event.target as HTMLElement).closest('button') === null && morph(() => actions.toggleFull())}>
+    <section ref={box} className={`panel ${large ? 'wide' : `at-${corner}`} is-${panel.tool}`} aria-label={t(TITLES[panel.tool])}>
+      <header className="panel-head" title={large ? t('双击放大') : t('拖动移动位置，双击放大')} onPointerDown={drag} onDoubleClick={(event) => (event.target as HTMLElement).closest('button') === null && morph(() => actions.toggleFull())}>
         <span className="panel-title">{t(TITLES[panel.tool])}</span>
         <HeadExtra tool={panel.tool} />
         {docks(panel.tool) ? (

@@ -15,7 +15,7 @@ import { terminals, terms } from '../terminals.ts';
 import { TermView } from '../termview.ts';
 import { withCard } from './card.ts';
 import { counters, keepNumbers } from './smooth.ts';
-import { approveAll, pause, present, press, running, sizeTo, until, type AreaWalk } from './kit.ts';
+import { approveAll, pause, present, press, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
 const click = (selector: string): void => {
   const element = document.querySelector<HTMLElement>(selector);
@@ -77,6 +77,26 @@ function twice(): boolean {
   return first > 0 && first === second;
 }
 
+/** A window about the whole app leaves the session's own there: it is seen again when that one closes. */
+async function under(step: Walk['step']): Promise<void> {
+  if (!present('.panel.is-changes')) toggleSmallWindow('changes');
+  await until(() => present('.panel.is-changes'), 4000);
+  toggleSmallWindow('settings');
+  await until(() => present('.panel.is-settings'), 4000);
+  press('Escape');
+  await until(() => present('.panel.is-changes'), 3000);
+  await step('pan-under', [['pan-under-back', () => present('.panel.is-changes') && document.querySelectorAll('.panel').length === 1]]);
+  press('Escape');
+  const gone = await until(() => !present('.panel'), 3000);
+  toggleSmallWindow('changes');
+  toggleSmallWindow('usage');
+  await until(() => present('.panel.is-usage'), 3000);
+  toggleSmallWindow('changes');
+  await until(() => present('.panel.is-changes'), 3000);
+  press('Escape');
+  await step('pan-under-shut', [['pan-under-gone', () => gone && !present('.panel')]]);
+}
+
 export const walk: AreaWalk = {
   titles: {
     'pan-auto': '成員在幹活：最右側自動多一格',
@@ -100,6 +120,7 @@ export const walk: AreaWalk = {
     'pan-suspended': '開終端，再開沒有網頁的瀏覽器，兩個都掛到後台',
     'pan-both-wait': '最右側終端和瀏覽器各一格，沒有窗口擋著對話',
     'pan-one-line': '右側有細列時打開大窗：和輸入框一條線', 'pan-same-sides': '左右兩邊都對齊',
+    'pan-under': '大窗關掉：會話原來的小窗還在', 'pan-under-back': '設置開過又關，回來的是改動', 'pan-under-gone': '再按一次 Esc，都關了',
     'pan-back': '點終端那一格：小窗回來',
     'pan-back-small': '是小窗，那一格讓開，瀏覽器的還在',
     'pan-swapped': '再點瀏覽器那一格：換成瀏覽器，終端回到最右側',
@@ -191,6 +212,8 @@ export const walk: AreaWalk = {
     await step('pan-members-done', [['pan-ended', () => words('.panel .group .sub .count') === '2' && document.querySelectorAll('.panel .group').length === 1]]);
     await show('turns');
     await step('pan-turns', [['pan-gone', () => !present('.side-strip')], ['pan-turn-bright', () => getComputedStyle(document.querySelector('.turn-row b')!).color === getComputedStyle(document.querySelector('.panel')!).color]]);
+
+    await under(step);
 
     // Taken by its title to the right edge: where it goes is shown, and let go there it docks; let go short of it, it does not.
     await sizeTo(1180, 860);
@@ -389,7 +412,11 @@ export const walk: AreaWalk = {
         menus = Math.max(menus, document.querySelectorAll('.dock .pop').length);
       }
       document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-      if (present('.panel')) press('Escape');
+      // The last of them is about the whole app: under it is the session's own.
+      for (let at = 0; at < 2 && present('.panel'); at += 1) {
+        press('Escape');
+        await pause(200);
+      }
       await until(() => !present('.panel') && !present('.dock .pop'), 3000);
       await pause(600);
     };

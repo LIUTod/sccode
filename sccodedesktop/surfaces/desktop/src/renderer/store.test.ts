@@ -503,3 +503,43 @@ describe('a turn that ended while something at work in it is to begin the next',
     expect([said, its()]).toEqual([['未完成：no service'], { running: false, goesOn: false, unread: true }]);
   });
 });
+
+describe('a window about the whole app over a session’s own', () => {
+  it('leaves that one there when it closes, by its key, by its button or for a new session; another tool takes its place', async () => {
+    const { actions, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port);
+    await actions.open('a');
+    const now = (id = 'a'): unknown => ((open) => open && [open.tool, open.turn, open.full])(getState().panels[id]);
+    actions.togglePanel('changes', 2);
+    actions.togglePanel('settings');
+    expect(now()).toEqual(['settings', undefined, false]);
+    // Through several of them, and made to fill the page meanwhile.
+    actions.togglePanel('usage');
+    actions.toggleFull();
+    actions.closePanel();
+    expect(now()).toEqual(['changes', 2, false]);
+    actions.togglePanel('settings');
+    actions.togglePanel('settings');
+    expect(now()).toEqual(['changes', 2, false]);
+    // Its own button, pressed while it is covered, shows it as it was.
+    actions.togglePanel('settings');
+    actions.togglePanel('changes');
+    expect(now()).toEqual(['changes', 2, false]);
+    actions.togglePanel('settings');
+    actions.togglePanel('turns');
+    expect(now()).toEqual(['turns', undefined, false]);
+    actions.togglePanel('projects');
+    const begun = actions.newSession('/work');
+    await answers(port, { said: { open: { session: 'new' } } });
+    await begun;
+    expect([getState().active, now(), now('new')]).toEqual(['new', ['turns', undefined, false], undefined]);
+    actions.activate('a');
+    actions.closePanel();
+    expect(now()).toBeUndefined();
+    // On the workbench there is nothing under it.
+    actions.togglePanel('settings');
+    actions.closePanel();
+    expect(now()).toBeUndefined();
+  });
+});
