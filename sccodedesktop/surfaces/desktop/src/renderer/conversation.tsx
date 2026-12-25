@@ -152,7 +152,7 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still, goin
           </div>
         )}
       </div>
-      <div className="acts">
+      <div className={`acts${going === undefined ? '' : ' unheard'}`}>
         {at === undefined ? null : <time dateTime={at}>{clock(at)}</time>}
         {text === '' ? null : <CopyWords text={() => wordsOf(text)} label={t('复制')} icon />}
         {tag === undefined && still !== true ? (

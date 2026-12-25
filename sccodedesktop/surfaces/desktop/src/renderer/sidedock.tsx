@@ -162,7 +162,7 @@ function Column({ dock }: { readonly dock: Docked }) {
   return (
     <aside ref={box} className="side-dock" style={{ width: dockWidth(asked, page()) }} aria-label={title}>
       <div className="dock-grip" role="separator" aria-orientation="vertical" aria-label={t('调整宽度')} aria-valuenow={dockWidth(asked, page())} tabIndex={0} title={t('拖动调整宽度，双击恢复默认')} onPointerDown={drag} onKeyDown={keys} onDoubleClick={() => actions.setDockWidth(DOCK_WIDTH)} />
-      <header className="dock-head">
+      <header className={`dock-head${dock.tool === 'changes' ? ' for-changes' : ''}`}>
         <span className="panel-title">{title}</span>
         <HeadExtra tool={dock.tool} />
         <button type="button" className="icon" data-act="undock" aria-label={t('恢复为小窗')} title={t('恢复为小窗')} onClick={() => morph(() => actions.undock(), '.side-dock')}>

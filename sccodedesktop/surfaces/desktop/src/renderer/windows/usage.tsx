@@ -173,7 +173,7 @@ function Table({ days, total, day: seen }: { readonly days: readonly UsageDay[];
             .filter((day) => day.tokens > 0 || day.turns > 0)
             .reverse()
             .map((day) => (
-              <tr key={day.day} className={day === seen ? 'seen' : undefined} onClick={() => day.tokens > 0 && press(day.day)}>
+              <tr key={day.day} className={day === seen ? 'seen' : day.tokens > 0 ? 'any' : undefined} onClick={() => day.tokens > 0 && press(day.day)}>
                 <th scope="row">
                   <button type="button" aria-pressed={day === seen} disabled={day.tokens === 0}>
                     {day === days.at(-1) ? t('今天') : day.day.slice(5)}

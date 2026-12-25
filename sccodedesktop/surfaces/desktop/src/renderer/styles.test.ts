@@ -25,6 +25,36 @@ export function selectorsOf(css: string): string[] {
   return found.filter((one) => !one.startsWith('@'));
 }
 
+/** `text` cut at the signs `cut` finds, but not at those in brackets. */
+function outside(text: string, cut: RegExp): string[] {
+  let deep = 0;
+  const flat = [...text].map((sign) => {
+    if (sign === ')' || sign === ']') deep -= 1;
+    const kept = deep > 0 && cut.test(sign) ? '\0' : sign;
+    if (sign === '(' || sign === '[') deep += 1;
+    return kept;
+  });
+  const found: string[] = [];
+  let from = 0;
+  for (const part of flat.join('').split(cut)) {
+    found.push(text.slice(from, from + part.length));
+    from += part.length + 1;
+  }
+  return found.map((one) => one.trim()).filter((one) => one !== '');
+}
+
+/** Whether the last part of a selector says by a class, an attribute or a name of its own which elements it is for. */
+function named(last: string): boolean {
+  const choice = /^:(?:is|where)\((.*)\)$/s.exec(last)?.[1];
+  if (choice !== undefined) return outside(choice, /,/).every(named);
+  return /[.#[]/.test(last.replace(/\(.*\)/gs, '')) || last === 'webview';
+}
+/** What a rule with `:has()` is for, where that is another element than the one it looks into. */
+const besideHas = (selector: string): string | undefined => {
+  const parts = outside(selector, /[\s>+~]/);
+  return parts.slice(0, -1).some((part) => part.includes(':has(')) && !parts.at(-1)!.includes(':has(') ? parts.at(-1) : undefined;
+};
+
 /** Changed on purpose where it is said: the size of the conversation's words by the settings, the function menu by its area. */
 const MEANT = new Set(['msg', 'fn', 'fn-list']);
 
@@ -59,6 +89,21 @@ describe('the styles', () => {
     for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.css') && !['app.css', 'index.css', 'platform.css'].includes(name)))
       for (const one of selectorsOf(readFileSync(join(FOLDER, file), 'utf8'))) if (!/[.#]|^:(root|lang)|^::highlight|^html|^\d+%$|^(from|to)$/.test(one)) loose.push(`${file}: ${one}`);
     expect(loose).toEqual([]);
+  });
+
+  // The browser keeps one list of what all such rules are for. With any element in it, or every button, whatever comes or
+  // goes anywhere has the styles of all those worked out again: 50 ms each time in a page of twelve thousand elements.
+  it('a rule that looks into an element with :has() names by a class what else it is for', () => {
+    const loose = readdirSync(FOLDER)
+      .filter((name) => name.endsWith('.css'))
+      .flatMap((file) =>
+        [...readFileSync(join(FOLDER, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/[^{};]+(?=\{)/g)]
+          .flatMap(([rule]) => outside(rule, /,/))
+          .filter((one) => !one.startsWith('@') && !named(besideHas(one) ?? '.'))
+          .map((one) => `${file}: ${one}`),
+      );
+    expect(loose).toEqual([]);
+    expect(['.a:has(> .b) > *', '.a:has(> .b) > :not(.b, :is(i, b))', '.a:has(> .b) > :is(time, button)', '.a:has(> .b) > .c svg', '.a:has(> .b) > .c', '.a:has(> .b) > :is(.c, .d:hover)', '.a:has(> .b)', '.a > button'].map((one) => named(besideHas(one) ?? '.'))).toEqual([false, false, false, false, true, true, true, true]);
   });
 
   it('reads the selectors of rules, and leaves out what stands in a query', () => {

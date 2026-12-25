@@ -88,7 +88,7 @@ export function Where() {
     };
   }, [folder, working, moves]);
   return (
-    <div className="where">
+    <div className={`where${git === undefined || folder === undefined ? '' : ' branched'}`}>
       <button
         ref={button}
         type="button"

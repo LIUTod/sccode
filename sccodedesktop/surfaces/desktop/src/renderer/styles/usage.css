@@ -49,8 +49,8 @@
 .use-table td b { font-weight: 500; color: var(--fg); }
 .use-table tbody th button { height: 24px; margin: 0; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent; color: inherit; font-size: inherit; text-align: left; }
 .use-table tbody th button:disabled { opacity: 1; }
-.use-table tbody tr:has(button:enabled) { cursor: pointer; }
-.use-table tbody tr:not(.seen):has(button:enabled):hover > * { background: var(--hover); }
+.use-table tbody :is(.any, .seen) { cursor: pointer; }
+.use-table tbody .any:hover > * { background: var(--hover); }
 .use-table tbody .seen > * { background: var(--hover-strong); color: var(--fg); }
 
 /* What the days, or the one looked at, went to. */

@@ -240,7 +240,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .where .branch code { font-family: var(--mono); font-size: 12px; line-height: 1; }
 .where .branch svg { width: 13px; height: 13px; flex: none; }
 /* The branch has the arrow of the two, where it is shown */
-.where:has(> .branch) > [data-tool] > svg:last-child { display: none; }
+.where.branched > [data-tool] > svg:last-child { display: none; }
 .where .dirty { flex: none; font-style: normal; font-size: 12px; color: var(--fg-2); margin-left: 6px; }
 
 /* Row 1: the sessions. The lens is the active tab's shape, in the page's material, flaring into the page. */
@@ -424,9 +424,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .acts { display: flex; align-items: center; gap: 2px; height: 20px; margin-bottom: calc(-1 * var(--say-gap, 16px)); opacity: 0; transition: opacity var(--t-press) linear; }
 .msg.person:hover .acts, .msg.person:focus-within .acts { opacity: 1; }
 /* Words not in the record yet: what is said of that stays in view, where the rest of the row comes under the pointer. */
-.acts:has(> .on-its-way) { opacity: 1; }
+.acts.unheard { opacity: 1; }
 .acts > .on-its-way { font-size: 12px; line-height: 20px; padding: 0 8px; color: var(--fg-3); white-space: nowrap; }
-.msg.person:not(:hover, :focus-within) .acts:has(> .on-its-way) > :not(.on-its-way) { opacity: 0; }
+.msg.person:not(:hover, :focus-within) .acts.unheard > :is(time, button) { opacity: 0; }
 .acts > button { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 20px; flex: none; border: 0; background: transparent; color: var(--fg-3); font-size: 12px; padding: 0 8px; border-radius: var(--r-pill); white-space: nowrap; }
 /* 按得到的比看得見的高：上面 4 */
 .acts > button::before { content: ""; position: absolute; inset: -4px 0 0; }

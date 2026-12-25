@@ -492,9 +492,9 @@
 .panel.is-files:has(.fs) { height: min(620px, calc(100% - var(--tools-h) - var(--composer-h) - 44px)); }
 .stage.full .panel.is-files { height: auto; }
 :is(.is-files, .is-changes) .panel-head .segmented, .dock-head .segmented { flex: none; width: 168px; margin-right: 8px; padding: 2px; }
-.is-changes .panel-head .segmented, .dock-head:has(+ .panel-body > .review) .segmented { width: auto; }
+.is-changes .panel-head .segmented, .dock-head.for-changes .segmented { width: auto; }
 :is(.is-files, .is-changes) .panel-head .segmented button, .dock-head .segmented button { height: 26px; }
-.is-changes .panel-head .segmented button, .dock-head:has(+ .panel-body > .review) .segmented button { padding: 0 12px; white-space: nowrap; }
+.is-changes .panel-head .segmented button, .dock-head.for-changes .segmented button { padding: 0 12px; white-space: nowrap; }
 :is(.is-files, .is-changes) .panel-head .segmented .thumb, .dock-head .segmented .thumb { top: 2px; bottom: 2px; }
 /* 鋪滿時分區挨着標題，像圖紙 */
 .stage.full :is(.is-files, .is-changes) .panel-title { flex: none; margin-right: 12px; }
