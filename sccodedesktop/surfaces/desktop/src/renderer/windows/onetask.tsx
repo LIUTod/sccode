@@ -82,29 +82,40 @@ function Words({ schedule, writing, onWriting, count }: { readonly schedule: Sch
   const [whole, setWhole] = useState(false);
   /** Typed, and not counted yet. */
   const open = useRef<string | undefined>(undefined);
+  /** What was not saved before this writing: it goes on from there, and Escape goes back to it. */
+  const before = useRef<Draft | undefined>(undefined);
   const write = (text: string): void => {
     open.current = text;
     setTyped(text);
     // Kept as it is written: the program may end meanwhile.
-    keepDraft(schedule.id, { ...draftOf(schedule), task: text, words: true });
+    keepDraft(schedule.id, { ...(before.current ?? { ...draftOf(schedule), words: true }), task: text });
   };
   const end = (keep: boolean): void => {
     const its = open.current;
     open.current = undefined;
     if (its === undefined) return;
-    // Let go of only once it is saved, and not when more was written meanwhile.
-    const drop = (): void => (drafts.get().of[schedule.id]?.task === its ? keepDraft(schedule.id, undefined) : undefined);
-    if (!keep || its.trim() === '' || its.trim() === schedule.task) drop();
-    else void count(its.trim()).then((saved) => (saved ? drop() : undefined));
+    const had = before.current;
+    const task = its.trim();
+    // Not when more was written meanwhile.
+    const leaves = (to: Draft | undefined): void => (drafts.get().of[schedule.id]?.task === its ? keepDraft(schedule.id, to) : undefined);
+    // Only the words are saved here: what else was not saved still is not.
+    const rest = had !== undefined && unsavedOf(schedule, { ...had, task: schedule.task }) !== undefined ? { ...had, task } : undefined;
+    if (!keep || task === '') leaves(had);
+    else if (task === schedule.task) leaves(rest);
+    else void count(task).then((saved) => (saved ? leaves(rest) : undefined));
   };
   const latest = useRef(end);
   latest.current = end;
   useEffect(() => () => latest.current(true), []);
   useLayoutEffect(() => {
     if (!writing) return;
-    setTyped(schedule.task);
+    before.current = drafts.get().of[schedule.id];
+    const kept = before.current?.task ?? '';
+    open.current = kept.trim() === '' || kept === schedule.task ? undefined : kept;
+    const from = open.current ?? schedule.task;
+    setTyped(from);
     field.current?.focus({ preventScroll: true });
-    field.current?.setSelectionRange(schedule.task.length, schedule.task.length);
+    field.current?.setSelectionRange(from.length, from.length);
   }, [writing]);
   useLayoutEffect(() => {
     const its = box.current;

@@ -287,6 +287,18 @@ async function halfWritten(step: Walk['step'], id: string): Promise<void> {
     ['task-half', () => stays],
     ['task-refused-said', () => kept && /ENOSPC/.test(words('.sentence-problem')) && /有未保存的修改/.test(words('.task-draft')) && !present(field)],
   ]);
+  // Opened again it is written on from what was kept, and Escape goes back to that.
+  click('[data-act="edit"]');
+  await until(() => present(field), 2000);
+  await pause(100);
+  const goes = document.querySelector<HTMLTextAreaElement>(field)?.value;
+  type(field, `${task} 换一种说法`);
+  press('Escape', document.querySelector(field));
+  await until(() => !present(field), 2000);
+  await step('task-refused-on', [
+    ['task-kept-opens', () => goes === `${task} 先看日志。`],
+    ['task-kept-back', () => stood(id)?.task === task && drafts.get().of[id]?.task === `${task} 先看日志。` && /有未保存的修改/.test(words('.task-draft'))],
+  ]);
   // What was changed meanwhile stays when the words are saved.
   await take('mode', '只读');
   await until(() => stood(id)?.mode === 'read-only', 3000);
@@ -702,6 +714,9 @@ export const walk: AreaWalk = {
     'task-refused': '寫好的任務內容沒有存成',
     'task-half': '整個窗口失去焦點時，寫了一半的任務內容不存，也不關上',
     'task-refused-said': '寫明原因，寫的字還在，頂上有「有未保存的修改」',
+    'task-refused-on': '沒存成的文字再打開',
+    'task-kept-opens': '接著沒存成的那些字寫',
+    'task-kept-back': '按 Escape 回到沒存成的那些字，不丟',
     'task-refused-again': '再存一次',
     'task-refused-only': '只送任務內容；期間改過的權限、預算還在',
     'task-refused-kept': '存成了，草稿才清掉',
