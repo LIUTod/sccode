@@ -46,6 +46,16 @@ function cut(one: Element, right: number): number {
   return least;
 }
 
+/** Scrolled out of what it scrolls in: it is there and nobody sees it. */
+function away(one: Element, top: number, bottom: number): boolean {
+  for (let at = one.parentElement; at !== null; at = at.parentElement) {
+    if (getComputedStyle(at).overflowY === 'visible') continue;
+    const box = at.getBoundingClientRect();
+    if ((top + bottom) / 2 < box.top || (top + bottom) / 2 > box.bottom) return true;
+  }
+  return false;
+}
+
 /** Every line of words that is seen, but for running text (it wraps where it wraps) and code. */
 function pieces(root: Element): Piece[] {
   const found: Piece[] = [];
@@ -58,7 +68,7 @@ function pieces(root: Element): Piece[] {
     const range = document.createRange();
     range.selectNodeContents(node);
     const box = range.getClientRects()[0];
-    if (box === undefined || box.width < 2 || box.bottom < shown.top || box.top > shown.bottom) continue;
+    if (box === undefined || box.width < 2 || box.bottom < shown.top || box.top > shown.bottom || away(one, box.top, box.bottom)) continue;
     const zoom = box.height === 0 || (one as HTMLElement).offsetHeight === 0 ? 1 : one.getBoundingClientRect().height / (one as HTMLElement).offsetHeight || 1;
     found.push({ words: node.textContent!.trim().slice(0, 22), one, left: box.left, right: cut(one, box.right), middle: (box.top + box.bottom) / 2, base: box.top + ascent(getComputedStyle(one)) * zoom });
   }
@@ -124,7 +134,7 @@ export function nearMisses(within = 'body'): string[] {
   // A glyph and the words after it.
   for (const glyph of root.querySelectorAll('svg')) {
     const box = glyph.getBoundingClientRect();
-    if (box.width < 8 || box.width > 24 || !glyph.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (box.width < 8 || box.width > 24 || !glyph.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || away(glyph, box.top, box.bottom)) continue;
     const middle = (box.top + box.bottom) / 2;
     const beside = all.find((one) => one.left >= box.right - 1 && one.left - box.right < 16 && Math.abs(one.middle - middle) < 8);
     if (beside !== undefined && Math.abs(beside.middle - middle) > 1.1) said.push(`glyph: ${round(middle - beside.middle)} from the middle of “${beside.words}”`);
