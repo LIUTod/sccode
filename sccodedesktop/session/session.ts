@@ -43,6 +43,7 @@ import { sidesSpentSince, type AsideGround } from './side.ts';
 import { todoHand } from './todo.ts';
 import { give, put } from './give.ts';
 import { noticeSeed } from './grow.ts';
+import { keepNextGoal, nextGoalIn } from './nextgoal.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
 import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal } from './goal.ts';
 import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, sectionsOf, systemText, type Section } from './prompt.ts';
@@ -573,6 +574,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const at = handing.findIndex((one) => one.text === line.text);
       if (at >= 0) handing.splice(at, 1);
     }
+    if (line.kind === 'set' && line.what === 'goal' && goalSoon === undefined) keepNextGoal(goalFile, undefined);
     // A member's result: from now on its spending is read from its record.
     emit({ kind: 'fact', line });
     written(line);
@@ -630,10 +632,13 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   }
   /** The goal (`goal.ts`), if any; one set while a turn runs, begun when it ends; the model's word on it, written then. */
   let goal: Goal | undefined = goalOf(settings['goal']);
-  let goalSoon: NextGoal | undefined;
+  const goalFile = join(folder.dir, 'next-goal.json');
+  let goalSoon: NextGoal | undefined = memberOf === undefined ? nextGoalIn(goalFile) : undefined;
   const nextGoal = (next: NextGoal | undefined): void => {
     if (next === goalSoon) return;
     goalSoon = next;
+    // Begun, and the record not to be written now: it stays in the file until it is there (`taken`).
+    if (next !== undefined || !unwritten.some((one) => one.what === 'goal')) keepNextGoal(goalFile, next);
     emit({ kind: 'goal-next', ...(next === undefined ? {} : { goal: next }) });
   };
   let verdict: { state: 'done' | 'blocked'; why: string } | undefined;
@@ -2449,6 +2454,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       goalTurn();
     },
     goalState(state, because) {
+      // The turn it waited for is over: sccode stopped in it.
+      if (goalSoon !== undefined && running === undefined) startGoal(goalSoon);
       if (goalSoon !== undefined) {
         // Not begun yet, it is the one meant; ended, neither it nor the one it was to take the place of goes on.
         const { held: _held, ...next } = goalSoon;

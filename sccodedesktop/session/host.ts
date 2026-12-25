@@ -668,8 +668,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     // One no longer in the settings is written as that session had it: the person chooses here as they do there.
     const label = set === undefined ? said : labelOf(name, set, thinking);
     if (along !== undefined && label !== undefined) opened.setModel(made.model, label, 'window' in made ? made.window : undefined, last === undefined || last === name ? 'person' : 'app');
-    // Being worked on when sccode closed, and not among those taken up again (`carryOn`): it waits for the person.
-    if (!unattended && opened.goal()?.state === 'active') opened.goalState('paused', NOT_TAKEN_UP);
+    // Being worked on when sccode closed, or to be after the turn it stopped in, and not among those taken up again (`carryOn`): it waits for the person.
+    if (!unattended && (opened.goal()?.state === 'active' || opened.goalNext() !== undefined)) opened.goalState('paused', NOT_TAKEN_UP);
     return entry;
   };
   /**

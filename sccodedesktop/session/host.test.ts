@@ -1163,6 +1163,31 @@ describe('carrying on after the program stopped', () => {
     expect(await ask({ kind: 'goal', session: id })).toMatchObject({ ok: true, goal: { state: 'paused', why: 'sccode was closed, and it was not taken up again' } });
   });
 
+  it('a goal that waited for the turn sccode stopped in, opened by the person: paused, and said why, in the place of the one before; the person\'s turn is not gone on with', async () => {
+    const { ask, host, project } = setup([said('Tidied.')]);
+    await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    const at = (s: number): string => new Date(Date.now() - 60_000 + s * 1000).toISOString();
+    const id = '20261222T000008Z-beef';
+    const folder = sessionFolder(host.home, id);
+    mkdirSync(folder.files, { recursive: true });
+    const lines = [
+      { kind: 'session', at: at(0), format: 1, id, project, app: 'sccode test', parent: null, from: null },
+      { kind: 'set', at: at(1), what: 'goal', to: { text: 'The one before.', budget: { turns: 5 }, state: 'done', from: 0 }, by: 'person' },
+      { kind: 'turn-start', at: at(2), n: 1, after: 0, by: 'person' },
+      { kind: 'said', at: at(2), who: 'person', text: 'Look around.' },
+    ];
+    writeFileSync(folder.records, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
+    writeFileSync(join(folder.dir, 'next-goal.json'), JSON.stringify({ text: 'Tidy up.', budget: { turns: 1 } }));
+    expect(host.carryOn()).toEqual([]);
+    const opened = await ask({ kind: 'open', session: id });
+    expect(opened).toMatchObject({ ok: true, running: false });
+    expect(opened).not.toHaveProperty('goalNext');
+    expect(await ask({ kind: 'goal', session: id })).toMatchObject({ goal: { text: 'Tidy up.', state: 'paused', why: 'sccode was closed, and it was not taken up again' }, used: { turns: 0 } });
+    expect(existsSync(join(folder.dir, 'next-goal.json'))).toBe(false);
+    await ask({ kind: 'goal', session: id, state: 'active' });
+    await until(() => readRecord(folder).lines.some((line) => line.kind === 'set' && line.what === 'goal' && (line.to as { state: string }).state === 'out'));
+  });
+
   it('a tab closed leaves what goes on in it: a command left running, a goal; once nothing does, the session is closed', async () => {
     // It ends when the test lets it: on a slow computer a turn takes longer than a command of a second or two.
     const { ask, project, notices } = setup([said('', [{ tool: 'shell', args: { command: 'until [ -e go ]; do sleep 0.1; done; echo built > built.txt', background: true } }]), said('Started.')]);

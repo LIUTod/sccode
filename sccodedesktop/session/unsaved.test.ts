@@ -523,9 +523,13 @@ describe('a goal set in a turn that breaks at its record', () => {
     expect([session.goalNext(), session.running]).toEqual([undefined, false]);
     expect(told.findLast((event) => event.kind === 'goal-next')).toEqual({ kind: 'goal-next' });
     expect(session.goal()).toMatchObject({ text: 'Second.', state: 'paused', why: `the last turn failed: ${FULL}` });
+    // Nowhere else until the record has it.
+    const waits = join(session.folder.dir, 'next-goal.json');
+    expect(JSON.parse(readFileSync(waits, 'utf8'))).toMatchObject({ text: 'Second.' });
     disk.full = () => false;
     session.goalState('active');
     await until(() => session.goal()?.state === 'out' && !session.running);
+    expect(existsSync(waits)).toBe(false);
     expect(session.goalUse()).toMatchObject({ turns: 1 });
     expect(check(session.lines())).toEqual({ broken: [], unfinished: false });
   });

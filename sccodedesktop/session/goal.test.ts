@@ -1,6 +1,6 @@
 /** A goal: turn after turn while it is open and the budget lasts; the model says when it is done or needs the person. */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import type { Confinement } from '@sccode/hands';
 import type { Line } from '@sccode/home/format';
-import { openHome } from '@sccode/home/store';
+import { openHome, sessionFolder } from '@sccode/home/store';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
 import { goalNews as goalNewsOf, goalTurnOf, used, type Goal } from './goal.ts';
@@ -33,9 +33,9 @@ type Step = (request: Request) => Answer | Failure;
 function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'sccode-goal-'));
   made.push(root);
-  const home = openHome(join(root, '.sccode'), APP_SEED);
-  const project = join(root, 'project');
-  mkdirSync(project);
+  const home = more.home ?? openHome(join(root, '.sccode'), APP_SEED);
+  const project = more.project ?? join(root, 'project');
+  if (more.project === undefined) mkdirSync(project);
   const requests: Request[] = [];
   const model: Model = {
     async ask(request) {
@@ -505,6 +505,58 @@ describe('a goal set while a turn runs', () => {
     session.goalState('active');
     await settled(() => session.goal()?.state === 'out');
     expect(turnsBy(session)).toEqual(['person', 'app']);
+  });
+});
+
+describe('sccode gone in the turn a goal waits for', () => {
+  /** A session copied as it is on the disk in the middle of its turn, as a crash leaves it, and opened from there. */
+  const crashed = async (during: (session: Session) => void, steps: Step[], first?: (session: Session) => void) => {
+    let session!: Session;
+    let copy!: string;
+    const root = mkdtempSync(join(tmpdir(), 'sccode-goal-'));
+    made.push(root);
+    const project = join(root, 'project');
+    mkdirSync(project);
+    const home = openHome(join(root, '.sccode'), APP_SEED);
+    const answers: Step[] = [...(first === undefined ? [] : [() => said('First.')]), () => (during(session), (copy = join(root, 'copy')), cpSync(home.root, copy, { recursive: true }), said('Yes.'))];
+    ({ session } = setup(answers, { home, project }));
+    first?.(session);
+    if (first === undefined) await session.send('Look around.');
+    else await settled(() => copy !== undefined);
+    session.stop();
+    await settled(() => !session.running);
+    const left = openHome(copy, APP_SEED);
+    // The program that held it is gone.
+    rmSync(sessionFolder(left, session.id).lock, { recursive: true });
+    return setup(steps, { home: left, project, id: session.id }).session;
+  };
+
+  it('it is there when the session is opened again; what is said of it is about it', async () => {
+    const session = await crashed((one) => one.setGoal('Tidy up.', { turns: 1 }, true), [() => said('Tidied.')]);
+    expect(session.goalNext()).toEqual({ text: 'Tidy up.', budget: { turns: 1 }, auto: true });
+    session.goalState('paused', 'closed');
+    expect([session.goalNext(), session.goal()]).toMatchObject([undefined, { text: 'Tidy up.', state: 'paused', why: 'closed' }]);
+    session.goalState('active');
+    await settled(() => session.goal()?.state === 'out' && !session.running);
+    expect(goalNews(session)).toHaveLength(1);
+  });
+
+  it('paused before it began, it is that still; ended, or begun, it is not there again', async () => {
+    const held = await crashed((one) => (one.setGoal('Tidy up.', { turns: 1 }), one.goalState('paused')), []);
+    held.goalState('paused', 'closed');
+    expect(held.goal()).toMatchObject({ state: 'paused' });
+    expect(held.goal()).not.toHaveProperty('why');
+    expect((await crashed((one) => (one.setGoal('Tidy up.', { turns: 1 }), one.goalState('ended')), [])).goalNext()).toBeUndefined();
+    const begun = await crashed(() => {}, [], (one) => (void one.send('Look around.'), one.setGoal('Tidy up.', { turns: 5 })));
+    expect([begun.goalNext(), begun.goal()]).toMatchObject([undefined, { text: 'Tidy up.', state: 'active' }]);
+  });
+
+  it('that turn is gone on with first, for the goal it was of; then it begins', async () => {
+    const session = await crashed((one) => one.setGoal('Second.', { turns: 1 }), [() => said('', [library('goal.done', { summary: 'The first is done.' })]), () => said('Done.'), () => said('Tidied.')], (one) => one.setGoal('First.', { turns: 9 }));
+    expect([session.goal()?.text, session.goalNext()?.text]).toEqual(['First.', 'Second.']);
+    await session.run('sccode stopped and started again.', 'app', 2);
+    await settled(() => session.goal()?.state === 'out' && !session.running);
+    expect(session.goal()).toMatchObject({ text: 'Second.' });
   });
 });
 
