@@ -78,6 +78,18 @@ describe('a side question', () => {
     expect(shown()).toEqual(['Why? /  / done', 'More to it.\n\nAnd more. / It goes on. / done']);
   });
 
+  it('the service does not have any more, with words that still waited: the next has all of them', async () => {
+    const { asides, ask, port, shown, broke } = await over();
+    await ask('First.');
+    broke();
+    await ask('Second.', 'there is no side question x');
+    expect(shown()).toEqual(['First. /  / failed', 'Second. /  / failed']);
+    asides.again('s');
+    const again = await went(port);
+    expect([again.aside, again.text]).toEqual([undefined, 'First.\n\nSecond.']);
+    expect(shown()).toEqual(['First. /  / running', 'Second. /  / running']);
+  });
+
   it('the service does not have any more: the next is one of its own', async () => {
     const { ask, tell, shown } = await over();
     await ask('Why?');

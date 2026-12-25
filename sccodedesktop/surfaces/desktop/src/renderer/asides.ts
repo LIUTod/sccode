@@ -30,8 +30,10 @@ export const asides = {
     const goesOn = had !== undefined && had.open && had.id !== undefined && had.gone !== true;
     // What its record did not take waits, and goes with this one; asked again, it is among that.
     const again = goesOn && had.problem !== undefined && had.asked.includes(text);
-    put(session, goesOn ? { ...had, problem: undefined, asked: again ? had.asked : [...had.asked, text] } : { ...NO_TALK, asked: [text], past: had?.id });
-    const answer = await actions.ask({ kind: 'aside', session, text, ...(goesOn ? { aside: had.id! } : {}) });
+    // Where the service does not have it any more, they wait nowhere but here.
+    const all = goesOn || had?.open !== true || had.gone !== true ? [text] : [...had.asked.filter((one) => one !== text), text];
+    put(session, goesOn ? { ...had, problem: undefined, asked: again ? had.asked : [...had.asked, text] } : { ...NO_TALK, asked: all, past: had?.id });
+    const answer = await actions.ask({ kind: 'aside', session, text: all.join('\n\n'), ...(goesOn ? { aside: had.id! } : {}) });
     const problem = failure(answer);
     const now = talkOf(session);
     if (problem !== undefined && now !== undefined && now.asked.includes(text)) put(session, { ...now, problem, gone: true });
