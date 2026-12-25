@@ -39,6 +39,8 @@ export interface Draft {
   readonly pastes?: readonly Paste[] | undefined;
   /** What its `@` names stand for. */
   readonly mentions?: readonly Mention[] | undefined;
+  /** Where the caret was when these words were set aside: it stands there again when they are back, once. */
+  readonly at?: readonly [number, number] | undefined;
 }
 
 const empty = (draft: Draft): boolean => draft.text.trim() === '' && draft.chip === undefined && (draft.quotes ?? []).length === 0 && (draft.pastes ?? []).length === 0;
@@ -54,16 +56,21 @@ export function drafted(all: Readonly<Record<string, Draft>>, id: string, draft:
   return Object.fromEntries(Object.entries(empty(draft) ? others : { ...others, [id]: draft }).slice(-DRAFTS));
 }
 
-/** Words that were not taken, with all that went with them, in the input again: after what has been written there since, as words given back are. */
-export function backIn(now: Draft, was: Draft): Draft {
+const NO_DRAFT: Draft = { text: '' };
+
+/** Words that were not taken, with all that went with them, in the input again: after what has been written there since, as words given back are; where a goal is being changed (`goaldraft.ts`), with what was set aside for it, `files` too. */
+export function backIn(now: Draft, was: Draft, files: readonly string[] = []): Draft {
+  const goal = now.chip?.goal;
+  if (goal?.stood !== undefined) return { ...now, chip: { ...now.chip!, goal: { ...goal, stood: { draft: backIn(goal.stood.draft, was), files: [...goal.stood.files, ...files] } } } };
   const typed = now.text.trimEnd();
   const both = <T,>(some: readonly T[] | undefined, more: readonly T[] | undefined): readonly T[] | undefined => (some === undefined ? more : more === undefined ? some : [...some, ...more]);
-  return { text: typed === '' ? was.text : `${typed}\n${was.text}`, chip: now.chip ?? was.chip, quotes: both(now.quotes, was.quotes), pastes: both(now.pastes, was.pastes), mentions: both(now.mentions, was.mentions) };
+  return { text: typed === '' ? was.text : `${typed}\n${was.text}`, chip: now.chip ?? was.chip, quotes: both(now.quotes, was.quotes), pastes: both(now.pastes, was.pastes), mentions: both(now.mentions, was.mentions), at: now.at };
 }
 
+/** How long it is, all in: with what is set aside while a goal is changed. */
+const charactersOf = ({ text, pastes = [], quotes = [], chip }: Draft): number => [...pastes, ...quotes].reduce((sum, one) => sum + one.text.length, text.length) + (chip?.goal?.stood === undefined ? 0 : charactersOf(chip.goal.stood.draft));
 /** Those that outlast a restart. */
-export const lasting = (all: Readonly<Record<string, Draft>>): Readonly<Record<string, Draft>> =>
-  Object.fromEntries(Object.entries(all).filter(([, draft]) => [draft.text, ...(draft.pastes ?? []).map((one) => one.text), ...(draft.quotes ?? []).map((one) => one.text)].reduce((sum, text) => sum + text.length, 0) <= DRAFT_CHARACTERS));
+export const lasting = (all: Readonly<Record<string, Draft>>): Readonly<Record<string, Draft>> => Object.fromEntries(Object.entries(all).filter(([, draft]) => charactersOf(draft) <= DRAFT_CHARACTERS));
 
 /** Words said in a project: what was typed, and in which session. */
 export interface Said {
@@ -166,7 +173,6 @@ const SAID_KEY = 'sccode.said';
 /** Projects whose words are kept. */
 const PROJECTS = 20;
 
-const NO_DRAFT: Draft = { text: '' };
 const drafts = live<{ readonly all: Readonly<Record<string, Draft>> }>({ all: read<Record<string, Draft>>(DRAFTS_KEY, {}) });
 let timer: ReturnType<typeof setTimeout> | undefined;
 const flush = (): void => {
@@ -183,15 +189,17 @@ export const draftOf = (id: string): Draft => drafts.get().all[id] ?? NO_DRAFT;
 export const typedIn = (id: string): boolean => !empty(draftOf(id));
 /** Follows one part of a session's draft: its mark, its quotes, its pastes, its names. */
 export const useDraft = <P>(id: string, select: (draft: Draft) => P): P => drafts.use(({ all }) => select(all[id] ?? NO_DRAFT));
-export function keepDraft(id: string, change: Partial<Draft>): void {
-  drafts.set(({ all }) => ({ all: drafted(all, id, { ...(all[id] ?? NO_DRAFT), ...change }) }));
+/** The whole of a session's draft, in the place of what it was. */
+export function setDraft(id: string, draft: Draft): void {
+  drafts.set(({ all }) => ({ all: drafted(all, id, draft) }));
   timer ??= setTimeout(flush, 400);
 }
+export const keepDraft = (id: string, change: Partial<Draft>): void => setDraft(id, { ...draftOf(id), ...change });
 const took = new Map<string, string>();
 /** What was typed and added in one session is another's from here on: the one opened in its place. */
 export function takeOver(from: string, to: string): void {
   keepDraft(to, draftOf(from));
-  keepDraft(from, { text: '', chip: undefined, quotes: undefined, pastes: undefined, mentions: undefined });
+  setDraft(from, NO_DRAFT);
   took.set(to, from);
 }
 /** Whose files to begin with, once. */
@@ -201,10 +209,7 @@ export function tookFrom(id: string): string | undefined {
   return from;
 }
 /** Words given back to a session's input, after what is there. */
-export function giveBack(id: string, text: string): void {
-  const typed = draftOf(id).text.trimEnd();
-  keepDraft(id, { text: typed === '' ? text : `${typed}\n${text}` });
-}
+export const giveBack = (id: string, text: string): void => setDraft(id, backIn(draftOf(id), { text }));
 export const addQuote = (id: string, quote: Quote): void => keepDraft(id, { quotes: [...(draftOf(id).quotes ?? []), quote] });
 
 let said: Readonly<Record<string, readonly Said[]>> = read<Record<string, readonly Said[]>>(SAID_KEY, {});

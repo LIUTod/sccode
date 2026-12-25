@@ -7,9 +7,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
+import { putBack } from './goaldraft.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { addQuote, focusInput, keepDraft, type Paste, type Quote } from './inputs.ts';
+import { addQuote, draftOf, focusInput, setDraft, type Paste, type Quote } from './inputs.ts';
 import { copiedIcon, copiedWords, copyText, useCopied } from './copying.tsx';
 import { KeptPictures } from './pictures.tsx';
 import { answerOfKey } from './pieces.ts';
@@ -22,8 +23,9 @@ const linesOf = (text: string): number => text.replace(/\n$/, '').split('\n').le
 function Taking({ words, turn, session, aside, onDone }: { readonly words: () => string; readonly turn: number | undefined; readonly session: string; readonly aside: boolean; readonly onDone?: () => void }) {
   const { how, take } = useCopied();
   const quote = (askAside: boolean): void => {
+    // A question goes with what stood in the input before a goal that is being changed.
+    if (askAside) setDraft(session, { ...putBack(draftOf(session)), chip: { kind: 'aside', name: '' } });
     addQuote(session, { text: words(), turn });
-    if (askAside) keepDraft(session, { chip: { kind: 'aside', name: '' } });
     focusInput();
     onDone?.();
   };

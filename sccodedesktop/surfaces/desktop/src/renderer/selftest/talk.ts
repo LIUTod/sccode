@@ -95,31 +95,31 @@ async function goalAlone({ step }: Walk): Promise<void> {
   ]);
   part(2, '');
   // The arrows go up and down by one, and not under one.
-  parts()[0]?.focus();
-  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowDown']) parts()[0]?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-  await until(() => turns()?.value === '11', 1000);
-  const up = turns()?.value;
+  const arrow = async (key: 'ArrowUp' | 'ArrowDown'): Promise<string | undefined> => {
+    turns()?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await pause(100);
+    return turns()?.value;
+  };
+  const stepped = [await arrow('ArrowUp'), await arrow('ArrowUp'), await arrow('ArrowDown')].join();
   part(0, '1');
   await pause(100);
-  parts()[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-  await pause(100);
-  const least = turns()?.value;
+  const least = await arrow('ArrowDown');
   part(0, '10');
   part(1, '20万');
   await pause(100);
-  await step('talk-goal-read', [['talk-goal-arrows', () => up === '11' && least === '1'], ['talk-goal-even', () => even()], ['talk-in-line', () => aligned('.capsule')]]);
+  await step('talk-goal-read', [['talk-goal-arrows', () => stepped === '11,12,11' && least === '1'], ['talk-in-line', () => aligned('.capsule')]]);
   // Another language draws the window anew; what is written stays.
   await sizeTo(480);
   setPrefs({ theme: 'light', language: 'en' });
   await pause(400);
   const inside = (): boolean => [...document.querySelectorAll('.goal-line > *, .goal-line .switch')].every((one) => { const at = one.getBoundingClientRect(); return at.left >= 0 && at.right <= innerWidth - 12; });
   /** Each number stands as far from its word as the others. */
-  function even(): boolean {
+  const even = (): boolean => {
     const ends = [document.querySelector('.goal-most'), ...document.querySelectorAll('.goal-limit > span:first-child')].map((one) => one?.getBoundingClientRect().right ?? 0);
     const begins = [...document.querySelectorAll('.goal-limit > input')].map((one) => one.getBoundingClientRect().left);
     const apart = begins.map((left, n) => left - ends[n]!);
     return apart.length === 3 && Math.max(...apart) - Math.min(...apart) <= 0.5;
-  }
+  };
   await step('talk-goal-english', [['talk-goal-fits', inside], ['talk-goal-even', even], ['talk-goal-mark', () => document.querySelector('.chip-fn')?.textContent === 'Goal' && box()?.value === 'look around'], ['talk-in-line', () => aligned('.capsule')]]);
   await sizeTo(380);
   setPrefs({ theme: 'dark', language: 'zh' });
@@ -163,6 +163,7 @@ async function goalAlone({ step }: Walk): Promise<void> {
   document.querySelector<HTMLButtonElement>('.chip-fn button')?.click();
   await until(() => !present('.goal-line'), 2000);
   await step('talk-goal-left', [['talk-goal-back-words', () => box()?.value === 'half a sentence' && !present('.chip-fn')]]);
+  await goalAside(step);
   typeIn('');
   await actions.goalState('ended');
   // Written while an approval waits, the words are the goal's, not the reason for a no.
@@ -206,6 +207,121 @@ async function goalAlone({ step }: Walk): Promise<void> {
   actions.stop();
   await until(() => !running(), 10_000);
   await goalHeld(step);
+}
+
+/** All that stands in the input when a goal is to be changed is set aside whole, with the caret where it was, and comes back whole however that ends. */
+async function goalAside(step: Walk['step']): Promise<void> {
+  const here = getState().active;
+  const other = getState().tabs.find((id) => id !== here) ?? BENCH;
+  const words = (selector: string): readonly string[] => all(selector).map((one) => one.textContent ?? '');
+  const beside = (): readonly string[] => [...words('.capsule .quote-in'), ...words('.capsule .chip.paste'), ...words('.capsule .with-rail [role="listitem"]')];
+  const stands = (): string => [box()?.value, box()?.selectionStart, box()?.selectionEnd, ...beside(), ...words('.capsule .chip-fn')].join('\n');
+  const goal = (): string => goalNow(getState().sessions[here])?.text ?? '';
+  const edit = async (): Promise<void> => {
+    if (!present('.pop.goal')) document.querySelector<HTMLButtonElement>('.capsule .pick.goal')?.click();
+    await until(() => present('.pop.goal'), 3000);
+    [...document.querySelectorAll<HTMLButtonElement>('.pop.goal .btn')].find((one) => one.textContent === '编辑')?.click();
+    await until(() => document.querySelector('.chip-fn')?.textContent === '修改目标', 3000);
+    await pause(200);
+  };
+  const cross = (): void => document.querySelector<HTMLButtonElement>('.chip-fn button')?.click();
+  /** As it was, a moment after. */
+  const same = (was: string): Promise<boolean> => until(() => stands() === was, 1500);
+  /** Words with the caret in them, a quote, a long paste, a file. */
+  const fill = async (): Promise<string> => {
+    for (const one of all<HTMLButtonElement>('.capsule .quote-in .icon, .capsule .chip.paste button:last-child, .capsule .with-rail .off')) one.click();
+    typeIn('half a sentence');
+    all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '引用')?.click();
+    const pasted = new DataTransfer();
+    pasted.setData('text/plain', Array.from({ length: 30 }, (_, n) => `line ${String(n + 1)} of the log`).join('\n'));
+    box()?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: pasted, bubbles: true, cancelable: true }));
+    drag('drop', [new File(['x'.repeat(86_000)], 'server.log', { type: 'text/plain' })]);
+    await until(() => beside().length === 3, 5000);
+    await pause(300);
+    box()?.setSelectionRange(5, 9);
+    return stands();
+  };
+
+  let was = await fill();
+  await step('talk-goal-stands', [['talk-goal-three', () => beside().length === 3]]);
+  await edit();
+  const alone = box()?.value === goal() && beside().length === 0;
+  await step('talk-goal-aside', [['talk-goal-alone-in', () => alone], ['talk-in-line', () => aligned('.capsule')]]);
+  cross();
+  const crossed = await same(was);
+  await step('talk-goal-again-whole', [['talk-goal-whole', () => crossed], ['talk-in-line', () => aligned('.capsule')]]);
+
+  was = await fill();
+  await edit();
+  box()?.setSelectionRange(0, 0);
+  keyIn('Backspace');
+  const erased = await same(was);
+  was = await fill();
+  await edit();
+  keyIn('Escape');
+  const escaped = await same(was);
+  was = await fill();
+  await edit();
+  document.querySelector('.goal-line .goal-limit input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  const fromBudget = await same(was);
+  // Another tab in front and back, then closed and opened again: the goal is still being changed, and what was set aside is there after it.
+  was = await fill();
+  await edit();
+  typeIn('look around, then the docs');
+  actions.activate(other);
+  await pause(300);
+  const elsewhere = beside().length === 0 && box()?.value !== 'half a sentence';
+  actions.activate(here);
+  await until(() => getState().active === here && present('.goal-line'), 3000);
+  const kept = box()?.value === 'look around, then the docs' && beside().length === 0;
+  cross();
+  const switched = elsewhere && kept && (await same(was));
+  was = await fill();
+  await edit();
+  actions.close(here);
+  await until(() => getState().active !== here, 3000);
+  await actions.open(here);
+  await until(() => getState().active === here && present('.goal-line'), 5000);
+  cross();
+  const reopened = await same(was);
+  // Asked beside the conversation about an answer: the goal is left as it is, and what was there is there, with the quote.
+  await edit();
+  all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '顺便问')?.click();
+  const asides = await until(() => box()?.value === 'half a sentence' && beside().length === 4 && document.querySelector('.chip-fn')?.textContent === '顺便问', 1500);
+  cross();
+  await step('talk-goal-ways', [['talk-goal-erased', () => erased], ['talk-goal-escaped', () => escaped], ['talk-goal-from-budget', () => fromBudget], ['talk-goal-switched', () => switched], ['talk-goal-reopened', () => reopened], ['talk-goal-asked-beside', () => asides]]);
+
+  // Not taken by the service: the goal is still being written, and what was written meanwhile is set aside with the rest.
+  const { ask } = actions;
+  actions.ask = (request) => (request.kind === 'goal' ? pause(400).then(() => ({ id: 0, ok: false, error: 'EIO: i/o error' })) : ask(request));
+  was = await fill();
+  await edit();
+  typeIn('look around, then the docs');
+  await pause(100);
+  keyIn('Enter');
+  const meanwhile = await until(() => stands() === was, 300);
+  typeIn('half a sentence, and more');
+  await until(() => present('.goal-line'), 3000);
+  await pause(200);
+  const still = box()?.value === 'look around, then the docs' && beside().length === 0 && goal() === 'look around';
+  await step('talk-goal-refused', [['talk-goal-still', () => still], ['talk-in-line', () => aligned('.capsule')]]);
+  cross();
+  await until(() => !present('.goal-line'), 2000);
+  const more = meanwhile && box()?.value === 'half a sentence, and more' && beside().length === 3;
+  actions.ask = ask;
+  actions.fail('', undefined);
+  // Taken: only the goal's own words have changed.
+  was = await fill();
+  await edit();
+  typeIn('look around, then the docs');
+  await pause(100);
+  keyIn('Enter');
+  const saved = await same(was);
+  await until(() => goal() === 'look around, then the docs', 3000);
+  await step('talk-goal-saved', [['talk-goal-more', () => more], ['talk-goal-whole', () => saved && stands() === was], ['talk-goal-own-words', () => goal() === 'look around, then the docs'], ['talk-in-line', () => aligned('.capsule')]]);
+  await actions.goalState('ended');
+  await until(() => (approveAll(), !running()), 20_000);
+  for (const one of all<HTMLButtonElement>('.capsule .quote-in .icon, .capsule .chip.paste button:last-child, .capsule .with-rail .off')) one.click();
 }
 
 /** A goal at work, held, gone on with and ended in its small window; while it is at work the permission is this goal's alone. */
@@ -355,6 +471,9 @@ export const walk: AreaWalk = {
     'talk-goal-bare': '只打 /goal，再按退格', 'talk-goal-empty': '輸入框寫著要什麼，還不能發送', 'talk-goal-taken': '標記和那一行都沒有了', 'talk-goal-alone': '在做的時候：權限旁邊寫著「仅本目标」', 'talk-goal-only': '自动，只給這個目標', 'talk-goal-apart': '和權限、和牌子都不擠著', 'talk-goal-held': '小窗裡按「暂停」', 'talk-goal-rests': '停下了，權限恢復「默认」', 'talk-goal-goes-on': '按「继续」', 'talk-goal-again': '又在做，權限又是「自动」', 'talk-goal-ended': '打 /goal end', 'talk-goal-no-pill': '牌子和小窗都沒有了',
     'talk-goal-window': '做完一輪：小窗裡有各輪，對話裡有目標的話', 'talk-goal-said': '目標的話是人說的一個氣泡', 'talk-goal-rounds': '一輪一行，一輪一格', 'talk-goal-window-narrow': '開著時窗口變窄', 'talk-goal-in': '小窗整個在窗口裡', 'talk-goal-change': '編輯：在輸入框裡改', 'talk-goal-its': '目標的話和預算', 'talk-goal-left': '放下不改', 'talk-goal-back-words': '原來寫了一半的話回來了', 'talk-goal-asked': '有待批准時寫目標', 'talk-goal-both': '卡片和預算那一行都在', 'talk-goal-kept-apart': '回車是設定目標', 'talk-goal-soon': '有一輪在跑時設的目標：牌子馬上在，小窗說什麼時候開始', 'talk-goal-when': '「本轮结束后开始」，字是剛設的那句', 'talk-goal-not-begun': '開始之前結束它', 'talk-goal-none-ran': '這一輪完了，沒有目標的一輪跟著開始', 'talk-goal-not-no': '那一項仍在等批准，沒有被當成拒絕理由', 'talk-goal-on': '開關開著',
     'talk-goal-unread': '預算裡寫了讀不出的數', 'talk-goal-reads': '20万、200k、200,000、1,200、1k 都讀得出，三格一樣', 'talk-goal-marked': '讀不出的那一格標出來，寫明原因，發送和回車都不設下', 'talk-goal-read': '預算寫成 20万', 'talk-goal-arrows': '上、下鍵加一減一，不小於一', 'talk-goal-limit': '設下的正是寫的：一輪、二十萬 token',
+    'talk-goal-stands': '輸入框裡有話、引用、粘貼、文件', 'talk-goal-three': '引用、粘貼、文件各一', 'talk-goal-aside': '這時改目標', 'talk-goal-alone-in': '輸入框裡只有目標的話', 'talk-goal-again-whole': '按標記的「×」', 'talk-goal-whole': '原來的話、光標、引用、粘貼、文件都在，沒有多沒有少',
+    'talk-goal-ways': '放下不改的其他辦法，之後都和原來一樣', 'talk-goal-erased': '最前面按退格', 'talk-goal-escaped': '按 Esc', 'talk-goal-from-budget': '在預算的格裡按 Esc', 'talk-goal-switched': '換個標籤再回來，還在改；放下後都在', 'talk-goal-reopened': '關了標籤再打開，還在改；放下後都在', 'talk-goal-asked-beside': '改的時候對一段回答「顺便问」：原來的都在，多一段引用',
+    'talk-goal-refused': '服務沒有接受改的目標', 'talk-goal-still': '改的話還在輸入框裡，目標沒變', 'talk-goal-saved': '改好了', 'talk-goal-more': '沒接受的那次，等的時候接著寫的也在', 'talk-goal-own-words': '目標只有它自己的話',
     'talk-goal-over': '目標停止後，權限恢復為「默认」', 'talk-goal-ran-auto': '在做的時候是「自动」，沒有請求批准', 'talk-goal-back': '輸入框下寫著「默认」',
     'talk-plus': '「+」的菜單', 'talk-plus-wide': '寬 340', 'talk-plus-mention': '第二項是引用文件或會話',
     'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-read': '提示有自己的實底，底下的字不透上來', 'talk-drop-gone': '鬆開後那一層沒了',

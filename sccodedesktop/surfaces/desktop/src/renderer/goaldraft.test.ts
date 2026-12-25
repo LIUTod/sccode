@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { TurnView } from '@sccode/session/transcript';
 import { goalNews, type Goal } from '@sccode/session/goal';
 
-import { budgetOf, draftFrom, goalRounds, NEW_GOAL, setByModel } from './goaldraft.ts';
+import { budgetOf, draftFrom, goalRounds, NEW_GOAL, over, putBack, setByModel } from './goaldraft.ts';
+import { backIn, drafted, lasting, DRAFT_CHARACTERS, type Draft } from './inputs.ts';
 
 const goal: Goal = { text: 'pass the tests\non all three', budget: { turns: 10, tokens: 200_000 }, state: 'active', from: 3 };
 
@@ -24,8 +25,42 @@ describe('the budget typed for a goal', () => {
     expect(budgetOf({ ...NEW_GOAL, turns: '1e3', minutes: '两小时' })).toMatchObject({ why: 'number', unread: ['turns', 'minutes'] });
   });
   it('is the budget it had, when a goal is changed', () => {
-    expect(draftFrom(goal, '')).toEqual({ turns: '10', tokens: '200000', minutes: '', auto: false, changes: true });
-    expect(draftFrom({ ...goal, before: 'careful' }, 'half a sentence')).toMatchObject({ auto: true, was: 'half a sentence' });
+    expect(draftFrom(goal)).toEqual({ turns: '10', tokens: '200000', minutes: '', auto: false });
+    expect(draftFrom({ ...goal, before: 'careful' })).toMatchObject({ auto: true });
+  });
+});
+
+describe('a goal that is changed in the input', () => {
+  const stood: Draft = { text: 'half a sentence', at: [5, 9], quotes: [{ text: 'line 3', turn: 2 }], pastes: [{ key: 'p', text: 'a log' }], mentions: [{ text: '@a.ts', kind: 'file' }], chip: { kind: 'remember', name: '' } };
+  const written: Draft = { text: goal.text, chip: { kind: 'goal', name: '', goal: draftFrom(goal) } };
+  it('stands there alone; all that stood there is set aside, and comes back whole', () => {
+    const now = over(stood, ['server.log'], written);
+    expect({ text: now.text, quotes: now.quotes, pastes: now.pastes, mentions: now.mentions, at: now.at }).toEqual({ text: goal.text });
+    expect(now.chip?.goal).toEqual({ ...draftFrom(goal), stood: { draft: stood, files: ['server.log'] } });
+    expect(putBack(now)).toBe(stood);
+    expect(putBack(over({ text: '' }, [], written))).toEqual({ text: '' });
+  });
+  it('any other draft is as it is', () => {
+    expect(putBack(stood)).toBe(stood);
+    const fresh: Draft = { text: 'a goal', chip: { kind: 'goal', name: '', goal: NEW_GOAL } };
+    expect(putBack(fresh)).toBe(fresh);
+  });
+  it('not taken, it is there again with what went with it, over what has been written since', () => {
+    const sent = { ...over(stood, ['server.log'], written), text: 'pass them', quotes: [{ text: 'the rule' }] };
+    const since = { ...stood, text: 'half a sentence, and more' };
+    const again = over(since, ['server.log', 'late.log'], sent);
+    expect(again).toMatchObject({ text: 'pass them', quotes: [{ text: 'the rule' }] });
+    expect(putBack(again)).toBe(since);
+  });
+  it('a message that was not taken meanwhile waits with what was set aside', () => {
+    const now = backIn(over(stood, ['server.log'], written), { text: 'fix it', quotes: [{ text: 'line 9' }] }, ['late.log']);
+    expect({ text: now.text, quotes: now.quotes, files: now.chip?.goal?.stood?.files }).toEqual({ text: goal.text, files: ['server.log', 'late.log'] });
+    expect(putBack(now)).toMatchObject({ text: 'half a sentence\nfix it', quotes: [{ text: 'line 3', turn: 2 }, { text: 'line 9' }] });
+  });
+  it('is kept with it past a restart, and counted with it', () => {
+    const all = drafted({}, 'a', over(stood, [], written));
+    expect(putBack((JSON.parse(JSON.stringify(lasting(all))) as Record<string, Draft>)['a']!)).toEqual(stood);
+    expect(lasting(drafted({}, 'a', over({ text: '', pastes: [{ key: 'p', text: 'x'.repeat(DRAFT_CHARACTERS) }] }, [], written)))).toEqual({});
   });
 });
 

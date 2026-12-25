@@ -8,6 +8,7 @@ import { plainLine } from '@sccode/session/titles';
 import type { Item, TurnView } from '@sccode/session/transcript';
 import { meant } from '@sccode/session/words';
 
+import type { Draft } from './inputs.ts';
 import { amountOf } from './taskrows.ts';
 
 export interface GoalDraft {
@@ -17,17 +18,20 @@ export interface GoalDraft {
   readonly minutes: string;
   /** Worked on in 自动 where the session asks each time. */
   readonly auto: boolean;
-  /** A goal that is there already is changed, not another set. */
-  readonly changes?: true;
-  /** What stood in the input when the goal's own words came into it: back once they are gone. */
-  readonly was?: string;
+  /** A goal that is there already is changed, not another set: what stood in the input when its words came into it, and which files, is no part of it, and is back once it is saved or left. */
+  readonly stood?: { readonly draft: Draft; readonly files: readonly string[] };
 }
 
 /** The turns the strip has a square for. */
 export const MOST_SQUARES = 20;
 
 export const NEW_GOAL: GoalDraft = { turns: '10', tokens: '', minutes: '', auto: false };
-export const draftFrom = ({ budget, before }: Goal, was: string): GoalDraft => ({ turns: String(budget.turns ?? ''), tokens: String(budget.tokens ?? ''), minutes: String(budget.minutes ?? ''), auto: before === 'careful', changes: true, ...(was.trim() === '' ? {} : { was }) });
+export const draftFrom = ({ budget, before }: Goal): GoalDraft => ({ turns: String(budget.turns ?? ''), tokens: String(budget.tokens ?? ''), minutes: String(budget.minutes ?? ''), auto: before === 'careful' });
+
+/** A goal being changed (`written`, its draft) over what stands in the input now, which is set aside whole: words, mark, quotes, pastes, names, the caret, and the files by their keys. */
+export const over = (now: Draft, files: readonly string[], written: Draft): Draft => ({ ...written, chip: { kind: 'goal', name: '', goal: { ...(written.chip?.goal ?? NEW_GOAL), stood: { draft: now, files } } } });
+/** What stood in the input before a goal's words, once it is saved or left; any other draft as it is. */
+export const putBack = (now: Draft): Draft => now.chip?.goal?.stood?.draft ?? now;
 
 const PARTS = ['turns', 'tokens', 'minutes'] as const;
 

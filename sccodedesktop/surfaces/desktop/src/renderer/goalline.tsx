@@ -82,8 +82,8 @@ function Squares({ count, onChange }: { readonly count: number; readonly onChang
   );
 }
 
-/** `onEnter`: the goal is set from here too. */
-export function GoalLine({ session, draft, onChange, onEnter }: { readonly session: string; readonly draft: GoalDraft; readonly onChange: (change: Partial<GoalDraft>) => void; readonly onEnter: () => void }) {
+/** `onEnter`: the goal is set from here too. `onLeave`: Escape leaves one that is being changed. */
+export function GoalLine({ session, draft, onChange, onEnter, onLeave }: { readonly session: string; readonly draft: GoalDraft; readonly onChange: (change: Partial<GoalDraft>) => void; readonly onEnter: () => void; readonly onLeave: (() => void) | undefined }) {
   const shutIn = useShutIn();
   const careful = useStore((state) => asksEachTime(state.sessions[session]));
   const [line, setLine] = useState<HTMLElement | null>(null);
@@ -95,11 +95,17 @@ export function GoalLine({ session, draft, onChange, onEnter }: { readonly sessi
     event.preventDefault();
     onEnter();
   };
+  const leave = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || onLeave === undefined || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onLeave();
+  };
   const auto = draft.auto
     ? sentences(shutIn ? t('项目内的修改和命令直接执行；写入项目外、对外操作、无法撤销时仍请求批准。') : t('项目内的修改和命令直接执行；对外操作、无法撤销时仍请求批准。本机没有沙箱：命令可写入项目外。'), t('目标停止后恢复为「默认」。'))
     : t('当前权限为「默认」：修改文件、运行命令前需要批准，未批准时目标暂停在该处。');
   return (
-    <div className="goal-line" ref={setLine}>
+    <div className="goal-line" ref={setLine} onKeyDown={leave}>
       <div className="goal-limits" role="group" aria-label={t('预算')} title={t('至少设定一项预算，任意一项用完即停止；当前一轮结束后开始。')}>
         <span className="goal-most">{t('最多')}</span>
         <Squares count={budget.turns ?? 0} onChange={(turns) => onChange({ turns: String(turns) })} />

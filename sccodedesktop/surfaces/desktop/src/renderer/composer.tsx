@@ -31,7 +31,7 @@ import { addComments } from './comments.ts';
 import { showEnd } from './conversation.tsx';
 import { onFunction } from './finding.ts';
 import { FnMenu } from './fnmenu.tsx';
-import { budgetOf, draftFrom, NEW_GOAL, type GoalDraft } from './goaldraft.ts';
+import { budgetOf, draftFrom, NEW_GOAL, over, putBack, type GoalDraft } from './goaldraft.ts';
 import { goalAuto, GoalLine } from './goalline.tsx';
 import { GOAL_WIDE, GoalPill, GoalPop } from './goalpop.tsx';
 import { goalNow } from './goalview.ts';
@@ -39,7 +39,7 @@ import { handed } from './handed.ts';
 import { phrase, sentences, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { partsOf, useInputRoom } from './inputroom.ts';
-import { backIn, draftOf, earlier, enterMeans, isLong, keepDraft, noteSaid, pasteNames, pressOf, saidIn, tookFrom, useDraft, withQuotes, type Paste, type Quote } from './inputs.ts';
+import { backIn, draftOf, earlier, enterMeans, isLong, keepDraft, noteSaid, pasteNames, pressOf, saidIn, setDraft, tookFrom, useDraft, withQuotes, type Draft, type Paste, type Quote } from './inputs.ts';
 import { named } from './mention.ts';
 import { MentionList, MentionMarks, useMentions } from './mentions.tsx';
 import { MODES, TIERS } from './modes.ts';
@@ -168,9 +168,10 @@ export function Composer() {
   held.current = pending;
   /** The session whose files `held` are: the one in front, once its draft is in the input. */
   const holds = useRef(active);
+  const filesOf = (id: string): readonly Pending[] => (id === holds.current ? held.current : (besides.get(id) ?? []));
   /** Files read for a session go with that one, though another may be in front by then. */
   const put = (more: readonly Pending[], to: string): void => {
-    const had = to === holds.current ? held.current : (besides.get(to) ?? []);
+    const had = filesOf(to);
     const all = [...had, ...more.filter((item) => !had.some((one) => one.key === item.key))];
     if (to !== holds.current) return void besides.set(to, all);
     held.current = all;
@@ -194,10 +195,23 @@ export function Composer() {
   /** A goal being written here: its words are the input's, its budget the line under them (`goalline.tsx`). */
   const goal = chip?.goal;
   const noGoalYet = goal !== undefined && (!(typed || quotes.length > 0 || pastes.length > 0) || budgetOf(goal).why !== undefined);
-  /** The mark taken away; with it the words of a goal that was to be changed, for what stood there before them. */
+  /** The files that go with what is written now: not those set aside while a goal is changed. */
+  const files = goal?.stood === undefined ? pending : pending.filter((one) => !goal.stood!.files.includes(one.key));
+  /** A goal being changed is left, saved or not: what stood in the input before its words stands there again. */
+  const leaveGoal = (): void => {
+    if (goal?.stood === undefined) return;
+    setDraft(active, putBack(draftOf(active)));
+    show();
+  };
+  /** Puts a goal to be changed (`written`) over what stands in the input of a session. */
+  const putOver = (written: Draft, to = active): void => {
+    const box = getState().active === to ? input.current : null;
+    setDraft(to, over({ ...draftOf(to), at: box === null ? undefined : [box.selectionStart, box.selectionEnd] }, filesOf(to).map((one) => one.key), written));
+  };
+  /** The mark taken away; of a goal that was to be changed, its words too. */
   const dropChip = (): void => {
-    setChip(undefined);
-    if (goal?.changes === true) write(goal.was ?? '');
+    if (goal?.stood === undefined) setChip(undefined);
+    else leaveGoal();
     input.current?.focus();
   };
   /** The command in what is typed: not after a mark, nor to a member, whose project is its lead's to work in. */
@@ -245,8 +259,9 @@ export function Composer() {
   const chosen = menu === undefined ? -1 : Math.min(menu.at, items.length - 1);
 
   const ready = settings !== undefined && settings.problem === undefined;
-  /** Comments on changes that go with the next words. */
-  const noted = useComments(active).length;
+  const comments = useComments(active).length;
+  /** Comments on changes that go with the next words: none with a goal that is changed. */
+  const noted = goal?.stood === undefined ? comments : 0;
   // A card that comes up while the person writes does not take what they wrote for its answer (`enterMeans`).
   const [writing, setWriting] = useState(false);
   const besideWords = pending.length > 0 || quotes.length > 0 || pastes.length > 0 || noted > 0 || (chip !== undefined && chip.kind !== 'aside');
@@ -289,14 +304,30 @@ export function Composer() {
     if (text.trim() === '') setWriting(false);
   };
 
-  // Each session has its own draft: the words, what goes with them, the files.
-  useEffect(() => {
+  /** Puts the words of the session's draft in the input, the caret where it was when they were set aside. */
+  const show = (): void => {
     const box = input.current;
     if (box === null) return;
-    const kept = draftOf(active);
-    box.value = kept.text;
+    const { text, at } = draftOf(active);
+    box.value = text;
     grow();
-    look(kept.text);
+    look(text);
+    if (text.trim() === '') setWriting(false);
+    if (at === undefined) return;
+    box.setSelectionRange(...at);
+    keepDraft(active, { at: undefined });
+  };
+  // The words of a goal come over what stands there when it is to be changed, and go again, whoever puts them there or takes them away.
+  const stood = goal?.stood;
+  useLayoutEffect(() => {
+    show();
+    setRecalled(undefined);
+  }, [stood]);
+
+  // Each session has its own draft: the words, what goes with them, the files.
+  useEffect(() => {
+    if (input.current === null) return;
+    show();
     holds.current = active;
     setPending(besides.get(active) ?? besides.get(tookFrom(active) ?? '') ?? []);
     setMenu(undefined);
@@ -373,7 +404,7 @@ export function Composer() {
     void (going === undefined ? go(given) : going.then((ready) => go([...given, ...ready]), unread)).then((taken) => {
       if (taken) return letGo(files);
       // Not taken: the words and all that went with them are the person's still, beside what they have written since.
-      const now = backIn(draftOf(from), was);
+      const now = backIn(draftOf(from), was, files.map((one) => one.key));
       keepDraft(from, now);
       if (comments.length > 0) setComments(from, [...comments, ...commentsOf(from)]);
       put(files, from);
@@ -400,18 +431,21 @@ export function Composer() {
       if (getState().active === from) write(text);
     });
   };
-  /** The goal in the input set, or changed: what stood there before it comes back. Not taken: it is still being written. */
+  /** The goal in the input set, or changed: what stood there before one that is changed comes back. Not taken, it is still being written. */
   const setGoal = (words: string, draft: GoalDraft): void => {
     const text = [withQuotes(quotes, words), ...pastes.map((one) => one.text), ...naming.beside(words).map((one) => `${one.name}: ${one.text}`)].filter((one) => one !== '').join('\n\n');
     const { budget, why } = budgetOf(draft);
     if (text === '' || why !== undefined) return;
     const from = active;
     const was = draftOf(from);
-    const before = draft.was ?? '';
-    write(before);
-    keepDraft(from, { chip: undefined, quotes: undefined, pastes: undefined });
+    if (draft.stood === undefined) {
+      write('');
+      keepDraft(from, { chip: undefined, quotes: undefined, pastes: undefined });
+    } else leaveGoal();
     void actions.setGoal(text, budget, goalAuto(from, draft)).then((taken) => {
-      if (taken || draftOf(from).text !== before) return;
+      if (taken) return;
+      if (draft.stood !== undefined) return putOver(was, from);
+      if (draftOf(from).text !== '') return;
       keepDraft(from, was);
       if (getState().active === from) write(was.text);
     });
@@ -463,22 +497,27 @@ export function Composer() {
     input.current?.focus();
   };
   const hands: Input = {
-    mark: setChip,
+    mark: (next) => (leaveGoal(), setChip(next)),
     goal(words) {
+      leaveGoal();
       const had = goalNow(getState().sessions[active]);
       // After one that is done, other words are another goal.
       const has = had?.state === 'done' && words !== '' ? undefined : had;
       // A goal that is there is changed, in place of what stands in the input, which is kept for after.
-      setChip({ kind: 'goal', name: '', goal: has === undefined ? NEW_GOAL : draftFrom(has, goal?.changes === true ? (goal.was ?? '') : (input.current?.value ?? '')) });
-      if (has !== undefined || words !== '') write(words === '' ? has!.text : words);
+      if (has !== undefined) return putOver({ text: words === '' ? has.text : words, chip: { kind: 'goal', name: '', goal: draftFrom(has) } });
+      setChip({ kind: 'goal', name: '', goal: NEW_GOAL });
+      if (words !== '') write(words);
     },
-    send: (text) => sendWords(text),
+    // Sent while a goal is changed, they go alone: the input stays with the goal.
+    send: (text) => (goal?.stood === undefined ? sendWords(text) : void actions.send(text)),
     run(command) {
+      leaveGoal();
       if (command.trim() !== '') return runTyped(`!${command.trim()}`, command.trim());
       setChip(undefined);
       write('!');
     },
     list() {
+      leaveGoal();
       // A mark and a command do not go together: the slash is one again.
       setChip(undefined);
       write('/');
@@ -673,10 +712,10 @@ export function Composer() {
         {quotes.map((quote, at) => (
           <QuoteIn key={at} quote={quote} onRemove={() => (keepDraft(active, { quotes: quotes.filter((one) => one !== quote) }), input.current?.focus())} />
         ))}
-        <Rail items={pending} blind={settings?.models[model]?.sees === false} onRemove={(key) => (remove(key), input.current?.focus())} />
+        <Rail items={files} blind={settings?.models[model]?.sees === false} onRemove={(key) => (remove(key), input.current?.focus())} />
         {pastes.length === 0 && noted === 0 ? null : (
           <div className="chips">
-            <CommentsChip session={active} />
+            {noted === 0 ? null : <CommentsChip session={active} />}
             {pastes.map((paste) => (
               <PasteChip
                 key={paste.key}
@@ -700,7 +739,7 @@ export function Composer() {
         {chip === undefined ? null : (
           <span className="chip-fn" title={chip.kind === 'skill' ? t('使用技能 {name}', { name: chip.name }) : undefined}>
             <Icon name={chip.kind === 'skill' ? 'bolt' : chip.kind === 'remember' ? 'book' : chip.kind === 'aside' ? 'aside' : chip.kind === 'goal' ? 'flag' : 'calendar'} />
-            {chip.kind === 'skill' ? chip.name : chip.kind === 'remember' ? t('记住') : chip.kind === 'aside' ? t('顺便问') : chip.kind === 'goal' ? (goal?.changes === true ? t('修改目标') : t('目标')) : t('定时')}
+            {chip.kind === 'skill' ? chip.name : chip.kind === 'remember' ? t('记住') : chip.kind === 'aside' ? t('顺便问') : chip.kind === 'goal' ? (goal?.stood === undefined ? t('目标') : t('修改目标')) : t('定时')}
             <button type="button" aria-label={t('移除标记')} onClick={dropChip}>
               <Icon name="x" />
             </button>
@@ -813,6 +852,13 @@ export function Composer() {
               lookAlong(cards, card!, event.key === 'ArrowUp' ? -1 : 1);
               return event.preventDefault();
             }
+            // A goal being changed is left as it was.
+            if (event.key === 'Escape' && goal?.stood !== undefined && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.stopPropagation();
+              dropChip();
+              return;
+            }
             // At the very start, Backspace takes the mark away.
             if (event.key === 'Backspace' && chip !== undefined && selectionStart === 0 && selectionEnd === 0) {
               event.preventDefault();
@@ -884,7 +930,7 @@ export function Composer() {
             onClose={() => setLarge(undefined)}
           />
         )}
-        {goal === undefined ? null : <GoalLine session={active} draft={goal} onChange={(change) => setChip({ kind: 'goal', name: '', goal: { ...(draftOf(active).chip?.goal ?? goal), ...change } })} onEnter={() => send()} />}
+        {goal === undefined ? null : <GoalLine session={active} draft={goal} onChange={(change) => setChip({ kind: 'goal', name: '', goal: { ...(draftOf(active).chip?.goal ?? goal), ...change } })} onEnter={() => send()} onLeave={goal.stood === undefined ? undefined : dropChip} />}
         {key !== undefined || onCard ? null : (
         <div className="controls" ref={setBar}>
           <button
@@ -981,8 +1027,8 @@ export function Composer() {
             type="button"
             className={running && !something ? 'round stop' : 'round go'}
             disabled={!ready || (!running && !something) || noGoalYet}
-            aria-label={commanding ? t('运行') : goal !== undefined ? (goal.changes === true ? t('保存') : t('开始')) : !running ? t('发送') : !something ? t('停止') : chip?.kind === 'aside' ? t('顺便问') : t('补充')}
-            title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t(goal.changes === true ? phrase('保存（{keys}）') : phrase('开始（{keys}）'), { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('顺便问（{keys}）', { keys: sendKeys.enter }) : t('补充：在下一步之前加入（{enter}）；本轮结束后发送（{keys}）', sendKeys)}
+            aria-label={commanding ? t('运行') : goal !== undefined ? (goal.stood === undefined ? t('开始') : t('保存')) : !running ? t('发送') : !something ? t('停止') : chip?.kind === 'aside' ? t('顺便问') : t('补充')}
+            title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t(goal.stood === undefined ? phrase('开始（{keys}）') : phrase('保存（{keys}）'), { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('顺便问（{keys}）', { keys: sendKeys.enter }) : t('补充：在下一步之前加入（{enter}）；本轮结束后发送（{keys}）', sendKeys)}
             onClick={() => (running && !something ? actions.stop() : send())}
           >
             <Icon name={running && !something ? 'stop' : 'send'} />
