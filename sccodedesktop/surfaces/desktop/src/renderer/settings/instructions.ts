@@ -78,6 +78,18 @@ export function type(text: string, composes = false): void {
   wait();
 }
 
+/**
+ * What was typed, as it is to be written over `there` (undefined: there is no file). The field leaves out the end of the
+ * last line and the service puts back the one the file had: where it had none, a line just begun would go as that end,
+ * and the field would lose it while the person writes on. So it is ended then.
+ */
+function asWritten(draft: FileDraft, there: string | undefined): string {
+  const begun = draft.text.endsWith('\n');
+  if (there !== undefined) return begun && !/[\r\n]$/.test(there) ? `${draft.text}\n` : draft.text;
+  // A new file ends its last line, as an editor's does; one made again ends as it did.
+  return draft.text === '' ? '' : wholeOf({ ...draft, closed: begun || draft.was === '' || draft.closed });
+}
+
 /** Writes what was typed over what it was begun from; `over`: over what is there now, which the person was shown and chose to. */
 export async function save(over = false): Promise<void> {
   clearTimeout(rest);
@@ -87,8 +99,7 @@ export async function save(over = false): Promise<void> {
   const state = standing(draft, personal);
   if (state.is !== 'kept' && !over) return;
   const was = state.is === 'kept' ? state.draft.was : (personal.file?.hash ?? '');
-  // A new file ends its last line, as an editor's does; one made again ends as it did.
-  const text = was === '' && draft.text !== '' ? wholeOf({ ...draft, closed: draft.was === '' || draft.closed }) : draft.text;
+  const text = asWritten(draft, was === '' ? undefined : (personal.file?.text ?? ''));
   writes += 1;
   own.set({ busy: true, failed: undefined });
   const answer = await actions.ask({ kind: 'own-instructions', save: { text, ...(was === '' ? {} : { was }) } });

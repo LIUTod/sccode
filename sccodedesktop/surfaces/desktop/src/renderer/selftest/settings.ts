@@ -194,7 +194,7 @@ export const walk: AreaWalk = {
     'set-address': '手動填寫：讀取模型列表', 'set-address-listed': '列出了模型', 'set-row-bad': '一把密鑰失效：塊頭說一次，「更換密鑰」直接到密鑰框', 'set-row-bad-said': '三個模型共用它，只有一處紅字', 'set-key-kept': '密鑰寫到一半，先改了上下文大小', 'set-key-typed': '寫到一半的密鑰還在', 'set-size-focus': '焦點還在那一欄', 'set-rules-one': '連按兩次「移除」，只移除那一條', 'set-key-shared': '在一處換密鑰，共用它的三個一起換、一起測試', 'set-row-bad-key': '光標在密鑰框', 'set-default-moved': '設為默認：標記換到另一個', 'set-permissions': '權限（板子 7.3）：默認檔、允許、禁止', 'set-rule-refused': '不合規矩的規則：寫明原因', 'set-rule-refused-said': '說明允許的命令只能是一條', 'set-rules': '移除一條以後', 'set-rules-two': '各一條，允許在前', 'set-rule-undone': '移除後撤銷，回到原處',
     'set-personal': '記憶：個人說明，還沒有這個文件', 'set-personal-none': '寫著位置和「尚未创建」', 'set-personal-saved': '寫了三行，停下以後自己保存', 'set-personal-kept': '文件建好了，一字不差，末尾有換行',
     'set-personal-moved': '別的程序同時改了這個文件', 'set-personal-stands': '它寫的還在，沒有被蓋過', 'set-personal-ways': '合併、用我的、用磁盤上的、查看差異，四條路都在', 'set-personal-both': '合併兩邊的修改', 'set-personal-merged': '兩邊改的都在，一次就保存了',
-    'set-personal-read': '用量小窗：這個會話讀取了哪些說明文件', 'set-personal-listed': '個人的在前，項目的在後', 'set-personal-emptied': '從那一行回到設置，把內容清空', 'set-personal-empty': '文件是空的，仍在原處',
+    'set-personal-read': '用量小窗：這個會話讀取了哪些說明文件', 'set-personal-listed': '個人的在前，項目的在後', 'set-personal-emptied': '從那一行回到設置，把內容清空', 'set-personal-empty': '文件是空的，仍在原處', 'set-personal-line': '文件末尾沒有換行：按 Enter，停到自動保存，再接著打', 'set-personal-begun': '保存以後新的一行還在，光標還在那一行', 'set-personal-went': '接著打的字在新的一行，沒有接到上一行',
     'set-growing': '權限最下面：自動記錄筆記、自動查找以前的會話、自動改進工作方式（關掉以後）', 'set-growing-both': '三個開關都在', 'set-growing-off': '關掉以後，服務說的也是關', 'set-growing-sent': '每一行寫著開了以後把什麼發給哪個模型的服務',
     'set-computer': '本機（板子 5.6）', 'set-computer-facts': '七項，瀏覽器也在', 'set-keys': '快捷鍵：從「通用」進去的一頁，分三塊', 'set-keys-there': '按這個系統寫，有回到「通用」的路', 'set-about': '數據：導入和導出、存儲', 'set-about-order': '數據位置寫成 ~ 或原樣', 'set-data': '數據：佔用空間、清除緩存、導出', 'set-data-sizes': '各類大小讀到了', 'set-exported': '導出到一個新文件夾', 'set-report': '關於：系統信息', 'set-report-private': '系統信息裡沒有路徑和用戶名', 'set-no-licences': '不列依賴和許可',
     'set-setup': '導入：舊應用的模型連接、MCP 服務、定時任務，導入前先列出來', 'set-setup-kinds': '三類都在，默認全選', 'set-setup-list': '逐項選擇：舊應用的模型連接', 'set-setup-why': '帶不過來的寫明原因', 'set-setup-no-key': '寫著「含密鑰」和地址，密鑰本身哪裡都沒有', 'set-setup-done': '一次導入以後：每一類各一行，寫著數目，能點過去看', 'set-setup-there': '四類都在；原文件夹不在的一個等著選位置', 'set-setup-models': '兩個連接在模型裡，有密鑰；原有的都在，默認模型不變', 'set-setup-masked': '界面和它收到的設置裡都沒有密鑰', 'set-setup-paused': '定時任務導入後都是暫停的',
@@ -1011,6 +1011,23 @@ export const walk: AreaWalk = {
     await written();
     const emptied = await instructions();
     await step('set-personal-emptied', [['set-personal-empty', () => emptied.text === '' && !head().includes('尚未创建')]]);
+    // Into a file whose last line has no end, as it is typed: a line is begun, typing rests and is saved, and goes on in that line.
+    const field = (): HTMLTextAreaElement => $<HTMLTextAreaElement>(`${sheet} textarea`)!;
+    const put = async (words: string): Promise<void> => {
+      document.execCommand('insertText', false, words);
+      await pause(100);
+      await written();
+    };
+    field().focus();
+    await put('先说结论。');
+    const open = (await instructions()).text;
+    await put('\n');
+    await pause(200);
+    const [rested, caret] = [field().value, field().selectionStart];
+    await put('再说依据。');
+    const went = await instructions();
+    await step('set-personal-line', [['set-personal-begun', () => open === '先说结论。' && rested === '先说结论。\n' && caret === rested.length], ['set-personal-went', () => field().value === '先说结论。\n再说依据。' && went.text === '先说结论。\n再说依据。\n']]);
+    await instructions({ text: '', was: went.hash ?? '' });
     press('Escape');
     await until(() => !present('.is-settings'), 3000);
     actions.activate(session);

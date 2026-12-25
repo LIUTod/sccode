@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Personal } from '@sccode/session/protocol';
 import type { Edited } from '@sccode/session/requests/changes';
+import { withEnds } from '@sccode/session/textfile';
 
 /** The file as the service has it; its contents stand for their hash. */
 const disk = vi.hoisted(() => ({ text: undefined as string | undefined, refuses: undefined as string | undefined, saves: [] as { text: string; was?: string }[], hold: undefined as Promise<void> | undefined }));
@@ -13,8 +14,8 @@ function written({ text, was }: { text: string; was?: string }): Edited {
   if (disk.refuses !== undefined) return { why: 'refused', said: disk.refuses };
   if (disk.text === undefined && was !== undefined) return { why: 'gone' };
   if (disk.text !== undefined && was !== `#${disk.text}`) return { why: 'changed', hash: `#${disk.text}` };
-  // Its last line ends as it did; a new file is as it was given.
-  disk.text = disk.text?.endsWith('\n') === true && text !== '' ? `${text}\n` : text;
+  // As the service writes it: its last line ends as it did; a new file is as it was given.
+  disk.text = disk.text === undefined ? text : withEnds(disk.text, text);
   return { hash: `#${disk.text}` };
 }
 vi.mock('../projectfiles.ts', () => ({ wantFile: () => {}, wroteFile: () => {} }));
@@ -138,6 +139,37 @@ describe('the person\'s own instructions', () => {
     type('Again.');
     await vi.advanceTimersByTimeAsync(1000);
     expect(disk.text).toBe('Again.');
+  });
+
+  it('a line begun at the end stays begun, whether the file ended its last one or not', async () => {
+    for (const had of ['one\n', 'one', '', 'zero\r\none']) {
+      disk.text = had;
+      await look();
+      const before = seen();
+      type(`${before}\n`);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect([had, seen()]).toEqual([had, `${before}\n`]);
+      expect(draftOf()).toBeUndefined();
+      type(`${before}\ntwo`);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(disk.text).toBe(had === '' ? '\ntwo\n' : had === 'zero\r\none' ? 'zero\r\none\r\ntwo\r\n' : 'one\ntwo\n');
+    }
+  });
+
+  it('a line begun at the end stays begun over the file of another program, and in one that is made again', async () => {
+    type('mine\n');
+    disk.text = 'theirs';
+    await look();
+    await save(true);
+    expect(seen()).toBe('mine\n');
+    disk.text = 'theirs';
+    await look();
+    type('mine\n');
+    disk.text = undefined;
+    await look();
+    expect(stands()).toBe('gone');
+    await save(true);
+    expect(seen()).toBe('mine\n');
   });
 
   it('changed by another program meanwhile: nothing goes over it by itself, and the person chooses', async () => {
