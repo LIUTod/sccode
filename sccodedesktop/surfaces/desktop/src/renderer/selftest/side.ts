@@ -3,6 +3,7 @@ import { levelsFor } from '../levels.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { modelName } from '../switches.ts';
+import { aligned } from './aligned.ts';
 import { approveAll, box, chat, keyIn, pause, present, running, typeIn, until, type AreaWalk } from './kit.ts';
 
 const text = (selector: string): string => document.querySelector(selector)?.textContent ?? '';
@@ -47,6 +48,7 @@ const waiting = (): number => questionsIn(getState(), getState().active).length;
 
 export const walk: AreaWalk = {
   titles: {
+    'side-in-line': '字和鍵都在同一條線上',
     'side-kept-foot': '末尾只有一行收尾',
     'side-english-words': '480 寬的英文：氣泡和下面的按鈕都在窗口裡',
     'side-approve-gone-to': '幾項待批准：按第三行，它攤開', 'side-third-open': '攤開的是第三條', 'side-focus-back': '鍵盤回到輸入框',
@@ -211,7 +213,7 @@ export const walk: AreaWalk = {
     // Approvals: files.
     await actions.send('side: change files');
     await until(() => present('.capsule .ask .difference .dr'), 10_000);
-    await step('side-approve-file', [['side-diff', () => all('.capsule .ask .difference .dr.add').length >= 2 && all('.capsule .ask .difference .dr.del').length >= 1]]);
+    await step('side-approve-file', [['side-in-line', () => aligned('.capsule')], ['side-diff', () => all('.capsule .ask .difference .dr.add').length >= 2 && all('.capsule .ask .difference .dr.del').length >= 1]]);
     click('.capsule .ask .q-fold');
     await until(() => present('.capsule .ask-fold'), 2000);
     await step('side-folded', [['side-fold-line', () => present('.capsule .ask-fold') && !present('.capsule .ask')], ['side-fold-controls', () => present('.capsule .controls .round')]]);
@@ -229,7 +231,7 @@ export const walk: AreaWalk = {
     // Several waiting: one after another, and those of a kind together.
     await actions.send('side: check');
     await until(() => waiting() === 3 && present('.capsule .ask .cmd'), 10_000);
-    await step('side-approve-several', [['side-three-lines', () => lines().length === 3 && inHand() === 0 && text('.capsule .q-head').includes('待批准 3 项')], ['side-all-read', () => lines().every((one) => /node --test|git log|wc -l/.test(one.textContent ?? ''))], ['side-same-kind', () => text('.capsule .wait-all') === '全部批准'], ['side-at-ends', atEnds]]);
+    await step('side-approve-several', [['side-in-line', () => aligned('.capsule')], ['side-three-lines', () => lines().length === 3 && inHand() === 0 && text('.capsule .q-head').includes('待批准 3 项')], ['side-all-read', () => lines().every((one) => /node --test|git log|wc -l/.test(one.textContent ?? ''))], ['side-same-kind', () => text('.capsule .wait-all') === '全部批准'], ['side-at-ends', atEnds]]);
     // Another of them looked at first, and back: by a press on its line, and with the arrows, which stop at the ends.
     goLine(2);
     await until(() => inHand() === 2, 2000);
@@ -242,8 +244,11 @@ export const walk: AreaWalk = {
     // What a yes for longer would keep is drawn on the command while that yes has the pointer or the keys.
     const kept = (): string => getComputedStyle(document.querySelector('.capsule .wait-one.on .kept')!).textDecorationLine;
     const before = kept();
-    document.querySelector<HTMLElement>('.capsule .keep')?.focus({ focusVisible: true } as FocusOptions);
+    const longer = document.querySelector('.capsule .keep')!.getBoundingClientRect();
+    await bridge.call('browser.selftest-mouse', 'mouseMove', longer.left + 20, longer.top + 14);
+    await until(() => kept() === 'underline', 2000);
     await step('side-approve-kept', [['side-kept-drawn', () => before === 'none' && kept() === 'underline' && text('.capsule .wait-one.on .kept') === text('.capsule .wait-keep .rule code')]]);
+    await bridge.call('browser.selftest-mouse', 'mouseMove', 2, 2);
     box()?.focus();
     // The longest words the card has, in the narrowest window.
     const { outerWidth, outerHeight } = window;
@@ -251,7 +256,7 @@ export const walk: AreaWalk = {
     setPrefs({ language: 'en', theme: 'light' });
     window.resizeTo(480, outerHeight);
     await pause(600);
-    await step('side-english', [['side-english-words', () => all('.chat .bubble').every((one) => one.getBoundingClientRect().right <= innerWidth - 8) && all('.chat .msg.person .acts').every((one) => one.getBoundingClientRect().left >= 0)], ['side-narrow-card-fits', () => all('.capsule .ask .row .btn').length === 4 && all('.capsule .ask :is(.row .btn, .wait-all)').every((one) => one.getBoundingClientRect().right <= window.innerWidth && one.getBoundingClientRect().left >= 0)], ['side-narrow-ends', atEnds]]);
+    await step('side-english', [['side-in-line', () => aligned('.capsule')], ['side-english-words', () => all('.chat .bubble').every((one) => one.getBoundingClientRect().right <= innerWidth - 8) && all('.chat .msg.person .acts').every((one) => one.getBoundingClientRect().left >= 0)], ['side-narrow-card-fits', () => all('.capsule .ask .row .btn').length === 4 && all('.capsule .ask :is(.row .btn, .wait-all)').every((one) => one.getBoundingClientRect().right <= window.innerWidth && one.getBoundingClientRect().left >= 0)], ['side-narrow-ends', atEnds]]);
     setPrefs({ language, theme: 'dark' });
     window.resizeTo(outerWidth, outerHeight);
     await pause(400);
@@ -277,6 +282,7 @@ export const walk: AreaWalk = {
     await actions.send('side: all kinds');
     await until(() => waiting() === 4 && lines().length === 4, 10_000);
     await step('side-approve-kinds', [
+      ['side-in-line', () => aligned('.capsule')],
       ['side-kinds-said', () => text('.capsule .q-head').includes('待批准 3 项 · 对外操作') && lines().slice(1).map((one) => one.querySelector('.wait-end')?.textContent).join() === '运行命令,无法撤销,待回答'],
       ['side-kinds-danger', () => present('.wait-one:nth-child(3) .wait-end .bad') && lines()[2]?.querySelectorAll('.wait-quick button').length === 1],
       ['side-kinds-column', () => new Set([document.querySelector('.wait-one.on .cmd'), ...document.querySelectorAll('.wait-line > :first-child')].map((one) => Math.round((one!.getBoundingClientRect().left + parseFloat(getComputedStyle(one!).paddingLeft)) * 2))).size === 1],
@@ -300,27 +306,27 @@ export const walk: AreaWalk = {
     await until(() => present('.capsule .ask .opt'), 3000);
     keyIn('Escape');
     await until(() => !running(), 20_000);
-    await step('side-refused', [['side-refused-count', () => all('.msg.work .step-no').at(-1)?.textContent === '3 步已拒绝' && (all('.msg.work .step-no').at(-1)?.getAttribute('title') ?? '').split('\n').length === 3]]);
+    await step('side-refused', [['side-in-line', () => aligned('.chat')], ['side-refused-count', () => all('.msg.work .step-no').at(-1)?.textContent === '3 步已拒绝' && (all('.msg.work .step-no').at(-1)?.getAttribute('title') ?? '').split('\n').length === 3]]);
 
     // Commands: the part that asks, then one that cannot be undone, refused with a reason.
     await actions.send('side: clean up');
     await until(() => present('.capsule .ask .cmd'), 10_000);
-    await step('side-approve-command', [['side-command-mark', () => text('.capsule .ask .cmd mark.asked').includes('git push')], ['side-rules-both', () => all('.capsule .ask .rule code').map((one) => one.textContent).join() === 'cp,git push' && all('.capsule .ask .cmd .kept').map((one) => one.textContent).join() === 'cp,git push']]);
+    await step('side-approve-command', [['side-in-line', () => aligned('.capsule')], ['side-command-mark', () => text('.capsule .ask .cmd mark.asked').includes('git push')], ['side-rules-both', () => all('.capsule .ask .rule code').map((one) => one.textContent).join() === 'cp,git push' && all('.capsule .ask .cmd .kept').map((one) => one.textContent).join() === 'cp,git push']]);
     keyIn('Escape');
     await until(() => present('.capsule.danger .ask .warn'), 10_000);
-    await step('side-danger', [['side-danger-red', () => present('.capsule.danger')], ['side-danger-said', () => text('.capsule .ask .warn').includes('uploads') && present('.capsule .ask .warn .why')], ['side-danger-two', () => all('.capsule .ask .row .btn').length === 2], ['side-refused-there', () => all('.msg.work .step-no').at(-1)?.textContent === '已拒绝']]);
+    await step('side-danger', [['side-in-line', () => aligned('.capsule')], ['side-danger-red', () => present('.capsule.danger')], ['side-danger-said', () => text('.capsule .ask .warn').includes('uploads') && present('.capsule .ask .warn .why')], ['side-danger-two', () => all('.capsule .ask .row .btn').length === 2], ['side-refused-there', () => all('.msg.work .step-no').at(-1)?.textContent === '已拒绝']]);
     setPrefs({ theme: 'light' });
     await pause(400);
     await step('side-light');
     setPrefs({ theme: 'dark' });
     window.resizeTo(500, outerHeight);
     await pause(600);
-    await step('side-narrow-card', [['side-narrow-card-fits', () => all('.capsule .ask .row .btn').every((one) => one.getBoundingClientRect().right <= window.innerWidth)]]);
+    await step('side-narrow-card', [['side-in-line', () => aligned('.capsule')], ['side-narrow-card-fits', () => all('.capsule .ask .row .btn').every((one) => one.getBoundingClientRect().right <= window.innerWidth)]]);
     window.resizeTo(outerWidth, outerHeight);
     typeIn('上传目录里有用户的文件，保留');
     keyIn('Enter');
     await until(() => !running(), 20_000);
-    await step('side-reason', [['side-reason-kept', () => all('.msg.work .step-no').at(-1)?.textContent === '已拒绝· 上传目录里有用户的文件，保留'], ['side-reason-once', () => !(all('.msg.work .step-no').at(-1)?.closest('.step-row')?.textContent ?? '').includes('未获批准')], ['side-not-run', () => text('.chat').includes('refresh.bak')]]);
+    await step('side-reason', [['side-in-line', () => aligned('.chat')], ['side-reason-kept', () => all('.msg.work .step-no').at(-1)?.textContent === '已拒绝· 上传目录里有用户的文件，保留'], ['side-reason-once', () => !(all('.msg.work .step-no').at(-1)?.closest('.step-row')?.textContent ?? '').includes('未获批准')], ['side-not-run', () => text('.chat').includes('refresh.bak')]]);
 
     // A narrow window.
     window.resizeTo(500, outerHeight);

@@ -26,11 +26,11 @@
 /* 前面 14 的狀態槽，和展開的箭頭同一條中線：在跑、等人、失敗才有東西 */
 .step .slot { width: 14px; height: 14px; flex: none; display: grid; place-items: center; }
 /* 做了什麼在左，佔滿；結果、行數、用時在行的右端 */
-.step-what { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
-/* 一行裡先看到對象：文件、命令；動詞輕一級 */
+.step-what { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; line-height: 20px; }
+/* 一行裡先看到對象：文件、命令；動詞輕一級。等寬的字和旁邊的字同一條基線，行高小些，不把這一行撐高 */
 .step-verb { flex: none; color: var(--fg-3); }
 .step-kind { flex: none; color: var(--fg-3); font-size: 12px; }
-.stretch .object { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+.stretch .object { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--fg-2); }
 :is(.stretch-line, .step-line):hover .object { color: var(--fg); }
 .stretch .object.said { font-family: inherit; font-size: inherit; }
 .step-what.bad, .stretch .step-what.bad .object { color: var(--bad); }
@@ -73,7 +73,7 @@
 @property --row { syntax: '<length>'; inherits: true; initial-value: 0px; }
 .turn-words { --row: 100cqw; position: relative; flex: 1; min-width: 0; container-type: inline-size; }
 .turn-line .stretch-line { line-height: var(--h-m); }
-.turn-said { display: flex; gap: 6px; }
+.turn-said { display: flex; align-items: baseline; gap: 6px; }
 /* What it is about has the room that is left; without that, what is said last gives way. */
 .turn-said > .step-verb { flex: none; max-width: 100%; }
 .turn-said > .object { flex: 1 1 0; }

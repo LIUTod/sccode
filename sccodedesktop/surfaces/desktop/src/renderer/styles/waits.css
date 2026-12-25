@@ -36,6 +36,10 @@
 .ask:has(.wait-all:is(:hover, :focus-visible)) .wait-one[data-with] { background: var(--hover-strong); }
 .wait-all { color: var(--fg-2); }
 
+/* 按鈕上的字和它旁邊的鍵同一條基線 */
+.capsule .ask .btn { align-items: baseline; line-height: var(--h-s); }
+.capsule .ask .opt > :is(.t, kbd) { align-self: baseline; }
+
 /* 兩頭是拒絕和批准，位置不動，邊和上面的字對齊；中間的規則長了自己換行，不把批准擠到下一行 */
 .capsule .ask .wait-keys { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 4px 8px 8px; }
 .wait-keep { display: flex; align-items: baseline; justify-content: flex-end; min-width: 0; }
