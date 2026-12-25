@@ -1,0 +1,60 @@
+/* 輪次是一條線，一直到現在：改得多的那一段粗。線的末端可以往上拖，它下面的就是要走的 */
+.panel-body:has(> .turns) { padding: 0; overflow: hidden; display: flex; -webkit-mask-image: none; mask-image: none; animation: none; }
+.turns { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.turns > :is(p, .waiting-dots) { margin: 0 12px 12px; }
+.turns-list { flex: 1 1 auto; min-height: 96px; overflow: auto; overscroll-behavior: contain; padding: 8px 4px; user-select: none; }
+.turn-at { height: 100%; }
+/* 每一行：線、第幾輪、說了什麼、改了幾行、什麼時候；行亮起來離窗口的邊 4，字離 12 */
+.turn-row, .turns-now, .turns-aside { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 8px; border-radius: var(--r-row); }
+.turn-row:is(:hover, :focus-within) { background: var(--hover); }
+.turns-list.held { cursor: grabbing; }
+.turns-list.held .turn-row { background: none; pointer-events: none; }
+.turns-way { position: relative; flex: none; align-self: stretch; width: 16px; display: grid; place-items: center; }
+.turns-way::before { content: ''; position: absolute; top: 0; bottom: 0; left: 7px; width: 2px; background: color-mix(in srgb, var(--fg-3) 45%, transparent); }
+.turns-list [data-index="0"] .turns-way::before { top: 6px; }
+.turns-way .weight { position: relative; width: 2px; height: calc(100% - 10px); border-radius: var(--r-pill); background: var(--fg-3); }
+.turns-way .weight[data-weight="1"] { width: 4px; }
+.turns-way .weight[data-weight="2"] { width: 7px; }
+.turns-way .weight[data-weight="3"] { width: 11px; }
+.turns-way .weight[data-weight="4"] { width: 16px; }
+.turns-way .dot { position: relative; margin: 0; }
+/* 一行的字共一條基線；第幾輪一列，說的話一列，合起來的一段和線的末端也從這兩列開始 */
+:is(.turn-row .grow, .turns-now, .turns-aside) { align-items: baseline; line-height: 32px; }
+.turn-row .grow { flex: 1; min-width: 0; height: 100%; display: flex; gap: 8px; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 13px; line-height: 32px; text-align: left; }
+.turn-row.still .grow { line-height: 28px; }
+.turn-row .grow:active { transform: none; }
+.turns-list .n { flex: none; box-sizing: border-box; min-width: max(var(--n), 12px); font-size: 12px; text-align: right; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.turns-list .asked { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turns-sum { flex: none; display: inline-flex; align-items: baseline; gap: 6px; }
+.turns-sum > span { min-width: 4ch; }
+.turn-row time, .turn-row .time { flex: none; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.turn-row time { min-width: 5ch; text-align: right; }
+.turn-row.none .asked { color: var(--fg-2); }
+.turn-row.still .n { align-self: center; display: grid; justify-items: end; }
+.turn-row.still .n > svg { width: 12px; height: 12px; }
+.turn-row.still .asked { font-size: 12px; color: var(--fg-3); }
+/* 指着一輪，行尾是能做的那件事：站在數字原來的地方，行不動 */
+.turn-row > .btn { position: absolute; right: 0; top: 4px; bottom: 4px; height: auto; padding: 0 8px; background: color-mix(in srgb, var(--fg) 8%, var(--mat-sheet)); color: var(--fg); font-weight: 400; opacity: 0; }
+.turn-row:is(:hover, :focus-within) > .btn { opacity: 1; }
+.turn-row > .btn:hover { background: color-mix(in srgb, var(--fg) 14%, var(--mat-sheet)); }
+@media (hover: none) { .turn-row > .btn { position: static; opacity: 1; } .turn-row time, .turns-sum { display: none; } }
+/* 線的末端 */
+.turns-now .turns-way::before { bottom: 50%; }
+.turns-knob { position: relative; width: 14px; height: 14px; padding: 0; border: 3px solid var(--mat-sheet); border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1.5px var(--fg); cursor: grab; touch-action: none; }
+.turns-knob:active { transform: none; cursor: grabbing; }
+/* 抓得到的地方是整行 */
+.turns-knob::before { content: ''; position: absolute; inset: -12px -120px -12px -8px; }
+.turns-knob:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.turns-now b { flex: none; font-size: 13px; font-weight: 600; }
+.turns-now small { min-width: 0; font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 要走的：變淡，線是空的 */
+.turn-row.goes .turns-way::before { background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--fg-3) 50%, transparent) 0 3px, transparent 3px 7px); }
+.turn-row.goes .weight { background: var(--mat-sheet); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg-3) 70%, transparent); }
+.turn-row.goes :is(.asked, .n, time) { color: var(--fg-3); }
+.turn-row.goes .turns-sum { opacity: 0.6; }
+/* 撤銷了的那一段掛在旁邊，不是沒了 */
+.turns-aside { height: 36px; }
+.turns-aside .turns-way::before { display: none; }
+.turns-aside .turns-way::after { content: ''; position: absolute; top: -6px; left: 7px; width: 12px; height: 24px; border: dashed var(--fg-3); border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: var(--r-row); opacity: 0.7; }
+.turns-aside .asked { font-size: 13px; color: var(--fg-2); }
+.turns-aside .btn { flex: none; }

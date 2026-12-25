@@ -86,8 +86,8 @@ async function beside(step: Walk['step']): Promise<void> {
     await put('src/log.ts', 'export const log = { debug: (...words: unknown[]): void => console.debug(...words) };\n');
   });
   click('.tools [data-tool="turns"]');
-  await until(() => all('.turns .btn').length >= 1, 5000);
-  all('.turns li .btn').at(-1)?.click();
+  await until(() => present('[data-act="before-turn"]'), 5000);
+  all('[data-act="before-turn"]').at(-1)?.click();
   await until(() => present('.undo-preview .still-on'), 8000);
   await step('undo-beside', [
     ['beside-none-ran', () => kept('会议记录.md')?.textContent?.includes('没有命令在运行') === true],
@@ -95,7 +95,7 @@ async function beside(step: Walk['step']): Promise<void> {
     ['beside-unsure', () => kept('log.ts')?.classList.contains('unsure') === true],
     ['beside-own', () => kept('preview.txt') === undefined && words('.undo-preview .undo-files').includes('preview.txt')],
     ['beside-big', () => /1 个文件过大/.test(words('.undo-preview')) && all('.undo-preview .group').at(-1)?.textContent?.includes('录屏.mov') === true],
-    ['beside-named', () => words('.undo-head').startsWith('撤销第 1 轮') && words('.undo-preview .btn.primary') === '撤销第 1 轮'],
+    ['beside-named', () => document.querySelector('.undo-preview')?.getAttribute('aria-label') === '撤销第 1 轮' && words('.undo-preview .btn.primary') === '撤销第 1 轮'],
     ['beside-still-on', () => all('.still-on [role="checkbox"]').length === 1 && !present('.still-on [aria-checked="true"]')],
   ]);
   document.querySelector<HTMLElement>('.still-on [role="checkbox"]')?.click();
@@ -846,13 +846,17 @@ export const walk: AreaWalk = {
     await until(() => all('.changes-card').length === 2, 8000);
     await bridge.call('changes.test-write', project(), 'src/config.ts', "export const config = {\n  api: 'https://api.example.com',\n  retries: 3,\n};\n");
     document.querySelector<HTMLButtonElement>('.tools [data-tool="turns"]')?.click();
-    await until(() => all('.turns .btn').length >= 2, 5000);
-    all('.turns li .btn')[1]?.click();
+    await until(() => all('[data-act="before-turn"]').length >= 2, 5000);
+    all('[data-act="before-turn"]')[1]?.click();
     await until(() => present('.undo-preview'), 8000);
     await step('changes-undo-look', [
       ['undo-lists-kept', () => words('.undo-preview .kept').includes('config.ts')],
       ['undo-lists-back', () => words('.undo-preview .undo-files').includes('.md')],
-      ['undo-counts', () => (rows => words('.undo-preview .group:not(.left) .sub') === [`将还原 ${String(rows.filter((row) => !row.includes('将删除')).length)} 个文件`, `将删除 ${String(rows.filter((row) => row.includes('将删除')).length)} 个文件`].filter((said) => !said.includes(' 0 ')).join('，'))(all('.undo-preview .group:not(.left) .undo-files li').map((row) => row.textContent ?? ''))],
+      ['undo-counts', () => {
+        const does = all('.undo-preview .does').map((one) => one.textContent ?? '');
+        const said = (name: string, of: readonly string[]): string => (does.filter((one) => of.includes(one)).length === 0 ? '' : `${name} ${String(does.filter((one) => of.includes(one)).length)}`);
+        return words('.undo-sums > *') === [`${String(does.length)} 个文件`, said('还原', ['还原', '重新创建']), said('删除', ['删除']), said('保留', ['保留'])].filter((one) => one !== '').join('\n');
+      }],
     ]);
     document.querySelector<HTMLButtonElement>('.panel [aria-label="关闭"]')?.click();
     await until(() => !present('.panel'), 3000);
@@ -863,8 +867,8 @@ export const walk: AreaWalk = {
     click('.rewrite .btn', '取消');
 
     document.querySelector<HTMLButtonElement>('.tools [data-tool="turns"]')?.click();
-    await until(() => all('.turns .btn').length >= 2, 5000);
-    all('.turns li .btn')[1]?.click();
+    await until(() => all('[data-act="before-turn"]').length >= 2, 5000);
+    all('[data-act="before-turn"]')[1]?.click();
     await until(() => present('.undo-preview .btn.primary'), 8000);
     click('.undo-preview .btn.primary');
     await until(() => present('.undo-kept'), 10_000);
@@ -894,7 +898,7 @@ export const walk: AreaWalk = {
     await until(() => all('.turn-row button.grow').length === 2, 5000);
     click('.panel [data-act="full"]');
     await pause(400);
-    click('.turn-row button.grow', '第 1 轮');
+    click('.turn-row button.grow');
     await until(() => isAt(1), 5000);
     await pause(400);
     await step('turns-go', [
@@ -903,7 +907,7 @@ export const walk: AreaWalk = {
     ]);
     await sizeTo(480, 860);
     await atEnd();
-    click('.turn-row button.grow', '第 1 轮');
+    click('.turn-row button.grow');
     await until(() => !present('.panel') && isAt(1), 5000);
     await step('turns-go-narrow', [['go-closed', () => !present('.panel') && isAt(1)]]);
     await sizeTo(1000, 860);

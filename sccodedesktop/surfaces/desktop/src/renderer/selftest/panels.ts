@@ -176,7 +176,7 @@ export const walk: AreaWalk = {
     'pan-waits': '等批准的那個寫明要運行什麼',
     'pan-members-done': '兩個都做完：已結束 2',
     'pan-ended': '已結束的個數是 2',
-    'pan-turns': '回退點：第幾輪是亮的字，下面是改了幾個文件和時間',
+    'pan-turns': '回退點：說了什麼是亮的字，時間和行數是淡的',
     'pan-turn-bright': '「第 1 輪」和正文一樣亮',
     'pan-keys-browser': '小窗頭上四個鍵：側邊打開、放大、後台掛起、關閉；瀏覽器還沒有網頁',
     'pan-keys-files': '四個鍵：文件',
@@ -275,7 +275,7 @@ export const walk: AreaWalk = {
     await until(() => document.querySelectorAll('.panel li[data-member] .dot.ok').length === 2, 8000);
     await step('pan-members-done', [['pan-ended', () => words('.panel .group .sub .count') === '2' && document.querySelectorAll('.panel .group').length === 1]]);
     await show('turns');
-    await step('pan-turns', [['pan-gone', () => !present('.side-strip')], ['pan-turn-bright', () => getComputedStyle(document.querySelector('.turn-row b')!).color === getComputedStyle(document.querySelector('.panel')!).color]]);
+    await step('pan-turns', [['pan-gone', () => !present('.side-strip')], ['pan-turn-bright', () => getComputedStyle(document.querySelector('.turn-row:not(.none) .asked') ?? document.querySelector('.turns-now b')!).color === getComputedStyle(document.querySelector('.panel')!).color]]);
 
     await under(step);
     await beside(step);

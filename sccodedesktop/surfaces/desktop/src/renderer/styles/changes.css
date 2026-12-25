@@ -168,45 +168,12 @@
 .peek-foot { font-size: 12px; line-height: 20px; color: var(--fg-3); }
 
 /* ---------- 撤銷之前先看（2.1、4.2） ---------- */
-.turns { display: grid; gap: 12px; }
-/* 每一輪之間靠留白分開，不畫線 */
-.turns .list > li { display: grid; gap: 8px; justify-content: stretch; border-top: 0; }
-/* 輪次很多時只畫看得見的幾行，按位置放 */
-.turns .list.in-view { position: relative; display: block; }
-.turns .list.in-view > li { position: absolute; top: 0; left: 0; right: 0; }
-.turn-row { display: flex !important; align-items: center; gap: 8px !important; min-width: 0; }
-/* 運行中的點站在行尾：每一行的字都從同一條線開始，有沒有它都不動 */
-.turn-row .slot { order: 1; }
-.turn-row .slot:empty { display: none; }
-.turn-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
-/* 點這一輪，對話到那裡：整行亮起來，不只是字 */
-.turn-row button.grow { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.turn-row:has(button.grow) { position: relative; border-radius: var(--r-row); }
-.turn-row:has(button.grow)::before { content: ''; position: absolute; inset: -4px -8px; border-radius: var(--r-row); background: transparent; pointer-events: none; transition: background var(--t-press) linear; }
-.turn-row:has(button.grow:hover)::before { background: var(--hover); }
-.turn-row > * { position: relative; }
-.turn-row .asked { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.turn-row .asked b { font-weight: 600; }
-/* 每行都有的一件事不加底，字的右邊齊着窗口的邊距 */
-.turn-row .btn { flex: none; margin-right: -8px; padding: 0 8px; background: transparent; color: var(--fg-2); font-weight: 400; }
-.turn-row .btn:hover { background: var(--hover-strong); color: var(--fg); }
-.undo-preview { display: grid; gap: 12px; padding: 12px; border-radius: var(--r-well); background: var(--sunk); animation: unfold var(--t-slide) var(--ease-out); }
 @keyframes unfold { from { opacity: 0; transform: translateY(-6px); } }
 .undo-preview p, .rewrite p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--fg-2); text-wrap: pretty; }
-.undo-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: 13px; font-weight: 600; }
-.undo-head small { font-size: 12px; font-weight: 400; color: var(--fg-3); }
 .undo-preview .sub { margin: 0; }
-.undo-preview .left .sub { color: var(--wait); }
-.undo-preview .left p { margin-top: 4px; }
 .undo-files { list-style: none; margin: 0; padding: 0; display: grid; }
 .undo-files li { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; padding: 0; border-top: 0; }
-.undo-files li.kept { padding: 4px 0; }
-.undo-files:not(:has(.dot)) .slot { display: none; }
 .undo-files .time { flex: none; }
-.undo-files .kept .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.undo-files .slot { flex: none; width: 12px; display: grid; place-items: center; }
-.undo-files .kept .why { font-size: 12px; color: var(--fg-3); line-height: 1.5; }
-.undo-files .btn { flex: none; }
 /* 仍在運行的後臺命令：每條一格，勾上的先停 */
 .still-on .stops { display: grid; margin: 4px -8px 0; }
 .still-on .tick-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; min-height: 28px; padding: 4px 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 18px; text-align: left; cursor: pointer; }
@@ -219,7 +186,6 @@
 .still-on .tick-box { width: 16px; height: 16px; margin-top: 1px; flex: none; display: grid; place-items: center; border-radius: var(--r-chip); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg-3) 80%, transparent); transition: background var(--t-press) linear; }
 .still-on .tick-row[aria-checked="true"] .tick-box { background: var(--fg); color: var(--on-fg); box-shadow: none; }
 .still-on .tick-box svg { width: 12px; height: 12px; }
-.undo-files .dot:not(.waiting) { background: var(--fg-3); }
 .dot.still::after { animation: none; }
 .btn[aria-pressed="true"] { background: var(--thumb); color: var(--on-thumb); box-shadow: 0 1px 3px var(--shadow), 0 0 0 0.5px var(--edge); }
 .undo-preview .undo-note, .rewrite .undo-note, p.undo-note { margin: 0; padding: 8px 12px; border-radius: var(--r-row); background: color-mix(in srgb, var(--wait) 11%, transparent); color: var(--fg); font-size: 12px; line-height: 1.55; }
@@ -245,7 +211,7 @@
 .undo-kept { flex-basis: 100%; display: grid; gap: 2px; justify-items: center; }
 .undo-kept code { font-family: var(--mono); font-size: 12px; color: var(--fg-2); overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
-  .peek, .undo-preview, .rewrite { animation: none; }
+  .peek, .rewrite { animation: none; }
   .cc-toggle svg, .cc-more svg { transition: none; }
 }
 
@@ -653,3 +619,23 @@
 .git-ask.merging > :is(ul, p.muted) { flex: 1 0 100%; }
 .git-ask.merging > p.muted { font-weight: 400; color: var(--fg-2); }
 .git-ask.merging > .row { flex: none; margin-left: auto; flex-wrap: nowrap; }
+
+/* 每個文件會怎樣，貼在底下，和線同時看得見 */
+.undo-preview { flex: none; max-height: min(320px, 62%); min-height: 0; display: flex; flex-direction: column; box-shadow: 0 -1px 0 var(--edge); transition: opacity var(--t-press) linear; }
+.undo-preview.waiting .undo-goes { opacity: 0.5; }
+.undo-goes { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 8px; grid-template-columns: minmax(0, 1fr); padding: 8px 12px 0; }
+.undo-preview > .row { flex: none; justify-content: flex-end; flex-wrap: nowrap; gap: 8px; padding: 8px 12px 12px; }
+.undo-sums { display: flex; align-items: baseline; gap: 12px; min-height: 24px; font-size: 12px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.undo-sums b { font-size: 13px; font-weight: 600; color: var(--fg); }
+.undo-preview .stays { color: var(--wait); }
+/* 一張表：名字、哪幾輪、會怎樣、能改的鍵，各在一條線上 */
+.undo-preview .undo-files { grid-template-columns: minmax(0, 1fr) max-content max-content max-content; column-gap: 0; margin: 0; }
+.undo-preview .undo-files li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 0; align-items: center; min-height: 28px; }
+.undo-preview .undo-files li > :is(.does, .time) { font-size: 12px; line-height: 20px; }
+.undo-preview .undo-files li > :is(.does, .time, .btn) { margin-left: 12px; }
+.undo-preview .undo-files .does { text-align: right; color: var(--fg-2); }
+.undo-preview .undo-files .does.stays { color: var(--wait); }
+.undo-preview .undo-files li.kept { padding: 2px 0 6px; }
+.undo-preview .undo-files li > .btn { grid-column: 4; }
+.undo-preview .undo-files .why { grid-column: 1 / -1; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.undo-preview .undo-files li > .link { grid-column: 1 / -1; justify-self: start; }

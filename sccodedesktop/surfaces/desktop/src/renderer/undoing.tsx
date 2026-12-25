@@ -4,7 +4,7 @@
  * in the conversation, with the way back.
  */
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { PlannedFile, UndoPlan } from '@sccode/session/requests/changes';
 import type { Transcript } from '@sccode/session/transcript';
@@ -25,7 +25,7 @@ import { lookAtUndo, nameIn, planOf, setComments, undo, type Of } from './review
 import { handedName } from './requestnow.ts';
 import { actions, getState } from './store.ts';
 import { Tick } from './tick.tsx';
-import { filesSaid } from './undoplan.ts';
+import { whatHappens } from './undoplan.ts';
 
 const KEPT_WHY = { changed: phrase('之后又被修改'), gone: phrase('文件已不存在'), others: phrase('写入时本会话没有命令在运行'), unclear: phrase('无法确认是否由本会话新建'), asked: phrase('已选择保留'), refused: phrase('系统拒绝写入') } as const;
 
@@ -116,11 +116,11 @@ function FileList<T>({ files, row }: { readonly files: readonly T[]; readonly ro
   );
 }
 
-/** The person's focus begins on the answer that changes nothing. */
+/** The person's focus begins on the answer that changes nothing; still on the end of the line that is being moved, it stays there. */
 function useFocusFirst<T extends HTMLElement>(): React.RefObject<T | null> {
   const ref = useRef<T>(null);
   useEffect(() => {
-    ref.current?.focus({ preventScroll: true });
+    if (document.activeElement?.closest('.turns-list') == null) ref.current?.focus({ preventScroll: true });
   }, []);
   return ref;
 }
@@ -133,121 +133,95 @@ const closeOnEscape =
     close();
   };
 
-/** An undo worked out: every file it touches, those it leaves, and the two answers. */
-export function UndoPreview({ session, plan, onCancel }: { readonly session: Of; readonly plan: UndoPlan; readonly onCancel: () => void }) {
+const DOES = { restore: phrase('还原'), remove: phrase('删除'), recreate: phrase('重新创建') } as const;
+/** What the person may want otherwise first, then what is taken away; the rest as they come. */
+const placeOf = (file: PlannedFile): number => (file.kept !== undefined ? 0 : file.unsure === true ? 1 : file.does === 'remove' ? 2 : 3);
+
+/** An undo worked out: how many files it touches, every one of them with what is done to it, and the two answers. */
+export function UndoPreview({ session, plan, waiting, onCancel }: { readonly session: Of; readonly plan: UndoPlan; /** Another is being worked out: this one cannot be agreed to. */ readonly waiting: boolean; readonly onCancel: () => void }) {
   const [force, setForce] = useState<ReadonlySet<string>>(new Set());
   const [keep, setKeep] = useState<ReadonlySet<string>>(new Set());
   const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
   const [state, setState] = useState<'asked' | 'doing' | { readonly problem: string }>('asked');
   const cancel = useFocusFirst<HTMLButtonElement>();
   const name = nameIn(session);
-  const back = plan.files.filter((file) => file.kept === undefined);
-  const left = plan.files.filter((file) => file.kept !== undefined);
+  const files = useMemo(() => [...plan.files].sort((a, b) => placeOf(a) - placeOf(b)), [plan]);
+  const { back, deleted, left } = whatHappens(plan.files, force, keep);
   const doing = state === 'doing';
   const go = (): void => {
     setState('doing');
     void undo(session.id, plan.to, { force, keep, stop: (plan.jobs ?? []).filter((job) => stopping.has(keyOf(job))) }).then((problem) => problem !== undefined && setState({ problem }));
   };
-  return (
-    <div className="undo-preview" role="group" aria-label={undoSaid(plan)} onKeyDown={closeOnEscape(onCancel)}>
-      <div className="undo-head">
-        {undoSaid(plan)}
-        <small>{goesOn(plan.to)}</small>
-      </div>
-      <StopsFirst plan={plan} />
-      {plan.jobs === undefined ? null : <StillOn jobs={plan.jobs} stopping={stopping} disabled={doing} onChange={setStopping} />}
-      {plan.files.length === 0 ? <p>{t('没有需要还原的文件。')}</p> : null}
-      {back.length === 0 ? null : (
-        <div className="group">
-          <span className="sub">{filesSaid(back, force, keep)}</span>
-          <FileList
-            files={back}
-            row={(file) =>
-              file.unsure === true ? (
-                <li key={file.path} className="kept unsure">
-                  <span className="slot" aria-hidden="true">
-                    <i className={keep.has(file.path) ? 'dot waiting still' : 'dot'} />
-                  </span>
-                  <span className="grow">
-                    <PathName path={name(file.path)} />
-                    <span className="why">{keep.has(file.path) ? t('保留当前内容') : t('{done}；无法确认是否由本会话的命令修改', { done: doneTo(file, plan) })}</span>
-                  </span>
-                  <button type="button" className="btn quiet small" aria-pressed={keep.has(file.path)} disabled={doing} onClick={() => setKeep(toggled(keep, file.path))}>
-                    {t('保留')}
-                  </button>
-                </li>
-              ) : (
-                <li key={file.path}>
-                  <span className="slot" />
-                  <PathName path={name(file.path)} />
-                  <span className="time">
-                    {turnsSaid(file.turns)} · {doneTo(file, plan)}
-                  </span>
-                </li>
-              )
-            }
-          />
-        </div>
-      )}
-      {left.length === 0 ? null : (
-        <div className="group left">
-          <span className="sub">{t('不会还原 {n} 个文件', { n: left.length - force.size })}</span>
-          <FileList
-            files={left}
-            row={(file) => {
-              const on = force.has(file.path);
-              return (
-                <li key={file.path} className="kept">
-                  <span className="slot" aria-hidden="true">
-                    <i className={on ? 'dot' : 'dot waiting still'} />
-                  </span>
-                  <span className="grow">
-                    <PathName path={name(file.path)} />
-                    <span className="why">{on ? doneTo(file, plan) : leftFor(file)}</span>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn quiet small"
-                    aria-pressed={on}
-                    disabled={doing}
-                    onClick={() => setForce(toggled(force, file.path))}
-                  >
-                    {t('仍然还原')}
-                  </button>
-                </li>
-              );
-            }}
-          />
-          <p>{t('选择「仍然还原」后，这些文件的当前内容将被覆盖或删除。')}</p>
-        </div>
-      )}
-      {plan.tooBig === undefined ? null : (
-        <div className="group">
-          <span className="sub">{t('{n} 个文件过大，不在快照中，保持现状', { n: plan.tooBig.length })}</span>
-          <FileList
-            files={plan.tooBig}
-            row={(file) => (
-              <li key={file.path}>
-                <span className="slot" />
-                <PathName path={name(file.path)} />
-                <span className="time">{sizeOf(file.bytes)}</span>
-              </li>
+  const rowOf = (file: PlannedFile): ReactNode => {
+    const { path, kept, unsure } = file;
+    const stays = kept === undefined ? keep.has(path) : !force.has(path);
+    const why = kept !== undefined ? (stays ? leftFor(file) : doneTo(file, plan)) : unsure === true ? (stays ? t('保留当前内容') : t('{done}；无法确认是否由本会话的命令修改', { done: doneTo(file, plan) })) : undefined;
+    return (
+      <li key={path} className={why === undefined ? undefined : `kept${unsure === true ? ' unsure' : ''}`} title={why === undefined ? doneTo(file, plan) : undefined}>
+        <PathName path={name(path)} />
+        <span className="time">{turnsSaid(file.turns)}</span>
+        <span className={`does${stays ? ' stays' : ''}`}>{stays ? t('保留') : t(DOES[file.does])}</span>
+        {why === undefined ? null : (
+          <>
+            {kept === undefined ? (
+              <button type="button" className="btn quiet small" aria-pressed={stays} disabled={doing} onClick={() => setKeep(toggled(keep, path))}>
+                {t('保留')}
+              </button>
+            ) : (
+              <button type="button" className="btn quiet small" aria-pressed={!stays} disabled={doing} title={t('选择「仍然还原」后，这些文件的当前内容将被覆盖或删除。')} onClick={() => setForce(toggled(force, path))}>
+                {t('仍然还原')}
+              </button>
             )}
-          />
-        </div>
-      )}
-      {plan.partial === undefined ? null : <p className="undo-note">{plan.partial.folders === undefined ? t('{turns}没有项目快照：通过命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns) }) : t('{turns}没有 {names} 的快照：其中通过命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns), names: [...folderNames(plan.partial.folders).values()].join(t('、')) })}</p>}
-      <p>{t('撤销的对话保留在记录中，可以恢复。')}</p>
-      {typeof state === 'object' ? (
-        <p className="undo-note" role="alert">
-          {t('未能撤销：{error}', { error: state.problem })}
-        </p>
-      ) : null}
+            <span className="why">{why}</span>
+          </>
+        )}
+      </li>
+    );
+  };
+  return (
+    <div className={`undo-preview${waiting ? ' waiting' : ''}`} role="group" aria-label={undoSaid(plan)} aria-busy={waiting} onKeyDown={closeOnEscape(onCancel)}>
+      <div className="undo-goes">
+        <StopsFirst plan={plan} />
+        {plan.jobs === undefined ? null : <StillOn jobs={plan.jobs} stopping={stopping} disabled={doing} onChange={setStopping} />}
+        {plan.files.length === 0 ? (
+          <p>{t('没有需要还原的文件。')}</p>
+        ) : (
+          <div className="group">
+            <p className="undo-sums" title={goesOn(plan.to)}>
+              <b>{t('{n} 个文件', { n: plan.files.length })}</b>
+              {back === 0 ? null : <span>{t('还原 {n}', { n: back })}</span>}
+              {deleted === 0 ? null : <span>{t('删除 {n}', { n: deleted })}</span>}
+              {left === 0 ? null : <span className="stays">{t('保留 {n}', { n: left })}</span>}
+            </p>
+            <FileList files={files} row={rowOf} />
+          </div>
+        )}
+        {plan.tooBig === undefined ? null : (
+          <div className="group">
+            <span className="sub">{t('{n} 个文件过大，不在快照中，保持现状', { n: plan.tooBig.length })}</span>
+            <FileList
+              files={plan.tooBig}
+              row={(file) => (
+                <li key={file.path}>
+                  <PathName path={name(file.path)} />
+                  <span className="time">{sizeOf(file.bytes)}</span>
+                </li>
+              )}
+            />
+          </div>
+        )}
+        {plan.partial === undefined ? null : <p className="undo-note">{plan.partial.folders === undefined ? t('{turns}没有项目快照：通过命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns) }) : t('{turns}没有 {names} 的快照：其中通过命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns), names: [...folderNames(plan.partial.folders).values()].join(t('、')) })}</p>}
+        {typeof state === 'object' ? (
+          <p className="undo-note" role="alert">
+            {t('未能撤销：{error}', { error: state.problem })}
+          </p>
+        ) : null}
+      </div>
       <div className="row">
         <button ref={cancel} type="button" className="btn quiet small" onClick={onCancel}>
           {t('取消')}
         </button>
-        <button type="button" className="btn primary small" disabled={doing} onClick={go}>
+        <button type="button" className="btn primary small" disabled={doing || waiting} title={t('撤销的对话保留在记录中，可以恢复。')} onClick={go}>
           {doing ? <i className="spin" /> : null}
           {undoSaid(plan)}
         </button>

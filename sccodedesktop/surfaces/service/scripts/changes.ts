@@ -63,6 +63,10 @@ export const script: Script = (request, kit) => {
     const text = request.system === MESSAGE_ASKED[0] ? 'fix: 刷新令牌加 5 秒超时\n\n上游不返回时请求会一直等待；超时后重试一次。' : '刷新令牌加超时\n\n上游不返回时，刷新请求会一直等待。现在 5 秒后超时，重试一次；时间可以配置。';
     return kit.wait(600).then(() => ({ said: [{ type: 'text' as const, text }], calls: [], cost: kit.cost(40, 500), finish: 'end' as const }));
   }
+  // One turn of many: a file of so many lines, or only words.
+  const size = /self-test turn: (\d+)/.exec(kit.last)?.[1];
+  if (size !== undefined)
+    return kit.wait(60).then(() => (kit.step > 0 || size === '0' ? kit.say('完成。') : kit.call([{ tool: 'write', args: { path: `src/parts/part-${String(Number(size) % 7)}.ts`, content: Array.from({ length: Number(size) }, (_, at) => `export const part${String(at)} = ${size};\n`).join('') } }])));
   const turn = TURNS.find((one) => one.when.test(kit.last));
   if (turn === undefined) return undefined;
   const calls = turn.steps[kit.step];
