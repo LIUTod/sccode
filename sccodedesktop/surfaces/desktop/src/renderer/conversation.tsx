@@ -1067,11 +1067,11 @@ export function Conversation({ id }: { readonly id: string }) {
       onClickCapture={(event) => {
         if (!running && (event.target as Element).closest('[aria-expanded], .course-cell') !== null) pressed.current = performance.now();
       }}
-      // Turned up under words that come, the view is let go of at once: what the browser then moves begins with less than
-      // a pixel, and the next line would put the view at its end again before the move is told.
+      // Turned up, the view is let go of at once: what the browser then moves begins with less than a pixel, and the next
+      // line, or a row only now as tall as it is, would put the view at its end again before the move is told.
       onWheel={({ deltaY, ctrlKey, target, currentTarget: box }) => {
         if (deltaY > 0) lifted.current = -Infinity;
-        if (deltaY > -LEAST_TURN || ctrlKey || !following.current || !running || !turnsUp(target as Element, box)) return;
+        if (deltaY > -LEAST_TURN || ctrlKey || !following.current || !turnsUp(target as Element, box)) return;
         lifted.current = performance.now();
         leaveEnd();
       }}

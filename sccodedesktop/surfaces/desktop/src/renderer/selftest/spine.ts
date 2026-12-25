@@ -93,6 +93,7 @@ export const walk: AreaWalk = {
     'spine-above': '第一輪上面還有一行（撤回了更早的一輪），滾到頂', 'spine-before': '最上面那一行說的是撤回，不屬於哪一輪', 'spine-from-first': '第一輪是深色的，Tab 也停在它',
     'spine-noted': '程序記了一筆的那一輪，對話裡沒有它的行：目錄裡也沒有', 'spine-each': '按 ↓ 從第一輪走到最後一輪，不停在半路',
     'spine-strip': '右邊的窗口收成一條', 'spine-all': '對話左邊空著的都是它的，不多不少',
+    'spine-opened': '剛打開，各行還在量高度時往上滾一小格', 'spine-lets-go': '每一次都不再被拉回末尾',
     'spine-wheel': '四百輪的目錄自己滾', 'spine-wheel-list': '在一行上滾，目錄動，對話不動', 'spine-wheel-end': '目錄到底了，再滾是對話動', 'spine-drawings': '寫長回答和走二十步時，目錄只在一輪開始和結束時重畫', 'spine-many-frames': '回答寫了兩百幀以上，二十步記了四十行以上', 'spine-few-drawings': '目錄每次重畫不過六回', 'spine-gone': '目錄不在', 'spine-quick': '四百輪的目錄跟得上滾動', 'spine-quick-ms': '換一次正在讀的輪，中間值不到 8 毫秒',
   },
   async run({ step }) {
@@ -247,6 +248,37 @@ export const walk: AreaWalk = {
       await step(name, [['spine-wheel-under', () => under === 'talk'], ['spine-wheel-between', () => between === 'talk'], ['spine-wheel-short', () => over === 'talk'], ['spine-press', () => pressed.every((one) => one.took === 'talk')], ['spine-select', () => JSON.stringify(pressed) === JSON.stringify(bare)]]);
       actions.close(SHORT);
     }
+    // Turned up by a small notch while rows are still becoming as tall as they are, as when a session was just opened: what
+    // the browser moves first is less than a pixel, and the view was put at its end again with the next row.
+    await sizeTo(1000, 900);
+    await actions.open(SHORT);
+    await until(() => row(6) !== null, 5000);
+    await pause(400);
+    const NOTCHES = 12;
+    let letGo = 0;
+    for (let n = 0; n < NOTCHES; n += 1) {
+      const last = [...document.querySelectorAll<HTMLElement>('.chat [data-entry]')].at(-1)!;
+      window.addEventListener('wheel', () => {
+        const grow = (by: number): void => {
+          last.style.paddingBottom = `${String(by)}px`;
+          if (by < 12) requestAnimationFrame(() => grow(by + 1));
+        };
+        grow(1);
+      }, { capture: true, once: true });
+      const view = box('.chat');
+      await mouse('mouseMove', view.left + view.width / 2, view.top + 160);
+      await pause(40 + n * 7);
+      await mouse('wheel', view.left + view.width / 2, view.top + 160, 12);
+      if (await until(() => present('.to-latest'), 600)) letGo += 1;
+      last.style.paddingBottom = '';
+      document.querySelector<HTMLElement>('.to-latest')?.click();
+      await until(() => !present('.to-latest'), 2000);
+      await pause(300);
+    }
+    if (letGo < NOTCHES) console.warn(`spine: the wheel let go of the end ${String(letGo)} times of ${String(NOTCHES)}`);
+    await step('spine-opened', [['spine-lets-go', () => letGo === NOTCHES]]);
+    actions.close(SHORT);
+
     // A long one scrolls under the wheel itself, and passes it on where it has come to its end.
     await sizeTo(1440, 900);
     await aside();
