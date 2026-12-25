@@ -58,7 +58,7 @@ export const walk: AreaWalk = {
     const session = getState().active;
     const shut = (now: boolean): Promise<unknown> => bridge.call('work.shut', session, now);
     const ended = (): Promise<boolean> => until(() => !running(), 30_000);
-    const waits = (text: string): boolean => words('.queue-row .q') === text && all('.queue-row').length === 1 && saidOnce(text) === 0;
+    const waits = (text: string): boolean => words('.queue-row .queue-words') === text && all('.queue-row').length === 1 && saidOnce(text) === 0;
     await shut(true);
     await ask(FIRST);
     await until(() => card() !== '' && present('.queue-row'), 5000);
@@ -159,7 +159,7 @@ export const walk: AreaWalk = {
     await actions.open(member);
     await until(() => present('.queue-row'), 3000);
     await bridge.call('work.shut', member, false);
-    all('.queue-row .btn').at(-1)?.click();
+    click('.queue-row [data-act="now"]');
     await until(running, 5000);
     await ended();
     await step('unsaved-member-sent', [['unsaved-member-once', () => saidOnce(MORE) === 1 && !present('.queue')]]);

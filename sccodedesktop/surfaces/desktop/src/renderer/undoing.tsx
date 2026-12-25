@@ -20,9 +20,9 @@ import { folderNames } from './historyrows.ts';
 import { phrase, t } from './i18n.ts';
 import type { Mention } from './mention.ts';
 import { Icon } from './icons.tsx';
-import { draftOf, giveBack, keepDraft, splitQuotes } from './inputs.ts';
+import { draftOf, focusInput, giveBack, keepDraft, splitQuotes } from './inputs.ts';
 import { picture } from './pictures.tsx';
-import { lookAtUndo, nameIn, planOf, setComments, undo, type Of } from './review.ts';
+import { commentsOf, lookAtUndo, nameIn, planOf, setComments, undo, type Of } from './review.ts';
 import { handedName } from './requestnow.ts';
 import { actions, getState } from './store.ts';
 import { Tick } from './tick.tsx';
@@ -269,13 +269,16 @@ async function alongBack(to: string, session: string, sent: SentAlong): Promise<
 /** A message put back in the input of a session, with what went with its words, beside what is there already; the tab in front may be another by then. */
 export function backToInput(session: string, text: string, pasted: readonly PastedText[], mentions: readonly Mention[], after: number, from: string, sent: SentAlong): void {
   const said = readComments(text);
-  if (said !== undefined) setComments(session, said.comments);
+  if (said !== undefined) setComments(session, [...commentsOf(session), ...said.comments]);
   const { quotes, rest } = splitQuotes(said?.typed ?? text);
   const had = draftOf(session);
   keepDraft(session, { quotes: [...(had.quotes ?? []), ...quotes.map((quote) => ({ text: quote }))], pastes: [...(had.pastes ?? []), ...pasted.map(({ name, text }, at) => ({ key: `back-${String(after)}-${String(at)}`, text, ...(handedName(name) === undefined ? {} : { name }) }))], mentions: [...(had.mentions ?? []), ...mentions] });
   void alongBack(session, from, sent);
-  if (getState().active === session) return actions.putDraft(rest);
-  giveBack(session, rest);
+  if (rest === '') return getState().active === session ? focusInput() : undefined;
+  // A paragraph of its own, after what is written there.
+  const words = had.text.trim() === '' ? rest : `\n${rest}`;
+  if (getState().active === session) return actions.putDraft(words);
+  giveBack(session, words);
 }
 
 function RewriteSheet({ session, after, text, pasted, sent, mentions, onClose }: { readonly session: Of; readonly after: number; readonly text: string; readonly pasted: readonly PastedText[]; readonly sent: SentAlong; readonly mentions: readonly Mention[]; readonly onClose: () => void }) {

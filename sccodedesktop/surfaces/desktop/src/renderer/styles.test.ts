@@ -55,6 +55,17 @@ const besideHas = (selector: string): string | undefined => {
   return parts.slice(0, -1).some((part) => part.includes(':has(')) && !parts.at(-1)!.includes(':has(') ? parts.at(-1) : undefined;
 };
 
+/** Whether a selector has a `:has()` within another. */
+function hasInHas(selector: string): boolean {
+  const open: boolean[] = [];
+  for (const [found] of selector.matchAll(/:has\(|\(|\)/g)) {
+    if (found === ')') open.pop();
+    else if (found === ':has(' && open.includes(true)) return true;
+    else open.push(found === ':has(');
+  }
+  return false;
+}
+
 /** Changed on purpose where it is said: the size of the conversation's words by the settings, the function menu by its area. */
 const MEANT = new Set(['msg', 'fn', 'fn-list']);
 
@@ -104,6 +115,20 @@ describe('the styles', () => {
       );
     expect(loose).toEqual([]);
     expect(['.a:has(> .b) > *', '.a:has(> .b) > :not(.b, :is(i, b))', '.a:has(> .b) > :is(time, button)', '.a:has(> .b) > .c svg', '.a:has(> .b) > .c', '.a:has(> .b) > :is(.c, .d:hover)', '.a:has(> .b)', '.a > button'].map((one) => named(besideHas(one) ?? '.'))).toEqual([false, false, false, false, true, true, true, true]);
+  });
+
+  // The browser drops such a part without a word: the rule is there, and does nothing.
+  it('no :has() stands within another', () => {
+    const nested = readdirSync(FOLDER)
+      .filter((name) => name.endsWith('.css'))
+      .flatMap((file) =>
+        [...readFileSync(join(FOLDER, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/[^{};]+(?=\{)/g)]
+          .map(([rule]) => rule.trim())
+          .filter(hasInHas)
+          .map((rule) => `${file}: ${rule}`),
+      );
+    expect(nested).toEqual([]);
+    expect(['.a:has(+ .b:is([c], :has(> .d)))', '.a:has(:not(:has(.b)))', '.a:has(> .b):not(:has(> .c)) > .d', '.a:has(> .b), .c:has(> .d)', '.a:has(> :is(.b, .c)):has(.d)'].map(hasInHas)).toEqual([true, true, false, false, false]);
   });
 
   it('reads the selectors of rules, and leaves out what stands in a query', () => {

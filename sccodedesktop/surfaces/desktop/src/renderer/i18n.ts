@@ -403,7 +403,6 @@ export const EN: Readonly<Record<string, string>> = {
   '后台命令：{n} 个运行中': 'Background commands: {n} running',
   // composer.tsx, mentions.tsx: the empty input's words, keys in brackets; naming something with @
   '输入任务，[/] 功能，[@] 文件': 'Describe a task, [/] for commands, [@] for files',
-  '下一步前加入': 'Added before the next step',
   '正在准备': 'Preparing',
   '另存为…': 'Save as…',
   '已保存': 'Saved',

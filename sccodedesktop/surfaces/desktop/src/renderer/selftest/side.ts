@@ -204,17 +204,18 @@ export const walk: AreaWalk = {
     // The mark away: words are for the conversation again.
     click('.capsule .chip-fn button');
     await until(() => !present('.capsule .chip-fn'), 2000);
-    for (const words of ['改完后更新 README 里的超时说明', '再把重试次数改成 1']) {
-      typeIn(words);
-      command('Enter', box() ?? window);
-      // Beside a side question they are one line, opened to see them.
-      await until(() => present('.queue'), 3000);
-      click('.queue-head [aria-expanded="false"]');
-      await until(() => all('.queue .queue-row').some((row) => (row.textContent ?? '').includes(words)), 3000);
-    }
+    typeIn('改完后更新 README 里的超时说明');
+    command('Enter', box() ?? window);
+    await until(() => all('.queue .queue-row').length === 1, 3000);
+    typeIn('再把重试次数改成 1');
+    command('Enter', box() ?? window);
+    // Beside a side question several are one line, opened to see them.
+    await until(() => present('.queue-head [aria-expanded="false"]'), 3000);
+    click('.queue-head [aria-expanded="false"]');
+    await until(() => all('.queue .queue-row').length === 2, 3000);
     const queued = all('.queue .queue-row').length;
     await step('side-queue', [['side-queued', () => queued === 2]]);
-    all('.queue .queue-row')[1]?.querySelector<HTMLButtonElement>('button')?.click();
+    all('.queue .queue-row')[1]?.querySelector<HTMLButtonElement>('[data-act="back"]')?.click();
     await until(() => (box()?.value ?? '') !== '', 3000);
     await step('side-queue-edit', [['side-queue-back', () => (box()?.value ?? '').includes('重试次数')], ['side-queue-left', () => all('.queue .queue-row').length === 1]]);
     typeIn('');

@@ -1,7 +1,8 @@
 /**
- * The self-test's part of what is said, by the person and by the model to itself: the person's words are in the
- * conversation from the moment they are sent, once, and do not move as the record takes them in; what the model thinks
- * with nothing shown between is one row, from its first word on.
+ * The self-test's part of what is said, by the person and by the model to itself: the person's words are seen from the
+ * moment they are sent, and once: those that begin a turn in the conversation, where they do not move as the record
+ * takes them in, those said while it works over the input until the model has read them; what the model thinks with
+ * nothing shown between is one row, from its first word on.
  */
 
 import { bridge } from '../bridge.ts';
@@ -27,16 +28,12 @@ function everyFrame<T>(look: () => T): () => T[] {
 interface Shown {
   readonly at: number;
   readonly count: number;
-  /** Where it stands under what comes before it, so that following the conversation does not count. */
-  readonly top: number;
-  readonly going: boolean;
-  readonly entering: boolean;
+  /** Over the input, not read yet. */
+  readonly waits: boolean;
 }
 const shownNow = (words: string): Shown => {
-  const found = bubblesOf(words);
-  const row = found.at(-1);
-  const before = row?.closest('[data-entry]')?.previousElementSibling;
-  return { at: performance.now(), count: found.length, top: row === undefined ? 0 : row.getBoundingClientRect().top - (before?.getBoundingClientRect().bottom ?? 0), going: row?.querySelector('.on-its-way') != null, entering: row?.classList.contains('enter') === true || row?.closest('.enter') != null };
+  const waits = all('.queue-row').filter((one) => one.textContent?.includes(words) === true).length;
+  return { at: performance.now(), count: bubblesOf(words).length + waits, waits: waits > 0 };
 };
 /** A tenth of a second is seen as at once; a computer at its limit gets a little longer. */
 const AT_ONCE_MS = 250;
@@ -46,10 +43,10 @@ export const walk: AreaWalk = {
     'heard-first': '發出的第一句話馬上在對話裡',
     'heard-at-once': '按下發送後馬上看得見',
     'heard-once': '從看見起一直在，而且只有一份',
-    'heard-joins': '運行中補充的話馬上在對話裡，寫明何時加入',
-    'heard-says-when': '寫明下一步前加入',
+    'heard-joins': '運行中補充的話馬上在輸入框頂上，寫明何時加入',
+    'heard-says-when': '寫明結束後加入',
     'heard-joined': '加入以後',
-    'heard-landed': '記錄收下以後不再標「下一步前加入」，沒有再進場一次',
+    'heard-landed': '模型讀到以後在對話裡，上面那一行沒有了',
     'heard-thinking': '連著的思考：進行中',
     'heard-in-line': '寫在工作的那一行裡，沒有另外一行',
     'heard-one-row': '說話之後只有一行思考',
@@ -81,18 +78,18 @@ export const walk: AreaWalk = {
 
     typeIn('先看登录的重试');
     await pause(50);
-    const joining = watched('先看登录的重试', () => bubblesOf('先看登录的重试').some((one) => one.querySelector('.on-its-way') === null));
+    const joining = watched('先看登录的重试', () => bubblesOf('先看登录的重试').length > 0);
     // On a slow computer it may have joined by the time this looks: what every frame had counts as well.
-    const waiting = (): boolean => all('.msg.person .on-its-way').length === 1;
+    const waiting = (): boolean => all('.queue-row').length === 1 && /结束后加入$/.test(document.querySelector('.queue-state')?.textContent ?? '');
     const frames = everyFrame(waiting);
     const said = (await Promise.race([until(waiting, 2000), joining.then(() => false)])) || frames().includes(true);
     await step('heard-joins', [['heard-says-when', () => said]]);
     const joined = await joining;
-    const landed = joined.rows.findIndex((one) => !one.going);
+    const landed = joined.rows.findIndex((one) => !one.waits);
     await step('heard-joined', [
       ['heard-at-once', () => joined.after < AT_ONCE_MS],
       ['heard-once', () => joined.rows.every((one) => one.count === 1)],
-      ['heard-landed', () => landed > 0 && joined.rows.slice(landed).every((one) => !one.going && !one.entering)],
+      ['heard-landed', () => landed > 0 && joined.rows.slice(landed).every((one) => !one.waits && one.count === 1)],
     ]);
     actions.stop();
     await until(() => (approveAll(), !running()), 20_000);

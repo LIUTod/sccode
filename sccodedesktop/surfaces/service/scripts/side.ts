@@ -28,6 +28,13 @@ export const script: Script = (request, kit) => {
       if (kit.signal.aborted) return { said: [], calls: [], cost: kit.cost(0), finish: 'stopped' as const };
       return step < 9 ? kit.call([{ tool: 'read', args: { path: ['server/refresh.ts', 'server/config.ts', 'server/login.ts'][step % 3] } }]) : kit.say('三个文件都已读完，没有其他需要改的地方。');
     })();
+  // A command, and an answer, long enough for words to wait for the end of either.
+  if (words.includes('side: slow command')) return Promise.resolve(step === 0 ? kit.call([{ tool: 'shell', args: { command: 'sleep 20' } }], '运行完整的测试。') : kit.say('测试已运行完。'));
+  if (words.includes('side: slow answer')) {
+    const said = kit.say(Array.from({ length: 700 }, (_, n) => `第 ${String(n + 1)} 处调用没有设超时，上游变慢时页面会一直等待。`).join('\n\n'));
+    // A service that takes a moment to end an answer that was broken off.
+    return words.includes('slow to end') ? said.then((outcome) => new Promise((done) => setTimeout(() => done(outcome), 1500))) : said;
+  }
   // The side question: it reads a file, then says.
   if (words.includes('现在等多久'))
     return (async () => {

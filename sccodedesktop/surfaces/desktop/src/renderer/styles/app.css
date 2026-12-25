@@ -423,10 +423,6 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* The row stands in the room between the words and the answer: it takes none of its own, and the answer is as near as 24. */
 .acts { display: flex; align-items: center; gap: 2px; height: 20px; margin-bottom: calc(-1 * var(--say-gap, 16px)); opacity: 0; transition: opacity var(--t-press) linear; }
 .msg.person:hover .acts, .msg.person:focus-within .acts { opacity: 1; }
-/* Words not in the record yet: what is said of that stays in view, where the rest of the row comes under the pointer. */
-.acts.unheard { opacity: 1; }
-.acts > .on-its-way { font-size: 12px; line-height: 20px; padding: 0 8px; color: var(--fg-3); white-space: nowrap; }
-.msg.person:not(:hover, :focus-within) .acts.unheard > :is(time, button) { opacity: 0; }
 .acts > button { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 20px; flex: none; border: 0; background: transparent; color: var(--fg-3); font-size: 12px; padding: 0 8px; border-radius: var(--r-pill); white-space: nowrap; }
 /* 按得到的比看得見的高：上面 4 */
 .acts > button::before { content: ""; position: absolute; inset: -4px 0 0; }

@@ -34,25 +34,57 @@
 .aside-foot .btn { padding: 0 8px; background: transparent; color: var(--fg-2); font-weight: 400; }
 .aside-foot .btn:hover { background: var(--hover-strong); color: var(--fg); }
 
-/* ---------- Words for after the turn ---------- */
-/* 壓在輸入框頂上，和它連成一塊 */
-.queue { pointer-events: auto; justify-self: center; width: calc(100% - 32px); margin-bottom: -8px; padding: 4px 4px 8px; border-radius: var(--r-float) var(--r-float) 0 0; background: var(--mat-float); box-shadow: var(--ring); animation: pop-in var(--t-open) var(--ease-out); transform-origin: 50% 100%; }
-.queue-head { display: flex; align-items: center; gap: 8px; height: var(--h-s); padding: 0 8px 0 0; font-size: 12px; color: var(--fg-3); }
-.queue-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 0 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: inherit; font: inherit; text-align: left; white-space: nowrap; }
+/* ---------- What waits to be read ---------- */
+/* 輸入框頂上長出來的一條：同一塊底，邊接著邊，中間沒有線。裡面的字和鍵從輸入框的上沿後面上來，走時回到那裡；
+   下沿多出的 1px 蓋住輸入框自己的邊，影子只落在上面和兩側 */
+.queue { pointer-events: auto; position: relative; isolation: isolate; z-index: 1; justify-self: center; width: calc(100% - 32px); margin-bottom: -8px; padding: 4px 0; --its-edge: var(--edge); clip-path: inset(-100vh -40px -1px); }
+.queue.goes { padding: 0; pointer-events: none; }
+.queue-ground { position: absolute; inset: 0 0 -20px; z-index: -1; border-radius: var(--r-float) var(--r-float) 0 0; background: var(--mat-float); box-shadow: inset 0 0 0 1px var(--its-edge), inset 0 1px 0 var(--shine), var(--input-shadow); transition: box-shadow var(--t-open) linear; }
+.queue.goes .queue-ground { inset: auto 0 0; animation: queue-goes var(--t-open) var(--ease-out) forwards; }
+@keyframes queue-goes { to { transform: translateY(100%); } }
+.queue:has(+ .capsule:focus-within) { --its-edge: color-mix(in srgb, var(--fg) 22%, transparent); }
+/* 輸入框自己有話要說的時候，它的邊是完整的：等批准的橙邊、鍵盤走到的一圈；從它裡面打開的在這一條上面 */
+.queue:has(+ .capsule.wait) { clip-path: inset(-100vh -40px 0); }
+.queue:has(+ .capsule[data-keys], + .capsule > .fn, + .capsule > .pop) { z-index: auto; }
+.queue-head { display: flex; align-items: center; gap: 8px; height: var(--h-s); padding: 0 12px; font-size: 12px; color: var(--fg-3); }
+.queue-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent; color: inherit; font: inherit; text-align: left; white-space: nowrap; }
 .queue-fold:hover { color: var(--fg); }
 .queue-fold span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.queue-fold svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+.queue-fold svg { flex: none; width: 16px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
 .queue-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
 .queue-head .link { color: var(--fg-3); font-weight: 400; }
 .queue-head .link:hover { color: var(--fg); }
-.queue ul { list-style: none; margin: 0; padding: 0; display: grid; max-height: 108px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.queue-row { display: flex; align-items: center; gap: 4px; min-height: var(--h-m); padding: 0 2px 0 8px; border-radius: var(--r-row); font-size: 13px; }
-.queue-row:hover { background: var(--hover); }
-.queue-row .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.queue-row .num { flex: none; font-size: 12px; color: var(--fg-3); }
-.queue-row .icon { color: var(--fg-3); }
-.queue-row .icon:hover { color: var(--fg); }
+/* 最多四行高，再多在裡面滾 */
+.queue-list { list-style: none; margin: 0; padding: 0; max-height: calc(4 * var(--h-m)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.queue-row { display: flex; align-items: baseline; gap: 8px; height: var(--h-m); padding: 0 8px 0 12px; font-size: 13px; line-height: var(--h-m); color: var(--fg); }
+.queue-row > :is(svg, .spin, .icon) { align-self: center; flex: none; }
+.queue-row > svg { width: 16px; height: 16px; color: var(--fg-3); }
+.queue-row > .spin { margin: 0 2px; }
+/* 放不下時狀態的字先讓：它換到下一行，那一行在外面。話至少留 144 */
+.queue-said { flex: 1; min-width: 0; height: 100%; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; overflow: hidden; }
+.queue-one { flex: 1 1 144px; min-width: 0; height: 100%; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+/* 只有圖的一行也有一條基線，後面的字照它站 */
+.queue-one::before { content: "\200b"; width: 0; margin-right: -6px; }
+.queue-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.queue-one .tag { flex: none; }
+/* 名字比話先讓，讓到只剩圖標 */
+.queue-name { flex: 0 100 auto; min-width: 14px; max-width: 160px; height: 100%; display: flex; align-items: baseline; gap: 4px; overflow: hidden; font-size: 12px; color: var(--fg-3); }
+.queue-name svg { align-self: center; flex: none; width: 14px; height: 14px; }
+.queue-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.queue-more { flex: none; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.queue-picture { align-self: center; flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r-chip); overflow: hidden; background: var(--sunk); color: var(--fg-3); }
+.queue-picture img { width: 100%; height: 100%; object-fit: cover; }
+.queue-picture svg { width: 12px; height: 12px; }
+.queue-state { flex: none; height: 100%; font-size: 12px; color: var(--fg-3); white-space: nowrap; }
+.queue-row .btn { flex: none; height: 24px; padding: 0 8px; line-height: 24px; }
+.queue-row .btn:disabled { opacity: 0.45; }
+.queue-row .btn + .btn { margin-left: -4px; }
+.queue-row .icon { width: 24px; height: 24px; margin-left: -4px; color: var(--fg-3); opacity: 0; }
 .queue-row .icon svg { width: 14px; height: 14px; }
+.queue-row .icon:hover { color: var(--fg); }
+.queue-row:is(:hover, :focus-within) .icon { opacity: 1; }
+.queue-row:is(:hover, :focus-within) .icon:disabled { opacity: 0.45; }
+@media (hover: none) { .queue-row .icon { opacity: 1; } }
 .round.ghost-stop { background: var(--hover-strong); color: var(--fg); }
 .round.ghost-stop:hover { background: color-mix(in srgb, var(--fg) 8%, var(--hover-strong)); }
 .round.ghost-stop + .round.go { margin-left: 4px; }
@@ -159,6 +191,6 @@
 .capsule .ask-fold svg { width: 14px; height: 14px; flex: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .aside, .queue, .quote-in, .text-view, .text-view section, .selbar.over-words, .findbar { animation: none; }
+  .aside, .quote-in, .text-view, .text-view section, .selbar.over-words, .findbar { animation: none; }
   .queue-fold svg { transition: none; }
 }

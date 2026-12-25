@@ -146,8 +146,8 @@ export const walk: AreaWalk = {
     asides.show(getState().active, false);
     actions.stop();
     await until(() => !running(), 20_000);
-    for (const row of all('.queue-row')) row.querySelectorAll('button')[1]?.click();
     click('.queue-head .link');
+    for (const row of all('.queue-row')) row.querySelector<HTMLButtonElement>('[data-act="drop"]')?.click();
     await until(() => !present('.queue'), 5000);
 
     // Several of one kind wait; answered once, that is said once.

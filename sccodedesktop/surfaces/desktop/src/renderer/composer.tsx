@@ -27,7 +27,7 @@ import { byPressing } from './benchrows.ts';
 import { bridge } from './bridge.ts';
 import { forSession, listsNow, runCommand, type Input } from './commands.ts';
 import { Depth, Roll } from './depth.tsx';
-import { addComments, readComments } from './comments.ts';
+import { addComments } from './comments.ts';
 import { showEnd } from './conversation.tsx';
 import { onFunction } from './finding.ts';
 import { FnMenu } from './fnmenu.tsx';
@@ -354,7 +354,8 @@ export function Composer() {
     setPending([]);
     keepDraft(from, { chip: undefined, quotes: undefined, pastes: undefined });
     if (comments.length > 0) setComments(from, []);
-    if (!later || !running) showEnd(from);
+    // Said while a turn works, they wait over the input: the conversation stays where it is read.
+    if (!running) showEnd(from);
     const given: Attachment[] = [...pasted, ...beside];
     // Words alone go at once; a large picture just added may still be being drawn smaller.
     const going = files.length === 0 ? undefined : goingOf(files);
@@ -602,21 +603,7 @@ export function Composer() {
       {active === BENCH ? null : <CopyLine key={`copy-${active}`} session={active} />}
       {active === BENCH ? null : <TodoStrip key={active} id={active} />}
       {active === BENCH ? null : <AsideCard key={`aside-${active}`} session={active} />}
-      {active === BENCH ? null : (
-        <Queue
-          key={`queue-${active}`}
-          session={active}
-          onEdit={(text) => {
-            const now = input.current?.value.trim() ?? '';
-            // Comments on changes among them are comments again, not their code in the input.
-            const said = readComments(text);
-            if (said !== undefined) setComments(active, [...commentsOf(active), ...said.comments]);
-            const words = said?.typed ?? text;
-            write(now === '' ? words : `${now}\n\n${words}`);
-            input.current?.focus();
-          }}
-        />
-      )}
+      {active === BENCH ? null : <Queue key={`queue-${active}`} session={active} />}
       <div
         className={waiting === undefined ? 'capsule' : waiting.kind === 'answer' ? 'capsule wait answer' : danger ? 'capsule wait danger' : 'capsule wait'}
         ref={capsule}

@@ -2,6 +2,7 @@
 
 const PATHS = {
   grid: '<rect x="3" y="3" width="6" height="6" rx="1.6"/><rect x="11" y="3" width="6" height="6" rx="1.6"/><rect x="3" y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/>',
+  joins: '<path d="M4.5 4v5a3 3 0 003 3h8M12 8.5l3.5 3.5-3.5 3.5"/>',
   clock: '<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 1.5"/>',
   plus: '<path d="M10 4v12M4 10h12"/>',
   x: '<path d="M5 5l10 10M15 5L5 15"/>',

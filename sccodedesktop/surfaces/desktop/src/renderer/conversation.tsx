@@ -104,8 +104,7 @@ const wordsOf = (text: string): string => {
 const FOLD_LINES = 12;
 const FOLD_CHARACTERS = 800;
 
-/** `going`: they are not in the record yet, and what is said of that. */
-function PersonWords({ text, turn, tag, at, parts, session, project, still, going }: { readonly text: string; readonly turn: Pick<TurnView, 'n' | 'after'>; readonly tag?: string; readonly at: string | undefined; readonly still?: boolean; readonly going?: string; readonly parts: Extract<Item, { kind: 'words' }>['parts']; readonly session: string; readonly project: string }) {
+function PersonWords({ text, turn, tag, at, parts, session, project, still }: { readonly text: string; readonly turn: Pick<TurnView, 'n' | 'after'>; readonly tag?: string; readonly at: string | undefined; readonly still?: boolean; readonly parts: Extract<Item, { kind: 'words' }>['parts']; readonly session: string; readonly project: string }) {
   const files = parts.flatMap((part) => (part.type === 'file' ? [part] : []));
   // What an `@` in the words stands for went beside them, by its name (`mention.ts`): the words show it.
   const mentions = parts.flatMap((part): Mention[] => (part.type === 'text' && part.name?.startsWith('@') === true ? [{ text: part.name, kind: 'session', about: { name: part.name, text: part.text } }] : []));
@@ -152,7 +151,7 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still, goin
           </div>
         )}
       </div>
-      <div className={`acts${going === undefined ? '' : ' unheard'}`}>
+      <div className="acts">
         {at === undefined ? null : <time dateTime={at}>{clock(at)}</time>}
         {text === '' ? null : <CopyWords text={() => wordsOf(text)} label={t('复制')} icon />}
         {tag === undefined && still !== true ? (
@@ -168,7 +167,6 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still, goin
             </button>
           </>
         ) : null}
-        {going === undefined ? null : <span className="on-its-way">{going}</span>}
       </div>
     </>
   );
@@ -590,17 +588,16 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
     if (entries[at] !== undefined) entries[at] = beginning(entries[at], turn.n);
     undoNotes(turn.n);
   }
-  // Words on their way into the record stand where they will be in it: those that begin a turn before what it is at,
-  // unless the one before it still ends; those that join one after all there is.
-  const spoken = session.spoken.map((one): Entry => {
-    const { parts, who, at, joins } = one;
+  // Words that begin a turn stand where they will be in the record until it has them: before what the turn is at, or
+  // after all there is while the one before it still ends. Those that join a turn wait over the input (`queue.tsx`).
+  const spoken = session.spoken.flatMap(({ parts, who, at, joins }): Entry[] => {
+    if (joins) return [];
     const text = textOf({ parts });
-    const tag = joins ? t('补充|tag') : who === 'lead' ? t('主会话') : undefined;
-    return { key: `${GOING}${at}`, kind: 'person', said: true, guess: Math.min(guessOf(text), 320) + 40, body: <PersonWords text={text} turn={{ n: 0, after: 0 }} project={session.project} at={at} parts={parts} session={session.id} still {...(tag === undefined ? {} : { tag })} {...(joins ? { going: t('下一步前加入') } : {})} /> };
+    const tag = who === 'lead' ? t('主会话') : undefined;
+    return [{ key: `${GOING}${at}`, kind: 'person', said: true, guess: Math.min(guessOf(text), 320) + 40, body: <PersonWords text={text} turn={{ n: 0, after: 0 }} project={session.project} at={at} parts={parts} session={session.id} still {...(tag === undefined ? {} : { tag })} /> }];
   });
-  const begins = last?.state === 'running' ? undefined : session.spoken.findIndex((one) => one.joins);
-  const first = begins === undefined ? 0 : begins < 0 ? spoken.length : begins;
-  entries.push(...spoken.slice(0, first));
+  const next = last?.state === 'running';
+  if (!next) entries.push(...spoken);
   if (session.running) {
     const runs = last?.state === 'running';
     const handoff = last !== undefined && handoffFrom(last.items, last.items.length - 1) !== undefined;
@@ -618,20 +615,20 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
     const work = runs ? last.items.findLast((item) => item.kind === 'work') : undefined;
     const made = work === undefined ? undefined : lastCallsIn(session.lines);
     const latest = work?.calls.filter((call) => made!.has(call.id)) ?? [];
-    entries.push(...spoken.slice(first));
+    if (next) entries.push(...spoken);
     const { steps } = inLine?.goes ?? {};
     entries.push({
       key: 'doing',
       kind: 'work live',
       said: false,
       guess: LINE_HEIGHT,
-      body: <TurnLine session={session.id} project={session.project} runs={runs} sent={first > 0} handoff={handoff} asking={asking} goes={inLine?.goes} thoughtKey={key} latest={latest} />,
+      body: <TurnLine session={session.id} project={session.project} runs={runs} sent={!next && spoken.length > 0} handoff={handoff} asking={asking} goes={inLine?.goes} thoughtKey={key} latest={latest} />,
       turn: inLine?.turn,
       of: inLine?.of,
       ...(steps === undefined ? {} : { find: () => workWords(steps.calls, session.project) }),
     });
   } else {
-    entries.push(...spoken.slice(first));
+    if (next) entries.push(...spoken);
     if (session.unsaved !== undefined && last?.error !== session.unsaved) entries.push({ key: 'unsaved', kind: 'ended', said: false, guess: 130, body: <FailureCard turn={nowhere(session.unsaved)} last={session.member === undefined} /> });
   }
   // Keys and the model's questions wait in the input (composer.tsx); the record keeps what was answered.
