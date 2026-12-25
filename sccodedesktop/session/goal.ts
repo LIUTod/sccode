@@ -36,6 +36,16 @@ export interface Goal {
   readonly before?: 'careful';
 }
 
+/** A goal set while a turn runs: it begins when that ends, in the place of the one there is. `held`: paused before it began. */
+export interface NextGoal {
+  readonly text: string;
+  readonly budget: GoalBudget;
+  readonly auto?: boolean;
+  readonly held?: true;
+  /** Set from the conversation, by the model. */
+  readonly asked?: true;
+}
+
 /** Whether its next turn begins by itself: worked on, or paused until the model service is asked again. */
 export const goesByItself = (goal: Goal | undefined): goal is Goal => goal?.state === 'active' || (goal?.state === 'paused' && goal.resumeAt !== undefined);
 

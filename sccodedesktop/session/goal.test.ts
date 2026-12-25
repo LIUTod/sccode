@@ -395,6 +395,51 @@ describe('what the model said of a goal', () => {
   });
 });
 
+describe('a goal set while a turn runs', () => {
+  const nexts = (session: Session): (string | undefined)[] => {
+    const told: (string | undefined)[] = [];
+    session.on((event) => event.kind === 'goal-next' && told.push(event.goal?.text));
+    return told;
+  };
+
+  it('is told of at once, and begins when that turn ends', async () => {
+    let session!: Session;
+    let during: string | undefined;
+    ({ session } = setup([() => (session.setGoal('Tidy up.', { turns: 1 }), (during = session.goalNext()?.text), said('Yes.')), () => said('Tidied.')]));
+    const told = nexts(session);
+    void session.send('Look around.');
+    await settled(() => session.goal()?.state === 'out');
+    expect([during, session.goalNext(), told]).toEqual(['Tidy up.', undefined, ['Tidy up.', undefined]]);
+    expect(turnsBy(session)).toEqual(['person', 'app']);
+  });
+
+  it('ended before it began does not begin, nor does the one it was to take the place of', async () => {
+    let session!: Session;
+    ({ session } = setup([() => (session.setGoal('Tidy up.', { turns: 5 }), session.goalState('ended'), said('Yes.'))]));
+    await session.send('Look around.');
+    await settled(() => !session.running);
+    expect([session.goal(), session.goalNext(), turnsBy(session)]).toEqual([undefined, undefined, ['person']]);
+
+    let both!: Session;
+    ({ session: both } = setup([() => (both.setGoal('Second.', { turns: 5 }), both.goalState('ended'), said('Working.'))]));
+    both.setGoal('First.', { turns: 5 });
+    await settled(() => both.goal()?.state === 'ended' && !both.running);
+    expect(goals(both).map((goal) => (goal as { text: string }).text)).not.toContain('Second.');
+    expect(turnsBy(both)).toHaveLength(1);
+  });
+
+  it('paused before it began is there when the turn has ended, and begins when it is set going', async () => {
+    let session!: Session;
+    ({ session } = setup([() => (session.setGoal('Tidy up.', { turns: 1 }), session.goalState('paused'), said('Yes.')), () => said('Tidied.')]));
+    await session.send('Look around.');
+    await settled(() => session.goal()?.state === 'paused' && !session.running);
+    expect(turnsBy(session)).toEqual(['person']);
+    session.goalState('active');
+    await settled(() => session.goal()?.state === 'out');
+    expect(turnsBy(session)).toEqual(['person', 'app']);
+  });
+});
+
 describe('the person stops, or takes back', () => {
   const setting = library('goal.set', { goal: 'Tidy the code.', turns: 3 });
 

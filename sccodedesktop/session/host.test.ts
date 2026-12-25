@@ -73,6 +73,26 @@ describe('a window found to be smaller than it is said to be', () => {
   }, LONG_MS);
 });
 
+describe('a goal set while a turn runs', () => {
+  it('is told to the faces, and to one that opens the session again before the turn has ended; ended, it is gone from both', async () => {
+    let answer!: (answer: Answer) => void;
+    const { ask, project, notices } = setup([], () => new Promise<Answer>((resolve) => (answer = resolve)));
+    await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'openai', model: 'm' } } }, keys: { main: 'sk' } });
+    const { session } = await ask<Response & { session: string }>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: 'Hello.' });
+    await until(() => answer !== undefined);
+    const told = (): unknown[] => notices.flatMap((notice) => (notice.notice === 'goal-next' ? [notice.goal ?? null] : []));
+    await ask({ kind: 'goal', session, set: { text: 'Tidy up.', budget: { turns: 3 } } });
+    expect(told()).toMatchObject([{ text: 'Tidy up.', budget: { turns: 3 } }]);
+    expect(await ask({ kind: 'open', session })).toMatchObject({ goalNext: { text: 'Tidy up.', budget: { turns: 3 } } });
+    await ask({ kind: 'goal', session, state: 'ended' });
+    expect(told().at(-1)).toBeNull();
+    expect(await ask({ kind: 'open', session })).not.toHaveProperty('goalNext');
+    answer(said('Hello.'));
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+  }, LONG_MS);
+});
+
 describe('model settings', () => {
   it('none yet: said plainly; saved: written, keys kept private and never shown back', async () => {
     const { ask, host } = setup();

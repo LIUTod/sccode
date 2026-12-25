@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Goal } from '@sccode/session/goal';
 
-import { goalIn, goalPill, goalTurnOf, goalWhy } from './goalview.ts';
+import { goalIn, goalNow, goalPill, goalState, goalTurnOf, goalWhy } from './goalview.ts';
 import { setPrefs } from './prefs.ts';
 import type { Line } from './store.ts';
 
@@ -18,6 +18,17 @@ describe('a goal in the window (prototype 3.2)', () => {
     expect(goalIn([set(goal()), set(goal({ state: 'paused' }))])).toMatchObject({ state: 'paused' });
     expect(goalIn([set(goal()), set(null)])).toBeUndefined();
     expect(goalIn([set(goal({ state: 'ended' }))])).toBeUndefined();
+  });
+
+  it('one set while a turn runs is it already, and says when it begins', () => {
+    const lines = [set(goal({ text: 'The one before.' }))];
+    const next = goalNow({ lines, goalNext: { text: 'Tidy up.', budget: { turns: 5 }, auto: true } })!;
+    expect(next).toMatchObject({ text: 'Tidy up.', state: 'active', before: 'careful' });
+    expect(goalPill(next, undefined)).toBe('目标 · 本轮结束后开始');
+    const held = goalNow({ lines, goalNext: { text: 'Tidy up.', budget: { turns: 5 }, held: true } })!;
+    expect([goalPill(held, undefined), goalState(held)]).toEqual(['目标 · 已暂停', '已暂停']);
+    expect(goalNow({ lines })).toMatchObject({ text: 'The one before.' });
+    expect(goalNow(undefined)).toBeUndefined();
   });
 
   it('its pill says the part of the budget that counts first: turns, then tokens, then minutes', () => {

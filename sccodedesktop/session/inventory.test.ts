@@ -257,7 +257,9 @@ const REQUESTS = [
   'when-next',
 ];
 /** What the host tells faces (`protocol.ts`, `Notice`). */
-const NOTICES = ['aside', 'background', 'browser', 'browser-picture', 'doing', 'fact', 'folders', 'growth', 'job', 'jobs', 'later', 'listed', 'live', 'members',
+const NOTICES = ['aside', 'background', 'browser', 'browser-picture', 'doing', 'fact', 'folders',
+  // A goal set while a turn runs: seen, and ended or held, before it begins.
+  'goal-next', 'growth', 'job', 'jobs', 'later', 'listed', 'live', 'members',
   // What came of a model chosen for a conversation too long for it: its handoff is written after the answer.
   'model', 'notes', 'question', 'scheduled', 'schedules-changed', 'services', 'settled',
   // Words said that no turn has in the record yet: a face shows them at once, and the same ones after it was closed.

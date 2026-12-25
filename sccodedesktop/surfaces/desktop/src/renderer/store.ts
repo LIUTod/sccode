@@ -8,6 +8,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { notWritten } from '@sccode/session/cutoff';
+import type { NextGoal } from '@sccode/session/goal';
 import type { FolderNow } from '@sccode/session/requests/folders';
 import { spokenAfter, type Spoken } from '@sccode/session/spoken';
 import type { Asked, Attachment, Carried, GivenAnswer, MemberView, Notice, Request, Response, SessionSummary, SettingsView, Thinking } from '@sccode/session/protocol';
@@ -49,6 +50,8 @@ export interface SessionState {
   readonly lines: readonly Line[];
   /** What was said to it and is not in the record yet, in order. */
   readonly spoken: readonly Spoken[];
+  /** A goal set while the turn runs: it begins when that ends. */
+  readonly goalNext?: NextGoal | undefined;
   /** Why its record could not be written, while something of it is missing there. */
   readonly unsaved?: string | undefined;
   readonly running: boolean;
@@ -471,6 +474,7 @@ const fromOpen = (answer: Extract<Response, { lines: unknown }>, unread = false)
     lines: answer.lines,
     spoken: answer.spoken ?? [],
     unsaved: answer.unsaved,
+    goalNext: answer.goalNext,
     running: answer.running,
     goesOn: false,
     mode: answer.mode,
@@ -574,6 +578,8 @@ function heard(notice: Notice): void {
     }
     case 'folders':
       return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { folders: notice.folders });
+    case 'goal-next':
+      return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { goalNext: notice.goal });
     case 'spoken':
       return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { spoken: notice.spoken });
     case 'unsaved':

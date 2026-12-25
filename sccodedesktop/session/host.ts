@@ -645,6 +645,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       if (event.kind === 'fact') tell({ notice: 'fact', session: id, line: event.line });
       else if (event.kind === 'live') tell({ notice: 'live', session: id, live: event.event });
       else if (event.kind === 'spoken') tell({ notice: 'spoken', session: id, spoken: event.spoken });
+      else if (event.kind === 'goal-next') tell({ notice: 'goal-next', session: id, ...(event.goal === undefined ? {} : { goal: event.goal }) });
       else if (event.kind === 'unsaved') tell({ notice: 'unsaved', session: id, ...(event.why === undefined ? {} : { why: event.why }) });
       else if (event.kind === 'jobs') tell({ notice: 'jobs', session: id, running: event.running });
       else if (event.kind === 'turn') tell({ notice: 'turn', session: id, running: event.running, ...(event.end === undefined ? {} : { end: event.end }), ...(event.goesOn === true ? { goesOn: true as const } : {}) });
@@ -1099,7 +1100,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             const lines = session.lines();
             const carried = carriedOf(lines);
             const beside = session.folders();
-            return { id, ok: true, session: session.id, lines, running: session.running, mode: session.mode(), model, window: session.window(), ...(thinking === undefined ? {} : { thinking }), ...(carried.length === 0 ? {} : { carried }), ...(beside.length === 0 ? {} : { folders: beside }), ...(session.spoken().length === 0 ? {} : { spoken: session.spoken() }), ...(session.unsaved() === undefined ? {} : { unsaved: session.unsaved()! }), ...soFar(session.id) };
+            return { id, ok: true, session: session.id, lines, running: session.running, mode: session.mode(), model, window: session.window(), ...(thinking === undefined ? {} : { thinking }), ...(carried.length === 0 ? {} : { carried }), ...(beside.length === 0 ? {} : { folders: beside }), ...(session.spoken().length === 0 ? {} : { spoken: session.spoken() }), ...(session.unsaved() === undefined ? {} : { unsaved: session.unsaved()! }), ...(session.goalNext() === undefined ? {} : { goalNext: session.goalNext()! }), ...soFar(session.id) };
           }
           case 'send': {
             const of = open.has(request.session) ? undefined : leadOf(request.session);

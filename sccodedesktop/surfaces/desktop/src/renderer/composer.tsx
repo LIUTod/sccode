@@ -34,7 +34,7 @@ import { FnMenu } from './fnmenu.tsx';
 import { budgetOf, draftFrom, NEW_GOAL, type GoalDraft } from './goaldraft.ts';
 import { goalAuto, GoalLine } from './goalline.tsx';
 import { GOAL_WIDE, GoalPill, GoalPop } from './goalpop.tsx';
-import { goalIn } from './goalview.ts';
+import { goalNow } from './goalview.ts';
 import { handed } from './handed.ts';
 import { phrase, sentences, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -234,7 +234,7 @@ export function Composer() {
   const running = session?.running ?? false;
   const has = { session: active !== BENCH && member === undefined, turns: turns && member === undefined, open: active !== BENCH, running };
   const lists = (): ReturnType<typeof listsNow> =>
-    listsNow({ modes: TIERS.map((one) => ({ value: one, name: MODES[one].name })), goal: ['active', 'paused', 'blocked'].includes(goalIn(getState().sessions[active]?.lines ?? NO_LINES)?.state ?? '') });
+    listsNow({ modes: TIERS.map((one) => ({ value: one, name: MODES[one].name })), goal: ['active', 'paused', 'blocked'].includes(goalNow(getState().sessions[active])?.state ?? '') });
   /** What a text is as a command now; undefined: it is not one. */
   const viewOf = (text: string, known: readonly Skill[] = skills): Menu | undefined => {
     const command = typedCommand(text);
@@ -465,7 +465,7 @@ export function Composer() {
   const hands: Input = {
     mark: setChip,
     goal(words) {
-      const had = goalIn(getState().sessions[active]?.lines ?? NO_LINES);
+      const had = goalNow(getState().sessions[active]);
       // After one that is done, other words are another goal.
       const has = had?.state === 'done' && words !== '' ? undefined : had;
       // A goal that is there is changed, in place of what stands in the input, which is kept for after.

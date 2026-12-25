@@ -19,7 +19,7 @@ export type { MemberView } from './crew.ts';
 export type { AgainstView, AsideView, GrowthStep, GrowthView, MarkView, OfferView, SkillTrialView, TrialView, Words } from './grown.ts';
 export type { NoteAbout, NotedReview, NoteEntry, NotesPage, NotesView } from './notebook.ts';
 export type { Personal } from './personal.ts';
-import type { Goal, GoalBudget } from './goal.ts';
+import type { Goal, GoalBudget, NextGoal } from './goal.ts';
 import type { FolderNow } from './folders.ts';
 import type { Spoken } from './spoken.ts';
 import type { AreaAnswer, AreaNotice, AreaRequest } from './requests/index.ts';
@@ -291,9 +291,9 @@ export type Response =
    * A session opened. `member`: it is a member's (`crew.ts`), whose lead's session writes it; the person can read it,
    * speak to it and stop it, and its mode and model are its lead's to choose. `carried`: for a fork, the records of the sessions it carries on from, oldest first, each to be
    * read as standing at `turn`. `folders`: those it works in beside its project, when there are any (`folders.ts`).
-   * `spoken`: what was said to it and is not in its record yet. `unsaved`: why its record could not be written, when something is missing in it. `live`: of an answer under way, the words so far; what follows is told as it comes.
+   * `spoken`: what was said to it and is not in its record yet. `unsaved`: why its record could not be written, when something is missing in it. `goalNext`: a goal set while the turn runs, which begins when that ends. `live`: of an answer under way, the words so far; what follows is told as it comes.
    */
-  | { readonly id: number; readonly ok: true; readonly session: string; readonly lines: readonly Line[]; readonly running: boolean; readonly mode: Mode; readonly model: string; readonly window: number; readonly thinking?: Thinking; readonly carried?: readonly Carried[]; readonly folders?: readonly FolderNow[]; readonly member?: { readonly lead: string; readonly name: string }; readonly spoken?: readonly Spoken[]; readonly unsaved?: string; readonly live?: WordsSoFar }
+  | { readonly id: number; readonly ok: true; readonly session: string; readonly lines: readonly Line[]; readonly running: boolean; readonly mode: Mode; readonly model: string; readonly window: number; readonly thinking?: Thinking; readonly carried?: readonly Carried[]; readonly folders?: readonly FolderNow[]; readonly member?: { readonly lead: string; readonly name: string }; readonly spoken?: readonly Spoken[]; readonly unsaved?: string; readonly goalNext?: NextGoal; readonly live?: WordsSoFar }
   /** Another model chosen: its context window. */
   /** The window of the model in use. `waits`: the conversation is too long for the one chosen; the one in use writes a handoff first, and a `model` notice says what came of it. */
   | { readonly id: number; readonly ok: true; readonly window: number; readonly waits?: true }
@@ -343,6 +343,8 @@ export type Notice =
   | { readonly notice: 'model'; readonly session: string; readonly name: string; readonly model?: string; readonly window?: number; readonly stays?: 'stopped' | 'failed'; readonly error?: string }
   /** Words said to it are on their way into its record, or have reached it: those that have not. */
   | { readonly notice: 'spoken'; readonly session: string; readonly spoken: readonly Spoken[] }
+  /** A goal was set while a turn runs, and begins when that ends; without `goal`, none waits for it any more. */
+  | { readonly notice: 'goal-next'; readonly session: string; readonly goal?: NextGoal }
   /** Its record could not be written, and `why`: something of it is missing there. Without it, nothing is any more. */
   | { readonly notice: 'unsaved'; readonly session: string; readonly why?: string }
   /** The lock needs a key (`key`), or the agent asks the person something (`answer`). Answered by `answer`. */

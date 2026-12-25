@@ -11,7 +11,7 @@ import type { Goal } from '@sccode/session/goal';
 import { longWords } from '@sccode/session/words';
 
 import { goalRounds, MOST_SQUARES } from './goaldraft.ts';
-import { GOAL_STATES, goalIn, goalPill, goalWhy, type GoalUse } from './goalview.ts';
+import { asGoal, goalIn, goalPill, goalState, goalWhy, type GoalNow, type GoalUse } from './goalview.ts';
 import { t } from './i18n.ts';
 import { useInputWords } from './inputroom.ts';
 import { tokens } from './meters.ts';
@@ -25,15 +25,19 @@ const NO_LINES: readonly Line[] = [];
 
 /** The dot each state shows: at work, waiting on the person, done, or still. */
 const DOTS: Readonly<Record<Goal['state'], string>> = { active: 'running', paused: 'unread', done: 'ok', blocked: 'waiting', out: 'unread', ended: 'unread' };
+const dotOf = ({ state, next }: GoalNow): string => (next === true ? 'unread' : DOTS[state]);
+const UNUSED: GoalUse = { turns: 0, minutes: 0, tokens: 0 };
 
 const marksIn = scanned(() => ({ n: 0 }), (seen, line) => {
   if (line.kind === 'turn-start' || line.kind === 'turn-end' || (line.kind === 'set' && line.what === 'goal')) seen.n += 1;
 });
 
-/** The session's goal, and what it has used as the host counts it. */
-function useGoal(id: string): { readonly goal: Goal | undefined; readonly use: GoalUse | undefined } {
+/** The session's goal, and what it has used as the host counts it; `alone`: the permission is this goal's, while it is worked on. */
+function useGoal(id: string): { readonly goal: GoalNow | undefined; readonly use: GoalUse | undefined; readonly alone: boolean } {
   const lines = useStore((state) => state.sessions[id]?.lines ?? NO_LINES);
   const goal = useMemo(() => goalIn(lines), [lines]);
+  const waits = useStore((state) => state.sessions[id]?.goalNext);
+  const next = useMemo(() => (waits === undefined ? undefined : asGoal(waits)), [waits]);
   // Asked again when a turn begins or ends, or the goal changes: not for each line written.
   const marks = marksIn(lines).n;
   const [use, setUse] = useState<GoalUse | undefined>();
@@ -51,25 +55,23 @@ function useGoal(id: string): { readonly goal: Goal | undefined; readonly use: G
       live = false;
     };
   }, [id, has, marks]);
-  return { goal, use };
+  return { goal: next ?? goal, use: next === undefined ? use : UNUSED, alone: goal?.state === 'active' && goal.before !== undefined };
 }
 
 /** The pill: shown only while the session has a goal. `row`: what it stands in, which has room for all of its words or not (`inputroom.ts`). */
 export function GoalPill({ id, open, row, pickRef, onOpen }: { readonly id: string; readonly open: boolean; readonly row: HTMLElement | null; readonly pickRef: (element: HTMLButtonElement | null) => void; readonly onOpen: () => void }) {
-  const { goal, use } = useGoal(id);
+  const { goal, use, alone } = useGoal(id);
   const words = goal === undefined ? undefined : goalPill(goal, use);
-  /** The permission beside it is this goal's alone. */
-  const alone = goal?.state === 'active' && goal.before !== undefined;
   useInputWords(row, words === undefined ? undefined : `${words}\n${String(alone)}`);
   if (goal === undefined || words === undefined) return null;
-  const said = `${words} · ${t(GOAL_STATES[goal.state])}`;
+  const said = goal.next === true ? words : `${words} · ${goalState(goal)}`;
   // How far it is says enough beside its dot.
   const far = words.indexOf(' · ') + 1;
   return (
     <>
       {alone ? <span className="goal-only" title={t('目标停止后，权限恢复为「默认」。').trim()}>{t('仅本目标')}</span> : null}
       <button ref={pickRef} type="button" className={`pick goal ${goal.state}`} aria-haspopup="dialog" aria-expanded={open} title={said} aria-label={said} onClick={onOpen}>
-        <i className={`dot ${DOTS[goal.state]}`} />
+        <i className={`dot ${dotOf(goal)}`} />
         <span>
           {far === 0 ? null : <span className="what">{words.slice(0, far + 2)}</span>}
           {words.slice(far === 0 ? 0 : far + 2)}
@@ -111,8 +113,8 @@ export function GoalPop({ id, onEdit }: { readonly id: string; readonly onEdit: 
       <div className="pop-head">
         <span>{t('目标')}</span>
         <small className="goal-state">
-          <i className={`dot ${DOTS[goal.state]}`} />
-          {t(GOAL_STATES[goal.state])}
+          <i className={`dot ${dotOf(goal)}`} />
+          {goalState(goal)}
         </small>
       </div>
       <p className="goal-text">{goal.text}</p>

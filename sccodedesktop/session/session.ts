@@ -44,7 +44,7 @@ import { todoHand } from './todo.ts';
 import { give, put } from './give.ts';
 import { noticeSeed } from './grow.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
-import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget } from './goal.ts';
+import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal } from './goal.ts';
 import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, sectionsOf, systemText, type Section } from './prompt.ts';
 import { commandNews } from './owncommands.ts';
 import { openOwnRuns } from './ownrun.ts';
@@ -180,6 +180,8 @@ export type SessionEvent =
   | { readonly kind: 'later' }
   /** What was said to it and is not in the record yet changed (`spoken`). */
   | { readonly kind: 'spoken'; readonly spoken: readonly Spoken[] }
+  /** A goal was set while a turn runs, or it is not waiting for the turn's end any more (`goalNext`). */
+  | { readonly kind: 'goal-next'; readonly goal?: NextGoal }
   /** Its record could not be written, and `why`; without it, it can be again (`unsaved`). */
   | { readonly kind: 'unsaved'; readonly why?: string }
   /** The person added a folder beside the project, or took one away (`folders.ts`). */
@@ -325,6 +327,8 @@ export interface Session {
   disallow(rule: Rule): boolean;
   /** The goal, if any (`goal.ts`). */
   goal(): Goal | undefined;
+  /** The one set while a turn runs, which begins when that ends; what is said of the goal till then is said of it. */
+  goalNext(): NextGoal | undefined;
   /** What the goal has used since it began (turns begun, minutes its turns ran, tokens with its members'); none without one. */
   goalUse(): { readonly turns: number; readonly minutes: number; readonly tokens: number } | undefined;
   /**
@@ -624,7 +628,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** The goal (`goal.ts`), if any; one set while a turn runs, begun when it ends; the model's word on it, written then. */
   let goal: Goal | undefined = goalOf(settings['goal']);
   /** `asked`: from the conversation, in the turn at work. */
-  let goalSoon: { text: string; budget: GoalBudget; auto?: boolean; asked?: true } | undefined;
+  let goalSoon: NextGoal | undefined;
+  const nextGoal = (next: NextGoal | undefined): void => {
+    if (next === goalSoon) return;
+    goalSoon = next;
+    emit({ kind: 'goal-next', ...(next === undefined ? {} : { goal: next }) });
+  };
   let verdict: { state: 'done' | 'blocked'; why: string } | undefined;
   /** Settings changed while a turn ran: written when it ends (`set` lives between turns). And those the record could not take. */
   const unwritten: { what: string; to: unknown; by: 'person' | 'app' }[] = [];
@@ -704,7 +713,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           project,
           current: () => goal,
           set: (text, budget) => {
-            goalSoon = { text, budget, asked: true };
+            nextGoal({ text, budget, asked: true });
           },
           verdict: (state, why) => {
             verdict = { state, why };
@@ -1738,9 +1747,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const its = verdict;
     verdict = undefined;
     if (goalSoon !== undefined) {
-      const { text, budget, auto, asked } = goalSoon;
-      goalSoon = undefined;
+      const { text, budget, auto, asked, held } = goalSoon;
       startGoal(text, budget, auto);
+      nextGoal(undefined);
+      if (held === true) session.goalState('paused');
       // Set from the conversation in a turn the person stopped: it is there, and waits for them.
       if (asked === true && end.reason === 'stopped' && !cutByClosing) holdGoal();
       return goal?.state === 'active';
@@ -2422,18 +2432,25 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
     window: () => limits.of(next().speaking, next().window),
     goal: () => goal,
+    goalNext: () => goalSoon,
     goalUse: () => (goal === undefined ? undefined : goalUsed(goal)),
     setGoal(text, budget, auto) {
       const bad = badBudget(budget);
       if (bad !== undefined) throw new Error(bad);
       if (running !== undefined) {
-        goalSoon = { text, budget, ...(auto === undefined ? {} : { auto }) };
+        nextGoal({ text, budget, ...(auto === undefined ? {} : { auto }) });
         return;
       }
       startGoal(text, budget, auto);
       goalTurn();
     },
     goalState(state, because) {
+      if (goalSoon !== undefined) {
+        // Not begun yet, it is the one meant; ended, neither it nor the one it was to take the place of goes on.
+        const { held: _held, ...next } = goalSoon;
+        nextGoal(state === 'ended' ? undefined : state === 'paused' ? { ...next, held: true } : next);
+        if (state !== 'ended') return;
+      }
       if (goal === undefined) return;
       if (state !== goal.state || goal.resumeAt !== undefined) {
         // The person's word: any waiting on the model service is over, and its count starts again.
@@ -2492,7 +2509,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (turn !== undefined) controller?.abort();
       haltInside();
       // Nothing is to begin by itself on what is taken back: not a goal, nor one asked for in the turn at work.
-      if (goalSoon?.asked === true) goalSoon = undefined;
+      if (goalSoon?.asked === true) nextGoal(undefined);
       holdGoal();
       const before = undoing;
       let done!: () => void;

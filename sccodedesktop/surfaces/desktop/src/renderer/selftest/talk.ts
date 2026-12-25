@@ -133,8 +133,35 @@ async function goalAlone({ step }: Walk): Promise<void> {
   keyIn('Enter');
   await until(() => !present('.goal-line'), 3000);
   await step('talk-goal-kept-apart', [['talk-goal-not-no', () => present('.capsule .ask .cmd') && all('.step-no').length === 0 && box()?.value === '' && document.querySelector('.capsule .ask')?.textContent?.includes('and once more') !== true]]);
-  await actions.goalState('ended');
+  // Ended before it began: the turn at work ends, and no turn of it comes.
+  const command = async (words: string): Promise<void> => {
+    typeIn(words);
+    await pause(200);
+    keyIn('Enter');
+  };
+  const waits = (): boolean => getState().sessions[getState().active]?.goalNext !== undefined;
+  const waited = await until(waits, 3000);
+  await command('/goal end');
+  const gone = await until(() => !waits(), 3000);
   await until(() => (approveAll(), !running()), 20_000);
+  await pause(1500);
+  await step('talk-goal-not-begun', [['talk-goal-none-ran', () => waited && gone && !running() && !present('.capsule .pick.goal') && !all('.msg.person .bubble').some((one) => one.textContent?.includes('and once more') === true)]]);
+  // With no card over them the keys under the words are there: so is the goal, and says when it begins.
+  await actions.send('side: slow answer');
+  await until(running, 5000);
+  await command('/goal and once more');
+  await until(() => present('.goal-line'), 3000);
+  keyIn('Enter');
+  await until(() => present('.capsule .pick.goal'), 3000);
+  document.querySelector<HTMLButtonElement>('.capsule .pick.goal')?.click();
+  await until(() => present('.pop.goal'), 3000);
+  await pause(300);
+  const [pill, words] = [document.querySelector('.capsule .pick.goal')?.textContent, document.querySelector('.pop.goal')?.textContent ?? ''];
+  await step('talk-goal-soon', [['talk-goal-when', () => pill === '目标 · 本轮结束后开始' && words.includes('and once more') && words.includes('本轮结束后开始')], ['talk-in-line', () => aligned('.pop.goal')]]);
+  document.querySelector<HTMLButtonElement>('.pop.goal [data-act="end"]')?.click();
+  await until(() => !present('.capsule .pick.goal'), 3000);
+  actions.stop();
+  await until(() => !running(), 10_000);
   await goalHeld(step);
 }
 
@@ -283,7 +310,7 @@ export const walk: AreaWalk = {
     'talk-goal-english': '寫目標：英文、淺色、480 寬', 'talk-goal-even': '三項的數離各自的字一樣遠', 'talk-goal-fits': '那一行整個在輸入框裡', 'talk-goal-narrow': '寫目標：380 寬', 'talk-in-line': '沒有差一點對齊的',
     'talk-goal-form': '打 `/goal …`：在輸入框裡寫，下面一行是預算', 'talk-goal-mark': '有「目标」的標記，字在輸入框裡', 'talk-goal-asks': '會話是「默认」時：寫明會暫停，開關關著', 'talk-goal-ten': '默認十輪：十格、數字十', 'talk-goal-under': '那一行和標記的左邊對齊', 'talk-goal-squares': '按一格就是幾輪', 'talk-goal-five': '五格、數字五', 'talk-goal-none': '一項預算都沒有', 'talk-goal-says': '那一行寫明，發送鍵按不了', 'talk-goal-auto': '開關打開：說明換成停止後恢復', 'talk-goal-kept': '換個會話再回來，寫的都在',
     'talk-goal-bare': '只打 /goal，再按退格', 'talk-goal-empty': '輸入框寫著要什麼，還不能發送', 'talk-goal-taken': '標記和那一行都沒有了', 'talk-goal-alone': '在做的時候：權限旁邊寫著「仅本目标」', 'talk-goal-only': '自动，只給這個目標', 'talk-goal-apart': '和權限、和牌子都不擠著', 'talk-goal-held': '小窗裡按「暂停」', 'talk-goal-rests': '停下了，權限恢復「默认」', 'talk-goal-goes-on': '按「继续」', 'talk-goal-again': '又在做，權限又是「自动」', 'talk-goal-ended': '打 /goal end', 'talk-goal-no-pill': '牌子和小窗都沒有了',
-    'talk-goal-window': '做完一輪：小窗裡有各輪，對話裡有目標的話', 'talk-goal-said': '目標的話是人說的一個氣泡', 'talk-goal-rounds': '一輪一行，一輪一格', 'talk-goal-window-narrow': '開著時窗口變窄', 'talk-goal-in': '小窗整個在窗口裡', 'talk-goal-change': '編輯：在輸入框裡改', 'talk-goal-its': '目標的話和預算', 'talk-goal-left': '放下不改', 'talk-goal-back-words': '原來寫了一半的話回來了', 'talk-goal-asked': '有待批准時寫目標', 'talk-goal-both': '卡片和預算那一行都在', 'talk-goal-kept-apart': '回車是設定目標', 'talk-goal-not-no': '那一項仍在等批准，沒有被當成拒絕理由', 'talk-goal-on': '開關開著',
+    'talk-goal-window': '做完一輪：小窗裡有各輪，對話裡有目標的話', 'talk-goal-said': '目標的話是人說的一個氣泡', 'talk-goal-rounds': '一輪一行，一輪一格', 'talk-goal-window-narrow': '開著時窗口變窄', 'talk-goal-in': '小窗整個在窗口裡', 'talk-goal-change': '編輯：在輸入框裡改', 'talk-goal-its': '目標的話和預算', 'talk-goal-left': '放下不改', 'talk-goal-back-words': '原來寫了一半的話回來了', 'talk-goal-asked': '有待批准時寫目標', 'talk-goal-both': '卡片和預算那一行都在', 'talk-goal-kept-apart': '回車是設定目標', 'talk-goal-soon': '有一輪在跑時設的目標：牌子馬上在，小窗說什麼時候開始', 'talk-goal-when': '「本轮结束后开始」，字是剛設的那句', 'talk-goal-not-begun': '開始之前結束它', 'talk-goal-none-ran': '這一輪完了，沒有目標的一輪跟著開始', 'talk-goal-not-no': '那一項仍在等批准，沒有被當成拒絕理由', 'talk-goal-on': '開關開著',
     'talk-goal-over': '目標停止後，權限恢復為「默认」', 'talk-goal-ran-auto': '在做的時候是「自动」，沒有請求批准', 'talk-goal-back': '輸入框下寫著「默认」',
     'talk-plus': '「+」的菜單', 'talk-plus-wide': '寬 340', 'talk-plus-mention': '第二項是引用文件或會話',
     'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-read': '提示有自己的實底，底下的字不透上來', 'talk-drop-gone': '鬆開後那一層沒了',

@@ -5,13 +5,13 @@
  * what its members spent.
  */
 
-import { goalOf, goalTurnOf, type Goal } from '@sccode/session/goal';
+import { goalOf, goalTurnOf, type Goal, type NextGoal } from '@sccode/session/goal';
 
 import { phrase, t } from './i18n.ts';
 import { tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
 import { scanned } from './scanned.ts';
-import type { Line } from './store.ts';
+import type { Line, SessionState } from './store.ts';
 
 export { goalTurnOf };
 
@@ -26,14 +26,22 @@ export function goalIn(lines: readonly Line[]): Goal | undefined {
   const goal = goalOf(setIn(lines).goal);
   return goal === undefined || goal.state === 'ended' ? undefined : goal;
 }
+/** The goal there is for the person: one set while a turn runs is it already, though it begins when that ends (`next`). */
+export type GoalNow = Goal & { readonly next?: true };
+export const asGoal = ({ text, budget, auto, held }: NextGoal): GoalNow => ({ text, budget, state: held === true ? 'paused' : 'active', from: 0, ...(auto === true ? { before: 'careful' as const } : {}), next: true });
+export const goalNow = (session: Pick<SessionState, 'lines' | 'goalNext'> | undefined): GoalNow | undefined => (session?.goalNext === undefined ? goalIn(session?.lines ?? []) : asGoal(session.goalNext));
 /** What it was last set to work on, reached or not; empty when it never was. */
 export const goalWords = (lines: readonly Line[] | undefined): string => (goalOf(setIn(lines ?? []).goal)?.text ?? '').replace(/\s+/g, ' ').trim();
 const setIn = scanned<{ goal: unknown }>(() => ({ goal: undefined }), (seen, line) => {
   if (line.kind === 'set' && line.what === 'goal') seen.goal = line.to;
 });
 
-/** The pill's words: the part of the budget that counts first, used of given. */
-export function goalPill(goal: Goal, use: GoalUse | undefined): string {
+/** How it stands, in the window's words. */
+export const goalState = ({ state, next }: GoalNow): string => (next === true && state === 'active' ? t('本轮结束后开始') : t(GOAL_STATES[state]));
+
+/** The pill's words: the part of the budget that counts first, used of given; for one that has not begun, when it does. */
+export function goalPill(goal: GoalNow, use: GoalUse | undefined): string {
+  if (goal.next === true) return `${t('目标')} · ${goalState(goal)}`;
   if (use === undefined) return t('目标');
   const { budget } = goal;
   if (budget.turns !== undefined) return t('目标 · {used}/{all} 轮', { used: use.turns, all: budget.turns });
