@@ -13,6 +13,7 @@
     ".": "./index.ts",
     "./certificates": "./certificates.ts",
     "./proxy": "./proxy.ts",
+    "./reaching": "./reaching.ts",
     "./redirects": "./redirects.ts",
     "./thinking": "./wire/thinking.ts"
   },
