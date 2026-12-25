@@ -226,7 +226,7 @@ export function folderParts(paths: readonly string[], parting = false): Readonly
   }
   return new Map(paths.map((path) => [path, parts.get(path)!]));
 }
-export const folderNames = (paths: readonly string[]): ReadonlyMap<string, string> => new Map([...folderParts(paths)].map(([path, parts]) => [path, parts.join(' — ')]));
+export const folderNames = (paths: readonly string[], parting = false): ReadonlyMap<string, string> => new Map([...folderParts(paths, parting)].map(([path, parts]) => [path, parts.join(' — ')]));
 
 // ---------- the runs of a task
 

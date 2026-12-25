@@ -326,10 +326,11 @@ export function Sessions() {
     return [...latest.filter((path) => pinned.has(path)), ...latest.filter((path) => !pinned.has(path)), ...(project === undefined || latest.includes(project) ? [] : [project])];
   }, [shown, projects, project]);
   const names = useMemo(() => folderNames(paths), [paths]);
+  const brief = useMemo(() => folderNames(paths, true), [paths]);
   const places = useMemo(() => {
     const its = projectsOf(counted.summaries);
-    return { counts, projects: paths.map((path) => ({ path, name: names.get(path)!, count: its.get(path) ?? 0 })), filter, project };
-  }, [counted, counts, paths, names, filter, project]);
+    return { counts, projects: paths.map((path) => ({ path, name: brief.get(path)!, count: its.get(path) ?? 0 })), filter, project };
+  }, [counted, counts, paths, brief, filter, project]);
   const drawn = useMemo(
     (): Shown => ({ names, asking, waits, doing, unread, active, project: project === undefined, words, choosing: picking, picked: picked.ids, busy: busy !== undefined, hot: menu?.summary.id ?? askedOf, renaming }),
     [names, asking, waits, doing, unread, active, project, words, picking, picked, busy, menu, askedOf, renaming],
