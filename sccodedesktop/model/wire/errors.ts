@@ -343,10 +343,6 @@ const CONTEXT_OVERFLOW_MESSAGE_PATTERNS = [
   // "Input is too long for requested model.", or nothing but that; not the input of a check or of a tool
   /\binput is too long for (?:the |this )?(?:requested )?model\b/,
   /^(?:\d{3}\s+)?(?:[\w.]*(?:error|exception):\s*)?(?:the |your )?input is too long\.?$/,
-  // "Input is too long for qwen-plus": a model's name, with a number or a hyphen in it
-  /\binput is too long for `?[a-z][\w.:/]*[-\d][\w.:/-]*`?\.?$/,
-  // "input tokens 140000 + max_tokens 8192 exceeded the limit of 131072"
-  /(?:input|prompt) (?:tokens?|length)[^.;]{0,30}\+[^.;]{0,6}max_(?:\w+_)?tokens[^.;]{0,30}(?:exceed|must be|>)/,
   // "This model's maximum prompt length is 131072 but the request contains 160000 tokens."
   /maximum prompt length is \d/,
   // "Please reduce the length of the messages or completion."
@@ -360,18 +356,26 @@ const CONTEXT_OVERFLOW_MESSAGE_PATTERNS = [
   /(?:输入|輸入)(?:内容|內容)?(?:过长|過長|超长|超長)/,
   /上下文[^，。,.;；!！]{0,8}(?:超出|超过|超過|超限|过长|過長)/,
   /(?:超出|超过|超過)[^，。,.;；!！]{0,8}上下文/,
+  // "Request body too large for gpt-4o model. Max size: 8000 tokens."
+  /request body too large for \S+ model\. max size: [\d,]+ tokens/,
+] as const;
+
+/** Each names the input, or it and the answer together, as over a limit: the model's, where nothing in the message says that it is one of a time or an account (`OF_TIME_OR_ACCOUNT`). */
+const TOGETHER_OVER_LIMIT_PATTERNS = [
+  // "Input is too long for qwen-plus": a model's name, with a number or a hyphen in it
+  /\binput is too long for `?[a-z][\w.:/]*[-\d][\w.:/-]*`?\.?$/,
+  // "input tokens 140000 + max_tokens 8192 exceeded the limit of 131072"
+  /(?:input|prompt) (?:tokens?|length)[^.;]{0,30}\+[^.;]{0,6}max_(?:\w+_)?tokens[^.;]{0,30}(?:exceed|must be|>)/,
   // "输入与最大输出 token 之和超过模型上限 32768"
   /(?:输入|輸入|prompt)[^，。,.;；!！]{0,4}(?:与|與|和|加|及|\+)[^，。,.;；!！]{0,4}(?:输出|輸出)[^，。,.;；!！]{0,14}(?:超出|超过|超過)/,
-  // "本次请求 token 用量超过模型上限"
-  /(?:tokens?|词元|詞元)[^，。,.;；!！]{0,4}(?:用量|数量|數量)[^，。,.;；!！]{0,4}(?:超出|超过|超過)(?:了)?(?:该|該|此|当前|當前)?模型(?:的)?(?:最大)?(?:上限|限制|窗口|长度|長度)/,
 ] as const;
 
 /** Each names the input as over a limit: the model's, where nothing in the message says that it is another (`OF_ANOTHER_LIMIT`). */
 const INPUT_OVER_LIMIT_PATTERNS = [
   // "input is too long: 210000 tokens > 200000 maximum"
   /(?:input|prompt)[^;]{0,30}\d tokens? > [\d,]+/,
-  // "prompt token count of 140000 exceeds the limit of 128000"
-  /(?:prompt|input) tokens?(?: count)?[^.;]{0,40}exceed(?:ed|s)?\s+the limit of \d/,
+  // "prompt token count of 140000 exceeds the limit of 128000", "Input tokens exceed the configured limit of 272000 tokens."
+  /(?:prompt|input) tokens?(?: count)?[^.;]{0,40}exceed(?:ed|s)?\s+the (?:configured )?limit of \d/,
   /(?:输入|輸入|提示词|提示詞|prompt|消息|訊息|对话|對話|问题|問題|内容|內容)[^，。,.;；!！]{0,12}(?:超出|超过|超過)[^，。,.;；!！]{0,6}(?:最大)?(?:长度|長度)/,
   // "输入 token 数超过模型上限"
   /(?:输入|輸入|请求|請求|提示词|提示詞|prompt)[^，。,.;；!！]{0,6}(?:tokens?|词元|詞元)[^，。,.;；!！]{0,10}(?:超出|超过|超過|超限)/,
@@ -380,15 +384,19 @@ const INPUT_OVER_LIMIT_PATTERNS = [
 /**
  * The words of the other limits an input can be over: how much may be asked in a time, what is left to spend, how long
  * an answer may be. A shorter conversation changes none of them, and taken for the model's window they would have it
- * thought far smaller than it is.
+ * thought far smaller than it is, and what was said before set aside for nothing.
  */
+const TIME_OR_ACCOUNT = [
+  String.raw`\b(?:per|this|an?|last)[ _-]?(?:second|minute|min|hour|day|week|month)\b|\btoday\b|\b(?:daily|hourly|weekly|monthly)\b|\b[tri]p[mdh]\b|\brate\b|\bconcurren`,
+  String.raw`\b(?:quota|balance|credits?|billing|plan|accounts?|keys?)\b|moderation`,
+  '每(?:秒|分|小时|小時|天|日|周|週|月)|[今当當单單本](?:日|天|周|週|月)|频率|頻率|频次|頻次|限流|并发|併發|並發|额度|額度|配额|配額|余额|餘額|充值|套餐|[账帳帐][户戶号號]|密钥|密鑰|有效期|过期|過期|稍[后後候]|审核|審核|(?:消息|訊息|图片|圖片|文件)(?:的)?(?:数量|數量|条数|條數|个数|個數)',
+].join('|');
+const OF_TIME_OR_ACCOUNT = new RegExp(TIME_OR_ACCOUNT);
 const OF_ANOTHER_LIMIT = new RegExp(
   [
-    String.raw`\b(?:per|this|an?|last)[ _-]?(?:second|minute|min|hour|day|week|month)\b|\btoday\b|\b(?:daily|hourly|weekly|monthly)\b|\b[tri]p[mdh]\b|\brate\b|\bconcurren`,
-    String.raw`\b(?:quota|balance|credits?|billing|plan|accounts?|keys?)\b`,
+    TIME_OR_ACCOUNT,
     String.raw`\bmax(?![ _-]?(?:input|prompt|context|total)[ _-])[ _-]?(?:\w+[ _-])?tokens?\b`,
-    '每(?:秒|分|小时|小時|天|日|周|週|月)|[今当當单單本](?:日|天|周|週|月)|频率|頻率|频次|頻次|限流|并发|併發|並發|额度|額度|配额|配額|余额|餘額|套餐|用量|[账帳帐][户戶号號]|密钥|密鑰|有效期|过期|過期|(?:消息|訊息|图片|圖片|文件)(?:的)?(?:数量|數量|条数|條數|个数|個數)',
-    '(?:最大|最长|最長)(?:输出|輸出)|(?:输出|輸出)(?:长度|長度|上限)',
+    '用量|(?:最大|最长|最長)(?:输出|輸出)|(?:输出|輸出)(?:长度|長度|上限)',
   ].join('|'),
 );
 
@@ -405,6 +413,7 @@ export function isContextOverflowErrorCode(code: string | null | undefined): boo
 export function isContextOverflowMessage(message: string): boolean {
   const lowerMessage = message.trim().toLowerCase();
   if (CONTEXT_OVERFLOW_MESSAGE_PATTERNS.some((pattern) => pattern.test(lowerMessage))) return true;
+  if (TOGETHER_OVER_LIMIT_PATTERNS.some((pattern) => pattern.test(lowerMessage)) && !OF_TIME_OR_ACCOUNT.test(lowerMessage)) return true;
   return INPUT_OVER_LIMIT_PATTERNS.some((pattern) => pattern.test(lowerMessage)) && !OF_ANOTHER_LIMIT.test(lowerMessage);
 }
 
