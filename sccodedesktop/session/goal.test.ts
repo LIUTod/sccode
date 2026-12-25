@@ -522,6 +522,19 @@ describe('the person stops, or takes back', () => {
     await settled(() => turnsBy(session).length >= 2);
   });
 
+  it('the turn a goal of the person\'s was to follow is stopped or taken back: it waits for them, as words set for after that turn do', async () => {
+    for (const act of [(session: Session) => session.stop(), (session: Session) => void session.undo(0)]) {
+      let session!: Session;
+      ({ session } = setup([() => (session.sayLater('And the docs?'), session.setGoal('Tidy up.', { turns: 1 }), act(session), said('Yes.')), () => said('Tidied.')]));
+      expect(await session.send('Look around.')).toMatchObject({ reason: 'stopped' });
+      await new Promise((wait) => setTimeout(wait, 50));
+      expect([session.goalNext(), turnsBy(session), session.later().map((one) => one.text)]).toEqual([undefined, ['person'], ['And the docs?']]);
+      expect(session.goal()).toMatchObject({ text: 'Tidy up.', state: 'paused', why: 'the person stopped it' });
+      session.goalState('active');
+      await settled(() => turnsBy(session).length === 2);
+    }
+  });
+
   it('the turn a goal was set in is undone while it runs: there is no goal', async () => {
     let session!: Session;
     let undone: Promise<unknown> | undefined;

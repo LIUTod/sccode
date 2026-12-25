@@ -630,7 +630,6 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   }
   /** The goal (`goal.ts`), if any; one set while a turn runs, begun when it ends; the model's word on it, written then. */
   let goal: Goal | undefined = goalOf(settings['goal']);
-  /** `asked`: from the conversation, in the turn at work. */
   let goalSoon: NextGoal | undefined;
   const nextGoal = (next: NextGoal | undefined): void => {
     if (next === goalSoon) return;
@@ -1752,8 +1751,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const its = verdict;
     verdict = undefined;
     if (goalSoon !== undefined) {
-      // Set from the conversation in a turn the person stopped: it is there, and waits for them.
-      startGoal(goalSoon, goalSoon.asked === true && end.reason === 'stopped' && !cutByClosing ? STOPPED : undefined);
+      // The person stopped the turn it was to follow: it is there, and waits for them, as words set for later do.
+      startGoal(goalSoon, end.reason === 'stopped' && !cutByClosing ? STOPPED : undefined);
       return goal?.state === 'active';
     }
     if (goal === undefined || goal.state !== 'active') return false;
