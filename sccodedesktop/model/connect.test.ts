@@ -140,6 +140,43 @@ describe('what goes out', () => {
     expect(given).toEqual([{ as_written: '{"path":"a.md","content":"one' }, { as_written: '["a.md"]' }, {}]);
   });
 
+  it.each(['anthropic', 'openai', 'openai_responses', 'google-genai'] as const)('%s: a name the model made up goes back as one every service takes: refused for it once, every later question would be too', async (protocol) => {
+    // What services say they take, and check in the calls of earlier answers as well.
+    const takes = /^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/;
+    const namesIn = (body: unknown): string[] => {
+      const names: string[] = [];
+      const read = (value: unknown, of = ''): void => {
+        if (typeof value !== 'object' || value === null) return;
+        const one = value as Record<string, unknown>;
+        if (typeof one['name'] === 'string' && (['function', 'functionCall', 'functionResponse'].includes(of) || one['type'] === 'tool_use' || one['type'] === 'function_call')) names.push(one['name']);
+        for (const [name, within] of Object.entries(one)) read(within, Array.isArray(value) ? of : name);
+      };
+      read(body);
+      return names;
+    };
+    const sent: unknown[] = [];
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>): Promise<Response> => {
+      const body: unknown = await new Request(...args).json();
+      sent.push(body);
+      const wrong = namesIn(body).find((name) => !takes.test(name));
+      return wrong === undefined ? json(401, { error: { message: 'names taken' } })() : json(400, { error: { message: `Invalid name: '${wrong}' does not match the pattern` } })();
+    });
+    const made = ['browser.open', 'multi_tool_use.parallel', '', '1st', '工具', `mcp.${'x'.repeat(80)}`, 'shell'];
+    const { model } = connect({ protocol, model: 'm', baseUrl: 'https://conf.example', key: 'conf-key' }, instant);
+    const asked = request([
+      { role: 'user', who: 'person', parts: [{ type: 'text', text: 'Open it.' }], source },
+      { role: 'assistant', parts: [], calls: made.map((tool, at) => ({ id: `c1.${String(at)}`, tool, args: {} })), source },
+      ...made.map((tool, at) => ({ role: 'tool', call: `c1.${String(at)}`, ok: false, parts: [{ type: 'text', text: `There is no tool named ${tool}.` }], source }) as const),
+    ]);
+    expect(await model.ask(asked, new AbortController().signal, () => {})).toMatchObject({ kind: 'key' });
+    const names = namesIn(sent[0]);
+    expect(names).toContain('browser_open');
+    expect(names).toContain('shell');
+    // Only the name: what it was called by is still in the result, and in the record.
+    expect(JSON.stringify(sent[0])).toContain('There is no tool named browser.open.');
+    expect(asked.messages[1]).toMatchObject({ calls: made.map((tool) => ({ tool })) });
+  });
+
   it.each(['anthropic', 'openai', 'openai_responses', 'google-genai'] as const)('%s: half a character, where a long text was cut, does not leave: a request with one in it is refused', async (protocol) => {
     const sent = network([json(401, { error: { message: 'no' } })]);
     const { model } = connect({ protocol, model: 'm', baseUrl: 'https://conf.example', key: 'conf-key' }, instant);

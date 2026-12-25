@@ -378,11 +378,20 @@ function toWire(message: Said, pictures: Prepared): Message {
       return {
         role: 'assistant',
         content: message.parts.flatMap(toContent),
-        toolCalls: message.calls.map((call) => ({ type: 'function', id: call.id, name: call.tool, arguments: argumentsOf(call) })),
+        toolCalls: message.calls.map((call) => ({ type: 'function', id: call.id, name: nameOf(call.tool), arguments: argumentsOf(call) })),
       };
     case 'tool':
       return { role: 'tool', content: message.parts.flatMap(toContent), toolCalls: [], toolCallId: message.call };
   }
+}
+
+/**
+ * A call's name as every service takes one: letters, digits, `_` and `-`, at most 64. A model may call by a name that is
+ * none (`browser.open`); services that check refuse it in an earlier answer too, and with it every later question.
+ */
+function nameOf(tool: string): string {
+  const clean = tool.replace(/[^\w-]/g, '_');
+  return (/^[a-z_]/i.test(clean) ? clean : `tool_${clean}`).slice(0, 64);
 }
 
 /**
