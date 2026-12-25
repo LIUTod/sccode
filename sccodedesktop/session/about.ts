@@ -136,7 +136,7 @@ export const TOPICS: readonly Topic[] = [
     says: 'goals worked on turn after turn, and tasks run at set times',
     lines: () => [
       'A goal is a task and a budget (tokens, turns or minutes), worked on turn after turn in this session until it is done (goal.done), needs the person (goal.blocked), they stop it, or the budget runs out. The person sets it with /goal, you with goal.set, which asks them.',
-      `A schedule runs a task at set times in this project (schedule.add, which asks the person; schedule.list, schedule.remove; the person: /schedule), each time in a new session, with ${count(DEFAULT_RUN_BUDGET)} tokens unless told otherwise. No one is there: what would need a yes is not done, and is noted.`,
+      `A schedule runs a task at set times in this project (schedule.add, which asks the person; schedule.change, schedule.list, schedule.remove; the person: /schedule), each time in a new session, with ${count(DEFAULT_RUN_BUDGET)} tokens unless told otherwise. No one is there: what would need a yes is not done, and is noted.`,
       `A time missed because the computer or sccode was off is made up for within ${String(LATE_MS / 3_600_000)} hours, the latest one only. With the window closed they run only with 「关闭窗口后继续运行 / Keep running when the window is closed」.`,
       '「任务 / Tasks」 (/tasks) has both: to run now, turn off, change or delete, to pause all, and to limit what they spend in a day.',
     ],
