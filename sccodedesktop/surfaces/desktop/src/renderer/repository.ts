@@ -69,7 +69,7 @@ export const useIts = (project: string): Its => area.use((now) => now.by[project
 export const useMoves = (): unknown => area.use((now) => now.moves);
 export const movesOf = (project: string): number => area.get().moves[project] ?? 0;
 
-const want = (project: string): void =>
+const want = (project: string, acted?: boolean): void =>
   followed(`repository:${project}`, () =>
     latest(
       async () => {
@@ -80,11 +80,11 @@ const want = (project: string): void =>
       (repository) => change(project, { repository, problem: undefined }),
       (error) => change(project, { problem: saidOf(error) }),
     ),
-  ).want();
+  ).want(acted);
 
 /** How the repository stands, asked again whenever its files are; its remote, when the window is opened. */
 export function useRepository(session: SessionState, on: boolean): Its {
-  useAsking(on, () => want(session.project), session.lines, session.project);
+  useAsking(on, (acted) => want(session.project, acted), session.lines, session.project);
   useEffect(() => {
     if (on) void hear(session.project);
   }, [on, session.project]);
@@ -93,8 +93,8 @@ export function useRepository(session: SessionState, on: boolean): Its {
 
 /** After an act: everything that shows the repository is read again. */
 export function moved(project: string): void {
-  want(project);
-  wantHead(project);
+  want(project, true);
+  wantHead(project, true);
   area.set(({ moves }) => ({ moves: { ...moves, [project]: (moves[project] ?? 0) + 1 } }));
 }
 

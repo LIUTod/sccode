@@ -130,7 +130,7 @@ const problem = (key: string, said: string | undefined): void => {
   if (area.get().problems[key] !== said) area.set((now) => ({ problems: { ...now.problems, [key]: said } }));
 };
 
-const wantWhole = (session: string): void =>
+const wantWhole = (session: string, acted?: boolean): void =>
   followed(`session:${session}`, () =>
     latest(
       async () => {
@@ -144,9 +144,9 @@ const wantWhole = (session: string): void =>
       },
       (error) => problem(`session:${session}`, saidOf(error)),
     ),
-  ).want();
+  ).want(acted);
 
-export const wantHead = (project: string): void =>
+export const wantHead = (project: string, acted?: boolean): void =>
   followed(`head:${project}`, () =>
     latest(
       () => bridge.call('changes.head', project) as Promise<Head | undefined>,
@@ -156,25 +156,26 @@ export const wantHead = (project: string): void =>
       },
       (error) => problem(`head:${project}`, saidOf(error)),
     ),
-  ).want();
+  ).want(acted);
 
-/** The last fact after which a file may be different: a change recorded, a turn's end and its picture, an undo, a file put back, one the person changed. */
-function lastChange(lines: readonly Line[]): number {
+/** The last fact after which a file may be different: a change recorded, a turn's end and its picture, and what the person did: an undo, a file put back, one they changed. */
+function lastChange(lines: readonly Line[]): { readonly line: number; readonly acted: boolean } {
   for (let at = lines.length - 1; at >= 0; at -= 1) {
     const line = lines[at]!;
-    if (line.kind === 'snapshot' || line.kind === 'undo' || line.kind === 'restore' || line.kind === 'edit' || line.kind === 'turn-end' || (line.kind === 'result' && (line.changed ?? []).length > 0)) return line.line;
+    if (line.kind === 'snapshot' || line.kind === 'undo' || line.kind === 'restore' || line.kind === 'edit' || line.kind === 'turn-end' || (line.kind === 'result' && (line.changed ?? []).length > 0)) return { line: line.line, acted: line.kind === 'undo' || line.kind === 'restore' || line.kind === 'edit' };
   }
-  return -1;
+  return { line: -1, acted: false };
 }
 /** Asks again when the record says something changed, and when the person comes back to the window (from an editor, say). */
-export function useAsking(on: boolean, want: () => void, lines: readonly Line[], key: string): void {
+export function useAsking(on: boolean, want: (acted: boolean) => void, lines: readonly Line[], key: string): void {
   const last = useMemo(() => lastChange(lines), [lines]);
   useEffect(() => {
     if (!on) return;
-    want();
-    window.addEventListener('focus', want);
-    return () => window.removeEventListener('focus', want);
-  }, [on, key, last]);
+    want(last.acted);
+    const back = (): void => want(false);
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
+  }, [on, key, last.line]);
 }
 
 export interface Known<T> {
@@ -187,11 +188,11 @@ const beginsWithTurn = (line: Line): boolean => line.kind === 'turn-start';
 
 export function useWhole(session: Recorded, on = true): Known<Changed> {
   // Before a turn there is nothing to compare with.
-  useAsking(on && session.lines.some(beginsWithTurn), () => wantWhole(session.id), session.lines, session.id);
+  useAsking(on && session.lines.some(beginsWithTurn), (acted) => wantWhole(session.id, acted), session.lines, session.id);
   return { value: area.use((now) => now.wholes[session.id]), problem: area.use((now) => now.problems[`session:${session.id}`]) };
 }
 export function useHead(session: SessionState, on = true): Known<Head | null> {
-  useAsking(on, () => wantHead(session.project), session.lines, session.project);
+  useAsking(on, (acted) => wantHead(session.project, acted), session.lines, session.project);
   return { value: area.use((now) => now.heads[session.project]), problem: area.use((now) => now.problems[`head:${session.project}`]) };
 }
 

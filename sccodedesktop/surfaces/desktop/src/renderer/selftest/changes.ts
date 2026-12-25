@@ -524,7 +524,7 @@ async function pulled(step: Walk['step']): Promise<void> {
   click('[data-act="pull"]');
   await until(() => present('[data-act="pull-now"]'), 3000);
   click('[data-act="pull-now"]');
-  await until(() => present('.git-ask.merging'), 15_000);
+  await until(() => present('.git-ask.merging') && all('.pick-row.conflict').length === 2, 15_000);
   await step('pull-conflict', [
     ['conflict-files', () => all('.pick-row').slice(0, 2).map((one) => (one.matches('.conflict') ? one.querySelector('.path-name')?.textContent : '')).join(' ') === 'README.md src/timeouts.ts' && !present('.git-ask.merging li')],
     ['made-lines', () => aligned('.panel')],
@@ -533,7 +533,7 @@ async function pulled(step: Walk['step']): Promise<void> {
   ]);
   setPrefs({ theme: 'light' });
   click('.panel [data-act="full"]');
-  await until(() => present('.review.wide .git-ask.merging'), 5000);
+  await until(() => present('.review.wide .git-ask.merging') && all('.dr .cf-ours, .dr.cf-ours').length > 0, 5000);
   await pause(400);
   await step('pull-conflict-wide', [['conflict-sides', () => all('.dr .cf-ours, .dr.cf-ours').length > 0 && all('.dr .cf-theirs, .dr.cf-theirs').length > 0 && all('.dr .cut.from').length === 3], ['conflict-fits', () => all('.git-part, .git-ask, .git-row').every((element) => element.scrollWidth <= element.clientWidth + 1)], ['conflict-row', () => inSight('.files-col .git-line > .git-row', '.files-col')], ['made-lines', () => aligned('.panel')]]);
   // One place settled, the settling taken back, settled again by both; then the file.
