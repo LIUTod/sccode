@@ -48,7 +48,9 @@
 .is-settings .slider-track::before { content: ""; position: absolute; left: 4px; right: 4px; top: calc(50% - 2px); height: 4px; border-radius: var(--r-hair); background: var(--hover-strong); }
 /* What carries the knob is as wide as the rail and moves with it: past the end it is empty, and no reason to scroll. */
 .set-control > .slider { contain: layout; }
-.set-control > .path { max-width: 280px; color: var(--fg-3); }
+/* Of another font than the button's words after it, and on their line. */
+.set-control:has(> .path) { align-items: baseline; }
+.set-control > .path { max-width: 280px; line-height: 16px; color: var(--fg-3); }
 .set-row.off .set-name > span, .set-row.off .set-control { opacity: 0.45; }
 .set-row.off .set-control { pointer-events: none; }
 .set-row.below { grid-template-columns: minmax(0, 1fr); }
