@@ -497,6 +497,8 @@ describe('members not waited for', () => {
     await until(() => ends(session) === ('wait' in args ? 2 : 1) && !session.running && session.jobList().length === 0 && session.members()[0]?.working === false);
     const had = asked.length;
     by(session);
+    // Windows takes a while to end what a command began.
+    await until(() => (session.at(session.members()[0]!.session)?.jobList() ?? []).every((job) => job.ended !== undefined));
     await new Promise((wait) => setTimeout(wait, 700));
     expect([asked.length, session.running]).toEqual([had, false]);
     await session.send('And now?');

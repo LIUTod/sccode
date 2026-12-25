@@ -56,9 +56,10 @@ describe.skipIf(!works)('which page is in front', () => {
   it('follows the page the agent works on, not at once from one just worked on; asked for by the agent, it says when it comes', async () => {
     const its = world();
     const base = await serve({ '/a': '<title>A</title>', '/b': '<title>B</title>' });
+    // Page 1 is in front from when it begins to open, which a busy computer takes seconds for.
+    const from = Date.now();
     await its.call('open', { url: `${base}/a` });
     expect(its.browser.browsing.front).toBe(1);
-    const from = Date.now();
     await its.call('open', { url: `${base}/b` });
     const front = its.browser.browsing.front;
     const shown = await its.call('show', { page: 2 });

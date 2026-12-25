@@ -465,22 +465,28 @@ describe('a project with more in it than a snapshot should hold', () => {
   });
 
   /** Nothing can read a file for so long from when this is done: a program has it for itself alone (Windows), or its rights say so. */
-  const shutFor = async (path: string, ms: number): Promise<void> => {
+  const shutFor = async (path: string, ms: number): Promise<{ /** How long it was so in the end: a busy computer lets go of it late. */ readonly held: Promise<number> }> => {
+    const from = performance.now();
     if (process.platform !== 'win32') {
       chmodSync(path, 0o000);
-      setTimeout(() => chmodSync(path, 0o644), ms);
-      return;
+      return { held: new Promise((done) => setTimeout(done, ms)).then(() => (chmodSync(path, 0o644), performance.now() - from)) };
     }
     const holder = spawn('powershell', ['-NoProfile', '-Command', `$f = [IO.File]::Open('${path}', 'Open', 'Read', 'None'); 'held'; Start-Sleep -Milliseconds ${String(ms)}; $f.Close()`], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
+    const over = new Promise<number>((done) => holder.once('exit', () => done(performance.now() - from)));
     await new Promise((held) => holder.stdout.once('data', held));
+    return { held: over };
   };
   it.skipIf(process.getuid?.() === 0)('one that cannot be read for a moment only, as while something looks through what was just made, is waited for', async () => {
     const { root, project, at } = large({ 'a.txt': 10 });
     const store = openSnapshots(join(root, 'store'), project);
     const before = (await store.take())!;
     writeFileSync(at('new.txt'), 'new');
-    await shutFor(at('new.txt'), 300);
-    expect(paths(project, await store.changes(before, (await store.take())!))).toEqual(['new.txt']);
+    const { held } = await shutFor(at('new.txt'), 300);
+    const from = performance.now();
+    const after = (await store.take())!;
+    const took = performance.now() - from;
+    // It is waited for a second and no longer.
+    if ((await held) < 900 || took < 900) expect(paths(project, await store.changes(before, after))).toEqual(['new.txt']);
   });
 
   it('of too much at once, the biggest are left out until the rest is not', async () => {

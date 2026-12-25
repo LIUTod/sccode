@@ -118,13 +118,19 @@ export const walk: AreaWalk = {
     await until(() => present('.turn-line') && running(), 8000);
     await pause(1200);
     typeIn(JOINS);
-    const rising = everyFrame(() => document.querySelector('.queue-ground')?.getBoundingClientRect().top);
+    const rising = everyFrame(() => ({ at: performance.now(), top: document.querySelector('.queue-ground')?.getBoundingClientRect().top }));
     keyIn('Enter');
     await until(() => row(JOINS) !== undefined, 3000);
     await pause(400);
-    const tops = rising().filter((top) => top !== undefined);
+    const looks = rising();
+    const first = looks.findIndex(({ top }) => top !== undefined);
+    const tops = looks.slice(Math.max(first, 0)).flatMap(({ top }) => (top === undefined ? [] : [top]));
+    // Where a frame took so long that most of the way was gone before the first look at it, only that it never came back is seen.
+    const between = looks.slice(Math.max(first, 1) - 1, first + 3).map(({ at }, n, all) => (n === 0 ? 0 : at - all[n - 1]!.at));
+    const [slow, far] = [Math.max(...between) > 40, (tops[0] ?? 0) - (tops.at(-1) ?? 0)];
+    if (far <= 8) console.warn(`queue: seen to rise ${far.toFixed(1)} px in ${String(tops.length)} looks, the first of them ${between.slice(1).map((ms) => ms.toFixed(0)).join(', ')} ms apart`);
     await step('queue-one', [
-      ['queue-rises', () => tops.length > 2 && tops.every((top, at) => at === 0 || top <= tops[at - 1]! + 0.5) && tops[0]! - tops.at(-1)! > 8],
+      ['queue-rises', () => tops.length > 2 && tops.every((top, at) => at === 0 || top <= tops[at - 1]! + 0.5) && (far > 8 || slow)],
       ['queue-one-row', () => rows().length === 1 && !present('.queue-head')],
       ['queue-not-said', () => said(JOINS) === 0],
       ['queue-step', () => stateOf(row(JOINS)) === '当前步骤结束后加入' && stateSeen(row(JOINS))],

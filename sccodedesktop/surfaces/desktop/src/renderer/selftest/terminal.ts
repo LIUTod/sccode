@@ -381,7 +381,9 @@ export const walk: AreaWalk = {
     await step('term-narrow', [['term-fits', () => fits()]]);
     setPrefs({ theme: 'dark' });
     await bridge.call('terminal.selftest-size', 1000, 860);
-    await until(() => matchMedia('(prefers-color-scheme: dark)').matches, 3000);
+    // A question closes as the window changes its size: some systems tell of it late.
+    await until(() => matchMedia('(prefers-color-scheme: dark)').matches && Math.abs(window.innerWidth - 1000) < 3, 3000);
+    await pause(300);
 
     // Closing one with a program at work in it.
     click('.ttab.on .x');

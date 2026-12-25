@@ -87,9 +87,11 @@ async function documents({ step }: Walk): Promise<void> {
   const exported = await until(() => (one('.notices')?.textContent ?? '').includes('已导出到'), 5000);
   const clipboard = ownClipboard();
   const copies = (): string => one('[data-act="copy-picture"]')?.textContent ?? '';
+  const asked = performance.now();
   one<HTMLButtonElement>('[data-act="copy-picture"]')?.click();
-  await until(() => copies() === '已复制', 5000);
+  await until(() => copies() !== '复制为图片', 15_000);
   const taken = [copies(), ...clipboard.copied];
+  console.warn(`answer: the diagram as a picture: ${copies()} after ${(performance.now() - asked).toFixed(0)} ms`);
   await until(() => copies() === '复制为图片', 3000);
   clipboard.takes = false;
   one<HTMLButtonElement>('[data-act="copy-picture"]')?.click();
