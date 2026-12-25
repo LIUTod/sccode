@@ -17,6 +17,7 @@ import { getPrefs } from '../prefs.ts';
 import { showConversation } from '../panels.tsx';
 import { transcriptOf } from '../steady.ts';
 import { actions, type SessionState } from '../store.ts';
+import { askedOf } from '../turnwords.ts';
 import { turnsSaid, UndoPreview } from '../undoing.tsx';
 import { scrollerOf } from '../windowed.tsx';
 
@@ -24,12 +25,6 @@ import { scrollerOf } from '../windowed.tsx';
 const ALL_DRAWN = 80;
 /** A row's height until it is measured. */
 const ROW = 58;
-
-const askedIn = (turn: TurnView): string => {
-  const words = turn.items.find((item) => item.kind === 'words' && item.who !== 'agent');
-  // Looked at only as far as a row can show: what was asked may hold a whole file.
-  return words?.kind === 'words' ? words.parts.flatMap((part) => (part.type === 'text' ? [part.text.trimStart().slice(0, 1000)] : [])).join(' ').replace(/\s+/g, ' ').slice(0, 120) : '';
-};
 
 /** The time of day; the date too when it was another day. */
 function when(iso: string): string {
@@ -112,7 +107,7 @@ export function Turns({ session }: { readonly session: SessionState }) {
         <span className="slot">{turn.state === 'running' ? <i className="dot running" /> : null}</span>
         <button type="button" className="grow" title={t('在对话中查看第 {n} 轮', { n: turn.n })} onClick={() => (showConversation(), void actions.openAt(session.id, turn.n))}>
           <span className="asked">
-            <b>{t('第 {n} 轮', { n: turn.n })}</b> <span className="muted">{askedIn(turn)}</span>
+            <b>{t('第 {n} 轮', { n: turn.n })}</b> <span className="muted">{askedOf(turn)}</span>
           </span>
           <span className="why">
             {turn.state === 'running' ? t('运行中') : <Changed session={session.id} turn={turn.n} changed={changed.get(turn.n)} />} · {when(turn.started)}

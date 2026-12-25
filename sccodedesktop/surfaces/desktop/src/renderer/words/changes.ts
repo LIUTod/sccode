@@ -16,6 +16,8 @@ export const words: Readonly<Record<string, string>> = {
   内容相同: 'No difference in content',
   '{path} 的差异': 'Changes in {path}',
   '换行符：{was} → {is}': 'Line endings: {was} → {is}',
+  // turnwords.ts
+  '重试第 {n} 轮': 'Retry of turn {n}',
   // comments.ts
   '对改动的意见（{n} 条）：': 'Comments on the changes ({n}):',
   '（修改前）': ' (before the change)',

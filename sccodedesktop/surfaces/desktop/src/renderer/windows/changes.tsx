@@ -37,6 +37,7 @@ import { transcriptOf } from '../steady.ts';
 import { actions, useStore, type SessionState } from '../store.ts';
 import { Settling } from '../settling.tsx';
 import { useTakingBack } from '../takingback.tsx';
+import { askedOf } from '../turnwords.ts';
 
 /** From this width the files stand beside the difference; from the next, old and new do too. */
 const WIDE = 720;
@@ -104,13 +105,9 @@ export function Changes({ session }: { readonly session: SessionState }) {
       onChange={(next) => look({ scope: next, turn: undefined })}
     />
   );
-  const asked = (n: number): string => {
-    const words = conversation.find((each) => each.n === n)?.items.find((item) => item.kind === 'words' && item.who !== 'agent');
-    return words?.kind === 'words' ? words.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join(' ').replace(/\s+/g, ' ').slice(0, 60) : '';
-  };
   const byTurn =
     view.scope === 'head' || shown.length < 2 ? null : (
-      <Choose small label={t('按轮筛选')} options={[{ value: '', name: t('全部轮次') }, ...shown.map((each) => ({ value: String(each.n), name: t('第 {n} 轮', { n: each.n }), note: asked(each.n) }))]} value={turn === undefined ? '' : String(turn)} onChange={(value) => look({ turn: value === '' ? undefined : Number(value) })} />
+      <Choose small label={t('按轮筛选')} options={[{ value: '', name: t('全部轮次') }, ...shown.map((each) => ({ value: String(each.n), name: t('第 {n} 轮', { n: each.n }), note: askedOf(each) }))]} value={turn === undefined ? '' : String(turn)} onChange={(value) => look({ turn: value === '' ? undefined : Number(value) })} />
     );
   const sum = changed === undefined || changed === null ? null : <Sum changed={changed} />;
   const list = file === undefined ? null : <ChangedFiles files={files} name={name} picked={apart ? '' : file.path} onPick={(next) => (change(session.project, { beside: undefined }), look({ path: next.path }))} wide={wide} tree={looks.tree} noted={noted} ticks={ticks} />;
