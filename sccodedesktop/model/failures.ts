@@ -17,6 +17,8 @@ import {
   APIStatusError,
   APIStreamFormatError,
   APITimeoutError,
+  isContextOverflowErrorCode,
+  isContextOverflowMessage,
   isContextOverflowStatusError,
   isRequestTooLargeError,
   isRetryableGenerateError,
@@ -43,38 +45,53 @@ interface Body {
   readonly names: string;
 }
 
+/** The JSON in a text, from its first brace on, when it is an object. */
+function objectIn(words: string): Record<string, unknown> | undefined {
+  const start = words.indexOf('{');
+  if (start < 0) return undefined;
+  try {
+    return asObject(JSON.parse(words.slice(start)));
+  } catch {
+    // Not a body.
+    return undefined;
+  }
+}
+
 /** The body of a refusal, as the libraries kept it: on the error, or as JSON in its message. */
 function bodyOf(chain: readonly Record<string, unknown>[]): Body | undefined {
   for (const error of chain) {
     // Some gateways put a bare sentence where the body belongs.
     if (typeof error['error'] === 'string' && error['error'] !== '') return { name: '', message: error['error'], names: '' };
-    let body = asObject(error['error']);
-    if (body === undefined) {
-      const message = text(error['message']);
-      const start = message.indexOf('{');
-      if (start >= 0) {
-        try {
-          body = asObject(JSON.parse(message.slice(start)));
-        } catch {
-          // Not a body.
-        }
-      }
-    }
-    if (body === undefined) continue;
-    // `{type: 'error', error: {…}}`, `{error: {…}}`, or the error itself.
-    const inner = asObject(body['error']) ?? body;
-    const said = text(inner['message']);
-    if (said === '') continue;
-    // Some name the parameter there, others put the whole reason in its place beside a word or two.
-    const param = text(inner['param']);
-    const message = /\s\S+\s/.test(param) && !said.includes(param) ? `${said}: ${param}` : said;
-    const reasons = Array.isArray(inner['details']) ? inner['details'].map((detail) => text(asObject(detail)?.['reason'])) : [];
-    const [code, type, status] = [text(inner['code']), text(inner['type']), text(inner['status'])];
-    // The most telling name: a worded code, then a status word, then the type, then a bare number.
-    const name = [code, status, type].find((one) => /\D/.test(one)) ?? (code === '' ? '' : code);
-    return { name, message, names: [code, type, status, ...reasons].join(' ') };
+    const kept = asObject(error['error']) ?? objectIn(text(error['message']));
+    const body = kept === undefined ? undefined : readBody(kept);
+    if (body !== undefined) return body;
   }
   return undefined;
+}
+
+/** How many gateways, one behind another, a refusal is followed through. */
+const MOST_WITHIN = 2;
+
+function readBody(kept: Record<string, unknown>, within = 0): Body | undefined {
+  // `{type: 'error', error: {…}}`, `{error: {…}}`, or the error itself.
+  const inner = asObject(kept['error']) ?? kept;
+  const said = text(inner['message']);
+  if (said === '') return undefined;
+  // Some name the parameter there, others put the whole reason in its place beside a word or two.
+  const param = text(inner['param']);
+  const message = /\s\S+\s/.test(param) && !said.includes(param) ? `${said}: ${param}` : said;
+  const reasons = Array.isArray(inner['details']) ? inner['details'].map((detail) => text(asObject(detail)?.['reason'])) : [];
+  const metadata = asObject(inner['metadata']);
+  const [code, type, status, typed] = [text(inner['code']), text(inner['type']), text(inner['status']), text(metadata?.['error_type']) || text(inner['error_type'])];
+  // The most telling name: a worded code, then a status word, then the type, then a gateway's name for it, then a bare number.
+  const name = [code, status, type, typed].find((one) => /\D/.test(one)) ?? (code === '' ? '' : code);
+  const own = { name, message, names: [code, type, status, typed, ...reasons].join(' ') };
+  // A gateway that passes a refusal on has a sentence of its own there; what the service said is within, a body or words.
+  const raw = within < MOST_WITHIN ? metadata?.['raw'] : undefined;
+  const passed = asObject(raw) ?? (typeof raw === 'string' ? objectIn(raw) : undefined);
+  const its = passed === undefined ? undefined : readBody(passed, within + 1);
+  if (its !== undefined) return { name: /\D/.test(its.name) ? its.name : name, message: its.message, names: `${own.names} ${its.names}` };
+  return typeof raw === 'string' && /[\p{L}\d]/u.test(raw) ? { ...own, message: /<\w+[\s>]/.test(raw) ? plain(raw) : raw } : own;
 }
 
 /** The status: of the reply, or, told inside a stream already open (whose reply was a 200), the one its body names. */
@@ -132,6 +149,10 @@ const OVERLOADED = /overload|over capacity|server[_ ]busy|servers? (?:is|are) (?
 const RATE = /rate[_ -]?limit|too many requests|请求(?:过于)?频繁|并发/i;
 const nothingLeft = (words: string): boolean => (EMPTY.test(words) || (MONEY.test(words) && !RATE.test(words))) && !PER_MINUTE.test(words);
 
+/** Whether a body says the request does not fit: by the name it gives that, or in its words, with a status such a refusal has or none (inside a stream). */
+const saysTooLong = (body: Body, status: number | undefined): boolean =>
+  (status === undefined || status === 400 || status === 413 || status === 422) && (body.names.split(' ').some(isContextOverflowErrorCode) || isContextOverflowMessage(body.message));
+
 /** `opened`: the service had begun to answer when it broke. */
 export function failureKind(error: unknown, opened = false, env: Readonly<Record<string, string | undefined>> = process.env): FailureKind {
   const chain = chainOf(error);
@@ -140,6 +161,7 @@ export function failureKind(error: unknown, opened = false, env: Readonly<Record
   const words = body === undefined ? chain.map((one) => text(one['message'])).join(' ') : `${body.message} ${body.names}`;
 
   const status = statusOf(error, body);
+  if (body !== undefined && saysTooLong(body, status)) return 'too-large';
   if (status !== undefined) {
     if (status === 407) return 'proxy';
     if (status >= 500) return status === 503 || status === 529 || OVERLOADED.test(words) ? 'overloaded' : 'service';

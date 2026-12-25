@@ -166,6 +166,57 @@ describe('why it could not answer, by protocol', () => {
   });
 });
 
+describe('a gateway that passes a refusal on: what the service itself said is within its own', () => {
+  /** As a gateway wraps it: a sentence of its own, the service's body as text, and a name of its own for it. */
+  const passed = (status: number, raw: unknown, more: Record<string, unknown> = {}): Reply => json(status, { error: { message: 'Provider returned error', code: status, metadata: { raw, provider_name: 'Upstream', ...more } }, user_id: 'user_1' });
+  const reasons = [
+    ['too-large', 400, 'prompt is too long: 210000 tokens > 200000 maximum'],
+    ['too-large', 400, 'This model\'s maximum context length is 65536 tokens. However, your messages resulted in 70000 tokens.'],
+    ['quota', 429, 'You exceeded your current quota, please check your plan and billing details.'],
+    ['quota', 400, 'Your credit balance is too low to access the API.'],
+    ['blocked', 400, 'Output blocked by content filtering policy'],
+    ['model', 400, 'The model `m` does not exist or you do not have access to it.'],
+    ['rate', 429, 'served/m is temporarily rate-limited upstream. Please retry shortly.'],
+    ['request', 400, 'messages.1.content.0: unexpected field'],
+  ] as const;
+  it.each(reasons)('%s (%i): %s', async (kind, status, said) => {
+    const inner = { error: { message: said, type: 'invalid_request_error', param: null, code: null } };
+    const ways: readonly unknown[] = [said, JSON.stringify(inner), inner, JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: said } }), JSON.stringify({ error: { message: 'Provider returned error', code: status, metadata: { raw: JSON.stringify(inner) } } })];
+    for (const raw of ways) {
+      network([passed(status, raw)]);
+      const outcome = await ask('openai');
+      expect(outcome).toMatchObject({ kind, message: expect.stringContaining(said) as unknown });
+      expect('failure' in outcome && outcome.failure === 'full').toBe(kind === 'too-large');
+    }
+    network([json(status, { type: 'error', error: { type: 'invalid_request_error', message: 'Provider returned error', metadata: { raw: JSON.stringify(inner) } } })]);
+    expect(await ask('anthropic')).toMatchObject({ kind });
+  });
+
+  it('the name the gateway gives it is enough, where its words say nothing', async () => {
+    network([passed(400, undefined, { error_type: 'context_length_exceeded' })]);
+    expect(await ask('openai')).toMatchObject({ failure: 'full', kind: 'too-large' });
+    network([json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'Provider returned error', error_type: 'context_length_exceeded' } })]);
+    expect(await ask('anthropic')).toMatchObject({ failure: 'full', kind: 'too-large' });
+  });
+
+  it('inside a stream already open too', async () => {
+    const chunk = { id: 'c', choices: [{ index: 0, delta: { content: '' }, finish_reason: 'error' }] };
+    const open = (error: unknown): Reply => () => new Response(`data: ${JSON.stringify({ ...chunk, error })}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    const seen = network([open({ code: 400, message: 'Provider returned error', metadata: { raw: '{"error":{"message":"prompt is too long: 210000 tokens > 200000 maximum"}}' } })]);
+    expect(await ask('openai')).toMatchObject({ failure: 'full', kind: 'too-large' });
+    expect(seen.count).toBe(1);
+  });
+
+  it('what is within is a page, or nothing that can be read: its words without the markup, or the gateway\'s own', async () => {
+    network([passed(400, '<html><head><title>400</title></head><body><h1>Bad Request</h1></body></html>')]);
+    expect(await ask('openai')).toMatchObject({ kind: 'request', message: '400 · Bad Request' });
+    for (const raw of ['', '{}', null, 7]) {
+      network([passed(400, raw)]);
+      expect(await ask('openai')).toMatchObject({ kind: 'request', message: '400 · Provider returned error' });
+    }
+  });
+});
+
 describe('a stream that breaks after the answer began', () => {
   /** An event of the stream, or a bare body where one was due; each arrives as a piece of its own. */
   type Event = { readonly event?: string; readonly data: unknown } | { readonly bare: unknown };

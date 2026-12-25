@@ -92,6 +92,14 @@ describe('a service that refuses pictures', () => {
     expect(sent.at(-1)![3]).toContain('refused it (image exceeds 8000 pixels)');
   });
 
+  it('a conversation too long, said through a gateway, is not laid on its pictures', async () => {
+    const raw = JSON.stringify({ error: { message: 'prompt is too long: 210000 tokens > 200000 maximum' } });
+    const no = Object.assign(new APIStatusError(400, '400 Provider returned error', null), { cause: { error: { message: 'Provider returned error', code: 400, metadata: { raw } } } });
+    const { provider, sent } = service(() => no);
+    expect(await ask(modelOf(provider, once), shows(file('a.png')))).toMatchObject({ failure: 'full', kind: 'too-large' });
+    expect(sent).toHaveLength(1);
+  });
+
   it('takes fewer at a time: as many as it says', async () => {
     const { provider, sent } = service((pictures) => (pictures > 5 ? new APIStatusError(400, 'At most 5 images may be provided in one request.', null) : undefined));
     const model = modelOf(provider, once);

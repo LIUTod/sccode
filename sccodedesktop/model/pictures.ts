@@ -105,7 +105,7 @@ function mayBeAbout(error: unknown, words: string, unproven: boolean): boolean {
   if (!(error instanceof APIStatusError)) return ABOUT.test(words);
   if ([401, 402, 403, 407, 408, 429].includes(error.statusCode)) return false;
   if (ABOUT.test(words)) return true;
-  return unproven && [400, 415, 422].includes(error.statusCode) && !isContextOverflowStatusError(error.statusCode, error.message);
+  return unproven && [400, 415, 422].includes(error.statusCode) && !isContextOverflowStatusError(error.statusCode, words);
 }
 
 const weightOf = (look: ReturnType<typeof lookedAt>): number => (typeof look === 'string' ? 0 : look.bytes);
