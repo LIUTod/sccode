@@ -114,7 +114,9 @@ describe.skipIf(python === undefined)('python', () => {
   it('output streams live, Chinese included; input() gets end of file, not the next request', async () => {
     const { hand } = setup();
     const { ctx, live } = context();
-    expect(await hand.run({ code: 'print("你好，世界")\nimport sys\nprint("警告", file=sys.stderr)' }, ctx)).toEqual({ ok: true, text: '你好，世界\n警告' });
+    const both = await hand.run({ code: 'print("你好，世界")\nimport sys\nprint("警告", file=sys.stderr)' }, ctx);
+    // Two pipes: on a busy computer the end of the first line may be read after what the other one brought.
+    expect({ ...both, text: text(both).replaceAll('\n', '') }).toEqual({ ok: true, text: '你好，世界警告' });
     expect(live.join('')).toContain('你好，世界');
     expect(text(await hand.run({ code: 'input()' }, context().ctx))).toContain('EOFError');
     expect(await hand.run({ code: '1 + 1' }, context().ctx)).toEqual({ ok: true, text: '2' });
