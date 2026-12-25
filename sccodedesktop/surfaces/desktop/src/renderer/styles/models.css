@@ -39,7 +39,7 @@
 .conn-is { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; margin: 0; font-size: 12px; line-height: 20px; color: var(--fg-3); }
 .conn-is > span { min-width: 0; overflow-wrap: anywhere; }
 .conn-is b { margin-left: 8px; font-weight: 400; color: var(--fg-2); user-select: text; }
-.conn-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
+.conn-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: 12px; }
 .conn-more .conn-order { grid-area: 1 / 2 / span 2; display: flex; gap: 4px; margin-right: -8px; }
 .conn-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .conn-state { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }

@@ -15,7 +15,7 @@ import { Icon } from '../icons.tsx';
 import { FIXED, LEVEL_NAMES, levelsFor } from '../levels.ts';
 import { seconds } from '../meters.ts';
 import { getState, useStore } from '../store.ts';
-import { rowsOf, saidOf, standOf, toTry, type Block, type Connection, type Stand } from './blocks.ts';
+import { rowsOf, saidOf, sizeIn, standOf, toTry, type Block, type Connection, type Stand } from './blocks.ts';
 import { change, changeConnections, factsOf, KeyPage, lacksKey, makeDefault, removeConnection, settingsOf, tries, Trouble, tryConnection } from './models.tsx';
 import { Field, Stands } from './parts.tsx';
 import { addressOf, keyFault } from './services.ts';
@@ -167,11 +167,10 @@ function Details({ name, connection, uses, said, onKey, only }: { readonly name:
     if (why === undefined) await tryConnection(name, changed);
   };
   const saveSize = (): void => {
-    const text = size.replace(/[,\uff0c\s]/g, '').toLowerCase();
-    const found = /^(\d+(?:\.\d+)?)(k|m)?$/.exec(text);
-    const next = found === null ? undefined : Math.round(Number(found[1]) * (found[2] === 'm' ? 1_000_000 : found[2] === 'k' ? 1000 : 1));
-    if (next === connection.window || (text === '' && connection.window === undefined)) return;
-    if (text !== '' && (next === undefined || next < 1000)) return setWrong({ field: 'window', why: t('填写 token 数，例如 200000 或 200k') });
+    const typed = sizeIn(size, connection.window);
+    if (typed === undefined) return;
+    if (typed === 'wrong') return setWrong({ field: 'window', why: t('填写 token 数，例如 200000 或 200k') });
+    const next = typed.size;
     setSize(next === undefined ? '' : String(next));
     const { window: _window, ...rest } = connection;
     void changeConnections({ put: name, settings: { ...settingsOf(rest as Connection), ...(next === undefined ? {} : { window: next }) } }).then((why) => setWrong(why === undefined ? undefined : { field: 'all', why }));

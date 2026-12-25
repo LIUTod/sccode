@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { blocksOf, rowsOf, saidOf, standOf, toTry, type Connection } from './blocks.ts';
+import { blocksOf, rowsOf, saidOf, sizeIn, standOf, toTry, type Connection } from './blocks.ts';
 import type { Failed, Tried } from './trouble.ts';
 
 const at = (host: string, more: Partial<Connection> = {}): Connection => ({ protocol: 'openai', model: 'm', baseUrl: `https://${host}/v1`, hasKey: false, ...more });
@@ -53,6 +53,19 @@ describe('a block goes on as the one it is', () => {
     // Halfway there are two of them: one is the block it was, and in the end it is that one.
     expect(Object.values(ids({ small: { ...small, baseUrl: 'https://new.test/v1' }, large }))).toContain(id);
     expect(ids({ small: cloud('new.test', '····1', 'large'), large: cloud('new.test', '····1', 'small') })).toEqual({ small: id, large: id });
+  });
+});
+
+describe('what is typed as the size of the context', () => {
+  it('is read with its separators, in thousands and millions', () => {
+    expect(['200000', '200,000', '200，000', '200k', '1M', '1.5m', ' 64 K '].map((typed) => sizeIn(typed, undefined))).toEqual([200_000, 200_000, 200_000, 200_000, 1_000_000, 1_500_000, 64_000].map((size) => ({ size })));
+  });
+  it('not understood it is wrong, also where none was set before', () => {
+    for (const had of [undefined, 200_000]) for (const typed of ['abc', '200x', '-5', '1.2.3', '0', '999']) expect([had, typed, sizeIn(typed, had)]).toEqual([had, typed, 'wrong']);
+  });
+  it('as it was there is nothing to keep; emptied, none is set', () => {
+    expect([sizeIn('', undefined), sizeIn('200k', 200_000), sizeIn('512', 512)]).toEqual([undefined, undefined, undefined]);
+    expect(sizeIn('', 200_000)).toEqual({ size: undefined });
   });
 });
 

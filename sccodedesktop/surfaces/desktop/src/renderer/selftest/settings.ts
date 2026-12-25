@@ -205,6 +205,7 @@ export const walk: AreaWalk = {
     'set-late': '地址改對以後，舊地址的測試才超時', 'set-late-kept': '仍寫著連接正常，舊的回答不算',
     'set-first-left': '第一個模型還在測試，已改填另一個', 'set-first-typed': '正在填的表單留在前面，填的都在', 'set-left': '測試時離開「添加模型」', 'set-left-kept': '存下了，人留在原來的頁', 'set-left-said': '頂上說已接入', 'set-left-shown': '「查看模型」帶到列表', 'set-left-failed': '離開以後才知道連不上', 'set-left-not-kept': '沒有存，頂上寫著未能接入',
     'set-moved': '填著新密鑰時，把同一把密鑰的另一個模型上移到第一', 'set-moved-typed': '填的還在', 'set-moved-focus': '焦點還在按鈕上',
+    'set-size-wrong': '上下文大小填了看不懂的內容（原本沒設）', 'set-size-said': '寫明怎麼填', 'set-size-level': '旁邊的地址框還和它一樣高',
     'set-address': '手動填寫：讀取模型列表', 'set-address-listed': '列出了模型', 'set-row-bad': '一把密鑰失效：塊頭說一次，「更換密鑰」直接到密鑰框', 'set-row-bad-said': '三個模型共用它，只有一處紅字', 'set-key-kept': '密鑰寫到一半，先改了上下文大小', 'set-key-typed': '寫到一半的密鑰還在', 'set-size-focus': '焦點還在那一欄', 'set-rules-one': '連按兩次「移除」，只移除那一條', 'set-key-shared': '在一處換密鑰，共用它的三個一起換、一起測試', 'set-row-bad-key': '光標在密鑰框', 'set-default-moved': '設為默認：標記換到另一個', 'set-permissions': '權限（板子 7.3）：默認檔、允許、禁止', 'set-rule-refused': '不合規矩的規則：寫明原因', 'set-rule-refused-said': '說明允許的命令只能是一條', 'set-rules': '移除一條以後', 'set-rules-two': '各一條，允許在前', 'set-rule-undone': '移除後撤銷，回到原處',
     'set-personal': '記憶：個人說明，還沒有這個文件', 'set-personal-none': '寫著位置和「尚未创建」', 'set-personal-saved': '寫了三行，停下以後自己保存', 'set-personal-kept': '文件建好了，一字不差，末尾有換行',
     'set-personal-moved': '別的程序同時改了這個文件', 'set-personal-stands': '它寫的還在，沒有被蓋過', 'set-personal-ways': '合併、用我的、用磁盤上的、查看差異，四條路都在', 'set-personal-both': '合併兩邊的修改', 'set-personal-merged': '兩邊改的都在，一次就保存了',
@@ -813,6 +814,16 @@ export const walk: AreaWalk = {
     const answered = stood();
     await pause(2600);
     await step('set-late', [['set-late-kept', () => answered.includes('连接正常') && stood() === answered && !present('.dot.bad')]]);
+    // Not to be read as a number, where none was set: said, not passed over.
+    const houseSize = `[data-connection="${house}"] .conn-more input[inputmode="numeric"]`;
+    const unset = getState().settings?.models[house]?.window === undefined;
+    setField(houseSize, 'abc');
+    await pause(50);
+    key(houseSize, 'Enter');
+    await until(() => text(`[data-connection="${house}"] .conn-more`).includes('填写 token 数'), 1500);
+    await step('set-size-wrong', [['set-size-said', () => unset && text(`[data-connection="${house}"] .conn-more`).includes('填写 token 数')], ['set-size-level', () => new Set(all(`[data-connection="${house}"] .conn-two input`).map((one) => one.getBoundingClientRect().top)).size === 1]]);
+    setField(houseSize, '');
+
     // The page left before a service has answered: kept or not, nobody is led back, and what came of it is said.
     goTo('connect');
     await byHand('https://slow.example.com/v1', 'late-model');

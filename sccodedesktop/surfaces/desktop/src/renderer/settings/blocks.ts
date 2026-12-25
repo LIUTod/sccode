@@ -38,6 +38,16 @@ export function blocksOf(models: Models): Block[] {
   });
 }
 
+/** What is typed as the size of a model's context, where it was `had`. Undefined: as it was, there is nothing to keep. */
+export function sizeIn(typed: string, had: number | undefined): { readonly size: number | undefined } | 'wrong' | undefined {
+  const text = typed.replace(/[,\uff0c\s]/g, '').toLowerCase();
+  const found = /^(\d+(?:\.\d+)?)(k|m)?$/.exec(text);
+  const size = found === null ? undefined : Math.round(Number(found[1]) * (found[2] === 'm' ? 1_000_000 : found[2] === 'k' ? 1000 : 1));
+  if (text !== '' && size === undefined) return 'wrong';
+  if (size === had) return undefined;
+  return size !== undefined && size < 1000 ? 'wrong' : { size };
+}
+
 /** Of the service or its key, whichever model was asked; the others may be of that model alone. */
 const SHARED: ReadonlySet<Failed['why']> = new Set(['key', 'credit', 'address', 'unreachable', 'certificate', 'proxy', 'timeout', 'limit', 'server']);
 
