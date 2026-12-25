@@ -58,12 +58,12 @@ function setup(how: string) {
       open.push(store);
       return store;
     },
-    /** The most that were at work at one time while this went on. */
+    /** The most that were at work on looks at one time while this went on; making a store, once for each, is none. */
     async most(work: Promise<unknown>): Promise<number> {
       let [most, over] = [0, false];
       void work.finally(() => (over = true));
       while (!over) {
-        most = Math.max(most, alive().length);
+        most = Math.max(most, started().filter(({ pid, asked }) => !asked.includes(' init ') && lives(pid)).length);
         await wait(10);
       }
       return most;
@@ -114,7 +114,8 @@ describe.skipIf(process.platform === 'win32')('a folder git cannot look at in ti
   });
 
   it('sessions of one project look one after another, behind the programs of the person', async () => {
-    const { store, alive, most, looks } = setup('sleep 0.15');
+    // The first store is made before the others: its look has begun while git still makes theirs.
+    const { store, alive, most, looks } = setup('case "$all" in *" init "*) [ -e "$root/made" ] && sleep 0.6; : > "$root/made" ;; esac\nsleep 0.15');
     const all = Promise.all([store(), store(), store()].map((one) => one.take()));
     await expect.poll(() => alive().length, { ...LONG, interval: 5 }).toBeGreaterThan(0);
     await expect.poll(() => alive().map((pid) => getPriority(pid)), { ...LONG, interval: 5 }).toContain(10);
