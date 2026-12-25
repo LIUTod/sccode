@@ -13,6 +13,8 @@ type Models = Readonly<Record<string, Connection>>;
 export type Tries = Readonly<Record<string, Tried | 'busy' | undefined>>;
 
 export interface Block {
+  /** What it goes by in the page: one of its models, the same whichever stands first and whatever its key or address. */
+  readonly id: string;
   /** Its models, in the order they stand in. */
   readonly names: readonly string[];
   /** Its key as it may be shown; undefined: it has none. */
@@ -32,7 +34,7 @@ export function blocksOf(models: Models): Block[] {
   }
   return blocks.map((names) => {
     const first = models[names[0]!]!;
-    return { names, ...(first.hasKey ? { mask: first.keyMask ?? '····' } : {}) };
+    return { id: [...names].sort()[0]!, names, ...(first.hasKey ? { mask: first.keyMask ?? '····' } : {}) };
   });
 }
 

@@ -33,6 +33,29 @@ describe('the connections as the services they are of', () => {
   });
 });
 
+describe('a block goes on as the one it is', () => {
+  const cloud = (host: string, mask: string, ...keyWith: string[]): Connection => at(host, keyed(mask, ...keyWith));
+  const ids = (models: Readonly<Record<string, Connection>>): Record<string, string> => Object.fromEntries(blocksOf(models).flatMap(({ id, names }) => names.map((name) => [name, id])));
+  const small = cloud('cloud.test', '····1', 'large');
+  const large = cloud('cloud.test', '····1', 'small');
+  const own = at('localhost:11434');
+
+  it('whichever of its models comes first', () => {
+    const before = ids({ small, large, own });
+    expect(ids({ large, small, own })).toEqual(before);
+    expect(ids({ own, large, small })).toEqual(before);
+    expect(new Set(Object.values(before)).size).toBe(2);
+  });
+
+  it('with another key, and with another address given to its models one after another', () => {
+    const { small: id } = ids({ small, large });
+    expect(ids({ small: { ...small, keyMask: '····9' }, large: { ...large, keyMask: '····9' } })['small']).toBe(id);
+    // Halfway there are two of them: one is the block it was, and in the end it is that one.
+    expect(Object.values(ids({ small: { ...small, baseUrl: 'https://new.test/v1' }, large }))).toContain(id);
+    expect(ids({ small: cloud('new.test', '····1', 'large'), large: cloud('new.test', '····1', 'small') })).toEqual({ small: id, large: id });
+  });
+});
+
 describe('how a block stands', () => {
   const names = ['a', 'b', 'c'];
   it('what is wrong with the service or its key is said once, not in the rows', () => {

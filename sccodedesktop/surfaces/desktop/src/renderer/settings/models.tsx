@@ -319,7 +319,7 @@ export function Models() {
       <UsedFor settings={settings} />
       <div className="set-stack" ref={box} data-row="connections">
         {blocks.map((block) => (
-          <ServiceBlock key={block.names[0]} block={block} blocks={blocks.length} models={models} uses={uses} open={open} onOpen={setOpen} />
+          <ServiceBlock key={block.id} block={block} blocks={blocks.length} models={models} uses={uses} open={open} onOpen={setOpen} />
         ))}
       </div>
     </div>

@@ -176,10 +176,16 @@ function Details({ name, connection, uses, said, onKey, only }: { readonly name:
     const { window: _window, ...rest } = connection;
     void changeConnections({ put: name, settings: { ...settingsOf(rest as Connection), ...(next === undefined ? {} : { window: next }) } }).then((why) => setWrong(why === undefined ? undefined : { field: 'all', why }));
   };
-  const move = (step: number): void => {
+  /** The keys stay on the button pressed, though its row is put elsewhere; at either end they go to the other one. */
+  const move = (step: number, pressed: HTMLButtonElement): void => {
     const order = names.filter((one) => one !== name);
     order.splice(place + step, 0, name);
-    void change({ order });
+    void change({ order }).then(() =>
+      requestAnimationFrame(() => {
+        if (document.activeElement !== pressed && document.activeElement !== document.body) return;
+        (pressed.disabled ? pressed.parentElement?.querySelector<HTMLElement>('button:enabled') : pressed)?.focus();
+      }),
+    );
   };
   const levels = levelsFor(connection, undefined);
   /** Undefined: none of its own, the service decides. */
@@ -241,10 +247,10 @@ function Details({ name, connection, uses, said, onKey, only }: { readonly name:
         <div className="set-field turned">
           <span className="set-label">{t('菜单中的位置')}</span>
           <span className="conn-order">
-            <button type="button" className="icon" aria-label={t('上移')} title={t('上移')} disabled={place === 0} onClick={() => move(-1)}>
+            <button type="button" className="icon" aria-label={t('上移')} title={t('上移')} disabled={place === 0} onClick={(event) => move(-1, event.currentTarget)}>
               <Icon name="up" />
             </button>
-            <button type="button" className="icon" aria-label={t('下移')} title={t('下移')} disabled={place === names.length - 1} onClick={() => move(1)}>
+            <button type="button" className="icon" aria-label={t('下移')} title={t('下移')} disabled={place === names.length - 1} onClick={(event) => move(1, event.currentTarget)}>
               <Icon name="down" />
             </button>
           </span>
