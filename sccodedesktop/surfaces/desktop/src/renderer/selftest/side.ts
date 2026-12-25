@@ -76,7 +76,7 @@ export const walk: AreaWalk = {
     'side-english': '英文、淺色、480 寬：每個按鈕都放得下', 'side-narrow-ends': '拒絕和批准仍在兩端，同一行',
     'side-approve-second': '批准中間的一條，它下面的那條接上', 'side-next-up': '攤開的是下一條', 'side-two-left': '寫着還有 2 项',
     'side-approve-line': '不攤開，在行尾批准', 'side-line-shown': '走到那裡就看得見', 'side-approve-last': '雙擊只算一次', 'side-once': '最後一條還在等',
-    'side-approve-kinds': '推送、命令、無法撤銷的命令、提問一起等', 'side-kinds-said': '每行寫明是什麼事', 'side-kinds-danger': '無法撤銷的在行尾寫明，行尾沒有批准', 'side-kinds-column': '每一條的字都從同一處起', 'side-kinds-apart': '沒有同類的，不出現全部批准',
+    'side-approve-kinds': '推送、命令、無法撤銷的命令、提問一起等', 'side-kinds-said': '每行寫明是什麼事', 'side-kinds-danger': '無法撤銷的在行尾寫明，行尾沒有批准', 'side-kinds-column': '每一條的字都從同一處起', 'side-kinds-apart': '沒有同類的，不出現全部批准', 'side-kinds-one': '對話裡只有一行，寫著幾步待批准和待回答，沒有在動的東西',
     'side-refused': '拒絕了三條：那一行寫明', 'side-refused-count': '寫著 3 步已拒绝，指著看得到是哪三條',
     'side-approve-question': '按提問的那一行：換成提問的卡片', 'side-question-open': '選項在，可以翻回去',
     'side-folded': '收起：批准卡成一行，輸入框照常用', 'side-fold-line': '一行', 'side-fold-controls': '輸入框的按鈕都在',
@@ -310,6 +310,8 @@ export const walk: AreaWalk = {
       ['side-kinds-danger', () => present('.wait-one:nth-child(3) .wait-end .bad') && lines()[2]?.querySelectorAll('.wait-quick button').length === 1],
       ['side-kinds-column', () => new Set([document.querySelector('.wait-one.on .cmd'), ...document.querySelectorAll('.wait-line > :first-child')].map((one) => Math.round((one!.getBoundingClientRect().left + parseFloat(getComputedStyle(one!).paddingLeft)) * 2))).size === 1],
       ['side-kinds-apart', () => !present('.capsule .wait-all')],
+      // Nothing works while all of it waits, and one row of the conversation says so: the steps and the question.
+      ['side-kinds-one', () => [...document.querySelectorAll('.chat .turn-line')].length === 1 && !present('.chat .asked-card .asked-a.none') && !present('.chat .turn-line .wave, .chat .turn-line .turn-light') && /3 步\s*待批准\s*待回答/.test(text('.chat .turn-line')) || (console.warn(`side: ${text('.chat .turn-line')}`), false)],
     ]);
     goLine(3);
     await until(() => present('.capsule .ask .opt'), 3000);

@@ -121,6 +121,10 @@
 .step-wait.answer { --wait: var(--accent); }
 .step-wait .dot { align-self: center; }
 .step-wait .dot::after { display: none; }
+/* A question that waits is gone to from the turn's line: it ends where the clock does. */
+.step-row > .asked-go { padding: 0 12px 0 0; line-height: 30px; border: 0; border-radius: var(--r-row); background: transparent; }
+.asked-go:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+.asked-go:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* 在跑的一步：最後幾行下面兩顆按鈕 */
 .step-acts { display: flex; gap: 8px; margin: 0 12px 12px 28px; animation: acts-in var(--t-open) var(--ease-out); }

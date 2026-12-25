@@ -57,6 +57,16 @@ describe('a stretch of work', () => {
     expect(rest.map((piece) => [piece.kind, piece.calls.map((one) => one.id)])).toEqual([['steps', ['b']], ['ask', ['q3']]]);
   });
 
+  it('questions that wait have no row, and the steps beside them are one stretch; the first answer makes them a card', () => {
+    const waits = (id: string): CallView => ({ id, tool: 'ask', args: {}, nested: [] });
+    const items = [work(1, call('a')), thought(2, 'which'), work(3, waits('q1'), waits('q2'), call('b'))];
+    expect(said(run(items, 0, true)!.pieces)).toEqual(['k0: a (which) b']);
+    expect(said(run([work(1, waits('q1'))], 0, true)!.pieces)).toEqual([]);
+    expect(said(run([items[0]!, items[1]!, work(3, call('q1', 'ask'), waits('q2'), call('b'))], 0, true)!.pieces)).toEqual(['k0: a (which)', 'k2:q1: ask', 'k2.b: b']);
+    // The turn is over, and nobody answered: the card says so.
+    expect(said(run(items)!.pieces)).toEqual(['k0: a (which)', 'k2:q1: ask', 'k2.b: b']);
+  });
+
   it('the to-do list is no step: the thought before it is one with the next, for as long as both took', () => {
     const items = [thought(1, 'plan'), work(2, call('t', 'todo')), thought(3, 'go'), work(4, call('a'))];
     expect(said(run(items)!.pieces)).toEqual(['k0: (plan + go) a']);

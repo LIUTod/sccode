@@ -12,6 +12,7 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import type { CallView } from '@sccode/session/transcript';
 import { duration, step } from '@sccode/session/words';
 
+import { Waiting } from './asked.tsx';
 import { clock } from './clock.ts';
 import { Wave } from './controls.tsx';
 import { FAILURES, shortReason } from './failures.ts';
@@ -242,8 +243,9 @@ interface HeadProps {
   /** The steps in the line, and how many of them failed. */
   readonly calls: readonly CallView[];
   readonly failures: number;
-  /** So many wait for the person, for a yes or an answer. */
+  /** So many wait for the person, and the questions among them; the others wait for a yes, or a member for an answer. */
   readonly waits: number;
+  readonly asks: readonly CallView[];
   readonly answers: boolean;
   readonly open: boolean;
   /** Opened, it has more than the line says. */
@@ -253,7 +255,7 @@ interface HeadProps {
 }
 
 /** What the line says, and what is said beside it. What is in it when it is opened (`children`) is not drawn again for that. */
-function TurnHead({ session, project, handoff, readying, latest, running, calls, failures, waits, answers, open, more, press, children }: HeadProps) {
+function TurnHead({ session, project, handoff, readying, latest, running, calls, failures, waits, asks, answers, open, more, press, children }: HeadProps) {
   const [steps, last] = [calls.length, calls.at(-1)];
   const retrying = work.use((now) => now.retrying[session]);
   const began = work.use((now) => (readying ? now.begun[session] : undefined));
@@ -264,6 +266,7 @@ function TurnHead({ session, project, handoff, readying, latest, running, calls,
   const now = useMeanwhile(session, project, !handoff && retrying === undefined && running.length === 0, steps > 0 && latest.length < 2 ? BETWEEN_MS : 0, latest.length);
   /** Only the person can go on with it: nothing moves. */
   const still = running.length > 0 && waits === running.length;
+  const yes = waits - asks.length;
   const since = (call: CallView | undefined): Pick<Told, 'since' | 'timed'> => (still || call?.began === undefined ? {} : { since: Date.parse(call.began), timed: LONG_MS });
   // Members at work have their own rows (`crewtree.tsx`): the line says what is waited for.
   const members = latest.every((call) => call.tool === 'member');
@@ -271,7 +274,8 @@ function TurnHead({ session, project, handoff, readying, latest, running, calls,
     if (retrying?.since !== undefined) return { as: 'retrying', verb: t(FAILURES[retrying.why ?? 'unreachable'].title), more: t('自 {time} 起，恢复后自动继续', { time: clock(retrying.since) }) };
     if (retrying !== undefined) return { as: 'retrying', verb: retrying.of === undefined ? t('正在重试模型请求（第 {n} 次）', { n: retrying.attempt }) : t('正在重试模型请求（{n}/{of}）', { n: retrying.attempt, of: retrying.of }), object: shortReason(retrying.reason) };
     if (handoff) return { as: 'waiting', verb: t('正在生成交接摘要'), ...(slow ? { more: t('模型服务响应较慢') } : {}), ...(went === undefined ? {} : { since: went, timed: TIMED_MS }) };
-    if (running.length > 1 && still) return { as: 'running', verb: t('{n} 步', { n: waits }) };
+    if (still && yes > 1) return { as: 'running', verb: t('{n} 步', { n: yes }) };
+    if (still) return { as: 'running', ...step(running.find((call) => yes === 0 || call.tool !== 'ask')!, project, getPrefs().language) };
     if (running.length > 1 && members) return { as: 'running', verb: t('正在等待 {n} 个成员', { n: running.length }), ...since(latest[0]) };
     const language = getPrefs().language;
     // Of several, one that runs is named: another one each time one of them is over.
@@ -288,7 +292,7 @@ function TurnHead({ session, project, handoff, readying, latest, running, calls,
   const again = as === 'retrying' ? retrying : undefined;
   /** Until the model goes on, it is seen how many of the steps it asked for at once are over. */
   const group = latest.length > 1 && !members && !still && !handoff && (as === 'running' || as === 'waiting');
-  const so = steps > 1 && again === undefined && !(still && waits > 1);
+  const so = steps > 1 && again === undefined && !(still && yes > 1);
   return (
     <div className={`stretch turn-line running${open ? ' open' : ''}`} data-as={as}>
       <div className="step-row">
@@ -311,13 +315,14 @@ function TurnHead({ session, project, handoff, readying, latest, running, calls,
           {again !== undefined ? null : <Refused calls={calls} project={project} />}
           {group ? <Group calls={latest} /> : so ? <span className="step-time">{t('{n} 步', { n: steps })}</span> : null}
           <span className={group || so ? 'turn-clock roomy' : 'turn-clock'}>{again !== undefined ? <Clock key={again.until} until={again.until} /> : told.since === undefined ? null : <Clock key={told.since} since={told.since} timed={told.timed} />}</span>
-          {waits === 0 ? null : (
+          {yes === 0 ? null : (
             <span className={answers ? 'step-wait answer' : 'step-wait'}>
               <i className={answers ? 'dot waiting answer' : 'dot waiting'} />
               {answers ? t('待回答') : t('待批准')}
             </span>
           )}
         </button>
+        {asks.length === 0 ? null : <Waiting calls={asks} session={session} />}
         {again === undefined ? null : <Again session={session} retrying={again} />}
       </div>
       {children}
@@ -355,9 +360,10 @@ export const TurnLine = memo(function TurnLine({ session, project, runs, sent, h
   const thought = steps === undefined && !handoff && (thinks || thinking !== undefined);
   const open = steps === undefined ? thought && thoughtOpen : of.open;
   const running = latest.filter((call) => call.result === undefined);
+  const asks = running.filter((call) => call.tool === 'ask');
   const press = steps !== undefined ? () => of.setOpen(!open) : thought ? () => setThoughtOpen(!open) : undefined;
   return (
-    <TurnHead {...{ session, project, handoff, latest, running, open, press }} readying={!runs} calls={of.calls} failures={of.failures} waits={running.filter((call) => call.tool === 'ask' || standsAt(call, of.shared) === 'waiting').length} answers={of.shared.answers} more={steps !== undefined && of.more}>
+    <TurnHead {...{ session, project, handoff, latest, running, open, press }} readying={!runs} calls={of.calls} failures={of.failures} {...{ asks }} waits={running.filter((call) => call.tool === 'ask' || standsAt(call, of.shared) === 'waiting').length} answers={of.shared.answers} more={steps !== undefined && of.more}>
       {steps === undefined ? <Fold open={open}>{() => <ThinkingBody session={session} before={thinking?.text ?? ''} />}</Fold> : <StretchBody of={of} thoughts={steps.thoughts} />}
     </TurnHead>
   );

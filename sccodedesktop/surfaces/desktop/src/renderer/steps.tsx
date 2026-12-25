@@ -647,7 +647,7 @@ export const Steps = memo(function Steps({ thoughts, ...its }: StretchProps & { 
           {only === undefined ? <span className="stretch-did">{stretch(calls, its.project, getPrefs().language, running.length > 0)}</span> : <Did call={only} {...shared} brief approved={open} />}
           {failures === 0 || only !== undefined ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
           <Refused calls={only === undefined ? calls : open ? [] : only.nested} project={its.project} />
-          {running.length === 0 ? null : <Wave />}
+          {running.some((call) => standsAt(call, shared) !== 'waiting') ? <Wave /> : null}
         </button>
         {only === undefined ? null : <Beyond session={its.session} call={only} />}
         {only === undefined ? null : <KeptRule call={only} />}

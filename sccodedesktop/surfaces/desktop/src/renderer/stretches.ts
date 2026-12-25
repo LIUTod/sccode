@@ -45,7 +45,7 @@ function thoughtIn(item: Item): string | undefined {
   return item.parts.flatMap((part) => (part.type === 'think' ? [part.text] : [])).join('\n').trim();
 }
 
-function piecesOf(items: readonly Item[], keys: readonly string[]): Piece[] {
+function piecesOf(items: readonly Item[], keys: readonly string[], live: boolean): Piece[] {
   const pieces: Piece[] = [];
   let calls: CallView[] = [];
   let thoughts = new Map<string, Thinking>();
@@ -80,10 +80,15 @@ function piecesOf(items: readonly Item[], keys: readonly string[]): Piece[] {
         pieces.push({ kind: 'crew', key: `${keys[at]!}:${call.id}`, calls: crew });
         drawn = crew.length - 1;
       } else if (call.tool === 'ask') {
-        flush();
         const others = item.calls.slice(n);
         const end = others.findIndex((one) => one.tool !== 'ask');
         const asked = end === -1 ? others : others.slice(0, end);
+        // Not answered yet: they are in the input, the turn's line says so (`turnline.tsx`), and the steps around them are one stretch.
+        if (live && asked.every((one) => one.result === undefined)) {
+          drawn = asked.length - 1;
+          continue;
+        }
+        flush();
         pieces.push({ kind: 'ask', key: `${keys[at]!}:${call.id}`, calls: asked });
         drawn = asked.length - 1;
       } else if (call.tool !== 'todo' || call.result?.ok === false) {
@@ -100,7 +105,7 @@ function piecesOf(items: readonly Item[], keys: readonly string[]): Piece[] {
 }
 
 /** The pieces last made of a run, by its first item: the same objects while nothing in it changed, so what is drawn of them stays. */
-const made = new WeakMap<Item, { readonly items: readonly Item[]; readonly pieces: readonly Piece[] }>();
+const made = new WeakMap<Item, { readonly items: readonly Item[]; readonly live: boolean; readonly pieces: readonly Piece[] }>();
 
 /**
  * The run of work that begins at `from`, if one does. `parted`: whether something the window says stands between two of
@@ -119,8 +124,8 @@ export function runAt(items: readonly Item[], keys: readonly string[], from: num
   if (live && at === items.length) to = at - 1;
   const its = items.slice(from, to + 1);
   const had = made.get(items[from]!);
-  if (had !== undefined && had.items.length === its.length && had.items.every((item, n) => item === its[n])) return { to, pieces: had.pieces };
-  const pieces = piecesOf(its, keys.slice(from, to + 1));
-  made.set(items[from]!, { items: its, pieces });
+  if (had !== undefined && had.live === live && had.items.length === its.length && had.items.every((item, n) => item === its[n])) return { to, pieces: had.pieces };
+  const pieces = piecesOf(its, keys.slice(from, to + 1), live);
+  made.set(items[from]!, { items: its, live, pieces });
   return { to, pieces };
 }

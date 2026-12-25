@@ -458,7 +458,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .asked-a > li { overflow-wrap: anywhere; }
 .asked-a.none { font-weight: 400; color: var(--fg-3); }
 .asked-by { font-weight: 400; color: var(--fg-3); }
-.asked-go, .asked-more { justify-self: start; }
+.asked-more { justify-self: start; }
 /* What is said of the whole list stands under its words. */
 .asked-list ~ :is(p, button) { margin-left: 24px; }
 .asked-card .asked-more { color: var(--fg-3); }

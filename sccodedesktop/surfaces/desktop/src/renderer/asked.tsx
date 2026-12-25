@@ -72,16 +72,25 @@ function One({ call, open, live, alone }: { readonly call: CallView; readonly op
   );
 }
 
+/** Questions that wait for an answer, at the end of the turn's line: pressed, it goes to their card, in the input or folded there. */
+export function Waiting({ calls, session }: { readonly calls: readonly CallView[]; readonly session: string }) {
+  const first = putIn(calls[0]!).text;
+  const question = useStore((state) => questionsIn(state, session).find((each) => each.kind === 'answer' && each.text === first)?.question);
+  return (
+    <button type="button" className="step-wait answer asked-go" title={t('转到此问题')} onClick={() => question !== undefined && lookAt(question)}>
+      <i className="dot waiting answer" />
+      <span>{[t('待回答'), ...(calls.length < 2 ? [] : [t('{n} 个问题', { n: calls.length })])].join(' · ')}</span>
+    </button>
+  );
+}
+
 /** `calls`: asked one after another; `live`: their turn is under way. */
 export function Asked({ calls, live, session }: { readonly calls: readonly CallView[]; readonly live: boolean; readonly session: string }) {
   const [open, setOpen] = useKept(`asked:${session}:${calls[0]!.id}`, false);
   const offered = calls.some((call) => call.result !== undefined && putIn(call).options.length > 0);
   const one = (call: CallView) => <One call={call} open={open} live={live} alone={calls.length === 1} />;
-  /** The first of them that waits: its card is in the input, or folded there. */
-  const unanswered = calls.find((call) => call.result === undefined);
-  const waiting = useStore((state) => (live && unanswered !== undefined ? questionsIn(state, session).find((each) => each.kind === 'answer' && each.text === putIn(unanswered).text)?.question : undefined));
-  // Their card has the questions: here are those answered already, and the way to it.
-  const shown = waiting === undefined ? calls : calls.filter((call) => call.result !== undefined);
+  // Their card in the input has those that wait, and the turn's line the way to it (`Waiting`): here are those answered already.
+  const shown = live ? calls.filter((call) => call.result !== undefined) : calls;
   return (
     <div className="asked-card">
       {shown.length === 0 ? null : calls.length === 1 ? (
@@ -94,13 +103,6 @@ export function Asked({ calls, live, session }: { readonly calls: readonly CallV
         </ol>
       )}
       {calls.length > 1 && calls.some((call) => call.result?.text === ASK_NO_ONE) ? <p className="asked-a none">{NO_ONE()}</p> : null}
-      {!live || unanswered === undefined ? null : waiting === undefined ? (
-        <p className="asked-a none">{t('待回答')}</p>
-      ) : (
-        <button type="button" className="link asked-go" title={t('转到此问题')} onClick={() => lookAt(waiting)}>
-          {[t('待回答'), ...(calls.length - shown.length < 2 ? [] : [t('{n} 个问题', { n: calls.length - shown.length })])].join(' · ')}
-        </button>
-      )}
       {offered ? (
         <button type="button" className="link asked-more" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name="right" />
