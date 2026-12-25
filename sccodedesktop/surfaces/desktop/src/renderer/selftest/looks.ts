@@ -239,7 +239,9 @@ export const walk: AreaWalk = {
     await until(() => all('[data-schedule]').length > 0, 5000);
     click('[data-schedule] .task-name');
     await until(() => present('.runs .run'), 5000);
-    all('.panel .btn.danger').at(-1)?.click();
+    click('.task-acts [data-act="more"]');
+    await until(() => present('[role="menu"]'), 2000);
+    all('[role="menuitem"]').at(-1)?.click();
     await asked('looks-confirm-task');
     closeSmallWindow();
     await until(() => !present('.panel'), 3000);

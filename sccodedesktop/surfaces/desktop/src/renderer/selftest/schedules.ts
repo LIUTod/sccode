@@ -1,19 +1,23 @@
-/** The self-test's part of the scheduled tasks together: all paused and going on, and the day's limit, reached by a real run at its time. */
+/** The self-test's part of the scheduled tasks: their table, one of them changed word by word, a new one; all paused and going on, and the day's limit, reached by a real run at its time. */
 
+import { projectOf } from '../belongs.ts';
 import { bench } from '../bench.ts';
 import { bridge } from '../bridge.ts';
 import { NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { draftOf, drafts, keepDraft } from '../taskdrafts.ts';
 import { openTasks } from '../taskview.ts';
 import { localZone } from '../zones.ts';
+import { aligned } from './aligned.ts';
 import { pause, present, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 import { fits, plain } from './sight.ts';
+import { keepNumbers } from './smooth.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
 const words = (selector: string): string => document.querySelector(selector)?.textContent ?? '';
-const times = (): string[] => all('[data-schedule] .time').map((one) => one.textContent ?? '');
+const times = (): string[] => all('[data-schedule] :is(.task-next, .task-on)').map((one) => one.textContent ?? '');
 /** Typed as a person types it: the field hears of it. */
 const type = (selector: string, value: string): void => {
   const its = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
@@ -37,64 +41,147 @@ async function onceNow(name: string): Promise<string> {
 /** To the next minute and the beat after it. */
 const BEAT = 100_000;
 
-const option = (group: string, name: string): HTMLElement | undefined => all(`[role="radiogroup"][aria-label="${group}"] [role="radio"]`).find((one) => one.textContent === name);
-const chosen = (group: string): string => document.querySelector(`[role="radiogroup"][aria-label="${group}"] [aria-checked="true"]`)?.textContent ?? '';
+/** At how many widths, of those from 180 to 640, a mark that closes a clause begins a line without its word; and whether anything is wider than the sentence at one of them. */
+function loose(): { readonly widths: number; readonly wider: number; readonly widest: string } {
+  const says = document.querySelector<HTMLElement>('.sentence-says');
+  let [widths, wider, widest] = [0, 0, ''];
+  if (says === null) return { widths: 999, wider: 999, widest };
+  for (let width = 180; width <= 640; width += 2) {
+    says.style.width = `${String(width)}px`;
+    const off = [...says.querySelectorAll('.sentence-kept')].some((kept) => {
+      const [word, marks] = [kept.querySelector('.sentence-word')!.getBoundingClientRect(), kept.lastChild!];
+      if (marks.nodeType !== Node.TEXT_NODE) return false;
+      const range = document.createRange();
+      range.selectNodeContents(marks);
+      const box = range.getClientRects()[0];
+      return box !== undefined && Math.abs((box.top + box.bottom) / 2 - (word.top + word.bottom) / 2) > 12;
+    });
+    if (off) widths += 1;
+    // What is seen of it: the room kept behind a piece may stand over the end of its line.
+    const end = says.getBoundingClientRect().right;
+    const over = [...says.querySelectorAll('*')].find((one) => one.getBoundingClientRect().right > end + 0.5);
+    if (over !== undefined) {
+      wider += 1;
+      widest ||= `at ${String(width)}: ${(over.textContent ?? '').slice(0, 20)}`;
+    }
+  }
+  says.style.width = '';
+  return { widths, wider, widest };
+}
+/** Held together at every width, with a very long word too; and the measure finds it where they are not held. */
+function holds(name: string): boolean {
+  const own = loose();
+  const word = document.querySelector<HTMLElement>('.sentence-word[data-word="project"] .ell, .sentence-word .ell');
+  const was = word?.textContent ?? '';
+  if (word !== null) word.textContent = 'a-very-long-name-of-a-folder-'.repeat(6);
+  const long = loose();
+  if (word !== null) word.textContent = was;
+  const free = document.createElement('style');
+  free.textContent = '.sentence-kept { white-space: normal; }';
+  document.head.append(free);
+  const without = loose();
+  free.remove();
+  void keepNumbers(`sentence: ${name}`, { held: own.widths, long: long.widths, wider: own.wider + long.wider, widest: own.widest || long.widest, free: without.widths });
+  // In English no mark stands right after a word of these.
+  return own.widths + own.wider + long.widths + long.wider === 0 && (without.widths > 0 || /[a-z]\.$/.test(words('.sentence-says')));
+}
 
 const dusk: Backing = { ...NO_BACKING, kind: 'drawn', id: 'dusk' };
-const PART: Readonly<Record<string, string>> = { needs: '需要处理', on: '已启用', off: '已停用' };
-/** The rows of one part, by the names of their tasks. */
-const rowsOf = (part: keyof typeof PART): HTMLElement[] => all(`.task-rows[aria-label="${PART[part]!}"] [data-schedule]`);
+type Stand = 'needs' | 'on' | 'off';
+/** The rows of those that stand so, in the order they are seen. */
+const rowsOf = (stand: Stand): HTMLElement[] => all(`[data-schedule][data-stand="${stand}"]`);
 const named = (name: string): HTMLElement | undefined => all('[data-schedule]').find((one) => (one.querySelector('.task-name')?.textContent ?? '').includes(name));
-const fact = (name: string): string => all('.task-fact').find((one) => one.querySelector('span')?.textContent === name)?.textContent ?? '';
-const field = (label: string): HTMLElement | undefined => all('.set-field').find((one) => one.querySelector('.set-label')?.textContent === label);
-const escape = (on = document.activeElement): boolean | undefined => on?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+const press = (key: string, on: Element | null = document.activeElement, more: KeyboardEventInit = {}): boolean | undefined => on?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }));
+const escape = (on = document.activeElement): boolean | undefined => press('Escape', on);
 const submit = (): void => click('[data-act="save"]');
 const seen = (element: HTMLElement | null | undefined): boolean => ((box) => box !== undefined && box.top >= 0 && box.bottom <= window.innerHeight && box.height > 0)(element?.getBoundingClientRect());
+const lefts = (selector: string): number[] => all(selector).filter((one) => one.getClientRects().length > 0).map((one) => Math.round(one.getBoundingClientRect().left * 2) / 2);
+const same = (places: readonly number[]): boolean => places.length > 1 && new Set(places).size === 1;
+
+/** The sentence, and a word of it: pressed, one of its list taken, or written. */
+const says = (): string => words('.sentence-says');
+const word = (name: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-word="${name}"]`);
+const kind = (name: string): HTMLElement | undefined => all('.task-when [role="radio"]').find((one) => one.textContent === name);
+async function open(name: string): Promise<void> {
+  word(name)?.click();
+  await until(() => present('.sentence-field, .choices'), 3000);
+}
+async function take(name: string, option: string): Promise<void> {
+  await open(name);
+  all('[role="option"]').find((one) => (one.textContent ?? '').startsWith(option))?.click();
+  await until(() => !present('.choices'), 3000);
+}
+async function shut(): Promise<void> {
+  escape(document.querySelector('.sentence-field :is(input, button)'));
+  await until(() => !present('.sentence-field'), 3000);
+}
 
 /** The list as it is found in the morning: what failed first, then what runs, then what does not. */
 async function listed(step: Walk['step']): Promise<void> {
   await step('tasks-list', [
-    ['tasks-parts', () => ['周报草稿', '同步文档'].every((name) => rowsOf('needs').includes(named(name)!)) && rowsOf('on').includes(named('夜间测试')!) && rowsOf('off').length === 1],
-    ['tasks-needs-said', () => /失败：仓库拒绝访问/.test(named('同步文档')?.textContent ?? '') && /错过：/.test(named('周报草稿')?.textContent ?? '') && named('同步文档')?.querySelector('[data-act="run"]')?.textContent === '重新运行' && named('周报草稿')?.querySelector('[data-act="run"]')?.textContent === '立即运行'],
-    ['tasks-on-said', () => /每天 03:00 · 上次：.*已完成/.test(named('夜间测试')?.textContent ?? '') && /后|即将/.test(words(`.task-rows[aria-label="${PART['on']!}"] .time small`))],
+    ['tasks-order', () => all('[data-schedule]').map((one) => one.dataset['stand']).join() === 'needs,needs,on,off' && ['周报草稿', '同步文档'].every((name) => rowsOf('needs').includes(named(name)!)) && rowsOf('on').includes(named('夜间测试')!)],
+    ['tasks-counts', () => words('.task-head > span') === '2 个需要处理 · 1 个已启用 · 1 个已停用'],
+    ['tasks-needs-said', () => /失败：仓库拒绝访问/.test(words('[data-stand="needs"] .task-why.bad')) && /错过：/.test(named('周报草稿')?.querySelector('.task-why')?.textContent ?? '') && named('同步文档')?.querySelector('[data-act="run"]')?.textContent === '重新运行' && named('周报草稿')?.querySelector('[data-act="run"]')?.textContent === '立即运行'],
+    ['tasks-on-said', () => /每天 03:00 · .* · 上次：.*已完成/.test(named('夜间测试')?.querySelector<HTMLElement>('.task-of')?.title ?? '') && /后|即将/.test(named('夜间测试')?.querySelector('.task-soon')?.textContent ?? '')],
+    ['tasks-days', () => same(lefts('.days')) && all('.days svg').every((one) => Math.round(one.getBoundingClientRect().width) === 191) && /5 次已完成|次已完成/.test(named('夜间测试')?.querySelector('.days')?.getAttribute('aria-label') ?? '')],
+    ['tasks-aligned', () => aligned('.panel')],
     ['tasks-plain', () => plain('tasks, list')],
   ]);
   setPrefs({ theme: 'light' });
   await step('tasks-list-light', []);
+  await sizeTo(1440, 860);
+  await step('tasks-list-1440', [['tasks-aligned', () => aligned('.panel')]]);
+  actions.toggleFull();
+  await until(() => all('.task-went').some((one) => one.getClientRects().length > 0), 3000);
+  await pause(300);
+  await step('tasks-full', [['tasks-went', () => /上次：.*已完成/.test(named('夜间测试')?.querySelector<HTMLElement>('.task-went')?.innerText ?? '')], ['tasks-aligned', () => aligned('.panel')]]);
+  actions.toggleFull();
+  await pause(300);
   await sizeTo(480);
-  await step('tasks-list-480', [['tasks-480-in', () => fits()]]);
-  await sizeTo(400);
-  await step('tasks-list-400', [['tasks-400-in', () => fits() && all('.task-name > .ell:first-child').every((one) => one.clientWidth >= 60)]]);
+  await step('tasks-list-480', [['tasks-480-in', () => fits()], ['tasks-aligned', () => aligned('.panel')]]);
+  await sizeTo(380);
+  await step('tasks-list-380', [['tasks-380-in', () => fits() && all('.task-name > .ell').every((one) => one.clientWidth >= 60)]]);
+  setPrefs({ language: 'en' });
+  await pause(300);
+  await step('tasks-list-380-en', [['tasks-380-in', () => fits()]]);
   await sizeTo();
-  setPrefs({ theme: 'dark', language: 'en', backLight: dusk, backDark: dusk });
+  setPrefs({ theme: 'dark', backLight: dusk, backDark: dusk });
   await until(() => wallState.get().shown, 4000);
   await pause(300);
-  await step('tasks-list-en', [['tasks-en-in', () => fits() && /Needs attention/.test(words('.panel'))]]);
+  await step('tasks-list-en', [
+    ['tasks-en-in', () => fits() && /2 need attention/.test(words('.task-head'))],
+    ['tasks-aligned', () => aligned('.panel')],
+  ]);
   setPrefs({ language: 'zh', backLight: NO_BACKING, backDark: NO_BACKING });
   await pause(300);
 
   // The one that is off: on with one press, and off again from its page; the keys come back to its row.
   const name = rowsOf('off')[0]?.dataset['schedule'] ?? '';
+  const stands = (stand: Stand): boolean => rowsOf(stand).some((one) => one.dataset['schedule'] === name);
   document.querySelector<HTMLElement>(`[data-schedule="${name}"] [data-act="enable"]`)?.focus();
   click(`[data-schedule="${name}"] [data-act="enable"]`);
-  await until(() => rowsOf('on').some((one) => one.dataset['schedule'] === name), 3000);
-  // The row went to another part, and the keys with it.
+  await until(() => stands('on'), 3000);
+  // The row went to another place, and the keys with it.
   const enabled = document.activeElement?.closest<HTMLElement>('[data-schedule]')?.dataset['schedule'] === name;
   const row = document.querySelector<HTMLElement>(`[data-schedule="${name}"] .task-name`);
   row?.focus();
   row?.click();
-  await until(() => present('.task-acts'), 3000);
   await until(() => present('.runs, .part-none'), 3000);
   await step('task-one', [
-    ['task-one-said', () => /后|即将/.test(fact('下次运行')) && /每 4 小时/.test(fact('频率')) && /12 小时内补做/.test(fact('错过时')) && /自动/.test(fact('权限')) && /8 万/.test(fact('每次的预算'))],
+    ['says-holds', () => holds('a task, Chinese')],
+    ['task-one-said', () => /^每 4 小时.*在.+中运行，权限自动，每次最多8 万 token。$/.test(says()) && /下次运行.*(后|即将)/.test(words('[data-next]')) && /需要批准的操作不执行/.test(words('.task-alone'))],
+    ['task-one-aligned', () => aligned('.panel')],
     ['task-one-plain', () => plain('tasks, one')],
   ]);
   click('.task-acts [data-act="pause"]');
-  await until(() => /已停用/.test(fact('下次运行')), 3000);
+  await until(() => /已停用/.test(words('[data-next]')), 3000);
   const inPage = document.querySelector('.panel')?.contains(document.activeElement) === true || document.activeElement === document.body;
-  escape(document.querySelector('.task-acts [data-act="edit"]'));
-  await until(() => present('.task-rows'), 3000);
-  await step('task-back', [['task-enabled', () => enabled && rowsOf('off').some((one) => one.dataset['schedule'] === name)], ['task-back-focus', () => inPage && document.activeElement?.closest<HTMLElement>('[data-schedule]')?.dataset['schedule'] === name && present('.panel')]]);
+  escape(document.querySelector('.task-acts [data-act="more"]'));
+  await until(() => present('.task-table'), 3000);
+  await step('task-back', [
+    ['task-enabled', () => enabled && stands('off') && /起已停用/.test(document.querySelector(`[data-schedule="${name}"] .task-of`)?.textContent ?? '')],
+    ['task-back-focus', () => inPage && document.activeElement?.closest<HTMLElement>('[data-schedule]')?.dataset['schedule'] === name && present('.panel')],
+  ]);
 
   // A failed one again: it stays where it was pressed while it runs, and goes to the others once it is done.
   const failed = named('同步文档')?.dataset['schedule'] ?? '';
@@ -109,27 +196,233 @@ async function listed(step: Walk['step']): Promise<void> {
   await until(() => /已完成/.test(named('同步文档')?.textContent ?? ''), 5000);
   await step('task-again', [
     ['task-again-said', () => stayed],
-    ['task-again-done', () => /今天 .*已完成/.test(named('同步文档')?.textContent ?? '')],
+    ['task-again-done', () => /今天 .*已完成/.test(named('同步文档')?.textContent ?? '') && !all('.task-went').some((one) => one.getClientRects().length > 0)],
     ['task-again-moved', () => failed !== '' && rowsOf('on').some((one) => one.dataset['schedule'] === failed)],
   ]);
 }
 
-/** The form: three things to say, what is seldom changed folded under a line that says how it stands, and nothing typed lost. */
+/** The keys leave a field: for another part of the page, or only because the whole window loses them, which leaves it the one in hand. */
+function leave(field: string, how: 'page' | 'window'): void {
+  const its = document.querySelector<HTMLElement>(field);
+  if (how === 'page') its?.blur();
+  its?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+}
+const stood = (id: string) => bench.get().schedules.find((schedule) => schedule.id === id);
+/** Written twice while the field is open: what it says last counts, also when that is what it said when it was opened; and each change is sent once. */
+async function twice(step: Walk['step'], id: string): Promise<void> {
+  const hour = '.task-when [inputmode="numeric"]';
+  const sent: string[] = [];
+  const { ask } = actions;
+  actions.ask = (request) => {
+    if (request.kind === 'save-schedule') sent.push(Object.keys(request.set).join('+'));
+    return ask(request);
+  };
+  await open('when');
+  document.querySelector<HTMLElement>(hour)?.focus();
+  type(hour, '10:00');
+  leave(hour, 'window');
+  await pause(300);
+  const stays = /每天 03:00/.test(says()) && sent.length === 0;
+  leave(hour, 'page');
+  await until(() => /每天 10:00/.test(says()), 3000);
+  type(hour, '3:00');
+  press('Enter', document.querySelector(hour));
+  await until(() => /每天 03:00/.test(says()) && !present('.task-when'), 3000);
+  const last = JSON.stringify(stood(id)?.every) === '{"kind":"day","at":"03:00"}';
+  sent.length = 0;
+  await open('when');
+  click('.task-when .choose[aria-label^="错过后的补做时限"]');
+  await until(() => all('[role="option"]').length > 0, 2000);
+  all('[role="option"]').find((one) => one.textContent === '3 小时')?.click();
+  await until(() => stood(id)?.lateHours === 3, 3000);
+  type(hour, '10:00');
+  press('Enter', document.querySelector(hour));
+  await until(() => /每天 10:00/.test(says()) && !present('.task-when'), 3000);
+  await pause(300);
+  const each = sent.join(' ') === 'lateHours every+timeZone';
+  actions.ask = ask;
+  await step('task-twice', [['task-stays', () => stays], ['task-last', () => last], ['task-each', () => each]]);
+  await actions.ask({ kind: 'save-schedule', schedule: id, set: { every: { kind: 'day', at: '03:00' }, lateHours: null } });
+  await again(id);
+}
+/** Its page opened anew: nothing to take back any more. */
+async function again(id: string): Promise<void> {
+  openTasks({ page: 'list' });
+  await until(() => present('[data-schedule]'), 3000);
+  openTasks({ page: 'one', id });
+  await until(() => present('.runs .run'), 5000);
+}
+/** Half written when the window loses the keys, to copy something elsewhere: neither saved nor closed. Not to be saved: still there. */
+async function halfWritten(step: Walk['step'], id: string): Promise<void> {
+  const field = '.task-says-field textarea';
+  const { task } = stood(id)!;
+  click('[data-act="edit"]');
+  await until(() => present(field), 2000);
+  type(field, `${task} 先看`);
+  leave(field, 'window');
+  await pause(300);
+  const stays = present(field) && stood(id)?.task === task && drafts.get().of[id]?.task === `${task} 先看`;
+  const { ask } = actions;
+  actions.ask = (request) => (request.kind === 'save-schedule' ? Promise.resolve({ id: 0, ok: false, error: 'ENOSPC: no space left on device' }) : ask(request));
+  if (!present(field)) click('[data-act="edit"]');
+  await until(() => present(field), 2000);
+  type(field, `${task} 先看日志。`);
+  leave(field, 'page');
+  await until(() => present('.sentence-problem'), 3000);
+  await pause(100);
+  actions.ask = ask;
+  const kept = drafts.get().of[id]?.task === `${task} 先看日志。`;
+  await step('task-refused', [
+    ['task-half', () => stays],
+    ['task-refused-said', () => kept && /ENOSPC/.test(words('.sentence-problem')) && /有未保存的修改/.test(words('.task-draft')) && !present(field)],
+  ]);
+  click('[data-act="save-kept"]');
+  await until(() => stood(id)?.task === `${task} 先看日志。`, 3000);
+  await step('task-refused-again', [['task-refused-kept', () => stood(id)?.task === `${task} 先看日志。` && drafts.get().of[id] === undefined && !present('.task-draft')]]);
+  await actions.ask({ kind: 'save-schedule', schedule: id, set: { task } });
+  keepDraft(id, undefined);
+  await again(id);
+}
+/** One task: its days and runs, and each thing that holds for it changed where it stands, and taken back. */
+async function one(step: Walk['step']): Promise<void> {
+  const id = named('夜间测试')?.dataset['schedule'] ?? '';
+  const its = () => bench.get().schedules.find((schedule) => schedule.id === id);
+  // A dot of its row opens it at that day: the one that failed, three days ago.
+  const days = document.querySelector<HTMLElement>(`[data-schedule="${id}"] .days`);
+  const box = days?.getBoundingClientRect();
+  const failed = document.querySelector<SVGPathElement>(`[data-schedule="${id}"] .days .bad`)?.getBoundingClientRect();
+  days?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: (failed?.left ?? 0) + 4, clientY: (box?.top ?? 0) + 4 }));
+  await until(() => present('.runs .run'), 5000);
+  await step('task-day', [['task-day-said', () => all('.runs .run').length === 1 && /失败：模型服务不可用/.test(words('.runs .run')) && document.querySelector('.month [aria-pressed="true"]') !== null && /的运行$/.test(words('.part-head h4'))]]);
+  // The arrows go along the days that have runs.
+  const from = document.querySelector<HTMLElement>('.month [aria-pressed="true"]');
+  from?.focus();
+  press('ArrowRight');
+  const along = document.activeElement !== from && (document.activeElement as HTMLElement | null)?.dataset['day'] !== undefined;
+  click('[data-act="all-days"]');
+  await until(() => all('.runs .run').length > 5, 3000);
+  await step('task-runs', [
+    ['task-runs-said', () => along && /近 30 天：.*次已完成，1 次失败，1 次错过/.test(words('.part-head > p')) && /测试全部通过/.test(words('.runs .run')) && all('.runs .run .time.r').some((one) => /38\.4k|3\.8 万/.test(one.textContent ?? ''))],
+    ['task-one-aligned', () => aligned('.panel')],
+  ]);
+
+  // Its hour: written at the word, counted when the field is left, and taken back.
+  await open('when');
+  await until(() => /下一次：/.test(words('.task-next-times')), 3000);
+  await step('task-when', [['task-when-said', () => present('.task-when .task-seldom') && fits() && /后/.test(words('.task-next-times'))]]);
+  type('.task-when [inputmode="numeric"]', '5:30');
+  await until(() => /05:30/.test(words('.task-next-times')), 3000);
+  press('Enter', document.querySelector('.task-when [inputmode="numeric"]'));
+  await until(() => /每天 05:30/.test(says()), 3000);
+  await until(() => present('[data-act="take-back"]'), 3000);
+  await step('task-hour', [['task-hour-said', () => JSON.stringify(its()?.every) === '{"kind":"day","at":"05:30"}' && /运行时间原为「每天 03:00」/.test(words('.sentence-was')) && /05:30/.test(words('[data-next]'))]]);
+  press('z', word('when'), bridge.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true });
+  await until(() => /每天 03:00/.test(says()) && !present('.sentence-was'), 3000);
+  const back = its()?.every.kind === 'day' && document.activeElement === word('when');
+  // An hour that is none, or a day that has gone by, is said and never counted.
+  await open('when');
+  type('.task-when [inputmode="numeric"]', '25:00');
+  await until(() => present('.task-when .set-field.wrong'), 2000);
+  const told = /填写时间/.test(words('.task-when .set-field.wrong'));
+  await shut();
+  await take('mode', '只读');
+  await until(() => /权限只读/.test(says()), 3000);
+  await open('budget');
+  type('.sentence-typed input', '30 万');
+  press('Enter', document.querySelector('.sentence-typed input'));
+  await until(() => /300,000|30 万/.test(says()), 3000);
+  await step('task-changed', [
+    ['task-back-again', () => back && told && /每天 03:00/.test(says())],
+    ['task-changed-said', () => its()?.mode === 'read-only' && its()?.budget === 300_000 && /只读取文件/.test(words('.task-alone'))],
+  ]);
+  click('[data-act="take-back"]');
+  await until(() => its()?.budget === 200_000, 3000);
+  click('[data-act="take-back"]');
+  await until(() => its()?.mode === undefined && !present('.sentence-was'), 3000);
+
+  await twice(step, id);
+
+  // What it does: written where it stands; kept while it is typed, whatever becomes of the window.
+  const { task } = its()!;
+  click('[data-act="edit"]');
+  await until(() => present('.task-says-field textarea'), 2000);
+  await step('task-write', [['task-write-said', () => document.activeElement?.tagName === 'TEXTAREA' && drafts.get().of[id] === undefined]]);
+  type('.task-says-field textarea', '');
+  await pause(100);
+  const empty = /填写任务内容/.test(words('.task-says-field'));
+  type('.task-says-field textarea', `${task} 用中文写。`);
+  await pause(100);
+  const keeps = drafts.get().of[id]?.task === `${task} 用中文写。`;
+  press('Enter', document.activeElement, bridge.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true });
+  await until(() => its()?.task === `${task} 用中文写。`, 3000);
+  const saved = words('.task-says p').endsWith('用中文写。') && drafts.get().of[id] === undefined;
+  click('[data-act="take-back"]');
+  await until(() => its()?.task === task, 3000);
+  // One that was being written when the program ended.
+  keepDraft(id, { ...draftOf(its()), task: '运行测试，只写结论。' });
+  await until(() => present('.task-draft'), 2000);
+  await step('task-kept', [['task-kept-said', () => empty && keeps && saved && /有未保存的修改/.test(words('.task-draft')) && present('[data-act="save-kept"]')]]);
+  click('.task-draft .link.quiet');
+  await until(() => !present('.task-draft'), 2000);
+
+  await halfWritten(step, id);
+
+  // Its name, and what else is in the menu.
+  click('.task-acts [data-act="more"]');
+  await until(() => present('[role="menu"]'), 2000);
+  await step('task-menu', [['task-menu-said', () => ['编辑任务内容', '重命名', '删除'].every((name) => all('[role="menuitem"]').some((one) => (one.textContent ?? '').includes(name)))]]);
+  all('[role="menuitem"]').find((one) => /重命名/.test(one.textContent ?? ''))?.click();
+  await until(() => present('.sentence-field input'), 2000);
+  type('.sentence-field input', '每晚测试');
+  press('Enter', document.querySelector('.sentence-field input'));
+  await until(() => words('.page-name h3') === '每晚测试', 3000);
+  await step('task-named', [['task-named-said', () => its()?.name === '每晚测试' && /名称原为「夜间测试」/.test(words('.sentence-was'))]]);
+  click('[data-act="take-back"]');
+  await until(() => words('.page-name h3') === '夜间测试', 3000);
+
+  setPrefs({ theme: 'light' });
+  await sizeTo(1440, 860);
+  await step('task-1440', [['task-one-aligned', () => aligned('.panel')]]);
+  await sizeTo(480);
+  await step('task-480', [['form-in', () => fits()], ['task-one-aligned', () => aligned('.panel')]]);
+  await sizeTo(380);
+  setPrefs({ language: 'en' });
+  await pause(300);
+  await step('task-380-en', [['form-in', () => fits()]]);
+  await sizeTo();
+  setPrefs({ backLight: dusk, backDark: dusk });
+  await until(() => wallState.get().shown, 4000);
+  await pause(300);
+  await step('task-en', [['form-in', () => fits()], ['says-holds', () => holds('a task, English')], ['task-one-aligned', () => aligned('.panel')]]);
+  await open('when');
+  await until(() => /Next/.test(words('.task-next-times')), 3000);
+  await step('task-when-en', [['form-in', () => fits()]]);
+  await shut();
+  setPrefs({ language: 'zh', theme: 'dark', backLight: NO_BACKING, backDark: NO_BACKING });
+  openTasks({ page: 'list' });
+  await until(() => present('.task-table'), 3000);
+}
+
+/** A new one: what to do, the same sentence, and nothing typed lost. */
 async function written(step: Walk['step']): Promise<void> {
   click('[data-act="new"]');
   await until(() => present('.task-form'), 3000);
+  await until(() => /下次运行/.test(words('[data-next]')), 3000);
   await step('form-new', [
-    ['form-three', () => ['任务内容', '运行时间', '所在项目'].every((label) => field(label) !== undefined) && !present('.task-more')],
-    ['form-folded', () => /权限：自动 · 每次最多 200,000 token · 错过 12 小时内补做/.test(words('.part-more > button'))],
-    ['form-alone', () => /需要批准的操作不执行/.test(words('.task-alone')) && seen(document.querySelector('[data-act="save"]')) && words('[data-act="save"]') === '创建任务' && document.querySelector('.task-alone')!.getBoundingClientRect().bottom <= document.querySelector('.page-foot')!.getBoundingClientRect().top],
+    ['says-holds', () => holds('a new one, Chinese')],
+    ['form-sentence', () => ['when', 'project', 'mode', 'budget'].every((name) => word(name) !== null) && /^每天 .*在.+中运行，权限自动，每次最多20 万 token。$/.test(says())],
+    ['form-alone', () => /需要批准的操作不执行/.test(words('.task-alone')) && seen(document.querySelector('[data-act="save"]')) && words('[data-act="save"]') === '创建任务' && document.activeElement?.tagName === 'TEXTAREA'],
+    ['form-aligned', () => aligned('.panel')],
     ['form-plain', () => plain('tasks, form')],
   ]);
   submit();
   await until(() => present('.set-field.wrong'), 2000);
-  await step('form-missing', [['form-missing-said', () => /填写任务内容/.test(field('任务内容')?.textContent ?? '') && document.activeElement?.tagName === 'TEXTAREA']]);
+  await step('form-missing', [['form-missing-said', () => /填写任务内容/.test(words('.set-field.wrong')) && document.activeElement?.tagName === 'TEXTAREA']]);
   type('.task-form textarea', '检查文档里的链接，列出失效的。');
-  option('运行时间', '工作日')?.click();
-  await until(() => /工作日 09:00/.test(words('.say b')) && /下一次：/.test(words('.say span')), 5000);
+  await open('when');
+  kind('工作日')?.click();
+  await until(() => /工作日 09:00/.test(says()) && /下次运行.*之后/.test(words('[data-next]')), 5000);
+  await shut();
 
   // Closed half done, and the window opened again: as it was left. Said in the list too.
   actions.closePanel();
@@ -139,19 +432,27 @@ async function written(step: Walk['step']): Promise<void> {
   await step('form-kept', [['form-kept-said', () => /未保存的新任务：检查文档里的链接/.test(words('[data-draft]'))]]);
   click('[data-draft] .link');
   await until(() => present('.task-form'), 3000);
-  await step('form-restored', [['form-restored-said', () => document.querySelector<HTMLTextAreaElement>('.task-form textarea')?.value === '检查文档里的链接，列出失效的。' && chosen('运行时间') === '工作日' && /已恢复/.test(words('.task-draft'))]]);
+  await step('form-restored', [['form-restored-said', () => document.querySelector<HTMLTextAreaElement>('.task-form textarea')?.value === '检查文档里的链接，列出失效的。' && /工作日 09:00/.test(says()) && /已恢复/.test(words('.task-draft'))]]);
 
-  click('.part-more > button');
-  await until(() => present('.task-more'), 2000);
-  option('权限', '只读')?.click();
-  await pause(200);
-  click('.task-more .choose[aria-label^="错过后的补做时限"]');
+  await take('mode', '只读');
+  await open('when');
+  click('.task-when .choose[aria-label^="错过后的补做时限"]');
   await until(() => all('[role="option"]').length > 0, 2000);
   all('[role="option"]').find((one) => one.textContent === '3 小时')?.click();
-  await until(() => /错过 3 小时内补做/.test(words('.part-more > button')), 2000);
-  document.querySelector('.task-more')?.scrollIntoView({ block: 'end' });
+  await until(() => drafts.get().of['']?.lateHours === '3', 2000);
+  // Half an hour that is none: said at the word, and it is not made.
+  type('.task-when [inputmode="numeric"]', '9:7');
+  await until(() => present('.task-when .set-field.wrong'), 2000);
+  await shut();
+  const wrong = /填写时间/.test(words('.sentence-foot')) && word('when')?.classList.contains('wrong') === true;
+  submit();
   await pause(200);
-  await step('form-reads', [['form-reads-said', () => /只读取文件/.test(words('.task-alone')) && /权限：只读/.test(words('.part-more > button')) && seen(document.querySelector('[data-act="save"]'))]]);
+  const kept = present('.task-form') && document.activeElement === word('when');
+  await open('when');
+  type('.task-when [inputmode="numeric"]', '9:00');
+  await shut();
+  await until(() => /下次运行/.test(words('[data-next]')), 3000);
+  await step('form-reads', [['form-reads-said', () => wrong && kept && /只读取文件/.test(words('.task-alone')) && /权限只读/.test(says()) && seen(document.querySelector('[data-act="save"]'))]]);
 
   // It cannot be written: nothing typed is lost, and what happened is said beside the button.
   const { ask } = actions;
@@ -160,61 +461,188 @@ async function written(step: Walk['step']): Promise<void> {
   await until(() => present('.page-foot .set-stands.bad'), 3000);
   actions.ask = ask;
   await step('form-unsaved', [['form-unsaved-said', () => /未能保存：EACCES/.test(words('.page-foot')) && document.querySelector<HTMLTextAreaElement>('.task-form textarea')?.value === '检查文档里的链接，列出失效的。' && !document.querySelector<HTMLButtonElement>('[data-act="save"]')!.disabled]]);
-  const project = bridge.selftestProject;
-  submit();
-  await until(() => present('.task-acts'), 5000);
-  await until(() => present('.runs, .part-none'), 3000);
-  await step('form-made', [['form-made-said', () => /只读/.test(fact('权限')) && /3 小时内补做/.test(fact('错过时')) && /工作日 09:00/.test(fact('频率')) && project.endsWith(fact('项目').replace(/^项目/, ''))]]);
-  const made = bench.get().schedules.find((one) => one.mode === 'read-only')?.id ?? '';
-
-  click('[data-act="edit"]');
-  await until(() => present('.task-form'), 3000);
-  await step('form-again', [['form-again-said', () => /权限：只读/.test(words('.part-more > button')) && /错过 3 小时内补做/.test(words('.part-more > button')) && words('[data-act="save"]') === '保存修改' && words('[data-act="cancel"]') === '取消']]);
   setPrefs({ theme: 'light' });
   await sizeTo(480);
-  click('.part-more > button');
-  await pause(300);
-  await step('form-480', [['form-in', () => fits() && seen(document.querySelector('[data-act="save"]'))]]);
-  await sizeTo(400);
-  document.querySelector('.task-more')?.scrollIntoView({ block: 'center' });
-  await step('form-400', [['form-in', () => fits()]]);
+  await step('form-480', [['form-in', () => fits() && seen(document.querySelector('[data-act="save"]'))], ['form-aligned', () => aligned('.panel')]]);
+  await sizeTo(380);
   setPrefs({ theme: 'dark', language: 'en' });
-  document.querySelector('.task-form')?.scrollIntoView({ block: 'start' });
   await pause(300);
-  await step('form-400-en', [['form-in', () => fits()]]);
-  setPrefs({ language: 'zh' });
+  await step('form-380-en', [['form-in', () => fits()]]);
   await sizeTo();
-  if (!present('.task-more')) click('.part-more > button');
-  await pause(100);
-  option('权限', '自动')?.click();
-  await until(() => words('[data-act="cancel"]') === '放弃修改', 2000);
-  const discards = words('[data-act="cancel"]');
+  await step('form-en', [['form-in', () => fits()], ['says-holds', () => holds('a new one, English')], ['form-aligned', () => aligned('.panel')]]);
+  setPrefs({ language: 'zh' });
+  await pause(200);
   submit();
-  await until(() => /自动/.test(fact('权限')), 5000);
-  await step('form-saved', [['form-saved-said', () => discards === '放弃修改' && bench.get().schedules.find((one) => one.id === made)?.mode === undefined]]);
-  await actions.ask({ kind: 'remove-schedule', schedule: made });
+  await until(() => present('.task-acts [data-act="run"]'), 5000);
+  await until(() => present('.part-none'), 3000);
+  const made = bench.get().schedules.find((one) => one.mode === 'read-only');
+  await step('form-made', [
+    ['form-made-said', () => /^工作日 09:00在.+中运行，权限只读，每次最多20 万 token。$/.test(says())],
+    ['form-made-late', () => made?.lateHours === 3],
+    ['form-made-where', () => made?.project === projectOf(getState().sessions[getState().active]!) && made.project.endsWith(bridge.selftestProject)],
+    ['form-made-draft', () => drafts.get().of[''] === undefined],
+  ]);
+  // Away again: asked first, and back to the list.
+  click('.task-acts [data-act="more"]');
+  await until(() => present('[role="menu"]'), 2000);
+  all('[role="menuitem"]').find((one) => /删除/.test(one.textContent ?? ''))?.click();
+  await until(() => present('.confirm'), 2000);
+  await step('task-remove', [['task-remove-said', () => /删除「检查文档里的链接/.test(words('.confirm b')) && /删除后不再运行，已运行的会话保留/.test(words('.confirm'))]]);
+  click('.confirm [data-act="yes"]');
+  await until(() => present('[data-act="pause-all"]') && all('[data-schedule]').length === 4, 3000);
+}
+
+/** Very many: the first of them, all with one press, and one found by a word. */
+async function many(step: Walk['step']): Promise<void> {
+  const { schedules } = bench.get();
+  const more = Array.from({ length: 160 }, (_, at) => ({ ...schedules[at % schedules.length]!, id: `s-${at.toString(16).padStart(6, '0')}`, name: `任务 ${String(at + 1)}` }));
+  await until(() => (bench.set({ schedules: more }), present('.show-all')), 3000);
+  const first = all('[data-schedule]').length;
+  bench.set({ schedules: more });
+  click('.show-all');
+  await until(() => all('[data-schedule]').length === 160, 3000);
+  await step('tasks-many', [['tasks-many-said', () => first === 12 && all('[data-schedule]').length === 160 && present('.panel .search')]]);
+  type('.panel .search', '任务 37');
+  await until(() => all('[data-schedule]').length === 1, 3000);
+  const found = named('任务 37') !== undefined;
+  type('.panel .search', '没有这个');
+  await until(() => present('.part-none'), 3000);
+  await step('tasks-found', [['tasks-found-said', () => found && /没有匹配的任务/.test(words('.part-none'))]]);
+  type('.panel .search', '');
+  bench.set({ schedules });
+  await until(() => all('[data-schedule]').length === schedules.length, 3000);
+}
+
+/** What is met less often: every kind of time, a project that is not there, settings that cannot be read, the goals, and the ways in. */
+async function seldom(step: Walk['step']): Promise<void> {
+  const hour = '.task-when [inputmode="numeric"]';
+  const choose = async (label: string, which: (one: HTMLElement) => boolean): Promise<void> => {
+    click(`.task-when .choose[aria-label^="${label}"]`);
+    await until(() => all('[role="option"]').length > 0, 2000);
+    all('[role="option"]').find(which)?.click();
+    await until(() => !present('[role="option"]'), 2000);
+  };
+  openTasks({ page: 'form' });
+  await until(() => present('.task-form'), 3000);
+  await open('when');
+  kind('每周')?.click();
+  await until(() => present('.week-days'), 2000);
+  const day = async (at: number): Promise<void> => {
+    all('.week-days button')[at]?.click();
+    await pause(60);
+  };
+  await day(all('.week-days button').findIndex((one) => one.getAttribute('aria-pressed') === 'true'));
+  const none = /至少选择一天/.test(words('.task-when'));
+  await day(2);
+  await day(4);
+  await until(() => /下一次：/.test(words('.task-next-times')), 3000);
+  await step('when-week', [['when-week-said', () => none && /^每.*三.*五.*09:00在/.test(says())], ['form-in', () => fits()], ['form-aligned', () => aligned('.task-when')]]);
+  kind('间隔')?.click();
+  await until(() => /第几分/.test(words('.task-when')), 2000);
+  type(hour, '99');
+  await pause(100);
+  const minute = /填写 0 至 59/.test(words('.task-when'));
+  type(hour, '30');
+  await until(() => /第 30 分/.test(says()), 2000);
+  const hours = /第 30 分/.test(says());
+  kind('一次')?.click();
+  await until(() => /日期/.test(words('.task-when')), 2000);
+  await choose('日期', (one) => one === all('[role="option"]')[0]);
+  type(hour, '0:00');
+  await until(() => present('.task-next-times.wrong'), 3000);
+  await step('when-once', [['when-once-said', () => minute && hours && /此时间已过，不会运行/.test(words('.task-next-times')) && /^仅一次/.test(says())], ['form-in', () => fits()]]);
+  kind('自定义')?.click();
+  const rule = '.task-when input.mono';
+  await until(() => present(rule), 2000);
+  type(rule, 'FREQ=NEVER');
+  await until(() => /规则无法使用/.test(words('.task-when')), 3000);
+  const bad = /规则无法使用/.test(words('.task-when'));
+  type(rule, 'FREQ=MONTHLY;BYMONTHDAY=1;BYHOUR=9;BYMINUTE=0');
+  await until(() => /每月 1 日/.test(says()), 3000);
+  await choose('时区', (one) => one.getAttribute('aria-selected') === 'false');
+  await until(() => /^每月 1 日 09:00，/.test(says()), 3000);
+  await step('when-rule', [['when-rule-said', () => bad && /^每月 1 日 09:00，.+在/.test(says())], ['form-in', () => fits()]]);
+  await shut();
+  click('[data-act="cancel"]');
+  await until(() => present('.task-table') && drafts.get().of[''] === undefined, 3000);
+
+  // Its folder is gone: said at the row and at the word, and another is chosen there.
+  const { schedules } = bench.get();
+  const away = getState().projectViews.find((one) => !one.there)?.path ?? '';
+  const its = rowsOf('needs')[0]?.dataset['schedule'] ?? '';
+  const lost = schedules.map((one) => (one.id === its ? { ...one, project: away } : one));
+  await until(() => (bench.set({ schedules: lost }), /更换项目/.test(words('[data-stand="needs"]'))), 3000);
+  await step('task-gone-row', [['task-gone-does', () => /更换项目/.test(words(`[data-schedule="${its}"]`)) && document.querySelector(`[data-schedule="${its}"] [data-act="run"]`) === null]]);
+  click(`[data-schedule="${its}"] [data-act="edit"]`);
+  await until(() => present('.runs .run, .part-none'), 5000);
+  bench.set({ schedules: lost });
+  await step('task-gone', [['task-gone-said', () => /文件夹不存在，需选择其他项目/.test(words('.sentence-foot')) && word('project')?.classList.contains('wrong') === true && document.querySelector<HTMLButtonElement>('.task-acts [data-act="run"]')?.disabled === true]]);
+  bench.set({ schedules });
+
+  // The settings cannot be read: nothing runs by itself, and it is said why.
+  const { together } = bench.get();
   openTasks({ page: 'list' });
-  await until(() => present('[data-act="pause-all"]'), 3000);
+  await until(() => (bench.set({ together: { ...together, problem: 'Unexpected token } in JSON at position 41' } }), present('.all-held')), 3000);
+  await step('tasks-unread', [['tasks-unread-said', () => /设置文件 settings\.json 无法使用/.test(words('.all-held')) && /修复前不按时运行/.test(words('.all-held')) && !present('.day-cap')]]);
+  bench.set({ together });
+  await until(() => !present('.all-held'), 2000);
+
+  // Run by hand: written so among its runs.
+  const again = named('同步文档')?.dataset['schedule'] ?? '';
+  click(`[data-schedule="${again}"] .task-name`);
+  await until(() => present('.runs .run'), 5000);
+  const byHand = /手动/.test(words('.runs .run'));
+  click('.sections [data-section="goals"]');
+  await until(() => present('[data-group="goals"] li'), 3000);
+  await step('tasks-goals', [['task-by-hand', () => byHand], ['tasks-goals-said', () => all('[data-group="goals"] .btn').every((one) => /暂停|继续/.test(one.textContent ?? '')) && /轮/.test(words('[data-group="goals"] small'))], ['tasks-aligned', () => aligned('.panel')]]);
+
+  // The ways in: the workbench's own list, one of its rows, and the rail.
+  actions.closePanel();
+  await until(() => !present('.panel'), 3000);
+  click('[data-sec="next"] [data-tool="tasks"]');
+  await until(() => present('.task-table'), 3000);
+  const whole = present('.task-table');
+  actions.closePanel();
+  await until(() => !present('.panel'), 3000);
+  click('[data-sec="next"] .rows button');
+  await until(() => present('.task-acts'), 3000);
+  const row = present('.task-acts');
+  actions.closePanel();
+  await until(() => !present('.panel'), 3000);
+  click('[data-rail="tasks"]');
+  await until(() => present('.panel .sections'), 3000);
+  await step('tasks-ways', [['tasks-ways-in', () => whole && row && present('.panel .sections')]]);
+  openTasks({ page: 'list' });
+  await until(() => present('.task-table'), 3000);
 }
 
 export const walk: AreaWalk = {
   titles: {
     'tasks-none': '還沒有定時任務',
     'tasks-none-said': '一句話，一個按鈕',
-    'tasks-list': '任務窗：需要處理的在前，然後是已啟用、已停用，最後是每日上限',
-    'tasks-parts': '四個任務各在一處：兩個要處理，一個啟用，一個停用',
+    'tasks-list': '任務窗：一張表，需要處理的在前，然後是已啟用、已停用，最後是每日上限',
+    'tasks-order': '四個任務按順序：兩個要處理，一個啟用，一個停用',
+    'tasks-counts': '表頭寫著各有幾個',
     'tasks-needs-said': '要處理的寫著什麼時候、怎麼了，能重新運行；錯過的能立即運行',
-    'tasks-on-said': '啟用的寫著頻率、上次怎樣、下次什麼時候',
-    'tasks-plain': '每塊有 14px 的名字，一個主按鈕，要按的不超過 15 個',
+    'tasks-on-said': '啟用的寫著頻率、項目、上次怎樣、下次什麼時候',
+    'tasks-days': '各任務的日子在同一列上，讀得出幾次怎樣',
+    'tasks-aligned': '沒有差一點點沒對上的',
+    'tasks-plain': '一個主按鈕，要按的不超過 15 個',
     'tasks-list-light': '淺色',
+    'tasks-list-1440': '1440 寬，淺色',
+    'tasks-full': '鋪滿：放得下，才在第二行說上次怎樣',
+    'tasks-went': '夜間測試那行寫著上次什麼時候、怎樣',
     'tasks-list-480': '480 寬',
     'tasks-480-in': '沒有超出窗口',
-    'tasks-list-400': '400 寬',
-    'tasks-400-in': '沒有超出窗口，名字還看得到',
+    'tasks-list-380': '380 寬',
+    'tasks-list-380-en': '380 寬，英文',
+    'tasks-380-in': '沒有超出窗口，名字還看得到',
     'tasks-list-en': '英文，壁紙上',
     'tasks-en-in': '沒有超出窗口',
-    'task-one': '一個任務：能做什麼，什麼時候，做什麼，最近的運行',
-    'task-one-said': '下次、頻率、補做、權限、預算都寫著',
+    'task-one': '一個任務：做什麼，一句話說什麼時候、在哪裡、能用多少，最近的運行',
+    'says-holds': '180 到 640 寬每 2 量一次：逗號、句號都不落到行首，很長的詞也放得下；不綁在一起時量得出來',
+    'task-one-said': '頻率、項目、權限、預算在一句裡；下次、無人時能做什麼在下面',
+    'task-one-aligned': '沒有差一點點沒對上的',
     'task-one-plain': '一眼看得完',
     'task-back': 'Esc 回到清單',
     'task-enabled': '啟用一次、停用一次，都按一下就行；焦點跟著那一行',
@@ -223,10 +651,43 @@ export const walk: AreaWalk = {
     'task-again-said': '運行期間留在原處，寫著正在重新運行',
     'task-again-done': '做完：寫著今天已完成',
     'task-again-moved': '到了已啟用裡',
-    'form-new': '新建：三項在前，其餘收在寫著現值的一行下',
-    'form-three': '做什麼、什麼時候、在哪個項目',
-    'form-folded': '一行寫著權限、預算、補做',
-    'form-alone': '保存以前就寫著無人值守時能做什麼；「创建任务」在視野裡',
+    'task-day': '按表裡的一個點：開到那一天',
+    'task-day-said': '只有那天的一次，寫著為什麼失敗；那天的點選著',
+    'task-runs': '最近的運行：三十天的點，每次一行',
+    'task-runs-said': '方向鍵沿著有運行的日子走；寫著幾次怎樣，每行是最後說的話和用量',
+    'task-when': '按「每天 03:00」：在原處改運行時間',
+    'task-when-said': '下一次、時區、補做時限都在，沒有超出窗口',
+    'task-hour': '改成 05:30：立刻算數',
+    'task-hour-said': '存下了；寫著原來是什麼，能撤銷；下次也跟著變',
+    'task-changed': '權限、預算也在原處改',
+    'task-back-again': '⌘Z 撤銷，焦點在那個詞；寫錯的時間說出來，不算數',
+    'task-changed-said': '存下了；下面的說明換成只讀的',
+    'task-write': '任務內容在原處寫',
+    'task-write-said': '焦點在裡面，還沒有草稿',
+    'task-twice': '運行時間打開一次，前後改兩回',
+    'task-stays': '整個窗口失去焦點時，寫了一半的時間不算數',
+    'task-last': '以最後寫的為準，改回打開時的那個時間也算',
+    'task-each': '補做時限和時間各送一次',
+    'task-refused': '寫好的任務內容沒有存成',
+    'task-half': '整個窗口失去焦點時，寫了一半的任務內容不存，也不關上',
+    'task-refused-said': '寫明原因，寫的字還在，頂上有「有未保存的修改」',
+    'task-refused-again': '再存一次',
+    'task-refused-kept': '存成了，草稿才清掉',
+    'task-kept': '寫到一半程序結束了：再開時還在',
+    'task-kept-said': '空的說出來；寫的時候留草稿，⌘Enter 存下並清掉；舊的草稿能保存或放棄',
+    'task-menu': '更多操作',
+    'task-menu-said': '編輯、重命名、刪除',
+    'task-named': '改了名稱',
+    'task-named-said': '存下了，能撤銷',
+    'task-1440': '1440 寬，淺色',
+    'task-480': '480 寬，淺色',
+    'task-380-en': '380 寬，英文',
+    'task-en': '英文，壁紙上',
+    'task-when-en': '改運行時間，英文',
+    'form-new': '新建：寫做什麼，下面是同一句話',
+    'form-sentence': '什麼時候、在哪裡、權限、預算都在一句裡',
+    'form-alone': '建以前就寫著無人值守時能做什麼；「创建任务」在視野裡，焦點在輸入框',
+    'form-aligned': '沒有差一點點沒對上的',
     'form-plain': '一眼看得完',
     'form-missing': '什麼都沒寫就按創建',
     'form-missing-said': '錯在那一項下面，焦點也在那裡',
@@ -235,29 +696,51 @@ export const walk: AreaWalk = {
     'form-restored': '繼續填寫：和離開時一樣',
     'form-restored-said': '寫的話、選的頻率都在，也說了是恢復的',
     'form-reads': '選了只讀：說明換成只讀的；按鈕一直在下面',
-    'form-reads-said': '寫著只讀做什麼',
+    'form-reads-said': '寫錯的時間說出來，按創建時焦點到那個詞；寫著只讀做什麼',
     'form-unsaved': '存不下來：在按鈕旁邊說原因',
     'form-unsaved-said': '寫的都還在，能再按一次',
-    'form-made': '建好以後：任務的頁面',
-    'form-made-said': '只讀、3 小時、工作日 09:00、項目都對',
-    'form-again': '再編輯：仍是只讀',
-    'form-again-said': '沒改過是「取消」，存是「保存修改」',
     'form-480': '480 寬，淺色',
-    'form-400': '400 寬，淺色，展開',
-    'form-400-en': '400 寬，英文',
+    'form-380-en': '380 寬，英文',
+    'form-en': '英文',
     'form-in': '沒有超出窗口',
-    'form-saved': '改回自動後保存',
-    'form-saved-said': '改過以後是「放弃修改」；存下的不再是只讀',
+    'form-made': '建好以後：任務的頁面',
+    'form-made-said': '只讀、工作日 09:00 寫在一句裡',
+    'form-made-late': '補做時限是選的 3 小時',
+    'form-made-where': '在前面那個會話的項目裡',
+    'form-made-draft': '創建之後，留著的草稿清掉了',
+    'tasks-many': '一百六十個任務',
+    'tasks-many-said': '先出十二個，按一下全部；有搜索框',
+    'tasks-found': '按名字找；找不到時說出來',
+    'tasks-found-said': '找到一個；沒有匹配時有一句話',
+    'task-remove': '刪除：先問',
+    'task-remove-said': '寫著是哪個；會話保留',
+    'when-week': '每周，選兩天',
+    'when-week-said': '一天都不選時說出來；選的兩天在句子裡',
+    'when-once': '一次，時間已過',
+    'when-once-said': '第幾分寫錯時說怎麼填；過了的時間說不會運行',
+    'when-rule': '自定義規則，另一個時區',
+    'when-rule-said': '用不了的規則說為什麼；能用的讀成話，時區寫在句子裡',
+    'task-gone-row': '項目的文件夾不在：清單上那一行',
+    'task-gone-does': '能更換項目，不能運行',
+    'task-gone': '項目的文件夾不在：任務的頁面',
+    'task-gone-said': '那個詞標紅，下面寫明原因，立即運行不能按',
+    'tasks-unread': '設置文件無法使用',
+    'tasks-unread-said': '寫著修復前不按時運行，不說每日上限',
+    'tasks-goals': '目標',
+    'task-by-hand': '手動的那次寫著手動',
+    'tasks-goals-said': '每個目標能暫停或繼續，寫著幾輪',
+    'tasks-ways': '從工作台的「全部」、其中一行、圖標軌進來',
+    'tasks-ways-in': '都到任務窗',
     'all-paused': '全部暫停：寫著從什麼時候起',
     'all-paused-said': '啟用的都寫著已暫停，鍵變成「全部继续」',
     'all-paused-one': '一個任務的頁面：寫著全部已暫停，能從這裡繼續',
     'all-paused-there': '「全部继续」在下次運行那裡',
     'all-on': '全部繼續：各有下次運行；單獨停用的仍是停用',
     'all-on-times': '和暫停以前一樣',
-    'cap-wrong': '每日上限寫得不對：說出來，設定不能按',
+    'cap-wrong': '每日上限寫得不對：說出來，不算數',
     'cap-wrong-said': '寫著怎麼填',
     'cap-reached': '上限已達到：寫著用了多少，之後的不運行',
-    'cap-reached-said': '今天已用的數和上限',
+    'cap-reached-said': '今天已用的數和上限在一句裡',
     'cap-missed': '到時間的任務沒有運行：當場說出來',
     'cap-missed-said': '寫著是哪個任務、為什麼',
     'cap-narrow': '窄窗口，淺色',
@@ -274,39 +757,46 @@ export const walk: AreaWalk = {
     click('[data-act="pause-all"]');
     await until(() => present('.all-held'), 5000);
     await pause(200);
-    await step('all-paused', [['all-paused-said', () => rowsOf('on').length > 0 && rowsOf('on').every((one) => one.querySelector('.time')?.textContent === '已暂停') && words('[data-act="pause-all"]') === '全部继续']]);
+    await step('all-paused', [['all-paused-said', () => rowsOf('on').length > 0 && rowsOf('on').every((one) => one.querySelector('.task-next')?.textContent === '已暂停') && words('[data-act="pause-all"]') === '全部继续']]);
     rowsOf('on')[0]?.querySelector<HTMLElement>('.task-name')?.click();
-    await until(() => present('.task-fact [data-act="pause-all"]'), 3000);
-    await step('all-paused-one', [['all-paused-there', () => /全部定时任务已暂停/.test(fact('下次运行'))]]);
-    click('.task-fact [data-act="pause-all"]');
-    await until(() => !present('.task-fact [data-act="pause-all"]'), 3000);
+    await until(() => present('.sentence-foot [data-act="pause-all"]'), 3000);
+    await step('all-paused-one', [['all-paused-there', () => /全部定时任务已暂停/.test(words('[data-next]'))]]);
+    click('.sentence-foot [data-act="pause-all"]');
+    await until(() => !present('.sentence-foot [data-act="pause-all"]'), 3000);
     openTasks({ page: 'list' });
     await until(() => present('[data-act="pause-all"]') && !present('.all-held'), 3000);
-    await step('all-on', [['all-on-times', () => times().join() === before.join() && rowsOf('off').length === 1 && times().some((time) => /后|即将/.test(time))]]);
+    await step('all-on', [['all-on-times', () => times().join() === before.join() && rowsOf('off').length === 1 && times().some((time) => /\d\d:\d\d/.test(time))]]);
 
+    await one(step);
     await written(step);
+    await many(step);
+    await seldom(step);
 
-    type('#day-cap', '很多');
-    await pause(200);
+    const cap = async (typed: string): Promise<void> => {
+      await open('cap');
+      type('.sentence-typed input', typed);
+      await pause(100);
+    };
+    await cap('很多');
     document.querySelector('.day-cap')?.scrollIntoView({ block: 'end' });
-    await step('cap-wrong', [['cap-wrong-said', () => /填写 token 数/.test(words('.day-cap small')) && document.querySelector<HTMLButtonElement>('[data-act="set-cap"]')?.disabled === true]]);
+    await step('cap-wrong', [['cap-wrong-said', () => /填写 token 数/.test(words('.sentence-typed [role="alert"]')) && /不限/.test(words('.day-cap'))]]);
+    await shut();
 
     // One runs at its time and spends something; then the limit is under that, and the next one is not begun.
     const spent = bench.get().together.spent;
     await onceNow('检查链接');
     await until(() => bench.get().together.spent > spent && !getState().summaries.some((one) => one.running), BEAT);
-    type('#day-cap', '1,000');
-    await pause(100);
-    document.querySelector<HTMLFormElement>('.day-cap')?.requestSubmit();
-    await until(() => /已达到上限/.test(words('.day-cap small')), 5000);
+    await cap('1,000');
+    press('Enter', document.querySelector('.sentence-typed input'));
+    await until(() => present('.day-cap.over'), 5000);
     document.querySelector('.day-cap')?.scrollIntoView({ block: 'end' });
     await pause(300);
-    await step('cap-reached', [['cap-reached-said', () => bench.get().together.cap === 1000 && /今天已用 \S+/.test(words('.day-cap small'))]]);
+    await step('cap-reached', [['cap-reached-said', () => bench.get().together.cap === 1000 && /今天已用 \S+.*已达到每日上限1000 token.*不运行/.test(says())]]);
     const missed = await onceNow('检查拼写');
     // The hidden window has never had the focus: as one the person is at.
     window.dispatchEvent(new Event('focus'));
     await until(() => /检查拼写/.test(words('.notices')), BEAT);
-    await step('cap-missed', [['cap-missed-said', () => /「检查拼写」未运行：已达到每日上限/.test(words('.notices')) && /错过/.test(words(`.task-rows[aria-label="${PART['needs']!}"] [data-schedule="${missed}"]`))]]);
+    await step('cap-missed', [['cap-missed-said', () => /「检查拼写」未运行：已达到每日上限/.test(words('.notices')) && /错过/.test(words(`[data-stand="needs"][data-schedule="${missed}"]`))]]);
 
     setPrefs({ theme: 'light' });
     await sizeTo(480);
@@ -314,8 +804,8 @@ export const walk: AreaWalk = {
     await step('cap-narrow', [['cap-in', () => fits()]]);
     setPrefs({ theme: 'dark' });
     await sizeTo();
-    type('#day-cap', '');
-    document.querySelector<HTMLFormElement>('.day-cap')?.requestSubmit();
+    await cap('');
+    press('Enter', document.querySelector('.sentence-typed input'));
     await until(() => bench.get().together.cap === undefined, 3000);
     await actions.ask({ kind: 'remove-schedule', schedule: missed });
     openTasks({ page: 'list' });

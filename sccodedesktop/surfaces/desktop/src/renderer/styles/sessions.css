@@ -1,4 +1,4 @@
-/* the sessions, projects, schedules, the workbench */
+/* the sessions, projects, the workbench */
 
 /* ---------- A session opened at a turn (place.ts) ---------- */
 /* The words looked for, marked where they are; the turn's first row lit for a moment, to see where one arrived. */
@@ -11,7 +11,7 @@
 /* ---------- Shared by the area's lists ---------- */
 .slot { width: 12px; height: 12px; flex: none; display: grid; place-items: center; }
 /* In a list on a page: one column of 16 for the mark, the words 8 after it. */
-:is(.task-rows, .projects, .runs) .slot { width: 16px; height: 16px; }
+.projects .slot { width: 16px; height: 16px; }
 /* Nothing to say of it yet. */
 .dot.none { background: var(--fg-3); opacity: 0.4; }
 /* Not going on now: it failed; it was passed over (a hollow ring); it waits for the person, though nothing is held on it. */
@@ -238,78 +238,3 @@
 .others .project-row:is(:hover, .hot, :focus-within) .end .time { opacity: 0; }
 .more-acts { display: flex; align-items: center; gap: 4px; }
 @container set (max-width: 479px) { .projects.now .time { display: none; } }
-
-/* ---------- 5.4, 5.9 Scheduled tasks and goals (windows/tasks.tsx) ---------- */
-.task-rows { list-style: none; margin: 0 -8px; padding: 0; }
-.task-row { position: relative; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px; border-radius: var(--r-row); transition: background var(--t-press) linear; }
-.task-row:hover { background: var(--hover); }
-.task-row:has(> .task-name:active) { background: var(--hover-strong); }
-.task-row:has(> .task-name:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-.task-row .slot svg { width: 12px; height: 12px; color: var(--fg-3); }
-.task-name { flex: 1; min-width: 0; align-self: stretch; display: grid; gap: 0; align-content: center; padding: 0; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; font-weight: 500; line-height: 20px; text-align: left; }
-.task-name:is(:active, :focus-visible) { transform: none; outline: none; }
-.task-name small { font-size: 12px; font-weight: 400; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.task-name small.bad, .run .bad, .task-fact small.bad { color: var(--bad); }
-.task-row > .time { flex: none; display: grid; justify-items: end; line-height: 20px; color: var(--fg-2); }
-.task-row > .time:not(:has(small)) { color: var(--fg-3); }
-.task-row > .time small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
-.task-does { flex: none; display: flex; gap: 8px; }
-/* Why none runs by itself now; a form begun and not saved: a line over the page. */
-.all-held, .task-draft { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: var(--r-well); background: var(--sunk); font-size: 13px; }
-.all-held > :nth-child(2), .task-draft > .ell { flex: 1; }
-.all-held > .dot { flex: none; }
-.task-draft .link { flex: none; min-height: 24px; }
-/* The day's limit for all of them, and what is used of it. */
-.day-cap { display: grid; gap: 8px; max-width: 320px; }
-.day-cap .warn { color: var(--wait); }
-/* One task: what can be done with it, then what is said of it, each under its name. */
-.task-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: -8px; }
-.task-fact { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0 12px; align-items: baseline; padding: 6px 0; font-size: 13px; line-height: 20px; }
-.task-fact > span { color: var(--fg-3); }
-.task-fact > div { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; user-select: text; }
-.task-fact b { margin-right: 8px; font-weight: 600; }
-.task-fact small { font-size: 12px; line-height: 20px; color: var(--fg-3); }
-.task-fact > div > small { flex-basis: 100%; }
-.task-text { max-height: 260px; overflow: auto; padding: 4px 0 8px; font-size: 13px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-/* The first column holds the padding of the row it stands in. */
-.runs { display: grid; grid-template-columns: 16px max-content minmax(0, 1fr) max-content max-content max-content; column-gap: 12px; margin: 0 -8px; }
-.runs > [role="row"] > :nth-child(2) { margin-left: -4px; }
-.runs > [role="row"] { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 36px; padding: 0 8px; border-radius: var(--r-row); font-size: 13px; }
-.runs > .run:hover { background: var(--hover); }
-.runs > .runs-head { min-height: var(--h-s); font-size: 12px; color: var(--fg-3); }
-.runs .link { min-height: 28px; color: var(--fg-3); font-weight: 400; }
-.runs .run:hover .link, .runs .link:focus-visible { color: var(--fg); }
-.runs .r { text-align: right; }
-.run .st { display: grid; min-width: 0; padding: 4px 0; }
-.run .st small { font-size: 12px; line-height: 16px; color: var(--fg-3); user-select: text; }
-/* The form: one field under the other, those of the time and of what is folded beside each other. */
-.task-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 600px; }
-.task-when { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-/* The time, and beside it what that comes to; under it where there is no room. */
-.task-at { display: flex; flex-wrap: wrap; gap: 12px; }
-.task-at > .say { flex: 1 1 260px; }
-.task-form input { font-variant-numeric: tabular-nums; }
-.task-form input.mono { font-family: var(--mono); font-size: 12px; }
-.task-form .segmented button { padding: 0 8px; }
-.task-form .choose { padding: 0 10px 0 12px; border-radius: var(--r-row); font-size: 13px; font-weight: 400; }
-.task-pair { flex: none; display: flex; gap: 12px; }
-.task-pair > * { width: 110px; }
-.task-pair > :first-child:not(:last-child) { width: 150px; }
-.week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.week-days .btn { padding: 0; justify-content: center; }
-.week-days .btn[aria-pressed="true"] { background: var(--fg); color: var(--on-fg); }
-/* When it runs, read back; what it may do with nobody there. */
-.say, .task-alone { display: grid; gap: 0; margin: 0; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.say { align-self: end; }
-.task-alone { padding: 8px 12px; border-radius: var(--r-well); background: var(--sunk); }
-.say b, .task-alone b { font-size: 13px; font-weight: 500; }
-.say span, .task-alone span { font-size: 12px; color: var(--fg-3); }
-.say.wrong span { color: var(--bad); }
-.task-form .part-more-body > .task-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 12px; align-items: start; padding: 4px 0 0; }
-@container set (max-width: 479px) {
-  .task-does > button:not(:last-child) { display: none; }
-  .task-form .part-more-body > .task-more { grid-template-columns: minmax(0, 1fr); }
-  .task-form .segmented { grid-auto-columns: auto; }
-  .runs { grid-template-columns: 16px max-content minmax(0, 1fr) max-content; }
-  .runs [role="row"] > .r { display: none; }
-}

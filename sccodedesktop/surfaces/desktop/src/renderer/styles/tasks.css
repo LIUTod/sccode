@@ -1,0 +1,155 @@
+/* Scheduled tasks and goals (windows/tasks.tsx) */
+
+/* ---------- The table of the tasks: every row has the same three columns, and so the days stand under one another. */
+.task-table { --days: calc(9px + (var(--count) - 1) * 14px); --next: 112px; min-width: 0; }
+.task-head, .task-line { display: grid; grid-template-columns: minmax(0, 1fr) var(--days) var(--next); column-gap: 20px; }
+/* It stays above the rows as they go by. */
+.task-head { position: sticky; top: 0; z-index: 2; align-items: center; height: 32px; margin-bottom: 4px; background: var(--sheet-solid); box-shadow: 0 1px 0 var(--edge); font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.task-days { display: flex; justify-content: space-between; }
+.task-list { list-style: none; margin: 0 -8px; padding: 0; }
+/* Those out of view are laid out when they come into it. */
+.task-list > li { content-visibility: auto; contain-intrinsic-height: auto 52px; }
+.task-line { position: relative; grid-template-rows: 20px 16px; align-items: baseline; padding: 8px; border-radius: var(--r-row); transition: background var(--t-press) linear; }
+.task-line:hover { background: var(--hover); }
+.task-line:has(> .task-name:active) { background: var(--hover-strong); }
+.task-line:has(> .task-name:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* The name is pressed anywhere in its row; what is pressed for itself lies over that. */
+.task-line > .task-name { position: static; }
+.task-line > .task-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-row); }
+.task-of, .task-soon { font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.task-of { grid-area: 2 / 1; }
+.task-line > .days { grid-area: 1 / 2 / span 2; z-index: 1; }
+.task-next { grid-area: 1 / 3; justify-self: end; font-size: 13px; line-height: 20px; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.task-head > .task-next { font-size: 12px; color: var(--fg-3); }
+.task-next.none { color: var(--fg-3); }
+.task-soon { grid-area: 2 / 3; justify-self: end; }
+.task-on { grid-area: 1 / 3 / span 2; z-index: 1; place-self: center end; }
+.task-why { grid-area: 3 / 1 / 4 / 3; align-self: center; font-size: 12px; line-height: 16px; color: var(--fg-2); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.task-line > .task-does { grid-area: 3 / 2 / 4 / 4; z-index: 1; justify-self: end; align-self: center; }
+/* What happened, and beside it what can be done: a row of its own that takes the whole width. */
+.task-line[data-stand="needs"] { grid-template-rows: 20px 16px minmax(28px, auto); }
+.task-line[data-stand="needs"] > .task-why { grid-column: 1 / -1; margin-right: 176px; }
+.task-line[data-stand="off"] > .task-name { color: var(--fg-2); }
+.task-line[data-stand="off"] > .days { opacity: 0.55; }
+
+/* The days of one: a row is one drawing. */
+.days { position: relative; align-self: center; display: block; width: var(--days); height: 9px; }
+.days svg { display: block; width: var(--days); height: 9px; }
+.days .dot { position: absolute; top: -1px; }
+.days path { fill: var(--fg-3); stroke: none; }
+.days .ok { fill: var(--ok); }
+.days .bad { fill: var(--bad); }
+.days .hold { fill: var(--wait); }
+.days .missed { fill: none; stroke: var(--fg-3); stroke-width: 1.5px; }
+.days .idle { opacity: 0.6; }
+
+/* ---------- A task or a goal as a row with a dot. */
+.task-rows { list-style: none; margin: 0 -8px; padding: 0; }
+:is(.task-rows, .runs) .slot { width: 16px; height: 16px; }
+.task-row { position: relative; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px; border-radius: var(--r-row); transition: background var(--t-press) linear; }
+.task-row:hover { background: var(--hover); }
+.task-row:has(> .task-name:active) { background: var(--hover-strong); }
+.task-row:has(> .task-name:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.task-name { flex: 1; min-width: 0; align-self: stretch; display: grid; gap: 0; align-content: center; padding: 0; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; font-weight: 500; line-height: 20px; text-align: left; }
+.task-name:is(:active, :focus-visible) { transform: none; outline: none; }
+.task-name small { font-size: 12px; font-weight: 400; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.task-does, .task-acts { flex: none; display: flex; align-items: center; gap: 8px; }
+
+/* Why none runs by itself now; what was written and not saved: a line over the page. */
+.all-held, .task-draft { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: var(--r-well); background: var(--sunk); font-size: 13px; }
+.all-held > :nth-child(2), .task-draft > .ell { flex: 1; }
+.all-held > .dot { flex: none; }
+.task-draft .link { flex: none; min-height: 24px; }
+/* What was spent today, and the day's limit for all of them. */
+.day-cap { display: grid; gap: 8px; }
+.day-cap > .meter { max-width: 320px; }
+.day-cap.over { --says: var(--wait); }
+
+/* ---------- One task, and a new one: what it does, then the sentence of what holds for it. */
+.task-what { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.task-says { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: start; }
+.task-says > p { margin: 0; padding: 4px 0; font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.task-says > p.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; overflow: hidden; padding-bottom: 0; margin-bottom: 4px; }
+.task-says > .icon { color: var(--fg-3); }
+.task-says > .link { justify-self: start; min-height: 24px; }
+.task-says-field { display: grid; gap: 4px; }
+.task-says-field > textarea { box-sizing: border-box; width: 100%; max-height: 40vh; padding: 6px 12px; border: 0; border-radius: var(--r-row); outline: 0; background: var(--sunk); font-size: 14px; line-height: 22px; resize: none; field-sizing: content; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.task-says-field > textarea[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--bad); }
+.task-says-field > small { font-size: 12px; line-height: 16px; color: var(--bad); }
+.task-what b { font-weight: 600; color: var(--fg); }
+.task-what .bad, .run .bad, .task-why.bad { color: var(--bad); }
+.task-alone { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+
+/* The last days, each pressed for its runs. */
+.month { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); margin: 0 -4px; }
+.month-ends { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.month-ends > .few { display: none; }
+.month > * { position: relative; display: grid; place-items: center; height: 28px; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent; }
+.month > button:hover { background: var(--hover-strong); }
+.month > button[aria-pressed="true"] { background: var(--sunk); box-shadow: inset 0 0 0 1px var(--fg-3); }
+.task-day { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); }
+.task-day.ok { background: var(--ok); }
+.task-day.bad, .task-day.hold { width: 9px; height: 9px; background: var(--bad); }
+.task-day.hold { background: var(--wait); }
+.task-day.missed { width: 9px; height: 9px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.task-day.idle { width: 3px; height: 3px; opacity: 0.6; }
+/* The first column holds the padding of the row it stands in. */
+.runs { display: grid; grid-template-columns: 16px max-content minmax(0, 1fr) max-content max-content; column-gap: 12px; margin: 0 -8px; }
+.runs > [role="row"] { position: relative; display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; height: 32px; padding: 0 8px; border-radius: var(--r-row); font-size: 13px; line-height: 32px; }
+.runs .slot { align-self: center; }
+.runs > .run:has(button):hover { background: var(--hover); }
+.runs > .run:has(button:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.runs > .runs-head { height: var(--h-s); font-size: 12px; line-height: var(--h-s); color: var(--fg-3); }
+.runs .r { text-align: right; }
+.run-said { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.run-said > span { min-width: 0; color: var(--fg-2); }
+.run-said > button { min-width: 0; padding: 0; border: 0; background: transparent; color: var(--fg); font-size: 13px; line-height: inherit; text-align: left; }
+.run-said > button:is(:active, :focus-visible) { transform: none; outline: none; }
+.run-said > button::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-row); }
+.run-said > small { flex: none; font-size: 12px; color: var(--fg-3); }
+
+/* ---------- A new one. */
+.task-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.task-form .task-named { max-width: 320px; }
+
+/* ---------- When it runs, at its word: the kinds, what each needs, the next times, and what is seldom changed. */
+.task-when { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.task-when .segmented { grid-auto-columns: auto; }
+.task-when .segmented button { padding: 0 6px; }
+.task-when input { font-variant-numeric: tabular-nums; }
+.task-when input.mono { font-family: var(--mono); font-size: 12px; }
+.task-when .choose { padding: 0 10px 0 12px; border-radius: var(--r-row); font-size: 13px; font-weight: 400; }
+.task-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.week-days .btn { padding: 0; justify-content: center; }
+.week-days .btn[aria-pressed="true"] { background: var(--fg); color: var(--on-fg); }
+.task-next-times { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.task-next-times.wrong { color: var(--bad); }
+.task-seldom { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; padding-top: 12px; box-shadow: 0 -1px 0 var(--edge); font-size: 12px; line-height: 16px; color: var(--fg-2); }
+.task-seldom > small { grid-column: 1 / -1; font-size: 12px; color: var(--fg-3); }
+
+@container set (max-width: 759px) {
+  .task-went { display: none; }
+}
+@container set (max-width: 479px) {
+  /* Two lines still: the days under the time, their last under its end. */
+  .task-head, .task-line { grid-template-columns: minmax(0, 1fr) minmax(0, var(--days)); column-gap: 12px; }
+  .task-head { height: auto; padding: 4px 0; }
+  .task-head > :first-child { grid-column: 1 / -1; }
+  .task-head > .task-days { grid-area: 2 / 2; }
+  .task-head > .task-next { display: none; }
+  .task-line > .days { grid-area: 2 / 2; }
+  .task-line > .task-next { grid-area: 1 / 2; }
+  .task-line > .task-soon { display: none; }
+  .task-line > .task-on { grid-area: 1 / 2; margin: -4px 0; }
+  .task-line > .task-does { grid-area: 4 / 1 / 5 / -1; }
+  .task-line[data-stand="needs"] { grid-template-rows: 20px 16px auto 32px; }
+  .task-line[data-stand="needs"] > .task-why { margin: 2px 0 0; }
+  .task-line > .task-does { align-self: end; }
+  /* Fourteen days there: each is wide enough for a finger. */
+  .month { grid-template-columns: repeat(14, minmax(0, 1fr)); }
+  .month > :nth-child(-n + 16), .month-ends > .all { display: none; }
+  .month-ends > .few { display: block; }
+  .runs { grid-template-columns: 16px max-content minmax(0, 1fr); }
+  .runs [role="row"] > .r { display: none; }
+}

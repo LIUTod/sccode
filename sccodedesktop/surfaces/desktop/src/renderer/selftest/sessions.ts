@@ -154,8 +154,8 @@ export const walk: AreaWalk = {
     'goals-listed': '每一個都有一個動作',
     'sessions-task': '一個任務：什麼時候、下次、做什麼、最近的運行',
     'task-runs': '運行記錄帶結果、用時、用量',
-    'sessions-task-form': '編輯：表單帶著原來的內容，讀成一句話',
-    'task-said': '一句話寫著每天 03:00 和下一次',
+    'sessions-task-form': '按句子裡的運行時間：在原處選',
+    'task-said': '六種頻率都在，寫著下一次',
     'sessions-task-week': '改成每週的兩天，選時區的列表打開',
     'task-week': '讀成每周二、周四；時區能搜索',
     'sessions-task-new': '新建：沒填的地方說出來',
@@ -832,10 +832,20 @@ async function tasks(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   all('[data-schedule]').find((one) => (one.textContent ?? '').includes('夜间测试'))?.querySelector<HTMLElement>('.task-name')?.click();
   await until(() => present('.runs .run'), 5000);
   await step('sessions-task', [['task-runs', () => all('.runs .run').length >= 2 && /夜间测试/.test(words('.page-name h3'))]]);
-  click('[data-act="edit"]');
-  await until(() => /每天 03:00/.test(words('.say b')) && /下一次：/.test(words('.say span')), 5000);
-  await step('sessions-task-form', [['task-said', () => /每天 03:00/.test(words('.say b')) && /下一次：/.test(words('.say span'))]]);
-  all('.task-form [role="radio"]')[2]?.click();
+  const says = (): string => words('.sentence-says');
+  const word = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-word="when"]');
+  const kind = (name: string): void => all('.task-when [role="radio"]').find((one) => one.textContent === name)?.click();
+  // A new one, what it runs on said word by word: some days of the week, in another zone; then the working days.
+  openTasks({ page: 'form' });
+  await until(() => present('.task-form textarea') && /新建任务/.test(words('.page-name h3')), 3000);
+  click('[data-act="save"]');
+  await until(() => present('.set-field.wrong'), 2000);
+  await step('sessions-task-new', [['task-wrong', () => /填写任务内容/.test(words('.set-field.wrong small'))]]);
+  setField('.task-form textarea', '检查依赖有没有已知漏洞，列出需要升级的');
+  word()?.click();
+  await until(() => present('.task-when'), 3000);
+  await step('sessions-task-form', [['task-said', () => /下一次：/.test(words('.task-next-times')) && all('.task-when [role="radio"]').length === 6]]);
+  kind('每周');
   await until(() => all('.week-days button').length === 7, 2000);
   for (const day of all('.week-days button').map((button) => button.textContent ?? '')) {
     const button = all('.week-days button').find((one) => one.textContent === day);
@@ -843,31 +853,24 @@ async function tasks(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
     button?.click();
     await pause(60);
   }
-  await until(() => /周二、周四/.test(words('.say b')), 3000);
-  const week = /周二、周四/.test(words('.say b'));
-  click('.task-form .part-more > button');
-  await until(() => present('.task-more .choose[aria-label^="时区"]'), 2000);
-  click('.task-more .choose[aria-label^="时区"]');
+  await until(() => /周二、周四/.test(says()), 3000);
+  const week = /周二、周四/.test(says());
+  click('.task-when .choose[aria-label^="时区"]');
   await until(() => all('.choices .choice').length > 100, 5000);
   setField('.choices .search', 'tokyo');
   await until(() => all('.choices .choice').length === 1, 3000);
   await step('sessions-task-week', [['task-week', () => week && all('.choices .choice').length === 1]]);
   press('Escape', document.querySelector('.choices .search'));
   await until(() => !present('.choices'), 2000);
-  click('[data-act="cancel"]');
-  openTasks({ page: 'form' });
-  await until(() => present('.task-form textarea') && /新建任务/.test(words('.page-name h3')), 3000);
-  click('[data-act="save"]');
-  await until(() => present('.set-field.wrong'), 2000);
-  await step('sessions-task-new', [['task-wrong', () => /填写任务内容/.test(words('.set-field.wrong small'))]]);
-  setField('.task-form textarea', '检查依赖有没有已知漏洞，列出需要升级的');
-  all('.task-form [role="radio"]')[1]?.click();
+  kind('工作日');
   await pause(150);
-  setField('.task-pair [inputmode="numeric"]', '09:30');
-  await until(() => /工作日 09:30/.test(words('.say b')) && /下一次：/.test(words('.say span')), 5000);
+  setField('.task-when [inputmode="numeric"]', '09:30');
+  await until(() => /工作日 09:30/.test(says()) && /下一次：/.test(words('.task-next-times')), 5000);
+  press('Escape', document.querySelector('.task-when [inputmode="numeric"]'));
+  await until(() => !present('.task-when'), 2000);
   click('[data-act="save"]');
-  await until(() => present('.task-acts'), 5000);
-  await step('sessions-task-made', [['task-made', () => /工作日 09:30/.test(words('.task-fact')) && /检查依赖/.test(words('.page-name h3'))]]);
+  await until(() => present('.task-acts [data-act="run"]'), 5000);
+  await step('sessions-task-made', [['task-made', () => /工作日 09:30/.test(says()) && /检查依赖/.test(words('.page-name h3'))]]);
   openTasks({ page: 'list' });
   actions.closePanel();
 }

@@ -13,6 +13,7 @@ export type Run = Extract<Response, { runs: unknown }>['runs'][number];
 
 /** How a run ended, or why there was none; `late`: how many hours late it would still have been made. */
 export function runWords(run: Run, late?: number): { readonly dot: string; readonly label: string; readonly why?: string; readonly bad?: true } {
+  if (run.state === undefined && run.session !== undefined) return { dot: 'unread', label: t('已运行') };
   if (run.state === undefined) return { dot: 'missed', label: t('错过'), ...(run.why === undefined ? {} : { why: missedWhy(run.why, late) }) };
   if (run.state === 'running') return { dot: 'running', label: t('运行中') };
   const label = run.capped === true ? t('已达到每日上限') : t(ENDS[run.state] ?? '');
@@ -26,11 +27,13 @@ export type Stand = 'needs' | 'on' | 'off';
 type Standing = Pick<ScheduleView, 'every' | 'last' | 'next' | 'paused'>;
 /** Its only time has gone by, or its rule has no more: it does not run again. `held`: all are paused, and none has a next time. */
 export const isOver = (schedule: Standing, held: boolean): boolean => schedule.next === undefined && schedule.paused === undefined && (!held || (schedule.every.kind === 'once' && schedule.last !== undefined));
-const ENDED_WELL: ReadonlySet<string> = new Set(['done', 'cut', 'stopped', 'running']);
+const ENDED_WELL: ReadonlySet<string | undefined> = new Set(['done', 'cut', 'stopped', 'running']);
+/** It failed, was missed, or spent its budget; of one whose session is gone nothing is known, and nothing is to be done. */
+const wants = (run: Run): boolean => (run.state === undefined ? run.session === undefined : !ENDED_WELL.has(run.state));
 /** `again`: what failed is being run again from here: it stays where it is until that ends. */
 export function standOf(schedule: Standing, last: Run | undefined, held: boolean, again = false): Stand {
   if (schedule.paused !== undefined) return 'off';
-  if (last !== undefined && (!ENDED_WELL.has(last.state ?? '') || (again && last.state === 'running'))) return 'needs';
+  if (last !== undefined && (wants(last) || (again && last.state === 'running'))) return 'needs';
   return isOver(schedule, held) ? 'off' : 'on';
 }
 const by = <T,>(key: (one: T) => string, turned = false) => (a: T, b: T): number => ((x, y) => (x === y ? 0 : x < y === turned ? 1 : -1))(key(a), key(b));

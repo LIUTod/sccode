@@ -1,51 +1,205 @@
-/** One scheduled task: what can be done with it, when it runs next, what it does and may do, how its last runs went. */
+/**
+ * One scheduled task: what it does, and in one sentence what holds for it, each changed where it stands and counted at
+ * once; when it runs next; and its runs of the last month, a dot for each day, with the last each one said.
+ */
 
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { duration } from '@sccode/session/words';
 
 import { bench } from '../bench.ts';
 import { Waiting } from '../controls.tsx';
-import { everyWords } from '../every.ts';
-import { Confirm, type At } from '../floating.tsx';
+import { everyOf } from '../every.ts';
+import { Confirm, Floating, Menu, type At } from '../floating.tsx';
 import { t } from '../i18n.ts';
+import { Icon } from '../icons.tsx';
 import { tokens } from '../meters.ts';
-import { MODES } from '../modes.ts';
 import { Part } from '../sections.tsx';
-import { useShutIn } from '../shutin.ts';
+import { Sentence, Typing, useChanges } from '../sentence.tsx';
 import { useMinute } from '../still.ts';
-import { actions, useStore } from '../store.ts';
-import { keepDraft, LATE_HOURS, type Schedule } from '../taskdrafts.ts';
-import { isOver, runWords, type Run } from '../taskrows.ts';
+import { actions } from '../store.ts';
+import { countWords, daysOf, dayWords } from '../taskdays.ts';
+import { differs, draftOf, drafts, keepDraft, type Draft, type Schedule } from '../taskdrafts.ts';
+import { amountOf, isOver, runWords, type Run } from '../taskrows.ts';
 import { useRuns } from '../taskruns.ts';
 import { openTasks } from '../taskview.ts';
-import { dayAndTime, dayName, soon, weekdayOf } from '../when.ts';
-import { folderName } from '../workbench.tsx';
-import { localZone, zoneName } from '../zones.ts';
-import { alone } from './taskform.tsx';
-import { Fact, nameOf, TasksPage, useHeld } from './taskparts.tsx';
+import { amid, dayAndTime, dayName, soon, weekdayOf } from '../when.ts';
+import { localZone } from '../zones.ts';
+import { Month } from './taskdots.tsx';
+import { isLeft, nameOf, saveTask, TasksPage, useHeld, type ScheduleForm } from './taskparts.tsx';
+import { Alone, budgetWords, modeWords, taskSays, useProjects, useWords, whenWords } from './tasksays.tsx';
 import { PauseAll } from './taskstogether.tsx';
+import { askNext, hoursOf, useNext, When } from './taskwhen.tsx';
 
-/** How many of its last runs are listed. */
+/** How many of its last runs are listed, and of how many days there is a dot. */
 const RUNS = 10;
+const DAYS = 30;
 
-function Ran({ run, late, now }: { readonly run: Run; readonly late: number; readonly now: Date }) {
-  const said = runWords(run, late);
+/** One change of the task: under which word, what it was and is, and what is saved for it and for the way back. */
+interface Step {
+  readonly word: string;
+  readonly label: string;
+  readonly was: string;
+  readonly now: string;
+  readonly to: ScheduleForm;
+  readonly from: ScheduleForm;
+}
+
+/** What is changed of when it runs counts by itself, what is typed once the field is left; nothing by which it would never run. */
+function Rhythm({ schedule, count, close }: { readonly schedule: Schedule; readonly count: (its: Draft) => Promise<void>; readonly close: () => void }) {
+  const [draft, setDraft] = useState(() => draftOf(schedule));
+  const next = useNext(draft);
+  const latest = useRef(draft);
+  /** Changed, and not counted yet. */
+  const open = useRef(false);
+  /** One after the other: each is counted against the task as the one before it left it. */
+  const going = useRef(Promise.resolve());
+  const settle = (): void => {
+    if (!open.current) return;
+    open.current = false;
+    const its = latest.current;
+    going.current = going.current.then(async () => {
+      const next = await askNext(its);
+      if (its === latest.current && next !== undefined && next.bad === undefined && next.times.length > 0) await count(its);
+    });
+  };
+  useEffect(() => settle, []);
+  const put = (to: Partial<Draft>, typing = false): void => {
+    latest.current = { ...latest.current, ...to };
+    setDraft(latest.current);
+    open.current = true;
+    if (!typing) settle();
+  };
+  return <When draft={draft} next={next} put={put} done={settle} drop={() => (open.current = false)} close={close} />;
+}
+
+/** What the task says: whole where it is short; pressed, it is written on where it stands, and counts once it is left. */
+function Words({ schedule, writing, onWriting, count }: { readonly schedule: Schedule; readonly writing: boolean; readonly onWriting: (on: boolean) => void; readonly count: (task: string) => Promise<boolean> }) {
+  const [typed, setTyped] = useState(schedule.task);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLParagraphElement>(null);
+  const [long, setLong] = useState(false);
+  const [whole, setWhole] = useState(false);
+  /** Typed, and not counted yet. */
+  const open = useRef<string | undefined>(undefined);
+  const write = (text: string): void => {
+    open.current = text;
+    setTyped(text);
+    // Kept as it is written: the program may end meanwhile.
+    keepDraft(schedule.id, { ...draftOf(schedule), task: text });
+  };
+  const end = (keep: boolean): void => {
+    const its = open.current;
+    open.current = undefined;
+    if (its === undefined) return;
+    // Let go of only once it is saved, and not when more was written meanwhile.
+    const drop = (): void => (drafts.get().of[schedule.id]?.task === its ? keepDraft(schedule.id, undefined) : undefined);
+    if (!keep || its.trim() === '' || its.trim() === schedule.task) drop();
+    else void count(its.trim()).then((saved) => (saved ? drop() : undefined));
+  };
+  const latest = useRef(end);
+  latest.current = end;
+  useEffect(() => () => latest.current(true), []);
+  useLayoutEffect(() => {
+    if (!writing) return;
+    setTyped(schedule.task);
+    field.current?.focus({ preventScroll: true });
+    field.current?.setSelectionRange(schedule.task.length, schedule.task.length);
+  }, [writing]);
+  useLayoutEffect(() => {
+    const its = box.current;
+    if (its === null) return;
+    const look = (): void => setLong(its.scrollHeight > its.clientHeight + 1);
+    look();
+    const watch = new ResizeObserver(look);
+    watch.observe(its);
+    return () => watch.disconnect();
+  }, [writing, whole, schedule.task]);
+  const leave = (keep: boolean): void => {
+    end(keep);
+    onWriting(false);
+  };
+  const keys = (event: KeyboardEvent): void => {
+    if (event.nativeEvent.isComposing) return;
+    const done = event.key === 'Enter' && (event.metaKey || event.ctrlKey) && typed.trim() !== '';
+    if (!done && event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    leave(done);
+  };
+  if (writing)
+    return (
+      <div className="task-says-field">
+        <textarea ref={field} rows={3} value={typed} aria-label={t('任务内容')} aria-invalid={typed.trim() === ''} onChange={(event) => write(event.target.value)} onKeyDown={keys} onBlur={(event) => isLeft(event) && leave(true)} />
+        {typed.trim() === '' ? <small role="alert">{t('填写任务内容')}</small> : null}
+      </div>
+    );
   return (
-    <div className="run" role="row">
+    <div className="task-says">
+      <p ref={box} className={whole ? undefined : 'cut'} onClick={() => getSelection()?.isCollapsed !== false && onWriting(true)}>
+        {schedule.task}
+      </p>
+      <button type="button" className="icon" data-act="edit" aria-label={t('编辑任务内容')} title={t('编辑任务内容')} onClick={() => onWriting(true)}>
+        <Icon name="rename" />
+      </button>
+      {!long && !whole ? null : (
+        <button type="button" className="link" data-act="whole" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? t('收起') : t('显示全部')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** When it runs next, or why it does not. */
+function NextRun({ schedule, now, gone }: { readonly schedule: Schedule; readonly now: Date; readonly gone: boolean }) {
+  const held = useHeld();
+  const problem = bench.use((state) => state.together.problem);
+  const next = schedule.next === undefined ? undefined : soon(schedule.next, now);
+  if (gone) return <span className="bad">{t('文件夹不存在，需选择其他项目')}</span>;
+  if (schedule.paused !== undefined) return <span data-next="">{t('{when} 起已停用', { when: amid(dayAndTime(schedule.paused, now)) })}</span>;
+  if (held && !isOver(schedule, held))
+    return (
+      <>
+        <span data-next="">{problem === undefined ? t('全部定时任务已暂停') : t('设置文件 settings.json 无法使用')}</span>
+        {problem === undefined ? <PauseAll /> : null}
+      </>
+    );
+  if (next === undefined) return <span data-next="">{t('不再运行')}</span>;
+  const { date } = dayName(schedule.next!, now);
+  return (
+    <span data-next="">
+      {t('下次运行')} <b>{next.at}</b> {[[date, weekdayOf(new Date(schedule.next!))].filter((part) => part !== undefined).join(' '), next.left].join(t('，'))}
+    </span>
+  );
+}
+
+function Ran({ run, late, now }: { readonly run: Run; readonly late: number | undefined; readonly now: Date }) {
+  const { dot, label, why, bad } = runWords(run, late);
+  // Its last words say how it went better than that it is done; what went wrong, and what was refused, is said first.
+  const words = [run.state === 'done' && run.said !== undefined ? undefined : label, why, bad === true ? undefined : run.said].filter((part) => part !== undefined);
+  const said = `${words.length > 1 && (bad === true || run.session === undefined) ? `${words[0]!}${t('：')}${words.slice(1).join(' · ')}` : words.join(' · ')}`;
+  const gone = run.gone === true ? ` · ${t('会话已删除')}` : '';
+  return (
+    <div className="run" role="row" data-state={run.state ?? (run.session === undefined ? 'missed' : 'unknown')}>
       <span className="slot" role="cell">
-        <i className={`dot ${said.dot}`} />
+        <i className={`dot ${dot}`} role="img" aria-label={label} title={label} />
       </span>
       <span className="time" role="cell">
         {dayAndTime(run.due ?? run.at, now)}
       </span>
-      <span className="st" role="cell">
-        <span className={said.bad === true ? 'bad' : undefined}>{run.due === undefined && run.session !== undefined ? t('{how}（手动）', { how: said.label }) : said.label}</span>
-        {said.why === undefined ? null : (
-          <small className="ell" title={said.why}>
-            {said.why}
-          </small>
+      <span role="cell" className="run-said">
+        {run.session === undefined || run.gone === true ? (
+          <span className="ell" title={said}>
+            {said}
+            {gone}
+          </span>
+        ) : (
+          <button type="button" className={bad === true ? 'ell bad' : 'ell'} title={said} aria-label={`${said}, ${t('查看会话|run')}`} onClick={() => void actions.open(run.session!)}>
+            {said}
+          </button>
         )}
+        {run.due === undefined && run.session !== undefined ? <small>{t('手动')}</small> : null}
       </span>
       <span className="time r" role="cell">
         {run.ms === undefined ? '—' : duration(run.ms)}
@@ -53,115 +207,179 @@ function Ran({ run, late, now }: { readonly run: Run; readonly late: number; rea
       <span className="time r" role="cell">
         {run.tokens === undefined ? '—' : tokens(run.tokens)}
       </span>
-      <span role="cell">
-        {run.session === undefined ? null : (
-          <button type="button" className="link" onClick={() => void actions.open(run.session!)}>
-            {t('查看会话|run')}
-          </button>
-        )}
-      </span>
     </div>
   );
 }
 
-export function OneTask({ schedule }: { readonly schedule: Schedule }) {
+export function OneTask({ schedule, day }: { readonly schedule: Schedule; readonly day: string | undefined }) {
   const now = useMinute(true);
-  const runs = useRuns(schedule.id, RUNS);
-  const shutIn = useShutIn();
+  const [chosen, setChosen] = useState(day);
+  const known = useRuns(schedule.id, { limit: RUNS, days: DAYS, day: chosen });
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState<At | undefined>();
-  const held = useHeld();
-  const problem = bench.use((state) => state.together.problem);
-  const gone = useStore((state) => state.projectViews.find((one) => one.path === schedule.project)?.there === false);
-  const next = schedule.next === undefined ? undefined : soon(schedule.next, now);
-  const late = schedule.lateHours ?? LATE_HOURS;
+  const [writing, setWriting] = useState(false);
+  const [menu, setMenu] = useState<At | undefined>();
+  const [asking, setAsking] = useState<'name' | 'remove' | undefined>();
+  const more = useRef<HTMLButtonElement>(null);
+  const changes = useChanges();
+  const draft = draftOf(schedule);
+  const { called, gone } = useProjects(schedule.project);
   const list = (): void => openTasks({ page: 'list' });
+
+  const why = async (set: ScheduleForm): Promise<string | undefined> => ((answer) => ('why' in answer ? answer.why : undefined))(await saveTask(set, schedule.id));
+  /** Whether it was saved; why not is said under the sentence. */
+  const change = async ({ to, from, ...step }: Step): Promise<boolean> => {
+    let failed: string | undefined;
+    await changes.change({ ...step, back: () => why(from) }, async () => (failed = await why(to)));
+    return failed === undefined;
+  };
+  const put = (to: Partial<Draft>): void => {
+    if (to.project !== undefined) void change({ word: 'project', label: t('所在项目'), was: called(schedule.project), now: called(to.project), to: { project: to.project }, from: { project: schedule.project } });
+    if (to.mode !== undefined) void change({ word: 'mode', label: t('权限'), was: modeWords(draft.mode), now: modeWords(to.mode), to: { mode: to.mode === 'ask' ? null : to.mode }, from: { mode: schedule.mode ?? null } });
+    if (to.budget !== undefined) void change({ word: 'budget', label: t('每次的预算'), was: budgetWords(schedule.budget), now: budgetWords(amountOf(to.budget)!), to: { budget: amountOf(to.budget)! }, from: { budget: schedule.budget } });
+  };
+  /** Against the task as it stands by now, not as it was drawn: a change made a moment ago is in it. */
+  const count = async (its: Draft): Promise<void> => {
+    const stands = bench.get().schedules.find((one) => one.id === schedule.id);
+    if (stands === undefined) return;
+    const was = draftOf(stands);
+    const every = everyOf(its.every)!;
+    const zone = stands.timeZone ?? localZone();
+    if (its.lateHours !== was.lateHours) await change({ word: 'late', label: t('错过后的补做时限'), was: hoursOf(Number(was.lateHours)), now: hoursOf(Number(its.lateHours)), to: { lateHours: Number(its.lateHours) }, from: { lateHours: stands.lateHours ?? null } });
+    if (JSON.stringify(every) !== JSON.stringify(stands.every) || its.timeZone !== zone) await change({ word: 'when', label: t('运行时间'), was: whenWords(was), now: whenWords(its), to: { every, timeZone: its.timeZone }, from: { every: stands.every, timeZone: zone } });
+  };
+  const [saving, setSaving] = useState(false);
+  const write = async (task: string): Promise<boolean> => {
+    const first = schedule.task.split('\n')[0]!;
+    setSaving(true);
+    return change({ word: 'task', label: t('任务内容'), was: first, now: task === schedule.task ? first : task, to: { task }, from: { task: schedule.task } }).finally(() => setSaving(false));
+  };
+  const words = useWords(draft, { put, opens: (close) => <Rhythm schedule={schedule} count={count} close={close} /> });
   const ask = async (request: Parameters<typeof actions.ask>[0]): Promise<void> => {
     setBusy(true);
     const answer = await actions.ask(request);
     setBusy(false);
     actions.fail(t('操作未完成'), 'error' in answer ? answer.error : undefined);
   };
+
+  /** Written and not saved: the program ended meanwhile, or it could not be saved. */
+  const kept = drafts.use((now) => now.of[schedule.id]);
+  const unsaved = !writing && !saving && kept !== undefined && differs(kept, draft) && everyOf(kept.every) !== undefined && amountOf(kept.budget) !== undefined && kept.task.trim() !== '';
+  const saveKept = async (): Promise<void> => {
+    const its = kept!;
+    const failed = await why({ name: its.name, task: its.task, project: its.project, every: everyOf(its.every)!, timeZone: its.timeZone, budget: amountOf(its.budget)!, lateHours: Number(its.lateHours), mode: its.mode === 'ask' ? null : its.mode });
+    if (failed === undefined) keepDraft(schedule.id, undefined);
+    actions.fail(t('未能更改任务'), failed);
+  };
+
+  const days = daysOf(known?.days[schedule.id], schedule.created, now, DAYS);
+  const counted = countWords(days);
+  const off = schedule.paused !== undefined;
   return (
-    <TasksPage name={nameOf(schedule)} back={{ name: t('定时任务'), run: list }}>
-      <div className="task-acts">
-        <button type="button" className="btn primary" data-act="run" disabled={busy || gone} title={t('在新会话中运行一次，不改变下次运行的时间')} onClick={() => void ask({ kind: 'run-schedule', schedule: schedule.id })}>
-          {t('立即运行')}
-        </button>
-        <button type="button" className="btn quiet" data-act="edit" onClick={() => openTasks({ page: 'form', id: schedule.id })}>
-          {t('编辑')}
-        </button>
-        <button type="button" className="btn quiet" data-act="pause" disabled={busy} title={schedule.paused === undefined ? t('停用后不再按时运行，重新启用后恢复') : undefined} onClick={() => void ask({ kind: 'save-schedule', schedule: schedule.id, set: { paused: schedule.paused === undefined } })}>
-          {schedule.paused === undefined ? t('停用') : t('启用')}
-        </button>
-        <span className="spacer" />
-        <button type="button" className="btn quiet danger" data-act="remove" disabled={busy} onClick={(event) => setAsking(event.currentTarget)}>
-          {t('删除')}
-        </button>
+    <TasksPage
+      name={nameOf(schedule)}
+      back={{ name: t('定时任务'), run: list }}
+      side={
+        <span className="task-acts">
+          <button type="button" className="btn primary" data-act="run" disabled={busy || gone.has(schedule.project)} title={t('在新会话中运行一次，不改变下次运行的时间')} onClick={() => void ask({ kind: 'run-schedule', schedule: schedule.id })}>
+            {t('立即运行')}
+          </button>
+          <button type="button" className="btn quiet" data-act="pause" disabled={busy} title={off ? undefined : t('停用后不再按时运行，重新启用后恢复')} onClick={() => void ask({ kind: 'save-schedule', schedule: schedule.id, set: { paused: !off } })}>
+            {off ? t('启用') : t('停用')}
+          </button>
+          <button type="button" className="icon" ref={more} data-act="more" aria-haspopup="menu" aria-label={t('{name}：更多操作', { name: nameOf(schedule) })} title={t('更多操作')} onClick={(event) => setMenu(event.currentTarget)}>
+            <Icon name="more" />
+          </button>
+        </span>
+      }
+    >
+      {!unsaved ? null : (
+        <div className="task-draft" role="status">
+          <span className="ell">{t('有未保存的修改')}</span>
+          <button type="button" className="link" data-act="save-kept" onClick={() => void saveKept()}>
+            {t('保存修改')}
+          </button>
+          <button type="button" className="link quiet" onClick={() => keepDraft(schedule.id, undefined)}>
+            {t('放弃修改')}
+          </button>
+        </div>
+      )}
+      <div className="task-what">
+        <Words schedule={schedule} writing={writing} onWriting={setWriting} count={write} />
+        <Sentence label={nameOf(schedule)} text={taskSays()} words={words} changes={changes}>
+          <NextRun schedule={schedule} now={now} gone={gone.has(schedule.project)} />
+        </Sentence>
+        <Alone mode={draft.mode} />
       </div>
-      <Part name={t('运行时间')}>
-        <Fact name={t('下次运行')}>
-          <span data-next="">
-            {schedule.paused !== undefined ? (
-              t('已停用|tasks')
-            ) : held && !isOver(schedule, held) ? (
-              problem === undefined ? t('全部定时任务已暂停') : t('设置文件 settings.json 无法使用')
-            ) : next === undefined ? (
-              t('不再运行')
-            ) : (
-              <>
-                <b>{next.at}</b>
-                <small>{[dayName(schedule.next!, now).date, weekdayOf(new Date(schedule.next!)), next.left].filter((part) => part !== undefined).join(' · ')}</small>
-              </>
-            )}
-          </span>
-          {schedule.paused === undefined && held && problem === undefined ? <PauseAll /> : null}
-        </Fact>
-        <Fact name={t('频率')}>{schedule.timeZone === undefined || schedule.timeZone === localZone() ? everyWords(schedule.every) : t('{when}，{zone}', { when: everyWords(schedule.every), zone: zoneName(schedule.timeZone) })}</Fact>
-        <Fact name={t('错过时')}>{t('{n} 小时内补做', { n: late })}</Fact>
-      </Part>
-      <Part name={t('任务内容')}>
-        <div className="task-text">{schedule.task}</div>
-        <Fact name={t('项目')} title={schedule.project}>
-          {folderName(schedule.project)}
-          {gone ? <small className="bad">{t('文件夹不存在，编辑后可更换')}</small> : null}
-        </Fact>
-        <Fact name={t('权限')}>
-          {t(MODES[schedule.mode ?? 'ask'].name)}
-          <small>{alone(schedule.mode ?? 'ask', shutIn)}</small>
-        </Fact>
-        <Fact name={t('每次的预算')}>{t('{n} token', { n: tokens(schedule.budget) })}</Fact>
-      </Part>
-      <Part name={runs !== undefined && runs.length === RUNS ? t('最近 {n} 次运行', { n: RUNS }) : t('最近的运行')}>
-        {runs === undefined ? (
+      <Part
+        name={chosen === undefined ? t('最近的运行') : t('{day}的运行', { day: dayWords(chosen, now) })}
+        note={chosen !== undefined || counted === '' ? undefined : `${t('近 {n} 天', { n: DAYS })}${t('：')}${counted}`}
+        side={
+          chosen === undefined ? undefined : (
+            <button type="button" className="link" data-act="all-days" onClick={() => setChosen(undefined)}>
+              {t('最近的运行')}
+            </button>
+          )
+        }
+      >
+        {known === undefined ? (
           <div className="late">
             <Waiting />
           </div>
-        ) : runs.length === 0 ? (
+        ) : known.runs.length === 0 && chosen === undefined ? (
           <p className="part-none">{t('尚未运行。')}</p>
         ) : (
-          <div className="runs" role="table" aria-label={t('最近的运行')}>
-            <div className="runs-head" role="row">
-              <span role="columnheader" aria-label={t('状态')} />
-              <span role="columnheader">{t('时间')}</span>
-              <span role="columnheader">{t('结果')}</span>
-              <span role="columnheader" className="r">
-                {t('用时')}
-              </span>
-              <span role="columnheader" className="r">
-                {t('用量')}
-              </span>
-              <span role="columnheader" aria-label={t('会话')} />
+          <>
+            <Month days={days} now={now} value={chosen} onChange={setChosen} />
+            <div className="runs" role="table" aria-label={t('最近的运行')}>
+              <div className="runs-head" role="row">
+                <span role="columnheader" aria-label={t('状态')} />
+                <span role="columnheader">{t('时间')}</span>
+                <span role="columnheader">{t('结果')}</span>
+                <span role="columnheader" className="r">
+                  {t('用时')}
+                </span>
+                <span role="columnheader" className="r">
+                  {t('用量')}
+                </span>
+              </div>
+              {known.runs.map((run) => (
+                <Ran key={run.at} run={run} late={schedule.lateHours} now={now} />
+              ))}
             </div>
-            {runs.map((run) => (
-              <Ran key={run.at} run={run} late={late} now={now} />
-            ))}
-          </div>
+          </>
         )}
       </Part>
-      {asking === undefined ? null : (
+      {menu === undefined ? null : (
+        <Menu
+          at={menu}
+          label={t('更多操作')}
+          items={[
+            { id: 'edit', icon: 'doc', name: t('编辑任务内容'), run: () => setWriting(true) },
+            { id: 'name', icon: 'rename', name: t('重命名'), run: () => setAsking('name') },
+            null,
+            { id: 'remove', icon: 'trash', name: t('删除'), danger: true, run: () => setAsking('remove') },
+          ]}
+          onClose={() => setMenu(undefined)}
+        />
+      )}
+      {asking !== 'name' ? null : (
+        <Floating at={more.current!} role="dialog" className="sentence-field" label={t('名称')} first="input" inside onClose={() => setAsking(undefined)}>
+          <Typing
+            its={{
+              label: t('名称'),
+              shown: nameOf(schedule),
+              typed: schedule.name ?? '',
+              placeholder: t('默认取第一行'),
+              refuse: () => undefined,
+              onChange: (name) => change({ word: 'name', label: t('名称'), was: nameOf(schedule), now: name.trim() === '' ? nameOf({ ...schedule, name: undefined }) : name.trim(), to: { name: name.trim() }, from: { name: schedule.name ?? '' } }),
+            }}
+            close={() => setAsking(undefined)}
+          />
+        </Floating>
+      )}
+      {asking !== 'remove' ? null : (
         <Confirm
-          at={asking}
+          at={more.current!}
           title={t('删除「{name}」？', { name: nameOf(schedule) })}
           text={t('删除后不再运行，已运行的会话保留。')}
           yes={t('删除')}
