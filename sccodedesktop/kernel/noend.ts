@@ -33,22 +33,22 @@ export function announces(text: string): boolean {
   const at = clauses.findIndex((clause) => SAYS.some((one) => one.test(clause)) && !DONE.test(clause));
   if (at < 0) return false;
   // It goes on once the person has done what it asks of them: 请先告诉我用哪个，我再继续.
-  const ahead = clauses.slice(0, at);
+  const ahead = clauses.slice(0, at).filter((clause) => !OWN.test(clause));
   if (ahead.some((clause) => ASKS.test(clause))) return false;
-  return !AFTER.test(clauses[at]!) || !(ahead.some((clause) => THEIRS.test(clause)) || sentences.some((sentence) => clausesOf(sentence).some((clause) => ASKS.test(clause))));
+  return !AFTER.test(clauses[at]!) || !(ahead.some((clause) => THEIRS.test(clause)) || sentences.some((sentence) => clausesOf(sentence).some((clause) => ASKS.test(clause) && !OWN.test(clause))));
 }
 /** What a sentence is made of, without what asks for no more than a moment. */
 const clausesOf = (sentence: string): string[] =>
   sentence
-    .split(/[，,；;、]/u)
-    .map((clause) => clause.replace(/^[\s*_`>#\-–—]+/u, ''))
+    .split(/[，,；;、—–]/u)
+    .map((clause) => clause.replace(/^[\s*_`>#-]+|\s+$/gu, ''))
     .filter((clause) => !MOMENT.test(clause));
 
 /** 请稍等, 给我一点时间, "give me a moment": no one is waited for. */
 const MOMENT =
   /^(?:请|麻烦)?[你您]?(?:再|先|耐心)*(?:稍?等等?我?|稍候|多?给我)\s*(?:[一几两半\d]*\s*(?:个|点儿?|些)?\s*(?:下|时间|会儿?|片刻|分钟|秒钟?|小时)+)?[。！!….~～]*$|^(?:please )?(?:wait|hold on|hang on|bear with me|one moment|(?:just )?(?:give|allow) me|just)(?: just)?(?: for)?(?: (?:a few|a|one|some|another)(?: more)? (?:moment|minute|second|sec|bit|time|while)s?)?(?: please)?[.!…]*$/iu;
 
-const WORK = '看|查|读|跑|改|写|测|试|装|找|搜|修|建(?!议)|加|删|补|运行|执行|确认|处理|实现|验证|更新|打开|创建|生成|分析|排查|核对|梳理|整理|启动|重启|定位|对比|动手|开始|继续|调整|重构|了解|熟悉|做';
+const WORK = '看|查|读|跑|改|写|测|试|装|找|搜|修|建(?!议)|加|删|补|运行|执行|确认|处理|实现|验证|更新|打开|创建|生成|分析|排查|核对|梳理|整理|启动|重启|定位|对比|换|动手|开始|继续|调整|重构|了解|熟悉|做';
 const DOES = 'check|look|take a|run|start|begin|investigate|fix|update|read|search|open|try|inspect|review|test|write|create|add|implement|find|explore|examine|debug|verify|edit|change|install|build|make|fetch|analy[sz]e|rename|remove|move|refactor|set up|apply|trace|compare|continue|proceed|get|do';
 /** What may stand before the step, up to so many characters: nothing that turns it into what it will not do. */
 const before = (most: number, but = ''): string => `(?:(?!不|别|没${but})[^。]){0,${String(most)}}?`;
@@ -60,20 +60,24 @@ const SAYS: readonly RegExp[] = [
   new RegExp(`^(?:(?:ok(?:ay)?|sure|now|next|first|then|great|alright|so|and)\\s+)*(?:let me|let's|i'll|i’ll|i will|i'm going to|i’m going to|i am going to|i'm about to)\\s+(?:(?:now|first|then|next|just|also|quickly|start by|begin by|go ahead and)\\s+)*(?:${DOES})\\b`, 'iu'),
   /^(?:now |next )?(?:checking|running|reading|looking|searching|fixing|updating|testing|writing|building|installing|opening|creating|starting)\b.*(?:\bnow|…|\.\.\.)$/iu,
 ];
-/** What the model looks into or settles for itself: "confirm the root cause", "pick the simplest fix". */
-const OWN = '(?:root )?causes?|reasons?|bugs?|issues?|problems?|fix|hypothesis|theory|assumptions?|repro(?:duction)?|behaviou?r|simplest|smallest|easiest|safest';
 /** Asked of the person: to tell, give, choose, allow or do something. Not 请求, 请注意 or "please note", which ask for nothing. */
 const ASKS = new RegExp(
   [
     '^(?:(?:那么?|所以|不过|但是?|现在|先)\\s*)*(?:请(?!求|放心|看|稍|注意|留意|记住|参[考阅见]|见|知悉|忽略|允许我(?!们)|耐心|谅解|原谅)|麻烦(?!在|的|是|了)|劳驾|烦请|(?:请.{0,40})?(?:告诉|回复|答复|通知)我(?!们)|[跟和]我说|(?:发|传|贴|交)?给我(?!的|们)|发我|把.{1,30}(?:发|传|贴|交|告诉)(?:给)?我(?!们))',
-    `^(?:(?:so|but|and|now|first)\\s+)*(?:please\\b(?! (?:hold|bear|note|see|ignore|allow me|excuse|forgive|remember|be (?:aware|patient|advised))\\b)|(?:tell|give|send|show) me\\b|(?:choose|pick|confirm|decide|specify|provide)\\b(?!.*\\b(?:${OWN})\\b))`,
+    `^(?:(?:so|but|and|now|first)\\s+)*(?:please\\b(?! (?:hold|bear|note|see|ignore|allow me|excuse|forgive|remember|be (?:aware|patient|advised))\\b)|(?:tell|give|send|show) me\\b|(?:choose|pick|confirm|decide|specify|provide)\\b)`,
   ].join('|'),
   'iu',
 );
-/** The person's too, where what comes after it is 我再: 选一个方案，我再开始. Not what the model sees to itself: 先确认原因，我再改. */
-const THEIRS = /^(?:(?:那么?|所以|现在|首先|先)\s*)*(?:确认|选|挑|决定|指定|提供|填|登录|授权|允许|同意|批准)(?!.*(?:原因|根因|问题|测试|通过|复现|结果|影响|改动|代码|日志|接口|行为|逻辑|情况|没有|已|了|最))/u;
-/** What follows on something before it: 我再继续, then I'll. */
-const AFTER = /^(?:然后|之后)?我们?(?:就|才|会|将)*再|^(?:and )?then\b/iu;
+/**
+ * The person's too, before a step that follows on it: whoever says "I" only there has someone else do what comes first,
+ * whatever it is (选一个方案，我来实现; "restart the app, then I'll test"). How things stand is no such thing: 测试失败，我再看看.
+ */
+const THEIRS =
+  /^(?:(?:那么?|所以|现在|首先)\s*)*(?:登录|授权|批准|同意|允许|回复|(?:先\s*)?(?:把|确认|确定|选|挑|决定|指定|提供|填|输入|备份|停|关|重启)(?!.*(?:(?<!没)有问题|是|被|了|已|失败))|先(?!.*(?:了|已)))|^(?:(?:so|but|and|now|first)\s+)*(?!(?:i|we|let|the|an?|this|that|these|those|it|there|please|first|next|now|\w+(?:ing|ed))\b)\w+\s+\S/iu;
+/** But not what the model sees to for itself: 先确认原因，我再改; "confirm the root cause, then I'll fix it". */
+const OWN = /原因|根因|复现|影响|通过|^(?!.*\b(?:which|or)\b)(?:\w+ ){0,1}(?:confirm|pick|choose|find|reproduce)\b.*\b(?:causes?|bugs?|problem|repro|simplest|smallest|easiest|safest|pass)\b/iu;
+/** What follows on something before it: 我再继续, 我来改, then I'll. Not 我先, 我现在. */
+const AFTER = /^(?:然后|之后|接着)?我们?(?:就|才|会|将|来|马上|立刻|立即|这就|继续|接着)*(?:再|就|来|马上|立刻|立即|这就|继续|接着)|^(?:and )?then\b/iu;
 /** Done, not about to be: 我先跑了一遍. */
 const DONE = /已|刚|了(?!解)/u;
 /** Advice, an offer, a condition, a wait, a goodbye, or what is left for another time: what comes next is someone else's. */

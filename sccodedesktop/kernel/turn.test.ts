@@ -243,6 +243,9 @@ describe('an answer that is no end', () => {
     // Asked only for a moment: no one is waited for.
     '请给我一点时间，我先看代码。', '请稍等，我先跑测试。', '稍等片刻，我来查一下日志。', '请再给我 5 分钟，我先看完这几个文件。', 'Please wait, let me check the logs.', "Please give me a moment, I'll check the logs.", "Hold on, I'll look at the parser.",
     '先确认一下原因，然后我再修复。', "Confirm the bug first, then I'll write the fix.",
+    // What it looks into for itself, how things stand, and a dash between.
+    '确认是端口占用，我来改配置。', '确认了，我来改。', '测试失败，我再看看。', '启动失败，我马上查日志。', '编译不过，我来改。', '改动很小，我来做。', '看起来是配置错了，我来改。', '端口被占用，我来换一个。', '先复现问题，我再修复。', '把日志看了一遍，我再检查配置。',
+    "The build is broken; I'll fix it now.", "Checking the config, then I'll run the tests.", "Confirm the tests pass, then I'll update the docs.", 'Wait — let me check the config first.', '等等——我再看看配置。', "Found it — I'll fix the parser now.",
     'OK, let me check the logs.', "Found it. I'll fix the parser now.", 'Now let me run the tests', "I'm going to update the config.", 'Running the tests now', 'Here is what I will change:',
   ])('is about to: %s', (text) => expect(announces(text)).toBe(true));
 
@@ -262,6 +265,10 @@ describe('an answer that is no end', () => {
     // Theirs to say or to do, whatever words it is asked for in.
     "Provide the API key, then I'll run the tests.", "Confirm the port, then I'll start the server.", "Choose the database, then I'll write the migration.", "Pick A or B. Then I'll start.", "Specify the region, then I'll run the deploy.",
     "Please allow the command. Then I'll run it.", '请允许这个命令，我再运行测试。', '请允许安装依赖，我再继续。', '请注意选择一个方案告诉我，我再动手。', '给我最近一分钟的日志，我来查一下。', '确认一下端口，我再启动。', '选一个方案，我再开始写。',
+    // What stands before "then I" is the person's, whatever has to be done.
+    "Choose which issue to start with, then I'll fix it.", "Specify which behavior is right, then I'll update the code.", "Decide on the simplest or the complete one, then I'll start.", "Specify the expected behavior, then I'll add the test.",
+    "Provide the reason for the change, then I'll write the commit message.", "Provide the issue link, then I'll read it.", "Pick a fix, then I'll implement it.", "Confirm the assumptions above, then I'll start.", "Approve the command, then I'll run it.", "Restart the app, then I'll test again.", "Log in once, then I'll continue.", "Run `gh auth login`, then I'll open the pull request.",
+    '确认一下接口地址，我再继续。', '提供日志，我再排查。', '选一个测试框架，我再开始写。', '登录好了，我再继续。', '确认无误，我就开始删除。', '选一个方案，我来实现。', '选 A 或 B，我马上改。', '先备份数据库，我再运行迁移。', '把服务停掉，我再改配置。', '回复确认，我再执行删除。', '确认没有问题，我就开始改。', '先把数据库备份一下，然后我再运行迁移。',
     'Put this in the file:\n\n```yaml\nservices:\n```',
   ])('is an end: %s', (text) => expect(announces(text)).toBe(false));
 });
