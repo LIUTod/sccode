@@ -19,8 +19,10 @@ describe('a run, in words', () => {
     expect(runWords({ ...run, session: 'a' })).toEqual({ dot: 'unread', label: '已运行' });
     expect(runWords({ ...run, session: 'a', state: 'done', left: 'named' })).toEqual({ dot: 'unread', label: '未执行下一步' });
     expect(runWords({ ...run, why: 'sccode was not running then' })).toEqual({ dot: 'missed', label: '错过', why: 'sccode 未运行' });
-    expect(runWords({ ...run, why: 'sccode was not running then' }, 12)).toEqual({ dot: 'missed', label: '错过', why: 'sccode 未运行，已超过 12 小时' });
-    expect(runWords({ ...run, why: 'the project /w/docs is not there' }, 12)).toMatchObject({ why: '项目文件夹 docs 不存在' });
+    // As late as it was when it was noted, whatever the task allows by now.
+    expect(runWords({ ...run, due: '2026-12-22T00:00:00.000Z', at: '2026-12-22T14:40:00.000Z', why: 'sccode was not running then' })).toEqual({ dot: 'missed', label: '错过', why: 'sccode 未运行，已超过 14 小时' });
+    expect(runWords({ ...run, due: '2026-12-22T00:00:00.000Z', at: '2026-12-22T00:40:00.000Z', why: 'sccode was not running then' })).toEqual({ dot: 'missed', label: '错过', why: 'sccode 未运行' });
+    expect(runWords({ ...run, due: '2026-12-22T00:00:00.000Z', at: '2026-12-22T14:40:00.000Z', why: 'the project /w/docs is not there' })).toMatchObject({ why: '项目文件夹 docs 不存在' });
     expect(runWords({ ...run, why: 'the daily limit for scheduled tasks (300000 tokens) is spent' })).toMatchObject({ dot: 'missed', why: '已达到每日上限 30 万 token' });
     expect(runWords({ ...run, why: 'all schedules were paused then' })).toMatchObject({ why: '当时全部定时任务已暂停' });
     expect(runWords({ ...run, why: '/h/.sccode/settings.json is not valid JSON: Unexpected token' })).toMatchObject({ why: '设置文件 settings.json 无法使用' });

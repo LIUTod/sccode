@@ -174,8 +174,8 @@ function NextRun({ schedule, now, gone }: { readonly schedule: Schedule; readonl
   );
 }
 
-function Ran({ run, late, now }: { readonly run: Run; readonly late: number | undefined; readonly now: Date }) {
-  const { dot, label, why, bad } = runWords(run, late);
+function Ran({ run, now }: { readonly run: Run; readonly now: Date }) {
+  const { dot, label, why, bad } = runWords(run);
   // Its last words say how it went better than that it is done; what went wrong, and what was refused, is said first.
   const words = [run.state === 'done' && run.said !== undefined ? undefined : label, why, bad === true ? undefined : run.said].filter((part) => part !== undefined);
   const said = `${words.length > 1 && (bad === true || run.session === undefined) ? `${words[0]!}${t('：')}${words.slice(1).join(' · ')}` : words.join(' · ')}`;
@@ -343,7 +343,7 @@ export function OneTask({ schedule, day }: { readonly schedule: Schedule; readon
                 </span>
               </div>
               {known.runs.map((run) => (
-                <Ran key={run.at} run={run} late={schedule.lateHours} now={now} />
+                <Ran key={run.at} run={run} now={now} />
               ))}
             </div>
           </>

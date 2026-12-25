@@ -306,6 +306,7 @@ async function one(step: Walk['step']): Promise<void> {
   await step('task-runs', [
     ['task-runs-said', () => along && /近 30 天：.*次已完成，1 次失败，1 次错过/.test(words('.part-head > p')) && /测试全部通过/.test(words('.runs .run')) && all('.runs .run .time.r').some((one) => /38\.4k|3\.8 万/.test(one.textContent ?? ''))],
     ['task-one-aligned', () => aligned('.panel')],
+    ['task-late', () => all('.runs .run').some((one) => /错过：sccode 未运行，已超过 14 小时/.test(one.textContent ?? ''))],
   ]);
 
   // Its hour: written at the word, counted when the field is left, and taken back.
@@ -713,6 +714,7 @@ export const walk: AreaWalk = {
     'form-in': '沒有超出窗口',
     'form-made': '建好以後：任務的頁面',
     'form-made-said': '只讀、工作日 09:00 寫在一句裡',
+    'task-late': '錯過的寫著當時晚了幾小時',
     'form-made-late': '補做時限是選的 3 小時',
     'form-made-where': '從工作台建的，在最近用的那個項目裡',
     'form-made-draft': '創建之後，留著的草稿清掉了',

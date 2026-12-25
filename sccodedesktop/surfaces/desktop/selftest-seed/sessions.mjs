@@ -86,7 +86,7 @@ export default function seed({ home, project: given }) {
   // Half a day from now: neither comes due while the self-test looks at it, whatever the hour it is run at.
   const far = (new Date(now).getHours() + 12) % 24;
   const docs = { id: 's-d4e5f6', name: '同步文档', project: others[1], task: '把 docs 目录同步到文档仓库。', every: { kind: 'day', at: `${String(far).padStart(2, '0')}:00` }, budget: 100000, created: iso(now - 9 * DAY), timeZone: nightly.timeZone, last: iso(now) };
-  const weekly = { id: 's-0718ab', name: '周报草稿', project, task: '汇总本周的提交，起草周报。', every: { kind: 'rule', rule: `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=${far};BYMINUTE=0` }, budget: 150000, created: iso(now - 9 * DAY), timeZone: nightly.timeZone, missed: { at: iso(now - 6 * HOUR), why: 'sccode was not running then' }, last: iso(now) };
+  const weekly = { id: 's-0718ab', name: '周报草稿', project, task: '汇总本周的提交，起草周报。', every: { kind: 'rule', rule: `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=${far};BYMINUTE=0` }, budget: 150000, lateHours: 1, created: iso(now - 9 * DAY), timeZone: nightly.timeZone, missed: { at: iso(now - 6 * HOUR), why: 'sccode was not running then' }, last: iso(now) };
   const deps = { id: 's-c0ffee', project: others[0], task: '检查依赖有没有新版本', every: { kind: 'rule', rule: 'FREQ=HOURLY;INTERVAL=4;BYMINUTE=30' }, budget: 80000, created: iso(now - 3 * DAY), timeZone: nightly.timeZone, paused: iso(now - 2 * DAY) };
   const runs = [];
   const scheduled = (task, at, turn) => {

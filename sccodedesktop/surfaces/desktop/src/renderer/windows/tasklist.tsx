@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 
-import { bench, lateOf, type Schedules } from '../bench.ts';
+import { bench, type Schedules } from '../bench.ts';
 import { Waiting } from '../controls.tsx';
 import { everyWords } from '../every.ts';
 import { t } from '../i18n.ts';
@@ -113,7 +113,6 @@ export function TaskList({ schedules }: { readonly schedules: Schedules }) {
   const word = query.trim().toLowerCase();
   const found = useMemo(() => (word === '' ? schedules : schedules.filter((one) => `${one.name ?? ''}\n${one.task}\n${one.project}`.toLowerCase().includes(word))), [schedules, word]);
   const parts = useMemo(() => parted(found, lasts?.of ?? {}, held, new Set(again.keys())), [found, lasts, held, again]);
-  const late = lateOf(schedules);
   /** The row a button was pressed in with the keys: that button goes, or the row goes to another place, and the keys go on from it. */
   const acted = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -152,7 +151,7 @@ export function TaskList({ schedules }: { readonly schedules: Schedules }) {
 
   const needs = (one: Schedule, its: Lasts): ReactNode => {
     const last = its.of[one.id]!;
-    const said = runWords(last, late(one.id));
+    const said = runWords(last);
     const running = last.state === 'running' || again.has(one.id);
     const gone = projects.find((project) => project.path === one.project)?.there === false;
     const words = running ? t('正在重新运行') : `${t('{when} {how}', { when: when(last), how: said.label })}${said.why === undefined ? '' : `${t('：')}${said.why}`}`;

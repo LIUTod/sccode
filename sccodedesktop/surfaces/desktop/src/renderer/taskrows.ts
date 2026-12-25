@@ -12,10 +12,13 @@ import { weekdayOf } from './when.ts';
 
 export type Run = Extract<Response, { runs: unknown }>['runs'][number];
 
-/** How a run ended, or why there was none; `late`: how many hours late it would still have been made. */
-export function runWords(run: Run, late?: number): { readonly dot: string; readonly label: string; readonly why?: string; readonly bad?: true } {
+/** How many whole hours late a run was when it was noted as missed. The task may allow more or fewer by now. */
+const hoursLate = (run: Run): number | undefined => (run.due === undefined ? undefined : Math.floor((Date.parse(run.at) - Date.parse(run.due)) / 3_600_000) || undefined);
+
+/** How a run ended, or why there was none. */
+export function runWords(run: Run): { readonly dot: string; readonly label: string; readonly why?: string; readonly bad?: true } {
   if (run.state === undefined && run.session !== undefined) return { dot: 'unread', label: t('已运行') };
-  if (run.state === undefined) return { dot: 'missed', label: t('错过'), ...(run.why === undefined ? {} : { why: missedWhy(run.why, late) }) };
+  if (run.state === undefined) return { dot: 'missed', label: t('错过'), ...(run.why === undefined ? {} : { why: missedWhy(run.why, hoursLate(run)) }) };
   if (run.state === 'running') return { dot: 'running', label: t('运行中') };
   const label = run.capped === true ? t('已达到每日上限') : endWord(run);
   if (run.state === 'failed' || run.state === 'lost') return { dot: 'bad', label, ...(run.error === undefined ? {} : { why: run.error.split('\n')[0]! }), bad: true };
