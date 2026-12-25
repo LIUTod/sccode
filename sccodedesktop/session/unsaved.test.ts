@@ -506,6 +506,66 @@ describe('a record that cannot be written', () => {
   });
 });
 
+describe('a goal set in a turn that breaks at its record', () => {
+  /** A turn a goal is set in, whose answer and end the record does not take. */
+  const broken = async (steps: Step[], held = false) => {
+    let session!: Session;
+    const its = setup([() => (session.setGoal('Second.', { turns: 1 }), held ? session.goalState('paused') : undefined, said('Yes.')), ...steps]);
+    ({ session } = its);
+    let on = false;
+    its.disk.full = (fact) => (on ||= fact.kind === 'said' && fact.who === 'agent');
+    expect(await session.send('Look around.')).toEqual({ reason: 'failed', error: FULL });
+    return { ...its, session };
+  };
+
+  it('is paused and says why, and begins when the person has it go on', async () => {
+    const { session, disk, told } = await broken([() => said('Tidied.')]);
+    expect([session.goalNext(), session.running]).toEqual([undefined, false]);
+    expect(told.findLast((event) => event.kind === 'goal-next')).toEqual({ kind: 'goal-next' });
+    expect(session.goal()).toMatchObject({ text: 'Second.', state: 'paused', why: `the last turn failed: ${FULL}` });
+    disk.full = () => false;
+    session.goalState('active');
+    await until(() => session.goal()?.state === 'out' && !session.running);
+    expect(session.goalUse()).toMatchObject({ turns: 1 });
+    expect(check(session.lines())).toEqual({ broken: [], unfinished: false });
+  });
+
+  it('paused by the person before that, it is paused by them', async () => {
+    const { session } = await broken([], true);
+    expect(session.goal()).toMatchObject({ text: 'Second.', state: 'paused' });
+    expect(session.goal()).not.toHaveProperty('why');
+  });
+
+  it('does not take the place of another set after it', async () => {
+    const { session, disk } = await broken([() => said('One.'), () => said('Two.')]);
+    disk.full = () => false;
+    session.setGoal('Third.', { turns: 2 });
+    await until(() => session.goal()?.state === 'out' && !session.running);
+    expect(session.goal()).toMatchObject({ text: 'Third.' });
+    expect(session.goalUse()).toMatchObject({ turns: 2 });
+  });
+
+  it('what the model said of the goal before it, in the turn that broke, is not said of it', async () => {
+    let session!: Session;
+    const its = setup([
+      () => said('', [{ tool: 'shell', args: { command: `sccode call goal.done '${JSON.stringify({ summary: 'The first is done.' })}'` } }]),
+      () => (session.setGoal('Second.', { turns: 2 }), said('Done.')),
+      () => said('One.'),
+      () => said('Two.'),
+    ]);
+    ({ session } = its);
+    let on = false;
+    its.disk.full = (fact) => (on ||= fact.kind === 'said' && session.goalNext() !== undefined);
+    session.setGoal('First.', { turns: 5 });
+    await until(() => session.unsaved() !== undefined && !session.running);
+    expect(session.goal()).toMatchObject({ text: 'Second.', state: 'paused' });
+    its.disk.full = () => false;
+    session.setGoal('Third.', { turns: 2 });
+    await until(() => session.goal()?.state !== 'active' && !session.running);
+    expect(session.goal()).toMatchObject({ text: 'Third.', state: 'out' });
+  });
+});
+
 describe('what a face is told of it', () => {
   /** A host with a scripted model, and its answers to what a face asks. `shut`: a session's folder is not there to be written, as on a drive that is gone. */
   async function hosted(answer: (request: Request) => Answer | Promise<Answer>) {

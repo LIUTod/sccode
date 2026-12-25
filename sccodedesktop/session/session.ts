@@ -399,6 +399,9 @@ export const ENDED_INSIDE = 'Ended: the call it ran inside ended first.';
 const LOOK_BACK_MS = 300;
 /** How often a wait for a model service looks at the clock. */
 const WAKE_LOOK_MS = 60_000;
+
+/** Why a goal waits that the person stopped (`goalview.ts` has the window's words for it). */
+const STOPPED = 'the person stopped it';
 /** Pictures that come with one command's output, at most: each takes about as much room as a page of words. */
 const PICTURES_WITH = 4;
 
@@ -1707,17 +1710,21 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (works === true && mode === next.before) changeMode('ask', 'app');
     else if (worked === true && works !== true && mode === 'ask') changeMode(was!.before!, 'app');
   };
-  const startGoal = (text: string, budget: GoalBudget, auto = false): void => {
+  /** The goal from here on; `why`: it waits for the person, for that. */
+  const startGoal = ({ text, budget, auto = false, held }: NextGoal, why?: string): void => {
+    // Said of the one before it.
+    verdict = undefined;
     // In place of one being worked on in its own mode: the person's own is the one before that.
     const own = goal?.state === 'active' ? (goal.before ?? mode) : mode;
-    setGoalTo({ text, budget, state: 'active', from: writer.lines().at(-1)!.line, ...(auto && own === 'careful' ? { before: own } : {}) }, 'person');
+    setGoalTo({ text, budget, state: held === true || why !== undefined ? 'paused' : 'active', from: writer.lines().at(-1)!.line, ...(held === true || why === undefined ? {} : { why }), ...(auto && own === 'careful' ? { before: own } : {}) }, 'person');
+    nextGoal(undefined);
   };
   /** By a stop or an undo: a goal that would go on by itself, now or when its time comes, does not. */
   const holdGoal = (): void => {
     if (!goesByItself(goal)) return;
     clearTimeout(wake);
     const { resumeAt: _at, waits: _waits, ...rest } = goal;
-    setGoalTo({ ...rest, state: 'paused', why: 'the person stopped it' }, 'person');
+    setGoalTo({ ...rest, state: 'paused', why: STOPPED }, 'person');
   };
   /** The goal waiting for what is to wake it, at most so long. */
   let rest: NodeJS.Timeout | undefined;
@@ -1745,12 +1752,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const its = verdict;
     verdict = undefined;
     if (goalSoon !== undefined) {
-      const { text, budget, auto, asked, held } = goalSoon;
-      startGoal(text, budget, auto);
-      nextGoal(undefined);
-      if (held === true) session.goalState('paused');
       // Set from the conversation in a turn the person stopped: it is there, and waits for them.
-      if (asked === true && end.reason === 'stopped' && !cutByClosing) holdGoal();
+      startGoal(goalSoon, goalSoon.asked === true && end.reason === 'stopped' && !cutByClosing ? STOPPED : undefined);
       return goal?.state === 'active';
     }
     if (goal === undefined || goal.state !== 'active') return false;
@@ -2137,7 +2140,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         emit({ kind: 'spoken', spoken });
       }
       emit({ kind: 'turn', running: false, end, ...(!closing && !pressed && end.reason === 'done' && comesBack() ? { goesOn: true as const } : {}) });
-      if (broke) return end;
+      if (broke) {
+        if (goalSoon !== undefined) startGoal(goalSoon, `the last turn failed: ${end.error}`);
+        return end;
+      }
       // Stopped while it was wound up: it ended as it did, and what follows waits as after any stop.
       const over: TurnEnd = pressed ? { ...end, reason: 'stopped' } : end;
       const goalGoesOn = afterTurn(over);
@@ -2435,11 +2441,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     setGoal(text, budget, auto) {
       const bad = badBudget(budget);
       if (bad !== undefined) throw new Error(bad);
+      const next: NextGoal = { text, budget, ...(auto === undefined ? {} : { auto }) };
       if (running !== undefined) {
-        nextGoal({ text, budget, ...(auto === undefined ? {} : { auto }) });
+        nextGoal(next);
         return;
       }
-      startGoal(text, budget, auto);
+      startGoal(next);
       goalTurn();
     },
     goalState(state, because) {
