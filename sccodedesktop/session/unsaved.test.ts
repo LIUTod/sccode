@@ -31,13 +31,14 @@ const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap
 const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });
 type Step = (request: Request) => Answer | Failure | Promise<Answer | Failure>;
 
-/** `full`: the facts the disk has no room for, by what they are; none at first. */
+/** `full`: the facts the disk has no room for, by what they are; `unsure`: those that go in, and whether they are safe there it cannot say. None at first. */
 function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'sccode-unsaved-'));
   made.push(root);
   const project = join(root, 'project');
   mkdirSync(project);
-  const disk: { full: (fact: Fact) => boolean } = { full: () => false };
+  const disk: { full: (fact: Fact) => boolean; unsure: (fact: Fact) => boolean } = { full: () => false, unsure: () => false };
+  let put: Fact | undefined;
   const model: Model & { requests: Request[] } = {
     requests: [],
     async ask(request) {
@@ -57,8 +58,12 @@ function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
     timeZone: 'UTC',
     io: {
       write(fd, bytes, from, length) {
-        if (disk.full(JSON.parse(bytes.toString('utf8')) as Fact)) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+        put = JSON.parse(bytes.toString('utf8')) as Fact;
+        if (disk.full(put)) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
         return writeSync(fd, bytes, from, length);
+      },
+      sync() {
+        if (put !== undefined && disk.unsure(put)) throw Object.assign(new Error('EIO: i/o error, fdatasync'), { code: 'EIO' });
       },
     },
     ...more,
@@ -131,10 +136,53 @@ describe('a record that cannot be written', () => {
     const [first, second] = transcript(session.lines()).turns;
     expect(first).toMatchObject({ n: 1, state: 'failed', error: FULL });
     expect(second).toMatchObject({ n: 2, again: 1, state: 'done' });
-    expect(session.lines().find((line) => line.kind === 'result')).toMatchObject({ call: 'c1.1', ok: false, lost: true, text: expect.stringMatching(/^No result: the record could not be written at .+ while this ran; it may have done part of its work\.$/) as unknown });
+    // What the command came to was kept meanwhile: it ran, and is not run again.
+    expect(session.lines().find((line) => line.kind === 'result')).toMatchObject({ call: 'c1.1', ok: true, text: expect.stringContaining('hi') as unknown });
     // The words that waited go after it, by themselves.
     await until(() => words(session).length === 2 && !session.running);
     expect(model.requests).toHaveLength(3);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('the result of a command alone, once: the turn ends there with the reason, and gone on from, the model has what the command came to', async () => {
+    const { session, model, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'echo pushed' } }]), () => said('It is pushed.')]);
+    let full = true;
+    disk.full = (fact) => fact.kind === 'result' && full && !(full = false);
+    expect(await session.send('push it')).toEqual({ reason: 'failed', error: FULL });
+    expect(kinds(session.lines()).slice(-3)).toEqual(['result', 'turn-end failed', 'snapshot']);
+    expect(session.unsaved()).toBeUndefined();
+    expect(await session.again()).toEqual({ reason: 'done' });
+    const results = model.requests.at(-1)!.messages.filter((message) => message.role === 'tool');
+    expect(results).toMatchObject([{ call: 'c1.1', ok: true }]);
+    expect(JSON.stringify(results)).toContain('pushed');
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('closed before anything else was asked, with room again: the record has what the command came to and the end of the turn', async () => {
+    const { session, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'echo pushed' } }])]);
+    disk.full = (fact) => fact.kind === 'result' || fact.kind === 'turn-end';
+    await session.send('push it');
+    disk.full = () => false;
+    await session.close();
+    expect(session.lines().filter((line) => line.kind === 'result' || line.kind === 'turn-end')).toMatchObject([{ kind: 'result', ok: true, text: expect.stringContaining('pushed') as unknown }, { kind: 'turn-end', reason: 'failed', error: FULL }]);
+  });
+
+  it('a result that is in the file, though making sure of it failed, is there once', async () => {
+    const { session, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'echo hi' } }]), () => said('Went on.')]);
+    disk.unsure = (fact) => fact.kind === 'result';
+    expect((await session.send('go')).reason).toBe('failed');
+    expect(await session.again()).toEqual({ reason: 'done' });
+    expect(kinds(session.lines()).filter((kind) => kind === 'result')).toHaveLength(1);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('what a command called from the library came to, once: the command has it, and the record both in their order', async () => {
+    const { session, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'sccode call jobs.list "{}" && echo after' } }]), () => said('Done.')]);
+    let full = true;
+    disk.full = (fact) => fact.kind === 'result' && fact.call === 'c1.1.1' && full && !(full = false);
+    expect(await session.send('go')).toEqual({ reason: 'done' });
+    const results = session.lines().filter((line) => line.kind === 'result');
+    expect(results).toMatchObject([{ call: 'c1.1.1', ok: true }, { call: 'c1.1', ok: true, text: expect.stringContaining('after') as unknown }]);
     expect(check(session.lines()).broken).toEqual([]);
   });
 

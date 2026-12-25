@@ -490,7 +490,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const refusals = new Set<string>();
   let unsaved: string | undefined;
   /** Ends that came while it could not be written, to be written first. */
-  const owed: Draft[] = [];
+  const owed: Fact[] = [];
+  /** What calls came to, until the record has it: before whatever comes after it, or the turn does not go on. */
+  const results: Fact[] = [];
   /** What of the last turn is among it: all of it, from its beginning, or its end. */
   let gap: 'turn' | 'end' | undefined;
   const missing = (why: string | undefined): void => {
@@ -506,7 +508,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const { length } = writer.lines();
     settling = true;
     try {
-      for (; owed.length > 0; owed.shift()) write(owed[0]!);
+      give(results);
+      give(owed);
       for (const { at: _at, ...fact } of mend(writer.lines(), now(), { why: unsaved, atWork: (id) => inside.has(id) || ownRuns.printed(id) !== undefined })) write(fact);
       writeSettings();
     } finally {
@@ -514,17 +517,31 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
     if (gap !== 'turn' || writer.lines().length > length) missing(undefined);
   };
+  /** Writes these, in their order; throws at one that is refused. That one stays, unless its line is there all the same. */
+  const give = (facts: Fact[]): void => {
+    while (facts.length > 0) {
+      const { length } = writer.lines();
+      try {
+        append(facts[0]!);
+      } finally {
+        if (writer.lines().length > length) facts.shift();
+      }
+    }
+  };
   const record = (fact: Fact): Line => {
-    // A turn left open there is closed before anything is written after it.
-    if (unsaved !== undefined && running === undefined) settle();
     // A call's own library calls end with it, given their results before its own; a turn's
     // with the turn; those inside a command that goes on in the background, with that.
     if (fact.kind === 'result') {
       if (goesOn(fact.call)) fact = { ...fact, job: true };
       else endInside(fact.call);
+      results.push(fact);
     }
+    if (fact.kind === 'turn-end') endInside(undefined);
+    // A turn left open there is closed before anything is written after it.
+    if (unsaved !== undefined && running === undefined) settle();
+    give(results);
+    if (fact.kind === 'result') return writer.lines().at(-1)!;
     if (fact.kind === 'turn-end') {
-      endInside(undefined);
       // A turn is stopped by whoever stopped it: the loop takes it to be the person, and only here is it known that sccode closed.
       if (fact.reason === 'stopped' && cutByClosing) fact = { ...fact, by: 'app' };
       if (fact.reason === 'failed' && fact.failure !== undefined) {
@@ -535,17 +552,25 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     // The model's words say which model said them.
     if (fact.kind === 'said' && fact.who === 'agent' && fact.model === undefined && speaking !== undefined) fact = { ...fact, model: speaking };
     if (fact.kind === 'model') fact = whoAnswered(fact.unseen === undefined ? fact : unseenOnce(fact));
+    return append(fact);
+  };
+  const append = (fact: Fact): Line => {
     // A fact made a moment ago may come after facts written since: the record's clock never goes back.
     const at = fact.at < last ? last : fact.at;
-    let line: Line;
+    const { length } = writer.lines();
     try {
-      line = writer.append(at === fact.at ? fact : ({ ...fact, at } as Fact));
+      return taken(writer.append(at === fact.at ? fact : ({ ...fact, at } as Fact)));
     } catch (error) {
       refused = error instanceof Error ? error.message : String(error);
       refusals.add(refused);
+      // It went in, and only making sure of it failed: a line like the others.
+      if (writer.lines().length > length) taken(writer.lines().at(-1)!);
       throw error;
     }
-    if (at > last) last = at;
+  };
+  /** The record has this line. */
+  const taken = (line: Line): Line => {
+    if (line.at > last) last = line.at;
     if (gap === 'turn' && !settling) missing(undefined);
     if (line.kind === 'said' && line.who !== 'agent' && line.who !== 'app') later.said([line.text ?? '', ...(line.parts ?? []).map((part) => (part.type === 'text' ? part.text : ''))].join('\n'));
     // A member's result: from now on its spending is read from its record.
@@ -700,7 +725,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
   libraryHands.push(...jobHands(shell.jobs));
   /** The commands the person runs themselves. */
-  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => (owed.push(fact), missing(refused)), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
+  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => {
+    // Refused, and there all the same: only making sure of it failed.
+    if (!writer.lines().some((line) => line.kind === 'command-end' && line.id === fact.id)) owed.push({ ...fact, at: now().toISOString() });
+    missing(refused);
+  }, heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
   // The browser (this computer's Chrome): pages of this session's own, its profile in the home so sign-ins stay. A
   // member's pages are among its lead's, where the person sees them.
   const browser = browserHands({
@@ -1107,7 +1136,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     return shell.jobs.list().some((job) => job.id === call && job.ended === undefined);
   }
   const loose = (call: string): boolean => shell.jobs.list().some((job) => job.ended === undefined && call.startsWith(`${job.id}.`));
-  /** Ends the library calls still running inside `call` (when undefined every one, but for those inside a command in the background), deepest first, each with a result. */
+  /** Ends the library calls still running inside `call` (when undefined every one, but for those inside a command in the background), deepest first, each with a result to be written (`results`). */
   function endInside(call: string | undefined, all = false): void {
     const ending = [...inside.keys()].filter((one) => all || (call === undefined ? !loose(one) : one.startsWith(`${call}.`))).sort((a, b) => b.split('.').length - a.split('.').length);
     for (const one of ending) {
@@ -1116,9 +1145,17 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       inside.delete(one);
       entry.stop.abort();
       entry.end();
-      write({ kind: 'result', call: one, ok: false, text: ENDED_INSIDE, ms: Date.now() - entry.started });
+      results.push({ kind: 'result', at: now().toISOString(), call: one, ok: false, text: ENDED_INSIDE, ms: Date.now() - entry.started });
     }
   }
+  /** What one of them came to. The command that called it has it whether or not the record does: there it waits for the next that can be written (`results`). */
+  const noted = (result: Draft): void => {
+    try {
+      write(result);
+    } catch {
+      // Refused again with the command's own result, the turn ends there.
+    }
+  };
   const opening = openLibrary({
     list: async (which) => [...ownLibrary().map(declaration), ...(await services.list(which, halted.signal))],
     async call(parent, name, given, live) {
@@ -1145,7 +1182,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const wrong = badArguments(declaration(hand), args);
       if (wrong !== undefined) {
         const text = `Not called: ${wrong}.\n\n${usageOf(declaration(hand))}`;
-        write({ kind: 'result', call, ok: false, text, ms: 0 });
+        noted({ kind: 'result', call, ok: false, text, ms: 0 });
         return { ok: false, text };
       }
       const started = Date.now();
@@ -1174,7 +1211,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const result = await Promise.race([ran, ended]);
       halting.removeEventListener('abort', stopWithAll);
       if (!inside.delete(call)) return result;
-      write({ kind: 'result', call, ...recorded(result), ms: Date.now() - started });
+      noted({ kind: 'result', call, ...recorded(result), ms: Date.now() - started });
       const shown = result.parts?.flatMap((part) => (part.type === 'image' ? [part] : [])) ?? [];
       if (shown.length > 0 && !goesOn(parent) && writer.lines().some((one) => one.kind === 'call' && one.id === parent && one.tool === 'shell')) pictures.set(parent, [...(pictures.get(parent) ?? []), ...shown]);
       return forScript(withRest(parent, name, result));
@@ -2521,6 +2558,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       await undoing;
       try {
         endInside(undefined, true);
+        settle();
+        give(results);
       } catch {
         // The record cannot be written now: a later opening says of them that they were lost.
       }
@@ -2558,8 +2597,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   shell.jobs.onEnd((job, told) => {
     try {
       endInside(job.id);
+      give(results);
     } catch {
-      // The record cannot be written now: they were ended all the same, and a later opening says so.
+      // The record cannot be written now: they were ended all the same, and it is written with the next that can be.
     }
     if (!closing) tell(told, job.wake && !endedQuietly.has(job.id) && (running !== undefined || !letLie()), job.id);
   });

@@ -136,9 +136,10 @@ export class Busy extends Error {
   }
 }
 
-/** How a writer puts bytes on disk; given only by tests, to fill the disk. */
+/** How a writer puts bytes on disk, and makes sure they are there; given only by tests, to fill the disk. */
 export interface WriterIo {
   readonly write?: (fd: number, bytes: Buffer, from: number, length: number) => number;
+  readonly sync?: (fd: number) => void;
 }
 
 /**
@@ -150,6 +151,7 @@ export interface WriterIo {
  */
 export function openWriter(home: Home, id: string, first?: Fact, io: WriterIo = {}, had?: ReadRecord): Writer {
   const put = io.write ?? ((fd: number, bytes: Buffer, from: number, length: number): number => writeSync(fd, bytes, from, length));
+  const sync = io.sync ?? fdatasyncSync;
   const folder = sessionFolder(home, id);
   mkdirSync(folder.files, { recursive: true });
   const me = thisProcess();
@@ -159,7 +161,7 @@ export function openWriter(home: Home, id: string, first?: Fact, io: WriterIo = 
   let fd: number | undefined;
   try {
     fd = openSync(folder.records, 'a+');
-    return writerOf(folder, token, fd, put, first, had);
+    return writerOf(folder, token, fd, { put, sync }, first, had);
   } catch (error) {
     // Not opened: let go of, or this program would hold the session against itself until it ends.
     if (fd !== undefined) closeSync(fd);
@@ -169,7 +171,7 @@ export function openWriter(home: Home, id: string, first?: Fact, io: WriterIo = 
 }
 
 /** The writer of a record that is open and locked, with what a crash left in it mended. */
-function writerOf(folder: SessionFolder, token: string, fd: number, put: NonNullable<WriterIo['write']>, first: Fact | undefined, had: ReadRecord | undefined): Writer {
+function writerOf(folder: SessionFolder, token: string, fd: number, { put, sync }: { readonly put: NonNullable<WriterIo['write']>; readonly sync: NonNullable<WriterIo['sync']> }, first: Fact | undefined, had: ReadRecord | undefined): Writer {
   // A last line cut short by a crash would swallow the next one: end it, so it stays one broken line.
   const size = fstatSync(fd).size;
   if (size > 0) {
@@ -197,7 +199,7 @@ function writerOf(folder: SessionFolder, token: string, fd: number, put: NonNull
       try {
         // A write may take only part of what it is given: on until it is all in.
         while (done < bytes.length) done += put(fd, bytes, done, bytes.length - done);
-        fdatasyncSync(fd);
+        sync(fd);
       } catch (error) {
         const failed = new Error(`the record could not be written (${error instanceof Error ? error.message : String(error)})`);
         const own = done - (cut ? 1 : 0);

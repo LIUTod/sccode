@@ -50,9 +50,10 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
   const record = (fact: Draft): void => {
     const now = world.now().toISOString();
     last = now > last ? now : last;
+    // One that cannot be written is the world's to keep (`World.record`).
+    if (fact.kind === 'result') pending.delete(fact.call);
     world.record({ ...fact, at: last } as Fact);
     if (fact.kind === 'call') pending.add(fact.id);
-    if (fact.kind === 'result') pending.delete(fact.call);
   };
   const end = (reason: TurnReason, extra: { by?: 'person' | 'app'; left?: TurnLeft; error?: string; failure?: FailureKind } = {}): TurnEnd => {
     for (const id of pending) record({ kind: 'result', call: id, ok: false, text: NOT_RUN_ENDED });
@@ -179,22 +180,31 @@ async function runStep(step: readonly (CallFact & { readonly proposed: ProposedC
       });
     }
     let gated = false;
+    /** The lock's decision could not be written: that is the world breaking, not the hand failing. */
+    let broke: { readonly by: unknown } | undefined;
     const started = Date.now();
+    let outcome: HandResult;
     try {
-      const outcome = await hand.run(call.args, {
+      outcome = await hand.run(call.args, {
         signal,
         call: call.id,
         gate: (decision) => {
           if (gated) return;
           gated = true;
-          record({ kind: 'gate', call: call.id, ...decision });
+          try {
+            record({ kind: 'gate', call: call.id, ...decision });
+          } catch (error) {
+            broke = { by: error };
+            throw error;
+          }
         },
         live: (text) => world.live({ kind: 'progress', call: call.id, text }),
       });
-      result({ ...outcome, ok: outcome.ok && !signal.aborted, ms: Date.now() - started, ...(signal.aborted ? { stopped: 'person' as const } : {}) });
     } catch (error) {
-      result({ ok: false, text: signal.aborted ? `Stopped: ${message(error)}` : `The tool failed: ${message(error)}`, ms: Date.now() - started, ...(signal.aborted ? { stopped: 'person' as const } : {}) });
+      outcome = { ok: false, text: `${signal.aborted ? 'Stopped' : broke === undefined ? 'The tool failed' : 'Not run'}: ${message(error)}` };
     }
+    result({ ...outcome, ok: outcome.ok && !signal.aborted, ms: Date.now() - started, ...(signal.aborted ? { stopped: 'person' as const } : {}) });
+    if (broke !== undefined) throw broke.by;
   };
 
   for (let i = 0; i < step.length; ) {

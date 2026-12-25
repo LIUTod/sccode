@@ -385,15 +385,18 @@ describe('when the model fails', () => {
       return { ok: true, text: name };
     }, true);
     const f = fake([() => answer('', [{ tool: 'member', args: { ms: 1, name: 'a' } }, { tool: 'member', args: { ms: 30, name: 'b' } }])], [member]);
-    // A disk full for a moment: twice, as the first result is written.
-    let full = 2;
+    // A disk full for a moment, as the first result is written: the world keeps it, and puts it before what follows.
+    let kept: Fact | undefined;
+    let full = true;
     const world: World = {
       ...f.world,
       record: (fact) => {
-        if (fact.kind === 'result' && fact.call === 'c1.1' && full > 0) {
-          full -= 1;
+        if (fact.kind === 'result' && fact.call === 'c1.1' && full) {
+          [full, kept] = [false, fact];
           throw new Error('no space left on device');
         }
+        if (kept !== undefined) f.world.record(kept);
+        kept = undefined;
         f.world.record(fact);
       },
     };
@@ -401,6 +404,33 @@ describe('when the model fails', () => {
     expect(ended).toEqual(['a', 'b']);
     await new Promise((done) => setTimeout(done, 40));
     expect(f.facts.at(-1)).toMatchObject({ kind: 'turn-end' });
+    // What each came to, not that it was not run or that it failed: it did run.
+    expect(f.facts.filter((fact) => fact.kind === 'result')).toMatchObject([{ call: 'c1.1', ok: true, text: 'a' }, { call: 'c1.2', ok: true, text: 'b' }]);
+    sound(f.facts);
+  });
+
+  it('a decision of the lock that could not be written: the call is not run, nothing of its step is, and the turn ends with the reason', async () => {
+    const ran: string[] = [];
+    const shell = hand('shell', async (args, ctx) => {
+      ctx.gate({ allow: true, by: 'rule', rule: 'reads' });
+      ran.push((args as { command: string }).command);
+      return { ok: true };
+    });
+    const f = fake([() => answer('', [{ tool: 'shell', args: { command: 'push' } }, { tool: 'shell', args: { command: 'publish' } }])], [shell]);
+    let full = true;
+    const world: World = {
+      ...f.world,
+      record: (fact) => {
+        if (fact.kind === 'gate' && full) {
+          full = false;
+          throw new Error('no space left on device');
+        }
+        f.world.record(fact);
+      },
+    };
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, world)).toEqual({ reason: 'failed', error: 'no space left on device' });
+    expect(ran).toEqual([]);
+    expect(f.facts.filter((fact) => fact.kind === 'result')).toMatchObject([{ call: 'c1.1', ok: false, text: 'Not run: no space left on device' }, { call: 'c1.2', ok: false, text: 'Not run: the turn ended first.' }]);
     sound(f.facts);
   });
 
