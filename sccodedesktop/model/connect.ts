@@ -23,6 +23,7 @@ import { waysByName, type ThinkingWays } from './wire/thinking.ts';
 import { resolveDefaultMaxTokens } from './wire/providers/anthropic.ts';
 import { createProvider, type ProviderConfig } from './wire/providers/index.ts';
 import type { Tool } from './wire/tool.ts';
+import { withoutWritten } from './written.ts';
 
 /** One model service, as the person configured it. Which protocol, which model, where, with which key. */
 export interface Connection {
@@ -215,7 +216,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
             if (unmarked > 0) end.marked = false;
           }
           if (result.finishReason === 'truncated') length.cut(asked);
-          return outcomeOf(result, spent());
+          return outcomeOf(result, spent(), request.tools.map((tool) => tool.name));
         } catch (error) {
           const ended = spent();
           if (written.length > 0) shown = written;
@@ -324,10 +325,11 @@ function costOf(stream: StreamedMessage | undefined, ms: number, firstMs: number
 /**
  * A finished stream as the kernel's answer or failure, by how the service said it ended. The two that are worth
  * repeating (no finish reason at all; the service's own failure) are thrown as retryable errors, so they take the same
- * path as a broken connection. An answer with no words and no calls stands as what it is: cut, withheld, or empty.
+ * path as a broken connection. An answer with no words and no calls stands as what it is: cut, withheld, or empty. `tools`: the names of those it was asked with.
  */
-function outcomeOf(result: GenerateResult, cost: Cost): Answer | Failure {
-  const said = result.message.content.map(fromContent).filter((part): part is Part => part !== undefined);
+function outcomeOf(result: GenerateResult, cost: Cost, tools: readonly string[]): Answer | Failure {
+  const came = result.message.content.map(fromContent).filter((part): part is Part => part !== undefined);
+  const { said, written } = withoutWritten(came, tools);
   const calls: ProposedCall[] = result.message.toolCalls.map((call) => {
     const text = call.arguments ?? '';
     try {
@@ -337,22 +339,23 @@ function outcomeOf(result: GenerateResult, cost: Cost): Answer | Failure {
     }
   });
   const raw = result.rawFinishReason ?? result.finishReason ?? '';
-  const something = said.length > 0 || calls.length > 0;
+  const something = came.length > 0 || calls.length > 0;
+  const answer = { said, calls, cost, ...(written ? { written: true as const } : {}) };
   switch (result.finishReason) {
     case null:
       // Nothing came and nothing said it was done: a broken stream, tried again. Words or calls that reach here come
       // from a service that never marks an end (`End`), and every answer from it would fail otherwise.
       if (!something) throw new APIConnectionError(`${ENDED_EARLY} the service said the answer was complete (no finish reason).`);
-      return { said, calls, cost, finish: calls.length > 0 ? 'calls' : 'end' };
+      return { ...answer, finish: calls.length > 0 ? 'calls' : 'end' };
     case 'failed':
       throw new APIFinishReasonError(`The service ended the answer with finish reason "${raw}": a failure of its own, not a stop.`, raw);
     case 'completed':
     case 'tool_calls':
-      return { said, calls, cost, finish: calls.length > 0 ? 'calls' : 'end' };
+      return { ...answer, finish: calls.length > 0 ? 'calls' : 'end' };
     case 'truncated':
     case 'paused':
       // Cut by the output limit, or a long turn the service paused: whether to go on is the session's choice.
-      return { said, calls, cost, finish: 'cut' };
+      return { ...answer, finish: 'cut' };
     case 'filtered':
       return { failure: 'refused', kind: 'blocked', message: `The model service withheld the answer (its content filter: finish reason "${raw}").`, cost };
     case 'overflow':
@@ -362,7 +365,7 @@ function outcomeOf(result: GenerateResult, cost: Cost): Answer | Failure {
     case 'other':
       // A reason no table here knows: the ones that mean a failure are mapped above, so this is taken as the end of an
       // answer, not a failure (a service with a reason of its own for a normal end would otherwise fail every answer).
-      return { said, calls, cost, finish: calls.length > 0 ? 'calls' : 'end' };
+      return { ...answer, finish: calls.length > 0 ? 'calls' : 'end' };
   }
 }
 

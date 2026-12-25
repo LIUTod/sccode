@@ -51,7 +51,7 @@ export interface Answer {
   readonly calls: readonly ProposedCall[];
   readonly cost: Cost;
   readonly finish: 'end' | 'calls' | 'cut' | 'stopped';
-  /** It held a call written as words, which its service passed on as words: no tool was reached. */
+  /** It ended with a call written out as words, which its service did not read as one: nothing of it ran, and it is not in `said`. */
   readonly written?: true;
 }
 
