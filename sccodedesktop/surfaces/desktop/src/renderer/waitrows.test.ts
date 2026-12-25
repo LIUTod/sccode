@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { partsShown, waitRows, type Asked } from './waitrows.ts';
+import { partsShown, stillAsked, waitRows, type Asked } from './waitrows.ts';
 
 const said = (text: string, at: string, more: object = {}) => ({ parts: [{ type: 'text' as const, text }], who: 'person' as const, at, joins: true, ...more });
 const later = (n: number, text: string) => ({ n, text, files: 0, parts: [{ type: 'text' as const, text }] });
@@ -51,6 +51,19 @@ describe('the messages over the input', () => {
       const line = { line: 9, at: '7', turn: 1, kind: 'said', who: 'person', parts: [{ type: 'text', text: 'c' }], typedAt: '6' } as const;
       expect(waitRows({ ...now, lines: [line], asked })).toEqual([]);
       expect(waitRows({ ...now, spoken: [said('c', '6', { joins: false })], asked })).toEqual([]);
+    });
+    it('waits as before when the answer came and it is among those for later still: the record could not take it', () => {
+      const back = { ...now, later: [later(4, 'c')], asked: [{ ...asked[0]!, over: true }] };
+      expect(waitRows({ ...back, idle: true })[0]).toMatchObject({ key: 'later-4', state: 'unsent', now: true, back: true });
+      expect(waitRows(back)[0]).toMatchObject({ state: 'after', now: true, back: true });
+    });
+    it('is kept in mind until its answer came and nothing of it is left, and no longer: the same words said again are others', () => {
+      const [mine, over] = [asked[0]!, { ...asked[0]!, over: true }];
+      const waits = said('c', '6', { waits: 'step' });
+      const kept = (one: Asked, there: Partial<typeof now> = {}): boolean => stillAsked({ ...now, ...there, asked: [one] }).length === 1;
+      expect([kept(mine), kept(mine, { later: [later(4, 'c')] as never })]).toEqual([true, true]);
+      expect([kept(over, { spoken: [waits] as never }), kept({ key: '6', text: 'c', since: '6', over: true }, { spoken: [waits] as never })]).toEqual([true, true]);
+      expect([kept(over), kept(over, { later: [later(4, 'c')] as never }), kept({ key: '6', text: 'c', since: '6', over: true })]).toEqual([false, false, false]);
     });
     it('is gone once the answer came, wherever the words are by then', () => {
       expect(waitRows({ ...now, asked: [{ ...asked[0]!, over: true }] })).toEqual([]);

@@ -9,7 +9,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import type { Attachment, Notice } from '@sccode/session/protocol';
 import type { Spoken } from '@sccode/session/spoken';
 
 import { useTalk } from './asides.ts';
@@ -17,48 +16,19 @@ import { failure } from './client.ts';
 import { focusInput } from './inputs.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { live } from './live.ts';
 import type { Mention } from './mention.ts';
 import { reducedMotion } from './motion.ts';
 import { useSource, Viewer } from './pictures.tsx';
 import { elementSaid, sentWith } from './pointing.ts';
 import { handedName } from './requestnow.ts';
+import { ask, NO_ASKED, NO_LATER, press, pressed, queues } from './queued.ts';
 import { RISES_MS, useRising } from './rising.ts';
-import { actions, onNotice, useStore, type SessionState } from './store.ts';
+import { actions, useStore, type SessionState } from './store.ts';
 import { backToInput } from './undoing.tsx';
-import { partsShown, waitRows, type Asked, type Beside, type WaitRow, type Waits } from './waitrows.ts';
+import { partsShown, stillAsked, waitRows, type Asked, type Beside, type WaitRow, type Waits } from './waitrows.ts';
 
-type Later = Extract<Notice, { notice: 'later' }>['later'];
-const NO_LATER: Later = [];
 const NO_SPOKEN: readonly Spoken[] = [];
-const NO_ASKED: readonly Asked[] = [];
 const NO_LINES: SessionState['lines'] = [];
-const queues = live<{ readonly by: Readonly<Record<string, Later | undefined>> }>({ by: {} });
-const put = (session: string, later: Later): void => queues.set(({ by }) => ({ by: { ...by, [session]: later } }));
-onNotice((notice) => notice.notice === 'later' && put(notice.session, notice.later));
-/** Those the person asked to have heard at once, by session. */
-const pressed = live<{ readonly by: Readonly<Record<string, readonly Asked[] | undefined>> }>({ by: {} });
-const press = (session: string, change: (asked: readonly Asked[]) => readonly Asked[]): void => pressed.set(({ by }) => ({ by: { ...by, [session]: change(by[session] ?? NO_ASKED) } }));
-
-type Answered = Extract<Awaited<ReturnType<typeof actions.ask>>, { readonly later: Later }>;
-/** Of those for after the turn; undefined: it could not be done, and was told. */
-async function ask(session: string, what: { readonly add?: { readonly text: string; readonly attachments?: readonly Attachment[] }; readonly drop?: number; readonly say?: number; readonly now?: true }): Promise<Answered | undefined> {
-  const answer = await actions.ask({ kind: 'later', session, ...what });
-  if (!('later' in answer)) return void actions.fail(t('未能更改排队的消息'), failure(answer));
-  put(session, answer.later);
-  // Sent just before the person reached for it.
-  if (answer.gone === true) return void actions.say(t('这条消息已发送'));
-  return answer;
-}
-
-/** Those kept before this window was opened. That it could not be asked changes nothing of them: no word of it, the next notice tells. */
-async function look(session: string): Promise<void> {
-  const answer = await actions.ask({ kind: 'later', session });
-  if ('later' in answer) put(session, answer.later);
-}
-
-/** Keeps words for after the turn; false: they were not taken. */
-export const sayLater = async (session: string, text: string, attachments: readonly Attachment[]): Promise<boolean> => (await ask(session, { add: { text, ...(attachments.length === 0 ? {} : { attachments }) } })) !== undefined;
 
 /** Out of what waits: true, it was there still. */
 async function takeOut(session: string, row: WaitRow): Promise<boolean> {
@@ -203,13 +173,11 @@ export function Queue({ session }: { readonly session: string }) {
   const between = asked.some((one) => one.n !== undefined && !one.over);
   const lines = useStore((state) => (between ? (state.sessions[session]?.lines ?? NO_LINES) : NO_LINES));
   const idle = useIdle(useStore((state) => state.sessions[session]?.running === true));
-  // A tab is drawn before its session is open: until then nobody can be asked.
-  const open = useStore((state) => state.sessions[session] !== undefined);
-  useEffect(() => void (open && look(session)), [session, open]);
   const rows = useMemo(() => waitRows({ spoken, later, asked, lines, idle }), [spoken, later, asked, lines, idle]);
   useEffect(() => {
-    if (rows.length === 0 && asked.length > 0 && asked.every((one) => one.over)) press(session, () => NO_ASKED);
-  }, [rows, asked, session]);
+    const still = stillAsked({ spoken, later, asked });
+    if (still.length < asked.length) press(session, (now) => now.filter((one) => still.includes(one) || !asked.includes(one)));
+  }, [spoken, later, asked, session]);
 
   const beside = useTalk(session)?.open === true;
   /** As the person left it, for as long as what stands beside it does; otherwise by the room there is. */

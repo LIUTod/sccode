@@ -55,31 +55,59 @@ const textOf = (parts: readonly Part[]): string => parts.flatMap((part) => (part
 const besideOf = (parts: readonly Part[]): readonly Part[] => parts.filter((part) => part.type !== 'text' || part.name !== undefined);
 const NO_PARTS: readonly Part[] = [];
 
-export function waitRows({ spoken, later, asked, lines, idle }: { readonly spoken: readonly Spoken[]; readonly later: readonly LaterView[]; readonly asked: readonly Asked[]; readonly lines: readonly Line[]; /** No turn is at work, nor about to end. */ readonly idle: boolean }): readonly WaitRow[] {
+interface Told {
+  readonly spoken: readonly Spoken[];
+  readonly later: readonly LaterView[];
+  readonly asked: readonly Asked[];
+}
+
+/** Which of those that join the turn were asked for, and as what. */
+function askedOf({ spoken, later, asked }: Told): { readonly moved: readonly Asked[]; readonly found: ReadonlyMap<Spoken, Asked> } {
   const waiting = new Set(later.map((one) => one.n));
   // Asked for from those for later, and there no more: it is one that joins now, said after it was asked for.
   const moved = asked.filter((one) => one.n !== undefined && !waiting.has(one.n));
-  const found = new Set<Asked>();
+  const left = new Set(moved);
+  const found = new Map<Spoken, Asked>();
+  for (const one of spoken) {
+    if (!one.joins) continue;
+    const text = textOf(one.parts);
+    const its = [...left].find((was) => was.text === text && was.since <= one.at) ?? asked.find((was) => was.n === undefined && was.key === one.at);
+    if (its === undefined) continue;
+    left.delete(its);
+    found.set(one, its);
+  }
+  return { moved, found };
+}
+
+/** Those still to be kept in mind: whose answer has not come, or that wait for a step now. Of the others nothing is left here, and the same words said again are others. */
+export function stillAsked(told: Told): readonly Asked[] {
+  const waits = new Set(askedOf(told).found.values());
+  return told.asked.filter((one) => !one.over || waits.has(one));
+}
+
+export function waitRows({ spoken, later, asked, lines, idle }: { readonly spoken: readonly Spoken[]; readonly later: readonly LaterView[]; readonly asked: readonly Asked[]; readonly lines: readonly Line[]; /** No turn is at work, nor about to end. */ readonly idle: boolean }): readonly WaitRow[] {
+  const { moved, found } = askedOf({ spoken, later, asked });
   const joins = spoken.flatMap((one): WaitRow[] => {
     if (!one.joins) return [];
     const text = textOf(one.parts);
-    const was = moved.find((its) => !found.has(its) && its.text === text && its.since <= one.at);
-    if (was !== undefined) found.add(was);
-    const pressed = was ?? asked.find((its) => its.n === undefined && its.key === one.at);
+    const pressed = found.get(one);
+    const was = pressed?.n === undefined ? undefined : pressed;
     // Asked for, it is told again only of a step that cannot be cut short.
     const state = one.waits === undefined || (pressed !== undefined && !(pressed.over && one.waits === 'step')) ? 'joining' : one.waits;
     const lead = one.who === 'lead';
     return [{ key: was?.key ?? one.at, text, parts: besideOf(one.parts), state, at: one.at, now: pressed === undefined && state !== 'joining' && !lead, back: !lead && (pressed === undefined || state === 'step'), lead }];
   });
   // On its way from the one to the other: neither has it for a moment, and it is still here.
+  const joined = new Set(found.values());
   const between = moved.flatMap((one): WaitRow[] => {
-    if (one.over || found.has(one)) return [];
+    if (one.over || joined.has(one)) return [];
     if (spoken.some((its) => its.at >= one.since && textOf(its.parts) === one.text)) return [];
     if (lines.some((line) => line.kind === 'said' && line.who === 'person' && (line.typedAt ?? line.at) >= one.since && (line.text ?? textOf(line.parts ?? NO_PARTS)) === one.text)) return [];
     return [{ key: one.key, text: one.text, parts: one.parts ?? NO_PARTS, state: 'joining', now: false, back: false, lead: false }];
   });
   const after = later.map((one): WaitRow => {
-    const pressed = asked.some((its) => its.n === one.n);
+    // Its answer came, and it is here: the record could not take it, and it waits as before.
+    const pressed = asked.some((its) => its.n === one.n && !its.over);
     return { key: `later-${String(one.n)}`, text: one.text, parts: besideOf(one.parts), state: pressed ? 'joining' : idle ? 'unsent' : 'after', n: one.n, now: !pressed, back: !pressed, lead: false };
   });
   return [...joins, ...between, ...after];
