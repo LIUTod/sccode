@@ -51,7 +51,7 @@ export function writingWords({ tool, path }: { readonly tool: string; readonly p
     case 'member':
       return { verb: t('正在编写成员任务'), object: '' };
     default:
-      return { verb: t('正在准备下一步'), object: '' };
+      return { verb: t('正在准备下一步'), object: file };
   }
 }
 

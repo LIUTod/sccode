@@ -202,7 +202,7 @@ async function everyday({ step }: Walk): Promise<void> {
   watch();
   await until(() => /1\d\d 行/.test(words('.turn-line[data-as="writing"] .turn-words')), 10_000);
   await step('step-writing', [
-    ['writing-said', () => words('.turn-line[data-as="writing"] .turn-words').includes('正在编写') && words('.turn-words > .object') === 'src/long.ts'],
+    ['writing-said', () => words('.turn-line[data-as="writing"] .turn-words').includes('正在编写') && words('.turn-said:not([aria-hidden]) > .object') === 'src/long.ts'],
     ['writing-one-row', () => !present('.thought')],
   ]);
   await until(() => present('.turn-line[data-as="thinking"]'), 10_000);
@@ -268,7 +268,7 @@ async function everyday({ step }: Walk): Promise<void> {
   const retrying = (): boolean => present('.turn-line[data-as="retrying"]');
   await until(retrying, 5000);
   await step('retrying', [
-    ['retry-counts', () => /\d/.test(words('.turn-line .step-time'))],
+    ['retry-counts', () => /\d/.test(words('.turn-line .turn-clock'))],
     ['retry-buttons', () => present('.turn-line [data-act="retry-now"]') && present('.turn-line [data-act="give-up"]')],
   ]);
   click('.turn-line [data-act="retry-now"]');

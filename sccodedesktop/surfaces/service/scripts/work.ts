@@ -74,11 +74,16 @@ const STEPS: readonly (readonly { readonly tool: string; readonly args: unknown 
 
 /** How often every state was gone through: each time the file written is a new one. */
 let written = 0;
-/** Twenty commands of one answer, each over at its own time within three seconds. */
-const TOGETHER = [1.31, 0.42, 2.74, 0.88, 1.95, 0.35, 2.21, 1.07, 0.61, 2.9, 1.58, 0.74, 2.46, 1.22, 0.53, 1.79, 2.63, 0.97, 2.08, 1.44].map((seconds, n) => ({
-  tool: 'shell',
-  args: { command: `${['wc -l', 'grep -c refresh', 'git log -1 --oneline --', 'ls -l'][n % 4]!} src/auth/${['session', 'token', 'refresh', 'login', 'guard'][n % 5]!}-${String(n + 1)}.ts; sleep ${String(seconds)}` },
-}));
+/** Commands of one answer, each over at its own time. */
+const together = (seconds: readonly number[]) =>
+  seconds.map((one, n) => ({
+    tool: 'shell',
+    args: { command: `${['wc -l', 'grep -c refresh', 'git log -1 --oneline --', 'ls -l'][n % 4]!} src/auth/${['session', 'token', 'refresh', 'login', 'guard'][n % 5]!}-${String(n + 1)}.ts; sleep ${String(one)}` },
+  }));
+/** Twenty, over within three seconds. */
+const TOGETHER = together([1.31, 0.42, 2.74, 0.88, 1.95, 0.35, 2.21, 1.07, 0.61, 2.9, 1.58, 0.74, 2.46, 1.22, 0.53, 1.79, 2.63, 0.97, 2.08, 1.44]);
+/** Twelve of twenty soon, and then nothing for a while: how the last of them was taken in can be looked at frame by frame. */
+const PAUSING = together([0.4, 9, 0.9, 0.5, 9, 0.6, 1.1, 9, 0.3, 9, 0.7, 9, 0.8, 9, 2.4, 0.45, 9, 1, 0.95, 9]);
 
 const library = (name: string, args: unknown): string => `sccode call ${name} '${JSON.stringify(args)}'`;
 
@@ -135,6 +140,7 @@ export const script: Script = (request, kit) => {
     if (step === 1) return thoughtOut(kit, '文件写好了，数一下行数是否是 160。', { tool: 'shell', args: { command: 'sleep 1; wc -l src/long.ts' } }, 1);
     return kit.say('已写入 160 行，行数核对一致。');
   }
+  if (last.includes('步骤：并行停顿')) return step === 0 ? Promise.resolve(kit.call(PAUSING)) : kit.say('二十个文件都已核对。');
   // Everything the line of a turn can say, one after another (`selftest/line.ts`).
   if (last.includes('步骤：每种状态')) {
     if (step === 0) return kit.wait(1400).then(() => thoughtOut(kit, '先把每一步写成一个文件，再同时核对二十个源文件，最后运行一遍测试。', { tool: 'write', args: { path: `src/steps-${String((written += 1))}.ts`, content: LONG_FILE } }, 160));

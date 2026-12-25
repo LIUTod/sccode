@@ -65,9 +65,12 @@ export function Running({ began, said = false }: { readonly began: string | unde
 }
 
 const LINES = 5;
-/** The last lines a command under way has printed: the newest at the bottom, nothing where it has printed nothing. */
+/** The last lines a command under way has printed: the newest at the bottom, nothing where it has printed nothing. They stand while they are put away. */
 function Tail({ session, call }: { readonly session: string; readonly call: string }) {
-  const text = work.use((now) => now.tails[`${session}:${call}`]);
+  const now = work.use(({ tails }) => tails[`${session}:${call}`]);
+  const last = useRef(now);
+  if (now !== undefined) last.current = now;
+  const text = last.current;
   if (text === undefined) return null;
   const lines = settled(text).replace(/\s+$/, '').split('\n').slice(-LINES);
   if (lines.join('').trim() === '') return null;
@@ -460,9 +463,9 @@ const StepRow = memo(function StepRow({ call, ...shared }: Shared & { readonly c
         </button>
         <Beyond session={session} call={call} />
       </div>
-      {long && !open ? <Tail session={session} call={call.id} /> : null}
+      <Fold open={long && !open}>{() => <Tail session={session} call={call.id} />}</Fold>
       <Fold open={open}>{() => <><Detail session={session} call={call} state={state} />{long ? <Tail session={session} call={call.id} /> : null}</>}</Fold>
-      {long ? <Acts session={session} call={call} /> : null}
+      <Fold open={long}>{() => <Acts session={session} call={call} />}</Fold>
       {inner.length === 0 ? null : (
         <ol className="steps-in">
           {inner.map((one) => (
@@ -550,6 +553,9 @@ export function useStretch({ calls: made, name, ...given }: StretchProps) {
   return { shared, calls, only, open, setOpen, under, running, failures: failuresIn(calls), more: only === undefined || only.nested.length > 0 };
 }
 
+/** So many steps at once, taking long, have a row each by themselves; more of them would be a wall: the line counts them, and opens to them. */
+const BESIDE = 3;
+
 /** What is in a stretch besides its line: opened, all of it; closed, what matters now: the one that failed, and what runs and takes long. */
 export function StretchBody({ of: { shared, calls, only, open, under, running }, thoughts }: { readonly of: ReturnType<typeof useStretch>; /** What was thought before each (`stretches.ts`). */ readonly thoughts: ReadonlyMap<string, Thinking> }) {
   const { session, project } = shared;
@@ -559,9 +565,17 @@ export function StretchBody({ of: { shared, calls, only, open, under, running },
   const one = running.length === 1 ? running[0] : undefined;
   const waits = running.filter((call) => standsAt(call, shared) === 'waiting').length;
   const long = useLong(one?.began ?? running[0]?.began, running.length > 0 && waits < running.length);
-  // When several run, a row for each of them once it takes long.
-  const shown = open || only !== undefined || running.length < 2 || !long ? [] : running;
-  const tail = one !== undefined && long && (!open || only !== undefined);
+  /** The most that ran at once since nothing did. */
+  const most = useRef(0);
+  most.current = running.length === 0 ? 0 : Math.max(most.current, running.length);
+  /** The few that run at once and take long: they stay with the line until the last of them is over, and go together. */
+  const beside = useRef<readonly string[]>([]);
+  if (long && running.length > 1) beside.current = running.map((call) => call.id);
+  const together = !open && only === undefined && long && most.current > 1 && most.current <= BESIDE;
+  const tail = one !== undefined && long && !together && (!open || only !== undefined);
+  /** The one that ran last: what it printed is put away once it is over. */
+  const last = useRef(one);
+  if (one !== undefined) last.current = one;
   const thought = (before: string) => {
     const thinking = thoughts.get(before);
     return thinking === undefined ? null : <ThoughtRow key={thinking.key} session={session} thinking={thinking} />;
@@ -579,14 +593,21 @@ export function StretchBody({ of: { shared, calls, only, open, under, running },
   );
   return (
     <div className="stretch-in">
-      {one?.tool === 'member' && !open ? <AtWork session={session} project={project} call={one} waits={waits > 0} /> : tail && !open ? <Tail session={session} call={one.id} /> : null}
-      {tail && !open ? <Acts session={session} call={one} /> : null}
+      {one?.tool === 'member' && !open ? <AtWork session={session} project={project} call={one} waits={waits > 0} /> : null}
+      <Fold key={last.current?.id} open={tail && !open}>
+        {() => (
+          <>
+            {last.current!.tool === 'member' ? null : <Tail session={session} call={last.current!.id} />}
+            <Acts session={session} call={last.current!} />
+          </>
+        )}
+      </Fold>
       {open || only !== undefined || under === undefined ? null : (
         <Fold open={stands} over={setRead}>
           {() => rows([under])}
         </Fold>
       )}
-      {shown.length === 0 ? null : rows(shown)}
+      <Fold open={together}>{() => rows(calls.filter((call) => beside.current.includes(call.id)))}</Fold>
       <Fold open={open}>
         {() =>
           only === undefined ? (

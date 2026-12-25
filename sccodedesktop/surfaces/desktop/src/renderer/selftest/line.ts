@@ -11,9 +11,9 @@ import { actions, BENCH, getState } from '../store.ts';
 import { chat, pause, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
 const line = (): HTMLElement | null => document.querySelector<HTMLElement>('.chat .turn-line');
-const says = (): string => line()?.querySelector('.turn-words > .step-verb')?.textContent ?? '';
+const says = (): string => line()?.querySelector('.turn-words .step-verb')?.textContent ?? '';
 const as = (what: string): boolean => line()?.dataset['as'] === what;
-const timed = (): boolean => /\d/.test([...(line()?.querySelectorAll('.stretch-line > .step-time') ?? [])].at(-1)?.textContent ?? '');
+const timed = (): boolean => /\d/.test(line()?.querySelector('.turn-clock')?.textContent ?? '');
 
 interface Look {
   readonly name: string;
@@ -107,13 +107,41 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
   ]);
 }
 
+const FRAME_MS = 1000 / 60;
+/** One step of many is over, taken in frame by frame: what moves in the line is set to where it is at each. */
+async function strip(name: string): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+  await actions.choose('mode', 'trust');
+  await actions.send('步骤：并行停顿');
+  const over = (): number => getState().sessions[getState().active]!.lines.filter((one) => one.kind === 'result').length;
+  await until(() => over() === 11, 10_000);
+  await pause(700);
+  const rolls = (): boolean => (line()?.getAnimations({ subtree: true }) ?? []).some((one) => (one as CSSAnimation).animationName === 'rolls-in');
+  await until(() => over() === 12 && rolls(), 5000);
+  const all = line()!.getAnimations({ subtree: true }).filter((one) => one.playState === 'running');
+  for (const one of all) one.pause();
+  const begun = all.map((one) => (Number(one.effect?.getComputedTiming().iterations) === Infinity ? Number(one.currentTime) : 0));
+  for (let n = 0; n <= 14; n += 1) {
+    for (const [at, one] of all.entries()) one.currentTime = begun[at]! + n * FRAME_MS;
+    await bridge.selftestShot(`strip-${name}-${String(n).padStart(2, '0')}`);
+  }
+  for (const one of all) one.play();
+  await actions.stop();
+  await until(() => !running(), 5000);
+}
+
 export const walk: AreaWalk = {
   titles: {
     'line-dark': '工作的那一行：一輪走完', 'line-light-en': '淺色、英文、寬 480', 'line-light': '淺色', 'line-wall': '壁紙上', 'line-wall-light': '壁紙上，淺色', 'line-narrow': '寬 400',
     'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '在屏幕上只站過一個位置', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
   },
   async run(walk) {
-    for (const look of bridge.selftestAreas.includes('line') ? LOOKS : LOOKS.slice(0, 2)) await through(walk, look);
+    const byName = bridge.selftestAreas.includes('line');
+    for (const look of byName ? LOOKS : LOOKS.slice(0, 2)) {
+      await through(walk, look);
+      if (byName && ['dark', 'light'].includes(look.name)) await strip(look.name);
+    }
     setPrefs(PLAIN);
     await sizeTo();
   },

@@ -19,22 +19,25 @@ import { Icon } from './icons.tsx';
 import { answeredIn, askedAt, meanwhileOf, SLOW_MS, TIMED_MS, type Meanwhile } from './meanwhile.ts';
 import { useKept } from './kept.ts';
 import { getPrefs } from './prefs.ts';
+import { Rolled, Rolls, shapeOf, useTurned } from './rolled.tsx';
 import { Fold, LONG_MS, standsAt, StretchBody, useStretch } from './steps.tsx';
-import { seenAs } from './stepview.ts';
+import { failuresIn, seenAs } from './stepview.ts';
 import { useSeconds } from './still.ts';
 import { actions, getState, useStore } from './store.ts';
 import type { Piece, Thinking } from './stretches.ts';
 import { lastThought } from './thought.ts';
 import { heardAt, retryNow, work, type Retrying } from './work.ts';
 
-/** The line's words change at most this often: quick steps in a row would only flicker. */
-const STEADY_MS = 150;
+/** What the line says changes at most this often, a roll and a moment to read it: of quicker steps in a row only some are shown. */
+const STEADY_MS = 180;
 /** A step written faster than this is not said to be: it is there. */
 const WRITING_MS = 400;
 /** After a step, the wait for the next is said once it is this long; until then the line says the step. */
 const BETWEEN_MS = 600;
 /** So long after the words were sent the model may not have been asked yet: only then is that said. */
 const READY_MS = 1000;
+/** A group of steps has so many dots at most; of more steps, a dot stands for several. */
+const DOTS = 60;
 
 /** What the line goes on with: the last steps of the turn, or what was thought while no step has followed it. */
 export interface Goes {
@@ -49,7 +52,7 @@ interface Told extends Omit<Meanwhile, 'as'> {
 const same = (a: Told, b: Told): boolean => a.as === b.as && a.verb === b.verb && a.object === b.object && a.more === b.more && a.since === b.since;
 
 /** The value, changed at most every `STEADY_MS`; the last one always arrives. `now`: it is not waited with. */
-function useSteady<T>(value: T, equal: (a: T, b: T) => boolean, now: boolean): T {
+function useSteady<T>(value: T, equal: (a: T, b: T) => boolean = Object.is, now = false): T {
   const [shown, setShown] = useState(value);
   const last = useRef(0);
   if (now && !equal(shown, value)) setShown(value);
@@ -135,21 +138,72 @@ const Count = memo(function Count({ session }: { readonly session: string }) {
   /** The words leave the stream for the record: what was counted last stands. */
   const counted = useRef(0);
   counted.current = Math.max(counted.current, getState().sessions[session]?.live.length ?? 0);
-  return counted.current === 0 ? null : <span className="step-word">{t('{n} 字', { n: counted.current.toLocaleString('en-US') })}</span>;
+  if (counted.current === 0) return null;
+  return (
+    <span className="step-word">
+      <Rolled text={t('{n} 字', { n: counted.current.toLocaleString('en-US') })} counts />
+    </span>
+  );
 });
 
-/** The words of the line. `lit`: drawn once more, for the light alone: by the style, so they are in the page once. */
-function Words({ told, lit = false }: { readonly told: Told; readonly lit?: boolean }) {
-  const { as, verb, object = '', more } = told;
-  const word = (name: string, text: string) => (lit ? <span className={name} data-said={text} /> : <span className={name}>{text}</span>);
+/** The words of the line at a moment. `lit`: written by the style, so that they are in the page once. */
+const Said = ({ told: { as, verb, object = '', more }, lit = false, children }: { readonly told: Told; readonly lit?: boolean; readonly children?: ReactNode }) => (
+  <span className="turn-said" aria-hidden={lit || undefined}>
+    <span className="step-verb">
+      <Rolled text={verb} counts lit={lit} />
+    </span>
+    {object === '' ? null : (
+      <span className={as === 'thinking' ? 'object said' : 'object'}>
+        <Rolled text={object} lit={lit} />
+      </span>
+    )}
+    {more === undefined ? null : (
+      <span className="step-word">
+        <Rolled text={more} counts lit={lit} />
+      </span>
+    )}
+    {children}
+  </span>
+);
+
+/** The words of the line: other ones roll in as one line; what the same ones are about, and what they count, by itself. `lit`: once more, for the light alone. */
+const Words = memo(function Words({ told, lit = false, count }: { readonly told: Told; readonly lit?: boolean; readonly count?: string | undefined }) {
+  const { now, was, turn } = useTurned(told, (before, after) => before.as === after.as && shapeOf(before.verb) === shapeOf(after.verb));
+  return (
+    <Rolls turn={turn} was={was === undefined ? undefined : <Said told={was} lit />}>
+      <Said told={now} lit={lit}>
+        {count === undefined ? null : <Count session={count} />}
+      </Said>
+    </Rolls>
+  );
+});
+
+/** One that is over as it is first drawn is simply lit. */
+const Dot = memo(function Dot({ over, failed }: { readonly over: boolean; readonly failed: boolean }) {
+  const [had] = useState(over);
+  return <i className={`${over ? 'over' : ''}${over && !had ? ' now' : ''}${failed ? ' bad' : ''}`} />;
+});
+
+/** The steps of one answer while they run at once: a dot for each, lit as it is over, and how many are. */
+const Group = memo(function Group({ calls }: { readonly calls: readonly CallView[] }) {
+  const done = (some: readonly CallView[]): number => some.filter((call) => call.result !== undefined).length;
+  const so = useSteady(done(calls));
+  const each = Math.ceil(calls.length / DOTS);
+  const dots = Array.from({ length: Math.ceil(calls.length / each) }, (_, n) => calls.slice(n * each, (n + 1) * each));
   return (
     <>
-      {word('step-verb', verb)}
-      {object === '' ? null : word(as === 'thinking' ? 'object said' : 'object', object)}
-      {more === undefined ? null : word('step-word', more)}
+      <span className={`turn-dots${dots.length <= 5 ? ' one' : dots.length > 40 ? ' three' : ''}`} aria-hidden="true">
+        {dots.map((its) => (
+          <Dot key={its[0]!.id} over={done(its) === its.length} failed={failuresIn(its) > 0} />
+        ))}
+      </span>
+      {/* As wide from the first as it will be at last: nothing beside it moves. */}
+      <span className="step-time turn-done" data-most={t('已完成 {n}', { n: calls.length })}>
+        <Rolled text={t('已完成 {n}', { n: so })} counts />
+      </span>
     </>
   );
-}
+});
 
 /** What a request asked again is waited with: ask now, or give the turn up. */
 function Again({ session, retrying }: { readonly session: string; readonly retrying: Retrying }) {
@@ -208,22 +262,30 @@ function TurnHead({ session, project, handoff, readying, latest, running, steps,
   const now = useMeanwhile(session, project, !handoff && retrying === undefined && running.length === 0, steps > 0 && latest.length < 2 ? BETWEEN_MS : 0, latest.length);
   /** Only the person can go on with it: nothing moves. */
   const still = running.length > 0 && waits === running.length;
-  const at = (call: CallView, runs: boolean): Told => ({ as: 'running', ...step(call, project, getPrefs().language), ...(runs && !still && call.began !== undefined ? { since: Date.parse(call.began), timed: LONG_MS } : {}) });
+  const since = (call: CallView | undefined): Pick<Told, 'since' | 'timed'> => (still || call?.began === undefined ? {} : { since: Date.parse(call.began), timed: LONG_MS });
+  // Members at work have their own rows (`crewtree.tsx`): the line says what is waited for.
+  const members = latest.every((call) => call.tool === 'member');
   const telling = (): Told => {
     if (retrying !== undefined) return { as: 'retrying', verb: retrying.of === undefined ? t('正在重试模型请求（第 {n} 次）', { n: retrying.attempt }) : t('正在重试模型请求（{n}/{of}）', { n: retrying.attempt, of: retrying.of }), object: shortReason(retrying.reason) };
     if (handoff) return { as: 'waiting', verb: t('正在生成交接摘要'), ...(slow ? { more: t('模型服务响应较慢') } : {}), ...(went === undefined ? {} : { since: went, timed: TIMED_MS }) };
-    if (running.length === 1) return at(running[0]!, true);
-    // Members at work have their own rows (`crewtree.tsx`): the line says what is waited for.
-    if (running.length > 1) return still ? { as: 'running', verb: t('{n} 步', { n: waits }) } : { ...at(running[0]!, true), verb: running.every((call) => call.tool === 'member') ? t('正在等待 {n} 个成员', { n: running.length }) : t('同时运行 {n} 步', { n: running.length }), object: '' };
+    if (running.length > 1 && still) return { as: 'running', verb: t('{n} 步', { n: waits }) };
+    if (running.length > 1 && members) return { as: 'running', verb: t('正在等待 {n} 个成员', { n: running.length }), ...since(latest[0]) };
+    const language = getPrefs().language;
+    // Of several, one that runs is named: another one each time one of them is over.
+    if (running.length > 1) return { as: 'running', verb: t('同时运行 {n} 步', { n: running.length }), object: step(running[(latest.length - running.length) % running.length]!, project, language).object, ...since(latest[0]) };
+    if (running.length === 1) return { as: 'running', ...step(running[0]!, project, language), ...since(running[0]) };
     if (readying && long) return { as: 'waiting', verb: t('正在准备'), since: began!, timed: TIMED_MS };
-    return now ?? (last === undefined ? { as: 'waiting', verb: t('正在等待模型') } : at(last, false));
+    return now ?? (last === undefined ? { as: 'waiting', verb: t('正在等待模型') } : { as: 'running', ...step(last, project, language) });
   };
   const next = telling();
   // As the words come its steps have a row of their own over them: the line lets go of them in the same moment.
   const told = useSteady(next, same, next.as === 'answering');
-  const { as, since, timed } = told;
+  const { as } = told;
   /** What is said beside the words is of the same moment as they are. */
   const again = as === 'retrying' ? retrying : undefined;
+  /** Until the model goes on, it is seen how many of the steps it asked for at once are over. */
+  const group = latest.length > 1 && !members && !still && !handoff && (as === 'running' || as === 'waiting');
+  const so = steps > 1 && again === undefined && !(still && waits > 1);
   return (
     <div className={`stretch turn-line running${open ? ' open' : ''}`} data-as={as}>
       <div className="step-row">
@@ -233,8 +295,7 @@ function TurnHead({ session, project, handoff, readying, latest, running, steps,
             {press === undefined ? null : <Icon name="right" className="chev" />}
           </span>
           <span className="turn-words" role={again === undefined ? undefined : 'status'} title={again === undefined ? undefined : `${t(FAILURES[again.why ?? 'other'].title)}\n${again.reason}`}>
-            <Words told={told} />
-            {as === 'answering' ? <Count session={session} /> : null}
+            <Words told={told} count={as === 'answering' ? session : undefined} />
             {still ? null : (
               <span className="turn-light" aria-hidden="true">
                 <span className="turn-lit">
@@ -244,8 +305,8 @@ function TurnHead({ session, project, handoff, readying, latest, running, steps,
             )}
           </span>
           {failures === 0 || again !== undefined ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
-          {steps > 1 && again === undefined && !(still && waits > 1) ? <span className="step-time">{t('{n} 步', { n: steps })}</span> : null}
-          {again !== undefined ? <Clock key={again.until} until={again.until} /> : since === undefined ? null : <Clock key={since} since={since} timed={timed} />}
+          {group ? <Group calls={latest} /> : so ? <span className="step-time">{t('{n} 步', { n: steps })}</span> : null}
+          <span className={group || so ? 'turn-clock roomy' : 'turn-clock'}>{again !== undefined ? <Clock key={again.until} until={again.until} /> : told.since === undefined ? null : <Clock key={told.since} since={told.since} timed={told.timed} />}</span>
           {waits === 0 ? null : (
             <span className={answers ? 'step-wait answer' : 'step-wait'}>
               <i className={answers ? 'dot waiting answer' : 'dot waiting'} />

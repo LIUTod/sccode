@@ -26,6 +26,7 @@ export const words: Readonly<Record<string, string>> = {
 
   // Steps
   '同时运行 {n} 步': 'Running {n} steps',
+  '已完成 {n}': '{n} done',
   '正在等待 {n} 个成员': 'Waiting for {n} {n|member|members}',
   '{n} 步失败': '{n} failed',
   '转到后台': 'Move to background',
