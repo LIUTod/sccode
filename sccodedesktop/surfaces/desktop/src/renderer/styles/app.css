@@ -43,6 +43,8 @@
   --h-m: 32px;
   --ring: inset 0 1px 0 var(--shine), inset 0 0 0 1px var(--edge);
   --float-shadow: 0 8px 24px -8px var(--shadow);
+  /* The input stands on a page as white as it is, all the time: deeper than what floats for a moment, and seen at its sides. */
+  --input-shadow: 0 1px 3px rgba(18, 26, 44, 0.08), 0 8px 28px -4px rgba(18, 26, 44, 0.2);
   /* 時長三檔：按下和懸停、打開和關上、從一處滑到另一處；一條減速曲線，不回彈 */
   --t-press: 100ms;
   --t-open: 160ms;
@@ -76,6 +78,7 @@
     --edge: rgba(255, 255, 255, 0.08);
     --shine: rgba(255, 255, 255, 0.06);
     --shadow: rgba(0, 0, 0, 0.5);
+    --input-shadow: var(--float-shadow);
     --fg: #edeff4;
     --fg-2: #b9bfcc;
     --fg-3: #969db0;
@@ -758,12 +761,12 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 @media (prefers-reduced-motion: reduce) { .todo, .task-mark.doing.live { animation: none; } .todo-fold, .todo-head .chev, .todo-ring .done { transition: none; } }
 .capsule {
   pointer-events: auto; position: relative; isolation: isolate; width: 100%; border-radius: var(--r-composer); padding: 0; display: grid; grid-template-columns: minmax(0, 1fr);
-  box-shadow: var(--ring), var(--float-shadow); transition: box-shadow var(--t-open) linear;
+  --its-edge: var(--edge); box-shadow: var(--input-shadow); transition: box-shadow var(--t-open) linear;
 }
-/* 底在它自己的一層，不在它身上：邊和影子畫在字的下面 */
-.capsule::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--mat-float); pointer-events: none; }
+/* 底和邊在它自己的一層，畫在字的下面；邊若留在它身上，會被這層底蓋住 */
+.capsule::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--mat-float); box-shadow: inset 0 0 0 1px var(--its-edge), inset 0 1px 0 var(--shine); transition: box-shadow var(--t-open) linear; pointer-events: none; }
 /* 聚焦只把邊加深，不加一圈顏色 */
-.capsule:focus-within { box-shadow: inset 0 1px 0 var(--shine), inset 0 0 0 1px color-mix(in srgb, var(--fg) 30%, transparent), var(--float-shadow); }
+.capsule:focus-within { --its-edge: color-mix(in srgb, var(--fg) 22%, transparent); }
 /* What opens over the input has the room between it, as high as it is now, and the tabs (78 with the window's bar). */
 .capsule { --over-room: max(120px, calc(100vh - var(--composer-h) - 96px)); }
 /* 字區：一行時 52 高（上 12、下 10），最多八行 */
@@ -845,7 +848,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .controls[data-room="5"] .name > .head { flex-shrink: 10000; min-width: 2em; }
 .pick .num { font-variant-numeric: tabular-nums; }
 /* 待批准長在輸入框裡（原型 3.3）：一圈橙邊，卡片在字的上面，控件行收起，字區只寫拒絕的理由。凹槽離邊 8，裡面的字和別的字同在 16 */
-.capsule.wait { box-shadow: inset 0 1px 0 var(--shine), inset 0 0 0 1px color-mix(in srgb, var(--wait) 60%, transparent), var(--float-shadow); }
+.capsule.wait { --its-edge: color-mix(in srgb, var(--wait) 50%, transparent); }
 .capsule .ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px; }
 /* The line parts it from the words under it, where there are any. */
 .capsule .ask:has(~ .words:not([hidden])) { box-shadow: 0 1px 0 var(--edge); }

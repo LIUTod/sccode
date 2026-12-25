@@ -41,7 +41,7 @@
 body:has(> .drop-veil) webview { pointer-events: none; }
 
 /* 用鍵盤走到輸入框：外面一圈強調色；鼠標點進去只把邊加深 */
-.capsule[data-keys] { box-shadow: inset 0 1px 0 var(--shine), inset 0 0 0 1px color-mix(in srgb, var(--fg) 30%, transparent), 0 0 0 2px var(--solid-window), 0 0 0 4px var(--accent); }
+.capsule[data-keys] { box-shadow: 0 0 0 2px var(--solid-window), 0 0 0 4px var(--accent); }
 
 /* 四行起，右上角可以展開成大的編輯框 */
 .field-words .expand { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--fg-3); }

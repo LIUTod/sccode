@@ -34,7 +34,7 @@ const fits = (selector: string): boolean => all(selector).every((one) => one.get
 export const walk: AreaWalk = {
   titles: {
     'frame-bench': '工作台：項目和它的會話，沒有工具行，沒有輸入框', 'frame-bench-axis': '和會話頁的輸入框同寬同軸', 'frame-bench-row': '沒有工具行', 'frame-bench-input': '沒有輸入框，也不留它的位置', 'frame-bench-project': '第一個項目展開著，寫著分支，有「新会话」',
-    'frame-session': '新會話：六個工具，占位字寫明 / 和 @', 'frame-tools': '改动、回退点、成员、浏览器、终端、文件，順序照圖紙', 'frame-hint-keys': '兩個鍵帽', 'frame-gutter': '標籤和工具從同一條線開始',
+    'frame-session': '新會話：六個工具，占位字寫明 / 和 @', 'frame-tools': '改动、回退点、成员、浏览器、终端、文件，順序照圖紙', 'frame-hint-keys': '兩個鍵帽', 'frame-input-edge': '輸入框的邊畫在它的底上面，沒有被蓋住', 'frame-gutter': '標籤和工具從同一條線開始',
     'frame-mode': '權限：三行，每行一句後果', 'frame-mode-rows': '三行，選中的一行有勾', 'frame-mode-line': '每句一行寫完', 'frame-mode-word': '按鈕寫「权限 默认」', 'frame-mode-left': '和輸入框左邊對齊',
     'frame-model': '模型：提供方、思考強度、從目錄添加', 'frame-model-rows': '每個模型寫著提供方', 'frame-model-right': '和輸入框右邊對齊', 'frame-model-add': '最後一行是從目錄添加模型',
     'frame-at': '打 @：文件、會話、筆記', 'frame-at-files': '列出項目裡的文件', 'frame-at-narrow': '接著打字：按名字篩選', 'frame-at-narrowed': '第一個就是要找的文件',
@@ -66,6 +66,7 @@ export const walk: AreaWalk = {
     await step('frame-session', [
       ['frame-tools', () => all('.tools .tool:not(.meters, .jobs)').map((one) => one.dataset['tool']).join() === 'changes,turns,members,browser,terminal,files'],
       ['frame-hint-keys', () => all('.capsule .hint kbd').map((one) => one.textContent).join('') === '/@'],
+      ['frame-input-edge', () => getComputedStyle(document.querySelector('.capsule')!, '::before').boxShadow.includes('inset') && !getComputedStyle(document.querySelector('.capsule')!).boxShadow.includes('inset')],
       ['frame-gutter', () => (document.querySelector('.tab-list')?.scrollLeft ?? 0) > 0 || start('.tab-list .tab') === start('.tools .tool')],
     ]);
 
