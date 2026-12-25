@@ -21,14 +21,14 @@ async function setTogether(change: { readonly paused?: boolean; readonly cap?: n
   return 'error' in answer ? answer.error : undefined;
 }
 
-/** The key that pauses all of them, or lets them go on. */
-export function PauseAll() {
+/** The key that pauses all of them, or lets them go on. `small`: beside words of that size, not beside another key. */
+export function PauseAll({ small = false }: { readonly small?: boolean }) {
   const paused = bench.use((now) => now.together.paused !== undefined);
   const [busy, setBusy] = useState(false);
   return (
     <button
       type="button"
-      className="btn quiet small"
+      className={small ? 'btn quiet small' : 'btn quiet'}
       data-act="pause-all"
       disabled={busy}
       onClick={() => {
@@ -57,7 +57,7 @@ export function Held() {
         <span>{problem === undefined ? t('全部定时任务已暂停') : settings === undefined ? t('任务文件 schedules.json 无法使用') : t('设置文件 settings.json 无法使用')}</span>
         <small>{problem === undefined ? t('{when} 起已暂停；继续后不补做错过的运行。', { when: dayAndTime(paused!) }) : t('修复前不按时运行。')}</small>
       </span>
-      {problem === undefined ? <PauseAll /> : null}
+      {problem === undefined ? <PauseAll small /> : null}
     </div>
   );
 }

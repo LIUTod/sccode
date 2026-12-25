@@ -171,7 +171,7 @@ function NextRun({ schedule, now, gone }: { readonly schedule: Schedule; readonl
     return (
       <>
         <span data-next="">{problem === undefined ? t('全部定时任务已暂停') : t('设置文件 settings.json 无法使用')}</span>
-        {problem === undefined ? <PauseAll /> : null}
+        {problem === undefined ? <PauseAll small /> : null}
       </>
     );
   if (next === undefined) return <span data-next="">{t('不再运行')}</span>;
