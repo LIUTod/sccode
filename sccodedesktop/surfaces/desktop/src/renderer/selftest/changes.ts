@@ -97,6 +97,7 @@ async function beside(step: Walk['step']): Promise<void> {
     ['beside-big', () => /1 个文件过大/.test(words('.undo-preview')) && all('.undo-preview .group').at(-1)?.textContent?.includes('录屏.mov') === true],
     ['beside-named', () => document.querySelector('.undo-preview')?.getAttribute('aria-label') === '撤销第 1 轮' && words('.undo-preview .btn.primary') === '撤销第 1 轮'],
     ['beside-still-on', () => all('.still-on [role="checkbox"]').length === 1 && !present('.still-on [aria-checked="true"]')],
+    ['beside-inside', () => all('.still-on code').every((one) => one.getBoundingClientRect().right <= document.querySelector('.undo-preview')!.getBoundingClientRect().right - 11)],
   ]);
   document.querySelector<HTMLElement>('.still-on [role="checkbox"]')?.click();
   kept('log.ts')?.querySelector('button')?.click();
@@ -847,6 +848,7 @@ export const walk: AreaWalk = {
     'beside-big': '過大的新文件沒有快照：寫明保持現狀',
     'beside-named': '標題和按鈕都寫「撤销第 1 轮」',
     'beside-still-on': '後台命令有一格，默認不勾',
+    'beside-inside': '命令長的截短，不伸出窗口',
     'undo-beside-chosen': '勾上「撤销前停止」，一個文件選「保留」',
     'beside-ticked': '勾上了',
     'beside-kept': '寫著保留當前內容',

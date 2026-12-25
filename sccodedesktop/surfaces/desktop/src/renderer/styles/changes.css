@@ -178,6 +178,7 @@
 .undo-files li { display: flex; align-items: baseline; gap: 8px; min-width: 0; min-height: 28px; line-height: 28px; padding: 0; border-top: 0; }
 .undo-files .time { flex: none; line-height: 20px; }
 /* 仍在運行的後臺命令：每條一格，勾上的先停 */
+.group.still-on, .still-on .stops { grid-template-columns: minmax(0, 1fr); }
 .still-on .stops { display: grid; margin: 4px -8px 0; }
 .still-on .tick-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; min-height: 28px; padding: 4px 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 18px; text-align: left; cursor: pointer; }
 .still-on .tick-row:hover { background: var(--hover); }
