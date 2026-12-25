@@ -14,16 +14,12 @@ import { clock } from './clock.ts';
 import { t } from './i18n.ts';
 import { reducedMotion } from './motion.ts';
 import { goneTo } from './place.ts';
-import { beginsIn, factsOf, lineAt, sameBegins, sameRows, spineRows, turnAt, turnsShown, type Begin, type SpineRow } from './spinerows.ts';
+import { beginsIn, factsOf, lineAt, restsAt, sameBegins, sameRows, spineRows, turnAt, turnsShown, type Begin, type Rests, type SpineRow } from './spinerows.ts';
 import { transcriptOf } from './steady.ts';
 import { actions, useStore, type Place, type SessionState } from './store.ts';
 import { Windowed, type WindowedHandle } from './windowed.tsx';
 import type { Rows } from './windowing.ts';
 
-/** A turn gone to is the one being read until it is moved from its place by more than this: near the end it cannot come up to the edge. */
-const MOVED = 24;
-/** Rows drawn for it are measured as they come, and the view settles: until then a move that leaves it in view is not the person's. */
-const SETTLES_MS = 500;
 /** With fewer turns, the last ones are a turn of the wheel away. */
 const LEAST = 4;
 /** Said on the conversation's box when rows of it have been measured. */
@@ -61,28 +57,30 @@ function useSame<T>(now: T, same: (was: T, now: T) => boolean): T {
 /** The turn being read, followed as the conversation is scrolled. */
 function useReadNow({ session, begins, rows, chat }: Pick<TurnsProps, 'session' | 'begins' | 'rows' | 'chat'>): number | undefined {
   const [here, setHere] = useState<number | undefined>(undefined);
-  /** Gone to, from here or from anywhere (`place.ts`), and how far down the view it came to rest. */
-  const asked = useRef<{ readonly place: Place; readonly settles: number; at?: number } | undefined>(undefined);
+  /** Gone to, from here or from anywhere (`place.ts`), and where it came to rest. */
+  const asked = useRef<{ readonly place: Place; readonly rests?: Rests } | undefined>(undefined);
   const place = useStore((state) => (state.place?.session === session ? state.place : undefined));
   useLayoutEffect(() => {
     if (place === undefined || goneTo(place)) return;
-    asked.current = { place, settles: performance.now() + SETTLES_MS };
+    asked.current = { place };
     // What came before any turn has no row here: where that is read from is worked out as it comes into view.
     if (begins.some((one) => one.turn === place.turn)) setHere(place.turn);
   }, [place]);
   useLayoutEffect(() => {
     const box = chat.current;
     if (box === null) return;
-    const look = (): void => {
+    const look = (event?: Event): void => {
       const { scrollTop: top, clientHeight: view, scrollHeight: tall } = box;
       const went = asked.current;
       const its = went === undefined ? undefined : begins.find((one) => one.turn === went.place.turn);
       if (went !== undefined && its !== undefined) {
         // On its way there.
         if (!goneTo(went.place)) return;
-        const at = rows.current.topOf(its.row) - top;
-        if ((went.at === undefined || performance.now() < went.settles) && at > -MOVED && at < view) went.at = at;
-        if (went.at !== undefined && Math.abs(went.at - at) <= MOVED) return setHere(went.place.turn);
+        const rests = restsAt(went.rests, { at: rows.current.topOf(its.row) - top, view, now: performance.now(), measured: event?.type === MEASURED });
+        if (rests !== undefined) {
+          asked.current = { place: went.place, rests };
+          return setHere(went.place.turn);
+        }
       }
       asked.current = undefined;
       setHere(turnAt(begins, Math.min(rows.current.begunBy(lineAt({ top, view, tall })), rows.current.count - 1)));

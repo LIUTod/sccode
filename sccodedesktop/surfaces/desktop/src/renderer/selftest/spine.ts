@@ -89,7 +89,7 @@ export const walk: AreaWalk = {
     'spine-english': '英文、淺色', 'spine-english-said': '目錄的名字是英文', 'spine-wall': '墊著壁紙：目錄自己沒有底', 'spine-no-ground': '沒有底色', 'spine-narrow': '1000 寬：只有格子', 'spine-squares': '有格子，沒有字', 'spine-beside': '蓋在對話上的窗口開著', 'spine-docked': '窗口停靠在右邊', 'spine-none': '更窄：沒有目錄', 'spine-three': '只有三輪的會話',
     'spine-room': '六輪的會話：目錄下面和旁邊的空處是對話的', 'spine-room-narrow': '同上，1000 寬', 'spine-wheel-under': '在目錄下面的空處滾，對話動', 'spine-wheel-between': '在目錄和對話之間滾，對話動', 'spine-wheel-short': '目錄全在眼前時，在一行上滾，對話動', 'spine-press': '在空處按下，對話收到', 'spine-select': '在空處按一下、連按三下，選到什麼和沒有目錄時一樣',
     ...Object.fromEntries([['tr', 1920], ['tr', 1440], ['tr', 1180], ['tl', 1440], ['tl', 2000]].map(([side, width]) => [`spine-window-${String(side)}-${String(width)}`, `會話自己的小窗在${side === 'tr' ? '右' : '左'}邊，${String(width)} 寬`])), 'spine-form': '該有字、只有格子還是都沒有，按空出來的寬',
-    'spine-back': '去過別的一輪、回到末尾，換一個標籤頁再回來，三次', 'spine-stayed': '還在末尾，深色的是最後一輪', 'spine-again': '同一個搜索結果再按兩次，第二次從別的標籤頁', 'spine-asked-again': '兩次都去了第 3 輪',
+    'spine-slow': '電腦慢，到了那裡、行高還沒量時卡了 0.6 秒', 'spine-slow-there': '深色的是點的那一輪，不是旁邊的', 'spine-back': '去過別的一輪、回到末尾，換一個標籤頁再回來，三次', 'spine-stayed': '還在末尾，深色的是最後一輪', 'spine-again': '同一個搜索結果再按兩次，第二次從別的標籤頁', 'spine-asked-again': '兩次都去了第 3 輪',
     'spine-above': '第一輪上面還有一行（撤回了更早的一輪），滾到頂', 'spine-before': '最上面那一行說的是撤回，不屬於哪一輪', 'spine-from-first': '第一輪是深色的，Tab 也停在它',
     'spine-noted': '程序記了一筆的那一輪，對話裡沒有它的行：目錄裡也沒有', 'spine-each': '按 ↓ 從第一輪走到最後一輪，不停在半路',
     'spine-strip': '右邊的窗口收成一條', 'spine-all': '對話左邊空著的都是它的，不多不少',
@@ -306,13 +306,15 @@ export const walk: AreaWalk = {
       return until(ended, 5000);
     };
     // From three places: the rows drawn on the way there and back are others each time, and so are those not measured yet.
-    const [went, stayed]: [boolean[], string[]] = [[], []];
+    const [went, stayed]: [string[], string[]] = [[], []];
     for (const [from, share] of [[200, 0.5], [390, 0.97], [3, 0]] as const) {
       const list = document.querySelector('.spine-list');
       list?.scrollTo(0, share * list.scrollHeight);
       await until(() => row(from) !== null, 3000);
       row(from)?.click();
-      went.push((await until(() => current() === String(from), 3000)) && (await toEnd()));
+      const there = await until(() => current() === String(from), 3000);
+      const at = `${current()}${present('.to-latest') ? '' : ' at the end'}`;
+      went.push(there ? ((await toEnd()) ? 'there and back' : `not back: ${current()}`) : `${String(from)}: at ${at}`);
       actions.activate(elsewhere);
       await until(() => row(TURNS) === null, 3000);
       actions.activate(LONG);
@@ -320,8 +322,27 @@ export const walk: AreaWalk = {
       await pause(700);
       stayed.push(ended() ? 'end' : `${current()}${present('.to-latest') ? ' away' : ''}`);
     }
-    await keepNumbers('spine-back', { stayed });
-    await step('spine-back', [['spine-there', () => went.every(Boolean)], ['spine-stayed', () => stayed.every((one) => one === 'end')]]);
+    await keepNumbers('spine-back', { went, stayed });
+    await step('spine-back', [['spine-there', () => went.every((one) => one === 'there and back')], ['spine-stayed', () => stayed.every((one) => one === 'end')]]);
+    // Where the computer is slow: held up for longer than a view takes to settle, as it is there and the rows drawn for the turn, seen for the first time, are not measured yet.
+    const slow: string[] = [];
+    for (const [from, share] of [[290, 0.725], [70, 0.175]] as const) {
+      await toEnd();
+      const list = document.querySelector('.spine-list');
+      list?.scrollTo(0, share * list.scrollHeight);
+      await until(() => row(from) !== null, 3000);
+      const heldUp = (): void => {
+        for (const end = performance.now() + 600; performance.now() < end; );
+      };
+      await pause(200);
+      chat()?.addEventListener('scroll', heldUp, { capture: true, once: true });
+      row(from)?.click();
+      await pause(2000);
+      chat()?.removeEventListener('scroll', heldUp, true);
+      slow.push(current());
+    }
+    await keepNumbers('spine-slow', { slow });
+    await step('spine-slow', [['spine-slow-there', () => slow.join() === '290,70']]);
     const asked: boolean[] = [];
     for (const from of [LONG, elsewhere]) {
       await toEnd();

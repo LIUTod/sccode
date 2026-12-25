@@ -66,6 +66,27 @@ export function lineAt({ top, view, tall }: { readonly top: number; readonly vie
   return top + 30 + (left >= view || view === 0 ? 0 : (1 - left / view) * view);
 }
 
+/** A turn gone to: how far down the view it came to rest, and until when the view may still settle there. */
+export interface Rests {
+  readonly at: number;
+  readonly settles: number;
+}
+/** It is the one being read until it is moved from its place by more than this: near the end it cannot come up to the edge. */
+const MOVED = 24;
+/** The view settles there: until then a move that leaves it in view is not the person's. */
+const SETTLES_MS = 500;
+/**
+ * Whether a turn gone to is still the one being read, now that it is `at` so far down the view: undefined when it was
+ * left. The time to settle begins as it is there, not as it was asked for. Where it stands was a guess until the rows
+ * drawn for it were `measured`: what that changes is never the person's move, however long it took the computer.
+ */
+export function restsAt(was: Rests | undefined, { at, view, now, measured }: { readonly at: number; readonly view: number; readonly now: number; readonly measured: boolean }): Rests | undefined {
+  const inView = at > -MOVED && at < view;
+  if (was === undefined) return inView ? { at, settles: now + SETTLES_MS } : undefined;
+  if (inView && (measured || now < was.settles)) return { at, settles: was.settles };
+  return Math.abs(was.at - at) <= MOVED ? was : undefined;
+}
+
 /** A row of the conversation at which a turn begins. */
 export interface Begin {
   readonly row: number;

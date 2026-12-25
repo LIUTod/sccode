@@ -2,7 +2,7 @@ import type { TurnView } from '@sccode/session/transcript';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { setPrefs } from './prefs.ts';
-import { beginsIn, factsOf, lineAt, sameBegins, sameRows, spineRows, turnAt, turnsShown } from './spinerows.ts';
+import { beginsIn, factsOf, lineAt, restsAt, sameBegins, sameRows, spineRows, turnAt, turnsShown } from './spinerows.ts';
 
 const at = (minute: number): string => new Date(2026, 0, 5, 9, minute).toISOString();
 const turn = (n: number, minute: number, more: Partial<TurnView> = {}): TurnView => ({
@@ -82,5 +82,34 @@ describe('the turn the view is at', () => {
     const begins = [{ row: 2, turn: 1 }, { row: 5, turn: 2 }, { row: 9, turn: 4 }];
     expect([0, 2, 4, 5, 8, 9, 40].map((row) => turnAt(begins, row))).toEqual([1, 1, 1, 2, 2, 4, 4]);
     expect(turnAt([], 3)).toBeUndefined();
+  });
+});
+
+describe('a turn gone to', () => {
+  const view = 600;
+  const look = (was: Parameters<typeof restsAt>[0], at: number, now: number, measured = false) => restsAt(was, { at, view, now, measured });
+
+  it('is the one being read until the person scrolls away from it', () => {
+    const there = look(undefined, 400, 1000);
+    expect(look(there, 410, 5000)).toEqual(there);
+    expect(look(there, 340, 5000)).toBeUndefined();
+    // Not in view when it was gone to: nothing to keep to.
+    expect(look(undefined, 700, 1000)).toBeUndefined();
+  });
+
+  it('stands elsewhere once the rows drawn for it are measured, however long that takes the computer', () => {
+    const there = look(undefined, 400, 1000);
+    const measured = look(there, 250, 4000, true);
+    expect(measured).toMatchObject({ at: 250 });
+    // From there on, the person's own scrolling counts, though more rows are measured on the way.
+    expect(look(measured, 240, 4100)).toEqual(measured);
+    expect(look(measured, 200, 4100)).toBeUndefined();
+    expect(look(there, 700, 4000, true)).toBeUndefined();
+  });
+
+  it('may settle for a moment after it is there, which begins then', () => {
+    const there = look(undefined, 400, 1000);
+    expect(look(there, 300, 1400)).toEqual({ at: 300, settles: 1500 });
+    expect(look(look(there, 300, 1400), 200, 1600)).toBeUndefined();
   });
 });
