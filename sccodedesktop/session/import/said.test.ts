@@ -72,23 +72,33 @@ describe('a conversation brought in, read back', () => {
     expect(readBack('**Person:** x', 900)).toEqual({ said: [] });
   });
 
-  it('the longest there can be, a part at a time: each quick, none large, tools not parted from those beside them', () => {
+  it('the longest there can be, a part at a time: none large, tools not parted from those beside them, each as quick as if it were all', () => {
     const said: Said[] = Array.from({ length: 6000 }, (_, n) => [{ who: 'person' as const, text: `第 ${String(n)} 个问题` }, { who: 'tool' as const, text: 'Read `a.ts`', output: 'const a = 1;\n'.repeat(20).trim() }, { who: 'tool' as const, text: 'shell `pnpm test`', output: 'ok' }, { who: 'agent' as const, text: '改好了，'.repeat(60) }]).flat();
     const text = markdown(HEAD, said);
     expect(text.length).toBeGreaterThan(3_000_000);
-    let longest = 0;
+    const starts: number[] = [];
     let count = 0;
     for (let from: number | undefined = 0; from !== undefined; ) {
-      const began = performance.now();
+      starts.push(from);
       const part: ReturnType<typeof readBack> = readBack(text, from);
-      longest = Math.max(longest, performance.now() - began);
       expect((part.next ?? text.length) - from).toBeLessThan(300_000);
       expect(part.said[0]!.who).not.toBe('tool');
       count += part.said.length;
       from = part.next;
     }
     expect(count).toBe(said.length);
-    // A few milliseconds here; a computer under other work takes several times that.
-    expect(longest).toBeLessThan(100);
+    // One from the middle of it, beside the same words with nothing around them. The least of several times each, in
+    // turn: what else the computer does then is in neither.
+    const [from, to] = starts.slice(starts.length / 2) as [number, number];
+    const alone = text.slice(from, to);
+    const least = [Infinity, Infinity];
+    for (let n = 0; n < 40; n += 1) {
+      const began = performance.now();
+      if (n % 2 === 0) readBack(text, from);
+      else readBack(alone);
+      least[n % 2] = Math.min(least[n % 2]!, performance.now() - began);
+    }
+    expect(starts.length).toBeGreaterThan(15);
+    expect(least[0]! / least[1]!).toBeLessThan(2);
   });
 });
