@@ -46,7 +46,7 @@ export const walk: AreaWalk = {
     'first-tasks': '沒說話就回工作台：第三步，示例任務', 'first-step-three': '自己到了第三步', 'first-filled': '點一個示例：填進輸入框，還沒有發出去', 'first-focus': '字在輸入框裡，光標也在', 'first-not-sent': '沒有替人發出',
     'first-back': '回到第一步：可以再接別的模型', 'first-back-there': '第一步打開，後面的沒有丟', 'first-english': '英文',
     'first-answer': '發出第一個任務：回答來了', 'first-answered': '有回答', 'first-bench': '之後工作台就是工作台：項目、最近結束和示例任務', 'first-gone': '歡迎頁不再出現', 'first-apps': '本機有別的平台時，左下疊著它們的圖標', 'first-bench-wide': '寬窗口，沒有等人的，也沒有在做的', 'first-bench-columns': '兩欄，不超過 1000 寬，沒有空著的一欄', 'first-bench-lined': '沒有差一點點沒對上的', 'first-bench-held': '在做的停下時，指針在另一欄', 'first-bench-came': '開始做的時候成了三欄', 'first-bench-stood': '指針下面的一欄沒有動', 'first-bench-let-go': '指針離開以後', 'first-bench-light': '同一頁，英文，淺色，640 寬', 'first-bench-two': '只有三塊，沒有零，沒有空的分組', 'first-bench-once': '一個會話只在一處',
-    'first-new': '再開一個新會話：在哪裡做、有什麼可以開始', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：項目那一行、右邊、底下的按鈕都寫著，分支可以換', 'first-new-latest': '最近的會話有剛才那一個，寫著最後說的話', 'first-new-branches': '從項目這裡換分支', 'first-new-under': '分支的列表長在分支底下，左邊對齊', 'first-new-beside': '按「N 处未提交」：改動在小窗裡，這一頁站到它旁邊', 'first-new-listed': '列著沒提交的文件', 'first-new-still': '後知道的出來時，別的都沒有動', 'first-new-lined': '和輸入框同寬，沒有差一點點沒對上的',
+    'first-new': '再開一個新會話：在哪裡做、有什麼可以開始', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：項目那一行、右邊、底下的按鈕都寫著，分支可以換', 'first-new-latest': '最近的會話有剛才那一個，寫著最後說的話', 'first-new-branches': '從項目這裡換分支', 'first-new-under': '分支的列表長在分支底下，左邊對齊', 'first-new-moved': '新建一個分支並切換過去', 'first-new-moved-said': '右邊、左邊的一行和標題欄都寫著新的分支，沒提交的改動還在', 'first-new-beside': '按「N 处未提交」：改動在小窗裡，這一頁站到它旁邊', 'first-new-listed': '列著沒提交的文件', 'first-new-still': '後知道的出來時，別的都沒有動', 'first-new-lined': '和輸入框同寬，沒有差一點點沒對上的',
     'first-new-filled': '點它：填進輸入框', 'first-new-goal': '底下的按鈕：設定目標', 'first-goal-form': '打開目標的表單', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話',
   },
   async run({ step }) {
@@ -281,6 +281,20 @@ export const walk: AreaWalk = {
     $('.branch-menu input')?.focus();
     press('Escape');
     await until(() => !present('.branch-menu'), 3000);
+    // To a new branch and back: every place that says the branch says the other one at once.
+    const branch = (): string => [text('.n-git code'), text('.n-list [aria-checked="true"] small').split(' · ')[0], text('.where .branch code')].join();
+    const to = async (other: string): Promise<boolean> => {
+      $('.n-git [data-act="branches"]')?.click();
+      await until(() => present('.branch-menu .choice'), 5000);
+      setField('.branch-menu input', other);
+      await pause(100);
+      $('.branch-menu input')?.focus();
+      press('Enter');
+      return until(() => branch() === [other, other, other].join(), 5000);
+    };
+    const moved = await to('draft');
+    await step('first-new-moved', [['first-new-moved-said', () => moved && /处未提交/.test(text('.n-changed'))]]);
+    await to('main');
     $('.n-changed')?.click();
     await until(() => present('.panel.is-changes .file-row'), 8000);
     await step('first-new-beside', [['first-new-listed', () => present('.panel.is-changes .file-row')], ['first-new-lined', page]]);

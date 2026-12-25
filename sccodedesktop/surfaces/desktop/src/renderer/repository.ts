@@ -59,14 +59,15 @@ interface Its {
 }
 const FIRST: Its = { marks: {}, words: '' };
 
-const area = live<{ readonly by: Readonly<Record<string, Its>>; readonly moves: number }>({ by: {}, moves: 0 });
+const area = live<{ readonly by: Readonly<Record<string, Its>>; /** So many acts on each. */ readonly moves: Readonly<Record<string, number>> }>({ by: {}, moves: {} });
 const its = (project: string): Its => area.get().by[project] ?? FIRST;
 export const change = (project: string, next: Partial<Its>): void => area.set((now) => ({ by: { ...now.by, [project]: { ...(now.by[project] ?? FIRST), ...next } } }));
 /** Files or parts pressed: from the marks as they are now, not as they were last drawn. */
 export const mark = (project: string, press: (marks: Marks) => Marks): void => change(project, { marks: press(its(project).marks) });
 export const useIts = (project: string): Its => area.use((now) => now.by[project] ?? FIRST);
-/** Goes up when an act changed what the title bar says of the repository. */
-export const useMoves = (): number => area.use((now) => now.moves);
+/** Another one after each act that changed what the title bar says of a repository. */
+export const useMoves = (): unknown => area.use((now) => now.moves);
+export const movesOf = (project: string): number => area.get().moves[project] ?? 0;
 
 const want = (project: string): void =>
   followed(`repository:${project}`, () =>
@@ -94,7 +95,7 @@ export function useRepository(session: SessionState, on: boolean): Its {
 export function moved(project: string): void {
   want(project);
   wantHead(project);
-  area.set((now) => ({ moves: now.moves + 1 }));
+  area.set(({ moves }) => ({ moves: { ...moves, [project]: (moves[project] ?? 0) + 1 } }));
 }
 
 async function act(project: string, what: Exclude<RepositoryAct, { what: 'stop' | 'allow' }>): Promise<Did | undefined> {

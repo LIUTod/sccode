@@ -16,7 +16,7 @@ import { hasNew } from './bringchoice.ts';
 import { apps } from './bringing.ts';
 import { CopyChoice, workIn } from './copies.tsx';
 import { FoldersLine } from './folders.tsx';
-import { useGitStates } from './gitstates.ts';
+import { useGitState, useGitStates } from './gitstates.ts';
 import { askingOf, folderNames, lineOf, projectsStand, stateOf, waitsOf } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
@@ -307,7 +307,7 @@ export function NewPage({ id }: { readonly id: string }) {
 function Page({ session }: { readonly session: SessionState }) {
   const { id, project } = session;
   const of = projectOf(session);
-  const git = useGitStates([project])[project];
+  const git = useGitState(project);
   return (
     <div className="new-page">
       <Noted id={id} />
