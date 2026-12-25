@@ -202,7 +202,7 @@ export const walk: AreaWalk = {
     'set-bad-key': '密鑰不對：一句話說明該做什麼', 'set-bad-key-said': '寫明密鑰無效', 'set-connected': '第一個模型接好了', 'set-key-gone': '密鑰不再出現在頁面上，只有掩碼',
     'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-one-name': '膠囊、菜單和設置裡是同一個名稱', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
     'set-more': '同一家再接模型：沿用已存的密鑰，一次勾兩個，不重貼', 'set-more-ready': '沒有密鑰框，寫著掩碼；接過的標「已接入」不能再選，最新的一個已勾上，光標在它上面', 'set-more-done': '三個模型共用一把密鑰，各自測過', 'set-more-key': '選「使用另一个密钥」才有密鑰框，光標在裡面', 'set-more-kept': '兩個都接上，三個共用一把密鑰', 'set-key-page': '常用服務商：密鑰框右上角有「获取密钥」', 'set-key-page-there': '有直達鏈接；沒有核實過的服務沒有', 'set-here': '本機模型：查找後列出', 'set-here-found': '找到一個服務、兩個模型',
-    'set-late': '地址改對以後，舊地址的測試才超時', 'set-late-kept': '仍寫著連接正常，舊的回答不算',
+    'set-late': '地址改對以後，舊地址的測試才超時', 'set-late-kept': '仍寫著連接正常，舊的回答不算', 'set-late-line': '「由服务决定」和「默认思考强度」在一條線上',
     'set-first-left': '第一個模型還在測試，已改填另一個', 'set-first-typed': '正在填的表單留在前面，填的都在', 'set-left': '測試時離開「添加模型」', 'set-left-kept': '存下了，人留在原來的頁', 'set-left-said': '頂上說已接入', 'set-left-shown': '「查看模型」帶到列表', 'set-left-failed': '離開以後才知道連不上', 'set-left-not-kept': '沒有存，頂上寫著未能接入',
     'set-moved': '填著新密鑰時，把同一把密鑰的另一個模型上移到第一', 'set-moved-typed': '填的還在', 'set-moved-focus': '焦點還在按鈕上',
     'set-size-wrong': '上下文大小填了看不懂的內容（原本沒設）', 'set-size-said': '寫明怎麼填', 'set-size-level': '旁邊的地址框還和它一樣高',
@@ -813,7 +813,11 @@ export const walk: AreaWalk = {
     await until(() => stood().includes('连接正常'), 4000);
     const answered = stood();
     await pause(2600);
-    await step('set-late', [['set-late-kept', () => answered.includes('连接正常') && stood() === answered && !present('.dot.bad')]]);
+    const middle = (one: string): number => {
+      const { top, height } = $(`[data-connection="${house}"] .conn-more ${one}`)?.getBoundingClientRect() ?? { top: Number.NaN, height: 0 };
+      return top + height / 2;
+    };
+    await step('set-late', [['set-late-line', () => Math.abs(middle('.depth-follow') - middle('.set-field:has(.depth-follow) > .set-label')) < 0.6], ['set-late-kept', () => answered.includes('连接正常') && stood() === answered && !present('.dot.bad')]]);
     // Not to be read as a number, where none was set: said, not passed over.
     const houseSize = `[data-connection="${house}"] .conn-more input[inputmode="numeric"]`;
     const unset = getState().settings?.models[house]?.window === undefined;
