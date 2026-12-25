@@ -23,7 +23,7 @@ import { edgesOf } from './changes.ts';
 import { byHandNews, editing, keptChange, standingTurns, type Edit, type EditDone } from './byhand.ts';
 import { chainOf } from './undo.ts';
 import { compositionOf, toldIn, type Composition, type Told } from './composition.ts';
-import { openCrew, type MemberOf, type MemberView } from './crew.ts';
+import { openCrew, type MemberNow, type MemberOf, type MemberView } from './crew.ts';
 import { canWaitUntil, cutOff, goesOnAt, goOnNews, notWritten } from './cutoff.ts';
 import { doorsOf, kindOf, within } from './doors.ts';
 import { earlier, MOST_EARLIER } from './earlier.ts';
@@ -294,7 +294,7 @@ export interface Session {
   /** Tokens spent since the budget was set (ever, without one); `beside`: of those, what is not in its own record, its members' and its side questions'. */
   spent(): { readonly all: number; readonly beside: number };
   /** A member's record as it stands and whether it works now; undefined when it is not one of this session's. */
-  member(id: string): { readonly lines: readonly Line[]; readonly working: boolean; readonly model?: string; readonly spoken?: readonly Spoken[] } | undefined;
+  member(id: string): MemberNow | undefined;
   /** The person speaks to a member: into the turn it is at, or a new one; this session's model is told when it ends. */
   tellMember(id: string, text: string, parts?: readonly Part[]): void | Promise<void>;
   /** They take words of theirs back that a member has not read (`unsay`). */

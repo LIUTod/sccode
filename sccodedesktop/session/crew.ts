@@ -96,6 +96,15 @@ export interface CrewSetup {
   readonly heard?: (member: string, event: SessionEvent) => void;
 }
 
+/** A member's record as it stands, and how it is with it now: whether it works, what was said to it and is not in its record yet, and why its record could not be written, when something is missing in it. */
+export interface MemberNow {
+  readonly lines: readonly Line[];
+  readonly working: boolean;
+  readonly model?: string;
+  readonly spoken?: readonly Spoken[];
+  readonly unsaved?: string;
+}
+
 export interface Crew {
   /** The model's hand: a task for a new member, or more for one it has. */
   readonly hand: Hand;
@@ -108,8 +117,8 @@ export interface Crew {
   views(): readonly MemberView[];
   /** Every member's record, with the background commands of those open now. */
   records(): readonly { readonly session: string; readonly lines: readonly Line[]; readonly jobs?: readonly JobView[] }[];
-  /** A member's record as it stands, and whether it works now; undefined when it is not this session's. */
-  look(member: string): { readonly lines: readonly Line[]; readonly working: boolean; readonly model?: string; readonly spoken?: readonly Spoken[] } | undefined;
+  /** Undefined when it is not this session's. */
+  look(member: string): MemberNow | undefined;
   /** The person speaks to a member: into the turn it is at, or a new one. The lead is told when it ends. */
   say(member: string, text: string, parts?: readonly Part[]): void | Promise<void>;
   /** They take words of theirs back that it has not read (`Session.unsay`). */
@@ -568,7 +577,8 @@ export function openCrew(setup: CrewSetup): Crew {
       const lines = linesOf(member);
       const model = speaker(lines);
       const spoken = member.session?.spoken() ?? [];
-      return { lines, working: member.session?.running === true, ...(model === undefined ? {} : { model }), ...(spoken.length === 0 ? {} : { spoken }) };
+      const unsaved = member.session?.unsaved();
+      return { lines, working: member.session?.running === true, ...(model === undefined ? {} : { model }), ...(spoken.length === 0 ? {} : { spoken }), ...(unsaved === undefined ? {} : { unsaved }) };
     },
     say(id, text, parts) {
       const member = members().get(id);

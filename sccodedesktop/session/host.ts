@@ -1089,7 +1089,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
               const its = lead.session.member(request.session!);
               if (its === undefined) throw new Error(`session ${request.session!} is not one of ${of.lead}'s members`);
               shown.add(request.session!);
-              return { id, ok: true, session: request.session!, lines: its.lines, running: its.working, mode: lead.session.mode(), model: its.model ?? lead.model, window: lead.session.window(), ...(lead.session.folders().length === 0 ? {} : { folders: lead.session.folders() }), ...(its.spoken === undefined ? {} : { spoken: its.spoken }), ...soFar(request.session!), member: of };
+              return { id, ok: true, session: request.session!, lines: its.lines, running: its.working, mode: lead.session.mode(), model: its.model ?? lead.model, window: lead.session.window(), ...(lead.session.folders().length === 0 ? {} : { folders: lead.session.folders() }), ...(its.spoken === undefined ? {} : { spoken: its.spoken }), ...(its.unsaved === undefined ? {} : { unsaved: its.unsaved }), ...soFar(request.session!), member: of };
             }
             // A new one begins with the folders last said in its project: what other sessions were told since is read first.
             if (request.session === undefined) await digests.sweep();

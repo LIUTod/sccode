@@ -317,6 +317,8 @@ describe('what a face is told of it', () => {
     await until(() => over(member) === 1);
     expect(later(member)).toEqual(['And the tests.']);
     expect(await ask({ kind: 'later', session: member })).toMatchObject({ later: [{ text: 'And the tests.' }] });
+    // Also a face that comes to it only now, as its lead's window does.
+    expect(await ask({ kind: 'open', session: member })).toMatchObject({ running: false, unsaved: expect.stringContaining('the record could not be written') as unknown });
     await until(() => readRecord(sessionFolder(home, session)).lines.some((line) => line.kind === 'said' && line.who === 'app' && /api.+failed/s.test(line.text ?? '')));
     shut(member, false);
     await ask({ kind: 'later', session: member, say: 1 });
