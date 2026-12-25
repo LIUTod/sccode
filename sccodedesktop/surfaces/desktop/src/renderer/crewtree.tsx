@@ -4,7 +4,7 @@
  * one line says what it came to. A branch opens to its whole task and answer. How each stands is `crewview.ts`.
  */
 
-import { memo } from 'react';
+import { memo, type CSSProperties } from 'react';
 
 import type { MemberView } from '@sccode/session/protocol';
 import type { CallView } from '@sccode/session/transcript';
@@ -46,6 +46,13 @@ function Clock({ began }: { readonly began: string }) {
   return <>{duration(Math.max(0, Date.now() - Date.parse(began)))}</>;
 }
 
+/** A count that is cut short first where its row has no room for all there is: its number stays. */
+const Gives = ({ words }: { readonly words: string }) => (
+  <span className="crew-count gives" title={words} style={{ '--digits': /^\d*/.exec(words)![0].length } as CSSProperties}>
+    {words}
+  </span>
+);
+
 const NONE: readonly MemberView[] = [];
 /** A task no longer than this is whole in its row: it is not repeated under it. */
 const SHORT = 40;
@@ -75,7 +82,7 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
                 {word}
               </span>
             )}
-            {steps === undefined || steps === 0 ? null : <span>{t('{n} 步', { n: steps })}</span>}
+            {steps === undefined || steps === 0 ? null : <Gives words={t('{n} 步', { n: steps })} />}
             {going || edited === undefined || edited === 0 ? null : <span className="branch-files">{t('修改 {n} 个文件', { n: edited })}</span>}
             {going ? began === undefined ? null : <span><Clock began={began} /></span> : took === undefined ? null : <span>{tookOf(took)}</span>}
           </span>
@@ -147,9 +154,9 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
     <div className="crew" data-going={going ? '' : undefined}>
       <button type="button" className="crew-head on-line" aria-expanded={!shut} ref={shut ? holding(() => wordsOfCrew(calls)) : undefined} onClick={() => setShut(!shut)}>
         <Icon name="right" className="crew-chev" />
-        <span>{t('{n} 个成员', { n: calls.length })}</span>
-        {running === 0 ? null : <span className="crew-count">{t('{n} 个运行中', { n: running })}</span>}
-        {inLine === 0 ? null : <span className="crew-count">{t('{n} 个排队中', { n: inLine })}</span>}
+        <span className="ell">{t('{n} 个成员', { n: calls.length })}</span>
+        {running === 0 ? null : <Gives words={t('{n} 个运行中', { n: running })} />}
+        {inLine === 0 ? null : <Gives words={t('{n} 个排队中', { n: inLine })} />}
         {waiting === 0 ? null : <span className="crew-count wait">{t('{n} 个待处理', { n: waiting })}</span>}
         {unfinished === 0 ? null : <span className="crew-count bad">{t('{n} 个未完成', { n: unfinished })}</span>}
         {going || longest === 0 ? null : <span className="crew-count">{tookOf(longest)}</span>}

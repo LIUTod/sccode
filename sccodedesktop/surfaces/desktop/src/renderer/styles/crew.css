@@ -8,6 +8,10 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 .crew-head:focus-visible, .branch-line:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .crew-chev { width: 14px; height: 14px; flex: none; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
 .crew-head[aria-expanded="true"] > .crew-chev { transform: rotate(90deg); }
+.crew-head > span { flex: none; white-space: nowrap; }
+/* With little room the words of how many run and stand in line give way, down to their numbers; then those of how many there are. Pending and not finished are whole. */
+.crew-head > .ell { flex-shrink: 1; min-width: 2.5em; }
+.crew .gives { flex: 0 100000 auto; min-width: calc(var(--digits) * 0.64em + 1.4em); overflow: hidden; text-overflow: ellipsis; }
 .crew-count { color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .crew-count.wait { color: var(--wait); }
 .crew-count.bad { color: var(--bad); }
@@ -18,14 +22,17 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 .limb::before { content: ""; position: absolute; left: 14.5px; top: -2px; width: 10px; height: 16px; border: solid var(--limb); border-width: 0 0 1px 1px; border-bottom-left-radius: var(--r-chip); pointer-events: none; }
 .limb:not(:last-child)::after { content: ""; position: absolute; left: 14.5px; top: -2px; bottom: 0; width: 0; border-left: 1px solid var(--limb); pointer-events: none; }
 .branch-row { display: flex; align-items: baseline; min-width: 0; gap: 8px; padding-right: 12px; }
+/* A row of little room is the name's, the time's and the question's; the way to its work is cut before they are. */
 .branch-row > .link { flex: none; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.branch-row > [data-act="view"] { display: block; flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .branch-row:hover > .link { color: var(--fg); }
 .branch-row > .branch-ask, .branch-row:hover > .branch-ask { color: var(--wait); }
-.branch-line { flex: 1; min-width: 0; height: var(--h-s); line-height: var(--h-s); display: flex; gap: 8px; padding: 0 8px 0 4px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); font-size: 13px; text-align: left; transition: background var(--t-press) linear; }
+.branch-line { flex: 1; min-width: 136px; height: var(--h-s); line-height: var(--h-s); display: flex; gap: 8px; padding: 0 8px 0 4px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-3); font-size: 13px; text-align: left; transition: background var(--t-press) linear; }
 .branch-line:hover { background: var(--hover); }
 .branch-line b { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--fg); }
 .branch-task { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.branch-meta { flex: none; display: inline-flex; gap: 8px; color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.branch-meta { flex: 0 1 auto; min-width: 0; display: inline-flex; gap: 8px; white-space: nowrap; color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.branch-meta > :not(.gives) { flex: none; }
 .branch-meta .bad { color: var(--bad); }
 .branch-said { user-select: text; margin: 0; padding: 0 12px 4px 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); line-height: 20px; }
 .branch-said.bad { color: var(--bad); }

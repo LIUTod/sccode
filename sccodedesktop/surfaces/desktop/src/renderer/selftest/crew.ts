@@ -1,9 +1,11 @@
 /** The self-test's part of one area: members given tasks at the same time, a branch each in the conversation. */
 
 import { bridge } from '../bridge.ts';
-import { setPrefs } from '../prefs.ts';
+import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { aligned } from './aligned.ts';
 import { approveAll, atEnd, pause, present, running, setField, show, sizeTo, until, type AreaWalk } from './kit.ts';
+import { seen } from './sight.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -20,6 +22,8 @@ export const walk: AreaWalk = {
     'crew-open': '展開一條：任務、改了哪些文件、完整回答', 'crew-table': '回答按格式畫', 'crew-files': '列出文件',
     'crew-shut': '整組收成一行', 'crew-one-line': '只剩一行',
     'crew-narrow': '480 寬', 'crew-fits': '不出框', 'crew-light': '淺色', 'crew-again': '重新打開會話：還是同樣的結果', 'crew-kept': '四條都在',
+    'crew-many': '十五個成員：運行、排隊、待處理、未完成同時都有', 'crew-many-480': '十五個成員，480 寬', 'crew-many-380': '十五個成員，380 寬', 'crew-many-480-en': '十五個成員，480 寬，英文', 'crew-many-380-en': '十五個成員，380 寬，英文',
+    'crew-head-line': '總行只有一行，不出框；每條分支裡也沒有字疊著字', 'crew-head-says': '每個數都看得到，待處理和未完成寫得全', 'crew-head-aligned': '沒有差一點點沒對上的',
   },
   async run({ step }) {
     await actions.newSession(bridge.selftestProject);
@@ -111,5 +115,33 @@ export const walk: AreaWalk = {
     await until(() => getState().active === at && getState().active !== BENCH && present('.crew .limb'), 8000);
     await pause(300);
     await step('crew-again', [['crew-kept', () => all('.crew .limb[data-state="done"]').length === 3 && all('.crew .limb[data-state="failed"]').length === 1]]);
+
+    // All it can say of them at once, at each width.
+    await actions.newSession(bridge.selftestProject);
+    await actions.choose('mode', 'ask');
+    await actions.send('并行：十五件事');
+    await until(() => all('.crew-head .crew-count').length === 4, 20_000);
+    const { language } = getPrefs();
+    /** Nothing of a row stands over what is beside it. */
+    const clear = (one: HTMLElement): boolean => [...one.querySelectorAll('.branch-meta > span:last-child, .branch-ask')].every((part) => part.getBoundingClientRect().right <= ((part.matches('.branch-ask') ? part : part.closest('.branch-line'))!.nextElementSibling?.getBoundingClientRect().left ?? Infinity));
+    for (const [name, width, tongue] of [['', 1000, 'zh'], ['-480', 480, 'zh'], ['-380', 380, 'zh'], ['-480-en', 480, 'en'], ['-380-en', 380, 'en']] as const) {
+      setPrefs({ language: tongue });
+      await sizeTo(width, 860);
+      $('.crew-head')?.scrollIntoView({ block: 'center' });
+      await pause(300);
+      const head = $('.crew-head')!;
+      const parts = [...head.children].filter((one) => one.localName === 'span') as HTMLElement[];
+      const whole = (one: HTMLElement): boolean => (one.matches('.wait, .bad') ? seen(one) === one.textContent : seen(one).startsWith(/\d+/.exec(one.textContent ?? '')![0]));
+      console.warn(`the members' heading at ${String(width)}, ${tongue}: ${parts.map(seen).join(' | ')}`);
+      await step(`crew-many${name}`, [
+        ['crew-head-line', () => parts.every((one) => one.offsetHeight <= head.offsetHeight && one.getBoundingClientRect().right <= head.getBoundingClientRect().right - 12) && all('.crew .branch-row').every(clear)],
+        ['crew-head-says', () => parts.length === 5 && parts.every(whole)],
+        ['crew-head-aligned', () => aligned('.crew')],
+      ]);
+    }
+    setPrefs({ language });
+    await sizeTo(1000, 860);
+    await actions.stop(getState().active);
+    await until(() => !running(), 10_000);
   },
 };

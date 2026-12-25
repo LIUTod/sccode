@@ -21,6 +21,10 @@ const WORK: Readonly<Record<string, { readonly steps: readonly Call[]; readonly 
   '并行：检查依赖的版本。': { steps: [{ tool: 'read', args: { path: 'README.md' } }] },
 };
 
+/** Fifteen of them: the first fails at once, the next waits for the person, and more than any computer has places for work until they are stopped. */
+const MANY = '并行：十五件事';
+const PART = /^并行：第 (\d+) 件。$/;
+
 export const script: Script = (request, kit) => {
   const first = request.messages[0];
   const task = first?.role === 'user' && first.who === 'lead' ? first.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') : undefined;
@@ -34,6 +38,11 @@ export const script: Script = (request, kit) => {
       return work.says === undefined ? ({ failure: 'unavailable', kind: 'key', message: '401 Incorrect API key provided: sk-…a1f3.', cost: kit.cost(0) } as Outcome) : kit.say(work.says);
     });
   }
+  const part = task === undefined ? undefined : PART.exec(task)?.[1];
+  if (part === '1') return kit.wait(300).then((): Outcome => ({ failure: 'unavailable', kind: 'key', message: '401 Incorrect API key provided: sk-…a1f3.', cost: kit.cost(0) }));
+  if (part === '2') return kit.wait(300).then(() => kit.call([{ tool: 'shell', args: { command: 'git log --oneline -5 -- README.md', unconfined: true } }]));
+  if (part !== undefined) return kit.wait(600_000).then((): Outcome => ({ said: [], calls: [], cost: kit.cost(0), finish: 'stopped' }));
+  if (kit.last.includes(MANY)) return kit.wait(400).then(() => kit.call(Array.from({ length: 15 }, (_, n) => ({ tool: 'member', args: { name: `第 ${String(n + 1)} 件`, task: `并行：第 ${String(n + 1)} 件。` } })), '拆成十五件，同时进行。'));
   if (!kit.last.includes('并行：四件事')) return undefined;
   if (kit.step > 0) return kit.say('四件事里三件已完成，依赖检查因密钥无效没有做成。');
   const [api, docs, tests, deps] = Object.keys(WORK);
