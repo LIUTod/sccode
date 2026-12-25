@@ -1,12 +1,12 @@
 /** A record that cannot be written: a full disk, a folder without the right to write. */
 
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { check, type Fact, type Line } from '@sccode/home/format';
+import { check, type Fact, type Line, type Part } from '@sccode/home/format';
 import { openHome, readRecord, sessionFolder } from '@sccode/home/store';
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
@@ -279,6 +279,36 @@ describe('a record that cannot be written', () => {
     expect(await session.again()).toEqual({ reason: 'done' });
     expect(words(session)).toEqual(['a long letter']);
     expect(session.later()).toEqual([]);
+  });
+
+  it('a picture without words, said while the words before it go in: it stays in the file until the record has it, and comes back when that is refused', async () => {
+    const { session, disk } = setup([() => said('Looked.'), () => said('Done.')]);
+    const picture: Part[] = [{ type: 'image', path: 'files/a.png', mime: 'image/png' }];
+    const kept = (): string => (existsSync(join(session.folder.dir, 'later.json')) ? readFileSync(join(session.folder.dir, 'later.json'), 'utf8') : '');
+    disk.full = (fact) => fact.kind === 'said' && fact.who === 'person' && fact.text !== 'look at this';
+    // The file as the words before it are in the record.
+    let then: string | undefined;
+    session.on((event) => {
+      if (event.kind === 'fact' && event.line.kind === 'said' && event.line.text === 'look at this') then = kept();
+    });
+    const going = session.send('look at this');
+    void session.send('', picture);
+    expect(await going).toEqual({ reason: 'failed', error: FULL });
+    expect(then).toContain('files/a.png');
+    expect(session.later().map((one) => one.parts)).toEqual([picture]);
+  });
+
+  it('pictures, with words and without, that begin a turn, go into one or follow it: none waits once the record has them', async () => {
+    const picture = (name: string): Part[] => [{ type: 'image', path: `files/${name}.png`, mime: 'image/png' }];
+    const { session } = setup([() => said('', [{ tool: 'shell', args: { command: 'sleep 0.2' } }]), () => said('Seen.'), () => said('Seen too.')]);
+    const going = session.send('this one', picture('a'));
+    void session.send('', picture('b'));
+    void session.send('and this', picture('b'));
+    session.sayLater('', picture('c'));
+    await going;
+    await until(() => session.running === undefined && session.later().length === 0);
+    expect(session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'person' ? (line.parts ?? []).filter((part) => part.type === 'image').map((part) => part.path) : []))).toEqual(['files/a.png', 'files/b.png', 'files/b.png', 'files/c.png']);
+    expect(existsSync(join(session.folder.dir, 'later.json'))).toBe(false);
   });
 
   it('a command of the person\'s that ended meanwhile: its result is kept, and written with the next that can be', async () => {

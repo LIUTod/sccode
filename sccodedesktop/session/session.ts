@@ -572,7 +572,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const taken = (line: Line): Line => {
     if (line.at > last) last = line.at;
     if (gap === 'turn' && !settling) missing(undefined);
-    if (line.kind === 'said' && line.who !== 'agent' && line.who !== 'app') later.said([line.text ?? '', ...(line.parts ?? []).map((part) => (part.type === 'text' ? part.text : ''))].join('\n'));
+    if (line.kind === 'said' && line.who !== 'agent' && line.who !== 'app') later.said([line.text ?? '', ...(line.parts ?? []).map((part) => (part.type === 'text' ? part.text : ''))].join('\n'), line.parts);
     if (line.kind === 'said' && line.who === 'app') {
       const at = handing.findIndex((one) => one.text === line.text);
       if (at >= 0) handing.splice(at, 1);
@@ -2141,7 +2141,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         spoken = [];
         const parts = late.flatMap((word) => word.parts ?? []);
         const text = late.map((word) => word.text).filter((one) => one !== '').join('\n\n');
-        later.said(text);
+        later.said(text, parts);
         void session.send(text, parts.length === 0 ? undefined : parts, late.every((word) => word.who === 'person') ? 'person' : undefined);
       } else {
         // Words set for after this turn: the next in order, when it ended as it should. Stopped or failed, they wait

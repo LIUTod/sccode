@@ -26,8 +26,8 @@ export interface Later {
   saying(text: string, at: string, parts?: readonly Part[]): void;
   /** Those said at that moment (`saying`) were taken back before the record had them. */
   unsaid(at: string): void;
-  /** These words are in the record. */
-  said(text: string): void;
+  /** These words are in the record, with these pictures and files. */
+  said(text: string, parts?: readonly Part[]): void;
   /** The record could not take the words being said: they wait again, before the others. */
   back(): void;
 }
@@ -94,13 +94,17 @@ export function openLater(file: string, changed: () => void): Later {
       going = left;
       keep();
     },
-    said(text) {
-      // In their order, and each once: said twice, the same words are two.
+    said(text, parts = []) {
+      // In their order, and each once: said twice, the same words are two. With what went with them, or a picture without words would be found in any.
       let from = 0;
-      const left = going.filter((one) => {
-        const at = text.indexOf(one.words.text, from);
-        if (at >= 0) from = at + one.words.text.length;
-        return at < 0;
+      const there = parts.map((part) => JSON.stringify(part));
+      const left = going.filter(({ words }) => {
+        const at = text.indexOf(words.text, from);
+        const its = (words.parts ?? []).map((part) => there.indexOf(JSON.stringify(part)));
+        if (at < 0 || its.includes(-1)) return true;
+        from = at + words.text.length;
+        for (const one of its) there[one] = '';
+        return false;
       });
       if (left.length === going.length) return;
       going = left;
