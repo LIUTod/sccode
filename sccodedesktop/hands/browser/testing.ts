@@ -24,7 +24,8 @@ const servers: (() => void)[] = [];
 export async function cleanUp(): Promise<void> {
   await Promise.all(opened.splice(0).map((one) => one.close()));
   for (const close of servers.splice(0)) close();
-  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  // On Windows a browser that has ended holds its folder for a moment longer.
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 export interface World {

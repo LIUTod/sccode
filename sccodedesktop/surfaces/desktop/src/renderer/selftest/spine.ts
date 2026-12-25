@@ -63,21 +63,25 @@ const pressAt = async (x: number, y: number, times: number): Promise<{ readonly 
   chosen?.removeAllRanges();
   return { took, chosen: said };
 };
-/** How often what `selector` finds is drawn until told to stop, a frame at a time: each drawing gives it other properties. */
-const drawings = (selector: string): (() => { readonly drawn: number; readonly frames: number }) => {
+/** How often what `selector` finds is drawn until told to stop, a frame at a time: each drawing gives it other properties. `marks`: the turn marked as read at each. */
+const drawings = (selector: string): (() => { readonly drawn: number; readonly frames: number; readonly marks: readonly (string | undefined)[] }) => {
   let [drawn, frames, on] = [0, 0, true];
+  const marks: (string | undefined)[] = [];
   let had: unknown;
   const look = (): void => {
     const one = document.querySelector(selector);
     const now = one === null ? undefined : (one as unknown as Record<string, unknown>)[Object.keys(one).find((name) => name.startsWith('__reactProps')) ?? ''];
-    if (now !== had) drawn += 1;
+    if (now !== had) {
+      drawn += 1;
+      marks.push(current());
+    }
     had = now;
     frames += 1;
     if (on) requestAnimationFrame(look);
   };
   look();
   drawn = 0;
-  return () => ((on = false), { drawn, frames });
+  return () => ((on = false), { drawn, frames, marks });
 };
 const moves = (): number => document.querySelector('.spine')?.getAnimations({ subtree: true }).filter((one) => one.playState === 'running').length ?? 1;
 
@@ -94,7 +98,7 @@ export const walk: AreaWalk = {
     'spine-noted': '程序記了一筆的那一輪，對話裡沒有它的行：目錄裡也沒有', 'spine-each': '按 ↓ 從第一輪走到最後一輪，不停在半路',
     'spine-strip': '右邊的窗口收成一條', 'spine-all': '對話左邊空著的都是它的，不多不少',
     'spine-opened': '剛打開，各行還在量高度時往上滾一小格', 'spine-lets-go': '每一次都不再被拉回末尾',
-    'spine-wheel': '四百輪的目錄自己滾', 'spine-wheel-list': '在一行上滾，目錄動，對話不動', 'spine-wheel-end': '目錄到底了，再滾是對話動', 'spine-drawings': '寫長回答和走二十步時，目錄只在一輪開始和結束時重畫', 'spine-many-frames': '回答寫了兩百幀以上，二十步記了四十行以上', 'spine-few-drawings': '目錄每次重畫不過六回', 'spine-gone': '目錄不在', 'spine-quick': '四百輪的目錄跟得上滾動', 'spine-quick-ms': '換一次正在讀的輪，中間值不到 8 毫秒',
+    'spine-wheel': '四百輪的目錄自己滾', 'spine-wheel-list': '在一行上滾，目錄動，對話不動', 'spine-wheel-end': '目錄到底了，再滾是對話動', 'spine-drawings': '寫長回答和走二十步時，目錄只在一輪開始和結束時重畫', 'spine-many-frames': '回答寫了兩百幀以上，二十步記了四十行以上', 'spine-few-drawings': '目錄只重畫幾回，不是每幀、每行都畫', 'spine-gone': '目錄不在', 'spine-quick': '四百輪的目錄跟得上滾動', 'spine-quick-ms': '換一次正在讀的輪，中間值不到 8 毫秒',
   },
   async run({ step }) {
     await sizeTo(1440, 900);
@@ -355,9 +359,9 @@ export const walk: AreaWalk = {
     await toEnd();
 
     // While an answer is written, frame after frame, and while steps are taken, line after line of the record, the
-    // directory is drawn as a turn begins and ends.
+    // directory is drawn as a turn begins and ends; and where the page is slow to follow, as the mark goes back a turn and returns.
     if (modelIn(getState(), LONG).gone) await actions.choose('model', getState().settings?.default ?? '');
-    const over = async (words: string): Promise<{ readonly drawn: number; readonly frames: number; readonly lines: number }> => {
+    const over = async (words: string): Promise<{ readonly drawn: number; readonly frames: number; readonly marks: readonly (string | undefined)[]; readonly lines: number }> => {
       const lines = getState().sessions[LONG]!.lines.length;
       const counted = drawings('.spine-list');
       await actions.send(words);
@@ -368,7 +372,7 @@ export const walk: AreaWalk = {
     };
     const [answer, steps] = [await over('流畅度：长回答'), await over('流畅度：并行')];
     await keepNumbers('spine', { answer, steps });
-    await step('spine-drawings', [['spine-many-frames', () => answer.frames > 200 && steps.lines > 40], ['spine-few-drawings', () => answer.drawn <= 6 && steps.drawn <= 6]]);
+    await step('spine-drawings', [['spine-many-frames', () => answer.frames > 200 && steps.lines > 40], ['spine-few-drawings', () => answer.drawn <= 12 && steps.drawn <= 6]]);
     actions.close(LONG);
 
     // Above the first turn stands a line of none: the first is the one read there, and the keys begin with it.
