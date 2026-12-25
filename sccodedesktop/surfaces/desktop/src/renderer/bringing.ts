@@ -158,6 +158,8 @@ export async function bring(source: string): Promise<void> {
   await finish(source);
 }
 async function finish(source: string): Promise<void> {
+  // What leads to the import asks anew whether there is still something to bring in.
+  found = undefined;
   await readRest(source, await othersNow());
   if (bringing.get().sources?.find((one) => one.id === source)?.empty !== true) await readSessions(source);
   // What was chosen has come: the next choice begins anew.

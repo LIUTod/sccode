@@ -16,6 +16,7 @@ import { AskRow } from './askrow.tsx';
 import { bench, coming, lateOf, markRead, taskName, useUnread, useWaiting } from './bench.ts';
 import { apart, atWork, awayRows, endedRows, glance, projectRows, type AwayRow, type ProjectRow, type WaitingRow, type WorkRow } from './benchrows.ts';
 import { projectOf } from './belongs.ts';
+import { failure } from './client.ts';
 import { everyWords } from './every.ts';
 import { useGitStates } from './gitstates.ts';
 import { folderNames } from './historyrows.ts';
@@ -109,7 +110,8 @@ export function AtWork({ held, page, leave }: { readonly held: Held<WorkRow>; re
   if (held.rows.length === 0) return null;
   const stop = (session: string, since: string): void => {
     setStopping((had) => new Set([...had, session + since]));
-    void actions.ask({ kind: 'stop', session });
+    // Not told, as when the way to the service fell meanwhile: the button is there again.
+    void actions.ask({ kind: 'stop', session }).then((answer) => failure(answer) !== undefined && setStopping((had) => new Set([...had].filter((one) => one !== session + since))));
   };
   return (
     <section className="sec" data-sec="work">
