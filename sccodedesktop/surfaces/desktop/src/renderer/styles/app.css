@@ -323,6 +323,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 @container page (min-width: 876px) {
   .page:has(> .side-strip):not(:has(> .side-dock)) .chat { padding-left: calc(var(--gutter) + 40px); }
   .page:has(> .side-strip):not(:has(> .side-dock)) .composer { left: 40px; }
+  .page:has(> .side-strip):not(:has(> .side-dock)) .stage:not(.full) > .panel.wide { left: 40px; width: min(var(--wide), calc(100% - 64px)); }
 }
 @container page (max-width: 639px) { .side-strip { display: none; } }
 .side-strip.tight button { gap: 4px; padding: 8px 0; }

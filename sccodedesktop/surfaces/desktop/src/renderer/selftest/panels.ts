@@ -99,6 +99,7 @@ export const walk: AreaWalk = {
     'pan-keys-files': '四個鍵：文件',
     'pan-suspended': '開終端，再開沒有網頁的瀏覽器，兩個都掛到後台',
     'pan-both-wait': '最右側終端和瀏覽器各一格，沒有窗口擋著對話',
+    'pan-one-line': '右側有細列時打開大窗：和輸入框一條線', 'pan-same-sides': '左右兩邊都對齊',
     'pan-back': '點終端那一格：小窗回來',
     'pan-back-small': '是小窗，那一格讓開，瀏覽器的還在',
     'pan-swapped': '再點瀏覽器那一格：換成瀏覽器，終端回到最右側',
@@ -245,6 +246,14 @@ export const walk: AreaWalk = {
     await until(() => !present('.panel') && marks().includes('browser'), 3000);
     await pause(300);
     await step('pan-suspended', [['pan-both-wait', () => marks().join() === ['browser', ...shells()].join() && !present('.panel') && !present('.side-dock')]]);
+    // One about the whole app is as wide as the input under it, with the strip there or not.
+    toggleSmallWindow('usage');
+    await until(() => present('.panel.is-usage'), 3000);
+    await pause(300);
+    const sides = (selector: string): readonly number[] => ((at) => [at?.left ?? 0, at?.right ?? 0].map(Math.round))(document.querySelector(selector)?.getBoundingClientRect());
+    await step('pan-one-line', [['pan-same-sides', () => present('.side-strip') && sides('.panel.wide').join() === sides('.capsule').join()]]);
+    press('Escape');
+    await until(() => !present('.panel'), 3000);
     click('.side-strip [data-tool="terminal"]');
     await until(() => present('.panel.is-terminal'), 3000);
     await pause(300);
