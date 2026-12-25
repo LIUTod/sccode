@@ -19,7 +19,7 @@ import { emulate } from './areas/emulated.ts';
 import { areas } from './areas/index.ts';
 import { beforeWindow, mayOpen } from './areas/platform.ts';
 import { gitStateIn } from './git.ts';
-import { loadAgain } from './fallen.ts';
+import { askWhenStuck, loadAgain } from './fallen.ts';
 import { keepFile } from './keep.ts';
 import { AS_IT_IS, endFormerService, formerPlace, moveCommand, ownPlace } from './platform/former.ts';
 import { languageOf } from './platform/language.ts';
@@ -233,6 +233,23 @@ const frameAsked = (): FrameAsked => ({
   ...(windows && nativeTheme.shouldUseHighContrastColors ? { forcedInk: systemPreferences.getColor('window-text') } : {}),
 });
 
+/** Whether a window whose page hangs is to be loaded again; taken back (`gone`), it is waited for. Nothing is asked over a window that is not on the screen. */
+async function askOfStuck(window: BrowserWindow, gone: AbortSignal): Promise<boolean> {
+  if (!window.isVisible()) return false;
+  const en = prefs['language'] === 'en';
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'question',
+    message: en ? 'The window is not responding' : '窗口没有响应',
+    detail: en ? 'Tasks run in the background service. Reloading the window does not interrupt them.' : '任务在后台服务中运行，重新加载窗口不会中断任务。',
+    buttons: en ? ['Reload', 'Keep Waiting'] : ['重新加载', '继续等待'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+    signal: gone,
+  });
+  return response === 0;
+}
+
 function createWindow(): BrowserWindow {
   kept = readPrefs();
   // The self-test reads the words it looks for: in Chinese, whatever the computer's language.
@@ -284,7 +301,10 @@ function createWindow(): BrowserWindow {
     connect();
   });
   // A self-test would begin again from its first step: it says that its page is gone (below), and ends there.
-  if (selftest === undefined) loadAgain(window.webContents, () => quitting);
+  if (selftest === undefined) {
+    loadAgain(window.webContents, () => quitting);
+    askWhenStuck(window.webContents, (gone) => askOfStuck(window, gone), () => quitting);
+  }
   // Links open in the person's browser, never inside the app; the one window the page may open is the small one it is asked for.
   window.webContents.setWindowOpenHandler(({ url, frameName }) => {
     const small = mayOpen(frameName, url);
