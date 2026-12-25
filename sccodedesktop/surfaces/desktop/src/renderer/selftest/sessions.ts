@@ -749,8 +749,13 @@ async function projects(step: Parameters<AreaWalk['run']>[0]['step']): Promise<v
   const one = getState().summaries.find((it) => it.project !== '' && folderName(it.project) === 'project' && it.archived === undefined && it.titleBy !== 'schedule');
   if (getState().active === BENCH && one !== undefined) await actions.open(one.id);
   await pause(200);
-  click('.titlebar [data-tool="projects"]');
-  await until(() => names().length > 0, 3000);
+  const manage = async (): Promise<void> => {
+    click('.titlebar [data-tool="projects"]');
+    await until(() => present('.floating.menu'), 3000);
+    click('.floating.menu [data-item="projects"]');
+    await until(() => names().length > 0, 3000);
+  };
+  await manage();
   click('.projects.others + .show-all');
   await pause(300);
   await step('sessions-projects', [
@@ -796,8 +801,7 @@ async function projects(step: Parameters<AreaWalk['run']>[0]['step']): Promise<v
   await step('sessions-title-menu', [['title-ways', () => present('.floating.menu [data-item="open-terminal"]') && present('.floating.menu [data-item="folder"]')]]);
   const front = getState().sessions[getState().active]?.project ?? '';
   const inTerminal = await started(() => click('[data-item="open-terminal"]'));
-  click('.titlebar [data-tool="projects"]');
-  await until(() => names().length > 0, 3000);
+  await manage();
   await menuOf('docs-site');
   click('[data-item="pin"]');
   const firstOther = (): string | null | undefined => document.querySelector('.projects.others .project-row b')?.textContent;

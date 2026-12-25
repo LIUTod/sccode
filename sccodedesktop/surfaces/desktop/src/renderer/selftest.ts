@@ -57,7 +57,10 @@ export async function run(): Promise<void> {
     await until(() => present('.b-proj') && present('.rail-used'), 5000);
     // The workbench, with the day's use beside it, then the title bar's project.
     await opens('bench-usage', '.rail-used');
-    await opens('title-projects', '.titlebar [data-tool="projects"]');
+    document.querySelector<HTMLElement>('.titlebar [data-tool="projects"]')?.click();
+    await until(() => present('.floating.menu [data-item="projects"]'), 3000);
+    await step('title-menu', [['title-menu-items', () => ['new', 'branches', 'open-folder', 'projects'].every((item) => present(`.floating.menu [data-item="${item}"]`))], ['title-menu-under', () => ((menu, name) => menu !== undefined && name !== undefined && Math.abs(menu.left - name.left) < 1 && menu.top >= name.bottom)(document.querySelector('.floating.menu')?.getBoundingClientRect(), document.querySelector('.titlebar [data-tool="projects"]')?.getBoundingClientRect())]]);
+    await opens('title-projects', '.floating.menu [data-item="projects"]');
     // The rail: each of its small windows, then the workbench again.
     for (const tool of ['sessions', 'tasks', 'memory', 'skills', 'settings']) await opens(`rail-${tool}`, `.rail [data-rail="${tool}"]`);
     await step('rail', [['rail-buttons', () => document.querySelectorAll('.rail .rail-btn').length === 7], ['workbench-on', () => present('.rail .rail-btn.home.on')]]);

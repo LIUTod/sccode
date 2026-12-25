@@ -410,7 +410,6 @@ export const words: Readonly<Record<string, string>> = {
   '在 {app} 中打开 {name}': 'Open {name} in {app}',
   '未能打开项目文件夹': 'Could not open the project folder',
   '未能打开会话': 'Could not open the session',
-  切换项目: 'Switch project',
   '在 {app} 中打开所在文件夹': 'Open containing folder in {app}',
   打开方式: 'Open with',
   选择打开方式: 'Choose how to open',

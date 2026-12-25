@@ -14,7 +14,7 @@ describe('the keys of the tabs', () => {
     expect([isReopen(key('t', { metaKey: true }), 'darwin'), isReopen(key('T', { ctrlKey: true, shiftKey: true }), 'darwin'), isReopen(key('T', { metaKey: true, shiftKey: true }), 'win32')]).toEqual([false, false, false]);
   });
   it('they are written as each system writes them', () => {
-    expect(tabKeys('darwin')).toEqual({ close: '⌘W', reopen: '⌘⇧T', back: '⌃Tab', forth: '⌃⇧Tab' });
+    expect(tabKeys('darwin')).toEqual({ new: '⌘T', close: '⌘W', reopen: '⌘⇧T', back: '⌃Tab', forth: '⌃⇧Tab' });
     expect(tabKeys('win32').reopen).toBe('Ctrl+Shift+T');
   });
   it('those of the rail: as they are written, and as they are told to what reads the window aloud', () => {

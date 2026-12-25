@@ -18,7 +18,7 @@ interface Props {
   readonly at: At;
   readonly onClose: () => void;
   readonly className: string;
-  /** A dialog's left edge is in line with what it is about, it grows with what is in it, and is over once the keys have left it. */
+  /** A dialog grows with what is in it, and is over once the keys have left it. */
   readonly role: 'menu' | 'alertdialog' | 'dialog';
   readonly label: string;
   /** Which of its buttons begins with the focus. */
@@ -26,6 +26,8 @@ interface Props {
   readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   /** All of it inside the small window of what it is about, not only inside the page. */
   readonly inside?: boolean;
+  /** Its left edge in line with that of what it is about, as a dialog's always is; else the right ones are. */
+  readonly begin?: boolean;
   readonly children: ReactNode;
 }
 
@@ -37,7 +39,7 @@ const windowOf = (at: At): Room | undefined => {
   return its === undefined ? undefined : { left: Math.max(its.left, page.left), top: Math.max(its.top, page.top), right: Math.min(its.right, page.right), bottom: Math.min(its.bottom, page.bottom) };
 };
 
-export function Floating({ at, onClose, className, role, label, first, onKeyDown, inside = false, children }: Props) {
+export function Floating({ at, onClose, className, role, label, first, onKeyDown, inside = false, begin = role === 'dialog', children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const back = useRef<Element | null>(document.activeElement);
   useLayoutEffect(() => {
@@ -53,7 +55,7 @@ export function Floating({ at, onClose, className, role, label, first, onKeyDown
       const room = its !== undefined && its.bottom - its.top >= height + 16 ? its : PAGE();
       const pointer = !(at instanceof Element);
       const from: Room = pointer ? { left: at.x, top: at.y, right: at.x, bottom: at.y } : at.getBoundingClientRect();
-      const { x, y } = placed({ from, size: { width, height }, room, pointer, begin: role === 'dialog' });
+      const { x, y } = placed({ from, size: { width, height }, room, pointer, begin });
       element.style.left = `${String(x)}px`;
       element.style.top = `${String(y)}px`;
       // It grows out of what it is about.
@@ -118,7 +120,7 @@ export interface MenuItem {
 }
 
 /** `null`: a line between groups. */
-export function Menu({ at, label, items, onClose }: { readonly at: At; readonly label: string; readonly items: readonly (MenuItem | null)[]; readonly onClose: () => void }) {
+export function Menu({ at, label, items, begin = false, onClose }: { readonly at: At; readonly label: string; readonly items: readonly (MenuItem | null)[]; /** Under a name that stands alone, not at a row's end: from where the name begins. */ readonly begin?: boolean; readonly onClose: () => void }) {
   const list = useRef<HTMLDivElement>(null);
   const move = (event: KeyboardEvent): void => {
     const buttons = [...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
@@ -133,7 +135,7 @@ export function Menu({ at, label, items, onClose }: { readonly at: At; readonly 
     buttons[(to + buttons.length) % buttons.length]?.focus();
   };
   return (
-    <Floating at={at} label={label} role="menu" className="menu" first={'[role="menuitem"]'} onClose={onClose} onKeyDown={move}>
+    <Floating at={at} begin={begin} label={label} role="menu" className="menu" first={'[role="menuitem"]'} onClose={onClose} onKeyDown={move}>
       <div ref={list} role="none">
         {items.map((item, index) =>
           item === null ? (

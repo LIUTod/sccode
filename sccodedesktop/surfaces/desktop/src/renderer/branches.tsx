@@ -3,7 +3,7 @@
  * committed goes along, as git does it; where it would be written over nothing is done, and the files are named.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import type { BranchView } from '@sccode/session/requests/changes';
 
@@ -22,24 +22,27 @@ interface Stopped {
   readonly paths?: readonly string[];
 }
 
-export function BranchPlace({ project, git }: { readonly project: string; readonly git: { readonly branch: string; readonly ahead: number; readonly changed: number } }) {
-  const [open, setOpen] = useState(false);
+/** `beside`: what the branches open under where the branch itself is not shown, in a narrow window. */
+export function BranchPlace({ project, git, open, setOpen, beside }: { readonly project: string; readonly git: { readonly branch: string; readonly ahead: number; readonly changed: number }; readonly open: boolean; readonly setOpen: (open: boolean) => void; readonly beside: RefObject<HTMLElement | null> }) {
   const button = useRef<HTMLButtonElement>(null);
+  const shown = (): HTMLElement | null => (button.current?.getClientRects().length === 0 ? beside.current : button.current);
   const said = git.branch === 'HEAD' ? t('不在任何分支上') : git.branch;
   return (
     <>
       <button ref={button} type="button" className={`branch${open ? ' on' : ''}`} data-act="branches" aria-haspopup="dialog" aria-expanded={open} title={git.ahead > 0 ? t('分支 {branch}，领先 {n} 个提交', { branch: said, n: git.ahead }) : t('分支 {branch}', { branch: said })} onClick={() => setOpen(!open)}>
         <Icon name="branch" />
-        <span>{said}</span>
+        <span>
+          <code>{said}</code>
+        </span>
         {git.changed > 0 ? <i className="dirty">{t('{n} 处未提交', { n: git.changed })}</i> : null}
         <Icon name="down" />
       </button>
-      {open ? <Branches key={project} project={project} changed={git.changed} under={button} onClose={() => (setOpen(false), button.current?.focus({ preventScroll: true }))} /> : null}
+      {open ? <Branches key={project} project={project} changed={git.changed} under={shown} onClose={() => (setOpen(false), shown()?.focus({ preventScroll: true }))} /> : null}
     </>
   );
 }
 
-function Branches({ project, changed, under, onClose }: { readonly project: string; readonly changed: number; readonly under: { readonly current: HTMLElement | null }; readonly onClose: () => void }) {
+function Branches({ project, changed, under, onClose }: { readonly project: string; readonly changed: number; readonly under: () => HTMLElement | null; readonly onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [found, setFound] = useState<readonly BranchView[] | string | undefined>();
   const [query, setQuery] = useState('');
@@ -58,7 +61,7 @@ function Branches({ project, changed, under, onClose }: { readonly project: stri
 
   useLayoutEffect(() => {
     const element = box.current;
-    const from = under.current?.getBoundingClientRect();
+    const from = under()?.getBoundingClientRect();
     if (element === null || from === undefined) return;
     element.showPopover();
     element.style.left = `${String(Math.max(8, Math.min(from.left, window.innerWidth - element.offsetWidth - 8)))}px`;

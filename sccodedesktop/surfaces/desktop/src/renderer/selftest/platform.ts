@@ -8,6 +8,7 @@ import { toggleSmallWindow } from '../panels.tsx';
 import { openSettings } from '../settings/nav.ts';
 import { updates } from '../settings/updates.tsx';
 import { smallPage } from '../small.tsx';
+import { aligned } from './aligned.ts';
 import { pause, present, until, whole, type AreaWalk, type Walk } from './kit.ts';
 import { slowed } from './smooth.ts';
 
@@ -218,6 +219,7 @@ export const walk: AreaWalk = {
     'platform-quit-narrow': '退出前的說明：最窄的窗口',
     'quit-fits': '不超出窗口的寬',
     'platform-quit-en': '退出前的說明：英文',
+    'platform-narrow-title': '380 寬，Windows：字標後面是項目', 'narrow-title-line': '項目和字標：沒有差一點點沒對上的', 'narrow-title-in': '不碰到系統的三個按鈕，和字標在一條線上', 'platform-narrow-menu': '點開是項目的菜單', 'narrow-menu-in': '整個在窗口裡', 'platform-narrow-branches': '從菜單切換分支', 'narrow-branches-in': '分支列表長在項目底下，沒有超出窗口',
     'platform-windows-bar': '按鈕在右的標題欄：右邊留給系統的按鈕',
     'bar-room': '項目按鈕和系統的按鈕不重疊',
     'platform-system-bar': '系統畫標題欄：字標在會話行最左，項目和 Git 狀態在最右',
@@ -353,6 +355,23 @@ export const walk: AreaWalk = {
     const platform = document.documentElement.dataset['platform'] ?? '';
     as('win32');
     await step('platform-windows-bar', [['bar-room', () => document.querySelector('.where')!.getBoundingClientRect().right <= window.innerWidth - 150]]);
+    // As narrow as it gets, beside those buttons: the project after the word mark, and its branches from its menu.
+    const { active: front } = getState();
+    await bridge.call('platform.size', 380, 620);
+    await until(() => Math.abs(window.innerWidth - 380) < 3, 3000);
+    const at = (selector: string): DOMRect => document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
+    const project = '.titlebar .where > [data-tool="projects"]';
+    await step('platform-narrow-title', [['narrow-title-line', () => aligned('.titlebar')], ['narrow-title-in', () => at(project).width > 60 && at(project).left >= at('.brand').right && at(project).right <= window.innerWidth - 150 && Math.abs(at(project).top + at(project).bottom - at('.brand').top - at('.brand').bottom) <= 1]]);
+    document.querySelector<HTMLElement>(project)?.click();
+    await until(() => present('.floating.menu'), 3000);
+    await step('platform-narrow-menu', [['narrow-menu-in', () => at('.floating.menu').left >= 0 && at('.floating.menu').right <= window.innerWidth && at('.floating.menu').bottom <= window.innerHeight]]);
+    document.querySelector<HTMLElement>('.floating.menu [data-item="branches"]')?.click();
+    await until(() => present('.branch-menu .choice'), 5000);
+    await step('platform-narrow-branches', [['narrow-branches-in', () => getState().active === front && at('.branch-menu').top >= at(project).bottom && at('.branch-menu').left >= 0 && at('.branch-menu').right <= window.innerWidth]]);
+    press('Escape');
+    await until(() => !present('.branch-menu'), 3000);
+    await bridge.call('platform.size', 1000, 860);
+    await until(() => Math.abs(window.innerWidth - 1000) < 3, 3000);
     as('linux');
     const { bar } = frame.get();
     setFrame({ bar: 'system' });

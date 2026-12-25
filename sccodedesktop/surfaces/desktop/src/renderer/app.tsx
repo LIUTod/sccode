@@ -4,14 +4,11 @@
  */
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { flushSync } from 'react-dom';
 
-import { CopyMark } from './copies.tsx';
 import { useBalance } from './balance.ts';
 import { useWaitingCount } from './bench.ts';
 import { BrandMark } from './brand.tsx';
-import { folderItems, useFolders } from './folders.tsx';
-import { BranchPlace } from './branches.tsx';
 import { bridge } from './bridge.ts';
 import { passOver } from './answercard.tsx';
 import { cardShown, Composer } from './composer.tsx';
@@ -29,7 +26,6 @@ import { useReadingsRoom } from './readingsroom.ts';
 import { useBrowser, type BrowserView } from './pages.ts';
 import { stopsFirst } from './ownrun.ts';
 import { closeSmallWindow, SmallWindow, toggleSmallWindow } from './panels.tsx';
-import { useMoves } from './repository.ts';
 import { useNews } from './requests.ts';
 import { Removing } from './removing.tsx';
 import { Renaming, tabRenamed } from './renaming.tsx';
@@ -38,8 +34,7 @@ import { SideDock } from './sidedock.tsx';
 import { sessionsKey } from './sessionsview.ts';
 import { reducedMotion } from './motion.ts';
 import { Notices } from './notices.tsx';
-import { Menu, type At } from './floating.tsx';
-import { useFolderWays } from './openin.tsx';
+import type { At } from './floating.tsx';
 import { closeAside } from './aside.tsx';
 import { isFind } from './commands.ts';
 import { closeFind, openFind } from './findbar.tsx';
@@ -60,6 +55,7 @@ import { useTabName } from './tabnames.ts';
 import { TabSwitch } from './tabswitch.tsx';
 import { useTerminals } from './terminals.ts';
 import { leadOf, refreshJobs, stopOwn, work } from './work.ts';
+import { Where } from './where.tsx';
 import { folderName, Workbench } from './workbench.tsx';
 
 /** One empty record, the same each time, for a session not yet read. */
@@ -67,56 +63,6 @@ const NONE: readonly Line[] = [];
 
 /** When Escape was last pressed with nothing to close (`keys.ts`). */
 let lastEscape: number | undefined;
-
-/** The project in front and its git state: in the middle of the title bar, or at the end of the sessions' row where the system draws the bar. */
-function Where() {
-  const project = useStore((state) => (state.active === BENCH ? state.projects[0] : state.sessions[state.active]?.project));
-  const of = useStore((state) => state.sessions[state.active]?.copy?.of) ?? project;
-  const active = useStore((state) => state.active);
-  const beside = useFolders();
-  const open = useStore((state) => state.panels[state.active]?.tool === 'projects');
-  const [menu, setMenu] = useState<At | undefined>();
-  const { waysOf } = useFolderWays();
-  // Read again when a turn ends anywhere (it may have changed files) and when the window comes back to the front.
-  const working = useStore((state) => Object.values(state.sessions).filter((session) => session.running).length);
-  const moves = useMoves();
-  const [git, setGit] = useState<{ readonly branch: string; readonly ahead: number; readonly changed: number } | undefined>();
-  useEffect(() => {
-    if (project === undefined) return setGit(undefined);
-    let live = true;
-    const read = (): void => void bridge.gitState(project).then((state) => live && setGit(state));
-    read();
-    window.addEventListener('focus', read);
-    return () => {
-      live = false;
-      window.removeEventListener('focus', read);
-    };
-  }, [project, working, moves]);
-  return (
-    <div className="where">
-      <button
-        type="button"
-        className={open || menu !== undefined ? 'on' : undefined}
-        data-tool="projects"
-        title={t('项目')}
-        onClick={() => toggleSmallWindow('projects')}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          if (project !== undefined) setMenu(event.currentTarget);
-        }}
-      >
-        <Icon name="folder" />
-        <span title={of === undefined ? undefined : [of, ...beside.map((one) => one.path)].join('\n')}>{of === undefined ? t('未选择项目') : folderName(of)}</span>
-        {beside.length === 0 ? null : <small className="folders-count">+{beside.length}</small>}
-        {git === undefined ? <Icon name="down" /> : null}
-      </button>
-      {active === BENCH ? null : <CopyMark key={active} id={active} />}
-      {git === undefined || project === undefined ? null : <BranchPlace project={project} git={git} />}
-      {/* Beside the page: the title is where the window is dragged by, and its buttons are drawn otherwise. */}
-      {menu === undefined || project === undefined ? null : createPortal(<Menu label={folderName(project)} at={menu} items={[{ id: 'switch', icon: 'list', name: t('切换项目'), run: () => open || toggleSmallWindow('projects') }, ...folderItems(active, beside), null, ...waysOf(project)]} onClose={() => setMenu(undefined)} />, document.body)}
-    </div>
-  );
-}
 
 function TitleBar() {
   const own = frame.use((now) => now.bar === 'app');

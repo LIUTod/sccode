@@ -46,14 +46,14 @@ async function showChanges(session: string, turn?: number): Promise<void> {
   actions.showTool(session, 'changes');
 }
 /** What is not committed in a project, in a new session: there it can be looked through, and asked about. */
-async function reviewChanges(project: string): Promise<void> {
+export async function reviewChanges(project: string): Promise<void> {
   const id = await actions.newSession(project);
   if (id === undefined) return;
   setView(id, { scope: 'head' });
   actions.showTool(id, 'changes');
 }
 
-async function openFolder(): Promise<void> {
+export async function openFolder(): Promise<void> {
   const path = await actions.addProject();
   if (path !== undefined) await actions.newSession(path);
 }

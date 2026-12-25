@@ -56,7 +56,7 @@ const WORDS = {
   bench: '工作台：窗口打開，連上後台服務', 'new-session': '新會話：空的，輸入框在底部', streaming: '正在回答：字到了就排好版', answer: '回答落定：標題、列表、任務勾選、提示塊、表格',
   code: '代碼塊：語言、換行、複製；超過 20 行摺到 12 行', formula: '公式：第一次用到才加載引擎', diagram: '流程圖：畫成圖，頭上有源碼、複製、放大', 'diagram-view': '流程圖鋪滿窗口看',
   away: '往上翻：輸入框上方出現「回到最新」', 'back-to-latest': '點「回到最新」，回到底部', 'follows-while-streaming': '流的時候一直貼在底部', 'to-latest-shown': '「回到最新」出現了', 'back-at-end': '回到了底部', 'to-latest-gone': '按鈕收起了',
-  'menu-mode': '輸入框：權限菜單', 'menu-model': '輸入框：模型和思考強度菜單', 'context-bar': '工具行：上下文的圓環打開用量', 'panel-full': '小窗鋪滿', 'escape-twice': '連按兩次 Esc 停止這一輪', 'new-tab': '新開標籤', 'title-projects': '標題欄：項目', docked: '小窗停靠在右側，和對話並排',
+  'menu-mode': '輸入框：權限菜單', 'menu-model': '輸入框：模型和思考強度菜單', 'context-bar': '工具行：上下文的圓環打開用量', 'panel-full': '小窗鋪滿', 'escape-twice': '連按兩次 Esc 停止這一輪', 'new-tab': '新開標籤', 'title-menu': '標題欄：點項目的名字，菜單長在它底下', 'title-menu-items': '新建會話、切換分支、打開文件夾、管理項目', 'title-menu-under': '在名字底下，左邊對齊', 'title-projects': '標題欄：從菜單到項目窗口', docked: '小窗停靠在右側，和對話並排',
   'dock-there': '停靠了，小窗沒了', 'dock-beside': '不蓋住對話', 'dock-folded': '折疊成右邊一條', 'dock-strip': '40 寬的一條', todo: '待辦：輸入框上面一行，寫做到幾分之幾、正在做哪一項', 'todo-shown': '那一行在', 'todo-now': '寫著正在做的一項', 'todo-open': '點開是整張單子',
   'todo-list': '四項都在', 'todo-doing': '正在做的那項在轉', 'todo-done': '做完：四項都打勾', 'todo-all-done': '四項都完成', 'todo-folds': '做完、這一輪結束後收成一行', 'card-covers-nothing': '卡片不蓋住對話的最後一行', 'question-colour': '和批准卡同樣的卡，顏色不同', 'answer-kept': '問題和答案留在對話裡',
   members: '派出兩個成員：小窗裡同時在做，批准卡寫著是哪個成員', 'members-two': '兩個成員都在做', 'member-card': '批准卡標出成員', 'member-tell': '做完後對一個成員補充', 'members-ended': '兩個都做完了', 'tell-open': '補充的輸入框打開', 'member-work': '成員自己的標籤頁：看得到它做過的一切', 'member-again': '補充後它接著做',
