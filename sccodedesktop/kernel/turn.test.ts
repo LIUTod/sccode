@@ -174,6 +174,7 @@ describe('an answer that is no end', () => {
     '三处都修好了。接下来建议删掉旧的 `old/` 目录。', '接下来运行 npm install，然后重启。', '接下来需要在 CI 里加上 TOKEN 变量。', '接下来只需重启服务即可生效。', '接下来的改动建议放到下一个版本。', '立即更换这个密钥。',
     '这个目录还有人在用，我先不删除任何文件。', '我现在先不改。', '我先把方案写在这里，先不改代码。', '正在运行的服务有三个：a、b、c。', '正在运行：a、b。', '马上就能运行。', '我们先做登录，再做支付。', '我会在后续版本里继续改。',
     'I will do the rest in a follow-up PR.', "I'd recommend removing it; I'll do that in a separate change.",
+    '接下来由运维执行发布。', "I will not change anything else. I'll add nothing more.", "That is all; I'll change nothing here.",
     'Put this in the file:\n\n```yaml\nservices:\n```',
   ])('is an end: %s', (text) => expect(announces(text)).toBe(false));
 });

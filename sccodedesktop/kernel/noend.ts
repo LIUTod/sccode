@@ -47,4 +47,4 @@ const SAYS: readonly RegExp[] = [
 /** Done, not about to be: 我先跑了一遍. */
 const DONE = /已|刚|了(?!解)/u;
 /** Advice, an offer, a condition, a wait, a goodbye, or what is left for another time: what comes next is someone else's. */
-const NOT_YET = /如果|要是|的话|是否|要不要|需要的?时候|可以|建议|推荐|只需|即可|就行|先不|暂不|暂时不|不会|不再|不动|等|你|您|先到这|先这样|稍后|稍候|之后|以后|后续|下次|下一?个?版|完成后|结束后|\b(?:if|whether|unless|once|when|until|wait|you|your|know|anytime|later|after|afterwards|recommend|suggest|separate|future|follow-?up)\b/iu;
+const NOT_YET = /如果|要是|的话|是否|要不要|需要的?时候|可以|建议|推荐|只需|即可|就行|先不|暂不|暂时不|不会|不再|不动|等|你|您|先到这|先这样|稍后|稍候|之后|以后|后续|下次|下一?个?版|完成后|结束后|\b(?:if|whether|unless|once|when|until|wait|you|your|know|anytime|later|after|afterwards|nothing|recommend|suggest|separate|future|follow-?up)\b/iu;
