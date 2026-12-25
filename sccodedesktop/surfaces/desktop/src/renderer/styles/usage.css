@@ -101,5 +101,6 @@ button.split:focus-visible { outline-offset: -2px; }
   .part-head .use-side:has([data-act="all-days"]) { justify-content: space-between; }
   .part-head .use-side > [data-act="all-days"] { order: 1; }
   .use-shares ul { grid-template-columns: minmax(0, 1fr) minmax(40px, 24%) max-content max-content; }
+  .use-table :is(th, td):not(:first-child) { padding-left: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { .use-bars i { animation: none; } .usage > *, .use-went { transition: none; } }

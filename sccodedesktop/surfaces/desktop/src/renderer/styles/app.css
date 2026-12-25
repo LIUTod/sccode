@@ -580,7 +580,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .md .alert > p:last-child { margin-bottom: 0; }
 /* 公式：行內跟著字走；塊級居中，懸停右上角「複製 LaTeX」；引擎沒到之前顯示源碼 */
 .md .formula { font-size: 1em; }
-.md .formula-block { position: relative; min-height: 36px; margin: 0 0 12px; padding: 4px 40px; overflow-x: auto; text-align: center; }
+/* What a formula's box is taller than its line stands in the room under it: only a wide one is scrolled, and only across. */
+.md .formula-block { position: relative; min-height: 36px; margin: 0 0 8px; padding: 4px 40px 8px; overflow: auto hidden; text-align: center; }
 .md .formula-block .katex-display { margin: 0; }
 .md .formula-block > .icon, .md .formula-block > .copied { position: absolute; top: 4px; right: 0; opacity: 0; transition: opacity var(--t-press) linear; }
 .md .formula-block:hover > .icon, .md .formula-block > .icon:focus-visible, .md .formula-block > .copied { opacity: 1; }
@@ -868,7 +869,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .capsule .ask .row .spacer { flex: 1; }
 .capsule .ask .btn kbd { min-width: 0; margin-left: 4px; padding: 0 4px; font-size: 11px; line-height: 16px; border-radius: var(--r-chip); }
 .capsule .ask .btn.primary kbd { background: color-mix(in srgb, var(--on-fg) 16%, transparent); color: var(--on-fg); box-shadow: none; }
-.capsule.wait textarea { min-height: 44px; padding-bottom: 12px; }
+/* One line and the room around it, a dot to spare: with more below, it would be scrolled. */
+.capsule.wait textarea { min-height: 44px; }
 /* 提問（原型 3.4）：選項一行一個；自己寫的話在卡片裡，輸入框讓出位置 */
 .capsule .ask .q-text { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 500; color: var(--fg); overflow-wrap: anywhere; white-space: pre-wrap; }
 .capsule .ask .q-text > span:not(.q-n) { min-width: 0; }

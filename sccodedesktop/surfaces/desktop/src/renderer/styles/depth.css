@@ -3,7 +3,8 @@
 .pop.model > .depth { padding: 4px 8px 0; }
 /* A whole number of columns of dots, 6px each; a name is under the column its level stands on, three from the side at the ends (`standsAt`). */
 .depth-field, .depth-names { width: round(down, 100%, 6px); }
-.depth-field { position: relative; height: 30px; border-radius: var(--r-row); cursor: pointer; touch-action: none; }
+/* The mark of the level is as wide as the field and is moved along it: what of it stands outside is not to be scrolled to. */
+.depth-field { contain: layout; position: relative; height: 30px; border-radius: var(--r-row); cursor: pointer; touch-action: none; }
 .depth-field.held { cursor: ew-resize; }
 .depth-field canvas { display: block; width: 100%; height: 100%; }
 .depth.nothing .depth-field { cursor: default; }

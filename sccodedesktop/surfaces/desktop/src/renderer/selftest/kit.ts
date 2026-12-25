@@ -249,13 +249,33 @@ export interface AreaWalk {
   run(walk: Walk): Promise<void>;
 }
 
+/** What is meant to be scrolled across: code, tables, formulas, a terminal's lines. */
+const WIDE = 'pre, .scroll, .use-scroll, .fs-text, .formula-block, textarea, .xterm *';
+/** Scroll bars that take room and are of no use: across what was to fit, or down a small box for the last few dots of it. Only where bars take room at all. */
+function needlessBars(): string[] {
+  return [...document.querySelectorAll<HTMLElement>('body *')].flatMap((one) => {
+    if (one.offsetWidth - one.clientWidth < 5 && one.offsetHeight - one.clientHeight < 5) return [];
+    const { overflowX, overflowY, borderTopWidth, borderBottomWidth, borderLeftWidth, borderRightWidth } = getComputedStyle(one);
+    const bar = { across: one.offsetHeight - one.clientHeight - parseFloat(borderTopWidth) - parseFloat(borderBottomWidth) > 4, down: one.offsetWidth - one.clientWidth - parseFloat(borderLeftWidth) - parseFloat(borderRightWidth) > 4 };
+    const over = { across: one.scrollWidth - one.clientWidth, down: one.scrollHeight - one.clientHeight };
+    const named = `${one.tagName.toLowerCase()}.${[...one.classList].join('.')}`;
+    return [
+      ...(overflowX !== 'visible' && bar.across && over.across > 0 && !one.matches(WIDE) ? [`across ${named}, ${String(over.across)}`] : []),
+      ...(overflowY !== 'visible' && bar.down && over.down > 0 && over.down < 8 && one.clientHeight < 200 ? [`down ${named}, ${String(over.down)}`] : []),
+    ];
+  });
+}
+
 /** The walk's hands, and the steps they keep. */
-export function walking(titles: Readonly<Record<string, string>>): { readonly walk: Walk; readonly steps: Step[] } {
+export function walking(own: Readonly<Record<string, string>>): { readonly walk: Walk; readonly steps: Step[] } {
+  const titles = { ...own, 'needless-bars': '沒有多餘的滾動條' };
   const steps: Step[] = [];
   const step: Walk['step'] = async (name, checks = []) => {
     await pause(SHOW_MS);
     const picture = await bridge.selftestShot(name);
-    steps.push({ name, ...(picture === undefined ? {} : { picture }), checks: checks.map(([what, ok]) => ({ what, ok: ok() })) });
+    const bars = needlessBars();
+    if (bars.length > 0) console.warn(`needless scroll bars, ${name}: ${bars.join('; ')}`);
+    steps.push({ name, ...(picture === undefined ? {} : { picture }), checks: [...checks.map(([what, ok]) => ({ what, ok: ok() })), ...(bars.length > 0 ? [{ what: 'needless-bars', ok: false }] : [])] });
     await bridge.selftestSoFar({ at: new Date().toISOString(), steps, titles });
   };
   const failed: Walk['failed'] = (name, what) => void steps.push({ name, checks: [{ what, ok: false }] });
