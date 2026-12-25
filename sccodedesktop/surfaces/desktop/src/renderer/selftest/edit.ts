@@ -124,6 +124,9 @@ export const walk: AreaWalk = {
     'find-chosen': '關掉後，那一處在輸入框裡選中着',
     'edit-encoding': 'GBK、Windows 換行的文件：保存後編碼和換行都沒變',
     'encoding-same': '編碼還是 GBK，換行還是 CRLF',
+    'edit-line': '在文件末尾按 Enter 再保存，接著打：先是末行沒有換行的文件，再是平常的文件',
+    'line-kept': '保存以後新的一行還在，光標還在那一行；磁盤上和原來寫的一樣',
+    'line-went': '接著打的字在新的一行',
     'edit-long': '五千行的文件：打字、換行都在一幀之內',
     'long-letter': '打一個字母不超過 16 毫秒',
     'long-line': '中間加一行不超過 16 毫秒',
@@ -271,6 +274,40 @@ export const walk: AreaWalk = {
       ['find-chosen', () => found],
       ['encoding-same', () => prices.encoding === 'gbk' && prices.text === '品名,单价\r\n键盘,259\r\n鼠标,99\r\n'],
     ]);
+
+    // ---- a line begun at the end, saved, and gone on with: in a file whose last line has no end, then in one like any other
+    const whole = (await read('edit/gone.txt')).text ?? '';
+    await write('edit/gone.txt', 'one');
+    await show('edit/gone.txt');
+    await until(() => drawn() === 'one', 5000);
+    await doubleClick(1, 'one');
+    await key('End');
+    const lines: string[] = [];
+    const lineAfter = async (next: string): Promise<void> => {
+      await key('Enter');
+      await key('s', [COMMAND]);
+      await saved();
+      // Read again by now.
+      await pause(400);
+      lines.push(`${String(field()?.value)}|${String(field()?.selectionStart)}|${String((await read('edit/gone.txt')).text)}`);
+      await type(next);
+    };
+    await lineAfter('two');
+    await key('s', [COMMAND]);
+    await saved();
+    await pause(400);
+    await lineAfter('three');
+    await key('s', [COMMAND]);
+    await saved();
+    const ends = await read('edit/gone.txt');
+    await step('edit-line', [
+      ['line-kept', () => lines.join() === 'one\n|4|one\n,one\ntwo\n|8|one\ntwo\n\n'],
+      ['line-went', () => field()?.value === 'one\ntwo\nthree' && ends.text === 'one\ntwo\nthree\n' && !present('.mod.unsaved') && inStep()],
+    ]);
+    await key('Escape');
+    await write('edit/gone.txt', whole);
+    inFront();
+    await until(() => drawn() === whole.trimEnd(), 5000);
 
     // ---- a file taken away meanwhile
     await show('edit/gone.txt');

@@ -6,7 +6,9 @@
 
 import type { Edited, FileSide } from '@sccode/session/requests/changes';
 
-import { drafted, wholeOf, type FileDraft } from './editing.ts';
+import { toEdit } from '@sccode/session/textfile';
+
+import { drafted, ended, wholeOf, type FileDraft } from './editing.ts';
 import { live } from './live.ts';
 import { wantFile, wroteFile, type FileView } from './projectfiles.ts';
 import { actions } from './store.ts';
@@ -15,11 +17,28 @@ interface Kept extends FileDraft {
   readonly project: string;
   readonly path: string;
 }
-const area = live<{ readonly all: Readonly<Record<string, Kept>> }>({ all: {} });
+/**
+ * `begun`: files whose last line had no end and were saved with a line begun after it. The break that was typed is that
+ * end now, which no field shows (`toEdit`); this field goes on with the line begun, while it is open. By file, which
+ * contents it was saved as.
+ */
+const area = live<{ readonly all: Readonly<Record<string, Kept>>; readonly begun: Readonly<Record<string, string | undefined>> }>({ all: {}, begun: {} });
 const keyOf = (project: string, path: string): string => `${project}\n${path}`;
 
 export const useFileDraft = (project: string, path: string): FileDraft | undefined => area.use((now) => now.all[keyOf(project, path)]);
 export const fileDraft = (project: string, path: string): FileDraft | undefined => area.get().all[keyOf(project, path)];
+const begin = (key: string, hash: string | undefined): void => area.set(({ begun }) => (begun[key] === hash ? {} : { begun: { ...begun, [key]: hash } }));
+/** The field is left: what it says of the file from now on is the file. */
+export const endWords = (project: string, path: string): void => begin(keyOf(project, path), undefined);
+/** What is in a file, as the field says it. */
+const inFile = ({ text = '', hash }: FileView, begun: string | undefined): string => (begun !== undefined && begun === hash ? `${toEdit(text)}\n` : toEdit(text));
+const saidOf = (view: FileView | undefined, draft: FileDraft | undefined, begun: string | undefined): string | undefined => draft?.text ?? (view?.text === undefined ? undefined : inFile(view, begun));
+/** What the field says of a file: what was typed, else what is in it. */
+export const wordsOf = (project: string, path: string, view: FileView | undefined): string | undefined => saidOf(view, fileDraft(project, path), area.get().begun[keyOf(project, path)]);
+export function useWords(project: string, path: string, view: FileView | undefined): string | undefined {
+  const draft = useFileDraft(project, path);
+  return saidOf(view, draft, area.use((now) => now.begun[keyOf(project, path)]));
+}
 /** The project's files with something not saved, one name a line: text, so that typing draws nothing that only asks which. */
 export const useUnsaved = (project: string): string => area.use((now) => Object.values(now.all).flatMap((one) => (one.project === project ? [one.path] : [])).sort().join('\n'));
 
@@ -32,7 +51,13 @@ export function putFileDraft(project: string, path: string, draft: FileDraft | u
   later(key);
 }
 /** The person typed: the file's words are now these. */
-export const typed = (project: string, path: string, view: FileView, text: string): void => putFileDraft(project, path, drafted(fileDraft(project, path), view, text));
+export function typed(project: string, path: string, view: FileView, text: string): void {
+  const key = keyOf(project, path);
+  const begun = area.get().begun[key];
+  // The line begun is taken away again: the file is what it says without it.
+  if (begun !== undefined && view.text !== undefined && text === toEdit(view.text)) begin(key, undefined);
+  putFileDraft(project, path, begun !== undefined && text === inFile(view, begun) ? undefined : drafted(fileDraft(project, path), view, text));
+}
 
 /**
  * Saves the draft over the contents it was begun from, or over `over` (what the person was shown and chose to write
@@ -51,7 +76,10 @@ export async function saveFile(session: string, project: string, path: string, v
     else void wantFile(project, path);
     return edited;
   }
-  wroteFile(project, path, { ...(view ?? { bytes: draft.text.length }), changed: view?.changed ?? 0, text: draft.text, hash: edited.hash });
+  // Until it is read again it is shown as it was written: its last line ends as the file's did, or as the break that was typed.
+  const closed = over === null ? draft.closed : /[\r\n]$/.test(view?.text ?? '');
+  begin(keyOf(project, path), !closed && draft.text.endsWith('\n') ? edited.hash : undefined);
+  wroteFile(project, path, { ...(view ?? { bytes: draft.text.length }), changed: view?.changed ?? 0, text: closed ? ended(draft.text) : draft.text, hash: edited.hash });
   const now = fileDraft(project, path);
   if (now !== undefined) putFileDraft(project, path, now.text === draft.text ? undefined : { ...draft, was: edited.hash, base: draft.text, text: now.text });
   void wantFile(project, path);

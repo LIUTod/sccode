@@ -8,7 +8,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import type { Edited } from '@sccode/session/requests/changes';
-import { toEdit } from '@sccode/session/textfile';
 
 import { bridge } from '../bridge.ts';
 import { ofTurns } from '../changed.ts';
@@ -18,7 +17,7 @@ import { Difference } from '../difference.tsx';
 import { ended, fixedBy, stands, type Fixed, type Stands } from '../editing.ts';
 import { copyText } from '../copying.tsx';
 import { PathName, pictureOf, sizeOf } from '../filechange.tsx';
-import { fileDraft, putFileDraft, saveFile, typed, useFileDraft } from '../filedrafts.ts';
+import { endWords, fileDraft, putFileDraft, saveFile, typed, useFileDraft, useWords } from '../filedrafts.ts';
 import { Paper, type Hits, type PaperHandle } from '../filepaper.tsx';
 import { moved } from '../find.ts';
 import { t } from '../i18n.ts';
@@ -52,10 +51,12 @@ export function OneFile({ session, path, mark, turns, onBack }: One) {
   const fixed = useMemo(() => (view === undefined ? undefined : fixedBy(view)), [view]);
   const state = useMemo((): Stands | undefined => (draft === undefined || view === undefined ? undefined : stands(draft, view)), [draft, view]);
   const gone = isGone(problem);
-  const text = draft?.text ?? (view?.text === undefined ? undefined : toEdit(view.text));
+  const text = useWords(project, path, view);
 
   /** Where the changing began; undefined: it is only read. */
   const [editing, setEditing] = useState<readonly [number, number] | undefined>();
+  // It ends, or the window goes: the field with it.
+  useEffect(() => () => endWords(project, path), [project, path, editing === undefined]);
   const [busy, setBusy] = useState(false);
   /** Why the last saving did not go. */
   const [failed, setFailed] = useState<string | undefined>();
