@@ -18,7 +18,7 @@ const ANSWERED: readonly AsideNotice[] = [
   words('It does '),
   words('not.'),
   said({ line: 9, kind: 'said', who: 'agent', text: 'It does not.' }),
-  said({ line: 10, kind: 'model', model: 'm', in: 10, out: 5, ms: 900, finish: 'end' }),
+  said({ line: 10, kind: 'model', model: 'm', in: 4, out: 5, ms: 900, before: { tries: 1, ms: 30, why: 'service', in: 6 }, finish: 'end' }),
   said({ line: 11, kind: 'turn-end', n: 5, reason: 'done' }),
 ];
 const after = (count: number, from: Talk = { ...NO_TALK, id: 'x', asked: 'does it cancel the request?' }): Talk => ANSWERED.slice(0, count).reduce(heardAside, from);

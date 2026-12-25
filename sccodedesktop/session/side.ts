@@ -14,7 +14,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { Fact, Line, Read, ToolDeclaration } from '@sccode/home/format';
+import { tokensOf, type Fact, type Line, type Read, type ToolDeclaration } from '@sccode/home/format';
 import { listSessions, openWriter, readRecord, sessionFolder, sessionId, type Home, type Rule, type Search } from '@sccode/home/store';
 import { fileHands, lockOf, shellHand, type Confinement, type Environment, type Places } from '@sccode/hands';
 import { runTurn, type Hand, type HandResult, type Live, type Model, type Request, type TurnEnd, type World } from '@sccode/kernel';
@@ -88,7 +88,7 @@ export function sidesSpentSince(home: Home, session: string, at: string): number
   if (!existsSync(sides.sessions)) return 0;
   let total = 0;
   for (const id of listSessions(sides)) {
-    for (const line of readRecord(sessionFolder(sides, id)).lines) if (line.kind === 'model' && line.at >= at) total += (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
+    for (const line of readRecord(sessionFolder(sides, id)).lines) if (line.kind === 'model' && line.at >= at) total += tokensOf(line);
   }
   return total;
 }

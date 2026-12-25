@@ -264,6 +264,14 @@ describe('the person\'s hand', () => {
     expect(session.lines().find((line) => line.kind === 'set')).toMatchObject({ what: 'budget', to: { tokens: 15 } });
   });
 
+  it('the purse also pays for what was asked before an answer came, and broke off', async () => {
+    const step = (): Answer => ({ ...said('', [call('shell', { command: 'true' })]), cost: { in: 10, out: 1, before: { tries: 1, ms: 5, why: 'service', in: 10, cacheRead: 4 } } });
+    const { session } = setup([step, () => said('never asked')]);
+    session.setBudget(25);
+    expect(await session.send('go')).toEqual({ reason: 'budget' });
+    expect(session.spent()).toBe(25);
+  });
+
   it('modes: read-only now refuses writing the project, tells the model, and is recorded between turns', async () => {
     const { session, model, project } = setup([() => said('', [call('write', { path: 'a.txt', content: 'x' })]), () => said('Could not.')]);
     session.setMode('read-only');

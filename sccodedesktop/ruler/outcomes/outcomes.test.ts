@@ -27,12 +27,12 @@ describe('a turn\'s outcome', () => {
         { kind: 'model', in: 1000, out: 50, cacheRead: 200 },
         ...shell('c1.1', 'pnpm test', false),
         ...shell('c1.2', 'sed -i s/a/b/ x.ts', true),
-        { kind: 'model', in: 1100, out: 30 },
+        { kind: 'model', in: 1000, out: 20, before: { tries: 1, ms: 5, why: 'service', in: 80, out: 10, cacheRead: 20 } },
         ...shell('c1.3', 'cd web && npx vitest run', true),
         end(1),
       ),
     );
-    expect(turn).toEqual({ turn: 1, after: 0, by: 'person', ended: 'done', undone: false, stopped: false, interjected: 0, tests: 'passed', tokens: 2380, input: 2300, cached: 200, ms: 30_000, calls: 3, refused: 0, failedCalls: 1, corrected: false });
+    expect(turn).toEqual({ turn: 1, after: 0, by: 'person', ended: 'done', undone: false, stopped: false, interjected: 0, tests: 'passed', tokens: 2380, input: 2300, cached: 220, ms: 30_000, calls: 3, refused: 0, failedCalls: 1, corrected: false });
   });
 
   it('the person stopped it or added words while it ran; a stop the app wrote (a crash) is not the person\'s', () => {

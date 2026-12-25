@@ -4,6 +4,8 @@
  * Only add, never change: a new kind or field may be added; what an existing field means never changes.
  */
 
+import type { AskedBefore } from './used.ts';
+
 /** Who said something. Only `person` is the person's own words. */
 export type Who = 'person' | 'agent' | 'lead' | 'app';
 
@@ -179,8 +181,8 @@ export interface ModelFact extends At {
   readonly firstMs?: number;
   /** How long of `ms` it thought, when the service shows that it does. */
   readonly thinkMs?: number;
-  /** The same question asked before this and not answered: how many times, the time that took (the waits between included), and why the last one was not. */
-  readonly before?: { readonly tries: number; readonly ms: number; readonly why: FailureKind };
+  /** The same question asked before this and not answered, and what that used: not in the counts above. */
+  readonly before?: AskedBefore;
   readonly finish?: string;
   /** Pictures it went without that no earlier question to this model did. */
   readonly unseen?: readonly Unseen[];

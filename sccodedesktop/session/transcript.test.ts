@@ -41,7 +41,7 @@ describe('a turn as it reads', () => {
           { kind: 'call', id: 'c1.1', tool: 'shell', args: { command: 'ls' } },
           { kind: 'gate', call: 'c1.1', allow: true, by: 'rule', rule: 'confined' },
           { kind: 'result', call: 'c1.1', ok: true, text: 'a.ts', ms: 12 },
-          { kind: 'model', in: 120, out: 5 },
+          { kind: 'model', in: 90, out: 5, before: { tries: 1, ms: 40, why: 'service', in: 30 } },
           // Calls with no words before them belong to the same stretch of work.
           { kind: 'call', id: 'c1.2', tool: 'edit', args: { path: 'a.ts' } },
           { kind: 'gate', call: 'c1.2', allow: true, by: 'rule', rule: 'writable' },

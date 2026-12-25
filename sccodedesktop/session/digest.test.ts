@@ -99,6 +99,12 @@ describe('what a record comes to', () => {
     expect(digests().of('a')!.days).toEqual({ '2026-12-17': { turns: 0, by: { '': [5, 0, 0, 0, 5, 2] } } });
   });
 
+  it('what the same question used before it was answered is in the sums, and it stays one question', () => {
+    const { digests, put } = setup();
+    put('a', text(head('a'), { kind: 'model', at: at(3), in: 5, out: 2, before: { tries: 2, ms: 9, why: 'service', in: 100, out: 1, cacheRead: 40 }, finish: 'done' }, { kind: 'model', at: at(3), before: { tries: 2, ms: 9, why: 'service', in: 7 }, finish: 'other' }));
+    expect(digests().of('a')!.days).toEqual({ '2026-12-17': { turns: 0, by: { '': [112, 3, 40, 0, 2] } } });
+  });
+
   it('only what was added is read again, and comes to the same as all of it read at once', () => {
     const { digests, put, add } = setup();
     put('a', first);

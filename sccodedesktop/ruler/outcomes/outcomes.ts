@@ -13,7 +13,7 @@
  * - what it cost: tokens, time, calls, refusals, calls that failed.
  */
 
-import type { Line, TurnBy, TurnReason } from '@sccode/home/format';
+import { paidFor, tokensOf, type Line, type TurnBy, type TurnReason } from '@sccode/home/format';
 
 export interface Outcome {
   readonly turn: number;
@@ -107,9 +107,10 @@ export function outcomes(lines: readonly Line[], corrected: ReadonlySet<number> 
         break;
       case 'model':
         if (current !== undefined) {
-          current.tokens += (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
-          current.input += (line.in ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
-          current.cached += line.cacheRead ?? 0;
+          const { out = 0, cacheRead = 0 } = paidFor(line);
+          current.tokens += tokensOf(line);
+          current.input += tokensOf(line) - out;
+          current.cached += cacheRead;
         }
         break;
       case 'call':

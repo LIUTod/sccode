@@ -965,7 +965,7 @@ describe('the person and a session\'s members', () => {
       () => {
         memberTurn += 1;
         at += 126_000;
-        return { ...(memberTurn === 1 ? said('', [{ tool: 'write', args: { path: 'notes.md', content: 'one\n' } }]) : said('Written.')), cost: { in: 2_000, out: 500, cacheRead: 40_000, cacheWrite: 1_000 } };
+        return { ...(memberTurn === 1 ? said('', [{ tool: 'write', args: { path: 'notes.md', content: 'one\n' } }]) : said('Written.')), cost: memberTurn === 1 ? { in: 2_000, out: 500, cacheRead: 40_000, cacheWrite: 1_000 } : { in: 1_000, out: 500, cacheRead: 10_000, cacheWrite: 1_000, before: { tries: 1, ms: 9, why: 'service', in: 1_000, cacheRead: 30_000 } } };
       },
       { now: () => new Date(at) },
     );

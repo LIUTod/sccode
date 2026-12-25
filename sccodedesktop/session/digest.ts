@@ -8,7 +8,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { Fact, ModelFact, SessionFact, TurnBy, TurnReason } from '@sccode/home/format';
+import { paidFor, type Fact, type ModelFact, type SessionFact, type TurnBy, type TurnReason } from '@sccode/home/format';
 import { renameOver } from '@sccode/home/store';
 import type { Home } from '@sccode/home/store';
 
@@ -23,8 +23,9 @@ import { UNANSWERED } from './transcript.ts';
  */
 export type Spent = readonly [read: number, written: number, cached: number, kept: number, questions: number, unsaid?: number, estimated?: number];
 /** One question more. `answered`: false when it failed, of which nothing is said. */
-export function plus([read, written, cached, kept, questions, unsaid = 0, estimated = 0]: Spent, cost: Pick<ModelFact, 'in' | 'out' | 'cacheRead' | 'cacheWrite' | 'estimated'>, answered = true): Spent {
-  const sums = [read + (cost.in ?? 0), written + (cost.out ?? 0), cached + (cost.cacheRead ?? 0), kept + (cost.cacheWrite ?? 0), questions + 1] as const;
+export function plus([read, written, cached, kept, questions, unsaid = 0, estimated = 0]: Spent, cost: Pick<ModelFact, 'in' | 'out' | 'cacheRead' | 'cacheWrite' | 'estimated' | 'before'>, answered = true): Spent {
+  const all = paidFor(cost);
+  const sums = [read + (all.in ?? 0), written + (all.out ?? 0), cached + (all.cacheRead ?? 0), kept + (all.cacheWrite ?? 0), questions + 1] as const;
   const unknown = unsaid + (unsaidOf(cost) && answered ? 1 : 0);
   const near = estimated + (cost.estimated === true ? 1 : 0);
   return near > 0 ? [...sums, unknown, near] : unknown > 0 ? [...sums, unknown] : sums;

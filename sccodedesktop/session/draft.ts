@@ -6,6 +6,7 @@
  * 170 came with their end before their beginning, and the words they were about would not have been looked at again.
  */
 
+import { bothUsed, tokensOf } from '@sccode/home/format';
 import type { Cost, Model } from '@sccode/kernel';
 
 export interface Drafted<T> {
@@ -27,19 +28,20 @@ export function jsonIn(text: string): unknown {
   }
 }
 
-const COUNTED = ['in', 'out', 'cacheRead', 'cacheWrite', 'ms'] as const;
 /** What two questions cost; when the first words came is the first one's. */
 const both = (one: Cost, two: Cost): Cost => ({
   ...two,
   ...one,
-  ...Object.fromEntries(COUNTED.flatMap((key) => (one[key] === undefined && two[key] === undefined ? [] : [[key, (one[key] ?? 0) + (two[key] ?? 0)]]))),
+  ...bothUsed(one, two),
+  ...(one.ms === undefined && two.ms === undefined ? {} : { ms: (one.ms ?? 0) + (two.ms ?? 0) }),
+  ...(one.before === undefined || two.before === undefined ? {} : { before: { ...bothUsed(one.before, two.before), tries: one.before.tries + two.before.tries, ms: one.before.ms + two.before.ms, why: two.before.why } }),
   ...(one.estimated === true || two.estimated === true ? { estimated: true as const } : {}),
 });
 
 /** `read`: the draft in the JSON of an answer; undefined when it is not one. `source`: what the question is told from. */
 export async function askForDraft<T>(model: Model, question: { readonly system: string; readonly text: string; readonly source: string }, signal: AbortSignal, read: (json: unknown) => T | undefined): Promise<Drafted<T>> {
   let cost: Cost = {};
-  const end = (more: Pick<Drafted<T>, 'draft' | 'failed'>): Drafted<T> => ({ ...more, cost, tokens: (cost.in ?? 0) + (cost.out ?? 0) + (cost.cacheRead ?? 0) + (cost.cacheWrite ?? 0) });
+  const end = (more: Pick<Drafted<T>, 'draft' | 'failed'>): Drafted<T> => ({ ...more, cost, tokens: tokensOf(cost) });
   for (let asked = 0; asked < 2 && !signal.aborted; asked += 1) {
     const answer = await model.ask({ system: question.system, tools: [], messages: [{ role: 'user', who: 'app', parts: [{ type: 'text', text: question.text }], source: { session: question.source, line: 0 } }] }, signal, () => undefined);
     cost = asked === 0 ? (answer.cost ?? {}) : both(cost, answer.cost ?? {});

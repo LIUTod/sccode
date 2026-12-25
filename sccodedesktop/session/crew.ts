@@ -151,7 +151,7 @@ const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$/u;
 const EDITED_SHOWN = 20;
 
 const firstLine = (text: string): string => (text.trim().split('\n')[0] ?? '').slice(0, 200);
-const tokensOf = (line: { readonly in?: number; readonly out?: number; readonly cacheRead?: number; readonly cacheWrite?: number }): number => (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
+const tokensOf = (line: { readonly in?: number; readonly out?: number; readonly cacheRead?: number; readonly cacheWrite?: number; readonly before?: object }): number => (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0) + (line.before === undefined ? 0 : tokensOf(line.before));
 /** How long a member worked, over the turns in these lines, one under way up to `now`; the time between them is not its. */
 function worked(lines: readonly Line[], now: number): number {
   let sum = 0;
@@ -456,7 +456,7 @@ export function openCrew(setup: CrewSetup): Crew {
         ...(last?.kind === 'turn-end' ? { ended: last.reason } : {}),
         steps: stepsIn(lines),
         tokens: lines.reduce((sum, line) => sum + (line.kind === 'model' ? tokensOf(line) : 0), 0),
-        cached: lines.reduce((sum, line) => sum + (line.kind === 'model' ? (line.cacheRead ?? 0) : 0), 0),
+        cached: lines.reduce((sum, line) => sum + (line.kind === 'model' ? (line.cacheRead ?? 0) + (line.before?.cacheRead ?? 0) : 0), 0),
         edited: editedIn(lines),
         ...(model === undefined ? {} : { model }),
         ...(folder === member.project && !(setup.folders?.() ?? []).some((one) => inside(real(folder), one)) ? {} : { folder }),

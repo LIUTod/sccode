@@ -373,7 +373,7 @@ export { HANDOFF, HANDOFF_ASKED };
 type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> : never) : never;
 
 const declaration = (hand: Hand): ToolDeclaration => ({ name: hand.name, description: hand.description, parameters: hand.parameters });
-const tokensOf = (line: { readonly in?: number; readonly out?: number; readonly cacheRead?: number; readonly cacheWrite?: number }): number => (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
+const tokensOf = (line: { readonly in?: number; readonly out?: number; readonly cacheRead?: number; readonly cacheWrite?: number; readonly before?: object }): number => (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0) + (line.before === undefined ? 0 : tokensOf(line.before));
 const quietly = async (work: Promise<unknown>): Promise<void> => {
   try {
     await work;

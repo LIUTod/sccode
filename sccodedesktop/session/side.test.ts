@@ -186,14 +186,14 @@ describe('the side question', () => {
   });
 
   it('what it spent counts: in the session’s budget and the usage, not in a goal’s', async () => {
-    const { askAside, answered, ask, session } = await setup(() => said('Main.'), () => said('Aside.'));
+    const { askAside, answered, ask, session } = await setup(() => said('Main.'), () => ({ ...said('Aside.'), cost: { ...said('').cost, before: { tries: 1, ms: 3, why: 'service', in: 90 } } }));
     await ask({ kind: 'budget', session, tokens: 100_000 });
     const aside = await askAside('Hm?');
     await answered(aside);
-    expect(await ask({ kind: 'members', session })).toMatchObject({ spent: 1110 });
+    expect(await ask({ kind: 'members', session })).toMatchObject({ spent: 1200 });
     const { usage } = (await ask({ kind: 'usage' })) as { usage: UsageView };
-    expect(usage.today).toMatchObject({ tokens: 1110, sessions: [{ id: session, tokens: 1110 }] });
-    expect(usage.models).toEqual([{ model: 'main', tokens: 1110 }]);
+    expect(usage.today).toMatchObject({ tokens: 1200, sessions: [{ id: session, tokens: 1200 }] });
+    expect(usage.models).toEqual([{ model: 'main', tokens: 1200 }]);
   });
 
   it('its calls never share an id with the conversation’s: they are in one request; nor do a fork’s', async () => {

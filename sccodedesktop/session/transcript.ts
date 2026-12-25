@@ -8,12 +8,14 @@
  * and counted where the undo happened.
  */
 
-import type { Change, FailureKind, Line, Part, ShownPage, TurnBy, TurnReason, UndoFact, Who } from '@sccode/home/format';
+import { tokensOf, type Change, type FailureKind, type Line, type Part, type ShownPage, type TurnBy, type TurnReason, type UndoFact, type Who } from '@sccode/home/format';
 
 import { isCutWords } from '@sccode/kernel';
 
 import { handoffRequest } from './handoff.ts';
 import { restoresOn, together } from './undo.ts';
+
+export { tokensOf };
 
 export interface CallView {
   readonly id: string;
@@ -234,7 +236,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         thinkMs = line.thinkMs;
         wordless = line.finish === 'end';
         if (UNANSWERED.has(line.finish)) letGo();
-        if (open !== undefined) open.tokens += (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
+        if (open !== undefined) open.tokens += tokensOf(line);
         break;
       case 'forgot': {
         if (open === undefined) break;

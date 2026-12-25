@@ -3,7 +3,7 @@
  * connection is done here and nowhere else; the kernel only ever sees an answer or a failure.
  */
 
-import type { ContextCall, FailureKind, Message as Said, Part } from '@sccode/home/format';
+import { bothUsed, type AskedBefore, type ContextCall, type Message as Said, type Part } from '@sccode/home/format';
 import { AGENT } from '@sccode/home/identity';
 import type { Answer, Cost, Failure, Model, ModelLive, ProposedCall, Request } from '@sccode/kernel';
 
@@ -176,11 +176,11 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
       /** Asked without thinking, this question alone: its service does not take an earlier answer without any. */
       let unthinking = false;
       const began = Date.now();
-      let before: { readonly tries: number; readonly why: FailureKind } | undefined;
+      let before: Omit<AskedBefore, 'ms'> | undefined;
       /** What the last attempt that got to write anything had written: on the screen until another one writes. */
       let shown: readonly Part[] = [];
       for (let attempt = 0; ; attempt += 1) {
-        // Each attempt starts empty: nothing of a retried attempt is kept, and its cost is not added to the next.
+        // Each attempt starts empty: nothing of a retried attempt is kept, and what it used is told apart from the next one's (`before`).
         const written: Part[] = [];
         const started = Date.now();
         let first: number | undefined;
@@ -188,7 +188,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
         let opened: StreamedMessage | undefined;
         // Refused, and with that known to take none: said as that.
         const unseen = () => (sight.takes() === false ? pictures.unseen.map((one) => ({ ...one, why: 'model' as const })) : pictures.unseen);
-        const spent = (): Cost => ({ ...costOf(opened, Date.now() - started, first, writes.thought(Date.now())), ...(before === undefined ? {} : { before: { tries: before.tries, ms: started - began, why: before.why } }), ...(pictures.unseen.length === 0 ? {} : { unseen: unseen() }) });
+        const spent = (): Cost => ({ ...costOf(opened, Date.now() - started, first, writes.thought(Date.now())), ...(before === undefined ? {} : { before: { ...before, ms: started - began } }), ...(pictures.unseen.length === 0 ? {} : { unseen: unseen() }) });
         try {
           const thinking = unthinking ? provider.withThinking('off') : (depth?.of(provider) ?? provider);
           const result = await generate(asked === undefined ? thinking : (thinking.withMaxCompletionTokens?.(asked) ?? thinking), system, tools, history, {
@@ -227,7 +227,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           const reason = wordsOf(error, hide);
           if (kind === 'unreachable' || kind === 'proxy') unreached();
           // What the next attempt, if there is one, is told to come after.
-          before = { tries: (before?.tries ?? 0) + 1, why: kind };
+          before = { ...bothUsed(ended, before), tries: (before?.tries ?? 0) + 1, why: kind };
           // Refused for the thinking of earlier answers: the same question with it given back the other way, at once, and
           // when there is none, without thinking. Not for how hard it is to think, though the words are much the same.
           // Some gateways pass a refusal on as a failure of their own.

@@ -7,7 +7,7 @@
 
 import { existsSync, statSync } from 'node:fs';
 
-import type { Line } from '@sccode/home/format';
+import { tokensOf, type Line } from '@sccode/home/format';
 import { readRecord, readRuns, readSettings, sessionFolder, type Home, type HomeSettings } from '@sccode/home/store';
 
 import { dayStart } from './clock.ts';
@@ -59,7 +59,7 @@ const spendingOf = (lines: readonly Line[], size: number): Spending => {
   const person = lines.find((line) => line.kind === 'turn-start' && line.by === 'person')?.at;
   return {
     size,
-    asked: lines.flatMap((line) => (line.kind === 'model' ? [{ at: line.at, tokens: (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0) }] : [])),
+    asked: lines.flatMap((line) => (line.kind === 'model' ? [{ at: line.at, tokens: tokensOf(line) }] : [])),
     ...(person === undefined ? {} : { person }),
     members: lines.flatMap((line) => (line.kind === 'result' && line.session !== undefined ? [line.session] : [])),
   };

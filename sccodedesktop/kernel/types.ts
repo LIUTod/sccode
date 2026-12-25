@@ -3,7 +3,7 @@
  * the model sees is rebuilt from the record before every question (`World.context`).
  */
 
-import type { Change, FailureKind, GateFact, Message, Part, ShownPage, ToolDeclaration, TurnBy, TurnReason, Unseen, Who } from '@sccode/home/format';
+import type { AskedBefore, Change, FailureKind, GateFact, Message, Part, ShownPage, ToolDeclaration, TurnBy, TurnReason, Unseen, Who } from '@sccode/home/format';
 
 /** What the model is asked with: the system text, the tools it may call, and the conversation so far. */
 export interface Request {
@@ -28,8 +28,8 @@ export interface Cost {
   readonly firstMs?: number;
   /** How long of `ms` it thought, when the service shows that it does. */
   readonly thinkMs?: number;
-  /** The same question asked before this and not answered: how many times, the time that took (the waits between included), and why the last one was not. */
-  readonly before?: { readonly tries: number; readonly ms: number; readonly why: FailureKind };
+  /** The same question asked before this and not answered, and what that used: not in the counts above. */
+  readonly before?: AskedBefore;
   /** Pictures of the conversation that did not go with the question. */
   readonly unseen?: readonly Unseen[];
 }

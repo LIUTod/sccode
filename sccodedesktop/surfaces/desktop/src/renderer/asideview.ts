@@ -4,7 +4,7 @@
  */
 
 import type { Notice } from '@sccode/session/protocol';
-import { transcript, type CallView } from '@sccode/session/transcript';
+import { tokensOf, transcript, type CallView } from '@sccode/session/transcript';
 
 export type AsideNotice = Extract<Notice, { notice: 'aside' }>;
 
@@ -85,7 +85,7 @@ export function asideView(talk: Talk): AsideView {
   let spent = 0;
   const files = new Set<string>();
   for (const line of talk.lines) {
-    if (line.kind === 'model') spent += (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
+    if (line.kind === 'model') spent += tokensOf(line);
     if (line.kind === 'call' && line.tool === 'read') files.add(String((line.args as { readonly path?: unknown } | undefined)?.path ?? line.id));
   }
   return { questions, running: questions.at(-1)?.state === 'running', spent, files: files.size };

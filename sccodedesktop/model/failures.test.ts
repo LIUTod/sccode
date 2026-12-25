@@ -354,6 +354,29 @@ describe('a stream that breaks after the answer began', () => {
     expect(seen.count).toBe(6);
   });
 
+  it('what the attempts before it used is told with the answer, as far as the service said: every one is paid for', async () => {
+    const { words, end, error } = SHAPES.anthropic;
+    const seen = network([sse(...words('Half'), ...error('Broken', 'api_error')), json(529, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }), sse(...words('Half of'), ...error('Broken', 'api_error')), sse(...words('Whole.'), ...end)]);
+    const { model } = connect({ protocol: 'anthropic', model: 'm', key: 'k', baseUrl: 'https://service.example' }, { retries: 3, sleep: async () => undefined });
+    const question = { system: 'S', tools: [], messages: [{ role: 'user' as const, who: 'person' as const, parts: [{ type: 'text' as const, text: 'Hi' }], source: { session: 's', line: 0 } }] };
+    const outcome = await model.ask(question, new AbortController().signal, () => undefined);
+    expect(seen.count).toBe(4);
+    // One said nothing of it: of two it is known.
+    expect(outcome).toMatchObject({ finish: 'end', cost: { in: 5, out: 3, before: { tries: 3, why: 'service', in: 10, out: 2, cacheRead: 0, cacheWrite: 0 } } });
+  });
+
+  it('nothing is made up where the service said nothing: neither for a stream that broke, nor for a request refused', async () => {
+    const { words, end } = SHAPES.openai;
+    network([sse(...words('Half')), json(503, { error: { message: 'Overloaded' } }), sse(...words('Whole.'), ...end)]);
+    const outcome = (await ask('openai')) as Answer;
+    expect(outcome.cost.before).toEqual({ tries: 2, ms: expect.any(Number) as unknown, why: 'overloaded' });
+  });
+
+  it('given up on, the last attempt says what it used itself, and what those before it used', async () => {
+    network([sse(...SHAPES.anthropic.words('Half'), ...SHAPES.anthropic.error('Broken', 'api_error'))]);
+    expect(await ask('anthropic')).toMatchObject({ failure: 'other', cost: { in: 5, out: 1, before: { tries: 2, in: 10, out: 2 } } });
+  });
+
   it('a question asked only once is answered by what came', async () => {
     const seen = network([sse(...SHAPES.openai.words('OK'))]);
     const { model } = connect({ protocol: 'openai', model: 'm', key: 'k', baseUrl: 'https://service.example/v1' }, { retries: 0, sleep: async () => undefined });
