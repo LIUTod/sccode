@@ -1,7 +1,7 @@
 /**
  * From changed files to a finished change, by the person's own presses (`repository.ts` does it):
- * what the commit takes is ticked in the list, its words are written here, and under them stands where the
- * branch goes. Everything says beforehand what it will do; what git or a hook answered is shown as it was.
+ * what the commit takes is ticked in the list, its words are written here, and the branch stands with them
+ * (`branching.tsx`). Everything says beforehand what it will do; what git or a hook answered is shown as it was.
  */
 
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
@@ -14,12 +14,8 @@ import type { Choice } from './chosen.ts';
 import { Waiting } from './controls.tsx';
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { Incoming } from './pulling.tsx';
-import { RequestDetails, RequestLines } from './requestpane.tsx';
-import { useRequest } from './requests.ts';
-import { change, changeRequest, check, commit, draftRequest, draftWords, lookAtRequest, openRequest, pull, push, stop, uncommit, useIts, type Act, type Ended } from './repository.ts';
+import { change, changeRequest, commit, draftRequest, draftWords, openRequest, stop, uncommit, useIts, type Act, type Ended } from './repository.ts';
 import { actions } from './store.ts';
-import { dayAndTime } from './when.ts';
 
 /** In, out, or some of it; `lead`: it stands for all under it. */
 export function Tick({ choice, label, onToggle, disabled = false, tabIndex }: { readonly choice: Choice; readonly label: string; readonly onToggle: () => void; readonly disabled?: boolean; readonly tabIndex?: number }) {
@@ -62,7 +58,7 @@ const WHY: Readonly<Record<Exclude<NotDone, 'name' | 'taken' | 'programs'>, stri
 const GITS_OWN = /^\[.+ [0-9a-f]{7,}\]|^ \d+ files? changed|^ (?:create|delete|rename|rewrite|copy|mode change) /;
 
 /** How the last act ended, when there is something to read: why it was not done, what a hook wrote. */
-function EndedAs({ project, ended }: { readonly project: string; readonly ended: Ended }) {
+export function EndedAs({ project, ended }: { readonly project: string; readonly ended: Ended }) {
   const { act, did, requested, problem } = ended;
   const failed = problem !== undefined || did?.ok === false || requested?.ok === false;
   const said = (did?.said ?? requested?.said ?? '').split('\n').filter((line) => failed || !GITS_OWN.test(line)).join('\n').trim();
@@ -129,7 +125,7 @@ function EndedAs({ project, ended }: { readonly project: string; readonly ended:
   );
 }
 
-const Going = ({ project, words, stops = true }: { readonly project: string; readonly words: string; readonly stops?: boolean }) => (
+export const Going = ({ project, words, stops = true }: { readonly project: string; readonly words: string; readonly stops?: boolean }) => (
   <span className="git-going" role="status">
     <span className="spin" aria-hidden="true" />
     {words}
@@ -153,199 +149,94 @@ const keysIn = (send: () => void) => (event: KeyboardEvent<HTMLTextAreaElement |
   }
 };
 
-/** The words of the next commit, and the press that makes it. `files`: what is ticked; `of`: how many there are. */
-export function CommitBox({ project, files, of, busy }: { readonly project: string; readonly files: readonly Chosen[]; readonly of: number; /** The agent is at work in this project. */ readonly busy: boolean }) {
-  const { repository, words, before, doing, ended } = useIts(project);
-  const box = useRef<HTMLTextAreaElement>(null);
+export interface Next {
+  readonly project: string;
+  /** What is ticked. */
+  readonly files: readonly Chosen[];
+  /** How many there are. */
+  readonly of: number;
+  /** The agent is at work in this project. */
+  readonly busy: boolean;
+}
+
+/** The words of the next commit, the press that makes it, and what is to be known of it before. */
+export function CommitWords({ project, files, of, busy }: Next) {
+  const { repository, words, before, doing } = useIts(project);
   // A merge under way has words of its own, made by git, for when nothing else is written.
   const { message, conflicts = [] } = repository ?? {};
   const ready = files.length > 0 && (words.trim() !== '' || message !== undefined) && conflicts.length === 0 && doing === undefined;
   const send = (): void => void (ready && commit(project, files));
   if (repository === undefined || repository === null) return null;
+  return (
+    <>
+      <div className="commit-words">
+        <textarea rows={1} value={words} disabled={doing === 'commit'} aria-label={t('提交说明')} placeholder={message ?? t('提交说明')} spellCheck={false} onChange={(event) => change(project, { words: event.target.value, before: undefined })} onKeyDown={keysIn(send)} />
+        <div className="row">
+          <button type="button" className="link" disabled={files.length === 0 || doing !== undefined} title={t('由后台模型根据所选改动和以往的提交说明起草')} onClick={() => void draftWords(project, files)}>
+            {doing === 'draft' ? t('正在起草…') : t('起草说明')}
+          </button>
+          {before === undefined ? null : (
+            <button type="button" className="link quiet" onClick={() => change(project, { words: before, before: undefined })}>
+              {t('恢复原文')}
+            </button>
+          )}
+          <span className="spacer" />
+          {doing === 'commit' ? (
+            <Going project={project} words={t('正在提交…')} />
+          ) : (
+            <button type="button" className="btn primary small" data-act="commit" disabled={!ready} onClick={send}>
+              {files.length === 0 ? t('提交') : files.length === of ? t('提交全部') : t('提交 {n} 个文件', { n: files.length })}
+            </button>
+          )}
+        </div>
+      </div>
+      {repository.doing === undefined ? null : <p className="muted small">{t('仓库正在{doing}：提交将包含全部改动。', { doing: t(DOING[repository.doing]) })}</p>}
+      {repository.branch === undefined ? <p className="muted small">{t('当前不在任何分支上，提交后需为其新建分支才能保留。')}</p> : null}
+      {busy ? <p className="muted small">{t('会话正在运行，文件可能继续变化。')}</p> : null}
+    </>
+  );
+}
+
+/** How the last commit ended, where that has to be read. */
+export function CommitEnded({ project }: { readonly project: string }) {
+  const { ended } = useIts(project);
+  return ended === undefined || !['commit', 'uncommit', 'draft'].includes(ended.act) ? null : <EndedAs project={project} ended={ended} />;
+}
+/** Takes the commit made last from here back. */
+export function Uncommit({ project, commit }: { readonly project: string; readonly commit: string }) {
+  const { doing } = useIts(project);
+  return (
+    <button type="button" className="link quiet" disabled={doing !== undefined} title={t('改动恢复为未提交，提交说明放回')} onClick={() => void uncommit(project, commit)}>
+      {t('撤销提交')}
+    </button>
+  );
+}
+
+/** Where there is little room: the words, and the commit made last. */
+export function CommitBox(next: Next) {
+  const { project, of } = next;
+  const { repository } = useIts(project);
+  if (repository === undefined || repository === null) return null;
   const { last } = repository;
   return (
     <section className="commit-box" aria-label={t('提交')}>
-      {of === 0 ? null : (
-        <>
-          <div className="commit-words">
-            <textarea ref={box} rows={2} value={words} disabled={doing === 'commit'} aria-label={t('提交说明')} placeholder={message ?? t('提交说明')} spellCheck={false} onChange={(event) => change(project, { words: event.target.value, before: undefined })} onKeyDown={keysIn(send)} />
-            <div className="row">
-              <button type="button" className="link" disabled={files.length === 0 || doing !== undefined} title={t('由后台模型根据所选改动和以往的提交说明起草')} onClick={() => void draftWords(project, files)}>
-                {doing === 'draft' ? t('正在起草…') : t('起草说明')}
-              </button>
-              {before === undefined ? null : (
-                <button type="button" className="link quiet" onClick={() => change(project, { words: before, before: undefined })}>
-                  {t('恢复原文')}
-                </button>
-              )}
-              <span className="spacer" />
-              {doing === 'commit' ? (
-                <Going project={project} words={t('正在提交…')} />
-              ) : (
-                <button type="button" className="btn primary small" data-act="commit" disabled={!ready} onClick={send}>
-                  {files.length === 0 ? t('提交') : files.length === of ? t('提交全部') : t('提交 {n} 个文件', { n: files.length })}
-                </button>
-              )}
-            </div>
-          </div>
-          {repository.doing === undefined ? null : <p className="muted small">{t('仓库正在{doing}：提交将包含全部改动。', { doing: t(DOING[repository.doing]) })}</p>}
-          {repository.branch === undefined ? <p className="muted small">{t('当前不在任何分支上，提交后需为其新建分支才能保留。')}</p> : null}
-          {busy ? <p className="muted small">{t('会话正在运行，文件可能继续变化。')}</p> : null}
-        </>
-      )}
-      {ended === undefined || !['commit', 'uncommit', 'draft'].includes(ended.act) ? null : <EndedAs project={project} ended={ended} />}
+      {of === 0 ? null : <CommitWords {...next} />}
+      <CommitEnded project={project} />
       {last?.undo !== true ? null : (
         <p className="git-last" data-commit={last.commit}>
           <Icon name="check" />
           <span className="grow" title={last.subject}>
             {t('已提交')} <code>{last.commit.slice(0, 7)}</code> {last.subject}
           </span>
-          <button type="button" className="link quiet" disabled={doing !== undefined} title={t('改动恢复为未提交，提交说明放回上方')} onClick={() => void uncommit(project, last.commit)}>
-            {t('撤销提交')}
-          </button>
+          <Uncommit project={project} commit={last.commit} />
         </p>
       )}
     </section>
   );
 }
 
-/** The branch a request would be of, or is: at the remote, and not the one others are merged into. */
-export function ofBranch(repository: RepositoryView | null | undefined): { readonly remote: string; readonly branch: string } | undefined {
-  const { branch, to, pull: heard } = repository ?? {};
-  // The remote has nothing of it yet: there is nothing to ask about.
-  return to === undefined || heard === undefined || branch === 'main' || branch === 'master' ? undefined : to;
-}
-
-/** Where the branch stands and goes: pushing it, asking for it to be merged, and how that request stands. `apart`: the request has a place of its own beside. */
-export function BranchRow({ project, apart }: { readonly project: string; readonly apart: boolean }) {
-  const { repository, doing, ended, pushing, request, beside, looking, unheard } = useIts(project);
-  const of = ofBranch(repository);
-  const standing = useRequest(project, of)?.request;
-  /** The one made from here a moment ago, whether or not how it stands can be read. */
-  const made = ended?.act === 'request' && ended.requested?.ok === true ? ended.requested : undefined;
-  if (repository === undefined || repository === null) return null;
-  const { branch, to, follows, ahead, behind, remotes, outgoing, last, pull: from, heard } = repository;
-  const into = to === undefined ? undefined : `${pushing?.remote ?? to.remote}/${to.branch}`;
-  // What the remote has not heard of has to be pushed even where nothing is new.
-  const unknown = follows !== true && ahead === 0 && behind === 0 && to !== undefined;
-  const comes = repository.doing === undefined && from !== undefined && from.count > 0 ? from : undefined;
-  const left = [ahead > 0 ? t('领先 {n} 个提交', { n: ahead }) : '', ahead === 0 && behind === 0 && follows === true ? t('与远端一致') : '', to === undefined && branch !== undefined ? t('仓库没有远端') : ''].filter((one) => one !== '').join(t('，'));
-  const taken = outgoing.map((one) => one.subject).join('\n');
-  const send = (follow: boolean): void => void (to !== undefined && push(project, { remote: pushing?.remote ?? to.remote, branch: to.branch }, follow));
-  const trunk = branch === 'main' || branch === 'master';
-  return (
-    <section className="branch-box" aria-label={t('分支与推送')}>
-      <div className="git-row">
-        <Icon name="branch" />
-        <span className="grow" title={into === undefined ? branch : `${branch ?? ''} → ${into}`}>
-          <span className="way">
-            {branch ?? t('不在任何分支上')}
-            {into === undefined ? null : <span className="to"> → {into}</span>}
-          </span>
-          {left === '' && comes === undefined && unheard === undefined ? null : (
-            <small>
-              {left}
-              {comes === undefined ? null : (
-                <>
-                  {left === '' ? '' : t('，')}
-                  <button type="button" className="link" data-act="incoming" aria-expanded={looking === true} title={t('查看 {from} 的新提交', { from: `${comes.remote}/${comes.branch}` })} onClick={() => change(project, { looking: looking === true ? undefined : true, ended: undefined })}>
-                    {t('落后 {n} 个提交', { n: comes.count })}
-                  </button>
-                </>
-              )}
-              {unheard === undefined ? null : <span title={unheard}>{`${left === '' && comes === undefined ? '' : ' · '}${t('未能检查远端')}`}</span>}
-            </small>
-          )}
-        </span>
-        {doing === 'push' ? (
-          <Going project={project} words={t('正在推送…')} />
-        ) : doing === 'fetch' ? (
-          <Going project={project} words={t('正在检查远端…')} />
-        ) : doing === 'pull' ? (
-          <Going project={project} words={t('正在拉取…')} stops={false} />
-        ) : (
-          <>
-            {remotes.length === 0 ? null : (
-              <button type="button" className="icon" data-act="check" aria-label={t('检查远端')} title={heard === undefined ? t('检查远端') : t('检查远端（上次：{time}）', { time: dayAndTime(heard) })} disabled={doing !== undefined} onClick={() => void check(project)}>
-                <Icon name="refresh" />
-              </button>
-            )}
-            {comes === undefined || looking === true ? null : (
-              <button type="button" className="btn quiet small" data-act="pull" disabled={doing !== undefined} title={t('从 {from} 拉取：\n{commits}', { from: `${comes.remote}/${comes.branch}`, commits: comes.incoming.map((one) => one.subject).join('\n') })} onClick={() => void pull(project)}>
-                {comes.forward ? t('拉取') : t('拉取…')}
-              </button>
-            )}
-            {to === undefined || trunk || (request !== undefined && !(apart && beside !== true)) || standing?.state === 'open' || made?.by === 'tool' || ahead > 0 || unknown ? null : (
-              <button type="button" className="btn quiet small" data-act="request" disabled={doing !== undefined} onClick={() => (request === undefined ? void lookAtRequest(project, to.remote, to.branch) : change(project, { beside: true }))}>
-                {t('合并请求…')}
-              </button>
-            )}
-            {to === undefined || last === undefined || pushing !== undefined || repository.doing !== undefined || behind > 0 || (ahead === 0 && follows === true) ? null : (
-              <button type="button" className="btn quiet small" data-act="push" disabled={doing !== undefined} title={ahead > 0 ? t('推送到 {to}：\n{commits}', { to: into!, commits: taken }) : t('推送到 {to}', { to: into! })} onClick={() => (follows === true ? send(false) : change(project, { pushing: { remote: to.remote }, ended: undefined }))}>
-                {follows === true ? t('推送') : t('推送…')}
-              </button>
-            )}
-          </>
-        )}
-      </div>
-      {comes === undefined || looking !== true ? null : <Incoming project={project} pull={comes} busy={doing !== undefined} />}
-      {pushing === undefined || to === undefined ? null : (
-        <div className="git-ask" role="group" aria-label={t('推送')}>
-          <p>{t('分支 {branch} 没有上游分支。将推送到 {to}；设为上游后，此后的推送和拉取默认使用它。', { branch: branch ?? '', to: into! })}</p>
-          {remotes.length < 2 ? null : <Choose small label={t('远端')} value={pushing.remote} options={remotes.map((name) => ({ value: name, name }))} onChange={(remote) => change(project, { pushing: { remote } })} />}
-          <div className="row">
-            <button type="button" className="btn quiet small" onClick={() => change(project, { pushing: undefined })}>
-              {t('取消')}
-            </button>
-            <button type="button" className="btn quiet small" onClick={() => send(false)}>
-              {t('仅推送')}
-            </button>
-            <button type="button" className="btn primary small" data-act="push-follow" onClick={() => send(true)}>
-              {t('推送并设为上游')}
-            </button>
-          </div>
-        </div>
-      )}
-      {request === undefined || apart ? null : request === 'loading' ? <Waiting /> : <RequestBox project={project} />}
-      {ended === undefined || !['push', 'fetch', 'pull', 'resolve', 'unmerge'].includes(ended.act) ? null : <EndedAs project={project} ended={ended} />}
-      {/* Not made: said with the form. Made, and known: said by how it stands. */}
-      {ended?.act !== 'request' || request !== undefined || standing !== undefined ? null : <EndedAs project={project} ended={ended} />}
-      {of === undefined ? null : <RequestLines key={`${of.remote}/${of.branch}`} project={project} of={of} made={made !== undefined} open={beside === true && request === undefined} onOpen={(open) => change(project, { beside: open ? true : undefined })} />}
-      {of === undefined || standing === undefined || apart || beside !== true || request !== undefined ? null : (
-        <div className="git-ask">
-          <RequestDetails project={project} of={of} />
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** The request in the place of a file's difference: the one being written, else the one there is. */
-export function RequestApart({ project }: { readonly project: string }) {
-  const { repository, request } = useIts(project);
-  const of = ofBranch(repository);
-  if (request !== undefined) return <div className="diff-col request-form">{request === 'loading' ? <Waiting /> : <RequestBox project={project} />}</div>;
-  if (of === undefined) return null;
-  return (
-    <div className="diff-col" role="region" aria-label={t('合并请求')}>
-      <RequestDetails
-        project={project}
-        of={of}
-        head={(title) => (
-          <div className="file-head">
-            {title}
-            <button type="button" className="icon" data-act="request-close" aria-label={t('返回文件差异')} title={t('返回文件差异')} onClick={() => change(project, { beside: undefined })}>
-              <Icon name="x" />
-            </button>
-          </div>
-        )}
-      />
-    </div>
-  );
-}
-
 /** The request being written. */
-function RequestBox({ project }: { readonly project: string }): ReactNode {
+export function RequestBox({ project }: { readonly project: string }): ReactNode {
   const { request, doing, ended } = useIts(project);
   const title = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);

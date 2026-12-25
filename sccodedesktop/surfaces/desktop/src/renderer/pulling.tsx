@@ -8,6 +8,7 @@ import { useState } from 'react';
 
 import type { RepositoryView } from '@sccode/session/requests/changes';
 
+import { inProject } from './changed.ts';
 import { Confirm } from './floating.tsx';
 import { t } from './i18n.ts';
 import { change, pull, resolve, unmerge, useIts } from './repository.ts';
@@ -43,22 +44,23 @@ export function Incoming({ project, pull: { remote, branch, incoming, count, for
   );
 }
 
-/** A merge under way: its conflicts, and the ways on. */
-export function Merging({ project }: { readonly project: string }) {
+/** A merge under way, and the ways on. Its conflicts stand at their files; `listed`: those that have a row there. */
+export function Merging({ project, listed }: { readonly project: string; readonly listed: (path: string) => boolean }) {
   const { repository, doing } = useIts(project);
   const busy = useStore((state) => Object.values(state.sessions).some((one) => one.running && one.project === project));
   const [leaving, setLeaving] = useState<Element | undefined>();
   if (repository?.doing !== 'merge') return null;
-  const { conflicts, unmarked = [] } = repository;
-  const hand = (): void => actions.putDraft(`${t('仓库正在合并，以下文件有冲突：')}\n${conflicts.map((path) => `- ${path}`).join('\n')}\n\n${t('请解决冲突，保留两边的修改意图，并用 git add 标记为已解决。先不要提交。')}\n`);
+  const { conflicts, unmarked = [], under } = repository;
+  const elsewhere = conflicts.filter((path) => !listed(inProject(path, under)));
+  const hand = (): void => actions.putDraft(`${t('仓库正在合并，以下文件有冲突：')}\n${conflicts.map((path) => `- ${inProject(path, under)}`).join('\n')}\n\n${t('请解决冲突，保留两边的修改意图，并用 git add 标记为已解决。先不要提交。')}\n`);
   return (
     <div className={`git-ask merging${conflicts.length > 0 ? ' stopped' : ''}`} role="group" aria-label={t('合并未完成')}>
-      <p>{conflicts.length > 0 ? t('合并未完成，{n} 个文件有冲突：', { n: conflicts.length }) : t('冲突均已解决，提交后合并完成。')}</p>
-      {conflicts.length === 0 ? null : (
+      <p>{conflicts.length > 0 ? t('合并未完成，{n} 个文件有冲突', { n: conflicts.length }) : t('冲突均已解决，提交后合并完成。')}</p>
+      {elsewhere.length === 0 ? null : (
         <ul>
-          {conflicts.slice(0, 20).map((path) => (
+          {elsewhere.slice(0, 20).map((path) => (
             <li key={path}>
-              <span>{path}</span>
+              <span>{inProject(path, under)}</span>
               {unmarked.includes(path) ? (
                 <button type="button" className="link" data-act="resolve" disabled={doing !== undefined || busy} title={t('按文件当前内容标记（git add）')} onClick={() => void resolve(project, path)}>
                   {t('标记为已解决')}
@@ -66,7 +68,7 @@ export function Merging({ project }: { readonly project: string }) {
               ) : null}
             </li>
           ))}
-          {conflicts.length > 20 ? <li>{t('还有 {n} 个', { n: conflicts.length - 20 })}</li> : null}
+          {elsewhere.length > 20 ? <li>{t('还有 {n} 个', { n: elsewhere.length - 20 })}</li> : null}
         </ul>
       )}
       {busy ? <p className="muted">{t('会话正在此项目中运行。')}</p> : null}

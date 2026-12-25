@@ -1,4 +1,4 @@
-/** The files of a change, to choose one: a list or a tree, one line each in a narrow window, two in a wide one. */
+/** The files of a change, to choose one: a list or a tree, one line each. Those a merge stopped at stand first, each with the press that says it is settled. */
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 
@@ -27,6 +27,15 @@ export interface ChangedFilesProps {
   readonly noted: ReadonlyMap<string, number>;
   /** Each file, and each folder for all in it, is taken into the next commit or left out. */
   readonly ticks?: Ticks | undefined;
+  /** A merge stopped at some of them. */
+  readonly conflicts?: Conflicts | undefined;
+}
+export interface Conflicts {
+  /** By the file's path: whether none of git's marks is left in it. */
+  readonly of: ReadonlyMap<string, boolean>;
+  /** Says that the file is settled as it stands. */
+  readonly settle: (path: string) => void;
+  readonly disabled: boolean;
 }
 export interface Ticks {
   /** How much of these files is taken. */
@@ -38,20 +47,19 @@ export interface Ticks {
 /** More than this changed outside the session's turns (a branch switched, a formatter run) begin folded. */
 const MANY = 12;
 
-/** A row's height: a file's folder stands under its name where there is room for it. */
-const oneLine = (): number => 28;
-const twoLines = (row: Row): number => (row.kind === 'file' ? 44 : 28);
-
-export function ChangedFiles({ files, name, picked, onPick, wide, tree, noted, ticks }: ChangedFilesProps) {
+export function ChangedFiles({ files, name, picked, onPick, wide, tree, noted, ticks, conflicts }: ChangedFilesProps) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [outside, setOutside] = useState<boolean | undefined>();
   const others = useMemo(() => files.filter((file) => file.turns?.length === 0), [files]);
-  const mine = useMemo(() => (others.length === 0 ? files : files.filter((file) => file.turns?.length !== 0)), [files, others]);
+  const stopped = useMemo(() => files.filter((file) => conflicts?.of.has(file.path) === true), [files, conflicts?.of]);
+  const mine = useMemo(() => (others.length + stopped.length === 0 ? files : files.filter((file) => file.turns?.length !== 0 && !stopped.includes(file))), [files, others, stopped]);
   const showOthers = outside ?? (others.length <= MANY || mine.length === 0);
   const rows = useMemo((): readonly Row[] => {
-    const laid = (some: readonly FileChange[]): readonly Row[] => (tree ? treeRows(some, (file) => name(file.path), closed) : some.map((file) => ({ kind: 'file', path: name(file.path), name: namesIn(name(file.path)).name, depth: 0, file })));
-    return [...laid(mine), ...(others.length === 0 ? [] : [{ kind: 'head' as const, path: '', files: others.length, open: showOthers }, ...(showOthers ? laid(others) : [])])];
-  }, [mine, others, tree, closed, showOthers, name]);
+    const flat = (some: readonly FileChange[]): readonly Row[] => some.map((file) => ({ kind: 'file', path: name(file.path), name: namesIn(name(file.path)).name, depth: 0, file }));
+    const laid = (some: readonly FileChange[]): readonly Row[] => (tree ? treeRows(some, (file) => name(file.path), closed) : flat(some));
+    // What has to be settled first is what stands first.
+    return [...flat(stopped), ...laid(mine), ...(others.length === 0 ? [] : [{ kind: 'head' as const, path: '', files: others.length, open: showOthers }, ...(showOthers ? laid(others) : [])])];
+  }, [stopped, mine, others, tree, closed, showOthers, name]);
   /** Where the keys are, when that is not the file in front (a folder's row). */
   const [stop, setStop] = useState(-1);
   useEffect(() => setStop(-1), [picked, tree]);
@@ -79,6 +87,19 @@ export function ChangedFiles({ files, name, picked, onPick, wide, tree, noted, t
     if (ticks === undefined) return drawn(row, props);
     const paths = under(row);
     const what = row.kind === 'folder' ? `${row.path}/` : row.path;
+    const settled = row.kind === 'file' ? conflicts?.of.get(row.file.path) : undefined;
+    if (row.kind === 'file' && settled !== undefined)
+      return (
+        <div className="pick-row conflict">
+          <Icon name="warn" />
+          {drawn(row, props)}
+          {settled ? (
+            <button type="button" className="link" data-act="resolve" disabled={conflicts?.disabled} title={t('按文件当前内容标记（git add）')} onClick={() => conflicts?.settle(row.file.path)}>
+              {t('标记为已解决')}
+            </button>
+          ) : null}
+        </div>
+      );
     return (
       <div className="pick-row">
         <Tick choice={ticks.of(paths)} disabled={ticks.disabled} tabIndex={-1} label={ticks.of(paths) === 'staged' ? t('{path}：提交已暂存的部分', { path: what }) : t('提交 {path}', { path: what })} onToggle={() => ticks.toggle(paths)} />
@@ -106,6 +127,8 @@ export function ChangedFiles({ files, name, picked, onPick, wide, tree, noted, t
         </button>
       );
     const { file } = row;
+    const settled = conflicts?.of.get(file.path);
+    const inFolder = tree && settled === undefined;
     const count = noted.get(row.path) ?? 0;
     const marks = (
       <>
@@ -115,27 +138,19 @@ export function ChangedFiles({ files, name, picked, onPick, wide, tree, noted, t
             {count}
           </span>
         )}
-        <Kind file={file} />
+        {settled === undefined ? <Kind file={file} /> : <span className="kind">{t('冲突')}</span>}
       </>
     );
     return (
-      <button type="button" {...props} className={`file-row${kindOf(file) === 'gone' ? ' gone' : ''}`} style={tree ? inset : undefined} title={file.from === undefined ? row.path : `${name(file.from)} → ${row.path}`} aria-current={file.path === picked} onClick={() => go(props['data-at'], true)}>
-        {wide && !tree ? (
-          <span className="t">
-            <span>
-              <span className="name">{row.name}</span>
-              {marks}
-            </span>
-            <span className="dir">{namesIn(row.path).folder === '' ? t('项目根目录') : namesIn(row.path).folder}</span>
-          </span>
-        ) : (
-          <>
-            {tree ? <span className="name">{row.name}</span> : <PathName path={row.path} />}
-            {marks}
-          </>
-        )}
+      <button type="button" {...props} className={`file-row${kindOf(file) === 'gone' ? ' gone' : ''}`} style={inFolder ? inset : undefined} title={file.from === undefined ? row.path : `${name(file.from)} → ${row.path}`} aria-current={file.path === picked} onClick={() => go(props['data-at'], true)}>
+        {inFolder ? <span className="name">{row.name}</span> : <PathName path={row.path} />}
+        {marks}
         {!wide && file.turns !== undefined && file.turns.length > 0 ? <span className="time n-turn">{t('第 {turns} 轮', { turns: ofTurns(file.turns, t('、')) })}</span> : null}
-        <Lines file={file} />
+        {settled === true ? null : (
+          <span className="n-lines">
+            <Lines file={file} />
+          </span>
+        )}
       </button>
     );
   };
@@ -144,12 +159,16 @@ export function ChangedFiles({ files, name, picked, onPick, wide, tree, noted, t
       <LongList
         items={rows}
         keyOf={(row) => `${row.kind}:${row.path}`}
-        height={wide && !tree ? twoLines : oneLine}
+        height={() => 28}
         row={draw}
         label={t('改动的文件')}
         at={at}
         onAt={(index) => go(index)}
         onKey={(event, row) => {
+          if (event.key === ' ' && row.kind === 'file' && conflicts?.of.get(row.file.path) === true && !conflicts.disabled) {
+            event.preventDefault();
+            return conflicts.settle(row.file.path);
+          }
           if (event.key === ' ' && ticks !== undefined && !ticks.disabled) {
             event.preventDefault();
             return ticks.toggle(under(row));

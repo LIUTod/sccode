@@ -11,16 +11,17 @@
  * pushed (`committing.tsx`).
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { Changed, FileChange } from '@sccode/session/requests/changes';
 
-import { ChangedFiles, type Ticks } from '../changedfiles.tsx';
-import { kindOf, namesIn, ofTurns, turnsThatChanged } from '../changed.ts';
+import { BranchLine, BranchRow, ofBranch, RequestApart } from '../branching.tsx';
+import { ChangedFiles, type Conflicts, type Ticks } from '../changedfiles.tsx';
+import { inProject, kindOf, namesIn, ofTurns, turnsThatChanged } from '../changed.ts';
 import { choiceOf, chosenOf, partOf, toggled, togglePart, type Choice, type HeadFile } from '../chosen.ts';
 import { Choose } from '../choose.tsx';
 import type { Comment } from '../comments.ts';
-import { BranchRow, CommitBox, ofBranch, RequestApart, Tick } from '../committing.tsx';
+import { CommitBox, Tick } from '../committing.tsx';
 import { Empty, Segmented, Waiting } from '../controls.tsx';
 import { copyText } from '../copying.tsx';
 import type { ChangePlace, DifferenceHandle, Parts, Range } from '../difference.tsx';
@@ -33,7 +34,7 @@ import { reducedMotion } from '../motion.ts';
 import { NoteBox, NoteKept } from '../notes.tsx';
 import { MoreOfFile, OpenIn } from '../openin.tsx';
 import { Merging } from '../pulling.tsx';
-import { change, mark, useRepository } from '../repository.ts';
+import { change, mark, resolve, useRepository } from '../repository.ts';
 import { closeAll, useRequest } from '../requests.ts';
 import { commentsOf, nameIn, setComments, setLooks, setView, useComments, useHead, useLooks, useSides, useTurnChanged, useView, useWhole, useWidth, type Scope, type Sides, type View } from '../review.ts';
 import { transcriptOf } from '../steady.ts';
@@ -45,6 +46,8 @@ import { askedOf } from '../turnwords.ts';
 /** From this width the files stand beside the difference; from the next, old and new do too. */
 const WIDE = 720;
 const SIDES = 640;
+/** The width of the list beside the difference. */
+const filesWidth = (width: number): number => (width >= 900 ? 320 : 288);
 
 /** Which changes the window shows, in its head. */
 export function ChangesHead({ session }: { readonly session: string }) {
@@ -126,6 +129,7 @@ export function Changes({ session }: { readonly session: SessionState }) {
   const waiting = view.scope === 'head' ? (head.value?.files ?? []) : [];
   const staged = repository ?? { staged: [], partly: [] };
   const merging = repository?.doing !== undefined;
+  const busy = useStore((state) => Object.values(state.sessions).some((one) => one.running && one.project === session.project));
   const chosen = useMemo(() => (repository === undefined || repository === null ? [] : chosenOf(waiting, merging ? {} : marks, merging ? { staged: [], partly: [] } : staged)), [waiting, marks, repository]);
   const byPath = useMemo(() => new Map(waiting.map((each) => [each.path, each])), [waiting]);
   const taken = (paths: readonly string[]): Choice => {
@@ -133,13 +137,17 @@ export function Changes({ session }: { readonly session: SessionState }) {
     return choices.size === 1 ? [...choices][0]! : choices.size === 0 ? 'none' : 'part';
   };
   const ticks: Ticks | undefined = view.scope !== 'head' || repository === undefined || repository === null ? undefined : { of: taken, toggle: (paths) => mark(session.project, (now) => toggled(paths.flatMap((path) => byPath.get(path) ?? []), now, staged)), disabled: merging || doing === 'commit' };
+  const conflicts = useMemo((): Conflicts | undefined => {
+    if (view.scope !== 'head' || repository === undefined || repository === null || repository.conflicts.length === 0) return undefined;
+    const whole = new Map(repository.conflicts.map((path) => [inProject(path, repository.under), path]));
+    return { of: new Map([...whole].flatMap(([path, its]) => (byPath.has(path) ? [[path, repository.unmarked?.includes(its) === true]] : []))), settle: (path) => void resolve(session.project, whole.get(path) ?? path), disabled: doing !== undefined || busy };
+  }, [view.scope, repository, byPath, doing, busy, session.project]);
   // The request to merge stands where the difference does, where there is room: until a file is gone to, or the window closed.
   const standing = useRequest(session.project, ofBranch(repository))?.request;
   const apart = wide && view.scope === 'head' && beside === true && (request !== undefined || standing !== undefined);
   useEffect(() => () => change(session.project, { beside: undefined }), [session.project, view.path, view.line]);
   const all = beside === true && request === undefined;
   useEffect(() => (all ? closeAll : undefined), [all, session.project]);
-  const busy = useStore((state) => Object.values(state.sessions).some((one) => one.running && one.project === session.project));
 
   if (conversation.length === 0 && head.value === null) return <Empty>{t('本会话暂无文件改动。')}</Empty>;
   const byTurn =
@@ -147,7 +155,7 @@ export function Changes({ session }: { readonly session: SessionState }) {
       <Choose small label={t('按轮筛选')} options={[{ value: '', name: t('全部轮次') }, ...shown.map((each) => ({ value: String(each.n), name: t('第 {n} 轮', { n: each.n }), note: askedOf(each) }))]} value={turn === undefined ? '' : String(turn)} onChange={(value) => look({ turn: value === '' ? undefined : Number(value) })} />
     );
   const sum = changed === undefined || changed === null ? null : <Sum changed={changed} />;
-  const list = file === undefined ? null : <ChangedFiles files={files} name={name} picked={apart ? '' : file.path} onPick={(next, pressed) => ((passing.current = !pressed), change(session.project, { beside: undefined }), look({ path: next.path }))} wide={wide} tree={looks.tree} noted={noted} ticks={ticks} />;
+  const list = file === undefined ? null : <ChangedFiles files={files} name={name} picked={apart ? '' : file.path} onPick={(next, pressed) => ((passing.current = !pressed), change(session.project, { beside: undefined }), look({ path: next.path }))} wide={wide} tree={looks.tree} noted={noted} ticks={ticks} conflicts={conflicts} />;
   const every = ticks === undefined || waiting.length === 0 ? null : (
     <>
       <Tick choice={taken([...byPath.keys()])} disabled={ticks.disabled} label={t('提交全部文件')} onToggle={() => ticks.toggle([...byPath.keys()])} />
@@ -205,7 +213,7 @@ export function Changes({ session }: { readonly session: SessionState }) {
         name={name}
         wide={wide}
         place={{ at, of: files.length, next: step(1), onList: toList }}
-        room={wide ? width - 288 : width}
+        room={wide ? width - filesWidth(width) : width}
         line={wanted === undefined ? undefined : view.line}
         onStep={(by) => {
           const next = step(by);
@@ -214,12 +222,19 @@ export function Changes({ session }: { readonly session: SessionState }) {
         }}
       />
     );
+  const next = { project: session.project, files: chosen, of: waiting.length, busy };
   const git =
     view.scope !== 'head' || head.value === undefined || head.value === null ? null : (
       <div className="git-part">
-        <Merging project={session.project} />
-        <CommitBox project={session.project} files={chosen} of={waiting.length} busy={busy} />
-        <BranchRow project={session.project} apart={wide} />
+        <Merging project={session.project} listed={(path) => byPath.has(path)} />
+        {wide ? (
+          <BranchLine {...next} />
+        ) : (
+          <>
+            <CommitBox {...next} />
+            <BranchRow project={session.project} />
+          </>
+        )}
       </div>
     );
 
@@ -245,7 +260,7 @@ export function Changes({ session }: { readonly session: SessionState }) {
     );
   return (
     <div className="review wide" ref={box}>
-      <div className="review-cols">
+      <div className="review-cols" style={{ '--files-w': `${String(filesWidth(width))}px` } as CSSProperties}>
         <nav className="files-col" aria-label={t('改动的文件')}>
           {top}
           {list}
@@ -309,7 +324,8 @@ function FileInFront({ session, file, scope, parting, turn, now, name, wide, pla
   const comments = useComments(session.id);
   const path = name(file.path);
   const text = sides !== undefined && [sides.before, sides.after].every((side) => side === undefined || side.text !== undefined) && (sides.before ?? sides.after) !== undefined;
-  const beside = room >= SIDES;
+  // A new or a deleted file has one side: it has the whole width.
+  const beside = room >= SIDES && !(text && (sides.before === undefined || sides.after === undefined));
   const layout = beside ? looks.layout : 'column';
 
   /** Where the file begins in the page it shares with the list. */

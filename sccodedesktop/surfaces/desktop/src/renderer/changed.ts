@@ -141,3 +141,6 @@ export function ofTurns(turns: readonly number[], between: string): string {
   }
   return runs.map(([from, to]) => (from === to ? String(from) : `${String(from)}–${String(to)}`)).join(between);
 }
+
+/** A file named from the repository's top, as the project names it: `web/a.ts` is `a.ts` in `web/`, and `b.ts` is `../b.ts`. */
+export const inProject = (path: string, under = ''): string => (path.startsWith(under) ? path.slice(under.length) : `${under.replace(/[^/]+/g, '..')}${path}`);

@@ -75,6 +75,8 @@
 .dr-acts { display: inline-flex; gap: 4px; transition: opacity var(--t-press) linear; }
 @media (hover: hover) { .dr-head:not([data-pointed], .on, :hover, :focus-within) .dr-acts { opacity: 0; } }
 @container review (max-width: 440px) { .dr-acts button { padding: 0 6px; } .dr-acts button > span { display: none; } }
+/* 三個展開的鍵在同一行時，字讓給它們：佔兩行的話，沒指着時第二行是空的 */
+@container review (max-width: 620px) { .dr-head > button + button ~ .dr-acts button { padding: 0 6px; } .dr-head > button + button ~ .dr-acts button > span { display: none; } }
 @media (prefers-reduced-motion: reduce) { .dr-acts { transition: none; } }
 .compact .dr-fold { min-height: 20px; }
 .dr-fold button, .dr-head button { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; white-space: nowrap; }
@@ -86,17 +88,19 @@
 
 /* ---------- 一個改了的文件，處處一樣 ---------- */
 /* 路徑一行：地方不夠時在中間省略，斜線和文件名留著。文件夾讓完之前名字一點都不讓（讓一點點就會被省略） */
-.path-name { flex: 1; min-width: 0; display: flex; font-family: var(--mono); font-size: 12px; color: var(--name, var(--fg)); white-space: nowrap; }
+.path-name { flex: 1; min-width: 0; display: flex; align-items: baseline; font-family: var(--mono); font-size: 12px; color: var(--name, var(--fg)); white-space: nowrap; }
 .path-name .dir { flex: 0 1000000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-3); }
 .path-name .base { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .path-name .base > i { font-style: normal; color: var(--fg-3); }
 .file-head .path-name { user-select: text; }
 /* 新文件、刪除、重命名：行裡只是一個詞，不加底 */
-:is(.cc-row, .file-row, .peek-head, .file-head) > .kind, .file-row .t .kind { flex: none; margin: 0; padding: 0; background: none; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+:is(.cc-row, .file-row, .peek-head, .file-head, .next-file) > .kind { flex: none; margin: 0; padding: 0; background: none; font-size: 12px; line-height: 16px; text-align: right; color: var(--fg-3); }
 .n-add, .n-del { flex: none; text-align: right; }
 .n-add { min-width: var(--add, 0); }
 .n-del { min-width: var(--del, 0); }
 .n-word { flex: none; }
+/* 只改了名的沒有行數：地方照樣留着，前面的字還在自己那一欄 */
+.n-lines { flex: none; display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 8px; min-width: calc(var(--add, 0px) + var(--del, 0px) + 8px); font-family: var(--mono); font-size: 12px; }
 .pictures { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px; border-radius: var(--r-well); background: var(--sunk); }
 .pictures figure { flex: 1 1 200px; min-width: 0; margin: 0; display: grid; gap: 8px; justify-items: center; align-content: end; }
 .pictures img { max-width: 100%; max-height: 420px; border-radius: var(--r-chip); background: repeating-conic-gradient(var(--hover) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
@@ -265,7 +269,8 @@
 .review-files { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); padding: 6px 12px 12px; }
 .files-sum { display: flex; align-items: center; gap: 8px; min-height: var(--h-s); }
 .files-sum .choose { flex: 0 1 auto; }
-.files-sum .icon { margin-right: -6px; color: var(--fg-3); }
+/* 圖標的右邊和窗口頭上的、文件頭上的在一條線上 */
+.files-sum .icon { margin-right: -4px; color: var(--fg-3); }
 .files-sum .icon:hover { color: var(--fg); }
 .files-sum .sub { margin: 0; }
 .files-sum .spacer { flex: 1; }
@@ -283,10 +288,7 @@
 .file-row:focus-visible, .files-head:focus-visible { outline-offset: -2px; }
 .file-row .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg); }
 .file-row > .name { flex: 1; }
-.file-row .dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--fg-3); }
 .file-row.gone .name, .file-row.gone .path-name { color: var(--fg-3); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fg-3) 60%, transparent); }
-.file-row .t { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.file-row .t > span:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .file-row.folder { gap: 4px; }
 .file-row.folder .name { color: var(--fg-2); }
 .file-row .turn, .files-head svg { width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
@@ -320,12 +322,14 @@
 .stepper { display: inline-flex; align-items: center; flex: none; margin-right: 4px; }
 .stepper .time { min-width: 40px; text-align: center; }
 /* 寬：左邊文件，右邊差異，各滾各的 */
-.review-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 288px minmax(0, 1fr); }
+.review-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--files-w) minmax(0, 1fr); }
 .files-col { min-height: 0; display: flex; flex-direction: column; gap: 4px; position: relative; z-index: 4; padding: 6px 4px 12px; box-shadow: 1px 0 0 var(--edge); }
 .files-col .files-sum { padding: 0 8px; flex: none; }
 .files-col .changed-files { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .files-col .changed-files .long-list { flex: 1; max-height: none; margin: 0; }
 .diff-col { overflow: auto; padding: 0 12px 12px; }
+/* 沒有文件時的那一句，和左邊「n 个文件」一行 */
+.diff-col > p.muted { margin: 0; line-height: 40px; }
 .diff-col > .file-head { position: sticky; top: 0; z-index: 3; margin: 0 -12px 12px; padding: 0 8px 0 12px; background: var(--mat-sheet); box-shadow: 0 1px 0 var(--edge); }
 .diff-col > .difference { overflow: visible; }
 .diff-col > .difference.nowrap { overflow: auto hidden; }
@@ -355,7 +359,7 @@
 .git-part { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 /* 清單下面，一條線隔開；裡面除了要填的，都直接站在窗口上。清單至少留標題和三行多，其餘給這裡 */
 /* 小窗：固定在底下，太高時自己滾 */
-.review > .git-part { flex: 0 1 auto; max-height: 60%; overflow: auto; margin: 0; padding: 8px 12px 12px; box-shadow: 0 -1px 0 var(--edge); }
+.review > .git-part { flex: none; max-height: max(50%, calc(100% - 150px)); overflow: auto; margin: 0; padding: 8px 12px 12px; box-shadow: 0 -1px 0 var(--edge); }
 .review:not(:has(.diff-under)) > .git-part { max-height: none; }
 .files-col .git-part { flex: none; max-height: max(50%, calc(100% - 150px)); overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
 .commit-box, .branch-box { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
@@ -363,7 +367,7 @@
 .commit-box > p { margin: 0; line-height: 1.5; }
 .commit-words { display: grid; gap: 2px; padding: 4px; border-radius: var(--r-well); background: var(--sunk); }
 .commit-words:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.commit-words textarea { field-sizing: content; display: block; width: 100%; min-height: 48px; max-height: 180px; resize: none; border: 0; outline: none; padding: 4px 8px; background: transparent; color: var(--fg); font-size: 13px; line-height: 20px; }
+.commit-words textarea { field-sizing: content; display: block; width: 100%; min-height: 28px; max-height: 148px; resize: none; border: 0; outline: none; padding: 4px 8px; background: transparent; color: var(--fg); font-size: 13px; line-height: 20px; }
 .commit-words .row, .git-ask .row { flex-wrap: nowrap; align-items: center; gap: 8px; }
 .commit-words .row { padding-left: 8px; min-height: 26px; }
 /* 這裡的字都是能做的事，不是鏈接：用正文的灰，藍色留給新的 */
@@ -377,16 +381,15 @@
 .git-last .link { flex: none; height: 24px; }
 /* 分支、提交、合併請求：圖標一欄 14，字都從同一條線開始 */
 .git-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; font-size: 12px; color: var(--fg-3); }
-.git-row > svg { width: 14px; height: 14px; color: var(--fg-3); }
+.git-row > svg { width: 14px; height: 14px; margin: 0 1px; color: var(--fg-3); }
 .git-row > .icon, .request-top > .icon { color: var(--fg-3); }
 .git-row > .icon:hover, .request-top > .icon:hover { color: var(--fg); }
-.git-row > .icon:last-child, .request-top > .icon:last-child, .check-list .icon { margin-right: -6px; }
+.git-row > .icon:last-child, .request-top > .icon:last-child, .check-list .icon { margin-right: -4px; }
 .git-row > .grow { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-family: var(--mono); color: var(--fg); }
 .git-row .grow > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-row .to { color: var(--fg-3); }
 .git-row small { font-family: var(--font); font-size: 12px; color: var(--fg-3); }
 /* 欄窄時：領先、落後寫在第二行，分支名放得下 */
-.files-col .git-row small { flex-basis: 100%; }
 .git-row .btn { flex: none; }
 .git-row :is(.icon, .link) { flex: none; }
 .git-row small .link { font-size: inherit; }
@@ -606,3 +609,47 @@
 .ftype { flex: none; display: grid; place-items: center; color: var(--fg-3); }
 .ftype svg { width: 14px; height: 14px; }
 .kept-files code.c { font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
+
+/* 分支是一條線：遠端在哪、要來的、在這裡做的、正在寫的這一個；能做的事就站在那一點上 */
+.git-line { --way: 16px; list-style: none; margin: 0; padding: 0; min-width: 0; font-size: 12px; color: var(--fg); }
+.git-line > li { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; min-height: 28px; margin: 0; padding: 0 0 0 calc(var(--way) + 8px); }
+.git-line > li::before { content: ''; position: absolute; left: calc(var(--way) / 2 - 1px); top: 0; bottom: 0; width: 2px; background: color-mix(in srgb, var(--fg-3) 45%, transparent); }
+.git-line > li:first-child::before { top: 14px; }
+.git-line > li:last-child::before { bottom: auto; height: 14px; }
+.git-line > li:only-child::before { display: none; }
+.bl-dot { position: absolute; left: calc(var(--way) / 2 - 5px); top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--fg-2); box-shadow: 0 0 0 2px var(--mat-sheet); }
+.bl-far > .bl-dot { background: var(--mat-sheet); box-shadow: 0 0 0 2px var(--mat-sheet), inset 0 0 0 2px var(--fg-2); }
+/* 還不在這條線上的，在旁邊一條 */
+.git-line > .bl-come { padding-left: calc(var(--way) + 20px); }
+.bl-come > .bl-dot { left: calc(var(--way) / 2 + 7px); background: var(--accent); }
+.bl-come::after { content: ''; position: absolute; left: calc(var(--way) / 2 - 1px); top: -4px; width: 12px; height: 18px; border: solid var(--accent); border-width: 0 0 2px 2px; border-bottom-left-radius: var(--r-row); }
+.git-line :is(.bl-come, .bl-own) > .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 28px; user-select: text; }
+.git-line code { font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
+.git-line :is(.btn, .icon, .link) { flex: none; }
+/* 往外讓出圖標鍵伸出去的那一點，鍵才整個在行裡 */
+.bl-far.git-row { margin: 0 -8px 0 0; padding-right: 8px; flex-wrap: nowrap; }
+.bl-far > .grow { padding: 4px 0; line-height: 20px; }
+.bl-more :is(small, .link) { font-size: 12px; color: var(--fg-3); font-weight: 400; }
+.bl-more .link { height: 24px; }
+.bl-more .link:hover { color: var(--fg); }
+/* 剛做成的那一條，下面一行是收回 */
+.bl-own > .git-last { flex: 1 0 100%; min-height: 24px; margin: -4px 0 4px; }
+.git-line > .bl-open { padding-top: 4px; padding-bottom: 8px; }
+.bl-open > * { flex: 1; min-width: 0; }
+/* 正在寫的還不是一個提交：線到這裡是虛的 */
+.git-line > .bl-new { padding-top: 4px; }
+.git-line > .bl-new::before { height: 18px; background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--fg-3) 60%, transparent) 0 3px, transparent 3px 6px); }
+.bl-new > .bl-dot { top: 13px; background: var(--mat-sheet); box-shadow: 0 0 0 2px var(--mat-sheet), inset 0 0 0 1.5px var(--fg-3); }
+.bl-new.stopped > .bl-dot { box-shadow: 0 0 0 2px var(--mat-sheet), inset 0 0 0 2px var(--wait); }
+.bl-new > .commit-box { flex: 1; min-width: 0; }
+
+/* 合併停在哪些文件：在文件自己的行上說 */
+.pick-row.conflict > svg { flex: none; width: 16px; height: 16px; color: var(--wait); }
+.pick-row.conflict .file-row > .kind { color: var(--wait); }
+.pick-row.conflict > .link { flex: none; height: 24px; padding: 0 8px 0 0; font-size: 12px; color: var(--fg); }
+.pick-row.conflict > .link:disabled { opacity: 0.45; }
+.git-ask.merging { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; }
+.git-ask.merging > p { flex: 1 1 auto; font-weight: 500; color: var(--fg); }
+.git-ask.merging > :is(ul, p.muted) { flex: 1 0 100%; }
+.git-ask.merging > p.muted { font-weight: 400; color: var(--fg-2); }
+.git-ask.merging > .row { flex: none; margin-left: auto; flex-wrap: nowrap; }

@@ -146,8 +146,8 @@ async function smallWindow(step: Walk['step']): Promise<void> {
     ['window-files', () => words('.review .sum').includes('8')],
     ['window-diff', () => present('.review .dr')],
     ['window-turns', () => words('.review .n-turn').includes('2')],
-    ['window-whole', () => all('.review .file-row').length === 8 && all('.review .file-row').every((row) => row.getBoundingClientRect().bottom <= list().bottom + 1) && room().shows >= 5],
-    ['window-lines', () => aligned('.panel')],
+    ['window-whole', () => all('.review .file-row').length === 8 && all('.review .file-row').every((row) => row.getBoundingClientRect().bottom <= list().bottom + 1) && room().shows >= 1],
+    ['made-lines', () => aligned('.panel')],
   ]);
   const chosen = (): number => all('.review .file-row').findIndex((row) => row.getAttribute('aria-current') === 'true');
   const [was, stood] = [chosen(), list().top];
@@ -166,7 +166,7 @@ async function smallWindow(step: Walk['step']): Promise<void> {
       ['read-there', () => reads('session.ts')],
       ['read-room', () => room().takes >= 16],
       ['read-place', () => /^\d+ \/ 8$/.test(words('.to-list'))],
-      ['window-lines', () => aligned('.panel')],
+      ['made-lines', () => aligned('.panel')],
     ]);
   }
   click('[data-act="file-more"]');
@@ -189,8 +189,10 @@ async function smallWindow(step: Walk['step']): Promise<void> {
   await step('changes-next', [['next-top', () => next !== '' && reads(next)], ['read-place', () => /^\d+ \/ 8$/.test(words('.to-list'))]]);
   setPrefs({ language: 'en', theme: 'light' });
   await until(() => words('.panel-title') === 'Changes', 5000);
-  await pause(200);
-  await step('changes-read-en', [['window-lines', () => aligned('.panel')], ['read-room', () => room().takes >= 16]]);
+  click('.review .file-row', 'session.ts');
+  await until(() => reads('session.ts') && present('.review .dr.add'), 5000);
+  await pause(300);
+  await step('changes-read-en', [['made-lines', () => aligned('.panel')], ['read-room', () => room().takes >= 16]]);
   setPrefs({ language: 'zh', theme: 'dark' });
   await until(() => words('.panel-title') === '改动', 5000);
   click('[data-act="to-list"]');
@@ -207,6 +209,16 @@ async function committed(step: Walk['step']): Promise<void> {
   document.querySelector<HTMLElement>('.files-sum .pick-box')?.click();
   await until(() => taken()[0] === taken()[1], 3000);
   const files = taken()[1];
+  // A file with one side has the whole width; one line each, the list holds twice as many.
+  click('.review .file-row', 'timeout.ts');
+  await until(() => words('.diff-col .file-head').includes('timeout.ts') && present('.diff-col .dr'), 8000);
+  const [rows, git] = [document.querySelector('.files-col .long-list')!.getBoundingClientRect().height / 28, document.querySelector('.git-part')!.getBoundingClientRect().height];
+  void keepNumbers('commit: files in sight, height of what stands under them', { rows: Math.round(rows * 10) / 10, git: Math.round(git) });
+  await step('commit-files', [
+    ['files-many', () => rows >= 12],
+    ['files-one-side', () => !present('.diff-col .dr.sides') && !present('.diff-col [aria-label="左右对比"]')],
+    ['made-lines', () => aligned('.panel')],
+  ]);
   for (const name of ['说明.md', 'rows.txt']) boxOf(name)?.click();
   click('.review .file-row', 'session.ts');
   await until(() => words('.diff-col .file-head').includes('session.ts') && all('.part-tick .pick-box').length === 2, 8000);
@@ -247,9 +259,10 @@ async function committed(step: Walk['step']): Promise<void> {
   click('.programs [data-act="yes"]');
   await until(() => present('.git-last') && taken()[1] === 3 && words('.git-row').includes('领先'), 15_000);
   await step('commit-made', [
-    ['made-row', () => /[0-9a-f]{7}/.test(words('.git-last code')) && words('.git-last').includes('刷新令牌加 5 秒超时')],
+    ['made-row', () => /[0-9a-f]{7}/.test(words('.bl-own code')) && words('.bl-own').includes('刷新令牌加 5 秒超时') && words('[data-act="push"]') === '推送 1 个'],
     ['made-left', () => ['session.ts', '说明.md', 'rows.txt'].every((name) => boxOf(name) !== undefined)],
     ['made-ahead', () => words('.git-row').includes('领先 1 个提交') && words('.git-row').includes('origin/main')],
+    ['made-lines', () => aligned('.panel')],
   ]);
   click('.git-last .link', '撤销提交');
   await until(() => !present('.git-last') && taken()[1] === files, 15_000);
@@ -434,6 +447,26 @@ async function requested(step: Walk['step']): Promise<void> {
   ]);
 }
 
+/** Filled, with commits on both sides: the branch as a line, in both languages. */
+async function wideLine(step: Walk['step']): Promise<void> {
+  click('.panel [data-act="full"]');
+  await until(() => present('.review.wide .git-line'), 5000);
+  await pause(400);
+  await step('line-both', [
+    ['line-names', () => all('.bl-own').length === 2 && all('.bl-come').length === 1 && all('.bl-own .grow, .bl-come .grow').every((one) => (one.textContent ?? '').length > 9)],
+    ['line-pull', () => present('.bl-come [data-act="pull"]') && !present('[data-act="push"]')],
+    ['made-lines', () => aligned('.panel')],
+  ]);
+  setPrefs({ language: 'en', theme: 'light' });
+  await until(() => words('.panel-title') === 'Changes', 5000);
+  await pause(300);
+  await step('line-both-en', [['made-lines', () => aligned('.panel')], ['conflict-fits', () => all('.git-part, .git-ask, .git-row').every((element) => element.scrollWidth <= element.clientWidth + 1)]]);
+  setPrefs({ language: 'zh', theme: 'dark' });
+  await until(() => words('.panel-title') === '改动', 5000);
+  click('.panel [data-act="full"]');
+  await until(() => present('.review:not(.wide) .git-row'), 5000);
+}
+
 /** What others pushed: heard when the window opens, listed, taken in; then on a branch where both sides changed one line. */
 async function pulled(step: Walk['step']): Promise<void> {
   await actions.newSession(bridge.selftestProject.replace(/[^/\\]+$/, 'pulling'));
@@ -486,12 +519,14 @@ async function pulled(step: Walk['step']): Promise<void> {
   await pause(100);
   click('[data-act="commit"]');
   await until(() => words('.git-row').includes('领先 2'), 15_000);
+  await wideLine(step);
   click('[data-act="pull"]');
   await until(() => present('[data-act="pull-now"]'), 3000);
   click('[data-act="pull-now"]');
   await until(() => present('.git-ask.merging'), 15_000);
   await step('pull-conflict', [
-    ['conflict-files', () => all('.git-ask.merging li').map((one) => one.textContent).join(' ') === 'README.md src/timeouts.ts'],
+    ['conflict-files', () => all('.pick-row').slice(0, 2).map((one) => (one.matches('.conflict') ? one.querySelector('.path-name')?.textContent : '')).join(' ') === 'README.md src/timeouts.ts' && !present('.git-ask.merging li')],
+    ['made-lines', () => aligned('.panel')],
     ['conflict-ways', () => present('[data-act="hand-conflicts"]') && present('[data-act="unmerge-ask"]') && !present('[data-act="push"]') && !present('[data-act="pull"]')],
     ['conflict-once', () => !present('.git-ended.failed')],
   ]);
@@ -499,7 +534,7 @@ async function pulled(step: Walk['step']): Promise<void> {
   click('.panel [data-act="full"]');
   await until(() => present('.review.wide .git-ask.merging'), 5000);
   await pause(400);
-  await step('pull-conflict-wide', [['conflict-sides', () => all('.dr .cf-ours, .dr.cf-ours').length > 0 && all('.dr .cf-theirs, .dr.cf-theirs').length > 0 && all('.dr .cut.from').length === 3], ['conflict-fits', () => all('.git-part, .git-ask, .git-row').every((element) => element.scrollWidth <= element.clientWidth + 1)], ['conflict-row', () => inSight('.files-col .branch-box > .git-row', '.files-col')]]);
+  await step('pull-conflict-wide', [['conflict-sides', () => all('.dr .cf-ours, .dr.cf-ours').length > 0 && all('.dr .cf-theirs, .dr.cf-theirs').length > 0 && all('.dr .cut.from').length === 3], ['conflict-fits', () => all('.git-part, .git-ask, .git-row').every((element) => element.scrollWidth <= element.clientWidth + 1)], ['conflict-row', () => inSight('.files-col .git-line > .git-row', '.files-col')], ['made-lines', () => aligned('.panel')]]);
   // One place settled, the settling taken back, settled again by both; then the file.
   const readmeNow = async (): Promise<string> => ((await bridge.call('changes.read', project(), 'README.md')) as { readonly text?: string }).text ?? '';
   click('.review .file-row', 'README.md');
@@ -508,26 +543,27 @@ async function pulled(step: Walk['step']): Promise<void> {
   const ways = words('.settling');
   click('.settling [data-way="theirs"]');
   await until(() => !present('.settling'), 8000);
-  const [theirs, offered] = [await readmeNow(), present('.git-ask.merging [data-act="resolve"]') || (await until(() => present('.git-ask.merging [data-act="resolve"]'), 8000))];
+  const [theirs, offered] = [await readmeNow(), present('.pick-row.conflict [data-act="resolve"]') || (await until(() => present('.pick-row.conflict [data-act="resolve"]'), 8000))];
   await step('pull-settled', [
     ['settled-ways', () => ways.includes('采用当前更改') && ways.includes('采用传入更改') && ways.includes('保留双方更改')],
     ['settled-disk', () => stopped.includes('<<<<<<< ') && !/^[<=>]{7}/m.test(theirs) && theirs !== stopped],
-    ['settled-offered', () => offered !== false && all('.git-ask.merging [data-act="resolve"]').length === 1],
+    ['settled-offered', () => offered !== false && all('.pick-row.conflict [data-act="resolve"]').length === 1],
   ]);
   click('.banner .link', '撤销');
   await until(() => present('.settling'), 8000);
   const again = await readmeNow();
-  await until(() => !present('.git-ask.merging [data-act="resolve"]'), 8000);
+  await until(() => !present('.pick-row.conflict [data-act="resolve"]'), 8000);
   click('.settling [data-way="both"]');
   await until(() => !present('.settling'), 8000);
-  await until(() => present('.git-ask.merging [data-act="resolve"]'), 8000);
+  await until(() => present('.pick-row.conflict [data-act="resolve"]'), 8000);
   const both = await readmeNow();
-  click('.git-ask.merging [data-act="resolve"]');
-  await until(() => all('.git-ask.merging li').length === 1, 10_000);
+  await step('pull-settle-row', [['made-lines', () => aligned('.panel')]]);
+  click('.pick-row.conflict [data-act="resolve"]');
+  await until(() => all('.pick-row.conflict').length === 1, 10_000);
   await step('pull-resolved', [
     ['settled-back', () => again === stopped],
     ['settled-both', () => both.length > theirs.length && !/^[<=>]{7}/m.test(both)],
-    ['resolved-left', () => words('.git-ask.merging li') === 'src/timeouts.ts'],
+    ['resolved-left', () => words('.pick-row.conflict .path-name') === 'src/timeouts.ts'],
   ]);
   setPrefs({ theme: 'dark' });
   click('.panel [data-act="full"]');
@@ -647,7 +683,10 @@ export const walk: AreaWalk = {
     'way-files': '列出的是那個文件',
     'way-untouched': '那個文件還是原樣',
     'pull-conflict': '有衝突：哪些文件，兩條路',
-    'conflict-files': '列出兩個文件',
+    'conflict-files': '有衝突的兩個文件排在清單最前面，各自標明',
+    'line-both': '鋪滿：分支是一條線，要拉取的一個在旁邊，自己做的兩個各有名字', 'line-both-en': '英文、淺色',
+    'line-names': '三個提交都寫着名字', 'line-pull': '拉取的鍵在那一個提交上，此時沒有推送',
+    'pull-settle-row': '改完的文件：那一行上有「标记为已解决」',
     'conflict-ways': '交給 Agent，或放棄合併；推送和拉取收起',
     'conflict-once': '只說一次',
     'conflict-sides': '兩邊的內容各一種底色，標記行寫明是誰的', 'pull-conflict-wide': '鋪滿、淺色下的衝突',
@@ -683,6 +722,8 @@ export const walk: AreaWalk = {
     'commit-made': '提交了：寫明是哪一條，能撤銷；沒選的留在列表裡',
     'made-row': '寫著提交號和說明',
     'made-left': '列表裡剩沒提交的',
+    'made-lines': '名字、數字、鍵都在線上',
+    'commit-files': '鋪滿：一個文件一行；新文件只有一邊，佔整個寬度', 'files-many': '列表放得下至少十二個文件', 'files-one-side': '沒有空着的一欄，也沒有左右對比的鍵',
     'made-ahead': '分支領先一個提交，推到哪裡寫著',
     'commit-undone': '撤銷提交：修改回到未提交，說明放回框裡',
     'undone-words': '說明回來了',

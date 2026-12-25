@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { FileChange } from '@sccode/session/requests/changes';
 
-import { besideName, finishedIn, kindOf, namesIn, ofTurns, shareOf, turnsThatChanged, within } from './changed.ts';
+import { besideName, finishedIn, inProject, kindOf, namesIn, ofTurns, shareOf, turnsThatChanged, within } from './changed.ts';
 import { latest } from './latest.ts';
 import type { Line } from './store.ts';
 
@@ -77,6 +77,10 @@ describe('a changed file', () => {
     expect(within('src/a.ts', '/p')).toBe('src/a.ts');
     expect(namesIn('src/auth/session.ts')).toEqual({ folder: 'src/auth/', name: 'session.ts' });
     expect(namesIn('a.ts')).toEqual({ folder: '', name: 'a.ts' });
+  });
+
+  it('named from the top of the repository is named from the project, also one outside it', () => {
+    expect([inProject('a.ts'), inProject('web/a.ts', 'web/'), inProject('b.ts', 'web/'), inProject('web/b.ts', 'web/app/')]).toEqual(['a.ts', 'a.ts', '../b.ts', '../../web/b.ts']);
   });
 
   it('is new, gone, renamed, or changed in its permission only', () => {
