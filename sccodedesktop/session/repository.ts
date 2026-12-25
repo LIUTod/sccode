@@ -82,7 +82,9 @@ export interface RepositoryView {
   readonly doing?: Doing;
   /** The words git has ready for the commit that ends it. */
   readonly message?: string;
-  /** Files with conflicts not settled. */
+  /** The project's folder in the repository, where that is not the whole of it: `web/`. */
+  readonly under?: string;
+  /** Files with conflicts not settled, anywhere in the repository and named from its top. */
   readonly conflicts: readonly string[];
   /** Those of them with none of git's marks in the file, or no file at all: it only has to be said that they are settled. */
   readonly unmarked?: readonly string[];
@@ -316,6 +318,8 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
   const isMerge = async (place: Place, commit: string): Promise<boolean> => (await ask(place.root, ['rev-parse', '--verify', '--quiet', `${commit}^2`])).code === 0;
   const isPushed = async (place: Place, commit: string): Promise<boolean> => words(await ask(place.root, ['for-each-ref', '--count=1', '--format=x', '--contains', commit, 'refs/remotes'])) !== '';
   const doingIn = (place: Place): Doing | undefined => DOING.find(([name]) => existsSync(join(place.folder, name)))?.[1];
+  /** The top of the repository the project is in. */
+  const topOf = (place: Place): string => resolve(place.root, ...place.prefix.split('/').filter((part) => part !== '').map(() => '..'));
   /** Where in the whole repository a path is; the project's own names stay inside it. */
   const inRepository = (place: Place, path: string): string => {
     const between = relative(place.root, join(place.root, path));
@@ -403,7 +407,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
       names('--diff-filter=A', forward ? 'HEAD' : `HEAD...${commit}`, ...(forward ? [commit] : [])),
     ]);
     const theirs = new Set(touched);
-    const top = resolve(place.root, ...place.prefix.split('/').filter((part) => part !== '').map(() => '..'));
+    const top = topOf(place);
     const there = fresh.filter((path) => lstatSync(join(top, path), { throwIfNoEntry: false })?.isDirectory() === false);
     const known = there.length === 0 ? new Set<string>() : new Set(listed((await ask(top, ['ls-files', '-z'])).out));
     return [...new Set([...[...changed, ...staged].filter((path) => theirs.has(path)), ...(forward ? [] : staged), ...there.filter((path) => !known.has(path))])].sort();
@@ -522,9 +526,9 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
       return doing === undefined || !isFile(file) ? '' : readFileSync(file, 'utf8').split('\n').filter((line) => !line.startsWith('#')).join('\n').trim();
     };
     const [message, heard] = [wordsReady(), heardAt(place)];
-    const unmarked = conflicts.slice(0, MOST_READ).filter((path) => !isMarked(join(place.root, path)));
+    const unmarked = conflicts.slice(0, MOST_READ).filter((path) => !isMarked(join(topOf(place), path)));
     const [last, out] = await Promise.all([lastOf(), between()]);
-    return { ...(branch === undefined ? {} : { branch }), ...(last === undefined ? {} : { last }), remotes, ...out, ...(heard === undefined ? {} : { heard: new Date(heard).toISOString() }), ...(doing === undefined ? {} : { doing }), ...(message === '' ? {} : { message }), ...(unmarked.length === 0 ? {} : { unmarked }), conflicts, staged, partly };
+    return { ...(branch === undefined ? {} : { branch }), ...(last === undefined ? {} : { last }), remotes, ...out, ...(heard === undefined ? {} : { heard: new Date(heard).toISOString() }), ...(doing === undefined ? {} : { doing }), ...(message === '' ? {} : { message }), ...(unmarked.length === 0 ? {} : { unmarked }), ...(place.prefix === '' ? {} : { under: place.prefix }), conflicts, staged, partly };
   };
 
   return {
@@ -712,11 +716,11 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
 
     async resolve(project, path) {
       const place = await repositoryOf(project);
-      inRepository(place, path);
       return alone(place, async () => {
+        // One git itself named: none other is touched.
         if (!(await statusOf(place)).conflicts.includes(path)) return { ok: false, said: '', why: 'moved' };
-        if (isMarked(join(place.root, path))) return { ok: false, said: '', why: 'conflicts', paths: [path] };
-        const ran = await git(place.root, ['add', '-A', '--', path], { env: { GIT_LITERAL_PATHSPECS: '1' } });
+        if (isMarked(join(topOf(place), path))) return { ok: false, said: '', why: 'conflicts', paths: [path] };
+        const ran = await git(topOf(place), ['add', '-A', '--', path], { env: { GIT_LITERAL_PATHSPECS: '1' } });
         return ran.code === 0 ? { ok: true, said: ran.said } : { ok: false, said: ran.said, why: 'git' };
       });
     },

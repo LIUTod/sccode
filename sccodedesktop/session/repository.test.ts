@@ -453,6 +453,25 @@ describe('a pull', () => {
     }
   });
 
+  it('a project that is a folder of the repository: its conflicts are found, read and settled as the files they are', async () => {
+    const { project, git, put, theirs, acts } = shared({ 'web/a.txt': 'a\n', 'b.txt': 'b\n' });
+    const web = join(project, 'web');
+    theirs('Theirs', { 'web/a.txt': 'theirs\n' });
+    put('web/a.txt', 'ours\n');
+    git('commit', '-qam', 'Ours');
+    await acts.fetch(web);
+    expect(await acts.pull(web, (await acts.look(web))!.pull!.commit)).toMatchObject({ ok: false, why: 'conflicts', paths: ['web/a.txt'] });
+    const stopped = (await acts.look(web))!;
+    expect(stopped).toMatchObject({ under: 'web/', conflicts: ['web/a.txt'] });
+    expect(stopped).not.toHaveProperty('unmarked');
+    expect(await acts.resolve(web, 'web/a.txt')).toMatchObject({ ok: false, why: 'conflicts' });
+    put('web/a.txt', 'both\n');
+    expect(await acts.look(web)).toMatchObject({ unmarked: ['web/a.txt'] });
+    expect(await acts.resolve(web, 'web/a.txt')).toMatchObject({ ok: true });
+    expect(await acts.look(web)).toMatchObject({ doing: 'merge', conflicts: [] });
+    expect(await acts.look(project)).not.toHaveProperty('under');
+  });
+
   it('a remote that does not answer is said in git\'s words; asked by nobody, it is not asked again at once', async () => {
     const { root, project, git, theirs, acts } = shared({ 'a.txt': 'a\n' });
     renameSync(join(root, 'remote.git'), join(root, 'gone.git'));
