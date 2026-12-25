@@ -65,6 +65,8 @@ export const opening = (id: string) => (request: Asked): boolean => request.kind
 
 /** For the file that calls it: a page of its own for each test, with nothing kept and nothing imported yet. */
 export function eachAlone(): void {
+  /** A page's timers go with the page: none is left to run in the next one, or in none. */
+  const timers = new Set<ReturnType<typeof setTimeout>>();
   beforeEach(() => {
     vi.resetModules();
     heard.clear();
@@ -72,10 +74,18 @@ export function eachAlone(): void {
     vi.stubGlobal('window', {
       addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, (heard.get(type) ?? new Set()).add(listener)),
       removeEventListener: (type: string, listener: (event: unknown) => void) => heard.get(type)?.delete(listener),
-      setTimeout: (...given: Parameters<typeof setTimeout>) => setTimeout(...given),
+      setTimeout: (...given: Parameters<typeof setTimeout>) => {
+        const timer = setTimeout(...given);
+        timers.add(timer);
+        return timer;
+      },
       clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
     });
     vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
   });
-  afterEach(() => void vi.unstubAllGlobals());
+  afterEach(() => {
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
+    vi.unstubAllGlobals();
+  });
 }
