@@ -134,11 +134,13 @@ export class Updater {
     return this.look(true);
   }
 
-  set(change: { readonly auto?: boolean; readonly channel?: Channel }): void {
+  /** False: it could not be written, and holds until the app closes. */
+  set(change: { readonly auto?: boolean; readonly channel?: Channel }): boolean {
     const channel = this.setup.previews ? (change.channel ?? this.state.channel) : 'stable';
-    this.keep({ ...(change.auto === undefined ? {} : { auto: change.auto }), channel });
+    const kept = this.keep({ ...(change.auto === undefined ? {} : { auto: change.auto }), channel });
     const other = channel !== this.state.channel;
     this.tell({ ...(change.auto === undefined ? {} : { auto: change.auto }), channel, ...(other && ['latest', 'found', 'failed'].includes(this.state.phase) ? { phase: 'idle' as const, version: undefined, notes: undefined, trouble: undefined } : {}) });
+    return kept;
   }
 
   /** Fetches the version that was found. */

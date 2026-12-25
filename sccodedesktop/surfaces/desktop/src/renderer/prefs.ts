@@ -180,6 +180,12 @@ export function dress(root: HTMLElement, now = prefs): void {
 }
 apply(prefs);
 
+/** Told why settings could not be written, undefined once they were: they hold until the app closes. */
+let tellKept: (why: string | undefined) => void = () => {};
+export const onKept = (tell: typeof tellKept): void => void (tellKept = tell);
+/** Has the main process write them. */
+export const keepPrefs = (patch: Record<string, unknown>): Promise<void> => bridge.setPrefs(patch).then(() => tellKept(undefined), (error: unknown) => tellKept(error instanceof Error ? error.message : String(error)));
+
 let sending: number | undefined;
 let unsent: Partial<Prefs> = {};
 /** Applied at once; sent to be kept a moment later, so dragging a slider does not write the file at every step. */
@@ -191,7 +197,7 @@ export function setPrefs(patch: Partial<Prefs>): void {
   unsent = { ...unsent, ...patch };
   window.clearTimeout(sending);
   sending = window.setTimeout(() => {
-    void bridge.setPrefs(unsent);
+    void keepPrefs(unsent);
     unsent = {};
   }, 200);
 }

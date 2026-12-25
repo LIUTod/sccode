@@ -31,6 +31,7 @@ const KNOWN: readonly Known[] = [
   [/^there is no side question /, () => t('该提问已结束'), 'whole'],
   [/^that offer is answered already$/, () => t('该建议已处理'), 'whole'],
   [/^the output is not there any more$/, () => t('该输出已不存在'), 'whole'],
+  [/^not the address of a page$/, () => t('不是网页地址'), 'whole'],
   [/\bE(?:ACCES|PERM)\b/, () => t('没有访问权限')],
   [/\bENOSPC\b/, () => t('磁盘空间不足')],
   [/\bEROFS\b/, () => t('该位置为只读')],

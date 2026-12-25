@@ -210,7 +210,10 @@ export const signOut = (service: ServiceView): Promise<boolean> => did({ kind: '
 export async function signIn(service: ServiceView): Promise<void> {
   const page = { title: t('登录 {name}', { name: service.name }), done: t('登录完成，可以关闭此页。'), failed: t('登录未完成，返回 sccode 重试。') };
   const answer = await actions.ask({ kind: 'service-sign-in', ...at(service), page });
-  if ('signIn' in answer) await bridge.call('extend.sign-in', answer.signIn.address);
+  if ('signIn' in answer) {
+    const { address } = answer.signIn;
+    await bridge.call('extend.sign-in', address).catch((error: unknown) => actions.fail(t('未能打开链接'), error instanceof Error ? error.message : String(error), address));
+  }
   // Why it did not begin is in its row; this is for what the host itself could not do.
   else if (!('refused' in answer)) actions.fail(t('登录未完成'), failure(answer));
 }

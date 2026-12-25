@@ -115,7 +115,7 @@ export function runCommand(item: Fn, words: string, input: Input): void {
     case 'export':
       return void exportOne(active, getState().summaries.find((one) => one.id === active)?.title ?? '');
     case 'stop':
-      return actions.stop();
+      return void actions.stop();
     case 'init':
       return input.send(t('在项目里写一份 AGENTS.md：这个项目做什么、目录怎么分、怎么构建和测试、代码的约定。先看代码再写；已经有的就核对并更新。'));
     case 'model':

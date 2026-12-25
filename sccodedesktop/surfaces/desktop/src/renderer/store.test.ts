@@ -613,3 +613,33 @@ describe('a window about the whole app over a session’s own', () => {
     expect([getState().docks['a']?.open, getState().panels['a']]).toEqual(['terminal', undefined]);
   });
 });
+
+describe('a turn told to stop', () => {
+  it('not told, as when the way to the service fell meanwhile: said, and again pressed it is taken back', async () => {
+    const { actions, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port);
+    await actions.open('a');
+    const pressed = actions.stop();
+    const second = attach();
+    await answers(second);
+    expect(await pressed).toBe(false);
+    expect(getState().problem).toMatchObject({ what: '未能停止' });
+    const again = actions.stop();
+    await answers(second);
+    expect(await again).toBe(true);
+    expect(getState().problem).toBeUndefined();
+  });
+  it('another session than the one in front, by its name; on the workbench there is none', async () => {
+    const { actions, BENCH, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port);
+    const pressed = actions.stop('member');
+    expect(port.asked.filter(({ kind }) => kind === 'stop')).toMatchObject([{ session: 'member' }]);
+    await answers(port);
+    expect(await pressed).toBe(true);
+    actions.activate(BENCH);
+    expect(getState().active).toBe(BENCH);
+    expect(await actions.stop()).toBe(false);
+  });
+});

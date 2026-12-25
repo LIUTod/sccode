@@ -8,13 +8,13 @@ import { useEffect, type ReactNode } from 'react';
 
 import type { CheckView, RequestNow, TalkView } from '@sccode/session/requests/changes';
 
-import { bridge } from './bridge.ts';
 import { PathName } from './filechange.tsx';
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { useLate } from './late.ts';
 import { checksSaid, failedIn, newIn, saidThere, unreadSaid } from './requestnow.ts';
 import { askRequest, hand, see, useLookedAt, useNewInAll, useRequest, useSeen, type OfBranch } from './requests.ts';
+import { openPage } from './saved.ts';
 import { dayAndTime } from './when.ts';
 
 const DOTS = { bad: 'bad', running: 'running', ok: 'ok', none: 'missed' } as const;
@@ -34,7 +34,7 @@ const Again = ({ project, of, asking }: { readonly project: string; readonly of:
   </button>
 );
 const Open = ({ url, label }: { readonly url: string; readonly label: string }) => (
-  <button type="button" className="icon" aria-label={label} title={label} onClick={() => void bridge.openExternal(url)}>
+  <button type="button" className="icon" aria-label={label} title={label} onClick={() => void openPage(url)}>
     <Icon name="external" />
   </button>
 );

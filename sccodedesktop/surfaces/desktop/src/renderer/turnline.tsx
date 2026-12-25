@@ -217,7 +217,7 @@ function Again({ session, retrying }: { readonly session: string; readonly retry
           {t('立即重试')}
         </button>
       )}
-      <button type="button" className="btn quiet small" data-act="give-up" onClick={() => actions.stop()}>
+      <button type="button" className="btn quiet small" data-act="give-up" onClick={() => void actions.stop()}>
         {t('停止')}
       </button>
     </div>

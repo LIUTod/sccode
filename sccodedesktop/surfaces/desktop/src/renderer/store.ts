@@ -23,7 +23,7 @@ import { bridge } from './bridge.ts';
 import { keyOf } from './keyed.ts';
 import { docks, folded, openAt, putAt, putDown, standsAt, takenFrom, waits, wide, type Side } from './dock.ts';
 import { back, closed, lately, type Closed } from './lasttabs.ts';
-import { getPrefs } from './prefs.ts';
+import { getPrefs, onKept } from './prefs.ts';
 import { connectClient, cutOff, failure, type Asking } from './client.ts';
 import { failureWords } from './failures.ts';
 import { whyOf } from './problems.ts';
@@ -341,6 +341,8 @@ const fail = (what: string, error: string | undefined, note?: string): void => {
   // The same thing tried again: one notice, with every cause that came.
   set({ problem: { what, why, raw: [...new Set([...(before?.raw ?? []), ...(raw === undefined ? [] : [raw])])], note } });
 };
+
+onKept((why) => fail(t('设置未保存'), why, t('重新打开 sccode 后恢复为之前的设置。')));
 
 const remember = (project: string): void => set({ projects: [project, ...state.projects.filter((known) => known !== project)] });
 
@@ -836,8 +838,12 @@ export const actions = {
     return gone;
   },
 
-  stop(): void {
-    if (state.active !== BENCH) void ask({ kind: 'stop', session: state.active });
+  /** Stops what a session does, the one in front unless another is named; false: it was not told to. */
+  async stop(session = state.active): Promise<boolean> {
+    if (session === BENCH) return false;
+    const problem = failure(await ask({ kind: 'stop', session }));
+    fail(t('未能停止'), problem);
+    return problem === undefined;
   },
 
   async refreshMembers(session: string): Promise<void> {
@@ -845,11 +851,12 @@ export const actions = {
     if ('members' in answer) set({ members: { ...state.members, [session]: { members: answer.members, beside: answer.beside } } });
   },
 
-  /** The person says more to a member: into the turn it is at, or a new one. */
-  async tellMember(lead: string, member: string, text: string): Promise<void> {
+  /** The person says more to a member: into the turn it is at, or a new one. False: the words did not get there. */
+  async tellMember(lead: string, member: string, text: string): Promise<boolean> {
     const problem = failure(await ask({ kind: 'send', session: member, text }));
     fail(t('消息未发送'), problem);
     if (problem === undefined) void actions.refreshMembers(lead);
+    return problem === undefined;
   },
 
   /** A new session carrying this one's conversation up to the turn it stands at, in a tab of its own. */

@@ -44,6 +44,7 @@ const SEVERAL = { tool: 'ask', args: { question: '本次发布包含哪些内容
 export const script: Script = (_request, kit) => {
   if (kit.last.includes('回答：文档')) return kit.say(DOCUMENT);
   if (kit.last.includes('回答：图片')) return kit.say(PICTURES);
+  if (kit.last.includes('回答：链接')) return kit.say('接口由平台组维护：[platform@example.com](mailto:platform@example.com)，说明在[这里](https://example.com/api)。');
   if (kit.last.includes('回答：很长'))
     return kit.say(Array.from({ length: 45 }, (_, n) => `### 第 ${String(n + 1)} 处\n\n刷新令牌的请求在 \`src/auth/session-${String(n + 1)}.ts\` 里，没有设超时；上游变慢时一直等待，登录接口随之卡住。\n\n- 加 5 秒超时\n- 超时后重试一次\n- 仍失败则返回 \`401\``).join('\n\n'));
   if (kit.last.includes('提问：两个')) return kit.step < QUESTIONS.length ? Promise.resolve(kit.call([QUESTIONS[kit.step]!], kit.step === 0 ? '开始之前需要确认两件事。' : undefined)) : kit.say('按 0.4.0 发布，说明只写用户可见的改动。');

@@ -6,13 +6,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Pressed } from 'react';
 import { createPortal } from 'react-dom';
 
-import { bridge } from './bridge.ts';
 import { copiedWords, CopyButton, useCopied } from './copying.tsx';
 import { engine } from './engines.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { DIAGRAM_TALL, diagramKind, diagramView, diagramWidth, standaloneSvg, type DiagramKind } from './md.ts';
 import { putPicture } from './picturecopy.ts';
+import { saveText } from './saved.ts';
 
 type Drawn = { readonly ok: true; readonly svg: string; readonly width: number; readonly height: number } | { readonly ok: false; readonly line?: number; readonly message: string };
 type Drawing = Extract<Drawn, { ok: true }>;
@@ -206,7 +206,7 @@ function DiagramViewer({ drawing, source, title, onClose }: { readonly drawing: 
         <button type="button" className="text" onClick={fit}>
           {t('适应窗口')}
         </button>
-        <button type="button" className="text" data-act="export-svg" onClick={() => void (canvas.current === null ? undefined : bridge.saveText(`${title}.svg`, alone(drawing, canvas.current.firstElementChild as HTMLElement)))}>
+        <button type="button" className="text" data-act="export-svg" onClick={() => void (canvas.current === null ? undefined : saveText(`${title}.svg`, alone(drawing, canvas.current.firstElementChild as HTMLElement)))}>
           {t('导出 SVG')}
         </button>
         <button type="button" className="text" data-act="copy-picture" onClick={() => (canvas.current === null ? undefined : take(copyPicture(drawing, canvas.current.firstElementChild as HTMLElement)))}>

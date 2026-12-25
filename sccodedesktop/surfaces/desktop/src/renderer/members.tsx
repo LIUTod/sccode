@@ -21,7 +21,7 @@ import { IN_LINE } from './crewview.ts';
 import { endedWell, endWord } from './endwords.ts';
 import { FAILURES } from './failures.ts';
 import { t } from './i18n.ts';
-import { useKept } from './kept.ts';
+import { keep, keptAt, useKept } from './kept.ts';
 import { Lately } from './lately.tsx';
 import { MemberColumns } from './membercolumns.tsx';
 import { HANDOFF, percent, tokens } from './meters.ts';
@@ -107,11 +107,12 @@ export function Awaited({ asking, project }: { readonly asking: Card; readonly p
   );
 }
 
-export const stopMember = (member: MemberView): void => void actions.ask({ kind: 'stop', session: member.session });
+export const stopMember = (member: MemberView): void => void actions.stop(member.session);
 
 /** What is said to it: the words stay while they are written, wherever its row goes meanwhile. `always`: the field is there without being asked for. */
 export function Tell({ lead, member, always = false }: { readonly lead: string; readonly member: MemberView; readonly always?: boolean }) {
-  const [telling, setTelling] = useKept<string | undefined>(`tell:${member.session}`, undefined);
+  const field = `tell:${member.session}`;
+  const [telling, setTelling] = useKept<string | undefined>(field, undefined);
   const words = useRef<HTMLTextAreaElement>(null);
   const stood = useRef(false);
   const written = telling ?? '';
@@ -129,9 +130,15 @@ export function Tell({ lead, member, always = false }: { readonly lead: string; 
     if (always) words.current?.blur();
   };
   const send = (): void => {
-    if (written.trim() === '') return;
+    const said = written.trim();
+    if (said === '') return;
     close();
-    void actions.tellMember(lead, member.session, written.trim());
+    void actions.tellMember(lead, member.session, said).then((told) => {
+      if (told) return;
+      // Not taken: in the field again, after what has been written there since.
+      const now = keptAt<string>(field)?.trimEnd() ?? '';
+      keep(field, now === '' ? said : `${now}\n${said}`);
+    });
   };
   return (
     <div className="mb-tell">

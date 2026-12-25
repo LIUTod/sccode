@@ -106,7 +106,7 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
             {files.length === 0 ? null : <p className="branch-given">{t('修改：{files}', { files: files.join(', ') })}</p>}
             {answer === '' ? null : <Markdown text={answer} />}
             {going && branch.session !== undefined ? (
-              <button type="button" className="btn quiet small" data-act="stop" onClick={() => void actions.ask({ kind: 'stop', session: branch.session! })}>
+              <button type="button" className="btn quiet small" data-act="stop" onClick={() => void actions.stop(branch.session!)}>
                 {t('停止')}
               </button>
             ) : null}

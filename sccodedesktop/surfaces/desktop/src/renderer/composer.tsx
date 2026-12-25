@@ -37,7 +37,7 @@ import { handed } from './handed.ts';
 import { phrase, sentences, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { partsOf, useInputRoom } from './inputroom.ts';
-import { draftOf, earlier, enterMeans, isLong, keepDraft, noteSaid, pasteNames, pressOf, saidIn, tookFrom, useDraft, withQuotes, type Paste, type Quote } from './inputs.ts';
+import { backIn, draftOf, earlier, enterMeans, isLong, keepDraft, noteSaid, pasteNames, pressOf, saidIn, tookFrom, useDraft, withQuotes, type Paste, type Quote } from './inputs.ts';
 import { named } from './mention.ts';
 import { MentionList, MentionMarks, useMentions } from './mentions.tsx';
 import { MODES, TIERS } from './modes.ts';
@@ -169,13 +169,16 @@ export function Composer() {
   /** The session whose files `held` are: the one in front, once its draft is in the input. */
   const holds = useRef(active);
   /** Files read for a session go with that one, though another may be in front by then. */
-  const add = (more: readonly Pending[], to = active): void => {
+  const put = (more: readonly Pending[], to: string): void => {
     const had = to === holds.current ? held.current : (besides.get(to) ?? []);
     const all = [...had, ...more.filter((item) => !had.some((one) => one.key === item.key))];
     if (to !== holds.current) return void besides.set(to, all);
     held.current = all;
     setPending(all);
-    input.current?.focus();
+  };
+  const add = (more: readonly Pending[], to = active): void => {
+    put(more, to);
+    if (to === holds.current) input.current?.focus();
   };
   const remove = (key: string): void =>
     setPending((now) => {
@@ -356,18 +359,22 @@ export function Composer() {
     // Words alone go at once; a large picture just added may still be being drawn smaller.
     const going = files.length === 0 ? undefined : goingOf(files);
     const go = (attachments: readonly Attachment[]): Promise<boolean> => (later && running ? sayLater(from, said, attachments) : actions.send(said, attachments, from));
-    void (going === undefined ? go(given) : going.then((ready) => go([...given, ...ready]))).then((taken) => {
+    const unread = (error: unknown): boolean => (actions.fail(t('消息未发送'), error instanceof Error ? error.message : String(error)), false);
+    void (going === undefined ? go(given) : going.then((ready) => go([...given, ...ready]), unread)).then((taken) => {
       if (taken) return letGo(files);
-      // Not taken: the words and all that went with them are the person's still, unless they are writing others.
-      if (draftOf(from).text !== '') return;
-      keepDraft(from, was);
+      // Not taken: the words and all that went with them are the person's still, beside what they have written since.
+      const now = backIn(draftOf(from), was);
+      keepDraft(from, now);
       if (comments.length > 0) setComments(from, [...comments, ...commentsOf(from)]);
-      besides.set(from, files);
-      if (getState().active !== from || input.current === null) return;
-      input.current.value = was.text;
+      put(files, from);
+      const box = input.current;
+      if (getState().active !== from || box === null) return;
+      // The caret stays where they are writing.
+      const { value, selectionStart, selectionEnd } = box;
+      box.value = now.text;
+      if (value.trim() !== '') box.setSelectionRange(selectionStart, selectionEnd);
       grow();
-      look(was.text);
-      setPending(files);
+      look(now.text);
     });
   };
   /** Runs a command of the person's own; what else is in the input stays there. Not run: it is theirs to change. */

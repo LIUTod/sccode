@@ -706,7 +706,7 @@ export function App() {
           if (first === undefined) return;
           if (secondPress(closed, lastEscape)) {
             lastEscape = undefined;
-            if (first === 'turn') actions.stop();
+            if (first === 'turn') void actions.stop();
             else void stopOwn(state.active, first.command);
           }
         }

@@ -54,6 +54,13 @@ export function drafted(all: Readonly<Record<string, Draft>>, id: string, draft:
   return Object.fromEntries(Object.entries(empty(draft) ? others : { ...others, [id]: draft }).slice(-DRAFTS));
 }
 
+/** Words that were not taken, with all that went with them, in the input again: after what has been written there since, as words given back are. */
+export function backIn(now: Draft, was: Draft): Draft {
+  const typed = now.text.trimEnd();
+  const both = <T,>(some: readonly T[] | undefined, more: readonly T[] | undefined): readonly T[] | undefined => (some === undefined ? more : more === undefined ? some : [...some, ...more]);
+  return { text: typed === '' ? was.text : `${typed}\n${was.text}`, chip: now.chip ?? was.chip, quotes: both(now.quotes, was.quotes), pastes: both(now.pastes, was.pastes), mentions: both(now.mentions, was.mentions) };
+}
+
 /** Those that outlast a restart. */
 export const lasting = (all: Readonly<Record<string, Draft>>): Readonly<Record<string, Draft>> =>
   Object.fromEntries(Object.entries(all).filter(([, draft]) => [draft.text, ...(draft.pastes ?? []).map((one) => one.text), ...(draft.quotes ?? []).map((one) => one.text)].reduce((sum, text) => sum + text.length, 0) <= DRAFT_CHARACTERS));

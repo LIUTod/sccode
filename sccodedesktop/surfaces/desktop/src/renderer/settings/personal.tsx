@@ -10,7 +10,7 @@ import { Difference } from '../difference.tsx';
 import { ended } from '../editing.ts';
 import { t } from '../i18n.ts';
 import { whyOf } from '../problems.ts';
-import { showWords } from '../saved.ts';
+import { showPlace, showWords } from '../saved.ts';
 import { Part } from '../sections.tsx';
 import { Clash, whyFixed, whySaid } from '../windows/onefile.tsx';
 import { both, discard, look, own, save, standing, textOf, type, useDraft } from './instructions.ts';
@@ -74,7 +74,7 @@ export function Personal() {
           <Path path={shortPath(path, bridge.platform)} whole={path} />
           {busy ? <Stands how="busy">{t('正在保存…')}</Stands> : draft !== undefined ? null : saved ? <Stands how="ok">{t('已保存')}</Stands> : file === undefined && problem === undefined ? <span className="muted small">{t('尚未创建')}</span> : null}
           {file === undefined && problem === undefined ? null : (
-            <button type="button" className="btn quiet small" data-act="show-own" onClick={() => void bridge.showFile(path)}>
+            <button type="button" className="btn quiet small" data-act="show-own" onClick={() => void showPlace(path)}>
               {showWords()}
             </button>
           )}

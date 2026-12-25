@@ -6,6 +6,7 @@ export const words: Readonly<Record<string, string>> = {
   '{day}起已停用': 'off since {day}',
   有未保存的修改: 'Unsaved changes',
   编辑任务内容: 'Edit the task',
+  '任务文件 schedules.json 无法使用': 'The task file schedules.json cannot be used',
   手动: 'manual',
   '{day}的运行': 'Runs, {day}',
   '近 {n} 天': 'Last {n} days',

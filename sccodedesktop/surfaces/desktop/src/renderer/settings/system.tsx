@@ -11,7 +11,7 @@ import { Switch } from '../controls.tsx';
 import { frame } from '../frame.ts';
 import { t } from '../i18n.ts';
 import { live } from '../live.ts';
-import { setPrefs, usePref, type Prefs } from '../prefs.ts';
+import { keepPrefs, setPrefs, usePref, type Prefs } from '../prefs.ts';
 import { Part } from '../sections.tsx';
 import type { Control, Controls } from './controls.ts';
 import { entryOf, isHere } from './entries.ts';
@@ -21,7 +21,7 @@ import { Row } from './parts.tsx';
 const kept = live({ tray: bridge.prefs['tray'] !== false, systemBar: bridge.prefs['systemBar'] === true });
 const change = async (name: 'tray' | 'systemBar', value: boolean): Promise<void> => {
   kept.set({ [name]: value });
-  await bridge.setPrefs({ [name]: value });
+  await keepPrefs({ [name]: value });
   await bridge.call('platform.look');
 };
 

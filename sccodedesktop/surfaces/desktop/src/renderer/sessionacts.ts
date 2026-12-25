@@ -1,10 +1,9 @@
 /** What can be done to a session from a list, opened or not: named, pinned, saved, carried on, brought back. To several: `several.ts`. */
 
 import { failure } from './client.ts';
-import { bridge } from './bridge.ts';
 import { t } from './i18n.ts';
 import { copyAndSay } from './copied.ts';
-import { saidSaved } from './saved.ts';
+import { saveText } from './saved.ts';
 import { getPrefs } from './prefs.ts';
 import { actions } from './store.ts';
 
@@ -27,8 +26,7 @@ async function markdownOf(session: string): Promise<string | undefined> {
 export async function exportOne(session: string, title: string): Promise<void> {
   const markdown = await markdownOf(session);
   if (markdown === undefined) return;
-  const path = await bridge.saveText(`${title.slice(0, 60) || session}.md`, markdown);
-  if (path !== undefined) saidSaved(path);
+  await saveText(`${title.slice(0, 60) || session}.md`, markdown);
 }
 
 export async function copyOne(session: string): Promise<void> {

@@ -31,6 +31,7 @@ export const words: Readonly<Record<string, string>> = {
   '图片超过 1.5 亿像素，需先缩小图片。': 'The image has more than 150 million pixels. Reduce it first.',
   '图片过小：短边至少需要 240 像素。': 'The image is too small: its short side needs at least 240 pixels.',
   '图片已损坏，无法打开。': 'The image is damaged and cannot be opened.',
+  '未能读取图片：文件不存在或没有访问权限。': 'Could not read the image: the file is gone, or access to it is denied.',
   '未能保存图片：磁盘可能已满或不可写。': 'Could not save the image: the disk may be full or read-only.',
   '深色主题的预览': 'Preview in the dark theme',
   '浅色主题的预览': 'Preview in the light theme',

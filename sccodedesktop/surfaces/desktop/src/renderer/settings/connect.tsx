@@ -11,11 +11,11 @@ import { cleanKey, type Reached } from '@sccode/session/keys';
 import type { Response } from '@sccode/session/protocol';
 
 import { Choose } from '../choose.tsx';
-import { bridge } from '../bridge.ts';
 import { sentences, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { live } from '../live.ts';
 import { seconds } from '../meters.ts';
+import { openPage } from '../saved.ts';
 import { keyNote, useShutIn } from '../shutin.ts';
 import { actions, getState, useStore } from '../store.ts';
 import { keyPageFor } from './keypages.ts';
@@ -363,7 +363,7 @@ function Service({ provider, query, first, onKept }: { readonly provider: Provid
         <div className="key-about">
           <p>{t('密钥由服务商提供，用于识别账号。模型的使用费用由服务商收取。')}</p>
           {page === undefined ? null : (
-            <button type="button" className="btn quiet" data-page={page} title={page} onClick={() => void bridge.openExternal(page)}>
+            <button type="button" className="btn quiet" data-page={page} title={page} onClick={() => void openPage(page)}>
               {keyPageFor(to) === undefined ? t('服务文档') : t('获取密钥')}
               <Icon name="external" />
             </button>
@@ -773,7 +773,7 @@ const Documents = ({ way }: { readonly way: Way }) => {
   const doc = way.at === 'service' ? way.provider.doc : undefined;
   if (doc === undefined) return null;
   return (
-    <button type="button" className="link" onClick={() => void bridge.openExternal(doc)}>
+    <button type="button" className="link" onClick={() => void openPage(doc)}>
       {t('服务文档')}
       <Icon name="external" />
     </button>

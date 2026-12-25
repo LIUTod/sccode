@@ -20,7 +20,7 @@ const ask = async (text: string): Promise<void> => {
   await pause(60);
   keyIn('Enter');
 };
-const [FIRST, SLOW, MORE, OWN] = ['看一下登录接口的超时', '等待：很慢', '重试次数也核对一下', 'node -e "setTimeout(() => console.log(\'done\'), 700)"'];
+const [FIRST, SLOW, MORE, OTHER, OWN] = ['看一下登录接口的超时', '等待：很慢', '重试次数也核对一下', '日志先不用看', 'node -e "setTimeout(() => console.log(\'done\'), 700)"'];
 
 export const walk: AreaWalk = {
   titles: {
@@ -34,6 +34,9 @@ export const walk: AreaWalk = {
     'unsaved-sent': '能寫了，重試：發出去了',
     'unsaved-gone': '卡片和排隊消息都沒了',
     'unsaved-once': '那句話在對話裡出現一次',
+    'unsaved-back': '沒有送到，人已在寫別的：兩句都在輸入框裡',
+    'unsaved-back-both': '正在寫的在前，沒送到的在後',
+    'unsaved-back-caret': '光標還在正在寫的那裡',
     'unsaved-turn': '一輪正在做時寫不進去：停在那裡，寫明原因',
     'unsaved-over': '不再顯示正在運行',
     'unsaved-one-card': '只有一張卡',
@@ -81,6 +84,20 @@ export const walk: AreaWalk = {
       ['unsaved-gone', () => !present('.failure') && !present('.queue')],
       ['unsaved-once', () => saidOnce(FIRST) === 1],
     ]);
+    // Not taken at all, with other words typed meanwhile and the caret among them.
+    const { send } = actions;
+    Object.assign(actions, { send: async () => (await pause(300), actions.fail('消息未发送', 'connect ECONNREFUSED'), false) });
+    await ask(MORE);
+    typeIn(OTHER);
+    box()?.setSelectionRange(2, 2);
+    await until(() => present('.banner.card'), 3000);
+    Object.assign(actions, { send });
+    await step('unsaved-back', [
+      ['unsaved-back-both', () => box()?.value === `${OTHER}\n${MORE}`],
+      ['unsaved-back-caret', () => box()?.selectionStart === 2 && document.activeElement === box()],
+    ]);
+    actions.closeProblem();
+    typeIn('');
     // In the middle of a turn.
     await ask(SLOW);
     await until(() => getState().sessions[session]?.lines.at(-1)?.kind === 'said', 5000);

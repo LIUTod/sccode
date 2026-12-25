@@ -3,10 +3,10 @@
  * Nothing is loaded from it: the picture is the program's own.
  */
 
-import { bridge } from '../bridge.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { SPONSOR, type Preset } from './sponsored.ts';
+import { openPage } from '../saved.ts';
 import logo from './todapi.png';
 
 const SITE = 'https://todapi.work';
@@ -23,7 +23,7 @@ export function Sponsor({ onChoose }: { readonly onChoose: (preset: Preset) => v
         <small>{t('DeepSeek、Kimi、MiniMax 等模型，共用一个密钥')}</small>
       </span>
       <span className="sponsor-acts">
-        <button type="button" className="btn quiet" data-page={SITE} title={SITE} onClick={() => void bridge.openExternal(SITE)}>
+        <button type="button" className="btn quiet" data-page={SITE} title={SITE} onClick={() => void openPage(SITE)}>
           {t('官网')}
           <Icon name="external" />
         </button>

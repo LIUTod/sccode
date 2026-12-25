@@ -13,6 +13,8 @@ import { phrase, t } from '../i18n.ts';
 import { live } from '../live.ts';
 import { Markdown } from '../markdown.tsx';
 import { getPrefs } from '../prefs.ts';
+import { openPage } from '../saved.ts';
+import { actions } from '../store.ts';
 import { dayAndTime } from '../when.ts';
 import type { Controls } from './controls.ts';
 import { Row } from './parts.tsx';
@@ -37,6 +39,12 @@ const TROUBLES: Readonly<Record<NonNullable<UpdateState['trouble']>, readonly [w
 };
 const megabytes = (bytes: number): string => (bytes / 1_000_000).toFixed(1);
 const say = (what: string, ...args: unknown[]): void => void bridge.call(`updates.${what}`, ...args);
+
+/** Where another version is fetched by hand. */
+const page = (): Promise<void> => bridge.call('updates.page').then((address) => (typeof address === 'string' ? openPage(address) : undefined));
+
+const set = (change: { readonly auto?: boolean; readonly channel?: string }): void =>
+  void bridge.call('updates.set', change).then((kept) => kept === false && actions.fail(t('设置未保存'), '', t('重新打开 sccode 后恢复为之前的设置。')));
 
 export function useUpdates(): UpdateState | undefined {
   useEffect(follow, []);
@@ -63,7 +71,7 @@ export const updateControls = {
     if (state === undefined) return null;
     return (
       <Row id="autoUpdate" query={query ?? ''} note={state.auto ? undefined : t('仅在点击「检查更新」时查找新版本')}>
-        <Switch label={t('自动下载更新')} on={state.auto} onChange={(on) => say('set', { auto: on })} />
+        <Switch label={t('自动下载更新')} on={state.auto} onChange={(on) => set({ auto: on })} />
       </Row>
     );
   },
@@ -79,7 +87,7 @@ export const updateControls = {
             { value: 'preview', name: t('预览') },
           ]}
           value={state.channel}
-          onChange={(to) => say('set', { channel: to })}
+          onChange={(to) => set({ channel: to })}
         />
       </Row>
     );
@@ -108,7 +116,7 @@ function Now({ state }: { readonly state: UpdateState }) {
   const { phase, version = '', current, trouble, byHand } = state;
   const [open, setOpen] = useState(false);
   const button = (name: string, what: string, primary = true) => (
-    <button type="button" className={`btn small ${primary ? 'primary' : 'quiet'}`} onClick={() => say(what)}>
+    <button type="button" className={`btn small ${primary ? 'primary' : 'quiet'}`} onClick={() => (what === 'page' ? void page() : say(what))}>
       {name}
     </button>
   );

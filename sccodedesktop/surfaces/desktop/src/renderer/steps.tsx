@@ -14,7 +14,6 @@ import { duration, kindOfStep, step, stretch } from '@sccode/session/words';
 
 import { settled } from './ansi.ts';
 import { hostOf } from './address.ts';
-import { bridge } from './bridge.ts';
 import { Wave } from './controls.tsx';
 import { answerIn, memberOf } from './crewview.ts';
 import { Difference } from './difference.tsx';
@@ -31,6 +30,7 @@ import { showMemory, toggleSmallWindow } from './panels.tsx';
 import { KeptPictures } from './pictures.tsx';
 import { getPrefs } from './prefs.ts';
 import { Inked, Output } from './printed.tsx';
+import { openPage } from './saved.ts';
 import { seePage } from './shownpages.tsx';
 import { useSeconds } from './still.ts';
 import { KeptRule, Refused, StepAnswer } from './stepanswer.tsx';
@@ -196,7 +196,7 @@ function WebHits({ call }: { readonly call: CallView }) {
     <ul className="hits">
       {foundOf(call).map(({ title, url, text }) => (
         <li key={url}>
-          <button type="button" title={url} onClick={() => void bridge.openExternal(url)}>
+          <button type="button" title={url} onClick={() => void openPage(url)}>
             <small>{hostOf(url)}</small>
             <span>
               {title}
@@ -307,7 +307,7 @@ function Detail({ session, call, state }: { readonly session: string; readonly c
       <>
         {typeof args['url'] === 'string' ? (
           <p className="step-note">
-            <a href={args['url']} className="ext" onClick={(event) => (event.preventDefault(), void bridge.openExternal(String(args['url'])))}>
+            <a href={args['url']} className="ext" onClick={(event) => (event.preventDefault(), void openPage(String(args['url'])))}>
               {String(args['url'])}
             </a>
           </p>

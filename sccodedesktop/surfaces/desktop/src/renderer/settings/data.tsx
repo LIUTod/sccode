@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Response } from '@sccode/session/protocol';
 
 import { bridge } from '../bridge.ts';
+import { failure } from '../client.ts';
 import { phrase, t } from '../i18n.ts';
+import { showPlace } from '../saved.ts';
 import { More, Part, Way } from '../sections.tsx';
 import { openSessions } from '../sessionsview.ts';
 import { actions } from '../store.ts';
@@ -37,7 +39,7 @@ export const dataControls = {
     return (
       <Row id="home" query={query ?? ''}>
         <Path path={shortPath(home, bridge.platform)} whole={home} />
-        <button type="button" className="btn quiet" aria-label={t('打开文件夹')} onClick={() => void bridge.call('settings.open-home')}>
+        <button type="button" className="btn quiet" aria-label={t('打开文件夹')} onClick={() => void bridge.call('settings.open-home').catch((error: unknown) => actions.fail(t('未能打开文件夹'), error instanceof Error ? error.message : String(error)))}>
           {t('打开')}
         </button>
       </Row>
@@ -59,7 +61,7 @@ export const dataControls = {
             {state.busy ? t('正在导出…') : t('导出…')}
           </button>
         ) : (
-          <button type="button" className="btn quiet" onClick={() => void bridge.showFile(state.path!)}>
+          <button type="button" className="btn quiet" onClick={() => void showPlace(state.path!)}>
             {bridge.platform === 'darwin' ? t('在访达中显示') : t('在文件夹中显示')}
           </button>
         )}
@@ -78,15 +80,18 @@ export function Data() {
   const bringing = usePointed<HTMLDivElement>('import');
   const read = useCallback(async (clear: boolean): Promise<void> => {
     setBusy(clear);
-    const [answer, own] = await Promise.all([actions.ask({ kind: 'room', ...(clear ? { clear: true as const } : {}) }), bridge.call('settings.room', clear) as Promise<WindowRoom | undefined>]);
+    let problem: string | undefined;
+    const own = (bridge.call('settings.room', clear) as Promise<WindowRoom | undefined>).catch((error: unknown) => void (problem = error instanceof Error ? error.message : String(error)));
+    const [answer, window] = await Promise.all([actions.ask({ kind: 'room', ...(clear ? { clear: true as const } : {}) }), own]);
     setBusy(false);
+    if (clear) actions.fail(t('未能清除缓存'), failure(answer) ?? problem);
     if (!('room' in answer)) return setRoom([]);
     const kinds = new Map((answer.room as Kinds).map((one) => [one.kind as string, one.bytes]));
-    kinds.set('pictures', own?.pictures ?? 0);
-    kinds.set('caches', (kinds.get('caches') ?? 0) + (own?.cache ?? 0));
+    kinds.set('pictures', window?.pictures ?? 0);
+    kinds.set('caches', (kinds.get('caches') ?? 0) + (window?.cache ?? 0));
     // What takes no room is not listed.
     setRoom(Object.keys(KINDS).map((kind) => ({ kind, bytes: kinds.get(kind) ?? 0 })).filter((one) => one.bytes > 0));
-    if (clear) setFreed((answer.freed ?? 0) + (own?.freed ?? 0));
+    if (clear) setFreed((answer.freed ?? 0) + (window?.freed ?? 0));
   }, []);
   useEffect(() => void read(false), [read]);
   const total = (room ?? []).reduce((sum, one) => sum + one.bytes, 0);

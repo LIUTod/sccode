@@ -10,7 +10,7 @@ import { bridge } from './bridge.ts';
 import { failure } from './client.ts';
 import { t } from './i18n.ts';
 import { leftWords, removeEach, type Progress } from './picking.ts';
-import { shortPath, showWords } from './saved.ts';
+import { shortPath, showPlace, showWords } from './saved.ts';
 import { getPrefs } from './prefs.ts';
 import { actions, getState } from './store.ts';
 
@@ -130,5 +130,5 @@ export async function exportSessions(which: readonly SessionSummary[], told: Pro
     if (told(n) === true) break;
   }
   actions.fail(t('未能导出'), problem, n === 0 ? t('会话未改变。') : t('已导出 {n} 个会话。', { n }));
-  if (n > 0) actions.done(t('已导出 {n} 个会话到', { n }), { path: shortPath(folder), act: { label: showWords(), run: () => void bridge.showFile(folder) } });
+  if (n > 0) actions.done(t('已导出 {n} 个会话到', { n }), { path: shortPath(folder), act: { label: showWords(), run: () => void showPlace(folder) } });
 }

@@ -14,7 +14,6 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 
 import { growingBlocks, soleFence } from './blocks.ts';
-import { bridge } from './bridge.ts';
 import { CopiedSaid, CopyButton, copyText, useCopied } from './copying.tsx';
 import { Diagram } from './diagrams.tsx';
 import { engine } from './engines.ts';
@@ -26,6 +25,7 @@ import { Icon, type IconName } from './icons.tsx';
 import { lately } from './bytext.ts';
 import { addressOf, csvOf, foldOf, markdownTableOf, mathOf, remarkAlerts, type AlertKind } from './md.ts';
 import { reducedMotion } from './motion.ts';
+import { openPage, saveText } from './saved.ts';
 import { blockStates } from './stream.ts';
 import { partsOf, remarkMarks, remarkNumbers, type Note, type Part } from './wordparts.ts';
 import { InLink, WordPicture } from './wordpicture.tsx';
@@ -243,7 +243,7 @@ function TableBox({ whole, children }: { /** All of it is here. */ readonly whol
             {t('复制为 CSV')}
           </button>
           {/* The mark at its start tells a spreadsheet that it is UTF-8. */}
-          <button type="button" role="menuitem" data-act="export-csv" onClick={() => (closed(), void bridge.saveText(`${t('表格')}.csv`, `\uFEFF${csvOf(cells())}`))}>
+          <button type="button" role="menuitem" data-act="export-csv" onClick={() => (closed(), void saveText(`${t('表格')}.csv`, `\uFEFF${csvOf(cells())}`))}>
             {t('导出 CSV')}
           </button>
         </div>
@@ -266,7 +266,7 @@ const outward = (href: string | undefined, children: ReactNode) => (
     className={href !== undefined && /^https?:/i.test(href) ? 'outward' : undefined}
     onClick={(event) => {
       event.preventDefault();
-      if (href !== undefined) void bridge.openExternal(href);
+      if (href !== undefined) void openPage(href);
     }}
   >
     {children}
@@ -305,7 +305,7 @@ function WebPicture({ address, alt }: { readonly address: string; readonly alt: 
   // In a link, the link is what a press opens.
   if (linked) return <span className="md-img-link">{inner}</span>;
   return (
-    <button type="button" className="md-img-link" title={address} onClick={() => void bridge.openExternal(address)}>
+    <button type="button" className="md-img-link" title={address} onClick={() => void openPage(address)}>
       {inner}
     </button>
   );

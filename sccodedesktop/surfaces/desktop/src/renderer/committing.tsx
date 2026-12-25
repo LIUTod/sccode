@@ -8,13 +8,13 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { Chosen, NotDone, RepositoryView } from '@sccode/session/requests/changes';
 
-import { bridge } from './bridge.ts';
 import { Choose } from './choose.tsx';
 import type { Choice } from './chosen.ts';
 import { Waiting } from './controls.tsx';
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { change, changeRequest, commit, draftRequest, draftWords, openRequest, stop, uncommit, useIts, type Act, type Ended } from './repository.ts';
+import { openPage } from './saved.ts';
 import { actions } from './store.ts';
 
 /** In, out, or some of it; `lead`: it stands for all under it. */
@@ -76,7 +76,7 @@ export function EndedAs({ project, ended }: { readonly project: string; readonly
           <p>
             {requested.by === 'tool' ? t('合并请求已创建') : t('已在浏览器中打开预填的合并请求')}
             {requested.url === undefined ? null : (
-              <button type="button" className="link" onClick={() => void bridge.openExternal(requested.url!)}>
+              <button type="button" className="link" onClick={() => void openPage(requested.url!)}>
                 {t('打开')}
                 <Icon name="external" />
               </button>
@@ -111,7 +111,7 @@ export function EndedAs({ project, ended }: { readonly project: string; readonly
           {t('关闭')}
         </button>
         {url === undefined ? null : (
-          <button type="button" className="btn quiet small" onClick={() => void bridge.openExternal(url)}>
+          <button type="button" className="btn quiet small" onClick={() => void openPage(url)}>
             {t('打开已有的合并请求')}
           </button>
         )}
@@ -250,7 +250,7 @@ export function RequestBox({ project }: { readonly project: string }): ReactNode
   const close = (): void => change(project, { request: undefined, beside: undefined, ...(ended?.act === 'request' ? { ended: undefined } : {}) });
   const send = (): void => {
     if (request.title.trim() === '' && by === 'tool') return title.current?.focus();
-    void openRequest(project).then((page) => (page === undefined ? undefined : bridge.openExternal(page)));
+    void openRequest(project).then((page) => (page === undefined ? undefined : openPage(page)));
   };
   if (by === 'none' || commits === 0)
     return (

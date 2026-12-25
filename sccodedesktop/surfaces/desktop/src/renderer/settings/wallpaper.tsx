@@ -24,13 +24,14 @@ import { takePicture, type PictureWhy } from './picture.ts';
 import { forgetPicture, hiddenBy, ownUrl, useLook, wallState, type WallWhy } from './wall.ts';
 
 const DRAWN_NAMES: Readonly<Record<DrawnId, string>> = { aurora: phrase('极光'), mist: phrase('雾'), night: phrase('夜'), arc: phrase('弧'), orbit: phrase('轨道'), tide: phrase('潮汐'), dusk: phrase('黄昏'), field: phrase('阵列') };
-const WHY_NOT: Readonly<Record<PictureWhy, string>> = {
+const WHY_NOT: Readonly<Record<PictureWhy | 'unread', string>> = {
   format: phrase('不支持此文件。可使用 JPEG、PNG、WebP、AVIF、GIF、BMP 或 HEIC 图片。'),
   heic: phrase('本机无法读取 HEIC 图片，需先转换为 JPEG 或 PNG。'),
   big: phrase('文件超过 120 MB，需先缩小图片。'),
   huge: phrase('图片超过 1.5 亿像素，需先缩小图片。'),
   small: phrase('图片过小：短边至少需要 240 像素。'),
   broken: phrase('图片已损坏，无法打开。'),
+  unread: phrase('未能读取图片：文件不存在或没有访问权限。'),
   'not-kept': phrase('未能保存图片：磁盘可能已满或不可写。'),
 };
 const HIDDEN: Readonly<Record<WallWhy, string>> = {
@@ -149,7 +150,8 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
       if (file === undefined) return;
       setProblem(undefined);
       setBusy(true);
-      const taken = await takePicture(file);
+      // One that cannot be read (its drive is gone, no right to it) has no reason of its own.
+      const taken = await takePicture(file).catch(() => ({ why: 'unread' as const }));
       setBusy(false);
       if ('why' in taken) return setProblem(t(WHY_NOT[taken.why]));
       const { pictures: kept, backLight, backDark } = getPrefs();

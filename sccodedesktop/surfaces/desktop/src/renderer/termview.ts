@@ -12,6 +12,7 @@ import type { ITheme, Terminal } from '@xterm/xterm';
 
 import { bridge } from './bridge.ts';
 import type { TerminalEngine } from './engines/terminal.ts';
+import { openPage } from './saved.ts';
 import { cleanPaste, keyFor, typedByHand, wheelGoes, type TermKey } from './termkeys.ts';
 import type { Follow, Told } from './terminals.ts';
 
@@ -378,7 +379,7 @@ export class TermView {
 
   #open(event: MouseEvent, uri: string): void {
     // With ⌘ (Ctrl elsewhere): a plain click is the program's, or the start of a selection.
-    if ((bridge.platform === 'darwin' ? event.metaKey : event.ctrlKey) && /^https?:\/\//i.test(uri)) void bridge.openExternal(uri);
+    if ((bridge.platform === 'darwin' ? event.metaKey : event.ctrlKey) && /^https?:\/\//i.test(uri)) void openPage(uri);
   }
 
   /** What programs ask their terminal is answered beside the shell (`hands/terminal/screen.ts`); here it is let go. */

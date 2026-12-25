@@ -10,13 +10,13 @@ import type { Reached } from '@sccode/session/keys';
 import type { Response, SettingsView, Thinking } from '@sccode/session/protocol';
 
 import { Choose } from '../choose.tsx';
-import { bridge } from '../bridge.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { FIXED, LEVEL_NAMES, levelsFor } from '../levels.ts';
 import { live } from '../live.ts';
 import { tokens } from '../meters.ts';
 import { focusInput } from '../inputs.ts';
+import { openPage } from '../saved.ts';
 import { Sentence, useChanges, type Word } from '../sentence.tsx';
 import { actions, BENCH, getState, setSettings, useStore } from '../store.ts';
 import { ServiceBlock, type Uses } from './block.tsx';
@@ -86,7 +86,7 @@ export function KeyPage({ to }: { readonly to: Reached }) {
   const page = keyPageFor(to);
   if (page === undefined) return null;
   return (
-    <button type="button" className="link" title={page} data-page={page} onClick={() => void bridge.openExternal(page)}>
+    <button type="button" className="link" title={page} data-page={page} onClick={() => void openPage(page)}>
       {t('获取密钥')}
       <Icon name="external" />
     </button>

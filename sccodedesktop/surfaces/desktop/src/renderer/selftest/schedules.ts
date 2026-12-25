@@ -622,6 +622,8 @@ async function seldom(step: Walk['step']): Promise<void> {
 export const walk: AreaWalk = {
   titles: {
     'tasks-none': '還沒有定時任務',
+    'tasks-broken': '存任務的文件讀不出來',
+    'tasks-broken-said': '寫明是哪個文件，不說「暂无定时任务」',
     'tasks-none-said': '一句話，一個按鈕',
     'tasks-list': '任務窗：一張表，需要處理的在前，然後是已啟用、已停用，最後是每日上限',
     'tasks-order': '四個任務按順序：兩個要處理，一個啟用，一個停用',
@@ -824,7 +826,11 @@ export const walk: AreaWalk = {
     bench.set({ schedules: [] });
     await pause(50);
     await step('tasks-none', [['tasks-none-said', () => /暂无定时任务/.test(words('.page-none')) && all('.panel-body .btn.primary').length === 1]]);
-    bench.set({ schedules });
+    // The file they are kept in cannot be read: not told as none.
+    bench.set({ unread: 'schedules.json is not valid JSON' });
+    await until(() => present('.all-held'), 2000);
+    await step('tasks-broken', [['tasks-broken-said', () => /任务文件 schedules\.json 无法使用/.test(words('.all-held')) && !present('.page-none')]]);
+    bench.set({ schedules, unread: undefined });
     actions.closePanel();
   },
 };

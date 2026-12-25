@@ -5,7 +5,7 @@ import { t } from './i18n.ts';
 import { live } from './live.ts';
 import { favourite, type FileAt, type Opener } from './openchoice.ts';
 import { getPrefs, setPrefs } from './prefs.ts';
-import { saidSaved } from './saved.ts';
+import { saidSaved, showPlace } from './saved.ts';
 import { actions } from './store.ts';
 
 export const openers = live<{
@@ -37,7 +37,7 @@ export function openWith({ id, kind }: Opener, { project, path, line }: FileAt):
 export const openInSystem = ({ project, path }: FileAt): void =>
   void bridge.call('changes.open', project, path).then((did) => did === 'shown' && actions.say(t('该文件打开后会作为程序运行，已改为在文件夹中显示')), failed);
 /** The project's folder itself, in the system's file manager. */
-export const showProject = (project: string): void => void bridge.showFile(project);
+export const showProject = (project: string): void => void showPlace(project);
 export const showInFolder = ({ project, path }: FileAt): void => void bridge.call('changes.reveal', project, path).catch(failed);
 
 /** A copy where the person chooses. */

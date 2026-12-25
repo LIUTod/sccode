@@ -8,7 +8,6 @@ import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type K
 
 import type { GrowthView, TrialView } from '@sccode/session/protocol';
 
-import { bridge } from '../bridge.ts';
 import { Empty, Waiting } from '../controls.tsx';
 import { Confirm } from '../floating.tsx';
 import { changeLine, endTrial, growth, setGoing, useGrowth } from '../growth.ts';
@@ -17,7 +16,7 @@ import { beganWords, costWords, depthOf, endedWords, isHeading, linesOf, lineWor
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { tokens } from '../meters.ts';
-import { showWords } from '../saved.ts';
+import { showPlace, showWords } from '../saved.ts';
 import { Part } from '../sections.tsx';
 import { UpkeepSwitch } from '../settings/growing.tsx';
 import { actions, useStore } from '../store.ts';
@@ -252,7 +251,7 @@ function Using({ view, adding, onAdded }: { readonly view: GrowthView; readonly 
       count={lines.filter((row) => !isHeading(row.text)).length}
       note={t('每个会话开始时提供给 Agent')}
       side={
-        <button type="button" className="btn quiet small" data-act="seed-file" title={t('可直接编辑该文件，保存后立即生效。')} onClick={() => void bridge.showFile(path)}>
+        <button type="button" className="btn quiet small" data-act="seed-file" title={t('可直接编辑该文件，保存后立即生效。')} onClick={() => void showPlace(path)}>
           {showWords()}
         </button>
       }

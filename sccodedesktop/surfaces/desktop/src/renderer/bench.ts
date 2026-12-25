@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import type { Response, UsageView } from '@sccode/session/protocol';
 
 import { lookedBack, missedWhy, owedAfter, seenTo, waitingRows, type Been, type Doings, type Look, type Missed, type Owed, type Report, type WaitingRow } from './benchrows.ts';
+import { cutOff, failure } from './client.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
 import { getPrefs } from './prefs.ts';
@@ -32,6 +33,8 @@ export const bench = live<{
   /** `doing` has been told once. */
   readonly known: boolean;
   readonly schedules: Schedules;
+  /** Why they could not be read: none of them runs then. */
+  readonly unread?: string | undefined;
   /** What holds for all of them: paused, the tokens their runs may spend in a day and spent today. */
   readonly together: Together;
   readonly usage?: UsageView | undefined;
@@ -147,7 +150,7 @@ subscribe(() => {
 
 export async function refreshSchedules(): Promise<void> {
   const [answer, all] = await Promise.all([actions.ask({ kind: 'schedules' }), actions.ask({ kind: 'all-schedules' })]);
-  bench.set({ ...('schedules' in answer ? { schedules: answer.schedules } : {}), ...('together' in all ? { together: all.together } : {}) });
+  bench.set({ ...(cutOff(answer) ? {} : { unread: failure(answer) }), ...('schedules' in answer ? { schedules: answer.schedules } : {}), ...('together' in all ? { together: all.together } : {}) });
 }
 async function refreshUsage(): Promise<void> {
   const answer = await actions.ask({ kind: 'usage', span: 30 });

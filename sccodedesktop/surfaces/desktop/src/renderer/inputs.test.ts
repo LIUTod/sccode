@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { drafted, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, handedOver, isLong, lasting, pasteNames, pressOf, saidMore, splitQuotes, withQuotes, type Draft, type Said } from './inputs.ts';
+import { backIn, drafted, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, handedOver, isLong, lasting, pasteNames, pressOf, saidMore, splitQuotes, withQuotes, type Draft, type Said } from './inputs.ts';
 
 describe('drafts', () => {
   it('one a session; an empty one is not kept; the oldest go when there are too many', () => {
@@ -15,6 +15,22 @@ describe('drafts', () => {
     const long = drafted({}, 'a', { text: '', pastes: [{ key: '1', text: 'x'.repeat(DRAFT_CHARACTERS + 1) }] });
     expect(Object.keys(long)).toEqual(['a']);
     expect(lasting({ ...long, b: { text: 'short' } })).toEqual({ b: { text: 'short' } });
+  });
+});
+
+describe('a message that was not taken', () => {
+  const was: Draft = { text: 'fix the build', quotes: [{ text: 'line 3' }], pastes: [{ key: 'p', text: 'log' }], mentions: [{ text: '@a.ts', kind: 'file' }], chip: { kind: 'remember', name: '' } };
+  it('nothing written since: as it was', () => {
+    expect(backIn({ text: ' ' }, was)).toEqual(was);
+  });
+  it('other words written since stay, before it, with what goes with both', () => {
+    expect(backIn({ text: 'and the docs\n', quotes: [{ text: 'line 9' }], mentions: [{ text: '@b.md', kind: 'file' }] }, was)).toEqual({
+      text: 'and the docs\nfix the build',
+      quotes: [{ text: 'line 9' }, { text: 'line 3' }],
+      pastes: [{ key: 'p', text: 'log' }],
+      mentions: [{ text: '@b.md', kind: 'file' }, { text: '@a.ts', kind: 'file' }],
+      chip: { kind: 'remember', name: '' },
+    });
   });
 });
 

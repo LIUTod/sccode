@@ -16,6 +16,7 @@ import { Icon } from '../icons.tsx';
 import { useLate } from '../late.ts';
 import { keyInput, modifiersOf, ownKey, placed, type Own } from '../pagehands.ts';
 import { chooseEngine, deed, drawn, ENGINES, failureOf, input, nameOf, onPicture, pages, remember, useBrowser, visit, watch, type BrowserView, type PageView, type StepView } from '../pages.ts';
+import { openPage, showPlace } from '../saved.ts';
 import { useStore } from '../store.ts';
 import { Elsewhere, Follow, middleCloses, More } from '../tabbed.tsx';
 import { ago, clockFull } from '../when.ts';
@@ -398,7 +399,7 @@ function Bar({ page, held, field, session, picking, onPick, onGo }: { readonly p
         <Icon name="pick" />
       </button>
       {web ? (
-        <button type="button" className="icon" data-act="outside" aria-label={t('在系统浏览器中打开')} title={t('在系统浏览器中打开')} onClick={() => void bridge.openExternal(page.url)}>
+        <button type="button" className="icon" data-act="outside" aria-label={t('在系统浏览器中打开')} title={t('在系统浏览器中打开')} onClick={() => void openPage(page.url)}>
           <Icon name="external" />
         </button>
       ) : null}
@@ -931,7 +932,7 @@ function Downloads({ view }: { readonly view: BrowserView }) {
       <span className="grow">{file.name}</span>
       {file.state === 'running' ? <small>{share === undefined ? t('正在下载') : t('正在下载 {n}%', { n: share })}</small> : file.state === 'failed' ? <small className="bad">{t('下载未完成')}</small> : null}
       {file.path === undefined ? null : (
-        <button type="button" className="link" onClick={() => void bridge.showFile(file.path!)}>
+        <button type="button" className="link" onClick={() => void showPlace(file.path!)}>
           {t('在文件夹中显示')}
         </button>
       )}

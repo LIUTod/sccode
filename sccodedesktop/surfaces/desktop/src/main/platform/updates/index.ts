@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { app, net, shell } from 'electron';
+import { app, net } from 'electron';
 
 import { withoutImage } from '@sccode/service/client';
 
@@ -90,9 +90,9 @@ export function updates(kit: MainKit, waits: () => boolean, leave: () => void): 
   kit.answer('updates.wait', () => updater.wait());
   kit.answer('updates.set', (change: unknown) => {
     const { auto, channel } = (change ?? {}) as { auto?: unknown; channel?: unknown };
-    updater.set({ ...(typeof auto === 'boolean' ? { auto } : {}), ...(channel === 'stable' || channel === 'preview' ? { channel } : {}) });
+    return updater.set({ ...(typeof auto === 'boolean' ? { auto } : {}), ...(channel === 'stable' || channel === 'preview' ? { channel } : {}) });
   });
-  kit.answer('updates.page', () => updater.now.version !== undefined && void shell.openExternal(pageAddress(updater.now.version)));
+  kit.answer('updates.page', () => (updater.now.version === undefined ? undefined : pageAddress(updater.now.version)));
   return {
     beforeWindow: () => updater.beforeWindow(),
     drawn: () => {

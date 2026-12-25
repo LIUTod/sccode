@@ -46,13 +46,16 @@ export function PauseAll() {
 
 /** Why none runs by itself now, over the list, with the way to go on; nothing while they do. */
 export function Held() {
-  const { paused, problem } = bench.use((now) => now.together);
+  const { paused, problem: settings } = bench.use((now) => now.together);
+  // The file they are kept in: what is listed then is how they were.
+  const unread = bench.use((now) => now.unread);
+  const problem = settings ?? unread;
   if (paused === undefined && problem === undefined) return null;
   return (
     <div className="all-held" role="status">
       <i className={`dot ${problem === undefined ? 'hold' : 'bad'}`} />
       <span className="set-name" title={problem}>
-        <span>{problem === undefined ? t('全部定时任务已暂停') : t('设置文件 settings.json 无法使用')}</span>
+        <span>{problem === undefined ? t('全部定时任务已暂停') : settings === undefined ? t('任务文件 schedules.json 无法使用') : t('设置文件 settings.json 无法使用')}</span>
         <small>{problem === undefined ? t('{when} 起已暂停；继续后不补做错过的运行。', { when: dayAndTime(paused!) }) : t('修复前不按时运行。')}</small>
       </span>
       {problem === undefined ? <PauseAll /> : null}

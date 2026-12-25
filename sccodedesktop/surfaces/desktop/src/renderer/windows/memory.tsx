@@ -9,7 +9,6 @@ import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type Ke
 
 import type { NoteAbout, NotesView } from '@sccode/session/protocol';
 
-import { bridge } from '../bridge.ts';
 import { Choose } from '../choose.tsx';
 import { Empty, Waiting } from '../controls.tsx';
 import { projectNow } from '../extending.ts';
@@ -26,7 +25,7 @@ import { More, Part, Sectioned, Way } from '../sections.tsx';
 import { entryOf } from '../settings/entries.ts';
 import { UpkeepSwitch } from '../settings/growing.tsx';
 import { openSettings } from '../settings/nav.ts';
-import { showWords } from '../saved.ts';
+import { showPlace, showWords } from '../saved.ts';
 import { useStore } from '../store.ts';
 import { Told } from '../told.tsx';
 import { dayAndTime } from '../when.ts';
@@ -112,7 +111,7 @@ function Failing({ failing, file }: { readonly failing: NonNullable<NotesView['f
           {t('更换模型')}
         </button>
       ) : file === undefined ? null : (
-        <button type="button" className="btn quiet small" onClick={() => void bridge.showFile(file)}>
+        <button type="button" className="btn quiet small" onClick={() => void showPlace(file)}>
           {showWords()}
         </button>
       )}
@@ -161,7 +160,7 @@ function Upkeep({ view, retired, words }: { readonly view: NotesView; /** Of tho
           <span className="st">{t('{share}%（{n} / {total}）', { share, n: corrections.repeated, total: corrections.total })}</span>
         </div>
       )}
-      {kept === undefined ? null : <Way act="files" name={t('笔记文件')} note={t('可直接编辑')} value={showWords()} onPress={() => void bridge.showFile(kept)} />}
+      {kept === undefined ? null : <Way act="files" name={t('笔记文件')} note={t('可直接编辑')} value={showWords()} onPress={() => void showPlace(kept)} />}
       {retired.all.length === 0 ? null : (
         <More name={t('已停用的笔记')} now={t('{n} 条|notes', { n: retired.all.length })} open={words.length > 0 && retired.shown.length > 0}>
           {retired.shown.length === 0 ? <p className="part-none">{t('没有匹配的笔记。')}</p> : <NoteList section="retired" name={t('已停用的笔记')} rows={retired.all} shown={retired.shown} words={words} />}

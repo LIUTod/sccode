@@ -42,9 +42,17 @@ export const words: Readonly<Record<string, string>> = {
   网页操作未完成: 'Browser action not completed',
   终端操作未完成: 'Terminal action not completed',
   '未能打开文件': 'Could not open the file',
+  未能打开链接: 'Could not open the link',
+  未能打开所在文件夹: 'Could not open the folder it is in',
+  未能打开文件夹: 'Could not open the folder',
+  未能停止: 'Not stopped',
+  未能清除缓存: 'Could not clear the caches',
+  设置未保存: 'The settings were not saved',
+  '重新打开 sccode 后恢复为之前的设置。': 'The earlier settings are back when sccode is opened again.',
 
   // Why
   '另一个 sccode 正在使用此会话': 'another sccode is using this session',
+  不是网页地址: 'it is not a web address',
   '{name} 为 {size} MB，附件上限为 {most} MB': '{name} is {size} MB; attachments can be up to {most} MB',
   '项目文件夹不存在：{folder}': 'project folder not found: {folder}',
   '模型「{name}」未配置': 'the model “{name}” is not set up',

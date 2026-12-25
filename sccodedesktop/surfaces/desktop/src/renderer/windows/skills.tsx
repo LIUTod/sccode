@@ -9,7 +9,6 @@ import { memo, useDeferredValue, useEffect, useId, useLayoutEffect, useRef, useS
 import type { SkillFile, SkillGone, SkillVersionView, SkillView } from '@sccode/session/protocol';
 
 import { useAnswer } from '../answer.ts';
-import { bridge } from '../bridge.ts';
 import { Switch, Waiting } from '../controls.tsx';
 import { backSkill, bringVersion, extending, lookAt, newSkill, pickAndLook, projectNow, removeSkill, showPart, turnSkill, watch, type SkillList } from '../extending.ts';
 import { skillLine, tail } from '../extendwords.ts';
@@ -18,6 +17,7 @@ import { Against, Said } from '../growthparts.tsx';
 import { phrase, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { MidPath } from '../midpath.tsx';
+import { showPlace } from '../saved.ts';
 import { More, Part, Sectioned } from '../sections.tsx';
 import { actions, useStore } from '../store.ts';
 import { stamp } from '../when.ts';
@@ -261,7 +261,7 @@ function SkillOpen({ id, skill, kept }: { readonly id: string; readonly skill: S
             {skill.aside === undefined ? t('恢复使用新版本') : t('恢复使用')}
           </button>
         )}
-        <button type="button" className="btn quiet small" onClick={() => void bridge.showFile(skill.path)}>
+        <button type="button" className="btn quiet small" onClick={() => void showPlace(skill.path)}>
           {t('打开文件夹')}
         </button>
         {skill.place === 'home' ? (

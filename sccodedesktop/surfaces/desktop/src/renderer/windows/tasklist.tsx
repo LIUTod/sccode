@@ -97,6 +97,7 @@ const New = () => (
 export function TaskList({ schedules }: { readonly schedules: Schedules }) {
   const lasts = useLastRuns(DAYS);
   const held = useHeld();
+  const unread = bench.use((now) => now.unread !== undefined);
   const projects = useStore((state) => state.projectViews);
   const now = useMinute(schedules.length > 0);
   const [query, setQuery] = useState('');
@@ -203,11 +204,13 @@ export function TaskList({ schedules }: { readonly schedules: Schedules }) {
       <TasksPage name={t('定时任务')}>
         <Unsaved />
         <Held />
-        <div className="page-none">
-          <p>{t('暂无定时任务。')}</p>
-          <New />
-          <small>{t('也可在会话中说明，例如「每天 9:00 运行测试」。')}</small>
-        </div>
+        {unread ? null : (
+          <div className="page-none">
+            <p>{t('暂无定时任务。')}</p>
+            <New />
+            <small>{t('也可在会话中说明，例如「每天 9:00 运行测试」。')}</small>
+          </div>
+        )}
       </TasksPage>
     );
   const rows = lasts === undefined ? [] : [...parts.needs.map((one) => ({ id: one.id, row: () => needs(one, lasts) })), ...parts.on.map((one) => ({ id: one.id, row: () => on(one, lasts) })), ...parts.off.map((one) => ({ id: one.id, row: () => off(one, lasts) }))];

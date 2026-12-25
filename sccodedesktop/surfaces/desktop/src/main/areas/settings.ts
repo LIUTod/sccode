@@ -62,7 +62,10 @@ export function settings(kit: MainKit): void {
     const picked = window === undefined ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(window, options);
     return picked.canceled ? undefined : picked.filePaths[0];
   });
-  kit.answer('settings.open-home', () => (kit.selftest === undefined ? shell.openPath(kit.home) : ''));
+  kit.answer('settings.open-home', async () => {
+    const failed = kit.selftest === undefined ? await shell.openPath(kit.home) : '';
+    if (failed !== '') throw new Error(failed);
+  });
 
   // The window's own room: the pictures kept, and what Chromium keeps to show pages sooner, which is made again.
   const cache = async (): Promise<number> => (await kit.window()?.webContents.session.getCacheSize().catch(() => 0)) ?? 0;

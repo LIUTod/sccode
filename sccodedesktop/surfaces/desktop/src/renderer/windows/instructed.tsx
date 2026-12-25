@@ -5,11 +5,10 @@ import { Fragment, useMemo, type ReactNode } from 'react';
 import type { Told } from '@sccode/session/requests/work';
 import { toldFiles } from '@sccode/session/toldfiles';
 
-import { bridge } from '../bridge.ts';
 import { t } from '../i18n.ts';
 import { openFile } from '../projectfiles.ts';
 import { nameIn } from '../review.ts';
-import { shortPath, showWords } from '../saved.ts';
+import { shortPath, showPlace, showWords } from '../saved.ts';
 import { own } from '../settings/instructions.ts';
 import { openSettings } from '../settings/nav.ts';
 import { useOwn } from '../settings/personal.tsx';
@@ -26,7 +25,7 @@ export function Instructed({ session, told }: { readonly session: SessionState; 
     path === mine
       ? [shortPath(path), t('在设置中打开'), () => openSettings('memory', 'personal')]
       : inside(path) === path
-        ? [shortPath(path), showWords(), () => void bridge.showFile(path)]
+        ? [shortPath(path), showWords(), () => void showPlace(path)]
         : [inside(path), t('在「文件」中打开'), () => openFile(session, inside(path))];
   const links = (paths: readonly string[]): ReactNode =>
     paths.map((path, at) => {

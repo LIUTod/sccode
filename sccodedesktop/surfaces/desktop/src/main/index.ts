@@ -6,6 +6,7 @@
 
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -441,12 +442,17 @@ ipcMain.handle('sccode:pick-files', async () => {
   const picked = win === undefined ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(win, options);
   return picked.canceled ? [] : picked.filePaths;
 });
-ipcMain.handle('sccode:open-external', (_event, url: unknown) => {
+// These two are answered once it is known whether it could be done: the page says when not (`renderer/saved.ts`).
+ipcMain.handle('sccode:open-external', async (_event, url: unknown) => {
+  if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new Error('not the address of a page');
   // The self-test presses such links too: nobody's browser opens for it.
-  if (typeof url === 'string' && /^https?:\/\//.test(url) && selftest === undefined) void shell.openExternal(url);
+  if (selftest === undefined) await shell.openExternal(url);
 });
-ipcMain.handle('sccode:show-file', (_event, path: unknown) => {
-  if (typeof path === 'string') shell.showItemInFolder(path);
+ipcMain.handle('sccode:show-file', async (_event, path: unknown) => {
+  if (typeof path !== 'string') return;
+  // Of a place that is not there the system says nothing.
+  await stat(path);
+  if (selftest === undefined) shell.showItemInFolder(path);
 });
 // As they are when a page begins, also one loaded again after changes: it waits for them, so its first frame has them.
 ipcMain.on('sccode:prefs', (event) => (event.returnValue = prefs));
@@ -455,11 +461,8 @@ ipcMain.handle('sccode:set-prefs', (_event, patch: unknown) => {
   kept = { ...kept, ...(patch as Prefs) };
   prefs = { ...prefs, ...(patch as Prefs) };
   applyPrefs(win);
-  try {
-    keepFile(prefsFile(), JSON.stringify(kept, null, 2));
-  } catch {
-    // Settings that cannot be kept last until the app closes.
-  }
+  // Settings that cannot be kept last until the app closes: the page says so.
+  keepFile(prefsFile(), JSON.stringify(kept, null, 2));
 });
 // A notification clicked: the window comes to the front.
 ipcMain.handle('sccode:focus', () => showWindow());

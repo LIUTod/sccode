@@ -84,7 +84,7 @@ async function documents({ step }: Walk): Promise<void> {
     ['answer-drag-moves', () => Math.abs(moved.left - zoomed.left + 80) < 1.5 && Math.abs(moved.top - zoomed.top - 60) < 1.5],
   ]);
   one<HTMLButtonElement>('[data-act="export-svg"]')?.click();
-  await pause(500);
+  const exported = await until(() => (one('.notices')?.textContent ?? '').includes('已导出到'), 5000);
   const clipboard = ownClipboard();
   const copies = (): string => one('[data-act="copy-picture"]')?.textContent ?? '';
   one<HTMLButtonElement>('[data-act="copy-picture"]')?.click();
@@ -95,6 +95,7 @@ async function documents({ step }: Walk): Promise<void> {
   one<HTMLButtonElement>('[data-act="copy-picture"]')?.click();
   await until(() => copies() === '未能复制', 5000);
   await step('answer-viewer-copied', [
+    ['answer-exported', () => exported],
     ['answer-picture-there', () => taken[0] === '已复制' && taken[1] instanceof Blob && taken[1].type === 'image/png' && taken[1].size > 1000],
     ['answer-picture-refused', () => copies() === '未能复制' && clipboard.copied.length === 1],
   ]);
@@ -122,6 +123,31 @@ async function documents({ step }: Walk): Promise<void> {
   await step('answer-narrow-diagram', []);
   setPrefs({ theme: 'dark', language: 'zh' });
   await sizeTo();
+}
+
+/** A link the window opens nowhere: pressed, it says so, with the address to copy. */
+async function links({ step }: Walk): Promise<void> {
+  say('回答：链接');
+  await ended();
+  const [mail, page] = all('.md a.outward, .md a[href^="mailto:"]').slice(-2);
+  page?.click();
+  await pause(300);
+  const quiet = !present('.banner.card');
+  mail?.focus();
+  mail?.click();
+  await until(() => present('.banner.card'), 3000);
+  const said = (): string => one('.banner.card')?.textContent ?? '';
+  await step('answer-link', [
+    ['answer-link-said', () => said().includes('未能打开链接：不是网页地址') && said().includes('mailto:platform@example.com')],
+    ['answer-link-quiet', () => quiet],
+  ]);
+  await sizeTo(380, 760);
+  setPrefs({ theme: 'light', language: 'en' });
+  await pause(300);
+  await step('answer-link-narrow', [['answer-fits', () => document.documentElement.scrollWidth <= innerWidth && whole('.banner.card')]]);
+  setPrefs({ theme: 'dark', language: 'zh' });
+  await sizeTo();
+  actions.closeProblem();
 }
 
 /** Pictures in an answer: the project's own are shown and open large; what is too large, gone or outside is named. */
@@ -288,6 +314,8 @@ export const walk: AreaWalk = {
     'answer-viewer': '流程圖鋪滿窗口：先適合窗口', 'answer-viewer-reached': '標題和按鈕不被系統的按鈕壓住，點得到', 'answer-viewer-fits': '整張在畫布裡', 'answer-viewer-moved': '滾輪縮放、拖動平移', 'answer-wheel-zooms': '滾輪放大', 'answer-wheel-point': '指著的那一點不動', 'answer-drag-moves': '拖多少走多少',
     'answer-viewer-copied': '複製為圖片：剪貼板收下了一次，拒絕了一次', 'answer-picture-there': '收下時寫著已複製，那裡是一張圖片', 'answer-picture-refused': '拒絕時寫著未能複製',
     'answer-copy-refused': '代碼的複製按鈕：剪貼板拒絕', 'answer-copy-said': '按鈕那裡寫著未能複製', 'answer-copy-taken': '代碼的複製按鈕：剪貼板收下', 'answer-copy-there': '寫著已複製，內容在剪貼板裡',
+    'answer-exported': '導出 SVG 之後寫著導出到哪裡',
+    'answer-link': '點一個不是網頁的鏈接：寫明沒打開', 'answer-link-said': '寫著原因和地址', 'answer-link-quiet': '點網頁的鏈接，什麼都不寫', 'answer-link-narrow': '沒打開的鏈接：380 寬、淺色、英文',
     'answer-viewer-source': '源碼', 'answer-source': '原文', 'answer-narrow': '480 寬、淺色、英文', 'answer-fits': '沒有東西出界', 'answer-narrow-diagram': '480 寬：流程圖',
     'answer-pictures': '回答裡的本地圖片：項目裡的直接顯示', 'answer-pictures-two': '兩張都在（PNG 和 SVG）', 'answer-pictures-whole': '原比例', 'answer-pictures-named': '顯示不了的寫名字', 'answer-picture-big': '太大：名字、大小、「打开」', 'answer-picture-none': '沒有的、在項目外的：「图片无法显示」', 'answer-picture-web': '網上的圖仍是鏈接',
     'answer-picture-large': '點開放大', 'answer-picture-larger': '比原處大', 'answer-picture-held': '焦點在大圖上', 'answer-picture-saved': '大圖：另存為', 'answer-picture-save': '存成一個圖片文件，名字帶時間', 'answer-pictures-narrow': '圖片：480 寬、淺色、英文', 'answer-picture-back': 'Esc 關掉，焦點回到原處',
@@ -300,6 +328,7 @@ export const walk: AreaWalk = {
     await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
     await actions.choose('mode', 'trust');
     await documents(walk);
+    await links(walk);
     await picturesShown(walk);
     await following(walk);
     await questions(walk);
