@@ -655,3 +655,79 @@ describe('a side question whose record cannot be written', () => {
     }
   });
 });
+
+/**
+ * Each line of a turn in its place, refused or in the file with nothing sure of it, that one alone or all from there until
+ * the turn is over: with room again and one more question, the record is whole and says of the turn what was told.
+ */
+describe.each([['refused', 'full'], ['in the file, though making sure of it failed', 'unsure']] as const)('whatever line is %s', (_, how) => {
+  const READS = [{ tool: 'read', args: { path: 'a.txt' } }, { tool: 'read', args: { path: 'b.txt' } }];
+  const answers = (): Answer[] => [said('First.', READS), said('Done.')];
+
+  /** Every line in its place, until one is not reached; `turn` gives what is wrong. */
+  async function each(turn: (disk: Disk) => Promise<string[]>): Promise<void> {
+    const wrong: string[] = [];
+    let reached = 0;
+    for (const stays of [false, true]) {
+      for (let place = 0; ; place += 1) {
+        let count = -1;
+        let hit: Fact | undefined;
+        const disk: Disk = { full: () => false, unsure: () => false };
+        disk[how] = (fact) => {
+          // The first of a record says what it is: without them none is opened.
+          if (fact.kind === 'session' || fact.kind === 'set') return false;
+          count += 1;
+          if (count !== place && !(stays && hit !== undefined)) return false;
+          hit ??= fact;
+          return true;
+        };
+        const found = await turn(disk);
+        if (hit === undefined) break;
+        reached += 1;
+        wrong.push(...found.map((one) => `${hit!.kind} (${String(place)}${stays ? ' on' : ''}): ${one}`));
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(reached).toBeGreaterThan(20);
+  }
+  /** `told`: how each turn it has ended, as it was told. */
+  const wrongIn = (lines: readonly Line[], told: readonly string[]): string[] => {
+    const { broken, unfinished } = check(lines);
+    const ends = lines.flatMap((line) => (line.kind === 'turn-end' ? [line.reason] : []));
+    return [...broken, ...(unfinished ? ['a turn has no end'] : []), ...(ends.join() === told.join() ? [] : [`told ${told.join()}, the record has ${ends.join()}`])];
+  };
+
+  it('of a session', async () => {
+    await each(async (disk) => {
+      const steps = answers();
+      const { session, model, told } = setup(Array.from({ length: 6 }, () => () => steps.shift() ?? said('More.')), { snapshots: false, io: on(disk) });
+      await session.send('Look into it.');
+      disk.full = disk.unsure = () => false;
+      const began = session.lines().some((line) => line.kind === 'turn-start');
+      await session.send('And then?');
+      // Words the record had refused wait, and go after that one.
+      await until(() => !session.running && session.later().length === 0);
+      await session.close();
+      const ended = told.flatMap((event) => (event.kind === 'turn' && event.end !== undefined ? [event.end.reason] : [])).slice(began ? 0 : 1);
+      const open = model.requests.at(-1)!.messages.reduce((calls, message) => calls + (message.role === 'assistant' ? message.calls.length : message.role === 'tool' ? -1 : 0), 0);
+      return [...wrongIn(session.lines(), ended), ...(open === 0 ? [] : ['a call was given to the model without its result'])];
+    });
+  }, 4 * LONG_MS);
+
+  it('of a side question', async () => {
+    const { session } = setup([() => said('Main.')]);
+    await session.send('Do it.');
+    await each(async (disk) => {
+      const steps = answers();
+      const heard: SideEvent[] = [];
+      const side = openSide({ ...session.aside(), model: { ask: async () => steps.shift() ?? said('More.') } }, (event) => heard.push(event), undefined, on(disk));
+      const end = await side.ask('Why?');
+      disk.full = disk.unsure = () => false;
+      const began = side.lines().some((line) => line.kind === 'turn-start');
+      const next = await side.ask('And then?');
+      await side.close();
+      const unheard = side.lines().filter((line) => line.kind !== 'session' && line.kind !== 'set' && !heard.some((event) => event.kind === 'line' && event.line.line === line.line));
+      return [...wrongIn(side.lines(), [...(began ? [end.reason] : []), next.reason]), ...unheard.map((line) => `${line.kind} was not shown`)];
+    });
+  }, 4 * LONG_MS);
+});
