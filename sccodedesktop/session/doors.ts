@@ -30,8 +30,8 @@ const DOORS: Readonly<Record<string, Door>> = {
     tells: true,
   },
   schedule: {
-    entries: ['schedule.add', 'schedule.list', 'schedule.remove'],
-    says: 'schedule.add, schedule.list, schedule.remove: a task run in this project at set times, every hour to every month or once, with no one there.',
+    entries: ['schedule.add', 'schedule.change', 'schedule.list', 'schedule.remove'],
+    says: 'schedule.add, schedule.change, schedule.list, schedule.remove: tasks run unwatched in this project at set times, hourly to monthly or once.',
   },
   goal: {
     entries: ['goal.set', 'goal.done', 'goal.blocked'],

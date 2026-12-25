@@ -1,10 +1,10 @@
 /**
  * Schedules from code (`home/store/schedules.ts`): library entries a script or the model reaches through the
- * `sccode` command. Setting one up needs the person's yes (it will run when no one is watching); taking one away
- * does not.
+ * `sccode` command. Setting one up, or changing one to do more, needs the person's yes (it will run when no one is
+ * watching); taking one away, or letting it do less, does not.
  */
 
-import { addSchedule, badEvery, DEFAULT_RUN_BUDGET, localZone, next, readSchedules, readSettings, removeSchedule, startOf, type Every, type Home, type Schedule } from '@sccode/home/store';
+import { addSchedule, badEvery, changeSchedule, DEFAULT_RUN_BUDGET, lastRuns, localZone, next, readSchedules, readSettings, removeSchedule, startOf, type Every, type Home, type RunEnd, type Schedule, type ScheduleRun } from '@sccode/home/store';
 import type { Decision, Lock } from '@sccode/hands';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
@@ -66,14 +66,38 @@ const dayAndMinute = (at: Date, timeZone: string): string => {
   return `${part['weekday']!} ${part['year']!}-${part['month']!}-${part['day']!} ${part['hour']!}:${part['minute']!}`;
 };
 
+/** How a run ended, said to the model. */
+const ENDED: Readonly<Record<RunEnd['state'], string>> = { done: 'done', failed: 'failed', stopped: 'stopped', budget: 'its budget ran out', cut: 'cut off', lost: 'cut off' };
+/** The last words of a run in the list: enough to see what came of it; `recall` has the whole of its session. */
+const SAID = 160;
+/** When a schedule last ran, and what came of it as far as that is written down. */
+function lastRan({ due, at, session, end }: ScheduleRun): string {
+  const how = end === undefined ? '' : `: ${end.capped === true ? 'the daily limit for schedules ended it' : ENDED[end.state]}${end.error === undefined ? '' : `: ${end.error.split('\n')[0]!}`}${end.refused === undefined ? '' : `, ${String(end.refused)} ${end.refused === 1 ? 'thing' : 'things'} refused for want of a yes`}${end.said === undefined || end.error !== undefined ? '' : `; it said: ${end.said.length > SAID ? `${end.said.slice(0, SAID - 1)}…` : end.said}`}`;
+  return `last ran ${localMinute(new Date(due ?? at))}${how} (session ${session!})`;
+}
+
+/** `every`, as the hands that take one describe it. */
+const EVERY = '{"kind":"hour","minute":15} | {"kind":"day","at":"09:00"} | {"kind":"week","day":1,"at":"09:00"} (1 is Monday) | {"kind":"once","at":"2026-12-18T09:00"} | {"kind":"rule","rule":"FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0"}';
+
 export function scheduleHands(setup: ScheduleSetup): Hand[] {
   /** The person paused all of them: a time said beside it would not hold. */
-  const paused = (): string => {
+  const pausedAll = (): string => {
     try {
       return readSettings(setup.home).schedules?.paused === undefined ? '' : ' The person has paused all schedules: none runs until they go on.';
     } catch {
       return '';
     }
+  };
+
+  /** Why nothing can run by that from now on; undefined when it can. */
+  const never = (every: Every, zone: string): string | undefined => {
+    const bad = badEvery(every);
+    if (bad !== undefined) return `${bad}.`;
+    const now = setup.now();
+    const minute = new Date(now);
+    minute.setSeconds(0, 0);
+    if (every.kind === 'once' && next(every, new Date(minute.getTime() - 1), zone) === undefined) return `${every.at.replace('T', ' ')} has passed (it is ${localMinute(now)} here).`;
+    return every.kind === 'rule' && next(every, now, zone, now) === undefined ? 'by that rule it never runs from now on.' : undefined;
   };
 
   const add: Hand = {
@@ -86,7 +110,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
         task: { type: 'string', description: 'What each run is to do, with everything it needs to know.' },
         every: {
           type: 'object',
-          description: '{"kind":"hour","minute":15} | {"kind":"day","at":"09:00"} | {"kind":"week","day":1,"at":"09:00"} (1 is Monday) | {"kind":"once","at":"2026-12-18T09:00"} | {"kind":"rule","rule":"FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0"}',
+          description: EVERY,
         },
         budget: { type: 'number', description: 'Tokens each run may spend.' },
       },
@@ -99,14 +123,9 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       if (typeof args.task !== 'string' || args.task.trim() === '') return { ok: false, text: 'Not scheduled: give the task.' };
       if (typeof args.every !== 'object' || args.every === null) return { ok: false, text: 'Not scheduled: say when (every).' };
       const every = args.every as Every;
-      const bad = badEvery(every);
-      if (bad !== undefined) return { ok: false, text: `Not scheduled: ${bad}.` };
       const zone = setup.timeZone ?? localZone();
-      const now = setup.now();
-      const minute = new Date(now);
-      minute.setSeconds(0, 0);
-      if (every.kind === 'once' && next(every, new Date(minute.getTime() - 1), zone) === undefined) return { ok: false, text: `Not scheduled: ${every.at.replace('T', ' ')} has passed (it is ${localMinute(now)} here).` };
-      if (every.kind === 'rule' && next(every, now, zone, now) === undefined) return { ok: false, text: 'Not scheduled: by that rule it never runs from now on.' };
+      const bad = never(every, zone);
+      if (bad !== undefined) return { ok: false, text: `Not scheduled: ${bad}` };
       const budget = typeof args.budget === 'number' && args.budget > 0 ? Math.floor(args.budget) : DEFAULT_RUN_BUDGET;
       const when = describeEvery(every);
       const decision = await setup.lock.check({ kind: 'unattended', what: `${when} in ${setup.project}, each run spending at most ${String(budget)} tokens: ${args.task.trim()}` }, ctx.signal);
@@ -115,26 +134,81 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       if (!decision.allow) return { ok: false, text: `Not scheduled. ${decision.note ?? 'The lock said no.'}` };
       const schedule = addSchedule(setup.home, { project: setup.project, task: args.task.trim(), every, budget, timeZone: zone }, setup.now());
       const first = next(every, setup.now(), zone, new Date(schedule.created));
-      return { ok: true, text: `Scheduled ${schedule.id}: ${when} (${zone}), in ${setup.project}, each run spending at most ${String(budget)} tokens.${first === undefined ? '' : ` First run: ${dayAndMinute(first, zone)}.`}${paused()}` };
+      return { ok: true, text: `Scheduled ${schedule.id}: ${when} (${zone}), in ${setup.project}, each run spending at most ${String(budget)} tokens.${first === undefined ? '' : ` First run: ${dayAndMinute(first, zone)}.`}${pausedAll()}` };
+    },
+  };
+
+  const change: Hand = {
+    name: 'schedule.change',
+    description: 'Change a schedule of this project, by its id: only what is given; the runs it has made stay with it. Needs the person\'s yes, unless it only runs less: paused, a smaller budget.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        task: { type: 'string', description: 'What each run is to do from now on, whole.' },
+        every: { type: 'object', description: EVERY },
+        budget: { type: 'number', description: 'Tokens each run may spend.' },
+        name: { type: 'string', description: 'What the person sees it called.' },
+        paused: { type: 'boolean', description: 'true: it does not run until it goes on again.' },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    concurrent: false,
+    async run(raw, ctx): Promise<HandResult> {
+      const args = raw as { id?: unknown; task?: unknown; every?: unknown; budget?: unknown; name?: unknown; paused?: unknown };
+      if (typeof args.id !== 'string') return { ok: false, text: 'Give the id.' };
+      const had = readSchedules(setup.home).find((entry) => entry.id === args.id);
+      if (had === undefined) return { ok: false, text: `There is no schedule ${args.id}.` };
+      const not = (why: string): HandResult => ({ ok: false, text: `Not changed: ${why}` });
+      // Another project's work is the person's to change, not this session's.
+      if (had.project !== setup.project) return not(`${had.id} runs in ${had.project}, not in this project; the person can change it.`);
+      const task = typeof args.task === 'string' ? args.task.trim() : undefined;
+      const name = typeof args.name === 'string' ? args.name.trim() : undefined;
+      const every = typeof args.every === 'object' && args.every !== null ? (args.every as Every) : undefined;
+      const budget = typeof args.budget === 'number' ? args.budget : undefined;
+      const paused = typeof args.paused === 'boolean' ? args.paused : undefined;
+      if ([task, name, every, budget, paused].every((one) => one === undefined)) return not('give what is to be different: task, every, budget, name or paused.');
+      if (task === '') return not('the task is empty.');
+      if (budget !== undefined && !(Number.isInteger(budget) && budget > 0)) return not('the budget is a whole number of tokens above zero.');
+      const zone = had.timeZone ?? setup.timeZone ?? localZone();
+      const bad = every === undefined ? undefined : never(every, zone);
+      if (bad !== undefined) return not(bad);
+      const is = { every: every ?? had.every, budget: budget ?? had.budget, task: task ?? had.task };
+      const spending = `each run spending at most ${String(is.budget)} tokens`;
+      if ((task !== undefined && task !== had.task) || every !== undefined || is.budget > had.budget || (paused === false && had.paused !== undefined)) {
+        const decision = await setup.lock.check({ kind: 'unattended', what: `${describeEvery(is.every)} in ${setup.project}, ${spending}: ${is.task} (${had.id}, until now ${had.paused === undefined ? '' : 'paused, '}${describeEvery(had.every)}, at most ${String(had.budget)} tokens: ${had.task})` }, ctx.signal);
+        if (ctx.signal.aborted) return not('stopped.');
+        recordGate(ctx, decision);
+        if (!decision.allow) return { ok: false, text: `Not changed. ${decision.note ?? 'The lock said no.'}` };
+      } else ctx.gate({ allow: true, by: 'rule', rule: 'removes' });
+      const now = setup.now();
+      const changed = changeSchedule(setup.home, had.id, { ...(task === undefined ? {} : { task }), ...(name === undefined ? {} : { name: name === '' ? null : name }), ...(every === undefined ? {} : { every, timeZone: zone }), ...(budget === undefined ? {} : { budget }), ...(paused === undefined ? {} : { paused }) }, now);
+      if (changed === undefined) return { ok: false, text: `There is no schedule ${had.id}.` };
+      const { next: at } = scheduleView(changed, now);
+      return { ok: true, text: `Changed ${had.id}: ${describeEvery(changed.every)} (${zone}), in ${setup.project}, ${spending}.${changed.paused !== undefined ? ' It is paused: it does not run until it goes on.' : at === undefined ? '' : ` Next run: ${dayAndMinute(new Date(at), zone)}.${pausedAll()}`}` };
     },
   };
 
   const list: Hand = {
     name: 'schedule.list',
-    description: 'The schedules set up in sccode, in every project: when each runs, where, what, and when it last ran.',
+    description: 'The schedules set up in sccode, in every project: when each runs, where, what, and how it last went.',
     parameters: { type: 'object', properties: {}, additionalProperties: false },
     concurrent: true,
     async run(): Promise<HandResult> {
       const all = readSchedules(setup.home);
       if (all.length === 0) return { ok: true, text: 'No schedules.' };
+      // Times that were not run have no session; they are kept with the schedule (`missed`).
+      const runs = new Map(lastRuns(setup.home, all.map((entry) => entry.id), true).map((run) => [run.schedule, run]));
       return {
         ok: true,
         text: [
-          ...(paused() === '' ? [] : [paused().trim()]),
+          ...(pausedAll() === '' ? [] : [pausedAll().trim()]),
           ...all.map((entry) => {
-            const ran = entry.last === undefined || entry.missed?.at === entry.last ? '' : ` · last ran ${localMinute(new Date(entry.last))}`;
+            const run = runs.get(entry.id);
+            const ran = run !== undefined ? ` · ${lastRan(run)}` : entry.last === undefined || entry.missed?.at === entry.last ? '' : ` · last ran ${localMinute(new Date(entry.last))}`;
             const missed = entry.missed === undefined ? '' : ` · did not run at ${localMinute(new Date(entry.missed.at))}: ${entry.missed.why}`;
-            return `${entry.id} · ${describeEvery(entry.every)} · ${entry.project} · ${entry.task}${ran}${missed}`;
+            return `${entry.id} · ${describeEvery(entry.every)} · ${entry.project} · ${entry.task}${entry.paused === undefined ? '' : ' · paused'}${ran}${missed}`;
           }),
         ].join('\n'),
       };
@@ -160,5 +234,5 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
     },
   };
 
-  return [add, list, remove];
+  return [add, change, list, remove];
 }

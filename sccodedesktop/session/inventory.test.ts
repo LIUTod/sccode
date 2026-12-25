@@ -62,6 +62,8 @@ const LIBRARY = [
   'recall',
   'remember',
   'schedule.add',
+  // Taken away and set up again to be changed, a schedule lost its runs and asked the person as if it were new.
+  'schedule.change',
   'schedule.list',
   'schedule.remove',
   // A session's own terminals, and the person's to read (`hands/terminal/`).

@@ -1,5 +1,5 @@
 ######## macOS
-Bytes: 15,137, of them the system text 4,491, the tools 7,799, the project and the session 1,565, the turn 1,186.
+Bytes: 15,136, of them the system text 4,490, the tools 7,799, the project and the session 1,565, the turn 1,186.
 
 ==== the request, besides what follows
 {"model":"made-up","stream":true,"stream_options":{"include_usage":true}}
@@ -35,7 +35,7 @@ You are sccode: an agent working on this person's computer, in their projects, w
 - Models a member can be given (member's model): main (made-up, 200,000 tokens), small (made-up-small, 64,000 tokens).
 - The `sccode` command, in the shell, reaches the library: `sccode call <name> '<json arguments>'` calls one, `sccode list <name, or how it begins>` shows its arguments. In Python: sccode.call(name, args). Only what is printed comes back to you.
   - web.fetch {url}: Fetch a web page or file over http(s).
-  - schedule.add, schedule.list, schedule.remove: a task run in this project at set times, every hour to every month or once, with no one there.
+  - schedule.add, schedule.change, schedule.list, schedule.remove: tasks run unwatched in this project at set times, hourly to monthly or once.
   - about {topic?}: What sccode can do, what it does by itself, and where in the window, for when the person asks.
   - goal.set, goal.done, goal.blocked: a task of this session worked on turn after turn with no one there, until it is done, needs the person, or its budget runs out.
   - jobs.list, jobs.stop {id}: your commands in the background.
@@ -435,7 +435,7 @@ Edited src/cart.js:
      3	}
 
 ######## Linux: what differs
-Bytes: 15,141, of them the system text 4,500, the tools 7,799, the project and the session 1,560, the turn 1,186.
+Bytes: 15,140, of them the system text 4,499, the tools 7,799, the project and the session 1,560, the turn 1,186.
 ---- system
 - - This computer: macOS 26.5 (arm64); commands run in zsh.
 - - sccode's home is /Users/ada/.sccode; nothing there can be written except your skills folder.
@@ -456,7 +456,7 @@ Bytes: 15,141, of them the system text 4,500, the tools 7,799, the project and t
 + - The project: /home/ada/shop, a git repository on branch main.
 
 ######## Windows: what differs
-Bytes: 15,039, of them the system text 4,363, the tools 7,799, the project and the session 1,595, the turn 1,186.
+Bytes: 15,038, of them the system text 4,362, the tools 7,799, the project and the session 1,595, the turn 1,186.
 ---- system
 - - This computer: macOS 26.5 (arm64); commands run in zsh.
 - - Commands are shut in by the system: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, also in the folder a program keeps for itself in the home. writable opens the folders it names, unconfined all but sccode's home; both ask the person.
@@ -479,7 +479,7 @@ Bytes: 15,039, of them the system text 4,363, the tools 7,799, the project and t
 + - The project: C:\Users\Ada\shop, a git repository on branch main.
 
 ######## a member, on macOS: what differs
-Bytes: 12,035, of them the system text 3,370, the tools 5,350, the project and the session 2,033, the turn 1,186.
+Bytes: 12,034, of them the system text 3,369, the tools 5,350, the project and the session 2,033, the turn 1,186.
 ---- system
 - - The person reads this session in the sccode window, where answers are drawn as Markdown: tables, task lists, alerts (> [!NOTE], > [!TIP], > [!WARNING], > [!CAUTION]), math in $…$ and $$…$$; mermaid code blocks are drawn as diagrams. A question put with ask comes up as a card, its options chosen with one key; one written in an answer is only text.
 - - The person can open terminals in that window, numbered in one row with yours (terminal.open). Theirs you can read, not type into; yours they see, and take over by typing in them.

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { addSchedule, changeSettings, openHome, readRecord, readSchedules, sessionFolder } from '@sccode/home/store';
+import { addSchedule, changeSchedule, changeSettings, noteRun, noteRunEnds, openHome, readRecord, readRuns, readSchedules, sessionFolder } from '@sccode/home/store';
 import { lockOf, placesFor, type Confinement, type Mode } from '@sccode/hands';
 import type { Answer, HandContext, Model } from '@sccode/kernel';
 
@@ -40,8 +40,9 @@ function hands(mode: Mode, answer: boolean | undefined) {
   const home = openHome(join(dir, '.sccode'), APP_SEED);
   const asked: string[] = [];
   const lock = lockOf({ places: placesFor({ project: join(dir, 'p'), home: home.root }), confinement: notShutIn, mode: () => mode, ask: async (question) => (asked.push(question.why), answer) });
-  const [add, list, remove] = scheduleHands({ home, project: join(dir, 'p'), lock, now: () => new Date(2026, 11, 17, 10) });
-  return { home, asked, add: add!, list: list!, remove: remove!, project: join(dir, 'p') };
+  const its = scheduleHands({ home, project: join(dir, 'p'), lock, now: () => new Date(2026, 11, 17, 10) });
+  const hand = (name: string) => its.find((one) => one.name === `schedule.${name}`)!;
+  return { home, asked, add: hand('add'), change: hand('change'), list: hand('list'), remove: hand('remove'), project: join(dir, 'p') };
 }
 
 describe('setting schedules up', () => {
@@ -105,6 +106,65 @@ describe('setting schedules up', () => {
     expect((await remove.run({ id: schedule.id }, context().ctx)).text).toBe(`There is no schedule ${schedule.id}.`);
     expect(asked).toEqual([]);
     expect(readSchedules(home).map((entry) => entry.id)).toEqual([elsewhere.id]);
+  });
+});
+
+describe('changing one', () => {
+  const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const nightly = (home: Parameters<typeof addSchedule>[0], project: string, more = {}) => addSchedule(home, { project, task: 'Run the tests.', every: { kind: 'day', at: '03:00' }, budget: 200_000, timeZone: ZONE, ...more }, new Date(2026, 11, 10));
+
+  it('only what is given, with the person\'s yes: it stays the same schedule, with its runs', async () => {
+    const { home, asked, change, project } = hands('ask', true);
+    const { id } = nightly(home, project, { name: 'Night', last: '2026-12-17T03:00:00.000Z' });
+    noteRun(home, { schedule: id, at: '2026-12-17T03:00:05.000Z', session: 'a' });
+    const { ctx, gates } = context();
+    const result = await change.run({ id, every: { kind: 'day', at: '05:30' }, budget: 300_000 }, ctx);
+    expect(result).toEqual({ ok: true, text: `Changed ${id}: every day at 05:30 (${ZONE}), in ${project}, each run spending at most 300000 tokens. Next run: Friday 2026-12-18 05:30.` });
+    expect(asked).toEqual([`set up work that runs when no one is watching: every day at 05:30 in ${project}, each run spending at most 300000 tokens: Run the tests. (${id}, until now every day at 03:00, at most 200000 tokens: Run the tests.)`]);
+    expect(gates).toMatchObject([{ allow: true, by: 'person' }]);
+    expect(readSchedules(home)).toMatchObject([{ id, name: 'Night', task: 'Run the tests.', every: { kind: 'day', at: '05:30' }, budget: 300_000, last: '2026-12-17T03:00:00.000Z', changed: expect.any(String) as unknown }]);
+    expect(readRuns(home, { schedule: id })).toHaveLength(1);
+  });
+
+  it('to run less asks nothing: set aside, a smaller budget, another name; going on again asks', async () => {
+    const { home, asked, change, project } = hands('ask', false);
+    const { id } = nightly(home, project);
+    expect((await change.run({ id, paused: true, budget: 1000, name: 'Night' }, context().ctx)).text).toBe(`Changed ${id}: every day at 03:00 (${ZONE}), in ${project}, each run spending at most 1000 tokens. It is paused: it does not run until it goes on.`);
+    expect(asked).toEqual([]);
+    expect(readSchedules(home)).toMatchObject([{ id, name: 'Night', budget: 1000, paused: expect.any(String) as unknown }]);
+    expect((await change.run({ id, paused: false }, context().ctx)).text).toMatch(/^Not changed\. The person said no/);
+    expect(asked).toHaveLength(1);
+    expect(readSchedules(home)).toMatchObject([{ paused: expect.any(String) as unknown }]);
+  });
+
+  it('what cannot be: said why, and nothing asked', async () => {
+    const { home, asked, change, project } = hands('ask', true);
+    const { id } = nightly(home, project);
+    const elsewhere = nightly(home, '/elsewhere');
+    const said = async (args: object) => (await change.run(args, context().ctx)).text;
+    expect(await said({ id: 's-none', budget: 1 })).toBe('There is no schedule s-none.');
+    expect(await said({ id: elsewhere.id, budget: 1 })).toBe(`Not changed: ${elsewhere.id} runs in /elsewhere, not in this project; the person can change it.`);
+    expect(await said({ id })).toBe('Not changed: give what is to be different: task, every, budget, name or paused.');
+    expect(await said({ id, task: ' ' })).toBe('Not changed: the task is empty.');
+    expect(await said({ id, budget: 0 })).toBe('Not changed: the budget is a whole number of tokens above zero.');
+    expect(await said({ id, every: { kind: 'day', at: '9am' } })).toBe('Not changed: at is a time of day, like 09:00.');
+    expect(await said({ id, every: { kind: 'once', at: '2026-12-16T09:00' } })).toMatch(/^Not changed: 2026-12-16 09:00 has passed/);
+    expect(asked).toEqual([]);
+  });
+
+  it('listed with how each last went, what it said, and whether it is paused', async () => {
+    const { home, list, project } = hands('ask', true);
+    const { id } = nightly(home, project, { last: new Date(2026, 11, 17, 3).toISOString() });
+    const line = async () => (await list.run({}, context().ctx)).text;
+    // Of one from before, or still at work, only when.
+    noteRun(home, { schedule: id, due: new Date(2026, 11, 17, 3).toISOString(), at: new Date(2026, 11, 17, 3).toISOString(), session: 'a' });
+    expect(await line()).toBe(`${id} · every day at 03:00 · ${project} · Run the tests. · last ran 2026-12-17 03:00 (session a)`);
+    noteRunEnds(home, [{ session: 'a', ended: new Date(2026, 11, 17, 4).toISOString(), state: 'done', ms: 1, tokens: 1, refused: 2, said: 'All 412 pass.' }]);
+    expect(await line()).toMatch(/ · last ran 2026-12-17 03:00: done, 2 things refused for want of a yes; it said: All 412 pass\. \(session a\)$/);
+    noteRun(home, { schedule: id, at: new Date(2026, 11, 17, 9).toISOString(), session: 'b' });
+    noteRunEnds(home, [{ session: 'b', ended: new Date(2026, 11, 17, 9).toISOString(), state: 'failed', error: 'The repository refused.', ms: 1, tokens: 1 }]);
+    changeSchedule(home, id, { paused: true }, new Date());
+    expect(await line()).toMatch(/ · paused · last ran 2026-12-17 09:00: failed: The repository refused\. \(session b\)$/);
   });
 });
 

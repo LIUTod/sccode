@@ -174,6 +174,7 @@ const ON_PAGE: Readonly<Record<string, Readonly<Record<Language | 'past', (page:
 const WHOLE: Readonly<Record<string, Readonly<Record<Language, string>> & { readonly past: string }>> = {
   about: { zh: '查阅 sccode 的功能说明', en: 'Reading about sccode', past: 'Read about sccode' },
   'schedule.list': { zh: '查看定时任务', en: 'Listing scheduled tasks', past: 'Listed scheduled tasks' },
+  'schedule.change': { zh: '更改定时任务', en: 'Changing a scheduled task', past: 'Changed a scheduled task' },
   'schedule.remove': { zh: '删除定时任务', en: 'Deleting a scheduled task', past: 'Deleted a scheduled task' },
   'jobs.list': { zh: '查看后台命令', en: 'Listing background commands', past: 'Listed background commands' },
   'jobs.stop': { zh: '停止后台命令', en: 'Stopping a background command', past: 'Stopped a background command' },
