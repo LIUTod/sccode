@@ -9,7 +9,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, type Stats } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, type Stats } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
@@ -74,8 +74,8 @@ export interface CopyView {
   readonly kept?: true;
 }
 
-/** `work`: it holds what was not brought over. `conflicts`: the project's own changes meet these. `programs`: as for the acts on a repository (`NotDone`). */
-export type CopyWhy = 'repository' | 'commit' | 'git' | 'gone' | 'nothing' | 'conflicts' | 'name' | 'taken' | 'work' | 'running' | 'busy' | 'programs';
+/** `work`: it holds what was not brought over. `conflicts`: the project's own changes meet these. `held`: another program has something of it open. `programs`: as for the acts on a repository (`NotDone`). */
+export type CopyWhy = 'repository' | 'commit' | 'git' | 'gone' | 'nothing' | 'conflicts' | 'name' | 'taken' | 'work' | 'running' | 'busy' | 'held' | 'programs';
 export interface CopyDone {
   readonly ok: boolean;
   readonly why?: CopyWhy;
@@ -109,6 +109,8 @@ export interface Copies {
 
 const ID = /^\d{4}-[0-9a-f]{4}$/;
 const NOTE = 'copy.json';
+/** Where its folder stands while it is deleted. */
+const ASIDE = '.removed';
 const MOST_LEFT = 12;
 const MOST_FILES = 200;
 /** How long what git ignores is looked through before a copy goes. */
@@ -551,12 +553,19 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
         brought = view.brought === true;
         if (!brought && view.kept !== true && (view.count > 0 || view.commits > 0)) return { ok: false, why: 'work', files: view.files };
       }
-      if (there && platform === 'win32') await unlinked(copy.folder);
+      // Moved aside first, which goes as a whole or not at all: where another program has a file of it open (Windows), it
+      // stays a copy. git would take out what it can, and forget the rest.
+      const aside = join(placeOf(home), copy.id, ASIDE);
+      if (there) {
+        try {
+          renameSync(copy.folder, aside);
+        } catch {
+          return { ok: false, why: 'held' };
+        }
+        if (platform === 'win32') await unlinked(aside);
+      }
       if (repository && existsSync(copy.top)) {
-        if (there) {
-          const ran = await inTurn(copy.top, () => ask(copy.top, ['worktree', 'remove', '--force', '--force', copy.folder]));
-          if (ran.code !== 0 && existsSync(join(copy.folder, '.git'))) return failed(ran);
-        } else if (inside(copy.git.dir, join(copy.git.common, 'worktrees'))) rmSync(copy.git.dir, { recursive: true, force: true });
+        if (inside(copy.git.dir, join(copy.git.common, 'worktrees'))) rmSync(copy.git.dir, { recursive: true, force: true });
         // The branch it was made with goes too, unless it holds commits nothing else does, or the person named it.
         if (copy.kept === undefined) {
           const only = await ask(copy.top, ['rev-list', '--count', copy.branch, '--not', 'HEAD', `--exclude=${copy.branch}`, '--branches', '--remotes', '--tags', '--']);

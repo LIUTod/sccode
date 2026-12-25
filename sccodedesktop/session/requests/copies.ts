@@ -42,6 +42,8 @@ export function copies(parts: HostParts): HostArea<Requests, Answers> {
   const busy = new Set<string>();
   /** Not looked through since it was made or a session in it was open. */
   const unsure = new Set(copiesIn(parts.home).map((copy) => copy.id));
+  /** Those that were to go and could not (a program that was ending still held a file, say): when that was, and how often. */
+  const held = new Map<string, { readonly at: number; readonly times: number }>();
 
   const sessionsIn = (copy: Copy) => parts.digests.all().filter((one) => one.lead === undefined && one.aside !== true && one.belongs !== undefined && inside(one.project, copy.folder));
   const openIn = (folder: string) => parts.sessions().filter((session) => inside(parts.summary(session.id).project, folder));
@@ -134,10 +136,17 @@ export function copies(parts: HostParts): HostArea<Requests, Answers> {
           continue;
         }
         // Made a moment ago, its session is not open yet.
-        if (openIn(copy.folder).length > 0 || parts.now().getTime() - Date.parse(copy.made) < 60_000) continue;
+        const now = parts.now().getTime();
+        const before = held.get(id);
+        if (openIn(copy.folder).length > 0 || now - Math.max(Date.parse(copy.made), before?.at ?? 0) < 60_000) continue;
         unsure.delete(id);
-        if (sessionsIn(copy).some((one) => one.turns > 0) || !(await its.untouched(copy).catch(() => false))) continue;
-        await alone(copy, () => remove(copy, false));
+        held.delete(id);
+        const untouched = !sessionsIn(copy).some((one) => one.turns > 0) && (await its.untouched(copy).catch(() => undefined));
+        if (untouched === false) continue;
+        const done = untouched === undefined ? undefined : await alone(copy, () => remove(copy, false)).catch(() => undefined);
+        if (done?.ok === true || done?.why === 'work' || (before?.times ?? 0) >= 5) continue;
+        unsure.add(id);
+        held.set(id, { at: now, times: (before?.times ?? 0) + 1 });
       }
     },
   };

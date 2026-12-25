@@ -1,9 +1,9 @@
 /** A session in a copy of its project, through the protocol: what the model is told, what belongs to the project, the way back, and what is cleared away by itself. */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
@@ -213,5 +213,20 @@ describe('a session in a copy', () => {
     await new Promise((wait) => setTimeout(wait, 200));
     expect([idle, spoken, worked].map((one) => existsSync(one))).toEqual([false, true, true]);
     expect([readdirSync(join(root, '.sccode/copies')).length, git('branch', '--format=%(refname:short)').split('\n').length, existsSync(project)]).toEqual([2, 3, true]);
+  });
+
+  it.skipIf(process.platform === 'win32')('one that could not be taken away then is tried again later', async () => {
+    const { copied, later } = await setup();
+    const idle = await copied();
+    // As where another program has a file of it open: it cannot be moved.
+    const stands = dirname(idle);
+    chmodSync(stands, 0o500);
+    later(120_000);
+    await new Promise((wait) => setTimeout(wait, 1500));
+    expect(existsSync(join(idle, 'a.txt'))).toBe(true);
+    chmodSync(stands, 0o700);
+    later(120_000);
+    await until(() => !existsSync(idle));
+    expect(existsSync(idle)).toBe(false);
   });
 });

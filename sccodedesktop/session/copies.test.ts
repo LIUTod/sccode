@@ -3,7 +3,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
@@ -352,18 +352,25 @@ describe('taken away', () => {
   });
 
   it('on Windows, a folder linked into it is let go of before git takes the rest: what it leads to stays', async () => {
-    const { root, home, top, begin, putIn } = setup({ 'a.txt': 'a\n', '.gitignore': 'node_modules\n' });
+    const { its, top, begin, putIn } = setup({ 'a.txt': 'a\n', '.gitignore': 'node_modules\n' });
     putIn(top, 'node_modules/x/index.js', '1');
-    const { run } = repositories({ env: async () => ({ PATH: process.env['PATH'] ?? '', HOME: root, GIT_CONFIG_NOSYSTEM: '1' }) });
-    // A git that goes through such a link, as it may there.
-    const through = (folder: string): void => {
-      for (const one of readdirSync(folder, { withFileTypes: true })) if (one.isSymbolicLink()) rmSync(join(real(join(folder, one.name)), 'x'), { recursive: true, force: true });
-    };
-    const its = copies({ home, platform: 'win32', run: (cwd, program, args, more) => (args.includes('remove') && through(args.at(-1)!), run(cwd, program, args, more)) });
     const copy = await begin();
     symlinkSync(join(top, 'node_modules'), join(copy.project, 'node_modules'), 'junction');
     expect(await its.remove(copy)).toEqual({ ok: true });
     expect([existsSync(copy.folder), existsSync(join(top, 'node_modules/x/index.js'))]).toEqual([false, true]);
+  });
+
+  it.skipIf(process.platform === 'win32')('one that cannot be moved, held by another program, stays the copy it was, and goes when asked again', async () => {
+    const { its, begin, putIn } = setup({ 'a.txt': 'a\n' });
+    const copy = await begin();
+    const stands = dirname(copy.folder);
+    chmodSync(stands, 0o500);
+    expect(await its.remove(copy)).toEqual({ ok: false, why: 'held' });
+    putIn(copy.project, 'b.txt', 'b\n');
+    chmodSync(stands, 0o700);
+    expect(await its.look(copy)).toMatchObject({ there: true, files: [{ path: 'b.txt' }] });
+    expect(await its.remove(copy, true)).toMatchObject({ ok: true });
+    expect(existsSync(copy.folder)).toBe(false);
   });
 
   it('never when its repository is not where it was: what is in it cannot be told', async () => {

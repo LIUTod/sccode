@@ -38,6 +38,7 @@ export const words: Readonly<Record<string, string>> = {
   '副本中暂无改动。': 'Nothing has changed in the copy.',
   '以下文件在项目中另有改动，无法合并，未带回任何文件。可先存为分支，再在项目中合并。': 'These files were also changed in the project and could not be merged. Nothing was applied. The copy can be saved as a branch and merged in the project.',
   '会话正在运行，结束后可操作。': 'The session is running. Available when it finishes.',
+  '其他程序正在使用副本中的文件，未移除。': 'Another program is using files in the copy. It was not removed.',
   '存为分支…': 'Save as branch…',
   存为分支: 'Save as branch',
   已存为分支: 'Saved as branch',

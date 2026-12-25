@@ -86,6 +86,8 @@ const whyNot = (did: CopyDone | string, name = ''): string => {
       return t('分支 {branch} 已存在。', { branch: name });
     case 'running':
       return t('会话正在运行，结束后可操作。');
+    case 'held':
+      return t('其他程序正在使用副本中的文件，未移除。');
     case 'busy':
       return t('此仓库中正在执行另一项操作');
     default:
