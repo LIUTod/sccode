@@ -15,15 +15,23 @@ export interface Held<R> {
  * keys. A button pressed with the pointer has the focus too, and does not hold the place after the pointer has gone.
  * `on`: for its element.
  */
-export function useInside(): { readonly inside: boolean; readonly on: { readonly onPointerEnter: () => void; readonly onPointerLeave: () => void; readonly onFocus: (event: { readonly target: Element }) => void; readonly onBlur: (event: { readonly currentTarget: Element; readonly relatedTarget: EventTarget | null }) => void } } {
+export function useInside(): { readonly inside: boolean; readonly on: { readonly onPointerEnter: () => void; readonly onPointerLeave: () => void; readonly onFocus: (event: { readonly target: Element; readonly currentTarget: Element }) => void; readonly onBlur: (event: { readonly currentTarget: Element; readonly relatedTarget: EventTarget | null }) => void } } {
   const [pointer, setPointer] = useState(false);
   const [keys, setKeys] = useState(false);
+  const place = useRef<Element | undefined>(undefined);
+  // Something that is taken off the page with the focus in it tells no one that it is gone.
+  useEffect(() => {
+    if (keys && place.current?.contains(place.current.ownerDocument.activeElement) !== true) setKeys(false);
+  });
   return {
     inside: pointer || keys,
     on: {
       onPointerEnter: () => setPointer(true),
       onPointerLeave: () => setPointer(false),
-      onFocus: ({ target }) => setKeys(target.matches(':focus-visible')),
+      onFocus: ({ target, currentTarget }) => {
+        place.current = currentTarget;
+        setKeys(target.matches(':focus-visible'));
+      },
       onBlur: (event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setKeys(false),
     },
   };

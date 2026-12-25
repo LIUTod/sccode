@@ -69,10 +69,23 @@ async function heldByKeys(step: Walk['step']): Promise<void> {
   await step('first-bench-keys-gone', [['first-bench-first', () => first], ['first-bench-same', () => its?.isConnected === true]]);
   bench.set({ owed });
   await until(() => columns().length === 2, 3000);
+  // A key that is gone once it is pressed takes the focus with it, and tells no one: what comes next is let in.
+  const { missed } = bench.get();
+  const one = (schedule: string): (typeof missed)[number] => ({ schedule, project: '', task: schedule, at: new Date().toISOString(), noted: new Date().toISOString(), times: 1, why: 'all schedules were paused then' });
+  bench.set({ missed: [one('nightly tests')] });
+  await until(() => present('[data-act="away-read"]'), 3000);
+  into($('[data-act="away-read"]'));
+  $('[data-act="away-read"]')?.click();
+  const gone = await until(() => !present('[data-act="away-read"]'), 3000);
+  bench.set({ missed: [one('weekly report')] });
+  const next = await until(() => text('[data-sec="ended"]').includes('weekly report') && !text('[data-sec="ended"]').includes('nightly tests'), 2000);
+  await step('first-bench-pressed', [['first-bench-read', () => gone], ['first-bench-next', () => next]]);
+  bench.set({ missed });
 }
 
 export const walk: AreaWalk = {
   titles: {
+    'first-bench-pressed': '用鍵盤按「全部标为已读」，按鈕隨即不在了，之後又錯過一個任務', 'first-bench-read': '按鈕不在了', 'first-bench-next': '新的那個出現了，讀過的那個不在了',
     'first-open': '第一次打開：左邊說明、三步和語言，右邊就是第一步', 'first-few': '四家常用的，加上更多服務、本機模型、手動填寫；寫著誰收費', 'first-in-sight': '不用滾動就看到全部七行', 'first-language': '簡體中文和 English 在這一頁上，不用進設置',
     'first-more': '更多服務：全部服務商和搜索', 'first-services': '服務商列表在頁面上，搜索框在：沒有網絡，用的是隨應用帶的目錄', 'first-usual': '常用的幾家在最上面，兩列，一眼看完', 'first-more-focus': '光標在搜索框裡，返回回到那幾家',
     'first-key': '選了一家：密鑰是什麼、去哪裡拿、誰收費', 'first-key-said': '一句話說明，一顆打開服務商頁面的按鈕', 'first-key-narrow': '同一頁，400 寬', 'first-key-model': '只列著默認的那個模型，寫著默認；其餘一按就有',
