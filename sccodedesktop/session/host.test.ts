@@ -53,6 +53,26 @@ function setup(answers: Answer[] = [], answering?: (request: ModelRequest) => An
 /** The number of a question the faces were asked: the first, or a later one. */
 const numbered = (notices: readonly Notice[], at = 0): number => notices.filter((notice) => notice.notice === 'question')[at]!.question;
 
+describe('a window found to be smaller than it is said to be', () => {
+  it('is told to the faces, for every session open with that model: what is full is measured by it', async () => {
+    let refuses = true;
+    const { ask, project, notices } = setup([], (request) => {
+      const words = request.messages.flatMap((message) => message.parts.map((part) => (part.type === 'text' ? part.text : ''))).join('');
+      if (words.includes('x'.repeat(1000)) && refuses) return ((refuses = false), { failure: 'full', message: 'maximum context length', cost: {} });
+      return said('Handoff: read.');
+    });
+    await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'openai', model: 'm' } } }, keys: { main: 'sk' } });
+    const { session } = await ask<Response & { session: string }>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: 'Hello.' });
+    await until(() => notices.some((notice) => notice.notice === 'fact' && notice.line.kind === 'turn-end'));
+    await ask({ kind: 'send', session, text: `Read this: ${'x'.repeat(240_000)}` });
+    await until(() => notices.some((notice) => notice.notice === 'model'));
+    const told = notices.find((notice) => notice.notice === 'model');
+    expect(told).toMatchObject({ session, name: 'main', model: 'main (m)' });
+    expect((told as { window?: number }).window).toBeLessThan(80_000);
+  }, LONG_MS);
+});
+
 describe('model settings', () => {
   it('none yet: said plainly; saved: written, keys kept private and never shown back', async () => {
     const { ask, host } = setup();

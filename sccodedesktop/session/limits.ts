@@ -21,7 +21,8 @@ export interface Limits {
   forget(connection: string): void;
 }
 
-export function openLimits(): Limits {
+/** `learnt`: told of the model whose window is found to be smaller. */
+export function openLimits(learnt?: (label: string) => void): Limits {
   const known = new Map<string, number>();
   const of = (label: string | undefined, said: number): number => Math.min(said, known.get(label ?? '') ?? said);
   return {
@@ -31,6 +32,7 @@ export function openLimits(): Limits {
       // Far below the window, only a refusal that names the context is about it.
       if (tokens >= now || (tokens < now / 2 && !OF_CONTEXT.test(words))) return;
       known.set(label ?? '', Math.max(LEAST, Math.floor(tokens * SHARE)));
+      learnt?.(label ?? '');
     },
     forget(connection) {
       for (const label of known.keys()) if (label.startsWith(`${connection} (`)) known.delete(label);

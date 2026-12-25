@@ -272,7 +272,10 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   /** What the record says of a model choice: `main (model-large)`, with ` thinking=high` when one was chosen. */
   const labelOf = (name: string, settings: ModelSettings, thinking: Thinking | undefined): string => `${name} (${settings.model})${thinking === undefined ? '' : ` thinking=${thinking}`}`;
   const levels = openLevels(home);
-  const limits = openLimits();
+  /** What a service was found to take is the window from there on: the faces measure by it too. */
+  const limits = openLimits((label) => {
+    for (const entry of open.values()) if (entry.model === label) tell({ notice: 'model', session: entry.session.id, name: entry.name, model: entry.model, window: entry.session.window() });
+  });
   /** Connections that sessions are open with and that are not in the settings any more: nothing is asked through them. `''`: none was chosen. */
   const gone = new Set<string>();
   const notThere = (name: string): string => (name === '' ? 'no model is chosen' : `the model "${name}" is no longer in the settings`);

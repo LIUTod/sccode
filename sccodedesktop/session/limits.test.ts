@@ -43,4 +43,13 @@ describe('what a service takes', () => {
     limits.forget('work');
     expect(limits.of(NAME, 128_000)).toBe(128_000);
   });
+
+  it('tells of the model it learnt of, and only when it learnt something', () => {
+    const learnt: string[] = [];
+    const limits = openLimits((label) => learnt.push(label));
+    limits.refused(NAME, 128_000, 20_000, 'too large');
+    expect(learnt).toEqual([]);
+    limits.refused(NAME, 128_000, 100_000, 'too large');
+    expect(learnt).toEqual([NAME]);
+  });
 });
