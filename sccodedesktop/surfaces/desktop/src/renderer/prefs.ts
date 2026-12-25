@@ -81,7 +81,7 @@ export const ACCENTS: readonly Accent[] = ['blue', 'violet', 'cyan', 'pink', 'gr
 export const ZOOMS: readonly number[] = [0.9, 1, 1.1, 1.25];
 export const TEXT_SIZES: readonly number[] = [13, 14, 15, 16];
 export const CODE_SIZES: readonly number[] = [12, 13, 14];
-const DENSITIES: readonly Density[] = ['compact', 'normal', 'relaxed'];
+export const DENSITIES: readonly Density[] = ['compact', 'normal', 'relaxed'];
 const FITS: readonly Fit[] = ['cover', 'contain', 'tile', 'centre'];
 /** How far each goes in the settings. */
 export const MOST_VEIL = 0.7;

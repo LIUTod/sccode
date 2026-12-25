@@ -1,0 +1,107 @@
+/* The looks in the settings (`settings/look.tsx`): the window in small with what it is made of beside it, the wallpapers
+   under it, and the conversation's type with its sizes. */
+
+/* ---------- A setting beside what it changes, and one of a few steps (`settings/parts.tsx`) ---------- */
+.set-piece { position: relative; display: grid; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; }
+.set-piece > span:first-child { justify-self: start; color: var(--fg-2); }
+/* The line begins where the name over it does; the knob stands within it. */
+.set-piece > .slider { contain: layout; margin-left: -4px; width: calc(100% + 4px); }
+.set-piece.off > :not(:first-child) { opacity: 0.45; pointer-events: none; }
+.set-steps { position: relative; display: flex; align-items: center; justify-content: space-between; min-width: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); white-space: nowrap; }
+.set-steps > span { display: flex; justify-content: center; gap: 6px; min-width: 0; }
+.set-steps output { color: var(--fg); font-variant-numeric: tabular-nums; }
+.set-steps > button svg { width: 12px; height: 12px; }
+.set-steps > button[aria-disabled="true"] { background: transparent; color: var(--fg-3); opacity: 0.45; cursor: default; }
+:is(.set-piece, .set-steps)::before { content: ""; position: absolute; inset: -4px -8px; border-radius: var(--r-row); background: var(--accent); opacity: 0; pointer-events: none; transition: opacity 500ms linear; }
+:is(.set-piece, .set-steps).pointed::before { opacity: 0.14; transition-duration: var(--t-press); }
+
+.is-settings .swatches { gap: 12px; padding: 4px; }
+.is-settings .swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--sheet-solid), 0 0 0 4px currentColor; }
+.set-piece > .swatches { gap: 12px; padding: 4px; }
+
+/* ---------- The window in small, and what stands beside it ---------- */
+.wallpapers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; scroll-margin-top: 4px; }
+.looks-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; }
+.looks-window { position: relative; }
+.looks-beside { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.looks-under { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+.looks-under > p { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+/* The size written does not move what it is changed with. */
+.looks-under > .set-steps { flex: none; margin-right: -8px; }
+.looks-under > .set-steps output { min-width: 36px; text-align: center; }
+.wallpapers > .segmented { width: 336px; max-width: 100%; margin-bottom: 4px; }
+
+/* As the window is: what is chosen of a picture here is what shows there. */
+.mini { position: relative; width: min(336px, 200px * var(--ratio)); aspect-ratio: var(--ratio); overflow: hidden; border-radius: var(--r-row); box-shadow: 0 0 0 1px var(--edge); user-select: none; }
+.mini.movable { cursor: grab; touch-action: none; }
+.mini.held { cursor: grabbing; }
+.mini:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.mini-window { --fg: rgb(18 21 28); --fg-2: rgb(69 76 92); --fg-3: rgb(107 114 132); --frame-paper: 244 246 250; --page-paper: 255 255 255; --mini-shade: rgb(22 27 38 / 0.065); --mini-float: rgb(255 255 255 / 0.86); --mini-edge: rgb(22 27 38 / 0.12); }
+.mini-window[data-side="dark"] { --fg: rgb(241 243 248); --fg-2: rgb(195 200 212); --fg-3: rgb(146 153 170); --frame-paper: 28 30 37; --page-paper: 22 24 30; --mini-shade: rgb(255 255 255 / 0.08); --mini-float: rgb(44 47 57 / 0.86); --mini-edge: rgb(255 255 255 / 0.14); }
+.mini-window { position: absolute; inset: 0; overflow: hidden; display: grid; grid-template: 11% 11% minmax(0, 1fr) / 8.5% minmax(0, 1fr); isolation: isolate; }
+.mini-window.left { clip-path: inset(0 50% 0 0); }
+.mini-window.right { clip-path: inset(0 0 0 50%); }
+.mini-window.plain { --wall-frame: 1; --wall-page: 1; --wall-tab: 1; }
+.mini-wall { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.mini-wall i { position: absolute; inset: 0; }
+.mini-title { grid-column: 1 / -1; display: flex; align-items: center; gap: 3%; padding-left: 3%; background: rgb(var(--frame-paper) / var(--wall-frame)); color: var(--fg); }
+.mini-title svg { width: 10px; height: 10px; }
+.mini-title svg circle { fill: currentColor; stroke: none; }
+.mini-title i { width: 14%; height: 3px; border-radius: var(--r-hair); background: var(--fg-2); }
+.mini-rail { grid-row: 2 / 4; display: grid; gap: 8px; align-content: start; justify-items: center; padding-top: 4px; background: rgb(var(--frame-paper) / var(--wall-frame)); }
+.mini-rail i { width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); }
+.mini-rail i:first-child { background: var(--fg); }
+.mini-tabs { display: flex; align-items: flex-end; gap: 3%; padding-left: 3%; background: rgb(var(--frame-paper) / var(--wall-frame)); }
+.mini-tabs i { position: relative; width: 24%; height: 78%; border-radius: var(--r-chip) var(--r-chip) 0 0; }
+.mini-tabs i::after { content: ""; position: absolute; left: 14%; right: 30%; top: calc(50% - 1.5px); height: 3px; border-radius: var(--r-hair); background: var(--fg-3); }
+.mini-tabs i.on { background: rgb(var(--page-paper) / var(--wall-tab)); }
+.mini-tabs i.on::after { background: var(--fg); }
+.mini-page { min-height: 0; background: rgb(var(--page-paper) / var(--wall-page)); }
+.mini-column { height: 100%; width: var(--text); margin-inline: auto; padding: 5% 0 4%; display: flex; flex-direction: column; gap: 6px; }
+.mini-column i { flex: none; height: 4px; border-radius: var(--r-hair); background: var(--fg); opacity: 0.86; }
+.mini-column i.said { align-self: flex-end; width: 40%; height: 12px; border-radius: var(--r-chip) var(--r-chip) var(--r-hair) var(--r-chip); background: var(--mini-shade); opacity: 1; }
+.mini-column i.short { width: 62%; }
+.mini-column i.run { width: 26%; background: var(--accent); }
+.mini-column i.input { width: 100%; height: 20px; margin-top: auto; border-radius: var(--r-row); background: var(--mini-float); box-shadow: inset 0 0 0 1px var(--mini-edge); opacity: 1; }
+
+/* ---------- The wallpapers: as many in a row as there is room for ---------- */
+.walls { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 12px 8px; }
+.wall-pick { position: relative; min-width: 0; }
+.wall-pick > button:first-child { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0; border: 0; background: transparent; text-align: center; font-size: 12px; line-height: 16px; color: var(--fg-3); outline: 0; }
+.wall-thumb { aspect-ratio: 8 / 5; display: grid; place-items: center; border-radius: var(--r-chip); background: var(--sunk) center / cover; box-shadow: inset 0 0 0 1px var(--edge); color: var(--fg-3); outline: 2px solid transparent; outline-offset: 2px; transition: box-shadow var(--t-press) linear; }
+.wall-thumb svg { width: 14px; height: 14px; }
+.wall-pick button:hover .wall-thumb { box-shadow: inset 0 0 0 1px var(--fg-3); }
+.wall-pick button:hover { color: var(--fg-2); }
+.wall-pick button[aria-checked="true"] { color: var(--fg); font-weight: 500; }
+.wall-pick button[aria-checked="true"] .wall-thumb { outline-color: var(--fg); }
+.wall-pick button:focus-visible .wall-thumb { outline-color: var(--accent); }
+.wall-thumb.none { background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--edge) calc(50% - 0.75px), var(--edge) calc(50% + 0.75px), transparent calc(50% + 0.75px)), var(--sunk); }
+.wall-pick.add .wall-thumb { box-shadow: none; border: 1px dashed color-mix(in srgb, var(--fg-3) 60%, transparent); background: transparent; }
+.wall-pick.add button:hover .wall-thumb { border-color: var(--fg-3); color: var(--fg); }
+/* Over the corner: under it the picture is seen whole. */
+.wall-x { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgb(18 21 28 / 0.72); color: #fff; opacity: 0; transition: opacity var(--t-press) linear; }
+.wall-x svg { width: 12px; height: 12px; }
+.wall-pick:hover .wall-x, .wall-x:focus-visible, .wall-pick:focus-within .wall-x { opacity: 1; }
+/* A file held over it: where it will go, said over all of them. */
+.wall-drop { position: absolute; inset: 0; display: grid; place-items: center; border-radius: var(--r-well); background: color-mix(in srgb, var(--sheet-solid) 88%, transparent); box-shadow: inset 0 0 0 2px var(--accent); font-size: 13px; font-weight: 500; visibility: hidden; opacity: 0; transition: opacity var(--t-press) linear, visibility var(--t-press); pointer-events: none; }
+.wallpapers.over .wall-drop { visibility: visible; opacity: 1; }
+
+/* ---------- The conversation's type, and under it what it is changed by ---------- */
+.set-sample { display: grid; gap: var(--say-gap, 16px); margin: 8px 0; padding: 12px; border-top: 0; border-radius: var(--r-row); background: rgb(var(--page-paper)); }
+/* Spaced as in the conversation, not as words are in a window. */
+.set-sample .md > p { margin-bottom: var(--block-gap, 12px); line-height: inherit; }
+.looks-type { display: grid; gap: 4px; padding: 4px; border-radius: var(--r-well); background: var(--sunk); }
+.looks-type > .set-sample { margin: 0; }
+/* The first and the last have the longer words. A width of its own for each: what is written does not move the buttons. */
+.looks-sizes { display: grid; grid-template-columns: 5fr 4fr 4fr 5fr; }
+.looks-sizes > .set-steps::before { inset: 0; }
+.looks-sizes > * + * { border-left: 1px solid var(--edge); }
+
+@container set (max-width: 519px) {
+  .looks-top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@container set (max-width: 619px) {
+  .looks-sizes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .looks-sizes > :nth-child(odd) { border-left: 0; }
+  .looks-sizes > :nth-child(n + 3) { border-top: 1px solid var(--edge); }
+}

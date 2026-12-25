@@ -8,12 +8,12 @@
  * rest, the same is worked into a small copy, so nothing is filtered while the window is drawn. Idle, nothing here runs.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { bridge } from '../bridge.ts';
 import { live } from '../live.ts';
 import { offPage } from '../offpage.ts';
-import { getPrefs, onPrefs, type Backing } from '../prefs.ts';
+import { getPrefs, NO_BACKING, onPrefs, type Backing } from '../prefs.ts';
 import { DRAWN, drawnUrl, type DrawnId } from './drawn.ts';
 import { coversFor, cssOf, extremesOf, partsOf, saturated, type Covers, type Extremes, type Size } from './legible.ts';
 import { ACCENT_INKS, THEMES } from './themes.ts';
@@ -27,7 +27,7 @@ export interface Look extends Size {
   readonly url: string;
   /** Its middle colour: under it until it is there, and around it. */
   readonly tone: string;
-  /** The picture it is of: while another is being measured, the last look stays. */
+  /** The picture it is of (`keyOf`): while another is being measured, the last look stays. */
   readonly of: string;
   readonly covers: Covers;
 }
@@ -115,6 +115,8 @@ const treatment = ({ blur, saturation }: Backing): string => `${String(blur)}/${
 const AS_IT_IS = '0/1';
 
 const plains = new Map<string, Promise<Plain | undefined>>();
+/** The one behind the window: others looked at beside it do not push it out. */
+let hung = '';
 /** Measures outlast the pictures: a few numbers each, and chosen again a picture is not measured again. */
 const known = new Map<string, Map<string, Extremes>>();
 /** At most this many pictures are kept loaded, and this many copies of each. */
@@ -122,8 +124,10 @@ const KEPT = 6;
 const COPIES = 2;
 const letGo = (plain: Plain | undefined): void => plain?.copies.forEach((url) => setTimeout(() => URL.revokeObjectURL(url), 2000));
 
+/** A picture by name; one that is drawn is another in each theme. */
+export const keyOf = (back: Pick<Backing, 'kind' | 'id'>, dark: boolean): string => `${back.kind}:${back.id}${back.kind === 'drawn' && dark ? ':dark' : ''}`;
 function plainOf(back: Backing, dark: boolean): Promise<Plain | undefined> {
-  const key = `${back.kind}:${back.id}${back.kind === 'drawn' && dark ? ':dark' : ''}`;
+  const key = keyOf(back, dark);
   const had = plains.get(key);
   if (had !== undefined) {
     // The latest used is the last to go.
@@ -139,7 +143,7 @@ function plainOf(back: Backing, dark: boolean): Promise<Plain | undefined> {
     return { url, image: await picture(url), known: measures, copies: new Map() };
   })().catch(() => undefined);
   plains.set(key, made);
-  const oldest = plains.size > KEPT ? plains.keys().next().value : undefined;
+  const oldest = plains.size > KEPT ? [...plains.keys()].find((one) => one !== hung) : undefined;
   if (oldest !== undefined) {
     void plains.get(oldest)?.then(letGo);
     plains.delete(oldest);
@@ -210,7 +214,7 @@ export async function lookOf(back: Backing, dark: boolean, view: Size): Promise<
   const plain = await plainOf(back, dark);
   if (plain === undefined) return undefined;
   const extremes = extremesFor(plain, back);
-  return { ...sizeOf(plain), url: plain.url, of: back.id, tone: cssOf(extremes.middle), covers: coversOf(extremes, sizeOf(plain), back, dark, view) };
+  return { ...sizeOf(plain), url: plain.url, of: keyOf(back, dark), tone: cssOf(extremes.middle), covers: coversOf(extremes, sizeOf(plain), back, dark, view) };
 }
 
 export const viewNow = (): Size => ({ width: window.innerWidth, height: window.innerHeight });
@@ -337,6 +341,7 @@ export function hangWall(): void {
       wallState.set({ shown: false, why: back.kind === 'none' ? undefined : (why ?? 'gone'), covers: undefined });
       return;
     }
+    hung = keyOf(back, dark);
     // While a slider moves the picture follows it at once, and is measured a few times a second.
     const key = treatment(back);
     const copy = key === AS_IT_IS ? plain.url : plain.copies.get(key);
@@ -389,15 +394,58 @@ export function hangWall(): void {
   void show();
 }
 
-/** A look for a preview, worked out again when what it depends on changes; undefined until it is there, or when there is none. */
-export function useLook(back: Backing | undefined, dark: boolean, again: unknown): Look | undefined {
-  const [look, setLook] = useState<Look | undefined>();
+/** Whether the dark theme is in front; follows the system and the theme chosen. */
+export const useDark = (): boolean => useSyncExternalStore(onDark, () => darkNow.matches);
+const onDark = (changed: () => void): (() => void) => {
+  darkNow.addEventListener('change', changed);
+  return () => darkNow.removeEventListener('change', changed);
+};
+/** The window's size, as it changes. */
+export function useView(): Size {
+  const size = useSyncExternalStore(onSize, () => `${String(window.innerWidth)} ${String(window.innerHeight)}`);
+  const [width = 0, height = 0] = size.split(' ').map(Number);
+  return { width, height };
+}
+const onSize = (changed: () => void): (() => void) => {
+  window.addEventListener('resize', changed);
+  return () => window.removeEventListener('resize', changed);
+};
+
+/** A picture to be shown small. */
+export type Shown = Pick<Look, 'url' | 'tone' | 'of' | 'width' | 'height'>;
+/** The picture itself, for where the window has worked out the rest already; the last one stays until the next is there. */
+export function usePicture(back: Backing | undefined, dark: boolean): Shown | undefined {
+  const [picture, setPicture] = useState<Shown | undefined>();
+  const [kind, id] = [back?.kind ?? 'none', back?.id ?? ''];
   useEffect(() => {
     let mounted = true;
-    if (back === undefined) setLook(undefined);
-    else void lookOf(back, dark, viewNow()).then((found) => mounted && setLook(found));
+    if (kind === 'none') return;
+    const back = { ...NO_BACKING, kind, id };
+    void plainOf(back, dark).then((plain) => {
+      if (!mounted || plain === undefined) return;
+      setPicture({ ...sizeOf(plain), url: plain.url, of: keyOf(back, dark), tone: cssOf(extremesFor(plain, NO_BACKING).middle) });
+    });
     return () => {
       mounted = false;
+    };
+  }, [kind, id, dark]);
+  return picture;
+}
+
+/** A look for a preview, worked out again when what it depends on changes, a few times a second while a slider moves; undefined until it is there, or when there is none. */
+export function useLook(back: Backing | undefined, dark: boolean, again: unknown): Look | undefined {
+  const [look, setLook] = useState<Look | undefined>();
+  const last = useRef(0);
+  useEffect(() => {
+    if (back === undefined) return setLook(undefined);
+    let mounted = true;
+    const timer = window.setTimeout(() => {
+      last.current = performance.now();
+      void lookOf(back, dark, viewNow()).then((found) => mounted && setLook(found));
+    }, Math.max(0, MEASURE_MS - (performance.now() - last.current)));
+    return () => {
+      mounted = false;
+      window.clearTimeout(timer);
     };
   }, [back, dark, again]);
   return look;

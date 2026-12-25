@@ -27,7 +27,7 @@ const say = (words: string, within = '.is-settings'): boolean => {
   return button !== undefined;
 };
 /** What is folded under that line, shown. */
-const unfold = (words: string): void => void all('.is-settings .part-more > button[aria-expanded="false"]').find((one) => one.textContent === words)?.click();
+const unfold = (words: string): void => void all('.is-settings .part-more > button[aria-expanded="false"]').find((one) => one.textContent?.startsWith(words) === true)?.click();
 /** The services to choose from are behind 「添加模型」 once there is a model. */
 const addModel = async (): Promise<boolean> => {
   if (!present('.connect')) click('[data-act="add-model"]');
@@ -174,9 +174,9 @@ export const walk: AreaWalk = {
   titles: {
     'set-bench': '工作台的工具行：模型、導入、本機在設置裡', 'set-tools-moved': '三個按鈕不在工具行',
     'set-look': '設置 → 外觀：左邊七個分區，右邊一塊一塊，窗口高度固定', 'set-sections': '七個分區', 'set-nothing-native': '沒有系統自己畫的下拉框、勾選框、數字框、取色器', 'set-panel-size': '窗口和輸入框一樣寬，左右邊在一條線上，不超出頁面',
-    'set-drawn': '選了「極光」：窗口後面換上，列出薄紗、虛化、壓暗、飽和度', 'set-wall-shown': '窗口後面有壁紙', 'set-legible-said': '寫著正文對比度',
+    'set-drawn': '選了「極光」：窗口後面換上，列出薄紗、虛化、壓暗、飽和度', 'set-wall-shown': '窗口後面有壁紙', 'set-legible-said': '滑塊的提示裡寫著正文對比度', 'set-own-larger': '按 +、滾輪、加號都能放大；縮到鋪滿窗口為止，再滾就是捲頁面', 'set-tried': '指著一張壁紙：小窗口先換上', 'set-tried-small': '只有小窗口換，移開就換回來', 'set-through': '壁紙可見度：從頭滑到尾', 'set-through-all': '每一步窗口都有變化，到頭就是字還看得清的極限', 'set-halves': '主題跟隨系統：小窗口一半淺一半深', 'set-halves-both': '兩半各是自己主題的壁紙', 'set-zoom': '界面大小', 'set-zoom-rests': '按鍵停下以後才生效',
     'set-drawn-light': '內置壁紙，淺色主題',
-    'set-own': '自定義圖片：鋪法、位置、放大', 'set-own-kept': '存了一份副本，放進選項裡', 'set-own-moved': '拖動以後位置變了', 'set-heic': 'HEIC 圖片也能用', 'set-not-a-picture': '不是圖片的文件：寫明原因',
+    'set-own': '自定義圖片：鋪法、位置、放大', 'set-own-kept': '存了一份副本，放進選項裡', 'set-own-moved': '按住拖動，圖片跟著走，放開就停；方向鍵也能挪', 'set-heic': 'HEIC 圖片也能用', 'set-not-a-picture': '不是圖片的文件：寫明原因',
     'set-dropped': '拖入一張圖片：放開前寫明會做什麼', 'set-dropped-said': '拖著時有提示', 'set-pasted': '粘貼一張圖片，用作壁紙',
     'set-fits': '平鋪', 'set-fits-all': '四種鋪法，各自的位置和大小',
     'set-tuned': '虛化 12 px、壓暗、飽和度 40%：停下以後換成烘焙好的一張', 'set-tuned-baked': '停下以後不再有濾鏡，畫面不跳',
@@ -230,7 +230,7 @@ export const walk: AreaWalk = {
     await until(() => wallState.get().shown, 5000);
     unfold('调整壁纸');
     await pause(200);
-    await step('set-drawn', [['set-wall-shown', () => present('.wall.there') && ['veil', 'blur', 'dim', 'saturation'].every((id) => present(row(id)))], ['set-legible-said', () => /\d\.\d : 1/.test(text('.set-legible'))]]);
+    await step('set-drawn', [['set-wall-shown', () => present('.wall.there') && ['veil', 'blur', 'dim', 'saturation'].every((id) => present(row(id)))], ['set-legible-said', () => /\d\.\d : 1/.test($('[data-row="through"] .slider')?.title ?? '')], ['set-aligned', () => aligned('.settings')]]);
     const drawn = DRAWN.map((id) => ({ name: id, back: { ...none, kind: 'drawn' as const, id } }));
     actions.activate(session);
     await pause(300);
@@ -253,17 +253,58 @@ export const walk: AreaWalk = {
     const hills = await own('hills.png');
     // Folded again since the other tab was in front.
     unfold('调整壁纸');
-    await until(() => present('.mini-window.movable'), 5000);
-    const small = $('.mini-window')!;
+    await until(() => present('.mini.movable'), 5000);
+    const small = $('.mini')!;
+    small.scrollIntoView({ block: 'center' });
+    await pause(300);
+    // By a hand on it: the picture goes down with the pointer; then by the keys, the other way.
     const box = small.getBoundingClientRect();
-    const pointer = (type: string, dy: number): void => void small.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: box.left + 60, clientY: box.top + 60 + dy, button: 0, buttons: 1 }));
-    const at = getPrefs().backDark.y;
+    const mouse = async (type: string, dy: number, button?: number): Promise<void> => {
+      await bridge.call('browser.selftest-mouse', type, box.left + 60, box.top + 60 + dy, button);
+      await pause(40);
+    };
+    const places = [getPrefs().backDark.y];
+    await mouse('mouseMove', 0);
+    await mouse('mouseDown', 0, 1);
+    for (const dy of [4, 8, 12]) await mouse('mouseMove', dy, 1);
+    const held = small.classList.contains('held');
+    await mouse('mouseUp', 12, 1);
+    places.push(getPrefs().backDark.y);
+    await mouse('mouseMove', 30);
+    places.push(getPrefs().backDark.y);
     small.focus();
-    for (let n = 0; n < 6; n += 1) key('.mini-window', 'ArrowDown');
-    pointer('pointermove', 0);
+    for (let n = 0; n < 6; n += 1) key('.mini', 'ArrowDown');
+    places.push(getPrefs().backDark.y);
+    // Larger by the key, by the wheel once it is pressed, and by the button under it; never smaller than the window.
+    const zooms = [getPrefs().backDark.zoom];
+    key('.mini', '+');
+    zooms.push(getPrefs().backDark.zoom);
+    const wheel = (deltaY: number): boolean => small.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY }));
+    wheel(-100);
+    zooms.push(getPrefs().backDark.zoom);
+    await pause(60);
+    click('[data-row="enlarge"] button:last-child');
+    zooms.push(getPrefs().backDark.zoom);
+    await pause(60);
+    wheel(4000);
+    const least = getPrefs().backDark.zoom;
+    const scrolls = wheel(100);
     await pause(700);
-    $(row('place'))?.scrollIntoView({ block: 'center' });
-    await step('set-own', [['set-own-kept', () => hills !== undefined && all('.wall-x').length === 1], ['set-own-moved', () => getPrefs().backDark.y !== at]]);
+    $(row('background'))?.scrollIntoView({ block: 'start' });
+    await step('set-own', [['set-own-kept', () => hills !== undefined && all('.wall-x').length === 1], ['set-own-moved', () => held && places[1]! < places[0]! && places[2] === places[1] && places[3]! > places[2]!], ['set-own-larger', () => zooms.every((zoom, n) => n === 0 || zoom > zooms[n - 1]!) && least === 1 && scrolls], ['set-aligned', () => aligned('.settings')]]);
+
+    // One pointed at is tried on in the small window alone, and comes off again.
+    const seen = (): string => $('.mini-wall i')?.style.backgroundImage ?? '';
+    const worn = [seen(), $('.wall > .on')!.style.backgroundImage];
+    const point = (from: HTMLElement, to: HTMLElement): void => void from.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: to }));
+    const last = all('.wall-pick:not(.add)').at(-1)!;
+    point(small, last);
+    const tried = await until(() => seen() !== worn[0], 3000);
+    const untouched = $('.wall > .on')!.style.backgroundImage === worn[1] && getPrefs().backDark.id === hills;
+    await pause(300);
+    await step('set-tried', [['set-tried-small', () => tried && untouched]]);
+    point(last, small);
+    if (!(await until(() => seen() === worn[0], 3000))) failed('set-tried', 'set-tried-small');
 
     // The four ways it can lie; then blurred, dimmed and paled: a copy with it worked in takes the filter's place.
     const placed: string[] = [];
@@ -297,12 +338,12 @@ export const walk: AreaWalk = {
     const file = new File([await new Promise<Blob>((done) => blank.toBlob((blob) => done(blob!), 'image/png'))], '拖入的图片.png', { type: 'image/png' });
     const carried = new DataTransfer();
     carried.items.add(file);
-    const over = (type: string): void => void $('.wallpapers')!.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: carried }));
+    const carry = (type: string): void => void $('.wallpapers')!.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: carried }));
     $(row('background'))?.scrollIntoView({ block: 'start' });
-    over('dragover');
+    carry('dragover');
     await pause(300);
     await step('set-dropped', [['set-dropped-said', () => getComputedStyle($('.wall-drop')!).visibility === 'visible']]);
-    over('drop');
+    carry('drop');
     await until(() => getPrefs().pictures.length === 2, 6000);
     // While the page has no quiet moment, as with an answer streaming in: the picture is not to wait for one.
     let busy = true;
@@ -347,16 +388,43 @@ export const walk: AreaWalk = {
     await pause(500);
     await step('set-hard-light', [[`噪點、全白、全黑，淺色主題：每個字都不低於 4.5（${hardLight.said}）`, () => hardLight.good]]);
 
-    // One each for the two themes; a picture taken away; no transparency.
+    // How much shows through, on the hardest of them: from one end to the other every step changes the window, and the end is where it stops.
     await inTheme('dark');
+    goTo('look');
+    await until(() => present('[data-row="through"] .slider-track'), 3000);
+    const root = document.documentElement.style;
+    const papers: number[] = [];
+    const track = '[data-row="through"] .slider-track';
+    const share = (): number => Number($(track)?.getAttribute('aria-valuenow'));
+    for (let n = 0; n < 24 && share() < 100; n += 1) key(track, 'ArrowRight');
+    await pause(200);
+    const most = [share(), getPrefs().backDark.through, Number.parseInt(text('[data-row="through"] .slider-value'), 10)] as const;
+    for (let n = 0; n <= 10; n += 1) {
+      papers.push(Number(root.getPropertyValue('--wall-frame')) + Number(root.getPropertyValue('--wall-page')));
+      for (let step = 0; step < 2; step += 1) {
+        key(track, 'ArrowLeft');
+        await pause(40);
+      }
+      await pause(100);
+    }
+    await step('set-through', [['set-through-all', () => most[0] === 100 && most[1] === 1 && most[2] < 100 && papers.every((paper, n) => n === 0 || paper > papers[n - 1]!)]]);
+
+    // One each for the two themes; a picture taken away; no transparency.
     setPrefs({ backApart: true, backLight: { ...none, kind: 'drawn', id: 'arc' }, backDark: { ...none, kind: 'own', id: hills ?? '' } });
     await pause(500);
     $(row('background'))?.scrollIntoView({ block: 'start' });
-    all('.part-head .segmented [role="radio"]')[0]?.click();
+    all('.wallpapers > .segmented [role="radio"]')[0]?.click();
     unfold('调整壁纸');
-    await until(() => present('.mini[data-side="light"]'), 3000);
+    await until(() => present('.mini-window[data-side="light"]'), 3000);
     await pause(400);
-    await step('set-apart', [['set-apart-other', () => present('.mini[data-side="light"]') && $('.wall-pick [aria-checked="true"]')?.textContent === '弧']]);
+    await step('set-apart', [['set-apart-other', () => present('.mini-window[data-side="light"]') && !present('.mini-window[data-side="dark"]') && $('.wall-pick [aria-checked="true"]')?.textContent === '弧']]);
+    // The theme that follows the system: both of them, a half each; one pressed is the one being set.
+    setPrefs({ theme: 'system' });
+    await until(() => all('.mini-window').length === 2, 3000);
+    await pause(400);
+    await step('set-halves', [['set-halves-both', () => ['left', 'right'].every((half) => present(`.mini-window.${half} .mini-wall`))]]);
+    setPrefs({ theme: 'dark' });
+    await until(() => all('.mini-window').length === 1, 3000);
     while (present('.wall-x')) {
       click('.wall-x');
       await pause(60);
@@ -367,13 +435,22 @@ export const walk: AreaWalk = {
     await step('set-wall-again', [['set-picture-removed', () => taken], ['set-wall-shown', () => present('.wall.there')]]);
     setPrefs({ backLight: none, backDark: none });
 
-    unfold('代码字号和对话间距');
-    await pause(100);
-    all('[data-row="text"] [role="radio"]').at(-1)?.click();
-    all('[data-row="density"] [role="radio"]').at(-1)?.click();
+    // The sizes, under the lines they change; the window's own waits until the hand rests.
+    for (let n = 0; n < 3; n += 1) {
+      click('[data-row="text"] button:last-child');
+      await pause(40);
+    }
+    click('[data-row="density"] button:last-child');
     await pause(200);
-    $('.set-sample')?.scrollIntoView({ block: 'end' });
-    await step('set-type', [['set-type-applied', () => getComputedStyle($('.set-sample .msg')!).fontSize === '16px']]);
+    $('.looks-type')?.scrollIntoView({ block: 'end' });
+    await step('set-type', [['set-type-applied', () => getComputedStyle($('.set-sample .msg')!).fontSize === '16px' && getPrefs().density === 'relaxed' && $('[data-row="text"] button:last-child')?.getAttribute('aria-disabled') === 'true'], ['set-aligned', () => aligned('.settings')]]);
+    click('[data-row="zoom"] button:last-child');
+    await pause(100);
+    const waited = getPrefs().zoom === 1 && text('[data-row="zoom"] output') === '110%';
+    await until(() => getPrefs().zoom === 1.1, 3000);
+    await pause(300);
+    await step('set-zoom', [['set-zoom-rests', () => waited && getPrefs().zoom === 1.1]]);
+    setPrefs({ zoom: 1 });
     setPrefs({ textSize: 14, density: 'normal' });
 
     // Search: from its button, then closed with Escape, the window staying.
@@ -913,6 +990,9 @@ export const walk: AreaWalk = {
     };
     both({ kind: 'drawn', id: 'aurora' });
     await until(() => wallState.get().shown, 4000);
+    // With the small window beside the sliders, as while a hand is on them.
+    openSettings('look');
+    await until(() => present('.mini .mini-wall'), 4000);
     await pause(600);
     await knowFastest();
     const measured: Record<string, Measured> = {};
@@ -959,7 +1039,7 @@ export const walk: AreaWalk = {
       if (wider.length > 0) console.warn(`wider than its place: ${wider.join('; ')}`);
       return wider.length === 0 && $('.panel.is-settings')!.getBoundingClientRect().right <= innerWidth;
     };
-    await step('set-narrow', [['set-narrow-fits', () => fits()], ['set-nothing-through', () => all('.chat, .overview').every((one) => getComputedStyle(one).visibility === 'hidden')]]);
+    await step('set-narrow', [['set-aligned', () => aligned('.settings')], ['set-narrow-fits', () => fits()], ['set-nothing-through', () => all('.chat, .overview').every((one) => getComputedStyle(one).visibility === 'hidden')]]);
     goTo('models');
     await until(() => present('.conn'), 3000);
     click('.conn-line');
@@ -979,7 +1059,7 @@ export const walk: AreaWalk = {
     }]]);
     await bridge.call('settings.size', 1000, 860);
     goTo('look');
-    await step('set-english', [['set-english-fits', () => fits() && text('.sections').includes('Appearance')]]);
+    await step('set-english', [['set-english-fits', () => fits() && text('.sections').includes('Appearance')], ['set-aligned', () => aligned('.settings')]]);
     goTo('models');
     await until(() => present('.conn'), 3000);
     await step('set-english-models', [['set-english-fits', fits], ['set-aligned', () => aligned('.settings')]]);

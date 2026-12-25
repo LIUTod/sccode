@@ -84,7 +84,7 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
 }
 
 /** A share along a track, dragged, clicked or moved with the arrow keys; the value is written beside it. */
-export function Slider({ label, value, onChange, shown }: { readonly label: string; readonly value: number; readonly onChange: (value: number) => void; readonly shown: (value: number) => string }) {
+export function Slider({ label, value, onChange, shown, says }: { readonly label: string; readonly value: number; /** More of how it stands, under the pointer. */ readonly says?: string | undefined; readonly onChange: (value: number) => void; readonly shown: (value: number) => string }) {
   const rail = useRef<HTMLDivElement>(null);
   const at = (x: number): number => {
     const box = rail.current?.getBoundingClientRect();
@@ -93,7 +93,7 @@ export function Slider({ label, value, onChange, shown }: { readonly label: stri
   };
   const style = { '--at': String(value) } as CSSProperties;
   return (
-    <div className="slider" style={style}>
+    <div className="slider" style={style} title={says}>
       <div
         className="slider-track"
         role="slider"

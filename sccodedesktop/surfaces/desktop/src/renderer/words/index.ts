@@ -9,6 +9,7 @@ import { words as browser } from './browser.ts';
 import { words as settings } from './settings.ts';
 import { words as sentence } from './sentence.ts';
 import { words as models } from './models.ts';
+import { words as looks } from './looks.ts';
 import { words as changes } from './changes.ts';
 import { words as edit } from './edit.ts';
 import { words as copies } from './copies.ts';
@@ -24,4 +25,4 @@ import { words as platform } from './platform.ts';
 import { words as usage } from './usage.ts';
 import { words as welcome } from './welcome.ts';
 
-export const AREA_WORDS: Readonly<Record<string, string>> = { ...calls, ...memory, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...talk, ...work, ...notices, ...platform, ...usage, ...welcome, ...importing };
+export const AREA_WORDS: Readonly<Record<string, string>> = { ...calls, ...memory, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...looks, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...talk, ...work, ...notices, ...platform, ...usage, ...welcome, ...importing };

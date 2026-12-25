@@ -88,6 +88,20 @@ describe('words over a picture', () => {
     expect(cover(() => [255, 255, 255], true)).toBeGreaterThan(0.6);
   });
 
+  it('all the way to the most that shows, more is seen of the picture; past it nothing changes', () => {
+    for (const [name, paint] of Object.entries(PICTURES)) {
+      const measured = extremesOf(picture(64, 40, paint), 64, 40);
+      for (const dark of [false, true]) {
+        const at = (through: number) => coversFor(measured, { width: 64, height: 40 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, partsOf({ width: 1000, height: 860 }), THEMES[dark ? 'dark' : 'light'], dark, { through, veil: 0, dim: 0 }, 0.56);
+        const { most } = at(1);
+        const papers = [0, 0.2, 0.4, 0.6, 0.8, 1].map((share) => at(share * most)).map(({ frame, page }) => frame + page);
+        for (const [step, paper] of papers.entries()) if (step > 0) expect(paper, `${name}, ${dark ? 'dark' : 'light'}, step ${String(step)}`).toBeLessThan(papers[step - 1]!);
+        expect(at(1).frame).toBe(at(most).frame);
+        expect(at(1).page).toBeCloseTo(at(most).page, 10);
+      }
+    }
+  });
+
   it('the page is covered from edge to edge, however wide the window', () => {
     for (const width of [480, 1000, 1600, 2560]) {
       const { page } = partsOf({ width, height: 860 });

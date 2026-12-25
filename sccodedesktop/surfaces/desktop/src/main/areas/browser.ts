@@ -21,7 +21,8 @@ export function browser(kit: MainKit): void {
       if (contents === undefined) return;
       const at = { x: Math.round(Number(x)), y: Math.round(Number(y)) };
       if (type === 'wheel') contents.sendInputEvent({ type: 'mouseWheel', ...at, deltaX: 0, deltaY: Number(more), canScroll: true });
-      else if (type === 'mouseMove') contents.sendInputEvent({ type, ...at });
+      // `more`: with the button held, as while something is dragged.
+      else if (type === 'mouseMove') contents.sendInputEvent(more === undefined ? { type, ...at } : { type, ...at, button: 'left', modifiers: ['leftbuttondown'] });
       else if (type === 'mouseDown' || type === 'mouseUp') contents.sendInputEvent({ type, ...at, button: 'left', clickCount: Number(more ?? 1) });
     });
   }

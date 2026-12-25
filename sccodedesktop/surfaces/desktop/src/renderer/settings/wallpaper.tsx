@@ -1,28 +1,27 @@
 /**
- * 壁纸: what lies behind the window. Those sccode draws and the person's own stand in one grid; the
- * window itself shows each change at once, so there is a preview only for what it cannot show: the part of a picture
- * that is chosen, and the theme that is not in front. How much paper the words need is worked out for every picture.
+ * 壁纸: what lies behind the window. Those sccode draws and the person's own stand side by side under the window in small
+ * (`livewindow.tsx`), which tries on the one pointed at. How much paper the words need is worked out for every picture,
+ * and what is set goes as far as they can still be read.
  */
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { bridge } from '../bridge.ts';
 import { Segmented, Slider, Switch } from '../controls.tsx';
-import { frame } from '../frame.ts';
 import { phrase, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
-import { live } from '../live.ts';
-import { getPrefs, MOST_BLUR, MOST_DIM, MOST_SATURATION, MOST_VEIL, NO_BACKING, setPrefs, usePrefs, type Backing, type Fit } from '../prefs.ts';
-import { More, Part } from '../sections.tsx';
+import { getPrefs, MOST_BLUR, MOST_DIM, MOST_SATURATION, MOST_VEIL, NO_BACKING, setPrefs, usePref, usePrefs, type Backing, type Fit } from '../prefs.ts';
+import { More } from '../sections.tsx';
+import { editing, larger, setBacking, smaller, useBacking, type Choice, type Side } from './backing.ts';
 import type { Control, Controls } from './controls.ts';
 import { drawnUrl, LIGHTS, MARKS, type DrawnId } from './drawn.ts';
 import { entryOf, type EntryId } from './entries.ts';
-import { asPapers } from './legible.ts';
+import type { Covers } from './legible.ts';
+import { isMovable, LiveWindow } from './livewindow.tsx';
 import { nav } from './nav.ts';
-import { Row, usePointed } from './parts.tsx';
+import { Piece, Row, Steps, usePointed } from './parts.tsx';
 import { takePicture, type PictureWhy } from './picture.ts';
-import { THEMES } from './themes.ts';
-import { forgetPicture, hiddenBy, ownUrl, placedStyle, shadeOf, softStyle, useLook, variablesOf, viewNow, wallState, type WallWhy } from './wall.ts';
+import { forgetPicture, hiddenBy, ownUrl, useLook, wallState, type WallWhy } from './wall.ts';
 
 const DRAWN_NAMES: Readonly<Record<DrawnId, string>> = { aurora: phrase('极光'), mist: phrase('雾'), night: phrase('夜'), arc: phrase('弧'), orbit: phrase('轨道'), tide: phrase('潮汐'), dusk: phrase('黄昏'), field: phrase('阵列') };
 const WHY_NOT: Readonly<Record<PictureWhy, string>> = {
@@ -42,127 +41,19 @@ const HIDDEN: Readonly<Record<WallWhy, string>> = {
 };
 /** At most this many of the person's own are kept. */
 const MOST = 6;
-type Side = 'light' | 'dark';
+/** So long a wallpaper is pointed at before it is tried on: passing over them loads nothing. */
+const TRY_MS = 80;
 const percent = (value: number): string => `${String(Math.round(value * 100))}%`;
+const points = (value: number): string => `${String(value)} px`;
 const hundredth = (value: number): number => Math.round(value * 100) / 100;
 
-/** The theme being set, when each has a wallpaper of its own. */
-const editing = live<{ readonly side?: Side | undefined }>({});
-const sideNow = (): Side => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-/** What is being set: the theme's own, or the one both have; and whether the window shows it. */
-function useBacking(): { readonly side: Side; readonly back: Backing; readonly shown: boolean } {
-  const prefs = usePrefs();
-  const chosen = editing.use((now) => now.side);
-  const now = sideNow();
-  const side = (prefs.backApart ? chosen : undefined) ?? now;
-  return { side, back: side === 'dark' ? prefs.backDark : prefs.backLight, shown: side === now };
-}
-
-/** Puts what is chosen in the theme being set, or in both. */
-function setBacking(side: Side, change: Partial<Backing>): void {
-  const { backApart, backLight, backDark } = getPrefs();
-  if (backApart) setPrefs(side === 'dark' ? { backDark: { ...backDark, ...change } } : { backLight: { ...backLight, ...change } });
-  else {
-    const next = { ...(side === 'dark' ? backDark : backLight), ...change };
-    setPrefs({ backLight: next, backDark: next });
-  }
-}
-
-/** The window in small, as a wallpaper makes it look in a theme; a picture in it is dragged, or moved with the arrow keys. */
-function Mini({ side, back }: { readonly side: Side; readonly back: Backing }) {
-  const { accent } = usePrefs();
-  const look = useLook(back, side === 'dark', accent);
-  const box = useRef<HTMLDivElement>(null);
-  const [held, setHeld] = useState(false);
-  const last = useRef({ x: 0, y: 0 });
-  const view = viewNow();
-  const movable = back.kind === 'own' && back.fit === 'cover' && look?.of === back.id;
-  const move = (dx: number, dy: number): void => {
-    const size = box.current;
-    if (size === null || look === undefined) return;
-    // What is left over on each side, in the small window's points; the picture follows the hand.
-    const scale = Math.max(size.clientWidth / look.width, size.clientHeight / look.height) * back.zoom;
-    const over = { x: look.width * scale - size.clientWidth, y: look.height * scale - size.clientHeight };
-    const to = (value: number, by: number, room: number): number => (room < 1 ? value : Math.max(0, Math.min(1, value - by / room)));
-    setBacking(side, { x: to(back.x, dx, over.x), y: to(back.y, dy, over.y) });
-  };
-  const drag = (event: PointerEvent<HTMLDivElement>): void => {
-    if (!movable) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    last.current = { x: event.clientX, y: event.clientY };
-    setHeld(true);
-  };
-  // The reading column as wide a share of the page as it is in the window (`styles/settings.css`).
-  const page = Math.max(1, view.width - (view.width >= 640 ? 48 : 0));
-  const style = { ...(look === undefined ? {} : variablesOf(look.covers)), '--text': `${String(Math.min(88, Math.round((776 / page) * 100)))}%`, aspectRatio: `${String(Math.max(0.9, Math.min(1.9, view.width / view.height)))}` } as CSSProperties;
-  const said = side === 'dark' ? t('深色主题的预览') : t('浅色主题的预览');
-  const placed = placedStyle(back);
-  // At its own size in the window, it is that share of the small one.
-  const size = placed.backgroundSize === 'auto' && look !== undefined ? `${String((100 * look.width) / view.width)}% auto` : placed.backgroundSize;
+/** One of the pictures to choose from; pointed at for a moment, it is tried on. */
+function Thumb({ on, name, picture, onPick, onRemove, onTry }: { readonly on: boolean; readonly name: string; readonly picture: string | undefined; readonly onPick: () => void; readonly onRemove?: (() => void) | undefined; readonly onTry: () => void }) {
+  const waits = useRef<number | undefined>(undefined);
+  const stop = (): void => window.clearTimeout(waits.current);
+  useEffect(() => stop, []);
   return (
-    <div className="mini" data-side={side}>
-      <div
-        ref={box}
-        className={`mini-window${look === undefined ? ' plain' : ''}${movable ? ' movable' : ''}${held ? ' held' : ''}`}
-        style={style}
-        {...(movable ? { tabIndex: 0, role: 'group', 'aria-label': `${said} · ${t('拖动或按方向键移动图片')}` } : { role: 'img', 'aria-label': said })}
-        onPointerDown={drag}
-        onPointerMove={(event) => {
-          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-          move(event.clientX - last.current.x, event.clientY - last.current.y);
-          last.current = { x: event.clientX, y: event.clientY };
-        }}
-        onPointerUp={() => setHeld(false)}
-        onPointerCancel={() => setHeld(false)}
-        onKeyDown={(event) => {
-          const step = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[event.key];
-          if (step === undefined || !movable) return;
-          event.preventDefault();
-          move(-step[0]!, -step[1]!);
-        }}
-      >
-        {look === undefined ? null : (
-          <span className="mini-wall" style={{ background: look.tone }}>
-            <i style={{ backgroundImage: `url("${look.url}")`, ...placed, backgroundSize: size, filter: softStyle(back, 242, view.width) }} />
-            <i style={{ background: shadeOf(back, side === 'dark') }} />
-          </span>
-        )}
-        <span className="mini-title">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M14.61 5.85A6.2 6.2 0 1 0 14.61 14.15" />
-            <circle cx="16.3" cy="10" r="1.3" />
-          </svg>
-          <i />
-        </span>
-        <span className="mini-rail">
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="mini-tabs">
-          <i className="on" />
-          <i />
-        </span>
-        <span className="mini-page">
-          <span className="mini-column">
-            <i className="said" />
-            <i />
-            <i />
-            <i className="short" />
-            <i className="run" />
-            <i className="input" />
-          </span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** One of the pictures to choose from. */
-function Thumb({ on, name, picture, onPick, onRemove }: { readonly on: boolean; readonly name: string; readonly picture: string | undefined; readonly onPick: () => void; readonly onRemove?: (() => void) | undefined }) {
-  return (
-    <span className="wall-pick">
+    <span className="wall-pick" onPointerEnter={(event) => event.pointerType === 'mouse' && (stop(), (waits.current = window.setTimeout(onTry, TRY_MS)))} onPointerLeave={stop}>
       <button type="button" role="radio" aria-checked={on} aria-label={name} tabIndex={on ? 0 : -1} onClick={onPick}>
         <span className={`wall-thumb${picture === undefined ? ' none' : ''}`} style={picture === undefined ? undefined : { backgroundImage: `url("${picture}")` }} />
         <span className="ell">{name}</span>
@@ -176,7 +67,7 @@ function Thumb({ on, name, picture, onPick, onRemove }: { readonly on: boolean; 
   );
 }
 
-function OwnThumb({ id, ...rest }: { readonly id: string; readonly on: boolean; readonly name: string; readonly onPick: () => void; readonly onRemove: () => void }) {
+function OwnThumb({ id, ...rest }: { readonly id: string; readonly on: boolean; readonly name: string; readonly onPick: () => void; readonly onRemove: () => void; readonly onTry: () => void }) {
   const [url, setUrl] = useState<string | undefined>();
   useEffect(() => {
     let mounted = true;
@@ -185,7 +76,7 @@ function OwnThumb({ id, ...rest }: { readonly id: string; readonly on: boolean; 
       mounted = false;
     };
   }, [id]);
-  return <Thumb picture={url} {...rest} />;
+  return <Thumb {...rest} picture={url} />;
 }
 
 /** Why the wallpaper's own settings do nothing now, for a person who wonders. */
@@ -194,26 +85,56 @@ const offBecause = (): string | undefined => {
   return why === undefined ? undefined : t(HIDDEN[why]);
 };
 
-/** The contrast the running text has on it, at its worst place. */
-function Contrast({ side, back, shown }: ReturnType<typeof useBacking>) {
-  const { why, covers } = wallState.use((now) => now);
-  const { accent } = usePrefs();
-  const look = useLook(shown ? undefined : back, side === 'dark', accent);
-  const worst = shown ? covers : look?.covers;
-  if (shown && why !== undefined) return <span className="set-legible">{t(HIDDEN[why])}</span>;
-  if (worst === undefined) return null;
+/** The papers over what is being set: the window's own where it shows that, else worked out for it. */
+function useCovers({ side, back, shown }: ReturnType<typeof useBacking>): Covers | undefined {
+  const accent = usePref('accent');
+  const now = wallState.use(({ covers }) => covers);
+  const look = useLook(shown || back.kind === 'none' ? undefined : back, side === 'dark', accent);
+  return shown ? now : look?.covers;
+}
+
+/** How much of the wallpaper the window lets through. Its end is where the words can just be read: past it nothing would change. */
+function Through() {
+  const its = useBacking();
+  const { side, back } = its;
+  const covers = useCovers(its);
+  const most = Math.max(covers?.most ?? 1, 0.01);
+  // At the end it is as much as there can be, on another wallpaper too.
+  const set = (share: number): void => setBacking(side, { through: share >= 0.995 ? 1 : Math.round(share * most * 1000) / 1000 });
   return (
-    <span className="set-legible" title={t('壁纸上最难辨认处的对比度，要求不低于 4.5 : 1')}>
-      <i className="dot ok still" />
-      {t('正文对比度 {ratio} : 1', { ratio: worst.contrast.toFixed(1) })}
-    </span>
+    <Slider
+      label={t(entryOf('through').name)}
+      value={Math.min(1, back.through / most)}
+      shown={(share) => percent(share * most)}
+      says={covers === undefined ? undefined : t('正文对比度 {ratio} : 1，不低于 4.5 : 1', { ratio: covers.contrast.toFixed(1) })}
+      onChange={set}
+    />
   );
 }
 
-/** The wallpapers to choose from, and the person's own: chosen, dropped anywhere on them, or pasted while the settings are open. */
-function Wallpaper() {
-  const prefs = usePrefs();
-  const { pictures } = prefs;
+/** Under the small window: what can be done with the picture, or why none is shown; and how large it is. */
+function Under({ side, back, shown }: ReturnType<typeof useBacking>) {
+  const why = wallState.use((now) => now.why);
+  const theme = usePref('theme');
+  const off = back.kind === 'none' ? undefined : shown ? why : hiddenBy();
+  const movable = off === undefined && isMovable(back);
+  const elsewhere = shown || theme === 'system' ? undefined : side === 'dark' ? t('窗口当前为浅色，此处显示深色主题的效果') : t('窗口当前为深色，此处显示浅色主题的效果');
+  const [less, more] = [smaller(back.zoom), larger(back.zoom)];
+  const zoom = (to: number | undefined) => (to === undefined ? undefined : () => setBacking(side, { zoom: to }));
+  return (
+    <div className="looks-under">
+      <p title={movable ? elsewhere : undefined}>{off !== undefined ? t(HIDDEN[off]) : movable ? t('拖动图片选择显示的部分') : (elsewhere ?? t(entryOf('background').note!))}</p>
+      {movable ? <Steps id="enlarge" name={t('放大')} shown={percent(back.zoom)} less={zoom(less)} more={zoom(more)} /> : null}
+    </div>
+  );
+}
+
+/**
+ * The window in small with what is chosen beside it (`beside`), and the wallpapers under it. A picture is chosen here,
+ * dropped anywhere on it, or pasted while the settings are open.
+ */
+export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
+  const { pictures, backApart: apart } = usePrefs();
   const now = useBacking();
   const { side, back } = now;
   const [problem, setProblem] = useState<string | undefined>();
@@ -253,34 +174,39 @@ function Wallpaper() {
     window.addEventListener('paste', paste);
     return () => window.removeEventListener('paste', paste);
   }, [take]);
+  // Nothing goes on being tried on once the page is left.
+  useEffect(() => () => editing.set({ tried: undefined }), []);
 
-  /** Another picture keeps how it is shown; which part of it is chosen begins in the middle again. */
-  function choose(which: Pick<Backing, 'kind' | 'id'>): void {
+  /** Another picture keeps how it is shown; which part of it is chosen begins in the middle again. The one there already stays as it is. */
+  function choose(which: Choice): void {
     setProblem(undefined);
-    setBacking(side, { ...which, x: 0.5, y: 0.5, zoom: 1 });
+    editing.set({ tried: undefined });
+    const { kind, id } = getPrefs()[side === 'dark' ? 'backDark' : 'backLight'];
+    if (kind !== which.kind || id !== which.id) setBacking(side, { ...which, x: 0.5, y: 0.5, zoom: 1 });
   }
   const remove = (id: string): void => {
     const { pictures: kept, backLight, backDark } = getPrefs();
+    editing.set({ tried: undefined });
     setPrefs({ pictures: kept.filter((one) => one !== id), ...(backLight.id === id ? { backLight: NO_BACKING } : {}), ...(backDark.id === id ? { backDark: NO_BACKING } : {}) });
     void bridge.call('settings.drop-picture', id);
     forgetPicture(id);
   };
-  const pick = (): void => picker.current?.click();
-  const drawn = (id: DrawnId) => ({ key: id as string, on: back.kind === 'drawn' && back.id === id, pick: () => choose({ kind: 'drawn', id }), name: t(DRAWN_NAMES[id]), picture: drawnUrl(id, side === 'dark') as string | undefined, own: false });
-  const own = (id: string, index: number) => ({ key: id, on: back.kind === 'own' && back.id === id, pick: () => choose({ kind: 'own', id }), name: index === 0 ? t('自定义') : t('图片 {n}', { n: index + 1 }), picture: undefined as string | undefined, own: true });
-  const [latest, ...older] = pictures;
-  // The first row as the drawing has it; then the marks; then what else the person brought.
+  const choice = (which: Choice, name: string, picture?: string) => ({
+    which,
+    name,
+    picture,
+    on: back.kind === which.kind && (which.kind === 'none' || back.id === which.id),
+    onPick: () => choose(which),
+    onTry: () => editing.set({ tried: which }),
+  });
+  const drawn = (id: DrawnId) => choice({ kind: 'drawn', id }, t(DRAWN_NAMES[id]), drawnUrl(id, side === 'dark'));
   const choices = [
-    { key: 'none', on: back.kind === 'none', pick: () => choose({ kind: 'none', id: '' }), name: t('无|background'), picture: undefined as string | undefined, own: false },
+    choice({ kind: 'none', id: '' }, t('无|background')),
+    ...pictures.map((id, index) => choice({ kind: 'own', id }, index === 0 ? t('自定义') : t('图片 {n}', { n: index + 1 }))),
     ...LIGHTS.map(drawn),
-    ...(latest === undefined ? [] : [own(latest, 0)]),
     ...MARKS.map(drawn),
-    ...older.map((id, index) => own(id, index + 1)),
   ];
   const at = choices.findIndex((one) => one.on);
-  const thumb = (one: (typeof choices)[number]): ReactNode =>
-    one.own ? <OwnThumb key={one.key} id={one.key} on={one.on} name={one.name} onPick={one.pick} onRemove={() => remove(one.key)} /> : <Thumb key={one.key} on={one.on} name={one.name} picture={one.picture} onPick={one.pick} />;
-  const first = 1 + LIGHTS.length + (latest === undefined ? 0 : 1);
   return (
     <div
       ref={box}
@@ -300,31 +226,59 @@ function Wallpaper() {
         void take([...event.dataTransfer.files]);
       }}
     >
+      <div className="looks-top">
+        <div className="looks-window">
+          <LiveWindow />
+          <span className="wall-drop" aria-hidden="true">
+            {t('松开以设为壁纸')}
+          </span>
+        </div>
+        <div className="looks-beside">
+          {beside}
+          {back.kind === 'none' ? null : (
+            <Piece id="through" off={offBecause() !== undefined}>
+              <Through />
+            </Piece>
+          )}
+        </div>
+      </div>
+      <Under {...now} />
+      {apart ? (
+        <Segmented<Side>
+          label={t('正在设置的主题')}
+          options={[
+            { value: 'light', name: t('浅色主题的壁纸') },
+            { value: 'dark', name: t('深色主题的壁纸') },
+          ]}
+          value={side}
+          onChange={(next) => editing.set({ side: next })}
+        />
+      ) : null}
       <div
         className="walls"
         role="radiogroup"
         aria-label={t('壁纸')}
+        onPointerLeave={() => editing.set({ tried: undefined })}
         onKeyDown={(event) => {
-          const step = { ArrowRight: 1, ArrowDown: 5, ArrowLeft: -1, ArrowUp: -5 }[event.key];
-          if (step === undefined) return;
+          const radios = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+          // As many in a row as there is room for.
+          const top = radios[0]?.getBoundingClientRect().top;
+          const row = Math.max(1, radios.filter((one) => one.getBoundingClientRect().top === top).length);
+          const step = { ArrowRight: 1, ArrowDown: row, ArrowLeft: -1, ArrowUp: -row }[event.key];
+          if (step === undefined || !(event.target instanceof Element) || event.target.getAttribute('role') !== 'radio') return;
           event.preventDefault();
-          const next = at + step < 0 || at + step >= choices.length ? (Math.abs(step) === 5 ? at : (at + step + choices.length) % choices.length) : at + step;
-          choices[next]?.pick();
-          (event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next])?.focus();
+          const to = at + step;
+          const next = to >= 0 && to < choices.length ? to : Math.abs(step) === 1 ? (to + choices.length) % choices.length : at;
+          choices[next]?.onPick();
+          radios[next]?.focus();
         }}
       >
-        {choices.slice(0, first).map(thumb)}
-        {latest !== undefined ? null : (
-          <span className="wall-pick add">
-            <button type="button" onClick={pick} disabled={busy}>
-              <span className="wall-thumb">{busy ? <span className="late"><i className="dot running" /></span> : <Icon name="plus" />}</span>
-              <span className="ell">{busy ? t('正在读取…') : t('自定义')}</span>
-            </button>
-          </span>
-        )}
-        {choices.slice(first).map(thumb)}
-        <span className="wall-drop" aria-hidden="true">
-          {t('松开以设为壁纸')}
+        {choices.map(({ which, ...one }) => (which.kind === 'own' ? <OwnThumb key={which.id} id={which.id} {...one} onRemove={() => remove(which.id)} /> : <Thumb key={which.id} {...one} />))}
+        <span className="wall-pick add">
+          <button type="button" onClick={() => picker.current?.click()} disabled={busy} title={t(entryOf('background').note!)}>
+            <span className="wall-thumb">{busy ? <span className="late"><i className="dot running" /></span> : <Icon name="plus" />}</span>
+            <span className="ell">{busy ? t('正在读取…') : t('选择…|picture')}</span>
+          </button>
         </span>
       </div>
       <input
@@ -343,22 +297,7 @@ function Wallpaper() {
           {problem}
         </p>
       )}
-      {back.kind === 'none' && pictures.length === 0 ? null : (
-        <div className="wall-acts">
-          {pictures.length === 0 ? null : (
-            <button type="button" className="btn quiet small" disabled={busy} onClick={pick}>
-              {busy ? t('正在读取…') : back.kind === 'own' ? t('更换…') : t('选择图片…')}
-            </button>
-          )}
-          {back.kind !== 'own' ? null : (
-            <button type="button" className="btn quiet small" onClick={() => remove(back.id)}>
-              {t('移除')}
-            </button>
-          )}
-          <span className="spacer" />
-          <Contrast {...now} />
-        </div>
-      )}
+      <Adjusts {...now} />
     </div>
   );
 }
@@ -411,76 +350,45 @@ export const wallControls = {
     );
   },
   through: ({ query }) => {
-    const { side, back, shown } = useBacking();
-    const covers = wallState.use((now) => now.covers);
-    const label = t(entryOf('through').name);
-    if (back.kind === 'none') return null;
-    const off = offBecause();
-    const theme = THEMES[side];
-    const asked = asPapers(back, theme);
-    const more = shown && covers !== undefined && (covers.frame > asked.frame + 0.005 || covers.page > asked.page + 0.005);
-    const real = covers === undefined ? 0 : Math.max(0, Math.min(1 - covers.frame, (1 - covers.page) / theme.lets));
+    const { back } = useBacking();
+    const none = back.kind === 'none' ? t('选择壁纸后可以调整') : undefined;
+    const off = none ?? offBecause();
     return (
-      <Row id="through" query={query ?? ''} note={(query === undefined ? undefined : off) ?? (more ? t('界面透出壁纸的程度；按文字对比度要求，此壁纸上最多 {most}', { most: percent(real) }) : undefined)} off={off !== undefined}>
-        <Slider label={label} value={back.through} shown={percent} onChange={(value) => setBacking(side, { through: hundredth(value) })} />
+      <Row id="through" query={query ?? ''} note={off} off={off !== undefined}>
+        <Through />
       </Row>
     );
   },
   veil: slider('veil', MOST_VEIL, percent, hundredth),
-  blur: slider('blur', MOST_BLUR, (value) => `${String(value)} px`, Math.round),
+  blur: slider('blur', MOST_BLUR, points, Math.round),
   dim: slider('dim', MOST_DIM, percent, hundredth),
   saturation: slider('saturation', MOST_SATURATION, percent, hundredth),
 } satisfies Controls;
 
-/** What a wallpaper is adjusted by. */
-const ADJUSTS: readonly EntryId[] = ['fit', 'place', 'enlarge', 'veil', 'blur', 'dim', 'saturation', 'apart'];
+/** What is set less often than which wallpaper it is. */
+const ADJUSTS: readonly EntryId[] = ['fit', 'veil', 'blur', 'dim', 'saturation', 'apart'];
 
-export function Wallpapers() {
-  const { side, back, shown } = useBacking();
-  const { apart: Apart, fit: Fits, through: Through, veil: Veil, blur: Blur, dim: Dim, saturation: Saturation } = wallControls;
-  const { backApart: apart } = usePrefs();
-  const own = back.kind === 'own';
+function Adjusts({ back }: ReturnType<typeof useBacking>) {
+  const { apart: Apart, fit: Fits, veil: Veil, blur: Blur, dim: Dim, saturation: Saturation } = wallControls;
+  const apart = usePref('backApart');
   const asked = nav.use((now) => ADJUSTS.includes(now.row as EntryId));
+  if (back.kind === 'none' && !apart) return null;
+  const own = back.kind === 'own';
+  // What was changed, read without opening it.
+  const changed = [
+    own && back.fit !== NO_BACKING.fit ? t(FITS.find(({ value }) => value === back.fit)!.name) : undefined,
+    ...(['veil', 'blur', 'dim', 'saturation'] as const).map((id) => (back.kind === 'none' || back[id] === NO_BACKING[id] ? undefined : `${t(entryOf(id).name)} ${id === 'blur' ? points(back.blur) : percent(back[id])}`)),
+  ].filter((one) => one !== undefined);
   return (
-    <Part
-      name={t('壁纸')}
-      note={t(entryOf('background').note!)}
-      side={
-        apart ? (
-          <Segmented<Side>
-            label={t('正在设置的主题')}
-            options={[
-              { value: 'light', name: t('浅色') },
-              { value: 'dark', name: t('深色') },
-            ]}
-            value={side}
-            onChange={(next) => editing.set({ side: next })}
-          />
-        ) : null
-      }
-    >
-      <Wallpaper />
-      {back.kind === 'none' ? null : (
-        <More name={t('调整壁纸')} open={asked}>
-          {own ? <Fits /> : null}
-          {shown && !(own && back.fit === 'cover') ? null : (
-            <Row id="place" note={shown ? undefined : side === 'dark' ? t('窗口当前为浅色，此处显示深色主题的效果') : t('窗口当前为深色，此处显示浅色主题的效果')}>
-              <Mini side={side} back={back} />
-            </Row>
-          )}
-          {own && back.fit === 'cover' ? (
-            <Row id="enlarge">
-              <Slider label={t(entryOf('enlarge').name)} value={(back.zoom - 1) / 2} shown={() => percent(back.zoom)} onChange={(value) => setBacking(side, { zoom: hundredth(1 + value * 2) })} />
-            </Row>
-          ) : null}
-          <Through />
-          <Veil />
-          <Blur />
-          <Dim />
-          <Saturation />
-          <Apart />
-        </More>
-      )}
-    </Part>
+    <div className="part-body">
+      <More name={t('调整壁纸')} {...(changed.length === 0 ? {} : { now: changed.join(' · ') })} open={asked}>
+        {own ? <Fits /> : null}
+        <Veil />
+        <Blur />
+        <Dim />
+        <Saturation />
+        <Apart />
+      </More>
+    </div>
   );
 }

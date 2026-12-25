@@ -225,6 +225,8 @@ export interface Covers {
   readonly contrast: number;
   /** The least cover words need, and whether that is more than the person asked for. */
   readonly needed: number;
+  /** As much of what is asked for (`Asked.through`) as shows: past it the words need their paper, and nothing changes any more. */
+  readonly most: number;
 }
 
 /** The active tab's own paper over the frame's, at least, so it stands out from the others. */
@@ -273,5 +275,6 @@ export function coversFor(measured: Extremes, picture: Size, placed: Placed, par
     inks,
     contrast: contrast(theme.strongest, worstOf(backs, theme.strongest)),
     needed: Math.max(need.frame, need.page, need.bar),
+    most: Math.min(1, Math.max(1 - Math.max(LEAST, need.frame), (1 - need.page) / theme.lets)),
   };
 }

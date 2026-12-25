@@ -51,7 +51,9 @@ describe('what words find', () => {
 
   it('finds settings by their name, their note, their section, or another word for them, in either language', () => {
     // Named so first, then those only described so.
-    expect(settingsFound(wordsOf('界面')).map((hit) => hit.name.text).slice(0, 3)).toEqual(['界面大小', '界面语言', '壁纸透明度']);
+    expect(settingsFound(wordsOf('界面')).map((hit) => hit.name.text).slice(0, 3)).toEqual(['界面大小', '界面语言', '壁纸可见度']);
+    // By the names it had.
+    for (const had of ['壁纸透明度', '通透度', 'opacity']) expect(settingsFound(wordsOf(had)).map((hit) => hit.name.text)).toContain('壁纸可见度');
     expect(settingsFound(wordsOf('dark')).map((hit) => hit.name.text)).toContain('主题');
     expect(settingsFound([])).toEqual([]);
   });

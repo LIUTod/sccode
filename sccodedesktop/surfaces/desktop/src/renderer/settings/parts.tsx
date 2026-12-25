@@ -87,6 +87,53 @@ export function Row({ id, note, sent, below = false, off = false, query = '', mo
   );
 }
 
+/** A setting that stands beside what it changes: its name over its control; what it does is said under the pointer. */
+export function Piece({ id, off = false, children }: { readonly id: EntryId; readonly off?: boolean; readonly children: ReactNode }) {
+  const { name, note } = entryOf(id);
+  const box = usePointed<HTMLDivElement>(id);
+  return (
+    <div className={`set-piece${off ? ' off' : ''}`} data-row={id} ref={box}>
+      <span title={note === undefined ? undefined : t(note)}>{t(name)}</span>
+      {children}
+    </div>
+  );
+}
+
+/** A setting of a few steps: one less, what it is, one more; by the arrow keys too. `name`: in short, where its place says the rest. */
+export function Steps({ id, name, shown, less, more }: { readonly id: EntryId; readonly name: string; readonly shown: string; /** Undefined: there is none less. */ readonly less: (() => void) | undefined; readonly more: (() => void) | undefined }) {
+  const entry = entryOf(id);
+  const whole = t(entry.name);
+  const box = usePointed<HTMLDivElement>(id);
+  const step = (icon: 'minus' | 'plus', label: string, go: (() => void) | undefined): ReactNode => (
+    // At the end it stays what the keys are on.
+    <button type="button" className="icon" aria-label={label} aria-disabled={go === undefined} onClick={go}>
+      <Icon name={icon} />
+    </button>
+  );
+  return (
+    <div
+      className="set-steps"
+      role="group"
+      aria-label={whole}
+      data-row={id}
+      ref={box}
+      onKeyDown={(event) => {
+        const go = event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? less : event.key === 'ArrowRight' || event.key === 'ArrowUp' ? more : undefined;
+        if (go === undefined) return;
+        event.preventDefault();
+        go();
+      }}
+    >
+      {step('minus', t('减小：{name}', { name: whole }), less)}
+      <span title={entry.note === undefined ? undefined : t(entry.note)}>
+        {name}
+        <output>{shown}</output>
+      </span>
+      {step('plus', t('增大：{name}', { name: whole }), more)}
+    </div>
+  );
+}
+
 /**
  * A field with its label above, what is wrong with it below; `wrong` empty: only marked, what is wrong being said
  * elsewhere. `group`: several controls, or one of buttons: named together, as a press on a label would press the first.
