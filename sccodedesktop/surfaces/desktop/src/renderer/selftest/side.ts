@@ -53,7 +53,8 @@ export const walk: AreaWalk = {
     'side-english-words': '480 寬的英文：氣泡和下面的按鈕都在窗口裡',
     'side-approve-gone-to': '幾項待批准：按第三行，它攤開', 'side-third-open': '攤開的是第三條', 'side-focus-back': '鍵盤回到輸入框',
     'side-answer-acts': '指着一條回答：引用、順便問、複製', 'side-answer-acts-shown': '操作出現了',
-    'side-commands': '打 /：每一行寫着可以直接打的命令', 'side-commands-written': '每個動作都有命令', 'side-commands-groups': '按用途分組',
+    'side-commands': '打 /：每一行寫着可以直接打的命令', 'side-commands-written': '每個動作都有命令', 'side-commands-groups': '按用途分組', 'side-commands-lines': '一條一行，28 高', 'side-commands-columns': '名字、說明、命令各在一條豎線上',
+    'side-commands-enter': '往下一條：底部寫明按 Enter 會怎樣', 'side-enter-said': '查找是立即執行', 'side-commands-english': '英文、淺色',
     'side-command-words': '/compact 後面寫要留下的內容', 'side-words-row': '只剩這一條命令', 'side-words-said': '寫明接的是甚麼',
     'side-command-values': '/think 後面：可選的值', 'side-values': '列出每一檔',
     'side-command-unknown': '打錯的命令：最接近的幾個，或當文字發送', 'side-unknown-said': '寫明沒有這條命令', 'side-unknown-nearest': '第一個是最接近的', 'side-path-is-text': '以斜杠開頭的路徑不是命令',
@@ -101,7 +102,26 @@ export const walk: AreaWalk = {
     await step('side-commands', [
       ['side-commands-written', () => all('.fn .fn-item').length > 20 && all('.fn .fn-item:not(:has(code))').length === 0],
       ['side-commands-groups', () => all('.fn .fn-group').length >= 4],
+      ['side-commands-lines', () => all('.fn .fn-item').every((row) => Math.round(row.getBoundingClientRect().height) === 28) && all('.fn .fn-item').every((row) => row.scrollWidth <= row.clientWidth + 1)],
+      ['side-commands-columns', () => [['b', 'left'], ['small', 'left'], ['code', 'right']].every(([part, end]) => new Set(all(`.fn .fn-item ${part!}`).map((one) => Math.round(one.getBoundingClientRect()[end as 'left' | 'right'] * 2))).size === 1)],
+      ['side-in-line', () => aligned('.fn')],
     ]);
+    // What Enter does to the row in hand, at the foot.
+    const enters = text('.fn .fn-enter');
+    keyIn('ArrowDown');
+    await pause(100);
+    keyIn('ArrowDown');
+    await until(() => text('.fn .fn-enter') !== enters, 1000);
+    await step('side-commands-enter', [['side-enter-said', () => enters !== '' && text('.fn .fn-enter').endsWith('立即执行') && text('.fn .fn-item.on code').startsWith('/find')]]);
+    // In another language the window is drawn anew, and the menu with it.
+    setPrefs({ language: 'en', theme: 'light' });
+    await pause(300);
+    typeIn('');
+    typeIn('/');
+    await until(() => present('.fn .fn-item code'), 3000);
+    await step('side-commands-english', [['side-commands-written', () => all('.fn .fn-item').length > 20], ['side-in-line', () => aligned('.fn')], ['side-commands-lines', () => all('.fn .fn-item').every((row) => Math.round(row.getBoundingClientRect().height) === 28)]]);
+    setPrefs({ language: 'zh', theme: 'dark' });
+    await pause(200);
     typeIn('/compact 接口的约定');
     await pause(200);
     await step('side-command-words', [['side-words-row', () => all('.fn .fn-item').length === 1], ['side-words-said', () => present('.fn .fn-item code i')]]);
@@ -333,7 +353,7 @@ export const walk: AreaWalk = {
     await pause(600);
     typeIn('/');
     await until(() => present('.fn .fn-item'), 3000);
-    await step('side-narrow', [['side-narrow-fits', () => document.documentElement.scrollWidth <= window.innerWidth && all('.fn .fn-item').every((row) => row.scrollWidth <= row.clientWidth + 1)]]);
+    await step('side-narrow', [['side-in-line', () => aligned('.fn')], ['side-narrow-fits', () => document.documentElement.scrollWidth <= window.innerWidth && all('.fn .fn-item').every((row) => row.scrollWidth <= row.clientWidth + 1)]]);
     keyIn('Escape');
     typeIn('');
     window.resizeTo(outerWidth, outerHeight);

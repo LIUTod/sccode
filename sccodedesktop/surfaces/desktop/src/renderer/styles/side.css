@@ -1,15 +1,4 @@
-/* the side question, commands, finding in a session, dangerous commands */
-
-/* ---------- Commands ---------- */
-/* 名字後面是可以直接打的命令；命令要的字只在選中時寫出來。行高按內容：最小高度會讓格子縮到它為止 */
-.fn-list { grid-auto-rows: max-content; }
-
-.fn-item .t > span { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.fn-item .t b { font-weight: 500; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.fn-item .t code { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--fg-3); }
-.fn-item .t code i { font-family: var(--font); font-style: normal; }
-.fn-item.on .t code { color: var(--fg-2); }
-.fn-said { margin: 0; padding: 12px 16px 0; font-size: 13px; color: var(--fg-2); overflow-wrap: anywhere; }
+/* the side question, finding in a session, dangerous commands */
 
 /* ---------- The side question ---------- */
 .aside { pointer-events: auto; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: max(180px, min(40vh, 50vh - 200px)); border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); transform-origin: 50% 100%; animation: pop-in var(--t-slide) var(--ease-out); }

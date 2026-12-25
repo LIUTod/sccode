@@ -1,8 +1,9 @@
 /**
  * The input's function menu, drawn (the rules are in `slash.ts`). A list over the input: with nothing
  * typed yet, everything there is, grouped; then the rows that answer to what is typed, a command's own words, or what
- * they can be; short when opened by `+`. Each row shows the command that can be typed for it. The input keeps the keys
- * while it is open: arrows move, Enter chooses, Tab completes, Escape closes.
+ * they can be, a line each: its name, what it does, the command that can be typed for it. Short when opened by `+`.
+ * The input keeps the keys while it is open: arrows move, Enter chooses (what that does to the row in hand is said at
+ * the foot), Tab completes, Escape closes.
  */
 
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -48,6 +49,7 @@ export function FnMenu({ id, items, view, at, onPick, onHover }: { readonly id: 
     const name = item.own === true ? item.name : t(item.name);
     const hint = item.own === true || item.hint === '' ? item.hint : t(item.hint);
     const words = item.of === undefined ? wants(item) : '';
+    const side = item.side === '/' || item.side === '@' || item.side === '!' ? <kbd>{item.side}</kbd> : item.side;
     rows.push(
       <button
         key={item.id}
@@ -57,31 +59,45 @@ export function FnMenu({ id, items, view, at, onPick, onHover }: { readonly id: 
         aria-selected={index === at}
         className={`fn-item${index === at ? ' on' : ''}`}
         tabIndex={-1}
+        {...(view === undefined ? {} : { title: hint === '' ? undefined : hint, 'aria-description': item.of === undefined ? t(HOW[item.how]) : undefined })}
         // The input keeps the focus, and with it the keys.
         onMouseDown={(event) => event.preventDefault()}
         onMouseMove={() => index !== at && onHover(index)}
         onClick={() => onPick(item)}
       >
         <Icon name={item.icon} />
-        <span className="t">
-          <span>
+        {view === undefined ? (
+          <>
+            <span className="t">
+              <span>{name}</span>
+              {hint === '' ? null : <small>{hint}</small>}
+            </span>
+            <span className="how">{side}</span>
+          </>
+        ) : (
+          <>
             <b>{marked(name, query)}</b>
-            {view === undefined || item.command === undefined ? null : (
-              <code>
-                /{marked(item.command, query)}
-                {words === '' || !(alone || index === at) ? null : <i> {words}</i>}
-              </code>
-            )}
-          </span>
-          {hint === '' ? null : <small>{hint}</small>}
-        </span>
-        <span className="how">{item.side === '/' || item.side === '@' || item.side === '!' ? <kbd>{item.side}</kbd> : item.side !== undefined ? item.side : view === undefined || item.of !== undefined ? null : t(HOW[item.how])}</span>
+            <span className="fn-rest">
+              <small>{hint}</small>
+              {item.command === undefined ? null : (
+                <span className="fn-typed">
+                  {side}
+                  <code>
+                    /{marked(item.command, query)}
+                    {words === '' || !(alone || index === at) ? null : <i> {words}</i>}
+                  </code>
+                </span>
+              )}
+            </span>
+          </>
+        )}
       </button>,
     );
   });
+  const inHand = items[at];
   const none = view?.kind === 'values' ? t('没有匹配的选项') : t('没有匹配的命令');
   return (
-    <div className={`fn${view === undefined ? ' short' : ''}`}>
+    <div className={`fn ${view === undefined ? 'short' : 'lines'}`}>
       {view?.kind === 'unknown' ? <p className="fn-said">{t('没有命令 /{name}', { name: view.name })}</p> : null}
       <div className="fn-list" id={id} role="listbox" aria-label={t('命令')} ref={list}>
         {items.length === 0 ? <div className="fn-none">{none}</div> : rows}
@@ -95,10 +111,6 @@ export function FnMenu({ id, items, view, at, onPick, onHover }: { readonly id: 
               {t('选择')}
             </span>
           )}
-          <span>
-            <kbd>Enter</kbd>
-            {t('执行')}
-          </span>
           {alone ? null : (
             <span>
               <kbd>Tab</kbd>
@@ -108,6 +120,10 @@ export function FnMenu({ id, items, view, at, onPick, onHover }: { readonly id: 
           <span>
             <kbd>Esc</kbd>
             {t('关闭')}
+          </span>
+          <span className="fn-enter">
+            <kbd>Enter</kbd>
+            {inHand === undefined || inHand.of !== undefined ? t('执行') : t(HOW[inHand.how])}
           </span>
         </div>
       )}
