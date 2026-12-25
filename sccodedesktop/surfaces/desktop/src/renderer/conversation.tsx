@@ -59,7 +59,7 @@ import { transcriptOf, turnsNow } from './steady.ts';
 import { Steps, workWords } from './steps.tsx';
 import { actions, getState, modelIn, subscribe, useStore, type Line, type SessionState } from './store.ts';
 import { seenAs } from './stepview.ts';
-import { joined, runAt, type Piece, type Thinking } from './stretches.ts';
+import { joined, runAt, stepsTold, type Piece, type Thinking } from './stretches.ts';
 import { answerKeys, firstShown, liveKey, nextShown, visibleText } from './stream.ts';
 import { standInsIn, standInWords } from './standin.ts';
 import { switchAhead, switchesIn, type Switch } from './switches.ts';
@@ -560,7 +560,7 @@ const beside = ({ kind }: Entry): boolean => kind.startsWith('note');
 function withCourses(turn: TurnView, rows: readonly Entry[], { session, project }: { readonly session: string; readonly project: string }): { readonly entries: readonly Entry[]; readonly whole: boolean } {
   const all = folded<Entry, ReactNode>(rows, beside);
   const lines = all.filter((one) => 'line' in one);
-  const whole = endedWell(turn) && lines.length === 1 && lines[0]!.line.reduce((sum, part) => sum + (part.kind === 'steps' ? part.calls.length : 0), 0) === turn.steps;
+  const whole = endedWell(turn) && lines.length === 1 && lines[0]!.line.reduce((sum, part) => sum + (part.kind === 'steps' ? part.calls.length : 0), 0) === stepsTold(turn);
   const entries = all.map((one, n): Entry => {
     if ('row' in one) return one.row;
     const name = `course:${one.rows[0]!.key}`;

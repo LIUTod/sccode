@@ -5,7 +5,7 @@
  * tasks together, and anything the window says in between end a stretch. Pure.
  */
 
-import type { CallView, Item } from '@sccode/session/transcript';
+import type { CallView, Item, TurnView } from '@sccode/session/transcript';
 
 import { crewsIn } from './crewview.ts';
 
@@ -44,6 +44,11 @@ function thoughtIn(item: Item): string | undefined {
   if (item.parts.some((part) => part.type !== 'think' && !(part.type === 'text' && part.text.trim() === ''))) return undefined;
   return item.parts.flatMap((part) => (part.type === 'think' ? [part.text] : [])).join('\n').trim();
 }
+
+/** The to-do list is kept in view over the input (`todo.tsx`), not told step by step: only one that could not be kept is. */
+const untold = ({ tool, result }: CallView): boolean => tool === 'todo' && result?.ok !== false;
+/** So many steps of a turn are told: what is said of them in numbers is what can be counted in it. */
+export const stepsTold = ({ steps, items }: Pick<TurnView, 'steps' | 'items'>): number => steps - items.reduce((sum, item) => sum + (item.kind === 'work' ? item.calls.filter(untold).length : 0), 0);
 
 function piecesOf(items: readonly Item[], keys: readonly string[], live: boolean): Piece[] {
   const pieces: Piece[] = [];
@@ -91,8 +96,7 @@ function piecesOf(items: readonly Item[], keys: readonly string[], live: boolean
         flush();
         pieces.push({ kind: 'ask', key: `${keys[at]!}:${call.id}`, calls: asked });
         drawn = asked.length - 1;
-      } else if (call.tool !== 'todo' || call.result?.ok === false) {
-        // The to-do list is kept in view over the input (`todo.tsx`), not told step by step here.
+      } else if (!untold(call)) {
         if (calls.length === 0) key = waiting?.key ?? (n === 0 ? keys[at]! : `${keys[at]!}.${call.id}`);
         if (waiting !== undefined) thoughts.set(call.id, waiting);
         waiting = undefined;

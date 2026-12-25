@@ -26,6 +26,7 @@ import { getPrefs } from './prefs.ts';
 import { whyOf } from './problems.ts';
 import { openSettings } from './settings/nav.ts';
 import { actions, useStore, type Line } from './store.ts';
+import { stepsTold } from './stretches.ts';
 import { modelAsked } from './switches.ts';
 import { openTasks } from './taskview.ts';
 import { continueTurn, retryTurn } from './work.ts';
@@ -63,7 +64,8 @@ export const Foot = memo(function Foot({ turn, last, said: told = false }: FootP
   const session = useStore((state) => state.active);
   const goes = useCanGoOn(session, turn, last);
   const took = turn.ended === undefined ? undefined : tookWords(Date.parse(turn.ended) - Date.parse(turn.started), getPrefs().language);
-  const line = endedWell(turn) ? [took, ...(turn.steps > 0 ? [t('{n} 步', { n: turn.steps })] : [])].join(' · ') : turnLine(turn, getPrefs().language);
+  const steps = stepsTold(turn);
+  const line = endedWell(turn) ? [took, ...(steps > 0 ? [t('{n} 步', { n: steps })] : [])].join(' · ') : turnLine({ ...turn, steps }, getPrefs().language);
   const said = wordsOf(turn);
   const limited = turn.state === 'budget' && turn.items.some((item) => item.kind === 'words' && item.who === 'app' && item.parts.some((part) => part.type === 'text' && dayLimitIn(part.text) !== undefined));
   return (
@@ -136,6 +138,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
   const goes = useCanGoOn(session, turn, last);
   const goesAt = useStore((state) => (last ? goesOnAt(state.sessions[session]?.lines ?? [])?.at : undefined));
   const { title, what, remedy } = failureWords(turn.failure, turn.error);
+  const steps = stepsTold(turn);
   const record = notWritten(turn.error);
   /** What kept the record from being written, in words. */
   const why = record ? whyOf(turn.error!).why : undefined;
@@ -144,7 +147,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
     return (
       <div className="foot told">
         <div className="foot-line">
-          <span>{turnLine(turn, getPrefs().language)}</span>
+          <span>{turnLine({ ...turn, steps }, getPrefs().language)}</span>
           <span>{t(title)}</span>
           {turn.error === undefined ? null : (
             <button type="button" className="link quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -171,7 +174,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
         {why === undefined ? null : t('原因：{why}。', { why })}
         {t(what).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{model}</code>, part]))}
         {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? t('自 {time} 起未能连接。', { time: clock(turn.since) }) : null}
-        {turn.steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: turn.steps }) : null}
+        {steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: steps }) : null}
         {turn.changed.length === 0 && !record ? t('本轮未修改文件。') : null}
       </p>
       {turn.error === undefined ? null : <Raw text={turn.error} name={`${session}:${turn.started}`} />}

@@ -10,6 +10,7 @@ import { turnLine } from '@sccode/session/words';
 import { clock } from './clock.ts';
 import { t } from './i18n.ts';
 import { getPrefs } from './prefs.ts';
+import { stepsTold } from './stretches.ts';
 import { askedOf } from './turnwords.ts';
 
 /** What came of a turn, as full as its square is: words alone, steps, files changed; or it failed. */
@@ -54,7 +55,7 @@ export const sameRows = (was: readonly SpineRow[], now: readonly SpineRow[]): bo
   });
 
 /** What a turn came to, in one line: when it began, how it ended, how long it took, its steps and the files it changed. */
-export const factsOf = (turn: TurnView): string => [clock(turn.started), turnLine(turn, getPrefs().language), ...(turn.changed.length === 0 ? [] : [t('修改了 {n} 个文件', { n: turn.changed.length })])].join(' · ');
+export const factsOf = (turn: TurnView): string => [clock(turn.started), turnLine({ ...turn, steps: stepsTold(turn) }, getPrefs().language), ...(turn.changed.length === 0 ? [] : [t('修改了 {n} 个文件', { n: turn.changed.length })])].join(' · ');
 
 /**
  * How far down the conversation what is read stands, for a view at `top`: just under its upper edge. Within a view of

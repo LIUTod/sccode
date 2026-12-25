@@ -6,6 +6,8 @@
 import { createElement } from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { goalNews, type Goal } from '@sccode/session/goal';
+
 import { openPage, type Page, type PageElement, type PageMark } from './pagekit.ts';
 import { answers, attach, heard, type Port } from './storekit.ts';
 
@@ -165,6 +167,22 @@ describe('what is in the line of a turn that is over', () => {
   it('is there in a member\'s own session too', async () => {
     const place = await beside('b', { member: { lead: 'a', name: 'api' } }, ...begins(1), ...says('Look.'), ...does('s', 't'), ...says('found'), ends(1));
     expect(place.querySelectorAll('.course-cell')).toHaveLength(2);
+    page.root.removeChild(place);
+  });
+});
+
+describe('how many steps a turn had', () => {
+  it('is said once, and is how many of them are shown: its list of what is to be done is over the input', async () => {
+    const plan = (id: string): object[] => [{ kind: 'call', id, tool: 'todo', args: { items: [{ text: 'look', state: 'doing' }] } }, { kind: 'result', call: id, ok: true, text: 'kept', ms: 1 }];
+    const place = await beside('d', {}, ...begins(1), ...says('Look.'), ...plan('t1'), ...does('a', 'b'), ...says('Change.'), ...plan('t2'), ...does('c'), ...says('all done'), ends(1), ...begins(2), ...plan('t3'), ...does('d'), ends(2, 'stopped'),
+      { kind: 'turn-start', n: 3, after: 2, by: 'app' }, { kind: 'said', who: 'app', text: goalNews({ text: 'Make the tests pass.', budget: { turns: 4 }, state: 'active' } as Goal, { turns: 0, minutes: 0, tokens: 0 }) }, ...says('Look again.'), ...plan('t4'), ...does('e', 'f'), ...says('they pass'), ends(3));
+    const told = (kind: string): readonly string[] => place.querySelectorAll(kind).map((one) => one.textContent);
+    expect(told('.course-facts')[0]).toMatch(/3 步18 秒$/);
+    expect(told('.foot-line')[0]).toBe('');
+    expect(told('.foot-line')[1]).toMatch(/ · 1 步/);
+    // A turn of a goal: its words stand as the person's, over the line.
+    expect(told('[data-of="3"]').slice(0, 3).map((one) => one.replace(/[\d :-]+复制$/, ''))).toEqual(['目标Make the tests pass.', '目标 · 第 1/4 轮', '已读取 2 个文件2 步12 秒']);
+    expect(told('.foot-line')[2]).toBe('');
     page.root.removeChild(place);
   });
 });
