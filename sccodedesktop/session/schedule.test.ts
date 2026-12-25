@@ -308,8 +308,10 @@ describe('the host runs them', () => {
     await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
     const schedule = addSchedule(host.home, { project, task: 'Check the dependencies.', every: { kind: 'day', at: '09:00' }, budget: 5000 }, new Date(2026, 11, 10, 12));
     await host.tick(new Date(2026, 11, 17, 21, 30));
-    expect(notices.filter((notice) => notice.notice === 'scheduled')).toEqual([{ notice: 'scheduled', schedule: schedule.id, error: 'sccode was not running then' }]);
+    expect(notices.filter((notice) => notice.notice === 'scheduled')).toEqual([{ notice: 'scheduled', schedule: schedule.id, error: 'sccode was not running then', due: new Date(2026, 11, 17, 9).toISOString() }]);
     expect(readSchedules(host.home)).toMatchObject([{ id: schedule.id, missed: { at: new Date(2026, 11, 17, 9, 0).toISOString(), why: 'sccode was not running then' } }]);
+    // The report says when it was noted too: how late it was then.
+    expect(await host.handle({ id: 2, kind: 'report', since: new Date(2026, 11, 17, 9).toISOString() })).toMatchObject({ missed: [{ schedule: schedule.id, at: new Date(2026, 11, 17, 9).toISOString(), noted: new Date(2026, 11, 17, 21, 30).toISOString() }] });
   });
 
   it('a project that is gone: no run, and the reason told', async () => {
@@ -319,7 +321,7 @@ describe('the host runs them', () => {
     hosts.push(host);
     const schedule = addSchedule(host.home, { project: join(dir, 'gone'), task: 't', every: { kind: 'hour', minute: 0 }, budget: 1 }, new Date(2026, 11, 17, 8));
     await host.tick(new Date(2026, 11, 17, 10));
-    expect(notices).toEqual([{ notice: 'scheduled', schedule: schedule.id, error: `the project ${join(dir, 'gone')} is not there` }]);
+    expect(notices).toEqual([{ notice: 'scheduled', schedule: schedule.id, error: `the project ${join(dir, 'gone')} is not there`, due: new Date(2026, 11, 17, 10).toISOString() }]);
     // Kept with the time it did not run and why, for the person to see later; not tried again for that time.
     expect(readSchedules(host.home)).toMatchObject([{ id: schedule.id, missed: { at: new Date(2026, 11, 17, 10).toISOString(), why: `the project ${join(dir, 'gone')} is not there` } }]);
     await host.tick(new Date(2026, 11, 17, 10, 30));

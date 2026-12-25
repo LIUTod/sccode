@@ -7,8 +7,8 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 
-import { bench, lateOf } from './bench.ts';
-import { missedWhy } from './benchrows.ts';
+import { bench } from './bench.ts';
+import { hoursLate, missedWhy } from './benchrows.ts';
 import { tail } from './extendwords.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -137,7 +137,6 @@ function Fell() {
 function Missed() {
   const missed = bench.use((now) => now.missed);
   const told = bench.use((now) => now.told);
-  const schedules = bench.use((now) => now.schedules);
   const active = useStore((state) => state.active);
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -153,7 +152,7 @@ function Missed() {
       </span>
       <span className="grow">
         <span>{one.task}</span>
-        <span className="why">{missedWhy(one.why, lateOf(schedules)(one.schedule))}</span>
+        <span className="why">{missedWhy(one.why, hoursLate(one.at, one.noted))}</span>
       </span>
       <span className="time">{dayAndTime(one.at)}</span>
     </li>

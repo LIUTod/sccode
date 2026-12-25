@@ -14,7 +14,7 @@ import type { ComputerView, SessionSummary } from '@sccode/session/protocol';
 import { longWords } from '@sccode/session/words';
 
 import { AskRow } from './askrow.tsx';
-import { bench, coming, lateOf, markRead, taskName, useUnread, useWaiting } from './bench.ts';
+import { bench, coming, markRead, taskName, useUnread, useWaiting } from './bench.ts';
 import { apart, atWork, awayRows, endedRows, glance, projectRows, type AwayRow, type ProjectRow, type WaitingRow, type WorkRow } from './benchrows.ts';
 import { projectOf } from './belongs.ts';
 import { everyWords } from './every.ts';
@@ -397,11 +397,10 @@ function Bench() {
   const report = bench.use((now) => now.report);
   const missed = bench.use((now) => now.missed);
   const been = bench.use((now) => now.been);
-  const schedules = bench.use((now) => now.schedules);
   const unread = useUnread();
   const going = useMemo(() => atWork(doing, summaries, questions), [doing, summaries, questions]);
   const work = useStill(useMemo(() => apart(going, waiting.rows), [going, waiting.rows]), inside);
-  const away = useMemo(() => awayRows(report, missed, summaries, lateOf(schedules)), [report, missed, summaries, schedules]);
+  const away = useMemo(() => awayRows(report, missed, summaries), [report, missed, summaries]);
   const over = useMemo(() => glance(apart(endedRows(away, summaries, unread, been), waiting.rows, work.rows), ENDED), [away, summaries, unread, been, waiting.rows, work.rows]);
   const ended = useStill(over, beside.inside).rows.slice(0, ENDED);
   const paths = usePaths();

@@ -187,7 +187,10 @@ export interface AwayRow {
   readonly fresh?: true;
 }
 
-/** Why a scheduled time was not run, in the window's words; the program's own when it is another reason. `late`: how many hours late it would still have run. */
+/** How many whole hours after it was due a time was noted as not run; the task may allow more or fewer by now. Undefined where it is not known, or was less than one. */
+export const hoursLate = (due: string | undefined, noted: string | undefined): number | undefined => (due === undefined || noted === undefined ? undefined : Math.floor((Date.parse(noted) - Date.parse(due)) / 3_600_000) || undefined);
+
+/** Why a scheduled time was not run, in the window's words; the program's own when it is another reason. `late`: how many hours late it was. */
 export function missedWhy(why: string, late?: number): string {
   if (why === 'sccode was not running then') return late === undefined ? t('sccode 未运行') : t('sccode 未运行，已超过 {n} 小时', { n: late });
   const folder = /^the project (.*) is not there$/.exec(why)?.[1];
@@ -201,7 +204,7 @@ export function missedWhy(why: string, late?: number): string {
 }
 
 /** What ended while the person was away; one running (again) now is among what is at work instead. */
-export function awayRows(report: Report, missed: Missed, summaries: readonly SessionSummary[] = [], lateOf: (schedule: string) => number | undefined = () => undefined): AwayRow[] {
+export function awayRows(report: Report, missed: Missed, summaries: readonly SessionSummary[] = []): AwayRow[] {
   const running = new Set(summaries.flatMap((one) => (one.running ? [one.id] : [])));
   const moved = report.flatMap((entry): AwayRow[] => {
     const last = entry.turns.at(-1);
@@ -217,15 +220,10 @@ export function awayRows(report: Report, missed: Missed, summaries: readonly Ses
     const dot = failed ? 'bad' : well ? 'ok' : 'unread';
     return [{ key: entry.id, dot, session: entry.id, turn: last.n, title: called(entry), why: `${who === undefined ? '' : `${who} · `}${[end, ...more].join(t('，'))}`, at: last.ended ?? last.started, fresh: true, ...(changed === 0 ? {} : { changed }) }];
   });
-  const passed = missed.map((one): AwayRow => ({
-    key: one.schedule,
-    dot: 'missed',
-    schedule: one.schedule,
-    title: one.task,
-    why: `${t('定时')} · ${one.times > 1 ? t('错过 {n} 次：{why}', { n: one.times, why: missedWhy(one.why, lateOf(one.schedule)) }) : t('错过：{why}', { why: missedWhy(one.why, lateOf(one.schedule)) })}`,
-    at: one.at,
-    fresh: true,
-  }));
+  const passed = missed.map((one): AwayRow => {
+    const why = missedWhy(one.why, hoursLate(one.at, one.noted));
+    return { key: one.schedule, dot: 'missed', schedule: one.schedule, title: one.task, why: `${t('定时')} · ${one.times > 1 ? t('错过 {n} 次：{why}', { n: one.times, why }) : t('错过：{why}', { why })}`, at: one.at, fresh: true };
+  });
   return [...moved, ...passed].sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 

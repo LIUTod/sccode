@@ -325,7 +325,8 @@ export type Response =
   /** A compaction: begun as a turn of its own, to come before the running turn's next question, or nothing to set aside. */
   | { readonly id: number; readonly ok: true; readonly compacting: 'turn' | 'next' | 'nothing' }
   | { readonly id: number; readonly ok: true; readonly schedules: readonly ScheduleView[] }
-  | { readonly id: number; readonly ok: true; readonly report: readonly (SessionSummary & Away)[]; readonly missed?: readonly { readonly schedule: string; readonly task: string; readonly project: string; readonly at: string; readonly why: string; readonly times: number }[] }
+  /** `at`: the time it was due; `noted`: when it was noted that it had not run, which a service of earlier code, used until its turns end, does not say. */
+  | { readonly id: number; readonly ok: true; readonly report: readonly (SessionSummary & Away)[]; readonly missed?: readonly { readonly schedule: string; readonly task: string; readonly project: string; readonly at: string; readonly noted?: string; readonly why: string; readonly times: number }[] }
   | { readonly id: number; readonly ok: true }
   | { readonly id: number; readonly ok: false; readonly error: string };
 
@@ -352,5 +353,5 @@ export type Notice =
   | { readonly notice: 'members'; readonly session: string; readonly members: readonly MemberView[]; readonly spent: number; readonly beside: number }
   /** A question no longer waits (answered elsewhere, or its turn stopped). */
   | { readonly notice: 'settled'; readonly question: number }
-  /** A schedule came due: the session it runs in, or why it could not run. */
-  | { readonly notice: 'scheduled'; readonly schedule: string; readonly session?: string; readonly error?: string };
+  /** A schedule came due: the session it runs in, or why it could not run, and for one not begun at all the time it was due. */
+  | { readonly notice: 'scheduled'; readonly schedule: string; readonly session?: string; readonly error?: string; readonly due?: string };

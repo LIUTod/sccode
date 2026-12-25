@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { SessionSummary } from '@sccode/session/protocol';
 
-import { apart, atWork, awayRows, endedRows, glance, hold, lookedBack, owedAfter, projectRows, seenTo, stopsWords, waitingRows, type AwayRow, type Doings, type Look } from './benchrows.ts';
+import { apart, atWork, awayRows, endedRows, glance, hold, hoursLate, lookedBack, owedAfter, projectRows, seenTo, stopsWords, waitingRows, type AwayRow, type Doings, type Look } from './benchrows.ts';
 import type { Question } from './store.ts';
 
 const summary = (id: string, more: Partial<SessionSummary> = {}): SessionSummary => ({ id, project: '/w/shop', title: `the ${id}`, updated: '2026-12-23T01:00:00.000Z', running: false, turn: 1, ...more });
@@ -101,14 +101,24 @@ describe('while the person was away', () => {
         away('goal', { goal: { text: 'g', state: 'out' }, turns: [{ n: 4, by: 'app', state: 'done', started: 'x', ended: '2026-12-22T21:00:00.000Z', changed: 0 }] }),
         away('none', { turns: [] }),
       ],
-      [{ schedule: 's-1', task: '周报草稿', project: '/w/shop', at: '2026-12-22T20:00:00.000Z', why: 'sccode was not running then', times: 2 }],
+      [{ schedule: 's-1', task: '周报草稿', project: '/w/shop', at: '2026-12-22T20:00:00.000Z', noted: '2026-12-23T10:40:00.000Z', why: 'sccode was not running then', times: 2 }],
     );
     expect(rows.map((row) => [row.key, row.dot, row.turn, row.at, row.why])).toEqual([
       ['docs', 'bad', 1, '2026-12-22T22:00:00.000Z', '定时 · 失败：仓库拒绝访问（403），1 项操作未获批准'],
       ['goal', 'unread', 4, '2026-12-22T21:00:00.000Z', '目标 · 预算已用完'],
-      ['s-1', 'missed', undefined, '2026-12-22T20:00:00.000Z', '定时 · 错过 2 次：sccode 未运行'],
+      ['s-1', 'missed', undefined, '2026-12-22T20:00:00.000Z', '定时 · 错过 2 次：sccode 未运行，已超过 14 小时'],
       ['night', 'ok', 2, '2026-12-22T19:06:00.000Z', '定时 · 已完成，修改 3 个文件'],
     ]);
+  });
+});
+
+describe('how late a time was that did not run', () => {
+  it('whole hours between when it was due and when that was noted; nothing where either is not said', () => {
+    expect(hoursLate('2026-12-22T20:00:00.000Z', '2026-12-23T10:40:00.000Z')).toBe(14);
+    expect(hoursLate('2026-12-22T20:00:00.000Z', '2026-12-22T20:40:00.000Z')).toBeUndefined();
+    expect([hoursLate(undefined, '2026-12-22T20:00:00.000Z'), hoursLate('2026-12-22T20:00:00.000Z', undefined)]).toEqual([undefined, undefined]);
+    // A service of earlier code does not say when it was noted: the reason stands without the hours.
+    expect(awayRows([], [{ schedule: 's-1', task: 'a', project: '/w', at: '2026-12-22T20:00:00.000Z', why: 'sccode was not running then', times: 1 }]).map((row) => row.why)).toEqual(['定时 · 错过：sccode 未运行']);
   });
 });
 
@@ -125,7 +135,7 @@ describe('a turn that ended with something left undone', () => {
 describe('a look back', () => {
   const turn = (n: number, changed = 0) => ({ n, by: 'person', state: 'done', started: 'x', ended: 'y', changed });
   const look = (since: string, report: object[], missed: Look['missed'] = []): Look => ({ since, report: report as never, missed });
-  const late = (schedule: string, at: string, times = 1) => ({ schedule, task: schedule, project: '/w/shop', at, why: 'sccode was not running then', times });
+  const late = (schedule: string, at: string, times = 1) => ({ schedule, task: schedule, project: '/w/shop', at, noted: at, why: 'sccode was not running then', times });
 
   it('leaves out what the person has seen to its end, and counts only the turns they have not', () => {
     const { report } = lookedBack(undefined, look('10', [away('watched', { turns: [turn(3)] }), away('went on', { turns: [turn(2, 5), turn(3, 1)] }), away('new', { turns: [turn(1)] })]), { watched: 3, 'went on': 2 });

@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 
 import type { Response, UsageView } from '@sccode/session/protocol';
 
-import { lookedBack, missedWhy, owedAfter, seenTo, waitingRows, type Been, type Doings, type Look, type Missed, type Owed, type Report, type WaitingRow } from './benchrows.ts';
+import { hoursLate, lookedBack, missedWhy, owedAfter, seenTo, waitingRows, type Been, type Doings, type Look, type Missed, type Owed, type Report, type WaitingRow } from './benchrows.ts';
 import { cutOff, failure } from './client.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
@@ -57,12 +57,6 @@ const owe = (owed: readonly Owed[]): Partial<ReturnType<typeof bench.get>> => {
     // Then it is kept only while the window is open.
   }
   return { owed };
-};
-
-/** How many hours late a schedule's run is still made (twelve, unless it says otherwise: `home/store/schedules.ts`). */
-export const lateOf = (schedules: Schedules) => (id: string): number | undefined => {
-  const its = schedules.find((one) => one.id === id);
-  return its === undefined ? undefined : (its.lateHours ?? 12);
 };
 
 /** The runs to come, the soonest first. */
@@ -179,10 +173,9 @@ onConnected(() => {
   if (bench.get().since === undefined && seenBefore !== undefined) void refreshReport(seenBefore);
 });
 /** A time that was not run, while the person is at the window. */
-const sayNotRun = (schedule: string, why: string): void => {
-  const { schedules } = bench.get();
-  const its = schedules.find((one) => one.id === schedule);
-  const said = missedWhy(why, lateOf(schedules)(schedule));
+const sayNotRun = (schedule: string, why: string, due: string | undefined): void => {
+  const its = bench.get().schedules.find((one) => one.id === schedule);
+  const said = missedWhy(why, hoursLate(due, new Date().toISOString()));
   // The tasks' window is loaded only when it is asked for: it opens other parts of this one.
   actions.say(its === undefined ? t('定时任务未运行：{why}', { why: said }) : t('定时任务「{name}」未运行：{why}', { name: taskName(its), why: said }), {
     label: t('查看任务'),
@@ -197,7 +190,7 @@ onNotice((notice) => {
     void refreshSchedules();
     if (left !== undefined) reportSoon();
     // The person is here: said at once, as no report will.
-    else if (notice.notice === 'scheduled' && notice.error !== undefined) sayNotRun(notice.schedule, notice.error);
+    else if (notice.notice === 'scheduled' && notice.error !== undefined) sayNotRun(notice.schedule, notice.error, notice.due);
   } else if (notice.notice === 'turn' && !notice.running) {
     usageSoon();
     if (left !== undefined) reportSoon();

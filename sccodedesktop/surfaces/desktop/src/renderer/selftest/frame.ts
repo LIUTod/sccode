@@ -229,16 +229,16 @@ export const walk: AreaWalk = {
     click('.banner-head .icon');
     const hours = (n: number): string => new Date(Date.now() - n * 3_600_000).toISOString();
     bench.set({ told: false, missed: [
-      { schedule: 'a', project: '/tmp/docs', task: '夜间测试', at: hours(80), why: 'sccode was not running then', times: 1 },
-      { schedule: 'b', project: '/tmp/docs', task: '周报草稿', at: hours(30), why: 'sccode was not running then', times: 1 },
-      { schedule: 'c', project: '/tmp/docs', task: '同步文档', at: hours(14), why: 'the project /tmp/docs is not there', times: 1 },
+      { schedule: 'a', project: '/tmp/docs', task: '夜间测试', at: hours(80), noted: hours(66), why: 'sccode was not running then', times: 1 },
+      { schedule: 'b', project: '/tmp/docs', task: '周报草稿', at: hours(30), noted: hours(16), why: 'sccode was not running then', times: 1 },
+      { schedule: 'c', project: '/tmp/docs', task: '同步文档', at: hours(14), noted: hours(0), why: 'the project /tmp/docs is not there', times: 1 },
     ] });
     await until(() => present('.banner-fold.only'), 3000);
     click('.banner-fold.only');
     await until(() => all('.banner-body .rows li').length === 3, 2000);
     await step('frame-missed', [
       ['notice-closed', () => !present('.banner .dot.bad')],
-      ['missed-one', () => all('.banner.card').length === 1 && words('.banner-body').includes('项目文件夹 docs 不存在')],
+      ['missed-one', () => all('.banner.card').length === 1 && words('.banner-body').includes('项目文件夹 docs 不存在') && words('.banner-body').split('sccode 未运行，已超过 14 小时').length === 3],
     ]);
     click('.banner-head .icon');
     bench.set({ missed: [] });

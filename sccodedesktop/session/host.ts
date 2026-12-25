@@ -795,7 +795,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       const missed = (why: string): void => {
         markMissed(home, schedule.id, at, why);
         noteRun(home, { schedule: schedule.id, name: nameOf(schedule), due: at.toISOString(), at: now.toISOString(), why });
-        tell({ notice: 'scheduled', schedule: schedule.id, error: why });
+        tell({ notice: 'scheduled', schedule: schedule.id, error: why, due: at.toISOString() });
       };
       let cap: number | undefined;
       try {
@@ -1257,11 +1257,11 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
               .filter((entry) => entry.turns.length > 0)
               .sort((a, b) => b.updated.localeCompare(a.updated));
             // Scheduled work that could not run meanwhile: no session holds it, so it is told here.
-            // One line a schedule: the latest time it did not run, and how many such times there were.
+            // One line a schedule: the latest time it did not run, when that was noted, and how many such times there were.
             const skipped = readRuns(home, { since: request.since }).filter((run) => run.why !== undefined);
             const missed = readSchedules(home).flatMap((schedule) => {
               const its = skipped.filter((run) => run.schedule === schedule.id);
-              return its.length === 0 ? [] : [{ schedule: schedule.id, task: nameOf(schedule), project: schedule.project, at: its[0]!.due ?? its[0]!.at, why: its[0]!.why!, times: its.length }];
+              return its.length === 0 ? [] : [{ schedule: schedule.id, task: nameOf(schedule), project: schedule.project, at: its[0]!.due ?? its[0]!.at, noted: its[0]!.at, why: its[0]!.why!, times: its.length }];
             });
             return { id, ok: true, report, ...(missed.length === 0 ? {} : { missed }) };
           }
