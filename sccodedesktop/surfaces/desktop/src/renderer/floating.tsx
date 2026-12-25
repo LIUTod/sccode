@@ -1,6 +1,6 @@
 /**
- * What opens over a list, at the row it is about: a menu of what can be done, and a question before something is
- * removed. In the page's top layer, so no panel cuts it off; one press outside or Escape closes it, and the focus goes
+ * What opens over a list, at the row it is about: a menu of what can be done, a question before something is
+ * removed, a small field for a word of a sentence. In the page's top layer, so no panel cuts it off; one press outside or Escape closes it, and the focus goes
  * back to where it was. Every question before something is lost is this one: at what it is about, inside the window that
  * is in, 取消 first and the deed after it.
  */
@@ -18,7 +18,8 @@ interface Props {
   readonly at: At;
   readonly onClose: () => void;
   readonly className: string;
-  readonly role: 'menu' | 'alertdialog';
+  /** A dialog's left edge is in line with what it is about, it grows with what is in it, and is over once the keys have left it. */
+  readonly role: 'menu' | 'alertdialog' | 'dialog';
   readonly label: string;
   /** Which of its buttons begins with the focus. */
   readonly first: string;
@@ -36,7 +37,7 @@ const windowOf = (at: At): Room | undefined => {
   return its === undefined ? undefined : { left: Math.max(its.left, page.left), top: Math.max(its.top, page.top), right: Math.min(its.right, page.right), bottom: Math.min(its.bottom, page.bottom) };
 };
 
-function Floating({ at, onClose, className, role, label, first, onKeyDown, inside = false, children }: Props) {
+export function Floating({ at, onClose, className, role, label, first, onKeyDown, inside = false, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const back = useRef<Element | null>(document.activeElement);
   useLayoutEffect(() => {
@@ -46,25 +47,32 @@ function Floating({ at, onClose, className, role, label, first, onKeyDown, insid
     // Narrower than it is wide: as wide as the window lets it.
     if (its !== undefined) element.style.maxWidth = `${String(its.right - its.left - 16)}px`;
     element.showPopover();
-    const { offsetWidth: width, offsetHeight: height } = element;
-    // A window lower than the question itself holds none of it: then the page does.
-    const room = its !== undefined && its.bottom - its.top >= height + 16 ? its : PAGE();
-    const pointer = !(at instanceof Element);
-    const from: Room = pointer ? { left: at.x, top: at.y, right: at.x, bottom: at.y } : at.getBoundingClientRect();
-    const { x, y } = placed({ from, size: { width, height }, room, pointer });
-    element.style.left = `${String(x)}px`;
-    element.style.top = `${String(y)}px`;
-    // It grows out of what it is about.
-    const out = pointer ? from.left : (from.left + from.right) / 2;
-    element.style.setProperty('--from-x', `${String(Math.round(Math.max(0, Math.min(width, out - x))))}px`);
-    element.style.setProperty('--from-y', y < from.top ? '100%' : '0');
+    const put = (): void => {
+      const { offsetWidth: width, offsetHeight: height } = element;
+      // A window lower than the question itself holds none of it: then the page does.
+      const room = its !== undefined && its.bottom - its.top >= height + 16 ? its : PAGE();
+      const pointer = !(at instanceof Element);
+      const from: Room = pointer ? { left: at.x, top: at.y, right: at.x, bottom: at.y } : at.getBoundingClientRect();
+      const { x, y } = placed({ from, size: { width, height }, room, pointer, begin: role === 'dialog' });
+      element.style.left = `${String(x)}px`;
+      element.style.top = `${String(y)}px`;
+      // It grows out of what it is about.
+      const out = pointer ? from.left : (from.left + from.right) / 2;
+      element.style.setProperty('--from-x', `${String(Math.round(Math.max(0, Math.min(width, out - x))))}px`);
+      element.style.setProperty('--from-y', y < from.top ? '100%' : '0');
+    };
+    put();
+    const grows = role === 'dialog' ? new ResizeObserver(put) : undefined;
+    grows?.observe(element);
     element.querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
     const away = (): void => onClose();
     window.addEventListener('resize', away);
     return () => {
+      grows?.disconnect();
       window.removeEventListener('resize', away);
       // Gone while the focus was in it: it goes back to the row, unless something else has taken it.
-      if (back.current instanceof HTMLElement && back.current.isConnected && (document.activeElement === document.body || document.activeElement === null)) back.current.focus({ preventScroll: true });
+      const now = document.activeElement;
+      if (back.current instanceof HTMLElement && back.current.isConnected && (now === document.body || now === null || element.contains(now))) back.current.focus({ preventScroll: true });
     };
   }, []);
   return (
@@ -76,6 +84,10 @@ function Floating({ at, onClose, className, role, label, first, onKeyDown, insid
       aria-label={label}
       onToggle={(event) => event.newState === 'closed' && onClose()}
       onContextMenu={(event) => event.preventDefault()}
+      onBlur={(event) => {
+        // To what it is about: pressing that closes it by itself.
+        if (role === 'dialog' && event.relatedTarget !== null && event.relatedTarget !== at && !event.currentTarget.contains(event.relatedTarget)) onClose();
+      }}
       onKeyDown={(event) => {
         // The keys are its own while it is open: Escape closes it, not the window under it.
         event.stopPropagation();

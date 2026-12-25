@@ -15,6 +15,10 @@ describe('what opens over something', () => {
   it('stands under it, their right edges in line', () => {
     expect(placed({ from: button(900, 200), size, room: page })).toEqual({ x: 590, y: 230 });
   });
+  it('or their left ones, as a word in a sentence has it; moved left where the page ends', () => {
+    expect(placed({ from: button(300, 200), size, room: page, begin: true })).toEqual({ x: 300, y: 230 });
+    expect(placed({ from: button(900, 200), size, room: page, begin: true })).toEqual({ x: 632, y: 230 });
+  });
   it('under a button at the left of a small window: moved right until it is all inside', () => {
     const at = placed({ from: button(530, 540), size, room: panel });
     expect(inside(at, panel)).toBe(true);

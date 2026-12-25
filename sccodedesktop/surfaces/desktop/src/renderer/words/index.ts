@@ -7,6 +7,7 @@ import { words as extend } from './extend.ts';
 import { words as terminal } from './terminal.ts';
 import { words as browser } from './browser.ts';
 import { words as settings } from './settings.ts';
+import { words as sentence } from './sentence.ts';
 import { words as changes } from './changes.ts';
 import { words as edit } from './edit.ts';
 import { words as copies } from './copies.ts';
@@ -20,4 +21,4 @@ import { words as importing } from './import.ts';
 import { words as platform } from './platform.ts';
 import { words as welcome } from './welcome.ts';
 
-export const AREA_WORDS: Readonly<Record<string, string>> = { ...calls, ...memory, ...growth, ...extend, ...terminal, ...browser, ...settings, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...talk, ...work, ...notices, ...platform, ...welcome, ...importing };
+export const AREA_WORDS: Readonly<Record<string, string>> = { ...calls, ...memory, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...talk, ...work, ...notices, ...platform, ...welcome, ...importing };

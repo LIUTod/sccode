@@ -1,0 +1,30 @@
+/* A sentence whose words are changed where they stand (`sentence.tsx`) */
+
+.sentence { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+.sentence-says { font-size: 14px; line-height: 32px; color: var(--fg-2); overflow-wrap: anywhere; }
+/* The room between a word and what is beside it is behind each of them: whichever begins a line begins it at the page's edge. */
+.sentence-says > * { margin: 0 2px 0 0; }
+/* As high as the smallest thing to press; the line is higher, so that two of them never touch. The longest leaves its line room for a full stop. */
+.sentence-word { display: inline-flex; max-width: calc(100% - 20px); height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-chip); background: var(--sunk); color: var(--fg); font-size: 14px; font-weight: 500; line-height: 24px; vertical-align: baseline; font-variant-numeric: tabular-nums; }
+.sentence-word:is(:hover, [aria-expanded="true"]) { background: var(--hover-strong); }
+.sentence-word.wrong { box-shadow: inset 0 0 0 1.5px var(--bad); }
+
+/* What opens at a word: its own field, no wider than a small window on a narrow page */
+.sentence-field { width: min(376px, calc(100vw - 48px)); max-height: calc(100vh - 16px); padding: 12px; overflow-y: auto; overscroll-behavior: contain; gap: 12px; font-size: 13px; line-height: 20px; }
+.sentence-field:popover-open { display: grid; }
+.sentence-field:focus { outline: 0; }
+.sentence-typed { display: grid; gap: 6px; }
+.sentence-typed > :is(span, small) { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.sentence-typed > span { color: var(--fg-2); }
+.sentence-typed > input { width: 100%; height: var(--h-m); padding: 0 12px; border: 0; border-radius: var(--r-row); outline: 0; background: var(--sunk); font-size: 13px; font-variant-numeric: tabular-nums; }
+.sentence-typed > input:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.sentence-typed > input[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--bad); }
+.sentence-typed > [role="alert"] { color: var(--bad); }
+
+/* What follows from it, and what was changed: always as high, so nothing under it moves when something is changed */
+.sentence-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 20px; font-size: 13px; line-height: 20px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.sentence-was { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.sentence-was > .link { flex: none; min-height: 20px; font-size: 13px; }
+.sentence-problem { color: var(--bad); overflow-wrap: anywhere; }
+
+@media (forced-colors: active) { .sentence-word { outline: 1px solid ButtonText; outline-offset: -1px; } }

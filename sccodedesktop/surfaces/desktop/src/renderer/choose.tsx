@@ -17,7 +17,7 @@ export interface Option {
 /** From this many on there is a field to find one by. */
 const MANY = 15;
 
-export function Choose({ label, value, options, onChange, shown, small = false, inline = false }: { /** The list opens among what is around it, which makes room for it: for a window too low to have it over its page. */ readonly inline?: boolean; /** Among small buttons, as wide as its words. */ readonly small?: boolean; readonly label: string; readonly value: string; readonly options: readonly Option[]; readonly onChange: (value: string) => void; /** What the button says instead of the chosen one's name. */ readonly shown?: string }) {
+export function Choose({ label, value, options, onChange, shown, small = false, inline = false, word, wrong }: { /** It is a word of a sentence, under this name there (`sentence.tsx`). */ readonly word?: string; /** What is wrong with the one chosen; said by the word. */ readonly wrong?: string | undefined; /** The list opens among what is around it, which makes room for it: for a window too low to have it over its page. */ readonly inline?: boolean; /** Among small buttons, as wide as its words. */ readonly small?: boolean; readonly label: string; readonly value: string; readonly options: readonly Option[]; readonly onChange: (value: string) => void; /** What the button says instead of the chosen one's name. */ readonly shown?: string }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
@@ -93,7 +93,8 @@ export function Choose({ label, value, options, onChange, shown, small = false, 
       <button
         type="button"
         ref={button}
-        className={`choose${small ? ' small' : ''}`}
+        className={word === undefined ? `choose${small ? ' small' : ''}` : `sentence-word${wrong === undefined ? '' : ' wrong'}`}
+        data-word={word}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`${label}: ${now?.name ?? shown ?? ''}`}
@@ -106,7 +107,7 @@ export function Choose({ label, value, options, onChange, shown, small = false, 
         }}
       >
         <span className="ell">{shown ?? now?.name ?? value}</span>
-        <Icon name="down" />
+        {word === undefined ? <Icon name="down" /> : null}
       </button>
       {!open ? null : (
         <div ref={box} {...(inline ? { className: 'choices', onBlur: (event) => ![box.current, button.current].some((its) => its?.contains(event.relatedTarget) === true) && setOpen(false) } : { popover: 'auto', className: 'floating choices' })} tabIndex={-1} {...(finds ? {} : { ...list, 'aria-activedescendant': active })} onKeyDown={keys} onToggle={(event) => event.newState === 'closed' && setOpen(false)}>

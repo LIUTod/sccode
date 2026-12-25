@@ -12,11 +12,11 @@ const EDGE = 8;
 /** From what it is about. */
 const GAP = 4;
 
-/** Under `from`, right edges in line, or from the pointer down and right; over it where there is no room under it. */
-export function placed({ from, size, room, pointer = false }: { readonly from: Room; readonly size: { readonly width: number; readonly height: number }; readonly room: Room; readonly pointer?: boolean }): { readonly x: number; readonly y: number } {
+/** Under `from`, right edges in line (`begin`: left ones), or from the pointer down and right; over it where there is no room under it. */
+export function placed({ from, size, room, pointer = false, begin = false }: { readonly from: Room; readonly size: { readonly width: number; readonly height: number }; readonly room: Room; readonly pointer?: boolean; readonly begin?: boolean }): { readonly x: number; readonly y: number } {
   const gap = pointer ? 0 : GAP;
   const within = (at: number, low: number, high: number): number => Math.max(low, Math.min(at, high));
-  const x = within(pointer ? from.left : from.right - size.width, room.left + EDGE, room.right - size.width - EDGE);
+  const x = within(pointer || begin ? from.left : from.right - size.width, room.left + EDGE, room.right - size.width - EDGE);
   const lowest = room.bottom - size.height - EDGE;
   const under = from.bottom + gap;
   const over = from.top - gap - size.height;
