@@ -177,7 +177,7 @@ describe('an answer that is no end', () => {
   it('a next step named and not taken: the model is told nothing of it was done, and the turn goes on', async () => {
     const f = fake([() => answer('好的，我来看一下日志。'), () => answer('', [{ tool: 'read', args: {} }]), () => answer('日志里没有错误。')], [hand('read', async () => ({ ok: true, text: 'log' }))]);
     expect(await runTurn({ n: 1, after: 0, by: 'person', said: { who: 'person', text: '看看日志' } }, f.world)).toEqual({ reason: 'done' });
-    expect(told(f)).toEqual(['That answer ended by naming a next step, with no tool call in it: nothing of that step was done. The turn goes on.']);
+    expect(told(f)).toEqual(['That answer ended by naming a next step, with no tool call in it: nothing of that step was done. The turn goes on; it ends with an answer that is done, or that waits for the person.']);
     expect(f.requests).toHaveLength(3);
     sound(f.facts);
   });
@@ -240,6 +240,9 @@ describe('an answer that is no end', () => {
     'Give me a moment, let me check the logs.', "First, confirm the root cause, then I'll fix it.", 'Pick the simplest fix, let me implement it.', "Please be patient, I'm going to run the build now.",
     "Please be aware the API changed; I'll update the callers.", "Please ignore the warning, I'll fix it now.", "Please note the API changed. Then I'll update the callers.",
     "Let me check the config, then I'll fix it.", "Please hold on, I'll check the logs.", "Share links are broken; I'll fix them now.",
+    // Asked only for a moment: no one is waited for.
+    '请给我一点时间，我先看代码。', '请稍等，我先跑测试。', '稍等片刻，我来查一下日志。', '请再给我 5 分钟，我先看完这几个文件。', 'Please wait, let me check the logs.', "Please give me a moment, I'll check the logs.", "Hold on, I'll look at the parser.",
+    '先确认一下原因，然后我再修复。', "Confirm the bug first, then I'll write the fix.",
     'OK, let me check the logs.', "Found it. I'll fix the parser now.", 'Now let me run the tests', "I'm going to update the config.", 'Running the tests now', 'Here is what I will change:',
   ])('is about to: %s', (text) => expect(announces(text)).toBe(true));
 
@@ -256,6 +259,9 @@ describe('an answer that is no end', () => {
     '请问用哪个数据库，我再继续。', '请先告诉我要用哪个数据库。我再继续。', '请选一个：\n1. PostgreSQL\n2. SQLite\n\n我再继续。',
     'Confirm which port to use, then I\'ll continue.', 'Pick one of the two, then I\'ll implement it.', '给我日志，我来看一下。', '给我一份日志，我来看一下。', 'Give me the log, then I\'ll look into it.',
     "Tell me which one first, then I'll continue.", "Please confirm the port, and I'll update the config.", "Choose one of the two; I'll implement it.", "Tell me which one. Then I'll continue.", "First, send me the log, then I'll look into it.",
+    // Theirs to say or to do, whatever words it is asked for in.
+    "Provide the API key, then I'll run the tests.", "Confirm the port, then I'll start the server.", "Choose the database, then I'll write the migration.", "Pick A or B. Then I'll start.", "Specify the region, then I'll run the deploy.",
+    "Please allow the command. Then I'll run it.", '请允许这个命令，我再运行测试。', '请允许安装依赖，我再继续。', '请注意选择一个方案告诉我，我再动手。', '给我最近一分钟的日志，我来查一下。', '确认一下端口，我再启动。', '选一个方案，我再开始写。',
     'Put this in the file:\n\n```yaml\nservices:\n```',
   ])('is an end: %s', (text) => expect(announces(text)).toBe(false));
 });
