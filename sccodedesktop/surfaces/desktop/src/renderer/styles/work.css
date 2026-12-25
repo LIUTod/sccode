@@ -14,7 +14,7 @@
 .step-line:active { background: var(--hover-strong); }
 .stretch-line:focus-visible, .step-line:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .stretch .chev { width: 14px; height: 14px; flex: none; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
-.stretch-line[aria-expanded="true"] > .chev, .step-line[aria-expanded="true"] > .chev, .chev.open { transform: rotate(90deg); }
+.stretch-line[aria-expanded="true"] > .chev, .step-line[aria-expanded="true"] > .slot > .chev, .chev.open { transform: rotate(90deg); }
 /* 能點開的都有：畫在空著的狀態槽裡，指著、或開著時才有；改了文件和失敗的命令寫成字 */
 .step-line .slot > .chev { opacity: 0; }
 .step-line:hover .slot > .chev, .step-line:focus-visible .slot > .chev, .step.open > .step-row > .step-line .slot > .chev { opacity: 1; }

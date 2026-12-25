@@ -55,6 +55,8 @@ async function everyday({ step }: Walk): Promise<void> {
   await step('steps-details', [
     ['steps-given', () => present('.step .given')],
     ['steps-diff', () => present('.step .difference .dr.add') && present('.step .difference .dr.del')],
+    // A quarter turn: right, for one that is closed, is none.
+    ['steps-arrows', () => { const arrows = [...document.querySelectorAll('.stretch .step.open > .step-row > .step-line > .slot > .chev')].map((one) => getComputedStyle(one).transform); return arrows.length > 0 && arrows.every((one) => one === 'matrix(0, 1, -1, 0, 0, 0)'); }],
   ]);
   show('.step:nth-child(6)');
   await step('steps-output', [['steps-folded', () => present('.step .output.folded')], ['steps-picture', () => present('.step .picture')]]);
@@ -525,7 +527,7 @@ export const walk: AreaWalk = {
     'steps-failed-now': '剛失敗的一步', 'steps-failed-open': '它說的話打開著', 'steps-went-on': '之後的一步做成了', 'steps-put-away': '失敗那一步的輸出收起了',
     'steps-line': '一行說做了什麼', 'steps-failed': '寫著一步失敗', 'steps-only-failed-open': '只有失敗的那一步自己打開', 'steps-colours': '輸出保留命令自己的顏色',
     'steps-open': '步驟：展開後每一步一行', 'steps-rows': '七步七行', 'steps-counts': '改文件的行寫著加減行數',
-    'steps-details': '步驟：再點開是命令、輸出、改動', 'steps-given': '命令原樣', 'steps-diff': '改動有加有減',
+    'steps-details': '步驟：再點開是命令、輸出、改動', 'steps-given': '命令原樣', 'steps-diff': '改動有加有減', 'steps-arrows': '打開的每一行，箭頭朝下',
     'steps-output': '步驟：長輸出只顯示末尾，圖片直接顯示', 'steps-folded': '長輸出摺著', 'steps-picture': '圖片在',
     'steps-all': '步驟：顯示全部', 'steps-whole': '第一行到最後一行都在',
     'steps-other': '步驟：筆記、記錄、腳本裡的步驟、成員、定時、目標，各寫各的', 'other-note': '筆記有類別和「查看」', 'other-inside': '腳本裡的兩步掛在下面', 'other-member': '成員有「查看过程」', 'goal-turns': '目標的兩輪各一行，寫第幾輪、共幾輪',
