@@ -108,6 +108,72 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
   ]);
 }
 
+/** How much of the answer has come. */
+const written = (): number => (getState().sessions[getState().active]?.live ?? '').length;
+/** A line of an answer. */
+const LINE = 23;
+/**
+ * The view follows words that come fast, and the person turns the wheel by one small notch, a real one, given to the
+ * window: that is enough to let go, and what is read then stays where it is while the answer goes on. Back at the end the
+ * view follows again; so twenty times, each at another moment between two lines.
+ */
+async function wheel(walk: Walk): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+  await actions.choose('mode', 'trust');
+  await actions.send('load: answer 60 900');
+  const more = async (by: number): Promise<boolean> => {
+    const from = written();
+    return until(() => written() >= from + by, 10_000);
+  };
+  await more(2500);
+  const free = (): boolean => document.querySelector('.to-latest') !== null;
+  let [followed, letGo, up, stayed, grew, down] = [0, 0, 0, 0, 0, 0];
+  const NOTCHES = 20;
+  for (let n = 0; n < NOTCHES; n += 1) {
+    if (!free()) followed += 1;
+    const box = chat()!.getBoundingClientRect();
+    /** What the end was as the wheel was turned: the view is never after it. */
+    const end = chat()!.scrollHeight - chat()!.clientHeight;
+    // From the turn of the wheel on nothing puts the view further down, not by a pixel and not for a frame.
+    let last = Infinity;
+    const heard = (): void => {
+      last = chat()!.scrollTop;
+      const look = (): void => {
+        if (last === -Infinity) return;
+        if (chat()!.scrollTop > last + 0.5) down += 1;
+        last = chat()!.scrollTop;
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    };
+    window.addEventListener('wheel', heard, { capture: true, once: true });
+    await bridge.call('browser.selftest-mouse', 'wheel', box.left + box.width / 2, box.top + 160, 12);
+    if (await until(free, 500)) letGo += 1;
+    // The browser moves the view by a notch over some frames.
+    await pause(300);
+    if (chat()!.scrollTop < end + LINE) up += 1;
+    const read = [...document.querySelectorAll<HTMLElement>('.chat .msg.agent .md > *')].find((one) => one.getBoundingClientRect().top > box.top + 40)!;
+    const [top, tall] = [read.getBoundingClientRect().top, chat()!.scrollHeight];
+    await more(500);
+    if (Math.abs(read.getBoundingClientRect().top - top) <= 0.5 && free()) stayed += 1;
+    if (chat()!.scrollHeight > tall + LINE) grew += 1;
+    if (n === NOTCHES - 1) await bridge.selftestShot('words-wheel-away');
+    last = -Infinity;
+    document.querySelector<HTMLElement>('.to-latest')?.click();
+    await until(() => !free(), 2000);
+    await more(400 + (n % 9) * 13);
+  }
+  await walk.step('words-wheel', [
+    ['wheel-let-go', () => (followed === NOTCHES && letGo === NOTCHES && up === NOTCHES) || (console.warn(`wheel: followed ${String(followed)}, let go ${String(letGo)}, went up ${String(up)} times of ${String(NOTCHES)}`), false)],
+    ['wheel-at-once', () => down === 0 || (console.warn(`wheel: put down again in ${String(down)} frames`), false)],
+    ['wheel-stays', () => (stayed === NOTCHES && grew === NOTCHES) || (console.warn(`wheel: stayed ${String(stayed)}, grew ${String(grew)} times of ${String(NOTCHES)}`), false)],
+    ['wheel-follows', () => !free()],
+  ]);
+  await actions.stop();
+  await until(() => !running(), 5000);
+}
+
 const FRAME_MS = 1000 / 60;
 /** One step of many is over, taken in frame by frame: what moves in the line is set to where it is at each. */
 async function strip(name: string): Promise<void> {
@@ -136,11 +202,13 @@ export const walk: AreaWalk = {
   titles: {
     'line-dark': '工作的那一行：一輪走完', 'line-light-en': '淺色、英文、寬 480', 'line-light': '淺色', 'line-wall': '壁紙上', 'line-wall-light': '壁紙上，淺色', 'line-narrow': '寬 400',
     'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '在屏幕上只站過一個位置', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
+    'words-wheel': '字正快速出來時，真的滾輪往上滾一小格', 'wheel-let-go': '一小格就停止跟隨，畫面在往上', 'wheel-at-once': '從滾動那一刻起，畫面沒有再往下過一幀', 'wheel-stays': '回答繼續寫，讀的那一段不動', 'wheel-follows': '回到最末尾後又跟著走',
   },
   async run(walk) {
     const byName = bridge.selftestAreas.includes('line');
     for (const look of byName ? LOOKS : LOOKS.slice(0, 2)) {
       await through(walk, look);
+      if (look.name === 'dark') await wheel(walk);
       if (byName && ['dark', 'light'].includes(look.name)) await strip(look.name);
     }
     setPrefs(PLAIN);

@@ -21,7 +21,7 @@ import { CopyWords, FailureCard, Foot } from './ending.tsx';
 import { sizeOf } from './filechange.tsx';
 import { crowdedWords } from './failures.ts';
 import { FindBar } from './findbar.tsx';
-import { follows, stillFollowing } from './follow.ts';
+import { follows, stillFollowing, turnsUp } from './follow.ts';
 import { thoughtSeconds } from './thought.ts';
 import { WordsOf } from './filelinks.tsx';
 import { isCopy } from './handed.ts';
@@ -645,6 +645,9 @@ function beginning(entry: Entry, turn: number): Entry {
   return with_;
 }
 
+/** Less than this, in px, is a finger that rests on a touchpad; and so long the browser may take to begin what a wheel asked for. */
+const LEAST_TURN = 2;
+const LIFTS_MS = 200;
 /** What each session's rows measured when last drawn, by key: what stands for them while they are not (`windowing.ts`). */
 const measured = new Map<string, Map<string, number>>();
 const measuredIn = (id: string): Map<string, number> => {
@@ -713,6 +716,8 @@ export function Conversation({ id }: { readonly id: string }) {
     lastTall.current = box.scrollHeight;
   };
   const view = useRef(900);
+  /** When the wheel was last turned up under words that come. */
+  const lifted = useRef(-Infinity);
   const drawn = useRef<Span | undefined>(undefined);
   const [away, setAway] = useState(!following.current);
   const [unseen, setUnseen] = useState(false);
@@ -919,9 +924,17 @@ export function Conversation({ id }: { readonly id: string }) {
       // read would move it too, when rows take the place of the room that stood for them: the same to `onScroll` as the
       // person going up, and the end would be lost with no one having touched it.
       style={{ overflowAnchor: away ? 'auto' : 'none' }}
+      // Turned up under words that come, the view is let go of at once: what the browser then moves begins with less than
+      // a pixel, and the next line would put the view at its end again before the move is told.
+      onWheel={({ deltaY, ctrlKey, target, currentTarget: box }) => {
+        if (deltaY > 0) lifted.current = -Infinity;
+        if (deltaY > -LEAST_TURN || ctrlKey || !following.current || !running || !turnsUp(target as Element, box)) return;
+        lifted.current = performance.now();
+        leaveEnd();
+      }}
       onScroll={(event) => {
         const box = event.currentTarget;
-        const now = stillFollowing(following.current, { before: lastTop.current, top: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, tall: lastTall.current }, shrunk);
+        const now = performance.now() - lifted.current >= LIFTS_MS && stillFollowing(following.current, { before: lastTop.current, top: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, tall: lastTall.current }, shrunk);
         seenAt(box);
         following.current = now;
         setAway(!now);

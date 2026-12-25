@@ -69,3 +69,13 @@ export function keepAtEnd(box: HTMLElement): () => void {
     watcher.disconnect();
   };
 }
+
+/** Whether a wheel turned up over `target` moves `box`: nothing between them is scrolled first, or keeps the wheel to itself. */
+export function turnsUp(target: Element, box: Element): boolean {
+  for (let at: Element | null = target; at !== null && at !== box; at = at.parentElement) {
+    if (at.scrollHeight <= at.clientHeight) continue;
+    const { overflowY, overscrollBehaviorY } = getComputedStyle(at);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && (at.scrollTop > 0 || overscrollBehaviorY !== 'auto')) return false;
+  }
+  return box.scrollTop > 0;
+}
