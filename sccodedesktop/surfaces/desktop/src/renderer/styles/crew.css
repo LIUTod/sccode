@@ -36,14 +36,15 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 /* 在做的幾步：最多三行，只往下長，第四步起整列上移一行；亮著的只有正在做的那一步 */
 .lately { max-height: 66px; margin: 0 12px 8px 24px; overflow: hidden; }
 .lately ol { list-style: none; margin: 0; padding: 0; }
-.lately li { display: flex; align-items: center; gap: 6px; height: 22px; min-width: 0; color: var(--fg-3); font-size: 12px; animation: lately-in var(--t-open) var(--ease-out); }
+.lately li { display: flex; align-items: baseline; gap: 6px; height: 22px; line-height: 22px; min-width: 0; color: var(--fg-3); font-size: 12px; animation: lately-in var(--t-open) var(--ease-out); }
 .lately li.now { color: var(--fg); }
 /* 光暈在這幾行裡會被切掉半圈：點自己夠了 */
 .lately .dot::after { display: none; }
+.lately li > i { align-self: center; }
 .lately .mark { width: 7px; height: 7px; flex: none; display: grid; place-items: center; }
 .lately .mark::after { content: ""; width: 0; height: 0; border: 1.5px solid currentColor; border-radius: 50%; opacity: 0.7; }
 .lately .verb { flex: none; }
-.lately .on { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.lately .on { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; line-height: 16px; }
 @keyframes lately-in { from { opacity: 0; height: 0; } }
 
 @media (max-width: 640px) { .branch-files { display: none; } }
