@@ -146,6 +146,123 @@ describe('moving a running command to the background', () => {
   });
 });
 
+describe('the person speaks while a step runs', () => {
+  const GRACE = { letGoMs: 300 };
+  const waiting = 'echo early; while [ ! -e go ]; do sleep 0.05; done; echo late';
+  const saidTo = (request: Request): string => JSON.stringify(request.messages.slice(-2));
+
+  it('its commands go on in the background, and the next question has the words and what they printed; their end is told', async () => {
+    const { session, requests, project } = setup([() => shell({ command: waiting, timeout: 60 }, { command: `${waiting}; exit 3` }), () => said('Another folder, then.'), () => said('Seen.'), () => said('Both seen.')], GRACE);
+    const heard = printed(session);
+    const turn = session.send('Test it.');
+    await until(() => heard.get('c1.1')?.includes('early') === true && heard.get('c1.2')?.includes('early') === true);
+    void session.send('Stop, wrong folder.');
+    expect(await turn).toEqual({ reason: 'done' });
+    for (const [call, more] of [['c1.1', 'it is stopped after 60 s, and you are told when it ends'], ['c1.2', 'and you are told when it ends']] as const) {
+      expect(result(session.lines(), call)).toMatchObject({ ok: true });
+      expect(result(session.lines(), call)?.text).toMatch(new RegExp(`^early\\n\\(still running after \\d+ s: it goes on in the background as job ${call}; its whole output is in .*${call}\\.txt, ${more}, by a turn of its own if none runs then\\)$`));
+    }
+    expect(requests[1]!.messages.at(-1)).toMatchObject({ role: 'user', who: 'person', parts: [{ text: 'Stop, wrong folder.' }] });
+    expect(session.jobList().map((job) => [job.id, job.moved, job.ended])).toEqual([['c1.1', 'person', undefined], ['c1.2', 'person', undefined]]);
+    writeFileSync(join(project, 'go'), '');
+    const told = (): string => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' ? [line.text ?? ''] : [])).join('\n');
+    await until(() => /c1\.1 ended/.test(told()) && /c1\.2 ended/.test(told()) && !session.running);
+    expect(told()).toMatch(/Background job c1\.1 ended with exit code 0[^]*?It ended with:\nearly\nlate/);
+    expect(told()).toContain('Background job c1.2 ended with exit code 3');
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('one about to end ends, with its result; one that has its time from the model is still stopped then', async () => {
+    const { session, project } = setup([() => shell({ command: 'echo a; sleep 0.4; echo b' }), () => said('Both.'), () => shell({ command: waiting, timeout: 1 }), () => said('Told.'), () => said('Over.')], { letGoMs: 700 });
+    const heard = printed(session);
+    const turn = session.send('Go.');
+    await until(() => heard.get('c1.1')?.includes('a') === true);
+    void session.send('And this.');
+    await turn;
+    expect(result(session.lines(), 'c1.1')).toMatchObject({ ok: true, text: 'a\nb' });
+    expect(session.jobList()).toEqual([]);
+    const next = session.send('Again.');
+    await until(() => heard.get('c2.1')?.includes('early') === true);
+    void session.send('Now.');
+    await next;
+    expect(session.jobList()).toMatchObject([{ id: 'c2.1' }]);
+    await until(() => session.jobList()[0]?.ended !== undefined);
+    expect(session.jobList()[0]?.ended).toMatchObject({ stopped: 'it ran past its time' });
+    expect(existsSync(join(project, 'go'))).toBe(false);
+    await until(() => !session.running);
+  });
+
+  it('what the same answer has after it is not begun, for it was to come after; what is not a command or a member is waited for', async () => {
+    const code = 'import time\nprint("on", flush=True)\ntime.sleep(1.2)\nprint("whole")';
+    const { session, requests, project } = setup([
+      () => said('', [{ tool: 'shell', args: { command: waiting } }, { tool: 'write', args: { path: 'after.txt', content: 'x' } }]),
+      () => said('', [{ tool: 'write', args: { path: 'now.txt', content: 'x' } }]),
+      () => said('', [{ tool: 'python', args: { code } }, { tool: 'write', args: { path: 'then.txt', content: 'x' } }]),
+      () => said('Done.'),
+    ], GRACE);
+    const heard = printed(session);
+    const turn = session.send('Go.');
+    await until(() => heard.get('c1.1')?.includes('early') === true);
+    void session.send('Wait, first this.');
+    await until(() => heard.get('c1.4')?.includes('on') === true);
+    void session.send('And this.');
+    expect(await turn).toEqual({ reason: 'done' });
+    expect(result(session.lines(), 'c1.2')).toMatchObject({ ok: false, text: 'Not run: it was to come after c1.1, which goes on in the background.' });
+    expect(['after.txt', 'now.txt', 'then.txt'].map((name) => existsSync(join(project, name)))).toEqual([false, true, true]);
+    expect(result(session.lines(), 'c1.4')).toMatchObject({ ok: true, text: 'on\nwhole' });
+    expect(saidTo(requests[3]!)).toContain('And this.');
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('words for after the turn, and what sccode says, let go of nothing', async () => {
+    const { session } = setup([() => shell({ command: 'echo early; sleep 1; echo late' }), () => said('Done.'), () => said('After.')], GRACE);
+    const heard = printed(session);
+    const turn = session.send('Go.');
+    await until(() => heard.get('c1.1')?.includes('early') === true);
+    session.sayLater('Then this.');
+    await turn;
+    expect(result(session.lines(), 'c1.1')).toMatchObject({ ok: true, text: 'early\nlate' });
+    await until(() => !session.running && session.later().length === 0);
+  });
+
+  it('the wait for a member ends, and the member goes on; what it came to begins a turn', async () => {
+    let answer!: () => void;
+    const { session, requests } = setup([
+      () => said('', [{ tool: 'member', args: { task: 'Read it all.', name: 'api' } }]),
+      () => shell({ command: 'echo inside' }),
+      () => new Promise<Answer>((done) => (answer = () => done(said('Read.')))),
+      () => said('It goes on.'),
+      () => said('Noted.'),
+    ], GRACE);
+    const turn = session.send('Give it out.');
+    await until(() => requests.length === 3);
+    void session.send('What is it at?');
+    expect(await turn).toEqual({ reason: 'done' });
+    expect(result(session.lines(), 'c1.1')?.text).toMatch(/^Member api is working on it; you are told when it ends\. So far: 1 step(?: in \d+ s)?\.$/);
+    expect(saidTo(requests[3]!)).toContain('What is it at?');
+    expect(session.members()).toMatchObject([{ name: 'api', working: true }]);
+    answer();
+    await until(() => requests.length === 5 && !session.running);
+    expect(saidTo(requests[4]!)).toMatch(/Member api: done, 1 step\..*Read\./);
+  });
+
+  it('a member spoken to hears it as soon, whatever its command is at', async () => {
+    const { session, requests } = setup([
+      () => said('', [{ tool: 'member', args: { task: 'Run it.', name: 'api' } }]),
+      () => shell({ command: waiting }),
+      () => said('Heard.'),
+      () => said('Done.'),
+    ], GRACE);
+    const turn = session.send('Give it out.');
+    await until(() => session.members()[0] !== undefined && session.at(session.members()[0]!.session)?.lines().some((line) => line.kind === 'gate') === true);
+    await session.tellMember(session.members()[0]!.session, 'Another folder.');
+    await turn;
+    expect(saidTo(requests[2]!)).toContain('Another folder.');
+    // The lead was not spoken to: it waits as before.
+    expect(result(session.lines(), 'c1.1')?.text).toMatch(/^Member api: done/);
+  });
+});
+
 describe('a failed turn asked again', () => {
   const failed: Failure = { failure: 'other', kind: 'overloaded', message: '529 · overloaded_error: Overloaded', transient: true };
 

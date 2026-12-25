@@ -2,8 +2,13 @@
  * One step under the person's hand while its turn goes on: stopped alone, or, for a command, moved to the background.
  * Every hand a call reaches is run through here with a stop of its own, set off with the turn's; what the person did
  * is said in the call's result, so the model knows it was not the command that ended.
+ *
+ * What the person says meanwhile is heard before the next question, and that waits for the step. A step that only waits,
+ * for commands and members, is let go of soon after: they go on, each call comes back with how far it is, and the end
+ * of each is told as of any that was not waited for. Any other call is waited for whole: a file is never half written.
  */
 
+import type { LetGo } from '@sccode/hands';
 import type { Hand, HandResult } from '@sccode/kernel';
 
 /** What a stopped step's result ends with. A fact: who stopped it, and that the turn was not stopped. */
@@ -17,18 +22,62 @@ export interface Steps {
 }
 
 export interface StepKeeper extends Steps {
-  /** The hand as its calls are made: each can be stopped by itself. */
-  under(hand: Hand): Hand;
+  /** The hand as its calls are made: each can be stopped by itself. `inside`: made by a script, which waits for it itself. */
+  under(hand: Hand, inside?: boolean): Hand;
+  /** The person said something for the next question. */
+  spoke(): void;
+  /** The next question has what was said. */
+  heard(): void;
 }
 
-/** `move`: moves a call's command to the background, when it runs one (the shell's). */
-export function openSteps(move: (call: string) => boolean): StepKeeper {
+/**
+ * How long a step goes on once the person has said something: what is about to end does, with its result, and most
+ * commands take less. One let go of is told of again when it ends, by a turn of its own if none runs then.
+ */
+const LET_GO_MS = 5_000;
+/** How often a step that something else holds is looked at again while words wait for it. */
+const LOOK_MS = 1_000;
+
+/**
+ * `move`: moves a call's command to the background, when it runs one (the shell's). `letGo`: what a call waits for, when
+ * it only waits. `ms`: how long a step goes on once the person has spoken.
+ */
+export function openSteps(move: (call: string) => boolean, letGo: (call: string) => LetGo | undefined, ms = LET_GO_MS): StepKeeper {
   /** Calls running now, by id, each with how to end it. */
   const running = new Map<string, () => void>();
+  /** Those of them the step at work waits for: not those a script made. */
+  const awaited = new Set<string>();
+  /** When the person spoke, until that is heard. */
+  let spoke: number | undefined;
+  /** The first call let go of for it: what the same answer has after that was to come after its end. */
+  let left: string | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const look = (): void => {
+    clearTimeout(timer);
+    if (spoke === undefined || awaited.size === 0) return;
+    const waits = [...awaited].flatMap((call) => letGo(call) ?? []);
+    // Held by something else as well: letting go of the others would not end it.
+    const wait = waits.length < awaited.size ? LOOK_MS : Math.max(spoke, ...waits.map((one) => one.began)) + ms - performance.now();
+    if (wait > 0) {
+      timer = setTimeout(look, Math.ceil(wait));
+      return;
+    }
+    [left] = awaited;
+    for (const one of waits) one.go();
+  };
   return {
-    under: (hand) => ({
+    spoke() {
+      spoke ??= performance.now();
+      look();
+    },
+    heard() {
+      clearTimeout(timer);
+      [spoke, left] = [undefined, undefined];
+    },
+    under: (hand, inside = false) => ({
       ...hand,
       async run(args, ctx): Promise<HandResult> {
+        if (!inside && left !== undefined) return { ok: false, text: `Not run: it was to come after ${left}, which goes on in the background.` };
         const own = new AbortController();
         let byPerson = false;
         const withTurn = (): void => own.abort();
@@ -38,6 +87,8 @@ export function openSteps(move: (call: string) => boolean): StepKeeper {
           byPerson = true;
           own.abort();
         });
+        if (!inside) awaited.add(ctx.call);
+        look();
         try {
           const result = await hand.run(args, { ...ctx, signal: own.signal });
           // Stopped with its turn after all, or not by the person: the result stands as it is.
@@ -46,6 +97,8 @@ export function openSteps(move: (call: string) => boolean): StepKeeper {
           return { ...result, ok: false, stopped: 'person', ...(result.parts === undefined ? { text: told } : { parts: [...result.parts, { type: 'text', text: STEP_STOPPED }] }) };
         } finally {
           running.delete(ctx.call);
+          awaited.delete(ctx.call);
+          look();
           ctx.signal.removeEventListener('abort', withTurn);
         }
       },

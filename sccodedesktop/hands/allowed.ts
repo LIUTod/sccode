@@ -35,6 +35,16 @@ export class Allowed {
     };
   }
 
+  /** Whether it stands still now. */
+  get held(): boolean {
+    return this.#held > 0;
+  }
+
+  /** What is left of it now (ms). */
+  left(): number {
+    return Math.max(0, this.held ? this.#left : this.#left - (performance.now() - this.#since));
+  }
+
   /** What was timed is over. */
   end(): void {
     this.#done = true;

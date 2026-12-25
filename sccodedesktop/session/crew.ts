@@ -12,7 +12,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { inside, real } from '@sccode/hands';
 import type { FailureKind, Line, Part, TurnReason } from '@sccode/home/format';
 import { listSessions, readRecord, sessionFolder, type Home } from '@sccode/home/store';
-import type { JobView } from '@sccode/hands';
+import type { JobView, LetGo } from '@sccode/hands';
 import type { Hand, HandResult, TurnEnd } from '@sccode/kernel';
 
 import type { Session, SessionEvent } from './session.ts';
@@ -109,6 +109,8 @@ export interface Crew {
   look(member: string): { readonly lines: readonly Line[]; readonly working: boolean; readonly model?: string; readonly spoken?: readonly Spoken[] } | undefined;
   /** The person speaks to a member: into the turn it is at, or a new one. The lead is told when it ends. */
   say(member: string, text: string, parts?: readonly Part[]): void | Promise<void>;
+  /** The wait of this call for a member, which goes on when it is let go of; undefined when it waits for none. */
+  letGo(call: string): LetGo | undefined;
   /** Whether one at work is to begin a turn of the lead's when it ends. */
   wakes(): boolean;
   /** Of members whose end the lead was never told, sccode having stopped or been closed first: what became of each, and the call that gave its work. */
@@ -144,8 +146,8 @@ interface Member {
   view?: MemberView;
 }
 
-/** What a call that does not wait comes back with. */
-const GIVEN = /^Member .+ (?:is working on it|goes on with it|is told: it sees it before its next question); you are told when it ends\.$/;
+/** What a call that does not wait comes back with, or one let go of. */
+const GIVEN = /^Member .+ (?:is working on it|goes on with it|is told: it sees it before its next question); you are told when it ends\.(?: So far: .+\.)?$/;
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$/u;
 /** Files named in a report; the rest are counted. */
 const EDITED_SHOWN = 20;
@@ -281,6 +283,8 @@ export function openCrew(setup: CrewSetup): Crew {
   };
 
   let closing = false;
+  /** Calls that wait for a member now. */
+  const waits = new Map<string, LetGo>();
   /** Closed once no call waits for it, it works on nothing and no command of its runs, unless it stays: its record is what it goes on from. */
   const settle = async (member: Member): Promise<void> => {
     const { session } = member;
@@ -421,11 +425,23 @@ export function openCrew(setup: CrewSetup): Crew {
       ctx.signal.addEventListener('abort', stop, { once: true });
       member.waiting += 1;
       try {
-        const end = await session.send(task);
+        let gone = false;
+        const letGo = new Promise<void>((done) => waits.set(ctx.call, { began: performance.now(), go: () => done(void (gone = true)) }));
+        const work = session.send(task);
+        await Promise.race([work, letGo]);
+        if (gone && session.running) {
+          // From here on it is as one not waited for.
+          [member.stays, member.wake] = [true, true];
+          const turn = session.lines().slice(session.lines().findLastIndex((line) => line.kind === 'turn-start'));
+          const time = timeOf(worked(turn, setup.now().getTime()));
+          return { ok: true, text: `Member ${member.name} is working on it; you are told when it ends. So far: ${counted(stepsIn(turn), 'step')}${time === undefined ? '' : ` in ${time}`}.`, session: member.id };
+        }
+        const end = await work;
         // What it waits for itself ends later: the lead is told then, as of one not waited for.
         if (atWork(session).some((job) => job.wake)) member.wake = true;
         return { ok: end.reason === 'done', text: member.report?.text ?? reportOf(member, session.lines(), end), session: member.id };
       } finally {
+        waits.delete(ctx.call);
         ctx.signal.removeEventListener('abort', stop);
         member.waiting -= 1;
         await settle(member);
@@ -540,6 +556,7 @@ export function openCrew(setup: CrewSetup): Crew {
       };
       return member.leaving === undefined ? speak() : member.leaving.then(speak);
     },
+    letGo: (call) => waits.get(call),
     wakes: () => read !== undefined && [...read.values()].some((one) => one.wake && one.session !== undefined && (one.session.running || atWork(one.session).some((job) => job.wake && job.moved === undefined))),
     untold() {
       const lines = setup.lines();

@@ -141,6 +141,8 @@ export interface SessionSetup {
   readonly user?: string;
   /** Seconds a command runs, when the model gives no timeout, before it goes on in the background. 120 by default. */
   readonly defaultTimeout?: number;
+  /** How long a step that only waits, for commands and members, goes on once the person has spoken (ms); 5 s by default (`steps.ts`). */
+  readonly letGoMs?: number;
   /** How long a call waits for an outside service to start; 25 s by default. */
   readonly serviceWaitMs?: number;
   /** Done before a turn can run anything in this project, or in a folder beside it: what has to be known of it as the person left it. */
@@ -603,7 +605,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let library: Library | undefined;
   const shellPath = setup.shell ?? defaultShell();
   /** Each call's own stop, for the person (`steps.ts`). */
-  const steps = openSteps((call) => shell.background(call));
+  const steps = openSteps((call) => shell.background(call), (call) => shell.letGo(call) ?? crew?.letGo(call), setup.letGoMs);
   const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
   libraryHands.push(...jobHands(shell.jobs));
   /** The commands the person runs themselves. */
@@ -1058,7 +1060,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       let end!: () => void;
       const ended = new Promise<HandResult>((done) => (end = () => done({ ok: false, text: ENDED_INSIDE })));
       inside.set(call, { stop, end, started });
-      const ran = insideOf.run(parent, () => steps.under(hand).run(args, {
+      const ran = insideOf.run(parent, () => steps.under(hand, true).run(args, {
           signal: stop.signal,
           call,
           gate: (decision) => {
@@ -1748,6 +1750,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       interjections: () => {
         const taken = heard;
         heard = [];
+        steps.heard();
         for (const words of taken) words.taken = true;
         const asked = taken.findLast((word) => word.who === 'person');
         if (asked !== undefined && memberOf === undefined) browser.browsing.spoken(clock().getTime() - Date.parse(asked.typedAt));
@@ -1977,6 +1980,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         }
         heard.push(words);
         speak(words, true);
+        // Said by the person: they do not wait for as long as a command or a member takes.
+        if (who === 'person') steps.spoke();
         // Come as the turn was ending, they begin the next: it is that one's end that answers them.
         return running.then((end) => (words.taken === true ? end : (running ?? end)));
       }

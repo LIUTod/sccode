@@ -67,7 +67,7 @@ export const TOPICS: readonly Topic[] = [
     name: 'conversation',
     says: 'sessions: words sent meanwhile, side questions, a full context, names, history, forks',
     lines: () => [
-      'What the person sends while you work joins the turn before its next step, or waits until it ends, as they choose. Files and pictures can go with it, and @ names a file, a folder, a session or a note.',
+      'What the person sends while you work joins the turn before its next step (what only waits by then, for commands and members, is let go of and goes on in the background), or waits until it ends, as they choose. Files and pictures can go with it, and @ names a file, a folder, a session or a note.',
       '/btw, 「顺便问一句 / Side question」: answered beside the conversation, also while you work, by reading only; it does not enter the conversation.',
       'When the context is nearly full you write a handoff that takes the place of what was before; /compact does it at once, and what is typed after it is kept in mind. The record stays whole, and recall finds what was in it.',
       'A session is named by itself, after the first thing asked in it that says what it is about; a name the person gives stays.',
