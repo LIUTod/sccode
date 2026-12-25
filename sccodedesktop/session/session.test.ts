@@ -16,6 +16,7 @@ import { LONG_MS, posixShell, until } from './testing.ts';
 import { ASK_SKIPPED, type Answers } from './words.ts';
 import { transcript } from './transcript.ts';
 import { openLimits } from './limits.ts';
+import { NO_HANDOFF } from './handoff.ts';
 import { APP_SEED, ENDED_INSIDE, HANDOFF, HANDOFF_ASKED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
 
 const made: string[] = [];
@@ -810,7 +811,7 @@ describe('when working memory fills', () => {
       () => said('One.'),
       () => said('', [call('shell', { command: 'echo looking' })]),
       (request) => {
-        expect(textsOf(request).at(-1)).toBe('That answer was a call and no words: the call was not run, and there is no handoff yet.');
+        expect(textsOf(request).at(-1)).toBe(NO_HANDOFF);
         return said('Handoff: whole.');
       },
       () => said('Two.'),

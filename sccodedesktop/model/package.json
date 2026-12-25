@@ -15,7 +15,8 @@
     "./proxy": "./proxy.ts",
     "./reaching": "./reaching.ts",
     "./redirects": "./redirects.ts",
-    "./thinking": "./wire/thinking.ts"
+    "./thinking": "./wire/thinking.ts",
+    "./written": "./written.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.95.2",

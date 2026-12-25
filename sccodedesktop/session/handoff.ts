@@ -92,11 +92,8 @@ export function setAsideHere(result: Result, records: string): string {
   return `[Set aside with what came before, for there was no room for it here: this result, about ${Math.ceil(messageTokens(result)).toLocaleString('en-US')} tokens. It is whole in line ${String(result.source.line + 1)} of ${records}${files.length === 0 ? '' : `; its files: ${files.join(', ')}`}.]`;
 }
 
-/** What the program says when the answer to it was a call and no words. */
-export const NO_HANDOFF = 'That answer was a call and no words: the call was not run, and there is no handoff yet.';
-
-/** And when it was words with a call beside them. */
-export const HANDOFF_AND_CALL = 'That answer had a call beside its words: the call was not run. The handoff is what you say in answer to this request, all of it together.';
+/** What the program says when the answer to it held a call: the words beside one are most often what it was about to do. */
+export const NO_HANDOFF = 'There is no handoff yet: that answer held a call, which was not run. The handoff is the whole of your answer to this; nothing you said of it before is kept.';
 
 /** Of the conversation told in short: a call's arguments and a result, each at most this many characters. */
 const CALL_CHARACTERS = 500;

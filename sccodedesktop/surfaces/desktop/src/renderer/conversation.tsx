@@ -500,7 +500,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
     } else if (item.kind === 'handoff') {
       note(key, <Handoff item={item} name={`${session}:${key}`} />);
     } else if (item.kind === 'crowded') {
-      note(key, crowdedWords(item.failure));
+      note(key, crowdedWords(item));
     }
   }
   if (prefix !== '') return entries;

@@ -54,7 +54,7 @@ describe('a question that filled the window', () => {
   const ask = (reply: Reply) => modelOf(service([reply]).provider, instant).ask(request(), new AbortController().signal, () => {});
 
   it('cut down by the service until no word fitted after it: it did not fit; not where a word came, nor of a small one, nor where nothing is said of it', async () => {
-    expect(await ask({ parts: [], finish: 'truncated', usage: usage(131_072, 0) })).toMatchObject({ failure: 'full', kind: 'too-large' });
+    expect(await ask({ parts: [], finish: 'truncated', usage: usage(131_072, 0) })).toMatchObject({ failure: 'full', kind: 'too-large', message: expect.stringMatching(/context/) as unknown });
     expect(await ask({ parts: [{ type: 'text', text: 'It' }], finish: 'truncated', usage: usage(131_072, 1) })).toMatchObject({ finish: 'cut' });
     expect(await ask({ parts: [], finish: 'truncated', usage: usage(900, 0) })).toMatchObject({ finish: 'cut' });
     expect(await ask({ parts: [], finish: 'truncated', usage: usage(131_072, 16_384) })).toMatchObject({ finish: 'cut' });
@@ -1257,6 +1257,13 @@ describe('how long an answer of Claude may be: its protocol has a length with ev
     expect(await askClaude('https://named.example')).toMatchObject({ finish: 'end' });
     expect(lengths(sent)).toEqual([128_000, 64_000, 64_000]);
     expect(waits).toEqual([]);
+  });
+
+  it('in Chinese, that names the request with it: the same, and not taken for a conversation that does not fit', async () => {
+    const sent = network([refusal('请求的 max_tokens 超过模型最大输出长度 8192'), sse(anthropicEvents('end_turn'))]);
+    expect(await askClaude('https://zh.example', { output: 64_000 })).toMatchObject({ finish: 'end' });
+    expect(await askClaude('https://zh.example', { output: 64_000 })).toMatchObject({ finish: 'end' });
+    expect(lengths(sent)).toEqual([64_000, 8192, 8192]);
   });
 
   it('that names none: with half of it, once a question', async () => {

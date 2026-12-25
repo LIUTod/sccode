@@ -62,7 +62,7 @@ function rowsIn(turn: TurnView): readonly Told[] {
   for (const item of turn.items) {
     if (item.kind === 'work') for (const call of item.calls) rows.push(stepOf(call, turn.state === 'running'));
     else if (item.kind === 'handoff') rows.push({ key: `handoff:${String(item.line)}`, kind: 'note', text: t('已压缩上下文，继续执行'), bad: false });
-    else if (item.kind === 'crowded') rows.push({ key: `crowded:${String(item.line)}`, kind: 'note', text: crowdedWords(item.failure), bad: false });
+    else if (item.kind === 'crowded') rows.push({ key: `crowded:${String(item.line)}`, kind: 'note', text: crowdedWords(item), bad: false });
     else if (item.who !== 'app' && item.handoff !== true) {
       const text = wordsIn(item);
       if (text !== '') rows.push(wordsOf(item, item.who === 'agent' ? saidKey(turn.n, (answers += 1)) : `told:${String(item.line)}`, text));

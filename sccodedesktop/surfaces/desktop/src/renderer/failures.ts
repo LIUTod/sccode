@@ -43,9 +43,11 @@ export const namesSocks = (said: string | undefined): boolean => said?.includes(
 const RECORD: FailureWords = { title: phrase('会话记录无法写入'), what: phrase('会话在此停止，之后的内容未保存。排除原因后重试。'), remedy: 'retry' };
 export const failureWords = (kind: FailureKind | undefined, said: string | undefined): FailureWords => (kind === 'proxy' && namesSocks(said) ? SOCKS : notWritten(said) ? RECORD : FAILURES[kind ?? 'other']);
 
-/** The context was nearly full and nothing was set aside: what a face says of it, and that it is tried again. */
-export const crowdedWords = (failure: FailureKind | undefined): string =>
-  failure === undefined ? t('上下文接近上限，模型未写出交接摘要，稍后自动重试') : t('上下文接近上限，未能压缩（{why}），稍后自动重试', { why: t(FAILURES[failure].title) });
+/** The context was nearly full, or the person asked for it (`asked`), and nothing was set aside: what a face says of it, and whether it is tried again. */
+export const crowdedWords = ({ failure, asked }: { readonly failure?: FailureKind; readonly asked?: true }): string =>
+  asked === true
+    ? failure === undefined ? t('未能压缩上下文：模型未写出交接摘要') : t('未能压缩上下文：{why}', { why: t(FAILURES[failure].title) })
+    : failure === undefined ? t('上下文接近上限，模型未写出交接摘要，稍后自动重试') : t('上下文接近上限，未能压缩（{why}），稍后自动重试', { why: t(FAILURES[failure].title) });
 
 /**
  * A service's own words in one line: its status and its message, without the JSON they came in. Whole where it is not

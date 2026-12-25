@@ -372,7 +372,7 @@ function outcomeOf(result: GenerateResult, cost: Cost, tools: readonly string[])
       return { ...answer, finish: calls.length > 0 ? 'calls' : 'end' };
     case 'truncated':
       // Some services cut a question down to what the model takes, and nothing is left for the answer: it did not fit.
-      if (!something && cost.out === 0 && (cost.in ?? 0) + (cost.cacheRead ?? 0) + (cost.cacheWrite ?? 0) >= FILLED) return { failure: 'full', kind: 'too-large', message: `The service had no room left for an answer (finish reason "${raw}").`, cost };
+      if (!something && cost.out === 0 && (cost.in ?? 0) + (cost.cacheRead ?? 0) + (cost.cacheWrite ?? 0) >= FILLED) return { failure: 'full', kind: 'too-large', message: `The context was full: the service had no room left for an answer (finish reason "${raw}").`, cost };
       return { ...answer, finish: 'cut' };
     case 'paused':
       // Cut by the output limit, or a long turn the service paused: whether to go on is the session's choice.

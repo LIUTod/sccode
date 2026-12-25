@@ -104,7 +104,20 @@ describe('a handoff that does not come at the first asking', () => {
   it('one that is written says nothing of the askings before it that came to nothing in the same go', async () => {
     const { session } = atWork((request) => (request.tools.length > 0 ? looks() : words('Handoff: whole.')));
     await session.send('do forty steps');
-    expect(transcript(session.lines()).turns.at(-1)!.items.map((item) => item.kind).filter((kind) => kind !== 'work' && kind !== 'words')).toEqual(['handoff']);
+    const { items } = transcript(session.lines()).turns.at(-1)!;
+    expect(items.map((item) => item.kind).filter((kind) => kind !== 'work' && kind !== 'words')).toEqual(['handoff']);
+    // Nor of what was said in them.
+    expect(items.filter((item) => item.kind === 'words' && item.handoff === true)).toEqual([]);
+  });
+
+  it('what its service counted of a conversation it had no room for is what it takes, not what was thought', async () => {
+    const { session } = atWork((request, nth) => {
+      if (nth > 1) return words(`Handoff: ${request.tools.length === 0 ? 'in short' : 'whole'}.`);
+      return { failure: 'full', kind: 'too-large', message: 'The context was full: the service had no room left for an answer (finish reason "length").', cost: { in: 40_000, out: 0 } };
+    });
+    expect(await session.send('do forty steps')).toEqual({ reason: 'done' });
+    expect(notes(session)[0]).toBe('Handoff: in short.');
+    expect(session.window()).toBe(34_000);
   });
 
   it('the service will not have the request, in words nobody knows: asked for of the conversation in short', async () => {
@@ -127,6 +140,94 @@ describe('a handoff that does not come at the first asking', () => {
   it('a word before a call is no handoff: nothing is set aside for it', async () => {
     const { session } = atWork((request, nth) => (nth === 1 ? looks('Let me look at the file first.') : words('Handoff: whole.')));
     expect(await session.send('do forty steps')).toEqual({ reason: 'done' });
-    expect(notes(session)).toEqual([expect.stringContaining('Handoff: whole.')]);
+    expect(notes(session)).toEqual(['Handoff: whole.']);
+  });
+
+  const LOOK = 'Let me look at the file first.';
+  const thinks: Answer = { said: [{ type: 'think', text: 'The handoff: …' }], calls: [], cost: { in: 80_000, out: 300 }, finish: 'end' };
+  const cut = (text = ''): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls: [], cost: { in: 80_000, out: 300 }, finish: 'cut' });
+  /** The call came as words, which its service did not read as one. */
+  const written: Answer = { ...words(LOOK), written: true };
+  it.each<[string, (request: Request, nth: number) => Answer]>([
+    ['and then it only thinks', (request, nth) => (request.tools.length === 0 ? words('Handoff: in short.') : nth === 1 ? looks(LOOK) : thinks)],
+    ['and then it is cut off with nothing said', (request, nth) => (request.tools.length === 0 ? words('Handoff: in short.') : nth === 1 ? looks(LOOK) : cut())],
+    ['with the call written out as words', (request) => (request.tools.length === 0 ? words('Handoff: in short.') : written)],
+    ['after the first half of one', (request, nth) => (request.tools.length === 0 ? words('Handoff: in short.') : nth === 1 ? cut('Handoff: the first half') : looks(LOOK))],
+    ['also of the conversation in short', (request, nth) => (request.tools.length > 0 || nth === 3 ? looks(LOOK) : words('Handoff: in short.'))],
+  ])('nor is one %s', async (_how, handoff) => {
+    const { session } = atWork(handoff);
+    expect(await session.send('do forty steps')).toEqual({ reason: 'done' });
+    expect(notes(session)).toEqual(['Handoff: in short.']);
+  });
+
+  it('nothing but words before calls, of the conversation in short too: none was written', async () => {
+    const { session } = atWork(() => looks(LOOK), 8);
+    expect(await session.send('do eight steps')).toEqual({ reason: 'done' });
+    expect(notes(session)).toEqual([]);
+  });
+
+  /** So many turns, each of two questions and 4,000 tokens more. */
+  const shortTurns = async (handoff: (request: Request, nth: number) => Answer | Failure, turns: number) => {
+    const root = mkdtempSync(join(tmpdir(), 'sccode-room-'));
+    made.push(root);
+    const project = join(root, 'project');
+    mkdirSync(project);
+    let used = 74_000;
+    const whole: number[] = [];
+    const short: number[] = [];
+    let nth = 0;
+    const model: Model = {
+      async ask(request) {
+        if (textsOf(request).some((text) => text === HANDOFF)) {
+          (request.tools.length > 0 ? whole : short).push(session.lines().filter((line) => line.kind === 'turn-start').length);
+          return handoff(request, (nth += 1));
+        }
+        used += 2_000;
+        return request.messages.at(-1)!.role === 'tool' ? { said: [{ type: 'text', text: 'Done.' }], calls: [], cost: { in: used, out: 10 }, finish: 'end' } : { said: [], calls: [{ tool: 'shell', args: { command: 'echo a' } }], cost: { in: used, out: 10 }, finish: 'calls' };
+      },
+    };
+    const session: Session = openSession({ home: openHome(join(root, '.sccode'), APP_SEED), project, model, window: WINDOW, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'sccode test', snapshots: false });
+    open.push(session);
+    for (let turn = 1; turn <= turns; turn += 1) expect(await session.send(`step ${String(turn)}`)).toEqual({ reason: 'done' });
+    return { session, whole, short, model };
+  };
+
+  it('one that writes none is not asked for one anew in every turn, and of the whole conversation once', async () => {
+    const { session, whole, short, model } = await shortTurns(() => thinks, 5);
+    // 78,000 tokens after the first turn, 94,000 after the last: at 80,000, and each 5,000 after it.
+    expect(whole).toHaveLength(1);
+    expect(short.length).toBeGreaterThan(1);
+    expect(short.length).toBeLessThanOrEqual(4);
+    // Another model has not been asked yet.
+    session.setModel(model, 'other (m)', WINDOW);
+    await session.send('one more');
+    expect(whole).toHaveLength(2);
+  });
+
+  it('one whose service failed is asked again in the next turn', async () => {
+    const { whole } = await shortTurns(() => ({ failure: 'other', kind: 'overloaded', message: '529', transient: true, cost: {} }), 3);
+    expect(new Set(whole)).toEqual(new Set([2, 3]));
+  });
+
+  it('nothing more is asked for once the budget is used up', async () => {
+    const { session, asked } = atWork(() => {
+      session.setBudget(1);
+      return cut();
+    }, 8);
+    expect(await session.send('do eight steps')).toMatchObject({ reason: 'budget' });
+    expect(asked()).toBe(1);
+  });
+
+  it('asked for by the person while a turn runs, and none comes: it is said, once, and not as one to be asked for again', async () => {
+    const { session } = atWork(() => thinks, 2);
+    let done = false;
+    session.on(() => {
+      if (done || !session.lines().some((line) => line.kind === 'result')) return;
+      done = true;
+      void session.compact();
+    });
+    expect(await session.send('do two steps')).toEqual({ reason: 'done' });
+    const said = transcript(session.lines()).turns.at(-1)!.items.filter((item) => item.kind === 'crowded');
+    expect(said).toMatchObject([{ asked: true }]);
   });
 });

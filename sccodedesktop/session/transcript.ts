@@ -12,7 +12,7 @@ import { mends, tokensOf, type Change, type FailureKind, type Line, type Part, t
 
 import { isCutWords } from '@sccode/kernel';
 
-import { handoffRequest } from './handoff.ts';
+import { HANDOFF_SMALLER, handoffRequest } from './handoff.ts';
 import { restoresOn, together } from './undo.ts';
 
 export { tokensOf };
@@ -51,8 +51,8 @@ export type Item =
    * program's request and the model's handoff written for it are folded into this item; the note is the handoff.
    */
   | { readonly kind: 'handoff'; readonly note: string; readonly by: 'agent' | 'app'; readonly why: 'full' | 'asked' | 'own'; readonly line: number }
-  /** It was nearly full and nothing was set aside: the model wrote no handoff, or could not be asked for one (`failure`). The work went on, and it is asked for again. */
-  | { readonly kind: 'crowded'; readonly failure?: FailureKind; readonly line: number };
+  /** It was nearly full, or the person asked (`asked`), and nothing was set aside: the model wrote no handoff, or could not be asked for one (`failure`). The work went on; nearly full, it is asked for again. */
+  | { readonly kind: 'crowded'; readonly failure?: FailureKind; readonly asked?: true; readonly line: number };
 
 /** How a question ends that was not answered: refused or lost on the way. */
 export const UNANSWERED: ReadonlySet<string | undefined> = new Set(['full', 'refused', 'unavailable', 'other']);
@@ -163,8 +163,8 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
   const undos: Mutable<Transcript['undos'][number]>[] = [];
   /** Where the conversation stood at each point of the record, as it is read. */
   let standing = 0;
-  /** The handoff the program last asked for by itself, until it stands or the work goes on without it. */
-  let wanted: { readonly line: number; failure?: FailureKind } | undefined;
+  /** The handoff last asked for within the work, by the program itself or for the person (`asked`), until it stands or the work goes on without it. */
+  let wanted: { readonly line: number; readonly asked?: true; readonly failure?: FailureKind } | undefined;
   /** A handoff that was asked for and did not come to be is no part of what was said. */
   const letGo = (): void => {
     while (open?.items.at(-1)?.kind === 'words' && (open.items.at(-1) as Extract<Item, { kind: 'words' }>).handoff === true) open.items.pop();
@@ -201,7 +201,10 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
       case 'said':
         if (open === undefined) break;
         if (line.handoff !== true) letGo();
-        else if (line.who === 'app' && handoffRequest(line.text ?? '') === 'full') wanted ??= { line: line.line };
+        else if (line.who === 'app' && line.text !== HANDOFF_SMALLER) {
+          const why = handoffRequest(line.text ?? '');
+          if (why !== undefined) wanted ??= { line: line.line, ...(why === 'asked' ? { asked: true as const } : {}) };
+        }
         open.items.push({ kind: 'words', who: line.who, parts: partsOf(line), at: line.at, line: line.line, ...(line.typedAt === undefined ? {} : { typedAt: line.typedAt }), ...(line.stopped === true ? { stopped: true } : {}), ...(line.heard === true ? { heard: true } : {}), ...(line.who !== 'agent' || thinkMs === undefined ? {} : { thinkMs }), ...(line.handoff === true ? { handoff: true } : {}) });
         if (line.who === 'agent') thinkMs = undefined;
         if (line.who === 'agent' && line.handoff !== true && partsOf(line).some((part) => part.type === 'text' && part.text.trim() !== '')) answered = true;
@@ -254,8 +257,9 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
       case 'model':
         thinkMs = line.thinkMs;
         over = line.finish === 'end';
-        if (UNANSWERED.has(line.finish)) letGo();
-        if (wanted !== undefined && line.handoff === true) wanted = { line: wanted.line, ...(line.failure === undefined ? {} : { failure: line.failure }) };
+        // Of a handoff that failed, what was said stays until it is known whether another asking brings it.
+        if (UNANSWERED.has(line.finish) && line.handoff !== true) letGo();
+        if (wanted !== undefined && line.handoff === true) wanted = { line: wanted.line, ...(wanted.asked === undefined ? {} : { asked: true as const }), ...(line.failure === undefined ? {} : { failure: line.failure }) };
         else if (wanted !== undefined && !UNANSWERED.has(line.finish)) {
           // The next question of the work itself: there was no handoff before it.
           letGo();
@@ -271,7 +275,8 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         const items = open.items;
         const asked = handoffFrom(items, items.length - 1);
         const why = asked === undefined ? 'own' : requestOf(items[asked])!;
-        if (asked !== undefined) items.splice(asked);
+        // And the askings before it, which came to nothing.
+        if (asked !== undefined) items.splice(items.findLastIndex((item, i) => i < asked && (item.kind !== 'words' || item.handoff !== true)) + 1);
         items.push({ kind: 'handoff', note: line.note, by: line.by, why, line: line.line });
         work = undefined;
         break;

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { openDigests } from './digest.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
+import { transcript } from './transcript.ts';
 import { posixShell } from './testing.ts';
 
 const undo: (() => unknown)[] = [];
@@ -130,6 +131,16 @@ describe('a connection that keeps failing', () => {
     }
     return answer ?? { failure: 'other', kind: 'unreachable', message: 'Connection error. (getaddrinfo ENOTFOUND)', transient: true, since };
   };
+
+  it('failing while a handoff is asked for: the record says of that question too what it was, and the handoff is told as one', async () => {
+    const large = say('Looking.', { calls: [{ tool: 'shell', args: { command: 'echo hi' } }], cost: { in: 170_000, out: 10 }, finish: 'calls' });
+    const { session } = start(scripted(large, overloaded), scripted(say('Handoff: by the other.'), say('It says hi.')), {}, 200_000);
+    expect(await session.send('What does echo say?')).toEqual({ reason: 'done' });
+    expect(models(session).map((line) => [line.finish, line.handoff])).toEqual([['calls', undefined], ['other', true], ['end', true], ['end', undefined]]);
+    const { items } = transcript(session.lines()).turns.at(-1)!;
+    expect(items.filter((item) => item.kind !== 'words' && item.kind !== 'work')).toMatchObject([{ kind: 'handoff', why: 'full', note: 'Handoff: by the other.' }]);
+    expect(items.filter((item) => item.kind === 'words' && item.handoff === true)).toEqual([]);
+  });
 
   it('neither is reached: its own is waited for, and answers when the network is back', async () => {
     const main = scripted(outOfReach('2026-01-01T10:00:00.000Z', 20), outOfReach('2026-01-01T10:00:06.000Z', 20, say('Back.', { calls: [{ tool: 'shell', args: { command: 'echo hi' } }], finish: 'calls' })), say('It says hi.'));

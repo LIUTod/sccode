@@ -133,6 +133,8 @@ export const words: Readonly<Record<string, string>> = {
   定时任务已添加: 'Scheduled task added',
   没有定时任务: 'No scheduled tasks',
   '定时任务已删除': 'Scheduled task deleted',
+  '未能压缩上下文：模型未写出交接摘要': 'Context not compacted: the model wrote no handoff summary',
+  '未能压缩上下文：{why}': 'Context not compacted: {why}',
   '下一次请求起，交接摘要代替此前的内容': 'From the next request, the handoff summary replaces earlier content',
   已记入笔记: 'Added to notes',
   '成员 {name} 未在运行': 'Member {name} is not running',
