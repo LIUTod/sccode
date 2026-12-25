@@ -63,6 +63,7 @@ import { answerKeys, firstShown, liveKey, nextShown, visibleText } from './strea
 import { standInsIn, standInWords } from './standin.ts';
 import { switchAhead, switchesIn, type Switch } from './switches.ts';
 import { unseenIn, unseenWords } from './unseen.ts';
+import { putBack, topmostIn, type Topmost } from './topmost.ts';
 import { TurnCard } from './turncard.tsx';
 import { RestoreNote } from './takingback.tsx';
 import { backToInput, Rewrite, UndoNote } from './undoing.tsx';
@@ -703,8 +704,16 @@ const measuredIn = (id: string): Map<string, number> => {
   return fresh;
 };
 
-/** Where each session's view was left: following its end, or at a row, so far under the top of the view. */
-const left = new Map<string, { readonly following: boolean; readonly key?: string | undefined; readonly offset: number }>();
+/** Where a view stands: following its end, or at a row, so far under the top of the view. */
+interface Stand {
+  readonly following: boolean;
+  readonly key?: string | undefined;
+  readonly offset: number;
+}
+/** Where each session's view was left. */
+const left = new Map<string, Stand>();
+/** Where the view on screen stands now. One built anew in its place, as when the language changes, begins before that one is gone. */
+const inView = new Map<string, () => Stand>();
 
 /**
  * By session, the turns that ran while they were looked at: they stand as they did until they can be folded without
@@ -759,13 +768,18 @@ export function Conversation({ id }: { readonly id: string }) {
   const asking = useStore((state) => state.questions.some((one) => one.kind === 'key' && one.session === id && one.member === undefined));
   const chat = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
-  const following = useRef(left.get(id)?.following ?? true);
+  const [was] = useState(() => inView.get(id)?.() ?? left.get(id));
+  const following = useRef(was?.following ?? true);
   const lastTop = useRef(0);
   /** How tall it was when the view was last put somewhere or seen scrolled. */
   const lastTall = useRef(0);
+  /** What is read, away from the end. */
+  const topmost = useRef<Topmost | undefined>(undefined);
   const seenAt = (box: HTMLElement): void => {
     lastTop.current = box.scrollTop;
     lastTall.current = box.scrollHeight;
+    if (following.current || column.current === null) topmost.current = undefined;
+    else if (topmost.current?.part.isConnected !== true || Math.abs(topmost.current.at - box.scrollTop) >= 0.5) topmost.current = topmostIn(box, column.current);
   };
   const view = useRef(900);
   /** When the wheel was last turned up under words that come. */
@@ -784,7 +798,7 @@ export function Conversation({ id }: { readonly id: string }) {
   const [unseen, setUnseen] = useState(false);
   const [, redraw] = useState(0);
   // Ended while another was in view: there was nothing to keep in its place, but for someone who had gone up in it.
-  useState(() => void (left.get(id)?.following !== false && unfolded.delete(id)));
+  useState(() => void (was?.following !== false && unfolded.delete(id)));
   const stands = unfolded.get(id) ?? NONE_STAND;
 
   const entries = useMemo(() => {
@@ -834,10 +848,9 @@ export function Conversation({ id }: { readonly id: string }) {
     return now !== undefined && selection !== null && !selection.isCollapsed && column.current?.contains(selection.anchorNode) === true ? together(span, now) : span;
   };
   // Brought back where it was left: around that row, before anything is measured.
-  const back = useRef(left.get(id));
-  if (drawn.current === undefined && back.current?.following === false) {
-    const at = entries.findIndex((entry) => entry.key === back.current?.key);
-    if (at >= 0) lastTop.current = Math.max(0, roomsOf(rows, { from: at, to: rows.count }).above - back.current.offset);
+  if (drawn.current === undefined && was?.following === false) {
+    const at = entries.findIndex((entry) => entry.key === was.key);
+    if (at >= 0) lastTop.current = Math.max(0, roomsOf(rows, { from: at, to: rows.count }).above - was.offset);
   }
   drawn.current = choose();
   const { from, to } = drawn.current;
@@ -901,27 +914,36 @@ export function Conversation({ id }: { readonly id: string }) {
     const box = chat.current;
     if (box === null) return;
     const rowOf = (key: string | undefined): HTMLElement | undefined => [...box.querySelectorAll<HTMLElement>('[data-entry]')].find((row) => row.dataset['entry'] === key);
-    const was = back.current;
     const row = was === undefined || was.following ? undefined : rowOf(was.key);
     if (row === undefined) box.scrollTop = box.scrollHeight;
     else box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - (was?.offset ?? 0);
     seenAt(box);
-    return () => {
+    const stand = (): Stand => {
       const top = box.getBoundingClientRect().top;
       const first = [...box.querySelectorAll<HTMLElement>('[data-entry]')].find((one) => one.getBoundingClientRect().bottom > top);
-      left.set(id, { following: following.current, key: first?.dataset['entry'], offset: first === undefined ? 0 : first.getBoundingClientRect().top - top });
+      return { following: following.current, key: first?.dataset['entry'], offset: first === undefined ? 0 : first.getBoundingClientRect().top - top };
+    };
+    inView.set(id, stand);
+    return () => {
+      inView.delete(id);
+      left.set(id, stand());
     };
   }, [id]);
 
   // Following, the view keeps to the end as the words grow, line by line, not only when a new entry comes; away, it
-  // stays where the person is reading and says that more has come.
+  // stays where the person is reading, also when the lines break elsewhere, and says that more has come.
   useLayoutEffect(() => {
     const box = chat.current;
     const content = column.current;
     if (box === null || content === null) return;
-    let tall = content.offsetHeight;
+    let [tall, wide] = [content.offsetHeight, content.offsetWidth];
     const keep = (): void => {
       view.current = box.clientHeight;
+      if (!following.current && topmost.current !== undefined && content.offsetWidth !== wide) {
+        topmost.current = putBack(box, content, topmost.current);
+        seenAt(box);
+      }
+      wide = content.offsetWidth;
       if (performance.now() - pressed.current < PRESSED_MS) {
         // Opened by hand under a view at its end: it opens downward, and what was pressed stays under the pointer.
         following.current = box.scrollHeight - box.scrollTop - box.clientHeight <= 1;
@@ -1056,8 +1078,8 @@ export function Conversation({ id }: { readonly id: string }) {
       onScroll={(event) => {
         const box = event.currentTarget;
         const now = performance.now() - lifted.current >= LIFTS_MS && stillFollowing(following.current, { before: lastTop.current, top: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, tall: lastTall.current }, shrunk);
-        seenAt(box);
         following.current = now;
+        seenAt(box);
         setAway(!now);
         if (now) setUnseen(false);
         const next = choose();

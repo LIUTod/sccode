@@ -10,7 +10,7 @@ import { NO_BACKING, setPrefs, type Prefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
-import { atEnd, chat, pause, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
+import { atEnd, chat, pause, readThrough, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
 const SESSION = '20261103T080000Z-0410';
 const HUGE = '20261103T090000Z-0411';
@@ -211,6 +211,31 @@ async function read(walk: Walk): Promise<void> {
   ]);
 }
 
+/** Read further up among turns that are one line, in one that is open, and in one that ran in view and stands as it did. */
+async function keeps(walk: Walk): Promise<void> {
+  // Asked for each time: another language draws the view anew.
+  const under = (one: Element | undefined): void => {
+    if (one !== undefined) chat()!.scrollTop += topOf(one) - roof() - 6;
+  };
+  await at(2);
+  under(rows(2).find((row) => row.classList.contains('agent')));
+  await pause(300);
+  const folded = await readThrough('.msg.agent .md > p');
+  await at(1);
+  line(courses(1)[0])?.click();
+  await still();
+  for (const n of [0, 1]) all('.course-chapters > .step', courses(1)[0] ?? null)[n]?.querySelector<HTMLElement>('.step-line')?.click();
+  await still();
+  under(all('.course-said .md', courses(1)[0] ?? null)[1]);
+  await pause(300);
+  const open = await readThrough('.course-said .md > p');
+  await walk.step('course-keeps', [
+    ['keeps-folded', () => folded.words !== '' && folded.moved.length === 0],
+    ['keeps-open', () => open.words !== '' && open.moved.length === 0],
+  ]);
+  await closed(1);
+}
+
 /** Words looked for are found in what is closed, and only what holds them is opened. */
 async function found(walk: Walk): Promise<void> {
   await at(1);
@@ -281,18 +306,31 @@ async function ran(walk: Walk): Promise<void> {
     ['ran-wide', () => { const [well, card] = [courses(2)[0], all('.changes-card', rows(2).find((one) => one.classList.contains('changes')) ?? null)[0]].map((one) => one?.getBoundingClientRect()); return well !== undefined && card !== undefined && Math.abs(well.left - card.left) < 0.6 && Math.abs(well.right - card.right) < 0.6; }],
     ['course-aligned', () => inLine(2)],
   ]);
+  // Gone up in its answer while it ran, it is not folded; and its steps, over what is read, stay when the page is drawn anew.
+  await actions.send('步骤：每种状态');
+  const said = (kind: string): HTMLElement[] => all(`.md > ${kind}`, rows(3).findLast((row) => row.classList.contains('agent')) ?? null);
+  await until(() => said('ul').length > 0, 60_000);
+  chat()!.scrollTop -= 200;
+  await until(() => !running(), 60_000);
+  await pause(800);
+  if (said('p')[0] !== undefined) chat()!.scrollTop += topOf(said('p')[0]) - roof() - 6;
+  await pause(300);
+  const up = await readThrough('.msg.agent .md > p');
+  await walk.step('course-up', [['up-stands', () => courses(3).length === 0], ['up-kept', () => up.words !== '' && up.moved.length === 0]]);
+  document.querySelector<HTMLButtonElement>('.to-latest')?.click();
+  await until(atEnd, 3000);
   // What is being marked on the way stays, until the next turn begins with nothing marked in it.
   await actions.send('步骤：逐项');
-  await until(() => rows(3).some((row) => row.classList.contains('agent')), 10_000);
-  const marked = rows(3).find((row) => row.classList.contains('agent'));
+  await until(() => rows(4).some((row) => row.classList.contains('agent')), 10_000);
+  const marked = rows(4).find((row) => row.classList.contains('agent'));
   document.getSelection()?.selectAllChildren(marked?.querySelector('.md') ?? marked!);
   await until(() => !running(), 30_000);
   await pause(1200);
-  const [stood, kept] = [courses(3).length === 0, String(document.getSelection()).trim() !== ''];
+  const [stood, kept] = [courses(4).length === 0, String(document.getSelection()).trim() !== ''];
   document.getSelection()?.removeAllRanges();
   await actions.send('load: answer 1 9000');
-  await until(() => courses(3).length > 0, 10_000);
-  await walk.step('course-held', [['held-stood', () => stood && kept], ['held-folds', () => courses(3).length === 1]]);
+  await until(() => courses(4).length > 0, 10_000);
+  await walk.step('course-held', [['held-stood', () => stood && kept], ['held-folds', () => courses(4).length === 1]]);
   await until(() => !running(), 10_000);
 }
 
@@ -332,6 +370,8 @@ export const walk: AreaWalk = {
     'course-selected': '選中中間說過的一段話', 'selected-bar': '浮出一條操作',
     'course-parts': '從一段選到另一段', 'parts-no-bar': '中間隔著步驟，不出現操作',
     'course-kept': '去別的標籤再回來', 'kept-open': '打開的那一段還開著',
+    'course-keeps': '往上翻著讀：改寬度、開關小窗、換語言和主題', 'keeps-folded': '在收成一行的幾輪之間讀，位置沒有動', 'keeps-open': '在展開的一段裡讀，位置沒有動',
+    'course-up': '跑的時候往上翻著讀，結束後改寬度、換語言', 'up-stands': '沒有收', 'up-kept': '正在讀的位置沒有動',
     'course-held': '跑的時候選中了一段話，結束後', 'held-stood': '沒有收，選中的還在', 'held-folds': '取消選中、下一輪開始時收成一行',
     'course-others': '三步的一輪，和中途補充過的一輪', 'others-few': '步數少時格子後面寫做了什麼', 'others-added': '人補充的話留在原處，前後各一行', 'others-end': '分成兩行時結尾仍寫總數',
     'course-stopped': '被停止的一輪：最後說的話和之後的步驟留著', 'stopped-rows': '最後的話沒有收進去', 'stopped-end': '結尾寫著已停止',
@@ -345,6 +385,7 @@ export const walk: AreaWalk = {
     setPrefs(PLAIN);
     await sizeTo();
     await read(walk);
+    await keeps(walk);
     await found(walk);
     await ran(walk);
     for (const [name, prefs, width] of LOOKS) {

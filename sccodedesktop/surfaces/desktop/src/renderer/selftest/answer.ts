@@ -3,7 +3,7 @@
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { atEnd, box, chat, clearOfSystem, keyIn, ownClipboard, pause, present, press, running, show, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
+import { atEnd, box, chat, clearOfSystem, keyIn, ownClipboard, pause, present, press, readThrough, running, show, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
 
 const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
 const one = <E extends HTMLElement = HTMLElement>(selector: string): E | null => document.querySelector<E>(selector);
@@ -155,6 +155,26 @@ async function links({ step }: Walk): Promise<void> {
   setPrefs({ theme: 'dark', language: 'zh' });
   await sizeTo();
   actions.closeProblem();
+}
+
+/** Read further up, what is at the top of the view stays there: at any width, beside a window, and in the other language. */
+async function keepsPlace({ step }: Walk): Promise<void> {
+  chat()?.scrollBy({ top: -3000 });
+  await until(() => present('.to-latest'), 3000);
+  await pause(400);
+  const { words, moved } = await readThrough('.msg.agent .md > p');
+  await step('answer-kept', [['answer-kept-found', () => words !== ''], ['answer-kept-place', () => moved.length === 0]]);
+  // Back at the end, the same changes keep the end, whatever was read before them.
+  one<HTMLButtonElement>('.to-latest')?.click();
+  await until(atEnd, 3000);
+  const ends: boolean[] = [];
+  const changes = (): void => one<HTMLButtonElement>('.tools [data-tool="changes"]')?.click();
+  for (const change of [() => sizeTo(380, 760), () => setPrefs({ language: 'en' }), () => sizeTo(), () => setPrefs({ language: 'zh' }), changes, changes]) {
+    await change();
+    await pause(500);
+    ends.push(atEnd() && !present('.to-latest'));
+  }
+  await step('answer-end-kept', [['answer-still-end', () => ends.every(Boolean)]]);
 }
 
 /** Pictures in an answer: the project's own are shown and open large; what is too large, gone or outside is named. */
@@ -323,6 +343,8 @@ export const walk: AreaWalk = {
     'answer-copy-refused': '代碼的複製按鈕：剪貼板拒絕', 'answer-copy-said': '按鈕那裡寫著未能複製', 'answer-copy-taken': '代碼的複製按鈕：剪貼板收下', 'answer-copy-there': '寫著已複製，內容在剪貼板裡',
     'answer-exported': '導出 SVG 之後寫著導出到哪裡',
     'answer-link': '點一個不是網頁的鏈接：寫明沒打開', 'answer-link-said': '寫著原因和地址', 'answer-link-quiet': '點網頁的鏈接，什麼都不寫', 'answer-link-narrow': '沒打開的鏈接：380 寬、淺色、英文',
+    'answer-still-end': '仍在最新處，沒有「回到最新」',
+    'answer-kept': '往上翻著讀：改寬度、開關小窗、換語言和主題', 'answer-kept-found': '記下了正在讀的一段', 'answer-kept-place': '那一段的位置沒有動', 'answer-end-kept': '在最新處：改寬度、換語言、開關小窗',
     'answer-viewer-source': '源碼', 'answer-source': '原文', 'answer-narrow': '480 寬、淺色、英文', 'answer-fits': '沒有東西出界', 'answer-narrow-diagram': '480 寬：流程圖',
     'answer-pictures': '回答裡的本地圖片：項目裡的直接顯示', 'answer-pictures-two': '兩張都在（PNG 和 SVG）', 'answer-pictures-whole': '原比例', 'answer-pictures-named': '顯示不了的寫名字', 'answer-picture-big': '太大：名字、大小、「打开」', 'answer-picture-none': '沒有的、在項目外的：「图片无法显示」', 'answer-picture-web': '網上的圖仍是鏈接',
     'answer-picture-large': '點開放大', 'answer-picture-larger': '比原處大', 'answer-picture-held': '焦點在大圖上', 'answer-picture-saved': '大圖：另存為', 'answer-picture-save': '存成一個圖片文件，名字帶時間', 'answer-pictures-narrow': '圖片：480 寬、淺色、英文', 'answer-picture-back': 'Esc 關掉，焦點回到原處',
@@ -338,6 +360,7 @@ export const walk: AreaWalk = {
     await links(walk);
     await picturesShown(walk);
     await following(walk);
+    await keepsPlace(walk);
     await questions(walk);
     await awayFrom(walk);
   },

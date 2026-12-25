@@ -6,7 +6,7 @@
 
 import { bridge } from '../bridge.ts';
 import { follows } from '../follow.ts';
-import { getPrefs } from '../prefs.ts';
+import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
 
 /** How long each step stays on screen before its picture: long enough to see what changed; off screen, for what moves to come to rest. */
@@ -52,6 +52,35 @@ export async function sizeTo(width = 1000, height = 860): Promise<void> {
 /** Brings an element into the middle of the conversation, so the picture shows it. */
 export function show(selector: string): void {
   document.querySelector(selector)?.scrollIntoView({ block: 'center' });
+}
+
+/**
+ * What is read further up, as the room and the words around it change: other widths, a window beside it, the other
+ * language. Gives what was read, of all that `parts` says can be, and which changes moved it on the way, by how much;
+ * no words where the view is at its end, which it then keeps to.
+ */
+export async function readThrough(parts: string): Promise<{ readonly words: string; readonly moved: readonly string[] }> {
+  const under = (one: Element): number => one.getBoundingClientRect().top - (chat()?.getBoundingClientRect().top ?? 0) - parseFloat(getComputedStyle(chat()!).paddingTop);
+  const all = (): readonly Element[] => [...(chat()?.querySelectorAll(parts) ?? [])];
+  const read = all().find((one) => under(one) >= 0);
+  if (read === undefined || !present('.to-latest')) return { words: '', moved: [] };
+  const [words, was] = [read.textContent ?? '', under(read)];
+  const moved: string[] = [];
+  const tool = (name: string) => (): void => document.querySelector<HTMLButtonElement>(`.tools [data-tool="${name}"]`)?.click();
+  const changes: readonly (readonly [string, () => unknown])[] = [
+    ['380', () => sizeTo(380, 760)], ['1000', () => sizeTo()], ['640', () => sizeTo(640, 860)], ['1440', () => sizeTo(1440, 900)],
+    ['a window', tool('changes')], ['shut', tool('changes')], ['1000 again', () => sizeTo()],
+    ['English', () => setPrefs({ language: 'en' })], ['back', () => setPrefs({ language: 'zh' })], ['light', () => setPrefs({ theme: 'light' })], ['dark', () => setPrefs({ theme: 'dark' })],
+  ];
+  for (const [name, change] of changes) {
+    await change();
+    await pause(500);
+    // Said twice, it is the one nearest to where it was.
+    const [by] = all().filter((one) => one.textContent === words).map((one) => under(one) - was).sort((a, b) => Math.abs(a) - Math.abs(b));
+    if (by === undefined || Math.abs(by) > 2 || !present('.to-latest')) moved.push(`${name}: ${by === undefined ? 'gone' : String(Math.round(by))}`);
+  }
+  if (moved.length > 0) console.warn(`what was read moved: ${moved.join(', ')}`);
+  return { words, moved };
 }
 
 /** A clipboard of the page's own for as long as it is wanted: the person's is not touched. `takes`: whether it takes what is copied. */
