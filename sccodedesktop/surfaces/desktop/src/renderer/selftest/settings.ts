@@ -1,4 +1,5 @@
 import { bridge } from '../bridge.ts';
+import { FIXED } from '../levels.ts';
 import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
 import { getPrefs, NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
 import { DRAWN } from '../settings/drawn.ts';
@@ -182,7 +183,7 @@ export const walk: AreaWalk = {
     'set-tuned': '虛化 12 px、壓暗、飽和度 40%：停下以後換成烘焙好的一張', 'set-tuned-baked': '停下以後不再有濾鏡，畫面不跳',
     'set-hard-dark': '最難的圖片（噪點和黑白大塊），深色主題', 'set-hard-light': '最難的圖片，淺色主題',
     'set-apart': '兩種主題分別設置：選「浅色」時預覽淺色主題', 'set-apart-other': '預覽的是沒在前面的主題', 'set-picture-removed': '移除圖片以後，用著它的主題回到沒有壁紙', 'set-wall-again': '移除圖片以後，再選一張自帶的壁紙', 'set-type': '對話字號、代碼字號、間距：下面的預覽跟著變', 'set-type-applied': '字號用上了',
-    'set-search': '搜索「字」（板子 7.5）：按名稱找到的直接給控件，字號帶預覽', 'set-search-found': '控件、預覽，和去到那裡的一行', 'set-search-keys': 'Esc 先關搜索，回到原來的分區', 'set-search-none': '沒有相關的設置時寫明', 'set-search-models': '搜索「模型」', 'set-search-four': '默認、後台、備用的控件直接給出；搜「思考强度」也是', 'set-default-chosen': '移除默認模型以後，從那句話裡另選一個', 'set-default-no-way-back': '原來是「未選擇」，沒有可以退回的，不給「撤銷」',
+    'set-search': '搜索「字」（板子 7.5）：按名稱找到的直接給控件，字號帶預覽', 'set-search-found': '控件、預覽，和去到那裡的一行', 'set-search-keys': 'Esc 先關搜索，回到原來的分區', 'set-search-none': '沒有相關的設置時寫明', 'set-search-models': '搜索「模型」', 'set-search-four': '默認、後台、備用的控件直接給出；搜「思考强度」也是，不能調的模型寫明原因', 'set-default-chosen': '移除默認模型以後，從那句話裡另選一個', 'set-default-no-way-back': '原來是「未選擇」，沒有可以退回的，不給「撤銷」',
     'set-notices': '通用：語言和輸入、通知兩種分別開關', 'set-background': '通用：關窗以後在後台繼續，登錄後常駐', 'set-stay-there': '「关闭窗口后继续运行」在這裡', 'set-login-stays': '打開登錄後常驻，同時打開繼續運行', 'set-awake': '通用：有任務時電腦不睡，選了「始终」', 'set-awake-mains': '原來是接通電源時', 'set-awake-kept': '選了的就是服務那裡的',
     'model-gone': '會話用的模型移除以後，它的輸入框', 'model-gone-said': '寫著已移除，沒有悄悄換成別的', 'model-gone-asked': '按發送打開模型選單，沒有發出', 'model-gone-kept': '寫的字還在',
     'set-models': '模型：一個服務一塊，測過，狀態只說一次', 'set-model-tried': '測試：寫著多久開始回答', 'set-model-still': '測試前後下面的東西不動', 'set-model-add': '添加模型：搜索服務商、模型，或貼地址', 'set-model-around': '本機正在運行的自己找到', 'set-model-back': 'Esc 回到「模型」', 'set-aligned': '沒有差一點點沒對上的', 'set-more-one': '同一家三個模型在一塊，狀態一處', 'set-address-pasted': '搜索框裡貼地址按回車：地址填好，光標在密鑰框', 'set-key-left': 'Esc 收起密鑰框，不關窗', 'set-order': '在菜單裡的位置移了一個', 'set-narrow-models': '寬 480：一個模型展開', 'set-english-connect': '英文：添加模型', 'set-narrow-english': '寬 480，英文：最後一個分區', 'set-narrow-tab': '選中的分區看得到', 'set-model-open': '展開一個模型：地址、上下文大小、思考強度、圖片、在菜單裡的位置、移除', 'set-model-open-shown': '展開了', 'set-model-list': '「添加模型」是自己的一頁，光標在搜索框，列著目錄裡的服務商', 'set-choice': '後台模型的選項列表', 'set-choice-open': '列表打開', 'set-choice-sent': '後台模型：寫著把什麼發給哪個服務',
@@ -767,7 +768,8 @@ export const walk: AreaWalk = {
     await until(() => present('.is-settings .set-search input'), 2000);
     const given = (...ids: readonly string[]): boolean => ids.every((id) => present(`.set-hits ${row(id)} .set-control :is(button, [role="slider"])`));
     setField('.is-settings .set-search input', '思考强度');
-    const thinking = await until(() => given('usualThinking'), 2000);
+    // A model whose thinking is not to be set says so there.
+    const thinking = await until(() => given('usualThinking') || Object.values(FIXED).some(({ note }) => text(`.set-hits ${row('usualThinking')} small`) === note), 2000);
     setField('.is-settings .set-search input', '模型');
     await until(() => given('fallbackModel'), 2000);
     await step('set-search-models', [['set-search-four', () => thinking && given('defaultModel', 'backgroundModel', 'fallbackModel')]]);
