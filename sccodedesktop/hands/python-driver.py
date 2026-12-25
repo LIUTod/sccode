@@ -38,6 +38,10 @@ namespace = session.__dict__
 # Lines end as the code writes them, on every system.
 for stream in (sys.stdout, sys.stderr):
     stream.reconfigure(newline="\n")
+# An interrupt that comes just as the code begins to wait is noted, and the wait goes on. This signal, which passes by
+# every program that did not ask for it, follows it: a wait it wakes looks at what was noted, and goes on where that is nothing.
+if sys.platform != "win32":
+    signal.signal(signal.SIGURG, lambda _signal, _frame: None)
 # How many requests' code has begun, and how many of them are over.
 begun = 0
 over = 0
@@ -177,6 +181,10 @@ def interrupt(number, before):
     if sys.platform != "win32":
         # What the code started and waits for has it too, as it would from a terminal.
         os.killpg(os.getpgrp(), signal.SIGINT)
+        for seconds in (0.05, 0.45):
+            if over_within(number, seconds):
+                return
+            os.killpg(os.getpgrp(), signal.SIGURG)
         return
     signal.raise_signal(signal.SIGINT)
     # This does not wake code that waits for a process it started. A Ctrl+C in the console the two share ends that one,

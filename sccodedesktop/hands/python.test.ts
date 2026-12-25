@@ -173,6 +173,19 @@ describe.skipIf(python === undefined)('python', () => {
     expect(hand.close()).toBeUndefined();
   }, 30_000);
 
+  it.skipIf(process.platform === 'win32').each(['this system’s own way', 'win32'] as const)('an interrupt that came just as the code began to wait, so that nothing woke it, still stops it (%s)', async (way) => {
+    const { hand } = setup({ grace: 2000, ...(way === 'win32' ? { platform: way } : {}) });
+    await hand.run({ code: 'import signal, threading, time\nbefore = 7' }, context().ctx);
+    // As it is then: Python has noted the signal, and the wait it is in goes on. Here because another thread is given it.
+    const waits = 'threading.Thread(target=time.sleep, args=(20,), daemon=True).start()\nsignal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})\ntime.sleep(20)';
+    const from = Date.now();
+    const result = text(await hand.run({ code: waits, timeout: 1 }, context().ctx));
+    expect(result).toContain('KeyboardInterrupt');
+    expect(result).toMatch(/\(interrupted after 1 s: it ran past its time; the session and its variables are kept\)$/);
+    expect(Date.now() - from).toBeLessThan(2500);
+    expect(await hand.run({ code: 'before' }, context().ctx)).toEqual({ ok: true, text: '7' });
+  });
+
   it('code that will not stop: the session is ended, said, and the next call starts afresh', async () => {
     const { hand } = setup({ grace: 500 });
     await hand.run({ code: 'lost = 1' }, context().ctx);

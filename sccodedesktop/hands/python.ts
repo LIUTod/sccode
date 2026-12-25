@@ -63,6 +63,8 @@ export interface PythonHand extends Hand {
 }
 
 const DEFAULT_TIMEOUT_S = 120;
+/** How long after an interrupt what the code waits for is woken, so that it is looked at. */
+const WAKES_MS = [50, 500] as const;
 const MAX_TIMEOUT_S = 3600;
 const BETWEEN_CHARACTERS = 16_000;
 const DRIVER = fileURLToPath(new URL('./python-driver.py', import.meta.url));
@@ -340,11 +342,17 @@ export function pythonHand(setup: PythonSetup): PythonHand {
         const output = new Output(setup.files, ctx.call, ctx.live);
         let interrupted: 'timeout' | 'stopped' | undefined;
         let killer: NodeJS.Timeout | undefined;
+        const wakes: NodeJS.Timeout[] = [];
         const interrupt = (why: 'timeout' | 'stopped'): void => {
           if (interrupted !== undefined || session.current !== request) return;
           interrupted = why;
           session.requests.write(`${JSON.stringify({ interrupt: session.given })}\n`);
-          if (!messages) void killGroup(session.child, 'SIGINT');
+          if (!messages) {
+            void killGroup(session.child, 'SIGINT');
+            // Come just as the code began to wait for something, it is noted and the wait goes on. This one, which passes
+            // by every program that did not ask for it, wakes the wait for as long as Python takes to look at what was noted.
+            for (const ms of WAKES_MS) wakes.push(setTimeout(() => void killGroup(session.child, 'SIGURG'), ms));
+          }
           killer = setTimeout(() => {
             if (session.current !== request) return;
             request.ended = '(it did not stop when interrupted, so Python was ended; its variables are gone, and the next call starts a new session)';
@@ -365,6 +373,7 @@ export function pythonHand(setup: PythonSetup): PythonHand {
             session.current = undefined;
             allowed.end();
             clearTimeout(killer);
+            for (const wake of wakes) clearTimeout(wake);
             ctx.signal.removeEventListener('abort', onAbort);
             const status = request.status;
             if (interrupted === 'timeout') notes.push(`(interrupted after ${String(timeout)} s: it ran past its time${request.ended === undefined ? '; the session and its variables are kept' : ''})`);
