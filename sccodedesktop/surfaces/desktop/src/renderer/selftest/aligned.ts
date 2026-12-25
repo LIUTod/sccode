@@ -130,6 +130,28 @@ function ground(one: Element): DOMRect | undefined {
 /** How far a middle is from that of words: of their line, or of their letters. */
 const fromWords = (middle: number, words: Piece): number => Math.min(Math.abs(words.middle - middle), Math.abs(words.letter - middle));
 
+/** The middle of an element that three lines of words or more fill from its top to its bottom. */
+function middleOfLines(block: Element): number | undefined {
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  const lines: DOMRect[] = [];
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    range.selectNodeContents(node);
+    for (const box of range.getClientRects()) if (box.width > 0 && !lines.some((line) => Math.abs(line.bottom - box.bottom) < 6)) lines.push(box);
+  }
+  const { top, bottom } = block.getBoundingClientRect();
+  const over = Math.min(...lines.map((line) => line.top)) - top;
+  const under = bottom - Math.max(...lines.map((line) => line.bottom));
+  return lines.length > 2 && Math.abs(over - under) < 4 ? (top + bottom) / 2 : undefined;
+}
+/** Whether words stand at the middle of all the lines beside them: they are not on one of those then, however near it is. */
+function atMiddleOf(words: Piece, line: Piece): boolean {
+  const holder = holds(words.one, line.one);
+  const block = [...holder.children].find((child) => child.contains(line.one));
+  const middle = block === undefined || block.contains(words.one) ? undefined : middleOfLines(block);
+  return middle !== undefined && fromWords(middle, words) <= 1;
+}
+
 /** The least element that holds both. */
 function holds(a: Element, b: Element): Element {
   let at = a;
@@ -179,7 +201,7 @@ export function nearMisses(within = 'body'): string[] {
     if (disc !== undefined) {
       const middle = (disc.top + disc.bottom) / 2;
       if (fromWords(middle, words) > 1.1) said.push(`number: ${round(middle - words.middle)} from the middle of “${words.words}”`);
-    } else if (near(one.base, beside.base)) said.push(`baseline: “${beside.words}” ${round(beside.base - one.base)} from “${one.words}”`);
+    } else if (near(one.base, beside.base) && !atMiddleOf(beside, one) && !atMiddleOf(one, beside)) said.push(`baseline: “${beside.words}” ${round(beside.base - one.base)} from “${one.words}”`);
   }
 
   // A number on a ground of its own: at the middle of it.
