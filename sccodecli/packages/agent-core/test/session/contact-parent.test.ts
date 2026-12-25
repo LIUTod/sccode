@@ -114,7 +114,8 @@ describe('child→parent collaboration (ContactParent)', () => {
     const parentGen = (parent as unknown as {
       scriptedGenerate: { calls: unknown[]; lastInput: () => unknown };
     }).scriptedGenerate;
-    expect(parentGen.calls.length).toBeGreaterThan(0);
+    // The parent's turn is its own: on a busy computer it begins after the child has ended.
+    await vi.waitFor(() => expect(parentGen.calls.length).toBeGreaterThan(0));
     const parentInput = parentGen.lastInput();
     expect(parentInput).toBeDefined();
     expect(JSON.stringify(parentInput)).toContain('child_request');
@@ -172,6 +173,7 @@ describe('child→parent collaboration (ContactParent)', () => {
     const parentGen = (parent as unknown as {
       scriptedGenerate: { calls: unknown[]; lastInput: () => unknown };
     }).scriptedGenerate;
+    await vi.waitFor(() => expect(parentGen.calls.length).toBeGreaterThan(0));
     const text = JSON.stringify(parentGen.lastInput());
     // The notification body is line-oriented: free-text fields must be
     // flattened, or the TUI parser would read the spill-over as message text.
