@@ -21,12 +21,12 @@ import { actions, getState, useStore } from '../store.ts';
 import { keyPageFor } from './keypages.ts';
 import { familyOf, titleOf } from './known.ts';
 import { changeConnections, factsOf, KeyPage, taken, tries, Trouble, tryConnection } from './models.tsx';
-import { goTo, nav } from './nav.ts';
+import { goTo, nav, openSettings } from './nav.ts';
 import { Field, Stands, Tick, usePointed } from './parts.tsx';
 import { Sponsor } from './sponsor.tsx';
 import type { Preset } from './sponsored.ts';
 import { addressIn, addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed as listedBy, nameFor, savedKeys, searched, servedAt, windowsOf, wordsOf, type SavedKey, type CatalogModel, type Listed, type Provider } from './services.ts';
-import { fieldOf, type Failed, type Tried } from './trouble.ts';
+import { fieldOf, troubleOf, type Failed, type Tried } from './trouble.ts';
 import { protocolName } from './whose.ts';
 
 /** The catalogue, kept while the window is open: it is large. `at`: when it was pulled; `behind`: a newer one was asked for and did not come. */
@@ -71,6 +71,12 @@ interface Wanted {
 /** The key to go by: one just pasted, or the one a connection has (the window knows only which). */
 type KeyUse = { readonly key: string } | { readonly keyFrom: string };
 
+/** What came of a try: how the service answered, else why it was not asked. */
+interface Answer {
+  readonly tried?: Tried | undefined;
+  readonly error?: string | undefined;
+}
+
 /** Where a try went, and with which key; `askedOf`: through which model as well: the same again is not asked again. */
 const wentTo = ({ draft }: Wanted, use: KeyUse): string => JSON.stringify([draft.protocol, draft.baseUrl, use]);
 const askedOf = (wanted: Wanted, use: KeyUse): string => `${wentTo(wanted, use)} ${wanted.draft.model}`;
@@ -80,26 +86,32 @@ const askedOf = (wanted: Wanted, use: KeyUse): string => `${wentTo(wanted, use)}
  * kept though it did not answer. `check`: tried before the button is pressed, which then only keeps them.
  */
 function useAdding(first: boolean, onKept: Kept) {
-  const names = Object.keys(useStore((state) => state.settings?.models) ?? {});
+  /** The form is in front. Left, it is not come back to by itself: what came of it is said at the top of the window. */
+  const here = useRef(true);
+  useEffect(() => ((here.current = true), () => void (here.current = false)), []);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ readonly failed: Failed; readonly baseUrl: string | undefined; readonly model: string } | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
   const [passed, setPassed] = useState<{ readonly of: string; readonly to: string; readonly tried: Extract<Tried, { answered: true }> } | undefined>();
   /** What is asked now; another one asked, or something changed, and its answer is not waited for. */
-  const asked = useRef<{ readonly of: string; readonly answer: Promise<Tried | undefined> } | undefined>(undefined);
+  const asked = useRef<{ readonly of: string; readonly answer: Promise<Answer | undefined> } | undefined>(undefined);
   /** The last one asked since something was changed: it is not asked again by itself. */
   const last = useRef<string | undefined>(undefined);
   /** The button was pressed, and they are not all kept yet. */
   const [going, setGoing] = useState(false);
+  /** Why one was not kept. */
+  const lost = (title: string, why: string): void => (here.current ? setProblem(why) : actions.fail(t('未能接入 {name}', { name: title }), why));
   const keep = async (wanted: readonly Wanted[], use: KeyUse, tried: Tried | undefined): Promise<void> => {
     const made: string[] = [];
+    // As they are now: another may have been added since this form was opened.
+    const names = Object.keys(getState().settings?.models ?? {});
     for (const { draft, title } of wanted) {
       const name = nameFor(title, draft.service, [...names, ...made]);
       // A key just pasted is given once: the others go by that of the first.
       const given = 'keyFrom' in use ? use : use.key === '' ? {} : made.length === 0 ? use : { keyFrom: made[0]! };
       const refused = await changeConnections({ put: name, settings: compact(draft) as never, ...given, add: true });
       if (refused !== undefined) {
-        setProblem(refused);
+        lost(title, refused);
         if (made.length === 0) return;
         break;
       }
@@ -107,25 +119,26 @@ function useAdding(first: boolean, onKept: Kept) {
     }
     tries.set(({ of }) => ({ of: { ...of, [made[0]!]: tried }, added: made, first: first && tried?.answered === true ? true : undefined }));
     taken.set({ name: undefined });
-    onKept();
+    if (here.current) onKept();
+    else actions.done(t('已接入 {name}', { name: listOf(made) }), { act: { label: t('查看模型'), run: () => openSettings('models', 'connections') } });
     // Each of the others is asked its own short question, in its line of the list.
     const { models } = getState().settings ?? {};
     for (const name of made.slice(1)) if (models?.[name] !== undefined) void tryConnection(name, models[name]);
   };
-  const ask = (wanted: Wanted, use: KeyUse): Promise<Tried | undefined> => {
+  const ask = (wanted: Wanted, use: KeyUse): Promise<Answer | undefined> => {
     const of = askedOf(wanted, use);
-    if (passed?.of === of) return Promise.resolve(passed.tried);
+    if (passed?.of === of) return Promise.resolve(passed);
     if (asked.current?.of === of) return asked.current.answer;
     const { draft } = wanted;
     const answer = (async () => {
-      const said = (await actions.ask({ kind: 'try-connection', settings: compact(draft) as never, ...('keyFrom' in use ? { name: use.keyFrom } : use) })) as Response & { readonly tried?: Tried };
+      const said = (await actions.ask({ kind: 'try-connection', settings: compact(draft) as never, ...('keyFrom' in use ? { name: use.keyFrom } : use) })) as Answer & Response;
       if (asked.current?.of !== of) return undefined;
       asked.current = undefined;
       setBusy(false);
       if (said.tried === undefined) setProblem(said.ok ? undefined : said.error);
       else if (said.tried.answered) setPassed({ of, to: wentTo(wanted, use), tried: said.tried });
       else setFailed({ failed: said.tried, baseUrl: draft.baseUrl, model: draft.model });
-      return said.tried;
+      return said;
     })();
     asked.current = { of, answer };
     last.current = of;
@@ -146,8 +159,9 @@ function useAdding(first: boolean, onKept: Kept) {
     async add(wanted: readonly Wanted[], use: KeyUse, anyway = false): Promise<void> {
       if (wanted[0] === undefined || going) return;
       setGoing(true);
-      const tried = anyway ? failed?.failed : await ask(wanted[0], use);
-      if (anyway || tried?.answered === true) await keep(wanted, use, tried);
+      const said = anyway ? { tried: failed?.failed } : await ask(wanted[0], use);
+      if (anyway || said?.tried?.answered === true) await keep(wanted, use, said?.tried);
+      else if (!here.current && said !== undefined) lost(wanted[0].title, said.tried === undefined ? (said.error ?? '') : troubleOf(said.tried, wanted[0].draft.baseUrl, wanted[0].draft.model));
       setGoing(false);
     },
   };

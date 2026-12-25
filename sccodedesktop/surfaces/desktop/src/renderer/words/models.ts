@@ -19,6 +19,8 @@ export const words: Readonly<Record<string, string>> = {
   '用于新会话|act': 'Use for new sessions',
   // settings/connect.tsx
   '接入 {n} 个模型': 'Connect {n} models',
+  '已接入 {name}': 'Connected: {name}',
+  '未能接入 {name}': 'Could not connect {name}',
   '密钥可用 · {seconds}，只保存在本机': 'The key works · {seconds}. It is kept on this computer only.',
   '搜索服务商或模型，或粘贴服务地址': 'Provider, model or address',
   '不需要密钥|line': 'No API key needed',

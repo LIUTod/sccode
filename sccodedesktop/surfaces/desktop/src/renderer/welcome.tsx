@@ -47,13 +47,13 @@ export function Welcome({ model, folder }: { readonly model: boolean; readonly f
   const old = useAnswer(() => actions.ask({ kind: 'old-setup' }), (answer) => ('setup' in answer ? answer.setup.connections.filter((one) => one.state === 'new') : undefined));
   /** A finished step gone back to: until something is done there, or the next one is. */
   const [back, setBack] = useState<{ readonly to: Step; readonly from: Step } | undefined>();
-  const at = back?.from === now ? back.to : now;
+  /** One service is being connected: nothing else is offered beside it, and it is not taken away when another got there meanwhile. */
+  const [alone, setAlone] = useState(false);
+  const at = alone ? 1 : back?.from === now ? back.to : now;
   const sheet = useRef<HTMLDivElement>(null);
   // The settings, opened at the models, offer the same services: one list of them at a time.
   const settingsOpen = useStore((state) => state.panels[state.active]?.tool === 'settings');
   const there = nav.use((state) => state.section === 'models' && !state.finding) && settingsOpen;
-  /** One service is being connected: nothing else is offered beside it. */
-  const [alone, setAlone] = useState(false);
   const onward = (): void => {
     setBack(undefined);
     // Said here by the step being done; the settings have nothing to add when they are opened next.
@@ -62,9 +62,10 @@ export function Welcome({ model, folder }: { readonly model: boolean; readonly f
   // The last of what was missing is there: on to a session, where the first task is typed.
   const was = useRef(now);
   useEffect(() => {
+    if (alone) return;
     if (was.current !== 3 && now === 3 && !settingsOpen) void actions.newSession(folder);
     was.current = now;
-  }, [now]);
+  }, [now, alone]);
   // Known within a frame or two: drawn then, so nothing moves when it comes.
   if (elsewhere === null || old === null) return <div className="overview center" />;
   const steps: readonly { readonly name: string; readonly note: string; readonly full?: string }[] = [
@@ -85,7 +86,7 @@ export function Welcome({ model, folder }: { readonly model: boolean; readonly f
               const done = n < now;
               return (
                 <li key={n}>
-                  <button type="button" data-step={n} className={done ? 'done' : undefined} disabled={n > now} {...(n === at ? { 'aria-current': 'step' as const } : {})} onClick={() => setBack(n === now ? undefined : { to: n, from: now })}>
+                  <button type="button" data-step={n} className={done ? 'done' : undefined} disabled={n > now} {...(n === at ? { 'aria-current': 'step' as const } : {})} onClick={() => (n === 1 ? undefined : setAlone(false), setBack(n === now ? undefined : { to: n, from: now }))}>
                     <i className="w-n">{done ? <Icon name="check" /> : n}</i>
                     <span className="w-words">
                       <span>{step.name}</span>

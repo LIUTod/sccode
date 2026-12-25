@@ -239,13 +239,14 @@ function UsedFor({ settings }: { readonly settings: SettingsView }) {
 }
 
 /** With none yet: adding the first is the page. */
-function First({ undo }: { readonly undo: ReactNode }) {
+function First({ undo, onForm }: { readonly undo: ReactNode; readonly onForm: (inside: boolean) => void }) {
   /** Within a service, or looking through them. */
   const alone = useRef(false);
   const page = useRef<HTMLDivElement>(null);
   const from = useRef(0);
   /** Going into a form begins at its top; coming back, the list is where it was left. */
   const enter = (into: boolean): void => {
+    onForm(into);
     const scroller = page.current?.closest('.sectioned-page');
     if (scroller == null) return;
     if (into && !alone.current) from.current = scroller.scrollTop;
@@ -279,6 +280,10 @@ export function Models() {
   const { name: gone, key: goneKey, usual: goneUsual } = taken.use((now) => now);
   const [open, setOpen] = useState<string | undefined>();
   const box = usePointed<HTMLDivElement>('connections');
+  /** The first is being added in a form, which stays in front though one whose form was left is there meanwhile; until the list is asked for. */
+  const [forming, setForming] = useState(false);
+  const led = nav.use((now) => now.row === 'connections');
+  if (led && forming) setForming(false);
   // The one just added is pointed out once, then a connection like the others.
   useEffect(() => {
     if (added === undefined) return;
@@ -289,7 +294,7 @@ export function Models() {
   const blocks = useMemo(() => blocksOf(models ?? {}), [models]);
   if (settings === undefined || models === undefined) return <p className="set-hint late">{t('加载中…')}</p>;
   const undo = gone === undefined ? null : <Gone name={gone} withKey={goneKey === true} usual={goneUsual} />;
-  if (blocks.length === 0) return <First undo={undo} />;
+  if (blocks.length === 0 || forming) return <First undo={undo} onForm={setForming} />;
   const uses: Uses = { usual: settings.default, background: settings.background, fallback: settings.fallback };
   return (
     <div className="set-stack">
