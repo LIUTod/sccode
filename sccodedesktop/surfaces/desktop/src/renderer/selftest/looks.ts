@@ -13,7 +13,7 @@ import { openSettings } from '../settings/nav.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { openTasks } from '../taskview.ts';
-import { approveAll, atEnd, chat, keyIn, overNoWords, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
+import { approveAll, atEnd, chat, groupOf, keyIn, overNoWords, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const one = (selector: string): HTMLElement | null => document.querySelector<HTMLElement>(selector);
@@ -186,10 +186,10 @@ export const walk: AreaWalk = {
     }
     await pause(400);
     const tabs = (): HTMLElement[] => all('.tab-list .tab');
-    /** What can be read of a tab: its name as far as it shows, and what is beside it when none of it is cut. */
+    /** What can be read of a tab: its project's name before it, its name as far as it shows, and what is beside it when none of it is cut. */
     const read = (tab: HTMLElement): string => {
       const beside = tab.querySelector<HTMLElement>('.beside');
-      return `${tab.querySelector('.name')?.textContent ?? ''} | ${beside === null || beside.getClientRects().length === 0 || !whole(beside) ? '' : (beside.textContent ?? '')}`;
+      return `${groupOf(tab)} | ${tab.querySelector('.name')?.textContent ?? ''} | ${beside === null || beside.getClientRects().length === 0 || !whole(beside) ? '' : (beside.textContent ?? '')}`;
     };
     const told = [
       ['looks-tabs-name', () => tabs().every((tab) => whole(tab.querySelector('.name')) || (tab.querySelector<HTMLElement>('.name')?.clientWidth ?? 0) >= 44)],

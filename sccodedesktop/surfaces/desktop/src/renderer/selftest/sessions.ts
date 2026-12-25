@@ -11,7 +11,7 @@ import { openTasks } from '../taskview.ts';
 import { leave, openSessions } from '../sessionsview.ts';
 import { folderName } from '../workbench.tsx';
 import { aligned } from './aligned.ts';
-import { pause, present, running, setField, sizeTo, slashed, until, type AreaWalk } from './kit.ts';
+import { groupOf, pause, present, running, setField, sizeTo, slashed, until, type AreaWalk } from './kit.ts';
 import { fits, plain } from './sight.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -419,8 +419,6 @@ async function many(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void>
     return on !== undefined && on.left >= row.left - 0.5 && on.right <= row.right + 0.5;
   };
   const tabs = (): HTMLElement[] => all('.tab-list .tab');
-  /** The project's name that stands before a tab and those with it. */
-  const groupOf = (tab: Element | null): string => (tab === null ? '' : tab.matches('.tab-project') ? (tab.textContent ?? '') : groupOf(tab.previousElementSibling));
   await pause(500);
   await step('sessions-tabs', [
     ['tabs-over', () => strip.scrollWidth > strip.clientWidth * 1.5 && strip.hasAttribute('data-before')],
