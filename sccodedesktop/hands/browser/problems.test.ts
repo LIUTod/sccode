@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { countsSaid, Problems } from './problems.ts';
-import { answered, browserWorks, cleanUp, ref, until, world } from './testing.ts';
+import { answered, answersLate, browserWorks, cleanUp, ref, until, world } from './testing.ts';
 
 const at = (url: string, line = 0, column = 0) => ({ callFrames: [{ functionName: '', scriptId: '3', url, lineNumber: line, columnNumber: column }] });
 const words = (value: string) => ({ type: 'string', value });
@@ -252,5 +252,14 @@ describe.skipIf(!works)('the errors of a page in the browser', () => {
     let asks = '';
     for (const end = Date.now() + 20_000; !asks.includes('before it asks') && Date.now() < end; await new Promise((done) => setTimeout(done, 100))) asks = (await call('errors')).text ?? '';
     expect(asks).toContain('error: before it asks');
+  }, 60_000);
+
+  it.skipIf(process.platform === 'win32')('a page that asks something as it loads, on a busy computer: where it is and what went wrong before are known while it asks', async () => {
+    const its = world();
+    await its.call('open', { url: 'about:blank' });
+    await answersLate(its, 400);
+    const opened = await its.call('open', { url: 'data:text/html,<title>asks</title><script>console.error("before it asks");confirm("Sure?")</script>' });
+    expect(opened.text).toMatch(/^New on page 2: 1 console error; .*\nPage 2: data:text\/html,.*\nIt asks \(confirm\), and waits/);
+    expect((await its.call('errors')).text).toContain('error: before it asks');
   }, 60_000);
 });

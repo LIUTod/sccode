@@ -142,6 +142,32 @@ export async function answered({ call, browser, profile }: Pick<World, 'call' | 
 }
 
 /**
+ * From here on a new page's own process answers only `ms` later, as on a computer that is busy: the browser's page
+ * processes are held as the page is made, and let go. Not on Windows, where a process is not held by a signal.
+ */
+export async function answersLate({ profile }: Pick<World, 'profile'>, ms: number): Promise<void> {
+  const chrome = await chromeFor({ found: { name: 'browser', path: executable! }, profile, env });
+  const open = chrome.open.bind(chrome);
+  chrome.open = async (owner) => {
+    const page = await open(owner);
+    const { processInfo } = (await chrome.cdp.send('SystemInfo.getProcessInfo')) as unknown as { processInfo: { type: string; id: number }[] };
+    const held = processInfo.filter(({ type }) => type === 'renderer').map(({ id }) => id);
+    const each = (signal: NodeJS.Signals): void => {
+      for (const id of held) {
+        try {
+          process.kill(id, signal);
+        } catch {
+          // Gone meanwhile.
+        }
+      }
+    };
+    each('SIGSTOP');
+    setTimeout(() => each('SIGCONT'), ms);
+    return page;
+  };
+}
+
+/**
  * Whether this computer's browser can open a page here: where it cannot run its own sandbox (this machine's test
  * environment, a container) it can only with SCCODE_BROWSER_NO_SANDBOX=1. When it cannot, these tests are skipped
  * and say so, rather than counting the environment as a fault of the code.

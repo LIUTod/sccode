@@ -214,6 +214,8 @@ export class Page {
   #size: { readonly width: number; readonly height: number; readonly quality: number } | undefined;
   /** Not said yet: a page that comes is in front of the browser until it is. */
   #awake: boolean | undefined;
+  /** Its process has taken what was asked of it as it was made. */
+  #took = false;
   /** Its first load is over. */
   #came = false;
   /** Let go of (`letGo`): its place in the history, and whether the blank page that stands for it has come. */
@@ -246,7 +248,11 @@ export class Page {
     // Of what is asked for only the site, the kind and the end are looked at (`#asks`).
     this.#tell('Network.enable', { maxTotalBufferSize: 0, maxResourceBufferSize: 0, maxPostDataSize: 0 });
     this.#lay();
-    this.#tell('Runtime.runIfWaitingForDebugger');
+    const took = (): void => {
+      this.#took = true;
+      this.#wake();
+    };
+    cdp.send('Runtime.runIfWaitingForDebugger', {}, at.session).then(took, took);
   }
 
   get guarded(): boolean {
@@ -773,6 +779,10 @@ export class Page {
    */
   async go(url: string, ms: number = LOAD_MS): Promise<{ readonly began: true } | { readonly download: true } | { readonly why: string }> {
     await this.here();
+    // The browser goes on by itself, whether or not the page's process has answered: on a busy computer the scripts of
+    // the next document would run before it is listened to, and one that asks something at once would keep all that is
+    // told of it back until it is answered.
+    await this.until(() => this.#took || this.gone || this.error === CRASHED, ANSWER_MS);
     if (url.startsWith('file:') && !this.#guarded) {
       this.#guarded = true;
       this.#guard(this.#session);
