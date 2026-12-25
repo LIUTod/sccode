@@ -175,6 +175,10 @@ export const walk: AreaWalk = {
     await until(() => text('[data-sec="next"]').includes('汇总上周合并的改动'), 5000);
     await step('growth-offer-taken', [['growth-scheduled', () => present('.g-offer.taken') && 'schedules' in tasks && tasks.schedules.some((task) => task.task.startsWith('汇总上周合并的改动'))], ['growth-next', () => text('[data-sec="next"]').includes('汇总上周合并的改动')]]);
 
+    // Not left for the walks that count the tasks there are.
+    const its = 'schedules' in tasks ? tasks.schedules.find((task) => task.task.startsWith('汇总上周合并的改动')) : undefined;
+    if (its !== undefined) await actions.ask({ kind: 'remove-schedule', schedule: its.id });
+
     // The way of working, in the memory window.
     const ways = async (): Promise<void> => {
       if (getState().panels[getState().active]?.tool !== 'memory') actions.togglePanel('memory');
