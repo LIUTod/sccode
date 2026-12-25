@@ -166,10 +166,11 @@ function NextRun({ schedule, now, gone }: { readonly schedule: Schedule; readonl
       </>
     );
   if (next === undefined) return <span data-next="">{t('不再运行')}</span>;
-  const { date } = dayName(schedule.next!, now);
+  // Tomorrow has its date after it; a later day is its date already.
+  const { date = '' } = dayName(schedule.next!, now);
   return (
     <span data-next="">
-      {t('下次运行')} <b>{next.at}</b> {[[date, weekdayOf(new Date(schedule.next!))].filter((part) => part !== undefined).join(' '), next.left].join(t('，'))}
+      {t('下次运行')} <b>{next.at}</b> {[[next.at.startsWith(date) ? '' : date, weekdayOf(new Date(schedule.next!))].filter((part) => part !== '').join(' '), next.left].join(t('，'))}
     </span>
   );
 }

@@ -481,6 +481,7 @@ async function written(step: Walk['step']): Promise<void> {
   const made = bench.get().schedules.find((one) => one.mode === 'read-only');
   await step('form-made', [
     ['form-made-said', () => /^工作日 09:00在.+中运行，权限只读，每次最多20 万 token。$/.test(says())],
+    ['form-made-next', () => /^下次运行 (\d\d-\d\d|明天|今天) 09:00 /.test(words('[data-next]')) && !/(\d\d-\d\d) .*\1/.test(words('[data-next]'))],
     ['form-made-late', () => made?.lateHours === 3],
     ['form-made-where', () => made !== undefined && made.project === getState().projects[0]],
     ['form-made-draft', () => drafts.get().of[''] === undefined],
@@ -715,6 +716,7 @@ export const walk: AreaWalk = {
     'form-made': '建好以後：任務的頁面',
     'form-made-said': '只讀、工作日 09:00 寫在一句裡',
     'task-late': '錯過的寫著當時晚了幾小時',
+    'form-made-next': '下次運行的日期只寫一遍',
     'form-made-late': '補做時限是選的 3 小時',
     'form-made-where': '從工作台建的，在最近用的那個項目裡',
     'form-made-draft': '創建之後，留著的草稿清掉了',
