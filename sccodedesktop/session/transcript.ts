@@ -8,7 +8,7 @@
  * and counted where the undo happened.
  */
 
-import { mends, tokensOf, type Change, type FailureKind, type Line, type Part, type ShownPage, type TurnBy, type TurnReason, type UndoFact, type Who } from '@sccode/home/format';
+import { mends, tokensOf, type Change, type FailureKind, type Line, type Part, type ShownPage, type TurnBy, type TurnLeft, type TurnReason, type UndoFact, type Who } from '@sccode/home/format';
 
 import { isCutWords } from '@sccode/kernel';
 
@@ -97,8 +97,8 @@ export interface TurnView {
   readonly started: string;
   /** When it was over; cut off by a crash, when it was last at work. */
   readonly ended?: string;
-  /** Done, and the model wrote no words at its end: there is no answer to read. */
-  readonly silent?: true;
+  /** Done, and its last answer was no end: what it left undone. `empty`: there is no answer to read. */
+  readonly left?: TurnLeft;
   readonly items: readonly Item[];
   /** Calls the model made (not counting a script's own). */
   readonly steps: number;
@@ -185,7 +185,9 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         letGo();
         if (open !== undefined) {
           open.state = line.reason;
-          if (line.reason === 'done' && over && !answered) open.silent = true;
+          // A record from before says nothing of it: that there was no answer is seen all the same.
+          const left = line.left ?? (line.reason === 'done' && over && !answered ? 'empty' : undefined);
+          if (left !== undefined) open.left = left;
           open.ended = seen;
           if (line.error !== undefined) open.error = line.error;
           if (line.failure !== undefined) open.failure = line.failure;

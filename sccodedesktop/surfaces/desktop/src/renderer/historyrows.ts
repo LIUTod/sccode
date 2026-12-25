@@ -8,7 +8,8 @@
 import type { Response, SessionSummary } from '@sccode/session/protocol';
 
 import { projectOf } from './belongs.ts';
-import { ENDS, goalWaits, nowOf, WAITING_DOTS, WAITING_TAGS, type Doings, type WaitingRow } from './benchrows.ts';
+import { goalWaits, nowOf, WAITING_DOTS, WAITING_TAGS, type Doings, type WaitingRow } from './benchrows.ts';
+import { endedWell, endWord } from './endwords.ts';
 import type { Marked } from './found.ts';
 import { phrase, t } from './i18n.ts';
 import { dayName } from './when.ts';
@@ -74,13 +75,14 @@ export function stateOf(summary: SessionSummary, waiting: Asking, unread: Readon
   if (summary.last?.state === 'lost') return { dot: 'bad', label: t('已中断|session') };
   if (goalWaits(summary.goal)) return { dot: 'hold', label: t('目标受阻') };
   if (asks !== undefined) return { dot: 'hold', label: t(WAITING_TAGS[asks]) };
-  return unread.has(summary.id) ? { dot: 'unread', label: t('已完成，未读'), word: t('未读') } : undefined;
+  if (!unread.has(summary.id)) return undefined;
+  return { dot: 'unread', label: summary.last === undefined || endedWell(summary.last) ? t('已完成，未读') : [endWord(summary.last), t('未读')].join(t('，')), word: t('未读') };
 }
 
 /** How a run ended, in a word, or what it waits for. */
 export function outcomeOf(summary: SessionSummary, waiting: Asking): string {
   const stands = stateOf(summary, waiting, new Set());
-  return stands?.word ?? stands?.label ?? (summary.last?.state === 'stopped' ? t('已停止') : t('已完成'));
+  return stands?.word ?? stands?.label ?? (summary.last === undefined ? t('已完成') : endWord(summary.last));
 }
 
 /** How a task stands by its runs, the latest first: one that waits or runs now, else how the latest ended. */
@@ -129,7 +131,7 @@ export function lineOf(summary: SessionSummary, waits: Waits | undefined, its: D
   if (summary.running) return t('运行中');
   const { last, said = '' } = summary;
   if (last?.state === 'failed' && last.error !== undefined) return t('失败：{error}', { error: last.error.trim().split('\n')[0]! });
-  if (last?.state === 'failed' || last?.state === 'lost' || last?.state === 'stopped' || last?.state === 'budget') return [t(ENDS[last.state]!), said].filter((part) => part !== '').join(' · ');
+  if (last !== undefined && !endedWell(last)) return [endWord(last), said].filter((part) => part !== '').join(' · ');
   if (said !== '') return said;
   return summary.from !== undefined && 'imported' in summary.from ? t('来自 {where}', { where: summary.from.imported }) : '';
 }

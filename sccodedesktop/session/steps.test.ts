@@ -375,12 +375,12 @@ describe('a turn cut off, gone on with', () => {
 
   it('ended by the model without a word, asked again as it was: the person can have it go on', async () => {
     const { session } = setup([() => shell({ command: 'echo looked' }), () => said(''), () => said(''), () => said(''), () => said('Here it is.')]);
-    expect(await session.send('Look.')).toEqual({ reason: 'done' });
-    expect(transcript(session.lines()).turns[0]).toMatchObject({ state: 'done', silent: true });
+    expect(await session.send('Look.')).toEqual({ reason: 'done', left: 'empty' });
+    expect(transcript(session.lines()).turns[0]).toMatchObject({ state: 'done', left: 'empty' });
     expect(told(session).filter((text) => text.startsWith('That answer came back empty'))).toHaveLength(2);
     expect(await session.goOn()).toEqual({ reason: 'done' });
     expect(told(session).at(-1)).toMatch(/^Turn 1 was cut off at \S+: the answer that ended it had no words\.\nThe person chose to go on with it; /);
-    expect(transcript(session.lines()).turns[1]!.silent).toBeUndefined();
+    expect(transcript(session.lines()).turns[1]!.left).toBeUndefined();
   });
 
   it('by sccode closing, and by the model service; not one the person stopped, nor one that needs something changed', async () => {

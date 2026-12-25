@@ -325,9 +325,16 @@ export function stretch(made: readonly CallView[], project: string, language: La
 }
 
 const STATES: Readonly<Record<Language, Readonly<Record<TurnView['state'], string>>>> = {
-  zh: { running: '运行中', done: '已完成', cut: '已完成（回复达到输出上限）', stopped: '已停止', failed: '失败', budget: '预算已用完', lost: '已中断' },
-  en: { running: 'Running', done: 'Done', cut: 'Done (the reply reached the output limit)', stopped: 'Stopped', failed: 'Failed', budget: 'Budget used up', lost: 'Interrupted' },
+  zh: { running: '运行中', done: '已完成', cut: '未完成（回复达到输出上限）', stopped: '已停止', failed: '失败', budget: '预算已用完', lost: '已中断' },
+  en: { running: 'Running', done: 'Done', cut: 'Not finished (the reply reached the output limit)', stopped: 'Stopped', failed: 'Failed', budget: 'Budget used up', lost: 'Interrupted' },
 };
+
+/** In place of the state of a turn that is done: what its last answer left undone. */
+const LEFT: Readonly<Record<Language, Readonly<Record<NonNullable<TurnView['left']>, string>>>> = {
+  zh: { named: '最后的回复只说明了下一步，未执行', written: '最后的回复将工具调用写成文字，未执行', empty: '模型没有给出最终回复' },
+  en: { named: 'The last reply named a next step that was not carried out', written: 'The last reply wrote a tool call as text; it was not run', empty: 'The model gave no final reply' },
+};
+export const leftLine = (left: NonNullable<TurnView['left']>, language: Language): string => LEFT[language][left];
 
 /** `1:24`, `12:03`, `1:02:03`. */
 export function duration(ms: number): string {
@@ -356,7 +363,7 @@ export function turnLine(turn: TurnView, language: Language, now: Date = new Dat
   const steps = language === 'zh' ? `${String(turn.steps)} 步` : `${String(turn.steps)} step${turn.steps === 1 ? '' : 's'}`;
   // Stopped as sccode closed, not by the person: cut off.
   const state = turn.state === 'stopped' && turn.endedBy === 'app' ? 'lost' : turn.state;
-  return [STATES[language][state], tookWords(ended - Date.parse(turn.started), language), ...(turn.steps > 0 ? [steps] : [])].join(' · ');
+  return [turn.left === undefined ? STATES[language][state] : leftLine(turn.left, language), tookWords(ended - Date.parse(turn.started), language), ...(turn.steps > 0 ? [steps] : [])].join(' · ');
 }
 
 /**

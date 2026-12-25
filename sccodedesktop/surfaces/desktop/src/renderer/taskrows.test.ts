@@ -17,6 +17,7 @@ describe('a run, in words', () => {
     expect(runWords({ ...run, session: 'a', state: 'running' })).toEqual({ dot: 'running', label: '运行中' });
     // Its session is gone: when it ran is known, and no more.
     expect(runWords({ ...run, session: 'a' })).toEqual({ dot: 'unread', label: '已运行' });
+    expect(runWords({ ...run, session: 'a', state: 'done', left: 'named' })).toEqual({ dot: 'unread', label: '未执行下一步' });
     expect(runWords({ ...run, why: 'sccode was not running then' })).toEqual({ dot: 'missed', label: '错过', why: 'sccode 未运行' });
     expect(runWords({ ...run, why: 'sccode was not running then' }, 12)).toEqual({ dot: 'missed', label: '错过', why: 'sccode 未运行，已超过 12 小时' });
     expect(runWords({ ...run, why: 'the project /w/docs is not there' }, 12)).toMatchObject({ why: '项目文件夹 docs 不存在' });
@@ -31,7 +32,7 @@ describe('where a schedule stands', () => {
   it('needs the person when its last run failed, was cut short or did not happen; not when they stopped it, or once it runs again', () => {
     const after = (last: object | undefined): string => standOf(daily, last === undefined ? undefined : { ...run, ...last }, false);
     expect([undefined, { state: 'done' }, { state: 'done', refused: 2 }, { state: 'stopped' }, { state: 'running' }, { session: 'gone' }].map(after)).toEqual(['on', 'on', 'on', 'on', 'on', 'on']);
-    expect([{ state: 'failed' }, { state: 'lost' }, { state: 'budget' }, { why: 'sccode was not running then' }].map(after)).toEqual(['needs', 'needs', 'needs', 'needs']);
+    expect([{ state: 'failed' }, { state: 'lost' }, { state: 'budget' }, { state: 'cut' }, { state: 'done', left: 'named' }, { why: 'sccode was not running then' }].map(after)).toEqual(['needs', 'needs', 'needs', 'needs', 'needs', 'needs']);
     expect(standOf(daily, { ...run, state: 'running' }, false, true)).toBe('needs');
     expect(standOf(daily, { ...run, state: 'done' }, false, true)).toBe('on');
   });

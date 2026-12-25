@@ -43,7 +43,7 @@ export function summaryOf(digest: Digest, kept: KeptSession | undefined, running
     ...(last === undefined
       ? {}
       : // Open in the record and at work nowhere: the program stopped in it.
-        { last: { n: last.n, by: last.by, state: last.state === 'running' && !running ? 'lost' : last.state, at: last.ended ?? last.started, ...(last.error === undefined ? {} : { error: last.error }) } }),
+        { last: { n: last.n, by: last.by, state: last.state === 'running' && !running ? 'lost' : last.state, ...(last.left === undefined ? {} : { left: last.left }), at: last.ended ?? last.started, ...(last.error === undefined ? {} : { error: last.error }) } }),
     ...(goal === undefined || goal.state === 'ended' ? {} : { goal }),
   };
 }

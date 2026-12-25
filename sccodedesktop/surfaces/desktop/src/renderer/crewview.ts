@@ -3,9 +3,11 @@
  * tells of it while that task is its last one, and afterwards from what the call itself came back with. Pure.
  */
 
+import { LEFT_SAID } from '@sccode/session/cutoff';
 import type { MemberView } from '@sccode/session/protocol';
 import type { CallView } from '@sccode/session/transcript';
 
+import type { TurnLeft } from './endwords.ts';
 import { phrase } from './i18n.ts';
 import { refusalWords, resultWords } from './resultwords.ts';
 import { textOfResult } from './stepview.ts';
@@ -25,6 +27,8 @@ export interface Branch {
   readonly edited?: number;
   /** What it came to, in one line; why, when it could not go on. */
   readonly said?: string;
+  /** Done, and what its last answer left undone; `limit`: its answers reached the output limit. */
+  readonly left?: TurnLeft | 'limit';
   /** The model could not answer: why, for which the window has its own words. */
   readonly failure?: MemberView['failure'];
   /** When it began, while it works; how long it took, once it has ended. */
@@ -40,6 +44,13 @@ const argsOf = (call: CallView): { readonly name?: unknown; readonly to?: unknow
 export const memberOf = (members: readonly MemberView[] | undefined, call: CallView): MemberView | undefined => {
   const { name, to } = argsOf(call);
   return members?.find((one) => one.session === call.result?.session || one.call === call.id) ?? members?.find((one) => (typeof name === 'string' || typeof to === 'string') && (one.name === name || one.name === to));
+};
+
+/** The same from that report: it says so after the line above. */
+const leftIn = (report: string, state: string): Pick<Branch, 'left'> => {
+  const first = report.split('\n')[0]!;
+  const left = first.includes('. It wrote no last answer') ? 'empty' : (Object.keys(LEFT_SAID) as TurnLeft[]).find((one) => first.includes(`. Its last answer ${LEFT_SAID[one]}.`));
+  return state === 'cut' ? { left: 'limit' } : left === undefined ? {} : { left };
 };
 
 const ENDED: Readonly<Record<string, BranchState>> = { done: 'done', cut: 'done', stopped: 'stopped', budget: 'budget', failed: 'failed', lost: 'lost' };
@@ -64,7 +75,7 @@ export function branchOf(call: CallView, member: MemberView | undefined, asking:
     const counts = { steps: member.steps, edited: member.edited.length };
     if (member.working) return { ...base, ...counts, state: asking ? 'waiting' : member.inLine === true ? 'line' : 'running', lately: member.lately, ...(member.began === undefined || member.inLine === true ? {} : { began: member.began }) };
     const took = member.began === undefined || member.over === undefined ? result?.ms : Date.parse(member.over) - Date.parse(member.began);
-    return { ...base, ...counts, state: ENDED[member.ended!] ?? 'failed', ...(member.last === undefined ? {} : { said: member.last }), ...(member.failure === undefined ? {} : { failure: member.failure }), ...(took === undefined ? {} : { took }) };
+    return { ...base, ...counts, state: ENDED[member.ended!] ?? 'failed', ...(member.ended === 'cut' ? { left: 'limit' as const } : member.left === undefined ? {} : { left: member.left }), ...(member.last === undefined ? {} : { said: member.last }), ...(member.failure === undefined ? {} : { failure: member.failure }), ...(took === undefined ? {} : { took }) };
   }
   if (result === undefined) return { ...base, state: live ? 'running' : 'lost', ...(call.began === undefined ? {} : { began: call.began }) };
   const took = result.ms === undefined ? {} : { took: result.ms };
@@ -72,7 +83,7 @@ export function branchOf(call: CallView, member: MemberView | undefined, asking:
   if (report !== null) {
     const said = text.slice(text.indexOf('\n\n') + 2).trim().split('\n')[0] ?? '';
     const words = text.includes('\n\n') ? said : (report[2] ?? '');
-    return { ...base, ...took, state: ENDED[report[1]!] ?? 'failed', steps: Number(report[3]), ...(words === '' ? {} : { said: words }) };
+    return { ...base, ...took, state: ENDED[report[1]!] ?? 'failed', ...leftIn(text, report[1]!), steps: Number(report[3]), ...(words === '' ? {} : { said: words }) };
   }
   // Not waited for: it was given, and what came of it is told apart.
   if (result.ok) return { ...base, state: 'given' };

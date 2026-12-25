@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { Fact, Line } from '@sccode/home/format';
 
+import { cutOff, goOnNews } from './cutoff.ts';
 import { HANDOFF, HANDOFF_ASKED } from './handoff.ts';
-import { transcript } from './transcript.ts';
+import { transcript, type TurnView } from './transcript.ts';
 import { turnLine } from './words.ts';
 
 type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> & { at?: string } : never) : never;
@@ -23,12 +24,28 @@ describe('a turn as it reads', () => {
       { kind: 'gate', call: 'c1.1', allow: true, by: 'rule', rule: 'confined' },
       { kind: 'result', call: 'c1.1', ok: true, text: 'a.ts', ms: 1 },
     ];
-    const silent = (...last: Draft[]): unknown => transcript(record({ kind: 'session', format: 1, id: 's', project: '/p', app: 't', parent: null, from: null }, ...turn(1, 0, ...work, ...last))).turns[0]!.silent;
-    expect(silent({ kind: 'model', in: 1, out: 0, finish: 'end' })).toBe(true);
-    expect(silent({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: ' ' })).toBe(true);
-    expect(silent({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: 'Done.' })).toBeUndefined();
+    const left = (...last: Draft[]): unknown => transcript(record({ kind: 'session', format: 1, id: 's', project: '/p', app: 't', parent: null, from: null }, ...turn(1, 0, ...work, ...last))).turns[0]!.left;
+    expect(left({ kind: 'model', in: 1, out: 0, finish: 'end' })).toBe('empty');
+    expect(left({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: ' ' })).toBe('empty');
+    expect(left({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: 'Done.' })).toBeUndefined();
     // Asked on after an answer, it had nothing more to say.
-    expect(silent({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: 'Done.' }, { kind: 'said', who: 'app', text: 'The turn goes on.' }, { kind: 'model', in: 1, out: 0, finish: 'end' })).toBeUndefined();
+    expect(left({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: 'Done.' }, { kind: 'said', who: 'app', text: 'The turn goes on.' }, { kind: 'model', in: 1, out: 0, finish: 'end' })).toBeUndefined();
+  });
+
+  it('what the last answer of a turn left is part of how it ended, and the person can have it go on', () => {
+    const ended = (end: object): TurnView =>
+      transcript(record({ kind: 'session', format: 1, id: 's', project: '/p', app: 't', parent: null, from: null }, { kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'said', who: 'agent', text: 'Let me check the logs.' }, { kind: 'turn-end', n: 1, reason: 'done', ...end } as Draft)).turns[0]!;
+    const news = (turn: TurnView): string => goOnNews(turn, new Date('2026-12-17T10:00:00.000Z')).split('\n')[0]!;
+    const named = ended({ left: 'named' });
+    expect([named.state, named.left, cutOff(named)]).toEqual(['done', 'named', 'named']);
+    expect(news(named)).toBe('Turn 1 was cut off at 2026-12-17T09:00:03.000Z: the answer that ended it named a next step, and nothing of that step was done.');
+    expect(news(ended({ left: 'written' }))).toContain('held a tool call written as words');
+    expect(news(ended({ left: 'empty' }))).toContain('had no words');
+    // The answer reached the output limit each time it was asked for the rest of it.
+    expect(cutOff(ended({ reason: 'cut' }))).toBe('limit');
+    expect(news(ended({ reason: 'cut' }))).toContain('reached the output limit');
+    // A record from before says nothing of it.
+    expect([ended({}).left, cutOff(ended({}))]).toEqual([undefined, undefined]);
   });
 
   it('cut off by a crash, it is over when it was last at work, not when its record was opened again and mended', () => {

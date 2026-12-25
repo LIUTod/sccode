@@ -12,6 +12,7 @@ export const words: Readonly<Record<string, string>> = {
   没有运行: 'no runs',
   '{n} 次运行中': '{n} running',
   '{n} 次已完成': '{n} completed',
+  '{n} 次未做完': '{n} left unfinished',
   '{n} 次失败': '{n} failed',
   '{n} 次中断': '{n} interrupted',
   '{n} 次预算用完': '{n} out of budget',

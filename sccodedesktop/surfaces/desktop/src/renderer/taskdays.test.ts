@@ -15,12 +15,18 @@ describe('the days of a task', () => {
     expect(days.map((one) => one.mark)).toEqual(['none', 'idle', 'idle', 'ok', 'bad', 'missed', 'hold', 'still', 'running']);
   });
 
+  it('a run that came to its end with something left undone is not among the completed', () => {
+    const days = daysOf({ '2026-12-24': { done: 1, left: 1 }, '2026-12-25': { left: 1, cut: 1 } }, local(24), now, 2);
+    expect(days.map((one) => one.mark)).toEqual(['still', 'still']);
+    expect(countWords(days)).toBe('1 次已完成，3 次未做完');
+  });
+
   it('runs written of a day before the task was there are shown, not left out', () => {
     expect(daysOf({ '2026-12-24': { done: 1 } }, local(25), now, 3).map((one) => one.mark)).toEqual(['none', 'ok', 'idle']);
   });
 
   it('counted in words, alike in both languages', () => {
-    const days = daysOf({ '2026-12-23': { done: 2, cut: 1, failed: 1 }, '2026-12-25': { done: 1 } }, local(20), now, 3);
+    const days = daysOf({ '2026-12-23': { done: 3, failed: 1 }, '2026-12-25': { done: 1 } }, local(20), now, 3);
     expect(countWords(days)).toBe('4 次已完成，1 次失败');
     expect(countWords([])).toBe('');
     expect(days.map((one) => dayTold(one, now))).toEqual(['12-23 周三：3 次已完成，1 次失败', '昨天：没有运行', '今天：1 次已完成']);

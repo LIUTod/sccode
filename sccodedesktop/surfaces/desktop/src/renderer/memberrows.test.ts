@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { placesOf } from './memberrows.ts';
+import type { TurnView } from '@sccode/session/transcript';
+
+import { placesOf, rowsOf } from './memberrows.ts';
 
 const none = (): boolean => false;
+
+describe('how a turn of it ended', () => {
+  const ends = (how: Partial<TurnView>): unknown => rowsOf([{ n: 1, state: 'done', items: [], ...how } as unknown as TurnView]);
+  it('is said when it was not done, or when its last answer left something undone', () => {
+    expect(ends({})).toEqual([]);
+    expect(ends({ state: 'stopped' })).toMatchObject([{ kind: 'note', text: '已停止', bad: false }]);
+    expect(ends({ left: 'named' })).toMatchObject([{ kind: 'note', text: '最后的回复只说明了下一步，未执行', bad: false }]);
+  });
+});
 
 describe('whose the columns are', () => {
   it('gives those at work one each, in their order', () => {

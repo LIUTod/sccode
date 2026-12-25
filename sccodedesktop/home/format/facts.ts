@@ -219,11 +219,19 @@ export interface TurnStartFact extends At {
  */
 export type FailureKind = 'key' | 'forbidden' | 'quota' | 'model' | 'address' | 'too-large' | 'blocked' | 'rate' | 'overloaded' | 'service' | 'unreachable' | 'certificate' | 'proxy' | 'request' | 'other';
 
+/**
+ * What the last answer of a turn left undone, as far as its form tells (`kernel/noend.ts`): it named a next step, held
+ * a call written as words, or had no words at all.
+ */
+export type TurnLeft = 'named' | 'written' | 'empty';
+
 export interface TurnEndFact extends At {
   readonly kind: 'turn-end';
   readonly n: number;
   readonly reason: TurnReason;
   readonly by?: 'person' | 'app';
+  /** With `done`: its last answer was no end, and it had been asked on often enough. Not in records from before. */
+  readonly left?: TurnLeft;
   readonly error?: string;
   /** With `failed`, when it was the model that could not answer: why (`error` keeps the service's own words). */
   readonly failure?: FailureKind;

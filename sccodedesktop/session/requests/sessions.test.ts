@@ -489,6 +489,18 @@ describe('schedules, from a face', () => {
     expect(await runs()).toEqual([{ schedule: schedule.id, name: 'Run the tests.', at: now.toISOString(), ...kept, gone: true }]);
   });
 
+  it('a run whose last answer named a step that was not done: so it is told in the list of runs, of sessions and of what ended', async () => {
+    const { ask, project, notices, home } = await setup(() => said('Let me run the tests.'), { now: () => now });
+    const { schedule } = await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task: 'Run the tests.', project, every: { kind: 'day', at: '03:00' }, budget: 5000 } });
+    await ask<{ ran: string }>({ kind: 'run-schedule', schedule: schedule.id });
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+    expect(notices.findLast((notice) => notice.notice === 'turn')).toMatchObject({ end: { reason: 'done', left: 'named' } });
+    expect(readRuns(home)[0]!.end).toMatchObject({ state: 'done', left: 'named' });
+    expect((await ask<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', schedule: schedule.id })).runs).toMatchObject([{ state: 'done', left: 'named' }]);
+    expect((await ask<Extract<Response, { sessions: unknown }>>({ kind: 'sessions' })).sessions[0]!.last).toMatchObject({ state: 'done', left: 'named' });
+    expect((await ask<Extract<Response, { report: unknown }>>({ kind: 'report', since: '2026-12-01T00:00:00.000Z' })).report[0]!.turns).toMatchObject([{ state: 'done', left: 'named' }]);
+  });
+
   it('the runs of a home from before: read from their sessions once, and written down then', async () => {
     const { ask, project, notices, home, open, asking } = await setup(() => said('Done.'), { now: () => now });
     const { schedule } = await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task: 'Run the tests.', project, every: { kind: 'day', at: '03:00' }, budget: 5000 } });
@@ -509,18 +521,19 @@ describe('schedules, from a face', () => {
     const { ask, project, home } = await setup(() => said('Done.'), { now: () => now });
     const add = async (task: string): Promise<string> => (await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task, project, every: { kind: 'day', at: '03:00' }, budget: 5000 } })).schedule.id;
     const [tests, links] = [await add('Run the tests.'), await add('Look at the links.')];
-    const run = (schedule: string, due: string, state?: 'done' | 'failed', n = 0): void => {
+    const run = (schedule: string, due: string, state?: 'done' | 'failed', n = 0, left?: 'named'): void => {
       const session = `20261201T000000Z-${String(n)}`;
       noteRun(home, { schedule, due, at: due, ...(state === undefined ? { why: 'sccode was not running then' } : { session }) });
-      if (state !== undefined) noteRunEnds(home, [{ session, ended: due, state, ms: 1, tokens: 1 }]);
+      if (state !== undefined) noteRunEnds(home, [{ session, ended: due, state, ...(left === undefined ? {} : { left }), ms: 1, tokens: 1 }]);
     };
     run(tests, '2026-12-03T23:59:00.000Z', 'done', 1);
     run(tests, '2026-12-04T00:00:00.000Z', 'done', 2);
     run(tests, '2026-12-04T12:00:00.000Z', 'failed', 3);
     run(links, '2026-12-16T03:00:00.000Z');
+    run(links, '2026-12-17T03:00:00.000Z', 'done', 5, 'named');
     run(tests, '2026-12-17T03:00:00.000Z', 'done', 4);
     const { runs, days } = await ask<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', days: 14 });
-    expect(days).toEqual({ [tests]: { '2026-12-04': { done: 1, failed: 1 }, '2026-12-17': { done: 1 } }, [links]: { '2026-12-16': { missed: 1 } } });
+    expect(days).toEqual({ [tests]: { '2026-12-04': { done: 1, failed: 1 }, '2026-12-17': { done: 1 } }, [links]: { '2026-12-16': { missed: 1 }, '2026-12-17': { left: 1 } } });
     expect(runs.map((one) => one.schedule)).toEqual([tests, links]);
     // One alone, and the runs of one of its days.
     expect((await ask<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', schedule: tests, days: 30 })).days).toEqual({ [tests]: { '2026-12-03': { done: 1 }, '2026-12-04': { done: 1, failed: 1 }, '2026-12-17': { done: 1 } } });

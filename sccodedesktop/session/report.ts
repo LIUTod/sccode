@@ -4,7 +4,7 @@
  * because no one could be asked, which now waits on the person. Derived from the record alone, like every view.
  */
 
-import type { Line } from '@sccode/home/format';
+import type { Line, TurnLeft } from '@sccode/home/format';
 
 import { capped } from './allowance.ts';
 import { transcript, type CallView } from './transcript.ts';
@@ -22,6 +22,8 @@ export interface AwayTurn {
   readonly n: number;
   readonly by: string;
   readonly state: string;
+  /** Done, and its last answer was no end: what it left undone. */
+  readonly left?: TurnLeft;
   readonly started: string;
   readonly ended?: string;
   readonly error?: string;
@@ -51,7 +53,7 @@ export function whileAway(lines: readonly Line[], since: string): Away {
   for (const turn of view.turns) {
     // Ended since the moment, or still running whenever it began.
     if (turn.ended !== undefined && turn.ended < since) continue;
-    turns.push({ n: turn.n, by: turn.by, state: turn.state, started: turn.started, ...(turn.ended === undefined ? {} : { ended: turn.ended }), ...(turn.error === undefined ? {} : { error: turn.error }), changed: turn.changed.length, ...(capped(turn) ? { capped: true } : {}) });
+    turns.push({ n: turn.n, by: turn.by, state: turn.state, ...(turn.left === undefined ? {} : { left: turn.left }), started: turn.started, ...(turn.ended === undefined ? {} : { ended: turn.ended }), ...(turn.error === undefined ? {} : { error: turn.error }), changed: turn.changed.length, ...(capped(turn) ? { capped: true } : {}) });
     for (const item of turn.items) if (item.kind === 'work') for (const call of item.calls) visit(turn.n, call);
   }
   return { turns, refused, running: view.turns.at(-1)?.state === 'running' };

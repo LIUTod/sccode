@@ -28,6 +28,16 @@ describe('a branch', () => {
     expect(branchOf(given, { ...ended, ended: 'failed', last: '401 Unauthorized', failure: 'key' }, false, false)).toMatchObject({ state: 'failed', said: '401 Unauthorized', failure: 'key' });
   });
 
+  it('ended with something left undone: as the member says it, and afterwards from the report', () => {
+    const ended: MemberView = { ...api, working: false, ended: 'done', over: '2026-12-23T08:01:30Z' };
+    expect(branchOf(given, { ...ended, left: 'named' }, false, false)).toMatchObject({ state: 'done', left: 'named' });
+    expect(branchOf(given, { ...ended, ended: 'cut' }, false, false)).toMatchObject({ state: 'done', left: 'limit' });
+    const told = (text: string): unknown => branchOf({ ...given, result: { ok: true, session: 's1', text } }, undefined, false, false).left;
+    expect(told('Member api: done, 2 steps. Its last answer named a next step, and nothing of that step was done.\n\nLet me look.')).toBe('named');
+    expect(told('Member api: done, 2 steps. It wrote no last answer.')).toBe('empty');
+    expect(told('Member api: done, 2 steps.\n\nThe report said: x. It wrote no last answer.')).toBeUndefined();
+  });
+
   it('told more since: this task keeps its own end, from the call', () => {
     const first = { ...given, result: { ok: true, ms: 1200, session: 's1', text: 'Member api: done, 2 steps. It took 4 min 12 s. It edited a.ts.\n\nBoth are 5 s.\nDetails follow.' } };
     expect(branchOf(first, { ...api, task: 'And the retries.' }, true, true)).toMatchObject({ state: 'done', steps: 2, said: 'Both are 5 s.', took: 1200, lately: [] });

@@ -18,6 +18,7 @@ import { WAITING_DOTS, WAITING_TAGS } from './benchrows.ts';
 import { within } from './changed.ts';
 import { Empty } from './controls.tsx';
 import { IN_LINE } from './crewview.ts';
+import { endedWell, endWord } from './endwords.ts';
 import { FAILURES } from './failures.ts';
 import { t } from './i18n.ts';
 import { useKept } from './kept.ts';
@@ -47,7 +48,10 @@ export function standing(member: MemberView, asking: Card | undefined): Standing
   if (asking !== undefined) return { state: 'waiting', dot: WAITING_DOTS[asking.kind] };
   if (member.inLine === true) return { state: 'line', dot: 'unread', word: t('排队中'), why: t(IN_LINE) };
   if (member.working) return { state: 'running', dot: 'running' };
-  if (member.ended === 'done' || member.ended === 'cut') return { state: 'done', dot: 'ok' };
+  if (member.ended === 'done' || member.ended === 'cut') {
+    const end = { state: member.ended, left: member.left };
+    return endedWell(end) ? { state: 'done', dot: 'ok' } : { state: 'done', dot: 'unread', word: endWord(end) };
+  }
   if (member.ended === 'stopped') return { state: 'stopped', dot: 'unread', word: t('已停止') };
   if (member.ended === 'budget') return { state: 'budget', dot: 'unread', word: t('预算已用完') };
   return member.ended === undefined ? { state: 'new', dot: 'unread', word: t('未开始') } : { state: 'failed', dot: 'bad', word: t('未完成') };

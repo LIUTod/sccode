@@ -6,14 +6,16 @@
  * it leaves alone, taken for a step of its own would have it do what no one asked for.
  */
 
+import type { TurnLeft } from '@sccode/home/format';
+
 import type { Answer } from './types.ts';
 
-/** What the model is told of an answer that is no end; undefined for one that is. */
-export function noEnd({ said, written }: Pick<Answer, 'said' | 'written'>): string | undefined {
-  if (written === true) return 'That answer held a tool call written as words: it reached no tool, and nothing of it was run. The turn goes on.';
+/** What an answer that is no end left undone, and what the model is told of it; undefined for one that is. */
+export function noEnd({ said, written }: Pick<Answer, 'said' | 'written'>): { readonly left: TurnLeft; readonly told: string } | undefined {
+  if (written === true) return { left: 'written', told: 'That answer held a tool call written as words: it reached no tool, and nothing of it was run. The turn goes on.' };
   const text = said.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
-  if (text.trim() === '') return 'That answer came back empty: no words and no tool call. The turn goes on.';
-  if (announces(text)) return 'That answer ended by naming a next step, with no tool call in it: nothing of that step was done. The turn goes on.';
+  if (text.trim() === '') return { left: 'empty', told: 'That answer came back empty: no words and no tool call. The turn goes on.' };
+  if (announces(text)) return { left: 'named', told: 'That answer ended by naming a next step, with no tool call in it: nothing of that step was done. The turn goes on.' };
   return undefined;
 }
 

@@ -11,7 +11,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { TurnReason } from '../format/facts.ts';
+import type { TurnLeft, TurnReason } from '../format/facts.ts';
 import type { Home } from './home.ts';
 import { renameOver } from './over.ts';
 
@@ -75,6 +75,8 @@ export interface RunEnd {
   readonly session: string;
   readonly ended: string;
   readonly state: TurnReason;
+  /** Done, and its last answer was no end: what it left undone. */
+  readonly left?: TurnLeft;
   readonly error?: string;
   /** How long its own work took, and the tokens it spent. */
   readonly ms: number;

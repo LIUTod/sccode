@@ -3,7 +3,7 @@
  * the model sees is rebuilt from the record before every question (`World.context`).
  */
 
-import type { AskedBefore, Change, FailureKind, GateFact, Message, Part, ShownPage, ToolDeclaration, TurnBy, TurnReason, Unseen, Who } from '@sccode/home/format';
+import type { AskedBefore, Change, FailureKind, GateFact, Message, Part, ShownPage, ToolDeclaration, TurnBy, TurnLeft, TurnReason, Unseen, Who } from '@sccode/home/format';
 
 /** What the model is asked with: the system text, the tools it may call, and the conversation so far. */
 export interface Request {
@@ -192,6 +192,8 @@ export interface TurnStart {
 
 export interface TurnEnd {
   readonly reason: TurnReason;
+  /** With `done`: what its last answer left undone. */
+  readonly left?: TurnLeft;
   readonly error?: string;
   /** With `failed`, when it was the model that could not answer: why. */
   readonly failure?: FailureKind;

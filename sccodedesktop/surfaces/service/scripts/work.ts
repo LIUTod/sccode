@@ -203,6 +203,10 @@ export const script: Script = (request, kit) => {
       await again(2, 2500, 'unreachable', 'terminated: other side closed');
       return kit.say('重新开始的完整回答。');
     })();
+  // Names its next step and takes none, however often it is asked on (`selftest/ends.ts`); gone on with, it does.
+  if (/^Turn \d+ was cut off .* named a next step/.test(kit.last)) return kit.wait(300).then(() => kit.say('日志中没有错误，登录接口的超时来自刷新令牌的请求。'));
+  if (/^(A scheduled task .*)?未完：|^That answer ended by naming a next step/.test(kit.last)) return kit.wait(300).then(() => kit.say('我来看一下登录接口的日志。'));
+  if (last.startsWith('成员未完')) return step === 0 ? Promise.resolve(kit.call([{ tool: 'member', args: { name: '日志', task: '未完：核对登录接口的日志。' } }, ...(last.includes('两个') ? [{ tool: 'member', args: { name: '令牌', task: '核对刷新令牌的有效期。' } }] : [])])) : kit.say('有成员没有执行它说的下一步。');
   // A turn cut off, gone on with: what the model was told is in front of it.
   if (last.includes('中断：')) return kit.wait(600).then(() => kit.say('已核对：迁移在中断前已完成，未重复执行。索引已重建，测试通过。'));
   const kind = /失败：([a-z-]+)/.exec(last)?.[1];

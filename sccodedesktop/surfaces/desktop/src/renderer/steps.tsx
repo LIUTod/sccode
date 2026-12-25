@@ -18,6 +18,7 @@ import { bridge } from './bridge.ts';
 import { Wave } from './controls.tsx';
 import { answerIn, memberOf } from './crewview.ts';
 import { Difference } from './difference.tsx';
+import { endWord } from './endwords.ts';
 import { StepFile, StepName } from './filelinks.tsx';
 import { NOTE_NAMES } from './grown.ts';
 import { highlighted } from './highlight.ts';
@@ -209,7 +210,7 @@ function WebHits({ call }: { readonly call: CallView }) {
 }
 
 const standingOf = (member: MemberView | undefined, call: CallView): string =>
-  member?.inLine === true ? t('排队中') : member?.working === true || (member === undefined && call.result === undefined) ? t('运行中') : (member?.ended ?? 'done') === 'done' || member?.ended === 'cut' ? t('已完成') : member?.ended === 'stopped' ? t('已停止') : member?.ended === 'budget' ? t('预算已用完') : t('未完成');
+  member?.inLine === true ? t('排队中') : member?.working === true || (member === undefined && call.result === undefined) ? t('运行中') : (member?.ended ?? 'done') === 'done' || member?.ended === 'cut' ? endWord({ state: member?.ended ?? 'done', left: member?.left }) : member?.ended === 'stopped' ? t('已停止') : member?.ended === 'budget' ? t('预算已用完') : t('未完成');
 
 /** At the end of the row that gave a member its task: its model, its folder, how it stands. */
 function MemberWord({ session, call }: { readonly session: string; readonly call: CallView }) {

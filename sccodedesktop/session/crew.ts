@@ -10,11 +10,12 @@ import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { endOf, inside, real, waitedFor } from '@sccode/hands';
-import { mends, type FailureKind, type Line, type Part, type TurnReason } from '@sccode/home/format';
+import { mends, type FailureKind, type Line, type Part, type TurnLeft, type TurnReason } from '@sccode/home/format';
 import { listSessions, readRecord, sessionFolder, type Home } from '@sccode/home/store';
 import type { JobView, LetGo } from '@sccode/hands';
 import type { Hand, HandResult, TurnEnd } from '@sccode/kernel';
 
+import { LEFT_SAID } from './cutoff.ts';
 import type { Session, SessionEvent } from './session.ts';
 import type { Spoken } from './spoken.ts';
 import { transcript, type CallView } from './transcript.ts';
@@ -52,6 +53,8 @@ export interface MemberView {
   readonly inLine?: true;
   /** How its last turn ended; absent while its first runs. */
   readonly ended?: TurnReason;
+  /** With `ended: done`: what its last answer left undone. */
+  readonly left?: TurnLeft;
   readonly steps: number;
   readonly tokens: number;
   /** Of those, what the service read again from its cache: the conversation so far, at each step. */
@@ -283,7 +286,7 @@ export function openCrew(setup: CrewSetup): Crew {
     const acted = turn.findLastIndex((line) => line.kind === 'call' && line.parent === undefined);
     const answer = turn.slice(acted + 1).flatMap((line) => (line.kind === 'said' && line.who === 'agent' && line.handoff !== true ? [wordsOf(line)] : [])).filter((words) => words !== '').join('\n\n');
     const before = answer === '' ? wordsOf(turn.findLast((line) => line.kind === 'said' && line.who === 'agent')) : '';
-    const none = answer === '' && end.reason === 'done' ? ` It wrote no last answer${before === '' ? '' : '; what follows is what it said on the way'}.` : '';
+    const none = answer === '' && end.reason === 'done' ? ` It wrote no last answer${before === '' ? '' : '; what follows is what it said on the way'}.` : end.left === undefined || end.left === 'empty' ? '' : ` Its last answer ${LEFT_SAID[end.left]}.`;
     const left = member.session === undefined ? [] : atWork(member.session);
     const then = left.some((job) => job.wake) && end.reason !== 'stopped' ? ' It goes on when that ends, and you are told.' : '';
     const runs = left.length === 0 ? '' : ` Still running in its background: ${left.map((job) => `${job.id} (${firstLine(job.command).slice(0, 80)})`).join(', ')}.${then}`;
@@ -487,7 +490,7 @@ export function openCrew(setup: CrewSetup): Crew {
         working,
         ...(working && member.session?.inLine === true ? { inLine: true as const } : {}),
         // One that is over and has no end in its record could not be written there.
-        ...(!working && began !== undefined && !turn.some((line) => line.kind === 'turn-end') ? { ended: 'lost' as const } : last?.kind === 'turn-end' ? { ended: last.reason } : {}),
+        ...(!working && began !== undefined && !turn.some((line) => line.kind === 'turn-end') ? { ended: 'lost' as const } : last?.kind === 'turn-end' ? { ended: last.reason, ...(working || last.left === undefined ? {} : { left: last.left }) } : {}),
         steps: stepsIn(lines),
         tokens: lines.reduce((sum, line) => sum + (line.kind === 'model' ? tokensOf(line) : 0), 0),
         cached: lines.reduce((sum, line) => sum + (line.kind === 'model' ? (line.cacheRead ?? 0) + (line.before?.cacheRead ?? 0) : 0), 0),

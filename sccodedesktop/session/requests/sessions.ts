@@ -65,8 +65,8 @@ export interface RunView extends Omit<ScheduleRun, 'end'>, Partial<Omit<RunEnd, 
 /** How a run went, as far as its session's record says. */
 type Went = Partial<Omit<RunEnd, 'session' | 'state'>> & Pick<RunView, 'state'>;
 
-/** How many runs came out how: by a schedule's id, and a day of the person's (`2026-12-23`). One not made is `missed`, one nothing is known of `unknown`. */
-export type RunDays = Readonly<Record<string, Readonly<Record<string, Readonly<Partial<Record<TurnReason | 'running' | 'missed' | 'unknown', number>>>>>>>;
+/** How many runs came out how: by a schedule's id, and a day of the person's (`2026-12-23`). One not made is `missed`, one nothing is known of `unknown`, one done but for what its last answer left undone `left`. */
+export type RunDays = Readonly<Record<string, Readonly<Record<string, Readonly<Partial<Record<TurnReason | 'left' | 'running' | 'missed' | 'unknown', number>>>>>>>;
 
 export type Requests =
   /** What the person sets about a session: its name ('' for none of theirs), pinned, archived. */
@@ -387,6 +387,7 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
     return {
       ...(end.ended === undefined ? {} : { ended: end.ended }),
       state: end.state === 'running' && !working ? 'lost' : end.state,
+      ...(end.left === undefined ? {} : { left: end.left }),
       tokens: its.reduce((sum, turn) => sum + turn.tokens, 0),
       ms: its.reduce((sum, turn) => sum + (Date.parse(turn.ended ?? parts.now().toISOString()) - Date.parse(turn.started)), 0),
       ...(end.error === undefined ? {} : { error: end.error }),
@@ -454,8 +455,8 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
     const from = dayStart(new Date(dayStart(parts.now(), zone).getTime() - (count - 1) * 86_400_000 + 43_200_000), zone).toISOString();
     const there = new Set(schedule === undefined ? readSchedules(home).map((one) => one.id) : [schedule]);
     const days: Record<string, Record<string, Partial<Record<string, number>>>> = {};
-    await through(readRuns(home, { since: from }).filter((run) => there.has(run.schedule) && (run.due ?? run.at) >= from), (run, { state }) => {
-      const how = run.session === undefined ? 'missed' : (state ?? 'unknown');
+    await through(readRuns(home, { since: from }).filter((run) => there.has(run.schedule) && (run.due ?? run.at) >= from), (run, { state, left }) => {
+      const how = run.session === undefined ? 'missed' : state === 'done' && left !== undefined ? 'left' : (state ?? 'unknown');
       const its = ((days[run.schedule] ??= {})[dayOf(run)] ??= {});
       its[how] = (its[how] ?? 0) + 1;
     });

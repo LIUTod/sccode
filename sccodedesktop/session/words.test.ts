@@ -136,6 +136,7 @@ describe('the line a turn ends with', () => {
     // Stopped by the person, or cut off as sccode closed.
     expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'person' }, 'zh')).toBe('已停止 · 用时 2 秒');
     expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'app' }, 'zh')).toBe('已中断 · 用时 2 秒');
+    expect(turnLine({ ...turn('done', 2, '2026-12-17T09:00:02.000Z'), left: 'named' }, 'zh')).toBe('最后的回复只说明了下一步，未执行 · 用时 2 秒 · 2 步');
     expect(turnLine(turn('running', 2), 'zh', new Date('2026-12-17T10:00:03.000Z'))).toBe('运行中 · 用时 1 小时 · 2 步');
     expect(duration(59_600)).toBe('1:00');
     expect([200, 59_600, 192_000, 3_600_000 + 25 * 60_000 + 9000].map((ms) => tookWords(ms, 'zh'))).toEqual(['用时 1 秒', '用时 1 分', '用时 3 分 12 秒', '用时 1 小时 25 分']);

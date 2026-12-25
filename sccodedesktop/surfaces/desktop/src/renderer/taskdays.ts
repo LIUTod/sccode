@@ -23,8 +23,8 @@ const MARKS: readonly (readonly [Mark, readonly (keyof Counts)[]])[] = [
   ['bad', ['failed', 'lost']],
   ['hold', ['budget']],
   ['missed', ['missed']],
-  ['still', ['stopped', 'unknown']],
-  ['ok', ['done', 'cut']],
+  ['still', ['left', 'cut', 'stopped', 'unknown']],
+  ['ok', ['done']],
 ];
 
 const two = (n: number): string => String(n).padStart(2, '0');
@@ -45,10 +45,11 @@ export function daysOf(its: Readonly<Record<string, Counts>> | undefined, create
 export function countWords(days: readonly Day[]): string {
   const sum = (...ends: readonly (keyof Counts)[]): number => days.reduce((all, { counts }) => all + ends.reduce((n, end) => n + (counts?.[end] ?? 0), 0), 0);
   const said = (n: number, words: string): string[] => (n === 0 ? [] : [words]);
-  const [done, failed, lost, budget, missed, stopped, running, unknown] = [sum('done', 'cut'), sum('failed'), sum('lost'), sum('budget'), sum('missed'), sum('stopped'), sum('running'), sum('unknown')];
+  const [done, left, failed, lost, budget, missed, stopped, running, unknown] = [sum('done'), sum('left', 'cut'), sum('failed'), sum('lost'), sum('budget'), sum('missed'), sum('stopped'), sum('running'), sum('unknown')];
   return [
     ...said(running, t('{n} 次运行中', { n: running })),
     ...said(done, t('{n} 次已完成', { n: done })),
+    ...said(left, t('{n} 次未做完', { n: left })),
     ...said(failed, t('{n} 次失败', { n: failed })),
     ...said(lost, t('{n} 次中断', { n: lost })),
     ...said(budget, t('{n} 次预算用完', { n: budget })),

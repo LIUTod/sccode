@@ -13,6 +13,7 @@ import { duration } from '@sccode/session/words';
 import { lookAt } from './approve.tsx';
 import { WAITING_TAGS } from './benchrows.ts';
 import { answerIn, branchOf, IN_LINE, memberOf, type Branch, type BranchState } from './crewview.ts';
+import { endWord } from './endwords.ts';
 import { FAILURES } from './failures.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -52,7 +53,7 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
   const [open, setOpen] = useKept(`branch:${session}:${call.id}`, false);
   const { state, said, steps, edited, took, began } = branch;
   const going = state === 'running' || state === 'line' || state === 'waiting';
-  const word = wordOf(state);
+  const word = branch.left === undefined ? wordOf(state) : endWord(branch.left === 'limit' ? { state: 'cut' } : { left: branch.left });
   const task = (call.args as { readonly task?: unknown } | null)?.task;
   const answer = answerIn(textOfResult(call.result));
   const files = member !== undefined && member.task === task ? member.edited : [];
@@ -61,7 +62,7 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
       <div className="branch-row">
         <button type="button" className="branch-line" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span className="branch-dot">
-            <i className={state === 'waiting' && question?.kind === 'answer' ? 'dot waiting answer' : DOTS[state]} />
+            <i className={state === 'waiting' && question?.kind === 'answer' ? 'dot waiting answer' : branch.left === undefined ? DOTS[state] : 'dot unread'} />
           </span>
           <b>{branch.name}</b>
           <span className="branch-task" title={branch.task}>

@@ -543,6 +543,12 @@ describe('a turn that ended while something at work in it is to begin the next',
     expect(state().unsaved).toBeUndefined();
   });
 
+  it('one whose last answer named a step that was not done is told as that, not as done', async () => {
+    const { said, over } = await away();
+    over({ end: { reason: 'done', left: 'named' } });
+    expect(said).toEqual(['最后的回复只说明了下一步，未执行']);
+  });
+
   it('a turn that failed is told of all the same', async () => {
     const { said, over, its } = await away();
     over({ goesOn: true, end: { reason: 'failed', error: 'no service' } });

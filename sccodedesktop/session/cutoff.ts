@@ -1,15 +1,22 @@
 /**
  * A turn cut off without anyone stopping it: sccode stopped or was closed in the middle of it, the model service could
- * not answer for now, or the model ended it without a word. What cut it off, what a turn that goes on with it tells the model, and the time the person
+ * not answer for now, or the model's last answer was no end. What cut it off, what a turn that goes on with it tells the model, and the time the person
  * set for it to go on by itself. Pure, from the record: the window reads it as well.
  */
 
-import type { FailureKind, Line } from '@sccode/home/format';
+import type { FailureKind, Line, TurnLeft } from '@sccode/home/format';
 
 import type { CallView, TurnView } from './transcript.ts';
 
-/** `stopped`: sccode stopped with the turn unfinished (a crash, a power loss); `closed`: it was closed meanwhile; `silent`: it ended with no answer. */
-export type CutOff = 'stopped' | 'closed' | 'service' | 'silent';
+/** `stopped`: sccode stopped with the turn unfinished (a crash, a power loss); `closed`: it was closed meanwhile; `limit`: its answers reached the output limit; the others: what its last answer left undone. */
+export type CutOff = 'stopped' | 'closed' | 'service' | 'limit' | TurnLeft;
+
+/** What the last answer of a turn left undone, for a model: that goes on with the turn, or whose member it was. */
+export const LEFT_SAID: Readonly<Record<TurnLeft, string>> = {
+  named: 'named a next step, and nothing of that step was done',
+  written: 'held a tool call written as words, and nothing of it was run',
+  empty: 'had no words',
+};
 
 /** What passes, or is over once a limit is: anything else of a service needs something changed first. */
 const PASSES: Readonly<Partial<Record<FailureKind, string>>> = {
@@ -21,8 +28,9 @@ const PASSES: Readonly<Partial<Record<FailureKind, string>>> = {
 };
 
 /** What cut a turn off; undefined for one that ended as it should, was stopped by the person, or failed for a reason that stays. */
-export function cutOff(turn: Pick<TurnView, 'state' | 'endedBy' | 'failure' | 'silent'>): CutOff | undefined {
-  if (turn.silent === true) return 'silent';
+export function cutOff(turn: Pick<TurnView, 'state' | 'endedBy' | 'failure' | 'left'>): CutOff | undefined {
+  if (turn.left !== undefined) return turn.left;
+  if (turn.state === 'cut') return 'limit';
   if (turn.state === 'lost') return 'stopped';
   if (turn.state === 'stopped') return turn.endedBy === 'app' ? 'closed' : undefined;
   return turn.state === 'failed' && turn.failure !== undefined && PASSES[turn.failure] !== undefined ? 'service' : undefined;
@@ -35,7 +43,7 @@ export const notWritten = (error: string | undefined): boolean => error !== unde
 export const MOST_AHEAD_MS = 48 * 3600 * 1000;
 
 /** When a turn cut off can go on by itself: when the service said it can be asked again, if that is near enough (or past, which is now). */
-export const canWaitUntil = (turn: Pick<TurnView, 'state' | 'endedBy' | 'failure' | 'silent' | 'until'>): string | undefined =>
+export const canWaitUntil = (turn: Pick<TurnView, 'state' | 'endedBy' | 'failure' | 'left' | 'until'>): string | undefined =>
   cutOff(turn) === 'service' && turn.until !== undefined && Date.parse(turn.until) - Date.now() <= MOST_AHEAD_MS ? turn.until : undefined;
 
 /** The turn the person set to go on by itself, and when (`set resume`): until another turn begins, an undo, or they take it back. */
@@ -67,7 +75,7 @@ const callLines = (calls: readonly CallView[]): string => [...calls.slice(0, MOS
  */
 export function goOnNews(turn: TurnView, now: Date, set?: string): string {
   const by = cutOff(turn);
-  const why = by === 'stopped' ? 'sccode stopped' : by === 'closed' ? 'sccode was closed' : by === 'silent' ? 'the answer that ended it had no words' : `the model service gave no answer (${PASSES[turn.failure!] ?? turn.failure!}): ${cut((turn.error ?? 'no reason given').replace(/\s+/g, ' '), 400)}`;
+  const why = turn.left !== undefined ? `the answer that ended it ${LEFT_SAID[turn.left]}` : by === 'limit' ? 'its answers reached the output limit one after another' : by === 'stopped' ? 'sccode stopped' : by === 'closed' ? 'sccode was closed' : `the model service gave no answer (${PASSES[turn.failure!] ?? turn.failure!}): ${cut((turn.error ?? 'no reason given').replace(/\s+/g, ' '), 400)}`;
   const lost = turn.items.flatMap((item) => (item.kind === 'work' ? item.calls.filter((call) => call.result?.lost === true) : []));
   const [began, waited] = [lost.filter((call) => call.gate?.allow === true), lost.filter((call) => call.gate?.allow !== true)];
   return [

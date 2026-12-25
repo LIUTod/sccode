@@ -3,7 +3,8 @@
 import type { Response, ScheduleView, SessionSummary } from '@sccode/session/protocol';
 import type { Goal } from '@sccode/session/goal';
 
-import { ENDS, goalWaits, missedWhy, type Doings } from './benchrows.ts';
+import { goalWaits, missedWhy, type Doings } from './benchrows.ts';
+import { endedWell, endWord } from './endwords.ts';
 import { GOAL_STATES, goalWhy } from './goalview.ts';
 import { t } from './i18n.ts';
 import { tokens } from './meters.ts';
@@ -16,9 +17,9 @@ export function runWords(run: Run, late?: number): { readonly dot: string; reado
   if (run.state === undefined && run.session !== undefined) return { dot: 'unread', label: t('已运行') };
   if (run.state === undefined) return { dot: 'missed', label: t('错过'), ...(run.why === undefined ? {} : { why: missedWhy(run.why, late) }) };
   if (run.state === 'running') return { dot: 'running', label: t('运行中') };
-  const label = run.capped === true ? t('已达到每日上限') : t(ENDS[run.state] ?? '');
+  const label = run.capped === true ? t('已达到每日上限') : endWord(run);
   if (run.state === 'failed' || run.state === 'lost') return { dot: 'bad', label, ...(run.error === undefined ? {} : { why: run.error.split('\n')[0]! }), bad: true };
-  return { dot: run.state === 'budget' ? 'hold' : run.state === 'stopped' ? 'unread' : 'ok', label, ...(run.refused === undefined ? {} : { why: t('{n} 项操作未获批准', { n: run.refused }) }) };
+  return { dot: run.state === 'budget' ? 'hold' : endedWell(run) ? 'ok' : 'unread', label, ...(run.refused === undefined ? {} : { why: t('{n} 项操作未获批准', { n: run.refused }) }) };
 }
 
 /** Where a schedule stands in the window: its last run needs the person, it runs by itself, or it does not. */
@@ -27,9 +28,8 @@ export type Stand = 'needs' | 'on' | 'off';
 type Standing = Pick<ScheduleView, 'every' | 'last' | 'next' | 'paused'>;
 /** Its only time has gone by, or its rule has no more: it does not run again. `held`: all are paused, and none has a next time. */
 export const isOver = (schedule: Standing, held: boolean): boolean => schedule.next === undefined && schedule.paused === undefined && (!held || (schedule.every.kind === 'once' && schedule.last !== undefined));
-const ENDED_WELL: ReadonlySet<string | undefined> = new Set(['done', 'cut', 'stopped', 'running']);
-/** It failed, was missed, or spent its budget; of one whose session is gone nothing is known, and nothing is to be done. */
-const wants = (run: Run): boolean => (run.state === undefined ? run.session === undefined : !ENDED_WELL.has(run.state));
+/** It failed, was cut short or was missed; of one whose session is gone nothing is known, and nothing is to be done. */
+const wants = (run: Run): boolean => (run.state === undefined ? run.session === undefined : !(endedWell(run) || run.state === 'stopped' || run.state === 'running'));
 /** `again`: what failed is being run again from here: it stays where it is until that ends. */
 export function standOf(schedule: Standing, last: Run | undefined, held: boolean, again = false): Stand {
   if (schedule.paused !== undefined) return 'off';

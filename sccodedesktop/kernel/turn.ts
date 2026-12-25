@@ -5,7 +5,7 @@
  * answer came back empty or named a step it did not take (`noend.ts`) among them.
  */
 
-import type { CallFact, Fact, FailureKind, TurnReason } from '@sccode/home/format';
+import type { CallFact, Fact, FailureKind, TurnLeft, TurnReason } from '@sccode/home/format';
 
 import { noEnd } from './noend.ts';
 import type { Answer, Failure, Hand, HandResult, ProposedCall, TurnEnd, TurnStart, World } from './types.ts';
@@ -44,6 +44,8 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
   let madeRoom = false;
   /** Answers one after another that nothing came of: no call that could be run, and no end. */
   let idle = 0;
+  /** What the last of them left undone, or that it was cut off; an empty one after it adds nothing to that. */
+  let left: TurnLeft | 'cut' | undefined;
 
   const record = (fact: Draft): void => {
     const now = world.now().toISOString();
@@ -52,12 +54,12 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
     if (fact.kind === 'call') pending.add(fact.id);
     if (fact.kind === 'result') pending.delete(fact.call);
   };
-  const end = (reason: TurnReason, extra: { by?: 'person' | 'app'; error?: string; failure?: FailureKind } = {}): TurnEnd => {
+  const end = (reason: TurnReason, extra: { by?: 'person' | 'app'; left?: TurnLeft; error?: string; failure?: FailureKind } = {}): TurnEnd => {
     for (const id of pending) record({ kind: 'result', call: id, ok: false, text: NOT_RUN_ENDED });
     // Words typed before the person stopped, that no question reached: theirs, so in the record, not lost.
     if (reason === 'stopped') heard();
     record({ kind: 'turn-end', n, reason, ...extra });
-    return { reason, ...(extra.error === undefined ? {} : { error: extra.error }), ...(extra.failure === undefined ? {} : { failure: extra.failure }) };
+    return { reason, ...(extra.left === undefined ? {} : { left: extra.left }), ...(extra.error === undefined ? {} : { error: extra.error }), ...(extra.failure === undefined ? {} : { failure: extra.failure }) };
   };
   const heard = (): number => {
     const words = world.person.interjections();
@@ -116,8 +118,12 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
         if (heard() > 0) continue;
         // Cut off, it is not the model's decision to stop: it goes on from there.
         const cut = answer.finish === 'cut';
-        const told = cut ? cutWords(answer) : noEnd(answer);
-        if (told === undefined || idle >= (cut ? CUTS : NO_ENDS)) return end(cut ? 'cut' : 'done');
+        const no = cut ? undefined : noEnd(answer);
+        if (cut) left = 'cut';
+        else if (no !== undefined && (left === undefined || no.left !== 'empty')) left = no.left;
+        const told = cut ? cutWords(answer) : no?.told;
+        if (told === undefined) return end('done');
+        if (idle >= (cut ? CUTS : NO_ENDS)) return left === 'cut' ? end('cut') : end('done', { left: left! });
         idle += 1;
         record({ kind: 'said', who: 'app', text: told });
         continue;
@@ -131,7 +137,9 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
       await runStep(step, answer.finish === 'cut', world, record);
       if (signal.aborted) return end('stopped', { by: 'person' });
       // Cut off again and again before a call was whole: nothing comes of asking on.
-      if (answer.finish !== 'cut' || step.some((call) => call.argsText === undefined)) idle = 0;
+      const some = answer.finish !== 'cut' || step.some((call) => call.argsText === undefined);
+      left = some ? undefined : 'cut';
+      if (some) idle = 0;
       else if (idle < CUTS) idle += 1;
       else return end('cut');
     }

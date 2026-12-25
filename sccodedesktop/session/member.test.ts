@@ -531,10 +531,10 @@ describe('members not waited for', () => {
   });
 
   it.each([
-    ['asked on, as its answer seemed to name a next step', said('All three are fixed; the tests pass. Let me check them again.'), said('That is all.'), 'That is all.'],
-    ['asked on, and nothing came then', said('All three are fixed; the tests pass. Let me check them again.'), said(''), ''],
-    ['cut off at its length, and gone on from', { ...said('All three are fixed; the tests'), finish: 'cut' as const }, said('pass.'), 'pass.'],
-  ])('all it said since its last step is its report: %s', async (_how, first, then, end) => {
+    ['asked on, as its answer seemed to name a next step', said('All three are fixed; the tests pass. Let me check them again.'), said('That is all.'), 'That is all.', ''],
+    ['asked on, and nothing came then: the lead is told that the step was not done', said('All three are fixed; the tests pass. Let me check them again.'), said(''), '', ' Its last answer named a next step, and nothing of that step was done.'],
+    ['cut off at its length, and gone on from', { ...said('All three are fixed; the tests'), finish: 'cut' as const }, said('pass.'), 'pass.', ''],
+  ])('all it said since its last step is its report: %s', async (_how, first, then, end, left) => {
     let memberAsks = 0;
     let leadAsks = 0;
     const { session } = setup(
@@ -544,7 +544,7 @@ describe('members not waited for', () => {
     await session.send('go');
     const given = session.lines().find((line) => line.kind === 'result' && line.call === 'c1.1');
     const report = first.said.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
-    expect(given?.kind === 'result' ? given.text : '').toBe(`Member w: done, 1 step.\n\n${report}${end === '' ? '' : `\n\n${end}`}`);
+    expect(given?.kind === 'result' ? given.text : '').toBe(`Member w: done, 1 step.${left}\n\n${report}${end === '' ? '' : `\n\n${end}`}`);
   });
 
   it.each([true, false])('sccode stopped while it worked (waited for: %s): opened again, the lead is told what became of it, once', async (wait) => {

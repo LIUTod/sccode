@@ -1,13 +1,15 @@
 /**
  * A member's record as rows for its column (`membercolumns.tsx`): what it was told, what it said, its steps, how a turn
- * ended when it was not done. A row stays the same object for as long as it says the same, so a line that comes makes
- * only its own. And which members have the columns. Pure.
+ * ended when it was not done, or what it left undone. A row stays the same object for as long as it says the same, so a
+ * line that comes makes only its own. And which members have the columns. Pure.
  */
 
 import type { CallView, Item, TurnView } from '@sccode/session/transcript';
+import { leftLine } from '@sccode/session/words';
 
 import { crowdedWords, FAILURES } from './failures.ts';
 import { t } from './i18n.ts';
+import { getPrefs } from './prefs.ts';
 import { seenAs } from './stepview.ts';
 
 export type Told =
@@ -21,6 +23,7 @@ const saidKey = (turn: number, n: number): string => `said:${String(turn)}.${Str
 
 function endOf(turn: TurnView): string | undefined {
   if (turn.state === 'failed') return turn.failure === undefined ? t('未完成：{error}', { error: turn.error ?? t('发生错误') }) : t(FAILURES[turn.failure].title);
+  if (turn.left !== undefined) return leftLine(turn.left, getPrefs().language);
   return turn.state === 'stopped' ? t('已停止') : turn.state === 'budget' ? t('预算已用完，已停止') : turn.state === 'cut' ? t('回复被截断，已停止') : turn.state === 'lost' ? t('已中断') : undefined;
 }
 

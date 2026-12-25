@@ -7,7 +7,7 @@
  * ending, and questions for the person.
  */
 
-import type { Line, ShownPage, TurnBy, TurnReason } from '@sccode/home/format';
+import type { Line, ShownPage, TurnBy, TurnLeft, TurnReason } from '@sccode/home/format';
 import type { Live, TurnEnd } from '@sccode/kernel';
 import type { Mode } from '@sccode/hands';
 import type { Rule } from '@sccode/home/store';
@@ -68,8 +68,8 @@ export interface SessionSummary {
   readonly turn: number;
   /** What the agent said last in it, as one plain line, cut short. */
   readonly said?: string;
-  /** Its last turn: who began it, how it ended, when it began or ended. */
-  readonly last?: { readonly n: number; readonly by: TurnBy; readonly state: TurnReason | 'running'; readonly at: string; readonly error?: string };
+  /** Its last turn: who began it, how it ended and what its last answer left undone, when it began or ended. */
+  readonly last?: { readonly n: number; readonly by: TurnBy; readonly state: TurnReason | 'running'; readonly left?: TurnLeft; readonly at: string; readonly error?: string };
   /** How its goal stands, when it has one that has not ended. */
   readonly goal?: { readonly text: string; readonly state: string; readonly why?: string; readonly resumeAt?: string };
 }

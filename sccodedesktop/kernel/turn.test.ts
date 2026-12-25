@@ -155,11 +155,35 @@ describe('an answer that is no end', () => {
   it('again and again, the turn ends all the same; a call in between starts the count anew', async () => {
     const next = (): Answer => answer('Let me check the logs.');
     const f = fake([next, next, next]);
-    expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'done' });
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'done', left: 'named' });
     expect(f.requests).toHaveLength(3);
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'turn-end', reason: 'done', left: 'named' });
     const g = fake([next, next, () => answer('', [{ tool: 'read', args: {} }]), next, () => answer('Nothing in them.')], [hand('read', async () => ({ ok: true }))]);
     expect(await runTurn({ n: 1, after: 0, by: 'person' }, g.world)).toEqual({ reason: 'done' });
     expect(g.requests).toHaveLength(5);
+  });
+
+  it('what its last answer left, in the end of the turn: a call written as words, nothing at all, or the step named before it had nothing more to say', async () => {
+    const [next, nothing, written] = [(): Answer => answer('Let me check the logs.'), (): Answer => answer(''), (): Answer => ({ ...answer('Reading it.'), written: true as const })];
+    const ended = async (...answers: (() => Answer)[]): Promise<unknown> => (await runTurn({ n: 1, after: 0, by: 'person' }, fake(answers, [hand('read', async () => ({ ok: true }))]).world)).left;
+    expect(await ended(written, written, written)).toBe('written');
+    expect(await ended(nothing, nothing, nothing)).toBe('empty');
+    expect(await ended(next, nothing, nothing)).toBe('named');
+    // A step taken since: what was named before it is not what was left.
+    expect(await ended(next, () => answer('', [{ tool: 'read', args: {} }]), nothing, nothing, nothing)).toBe('empty');
+    expect(await ended(next, () => answer('Nothing in them.'))).toBeUndefined();
+  });
+
+  it('cut off, and nothing at all from then on: it ended where it was cut off, for there is an answer', async () => {
+    const [cut, half, next, nothing] = [(): Answer => answer('A long report', [], 'cut'), (): Answer => answer('', [{ tool: 'read', argsText: '{"path":' }], 'cut'), (): Answer => answer('Let me check the logs.'), (): Answer => answer('')];
+    const ended = async (...answers: (() => Answer)[]): Promise<unknown> => runTurn({ n: 1, after: 0, by: 'person' }, fake(answers, [hand('read', async () => ({ ok: true }))]).world);
+    expect(await ended(cut, nothing, nothing)).toEqual({ reason: 'cut' });
+    expect(await ended(nothing, cut, nothing)).toEqual({ reason: 'cut' });
+    expect(await ended(half, nothing, nothing)).toEqual({ reason: 'cut' });
+    // Another answer in between, or a step taken: what came last is what is told.
+    expect(await ended(cut, next, nothing)).toEqual({ reason: 'done', left: 'named' });
+    expect(await ended(next, cut, nothing)).toEqual({ reason: 'cut' });
+    expect(await ended(cut, () => answer('', [{ tool: 'read', args: {} }]), nothing, nothing, nothing)).toEqual({ reason: 'done', left: 'empty' });
   });
 
   it.each([

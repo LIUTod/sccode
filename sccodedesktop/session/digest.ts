@@ -8,7 +8,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { paidFor, type Fact, type ModelFact, type SessionFact, type TurnBy, type TurnReason } from '@sccode/home/format';
+import { paidFor, type Fact, type ModelFact, type SessionFact, type TurnBy, type TurnLeft, type TurnReason } from '@sccode/home/format';
 import { renameOver } from '@sccode/home/store';
 import type { Home } from '@sccode/home/store';
 
@@ -55,7 +55,7 @@ export interface Digest {
   /** The turns begun in it, and the one the conversation stands at (another after an undo). */
   readonly turns: number;
   readonly stands: number;
-  readonly last?: { readonly n: number; readonly by: TurnBy; readonly state: TurnReason | 'running'; readonly started: string; readonly ended?: string; readonly error?: string };
+  readonly last?: { readonly n: number; readonly by: TurnBy; readonly state: TurnReason | 'running'; readonly left?: TurnLeft; readonly started: string; readonly ended?: string; readonly error?: string };
   /** The goal as last set (`goal.ts`). */
   readonly goal?: { readonly text: string; readonly state: string; readonly why?: string; readonly resumeAt?: string };
   /** The folders beside its project (`folders.ts`), as last said in it, and when. */
@@ -155,7 +155,7 @@ function take(entry: Entry, fact: Fact, dayOf: (at: string) => string): void {
       break;
     }
     case 'turn-end':
-      if (digest.last !== undefined && digest.last.n === fact.n) digest.last = { ...digest.last, state: fact.reason, ended: fact.at, ...(fact.error === undefined ? {} : { error: cut(fact.error, ERROR) }) };
+      if (digest.last !== undefined && digest.last.n === fact.n) digest.last = { ...digest.last, state: fact.reason, ...(fact.left === undefined ? {} : { left: fact.left }), ended: fact.at, ...(fact.error === undefined ? {} : { error: cut(fact.error, ERROR) }) };
       break;
     case 'undo':
       digest.stands = fact.to;
