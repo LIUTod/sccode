@@ -9,11 +9,12 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import type { PlannedFile, UndoPlan } from '@sccode/session/requests/changes';
 import type { Transcript } from '@sccode/session/transcript';
 
+import { bridge } from './bridge.ts';
 import { ofTurns } from './changed.ts';
 import { failure } from './client.ts';
 import { readComments } from './comments.ts';
 import { PathName, sizeOf } from './filechange.tsx';
-import { handElements, sentAgain, type SentAlong } from './handed.ts';
+import { handElements, isCopy, sentAgain, type SentAlong } from './handed.ts';
 import { folderNames } from './historyrows.ts';
 import { phrase, t } from './i18n.ts';
 import type { Mention } from './mention.ts';
@@ -280,8 +281,8 @@ interface PastedText {
   readonly name: string;
   readonly text: string;
 }
-/** Whether the session still keeps that file. */
-const there = async (session: string, path: string): Promise<boolean> => failure(await actions.ask({ kind: 'kept', session, path })) === undefined;
+/** Whether the session still keeps that file, or one it has no copy of is still in its place. */
+const there = async (session: string, path: string): Promise<boolean> => (isCopy(path) ? failure(await actions.ask({ kind: 'kept', session, path })) === undefined : (await bridge.call('side.look', path, false)) !== undefined);
 /** Pictures, files and elements of pages go back into the input of a session; what is no longer kept is named. */
 async function alongBack(to: string, session: string, sent: SentAlong): Promise<void> {
   const { items, missing } = await sentAgain(session, sent, { picture, there });

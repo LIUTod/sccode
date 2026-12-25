@@ -37,7 +37,7 @@ export type { Looked, LookedSkill, ServiceEdit, ServiceKey, ServiceList, Service
 export { LEVELS as THINKING, nearestOf } from '@sccode/model/thinking';
 export type Thinking = ThinkingEffort;
 
-/** What goes with the words: a file the person chose (its path), a picture pasted in (its bytes, as base64), a long text pasted in, or what a session was sent before, by the copy it keeps (`files/…`). */
+/** What goes with the words: a file the person chose (its path; a large one stays where it is, and only that goes), a picture pasted in (its bytes, as base64), a long text pasted in, or what a session was sent before, by the copy it keeps (`files/…`). */
 export type Attachment = { readonly path: string } | { readonly name: string; readonly session: string; readonly kept: string } | { readonly name: string; readonly base64: string } | { readonly name: string; readonly text: string };
 
 /** Of an answer under way: its words and its thinking up to now. */

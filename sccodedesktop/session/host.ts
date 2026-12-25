@@ -120,7 +120,7 @@ export interface Host {
 /** Why a goal stands still that was being worked on when sccode closed (`goalview.ts` has the window's words for it). */
 const NOT_TAKEN_UP = 'sccode was closed, and it was not taken up again';
 
-/** The most one picture or file going with words may weigh. */
+/** The most one picture or file kept with words may weigh. A file with a place on this computer that weighs more stays there. */
 export const ATTACHMENT_BYTES = 20 * 1_048_576;
 
 const PICTURES: Readonly<Record<string, string>> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
@@ -442,16 +442,22 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   /**
    * What goes with the person's words, kept in the session's `files/` (the record stays whole when the original moves):
    * a picture as a picture, anything else as a file the model can read. The person chose it, so it is read as it is.
+   * A large file is not read: the model is told where it is.
    */
   const attach = (files: string, attachment: Attachment): Part => {
     // Text pasted in goes as text, whole, told apart from what the person typed by its name.
     if ('text' in attachment) return { type: 'text', text: attachment.text, name: attachment.name };
     const name = 'path' in attachment ? basename(attachment.path) : attachment.name;
-    const bytes = 'path' in attachment ? readFileSync(attachment.path) : 'kept' in attachment ? readFileSync(keptIn(attachment.session, attachment.kept)) : Buffer.from(attachment.base64, 'base64');
-    if (bytes.length > ATTACHMENT_BYTES) throw new Error(`${name} is ${String(Math.round(bytes.length / 1_048_576))} MB; at most ${String(ATTACHMENT_BYTES / 1_048_576)} MB can go with words`);
     const ext = extname(name).toLowerCase();
-    const kept = keep(files, bytes, ext);
     const picture = PICTURES[ext];
+    const from = 'path' in attachment ? attachment.path : 'kept' in attachment ? keptIn(attachment.session, attachment.kept) : Buffer.from(attachment.base64, 'base64');
+    const size = typeof from === 'string' ? statSync(from).size : from.length;
+    if (size > ATTACHMENT_BYTES) {
+      if ('path' in attachment && picture === undefined) return { type: 'file', path: attachment.path, name, bytes: size };
+      throw new Error(`${name} is ${String(Math.round(size / 1_048_576))} MB; at most ${String(ATTACHMENT_BYTES / 1_048_576)} MB can go with words`);
+    }
+    const bytes = typeof from === 'string' ? readFileSync(from) : from;
+    const kept = keep(files, bytes, ext);
     return picture === undefined ? { type: 'file', path: kept.path, name, bytes: bytes.length } : { type: 'image', path: kept.path, mime: picture, name };
   };
 

@@ -23,6 +23,7 @@ import { FindBar } from './findbar.tsx';
 import { follows, stillFollowing } from './follow.ts';
 import { thoughtSeconds } from './thought.ts';
 import { WordsOf } from './filelinks.tsx';
+import { isCopy } from './handed.ts';
 import { t } from './i18n.ts';
 import type { Mention } from './mention.ts';
 import { MentionedWords } from './mentions.tsx';
@@ -141,7 +142,7 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still, goin
               <PasteSaid key={`text${String(n)}`} name={one.name} text={one.text} />
             ))}
             {files.map((part, n) => (
-              <span key={n} className="chip sent" title={part.name}>
+              <span key={n} className="chip sent" title={isCopy(part.path) ? part.name : part.path}>
                 <Icon name="doc" />
                 <span>{part.name ?? part.path.split(/[\\/]/).at(-1)}</span>
                 {part.bytes === undefined ? null : <small>{sizeOf(part.bytes)}</small>}

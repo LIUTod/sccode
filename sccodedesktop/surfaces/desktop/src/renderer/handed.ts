@@ -4,6 +4,8 @@
  * as soon as it is there (`composer.tsx`).
  */
 
+import type { Attachment } from '@sccode/session/protocol';
+
 import { live } from './live.ts';
 import { withoutPicture, type ElementSent, type FileSent } from './pointing.ts';
 
@@ -27,11 +29,17 @@ export interface HandedKept {
   readonly to?: string;
   readonly name: string;
   readonly session: string;
+  /** The copy (`files/…`), or of a large file, which is not copied, its place on this computer. */
   readonly kept: string;
   readonly bytes?: number;
   /** A picture, as an address the page can show. */
   readonly source?: string;
 }
+
+/** Whether a session has a copy of it, and not only its place on this computer. */
+export const isCopy = (path: string): boolean => path.startsWith('files/');
+/** What goes to the agent for it. */
+export const goesAs = ({ name, session, kept }: HandedKept): Attachment => (isCopy(kept) ? { name, session, kept } : { path: kept });
 
 export const handed = live<{ readonly items: readonly (Handed | HandedElement | HandedKept)[] }>({ items: [] });
 

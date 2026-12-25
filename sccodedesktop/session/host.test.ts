@@ -1,6 +1,6 @@
 /** The host, through the protocol a face speaks: settings, sessions, notices, questions. */
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 
 import { openHistory, openHome, openWriter, readRecord, sessionFolder } from '@sccode/home/store';
 import { tmpdir } from 'node:os';
@@ -632,6 +632,36 @@ describe('a session through the host', () => {
     expect(listed.sessions.find((one) => one.id === opened.session)?.title).toBe('why does it fail');
     const big = await host.handle({ id: 4, kind: 'send', session: opened.session, text: 'x', attachments: [{ name: 'huge.bin', base64: Buffer.alloc(21 * 1_048_576).toString('base64') }] });
     expect(big).toEqual({ id: 4, ok: false, error: 'huge.bin is 21 MB; at most 20 MB can go with words' });
+  });
+
+  it('a large file with a place on this computer goes by that place, unread and not copied; a picture that large is refused before it is read', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sccode-host-'));
+    made.push(root);
+    mkdirSync(join(root, 'project'));
+    const large = (name: string): string => {
+      const path = join(root, name);
+      writeFileSync(path, '');
+      truncateSync(path, 21 * 1_048_576);
+      // Its size can be told, and what it holds cannot be read.
+      chmodSync(path, 0o200);
+      return path;
+    };
+    const asked: Parameters<Model['ask']>[0][] = [];
+    const model: Model = { ask: async (request) => (asked.push(request), said('ok')) };
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(root, '.sccode'), confinement: notShutIn, connect: () => ({ model }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    hosts.push(host);
+    await host.handle({ id: 1, kind: 'save-settings', models: { default: 'a', models: { a: { protocol: 'anthropic', model: 'ma' } } } });
+    const { session } = (await host.handle({ id: 2, kind: 'open', project: join(root, 'project') })) as Extract<Response, { lines: unknown }>;
+    const path = large('服务器 日志.log');
+    expect(await host.handle({ id: 3, kind: 'send', session, text: 'why does it fail', attachments: [{ path }] })).toEqual({ id: 3, ok: true });
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+    const part = { type: 'file', path, name: '服务器 日志.log', bytes: 21 * 1_048_576 };
+    const folder = sessionFolder(host.home, session);
+    expect(readRecord(folder).lines.find((line) => line.kind === 'said' && line.who === 'person')).toMatchObject({ parts: [{ type: 'text' }, part] });
+    expect(asked[0]!.messages[0]!.parts[1]).toEqual(part);
+    expect(existsSync(folder.files) ? readdirSync(folder.files).filter((name) => name.endsWith('.log')) : []).toEqual([]);
+    expect(await host.handle({ id: 4, kind: 'send', session, text: 'x', attachments: [{ path: large('shot.png') }] })).toEqual({ id: 4, ok: false, error: 'shot.png is 21 MB; at most 20 MB can go with words' });
   });
 
   it('what was spent: today by session, by model, the last 14 days', async () => {

@@ -51,7 +51,7 @@ export interface ElementSent {
   /** Where the session keeps its picture. */
   readonly picture?: string;
 }
-/** A picture or file sent with words, by the copy its session keeps. */
+/** A picture or file sent with words, by the copy its session keeps, or a large file by its place on this computer. */
 export interface FileSent {
   readonly path: string;
   readonly name?: string | undefined;

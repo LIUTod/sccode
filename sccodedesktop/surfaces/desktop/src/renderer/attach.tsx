@@ -13,7 +13,7 @@ import { fitted, kindOf, PICTURE_HEAVIEST, pictureSource } from './attachments.t
 import { bridge } from './bridge.ts';
 import { sizeOf } from './filechange.tsx';
 import { t } from './i18n.ts';
-import type { Handed, HandedElement, HandedKept } from './handed.ts';
+import { goesAs, type Handed, type HandedElement, type HandedKept } from './handed.ts';
 import { Icon } from './icons.tsx';
 import { offPage } from './offpage.ts';
 import { elementSaid, placeSaid } from './pointing.ts';
@@ -100,7 +100,7 @@ export async function chosenOf(paths: readonly string[]): Promise<Pending[]> {
 
 /** What another part of the window handed over (`handed.ts`). */
 export function givenOf(item: Handed | HandedElement | HandedKept): Pending {
-  if ('kept' in item) return { key: `${item.session}/${item.kept}`, name: item.name, attachment: { name: item.name, session: item.session, kept: item.kept }, ...(item.source === undefined ? {} : { preview: item.source }), ...(item.bytes === undefined ? {} : { bytes: item.bytes }) };
+  if ('kept' in item) return { key: `${item.session}/${item.kept}`, name: item.name, attachment: goesAs(item), ...(item.source === undefined ? {} : { preview: item.source }), ...(item.bytes === undefined ? {} : { bytes: item.bytes }) };
   if (!('text' in item)) return { key: keyFor(item.name), name: item.name, attachment: item, bytes: Math.floor((item.base64.length * 3) / 4) };
   const { name, text, picture } = item;
   const preview = picture === undefined ? undefined : pictureSource(picture.name, picture.base64);
