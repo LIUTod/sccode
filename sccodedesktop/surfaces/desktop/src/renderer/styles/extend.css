@@ -63,8 +63,9 @@
 
 /* What waits for the person: a skill to be installed */
 .ext-card { display: grid; gap: 12px; min-width: 0; animation: swap var(--t-open) var(--ease-out); }
-.ext .card-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.ext .card-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; }
 .ext .card-head > span { flex: none; }
+.ext .card-head > .spin { align-self: center; }
 .ext .card-head .path { flex: 1; min-width: 0; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ext-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: 13px; line-height: 20px; }
 .ext-facts dt { font-size: 12px; color: var(--fg-3); }

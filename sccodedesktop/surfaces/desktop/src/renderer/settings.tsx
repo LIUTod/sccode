@@ -137,7 +137,7 @@ export function SettingsHead() {
   const finding = nav.use((now) => now.finding);
   const keys = bridge.platform === 'darwin' ? '⌘F' : 'Ctrl+F';
   return (
-    <button type="button" className="set-find" data-act="find" aria-pressed={finding} aria-label={finding ? t('关闭搜索') : t('搜索设置（{keys}）', { keys })} onClick={() => find(!finding)}>
+    <button type="button" className="set-find on-line" data-act="find" aria-pressed={finding} aria-label={finding ? t('关闭搜索') : t('搜索设置（{keys}）', { keys })} onClick={() => find(!finding)}>
       <Icon name={finding ? 'x' : 'search'} />
       <span>{finding ? t('关闭搜索') : t('搜索设置')}</span>
       {finding ? null : <kbd>{keys}</kbd>}

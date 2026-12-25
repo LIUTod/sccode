@@ -91,7 +91,7 @@
 
 /* ---------- What is written: quotes, long pastes, words said before ---------- */
 .recall { display: flex; align-items: center; gap: 12px; padding: 12px 12px 0; font-size: 12px; color: var(--fg-3); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
-.recall span { display: inline-flex; align-items: center; gap: 4px; }
+.recall span { display: inline-flex; gap: 4px; }
 .recall svg { width: 12px; height: 12px; }
 .recall kbd { min-width: 0; padding: 0 4px; font-size: 11px; line-height: 16px; border-radius: var(--r-chip); }
 .recall ~ .words textarea { padding-top: 6px; min-height: 44px; }

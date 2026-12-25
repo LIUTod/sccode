@@ -763,13 +763,13 @@ function Menu(props: {
     items[(items.indexOf(document.activeElement as HTMLElement) + by + items.length) % items.length]?.focus();
   };
   const item = (what: string, does: () => void, hint?: string): ReactNode => (
-    <button type="button" role="menuitem" onClick={() => (onClose(), does())}>
+    <button type="button" role="menuitem" className="on-line" onClick={() => (onClose(), does())}>
       <span>{what}</span>
       {hint === undefined ? null : <kbd>{hint}</kbd>}
     </button>
   );
   const choice = (what: string, on: boolean, does: () => void, kind: 'menuitemradio' | 'menuitemcheckbox'): ReactNode => (
-    <button key={what} type="button" role={kind} aria-checked={on} onClick={does}>
+    <button key={what} type="button" role={kind} className="on-line" aria-checked={on} onClick={does}>
       <span>{what}</span>
       {on ? <Icon name="check" /> : null}
     </button>
@@ -782,7 +782,7 @@ function Menu(props: {
           <div className="tmenu-head">{t('全部终端')}</div>
           {props.terminals.map((each) => (
             <div key={each.id} className="tmenu-line">
-              <button type="button" role="menuitemradio" aria-checked={each.id === one.id} title={stateOf(each)} onClick={() => (onClose(), props.onGo(each))}>
+              <button type="button" role="menuitemradio" className="on-line" aria-checked={each.id === one.id} title={stateOf(each)} onClick={() => (onClose(), props.onGo(each))}>
                 <Dot one={each} />
                 <span>{labelOf(each)}</span>
                 {each.id === one.id || each.id === props.second ? null : <News one={each} />}

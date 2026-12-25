@@ -19,7 +19,7 @@
 .set-search button:hover { background: var(--hover-strong); color: var(--fg); }
 .set-search button svg { width: 12px; height: 12px; }
 .set-search.small { height: var(--h-s); width: 200px; margin: 0 0 0 auto; }
-.set-find { flex: none; display: flex; align-items: center; gap: 6px; height: var(--h-s); margin-right: 4px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; font-weight: 400; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.set-find { flex: none; display: flex; gap: 6px; height: var(--h-s); line-height: var(--h-s); margin-right: 4px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; font-weight: 400; transition: background var(--t-press) linear, color var(--t-press) linear; }
 .set-find:hover { background: var(--hover-strong); color: var(--fg); }
 .set-find svg { width: 14px; height: 14px; }
 .set-find kbd { min-width: 0; margin-left: 6px; padding: 0 4px; font-size: 11px; line-height: 16px; border-radius: var(--r-chip); }
@@ -276,7 +276,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 
 /* ---------- 关于 ---------- */
 .set-keys { display: grid; margin: 0; font-size: 13px; }
-.set-keys > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); align-items: center; gap: 12px; min-height: 32px; padding: 4px 0; }
+.set-keys > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); align-items: baseline; align-content: center; gap: 12px; min-height: 32px; padding: 4px 0; }
 .set-keys dt { color: var(--fg-2); font-size: 13px; }
 .set-keys kbd { display: inline-block; min-width: 24px; text-align: center; white-space: nowrap; }
 .set-keys dd { margin: 0; }

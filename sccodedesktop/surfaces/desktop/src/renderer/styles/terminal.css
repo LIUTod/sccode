@@ -155,13 +155,14 @@
 
 .tmenu { position: fixed; inset: auto; margin: 0; border: 0; color: var(--fg); width: 264px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 8px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); font-size: 13px; transform-origin: 100% 0; animation: pop-in var(--t-press) var(--ease-out); }
 .tmenu button:active { transform: none; }
-.tmenu > button, .tmenu-line > button:first-child { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; }
+.tmenu > button, .tmenu-line > button:first-child { display: flex; gap: 8px; width: 100%; min-height: var(--h-s); line-height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; }
 .tmenu-line { display: flex; align-items: center; gap: 2px; }
 .tmenu-line > button:first-child { flex: 1; min-width: 0; }
 .tmenu-line > button[aria-checked="true"] { background: var(--hover-strong); font-weight: 500; }
 .tmenu-line > .icon { flex: none; color: var(--fg-3); }
 .tmenu-line > .icon:is(:hover, [aria-pressed="true"]) { background: var(--hover-strong); color: var(--fg); }
 .tmenu :is(.dot, .fresh) { flex: none; width: 6px; height: 6px; }
+.tmenu .fresh { align-self: center; }
 .tmenu .dot.running { width: 9px; height: 9px; border-width: 1.5px; }
 .tmenu .dot.idle { background: var(--fg-3); }
 .tmenu button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -184,11 +185,11 @@
 
 /* Those that ended with the service: what each was, its folder, and the way to one there again. */
 .tended { flex: none; margin: 4px; padding: 4px 4px 4px 8px; border-radius: var(--r-well); background: var(--sunk); font-size: 12px; color: var(--fg-3); }
-.tended header, .tended li { display: flex; align-items: center; gap: 12px; min-height: var(--h-s); }
+.tended :is(header, li) { display: flex; align-items: center; gap: 12px; min-height: var(--h-s); }
 .tended .grow { flex: 1; min-width: 0; }
 .tended ul { margin: 0; padding: 0; list-style: none; max-height: 112px; overflow-y: auto; }
 .tended .name { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--fg); }
-.tended li { --name: var(--fg-3); }
+.tended li { --name: var(--fg-3); align-items: baseline; line-height: var(--h-s); }
 .tended .lk { flex: none; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 12px; }
 .tended .lk:hover { background: var(--hover-strong); color: var(--fg); }
 

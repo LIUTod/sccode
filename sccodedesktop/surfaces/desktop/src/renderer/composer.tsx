@@ -647,25 +647,25 @@ export function Composer() {
         {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard card={waiting} cards={cards} waiting={keys} row={row} writing={writing} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
         {recalled === undefined ? null : (
           <div className="recall">
-            <span>
+            <span className="on-line">
               <Icon name="clock" />
               {t('已发送的消息')} · {recalled.at + 1}/{recalled.texts.length}
             </span>
-            <span>
+            <span className="on-line">
               <kbd>↑</kbd> <kbd>↓</kbd> {t('翻看')}
             </span>
-            <span>
+            <span className="on-line">
               <kbd>Esc</kbd> {t('清空')}
             </span>
           </div>
         )}
         {!commanding || recalled !== undefined ? null : (
           <div className="recall own-typed" role="status">
-            <span>
+            <span className="on-line">
               <Icon name="terminal" />
               {t('在项目文件夹中运行，不经过模型')}
             </span>
-            <span>
+            <span className="on-line">
               <kbd>{sendKeys.enter}</kbd> {t('运行')}
             </span>
           </div>
