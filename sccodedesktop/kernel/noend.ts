@@ -26,13 +26,16 @@ export function announces(text: string): boolean {
   const words = text.replace(/[\s*_`]+$/u, '');
   if (/[:：]$/u.test(words)) return true;
   if (/[?？]$/u.test(words)) return false;
-  const last = (words.split('\n').at(-1) ?? '').split(/[。！!？?]+(?=.)|\.\s+/u).at(-1) ?? '';
+  const sentences = words.split(/\n+|(?<=[。！!？?])(?=[^。！!？?])|(?<=\.)\s+/u);
+  const last = sentences.pop() ?? '';
   if (NOT_YET.test(last)) return false;
-  return last.split(/[，,；;、]/u).some((clause) => {
-    const said = clause.replace(/^[\s*_`>#\-–—]+/u, '');
-    return SAYS.some((one) => one.test(said)) && !DONE.test(said);
-  });
+  const clauses = clausesOf(last);
+  const at = clauses.findIndex((clause) => SAYS.some((one) => one.test(clause)) && !DONE.test(clause));
+  if (at < 0) return false;
+  // It goes on once the person has done what it asks of them: 请先告诉我用哪个，我再继续.
+  return !clauses.slice(0, at).some((clause) => ASKS.test(clause)) && !(AFTER.test(clauses[at]!) && sentences.some((sentence) => clausesOf(sentence).some((clause) => ASKS.test(clause))));
 }
+const clausesOf = (sentence: string): string[] => sentence.split(/[，,；;、]/u).map((clause) => clause.replace(/^[\s*_`>#\-–—]+/u, ''));
 
 const WORK = '看|查|读|跑|改|写|测|试|装|找|搜|修|建(?!议)|加|删|补|运行|执行|确认|处理|实现|验证|更新|打开|创建|生成|分析|排查|核对|梳理|整理|启动|重启|定位|对比|动手|开始|继续|调整|重构|了解|熟悉|做';
 const DOES = 'check|look|take a|run|start|begin|investigate|fix|update|read|search|open|try|inspect|review|test|write|create|add|implement|find|explore|examine|debug|verify|edit|change|install|build|make|fetch|analy[sz]e|rename|remove|move|refactor|set up|apply|trace|compare|continue|proceed|get|do';
@@ -46,6 +49,11 @@ const SAYS: readonly RegExp[] = [
   new RegExp(`^(?:(?:ok(?:ay)?|sure|now|next|first|then|great|alright|so|and)\\s+)*(?:let me|let's|i'll|i’ll|i will|i'm going to|i’m going to|i am going to|i'm about to)\\s+(?:(?:now|first|then|next|just|also|quickly|start by|begin by|go ahead and)\\s+)*(?:${DOES})\\b`, 'iu'),
   /^(?:now |next )?(?:checking|running|reading|looking|searching|fixing|updating|testing|writing|building|installing|opening|creating|starting)\b.*(?:\bnow|…|\.\.\.)$/iu,
 ];
+/** Asked of the person: to tell, give, choose or do something. Not 请求, 请放心 or "please hold on", which wait for no one. */
+const ASKS =
+  /^(?:(?:那么?|所以|不过|但是?|现在|先)\s*)*(?:请(?!求|放心|看|稍)|麻烦(?!在|的|是)|劳驾|烦请|(?:告诉|回复|答复|通知)我|[跟和]我说|(?:发|传|贴|交)?给我(?!的)|发我|把.{1,30}(?:发|传|贴|交|告诉)(?:给)?我)|^(?:(?:so|but|and|now|first)\s+)*(?:please\b(?! (?:hold|bear|note|see))|(?:tell|give|send|show) me\b|(?:choose|pick|confirm|decide|specify|provide)\b)/iu;
+/** What follows on something before it: 我再继续, then I'll. */
+const AFTER = /^(?:然后|之后)?我们?(?:就|才|会|将)*再|^(?:and )?then\b/iu;
 /** Done, not about to be: 我先跑了一遍. */
 const DONE = /已|刚|了(?!解)/u;
 /** Advice, an offer, a condition, a wait, a goodbye, or what is left for another time: what comes next is someone else's. */
