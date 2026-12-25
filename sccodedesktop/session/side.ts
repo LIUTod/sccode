@@ -21,6 +21,7 @@ import { runTurn, type Hand, type HandResult, type Live, type Model, type Reques
 
 import { copyAt, copyFact } from './copies.ts';
 import { give, put } from './give.ts';
+import { openLater } from './later.ts';
 import { renameOver } from './over.ts';
 import { recallHand, type RecallSetup } from './recall.ts';
 
@@ -64,7 +65,7 @@ export const ASIDE_KEPT = 'The person made a session of its own of this: it goes
 /** Seconds a command of a side question may take. */
 const TIMEOUT_S = 60;
 
-/** `broke`: a question ended because its record could not be written, and why; its end may not be among the lines. */
+/** `broke`: a question ended because its record could not be written, and why: its end is not among the lines, or words of the person's wait for their next one. */
 export type SideEvent = { readonly kind: 'line'; readonly line: Line } | { readonly kind: 'live'; readonly live: Live } | { readonly kind: 'broke'; readonly why: string };
 
 export interface Side {
@@ -111,10 +112,12 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
   const results: Fact[] = [];
   /** Why the record could not be written, until what is missing in it is there. */
   let broke: string | undefined;
-  /** Said by the person while it answers, until the record has it. */
+  /** Said by the person, until the record has it. */
   let waiting: readonly { readonly text: string; readonly typedAt: string }[] = [];
+  /** Of that, what the question begun last is made of. */
+  let asked: typeof waiting = [];
   const taken = (line: Line): void => {
-    if (line.kind === 'said' && line.typedAt !== undefined) waiting = waiting.filter((one) => one.typedAt !== line.typedAt || one.text !== line.text);
+    if (line.kind === 'said' && line.who === 'person') waiting = waiting.filter((one) => (line.typedAt === undefined ? !asked.includes(one) : one.typedAt !== line.typedAt || one.text !== line.text));
     hear({ kind: 'line', line });
   };
   const append = (fact: Fact): void => {
@@ -192,6 +195,45 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
     now,
   });
 
+  /** A question of all that waits. */
+  const begin = (): Promise<TurnEnd> => {
+    const its = new AbortController();
+    stop = its;
+    const answered = async (): Promise<TurnEnd> => {
+      settle();
+      const before = writer.lines().findLast((line) => line.kind === 'turn-start');
+      const after = before?.kind === 'turn-start' ? before.n : 0;
+      // Numbered on from the conversation's turns: its calls and these are in one request, and no two may share an id.
+      const n = after === 0 ? ground.from.turn + 1 : after + 1;
+      asked = waiting;
+      return runTurn({ n, after, by: 'person', said: { who: 'person', text: asked.map((one) => one.text).join('\n\n') } }, world(its.signal));
+    };
+    running = answered()
+      // Its end could not be written either.
+      .catch((error: unknown): TurnEnd => ({ reason: 'failed', error: error instanceof Error ? error.message : String(error) }))
+      .finally(() => {
+        its.abort();
+        running = undefined;
+        // Nothing it started outlives its answer.
+        shell.close('the side question was answered');
+        const why = broke;
+        if (why === undefined) {
+          // Words that came as it ended reached no step: they are the next question.
+          if (waiting.length > 0) void begin();
+          return;
+        }
+        // It broke at its record, and the next by itself could too, without end: what waits goes with the person's next.
+        try {
+          settle();
+        } catch {
+          // Written before that one.
+        }
+        // Whole again, with nothing waiting, its lines say all of it.
+        if (broke !== undefined || waiting.length > 0) hear({ kind: 'broke', why });
+      });
+    return running;
+  };
+
   const side: Side = {
     id,
     session: ground.from.session,
@@ -200,37 +242,9 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
     },
     lines: () => writer.lines(),
     ask(text) {
-      if (running !== undefined) {
-        waiting = [...waiting, { text, typedAt: now().toISOString() }];
-        return running;
-      }
-      stop = new AbortController();
-      const its = stop;
-      const answered = async (): Promise<TurnEnd> => {
-        settle();
-        const before = writer.lines().findLast((line) => line.kind === 'turn-start');
-        const after = before?.kind === 'turn-start' ? before.n : 0;
-        // Numbered on from the conversation's turns: its calls and these are in one request, and no two may share an id.
-        const n = after === 0 ? ground.from.turn + 1 : after + 1;
-        return runTurn({ n, after, by: 'person', said: { who: 'person', text } }, world(its.signal));
-      };
-      running = answered()
-        // Its end could not be written either.
-        .catch((error: unknown): TurnEnd => ({ reason: 'failed', error: error instanceof Error ? error.message : String(error) }))
-        .finally(() => {
-          its.abort();
-          running = undefined;
-          // Nothing it started outlives its answer.
-          shell.close('the side question was answered');
-          // Where it broke at its record, the next would too: what waits goes with the person's next question.
-          if (broke !== undefined) return hear({ kind: 'broke', why: broke });
-          if (waiting.length === 0) return;
-          // Words that came as it ended reached no step: they are the next question.
-          const late = waiting;
-          waiting = [];
-          void side.ask(late.map((one) => one.text).join('\n\n'));
-        });
-      return running;
+      // Asked again, it is among what waits.
+      if (running !== undefined || !waiting.some((one) => one.text === text)) waiting = [...waiting, { text, typedAt: now().toISOString() }];
+      return running ?? begin();
     },
     stop: () => stop?.abort(),
     keep() {
@@ -241,6 +255,9 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
       record({ kind: 'turn-start', n: before.n + 1, after: before.n, by: 'app' });
       record({ kind: 'said', who: 'app', text: ASIDE_KEPT });
       record({ kind: 'turn-end', n: before.n + 1, reason: 'done' });
+      // What its record did not take waits in the session.
+      const later = openLater(join(writer.folder.dir, 'later.json'), () => {});
+      for (const { text } of waiting) later.add(text);
       writer.close();
       renameOver(writer.folder.dir, sessionFolder(ground.home, id).dir);
       return id;

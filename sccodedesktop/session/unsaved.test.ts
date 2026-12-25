@@ -12,6 +12,7 @@ import type { Confinement } from '@sccode/hands';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
 import { openHost, type Host } from './host.ts';
+import { openLater } from './later.ts';
 import type { Notice, Request as Asks, Response } from './protocol.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
 import { ASIDE, openSide, STILL_RUNNING, type SideEvent } from './side.ts';
@@ -589,15 +590,16 @@ describe('what a face is told of it', () => {
 
 describe('a side question whose record cannot be written', () => {
   /** One beside a session that has answered, or whose call still runs; its answers are these. */
-  async function aside(answers: Answer[]) {
+  async function aside(answers: Answer[], also: (event: SideEvent) => void = () => {}) {
     const { session } = setup([() => said('Main.')]);
     await session.send('Do it.');
     const disk: Disk = { full: () => false, unsure: () => false };
     const heard: SideEvent[] = [];
     const requests: Request[] = [];
-    const side = openSide({ ...session.aside(), model: { ask: async (request) => (requests.push(request), answers.shift() ?? said('More.')) } }, (event) => heard.push(event), undefined, on(disk));
+    const ground = session.aside();
+    const side = openSide({ ...ground, model: { ask: async (request) => (requests.push(request), answers.shift() ?? said('More.')) } }, (event) => (heard.push(event), also(event)), undefined, on(disk));
     const told = (): number[] => heard.flatMap((event) => (event.kind === 'line' ? [event.line.line] : []));
-    return { side, disk, heard, told, requests };
+    return { side, disk, heard, told, requests, home: ground.home };
   }
   const READS = [{ tool: 'read', args: { path: 'a.txt' } }, { tool: 'read', args: { path: 'b.txt' } }];
 
@@ -623,33 +625,79 @@ describe('a side question whose record cannot be written', () => {
     await side.close();
   });
 
-  it('one that cannot begin is tried once; the next has the program\'s word of where it is asked, and only the person\'s words are theirs', async () => {
+  /** What the person said that its record has, and the program. */
+  const spoken = (lines: readonly Line[]): string[] => lines.flatMap((line) => (line.kind === 'said' && line.who !== 'agent' ? [`${line.who}: ${line.text ?? ''}`] : []));
+  const broke = (heard: readonly SideEvent[]): string[] => heard.flatMap((event) => (event.kind === 'broke' ? [event.why] : []));
+
+  it('one that cannot begin is tried once, and waits: it goes with the next, or is what is asked again', async () => {
     for (const refused of ['turn-start', 'said']) {
-      const { side, disk, requests } = await aside([]);
-      let tried = 0;
-      // Were it asked again and again by itself, it would go on for good: the disk takes it after a while.
-      disk.full = (fact) => fact.kind === refused && (tried += 1) < 30;
-      expect(await side.ask('Why?')).toEqual({ reason: 'failed', error: FULL });
-      await until(() => !side.running);
-      expect(tried).toBe(1);
-      expect(requests).toHaveLength(0);
-      disk.full = () => false;
-      expect(await side.ask('And then?')).toEqual({ reason: 'done' });
-      expect(side.lines().flatMap((line) => (line.kind === 'said' && line.who !== 'agent' ? [`${line.who}: ${line.text ?? ''}`] : []))).toEqual(['person: And then?', `app: ${ASIDE}`]);
-      expect(check(side.lines()).broken).toEqual([]);
-      await side.close();
+      for (const next of ['And then?', 'Why?']) {
+        const { side, disk, heard, requests } = await aside([]);
+        let tried = 0;
+        // Were it asked again and again by itself, it would go on for good: the disk takes it after a while.
+        disk.full = (fact) => fact.kind === refused && (tried += 1) < 30;
+        expect(await side.ask('Why?')).toEqual({ reason: 'failed', error: FULL });
+        await until(() => !side.running);
+        expect(tried).toBe(1);
+        expect(requests).toHaveLength(0);
+        expect(broke(heard)).toEqual([FULL]);
+        disk.full = () => false;
+        expect(await side.ask(next)).toEqual({ reason: 'done' });
+        expect(spoken(side.lines())).toEqual([`person: ${next === 'Why?' ? 'Why?' : 'Why?\n\nAnd then?'}`, `app: ${ASIDE}`]);
+        expect(check(side.lines()).broken).toEqual([]);
+        await side.close();
+      }
     }
   });
 
-  it('words that came while it answered, not in its record as it broke, go with the next question', async () => {
-    const { side, disk } = await aside([said('', READS)]);
+  it('words that came while it answered, not in its record as it broke, go with the next question, in their order', async () => {
+    const { side, disk, heard } = await aside([said('', READS)]);
     disk.full = (fact) => fact.kind === 'said' && fact.text === 'More to it.';
     const going = side.ask('Why?');
     void side.ask('More to it.');
+    void side.ask('And more.');
     expect(await going).toEqual({ reason: 'failed', error: FULL });
+    expect(broke(heard)).toEqual([FULL]);
     disk.full = () => false;
     expect(await side.ask('And then?')).toEqual({ reason: 'done' });
-    expect(side.lines().flatMap((line) => (line.kind === 'said' && line.who === 'person' ? [line.text] : []))).toEqual(['Why?', 'And then?', 'More to it.']);
+    expect(spoken(side.lines()).filter((one) => one.startsWith('person'))).toEqual(['person: Why?', 'person: More to it.\n\nAnd more.\n\nAnd then?']);
+    await side.close();
+  });
+
+  it('words that came as the answer ended, refused as they were to be the next question, wait as well', async () => {
+    let begun = 0;
+    // Said as the end is written: no step hears them.
+    const { side, disk, heard } = await aside([said('Because.')], (event) => {
+      if (event.kind === 'line' && event.line.kind === 'turn-end' && begun === 1) void side.ask('Late words.');
+    });
+    disk.full = (fact) => fact.kind === 'turn-start' && (begun += 1) === 2;
+    expect(await side.ask('Why?')).toEqual({ reason: 'done' });
+    await until(() => !side.running && begun === 2);
+    expect(broke(heard)).toEqual([FULL]);
+    expect(await side.ask('And then?')).toEqual({ reason: 'done' });
+    expect(spoken(side.lines()).filter((one) => one.startsWith('person'))).toEqual(['person: Why?', 'person: Late words.\n\nAnd then?']);
+    await side.close();
+  });
+
+  it('refused once and whole again as it ended, it failed for that and nothing more is told', async () => {
+    const { side, disk, heard } = await aside([said('', READS)]);
+    let full = true;
+    disk.full = (fact) => fact.kind === 'result' && full && !(full = false);
+    expect(await side.ask('Why?')).toEqual({ reason: 'failed', error: FULL });
+    expect(check(side.lines())).toEqual({ broken: [], unfinished: false });
+    expect(side.lines().at(-1)).toMatchObject({ kind: 'turn-end', reason: 'failed', error: FULL });
+    expect(broke(heard)).toEqual([]);
+    await side.close();
+  });
+
+  it('kept as a session while words of it wait, those wait in the session', async () => {
+    const { side, disk, home } = await aside([said('Because.')]);
+    await side.ask('Why?');
+    disk.full = (fact) => fact.kind === 'turn-start';
+    await side.ask('And then?');
+    disk.full = () => false;
+    const id = side.keep();
+    expect(openLater(join(sessionFolder(home, id).dir, 'later.json'), () => {}).list().map((one) => one.text)).toEqual(['And then?']);
     await side.close();
   });
 
