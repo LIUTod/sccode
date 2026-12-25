@@ -1,11 +1,11 @@
 /**
  * The program's words to the model (`said app`: English, written for the model) as the conversation shows them. What
  * the person would want to know there is one line in the window's words: a turn of the goal, a scheduled task, a turn
- * carried on after a restart or gone on with, an answer the model service cut off, a background command or a member that ended. What
+ * carried on after a restart or gone on with, an answer the model service cut off or that was no end, a background command or a member that ended. What
  * only the model needs (how full its memory is, the budget left, a setting changed, the person away, a handoff asked
  * for) is not shown: the window shows those states where they live, and an imported conversation at the top
  * (`imported.tsx`). The sentences matched are the core's own (`session/goal.ts`, `session/cutoff.ts`, `session/host.ts`,
- * `session/session.ts`, `session/allowance.ts`, `hands/jobs.ts`, `kernel/turn.ts`).
+ * `session/session.ts`, `session/allowance.ts`, `hands/jobs.ts`, `kernel/turn.ts`, `kernel/noend.ts`).
  */
 
 import { goneOnWith } from '@sccode/session/cutoff';
@@ -32,6 +32,7 @@ export function appWords(text: string): string | undefined {
   const scheduled = /^A scheduled task \([^)]*\)\. No one is watching this run\. ([\s\S]*)$/.exec(text);
   if (scheduled !== null) return t('定时任务：{task}', { task: scheduled[1]!.trim() });
   if (/^The model service cut that answer off/.test(text)) return t('回复达到模型的输出上限，已自动继续');
+  if (/^That answer (?:held a tool call written as words|came back empty|ended by naming a next step)/.test(text)) return t('回复未完成，已自动继续');
   const limit = dayLimitIn(text);
   if (limit !== undefined) return t('已达到定时任务的每日上限（{n} token），本次运行到此结束', { n: tokens(limit) });
   const restarted = /^sccode stopped at \S+ and started again at \S+; turn (\d+) did not finish\./.exec(text);

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { check, readLines, writeLine, type Fact } from '@sccode/home/format';
 
+import { announces } from './noend.ts';
 import { answer, fake, hand, sendable, type Fake } from './testing.ts';
 import { runTurn } from './turn.ts';
 import type { Answer, World } from './types.ts';
@@ -66,6 +67,13 @@ describe('a turn', () => {
     sound(f.facts);
   });
 
+  it('a name that leads somewhere else: said with the tools there are', async () => {
+    const f = fake([() => answer('', [{ tool: 'browser.open', args: {} }]), () => answer('From code, then.')], [hand('shell', async () => ({ ok: true }))]);
+    const world: World = { ...f.world, hands: { ...f.world.hands, elsewhere: (name) => (name === 'browser.open' ? 'It is in the library.' : undefined) } };
+    await runTurn({ n: 1, after: 0, by: 'person' }, world);
+    expect(f.facts.find((fact) => fact.kind === 'result')).toMatchObject({ ok: false, text: 'There is no tool named "browser.open". The tools are: shell. It is in the library.' });
+  });
+
   it('finds a hand not shown, by name, in the library', async () => {
     const web = hand('web', async () => ({ ok: true, text: 'page' }));
     const f = fake([() => answer('', [{ tool: 'web', args: {} }]), () => answer('Read it.')], [], [web]);
@@ -103,6 +111,67 @@ describe('a turn', () => {
     const g = fake([cut, cut, cut, () => answer('', [{ tool: 'shell', args: {} }]), cut, () => answer('Done.')], [hand('shell', async () => ({ ok: true, text: 'ok' }))]);
     expect(await runTurn({ n: 1, after: 0, by: 'person' }, g.world)).toEqual({ reason: 'done' });
   });
+
+  it('cut off again and again while writing a call, it ends as cut too, each call with its result; one written whole starts the count anew', async () => {
+    const half = (): Answer => answer('', [{ tool: 'write', argsText: '{"path":"a.html","content":"<html' }], 'cut');
+    const whole = (): Answer => answer('', [{ tool: 'write', args: { path: 'b' } }, { tool: 'write', argsText: '{"path":' }], 'cut');
+    const write = hand('write', async () => ({ ok: true, text: 'ok' }));
+    const f = fake([half, half, half, half], [write]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'cut' });
+    expect(f.requests).toHaveLength(4);
+    expect(f.facts.filter((fact) => fact.kind === 'result')).toHaveLength(4);
+    sound(f.facts);
+    const g = fake([half, half, half, whole, half, () => answer('Done.')], [write]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, g.world)).toEqual({ reason: 'done' });
+  });
+});
+
+describe('an answer that is no end', () => {
+  const told = (f: Fake): (string | undefined)[] => f.facts.flatMap((fact) => (fact.kind === 'said' && fact.who === 'app' ? [fact.text] : []));
+
+  it('a next step named and not taken: the model is told nothing of it was done, and the turn goes on', async () => {
+    const f = fake([() => answer('好的，我来看一下日志。'), () => answer('', [{ tool: 'read', args: {} }]), () => answer('日志里没有错误。')], [hand('read', async () => ({ ok: true, text: 'log' }))]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person', said: { who: 'person', text: '看看日志' } }, f.world)).toEqual({ reason: 'done' });
+    expect(told(f)).toEqual(['That answer ended by naming a next step, with no tool call in it: nothing of that step was done. The turn goes on.']);
+    expect(f.requests).toHaveLength(3);
+    sound(f.facts);
+  });
+
+  it('nothing at all, or only thinking: asked again, and the person has an answer', async () => {
+    const thought = (): Answer => ({ said: [{ type: 'think', text: 'All done' }], calls: [], cost: {}, finish: 'end' });
+    const f = fake([() => answer('', [{ tool: 'read', args: {} }]), () => answer(''), thought, () => answer('Both files are fixed.')], [hand('read', async () => ({ ok: true, text: 'ok' }))]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'done' });
+    expect(told(f)).toHaveLength(2);
+    expect(f.facts.findLast((fact) => fact.kind === 'said')).toMatchObject({ who: 'agent' });
+    sound(f.facts);
+  });
+
+  it('a call written as words: told that it reached no tool', async () => {
+    const f = fake([() => ({ ...answer('Reading it.'), written: true as const }), () => answer('Read.')]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'done' });
+    expect(told(f)[0]).toContain('written as words');
+  });
+
+  it('again and again, the turn ends all the same; a call in between starts the count anew', async () => {
+    const next = (): Answer => answer('Let me check the logs.');
+    const f = fake([next, next, next]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'done' });
+    expect(f.requests).toHaveLength(3);
+    const g = fake([next, next, () => answer('', [{ tool: 'read', args: {} }]), next, () => answer('Nothing in them.')], [hand('read', async () => ({ ok: true }))]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, g.world)).toEqual({ reason: 'done' });
+    expect(g.requests).toHaveLength(5);
+  });
+
+  it.each([
+    '好的，我来看一下。', '明白了。让我先看看日志', '接下来我先跑一下测试。', '正在处理…', '好，我这就去改', '问题在解析这一步，我现在修改 parse.ts。', '先从入口看起：',
+    'OK, let me check the logs.', "Found it. I'll fix the parser now.", 'Now let me run the tests', "I'm going to update the config.", 'Running the tests now', 'Here is what I will change:',
+  ])('is about to: %s', (text) => expect(announces(text)).toBe(true));
+
+  it.each([
+    '已修好，测试都通过了。', '我先跑了一遍测试，全部通过。', '我改好了。', '如果需要，我来补一下文档。', '要我现在去改吗？', '我先到这，有问题再找我。', '测试在后台运行，我等它结束。', '构建在后台运行，我稍后来看结果。', 'It runs; I will look later.', '现在运行 npm start 就能看到效果。', '下一步可以加上缓存。', '好的，以后都用 tab。',
+    'Done. Everything works.', "If you want, I'll update the docs.", 'Let me know if anything else breaks.', "I'll wait for the build to finish.", 'Run `npm test` to check it.', 'You can start it with npm start.', '端口是 5173。', 'It listens on http://localhost:5173',
+    'Put this in the file:\n\n```yaml\nservices:\n```',
+  ])('is an end: %s', (text) => expect(announces(text)).toBe(false));
 });
 
 describe('the person\'s hand', () => {

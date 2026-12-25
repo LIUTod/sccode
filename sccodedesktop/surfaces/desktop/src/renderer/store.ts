@@ -533,7 +533,8 @@ function heard(notice: Notice): void {
         void load(notice.session);
         return;
       }
-      const answered = notice.line.kind === 'said' && notice.line.who === 'agent';
+      // The program's words too: an answer nothing was kept of (a call written as words) is told of by them alone.
+      const answered = notice.line.kind === 'said' && (notice.line.who === 'agent' || notice.line.who === 'app');
       // A picture did not go: what is known of its model may have changed with the service's answer.
       if (notice.line.kind === 'model' && notice.line.unseen !== undefined) void refreshSettings();
       // A goal changes the permission by itself, and gives it back (`session/goal.ts`).

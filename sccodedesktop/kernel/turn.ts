@@ -1,11 +1,13 @@
 /**
  * One turn: ask the model, do what it says, until it stops, is stopped, fails, or the purse is empty.
- * No reminders, no loop detection, no modes: every decision about the work is
- * the model's; the kernel only carries it out and hands every fact over.
+ * No reminders, no modes: every decision about the work is the model's; the
+ * kernel only carries it out and hands every fact over, that an answer came
+ * back empty or named a step it did not take (`noend.ts`) among them.
  */
 
 import type { CallFact, Fact, FailureKind, TurnReason } from '@sccode/home/format';
 
+import { noEnd } from './noend.ts';
 import type { Answer, Failure, Hand, HandResult, ProposedCall, TurnEnd, TurnStart, World } from './types.ts';
 
 type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> : never) : never;
@@ -13,8 +15,12 @@ type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> : never) : n
 /** The last-resort result for a call the turn could not finish (the world broke). Never seen in a sound run. */
 export const NOT_RUN_ENDED = 'Not run: the turn ended first.';
 
-/** How often in a row an answer cut off without a call is gone on from: a model that never comes to an end is not paid for without one. */
+/**
+ * How often in a row the turn goes on after an answer nothing came of: one cut off (`CUTS`), and one that is no end
+ * (`noend.ts`). A model that never comes to an end is not paid for without one.
+ */
 const CUTS = 3;
+const NO_ENDS = 2;
 /** What the model is told when its answer was cut off without a call: where, what became of it, and that `what` goes on. */
 export function cutWords({ said, cost }: Pick<Answer, 'said' | 'cost'>, what = 'turn'): string {
   const at = cost.out === undefined ? '' : ` at ${cost.out.toLocaleString('en-US')} tokens`;
@@ -36,8 +42,8 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
   let calls = 0;
   /** Room was made for the question being asked: if it is still too big, making room again will not help. */
   let madeRoom = false;
-  /** Answers cut off one after another, without a call among them. */
-  let cuts = 0;
+  /** Answers one after another that nothing came of: no call that could be run, and no end. */
+  let idle = 0;
 
   const record = (fact: Draft): void => {
     const now = world.now().toISOString();
@@ -108,14 +114,14 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
       if (answer.calls.length === 0) {
         // The person spoke as the model finished: the turn goes on.
         if (heard() > 0) continue;
-        if (answer.finish !== 'cut') return end('done');
-        // Not the model's decision to stop: it goes on from there.
-        if (cuts >= CUTS) return end('cut');
-        cuts += 1;
-        record({ kind: 'said', who: 'app', text: cutWords(answer) });
+        // Cut off, it is not the model's decision to stop: it goes on from there.
+        const cut = answer.finish === 'cut';
+        const told = cut ? cutWords(answer) : noEnd(answer);
+        if (told === undefined || idle >= (cut ? CUTS : NO_ENDS)) return end(cut ? 'cut' : 'done');
+        idle += 1;
+        record({ kind: 'said', who: 'app', text: told });
         continue;
       }
-      cuts = 0;
 
       const step = answer.calls.map((proposed): CallFact & { readonly proposed: ProposedCall } => {
         calls += 1;
@@ -124,6 +130,10 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
       for (const { proposed: _proposed, at: _at, ...call } of step) record(call);
       await runStep(step, answer.finish === 'cut', world, record);
       if (signal.aborted) return end('stopped', { by: 'person' });
+      // Cut off again and again before a call was whole: nothing comes of asking on.
+      if (answer.finish !== 'cut' || step.some((call) => call.argsText === undefined)) idle = 0;
+      else if (idle < CUTS) idle += 1;
+      else return end('cut');
     }
   } catch (error) {
     // Not the model's failure and not a hand's (those become facts): the world broke. Still a well-formed record.
@@ -145,7 +155,8 @@ async function runStep(step: readonly (CallFact & { readonly proposed: ProposedC
     const hand = handOf(call.tool);
     if (hand === undefined) {
       const names = world.hands.offered().map((offered) => offered.name).join(', ');
-      return result({ ok: false, text: `There is no tool named "${call.tool}". The tools are: ${names}.` });
+      const elsewhere = world.hands.elsewhere?.(call.tool);
+      return result({ ok: false, text: `There is no tool named "${call.tool}". The tools are: ${names}.${elsewhere === undefined ? '' : ` ${elsewhere}`}` });
     }
     if (call.argsText !== undefined) {
       return result({

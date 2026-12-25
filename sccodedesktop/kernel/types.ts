@@ -51,6 +51,8 @@ export interface Answer {
   readonly calls: readonly ProposedCall[];
   readonly cost: Cost;
   readonly finish: 'end' | 'calls' | 'cut' | 'stopped';
+  /** It held a call written as words, which its service passed on as words: no tool was reached. */
+  readonly written?: true;
 }
 
 /** The model could not answer. Retrying a broken connection is the model's side's job; this is after it gave up. */
@@ -120,6 +122,8 @@ export interface Hands {
   offered(): readonly Hand[];
   /** A hand not shown, called by name (the library). */
   find(name: string): Hand | undefined;
+  /** Where a name that is no tool leads, in a sentence for the model; undefined when nowhere. */
+  elsewhere?(name: string): string | undefined;
 }
 
 /**

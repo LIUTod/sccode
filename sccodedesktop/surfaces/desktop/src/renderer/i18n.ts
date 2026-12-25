@@ -152,6 +152,8 @@ export const EN: Readonly<Record<string, string>> = {
   '成员 {name}': 'Member {name}',
   '定时任务：{task}': 'Scheduled task: {task}',
   '程序重启后继续第 {n} 轮': 'Turn {n} continued after a restart',
+  '回复未完成，已自动继续': 'The reply was unfinished; continued automatically',
+  '模型没有给出最终回复': 'The model gave no final reply',
   '回复达到模型的输出上限，已自动继续': 'The reply reached the model’s output limit; continued automatically',
   '导入的会话：{title}': 'Imported session: {title}',
   '后台命令已结束：{command}': 'Background command ended: {command}',

@@ -69,11 +69,11 @@ export const Foot = memo(function Foot({ turn, last }: FootProps) {
   const session = useStore((state) => state.active);
   const goes = useCanGoOn(session, turn, last);
   const took = turn.ended === undefined ? undefined : tookWords(Date.parse(turn.ended) - Date.parse(turn.started), getPrefs().language);
-  const line = turn.state === 'done' ? [took, ...(turn.steps > 0 ? [t('{n} 步', { n: turn.steps })] : [])].join(' · ') : turnLine(turn, getPrefs().language);
+  const line = turn.state === 'done' ? [...(turn.silent === true ? [t('模型没有给出最终回复')] : []), took, ...(turn.steps > 0 ? [t('{n} 步', { n: turn.steps })] : [])].join(' · ') : turnLine(turn, getPrefs().language);
   const said = wordsOf(turn);
   const limited = turn.state === 'budget' && turn.items.some((item) => item.kind === 'words' && item.who === 'app' && item.parts.some((part) => part.type === 'text' && dayLimitIn(part.text) !== undefined));
   return (
-    <div className={`foot${turn.state === 'done' ? '' : ' told'}`}>
+    <div className={`foot${turn.state === 'done' && turn.silent !== true ? '' : ' told'}`}>
       <div className="foot-line">
         <span>{line}</span>
         {turn.error === undefined ? null : <span className="ell">{turn.error}</span>}

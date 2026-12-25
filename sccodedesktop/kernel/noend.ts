@@ -1,0 +1,47 @@
+/**
+ * Whether an answer without a call ends the turn, as far as its form tells: it does, unless it holds nothing, a call
+ * written as words, or words that stop at a step they announce. The model takes that step for one under way, and the
+ * person is left waiting: what the model is told is only that nothing came of it. Whether the work is done stays the
+ * model's to say: asked again, it goes on or ends.
+ */
+
+import type { Answer } from './types.ts';
+
+/** What the model is told of an answer that is no end; undefined for one that is. */
+export function noEnd({ said, written }: Pick<Answer, 'said' | 'written'>): string | undefined {
+  if (written === true) return 'That answer held a tool call written as words: it reached no tool, and nothing of it was run. The turn goes on.';
+  const text = said.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+  if (text.trim() === '') return 'That answer came back empty: no words and no tool call. The turn goes on.';
+  if (announces(text)) return 'That answer ended by naming a next step, with no tool call in it: nothing of that step was done. The turn goes on.';
+  return undefined;
+}
+
+/** Whether words end at a step their writer is about to take: at a colon with nothing after it, or saying so of itself. */
+export function announces(text: string): boolean {
+  // Code at the end is what was to be shown, whatever its last line is.
+  if (/(?:```|~~~)\s*$/u.test(text)) return false;
+  const words = text.replace(/[\s*_`]+$/u, '');
+  if (/[:：]$/u.test(words)) return true;
+  if (/[?？]$/u.test(words)) return false;
+  const last = (words.split('\n').at(-1) ?? '').split(/[。！!？?]+(?=.)|\.\s+/u).at(-1) ?? '';
+  if (NOT_YET.test(last)) return false;
+  return last.split(/[，,；;、]/u).some((clause) => {
+    const said = clause.replace(/^[\s*_`>#\-–—]+/u, '');
+    return SAYS.some((one) => one.test(said)) && !DONE.test(said);
+  });
+}
+
+const WORK = '看|查|读|跑|改|写|测|试|装|找|搜|修|建|加|删|补|运行|执行|确认|处理|实现|验证|更新|打开|创建|生成|分析|排查|核对|梳理|整理|启动|重启|定位|对比|动手|开始|继续|调整|重构|了解|熟悉|做';
+const DOES = 'check|look|take a|run|start|begin|investigate|fix|update|read|search|open|try|inspect|review|test|write|create|add|implement|find|explore|examine|debug|verify|edit|change|install|build|make|fetch|analy[sz]e|rename|remove|move|refactor|set up|apply|trace|compare|continue|proceed|get|do';
+const SAYS: readonly RegExp[] = [
+  // Of itself, with a word for "now": 我来看一下, 接下来我先跑测试, 让我检查.
+  new RegExp(`^(?:那么?|现在|接下来|下面|下一步|首先|然后|接着)?(?:我们?(?:现在|接下来|下面)?(?:就|会|将|要|准备)?(?:这就|马上|立刻|立即|现在|先|来|去|开始|接着|继续|再)+|让我)[^。]{0,16}?(?:${WORK})`, 'u'),
+  // Without a word for itself, only what can be no advice: 正在处理, 马上改, 这就去看, 接下来修改.
+  new RegExp(`^(?:正在|马上|立刻|立即|这就|现在开始|接下来)(?:去|来)?[^。]{0,8}?(?:${WORK})`, 'u'),
+  new RegExp(`^(?:(?:ok(?:ay)?|sure|now|next|first|then|great|alright|so|and)\\s+)*(?:let me|let's|i'll|i’ll|i will|i'm going to|i’m going to|i am going to|i'm about to)\\s+(?:(?:now|first|then|next|just|also|quickly|start by|begin by|go ahead and)\\s+)*(?:${DOES})\\b`, 'iu'),
+  /^(?:now |next )?(?:checking|running|reading|looking|searching|fixing|updating|testing|writing|building|installing|opening|creating|starting)\b.*(?:\bnow|…|\.\.\.)$/iu,
+];
+/** Done, not about to be: 我先跑了一遍. */
+const DONE = /已|刚|了(?!解)/u;
+/** An offer, a condition, a wait or a goodbye: what comes next is someone else's. */
+const NOT_YET = /如果|要是|的话|是否|要不要|需要的?时候|可以|等|你|您|先到这|先这样|稍后|稍候|之后|以后|完成后|结束后|\b(?:if|whether|unless|once|when|until|wait|you|your|know|anytime|later|after|afterwards)\b/iu;

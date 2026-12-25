@@ -90,6 +90,8 @@ export interface TurnView {
   readonly continues?: number;
   readonly started: string;
   readonly ended?: string;
+  /** Done, and the model wrote no words at its end: there is no answer to read. */
+  readonly silent?: true;
   readonly items: readonly Item[];
   /** Calls the model made (not counting a script's own). */
   readonly steps: number;
@@ -145,6 +147,8 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
   let work: { kind: 'work'; calls: CallView[]; line: number } | undefined;
   /** How long the model thought for the answer that comes next. */
   let thinkMs: number | undefined;
+  /** The model's last answer has come, and no words of it so far. */
+  let wordless = false;
   const undos: Mutable<Transcript['undos'][number]>[] = [];
   /** Where the conversation stood at each point of the record, as it is read. */
   let standing = 0;
@@ -165,6 +169,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         letGo();
         if (open !== undefined) {
           open.state = line.reason;
+          if (line.reason === 'done' && wordless) open.silent = true;
           open.ended = line.at;
           if (line.error !== undefined) open.error = line.error;
           if (line.failure !== undefined) open.failure = line.failure;
@@ -179,6 +184,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         if (line.handoff !== true) letGo();
         open.items.push({ kind: 'words', who: line.who, parts: partsOf(line), at: line.at, line: line.line, ...(line.typedAt === undefined ? {} : { typedAt: line.typedAt }), ...(line.stopped === true ? { stopped: true } : {}), ...(line.who !== 'agent' || thinkMs === undefined ? {} : { thinkMs }), ...(line.handoff === true ? { handoff: true } : {}) });
         if (line.who === 'agent') thinkMs = undefined;
+        if (line.who === 'agent' && partsOf(line).some((part) => part.type === 'text' && part.text.trim() !== '')) wordless = false;
         work = undefined;
         break;
       case 'call': {
@@ -226,6 +232,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
       }
       case 'model':
         thinkMs = line.thinkMs;
+        wordless = line.finish === 'end';
         if (UNANSWERED.has(line.finish)) letGo();
         if (open !== undefined) open.tokens += (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
         break;

@@ -14,6 +14,20 @@ function record(...facts: Draft[]): Line[] {
 const turn = (n: number, after: number, ...inside: Draft[]): Draft[] => [{ kind: 'turn-start', n, after, by: 'person' }, { kind: 'said', who: 'person', text: `turn ${String(n)}` }, ...inside, { kind: 'turn-end', n, reason: 'done' }];
 
 describe('a turn as it reads', () => {
+  it('done without a word at its end: it says so; one that said something, or was stopped, does not', () => {
+    const work: Draft[] = [
+      { kind: 'model', in: 1, out: 1, finish: 'calls' },
+      { kind: 'said', who: 'agent', text: 'Looking.' },
+      { kind: 'call', id: 'c1.1', tool: 'shell', args: { command: 'ls' } },
+      { kind: 'gate', call: 'c1.1', allow: true, by: 'rule', rule: 'confined' },
+      { kind: 'result', call: 'c1.1', ok: true, text: 'a.ts', ms: 1 },
+    ];
+    const silent = (...last: Draft[]): unknown => transcript(record({ kind: 'session', format: 1, id: 's', project: '/p', app: 't', parent: null, from: null }, ...turn(1, 0, ...work, ...last))).turns[0]!.silent;
+    expect(silent({ kind: 'model', in: 1, out: 0, finish: 'end' })).toBe(true);
+    expect(silent({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: ' ' })).toBe(true);
+    expect(silent({ kind: 'model', in: 1, out: 1, finish: 'end' }, { kind: 'said', who: 'agent', text: 'Done.' })).toBeUndefined();
+  });
+
   it('words, and the work between them gathered into one segment per stretch', () => {
     const view = transcript(
       record(
