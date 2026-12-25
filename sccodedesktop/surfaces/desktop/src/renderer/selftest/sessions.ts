@@ -34,7 +34,7 @@ export const walk: AreaWalk = {
     'open-file-refused': '項目外的、沒有的文件，和不認得的編輯器，都不打開',
     'sessions-open-change': '改動窗口：在編輯器裡打開',
     'open-change-line': '帶著正在看的那一處的行號',
-    'sessions-bench': '工作台：等人的、在做的、項目，右邊是最近結束的',
+    'sessions-bench': '工作台：等人的、在做的、項目，右邊是最近結束的', 'bench-stands': '項目名字旁邊是它最急的一個狀態', 'bench-in-line': '沒有差一點點沒對上的', 'sessions-bench-wide': '寬窗口：要做的、項目、結束的和接下來的，各一欄', 'bench-three': '三欄，頂上對齊，之間有空', 'sessions-bench-wide-en': '寬窗口，淺色，英文', 'sessions-bench-en': '1000 寬，淺色，英文',
     'bench-waiting': '等人的幾件都在：批准、沒獲准的、受阻的目標',
     'bench-doing': '在做的說出待辦幾分之幾、正在做哪一步',
     'bench-ended': '最近結束：失敗的原因、錯過的，最多五行', 'bench-projects': '每個項目一行，只展開一個，最多四個會話',
@@ -261,6 +261,7 @@ export const walk: AreaWalk = {
     const own = other()?.dataset['session'] !== slow;
     await refreshReport(new Date(Date.now() - 14 * 3_600_000).toISOString());
     actions.activate(BENCH);
+    closeSmallWindow();
     await until(() => present('[data-sec="ended"]') && present('[data-sec="work"] .dot.running'), 8000);
     await until(() => /1\/4/.test(words('[data-sec="work"]')) && /sleep 12/.test(words('[data-sec="work"]')), 5000);
     await step('sessions-bench', [
@@ -274,7 +275,22 @@ export const walk: AreaWalk = {
       ['bench-next', () => soonest().length >= 3 && all('[data-sec="next"] li .grow > span:first-child').map((one) => one.textContent).join('\n') === soonest().join('\n') && soonest().includes('夜间测试')],
       ['bench-once', () => ((of) => of('ended').length > 0 && ((once) => new Set(once).size === once.length)([...of('work'), ...of('ended'), ...of('projects')]) && of('projects').every((one) => !of('waiting').includes(one)))((sec: string) => all(`[data-sec="${sec}"] li[data-of]`).map((one) => one.dataset['of']!))],
       ['bench-count', () => words('.rail-btn.home .count') === String(all('[data-sec="waiting"] li').length)],
+      ['bench-stands', () => document.querySelector(`.b-proj:has(li[data-of="${watched}"]) .b-name .dot, .b-proj .b-name .dot.waiting`) !== null],
+      ['bench-in-line', () => aligned('.bench')],
     ]);
+    // Wide: what is to be done, the projects, and what was and comes, each in a column of its own.
+    const size = [window.innerWidth, window.innerHeight] as const;
+    const tops = (): readonly DOMRect[] => all('.bench .stack').map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0);
+    const across = (): boolean => tops().length === 3 && new Set(tops().map((one) => one.top)).size === 1 && tops().every((one, n) => n === 0 || one.left >= tops()[n - 1]!.right + 24);
+    await sizeTo(1440, 900);
+    await step('sessions-bench-wide', [['bench-three', across], ['bench-in-line', () => aligned('.bench')]]);
+    setPrefs({ theme: 'light', language: 'en' });
+    await step('sessions-bench-wide-en', [['bench-three', across], ['bench-in-line', () => aligned('.bench')]]);
+    await sizeTo(...size);
+    await step('sessions-bench-en', [['bench-in-line', () => aligned('.bench')]]);
+    setPrefs({ theme: 'dark', language: 'zh' });
+    // Every word is drawn anew.
+    await pause(300);
     // Another project opened takes the place of the first; pressed again, none is open.
     const names = all('.b-name');
     names[1]?.click();
@@ -286,7 +302,7 @@ export const walk: AreaWalk = {
     const was = [window.innerWidth, window.innerHeight] as const;
     const page = (): HTMLElement | null => document.querySelector('.overview');
     const clear = (): boolean => {
-      const last = Math.max(...all('.bench-grid > .stack > :last-child').map((one) => one.getBoundingClientRect().bottom));
+      const last = Math.max(...all('.bench-grid .stack > :last-child').map((one) => one.getBoundingClientRect().bottom));
       return last <= (document.querySelector('.page')?.getBoundingClientRect().bottom ?? 0) - 24;
     };
     await sizeTo(760, 560);

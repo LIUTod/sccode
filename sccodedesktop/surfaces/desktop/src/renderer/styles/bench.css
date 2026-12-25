@@ -7,8 +7,21 @@
 
 .overview > .bench { max-width: var(--wide); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .bench-grid { display: grid; gap: 24px 32px; grid-template-columns: minmax(0, 1fr); }
+.b-doing { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 24px; }
+.bench-grid .stack:empty { display: none; }
 @container app (min-width: 760px) {
   .bench-grid:not(:has(> .stack:empty)) { grid-template-columns: minmax(0, 1fr) 256px; }
+}
+/* Wide: what is to be done now, the projects, and what was and comes, each in a column of its own; without one
+   of them there are two, no wider than is read across. `data-doing`: there is something to be done (`workbench.tsx`). */
+@container app (min-width: 1180px) {
+  .overview > .bench { max-width: 1000px; }
+  .overview > .bench:has(> .bench-grid[data-doing] > .stack:not(:empty)) { max-width: 1280px; }
+  .bench-grid[data-doing] > .b-doing { display: contents; }
+  .bench-grid[data-doing] > .b-doing > .stack:empty { display: block; }
+  .bench-grid:not([data-doing], :has(> .stack:empty)) { grid-template-columns: minmax(0, 1fr) 320px; }
+  .bench-grid[data-doing] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .bench-grid[data-doing]:not(:has(> .stack:empty)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 280px; }
 }
 .bench .sec h3 .count { height: auto; margin-left: 4px; padding: 0; background: none; color: var(--wait); font-size: 12px; line-height: inherit; }
 .bench .sec h3 .links { display: inline-flex; gap: 12px; }
@@ -23,16 +36,17 @@
 .bench-row:active { transform: none; }
 .bench-row:focus-visible { outline: none; }
 .bench-row:focus-visible::after { box-shadow: inset 0 0 0 2px var(--accent); }
-.bench-row .grow { flex: 1; min-width: 0; display: grid; }
-.bench-row .grow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
-.bench-row .grow > .why { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+:is(.bench-row, .b-name) .grow { flex: 1; min-width: 0; display: grid; }
+:is(.bench-row, .b-name) .grow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+:is(.bench-row, .b-name) .grow > .why { font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .bench-row > .time { flex: none; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 /* Of two lines, the dot belongs to the first: up by half a line and half of the smaller one's, less what parts them. */
 .bench-row:has(> .grow > .why) > .dot { translate: 0 -8px; }
 /* A dot has as much room as the ring of what runs: the titles of both kinds of rows are in line. */
 :is(.bench-row, .b-head) > .dot:not(.running) { margin: 0 2px; }
 
-.b-sheet { list-style: none; margin: 0; padding: 0; min-width: 0; border-radius: var(--r-well); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); }
+/* `--mark`: the room of what stands before a title: the ring of what runs, a dot, a project's arrow. */
+.b-sheet { --mark: 11px; list-style: none; margin: 0; padding: 0; min-width: 0; border-radius: var(--r-well); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); }
 .b-sheet > li { position: relative; min-width: 0; }
 .b-sheet > li + li { border-top: 1px solid var(--edge); }
 .b-sheet > li:has(> .bench-row) { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 8px 0 12px; transition: background var(--t-press) linear; }
@@ -59,20 +73,20 @@
 .b-acts > [data-act="open"] { margin-left: auto; }
 .b-said { font-size: 12px; color: var(--fg-3); }
 
-/* A project, and its sessions under it when it is open */
-.b-line { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 8px 0 4px; }
-.b-name { flex: 1; min-width: 0; height: var(--h-m); display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 14px; text-align: left; transition: background var(--t-press) linear; }
+/* A project, and its sessions under it when it is open. The names here and the titles of what waits and runs begin at one place. */
+.b-line { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 8px 0 4px; }
+.b-name { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 14px; text-align: left; transition: background var(--t-press) linear; }
 .b-name:hover { background: var(--hover); }
 .b-name:active { transform: none; }
-.b-name b { flex: 0 1 auto; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.b-name .ell { flex: 0 1 auto; min-width: 48px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.b-name > svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
+:is(.bench-row, .b-name) .grow > span:first-child:has(> .ell) { display: flex; align-items: center; gap: 8px; }
+.b-name b { min-width: 0; font-weight: 500; }
+.b-name > svg { flex: none; width: var(--mark); height: var(--mark); color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
 .b-name[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .b-in { list-style: none; margin: 0; padding: 0 8px 8px; display: grid; }
-.b-in > li { display: flex; min-width: 0; padding: 0 8px 0 24px; border-radius: var(--r-row); }
+.b-in > li { --lead: calc(4px + var(--mark) + 10px); display: flex; min-width: 0; padding: 0 8px 0 var(--lead); border-radius: var(--r-row); }
 .b-in > li:has(> .bench-row:hover) { background: var(--hover); }
 .b-in .bench-row { min-height: 32px; padding: 0; font-size: 13px; }
-.b-in .bench-row::after { inset: 0 -8px 0 -24px; }
+.b-in .bench-row::after { inset: 0 -8px 0 calc(-1 * var(--lead)); }
 .b-in .bench-row.all, .b-in > .none { font-size: 12px; line-height: 32px; color: var(--fg-3); }
 .b-in .bench-row.all:hover { color: var(--fg); }
 

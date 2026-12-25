@@ -1,13 +1,14 @@
 /**
  * The workbench: the first thing seen, and where work is set going again. What waits for the person is answered here
  * (`askrow.tsx`), what is at work can be stopped here, and each project opens to its sessions, its changes and a new
- * session. Beside them what has ended, what runs next, what is suggested, and in the first days something to begin with.
+ * session: beside these in a wide window, under them in another. In the last column what has ended, what runs next, what
+ * is suggested, and in the first days something to begin with.
  * Each session stands once. Nothing is written here: words go to a session, whose page says which project it is in. It
  * changes as things happen, and nothing moves under the pointer. Only what the host says: no zeros, and no place held for
  * what there is none of. Before the first task, the three steps to begin (`welcome.tsx`).
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ComputerView, SessionSummary } from '@sccode/session/protocol';
 import { longWords } from '@sccode/session/words';
@@ -19,7 +20,7 @@ import { projectOf } from './belongs.ts';
 import { failure } from './client.ts';
 import { everyWords } from './every.ts';
 import { useGitStates } from './gitstates.ts';
-import { folderNames } from './historyrows.ts';
+import { askingOf, folderNames, projectsStand } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { live } from './live.ts';
@@ -37,6 +38,7 @@ import { openTasks } from './taskview.ts';
 import { Welcome, useFirstRun } from './welcome.tsx';
 import { between, soon, stamp } from './when.ts';
 import { openSessions } from './sessionsview.ts';
+import { tilde } from './windows/projects.tsx';
 
 export const folderName = (path: string): string => path.split(/[\\/]/).filter((part) => part !== '').at(-1) ?? path;
 
@@ -61,14 +63,18 @@ export async function openFolder(): Promise<void> {
 /** Of the groups below: also drawn in the small window of the system's bar (`small.tsx`), which `leave`s for what opens in this one. */
 type Leaves = { readonly leave?: (() => void) | undefined };
 
-/** One row: a dot, what it is and a line about it, all of it the button that opens it; at its end what is said, or done, there. `about`: told on pointing at it. */
-export function Row({ of, dot, label, title, why, about = why, end, act, open, gone = false }: { /** The session it is of. */ readonly of?: string | undefined; readonly dot?: string | undefined; readonly label?: string | undefined; readonly title: string; readonly why?: string | undefined; readonly about?: string | undefined; readonly end?: ReactNode; readonly act?: ReactNode; readonly open: () => void; readonly gone?: boolean }) {
+/** One row: a dot, what it is and a line about it, all of it the button that opens it; at its end what is said, or done, there. `about`: told on pointing at it. `after`: the dot stands after the name, where not every row has one: the names stay in line. */
+export function Row({ of, dot, after = false, label, title, why, about = why, end, act, open, gone = false }: { /** The session it is of. */ readonly of?: string | undefined; readonly dot?: string | undefined; readonly after?: boolean; readonly label?: string | undefined; readonly title: string; readonly why?: string | undefined; readonly about?: string | undefined; readonly end?: ReactNode; readonly act?: ReactNode; readonly open: () => void; readonly gone?: boolean }) {
+  const state = dot === undefined ? null : <i className={`dot ${dot}`} role={label === undefined ? undefined : 'img'} aria-label={label} />;
   return (
     <li className={gone ? 'gone' : undefined} data-of={of}>
       <button type="button" className="bench-row" title={about === undefined ? title : `${title}\n${about}`} onClick={open}>
-        {dot === undefined ? null : <i className={`dot ${dot}`} role={label === undefined ? undefined : 'img'} aria-label={label} />}
+        {after ? null : state}
         <span className="grow">
-          <span>{title}</span>
+          <span>
+            {after ? <span className="ell">{title}</span> : title}
+            {after ? state : null}
+          </span>
           {why === undefined ? null : <span className="why">{why}</span>}
         </span>
         {end === undefined ? null : <span className="time">{end}</span>}
@@ -174,7 +180,9 @@ function Projects({ held }: { readonly held: Held<ProjectRow> }) {
   const paths = useMemo(() => held.rows.map((row) => row.key), [held.rows]);
   const git = useGitStates(paths);
   const names = folderNames(paths);
-  const running = new Set(summaries.flatMap((one) => (one.running ? [projectOf(one)] : [])));
+  const waiting = useWaiting();
+  const unread = useUnread();
+  const stands = useMemo(() => projectsStand(summaries, askingOf(waiting), unread), [summaries, waiting, unread]);
   const open = chosen !== undefined && (chosen === '' || paths.includes(chosen)) ? chosen : paths[0];
   const more = views.filter((one) => one.there).length > held.rows.length;
   return (
@@ -199,14 +207,20 @@ function Projects({ held }: { readonly held: Held<ProjectRow> }) {
             const state = its === undefined ? undefined : [its.branch, ...(its.changed > 0 ? [t('{n} 处未提交', { n: its.changed })] : [])].join(' · ');
             const name = names.get(path)!;
             const on = path === open;
+            const now = stands.get(path);
             return (
               <li key={path} className="b-proj" data-project={path}>
                 <div className="b-line">
                   <button type="button" className="b-name" aria-expanded={on} title={path} onClick={() => opened.set({ path: on ? '' : path })}>
                     <Icon name="right" />
-                    <b>{name}</b>
-                    {running.has(path) ? <i className="dot running" role="img" aria-label={t('运行中')} /> : null}
-                    {state === undefined ? null : <span className="ell">{state}</span>}
+                    <span className="grow">
+                      <span>
+                        <b className="ell">{name}</b>
+                        {now === undefined ? null : <i className={`dot ${now.dot}`} role="img" aria-label={now.label} title={now.label} />}
+                      </span>
+                      {/* Its room is there before it is known; where it is no repository, the folder it is in. */}
+                      <span className="why">{git[path] === undefined ? '\u00a0' : (state ?? tilde(path))}</span>
+                    </span>
                   </button>
                   {its === undefined || its.changed === 0 ? null : (
                     <button type="button" className="btn plain small" data-act="changes" title={t('在新会话中查看未提交的改动')} onClick={() => void reviewChanges(path)}>
@@ -248,7 +262,14 @@ const ENDED_LABELS: Readonly<Record<AwayRow['dot'], () => string>> = { ok: () =>
 const ENDED = 5;
 
 function Ended({ rows, told }: { readonly rows: readonly AwayRow[]; /** Some of them are from a time away, to be read as a whole. */ readonly told: boolean }) {
+  const summaries = useStore((state) => state.summaries);
+  const several = useStore((state) => state.projects.length > 1);
   if (rows.length === 0) return null;
+  /** The project of one, where there are others. */
+  const of = (session: string | undefined): string | undefined => {
+    const its = several && session !== undefined ? summaries.find((one) => one.id === session) : undefined;
+    return its === undefined ? undefined : folderName(projectOf(its));
+  };
   return (
     <section className="sec" data-sec="ended">
       <h3>
@@ -270,9 +291,10 @@ function Ended({ rows, told }: { readonly rows: readonly AwayRow[]; /** Some of 
             key={row.key}
             of={row.session}
             dot={row.fresh === true ? row.dot : undefined}
+            after
             label={ENDED_LABELS[row.dot]()}
             title={row.title}
-            why={`${stamp(row.at)} · ${row.why}`}
+            why={[stamp(row.at), of(row.session), row.why].filter((part) => part !== undefined).join(' · ')}
             act={
               row.changed === undefined ? null : (
                 <button type="button" className="icon" data-act="changes" aria-label={t('查看 {name} 的改动', { name: row.title })} title={t('查看改动')} onClick={() => void showChanges(row.session!, row.turn)}>
@@ -348,7 +370,7 @@ function Begin() {
   );
 }
 
-/** The groups of the first column, in their order. */
+/** What is to be done and where, in their order: in a wide window the projects have a column of their own. */
 const GROUPS = ['waiting', 'work', 'projects'] as const;
 type Group = { readonly key: (typeof GROUPS)[number] };
 
@@ -388,12 +410,21 @@ function Bench() {
   const projects = useStill(useMemo(() => projectRows(paths, summaries, placed, LATEST), [paths, summaries, placed]), inside);
   const [some, busy] = [waiting.rows.length > 0, work.rows.length > 0];
   const groups = useStill(useMemo((): readonly Group[] => GROUPS.filter((key) => key === 'projects' || (key === 'waiting' ? some : busy)).map((key) => ({ key })), [some, busy]), inside);
+  // A wide window has a column for what is to be done: it comes and goes while nobody is in any of them.
+  const column = useRef(false);
+  if (!inside && !beside.inside) column.current = some || busy;
+  const from = groups.rows.findIndex(({ key }) => key === 'projects');
   const kept = summaries.filter((one: SessionSummary) => one.archived === undefined).length;
   return (
     <div className="bench">
-      <div className="bench-grid">
-        <div className="stack" {...on}>
-          {groups.rows.map(({ key }) => (key === 'waiting' ? <Waiting key={key} held={waiting} /> : key === 'work' ? <AtWork key={key} held={work} /> : <Projects key={key} held={projects} />))}
+      <div className="bench-grid" data-doing={column.current || undefined}>
+        <div className="b-doing" {...on}>
+          {/* One that comes while the pointer is in here stands after the projects until it has gone, so they stay where they are. */}
+          {[groups.rows.slice(0, from), groups.rows.slice(from)].map((its, at) => (
+            <div key={at} className="stack">
+              {its.map(({ key }) => (key === 'waiting' ? <Waiting key={key} held={waiting} /> : key === 'work' ? <AtWork key={key} held={work} /> : <Projects key={key} held={projects} />))}
+            </div>
+          ))}
         </div>
         <div className="stack" {...beside.on}>
           <Ended rows={ended} told={away.some((row) => row.session === undefined || row.turn! > (been[row.session] ?? 0))} />

@@ -109,9 +109,11 @@ export function nearMisses(within = 'body'): string[] {
   const row = (a: Piece, b: Piece): boolean => Math.abs(a.middle - b.middle) < 6;
 
   // Left: the first words of a row, or those with nothing close before them.
-  const starts = all.filter((one) => placedByStart(one.one) && !all.some((other) => other !== one && row(one, other) && other.right <= one.left + 1 && one.left - other.right < 40)).map((one) => ({ at: one.left, name: one.words }));
+  const starts = all.filter((one) => placedByStart(one.one) && !all.some((other) => other !== one && row(one, other) && other.right <= one.left + 1 && one.left - other.right < 40)).map((one) => ({ at: one.left, end: one.right, name: one.words }));
   const lefts = columns(starts);
-  for (const { at, name } of starts) for (const [column, its] of lefts) if (near(at, column) && ![...lefts.keys()].some((have) => Math.abs(have - at) <= SAME && have > column)) said.push(`left: “${name}” ${round(at - column)} from “${its}” (${round(column)})`);
+  // Those that end at one place with all of a column were placed by their ends: times, numbers.
+  const byEnd = (end: number, column: number): boolean => starts.every((one) => Math.abs(one.at - column) > SAME || Math.abs(one.end - end) <= SAME);
+  for (const { at, end, name } of starts) for (const [column, its] of lefts) if (near(at, column) && !byEnd(end, column) && ![...lefts.keys()].some((have) => Math.abs(have - at) <= SAME && have > column)) said.push(`left: “${name}” ${round(at - column)} from “${its}” (${round(column)})`);
 
   // Right: what ends a row close to the end of what holds the rows.
   const side = root.getBoundingClientRect().right;
