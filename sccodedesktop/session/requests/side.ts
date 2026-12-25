@@ -52,8 +52,8 @@ export type Answers =
   /** What they wait for all the same: a step that cannot be half done. */
   | { readonly waits?: 'step' };
 export type Notices =
-  /** A side question at work: each fact of its record as it is written, and its words as they come. */
-  | { readonly notice: 'aside'; readonly session: string; readonly aside: string; readonly line?: Line; readonly live?: Live }
+  /** A side question at work: each fact of its record as it is written, and its words as they come. `problem`: it is over, its record not to be written, and why. */
+  | { readonly notice: 'aside'; readonly session: string; readonly aside: string; readonly line?: Line; readonly live?: Live; readonly problem?: string }
   /** The words waiting for after the turn changed: one was sent, or taken back. */
   | { readonly notice: 'later'; readonly session: string; readonly later: readonly LaterView[] };
 
@@ -114,7 +114,7 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
         }
         // Its words before what follows them.
         flush();
-        parts.tell({ notice: 'aside', session: session.id, aside: made.id, ...(event.kind === 'line' ? { line: event.line } : { live: event.live }) });
+        parts.tell({ notice: 'aside', session: session.id, aside: made.id, ...(event.kind === 'line' ? { line: event.line } : event.kind === 'live' ? { live: event.live } : { problem: event.why }) });
         if (event.kind === 'line' && event.line.kind === 'model') parts.spentBeside(session.id);
       },
       parts.now,

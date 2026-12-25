@@ -64,7 +64,8 @@ export const ASIDE_KEPT = 'The person made a session of its own of this: it goes
 /** Seconds a command of a side question may take. */
 const TIMEOUT_S = 60;
 
-export type SideEvent = { readonly kind: 'line'; readonly line: Line } | { readonly kind: 'live'; readonly live: Live };
+/** `broke`: a question ended because its record could not be written, and why; its end may not be among the lines. */
+export type SideEvent = { readonly kind: 'line'; readonly line: Line } | { readonly kind: 'live'; readonly live: Live } | { readonly kind: 'broke'; readonly why: string };
 
 export interface Side {
   readonly id: string;
@@ -222,7 +223,8 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
           // Nothing it started outlives its answer.
           shell.close('the side question was answered');
           // Where it broke at its record, the next would too: what waits goes with the person's next question.
-          if (broke !== undefined || waiting.length === 0) return;
+          if (broke !== undefined) return hear({ kind: 'broke', why: broke });
+          if (waiting.length === 0) return;
           // Words that came as it ended reached no step: they are the next question.
           const late = waiting;
           waiting = [];

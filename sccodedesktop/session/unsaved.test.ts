@@ -640,11 +640,12 @@ describe('a side question whose record cannot be written', () => {
 
   it('a question it broke off in is closed before the next, or as it is closed itself', async () => {
     for (const next of ['ask', 'keep', 'close'] as const) {
-      const { side, disk } = await aside([said('', READS)]);
+      const { side, disk, heard } = await aside([said('', READS)]);
       let on = false;
       disk.full = (fact) => (on ||= fact.kind === 'gate');
       expect(await side.ask('Why?')).toEqual({ reason: 'failed', error: FULL });
       expect(check(side.lines()).unfinished).toBe(true);
+      expect(heard.at(-1)).toEqual({ kind: 'broke', why: FULL });
       disk.full = () => false;
       if (next === 'ask') expect(await side.ask('And then?')).toEqual({ reason: 'done' });
       if (next === 'keep') side.keep();

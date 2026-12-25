@@ -20,7 +20,7 @@ export interface Talk {
   readonly thought: string;
   /** The question just asked, until the record has it. */
   readonly asked?: string | undefined;
-  /** It could not be asked at all. */
+  /** It could not be asked at all, or its record could not be written. */
   readonly problem?: string | undefined;
   readonly open: boolean;
 }
@@ -36,6 +36,7 @@ export function heardAside(talk: Talk, notice: AsideNotice): Talk {
     const spoken = line.kind === 'said' && line.who === 'agent';
     return { ...now, lines: [...now.lines, line], ...(spoken || line.kind === 'turn-end' ? { live: '', thought: '' } : {}), ...(line.kind === 'said' && line.who === 'person' ? { asked: undefined } : {}) };
   }
+  if (notice.problem !== undefined) return { ...now, problem: notice.problem };
   if (notice.live?.kind !== 'delta') return now;
   const { part } = notice.live;
   return part.type === 'text' ? { ...now, live: now.live + part.text } : part.type === 'think' ? { ...now, thought: now.thought + part.text } : now;
@@ -82,6 +83,8 @@ export function asideView(talk: Talk): AsideView {
     else questions.push({ key: `asked.${String(questions.length)}`, text: talk.asked, answer: '', calls: [], state: talk.problem === undefined ? 'running' : 'failed', ...(talk.problem === undefined ? {} : { error: talk.problem }) });
   }
   if (last?.state === 'running' && talk.live !== '') last.answer += `${last.answer === '' ? '' : '\n\n'}${talk.live}`;
+  // Its end may not be in the record: that could not be written.
+  if (last?.state === 'running' && talk.problem !== undefined) Object.assign(last, { state: 'failed', error: talk.problem });
   let spent = 0;
   const files = new Set<string>();
   for (const line of talk.lines) {

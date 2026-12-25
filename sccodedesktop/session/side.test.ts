@@ -1,6 +1,6 @@
 /** The side question, words for after the turn, and words for a handoff, through the host as a face asks for them. */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -145,6 +145,18 @@ describe('the side question', () => {
     expect(second).not.toBe(first);
     expect(texts(asked.aside[2]!)).toEqual(['Do it.', 'Main.', 'Three?', ASIDE]);
     expect(await ask({ kind: 'aside', session: 'x', aside: first, text: 'Again?' })).toMatchObject({ ok: false, error: `there is no side question ${first}` });
+  });
+
+  it('its record not to be written: the card is told why, and it is not left answering', async () => {
+    const { askAside, home, session, notices } = await setup(() => said('Main.'), () => {
+      const sides = sidesOf(home, session).sessions;
+      for (const id of readdirSync(sides)) rmSync(join(sides, id, 'writer.lock'));
+      return said('Yes.');
+    });
+    const aside = await askAside('Is it cancelled?');
+    const its = (): Extract<Notice, { notice: 'aside' }>[] => notices.flatMap((one) => (one.notice === 'aside' && one.aside === aside ? [one] : []));
+    await until(() => its().at(-1)?.problem !== undefined);
+    expect(its().at(-1)!.problem).toMatch(/^the record could not be written|^this session was taken over/);
   });
 
   it('stopped, only it stops', async () => {

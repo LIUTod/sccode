@@ -55,6 +55,18 @@ describe('a side question as its card shows it', () => {
     expect(failed).toMatchObject({ running: false, questions: [{ state: 'failed', error: 'the service is down' }] });
   });
 
+  it('one whose record could not be written failed for that, though nothing there says that it ended', () => {
+    const broke: AsideNotice = { notice: 'aside', session: 's', aside: 'x', problem: 'the record could not be written (ENOSPC)' };
+    for (const count of [0, 1, 3, 5]) {
+      const view = asideView(heardAside(after(count), broke));
+      expect(view).toMatchObject({ running: false, questions: [{ text: 'does it cancel the request?', state: 'failed', error: broke.problem }] });
+      expect(view.questions).toHaveLength(1);
+    }
+    // One waiting under it, that the record does not have either.
+    const two = asideView(heardAside({ ...after(5), asked: 'and in Python?' }, broke));
+    expect(two.questions.map((one) => [one.text, one.state])).toEqual([['does it cancel the request?', 'failed'], ['and in Python?', 'failed']]);
+  });
+
   it('what is told of an older one changes nothing', () => {
     const now = { ...NO_TALK, id: 'y', asked: 'new' };
     expect(heardAside(now, ANSWERED[0]!)).toBe(now);
