@@ -1,7 +1,7 @@
 /**
  * What nearly lines up. Texts of one column begin at one place, what stands at the ends of rows ends at one place, the
- * words of a row share a baseline, and a glyph stands at the middle of the words beside it. One that is off by a few
- * dots is not seen as another column but as a mistake; the measures here find those, and say where.
+ * words of a row share a baseline, and a glyph stands at the middle of the words beside it, as does a number on a round
+ * ground of its own. One that is off by a few dots is not seen as another column but as a mistake; the measures here find those, and say where.
  */
 
 import { bridge } from '../bridge.ts';
@@ -98,6 +98,15 @@ function placedByStart(one: Element): boolean {
   return true;
 }
 
+/** The small round ground of a number: how many there are, beside a name or on a glyph's corner. */
+function ground(one: Element): DOMRect | undefined {
+  const { backgroundColor, borderTopLeftRadius } = getComputedStyle(one);
+  const box = one.getBoundingClientRect();
+  return box.height <= 20 && backgroundColor !== 'rgba(0, 0, 0, 0)' && parseFloat(borderTopLeftRadius) * 2 >= box.height ? box : undefined;
+}
+/** How far a middle is from that of words: of their line, or of their letters. */
+const fromWords = (middle: number, words: Piece): number => Math.min(Math.abs(words.middle - middle), Math.abs(words.letter - middle));
+
 /** The least element that holds both. */
 function holds(a: Element, b: Element): Element {
   let at = a;
@@ -142,7 +151,18 @@ export function nearMisses(within = 'body'): string[] {
   // Baselines: words side by side in one row, not in two columns that stand beside one another.
   for (const [n, one] of all.entries()) {
     const beside = all.slice(n + 1).find((other) => row(one, other) && other.left >= one.right - 1 && other.left - one.right < 60 && holds(one.one, other.one).getBoundingClientRect().height < ROW);
-    if (beside !== undefined && near(one.base, beside.base)) said.push(`baseline: “${beside.words}” ${round(beside.base - one.base)} from “${one.words}”`);
+    if (beside === undefined) continue;
+    const [disc, words] = [ground(one.one) ?? ground(beside.one), ground(one.one) === undefined ? one : beside];
+    if (disc !== undefined) {
+      const middle = (disc.top + disc.bottom) / 2;
+      if (fromWords(middle, words) > 1.1) said.push(`number: ${round(middle - words.middle)} from the middle of “${words.words}”`);
+    } else if (near(one.base, beside.base)) said.push(`baseline: “${beside.words}” ${round(beside.base - one.base)} from “${one.words}”`);
+  }
+
+  // A number on a ground of its own: at the middle of it.
+  for (const one of all) {
+    const disc = ground(one.one);
+    if (disc !== undefined && fromWords((disc.top + disc.bottom) / 2, one) > 1.1) said.push(`number: “${one.words}” ${round(one.letter - (disc.top + disc.bottom) / 2)} from the middle of its ground`);
   }
 
   // A glyph and the words after it: at the middle of their line, or of their letters.
@@ -150,8 +170,9 @@ export function nearMisses(within = 'body'): string[] {
     const box = glyph.getBoundingClientRect();
     if (box.width < 8 || box.width > 24 || !glyph.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || away(glyph, box.top, box.bottom)) continue;
     const middle = (box.top + box.bottom) / 2;
-    const beside = all.find((one) => one.left >= box.right - 1 && one.left - box.right < 16 && Math.abs(one.middle - middle) < 8);
-    if (beside !== undefined && Math.min(Math.abs(beside.middle - middle), Math.abs(beside.letter - middle)) > 1.1) said.push(`glyph: ${round(middle - beside.middle)} from the middle of “${beside.words}”`);
+    // Not a number on its corner.
+    const beside = all.find((one) => one.left >= box.right - 1 && one.left - box.right < 16 && Math.abs(one.middle - middle) < 8 && !((ground(one.one)?.left ?? box.right) < box.right - 1));
+    if (beside !== undefined && fromWords(middle, beside) > 1.1) said.push(`glyph: ${round(middle - beside.middle)} from the middle of “${beside.words}”`);
   }
   return [...new Set(said)];
 }
