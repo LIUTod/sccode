@@ -6,7 +6,7 @@
  * Whether it works on this machine is found out by trying, once, with a small table of the same shape: a write
  * inside goes through; outside, into a wall, and a read of an unreadable file are refused. A sandbox inside another
  * sandbox, a missing bwrap, a system with no backend, a profile the system does not accept: all end in "not shut in",
- * with the reason.
+ * with the reason, and on Linux with what it would take.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -24,6 +24,8 @@ export interface Confinement {
   readonly offline?: true;
   /** Why it is not working, when it is not. */
   readonly why?: string;
+  /** What it would take on Linux: bwrap installed, or, it being there, an AppArmor profile that lets it: the system lets no other program make a user namespace of use. */
+  readonly needs?: 'bwrap' | 'profile';
   /** The command line that runs `argv` shut in to `places`; `argv` itself when nothing shuts it in. */
   wrap(argv: readonly string[], places: Places): string[];
 }
@@ -109,13 +111,26 @@ const backends = {
   bwrap: (argv: readonly string[], places: Places): string[] => ['bwrap', ...bwrapArguments(places), ...argv],
 };
 
-const none = (why: string): Confinement => ({ kind: 'none', working: false, why, wrap: (argv) => [...argv] });
+const none = (why: string, needs?: Confinement['needs']): Confinement => ({ kind: 'none', working: false, why, ...(needs === undefined ? {} : { needs }), wrap: (argv) => [...argv] });
+
+/**
+ * Whether only programs with an AppArmor profile that says so may make user namespaces of use (Ubuntu, from 24.04 on;
+ * the later ones bring bwrap's). Where this may not be read, that it is there is known, and it is on unless turned off.
+ */
+function onlyProfiled(proc: string): boolean {
+  const setting = join(proc, 'sys/kernel/apparmor_restrict_unprivileged_userns');
+  try {
+    return readFileSync(setting, 'utf8').trim() !== '0';
+  } catch {
+    return existsSync(setting);
+  }
+}
 
 /** Tries the backend for this system once, and says whether it held. */
-export function findConfinement(): Confinement {
-  const kind = process.platform === 'darwin' ? 'seatbelt' : process.platform === 'linux' ? 'bwrap' : undefined;
-  if (kind === undefined) return none(`nothing shuts commands in on ${process.platform} yet`);
-  if (kind === 'bwrap' && spawnSync('bwrap', ['--version']).status !== 0) return none('bwrap is not installed');
+export function findConfinement(platform: NodeJS.Platform = process.platform, proc = '/proc'): Confinement {
+  const kind = platform === 'darwin' ? 'seatbelt' : platform === 'linux' ? 'bwrap' : undefined;
+  if (kind === undefined) return none(`nothing shuts commands in on ${platform} yet`);
+  if (kind === 'bwrap' && spawnSync('bwrap', ['--version']).status !== 0) return none('bwrap is not installed', 'bwrap');
   const wrap = backends[kind];
   const inside = real(mkdtempSync(join(tmpdir(), 'sccode-lock-in-')));
   const outside = real(mkdtempSync(join(tmpdir(), 'sccode-lock-out-')));
@@ -144,7 +159,8 @@ export function findConfinement(): Confinement {
           : undefined;
     if (existsSync(join(inside, 'a')) && leaked === undefined) return { kind, working: true, ...(offline ? { offline } : {}), wrap };
     const said = `${String(ran.stderr ?? '')}${ran.error?.message ?? ''}`.trim().split('\n')[0] ?? '';
-    return none(leaked !== undefined ? `${kind} let ${leaked} through` : `${kind} could not start${said === '' ? '' : `: ${said}`}`);
+    if (leaked !== undefined) return none(`${kind} let ${leaked} through`);
+    return none(`${kind} could not start${said === '' ? '' : `: ${said}`}`, kind === 'bwrap' && onlyProfiled(proc) ? 'profile' : undefined);
   } finally {
     rmSync(inside, { recursive: true, force: true });
     rmSync(outside, { recursive: true, force: true });

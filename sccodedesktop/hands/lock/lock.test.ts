@@ -1,10 +1,10 @@
 /** The lock: the table, what each mode decides, and the sandbox rules made from it. */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { join, parse } from 'node:path';
+import { dirname, join, parse } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -750,6 +750,31 @@ describe('shutting commands in', () => {
   it(`on this machine it was tried, and says what it found (${here.kind}: ${here.working ? 'working' : (here.why ?? '')})`, () => {
     if (!here.working) expect(here.why ?? '').not.toBe('');
     expect(here.wrap(['echo', 'x'], places).at(-1)).toBe('x');
+  });
+
+  it.skipIf(process.platform === 'win32')('on Linux, not working: whether bwrap is not installed, or the system lets no program without a profile do what it needs, or neither', () => {
+    const root = folder('linux');
+    const path = process.env['PATH'];
+    const restricted = join(root, 'proc', 'sys', 'kernel', 'apparmor_restrict_unprivileged_userns');
+    mkdirSync(dirname(restricted), { recursive: true });
+    const tried = () => findConfinement('linux', join(root, 'proc'));
+    try {
+      process.env['PATH'] = root;
+      expect(tried()).toMatchObject({ kind: 'none', working: false, why: 'bwrap is not installed', needs: 'bwrap' });
+      writeFileSync(join(root, 'bwrap'), '#!/bin/sh\n[ "$1" = --version ] && exit 0\necho "bwrap: setting up uid map: Permission denied" >&2\nexit 1\n', { mode: 0o755 });
+      const why = 'bwrap could not start: bwrap: setting up uid map: Permission denied';
+      expect(tried()).toMatchObject({ working: false, why });
+      expect(tried()).not.toHaveProperty('needs');
+      writeFileSync(restricted, '0\n');
+      expect(tried()).not.toHaveProperty('needs');
+      writeFileSync(restricted, '1\n');
+      expect(tried()).toMatchObject({ working: false, why, needs: 'profile' });
+      // Only that it is there may be known.
+      chmodSync(restricted, 0o200);
+      expect(tried()).toMatchObject({ needs: 'profile' });
+    } finally {
+      process.env['PATH'] = path;
+    }
   });
 
   it.skipIf(!here.working)('where it works: outside refused; read-only keeps the work; the home cannot be written or carried off; keys hidden', () => {

@@ -337,6 +337,9 @@ export const words: Readonly<Record<string, string>> = {
   '关闭搜索': 'Close search',
   '搜索设置（{keys}）': 'Search settings ({keys})',
   '本机缺少沙箱组件：用系统的软件包管理器安装 bubblewrap，然后重新启动 sccode。': 'The sandbox component is missing: install bubblewrap with the system’s package manager, then restart sccode.',
+  'bubblewrap 已安装，但沙箱未能启动，原因见详情。': 'Bubblewrap is installed, but the sandbox could not start. The reason is under Details.',
+  'bubblewrap 已安装，但系统限制它使用用户命名空间。以下命令（Ubuntu 24.04）启用系统为它提供的 AppArmor 配置，其他程序的限制不变；完成后重新启动 sccode。启用后，部分 Flatpak 应用可能无法保存文件。':
+    'Bubblewrap is installed, but the system restricts its use of user namespaces. The following command (Ubuntu 24.04) turns on the AppArmor profile the system provides for it; other programs stay restricted. Then restart sccode. With the profile on, some Flatpak apps may be unable to save files.',
   'Windows 暂不支持沙箱。权限为「默认」时，每次运行命令前请求批准。': 'The sandbox is not available on Windows yet. With the “Default” permission mode, every command needs approval before it runs.',
   'macOS 自带沙箱组件。重新启动 sccode 后仍未开启时，附上系统信息反馈。': 'macOS includes the sandbox. If it is still off after restarting sccode, report it with the system information.',
   '沙箱': 'Sandbox',

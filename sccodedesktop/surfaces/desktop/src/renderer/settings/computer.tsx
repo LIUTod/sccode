@@ -6,6 +6,7 @@ import type { ComputerView } from '@sccode/session/protocol';
 
 import { useAnswer } from '../answer.ts';
 import { bridge } from '../bridge.ts';
+import { CopyWords } from '../ending.tsx';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { Part, Way } from '../sections.tsx';
@@ -13,6 +14,7 @@ import { actions } from '../store.ts';
 import { goTo } from './nav.ts';
 import { usePointed } from './parts.tsx';
 import { shortPath } from './paths.ts';
+import { howSandbox } from './sandbox.ts';
 
 interface Fact {
   readonly id: string;
@@ -21,13 +23,9 @@ interface Fact {
   readonly state: 'ok' | 'wait' | 'fact';
   readonly value: string;
   readonly detail?: string | undefined;
-  /** What to do about it, and what the system said. */
-  readonly more?: { readonly means: string; readonly how?: string; readonly raw?: readonly (readonly [string, string])[] };
+  /** What to do about it (`run`: in a terminal), and what the system said. */
+  readonly more?: { readonly means: string; readonly how?: string; readonly run?: string; readonly raw?: readonly (readonly [string, string])[] };
 }
-
-/** How to get the system's shutting-in to work, where it does not. */
-const howSandbox = (platform: string): string =>
-  platform === 'linux' ? t('本机缺少沙箱组件：用系统的软件包管理器安装 bubblewrap，然后重新启动 sccode。') : platform === 'win32' ? t('Windows 暂不支持沙箱。权限为「默认」时，每次运行命令前请求批准。') : t('macOS 自带沙箱组件。重新启动 sccode 后仍未开启时，附上系统信息反馈。');
 
 function factsOf(computer: ComputerView): Fact[] {
   const { sandbox, git, python, browser, shell, models, proxy, proxyFor, proxyUnusable } = computer;
@@ -39,7 +37,7 @@ function factsOf(computer: ComputerView): Fact[] {
           name: t('沙箱'),
           state: 'wait',
           value: t('未开启：命令可写入项目以外的位置'),
-          more: { means: t('命令及其启动的进程（包括 Python）不受系统限制：可写入项目以外的位置和 sccode 的数据目录，可读取已保存的密钥。权限规则、批准和文件工具的检查仍然生效。'), how: howSandbox(bridge.platform), raw: [['kind', sandbox.kind], ...(sandbox.why === undefined ? [] : [['why', sandbox.why] as const])] },
+          more: { means: t('命令及其启动的进程（包括 Python）不受系统限制：可写入项目以外的位置和 sccode 的数据目录，可读取已保存的密钥。权限规则、批准和文件工具的检查仍然生效。'), ...howSandbox(bridge.platform, sandbox.needs), raw: [['kind', sandbox.kind], ...(sandbox.why === undefined ? [] : [['why', sandbox.why] as const])] },
         },
     git
       ? { id: 'git', name: 'git', state: 'ok', value: t('已安装：撤销可还原命令修改的文件') }
@@ -58,6 +56,17 @@ function factsOf(computer: ComputerView): Fact[] {
     { id: 'shell', name: t('命令行'), state: 'fact', value: t('命令通过 {shell} 运行', { shell: shell.split(/[\\/]/).at(-1) ?? shell }), detail: shortPath(shell, bridge.platform) },
     models.ready ? { id: 'models', name: t('模型'), state: 'ok', value: t('已配置') } : { id: 'models', name: t('模型'), state: 'wait', value: t('未配置：接入一个模型后才能开始会话') },
   ];
+}
+
+function Command({ text }: { readonly text: string }) {
+  return (
+    <div className="fact-run">
+      <pre>{text}</pre>
+      <div className="acts">
+        <CopyWords text={() => text} label={t('复制命令')} icon />
+      </div>
+    </div>
+  );
 }
 
 const useComputer = () => useAnswer(() => actions.ask({ kind: 'computer' }), (answer) => ('computer' in answer ? answer.computer : undefined));
@@ -103,6 +112,7 @@ export function Computer() {
                     <p>{fact.more.how}</p>
                   </>
                 )}
+                {fact.more.run === undefined ? null : <Command text={fact.more.run} />}
                 {fact.more.raw === undefined ? null : (
                   <details>
                     <summary>

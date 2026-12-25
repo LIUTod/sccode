@@ -419,7 +419,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     const through = asked.flatMap(([host, way]) => (way.proxy === undefined ? [] : [host]));
     const unusable = byHand === undefined ? unusableProxy() : undefined;
     return {
-      sandbox: { working: confinement.working, kind: confinement.kind, ...(confinement.why === undefined ? {} : { why: confinement.why }) },
+      sandbox: { working: confinement.working, kind: confinement.kind, ...(confinement.why === undefined ? {} : { why: confinement.why }), ...(confinement.needs === undefined ? {} : { needs: confinement.needs }) },
       git: onPath(['git'], env) !== undefined,
       ...(python === undefined ? {} : { python }),
       ...(browser === undefined ? {} : { browser: browser.name }),

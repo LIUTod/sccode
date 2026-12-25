@@ -94,7 +94,8 @@ export interface SettingsView {
 /** What this computer gives sccode, each with what it means when it is missing. */
 export interface ComputerView {
   /** Commands shut in by the system, or why not. */
-  readonly sandbox: { readonly working: boolean; readonly kind: string; readonly why?: string };
+  /** `needs`: what it would take on Linux: bwrap, or, it being installed, an AppArmor profile that lets it. */
+  readonly sandbox: { readonly working: boolean; readonly kind: string; readonly why?: string; readonly needs?: 'bwrap' | 'profile' };
   /** Snapshots for undo and the history of what grows need it. */
   readonly git: boolean;
   /** The python hand needs it. */

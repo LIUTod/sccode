@@ -126,8 +126,8 @@ const config = (platform, arch, host, { names, checks, output }) => ({
   nsis: { oneClick: true, perMachine: false, allowElevation: false, deleteAppDataOnUninstall: false, differentialPackage: false, packElevateHelper: false, multiLanguageInstaller: true, installerLanguages: ['zh_CN', 'en_US'], include: join(here, 'scripts/installer.nsh'), shortcutName: 'sccode' },
   linux: { icon: join(dist, 'icons/icons'), executableName: 'sccode', category: 'Development', synopsis: 'sccode', maintainer: 'sccode <noreply@sccode.invalid>', vendor: 'sccode' },
   // The package of the app before this one goes when this one comes.
-  // What a tray icon needs goes by a new name in newer systems: either will do.
-  deb: { recommends: ['libayatana-appindicator3-1 | libappindicator3-1'], fpm: ['--replaces', FORMER_DEB, '--conflicts', FORMER_DEB, '--provides', FORMER_DEB] },
+  // What a tray icon needs goes by a new name in newer systems: either will do. bubblewrap: what shuts commands in.
+  deb: { recommends: ['libayatana-appindicator3-1 | libappindicator3-1', 'bubblewrap'], fpm: ['--replaces', FORMER_DEB, '--conflicts', FORMER_DEB, '--provides', FORMER_DEB] },
 });
 
 const bytes = (path) => (statSync(path).isDirectory() ? readdirSync(path, { withFileTypes: true }).reduce((sum, entry) => sum + (entry.isSymbolicLink() ? 0 : bytes(join(path, entry.name))), 0) : statSync(path).size);
