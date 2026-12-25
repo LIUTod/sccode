@@ -6,7 +6,7 @@
  * same on every computer. After a change on purpose: `npx vitest run session/request-sample.test.ts -u`.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -35,7 +35,12 @@ interface Shape {
   readonly confinement: Confinement;
   readonly more?: Partial<SessionSetup>;
 }
-const asGiven = (argv: readonly string[]): string[] => [...argv];
+/**
+ * The lock of the made-up computer, which shuts nothing in. It writes files through `/bin/sh`; where this computer has
+ * none, what comes in is written all the same: the model is told of the change, not of what made it.
+ */
+const COPY = "const { readFileSync, writeFileSync } = require('node:fs'); writeFileSync(process.argv[1], readFileSync(0));";
+const asGiven = (argv: readonly string[]): string[] => (argv[0] === '/bin/sh' && argv[3] === 'sccode-write' && !existsSync(argv[0]) ? [process.execPath, '-e', COPY, argv[4]!] : [...argv]);
 const MACOS: Shape = { computer: 'macOS 26.5 (arm64)', folder: '/Users/ada', between: '/', shell: '/bin/zsh', confinement: { kind: 'seatbelt', working: true, wrap: asGiven } };
 const LINUX: Shape = { computer: 'Linux 6.8.0-45-generic (x64)', folder: '/home/ada', between: '/', shell: '/bin/bash', confinement: { kind: 'bwrap', working: true, wrap: asGiven } };
 const WINDOWS: Shape = { computer: 'Windows 11 Pro (x64)', folder: 'C:\\Users\\Ada', between: '\\', shell: '/git/bin/bash.exe', confinement: { kind: 'none', working: false, why: 'nothing shuts commands in on win32 yet', wrap: asGiven } };
