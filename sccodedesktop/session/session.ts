@@ -1923,6 +1923,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       beforeAsking();
       return context();
     },
+    wakes: waking,
     async makeRoom(why) {
       const live = (event: Live): void => emit({ kind: 'live', event });
       if (why === 'soon') {

@@ -103,6 +103,22 @@ describe('background jobs', () => {
     expect(appSaid(session.lines())[0]).toMatch(/^Background job c1\.1 ended with exit code 0/);
   });
 
+  it('what the model says it does once a command it waits for has ended is no step left undone: the turn ends, and the command begins the next', async () => {
+    const wait = (wake: boolean) => () => shell({ command: 'while [ ! -e go ]; do sleep 0.05; done; echo ready', background: true, ...(wake ? { wake } : {}) });
+    const { session, requests, project } = setup([wait(true), () => said("The build runs. I'll check what it printed."), () => said('All is well.')]);
+    await session.send('Build it, then check it.');
+    expect(requests).toHaveLength(2);
+    expect(session.lines().find((line) => line.kind === 'turn-end')).not.toHaveProperty('left');
+    writeFileSync(join(project, 'go'), '');
+    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length === 2);
+    expect(session.lines().filter((line) => line.kind === 'turn-start')[1]).toMatchObject({ by: 'app' });
+    // One it did not ask to be woken by may never end: the step is asked for.
+    const other = setup([wait(false), () => said("The server runs. I'll open the page."), () => said('It is open.')]);
+    await other.session.send('Start it and look at the page.');
+    expect(other.requests).toHaveLength(3);
+    writeFileSync(join(other.project, 'go'), '');
+  });
+
   it('asked to wake, and ended while the turn was being closed: told of right after it, not when the person next speaks', async () => {
     // What follows a turn takes a while (what grew in the home is kept): here, until the job has ended.
     let project = '';

@@ -169,6 +169,8 @@ export interface World {
   context(): Request;
   /** The session's chance to make room (ask the model for a handoff, write `forgot`): before each question, and when the model said it is full. */
   makeRoom(why: 'soon' | 'full'): Promise<void>;
+  /** Whether something at work wakes the model as it ends: a step it names now, it takes then. */
+  wakes?(): boolean;
   /**
    * Every fact, in order. The session writes them to `records.jsonl`. Throws when one could not be written, which ends
    * the turn: a result it keeps, and writes before whatever comes next, for the call was made and is not made again.

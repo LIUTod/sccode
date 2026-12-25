@@ -208,6 +208,15 @@ describe('an answer that is no end', () => {
     expect(g.requests).toHaveLength(5);
   });
 
+  it('named a step while something at work wakes it: that is when it takes it, and the turn is over; an empty answer is none all the same', async () => {
+    const ended = async (first: string): Promise<readonly [unknown, number]> => {
+      const f = fake([() => answer(first), () => answer('Done.')]);
+      return [await runTurn({ n: 1, after: 0, by: 'person' }, { ...f.world, wakes: () => true }), f.requests.length];
+    };
+    expect(await ended("The build runs. I'll check what it printed.")).toEqual([{ reason: 'done' }, 1]);
+    expect(await ended('')).toEqual([{ reason: 'done' }, 2]);
+  });
+
   it('what its last answer left, in the end of the turn: a call written as words, nothing at all, or the step named before it had nothing more to say', async () => {
     const [next, nothing, written] = [(): Answer => answer('Let me check the logs.'), (): Answer => answer(''), (): Answer => ({ ...answer('Reading it.'), written: true as const })];
     const ended = async (...answers: (() => Answer)[]): Promise<unknown> => (await runTurn({ n: 1, after: 0, by: 'person' }, fake(answers, [hand('read', async () => ({ ok: true }))]).world)).left;

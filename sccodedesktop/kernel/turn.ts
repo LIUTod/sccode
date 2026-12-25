@@ -131,7 +131,8 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
         if (heard() > 0) continue;
         // Cut off, it is not the model's decision to stop: it goes on from there.
         const cut = answer.finish === 'cut';
-        const no = cut ? undefined : noEnd(answer);
+        const named = cut ? undefined : noEnd(answer);
+        const no = named?.left === 'named' && world.wakes?.() === true ? undefined : named;
         if (cut) left = 'cut';
         else if (no !== undefined && (left === undefined || no.left !== 'empty')) left = no.left;
         const told = cut ? cutWords(answer) : no?.told;
