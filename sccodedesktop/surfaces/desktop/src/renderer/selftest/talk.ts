@@ -1,6 +1,7 @@
 /** The conversation's walk: the thinking row, a link and its arrow on one line, a key waiting at the row's end, what was approved and how a turn ended in the middle, a new session from an earlier message. */
 
 import { bridge } from '../bridge.ts';
+import { goalNow } from '../goalview.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
@@ -66,18 +67,59 @@ async function goalAlone({ step }: Walk): Promise<void> {
   await pause(200);
   await step('talk-goal-none', [['talk-goal-says', () => line().includes('至少设定一项预算') && go()?.disabled === true]]);
   setField('.goal-line .goal-limit input', '10');
+  // Each part is read as a person writes a number; one that cannot be read is marked, and nothing is set with it.
+  const parts = (): readonly HTMLInputElement[] => all<HTMLInputElement>('.goal-line .goal-limit input');
+  const part = (n: number, value: string): void => setField(`.goal-line .goal-limit:nth-last-child(${String(3 - n)}) input`, value);
+  const marks = (): string => parts().map((one) => (one.getAttribute('aria-invalid') === 'true' ? 'x' : '-')).join('');
+  const read: boolean[] = [];
+  for (const [n, amount] of [[1, '20万'], [1, '200k'], [1, '200,000'], [2, '1,200'], [0, '1k']] as const) {
+    part(n, amount);
+    await pause(100);
+    read.push(parts()[n]?.value === amount && marks() === '---' && go()?.disabled === false);
+    part(n, n === 0 ? '10' : '');
+  }
+  await pause(100);
+  const unread: string[] = [];
+  for (const n of [0, 1, 2]) {
+    part(n, '12e');
+    await pause(100);
+    keyIn('Enter');
+    await pause(100);
+    unread.push(`${marks()} ${String(go()?.disabled)} ${String(line().includes('预算为大于 0 的整数'))} ${String(present('.goal-line'))}`);
+    if (n < 2) part(n, n === 0 ? '10' : '');
+  }
+  await step('talk-goal-unread', [
+    ['talk-goal-reads', () => read.every((one) => one)],
+    ['talk-goal-marked', () => unread.join('|') === ['x--', '-x-', '--x'].map((one) => `${one} true true true`).join('|')],
+    ['talk-in-line', () => aligned('.capsule')],
+  ]);
+  part(2, '');
+  // The arrows go up and down by one, and not under one.
+  parts()[0]?.focus();
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowDown']) parts()[0]?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  await until(() => turns()?.value === '11', 1000);
+  const up = turns()?.value;
+  part(0, '1');
+  await pause(100);
+  parts()[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  await pause(100);
+  const least = turns()?.value;
+  part(0, '10');
+  part(1, '20万');
+  await pause(100);
+  await step('talk-goal-read', [['talk-goal-arrows', () => up === '11' && least === '1'], ['talk-goal-even', () => even()], ['talk-in-line', () => aligned('.capsule')]]);
   // Another language draws the window anew; what is written stays.
   await sizeTo(480);
   setPrefs({ theme: 'light', language: 'en' });
   await pause(400);
   const inside = (): boolean => [...document.querySelectorAll('.goal-line > *, .goal-line .switch')].every((one) => { const at = one.getBoundingClientRect(); return at.left >= 0 && at.right <= innerWidth - 12; });
   /** Each number stands as far from its word as the others. */
-  const even = (): boolean => {
+  function even(): boolean {
     const ends = [document.querySelector('.goal-most'), ...document.querySelectorAll('.goal-limit > span:first-child')].map((one) => one?.getBoundingClientRect().right ?? 0);
     const begins = [...document.querySelectorAll('.goal-limit > input')].map((one) => one.getBoundingClientRect().left);
     const apart = begins.map((left, n) => left - ends[n]!);
     return apart.length === 3 && Math.max(...apart) - Math.min(...apart) <= 0.5;
-  };
+  }
   await step('talk-goal-english', [['talk-goal-fits', inside], ['talk-goal-even', even], ['talk-goal-mark', () => document.querySelector('.chip-fn')?.textContent === 'Goal' && box()?.value === 'look around'], ['talk-in-line', () => aligned('.capsule')]]);
   await sizeTo(380);
   setPrefs({ theme: 'dark', language: 'zh' });
@@ -102,7 +144,8 @@ async function goalAlone({ step }: Walk): Promise<void> {
   const asked = await until(() => getState().questions.some((question) => question.session === getState().active && question.kind === 'key') || !running(), 20_000) && running();
   await until(() => !running() && mode() === 'careful', 20_000);
   await pause(300);
-  await step('talk-goal-over', [['talk-goal-ran-auto', () => during === 'ask' && !asked], ['talk-goal-back', () => mode() === 'careful' && /默认/.test(document.querySelector('.pick.mode')?.textContent ?? '')]]);
+  const { budget } = goalNow(getState().sessions[here]) ?? {};
+  await step('talk-goal-over', [['talk-goal-limit', () => budget?.tokens === 200_000 && budget.turns === 1], ['talk-goal-ran-auto', () => during === 'ask' && !asked], ['talk-goal-back', () => mode() === 'careful' && /默认/.test(document.querySelector('.pick.mode')?.textContent ?? '')]]);
   const said = [...document.querySelectorAll('.msg.person .bubble')].map((one) => one.textContent);
   document.querySelector<HTMLButtonElement>('.capsule .pick.goal')?.click();
   await until(() => present('.pop.goal .goal-rounds'), 3000);
@@ -311,6 +354,7 @@ export const walk: AreaWalk = {
     'talk-goal-form': '打 `/goal …`：在輸入框裡寫，下面一行是預算', 'talk-goal-mark': '有「目标」的標記，字在輸入框裡', 'talk-goal-asks': '會話是「默认」時：寫明會暫停，開關關著', 'talk-goal-ten': '默認十輪：十格、數字十', 'talk-goal-under': '那一行和標記的左邊對齊', 'talk-goal-squares': '按一格就是幾輪', 'talk-goal-five': '五格、數字五', 'talk-goal-none': '一項預算都沒有', 'talk-goal-says': '那一行寫明，發送鍵按不了', 'talk-goal-auto': '開關打開：說明換成停止後恢復', 'talk-goal-kept': '換個會話再回來，寫的都在',
     'talk-goal-bare': '只打 /goal，再按退格', 'talk-goal-empty': '輸入框寫著要什麼，還不能發送', 'talk-goal-taken': '標記和那一行都沒有了', 'talk-goal-alone': '在做的時候：權限旁邊寫著「仅本目标」', 'talk-goal-only': '自动，只給這個目標', 'talk-goal-apart': '和權限、和牌子都不擠著', 'talk-goal-held': '小窗裡按「暂停」', 'talk-goal-rests': '停下了，權限恢復「默认」', 'talk-goal-goes-on': '按「继续」', 'talk-goal-again': '又在做，權限又是「自动」', 'talk-goal-ended': '打 /goal end', 'talk-goal-no-pill': '牌子和小窗都沒有了',
     'talk-goal-window': '做完一輪：小窗裡有各輪，對話裡有目標的話', 'talk-goal-said': '目標的話是人說的一個氣泡', 'talk-goal-rounds': '一輪一行，一輪一格', 'talk-goal-window-narrow': '開著時窗口變窄', 'talk-goal-in': '小窗整個在窗口裡', 'talk-goal-change': '編輯：在輸入框裡改', 'talk-goal-its': '目標的話和預算', 'talk-goal-left': '放下不改', 'talk-goal-back-words': '原來寫了一半的話回來了', 'talk-goal-asked': '有待批准時寫目標', 'talk-goal-both': '卡片和預算那一行都在', 'talk-goal-kept-apart': '回車是設定目標', 'talk-goal-soon': '有一輪在跑時設的目標：牌子馬上在，小窗說什麼時候開始', 'talk-goal-when': '「本轮结束后开始」，字是剛設的那句', 'talk-goal-not-begun': '開始之前結束它', 'talk-goal-none-ran': '這一輪完了，沒有目標的一輪跟著開始', 'talk-goal-not-no': '那一項仍在等批准，沒有被當成拒絕理由', 'talk-goal-on': '開關開著',
+    'talk-goal-unread': '預算裡寫了讀不出的數', 'talk-goal-reads': '20万、200k、200,000、1,200、1k 都讀得出，三格一樣', 'talk-goal-marked': '讀不出的那一格標出來，寫明原因，發送和回車都不設下', 'talk-goal-read': '預算寫成 20万', 'talk-goal-arrows': '上、下鍵加一減一，不小於一', 'talk-goal-limit': '設下的正是寫的：一輪、二十萬 token',
     'talk-goal-over': '目標停止後，權限恢復為「默认」', 'talk-goal-ran-auto': '在做的時候是「自动」，沒有請求批准', 'talk-goal-back': '輸入框下寫著「默认」',
     'talk-plus': '「+」的菜單', 'talk-plus-wide': '寬 340', 'talk-plus-mention': '第二項是引用文件或會話',
     'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-read': '提示有自己的實底，底下的字不透上來', 'talk-drop-gone': '鬆開後那一層沒了',

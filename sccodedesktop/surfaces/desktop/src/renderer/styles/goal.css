@@ -18,8 +18,7 @@
 .goal-line .goal-squares > i:not(.on) { width: 8px; background: radial-gradient(circle, var(--fg-3) 1px, transparent 1.5px); opacity: 0.6; }
 .goal-line .goal-squares:hover > i.on { box-shadow: inset 0 0 0 1.5px var(--fg-2); }
 .goal-limit { display: inline-flex; align-items: baseline; gap: 2px; }
-.goal-limit > input { field-sizing: content; min-width: 20px; max-width: 96px; height: 20px; margin: 0; padding: 0 4px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--fg); font: inherit; font-weight: 500; line-height: 20px; font-variant-numeric: tabular-nums; appearance: textfield; }
-.goal-limit > input::-webkit-inner-spin-button { display: none; }
+.goal-limit > input { field-sizing: content; min-width: 20px; max-width: 96px; height: 20px; margin: 0; padding: 0 4px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--fg); font: inherit; font-weight: 500; line-height: 20px; font-variant-numeric: tabular-nums; }
 .goal-limit > input::placeholder { color: var(--fg-2); font-weight: 400; opacity: 1; }
 .goal-limit > input:hover { background: var(--hover); }
 .goal-limit > input:focus { outline: none; background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent); }

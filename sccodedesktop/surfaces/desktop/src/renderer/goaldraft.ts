@@ -3,10 +3,12 @@
  * a goal has had, for its small window; and whose words it is in. Pure.
  */
 
-import { badBudget, type Goal, type GoalBudget } from '@sccode/session/goal';
+import type { Goal, GoalBudget } from '@sccode/session/goal';
 import { plainLine } from '@sccode/session/titles';
 import type { Item, TurnView } from '@sccode/session/transcript';
 import { meant } from '@sccode/session/words';
+
+import { amountOf } from './taskrows.ts';
 
 export interface GoalDraft {
   /** As typed; empty: no limit of its own. */
@@ -27,11 +29,15 @@ export const MOST_SQUARES = 20;
 export const NEW_GOAL: GoalDraft = { turns: '10', tokens: '', minutes: '', auto: false };
 export const draftFrom = ({ budget, before }: Goal, was: string): GoalDraft => ({ turns: String(budget.turns ?? ''), tokens: String(budget.tokens ?? ''), minutes: String(budget.minutes ?? ''), auto: before === 'careful', changes: true, ...(was.trim() === '' ? {} : { was }) });
 
-/** The budget as typed; `why`: what keeps it from being one. */
-export function budgetOf({ turns, tokens, minutes }: GoalDraft): { readonly budget: GoalBudget; readonly why?: 'none' | 'number' } {
-  const budget = Object.fromEntries(Object.entries({ turns, tokens, minutes }).flatMap(([part, typed]) => (typed.trim() === '' ? [] : [[part, Number(typed)]]))) as GoalBudget;
-  if (badBudget(budget) === undefined) return { budget };
-  return { budget, why: Object.keys(budget).length === 0 ? 'none' : 'number' };
+const PARTS = ['turns', 'tokens', 'minutes'] as const;
+
+/** The budget as typed, each part read as a person writes a number (`taskrows.ts`); `why`: what keeps it from being one; `unread`: the parts that are no number above zero, which are not in it. */
+export function budgetOf(draft: GoalDraft): { readonly budget: GoalBudget; readonly why?: 'none' | 'number'; readonly unread?: readonly (typeof PARTS)[number][] } {
+  const given = PARTS.filter((part) => draft[part].trim() !== '').map((part) => [part, amountOf(draft[part])] as const);
+  const budget: GoalBudget = Object.fromEntries(given.filter(([, amount]) => amount !== undefined));
+  const unread = given.flatMap(([part, amount]) => (amount === undefined ? [part] : []));
+  if (unread.length > 0) return { budget, why: 'number', unread };
+  return given.length === 0 ? { budget, why: 'none' } : { budget };
 }
 
 /** The goal the model set in one of these turns, in its words: `text` is one of them. The person's own is in no step. */

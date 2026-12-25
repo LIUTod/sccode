@@ -16,6 +16,13 @@ describe('the budget typed for a goal', () => {
     expect(budgetOf({ ...NEW_GOAL, turns: '', minutes: '30' })).toEqual({ budget: { minutes: 30 } });
     for (const turns of ['0', '-2', '1.5', 'ten']) expect(budgetOf({ ...NEW_GOAL, turns }).why).toBe('number');
   });
+  it('reads each part as a person writes a number', () => {
+    for (const part of ['turns', 'tokens', 'minutes'] as const) for (const typed of ['20万', '20 萬', '200k', '200,000']) expect(budgetOf({ ...NEW_GOAL, [part]: typed })).toEqual({ budget: { turns: 10, [part]: 200_000 } });
+  });
+  it('names each part that cannot be read, and is no budget with one', () => {
+    expect(budgetOf({ ...NEW_GOAL, tokens: '12e' })).toEqual({ budget: { turns: 10 }, why: 'number', unread: ['tokens'] });
+    expect(budgetOf({ ...NEW_GOAL, turns: '1e3', minutes: '两小时' })).toMatchObject({ why: 'number', unread: ['turns', 'minutes'] });
+  });
   it('is the budget it had, when a goal is changed', () => {
     expect(draftFrom(goal, '')).toEqual({ turns: '10', tokens: '200000', minutes: '', auto: false, changes: true });
     expect(draftFrom({ ...goal, before: 'careful' }, 'half a sentence')).toMatchObject({ auto: true, was: 'half a sentence' });
