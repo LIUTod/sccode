@@ -26,13 +26,15 @@ export function leftOne(error: unknown, deep = 0): boolean {
 export function patient(fetch: Fetch): Fetch {
   return async (input, init) => {
     for (let again = false; ; again = true) {
+      const given = getDefaultAutoSelectFamilyAttemptTimeout();
       try {
         return await fetch(input, init);
       } catch (error) {
         if (!leftOne(error)) throw error;
-        const longer = !again && getDefaultAutoSelectFamilyAttemptTimeout() < LONGER_MS;
+        // By what this one was given: of several asked at once, another may have failed first and changed it since.
+        const longer = given < LONGER_MS;
         setDefaultAutoSelectFamilyAttemptTimeout(longer ? LONGER_MS : USUAL_MS);
-        if (!longer || (input instanceof Request && input.body !== null) || init?.body instanceof ReadableStream) throw error;
+        if (!longer || again || (input instanceof Request && input.body !== null) || init?.body instanceof ReadableStream) throw error;
       }
     }
   };

@@ -21,8 +21,10 @@ const silent = (at = '1.1.1.1:443, 2001:db8::1:443'): Error => failed(Object.ass
 function network(fails: () => Error, far: boolean) {
   const given: number[] = [];
   const fetch = patient((async () => {
-    given.push(net.getDefaultAutoSelectFamilyAttemptTimeout());
-    if (!far || given.at(-1)! < 1000) throw fails();
+    const its = net.getDefaultAutoSelectFamilyAttemptTimeout();
+    given.push(its);
+    await Promise.resolve();
+    if (!far || its < 1000) throw fails();
     return new Response('ok');
   }) as typeof globalThis.fetch);
   return { given, ask: () => fetch('https://two.example/v1', { method: 'POST', body: '{}' }) };
@@ -33,6 +35,14 @@ it.each([['nothing leads to the other', left], ['the other stays silent', silent
   expect(await (await ask()).text()).toBe('ok');
   expect(await (await ask()).text()).toBe('ok');
   expect(given).toEqual([250, 2500, 2500]);
+});
+
+it('several asked at once, as by members: each is asked once more, and the time stays for those that come after', async () => {
+  const { given, ask } = network(left, true);
+  expect(await Promise.all([ask(), ask(), ask(), ask()].map(async (one) => (await one).status))).toEqual([200, 200, 200, 200]);
+  expect(given).toEqual([250, 250, 250, 250, 2500, 2500, 2500, 2500]);
+  await ask();
+  expect(given.at(-1)).toBe(2500);
 });
 
 it('not reached with more time either: that was not it, and the next request begins as before', async () => {
