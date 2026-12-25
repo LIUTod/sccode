@@ -145,7 +145,9 @@ async function links({ step }: Walk): Promise<void> {
   setPrefs({ theme: 'light', language: 'en' });
   actions.closeProblem();
   await pause(300);
-  mail?.click();
+  if (present('.to-latest')) one<HTMLButtonElement>('.to-latest')?.click();
+  await until(atEnd, 3000);
+  all('.md a.outward, .md a[href^="mailto:"]').at(-2)?.click();
   await until(() => present('.banner.card'), 3000);
   await step('answer-link-narrow', [['answer-fits', () => document.documentElement.scrollWidth <= innerWidth && whole('.banner.card') && /^[^\u4e00-\u9fff]+$/.test(said())]]);
   setPrefs({ theme: 'dark', language: 'zh' });
