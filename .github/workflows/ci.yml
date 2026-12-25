@@ -3,11 +3,13 @@ name: CI
 on:
   workflow_dispatch:
   pull_request:
+  # The command line's own checks: a push that leaves it as it was needs none of them. A tag is always checked.
   push:
     branches:
       - main
     tags:
       - 'v*'
+    paths: ['sccodecli/**', '.github/workflows/ci.yml']
 permissions:
   contents: read
 
