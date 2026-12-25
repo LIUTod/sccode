@@ -195,6 +195,7 @@ const REQUESTS = [
   'schedule-runs',
   'schedules',
   'search',
+  'seed-line',
   'send',
   'service-approve',
   'service-paste',

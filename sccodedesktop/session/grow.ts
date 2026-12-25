@@ -23,7 +23,7 @@ import { readNotes, repeatedCorrections, type Note } from '@sccode/ruler/memory'
 
 import { dayIn } from './clock.ts';
 import { askForDraft } from './draft.ts';
-import { apart, foundWords, judgeTrial, personLines, SEED_CHARACTERS, seedHash, seedLines, seedNow, TRIAL_TURNS, trialOf } from './trial.ts';
+import { apart, foundWords, judgeTrial, personLines, seedHash, seedLines, seedNow, tooLong, TRIAL_TURNS, trialOf } from './trial.ts';
 import { judged, personTurns, timesIn, turnOf } from './turns.ts';
 
 /** Corrections and decisions about the person or working together that begin a draft, when none was said twice. */
@@ -217,8 +217,7 @@ function checked(home: Home, evidence: Evidence, read: Answered): Omit<Draft, 'w
   if (changes.length > MOST_CHANGED) return `it changes ${String(changes.length)} lines; at most ${String(MOST_CHANGED)}`;
   const added = lines.reduce((sum, line) => sum + (line.put?.length ?? 0), 0);
   if (added > MOST_ADDED) return `it adds ${String(added)} characters; at most ${String(MOST_ADDED)}`;
-  if (text.length > SEED_CHARACTERS) return `the seed would be ${String(text.length)} characters; at most ${String(SEED_CHARACTERS)}`;
-  return { text, why, lines };
+  return tooLong(seedNow(home), text) ?? { text, why, lines };
 }
 
 export const SEED_CHANGED = 'the seed changed while the draft was made';

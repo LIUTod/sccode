@@ -18,7 +18,7 @@ import { growthSteps, growthView, openOffers, type GrowthStep, type GrowthView }
 import { habitsIn, sameTask } from '../habits.ts';
 import { holdsKey } from '../notes.ts';
 import { APP_SEED } from '../session.ts';
-import { beginTrial, judgeTrial, seedHash, seedNow, takeBackTrial, trialOf } from '../trial.ts';
+import { beginTrial, changeLine, judgeTrial, seedHash, seedNow, takeBackTrial, trialOf } from '../trial.ts';
 import { personTurns } from '../turns.ts';
 import { noteSpent } from '../usage.ts';
 import type { HostArea, HostParts } from './kit.ts';
@@ -32,6 +32,8 @@ export type Requests =
   | { readonly kind: 'growth-going'; readonly going: boolean }
   /** The person ends the trial under way: the old seed is back at once. */
   | { readonly kind: 'trial-back' }
+  /** The person changes a line of the seed (`trial.ts`, `changeLine`): other words, out without `now`, a new one before `at` without `was`. A trial under way ends by it. */
+  | { readonly kind: 'seed-line'; readonly at: number; readonly was?: string; readonly now?: string }
   /** The person's answer to an offer: yes makes the schedule. */
   | { readonly kind: 'offer'; readonly offer: string; readonly yes: boolean }
   /** The person puts back a skill that was set aside. */
@@ -129,7 +131,7 @@ export function growth(parts: GrowthParts): HostArea<Requests, Answers> {
   };
 
   return {
-    kinds: ['growth', 'growth-steps', 'growth-going', 'trial-back', 'offer', 'skill-back'],
+    kinds: ['growth', 'growth-steps', 'growth-going', 'trial-back', 'seed-line', 'offer', 'skill-back'],
 
     async handle(request) {
       switch (request.kind) {
@@ -148,6 +150,12 @@ export function growth(parts: GrowthParts): HostArea<Requests, Answers> {
         case 'trial-back':
           if (!(await takeBackTrial(home, history, now))) throw new Error('nothing is on trial');
           break;
+        case 'seed-line': {
+          const not = await changeLine(setup, request);
+          if (not !== undefined) throw new Error(not);
+          look = true;
+          break;
+        }
         case 'skill-back':
           if (!(await putBack(home, history, request.skill, now))) throw new Error(`${request.skill} is not set aside`);
           break;

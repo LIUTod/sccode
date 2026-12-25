@@ -232,6 +232,152 @@ describe('a whole life', () => {
   });
 });
 
+describe('one line of it, changed by the person', () => {
+  const rows = async (s: ReturnType<typeof setup>): Promise<string[]> => (await s.ask({ kind: 'growth' })).seed.rows.map((row) => row.text);
+
+  it('other words, out, and a new one; each is their change, and what was said before it is settled', async () => {
+    const s = setup();
+    await s.beat();
+    await s.ask({ kind: 'seed-line', at: 0, was: '- Mine.', now: '- Mine,\nreworded.' });
+    expect(readFileSync(s.home.seed, 'utf8')).toBe('- Mine, reworded.\n');
+    expect(readGrowth(s.home).at(-1)).toMatchObject({ kind: 'seed', by: 'person', change: expect.any(String) as string });
+    await s.ask({ kind: 'seed-line', at: 1, now: '- And this.' });
+    expect(await rows(s)).toEqual(['- Mine, reworded.', '- And this.']);
+    await s.ask({ kind: 'seed-line', at: 0, was: '- Mine, reworded.' });
+    expect(readFileSync(s.home.seed, 'utf8')).toBe('- And this.\n');
+    expect((await s.steps()).slice(0, 3).map((step) => [step.kind, step.by, step.can])).toEqual([['seed', 'person', 'revert'], ['seed', 'person', 'revert'], ['seed', 'person', 'revert']]);
+    // The next look finds nothing the host does not know.
+    const known = readGrowth(s.home).length;
+    await s.beat();
+    expect(readGrowth(s.home)).toHaveLength(known);
+  });
+
+  it('the note at its top and the way its lines end stay; one that is not there any more, a key, too much: nothing is changed', async () => {
+    const s = setup();
+    const text = '<!-- how it works -->\r\n\r\n# Before work\r\n- Mine.\r\n';
+    writeFileSync(s.home.seed, text);
+    await s.beat();
+    const { seed } = await s.ask({ kind: 'growth' });
+    expect(seed.rows).toMatchObject([{ text: '' }, { text: '# Before work' }, { text: '- Mine.' }].map((row, at) => ({ at, ...row })));
+    for (const [change, why] of [
+      [{ at: 2, was: '- Other.', now: '- Mine too.' }, 'that line is not there any more'],
+      [{ at: 9, was: '- Mine.' }, 'that line is not there any more'],
+      [{ at: 2, was: '- Mine.', now: '- password: hunter22-hunter22' }, 'it holds what looks like a key'],
+      [{ at: 2, was: '- Mine.', now: `- ${'x'.repeat(9000)}` }, 'the seed would be'],
+      [{ at: 2, was: '- Mine.', now: ' ' }, 'a line needs words'],
+    ] as const)
+      await expect(s.area.handle({ kind: 'seed-line', ...change })).rejects.toThrow(why);
+    expect(readFileSync(s.home.seed, 'utf8')).toBe(text);
+    await s.ask({ kind: 'seed-line', at: 2, was: '- Mine.', now: '- Mine too.' });
+    expect(readFileSync(s.home.seed, 'utf8')).toBe(text.replace('Mine.', 'Mine too.'));
+  });
+
+  it('one written by hand past the limit is made shorter line by line, and not longer', async () => {
+    const s = setup();
+    const long = Array.from({ length: 5 }, (_, n) => `- ${String(n)}${'x'.repeat(2000)}`);
+    writeFileSync(s.home.seed, `${long.join('\n')}\n`);
+    await s.beat();
+    await s.ask({ kind: 'seed-line', at: 4, was: long[4]! });
+    await s.ask({ kind: 'seed-line', at: 0, was: long[0]!, now: `- ${'y'.repeat(1900)}` });
+    expect(await rows(s)).toEqual([`- ${'y'.repeat(1900)}`, ...long.slice(1, 4)]);
+    writeFileSync(s.home.seed, `${long.join('\n')}\n`);
+    await s.beat();
+    await expect(s.area.handle({ kind: 'seed-line', at: 5, now: '- One more.' })).rejects.toThrow('the seed would be');
+    expect(await rows(s)).toEqual(long);
+  });
+
+  it('while a change is on trial: that ends, the seed as the person left it, and what is told of it says so', async () => {
+    const s = setup([draft(FIRST, 'w')]);
+    corrected(s.home);
+    await s.beat();
+    record(s.home, '2026-12-10T03:00:00Z', 5, 2);
+    s.to('2026-12-10T04:00:00Z');
+    expect(await s.ask({ kind: 'growth' })).not.toHaveProperty('ended');
+    const told = await s.ask({ kind: 'seed-line', at: 0, was: '- Mine.', now: '- Mine, reworded.' });
+    expect(readFileSync(s.home.seed, 'utf8')).toBe(`- Mine, reworded.\n${FIRST}\n`);
+    expect(trialOf(s.home)).toBeUndefined();
+    expect(told).not.toHaveProperty('trial');
+    expect(told.ended).toMatchObject({ lines: [{ put: FIRST }], ended: { to: 'person', by: 'person' }, before: { turns: TRIAL_TURNS, bad: 0 }, after: { turns: 5, bad: 2 } });
+    // Said on its own step too, beside the person's; the next look has nothing to add.
+    const [theirs, trial] = await s.steps();
+    expect(theirs).toMatchObject({ kind: 'seed', by: 'person', can: 'revert' });
+    expect(trial).toMatchObject({ kind: 'seed', by: 'app', trial: { ended: { to: 'person' } } });
+    const known = readGrowth(s.home).length;
+    await s.beat();
+    expect(readGrowth(s.home)).toHaveLength(known);
+  });
+
+  it('a trial that ended by a change taken back in the record, or one in the file, says so as well', async () => {
+    for (const change of [async (s: ReturnType<typeof setup>) => void (await s.history.revert((await s.steps()).find((step) => step.by === 'person')!.id, 'the person')), (s: ReturnType<typeof setup>) => Promise.resolve(writeFileSync(s.home.seed, `- Mine, in the file.\n${FIRST}\n`))]) {
+      const s = setup();
+      await s.beat();
+      await s.ask({ kind: 'seed-line', at: 0, was: '- Mine.', now: '- Mine, reworded.' });
+      expect(await beginTrial({ home: s.home, history: s.history!, now: s.now }, `- Mine, reworded.\n${FIRST}\n`, { by: 'agent', began: 'asked', why: 'w' })).toBeUndefined();
+      await s.beat();
+      expect(trialOf(s.home)).toBeDefined();
+      await change(s);
+      await s.beat();
+      expect(trialOf(s.home)).toBeUndefined();
+      expect((await s.ask({ kind: 'growth' })).ended).toMatchObject({ lines: [{ put: FIRST }], ended: { to: 'person', by: 'person' }, after: { turns: 0 } });
+      expect(readFileSync(s.home.seed, 'utf8')).toContain(FIRST);
+    }
+  });
+});
+
+describe('what a face is told of it', () => {
+  it('what the next change would be drafted from: how many of how many, in the person\'s words', async () => {
+    const s = setup();
+    await s.ask({ kind: 'growth-going', going: false });
+    corrected(s.home);
+    writeFileSync(join(s.home.notes, 'self.md'), '- 2026-12-09 · decision · Fewer tables. · by the person\n');
+    expect((await s.ask({ kind: 'growth' })).drafting).toMatchObject({ state: 'paused', notes: 3, of: 3, said: [{ text: 'tell me which files first', turn: 3 }, { text: 'which files first, I said', turn: 9 }, { text: '', note: 'Fewer tables.' }] });
+  });
+
+  it('each line with the change that put it there, its words and how its trial went; one of the person\'s own has none', async () => {
+    const s = setup([draft(FIRST, 'w')]);
+    corrected(s.home);
+    await s.beat();
+    expect((await s.ask({ kind: 'growth' })).seed.rows).toMatchObject([{ text: '- Mine.' }, { text: FIRST, from: { began: 'again', words: [{ turn: 3 }, { turn: 9 }] } }]);
+    record(s.home, '2026-12-10T03:00:00Z', TRIAL_TURNS, 1);
+    s.to('2026-12-10T05:00:00Z');
+    await s.beat();
+    const { rows } = (await s.ask({ kind: 'growth' })).seed;
+    expect(rows[0]).not.toHaveProperty('from');
+    expect(rows[1]!.from).toMatchObject({ ended: { to: 'kept', by: 'ruler' }, before: { turns: TRIAL_TURNS, bad: 0 }, after: { turns: TRIAL_TURNS, bad: 1 } });
+  });
+
+  it('a trial turn by turn on both sides, and with how many gone badly the old way comes back', async () => {
+    const s = setup([draft(FIRST, 'w')]);
+    corrected(s.home);
+    await s.beat();
+    const id = record(s.home, '2026-12-10T03:00:00Z', 5, 2);
+    s.to('2026-12-10T04:00:00Z');
+    await s.beat();
+    const { trial } = await s.ask({ kind: 'growth' });
+    expect(trial!.sides!.before).toHaveLength(TRIAL_TURNS);
+    expect(trial!.sides!.before.every((turn) => turn.why === undefined)).toBe(true);
+    expect(trial!.sides!.after.map((turn) => [turn.session, turn.turn, turn.why])).toEqual([[id, 1, ['stopped']], [id, 2, ['stopped']], [id, 3, undefined], [id, 4, undefined], [id, 5, undefined]]);
+    // None went badly before: the fourth in thirty is over one in ten.
+    expect(trial!.most).toBe(4);
+  });
+
+  it('a home written before: trials without their lines or notes, a verdict without its numbers', async () => {
+    const s = setup();
+    writeFileSync(s.home.seed, `- Mine.\n${FIRST}\n`);
+    writeFileSync(join(s.home.root, 'growth.jsonl'), [
+      { kind: 'trial', at: '2026-11-01T00:00:00.000Z', id: 't-old', by: 'agent', began: 'asked', why: 'They asked.', hash: 'x' },
+      { kind: 'verdict', at: '2026-11-02T00:00:00.000Z', trial: 't-old', to: 'kept', by: 'ruler', hash: 'x' },
+      { kind: 'trial', at: '2026-11-03T00:00:00.000Z', id: 't-two', by: 'program', began: 'gathered', why: 'w', hash: 'y', lines: [{ put: FIRST }] },
+      { kind: 'verdict', at: '2026-11-04T00:00:00.000Z', trial: 't-two', to: 'kept', by: 'ruler', hash: 'y' },
+    ].map((line) => `${JSON.stringify(line)}\n`).join(''));
+    const { seed } = await s.ask({ kind: 'growth' });
+    expect(seed.rows).toEqual([{ at: 0, text: '- Mine.' }, { at: 1, text: FIRST, from: { id: 't-two', at: '2026-11-03T00:00:00.000Z', by: 'program', began: 'gathered', words: [], ended: { at: '2026-11-04T00:00:00.000Z', to: 'kept', by: 'ruler' }, of: 20 } }]);
+    // One begun before `growth.jsonl` was kept: with what `trial.json` says.
+    writeFileSync(join(s.home.root, 'trial.json'), JSON.stringify({ started: '2026-12-09T00:00:00.000Z', previous: '- Mine.\n', seed: 'z', why: 'long ago' }));
+    expect((await s.ask({ kind: 'growth' })).trial).toMatchObject({ why: 'long ago', sides: { before: [], after: [] }, most: 4 });
+  });
+});
+
 describe('habits', () => {
   const daily = (home: Home): void => {
     for (const day of ['08', '09', '10']) record(home, `2026-12-${day}T01:00:00Z`, 1, 0, () => 'run last night\'s failed tests again and say why');

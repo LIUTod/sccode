@@ -16,7 +16,7 @@ import type { AskedAbout } from './asking.ts';
 import type { MemberView } from './crew.ts';
 
 export type { MemberView } from './crew.ts';
-export type { AgainstView, AsideView, GrowthStep, GrowthView, OfferView, SkillTrialView, TrialView, Words } from './grown.ts';
+export type { AgainstView, AsideView, GrowthStep, GrowthView, MarkView, OfferView, SkillTrialView, TrialView, Words } from './grown.ts';
 export type { NoteAbout, NotedReview, NoteEntry, NotesPage, NotesView } from './notebook.ts';
 export type { Personal } from './personal.ts';
 import type { Goal, GoalBudget } from './goal.ts';

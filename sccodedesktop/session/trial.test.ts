@@ -121,6 +121,13 @@ describe('the agent proposes', () => {
     expect(readFileSync(home.seed, 'utf8')).toBe('Old seed.\n');
   });
 
+  it('one that is past the limit already is made shorter, however far', async () => {
+    const { home, hand } = setup();
+    writeFileSync(home.seed, `Old seed.\n${'x'.repeat(SEED_CHARACTERS + 500)}\n`);
+    expect((await hand.run({ text: `Old seed.\n${'x'.repeat(SEED_CHARACTERS + 600)}`, why: 'say it more briefly' }, ctx)).text).toMatch(/^Not changed: the seed would be/);
+    expect((await hand.run({ text: `Old seed.\n${'x'.repeat(SEED_CHARACTERS + 100)}`, why: 'say it more briefly' }, ctx)).ok).toBe(true);
+  });
+
   it('nothing to change, no reason, or too long: not changed', async () => {
     const { hand } = setup();
     expect((await hand.run({ text: 'Old seed.', why: 'say it more briefly' }, ctx)).text).toBe('Not changed: that is the seed as it is.');

@@ -16,8 +16,8 @@ import { FRESH_NOTES, freshNotes, toDraft, type GrowSetup, type Waits } from './
 import { skillsOnTrial, turnIn, type SkillTrial } from './aside.ts';
 import { RETIRED } from './notes.ts';
 import { describeEvery } from './schedule.ts';
-import { seedNow, TRIAL_TURNS, trialNow } from './trial.ts';
-import { judged, personTurns, turnOf } from './turns.ts';
+import { rowsIn, seedNow, TRIAL_TURNS, trialNow, type TrialNow } from './trial.ts';
+import { judged, personTurns, turnOf, type TurnMark } from './turns.ts';
 
 /** What the person said, and where. */
 export interface Words {
@@ -33,6 +33,8 @@ export interface Words {
 export interface AgainstView extends Against {
   readonly words?: string;
 }
+/** A turn a trial is judged by, with the words it began with when it went badly. */
+export type MarkView = TurnMark & { readonly words?: string };
 
 export interface TrialView {
   readonly id: string;
@@ -50,6 +52,17 @@ export interface TrialView {
   readonly before?: TurnCount;
   readonly after?: TurnCount;
   readonly against: readonly AgainstView[];
+  /** While it runs: the turns of both sides one by one, and with how many things gone badly the old seed is back. */
+  readonly sides?: { readonly before: readonly MarkView[]; readonly after: readonly MarkView[] };
+  readonly most?: number;
+}
+
+/** A line of the seed as it is; `from`: the change that put it there, on trial or kept, with the words this line rests on. None: the person wrote it, or it came with it. */
+export interface SeedRow {
+  /** Which line it is, from the top without the note there. */
+  readonly at: number;
+  readonly text: string;
+  readonly from?: Pick<TrialView, 'id' | 'at' | 'by' | 'began' | 'words' | 'ended' | 'of' | 'before' | 'after'>;
 }
 
 export interface OfferView {
@@ -74,6 +87,8 @@ export interface GrowthView {
     /** Corrections and decisions about working together since the seed last changed for good, of how many begin one. */
     readonly notes: number;
     readonly of: number;
+    /** What the person said that they were made of, the latest last. */
+    readonly said: readonly Words[];
     /** Turns there are to judge a change by, and how many it takes. */
     readonly turns: number;
     readonly turnsOf: number;
@@ -82,8 +97,10 @@ export interface GrowthView {
     /** The last time one was drafted: what it cost, and why it was not used, when it was not. */
     readonly last?: { readonly at: string; readonly tokens: number; readonly refused?: string };
   };
-  readonly seed: { readonly path: string; readonly text: string };
+  readonly seed: { readonly path: string; readonly text: string; readonly rows: readonly SeedRow[] };
   readonly trial?: TrialView;
+  /** None is running: the last there was, with how it ended. */
+  readonly ended?: TrialView;
   /** Stopped: the trials taken back in a row. */
   readonly back: readonly TrialView[];
   readonly offers: readonly OfferView[];
@@ -146,10 +163,15 @@ export function turnWords(home: Home, session: string, turn: number): Words[] {
   return found === undefined || found.words.trim() === '' ? [] : [{ text: short(found.words), session, turn }];
 }
 
-const againstView = (home: Home, against: readonly Against[]): AgainstView[] => against.map((one) => {
+const beginning = (home: Home, one: Pick<Against, 'session' | 'turn'>): { readonly words?: string } => {
   const words = turnOf(home, one.session, one.turn)?.words ?? '';
-  return { ...one, ...(words === '' ? {} : { words: short(words) }) };
-});
+  return words === '' ? {} : { words: short(words) };
+};
+const againstView = (home: Home, against: readonly Against[]): AgainstView[] => against.map((one) => ({ ...one, ...beginning(home, one) }));
+const sidesView = (home: Home, now: TrialNow): Pick<TrialView, 'sides' | 'most'> => {
+  const marks = (turns: readonly TurnMark[]): MarkView[] => turns.map((one) => (one.why === undefined ? one : { ...one, ...beginning(home, one) }));
+  return { sides: { before: marks(now.sides.before), after: marks(now.sides.after) }, ...(now.most === undefined ? {} : { most: now.most }) };
+};
 
 function trialView(home: Home, trial: TrialLine, verdict: VerdictLine | undefined): TrialView {
   const words = trial.from === undefined ? (trial.given ?? []).map((row) => wordsOf(row) ?? { text: row }) : turnWords(home, trial.from.session, trial.from.turn);
@@ -171,7 +193,35 @@ function trialView(home: Home, trial: TrialLine, verdict: VerdictLine | undefine
     ...(counts?.before === undefined ? {} : { before: counts.before }),
     ...(counts?.after === undefined ? {} : { after: counts.after }),
     against: againstView(home, counts?.against ?? []),
+    ...(now === undefined ? {} : sidesView(home, now)),
   };
+}
+
+/** The seed line by line, each with the last change that put it there and stands. */
+function seedRows(home: Home, all: ReturnType<typeof trials>): SeedRow[] {
+  const put = new Map<string, { readonly trial: (typeof all)[number]; readonly line: SeedLine }>();
+  for (const trial of all) if (trial.verdict?.to !== 'back') for (const line of trial.line.lines ?? []) if (line.put !== undefined) put.set(line.put.trimEnd(), { trial, line });
+  return rowsIn(seedNow(home)).map((text, at): SeedRow => {
+    const found = put.get(text.trimEnd());
+    if (found === undefined || text.trim() === '') return { at, text };
+    const { line, verdict } = found.trial;
+    const given = line.from === undefined ? (found.line.notes ?? []).flatMap((n) => (line.given?.[n] === undefined ? [] : [wordsOf(line.given[n]) ?? { text: line.given[n] }])) : turnWords(home, line.from.session, line.from.turn);
+    return {
+      at,
+      text,
+      from: {
+        id: line.id,
+        at: line.at,
+        by: line.by,
+        began: line.began,
+        words: given,
+        ...(verdict === undefined ? {} : { ended: { at: verdict.at, to: verdict.to, by: verdict.by } }),
+        of: verdict === undefined ? TRIAL_TURNS : (verdict.of ?? TURNS_THEN),
+        ...(verdict?.before === undefined ? {} : { before: verdict.before }),
+        ...(verdict?.after === undefined ? {} : { after: verdict.after }),
+      },
+    };
+  });
 }
 
 /** Every trial, with how it ended, in order. */
@@ -209,6 +259,8 @@ export async function growthView(setup: GrowSetup, drafting: boolean): Promise<G
   const all = trials(home, lines);
   const running = trialNow(home);
   const trial = running === undefined ? undefined : all.find(({ line, verdict }) => verdict === undefined && line.id === running.id);
+  const over = all.at(-1);
+  const { together } = freshNotes(setup);
   const last = lines.findLast((line) => line.kind === 'refused' || (line.kind === 'trial' && line.by === 'program'));
   return {
     drafting: {
@@ -216,20 +268,23 @@ export async function growthView(setup: GrowSetup, drafting: boolean): Promise<G
       ...(state.since === undefined ? {} : { since: state.since }),
       ...(drafting ? { now: true as const } : {}),
       ...('waits' in due ? { waits: due.waits } : {}),
-      notes: freshNotes(setup).together.length,
+      notes: together.length,
       of: FRESH_NOTES,
+      said: together.slice(-FRESH_NOTES).flatMap(({ line }) => wordsOf(line) ?? []),
       turns: Math.min(TRIAL_TURNS, personTurns(home).filter(judged).length),
       turnsOf: TRIAL_TURNS,
       ...(lines.some((line) => line.kind === 'trial') ? { tried: true as const } : {}),
       ...(last?.kind === 'refused' ? { last: { at: last.at, tokens: last.tokens, refused: last.why } } : last?.kind === 'trial' ? { last: { at: last.at, tokens: last.tokens ?? 0 } } : {}),
     },
-    seed: { path: home.seed, text: seedNow(home) },
+    seed: { path: home.seed, text: seedNow(home), rows: seedRows(home, all) },
     // One begun before its beginning was kept in `growth.jsonl` still shows, with what `trial.json` says.
     ...(trial !== undefined
       ? { trial: trialView(home, trial.line, undefined) }
       : running !== undefined
-        ? { trial: { id: running.id ?? '', at: running.started, by: 'agent' as const, began: 'asked' as const, why: running.why, lines: [], words: [], of: running.of, before: running.before, after: running.after, against: againstView(home, running.against) } }
-        : {}),
+        ? { trial: { id: running.id ?? '', at: running.started, by: 'agent' as const, began: 'asked' as const, why: running.why, lines: [], words: [], of: running.of, before: running.before, after: running.after, against: againstView(home, running.against), ...sidesView(home, running) } }
+        : over?.verdict === undefined
+          ? {}
+          : { ended: trialView(home, over.line, over.verdict) }),
     back: state.drafting === 'stopped' ? all.filter(({ verdict }) => verdict?.to === 'back' && verdict.at <= (state.since ?? '')).slice(-BACK_IN_A_ROW).map(({ line, verdict }) => trialView(home, line, verdict)) : [],
     offers: openOffers(home).map(offerView),
     ...skills,

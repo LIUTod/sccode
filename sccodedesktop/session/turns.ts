@@ -194,3 +194,7 @@ export const timesIn = (count: { readonly bad: number; readonly turns: number })
 /** The turns that count against what they ran under, each with why, and which it is one thing with. */
 export const against = (turns: readonly PersonTurn[]): Against[] =>
   turns.flatMap((turn) => (turn.thing === undefined ? [] : [{ session: turn.session, turn: turn.turn, why: badly(turn), ...(turn.thing === turn.turn ? {} : { same: turn.thing }) }]));
+
+/** One of the turns a change is judged by; `why`: it went badly, and is one thing with the turn `same`. */
+export type TurnMark = Pick<Against, 'session' | 'turn' | 'same'> & Partial<Pick<Against, 'why'>>;
+export const marksOf = (turns: readonly PersonTurn[]): TurnMark[] => turns.map((turn) => against([turn])[0] ?? { session: turn.session, turn: turn.turn });

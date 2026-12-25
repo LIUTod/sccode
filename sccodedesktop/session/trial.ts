@@ -30,7 +30,7 @@ import { readNotes } from '@sccode/ruler/memory';
 
 import { FLOOR } from './floor.ts';
 import { holdsKey, saidByThem } from './notes.ts';
-import { against, countOf, judged, ofTheirOwn, personTurns, timesIn, type PersonTurn } from './turns.ts';
+import { against, countOf, judged, marksOf, ofTheirOwn, personTurns, timesIn, type PersonTurn, type TurnMark } from './turns.ts';
 
 /**
  * Turns under the new seed before it is judged, and before it, to compare them with. More would tell a little better,
@@ -139,14 +139,23 @@ const onTrial = (home: Home): string | undefined => {
   return running === undefined ? undefined : `a change is already on trial since ${running.started.slice(0, 10)} (${running.why}). One at a time`;
 };
 
-/** Why this seed cannot go on trial; undefined when it can. */
-function whyNot(home: Home, text: string): string | undefined {
-  if (text.length > SEED_CHARACTERS) return `the seed would be ${String(text.length)} characters; at most ${String(SEED_CHARACTERS)}`;
-  const put = seedLines(seedNow(home), text).flatMap((line) => (line.put === undefined ? [] : [line.put]));
+/** Why a seed may not be this long. One already past the limit, by hand in its file, may be made shorter, however far that goes. */
+export const tooLong = (before: string, text: string): string | undefined =>
+  text.length > Math.max(SEED_CHARACTERS, before.length) ? `the seed would be ${String(text.length)} characters; at most ${String(SEED_CHARACTERS)}` : undefined;
+/** Why this text cannot be the seed, whoever wrote it; undefined when it can. */
+function unfit(before: string, text: string): string | undefined {
+  const long = tooLong(before, text);
+  if (long !== undefined) return long;
+  const put = seedLines(before, text).flatMap((line) => (line.put === undefined ? [] : [line.put]));
   const fixed = put.find((row) => FIXED.has(row));
   if (fixed !== undefined) return `"${fixed}" is one of sccode's own lines, told before the seed and not part of it`;
   // Like the notes, it goes to the model with every session.
-  if (put.some(holdsKey)) return 'it holds what looks like a key or a password, and the seed goes to the model with every session';
+  return put.some(holdsKey) ? 'it holds what looks like a key or a password, and the seed goes to the model with every session' : undefined;
+}
+/** Why this seed cannot go on trial; undefined when it can. */
+function whyNot(home: Home, text: string): string | undefined {
+  const not = unfit(seedNow(home), text);
+  if (not !== undefined) return not;
   return onTrial(home) ?? (asWritten(seedNow(home), text) === seedNow(home) ? 'that is the seed as it is' : undefined);
 }
 
@@ -215,8 +224,8 @@ export function seedHand(setup: SeedHandSetup): Hand {
       if (quotes.every((found) => typeof found === 'string')) return { ok: false, text: `Not changed: ${quotes.length === 1 ? "why quotes the person's own words from this session." : String(quotes[0])}` };
       // An empty seed is not in what the model is told, so it cannot know.
       const not = (words: string): HandResult => ({ ok: false, text: `Not changed: ${words}.${apart(seedNow(home)).body.trim() === '' ? ' The seed is empty now.' : ''}` });
-      const unfit = whyNot(home, text);
-      if (unfit !== undefined) return not(unfit);
+      const cannot = whyNot(home, text);
+      if (cannot !== undefined) return not(cannot);
       const mine = personLines(home);
       const decision = await setup.lock.check({ kind: 'seed', path: home.seed, theirs: changes.some((line) => line.take !== undefined && mine.includes(line.take)), proposed: () => ({ before, after: asWritten(before, text) }) }, ctx.signal);
       ctx.gate(toGate(decision));
@@ -282,14 +291,67 @@ export interface TrialNow {
   readonly before: TurnCount;
   readonly after: TurnCount;
   readonly against: readonly Against[];
+  /** The turns of both sides one by one, in order. */
+  readonly sides: { readonly before: readonly TurnMark[]; readonly after: readonly TurnMark[] };
+  /** With so many things gone badly the old seed is back, however the other turns go; none when no number is enough. */
+  readonly most?: number;
 }
+
+const mostOf = (before: number): number | undefined => Array.from({ length: TRIAL_TURNS + 1 }, (_, bad) => bad).find((bad) => overTheMark(before, bad));
 
 /** The same with its numbers so far on both sides, and the turns that count against it. */
 export function trialNow(home: Home): TrialNow | undefined {
   const trial = trialOf(home);
   if (trial === undefined) return undefined;
   const { before, after } = sides(home, trial);
-  return { ...(trial.id === undefined ? {} : { id: trial.id }), started: trial.started, why: trial.why, turns: after.length, of: TRIAL_TURNS, before: countOf(before), after: countOf(after), against: against(after) };
+  const most = mostOf(share(countOf(before)));
+  return { ...(trial.id === undefined ? {} : { id: trial.id }), started: trial.started, why: trial.why, turns: after.length, of: TRIAL_TURNS, before: countOf(before), after: countOf(after), against: against(after), sides: { before: marksOf(before), after: marksOf(after) }, ...(most === undefined ? {} : { most }) };
+}
+
+/** A line of the seed other than it was: which one, from its top without the note there; `was` alone: out; `now` alone: a new one before it. */
+export interface LineChange {
+  readonly at: number;
+  readonly was?: string;
+  readonly now?: string;
+}
+
+/** The lines of a seed, blank ones too, without the note at its top. */
+export function rowsIn(seed: string): string[] {
+  const body = apart(seed).body.replace(/\n+$/, '');
+  return body === '' ? [] : body.split('\n');
+}
+const withRows = (seed: string, rows: readonly string[]): string => asWritten(seed, `${apart(seed).head}${rows.join('\n')}`);
+
+/** The seed with the line changed; undefined when that line is not there. */
+function changed(seed: string, { at, was, now }: LineChange): string | undefined {
+  const rows = rowsIn(seed);
+  if (was === undefined ? at > rows.length : rows[at] !== was) return undefined;
+  return withRows(seed, rows.toSpliced(at, was === undefined ? 0 : 1, ...(now === undefined ? [] : [now])));
+}
+
+/**
+ * The person changes one line of the seed: in use at once. Why not, when it cannot be; nothing is changed then. A trial
+ * compares turns under one seed with those before it; with one more line they differ by more than what is on trial, and
+ * how they go says nothing about it. So it ends here, as with any edit of theirs: the seed stays as they left it.
+ */
+export async function changeLine({ home, history, now }: SeedSetup, { at, was, now: put }: LineChange): Promise<string | undefined> {
+  const words = put?.replace(/\s*\n\s*/g, ' ').trimEnd();
+  if (words === undefined ? was === undefined : words.trim() === '') return 'a line needs words';
+  if (words === was) return undefined;
+  const make = (): string | undefined => {
+    const before = seedNow(home);
+    const next = changed(before, { at, ...(was === undefined ? {} : { was }), ...(words === undefined ? {} : { now: words }) });
+    if (next === undefined) return 'that line is not there any more';
+    const not = unfit(before, next);
+    if (not === undefined) writeFileSync(home.seed, next);
+    return not;
+  };
+  const { made: not, change } = await ownChange(history, 'changes found before the person changed a line of the seed', make, (no) => (no === undefined ? 'the person changed the seed' : undefined));
+  if (not !== undefined) return not;
+  if ((await judgeTrial(home, history, now)).kind !== 'none') return undefined;
+  const when = now().toISOString();
+  keepGrowth(home, { kind: 'seed', at: when, by: 'person', hash: seedHash(seedNow(home)), changed: when, ...(change === undefined ? {} : { change }) });
+  return undefined;
 }
 
 const BEFORE_END = 'changes found before a seed trial ended';
