@@ -227,6 +227,23 @@ async function late(id: string, hours: number): Promise<void> {
   all('[role="option"]').find((one) => one.textContent === `${String(hours)} 小时`)?.click();
   await until(() => stood(id)?.lateHours === hours, 3000);
 }
+/** A task as another may have written it: more than a day apart. */
+async function byOthers(step: Walk['step'], id: string): Promise<void> {
+  const every = async (its: NonNullable<ReturnType<typeof stood>>['every']): Promise<void> => {
+    await actions.ask({ kind: 'save-schedule', schedule: id, set: { every: its } });
+    await until(() => JSON.stringify(stood(id)?.every) === JSON.stringify(its), 3000);
+  };
+  const long = { kind: 'rule', rule: 'FREQ=HOURLY;INTERVAL=36;BYMINUTE=0' } as const;
+  await every(long);
+  await again(id);
+  await open('when');
+  await until(() => /下一次：/.test(words('.task-next-times')), 3000);
+  const read = document.querySelector<HTMLInputElement>('.task-when input.mono')?.value === long.rule && /下一次：/.test(words('.task-next-times'));
+  await late(id, 6);
+  await step('task-long', [['task-long-kept', () => read && stood(id)?.lateHours === 6 && JSON.stringify(stood(id)?.every) === JSON.stringify(long)]]);
+  await actions.ask({ kind: 'save-schedule', schedule: id, set: { every: { kind: 'day', at: '03:00' }, lateHours: null } });
+  await again(id);
+}
 /** Written twice while the field is open: what it says last counts, also when that is what it said when it was opened; and each change is sent once. */
 async function twice(step: Walk['step'], id: string): Promise<void> {
   const hour = '.task-when [inputmode="numeric"]';
@@ -402,6 +419,7 @@ async function one(step: Walk['step']): Promise<void> {
   await until(() => !present('.task-draft'), 2000);
 
   await halfWritten(step, id);
+  await byOthers(step, id);
 
   // Its name, and what else is in the menu.
   click('.task-acts [data-act="more"]');
@@ -719,6 +737,8 @@ export const walk: AreaWalk = {
     'task-kept-back': '按 Escape 回到沒存成的那些字，不丟',
     'task-refused-again': '再存一次',
     'task-refused-only': '只送任務內容；期間改過的權限、預算還在',
+    'task-long': '間隔超過一天的規則',
+    'task-long-kept': '當成規則讀出來；補做時限存得進去',
     'task-refused-kept': '存成了，草稿才清掉',
     'task-kept': '寫到一半程序結束了：再開時還在',
     'task-kept-said': '空的說出來；寫的時候留草稿，⌘Enter 存下並清掉；舊的草稿能保存或放棄',

@@ -105,12 +105,14 @@ export function ruleFor(every: Every): string {
   }
 }
 
+/** Further apart than this it is written as a rule. */
+const MOST_HOURS = 24;
 /** What the form says; undefined while something in it is not a time or a date. */
 export function everyOf(form: EveryForm): Every | undefined {
   const time = timeOf(form.time);
   switch (form.kind) {
     case 'hours':
-      if (!Number.isInteger(form.hours) || form.hours < 1 || form.hours > 24 || !Number.isInteger(form.minute) || form.minute < 0 || form.minute > 59) return undefined;
+      if (!Number.isInteger(form.hours) || form.hours < 1 || form.hours > MOST_HOURS || !Number.isInteger(form.minute) || form.minute < 0 || form.minute > 59) return undefined;
       return form.hours === 1 ? { kind: 'hour', minute: form.minute } : { kind: 'rule', rule: `FREQ=HOURLY;INTERVAL=${String(form.hours)};BYMINUTE=${String(form.minute)}` };
     case 'day':
       return time === undefined ? undefined : { kind: 'day', at: time };
@@ -145,7 +147,7 @@ export function formOf(every: Every | undefined, now = new Date()): EveryForm {
     case 'rule': {
       const fields = fieldsOf(every.rule);
       const only = (...names: string[]): boolean => fields.size === names.length && names.every((name) => fields.has(name) && !fields.get(name)!.includes(','));
-      if (fields.get('FREQ') === 'HOURLY' && only('FREQ', 'INTERVAL', 'BYMINUTE')) return { ...blank, kind: 'hours', hours: Number(fields.get('INTERVAL')), minute: Number(fields.get('BYMINUTE')) };
+      if (fields.get('FREQ') === 'HOURLY' && only('FREQ', 'INTERVAL', 'BYMINUTE') && Number(fields.get('INTERVAL')) <= MOST_HOURS) return { ...blank, kind: 'hours', hours: Number(fields.get('INTERVAL')), minute: Number(fields.get('BYMINUTE')) };
       const { BYDAY, ...rest } = Object.fromEntries(fields);
       if (rest['FREQ'] === 'WEEKLY' && fields.size === 4 && /^\d+$/.test(rest['BYHOUR'] ?? '') && /^\d+$/.test(rest['BYMINUTE'] ?? '')) {
         const time = `${two(Number(rest['BYHOUR']))}:${two(Number(rest['BYMINUTE']))}`;

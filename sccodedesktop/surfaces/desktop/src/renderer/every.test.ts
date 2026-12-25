@@ -57,6 +57,15 @@ describe('the form', () => {
       expect(formOf(everyOf(form)!, new Date(2026, 11, 27)).kind).toBe(form.kind);
     }
   });
+  it('hours further apart than it has a choice for are a rule, whatever is changed beside them', () => {
+    const now = new Date(2026, 11, 27);
+    expect(formOf(rule('FREQ=HOURLY;INTERVAL=24;BYMINUTE=0'), now)).toMatchObject({ kind: 'hours', hours: 24 });
+    for (const hours of [25, 36, 48]) {
+      const every = rule(`FREQ=HOURLY;INTERVAL=${String(hours)};BYMINUTE=0`);
+      expect(formOf(every, now)).toMatchObject({ kind: 'rule', rule: every.rule });
+      expect(everyOf(formOf(every, now))).toEqual(every);
+    }
+  });
   it('is not written while something in it is no time', () => {
     expect(everyOf({ ...base, time: '25' })).toBeUndefined();
     expect(everyOf({ ...base, kind: 'once', date: '' })).toBeUndefined();
