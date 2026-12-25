@@ -92,7 +92,7 @@
 .budget-side > .ctx-given:only-child { grid-row: 1 / -1; }
 .budget-side .ctx-given { display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 0; min-height: 0; }
 .budget-side .ctx-given pre { align-self: start; max-height: 100%; max-width: 860px; }
-.ctx-course { position: relative; }
+.ctx-course { position: relative; min-width: 0; }
 /* 和左邊「上下文」那一行一樣高：那裡有一個鍵 */
 .ctx-course > header { min-height: var(--h-s); }
 /* 那條線是什麼：和左邊液面上的是同一條 */

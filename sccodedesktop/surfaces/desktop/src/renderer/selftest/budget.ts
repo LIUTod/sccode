@@ -57,7 +57,7 @@ export const walk: AreaWalk = {
     'budget-limit': '「设上限」：在原處打開，字已在框裡', 'limit-focus': '光標在框裡', 'limit-wrong': '填的不是數：寫明要填什麼',
     'budget-limited': '設好以後：寫已用多少、上限多少', 'limited-said': '寫明上限 20 萬', 'limited-tools': '工具行多出預算',
     'budget-unlimited': '取消上限', 'unlimited-said': '寫著未設上限',
-    'budget-turns': '鋪滿：左邊同小窗，右邊一輪一根', 'turns-each': '每一輪一根，末尾一根是現在', 'turns-reads': '旁邊是模型收到的原文', 'turns-keys': '左鍵走到前一輪，寫出那一輪之後的佔用',
+    'budget-turns': '鋪滿：左邊同小窗，右邊一輪一根', 'turns-each': '每一輪一根，末尾一根是現在', 'turns-reads': '旁邊是模型收到的原文', 'course-held': '放不下的在自己的框裡橫着滾，標題和 80% 還在右端', 'turns-keys': '左鍵走到前一輪，寫出那一輪之後的佔用',
     'budget-turn-gone': '按下一根：回到對話裡的那一輪', 'gone-there': '對話裡是那一輪',
     'budget-handed': '壓縮以後：液面落下，寫明是估的', 'handed-falls': '對話那一行比壓縮前少', 'handed-near': '寫「约」和「下一次请求后更新」',
     'budget-handed-turns': '鋪滿時標出交接的地方', 'handed-mark': '那一輪前面一道虛線，寫「交接」',
@@ -123,10 +123,20 @@ export const walk: AreaWalk = {
     press('ArrowLeft');
     await pause(100);
     const [walked, before] = [document.activeElement === bars().at(-2), words('.ctx-course .part-head .num')];
+    /** Turns wider than their place, as after a hundred of them. */
+    const held = (): boolean => {
+      const list = document.querySelector<HTMLElement>('.ctx-course ol')!;
+      list.style.gridAutoColumns = '300px';
+      const over = list.scrollWidth > list.clientWidth;
+      const ends = ['.ctx-course .num', '.ctx-course > small', '.budget-side .ctx-given'].map((one) => Math.round(document.querySelector(one)!.getBoundingClientRect().right));
+      list.style.gridAutoColumns = '';
+      return over && new Set(ends).size === 1;
+    };
     await step('budget-turns', [
       ['turns-each', () => bars().length === 5 && bars().at(-1)?.getAttribute('aria-current') === 'true' && bars().every((one) => (one.querySelector('i')?.getBoundingClientRect().height ?? 0) > 1)],
       ['turns-reads', () => words('.budget-side pre').includes('The person decides.')],
       ['turns-keys', () => walked && /^第 4 轮之后 \d+%$/.test(before)],
+      ['course-held', held],
       ['budget-columns', columnsStand],
     ]);
     bars()[1]?.click();
