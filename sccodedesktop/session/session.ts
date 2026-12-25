@@ -329,8 +329,8 @@ export interface Session {
   goal(): Goal | undefined;
   /** The one set while a turn runs, which begins when that ends; what is said of the goal till then is said of it. */
   goalNext(): NextGoal | undefined;
-  /** What the goal has used since it began (turns begun, minutes its turns ran, tokens with its members'); none without one. */
-  goalUse(): { readonly turns: number; readonly minutes: number; readonly tokens: number } | undefined;
+  /** What the goal has used (tokens with its members'), and which turns are its own (`used`); none without one. */
+  goalUse(): ReturnType<typeof used> | undefined;
   /**
    * Sets a goal and its budget: begun at once when no turn runs, else when this one ends. `auto`: where the person is
    * asked each time (`careful`), the session is in `ask` while the goal is worked on, and back in `careful` after.
@@ -1621,14 +1621,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const momentOf = (from: number): string => writer.lines().findLast((line) => line.line <= from)?.at ?? '';
   /** Tokens this session's own questions spent after line `from`. */
   const ownSince = (from: number): number => writer.lines().reduce((total, line) => (line.line > from && line.kind === 'model' ? total + tokensOf(line) : total), 0);
-  /** The same with its members' from that moment on. */
-  const spentSince = (from: number): number => ownSince(from) + (crew?.spentSince(momentOf(from)) ?? 0);
   /** What its members and the side questions asked of it spent from that moment on. */
   const besideSince = (from: number): number => (crew?.spentSince(momentOf(from)) ?? 0) + sidesSpentSince(setup.home, id, momentOf(from));
   /** Tokens spent since the budget was set, side questions counted in: the person's purse, not a goal's. */
   const spent = (): number => (budget === undefined ? 0 : ownSince(budget.from) + besideSince(budget.from));
   /** What a goal has used by now, the turn at work with it. */
-  const goalUsed = (its: Goal): ReturnType<typeof used> => used(its, writer.lines(), spentSince, running === undefined ? undefined : clock().getTime());
+  const goalUsed = (its: Goal): ReturnType<typeof used> => used(its, writer.lines(), (from, to) => crew?.spentSince(from, to) ?? 0, running === undefined ? undefined : clock().getTime());
   /** Whether another question may be asked: this session's purse, a goal's, and its lead's when it is a member. */
   const canSpend = (): boolean =>
     (budget === undefined || spent() < budget.tokens) &&

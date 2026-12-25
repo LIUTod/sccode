@@ -112,8 +112,8 @@ export interface Crew {
   readonly library: readonly Hand[];
   /** The members' sessions open now. */
   sessions(): readonly Session[];
-  /** Tokens members spent at or after a moment (an ISO time; empty: ever). */
-  spentSince(at: string): number;
+  /** Tokens members spent from a moment on (an ISO time; empty: ever), `to` another, both among them. */
+  spentSince(at: string, to?: string): number;
   views(): readonly MemberView[];
   /** Every member's record, with the background commands of those open now. */
   records(): readonly { readonly session: string; readonly lines: readonly Line[]; readonly jobs?: readonly JobView[] }[];
@@ -557,7 +557,7 @@ export function openCrew(setup: CrewSetup): Crew {
     hand,
     library,
     sessions: () => (read === undefined ? [] : [...read.values()].flatMap((one) => (one.session === undefined ? [] : [one.session]))),
-    spentSince(at) {
+    spentSince(at, to) {
       let total = 0;
       for (const member of members().values()) {
         let spending = member.session === undefined ? closedSpending.get(member.id) : spendingOf(member.session.lines());
@@ -565,7 +565,7 @@ export function openCrew(setup: CrewSetup): Crew {
           spending = spendingOf(existsSync(join(sessionFolder(home, member.id).records)) ? record(member.id) : []);
           closedSpending.set(member.id, spending);
         }
-        for (const one of spending) if (one.at >= at) total += one.tokens;
+        for (const one of spending) if (one.at >= at && (to === undefined || one.at <= to)) total += one.tokens;
       }
       return total;
     },

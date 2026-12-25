@@ -89,6 +89,7 @@ describe('a goal', () => {
     const lines = [
       { kind: 'set', at: at(17, 0), what: 'goal', to: {}, by: 'person' },
       { kind: 'turn-start', at: at(17, 1), n: 1, after: 0, by: 'app' },
+      { kind: 'said', at: at(17, 1), who: 'app', text: 'The goal the person set: x\nTurn 1 of it.' },
       { kind: 'call', at: at(17, 5), id: 'c1.1', tool: 'shell', args: {} },
       // Opened again the next day.
       { kind: 'result', at: at(18, 0), call: 'c1.1', ok: false, lost: true },
@@ -392,6 +393,73 @@ describe('what the model said of a goal', () => {
     await settled(() => !session.running && session.goal()?.state !== 'active');
     expect(session.goal()).toMatchObject({ state: 'out' });
     expect(turnsBy(session)).toHaveLength(3);
+  });
+});
+
+describe('the turns that are a goal\'s', () => {
+  const its = (session: Session): string => goalNews(session).map((text) => String(goalTurnOf(text))).join(' ');
+
+  it('none before the first begun for it: asked while it was paused before it began, a turn uses none of its budget', async () => {
+    let session!: Session;
+    ({ session } = setup([() => (session.setGoal('Tidy up.', { turns: 1 }), session.goalState('paused'), said('Yes.')), () => said('It is noon.'), () => said('Tidied.')]));
+    await session.send('Look around.');
+    await settled(() => session.goal()?.state === 'paused' && !session.running);
+    await session.send('What time is it?');
+    expect(session.goalUse()).toMatchObject({ turns: 0, minutes: 0, tokens: 0 });
+    session.goalState('active');
+    await settled(() => session.goal()?.state === 'out' && !session.running);
+    expect(turnsBy(session)).toEqual(['person', 'person', 'app']);
+    expect(its(session)).toBe('1');
+    expect(session.goalUse()).toMatchObject({ turns: 1, tokens: 11 });
+  });
+
+  it('nor one of words that waited for the same turn to end: its own first is the first, told so', async () => {
+    let session!: Session;
+    ({ session } = setup([() => (session.sayLater('And the time?'), session.setGoal('Tidy up.', { turns: 2 }), said('Yes.')), () => said('Noon.'), () => said('Half of it.'), () => said('Tidied.')]));
+    void session.send('Look around.');
+    await settled(() => session.goal()?.state === 'out' && !session.running);
+    expect(turnsBy(session)).toEqual(['person', 'person', 'app', 'app']);
+    expect(its(session)).toBe('1 2');
+  });
+
+  it('those the person begins in between are, as long as it is worked on; not while it is paused, nor once it is over', async () => {
+    let session!: Session;
+    ({ session } = setup([
+      () => (session.sayLater('And the docs?'), said('One.')),
+      () => said('Those too.'),
+      () => (session.goalState('paused'), said('Three.')),
+      () => said('Noon.'),
+      () => said('', [library('goal.done', { summary: 'Tidied.' })]),
+      () => said('Done.'),
+    ]));
+    session.setGoal('Tidy up.', { turns: 9 });
+    await settled(() => session.goal()?.state === 'paused' && !session.running);
+    expect(session.goalUse()).toMatchObject({ turns: 3, tokens: 33 });
+    await session.send('What time is it?');
+    expect(session.goalUse()).toMatchObject({ turns: 3, tokens: 33 });
+    session.goalState('active');
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(its(session)).toBe('1 3 4');
+    const over = session.goalUse();
+    expect(over).toMatchObject({ turns: 4, tokens: 55, its: [1, 2, 3, 5] });
+    for (const words of ['Thanks.', 'And now?', 'Fine.']) await session.send(words);
+    expect(session.goalUse()).toEqual(over);
+  });
+
+  it('one taken back is not any more, though what it spent is spent; all of them taken back, it begins anew', async () => {
+    const { session } = setup([() => said('Before it.')]);
+    await session.send('Look around.');
+    session.setGoal('Tidy up.', { turns: 3 });
+    await settled(() => session.goal()?.state === 'out' && !session.running);
+    expect(session.goalUse()).toMatchObject({ turns: 3, tokens: 33, its: [2, 3, 4] });
+    await session.undo(2);
+    expect(session.goalUse()).toMatchObject({ turns: 1, tokens: 33, its: [2] });
+    await session.undo(1);
+    expect(session.goalUse()).toMatchObject({ turns: 0, tokens: 33, its: [] });
+    session.goalState('active');
+    await settled(() => session.goal()?.state === 'out' && !session.running);
+    expect(its(session)).toBe('1 2 3 1 2 3');
+    expect(session.goalUse()).toMatchObject({ turns: 3, tokens: 66 });
   });
 });
 

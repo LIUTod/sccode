@@ -19,7 +19,7 @@ export type { MemberView } from './crew.ts';
 export type { AgainstView, AsideView, GrowthStep, GrowthView, MarkView, OfferView, SkillTrialView, TrialView, Words } from './grown.ts';
 export type { NoteAbout, NotedReview, NoteEntry, NotesPage, NotesView } from './notebook.ts';
 export type { Personal } from './personal.ts';
-import type { Goal, GoalBudget, NextGoal } from './goal.ts';
+import type { Goal, GoalBudget, GoalUse, NextGoal } from './goal.ts';
 import type { FolderNow } from './folders.ts';
 import type { Spoken } from './spoken.ts';
 import type { AreaAnswer, AreaNotice, AreaRequest } from './requests/index.ts';
@@ -300,7 +300,7 @@ export type Response =
   /** The model catalogue: the providers it lists that can be reached, when it was pulled, and why it could not be now. */
   | { readonly id: number; readonly ok: true; readonly catalog: readonly CatalogProvider[]; readonly at?: string; readonly problem?: string }
   /** The session's goal as it stands, after a `goal` request; none when it has none. `mode`: a goal may change it (`auto`). */
-  | { readonly id: number; readonly ok: true; readonly goal: Goal | null; readonly mode: Mode; readonly used?: { readonly turns: number; readonly minutes: number; readonly tokens: number } }
+  | { readonly id: number; readonly ok: true; readonly goal: Goal | null; readonly mode: Mode; readonly used?: GoalUse & { /** Which turns of the session are its own, the first of them first (`used`). */ readonly its: readonly number[] } }
   /** A model tried: it answered. */
   | { readonly id: number; readonly ok: true; readonly tested: { readonly ms: number; readonly firstMs?: number; readonly said: string } }
   | { readonly id: number; readonly ok: true; readonly restored: readonly string[]; readonly kept: readonly { readonly path: string; readonly why: string; readonly reason?: 'changed' | 'gone' | 'others' | 'refused' }[]; readonly partial?: { readonly turns: readonly number[]; readonly why: string; readonly folders?: readonly string[] } }

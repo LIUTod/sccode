@@ -4,9 +4,11 @@
  * `goal.blocked`); the program only keeps to the budget, and pauses when the person stops a turn or a turn fails.
  */
 
-import { mends, type Line } from '@sccode/home/format';
+import { mends, tokensOf, type Line } from '@sccode/home/format';
 import type { Decision, Lock } from '@sccode/hands';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
+
+import { chainOf, standsAt } from './undo.ts';
 
 /** At least one of them. Minutes count the time turns of the goal ran, not the time between them nor what a model service was out of reach. */
 export interface GoalBudget {
@@ -21,7 +23,7 @@ export interface Goal {
   readonly text: string;
   readonly budget: GoalBudget;
   readonly state: GoalState;
-  /** The line it is counted from: turns, tokens and minutes after it are the goal's. */
+  /** The line it was set after: its turns are among those that follow (`used`). */
   readonly from: number;
   /** The model's summary (done), what it needs (blocked), or why it stopped (paused, out). */
   readonly why?: string;
@@ -74,30 +76,71 @@ export function badBudget(budget: GoalBudget): string | undefined {
   return bad === undefined ? undefined : `${bad} is a whole number above zero`;
 }
 
-/** What a goal has used since it began: turns begun, minutes its turns ran, and tokens (`spent` counts them). `now`, in milliseconds: while a turn is at work, which counts up to then. */
-export function used(goal: Goal, lines: readonly Line[], spent: (from: number) => number, now?: number): { turns: number; minutes: number; tokens: number } {
-  let turns = 0;
+/** What a goal has used of its budget. */
+export interface GoalUse {
+  readonly turns: number;
+  readonly minutes: number;
+  readonly tokens: number;
+}
+
+/** How the program's words begin a turn begun for a goal (`goalNews`). */
+const GOAL_WORDS = 'The goal the person set: ';
+
+/**
+ * What a goal has used, and which turns of the session are its own (`its`, the first of them first). They are those that
+ * began while it was worked on, whoever began them, from the first begun for it: not one before that, nor one while it
+ * was paused, nor one after its end. A turn taken back is not among them any more; the minutes and tokens it took are
+ * spent all the same. `beside`: what its members spent from one moment to another, or on. `now`, in milliseconds: while a
+ * turn is at work, which counts up to then.
+ */
+export function used(goal: Goal, lines: readonly Line[], beside: (from: string, to?: string) => number, now?: number): GoalUse & { readonly its: readonly number[] } {
+  const turns: { readonly n: number; readonly own: boolean }[] = [];
+  /** From when it was worked on, as long as it is. */
+  let since: string | undefined;
+  let works = true;
   let ms = 0;
-  let began: number | undefined;
+  let tokens = 0;
+  let turn: { readonly n: number; readonly at: string; its: boolean } | undefined;
   /** When it was last at work: a turn cut off by a crash was over then, not when its record was mended. */
   let seen = '';
   for (const line of lines) {
     if (line.line <= goal.from) continue;
     if (!mends(line)) seen = line.at;
-    if (line.kind === 'turn-start') {
-      turns += 1;
-      began = Date.parse(line.at);
-    } else if (line.kind === 'turn-end' && began !== undefined) {
-      ms += Math.max(0, Date.parse(seen) - began);
-      began = undefined;
-    } else if (line.kind === 'model' && (line.before?.why === 'unreachable' || line.before?.why === 'proxy')) ms -= line.before.ms;
+    if (line.kind === 'set' && line.what === 'goal') {
+      works = goalOf(line.to)?.state === 'active';
+      if (works || since === undefined) continue;
+      tokens += beside(since, line.at);
+      since = undefined;
+    } else if (line.kind === 'turn-start') {
+      turn = { n: line.n, at: line.at, its: works && turns.length > 0 };
+      if (!turn.its) continue;
+      since ??= line.at;
+      turns.push({ n: line.n, own: false });
+    } else if (turn === undefined) continue;
+    else if (line.kind === 'said' && line.who === 'app' && works && line.text?.startsWith(GOAL_WORDS) === true) {
+      if (turn.its) turns.pop();
+      turn.its = true;
+      since ??= turn.at;
+      turns.push({ n: turn.n, own: true });
+    } else if (line.kind === 'model' && turn.its) {
+      tokens += tokensOf(line);
+      if (line.before?.why === 'unreachable' || line.before?.why === 'proxy') ms -= line.before.ms;
+    } else if (line.kind === 'turn-end') {
+      if (turn.its) ms += Math.max(0, Date.parse(seen) - Date.parse(turn.at));
+      turn = undefined;
+    }
   }
-  if (began !== undefined && now !== undefined) ms += Math.max(0, now - began);
-  return { turns, minutes: Math.max(0, ms) / 60_000, tokens: spent(goal.from) };
+  if (turn?.its === true && now !== undefined) ms += Math.max(0, now - Date.parse(turn.at));
+  if (since !== undefined) tokens += beside(since);
+  const stand = new Set(chainOf(lines, standsAt(lines)));
+  const there = turns.filter(({ n }) => stand.has(n));
+  const first = there.findIndex(({ own }) => own);
+  const its = first < 0 ? [] : there.slice(first).map(({ n }) => n);
+  return { turns: its.length, minutes: Math.max(0, ms) / 60_000, tokens, its };
 }
 
 /** Which part of the budget has run out, in words; undefined while it all lasts. */
-export function runOut(goal: Goal, use: { turns: number; minutes: number; tokens: number }): string | undefined {
+export function runOut(goal: Goal, use: GoalUse): string | undefined {
   if (goal.budget.tokens !== undefined && use.tokens >= goal.budget.tokens) return `its ${goal.budget.tokens.toLocaleString('en-US')} tokens are spent`;
   if (goal.budget.turns !== undefined && use.turns >= goal.budget.turns) return `its ${String(goal.budget.turns)} turns are used`;
   if (goal.budget.minutes !== undefined && use.minutes >= goal.budget.minutes) return `its ${String(goal.budget.minutes)} minutes are used`;
@@ -105,12 +148,12 @@ export function runOut(goal: Goal, use: { turns: number; minutes: number; tokens
 }
 
 /** What the model is told as a turn of the goal begins: the goal, which turn, what is left. Facts only. */
-export function goalNews(goal: Goal, use: { turns: number; minutes: number; tokens: number }): string {
+export function goalNews(goal: Goal, use: GoalUse): string {
   const left: string[] = [];
   if (goal.budget.tokens !== undefined) left.push(`${Math.max(0, goal.budget.tokens - use.tokens).toLocaleString('en-US')} tokens`);
   if (goal.budget.turns !== undefined) left.push(`${String(Math.max(0, goal.budget.turns - use.turns - 1))} turns after this one`);
   if (goal.budget.minutes !== undefined) left.push(`${String(Math.max(0, Math.floor(goal.budget.minutes - use.minutes)))} minutes`);
-  return `The goal the person set: ${goal.text}\nTurn ${String(use.turns + 1)} of it. Left: ${left.join(', ')}. It ends when you say it is done (goal.done) or that it needs the person (goal.blocked), or when the budget runs out.`;
+  return `${GOAL_WORDS}${goal.text}\nTurn ${String(use.turns + 1)} of it. Left: ${left.join(', ')}. It ends when you say it is done (goal.done) or that it needs the person (goal.blocked), or when the budget runs out.`;
 }
 
 /** Which turn of the goal the program's words began, read back from `goalNews`; undefined for other words. */

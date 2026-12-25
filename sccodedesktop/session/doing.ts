@@ -123,14 +123,14 @@ export function doingOf(session: Session, followed: ReturnType<typeof follow>): 
   const members = session.members();
   const working = members.filter((member) => member.working).length;
   if (!session.running && jobs === 0 && !waits && working === 0 && resumeAt === undefined) return undefined;
-  const used = session.goalUse();
+  const use = session.goalUse();
   const changed = [...new Set([...files, ...members.flatMap((member) => (member.working ? member.edited : []))])].slice(0, FILES);
   return {
     ...(turn === undefined ? {} : { turn }),
     ...(step === undefined ? {} : { step }),
     ...(changed.length === 0 ? {} : { files: changed }),
     ...(todo === undefined ? {} : { todo }),
-    ...(goal === undefined || used === undefined || !waits ? {} : { goal: { text: goal.text, state: goal.state, budget: goal.budget, used, ...(goal.resumeAt === undefined ? {} : { resumeAt: goal.resumeAt }) } }),
+    ...(goal === undefined || use === undefined || !waits ? {} : { goal: { text: goal.text, state: goal.state, budget: goal.budget, used: { turns: use.turns, minutes: use.minutes, tokens: use.tokens }, ...(goal.resumeAt === undefined ? {} : { resumeAt: goal.resumeAt }) } }),
     ...(members.length === 0 ? {} : { members: { working, all: members.length } }),
     ...(jobs === 0 ? {} : { jobs }),
     ...(resumeAt === undefined ? {} : { resumeAt }),
