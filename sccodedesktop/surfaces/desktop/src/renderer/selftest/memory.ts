@@ -306,7 +306,10 @@ export const walk: AreaWalk = {
     written()?.querySelector<HTMLElement>('.title')?.click();
     await pause(500);
     await step('memory-search-open', [['search-stays', () => found && present('.mem-list')]]);
-    if (!present('.mem-list')) toggleSmallWindow('memory');
+    // What is looked for stands for a while: nothing of it is left to whoever opens that window next.
+    openSessions();
+    await until(() => !present('.mem-list'), 3000);
+    toggleSmallWindow('memory');
     await until(() => present('.mem-list'), 3000);
 
     setPrefs({ theme: 'light' });
