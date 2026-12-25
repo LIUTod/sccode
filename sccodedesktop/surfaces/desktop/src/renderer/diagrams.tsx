@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 
 import { copiedWords, CopyButton, useCopied } from './copying.tsx';
 import { engine } from './engines.ts';
+import { drawing } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { DIAGRAM_TALL, diagramKind, diagramView, diagramWidth, standaloneSvg, type DiagramKind } from './md.ts';
@@ -283,9 +284,9 @@ export function Diagram({ source, receiving }: { readonly source: string; readon
         ) : null}
       </div>
       {view === 'drawn' && ok !== undefined ? (
-        <div className={fresh ? 'diagram-art just-drawn' : 'diagram-art'} style={{ maxWidth: diagramWidth(ok), maxHeight: DIAGRAM_TALL }} dangerouslySetInnerHTML={{ __html: ok.svg }} />
+        <div ref={drawing(() => source)} className={fresh ? 'diagram-art just-drawn' : 'diagram-art'} style={{ maxWidth: diagramWidth(ok), maxHeight: DIAGRAM_TALL }} dangerouslySetInnerHTML={{ __html: ok.svg }} />
       ) : (
-        <pre>
+        <pre ref={shownLines === lines ? undefined : drawing(() => source)}>
           <code>
             {shownLines.map((line, at) => (
               <span key={firstShown + at} className={badLine === firstShown + at ? 'line bad' : 'line'}>

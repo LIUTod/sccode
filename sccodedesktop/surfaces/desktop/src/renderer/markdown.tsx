@@ -10,28 +10,25 @@
 
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
 
 import { growingBlocks, soleFence } from './blocks.ts';
 import { CopiedSaid, CopyButton, copyText, useCopied } from './copying.tsx';
 import { Diagram } from './diagrams.tsx';
+import { ALERT_WORDS, detailWords, PLUGINS } from './drawnwords.ts';
 import { engine } from './engines.ts';
 import { FileLink } from './filelinks.tsx';
 import { fenceInfo, fileOf } from './fileplace.ts';
-import { holding } from './find.ts';
+import { drawing, holding } from './find.ts';
 import { highlighted } from './highlight.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { lately } from './bytext.ts';
-import { addressOf, csvOf, foldOf, markdownTableOf, mathOf, remarkAlerts, type AlertKind } from './md.ts';
+import { addressOf, csvOf, foldOf, markdownTableOf, mathOf, type AlertKind } from './md.ts';
 import { reducedMotion } from './motion.ts';
 import { openPage, saveText } from './saved.ts';
 import { blockStates } from './stream.ts';
-import { partsOf, remarkMarks, remarkNumbers, type Note, type Part } from './wordparts.ts';
+import { partsOf, type Note, type Part } from './wordparts.ts';
 import { InLink, WordPicture } from './wordpicture.tsx';
-
-const PLUGINS = [remarkGfm, remarkMath, remarkAlerts, remarkMarks, remarkNumbers];
 
 interface HastNode {
   readonly type: string;
@@ -84,14 +81,16 @@ function useFormula(tex: string, display: boolean): string | null | undefined {
 
 function FormulaInline({ tex }: { readonly tex: string }) {
   const html = useFormula(tex, false);
-  return typeof html === 'string' ? <span className="formula" dangerouslySetInnerHTML={{ __html: html }} /> : <code className={html === null ? 'formula-source failed' : 'formula-source'}>{tex}</code>;
+  const its = drawing(() => tex);
+  return typeof html === 'string' ? <span ref={its} className="formula" dangerouslySetInnerHTML={{ __html: html }} /> : <code ref={its} className={html === null ? 'formula-source failed' : 'formula-source'}>{tex}</code>;
 }
 
 function FormulaBlock({ tex }: { readonly tex: string }) {
   const html = useFormula(tex, true);
+  const its = drawing(() => tex);
   return (
     <div className="formula-block">
-      {typeof html === 'string' ? <div dangerouslySetInnerHTML={{ __html: html }} /> : <code className={html === null ? 'formula-source failed' : 'formula-source'}>{tex}</code>}
+      {typeof html === 'string' ? <div ref={its} dangerouslySetInnerHTML={{ __html: html }} /> : <code ref={its} className={html === null ? 'formula-source failed' : 'formula-source'}>{tex}</code>}
       <CopyButton text={() => tex} label={t('复制 LaTeX')} />
     </div>
   );
@@ -253,12 +252,12 @@ function TableBox({ whole, children }: { /** All of it is here. */ readonly whol
   );
 }
 
-const ALERTS: Readonly<Record<AlertKind, { readonly icon: IconName; readonly word: () => string }>> = {
-  note: { icon: 'info', word: () => t('注意') },
-  tip: { icon: 'info', word: () => t('提示') },
-  important: { icon: 'info', word: () => t('重要') },
-  warning: { icon: 'warn', word: () => t('警告') },
-  caution: { icon: 'danger', word: () => t('危险') },
+const ALERT_ICONS: Readonly<Record<AlertKind, IconName>> = {
+  note: 'info',
+  tip: 'info',
+  important: 'info',
+  warning: 'warn',
+  caution: 'danger',
 };
 
 const outward = (href: string | undefined, children: ReactNode) => (
@@ -334,13 +333,12 @@ function componentsFor(uncoloured: boolean): Components {
     },
     div: ({ node, children, className }) => {
       const kind = (node as { properties?: { dataAlert?: AlertKind } } | undefined)?.properties?.dataAlert;
-      const alert = kind === undefined ? undefined : ALERTS[kind];
-      if (alert === undefined) return <div className={className}>{children}</div>;
+      if (kind === undefined) return <div className={className}>{children}</div>;
       return (
         <div className={className} role="note">
           <div className="alert-title">
-            <Icon name={alert.icon} />
-            {alert.word()}
+            <Icon name={ALERT_ICONS[kind]} />
+            {ALERT_WORDS[kind]()}
           </div>
           {children}
         </div>
@@ -405,9 +403,10 @@ function Mark({ id }: { readonly id: string }) {
 /** What stands folded in an answer (`<details>`): closed until it is opened, unless the words say otherwise. */
 function Details({ summary, open, inner }: { readonly summary: string; readonly open: boolean; readonly inner: string }) {
   const [shown, setShown] = useState(open);
+  const { numbers } = useContext(Notes);
   return (
     <div className={shown ? 'details open' : 'details'}>
-      <button type="button" className="details-head" aria-expanded={shown} onClick={() => setShown((now) => !now)}>
+      <button type="button" className="details-head" aria-expanded={shown} ref={shown ? undefined : holding(() => detailWords(inner, numbers))} onClick={() => setShown((now) => !now)}>
         <Icon name="right" className="chev" />
         <span>{summary === '' ? t('详细内容') : summary}</span>
       </button>

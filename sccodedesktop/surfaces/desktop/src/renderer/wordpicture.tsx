@@ -12,6 +12,7 @@ import { namesIn } from './changed.ts';
 import { pictureOf, sizeOf } from './filechange.tsx';
 import { WordsOf } from './filelinks.tsx';
 import { pictureAt } from './fileplace.ts';
+import { drawing } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { Over } from './pictures.tsx';
@@ -94,11 +95,11 @@ export function WordPicture({ address, alt }: { readonly address: string; readon
   const linked = useContext(InLink);
   if (shown?.kind === 'picture') {
     const scale = Math.min(1, WIDEST / shown.width, TALLEST / shown.height);
-    const picture = <img className="md-img" src={shown.source} alt={alt} style={{ width: Math.max(1, Math.round(shown.width * scale)), aspectRatio: `${String(shown.width)} / ${String(shown.height)}` }} />;
+    const picture = <img ref={linked ? drawing(() => alt) : undefined} className="md-img" src={shown.source} alt={alt} style={{ width: Math.max(1, Math.round(shown.width * scale)), aspectRatio: `${String(shown.width)} / ${String(shown.height)}` }} />;
     if (linked) return picture;
     return (
       <>
-        <button type="button" className="picture-open in-words" aria-label={alt === '' ? t('查看大图') : `${alt} · ${t('查看大图')}`} title={path ?? t('查看大图')} onClick={() => setOpen(true)}>
+        <button ref={drawing(() => alt)} type="button" className="picture-open in-words" aria-label={alt === '' ? t('查看大图') : `${alt} · ${t('查看大图')}`} title={path ?? t('查看大图')} onClick={() => setOpen(true)}>
           {picture}
         </button>
         {open ? (
@@ -113,7 +114,7 @@ export function WordPicture({ address, alt }: { readonly address: string; readon
   const launch = (): void =>
     void bridge.call('changes.open', project, path).catch((error: unknown) => actions.fail(t('未能打开文件'), error instanceof Error ? error.message : String(error)));
   return (
-    <span className="md-img-link of-file" title={path ?? (/^data:/i.test(address) ? undefined : address)}>
+    <span ref={drawing(() => alt)} className="md-img-link of-file" title={path ?? (/^data:/i.test(address) ? undefined : address)}>
       <Icon name="image" />
       <span>{shown?.kind === 'big' ? name : alt === '' ? name || t('图片') : alt}</span>
       {shown === undefined ? null : <small>{shown.kind === 'big' ? sizeOf(shown.bytes) : t('图片无法显示')}</small>}

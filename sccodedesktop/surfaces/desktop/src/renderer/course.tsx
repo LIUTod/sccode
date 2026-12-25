@@ -11,7 +11,8 @@ import type { CallView } from '@sccode/session/transcript';
 import { duration, step, stretch } from '@sccode/session/words';
 
 import { failuresOf, squaresOf, type Chapter, type Square } from './course.ts';
-import { holding, plainOf } from './find.ts';
+import { drawnWords } from './drawnwords.ts';
+import { holding } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { keep, keptAt, useKept } from './kept.ts';
@@ -24,7 +25,7 @@ import { failuresIn, seenAs, stateOf, TIMED_MS, tookOf, wordOf } from './stepvie
 const TOLD = 12;
 
 /** What was said, on one line. */
-const lineOf = (text: string): string => plainOf(text).replace(/\s+/g, ' ').trim();
+const lineOf = (text: string): string => drawnWords(text).replace(/\s+/g, ' ').trim();
 const did = (calls: readonly CallView[], project: string): string => stretch(calls, project, getPrefs().language, false);
 const time = (ms: number): string => (ms < 60_000 ? t('{n} 秒', { n: Math.max(1, Math.round(ms / 1000)) }) : duration(ms));
 
@@ -187,7 +188,7 @@ const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { rea
 });
 
 /** What finding in the session looks through: everything that is in it when it is open. */
-const wordsOfChapter = ({ text, calls }: Chapter<ReactNode>, project: string): string => [plainOf(text), workWords(calls, project)].join('\n');
+const wordsOfChapter = ({ text, calls }: Chapter<ReactNode>, project: string): string => [drawnWords(text), workWords(calls, project)].join('\n');
 export const wordsOfCourse = (chapters: readonly Chapter<ReactNode>[], project: string): string => chapters.map((one) => wordsOfChapter(one, project)).join('\n');
 
 const courseName = (session: string, name: string): string => `course:${session}:${name}`;

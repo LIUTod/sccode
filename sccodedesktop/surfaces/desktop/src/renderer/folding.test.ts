@@ -415,3 +415,70 @@ describe('finding in a row that is not drawn yet', () => {
     page.root.removeChild(place);
   });
 });
+
+describe('finding words that colours, bold or a link run through', () => {
+  /** What a conversation of these turns has for the words, asked for them one after another. */
+  const finding = async (session: string, ...some: readonly object[]) => {
+    const place = await beside(session, {}, ...some);
+    const { openFind, closeFind } = await import('./findbar.tsx');
+    const read = async (): Promise<void> => (await settled(), await settled(), settled());
+    const count = (): string => place.querySelector('.cnt')!.textContent;
+    return {
+      place,
+      count,
+      /** `soon`: what it says at once, before what is drawn for it is read. */
+      find: async (words: string, soon: (count: string) => void = () => {}): Promise<string> => (await act(async () => void closeFind(session)), await act(async () => openFind(session, words)), soon(count()), await read(), count()),
+      next: async (): Promise<string> => (await press(place.querySelectorAll('.findbar .icon').find((one) => one.getAttribute('aria-label') === '下一处')!), await read(), count()),
+    };
+  };
+  const now = (): string | undefined => (page.marks.get('find-now') as PageMark | undefined)?.ranges[0]!.toString();
+  const code = (at: number): string => `\`\`\`ts\nconst needle${String(at)} = read("a");\n\`\`\``;
+
+  it('counts as many however often it goes on, through code in parts that open as they are gone to', async () => {
+    const PARTS = 5;
+    const { place, count, find, next } = await finding('i', ...begins(1), ...Array.from({ length: PARTS }, (_, at) => [...says(`Going on.\n\n${code(at)}`), ...does(`h${String(at)}`)]).flat(), ...says('done 1'), ends(1));
+    await find('const needle');
+    for (let n = 0; n < PARTS && !count().startsWith('1/'); n += 1) await next();
+    for (let n = 0; n < PARTS * 2 + 1; n += 1) {
+      expect(count()).toBe(`${String((n % PARTS) + 1)}/${String(PARTS)}`);
+      expect(now()).toBe('const needle');
+      await next();
+    }
+    // Its first word stands in an element of its own.
+    expect(place.querySelectorAll('.course-chapters .hljs-keyword').length).toBe(PARTS);
+    page.root.removeChild(place);
+  });
+
+  it('has as many in a long conversation before its rows are drawn as after', async () => {
+    const TURNS = 60;
+    const { place, find, next } = await finding('j', ...Array.from({ length: TURNS }, (_, at) => [...begins(at + 1), ...says(`${'Other words.\n\n'.repeat(30)}The **last** \`one\` of __all__ is in \`__init__.py\`.\n\n${code(at)}`), ends(at + 1)]).flat());
+    for (const words of ['The last one of all', 'in __init__.py', 'const needle']) {
+      expect((await find(words)).split('/')[1]).toBe(String(TURNS));
+      for (let n = 0; n < 4; n += 1) {
+        expect((await next()).split('/')[1]).toBe(String(TURNS));
+        expect(now()).toBe(words);
+      }
+    }
+    page.root.removeChild(place);
+  });
+
+  it('has as many of what is shown in part or closed: what a command printed, members, once they are drawn', async () => {
+    const printed = Array.from({ length: 30 }, (_, at) => (at % 10 === 0 || at === 29 ? `teal ${String(at)}` : 'line')).join('\n');
+    const member = (id: string, name: string): object[] => [{ kind: 'call', id, tool: 'member', args: { name, task: `Look at the wigeon of ${name}` } }, { kind: 'result', call: id, ok: true, text: 'Member done.', ms: 5 }];
+    for (const [session, words, n] of [['l', 'wigeon', 2], ['m', 'teal', 3]] as const) {
+      const { place, find } = await finding(session, ...begins(1), ...member('m1', 'api'), ...member('m2', 'web'), ...says('done 1'), ends(1), { kind: 'command', id: 'r1', command: 'make teal' }, { kind: 'command-end', id: 'r1', ok: true, text: printed, ms: 5 },
+        ...Array.from({ length: 40 }, (_, at) => [...begins(at + 2), ...says('Other words.\n\n'.repeat(40)), ends(at + 2)]).flat());
+      expect(place.querySelector('.own-run') === null && place.querySelector('.crew') === null).toBe(true);
+      let soon = '';
+      const then = await find(words, (one) => (soon = one));
+      expect([soon, then].map((one) => one.split('/')[1])).toEqual([String(n), String(n)]);
+      page.root.removeChild(place);
+    }
+  });
+
+  it('takes no words together that stand in two blocks, cells or items, in a step and what it was done to, or beside a button', async () => {
+    const { place, find } = await finding('k', ...begins(1), ...says('First **heron**\n\ncrane last\n\n| heron | crane |\n|---|---|\n| a | b |\n\n- one heron\n- crane two\n\n```ts\nconst heron = 1;\n```\n\ncrane'), ends(1), ...begins(2), ...does('crane'), ...says('answer'), ends(2));
+    for (const [words, n] of [['heron', 4], ['crane', 5], ['heroncrane', 0], ['heron crane', 0], ['读取crane', 0], ['tscrane', 0], ['tsconst', 0], ['First heron', 1], ['const heron = 1', 1]] as const) expect([words, (await find(words)).split('/')[1] ?? '0']).toEqual([words, String(n)]);
+    page.root.removeChild(place);
+  });
+});

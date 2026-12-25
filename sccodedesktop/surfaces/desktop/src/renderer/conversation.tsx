@@ -14,7 +14,7 @@ import { appWords, goalBegun } from './appwords.ts';
 import { Asked, askedText } from './asked.tsx';
 import { turnsThatChanged, type TurnThatChanged } from './changed.ts';
 import { clock } from './clock.ts';
-import { CrewTree } from './crewtree.tsx';
+import { CrewTree, wordsOfCrew } from './crewtree.tsx';
 import { readComments } from './comments.ts';
 import { chaptersOf, folded, tookIn, type Part as CoursePart } from './course.ts';
 import { Course, openCourse, wordsOfCourse } from './course.tsx';
@@ -43,7 +43,7 @@ import { NewPage } from './newpage.tsx';
 import { Noted } from './noted.tsx';
 import { CommentsSent } from './notes.tsx';
 import { commandsIn } from './ownrun.ts';
-import { OwnRun } from './ownruns.tsx';
+import { OwnRun, wordsOfRun } from './ownruns.tsx';
 import { cutsOf, growingCuts, pieceKey, piecesAt } from './pieces.ts';
 import { KeptPictures } from './pictures.tsx';
 import { usePlace } from './place.ts';
@@ -412,7 +412,7 @@ function asidesOf({ lines, id: session, project, model, running }: Shown): Reado
       line: one.line,
       of: `ran${String(one.line)}${end === undefined ? '' : 'over'}`,
       body: <OwnRun session={session} project={project} one={one} />,
-      row: { key: `ran${String(one.line)}`, kind: 'ran', guess: 60 + printed, find: () => `${command}\n${end?.text ?? ''}` },
+      row: { key: `ran${String(one.line)}`, kind: 'ran', guess: 60 + printed, find: () => wordsOfRun(one) },
       ...(one.during ? { during: true } : {}),
     });
   }
@@ -465,7 +465,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
       return;
     }
     if (piece.kind === 'thought') think(piece.thinking);
-    else if (piece.kind === 'crew') entries.push({ key, kind: 'work', said: false, guess: LINE_HEIGHT + piece.calls.length * 50, find: () => workWords(piece.calls, project), body: <CrewTree session={session} project={project} name={piece.calls[0]!.id} calls={piece.calls} live={live} /> });
+    else if (piece.kind === 'crew') entries.push({ key, kind: 'work', said: false, guess: LINE_HEIGHT + piece.calls.length * 50, find: () => wordsOfCrew(piece.calls), body: <CrewTree session={session} project={project} name={piece.calls[0]!.id} calls={piece.calls} live={live} /> });
     else {
       const { calls } = piece;
       entries.push({ key, kind: 'asked', said: true, guess: 24 + calls.length * 52, find: () => askedText(calls), body: <Asked calls={calls} live={live} session={session} /> });

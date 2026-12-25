@@ -8,6 +8,8 @@ import type { ReactNode } from 'react';
 
 import type { ImportSaid, SessionSummary } from '@sccode/session/protocol';
 
+import { drawnWords } from './drawnwords.ts';
+import { holding } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { rowsIn, type Part, type Reading, type Row } from './imported.ts';
@@ -78,9 +80,14 @@ function Words({ name, text }: { readonly name: string; readonly text: string })
 }
 
 /** `Read \`src/a.ts\``: the tool, and what it was pointed at. */
+function didOf({ text }: ImportSaid): readonly [tool: string, target?: string] {
+  const found = /^(\S+)(?: `([\s\S]*)`)?$/.exec(text);
+  return found === null ? [text] : found[2] === undefined ? [found[1]!] : [found[1]!, found[2]];
+}
+
 function Tool({ name, said }: { readonly name: string; readonly said: ImportSaid }) {
   const [open, setOpen] = useKept(name, false);
-  const [, tool, target] = /^(\S+)(?: `([\s\S]*)`)?$/.exec(said.text) ?? [undefined, said.text];
+  const [tool, target] = didOf(said);
   const line = (
     <>
       <Icon name={said.failed === true ? 'x' : 'check'} />
@@ -128,7 +135,7 @@ function Before({ name, text }: { readonly name: string; readonly text: string }
   return (
     <>
       <span>{t('更早内容的摘要')}</span>
-      <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="link" aria-expanded={open} ref={open ? undefined : holding(() => drawnWords(text))} onClick={() => setOpen(!open)}>
         {open ? t('收起') : t('查看')}
       </button>
       {open ? (
@@ -152,9 +159,9 @@ function entryOf({ key, who, said }: Row): Entry {
     case 'agent':
       return { key, kind: 'agent', said: false, guess: guessOf(text), find, body: <Markdown text={text} /> };
     case 'tool':
-      return { key, kind: 'work', said: false, guess: 32, find: () => said.map((one) => one.text).join('\n'), body: <Tools name={key} said={said} /> };
+      return { key, kind: 'work', said: false, guess: 32, find: () => said.flatMap(didOf).join('\n'), body: <Tools name={key} said={said} /> };
     case 'summary':
-      return { key, kind: 'note', said: false, guess: 20, find, body: <Before name={key} text={text} /> };
+      return { key, kind: 'note', said: false, guess: 20, find: () => drawnWords(text), body: <Before name={key} text={text} /> };
     case 'note':
       return { key, kind: 'note', said: false, guess: 20, find, body: <span>{text}</span> };
   }

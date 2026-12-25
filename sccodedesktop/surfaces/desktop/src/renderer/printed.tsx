@@ -22,6 +22,8 @@ export const Inked = memo(function Inked({ text }: { readonly text: string }) {
 
 /** Shown before the person asks for all of it. */
 const FOLDED = 12;
+/** Its words, until then. */
+export const shownOf = (text: string): string => plainText(lastLines(text, FOLDED).text);
 
 interface Whole {
   readonly text: string;

@@ -260,10 +260,11 @@ async function keeps(walk: Walk): Promise<void> {
 /** The hit gone to, which of how many it is, and whether it is in view in what was said on the way. */
 const mark = (): Range | undefined => [...(CSS.highlights.get('find-now') ?? [])][0] as Range | undefined;
 const count = (): string => document.querySelector('.findbar .cnt')?.textContent ?? '';
-const seen = (): boolean => {
-  const words = mark()?.startContainer.parentElement;
+const seen = (within = '.course-in'): boolean => {
+  const its = mark()?.commonAncestorContainer;
+  const words = its instanceof Element ? its : its?.parentElement;
   const box = mark()?.getBoundingClientRect();
-  return words != null && box !== undefined && words.closest('.course-in') !== null && words.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  return words != null && box !== undefined && words.closest(within) !== null && words.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
 };
 
 /** Words looked for are found in what is closed, and only what holds them is opened. */
@@ -434,6 +435,25 @@ async function far(walk: Walk): Promise<void> {
   ]);
   closeFind(LONG);
   await closed(1);
+  // Every third answer has it once, its first word of another colour.
+  const said = 'const fresh';
+  openFind(LONG, said);
+  await until(() => seen('.codeblock'), 5000);
+  const counts = [count()];
+  const marked = [mark()?.toString()];
+  for (let n = 0; n < 8; n += 1) {
+    keyOn(document.querySelector('.findbar input'), 'Enter');
+    await until(() => count() !== counts.at(-1) && seen('.codeblock'), 2000);
+    await pause(150);
+    counts.push(count());
+    marked.push(mark()?.toString());
+  }
+  await walk.step('course-colour-find', [
+    ['colour-many', () => (counts.every((one) => one.endsWith('/133')) && new Set(counts).size === counts.length) || (console.warn(`course: ${counts.join(' ')}`), false)],
+    ['colour-whole', () => marked.every((one) => one === said) && mark()?.startContainer !== mark()?.endContainer],
+    ['colour-seen', () => seen('.codeblock')],
+  ]);
+  closeFind(LONG);
 }
 
 async function huge(walk: Walk): Promise<void> {
@@ -499,6 +519,7 @@ export const walk: AreaWalk = {
     'course-back': '往上讀到一半，關了標籤再打開', 'course-back-light': '往上讀到一半，關了標籤再打開：淺色', 'back-stood': '關之前那一輪還沒收起', 'back-there': '回到收著剛才那幾步的那一行，在工具欄下面',
     'course-huge': '一輪一千六百步', 'huge-cells': '格子不超過 160 個，失敗的都在', 'huge-facts': '寫著 1600 步', 'course-huge-open': '展開它：四百行', 'huge-soon': '一秒內展開',
     'course-far-find': '四百輪的會話，從末尾查第一輪收起的步驟裡的詞', 'far-undrawn': '那一輪原先沒有畫出來', 'far-opens': '它的那一行打開了', 'far-seen': '詞標出來，在看得見的地方',
+    'course-colour-find': '跨著色的詞，連按八次下一處', 'colour-many': '總數一直是 133，每次都往下走', 'colour-whole': '整個詞標成一處', 'colour-seen': '在看得見的地方',
     'course-huge-find': '四百段都有的詞，從第一處按上一處', 'hfind-seen': '到第四百處，詞在看得見的地方', 'hfind-only': '只多打開了那一段', 'hfind-soon': '兩秒之內',
     'course-look-light': '淺色', 'course-look-wide': '寬 1440', 'course-look-english': '英文', 'course-look-wall': '壁紙上', 'course-look-narrow': '寬 480', 'course-look-least': '寬 380，英文', 'look-whole': '這一行沒有橫著溢出',
   },

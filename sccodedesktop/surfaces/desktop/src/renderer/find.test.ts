@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { counting, inOpened, moved, nearestHit, plainOf, type Findable } from './find.ts';
-
-describe('the words of an answer as they are drawn', () => {
-  it('without the marks of Markdown, so what is not drawn yet is counted as it will be', () => {
-    expect(plainOf('## 原因\n\n刷新令牌**没有设超时**，见 [超时设置](https://docs.example.com/timeout?a=超时)。')).toBe('原因\n\n刷新令牌没有设超时，见 超时设置。');
-    expect(plainOf('- [x] run `pnpm test`\n> *quoted*')).toBe('run pnpm test\nquoted');
-    expect(plainOf('```ts\nconst a = b * c * d;\n```')).toBe('const a = b * c * d;\n');
-    expect(plainOf('![a picture](x.png) and snake_case_name')).toBe('a picture and snake_case_name');
-  });
-});
+import { counting, inOpened, moved, nearestHit, type Findable } from './find.ts';
 
 describe('hits', () => {
   const entry = (find: string | (() => string), kind = 'person', key = 'a'): Findable => ({ key, kind, find: typeof find === 'string' ? () => find : find });

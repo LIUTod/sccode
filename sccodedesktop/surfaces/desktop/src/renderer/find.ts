@@ -1,36 +1,27 @@
 /**
- * Finding words in the conversation shown: the rules. What is on screen is counted where it is drawn;
- * what is not drawn yet (a long session draws its end first), from its words with the marks of Markdown taken off, so
- * the count hardly changes when it is. `findbar.tsx` draws the bar and the marks.
+ * Finding words in the conversation shown: the rules. What is on screen is counted where it is drawn; what is not drawn
+ * yet (a long session draws its end first), or closed, from its words as they will be drawn (`drawnwords.ts`), so the
+ * count is the same once it is. `findbar.tsx` draws the bar and the marks.
  */
 
-/** An answer's words as they are drawn, from its Markdown: near enough to count in, not to show. */
-export function plainOf(markdown: string): string {
-  return markdown
-    .split(/(```[\s\S]*?(?:```|$))/)
-    .map((part, n) =>
-      n % 2 === 1
-        ? part.replace(/^```[^\n]*\n?/, '').replace(/```$/, '')
-        : part
-            .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-            .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?)+/gm, '')
-            .replace(/^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/gm, '$1')
-            .replace(/(\*\*|__|~~|`)/g, '')
-            .replace(/(^|[^\w*])\*(\S(?:[^*\n]*\S)?)\*/g, '$1$2'),
-    )
-    .join('');
-}
+import { drawnWords } from './drawnwords.ts';
 
 /** What a closed part of an entry holds, by the button that opens it, or by what that button stands in: a hit there is gone to by opening that part alone. */
 export const heldIn = new WeakMap<Element, () => string>();
-/** For the `ref` of that element, while the part is closed. */
-export const holding =
+/** The words a drawing is of (a formula, a diagram, a picture), by its element: it is found by them, whatever letters it shows. */
+export const drawnOf = new WeakMap<Element, () => string>();
+const saidOf =
+  (kept: WeakMap<Element, () => string>) =>
   (words: () => string) =>
-  (part: Element | null): (() => void) | undefined => {
-    if (part === null) return undefined;
-    heldIn.set(part, words);
-    return () => void heldIn.delete(part);
+  (one: Element | null): (() => void) | undefined => {
+    if (one === null) return undefined;
+    kept.set(one, words);
+    return () => void kept.delete(one);
   };
+/** For the `ref` of a closed part, while it is. */
+export const holding = saidOf(heldIn);
+/** For the `ref` of a drawing. */
+export const drawing = saidOf(drawnOf);
 
 /** A closed part among the hits of its entry: so many before it, in it by its words, and after it. */
 export interface Part {
@@ -74,7 +65,7 @@ export function counting(): Counting {
   const holding = ({ key, kind, find }: Findable, says: () => string): Counted => {
     const had = known.get(key);
     if (had !== undefined && had.find === find) return had;
-    const fresh = { find, ...lookedIn(kind === 'agent' ? plainOf(says()) : says()), query: '', n: Infinity };
+    const fresh = { find, ...lookedIn(kind === 'agent' ? drawnWords(says()) : says()), query: '', n: Infinity };
     known.set(key, fresh);
     return fresh;
   };

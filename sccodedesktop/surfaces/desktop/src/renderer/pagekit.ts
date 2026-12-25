@@ -135,6 +135,21 @@ export class PageElement extends PageNode {
     if (on) this.setAttribute(name, '');
     else this.removeAttribute(name);
   }
+  /** Elements and their words given whole, as colours of code are. */
+  set innerHTML(html: string) {
+    this.textContent = '';
+    const within: PageElement[] = [this];
+    for (const [said, ends, tag, its = '', alone] of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>|[^<]+/g)) {
+      if (tag === undefined) within.at(-1)!.appendChild(new PageNode(3, '#text', said.replace(/&(?:amp|lt|gt|quot|#x27);/g, (one) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' })[one] ?? "'")));
+      else if (ends !== '') within.pop();
+      else {
+        const made = new PageElement(tag.toUpperCase(), within.at(-1)!.namespaceURI);
+        for (const [, name, value] of its.matchAll(/([\w:-]+)="([^"]*)"/g)) made.setAttribute(name!, value);
+        within.at(-1)!.appendChild(made);
+        if (alone === '') within.push(made);
+      }
+    }
+  }
   get children(): PageElement[] {
     return this.childNodes.filter((one) => one instanceof PageElement);
   }
@@ -195,16 +210,29 @@ export class PageElement extends PageNode {
 /** Where an element stands and how much there is to scroll in it, where a test says so; all of it is nothing else. */
 export const laid: { by?: (element: PageElement) => { readonly top?: number; readonly height?: number; readonly scrollHeight?: number } | undefined } = {};
 
+let page: PageElement | undefined;
 /** From one place in the words of the page to another. */
 class PageRange {
   startContainer: PageNode | undefined;
+  endContainer: PageNode | undefined;
   startOffset = 0;
   endOffset = 0;
   setStart(node: PageNode, at: number): void {
     [this.startContainer, this.startOffset] = [node, at];
   }
-  setEnd(_: PageNode, at: number): void {
-    this.endOffset = at;
+  setEnd(node: PageNode, at: number): void {
+    [this.endContainer, this.endOffset] = [node, at];
+  }
+  selectNode(node: PageNode): void {
+    const at = node.parentNode!.childNodes.indexOf(node);
+    this.setStart(node.parentNode!, at);
+    this.setEnd(node.parentNode!, at + 1);
+  }
+  /** The words from its beginning to its end. */
+  toString(): string {
+    const texts = page?.texts() ?? [];
+    const [from, to] = [texts.indexOf(this.startContainer!), texts.indexOf(this.endContainer!)];
+    return from < 0 || to < 0 ? '' : texts.slice(from, to + 1).map((one, n, all) => one.nodeValue!.slice(n === 0 ? this.startOffset : 0, n === all.length - 1 ? this.endOffset : undefined)).join('');
   }
   /** Where the element its words are in stands. */
   getBoundingClientRect(): object {
@@ -267,7 +295,7 @@ export function openPage(): Page {
   const make = (tag: string): PageElement => new PageElement(tag.toUpperCase());
   let frames = new Map<number, (now: number) => void>();
   let asked = 0;
-  const page = Object.assign(new PageElement('#document'), {
+  const made = Object.assign(new PageElement('#document'), {
     nodeType: 9,
     compatMode: 'CSS1Compat',
     documentElement: make('html'),
@@ -291,14 +319,15 @@ export function openPage(): Page {
     getAnimations: () => [],
   });
   const window = Object.assign(new Place(), {
-    document: page,
+    document: made,
     HTMLIFrameElement: class {},
     innerWidth: 1000,
     innerHeight: 760,
     // Those there are when they are asked for: a test's own clock takes their place.
     ...Object.fromEntries((['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] as const).map((name) => [name, (...given: readonly unknown[]): unknown => Reflect.apply(globalThis[name], globalThis, given)])),
   });
-  Object.assign(page, { defaultView: window });
+  Object.assign(made, { defaultView: window });
+  page = made;
   class Watcher {
     observe(): void {}
     unobserve(): void {}
@@ -340,7 +369,7 @@ export function openPage(): Page {
   const marks = new Map<string, unknown>();
   const globals = {
     window,
-    document: page,
+    document: made,
     Element: PageElement,
     HTMLElement: PageElement,
     Node: PageNode,
@@ -363,9 +392,9 @@ export function openPage(): Page {
   };
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
   const root = make('div');
-  page.appendChild(page.documentElement);
-  page.documentElement.appendChild(page.body);
-  page.body.appendChild(root);
+  made.appendChild(made.documentElement);
+  made.documentElement.appendChild(made.body);
+  made.body.appendChild(root);
   return {
     root,
     frame: () => {

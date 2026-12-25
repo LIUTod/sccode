@@ -15,6 +15,7 @@ import { WAITING_TAGS } from './benchrows.ts';
 import { answerIn, branchOf, IN_LINE, memberOf, type Branch, type BranchState } from './crewview.ts';
 import { endWord } from './endwords.ts';
 import { FAILURES } from './failures.ts';
+import { holding } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { useKept } from './kept.ts';
@@ -117,6 +118,15 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
   );
 }
 
+/** What finding looks through while they are not drawn, or closed: who was given what, and the line each came back with. */
+export const wordsOfCrew = (calls: readonly CallView[]): string =>
+  calls
+    .flatMap((call) => {
+      const { name, task, said } = branchOf(call, undefined, false, false);
+      return [name, task, said ?? ''];
+    })
+    .join('\n');
+
 /** `calls`: tasks given one after another (`crewsIn`); `live`: their turn is under way. */
 export const CrewTree = memo(function CrewTree({ session, project, name, calls, live }: { readonly session: string; readonly project: string; readonly name: string; readonly calls: readonly CallView[]; readonly live: boolean }) {
   const lead = leadOf(session);
@@ -135,7 +145,7 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
   const longest = Math.max(0, ...limbs.map(({ branch }) => branch.took ?? 0));
   return (
     <div className="crew" data-going={going ? '' : undefined}>
-      <button type="button" className="crew-head on-line" aria-expanded={!shut} onClick={() => setShut(!shut)}>
+      <button type="button" className="crew-head on-line" aria-expanded={!shut} ref={shut ? holding(() => wordsOfCrew(calls)) : undefined} onClick={() => setShut(!shut)}>
         <Icon name="right" className="crew-chev" />
         <span>{t('{n} 个成员', { n: calls.length })}</span>
         {running === 0 ? null : <span className="crew-count">{t('{n} 个运行中', { n: running })}</span>}

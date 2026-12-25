@@ -13,7 +13,7 @@ import { clock } from './clock.ts';
 import { CopyWords } from './ending.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { Output } from './printed.tsx';
+import { Output, shownOf } from './printed.tsx';
 import { printedOf, tookOf, TIMED_MS } from './stepview.ts';
 import { Running } from './steps.tsx';
 import { actions } from './store.ts';
@@ -40,11 +40,19 @@ async function inTerminal(session: string, project: string, command: string): Pr
   terminals.write(opened.id, `${command}\r`);
 }
 
+const printedBy = ({ id, command, end }: OwnCommand): ReturnType<typeof printedOf> => printedOf({ id, tool: 'shell', args: { command }, nested: [], ...(end === undefined ? {} : { result: { ok: end.ok, text: end.text ?? '' } }) } satisfies CallView);
+
+/** What finding looks through: the command, and what is shown of what it printed. */
+export function wordsOfRun(one: OwnCommand): string {
+  const own = printedBy(one);
+  return [one.command, shownOf(own.output), own.notRun ?? ''].join('\n');
+}
+
 export const OwnRun = memo(function OwnRun({ session, project, one }: { readonly session: string; readonly project: string; readonly one: OwnCommand }) {
   const tail = work.use((now) => (one.end === undefined ? now.tails[`${session}:${one.id}`] : undefined));
   const [asked, setAsked] = useState(false);
   const { end, command } = one;
-  const own = printedOf({ id: one.id, tool: 'shell', args: { command }, nested: [], ...(end === undefined ? {} : { result: { ok: end.ok, text: end.text ?? '' } }) } satisfies CallView);
+  const own = printedBy(one);
   const ending = endingOf(one, own);
   const failed = ending?.bad === true;
   return (
