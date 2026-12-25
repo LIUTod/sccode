@@ -36,3 +36,5 @@ export function heads(tabs: readonly string[], of: Of): ReadonlyMap<string, stri
   const all = tabs.flatMap((id, at) => (theirs[at] !== undefined && theirs[at] !== theirs[at - 1] ? [[id, theirs[at]] as const] : []));
   return new Map(all.length > 1 ? all : []);
 }
+/** Whether a tab's project is written before its tabs, by what `heads` found: not that of a tab that has none, though other names stand in the row. */
+export const headed = (found: ReadonlyMap<string, string>, project: string): boolean => [...found.values()].includes(project);

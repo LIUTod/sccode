@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { grouped, heads, placedIn } from './tabgroups.ts';
+import { grouped, headed, heads, placedIn } from './tabgroups.ts';
+import { tabNames } from './tabwords.ts';
 
 /** `a1` is of project `a`; `?` of none known. */
 const of = (id: string): string | undefined => (id.startsWith('?') ? undefined : id[0]);
@@ -44,5 +45,13 @@ describe('tabs of one project stand together', () => {
     expect([...heads(row('a1 a2 b1 ?1 c1'), of)]).toEqual([['a1', 'a'], ['b1', 'b'], ['c1', 'c']]);
     expect([...heads(row('a1 a2 ?1'), of)]).toEqual([]);
     expect([...heads(row('?1 a1 b1'), of)]).toEqual([['a1', 'a'], ['b1', 'b']]);
+  });
+
+  it('of three called the same, the two after their project’s name say no more; the one without a project says that it has none', () => {
+    const tabs = row('a1 b1 ?1');
+    const names = tabNames(tabs.map((id) => ({ id, title: '新会话', project: of(id) ?? '' })));
+    const found = heads(tabs, of);
+    const beside = tabs.map((id) => (headed(found, of(id) ?? '') && names.get(id)!.project === true ? undefined : names.get(id)!.beside));
+    expect(beside).toEqual([undefined, undefined, '无项目']);
   });
 });

@@ -52,7 +52,7 @@ import { isReopen, railKeys, type RailKey } from './tabkeys.ts';
 import { KEYS as TAB_KEYS, TabMenu } from './tabmenu.tsx';
 import { RAIL_USAGE, RailUsage, useUsed } from './railusage.tsx';
 import { useUpdates } from './settings/updates.tsx';
-import { heads } from './tabgroups.ts';
+import { headed, heads } from './tabgroups.ts';
 import { useTabName, useTabs } from './tabnames.ts';
 import { TabSwitch } from './tabswitch.tsx';
 import { useTerminals } from './terminals.ts';
@@ -341,7 +341,7 @@ function Tabs() {
                   </small>
                 </span>
               )}
-              <SessionTab id={id} project={project} named={firsts.size > 0} on={active === id} stop={active === BENCH ? at === 0 : active === id} />
+              <SessionTab id={id} project={project} named={headed(firsts, project)} on={active === id} stop={active === BENCH ? at === 0 : active === id} />
             </Fragment>
           );
         })}
