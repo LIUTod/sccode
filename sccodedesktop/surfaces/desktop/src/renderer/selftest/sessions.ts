@@ -432,8 +432,9 @@ async function many(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void>
   const card = (): string => (present('.tab-card') ? words('.tab-card') : '');
   const saysOf = (tab: HTMLElement | undefined): boolean => {
     const id = tab?.dataset['session'] ?? '';
-    const one = getState().summaries.find((summary) => summary.id === id);
-    return one !== undefined && card().includes(one.project) && card().includes(tab?.querySelector('.name')?.textContent ?? '-') && /开始|更新/.test(card());
+    // A session nothing was said in yet has a tab, and is not in the list.
+    const project = (getState().sessions[id] ?? getState().summaries.find((summary) => summary.id === id))?.project;
+    return project !== undefined && card().includes(project) && card().includes(tab?.querySelector('.name')?.textContent ?? '-') && /开始|更新/.test(card());
   };
   over(seen[0]);
   await until(() => present('.tab-card'), 3000);

@@ -1,8 +1,8 @@
 /* A new session's page (newpage.tsx): the project it works in on one sheet over the input, as wide as the input and its
    names in line with what is written there. The sheet keeps its height whatever comes into it. */
 .col:has(> .new-page) { max-width: var(--wide); }
-/* The input's own inset, in a page that is no wider than both. */
-.chat:has(.new-page) { --gutter: 12px; }
+/* The input's own inset, in a page that is no wider than both. A scroll bar that takes up room would make the page narrower than the input: it scrolls without one. */
+.chat:has(.new-page) { --gutter: 12px; scrollbar-width: none; }
 .new-page { margin-top: auto; padding: 16px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; container: newpage / inline-size; }
 .new-page .auto-notes { justify-content: flex-start; padding: 0 16px; text-align: left; }
 .n-sheet { --n-pad: 16px; min-height: 300px; display: grid; grid-template-columns: 208px minmax(0, 1fr); border-radius: var(--r-float); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; line-height: 20px; }

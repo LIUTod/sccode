@@ -4,6 +4,7 @@
  */
 
 import { bridge } from '../bridge.ts';
+import { reducedMotion } from '../motion.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
@@ -66,6 +67,7 @@ export const walk: AreaWalk = {
     'queue-one': '工作中說的一句：在輸入框頂上一行，寫明等什麼',
     'queue-one-row': '一行，沒有標題行',
     'queue-rises': '從輸入框裡升上來，不回彈',
+    'queue-at-once': '要求減少動態效果時：直接在它的位置上，不移動',
     'queue-not-said': '對話裡還沒有這句話',
     'queue-step': '寫明當前步驟結束後加入',
     'queue-keys': '每一行都有「立即插入」和「撤回」，在同一列',
@@ -131,9 +133,10 @@ export const walk: AreaWalk = {
     // Where the first look at it came so late that most of the way was gone, only that it was on its way and never came back is seen.
     const late = first < 1 ? 0 : looks[first]!.at - looks[first - 1]!.at;
     const [slow, far] = [late > 40 && looks[first]!.moves, (tops[0] ?? 0) - (tops.at(-1) ?? 0)];
-    if (far <= 8) console.warn(`queue: seen to rise ${far.toFixed(1)} px in ${String(tops.length)} looks, the first of them after ${late.toFixed(0)} ms, ${slow ? 'on its way' : 'at rest'}`);
+    if (far <= 8 && !reducedMotion()) console.warn(`queue: seen to rise ${far.toFixed(1)} px in ${String(tops.length)} looks, the first of them after ${late.toFixed(0)} ms, ${slow ? 'on its way' : 'at rest'}`);
     await step('queue-one', [
-      ['queue-rises', () => tops.length > 2 && tops.every((top, at) => at === 0 || top <= tops[at - 1]! + 0.5) && (far > 8 || slow)],
+      // Where the computer asks for less movement it is in its place from the first look on.
+      reducedMotion() ? ['queue-at-once', () => tops.length > 2 && tops.every((top) => Math.abs(top - tops[0]!) < 0.5)] : ['queue-rises', () => tops.length > 2 && tops.every((top, at) => at === 0 || top <= tops[at - 1]! + 0.5) && (far > 8 || slow)],
       ['queue-one-row', () => rows().length === 1 && !present('.queue-head')],
       ['queue-not-said', () => said(JOINS) === 0],
       ['queue-step', () => stateOf(row(JOINS)) === '当前步骤结束后加入' && stateSeen(row(JOINS))],
