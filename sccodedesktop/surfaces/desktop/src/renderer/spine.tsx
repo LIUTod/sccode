@@ -13,6 +13,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, t
 import { clock } from './clock.ts';
 import { t } from './i18n.ts';
 import { reducedMotion } from './motion.ts';
+import { goneTo } from './place.ts';
 import { beginsIn, factsOf, lineAt, sameBegins, sameRows, spineRows, turnAt, type Begin, type SpineRow } from './spinerows.ts';
 import { transcriptOf } from './steady.ts';
 import { actions, useStore, type SessionState } from './store.ts';
@@ -62,7 +63,7 @@ function useReadNow({ session, begins, rows, chat }: Pick<TurnsProps, 'session' 
   const asked = useRef<{ readonly turn: number; readonly settles: number; at?: number } | undefined>(undefined);
   const place = useStore((state) => (state.place?.session === session ? state.place : undefined));
   useLayoutEffect(() => {
-    if (place === undefined) return;
+    if (place === undefined || goneTo(place)) return;
     asked.current = { turn: place.turn, settles: performance.now() + SETTLES_MS };
     setHere(place.turn);
   }, [place]);

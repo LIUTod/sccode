@@ -1,11 +1,11 @@
 /**
  * Opening a session at one of its turns (`actions.openAt`): from a search result, a note's source, a row of the
  * workbench. The conversation draws the rows around that turn, brings its beginning under the tools, and marks
- * the words looked for, if any, until the person does something else. The marks are the browser's own highlights: the
- * page's elements stay as they are.
+ * the words looked for, if any, until the person does something else. It is gone to once: a tab in front again is where
+ * it was left. The marks are the browser's own highlights: the page's elements stay as they are.
  */
 
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, type RefObject } from 'react';
 
 import type { Place } from './store.ts';
 import type { Span } from './windowing.ts';
@@ -89,15 +89,18 @@ interface Setup {
   readonly arrived: (atEnd: boolean) => void;
 }
 
+/** The last asking that was gone to: not the conversation's own, which is drawn anew each time its tab is in front again. */
+let gone = 0;
+export const goneTo = ({ asked }: Place): boolean => asked <= gone;
+
 /** Brings the turn asked for into view, once for each asking. */
 export function usePlace({ place, chat, entries, drawn, draw, arrived }: Setup): void {
-  const done = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
-    if (place === undefined || done.current === place.asked || entries.length === 0) return;
+    if (place === undefined || goneTo(place) || entries.length === 0) return;
     // Before any turn: a conversation brought in, which the session begins with.
     const at = place.turn === 0 ? 0 : entryOfTurn(entries, place.turn);
     if (at === undefined) {
-      done.current = place.asked;
+      gone = place.asked;
       return;
     }
     // The words may stand far down in the turn, in rows not drawn with its beginning.
@@ -108,7 +111,7 @@ export function usePlace({ place, chat, entries, drawn, draw, arrived }: Setup):
     const rowOf = (n: number): HTMLElement | undefined => rows.find((one) => one.dataset['entry'] === entries[n]!.key);
     const row = rowOf(at) ?? rowOf(wanted);
     if (box === null || row === undefined) return;
-    done.current = place.asked;
+    gone = place.asked;
     const from = rows.indexOf(row);
     let to = rows.findIndex((one, index) => index > from && one.dataset['turn'] !== undefined);
     if (to < 0) to = rows.length;

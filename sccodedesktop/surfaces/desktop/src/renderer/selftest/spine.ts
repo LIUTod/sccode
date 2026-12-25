@@ -88,6 +88,7 @@ export const walk: AreaWalk = {
     'spine-english': '英文、淺色', 'spine-english-said': '目錄的名字是英文', 'spine-wall': '墊著壁紙：目錄自己沒有底', 'spine-no-ground': '沒有底色', 'spine-narrow': '1000 寬：只有格子', 'spine-squares': '有格子，沒有字', 'spine-beside': '蓋在對話上的窗口開著', 'spine-docked': '窗口停靠在右邊', 'spine-none': '更窄：沒有目錄', 'spine-three': '只有三輪的會話',
     'spine-room': '六輪的會話：目錄下面和旁邊的空處是對話的', 'spine-room-narrow': '同上，1000 寬', 'spine-wheel-under': '在目錄下面的空處滾，對話動', 'spine-wheel-between': '在目錄和對話之間滾，對話動', 'spine-wheel-short': '目錄全在眼前時，在一行上滾，對話動', 'spine-press': '在空處按下，對話收到', 'spine-select': '在空處按一下、連按三下，選到什麼和沒有目錄時一樣',
     ...Object.fromEntries([['tr', 1920], ['tr', 1440], ['tr', 1180], ['tl', 1440], ['tl', 2000]].map(([side, width]) => [`spine-window-${String(side)}-${String(width)}`, `會話自己的小窗在${side === 'tr' ? '右' : '左'}邊，${String(width)} 寬`])), 'spine-form': '該有字、只有格子還是都沒有，按空出來的寬',
+    'spine-back': '去過第 3 輪、回到末尾，換一個標籤頁再回來', 'spine-stayed': '還在末尾，沒有又去第 3 輪', 'spine-again': '同一個搜索結果再按兩次，第二次從別的標籤頁', 'spine-asked-again': '兩次都去了第 3 輪',
     'spine-strip': '右邊的窗口收成一條', 'spine-all': '對話左邊空著的都是它的，不多不少',
     'spine-wheel': '四百輪的目錄自己滾', 'spine-wheel-list': '在一行上滾，目錄動，對話不動', 'spine-wheel-end': '目錄到底了，再滾是對話動', 'spine-drawings': '寫長回答和走二十步時，目錄只在一輪開始和結束時重畫', 'spine-many-frames': '回答寫了兩百幀以上，二十步記了四十行以上', 'spine-few-drawings': '目錄每次重畫不過六回', 'spine-gone': '目錄不在', 'spine-quick': '四百輪的目錄跟得上滾動', 'spine-quick-ms': '換一次正在讀的輪，中間值不到 8 毫秒',
   },
@@ -260,6 +261,36 @@ export const walk: AreaWalk = {
     await keepNumbers('spine-wheel', { within, past });
     await step('spine-wheel', [['spine-wheel-list', () => within === 'list'], ['spine-wheel-end', () => past === 'talk']]);
     await aside();
+
+    // Gone to once: back at the end, it is still there when another tab was in front meanwhile, and goes on following.
+    // Asked for again, the same turn is gone to again, also from another tab.
+    const elsewhere = getState().tabs.find((id) => id !== LONG)!;
+    const ended = (): boolean => !present('.to-latest') && current() === String(TURNS);
+    const toEnd = async (): Promise<boolean> => {
+      document.querySelector<HTMLButtonElement>('.to-latest')?.click();
+      return until(ended, 5000);
+    };
+    document.querySelector('.spine-list')?.scrollTo(0, 0);
+    await until(() => row(3) !== null, 3000);
+    row(3)?.click();
+    const pressed = await until(() => current() === '3', 3000);
+    const back = await toEnd();
+    actions.activate(elsewhere);
+    await until(() => row(TURNS) === null, 3000);
+    actions.activate(LONG);
+    await until(() => row(TURNS) !== null, 5000);
+    await pause(700);
+    await step('spine-back', [['spine-there', () => pressed && back], ['spine-stayed', ended]]);
+    const asked: boolean[] = [];
+    for (const from of [LONG, elsewhere]) {
+      await toEnd();
+      actions.activate(from);
+      await pause(300);
+      await actions.openAt(LONG, 3, ['处理']);
+      asked.push(await until(() => current() === '3' && present('.to-latest'), 5000));
+    }
+    await step('spine-again', [['spine-asked-again', () => asked.join() === 'true,true']]);
+    await toEnd();
 
     // While an answer is written, frame after frame, and while steps are taken, line after line of the record, the
     // directory is drawn as a turn begins and ends.
