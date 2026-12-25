@@ -28,4 +28,10 @@ export const words: Readonly<Record<string, string>> = {
   '还原 {n}': 'Restore {n}',
   '删除 {n}': 'Delete {n}',
   '保留 {n}': 'Keep {n}',
+  // members.tsx, membercolumns.tsx
+  '与本会话共用。停止本会话时，成员一并停止。': 'Shared with this session. Stopping this session stops its members too.',
+  在标签页中打开: 'Open in a tab',
+  '收起 {name}': 'Put {name} away',
+  过程: 'Process',
+  '未能打开会话：{error}': 'Could not open the session: {error}',
 };

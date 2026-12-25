@@ -171,11 +171,11 @@ export const walk: AreaWalk = {
     'pan-one-window': '任何時候只有一個窗口',
     'pan-one-menu': '任何時候只有一個菜單',
     'pan-nothing-left': '關掉以後，頁面元素、監聽和內存都沒有漲',
-    'pan-members': '成員小窗：權限和預算、進行中（白底膠囊寫個數）',
-    'pan-counts': '個數是白底膠囊',
+    'pan-members': '成員小窗：兩個在做的各一行，下面一行是共用的權限和預算',
+    'pan-counts': '兩行都在',
     'pan-waits': '等批准的那個寫明要運行什麼',
-    'pan-members-done': '兩個都做完：已結束 2',
-    'pan-ended': '已結束的個數是 2',
+    'pan-members-done': '兩個都做完：各寫用時和結果',
+    'pan-ended': '兩行都是做完的',
     'pan-turns': '回退點：說了什麼是亮的字，時間和行數是淡的',
     'pan-turn-bright': '「第 1 輪」和正文一樣亮',
     'pan-keys-browser': '小窗頭上四個鍵：側邊打開、放大、後台掛起、關閉；瀏覽器還沒有網頁',
@@ -246,7 +246,7 @@ export const walk: AreaWalk = {
     const session = getState().active;
     const fits = (): boolean => {
       const panel = document.querySelector('.panel')?.getBoundingClientRect();
-      return panel !== undefined && panel.left >= 0 && panel.right <= window.innerWidth && [...document.querySelectorAll('.panel .btn, .panel .sub, .panel .st')].every((one) => one.getBoundingClientRect().right <= panel.right + 1);
+      return panel !== undefined && panel.left >= 0 && panel.right <= window.innerWidth && [...document.querySelectorAll('.panel .btn, .panel .sub, .panel .mb-end, .panel .mbs-shared > *')].every((one) => one.getBoundingClientRect().right <= panel.right + 1);
     };
     const unworded: string[] = [];
     const show = async (tool: Tool): Promise<void> => {
@@ -265,15 +265,15 @@ export const walk: AreaWalk = {
     await step('pan-auto', [['pan-by-itself', () => came && !present('.side-dock') && !present('.panel')], ['pan-unmoved', () => at() === stood]]);
     await show('members');
     const away = !marks().includes('members');
-    const waits = await until(() => /git status/.test(words('.panel li[data-member] .why')), 10_000);
+    const waits = await until(() => /git status/.test(words('.panel li[data-member] :is(.lately, .mb-said)')), 10_000);
     await step('pan-members', [
-      ['pan-counts', () => words('.panel .group .sub .count') === '2'],
+      ['pan-counts', () => document.querySelectorAll('.panel .mb:not([data-over])').length === 2 && /权限 .+预算 /.test(words('.mbs-shared').replaceAll('\n', ' '))],
       ['pan-waits', () => waits],
       ['pan-one-place', () => away],
     ]);
     await until(() => (approveAll(), !running()), 60_000);
     await until(() => document.querySelectorAll('.panel li[data-member] .dot.ok').length === 2, 8000);
-    await step('pan-members-done', [['pan-ended', () => words('.panel .group .sub .count') === '2' && document.querySelectorAll('.panel .group').length === 1]]);
+    await step('pan-members-done', [['pan-ended', () => document.querySelectorAll('.panel .mb[data-over]').length === 2 && document.querySelectorAll('.panel .mb').length === 2]]);
     await show('turns');
     await step('pan-turns', [['pan-gone', () => !present('.side-strip')], ['pan-turn-bright', () => getComputedStyle(document.querySelector('.turn-row:not(.none) .asked') ?? document.querySelector('.turns-now b')!).color === getComputedStyle(document.querySelector('.panel')!).color]]);
 
@@ -499,11 +499,11 @@ export const walk: AreaWalk = {
 
     // The light look, a narrow window, the other language.
     await show('members');
-    await step('pan-light', [['pan-counts', () => words('.panel .group .sub .count') === '2']]);
+    await step('pan-light', [['pan-counts', () => document.querySelectorAll('.panel .mb').length === 2]]);
     setPrefs({ theme: 'dark', language: 'en' });
     await sizeTo(480, 760);
     await pause(400);
-    await step('pan-narrow', [['pan-fits', fits], ['pan-english', () => /Ended|Finished/.test(words('.panel .group .sub'))]]);
+    await step('pan-narrow', [['pan-fits', fits], ['pan-english', () => /Permission/.test(words('.mbs-shared'))]]);
     await show('turns');
     await step('pan-narrow-turns', [['pan-fits', fits]]);
     setPrefs({ language: before.language, theme: before.theme });

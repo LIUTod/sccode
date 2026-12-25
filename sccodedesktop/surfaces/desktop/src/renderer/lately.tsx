@@ -1,6 +1,6 @@
 /** The latest steps of a member at work (`crewtree.tsx`, `steps.tsx`): three rows at most, the one under way last. */
 
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import type { CallView } from '@sccode/session/transcript';
 import { step } from '@sccode/session/words';
@@ -12,8 +12,8 @@ import { stateOf } from './stepview.ts';
 
 const ROW = 22;
 
-/** `asking`: the last of them waits for the person. Rows come in at the bottom; the fourth moves the others up by one. */
-export function Lately({ steps, project, asking }: { readonly steps: readonly CallView[]; readonly project: string; readonly asking: boolean }) {
+/** `asking`: the last of them waits for the person. Rows come in at the bottom; the fourth moves the others up by one. `after`: what stands at the end of the one under way. */
+export function Lately({ steps, project, asking, after }: { readonly steps: readonly CallView[]; readonly project: string; readonly asking: boolean; readonly after?: (call: CallView) => ReactNode }) {
   const list = useRef<HTMLOListElement>(null);
   const was = useRef<string | undefined>(undefined);
   const first = steps[0]?.id;
@@ -36,6 +36,7 @@ export function Lately({ steps, project, asking }: { readonly steps: readonly Ca
               <span className="on" title={object}>
                 {object}
               </span>
+              {going ? after?.(call) : null}
             </li>
           );
         })}

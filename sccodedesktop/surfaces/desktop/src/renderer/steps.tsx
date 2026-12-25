@@ -444,7 +444,7 @@ function openWord(call: CallView, state: StepState, open: boolean): string | und
 const INNER = 6;
 
 /** A step that runs a script is told by the script's own steps too, under it. */
-const StepRow = memo(function StepRow({ call, ...shared }: Shared & { readonly call: CallView }) {
+export const StepRow = memo(function StepRow({ call, ...shared }: Shared & { readonly call: CallView }) {
   const { session } = shared;
   const state = standsAt(call, shared);
   const [open, setOpen] = useKept(`step:${session}:${call.id}`, false);

@@ -1,0 +1,91 @@
+/* ---------- 成員：每人一行，或並排各佔一欄（members.tsx、membercolumns.tsx） ---------- */
+.panel-body:has(> .members) { padding: 0; overflow: hidden; display: flex; -webkit-mask-image: none; mask-image: none; animation: none; }
+.members { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* 點佔 14，字從 20 開始：名字、最近幾步、說的話、文件都在這一條線上；行亮起來離窗口的邊 4，點離 12 */
+.mbs { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 4px; display: grid; align-content: start; gap: 4px; grid-template-columns: minmax(0, 1fr); }
+.mb, .mc > header, .mc-over header, .mc-over button { display: grid; grid-template-columns: 14px fit-content(60%) minmax(0, 1fr) max-content; column-gap: 6px; align-items: baseline; min-width: 0; font-size: 13px; line-height: 28px; }
+.mb { position: relative; padding: 2px 8px 6px; border-radius: var(--r-row); }
+.mb:is(:hover, :focus-within) { background: var(--hover); }
+.members .slot { width: 14px; height: 14px; align-self: center; display: grid; place-items: center; }
+.members .slot > .dot { margin: 0; }
+.mb-name { min-width: 0; height: 28px; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-name:active { transform: none; }
+/* 整行都是它 */
+.mb > .mb-name { overflow: visible; }
+.mb > .mb-name::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-row); }
+.mb > .mb-name:focus-visible { outline: none; }
+.mb > .mb-name:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mb-task { min-width: 0; margin-left: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); }
+.mb-end { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 8px; font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mb-end time { min-width: 5ch; text-align: right; }
+.members .bad { color: var(--bad); }
+/* 第一個做完的上面一條線 */
+.mb[data-over]:not([data-over] ~ [data-over]):not(:first-child) { margin-top: 4px; }
+.mb[data-over]:not([data-over] ~ [data-over]):not(:first-child)::before { content: ''; position: absolute; top: -4.5px; left: 8px; right: 8px; height: 1px; background: var(--edge); }
+.mb > .lately { grid-column: 1 / -1; margin: 0; }
+.mb > .lately li > .mark { width: 14px; }
+.mb > .lately li > .dot { width: 7px; margin: 0 calc((14px - 7px) / 2); }
+.mb-for { flex: none; margin-left: auto; padding-left: 8px; min-width: 6ch; text-align: right; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.mb-ask { position: relative; z-index: 1; flex: none; height: 22px; margin-left: auto; padding-left: 8px; font-size: 12px; font-weight: 500; color: var(--wait); }
+.mb-said { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 12px; min-width: 0; margin: 0; font-size: 12px; line-height: 20px; color: var(--fg-2); }
+.mb-said > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-facts { grid-column: 2 / -1; min-width: 0; margin: 0; font-size: 12px; line-height: 18px; color: var(--fg-3); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-said > small { flex: none; font-size: inherit; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+/* 指着誰，行尾是能對他做的：站在時間原來的地方，行不動 */
+.mb-keys { position: absolute; z-index: 1; right: 4px; top: 4px; display: flex; gap: 4px; opacity: 0; }
+.mb:is(:hover, :focus-within) > .mb-keys, .mb-keys:has([aria-expanded="true"]) { opacity: 1; }
+.mb:is(:hover, :focus-within) > .mb-end { visibility: hidden; }
+.mb-keys .btn { height: 24px; background: color-mix(in srgb, var(--fg) 8%, var(--mat-sheet)); color: var(--fg); font-weight: 400; }
+.mb-keys .btn:hover { background: color-mix(in srgb, var(--fg) 14%, var(--mat-sheet)); }
+@media (hover: none) { .mb-keys { position: static; grid-column: 2 / -1; opacity: 1; } .mb:is(:hover, :focus-within) > .mb-end { visibility: visible; } }
+/* 對他說的話：寫到哪裡，框就多高 */
+.mb-tell { position: relative; z-index: 1; display: flex; align-items: flex-end; gap: 8px; min-width: 0; line-height: 20px; }
+.mb > .mb-tell { grid-column: 2 / -1; padding: 6px 0 4px; }
+.mb-tell textarea { field-sizing: content; flex: 1; min-width: 0; min-height: 28px; max-height: 108px; resize: none; padding: 4px 8px; border: 0; border-radius: var(--r-row); background: var(--sunk); color: var(--fg); font: inherit; font-size: 13px; line-height: 20px; }
+.mb-tell textarea:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.mb-tell .btn { flex: none; height: 28px; }
+/* 和本會話共用的 */
+.mbs-shared { position: relative; z-index: 1; flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; margin: 0; padding: 4px 12px; box-shadow: 0 -1px 0 var(--edge); font-size: 12px; line-height: 24px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.mbs-shared b { font-weight: 500; color: var(--fg); }
+.mbs-shared > .link { height: 24px; font-size: inherit; font-weight: 400; color: inherit; }
+.mbs-shared > .link:hover { color: var(--fg); }
+.mbs-shared > .meter { align-self: center; width: 64px; }
+
+/* 並排：每欄最窄 280，多了橫着滾；做完的那一列總在右邊 */
+.mcs { isolation: isolate; flex: 1; min-width: 0; min-height: 0; display: flex; overflow: auto hidden; overscroll-behavior-x: contain; }
+.mc { flex: 1 0 280px; width: 0; min-height: 0; display: grid; grid-template-rows: max-content minmax(0, 1fr) max-content; }
+.mc + .mc { box-shadow: inset 1px 0 0 var(--edge); }
+.mc > header { padding: 6px 8px 8px 12px; }
+.mc > header > .btn { height: 24px; margin-right: 4px; }
+.mc > header > .icon { align-self: center; }
+.mc > header > p { grid-column: 2 / -1; margin: 0; font-size: 12px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-facts { color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.mc-record { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 12px 12px; box-shadow: inset 0 1px 0 var(--edge); font-variant-numeric: tabular-nums; }
+.mc-record:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mc-record ol { list-style: none; margin: 0; padding: 0; }
+.mc-record ol > li { margin-top: 8px; }
+.mc-record ol > li:first-child { margin-top: 0; }
+/* 步驟連着站，行亮起來時往兩邊讓 */
+.mc-record ol > li[data-step] { margin: 0 -8px 0 -4px; }
+.mc-record ol > li:not([data-step]) + li[data-step] { margin-top: 8px; }
+.mc-record p.muted { margin: 8px 0; }
+.mc-told, .mc-note { font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.mc-told { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; padding: 6px 8px; border-radius: var(--r-row); background: var(--sunk); color: var(--fg-2); white-space: pre-wrap; user-select: text; }
+.mc-note { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--fg-3); }
+.mc > .mc-note { margin: 0; padding: 8px 12px; }
+.mc > .mb-tell { padding: 8px 12px 12px; }
+.mc-over { position: sticky; z-index: 2; right: 0; flex: 0 0 280px; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--mat-sheet); box-shadow: inset 1px 0 0 var(--edge); }
+.mc-over:only-child { flex: 1 0 280px; }
+.mc-over header { position: sticky; z-index: 1; top: 0; grid-template-columns: minmax(0, 1fr) max-content; margin-left: 1px; padding: 6px 12px 4px; background: var(--mat-sheet); }
+.mc-over header b { font-weight: 600; }
+.mc-over ul { list-style: none; margin: 0; padding: 0 4px 8px; display: grid; align-content: start; gap: 4px; grid-template-columns: minmax(0, 1fr); }
+.mc-over button { width: 100%; height: auto; padding: 2px 8px 8px; border: 0; border-radius: var(--r-row); background: none; color: var(--fg); font-family: inherit; text-align: left; }
+.mc-over button:active { transform: none; }
+.mc-over button:hover { background: var(--hover); }
+.mc-over button[aria-pressed="true"] { background: var(--hover-strong); }
+.mc-over button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mc-over button > b { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-over button > .mb-end { grid-column: 3 / -1; }
+.mc-over button > :is(.mc-task, .mc-said, .mc-file) { grid-column: 2 / -1; font-size: 12px; line-height: 20px; }
+.mc-task { color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--fg-2); overflow-wrap: anywhere; }

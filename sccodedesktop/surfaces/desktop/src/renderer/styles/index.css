@@ -12,6 +12,7 @@
 @import './looks.css';
 @import './changes.css';
 @import './turns.css';
+@import './members.css';
 @import './level.css';
 @import './edit.css';
 @import './copies.css';
@@ -29,7 +30,6 @@
 @import './work.css';
 @import './depth.css';
 @import './crew.css';
-@import './panels.css';
 @import './platform.css';
 @import './welcome.css';
 @import './import.css';

@@ -28,8 +28,8 @@ export function selectorsOf(css: string): string[] {
 /** Changed on purpose where it is said: the size of the conversation's words by the settings, the function menu by its area. */
 const MEANT = new Set(['msg', 'fn', 'fn-list']);
 
-/** One piece used in several areas under its one name: a list's state slot, what pushes apart, an empty list, the tabs, the bar between two and the veil the terminal and the browser have alike. */
-const SHARED = new Set([...MEANT, 'slot', 'spacer', 'find-none', 'bench', 'ttab', 'split-bar', 'tveil', 'tconfirm']);
+/** One piece used in several areas under its one name: a list's state slot, what pushes apart, an empty list, the tabs, the bar between two and the veil the terminal and the browser have alike, a member's latest steps in the conversation and in its window. */
+const SHARED = new Set([...MEANT, 'slot', 'spacer', 'find-none', 'bench', 'ttab', 'split-bar', 'tveil', 'tconfirm', 'lately']);
 
 describe('the styles', () => {
   it('no two areas style the same class by itself', () => {
