@@ -197,6 +197,11 @@ export function webSearchHand(setup: SearchSetup): SearchHand {
     const page = await browsing.open(agent).catch(() => undefined);
     // The browser does not start here: as if there were none.
     if (page === undefined) return undefined;
+    // Stopped while the browser started: nothing is opened any more.
+    if (ctx.signal.aborted) {
+      browsing.close(page.number);
+      return { why: 'its page was closed' };
+    }
     const stop = (): void => browsing.close(page.number);
     ctx.signal.addEventListener('abort', stop, { once: true });
     try {
