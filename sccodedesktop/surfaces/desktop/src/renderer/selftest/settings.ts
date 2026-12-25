@@ -245,7 +245,7 @@ export const walk: AreaWalk = {
     await until(() => wallState.get().shown, 5000);
     unfold('调整壁纸');
     await pause(200);
-    await step('set-drawn', [['set-wall-shown', () => present('.wall.there') && ['veil', 'blur', 'dim', 'saturation'].every((id) => present(row(id)))], ['set-legible-said', () => /\d\.\d : 1/.test($('[data-row="through"] .slider')?.title ?? '')], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-drawn', [['set-wall-shown', () => present('.wall.there') && ['veil', 'blur', 'dim', 'saturation'].every((id) => present(row(id)))], ['set-legible-said', () => /\d\.\d : 1/.test($('[data-row="through"] .slider')?.title ?? '')], ['set-aligned', () => aligned('.is-settings')]]);
     const drawn = DRAWN.map((id) => ({ name: id, back: { ...none, kind: 'drawn' as const, id } }));
     actions.activate(session);
     await pause(300);
@@ -306,7 +306,7 @@ export const walk: AreaWalk = {
     const scrolls = wheel(100);
     await pause(700);
     $(row('background'))?.scrollIntoView({ block: 'start' });
-    await step('set-own', [['set-own-kept', () => hills !== undefined && all('.wall-x').length === 1], ['set-own-moved', () => held && places[1]! < places[0]! && places[2] === places[1] && places[3]! > places[2]!], ['set-own-larger', () => zooms.every((zoom, n) => n === 0 || zoom > zooms[n - 1]!) && least === 1 && scrolls], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-own', [['set-own-kept', () => hills !== undefined && all('.wall-x').length === 1], ['set-own-moved', () => held && places[1]! < places[0]! && places[2] === places[1] && places[3]! > places[2]!], ['set-own-larger', () => zooms.every((zoom, n) => n === 0 || zoom > zooms[n - 1]!) && least === 1 && scrolls], ['set-aligned', () => aligned('.is-settings')]]);
 
     // One pointed at is tried on in the small window alone, and comes off again.
     const seen = (): string => $('.mini-wall i')?.style.backgroundImage ?? '';
@@ -458,7 +458,7 @@ export const walk: AreaWalk = {
     click('[data-row="density"] button:last-child');
     await pause(200);
     $('.looks-type')?.scrollIntoView({ block: 'end' });
-    await step('set-type', [['set-type-applied', () => getComputedStyle($('.set-sample .msg')!).fontSize === '16px' && getPrefs().density === 'relaxed' && $('[data-row="text"] button:last-child')?.getAttribute('aria-disabled') === 'true'], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-type', [['set-type-applied', () => getComputedStyle($('.set-sample .msg')!).fontSize === '16px' && getPrefs().density === 'relaxed' && $('[data-row="text"] button:last-child')?.getAttribute('aria-disabled') === 'true'], ['set-aligned', () => aligned('.is-settings')]]);
     click('[data-row="zoom"] button:last-child');
     await pause(100);
     const waited = getPrefs().zoom === 1 && text('[data-row="zoom"] output') === '110%';
@@ -509,17 +509,17 @@ export const walk: AreaWalk = {
     const roomy = $('.conns')!.getBoundingClientRect().top;
     say('测试');
     await until(() => present('.service-stands .dot.ok'), 6000);
-    await step('set-models', [['set-model-tried', () => /\d/.test(text('.service-stands .is-ok'))], ['set-model-still', () => $('.conns')!.getBoundingClientRect().top === roomy], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-models', [['set-model-tried', () => /\d/.test(text('.service-stands .is-ok'))], ['set-model-still', () => $('.conns')!.getBoundingClientRect().top === roomy], ['set-aligned', () => aligned('.is-settings')]]);
     const apart = !present('.connect');
     await addModel();
     await until(() => present('.every .service'), 6000);
     await until(() => text('[data-way="here"]').includes('正在运行'), 6000);
-    await step('set-model-add', [['set-model-list', () => apart && !present('.conn') && all('.every .service').length > 20 && text('.page-name h3') === '添加模型' && document.activeElement?.matches('.services input') === true], ['set-model-around', () => text('[data-way="here"]').includes('2 个模型')], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-model-add', [['set-model-list', () => apart && !present('.conn') && all('.every .service').length > 20 && text('.page-name h3') === '添加模型' && document.activeElement?.matches('.services input') === true], ['set-model-around', () => text('[data-way="here"]').includes('2 个模型')], ['set-aligned', () => aligned('.is-settings')]]);
     press('Escape');
     if (!(await until(() => present('.conn'), 3000))) failed('set-model-add', 'set-model-back');
     click('.conn-line');
     await pause(200);
-    await step('set-model-open', [['set-model-open-shown', () => present('.conn-more')], ['set-nothing-native', () => drawnBySystem() === 0], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-model-open', [['set-model-open-shown', () => present('.conn-more')], ['set-nothing-native', () => drawnBySystem() === 0], ['set-aligned', () => aligned('.is-settings')]]);
 
     // From nothing: the last one taken away, then the first one connected, the clicks counted.
     say('移除');
@@ -746,7 +746,7 @@ export const walk: AreaWalk = {
     await pause(100);
     say('更换');
     await until(() => present('.service-stands .dot.bad'), 6000);
-    await step('set-row-bad', [['set-row-bad-said', () => all('.dot.bad').length === 1 && text('.service-stands .is-bad').includes('密钥无效')], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-row-bad', [['set-row-bad-said', () => all('.dot.bad').length === 1 && text('.service-stands .is-bad').includes('密钥无效')], ['set-aligned', () => aligned('.is-settings')]]);
     say('更换密钥');
     await pause(150);
     if (document.activeElement?.matches(keyField) !== true) failed('set-row-bad', 'set-row-bad-key');
@@ -1169,16 +1169,16 @@ export const walk: AreaWalk = {
       if (wider.length > 0) console.warn(`wider than its place: ${wider.join('; ')}`);
       return wider.length === 0 && $('.panel.is-settings')!.getBoundingClientRect().right <= innerWidth;
     };
-    await step('set-narrow', [['set-aligned', () => aligned('.settings')], ['set-narrow-fits', () => fits()], ['set-nothing-through', () => all('.chat, .overview').every((one) => getComputedStyle(one).visibility === 'hidden')]]);
+    await step('set-narrow', [['set-aligned', () => aligned('.is-settings')], ['set-narrow-fits', () => fits()], ['set-nothing-through', () => all('.chat, .overview').every((one) => getComputedStyle(one).visibility === 'hidden')]]);
     goTo('models');
     await until(() => present('.conn'), 3000);
     click('.conn-line');
     await until(() => present('.conn-more'), 2000);
     await pause(300);
-    await step('set-narrow-models', [['set-narrow-fits', () => fits()], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-narrow-models', [['set-narrow-fits', () => fits()], ['set-aligned', () => aligned('.is-settings')]]);
     goTo('connect');
     await until(() => present('.service-group .service'), 6000);
-    await step('set-narrow-connect', [['set-narrow-fits', () => fits()], ['set-search-even', () => Math.abs($('.services > .set-search')!.getBoundingClientRect().left - $('.page-name h3')!.getBoundingClientRect().left) <= 1], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-narrow-connect', [['set-narrow-fits', () => fits()], ['set-search-even', () => Math.abs($('.services > .set-search')!.getBoundingClientRect().left - $('.page-name h3')!.getBoundingClientRect().left) <= 1], ['set-aligned', () => aligned('.is-settings')]]);
     // More sections than the row is wide: the one in front is in sight.
     setPrefs({ language: 'en' });
     goTo('about');
@@ -1189,13 +1189,13 @@ export const walk: AreaWalk = {
     }]]);
     await bridge.call('settings.size', 1000, 860);
     goTo('look');
-    await step('set-english', [['set-english-fits', () => fits() && text('.sections').includes('Appearance')], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-english', [['set-english-fits', () => fits() && text('.sections').includes('Appearance')], ['set-aligned', () => aligned('.is-settings')]]);
     goTo('models');
     await until(() => present('.conn'), 3000);
-    await step('set-english-models', [['set-english-fits', fits], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-english-models', [['set-english-fits', fits], ['set-aligned', () => aligned('.is-settings')]]);
     goTo('connect');
     await until(() => present('.service-group .service'), 6000);
-    await step('set-english-connect', [['set-english-fits', fits], ['set-aligned', () => aligned('.settings')]]);
+    await step('set-english-connect', [['set-english-fits', fits], ['set-aligned', () => aligned('.is-settings')]]);
     goTo('about');
     await pause(300);
     await step('set-english-about', [['set-english-fits', fits]]);

@@ -124,7 +124,7 @@ function columns(all: readonly { readonly at: number; readonly name: string }[])
 /** What nearly lines up within an element, and by how much it does not. */
 export function nearMisses(within = 'body'): string[] {
   const root = document.querySelector(within);
-  if (root === null) return [];
+  if (root === null) return ['there is nothing to measure'];
   const all = pieces(root);
   const said: string[] = [];
   const row = (a: Piece, b: Piece): boolean => Math.abs(a.middle - b.middle) < 6;
@@ -210,9 +210,9 @@ export const walk: AreaWalk = {
       }
       for (const section of SECTIONS) {
         openSettings(section);
-        await until(() => present('.settings'), 3000);
+        await until(() => present('.is-settings .set-body'), 3000);
         await pause(400);
-        await seen(`settings-${section}`, '.settings');
+        await seen(`settings-${section}`, '.is-settings');
       }
       closeSmallWindow();
       await actions.newSession(bridge.selftestProject);

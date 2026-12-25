@@ -111,7 +111,7 @@ export const walk: AreaWalk = {
     }
     for (const section of SECTIONS) {
       openSettings(section);
-      await until(() => present('.settings'), 3000);
+      await until(() => present('.is-settings .set-body'), 3000);
       await pause(400);
       await seen(`least-settings-${section}`, [['least-names', () => [...document.querySelectorAll('.set-name')].every((one) => one.getBoundingClientRect().width === 0 || one.getBoundingClientRect().width >= 90)]]);
     }
