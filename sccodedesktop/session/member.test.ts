@@ -514,6 +514,26 @@ describe('members not waited for', () => {
     if (wait) expect(again.lines().find((line) => line.kind === 'result' && line.call === 'c1.1')).toMatchObject({ lost: true, text: expect.stringContaining('it may have done part of its work') as unknown });
   });
 
+  it('its report came back with a later call: opened again, the lead is not told of it once more', async () => {
+    let leadAsks = 0;
+    const { session, home, project, model } = setup(
+      () => {
+        leadAsks += 1;
+        if (leadAsks === 1) return said('', [{ tool: 'member', args: { task: 'Count the files.', name: 'w', wait: false } }]);
+        return leadAsks === 2 ? said('', [{ tool: 'member', args: { to: 'w', task: 'And the folders.' } }]) : said('Ok.');
+      },
+      async () => (await new Promise((wait) => setTimeout(wait, 100)), said('12 files, 3 folders.')),
+    );
+    await session.send('Count both.');
+    expect(session.lines().find((line) => line.kind === 'result' && line.call === 'c1.2')).toMatchObject({ ok: true, text: expect.stringMatching(/^Member w: done/) as unknown });
+    const before = appSaid(session).length;
+    await session.close();
+    const again = openSession({ home, id: session.id, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: still });
+    open.push(again);
+    await again.send('Thanks.');
+    expect(appSaid(again)).toHaveLength(before);
+  });
+
   it('given more as its turn is being closed: the call that waits comes back with the answer to that, not with the one before', async () => {
     // What follows the member's first turn is held until the lead has given it more.
     let closing!: () => void;

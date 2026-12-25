@@ -574,7 +574,9 @@ export function openCrew(setup: CrewSetup): Crew {
       }
       return [...waits].flatMap(([id, { call, line }]) => {
         const member = members().get(id);
-        if (member === undefined || lines.some((later) => later.line > line && later.kind === 'said' && later.who === 'app' && later.text?.includes(`Member ${member.name}: `) === true)) return [];
+        // Told by the program, or by what a later call given to it came back with.
+        const told = member !== undefined && lines.some((later) => later.line > line && (later.kind === 'said' ? later.who === 'app' && later.text?.includes(`Member ${member.name}: `) === true : later.kind === 'result' && calls.has(later.call) && later.text?.startsWith(`Member ${member.name}: `) === true));
+        if (member === undefined || told) return [];
         const its = record(id);
         const over = its.findLast((one) => one.kind === 'turn-start' || one.kind === 'turn-end');
         if (over === undefined) return [];
