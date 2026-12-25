@@ -28,6 +28,8 @@ export interface TabOf {
 export interface TabName {
   readonly title: string;
   readonly beside?: string;
+  /** That is the project it is in. */
+  readonly project?: true;
 }
 
 /** When a session began, by its name (`20261217T073012Z-7f3a`, `home/store/records.ts`). */
@@ -79,7 +81,7 @@ export function tabNames(tabs: readonly TabOf[], now = new Date()): Map<string, 
       const nth = (before.get(least) ?? 0) + 1;
       if (clear === undefined) before.set(least, nth);
       const beside = clear?.[at] ?? (startOf(one.id) === undefined ? least : `${least} · ${String(nth)}`);
-      names.set(one.id, { title, beside: fork === true ? `${t('另开')} ${beside}` : beside });
+      names.set(one.id, fork === true ? { title, beside: `${t('另开')} ${beside}` } : { title, beside, ...(beside === folders.get(one.project) ? { project: true } : {}) });
     }
   }
   return names;

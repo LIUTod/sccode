@@ -268,7 +268,10 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .lens::after { right: -12px; background: radial-gradient(circle at 100% 0, transparent 11.5px, var(--mat-page) 12px); }
 /* A project's name before its tabs, where there are several: on the line of theirs, smaller */
 .tab-project { flex: none; display: block; max-width: 156px; padding: 0 8px 0 12px; font-size: 13px; line-height: 34px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: none; }
-.tab-project > small { font-size: 12px; line-height: 16px; }
+.tab-project > small { display: inline-flex; max-width: 100%; font-size: 12px; line-height: 16px; }
+/* The name gives way before the place that tells it from another of its name. */
+.tab-project > small > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; font-style: normal; white-space: pre; }
+.tab-project > small > i { flex: none; max-width: 100px; }
 .tab + .tab-project { margin-left: 8px; }
 .tab {
   position: relative; height: 34px; padding: 0 8px 0 12px; display: flex; align-items: baseline; gap: 8px; flex: 0 1 auto; width: 196px; min-width: 120px;

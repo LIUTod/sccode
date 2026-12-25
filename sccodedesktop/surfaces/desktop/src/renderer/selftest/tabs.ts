@@ -2,7 +2,7 @@
 
 import { projectOf } from '../belongs.ts';
 import { bridge } from '../bridge.ts';
-import { folderNames } from '../historyrows.ts';
+import { folderParts } from '../historyrows.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { keep } from '../sessionacts.ts';
@@ -52,7 +52,7 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
   const [web, api] = [...new Set(kept.map(projectOf))].filter((project) => of(project).length > 5) as [string, string];
   const [w, a] = [of(web), of(api)];
   // Two projects may be called the same.
-  const names = folderNames([web, api]);
+  const names = new Map([...folderParts([web, api], true)].map(([path, parts]) => [path, parts.join(' — ')]));
   actions.close(...getState().tabs);
   for (const id of [w[0]!, a[0]!]) await actions.open(id);
   const first = tabOf(a[0]!)!.getBoundingClientRect().left;

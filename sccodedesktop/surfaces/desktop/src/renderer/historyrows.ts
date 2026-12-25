@@ -187,12 +187,46 @@ export function within<T extends Listed>(all: T, project: string | undefined): T
   return { ...all, summaries, waiting: all.waiting.filter((row) => mine.has(row.session)), deleted: all.deleted.filter((one) => one.project === project) };
 }
 
-/** Each folder by its name; the one it is in beside it where two have the same. */
-export function folderNames(paths: readonly string[]): ReadonlyMap<string, string> {
-  const times = new Map<string, number>();
-  for (const path of paths) times.set(nameOf(path), (times.get(nameOf(path)) ?? 0) + 1);
-  return new Map(paths.map((path) => [path, path === '' ? t('无项目') : times.get(nameOf(path))! > 1 ? `${nameOf(path)} — ${nameOf(above(path))}` : nameOf(path)]));
+const foldersOf = (path: string): readonly string[] => path.split(/[\\/]/).filter((part) => part !== '');
+/** The folder it is in, as others of its name need it: with those over that one where it is called the same too. One folder written in two ways, by a link in its path, is not told apart. */
+function placeOf(path: string, others: readonly string[]): string {
+  const its = foldersOf(path).slice(0, -1);
+  const ends = (all: readonly string[], end: readonly string[]): boolean => end.length <= all.length && end.every((part, at) => part === all[all.length - end.length + at]);
+  const theirs = others.map((one) => foldersOf(one).slice(0, -1)).filter((one) => !ends(one, its) && !ends(its, one));
+  let deep = 1;
+  while (deep < its.length && theirs.some((one) => ends(one, its.slice(-deep)))) deep += 1;
+  return its.slice(-deep).join(path.includes('\\') ? '\\' : '/') || '/';
 }
+/** How much room signs take: one of Han as much as two letters. */
+const roomOf = (signs: readonly string[]): number => signs.reduce((sum, sign) => sum + (sign.codePointAt(0)! >= 0x1100 ? 2 : 1), 0);
+/** Without what it begins with as another does, where it is long: from the word or number they part in (`…2026` and `…2027`), and as much more as no other ends with. */
+function parted(place: string, others: readonly string[]): string {
+  const signs = [...place];
+  if (roomOf(signs) <= 12) return place;
+  const alike = others.map((other) => {
+    const its = [...other];
+    const at = signs.findIndex((sign, n) => sign !== its[n]);
+    return at < 0 ? signs.length : at;
+  });
+  const same = Math.max(0, ...alike);
+  let from = same - [.../(?:\d+|\p{Lu}?[^-_.\s\\/\d\p{Lu}]*)$/u.exec(signs.slice(0, same).join(''))![0]].length;
+  while (roomOf(signs.slice(from, same)) > 8) from += 1;
+  while (from > 0 && others.some((other) => other.endsWith(signs.slice(from).join('')))) from -= 1;
+  return from === 0 ? place : `…${signs.slice(from).join('')}`;
+}
+/** Each folder by its name, and where two have the same, the one it is in. `parting`: that one only from where they differ, for a place with little room. */
+export function folderParts(paths: readonly string[], parting = false): ReadonlyMap<string, readonly [name: string, place?: string]> {
+  const namesakes = new Map<string, string[]>();
+  for (const path of new Set(paths)) namesakes.set(nameOf(path), [...(namesakes.get(nameOf(path)) ?? []), path]);
+  const parts = new Map<string, readonly [string, string?]>();
+  for (const [name, its] of namesakes) {
+    const places = its.map((path) => placeOf(path, its.filter((one) => one !== path)));
+    const said = parting ? places.map((place) => parted(place, places.filter((one) => one !== place))) : places;
+    for (const [at, path] of its.entries()) parts.set(path, path === '' ? [t('无项目')] : its.length === 1 ? [name] : [name, said[at]!]);
+  }
+  return new Map(paths.map((path) => [path, parts.get(path)!]));
+}
+export const folderNames = (paths: readonly string[]): ReadonlyMap<string, string> => new Map([...folderParts(paths)].map(([path, parts]) => [path, parts.join(' — ')]));
 
 // ---------- the runs of a task
 

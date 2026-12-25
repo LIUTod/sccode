@@ -31,7 +31,7 @@ import { useNews } from './requests.ts';
 import { Removing } from './removing.tsx';
 import { Renaming, tabRenamed } from './renaming.tsx';
 import { wide } from './dock.ts';
-import { folderNames } from './historyrows.ts';
+import { folderParts } from './historyrows.ts';
 import { SideDock } from './sidedock.tsx';
 import { sessionsKey } from './sessionsview.ts';
 import { reducedMotion } from './motion.ts';
@@ -83,8 +83,8 @@ function TitleBar() {
  * One session's tab. It reads only what it shows (its first words, whether it works or was left unread), so words
  * streaming into a session draw nothing here.
  */
-function SessionTab({ id, project, named, on, stop }: { readonly id: string; readonly project: string; /** The project's name stands before its tabs. */ readonly named: string | undefined; readonly on: boolean; /** The row's one Tab stop. */ readonly stop: boolean }) {
-  const { title, beside } = useTabName(id);
+function SessionTab({ id, project, named, on, stop }: { readonly id: string; readonly project: string; /** The project's name stands before its tabs. */ readonly named: boolean; readonly on: boolean; /** The row's one Tab stop. */ readonly stop: boolean }) {
+  const { title, beside, project: byProject } = useTabName(id);
   const stands = useStands(id);
   // How its last turn ended is said by the dot only until the person has looked; the card goes on saying it.
   const unread = useStore((state) => state.sessions[id]?.unread === true);
@@ -94,7 +94,7 @@ function SessionTab({ id, project, named, on, stop }: { readonly id: string; rea
   const tab = useRef<HTMLDivElement>(null);
   const dot = stands !== undefined && (unread || !['bad', 'hold'].includes(stands.dot)) ? stands.dot : undefined;
   /** What tells it from others of its name; not where the project's name before the tabs says it already. */
-  const apart = named !== undefined && [named, folderName(project)].includes(beside ?? named) ? undefined : beside;
+  const apart = named && byProject === true ? undefined : beside;
   return (
     <div
       ref={tab}
@@ -168,7 +168,7 @@ function Tabs() {
   const known = useTabs();
   const projects = useMemo(() => new Map(known.map((one) => [one.id, one.project])), [known]);
   const firsts = useMemo(() => heads(tabs, (id) => projects.get(id) || undefined), [tabs, projects]);
-  const names = useMemo(() => folderNames([...firsts.values()]), [firsts]);
+  const names = useMemo(() => folderParts([...firsts.values()], true), [firsts]);
   /** Those that wait for the person, but the one in front. */
   const waiting = useStore((state) => state.tabs.filter((id) => id !== state.active && questionsIn(state, id).length > 0).join('\n'));
   const waits = useRef(waiting);
@@ -335,10 +335,13 @@ function Tabs() {
               {first === undefined ? null : (
                 // Said of each tab by its own description.
                 <span className="tab-project" aria-hidden="true" title={first}>
-                  <small>{names.get(first)}</small>
+                  <small>
+                    <b>{names.get(first)![0]}</b>
+                    {names.get(first)![1] === undefined ? null : <i>{` — ${names.get(first)![1]!}`}</i>}
+                  </small>
                 </span>
               )}
-              <SessionTab id={id} project={project} named={names.get(project)} on={active === id} stop={active === BENCH ? at === 0 : active === id} />
+              <SessionTab id={id} project={project} named={firsts.size > 0} on={active === id} stop={active === BENCH ? at === 0 : active === id} />
             </Fragment>
           );
         })}
