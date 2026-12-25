@@ -248,7 +248,7 @@ function There({ session, project, git }: { readonly session: SessionState; read
         <div className="n-git">
           {git === undefined ? null : (
             <>
-              <BranchPlace project={session.project} git={{ ...git, changed: 0 }} open={open} setOpen={setOpen} beside={head} />
+              <BranchPlace project={session.project} git={git} counted open={open} setOpen={setOpen} beside={head} />
               {git.changed === 0 ? null : (
                 <button type="button" className="n-changed" data-act="changes" title={t('查看未提交的改动')} onClick={() => (setView(id, { scope: 'head' }), actions.showTool(id, 'changes'))}>
                   {t('{n} 处未提交', { n: git.changed })}

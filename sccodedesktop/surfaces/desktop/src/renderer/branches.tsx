@@ -22,8 +22,8 @@ interface Stopped {
   readonly paths?: readonly string[];
 }
 
-/** `beside`: what the branches open under where the branch itself is not shown, in a narrow window. */
-export function BranchPlace({ project, git, open, setOpen, beside }: { readonly project: string; readonly git: { readonly branch: string; readonly ahead: number; readonly changed: number }; readonly open: boolean; readonly setOpen: (open: boolean) => void; readonly beside: RefObject<HTMLElement | null> }) {
+/** `beside`: what the branches open under where the branch itself is not shown, in a narrow window. `counted`: how much is not committed is said by what it stands in. */
+export function BranchPlace({ project, git, counted = false, open, setOpen, beside }: { readonly project: string; readonly git: { readonly branch: string; readonly ahead: number; readonly changed: number }; readonly counted?: boolean; readonly open: boolean; readonly setOpen: (open: boolean) => void; readonly beside: RefObject<HTMLElement | null> }) {
   const button = useRef<HTMLButtonElement>(null);
   const shown = (): HTMLElement | null => (button.current?.getClientRects().length === 0 ? beside.current : button.current);
   const said = git.branch === 'HEAD' ? t('不在任何分支上') : git.branch;
@@ -34,7 +34,7 @@ export function BranchPlace({ project, git, open, setOpen, beside }: { readonly 
         <span>
           <code>{said}</code>
         </span>
-        {git.changed > 0 ? <i className="dirty">{t('{n} 处未提交', { n: git.changed })}</i> : null}
+        {git.changed > 0 && !counted ? <i className="dirty">{t('{n} 处未提交', { n: git.changed })}</i> : null}
         <Icon name="down" />
       </button>
       {open ? <Branches key={project} project={project} changed={git.changed} under={shown} onClose={() => (setOpen(false), shown()?.focus({ preventScroll: true }))} /> : null}
