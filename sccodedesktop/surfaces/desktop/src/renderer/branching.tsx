@@ -10,7 +10,7 @@ import type { CommitView, RepositoryView } from '@sccode/session/requests/change
 
 import { Choose } from './choose.tsx';
 import { Waiting } from './controls.tsx';
-import { CommitEnded, CommitWords, EndedAs, Going, RequestBox, Uncommit, type Next } from './committing.tsx';
+import { CommitEnded, CommitWords, EndedAs, Going, RequestBox, toCommit, Uncommit, type Next } from './committing.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { Incoming } from './pulling.tsx';
@@ -198,7 +198,7 @@ const Commit = ({ commit, subject, by }: CommitView): ReactNode => (
 
 /** Where there is room: from what the remote has, over what is made here, to the commit being written. */
 export function BranchLine(next: Next) {
-  const { project, of: waiting } = next;
+  const { project } = next;
   const its = useBranch(project, true);
   const [every, setEvery] = useState(false);
   if (its === undefined) return null;
@@ -284,7 +284,7 @@ export function BranchLine(next: Next) {
             <PushAsk project={project} its={its} />
           </li>
         )}
-        {waiting === 0 ? null : (
+        {!toCommit(next, repository) ? null : (
           <li className={`bl-new${conflicts.length > 0 ? ' stopped' : ''}`}>
             <i className="bl-dot" />
             <div className="commit-box">

@@ -251,6 +251,8 @@ export const words: Readonly<Record<string, string>> = {
   提交全部: 'Commit all',
   '提交 {n} 个文件': 'Commit {n} {n|file|files}',
   '仓库正在{doing}：提交将包含全部改动。': 'A {doing} is in progress: the commit will include all changes.',
+  '仓库正在{doing}，此项目中没有可提交的改动。': 'A {doing} is in progress, with nothing in this project to commit.',
+  '请查看 git status，完成或结束这项操作。': 'Look at git status, then complete or end it.',
   合并: 'merge',
   变基: 'rebase',
   拣选提交: 'cherry-pick',

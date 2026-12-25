@@ -159,12 +159,32 @@ export interface Next {
   readonly busy: boolean;
 }
 
+/** Whether there is a commit to write: files that changed, or a merge, which is one also where it changes nothing here. */
+export const toCommit = ({ of }: Next, repository: RepositoryView): boolean => of > 0 || repository.doing === 'merge';
+
+/** Something other than a merge stopped, with no change left here to commit: it is ended or gone on with in git's own ways. */
+export function Halted({ project, of, busy }: Next) {
+  const { repository } = useIts(project);
+  if (repository?.doing === undefined || of > 0 || repository.doing === 'merge') return null;
+  const said = t('仓库正在{doing}，此项目中没有可提交的改动。', { doing: t(DOING[repository.doing]) });
+  return (
+    <div className="git-ask merging" role="group" aria-label={t(DOING[repository.doing])}>
+      <p>{said}</p>
+      <div className="row">
+        <button type="button" className="btn quiet small" data-act="hand-halted" title={t('将以上内容放入输入框')} disabled={busy} onClick={() => actions.putDraft(`${said}\n${t('请查看 git status，完成或结束这项操作。')}\n`)}>
+          {t('交给 Agent 处理')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** The words of the next commit, the press that makes it, and what is to be known of it before. */
 export function CommitWords({ project, files, of, busy }: Next) {
   const { repository, words, before, doing } = useIts(project);
   // A merge under way has words of its own, made by git, for when nothing else is written.
   const { message, conflicts = [] } = repository ?? {};
-  const ready = files.length > 0 && (words.trim() !== '' || message !== undefined) && conflicts.length === 0 && doing === undefined;
+  const ready = (files.length > 0 || (of === 0 && repository?.doing === 'merge')) && (words.trim() !== '' || message !== undefined) && conflicts.length === 0 && doing === undefined;
   const send = (): void => void (ready && commit(project, files));
   if (repository === undefined || repository === null) return null;
   return (
@@ -190,7 +210,7 @@ export function CommitWords({ project, files, of, busy }: Next) {
           )}
         </div>
       </div>
-      {repository.doing === undefined ? null : <p className="muted small">{t('仓库正在{doing}：提交将包含全部改动。', { doing: t(DOING[repository.doing]) })}</p>}
+      {repository.doing === undefined || of === 0 ? null : <p className="muted small">{t('仓库正在{doing}：提交将包含全部改动。', { doing: t(DOING[repository.doing]) })}</p>}
       {repository.branch === undefined ? <p className="muted small">{t('当前不在任何分支上，提交后需为其新建分支才能保留。')}</p> : null}
       {busy ? <p className="muted small">{t('会话正在运行，文件可能继续变化。')}</p> : null}
     </>
@@ -214,13 +234,13 @@ export function Uncommit({ project, commit }: { readonly project: string; readon
 
 /** Where there is little room: the words, and the commit made last. */
 export function CommitBox(next: Next) {
-  const { project, of } = next;
+  const { project } = next;
   const { repository } = useIts(project);
   if (repository === undefined || repository === null) return null;
   const { last } = repository;
   return (
     <section className="commit-box" aria-label={t('提交')}>
-      {of === 0 ? null : <CommitWords {...next} />}
+      {toCommit(next, repository) ? <CommitWords {...next} /> : null}
       <CommitEnded project={project} />
       {last?.undo !== true ? null : (
         <p className="git-last" data-commit={last.commit}>

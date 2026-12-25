@@ -21,7 +21,7 @@ import { inProject, kindOf, namesIn, ofTurns, turnsThatChanged } from '../change
 import { choiceOf, chosenOf, partOf, toggled, togglePart, type Choice, type HeadFile } from '../chosen.ts';
 import { Choose } from '../choose.tsx';
 import type { Comment } from '../comments.ts';
-import { CommitBox, Tick } from '../committing.tsx';
+import { CommitBox, Halted, Tick } from '../committing.tsx';
 import { Empty, Segmented, Waiting } from '../controls.tsx';
 import { copyAndSay } from '../copied.ts';
 import type { ChangePlace, DifferenceHandle, Parts, Range } from '../difference.tsx';
@@ -227,6 +227,7 @@ export function Changes({ session }: { readonly session: SessionState }) {
     view.scope !== 'head' || head.value === undefined || head.value === null ? null : (
       <div className="git-part">
         <Merging project={session.project} listed={(path) => byPath.has(path)} />
+        <Halted {...next} />
         {wide ? (
           <BranchLine {...next} />
         ) : (

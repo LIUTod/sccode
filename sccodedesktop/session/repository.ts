@@ -592,16 +592,20 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
       const place = await repositoryOf(project);
       return alone(place, async (act) => {
         for (const one of files) for (const path of [one.path, ...(one.from === undefined ? [] : [one.from])]) inRepository(place, path);
-        if (files.length === 0 || message.trim() === '') return { ok: false, said: '', why: 'nothing' };
+        const doing = doingIn(place);
+        // What is stopped may have no file left that changed, or only ones outside the project.
+        if ((files.length === 0 && doing === undefined) || message.trim() === '') return { ok: false, said: '', why: 'nothing' };
         const changed = files.filter((one) => one.stamp !== undefined && one.stamp !== stampOf(join(place.root, one.path))).map((one) => one.path);
         if (changed.length > 0) return { ok: false, said: '', why: 'changed', paths: changed };
         const { conflicts } = await statusOf(place);
         if (conflicts.length > 0) return { ok: false, said: '', why: 'conflicts', paths: conflicts };
-        const merging = doingIn(place) !== undefined;
+        const merging = doing !== undefined;
         try {
           return await withIndex(place, files, merging ? 'staged' : 'head', { act }, async (index) => {
             // What is not in it would be lost from the merge, not left for later.
             if (merging && (files.some((one) => (one.without ?? []).length > 0) || (await ask(place.root, ['diff', '--quiet', '--ignore-submodules=all', '--no-ext-diff'], index)).code !== 0)) return { ok: false, said: '', why: 'whole' };
+            // A merge says that the other side is in it, whatever it changed; of anything else nothing is left.
+            if (merging && doing !== 'merge' && (await ask(place.root, ['diff', '--cached', '--quiet', '--ignore-submodules=all', '--no-ext-diff'], index)).code === 0) return { ok: false, said: '', why: 'nothing' };
             const ran = await git(place.root, ['commit', '-F', '-'], { env: index, act, input: message });
             const now = await ask(place.root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
             const commit = now.code === 0 ? words(now) : undefined;
@@ -609,7 +613,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
             madeHere.set(place.folder, commit!);
             // These files are as committed now, in the person's own index too; what else they staged stays.
             const paths = files.flatMap((one) => [one.path, ...(one.from === undefined ? [] : [one.from])]).join('\0');
-            for (let tried = 0; tried < 5; tried += 1) {
+            for (let tried = 0; tried < 5 && paths !== ''; tried += 1) {
               const reset = await git(place.root, ['reset', '-q', '--pathspec-from-file=-', '--pathspec-file-nul'], { env: { GIT_LITERAL_PATHSPECS: '1' }, input: paths });
               if (reset.code === 0 || !existsSync(join(place.folder, 'index.lock'))) break;
               await new Promise((next) => setTimeout(next, 200));

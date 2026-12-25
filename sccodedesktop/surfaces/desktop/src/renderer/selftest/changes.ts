@@ -582,6 +582,36 @@ async function pulled(step: Walk['step']): Promise<void> {
     ['left-disk', () => back.text?.includes('refresh: 5000') === true && !back.text.includes('<<<<')],
     ['left-row', () => words('.git-row').includes('领先 2 个提交') && words('.git-row').includes('落后 1 个提交')],
   ]);
+  // The same merge again, each file settled as it was on this side: no change is left, and it is still to be committed.
+  click('[data-act="pull"]');
+  await until(() => present('[data-act="pull-now"]'), 3000);
+  click('[data-act="pull-now"]');
+  await until(() => present('.git-ask.merging') && all('.pick-row.conflict').length === 2, 15_000);
+  for (const name of ['README.md', 'src/timeouts.ts']) {
+    click('.review .file-row', name.split('/').at(-1)!);
+    await until(() => words('.file-head').includes(name.split('/').at(-1)!) && present('.settling'), 8000);
+    while (present('.settling')) {
+      const left = all('.settling').length;
+      click('.settling [data-way="ours"]');
+      if (!(await until(() => all('.settling').length < left, 8000))) break;
+    }
+    const rows = all('.pick-row.conflict').length;
+    // As it was before the merge, it is no change any more: it is marked where the merge is told of.
+    if (await until(() => present('.git-ask.merging li [data-act="resolve"]'), 8000)) click('.git-ask.merging li [data-act="resolve"]');
+    await until(() => !present('.git-ask.merging li') && all('.pick-row.conflict').length < rows, 10_000);
+  }
+  await until(() => words('.git-ask.merging').includes('冲突均已解决') && all('.pick-row').length === 0, 8000);
+  const box = (): boolean => present(WORDS) && document.querySelector<HTMLButtonElement>('[data-act="commit"]')?.disabled === false;
+  await step('pull-all-ours', [['ours-none', () => all('.pick-row').length === 0], ['ours-box', box], ['made-lines', () => aligned('.panel')]]);
+  click('.panel [data-act="full"]');
+  await until(() => present('.review.wide .git-ask.merging'), 5000);
+  await pause(300);
+  await step('pull-all-ours-wide', [['ours-box', box], ['made-lines', () => aligned('.panel')]]);
+  click('[data-act="commit"]');
+  await until(() => !present('.git-ask.merging'), 15_000);
+  await until(() => !words('.git-row').includes('落后'), 8000);
+  await step('pull-ours-made', [['ours-made', () => !present('.git-ask.merging') && words('.git-row').includes('领先 3 个提交') && !words('.git-row').includes('落后')]]);
+  click('.panel [data-act="full"]');
   press('Escape');
   await until(() => !present('.panel'), 3000);
 }
@@ -707,6 +737,8 @@ export const walk: AreaWalk = {
     'pull-left': '回到合併之前',
     'left-disk': '文件是合併之前的樣子',
     'left-row': '領先和落後照舊',
+    'pull-all-ours': '兩個文件都按自己這邊解決：沒有改動了，合併仍可提交', 'ours-none': '清單是空的', 'ours-box': '提交說明和提交的鍵都在', 'pull-all-ours-wide': '鋪滿：同樣',
+    'pull-ours-made': '提交之後', 'ours-made': '合併完成：領先 3 個，不再落後',
     'changes-head': '未提交：按文件夾排，分支和提交、推送',
     'head-count': '標題欄寫的未提交數和窗裡列的一樣',
     'head-branch': '寫著分支',

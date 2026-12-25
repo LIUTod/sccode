@@ -241,6 +241,46 @@ describe('a merge under way', () => {
     // A merge taken apart would lose that it was one.
     expect((await acts.look(project))!.last).not.toHaveProperty('undo');
   });
+
+  it('settled as it was on this side, it has no change left and is committed all the same', async () => {
+    const { project, git, put, acts } = setup({ 'a.txt': 'a\n', 'b.txt': 'b\n' });
+    git('switch', '-qc', 'other');
+    put('a.txt', 'theirs\n');
+    git('commit', '-qam', 'other');
+    git('switch', '-q', 'main');
+    put('a.txt', 'ours\n');
+    git('commit', '-qam', 'ours');
+    expect(() => git('merge', 'other')).toThrow();
+    put('a.txt', 'ours\n');
+    expect(await acts.resolve(project, 'a.txt')).toMatchObject({ ok: true });
+    expect(git('status', '--porcelain')).toBe('');
+    expect(await acts.look(project)).toMatchObject({ doing: 'merge', conflicts: [] });
+    // What is on the disk and not in it would be lost from it.
+    put('b.txt', 'more\n');
+    expect(await acts.commit(project, [], 'Merge')).toMatchObject({ ok: false, why: 'whole' });
+    git('checkout', '-q', 'b.txt');
+    expect(await acts.commit(project, [], 'Merge')).toMatchObject({ ok: true, subject: 'Merge' });
+    expect([git('log', '-1', '--format=%P').split(' ').length, git('show', 'HEAD:a.txt'), git('status', '--porcelain')]).toEqual([2, 'ours', '']);
+    expect(await acts.look(project)).not.toHaveProperty('doing');
+    expect(await acts.commit(project, [], 'Nothing')).toMatchObject({ ok: false, why: 'nothing' });
+  });
+
+  it('one commit picked or taken back with nothing left of it is no commit', async () => {
+    for (const doing of ['cherry-pick', 'revert'] as const) {
+      const { project, git, put, acts } = setup({ 'a.txt': 'a\n' });
+      git('switch', '-qc', 'other');
+      put('a.txt', 'theirs\n');
+      git('commit', '-qam', 'other');
+      if (doing === 'cherry-pick') git('switch', '-q', 'main');
+      put('a.txt', 'ours\n');
+      git('commit', '-qam', 'ours');
+      expect(() => git(doing, ...(doing === 'revert' ? ['--no-edit', 'HEAD~1'] : ['other']))).toThrow();
+      put('a.txt', 'ours\n');
+      expect(await acts.resolve(project, 'a.txt')).toMatchObject({ ok: true });
+      expect(await acts.look(project)).toMatchObject({ doing, conflicts: [] });
+      expect(await acts.commit(project, [], 'Rest')).toMatchObject({ ok: false, said: '', why: 'nothing' });
+    }
+  });
 });
 
 describe('a commit taken back', () => {
