@@ -40,6 +40,18 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, valu
   const box = useRef<HTMLDivElement>(null);
   const at = options.findIndex((one) => one.value === value);
   const alone = options.length === 0;
+  // In a row too narrow for all of them, the one in front is in sight.
+  useEffect(() => {
+    const row = box.current;
+    if (row === null) return;
+    // Measured as it first stands, and whenever the window takes another width.
+    const watch = new ResizeObserver(() => {
+      const tab = row.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (tab !== null && row.scrollWidth > row.clientWidth) row.scrollLeft = tab.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
+    });
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, [value]);
   // What was pressed to come here is gone with its page: the keys go on in this one.
   useEffect(() => {
     if (document.activeElement === document.body) document.getElementById(id)?.focus({ preventScroll: true });
