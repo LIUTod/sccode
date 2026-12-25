@@ -317,7 +317,7 @@ function Tabs() {
               {first === undefined ? null : (
                 // Said of each tab by its own description.
                 <span className="tab-project" aria-hidden="true" title={first}>
-                  {names.get(first)}
+                  <small>{names.get(first)}</small>
                 </span>
               )}
               <SessionTab id={id} project={project} named={names.get(project)} on={active === id} stop={active === BENCH ? at === 0 : active === id} />

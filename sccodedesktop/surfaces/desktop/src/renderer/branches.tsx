@@ -31,9 +31,7 @@ export function BranchPlace({ project, git, counted = false, open, setOpen, besi
     <>
       <button ref={button} type="button" className={`branch${open ? ' on' : ''}`} data-act="branches" aria-haspopup="dialog" aria-expanded={open} title={git.ahead > 0 ? t('分支 {branch}，领先 {n} 个提交', { branch: said, n: git.ahead }) : t('分支 {branch}', { branch: said })} onClick={() => setOpen(!open)}>
         <Icon name="branch" />
-        <span>
-          <code>{said}</code>
-        </span>
+        <code>{said}</code>
         {git.changed > 0 && !counted ? <i className="dirty">{t('{n} 处未提交', { n: git.changed })}</i> : null}
         <Icon name="down" />
       </button>

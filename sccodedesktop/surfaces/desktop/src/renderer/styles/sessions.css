@@ -139,7 +139,7 @@
 .hist-row > .also { position: relative; flex: none; margin-right: -4px; }
 .rename { position: relative; flex: 1; min-width: 0; height: 28px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-chip); background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--fg); font-size: 13px; }
 .rename:focus { outline: none; }
-.tab .rename { height: 24px; margin: 0 0 0 -4px; padding: 0 6px; font-size: inherit; }
+.tab .rename { align-self: center; height: 24px; margin: 0 0 0 -4px; padding: 0 6px; font-size: inherit; }
 
 .chosen-bar { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 48px; padding: 0 16px 0 28px; box-shadow: 0 -1px 0 var(--edge); animation: chosen-in var(--t-open) var(--ease-out); }
 .chosen-bar .said { flex: 1; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--fg); font-variant-numeric: tabular-nums; }
@@ -167,9 +167,7 @@
 .tab:has(> .beside) { min-width: 156px; }
 .tab.on:has(> .beside) { min-width: 180px; }
 .tab:has(> .beside) .name { flex: 0 1 auto; min-width: 46px; }
-/* On one baseline, whatever the fonts of both. */
-.tab > :is(.name, .beside) { align-self: baseline; line-height: 34px; }
-.beside { flex: 1 0 auto; max-width: calc(100% - 53px); font-size: 11px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.beside { flex: 1 0 auto; max-width: calc(100% - 53px); font-size: 11px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tab:not(.on):is(:hover, :has(.x:focus-visible)) .name:has(+ .beside) { -webkit-mask-image: none; mask-image: none; }
 .tab:not(.on):is(:hover, :has(.x:focus-visible)) .beside { -webkit-mask-image: linear-gradient(to left, transparent 14px, #000 34px); mask-image: linear-gradient(to left, transparent 14px, #000 34px); }
 .tab-card { position: fixed; inset: auto; margin: 0; padding: 12px; border: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); display: none; gap: 4px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg-2); font-size: 12px; pointer-events: none; animation: pop-in var(--t-press) var(--ease-out); }
@@ -185,9 +183,10 @@
 .switching:popover-open { display: flex; }
 @keyframes switch-in { from { opacity: 0; transform: scale(0.985); } }
 .switch-list { flex: 1; min-width: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.switch-row { display: flex; align-items: center; gap: 8px; min-height: var(--h-m); padding: 0 8px; border-radius: var(--r-row); cursor: default; }
+.switch-row { display: flex; align-items: baseline; gap: 8px; min-height: var(--h-m); line-height: var(--h-m); padding: 0 8px; border-radius: var(--r-row); cursor: default; }
+.switch-row > .slot { align-self: center; }
 .switch-row .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.switch-row .proj { flex: none; max-width: 40%; font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switch-row .proj { flex: none; max-width: 40%; font-size: 12px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switch-row:hover { background: var(--hover); }
 .switch-row[aria-selected="true"] { background: var(--hover-strong); }
 @media (prefers-reduced-motion: reduce) { .switching { animation: none; } }

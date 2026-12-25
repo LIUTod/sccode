@@ -32,7 +32,7 @@
 .n-git > button { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 13px; transition: background var(--t-press) linear; }
 .n-git > button:hover, .n-git > button.on { background: var(--hover); color: var(--fg); }
 .n-git > button:active { transform: none; }
-.n-git > .branch > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.n-git > .branch > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .n-git code { font-family: var(--mono); font-size: 12px; line-height: 1; }
 .n-git svg { flex: none; width: 13px; height: 13px; color: var(--fg-3); }
 .n-git > .n-changed { flex: none; color: var(--fg-3); font-variant-numeric: tabular-nums; }
