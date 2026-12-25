@@ -691,6 +691,22 @@ describe('a side question whose record cannot be written', () => {
     await side.close();
   });
 
+  it('closed as its answer ends, with words that came just then: nothing more is asked', async () => {
+    let closing: Promise<void> | undefined;
+    const { side, requests, heard } = await aside([said('Because.')], (event) => {
+      if (event.kind !== 'line' || event.line.kind !== 'turn-end' || closing !== undefined) return;
+      void side.ask('More to it.');
+      closing = side.close();
+    });
+    expect(await side.ask('Why?')).toEqual({ reason: 'done' });
+    await closing;
+    await until(() => !side.running);
+    expect(requests).toHaveLength(1);
+    expect(side.lines().filter((line) => line.kind === 'turn-start')).toHaveLength(1);
+    expect(broke(heard)).toEqual([]);
+    expect(check(side.lines())).toEqual({ broken: [], unfinished: false });
+  });
+
   it('kept as a session while words of it wait, those wait in the session', async () => {
     const { side, disk, home } = await aside([said('Because.')]);
     await side.ask('Why?');

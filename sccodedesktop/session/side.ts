@@ -116,6 +116,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
   let waiting: readonly { readonly text: string; readonly typedAt: string }[] = [];
   /** Of that, what the question begun last is made of. */
   let asked: typeof waiting = [];
+  let closed = false;
   const taken = (line: Line): void => {
     if (line.kind === 'said' && line.who === 'person') waiting = waiting.filter((one) => (line.typedAt === undefined ? !asked.includes(one) : one.typedAt !== line.typedAt || one.text !== line.text));
     hear({ kind: 'line', line });
@@ -219,7 +220,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
         const why = broke;
         if (why === undefined) {
           // Words that came as it ended reached no step: they are the next question.
-          if (waiting.length > 0) void begin();
+          if (waiting.length > 0 && !closed) void begin();
           return;
         }
         // It broke at its record, and the next by itself could too, without end: what waits goes with the person's next.
@@ -263,6 +264,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
       return id;
     },
     async close() {
+      closed = true;
       stop?.abort();
       await running;
       shell.close();
