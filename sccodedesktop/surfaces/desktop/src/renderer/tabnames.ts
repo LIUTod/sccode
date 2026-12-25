@@ -1,6 +1,7 @@
 /** The open tabs, each by its name (`tabwords.ts`), as the window's state has them. */
 
 import { projectOf } from './belongs.ts';
+import { goalWords } from './goalview.ts';
 import { t } from './i18n.ts';
 import { getPrefs } from './prefs.ts';
 import { useStore, type State } from './store.ts';
@@ -22,7 +23,7 @@ function tabsNow(state: From): NonNullable<typeof worked> {
     if (session?.member !== undefined) return { id, title: t('成员 {name}', { name: session.member.name }), project };
     const by = summary?.titleBy;
     const first = firstWords(session?.lines);
-    const words = knownBy(first, session, summary);
+    const words = knownBy(first, session, summary, goalWords(session?.lines));
     const more = { ...(session?.copy === undefined ? {} : { copy: true as const }), ...(words === '' ? {} : { said: words }) };
     const said = by === undefined || by === 'fork' ? first : '';
     const from = said !== '' ? undefined : by === 'fork' ? summary?.title : by === undefined ? session?.carried?.at(-1)?.title : undefined;

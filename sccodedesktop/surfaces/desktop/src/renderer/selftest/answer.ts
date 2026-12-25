@@ -236,14 +236,14 @@ async function awayFrom({ step }: Walk): Promise<void> {
   await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
   say('提问：两个');
   await until(() => present('.capsule .ask .opt'), 10_000);
-  // One is on screen as they leave; the next two are asked while they are gone.
+  // One is on screen as they leave; the three after it are asked while they are gone.
   await actions.ask({ kind: 'presence', away: true });
   await until(() => !running(), 20_000);
   say('提问：两个');
   await ended();
   await actions.ask({ kind: 'presence', away: false });
   const said = (): readonly string[] => all('.asked-card .asked-a').map((one) => one.textContent ?? '');
-  await step('answer-away', [['answer-away-all', () => said().map((words) => words === '离开期间收到的问题不等待回答，已按无人回答处理' ? 'why' : words).join() === 'why,无人回答,无人回答,why'], ['answer-away-goes-on', () => !present('.capsule .ask') && (all('.msg.agent .md').at(-1)?.textContent ?? '') !== '']]);
+  await step('answer-away', [['answer-away-all', () => said().map((words) => words === '离开期间收到的问题不等待回答，已按无人回答处理' ? 'why' : words).join() === 'why,why,无人回答,无人回答,why'], ['answer-away-goes-on', () => !present('.capsule .ask') && (all('.msg.agent .md').at(-1)?.textContent ?? '') !== '']]);
   await sizeTo(480);
   setPrefs({ theme: 'light', language: 'en' });
   await pause(700);
@@ -265,7 +265,7 @@ export const walk: AreaWalk = {
     'answer-viewer-source': '源碼', 'answer-source': '原文', 'answer-narrow': '480 寬、淺色、英文', 'answer-fits': '沒有東西出界', 'answer-narrow-diagram': '480 寬：流程圖',
     'answer-pictures': '回答裡的本地圖片：項目裡的直接顯示', 'answer-pictures-two': '兩張都在（PNG 和 SVG）', 'answer-pictures-whole': '原比例', 'answer-pictures-named': '顯示不了的寫名字', 'answer-picture-big': '太大：名字、大小、「打开」', 'answer-picture-none': '沒有的、在項目外的：「图片无法显示」', 'answer-picture-web': '網上的圖仍是鏈接',
     'answer-picture-large': '點開放大', 'answer-picture-larger': '比原處大', 'answer-picture-held': '焦點在大圖上', 'answer-picture-saved': '大圖：另存為', 'answer-picture-save': '存成一個圖片文件，名字帶時間', 'answer-pictures-narrow': '圖片：480 寬、淺色、英文', 'answer-picture-back': 'Esc 關掉，焦點回到原處',
-    'answer-away': '離開時問的問題', 'answer-away-all': '三個都寫「无人可答」，每張卡說一次為什麼', 'answer-away-goes-on': '不等待，接著回答', 'answer-away-narrow': '无人可答：480 寬、淺色、英文', 'answer-away-english': '英文', 'answer-acts-line': '自己的話下面那行操作不折行',
+    'answer-away': '離開時問的問題', 'answer-away-all': '四個都寫「无人可答」，每張卡說一次為什麼', 'answer-away-goes-on': '不等待，接著回答', 'answer-away-narrow': '无人可答：480 寬、淺色、英文', 'answer-away-english': '英文', 'answer-acts-line': '自己的話下面那行操作不折行',
     'answer-follows': '從輸入框發送：回到底部，邊出字邊貼著底', 'answer-sent-end': '發送後到了底部', 'answer-kept-end': '每一幀都在底部', 'answer-never-back': '沒有往回跳',
     'answer-left': '慢慢往上翻：不被拽回去', 'answer-slow-up': '翻上去了', 'answer-stays': '繼續出字時位置不動', 'answer-latest': '有「回到最新」', 'answer-ended': '回到最新，直到回答結束', 'answer-at-end': '在底部', 'answer-input-free': '輸入框是空的',
   },

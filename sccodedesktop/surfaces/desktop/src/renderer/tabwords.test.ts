@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { goalWords } from './goalview.ts';
 import type { Line } from './store.ts';
 import { called, firstWords, knownBy, startOf, tabNames, type TabOf } from './tabwords.ts';
 
@@ -28,6 +29,11 @@ describe('what a session is known by besides its name', () => {
     expect(knownBy('', {}, { from })).toBe('迁移到新的支付接口');
     expect(knownBy('', undefined, { from: { imported: 'elsewhere' } })).toBe('');
     expect(knownBy('', undefined, undefined)).toBe('');
+    // Set to work on a goal before a word was said: known by the goal.
+    const lines = [{ kind: 'set', what: 'goal', to: { text: '清掉构建时的\n全部告警', state: 'ended', budget: {}, from: 0 }, by: 'person' }] as unknown as readonly Line[];
+    expect(knownBy('', undefined, undefined, goalWords(lines))).toBe('清掉构建时的 全部告警');
+    expect(knownBy('修复登录', undefined, undefined, goalWords(lines))).toBe('修复登录');
+    expect(goalWords(undefined)).toBe('');
   });
 });
 

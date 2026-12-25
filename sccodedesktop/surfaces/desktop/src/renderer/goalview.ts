@@ -26,6 +26,8 @@ export function goalIn(lines: readonly Line[]): Goal | undefined {
   const goal = goalOf(setIn(lines).goal);
   return goal === undefined || goal.state === 'ended' ? undefined : goal;
 }
+/** What it was last set to work on, reached or not; empty when it never was. */
+export const goalWords = (lines: readonly Line[] | undefined): string => (goalOf(setIn(lines ?? []).goal)?.text ?? '').replace(/\s+/g, ' ').trim();
 const setIn = scanned<{ goal: unknown }>(() => ({ goal: undefined }), (seen, line) => {
   if (line.kind === 'set' && line.what === 'goal') seen.goal = line.to;
 });
