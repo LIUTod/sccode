@@ -74,6 +74,7 @@ export const walk: AreaWalk = {
     'side-approve-second': '批准中間的一條，它下面的那條接上', 'side-next-up': '攤開的是下一條', 'side-two-left': '寫着還有 2 项',
     'side-approve-line': '不攤開，在行尾批准', 'side-line-shown': '走到那裡就看得見', 'side-approve-last': '雙擊只算一次', 'side-once': '最後一條還在等',
     'side-approve-kinds': '推送、命令、無法撤銷的命令、提問一起等', 'side-kinds-said': '每行寫明是什麼事', 'side-kinds-danger': '無法撤銷的在行尾寫明，行尾沒有批准', 'side-kinds-column': '每一條的字都從同一處起', 'side-kinds-apart': '沒有同類的，不出現全部批准',
+    'side-refused': '拒絕了三條：那一行寫明', 'side-refused-count': '寫著 3 步已拒绝，指著看得到是哪三條',
     'side-approve-question': '按提問的那一行：換成提問的卡片', 'side-question-open': '選項在，可以翻回去',
     'side-folded': '收起：批准卡成一行，輸入框照常用', 'side-fold-line': '一行', 'side-fold-controls': '輸入框的按鈕都在',
     'side-receipts': '批准之後：記在那兩步上', 'side-receipt-files': '點開，兩步各寫着已批准；對話裡不另起一行',
@@ -223,7 +224,7 @@ export const walk: AreaWalk = {
     const work = all('.stretch').at(-1);
     work?.querySelector<HTMLButtonElement>('.stretch-line[aria-expanded="false"]')?.click();
     await pause(300);
-    await step('side-receipts', [['side-receipt-files', () => work?.querySelectorAll('.step-yes').length === 2 && !present('.msg.receipt')]]);
+    await step('side-receipts', [['side-receipt-files', () => work?.querySelectorAll('.step-yes').length === 2]]);
 
     // Several waiting: one after another, and those of a kind together.
     await actions.send('side: check');
@@ -299,6 +300,7 @@ export const walk: AreaWalk = {
     await until(() => present('.capsule .ask .opt'), 3000);
     keyIn('Escape');
     await until(() => !running(), 20_000);
+    await step('side-refused', [['side-refused-count', () => all('.msg.work .step-no').at(-1)?.textContent === '3 步已拒绝' && (all('.msg.work .step-no').at(-1)?.getAttribute('title') ?? '').split('\n').length === 3]]);
 
     // Commands: the part that asks, then one that cannot be undone, refused with a reason.
     await actions.send('side: clean up');
@@ -306,7 +308,7 @@ export const walk: AreaWalk = {
     await step('side-approve-command', [['side-command-mark', () => text('.capsule .ask .cmd mark.asked').includes('git push')], ['side-rules-both', () => all('.capsule .ask .rule code').map((one) => one.textContent).join() === 'cp,git push' && all('.capsule .ask .cmd .kept').map((one) => one.textContent).join() === 'cp,git push']]);
     keyIn('Escape');
     await until(() => present('.capsule.danger .ask .warn'), 10_000);
-    await step('side-danger', [['side-danger-red', () => present('.capsule.danger')], ['side-danger-said', () => text('.capsule .ask .warn').includes('uploads') && present('.capsule .ask .warn .why')], ['side-danger-two', () => all('.capsule .ask .row .btn').length === 2]]);
+    await step('side-danger', [['side-danger-red', () => present('.capsule.danger')], ['side-danger-said', () => text('.capsule .ask .warn').includes('uploads') && present('.capsule .ask .warn .why')], ['side-danger-two', () => all('.capsule .ask .row .btn').length === 2], ['side-refused-there', () => all('.msg.work .step-no').at(-1)?.textContent === '已拒绝']]);
     setPrefs({ theme: 'light' });
     await pause(400);
     await step('side-light');
@@ -318,7 +320,7 @@ export const walk: AreaWalk = {
     typeIn('上传目录里有用户的文件，保留');
     keyIn('Enter');
     await until(() => !running(), 20_000);
-    await step('side-reason', [['side-reason-kept', () => all('.msg.receipt').some((one) => (one.textContent ?? '').includes('保留'))], ['side-not-run', () => text('.chat').includes('refresh.bak')]]);
+    await step('side-reason', [['side-reason-kept', () => all('.msg.work .step-no').at(-1)?.textContent === '已拒绝· 上传目录里有用户的文件，保留'], ['side-reason-once', () => !(all('.msg.work .step-no').at(-1)?.closest('.step-row')?.textContent ?? '').includes('未获批准')], ['side-not-run', () => text('.chat').includes('refresh.bak')]]);
 
     // A narrow window.
     window.resizeTo(500, outerHeight);

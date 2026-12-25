@@ -204,7 +204,8 @@ export function wordOf(call: CallView, state: StepState): Word | undefined {
     case 'waiting':
       return { text: t('待批准') };
     case 'refused':
-      return { text: t('未获批准') };
+      // By the person: their answer stands at the step's end (`stepanswer.tsx`).
+      return call.gate?.by === 'person' ? undefined : { text: t('未获批准') };
     case 'lost':
       return { text: t('已中断') };
     default:
@@ -252,15 +253,15 @@ export function wordOf(call: CallView, state: StepState): Word | undefined {
     const hits = notesFound(call).length + hitsOf(call).length;
     return { text: hits === 0 ? t('没有结果') : t('{n} 条结果', { n: hits }) };
   }
-  const yes = call.gate?.allow === true && call.gate.by === 'person' ? [t('已批准')] : [];
+  const yes = call.gate?.allow === true && call.gate.by === 'person' && call.gate.kept === undefined ? [t('已批准')] : [];
   if (meant(call).at(-1)!.tool === 'goal.set') return { text: [...budgetSaid(meant(call).at(-1)!), ...yes, t('本轮结束后开始')].join(' · ') };
   if (kind === 'schedule' && yes.length > 0) return { text: yes[0]! };
   return undefined;
 }
 
 /**
- * The person said yes to this step, for this once: told on the step itself. A yes that is kept, and a no, have a line of
- * their own (`receipts.ts`); a goal and a schedule say it among their own words.
+ * The person said yes to this step, for this once: told while its row is open. A yes that is kept, and a no, are told at
+ * any time (`stepanswer.tsx`); a goal and a schedule say it among their own words.
  */
 export function approvedOnce(call: CallView): boolean {
   const { gate } = call;

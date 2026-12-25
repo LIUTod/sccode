@@ -170,7 +170,7 @@ export const walk: AreaWalk = {
     await done();
     click('.stretch-line');
     await pause(400);
-    await step('looks-once', [['looks-once-none', () => !text('.msg.receipt').includes('仅本次')], ['looks-once-said', () => text('.msg.work').includes('已批准')]]);
+    await step('looks-once', [['looks-once-none', () => !text('.chat').includes('仅本次')], ['looks-once-said', () => text('.msg.work').includes('已批准')]]);
 
     // Tabs: more than fit, several of one name.
     const opened: string[] = [];

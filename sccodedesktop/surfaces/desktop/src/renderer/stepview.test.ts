@@ -129,7 +129,14 @@ describe('steps as the hands leave them', () => {
 describe('steps by their words', () => {
   setPrefs({ language: 'zh' });
 
-  it('a yes for this once is said on the step; one that was kept has a line of its own, and a rule’s or the mode’s was no one’s', () => {
+  it('a step the person refused is not also said to be not approved; one that a rule or the lock refused is', () => {
+    const refused = (by: string): CallView => bare('shell', { command: 'git push' }, { ok: false, text: 'Not run.' }, { gate: { allow: false, by } });
+    expect(['person', 'rule', 'mode'].map((by) => wordOf(refused(by), stateOf(refused(by), false))?.text)).toEqual([undefined, '未获批准', '未获批准']);
+    const daily = (kept?: 'session'): CallView => bare('schedule.add', { task: 'x' }, { ok: true, text: 'Scheduled s1: daily' }, { gate: { allow: true, by: 'person', ...(kept === undefined ? {} : { kept }) } });
+    expect([wordOf(daily(), 'done')?.text, wordOf(daily('session'), 'done')]).toEqual(['已批准', undefined]);
+  });
+
+  it('a yes for this once is said on an open step; one that was kept is said at any time, and a rule’s or the mode’s was no one’s', () => {
     const answered = (gate: NonNullable<CallView['gate']>): CallView => bare('shell', {}, { ok: true, text: '' }, { gate });
     expect(approvedOnce(answered({ allow: true, by: 'person' }))).toBe(true);
     expect(approvedOnce(answered({ allow: true, by: 'person', kept: 'session' }))).toBe(false);

@@ -32,10 +32,11 @@ import { getPrefs } from './prefs.ts';
 import { Inked, Output } from './printed.tsx';
 import { seePage } from './shownpages.tsx';
 import { useSeconds } from './still.ts';
+import { KeptRule, Refused, StepAnswer } from './stepanswer.tsx';
 import { actions, useStore } from './store.ts';
 import { refusalWords, resultWords } from './resultwords.ts';
 import type { Thinking } from './stretches.ts';
-import { approvedOnce, countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wentOn, wordOf, worthOpening, type StepState } from './stepview.ts';
+import { countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wentOn, wordOf, worthOpening, type StepState } from './stepview.ts';
 import { lastThought, thoughtSeconds } from './thought.ts';
 import { leadOf, stopStep, toBackground, work } from './work.ts';
 
@@ -379,8 +380,8 @@ function Did({ call, brief = false, approved = false, children, ...shared }: Sha
   const took = call.result?.ms;
   const kind = kindOfStep(call);
   const note = kind === 'remember' ? NOTE_NAMES[String((call.args as { readonly kind?: unknown } | null)?.kind)] : undefined;
-  // A change to a file and a note are there at once; a change's size says more than its time.
-  const timed = !going && kind !== 'edit' && kind !== 'write' && kind !== 'remember' && took !== undefined && took >= (brief ? TIMED_MS : 50);
+  // A change to a file and a note are there at once; a change's size says more than its time. One that was refused did not run.
+  const timed = !going && state !== 'refused' && kind !== 'edit' && kind !== 'write' && kind !== 'remember' && took !== undefined && took >= (brief ? TIMED_MS : 50);
   return (
     <>
       <span className={state === 'failed' ? 'step-what bad' : 'step-what'}>
@@ -389,7 +390,7 @@ function Did({ call, brief = false, approved = false, children, ...shared }: Sha
         {ON_FILES.has(kind) ? <StepName {...fileIn(call)}>{object}</StepName> : <span className={kind === 'remember' || kind === 'member' ? 'object said' : 'object'} title={object}>{object}</span>}
       </span>
       <span className="step-meta">
-        {approved && approvedOnce(call) ? <span className="step-yes">{t('已批准')}</span> : null}
+        <StepAnswer call={call} open={approved} />
         {kind === 'member' && state !== 'refused' && state !== 'failed' ? <MemberWord session={session} call={call} /> : word === undefined ? null : <span className="step-word">{word.text}</span>}
         {counts === undefined ? null : (
           <span className="step-counts">
@@ -462,6 +463,7 @@ const StepRow = memo(function StepRow({ call, ...shared }: Shared & { readonly c
           {word === undefined ? null : <span className="link">{word}</span>}
         </button>
         <Beyond session={session} call={call} />
+        <KeptRule call={call} />
       </div>
       <Fold open={long && !open}>{() => <Tail session={session} call={call.id} />}</Fold>
       <Fold open={open}>{() => <><Detail session={session} call={call} state={state} />{long ? <Tail session={session} call={call.id} /> : null}</>}</Fold>
@@ -643,9 +645,11 @@ export const Steps = memo(function Steps({ thoughts, ...its }: StretchProps & { 
           <Icon name="right" className="chev" />
           {only === undefined ? <span className="stretch-did">{stretch(calls, its.project, getPrefs().language, running.length > 0)}</span> : <Did call={only} {...shared} brief approved={open} />}
           {failures === 0 || only !== undefined ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
+          <Refused calls={only === undefined ? calls : open ? [] : only.nested} project={its.project} />
           {running.length === 0 ? null : <Wave />}
         </button>
         {only === undefined ? null : <Beyond session={its.session} call={only} />}
+        {only === undefined ? null : <KeptRule call={only} />}
       </div>
       <StretchBody of={of} thoughts={thoughts} />
     </div>

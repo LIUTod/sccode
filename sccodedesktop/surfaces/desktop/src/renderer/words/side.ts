@@ -43,10 +43,9 @@ export const words: Readonly<Record<string, string>> = {
   没有可还原的快照: 'No snapshot to revert to',
   '在项目之外，撤销时不会还原': 'Outside the project: not reverted by undo',
   // What was answered
-  '已拒绝：': 'Denied: ',
-  '已批准：': 'Approved: ',
-  '（本会话）': ' (for this session)',
-  '已批准并保存规则：': 'Approved, rule saved: ',
+  '本会话|yes': 'this session',
+  '始终|yes': 'always',
+  '{n} 步已拒绝': '{n} denied',
   查看规则: 'View rules',
   // The side question
   顺便问: 'Side question',

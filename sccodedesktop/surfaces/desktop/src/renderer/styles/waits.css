@@ -59,3 +59,8 @@
   .capsule .ask .wait-keep .rule { flex-basis: 100%; margin: 0; }
   .wait-keep .rule + .btn { margin-left: -8px; }
 }
+
+/* 答過之後，寫在那一步的末尾（stepanswer.tsx）：已拒絕和理由。放不下時先省理由，命令留得多些 */
+.step-no { flex: 0 1 auto; min-width: 0; max-width: 50cqw; display: inline-flex; gap: 4px; color: var(--fg-3); font-size: 12px; white-space: nowrap; }
+.step-no > span:first-child { flex: none; }
+.step-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-2); }

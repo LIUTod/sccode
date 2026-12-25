@@ -46,9 +46,7 @@ import { getPrefs, usePrefs } from './prefs.ts';
 import { lastCallsIn } from './meanwhile.ts';
 import { sentWith } from './pointing.ts';
 import { AnswerActs, ElementSaid, PasteSaid, QuoteSaid, SelectionBar } from './quote.tsx';
-import { receiptsOf, type Receipt } from './receipts.ts';
 import { lookAtUndo } from './review.ts';
-import { openSettings } from './settings/nav.ts';
 import { pagesShown } from './shown.ts';
 import { ShownPages } from './shownpages.tsx';
 import { transcriptOf } from './steady.ts';
@@ -284,52 +282,6 @@ export function AgentWords({ text, streaming }: { readonly text: string; readonl
 const ends = new Map<string, (smooth: boolean) => void>();
 export const showEnd = (session: string): void => ends.get(session)?.(false);
 
-/** What the person said yes or no to, where it happened: quiet, one line each (`receipts.ts`). */
-function Answered({ receipt, project }: { readonly receipt: Receipt; readonly project: string }) {
-  const { verb, object } = step(receipt.call, project, getPrefs().language);
-  const what = (
-    <>
-      {verb} <code title={object}>{object}</code>
-    </>
-  );
-  switch (receipt.kind) {
-    case 'refused':
-      return (
-        <>
-          <Icon name="x" />
-          <span>
-            {t('已拒绝：')}
-            {what}
-            {receipt.words === undefined ? null : (
-              <>
-                {' · '}
-                {t('说明|reason')}
-                <q>{receipt.words}</q>
-              </>
-            )}
-          </span>
-        </>
-      );
-    case 'session':
-    case 'always':
-      return (
-        <>
-          <Icon name="check" />
-          <span>
-            {receipt.kind === 'session' ? t('已批准：') : t('已批准并保存规则：')}
-            {what}
-            {receipt.kind === 'session' ? t('（本会话）') : null}
-          </span>
-          {receipt.kind === 'session' ? null : (
-            <button type="button" className="link" onClick={() => openSettings('permissions', 'rules')}>
-              {t('查看规则')}
-            </button>
-          )}
-        </>
-      );
-  }
-}
-
 /** The steps of a stretch of work as its rows read when it is open. */
 const workWords = (calls: readonly CallView[], project: string): string =>
   calls
@@ -496,7 +448,6 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
     if (piece.kind === 'steps') {
       entries.push(steps(key, piece));
       latest = { at: entries.length - 1, piece };
-      for (const [n, receipt] of receiptsOf(piece.calls).entries()) entries.push({ key: `${key}.r${String(n)}`, kind: 'note receipt', said: false, guess: NOTE_HEIGHT, body: <Answered receipt={receipt} project={project} /> });
       return;
     }
     if (piece.kind === 'thought') think(piece.thinking);
@@ -551,8 +502,8 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   if (prefix !== '') return entries;
   if (live) {
     sayUntil(Infinity);
-    // Nothing came after the last steps but what the person answered to them: they are in the turn's line.
-    if (latest !== undefined && latest.at === entries.findLastIndex((entry) => entry.kind !== 'note receipt') && handoffFrom(turn.items, turn.items.length - 1) === undefined) entries[latest.at] = { ...entries[latest.at]!, goes: { steps: latest.piece } };
+    // Nothing came after the last steps: they are in the turn's line.
+    if (latest !== undefined && latest.at === entries.length - 1 && handoffFrom(turn.items, turn.items.length - 1) === undefined) entries[latest.at] = { ...entries[latest.at]!, goes: { steps: latest.piece } };
     const still = thinks();
     if (still !== undefined && handoffFrom(turn.items, turn.items.length - 1) === undefined) entries[still.at] = thoughtRow(still.of, true);
     return entries;

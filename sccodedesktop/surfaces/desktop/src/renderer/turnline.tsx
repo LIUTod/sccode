@@ -23,6 +23,7 @@ import { getPrefs } from './prefs.ts';
 import { Rolled, Rolls, shapeOf, useTurned } from './rolled.tsx';
 import { Fold, LONG_MS, standsAt, StretchBody, useStretch } from './steps.tsx';
 import { failuresIn, seenAs } from './stepview.ts';
+import { Refused } from './stepanswer.tsx';
 import { useSeconds } from './still.ts';
 import { actions, getState, useStore } from './store.ts';
 import type { Piece, Thinking } from './stretches.ts';
@@ -238,9 +239,8 @@ interface HeadProps {
   /** The steps of the model's last answer, and those of them that run. */
   readonly latest: readonly CallView[];
   readonly running: readonly CallView[];
-  /** Of the steps in the line: how many, the last, how many failed. */
-  readonly steps: number;
-  readonly last: CallView | undefined;
+  /** The steps in the line, and how many of them failed. */
+  readonly calls: readonly CallView[];
   readonly failures: number;
   /** So many wait for the person, for a yes or an answer. */
   readonly waits: number;
@@ -253,7 +253,8 @@ interface HeadProps {
 }
 
 /** What the line says, and what is said beside it. What is in it when it is opened (`children`) is not drawn again for that. */
-function TurnHead({ session, project, handoff, readying, latest, running, steps, last, failures, waits, answers, open, more, press, children }: HeadProps) {
+function TurnHead({ session, project, handoff, readying, latest, running, calls, failures, waits, answers, open, more, press, children }: HeadProps) {
+  const [steps, last] = [calls.length, calls.at(-1)];
   const retrying = work.use((now) => now.retrying[session]);
   const began = work.use((now) => (readying ? now.begun[session] : undefined));
   const long = usePast(began, READY_MS);
@@ -307,6 +308,7 @@ function TurnHead({ session, project, handoff, readying, latest, running, steps,
             )}
           </span>
           {failures === 0 || again !== undefined ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
+          {again !== undefined ? null : <Refused calls={calls} project={project} />}
           {group ? <Group calls={latest} /> : so ? <span className="step-time">{t('{n} 步', { n: steps })}</span> : null}
           <span className={group || so ? 'turn-clock roomy' : 'turn-clock'}>{again !== undefined ? <Clock key={again.until} until={again.until} /> : told.since === undefined ? null : <Clock key={told.since} since={told.since} timed={told.timed} />}</span>
           {waits === 0 ? null : (
@@ -355,7 +357,7 @@ export const TurnLine = memo(function TurnLine({ session, project, runs, sent, h
   const running = latest.filter((call) => call.result === undefined);
   const press = steps !== undefined ? () => of.setOpen(!open) : thought ? () => setThoughtOpen(!open) : undefined;
   return (
-    <TurnHead {...{ session, project, handoff, latest, running, open, press }} readying={!runs} steps={of.calls.length} last={of.calls.at(-1)} failures={of.failures} waits={running.filter((call) => call.tool === 'ask' || standsAt(call, of.shared) === 'waiting').length} answers={of.shared.answers} more={steps !== undefined && of.more}>
+    <TurnHead {...{ session, project, handoff, latest, running, open, press }} readying={!runs} calls={of.calls} failures={of.failures} waits={running.filter((call) => call.tool === 'ask' || standsAt(call, of.shared) === 'waiting').length} answers={of.shared.answers} more={steps !== undefined && of.more}>
       {steps === undefined ? <Fold open={open}>{() => <ThinkingBody session={session} before={thinking?.text ?? ''} />}</Fold> : <StretchBody of={of} thoughts={steps.thoughts} />}
     </TurnHead>
   );

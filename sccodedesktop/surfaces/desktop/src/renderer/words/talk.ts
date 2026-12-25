@@ -39,7 +39,6 @@ export const words: Readonly<Record<string, string>> = {
   转到此问题: 'Go to this question',
   查看选项: 'Show options',
   收起选项: 'Hide options',
-  '说明|reason': 'reason ',
   '离开期间收到的问题不等待回答，已按无人回答处理': 'Questions asked while you are away are not held; this one was treated as unanswered',
   源码: 'Source',
   '适应窗口': 'Fit window',

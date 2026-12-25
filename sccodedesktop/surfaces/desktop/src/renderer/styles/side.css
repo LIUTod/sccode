@@ -169,15 +169,6 @@
 .capsule .ask-fold .rest { flex: none; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .capsule .ask-fold svg { width: 14px; height: 14px; flex: none; }
 
-/* ---------- What was answered, where it was ---------- */
-.msg.receipt { flex-wrap: nowrap; }
-.msg.receipt > svg { width: 12px; height: 12px; flex: none; }
-.msg.receipt > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.msg.receipt code { padding: 1px 4px; border-radius: var(--r-chip); background: var(--sunk); font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
-.msg.receipt q { color: var(--fg-2); quotes: "「" "」"; }
-:lang(en) .msg.receipt q { quotes: "“" "”"; }
-.msg.receipt .link { flex: none; }
-
 @media (prefers-reduced-motion: reduce) {
   .aside, .queue, .quote-in, .text-view, .text-view section, .selbar.over-words, .findbar { animation: none; }
   .queue-fold svg { transition: none; }

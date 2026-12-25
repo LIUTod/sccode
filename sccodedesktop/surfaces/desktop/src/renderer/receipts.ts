@@ -1,7 +1,7 @@
 /**
- * What the person said yes or no to, left in the conversation where it happened: read from the record's
- * gates. A yes that became a rule, and a no with its reason, have a line each. A yes for once is said on its step
- * (`stepview.ts`), and what a rule or the mode answered leaves nothing: no one was asked.
+ * What the person said yes or no to in these steps, a script's own calls too: read from the record's gates. A yes
+ * for once is not among them: its step says it while it is open (`stepview.ts`); nor what a rule or the mode answered:
+ * no one was asked.
  */
 
 import type { CallView } from '@sccode/session/transcript';
