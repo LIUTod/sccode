@@ -247,16 +247,16 @@ describe('terminals kept beside the sessions', () => {
       told += 'data' in event ? event.data.length : 'screen' in event ? event.screen.length : 0;
       last = event;
       const at = told;
-      setTimeout(() => follower.seen(at), 5);
+      // A window's worth in this time is less than the slowest computer that passes here writes in it: it falls behind on every one.
+      setTimeout(() => follower.seen(at), 800);
     });
     const before = process.memoryUsage().rss;
-    one.type('yes "a line of output that goes on and on" | head -c 60000000; echo; echo FINISHED\r');
+    one.type('yes "a line of output that goes on and on" | head -c 20000000; echo; echo FINISHED\r');
     // It ran to its end: a computer too slow for that is not what the rest would then report.
     expect(await shows(one, '\nFINISHED', 75_000)).toBe('until');
-    await one.settled({ quietMs: 600, maxMs: 5000 });
+    await vi.waitFor(() => expect(last !== undefined && 'screen' in last && last.whole && last.screen.includes('FINISHED')).toBe(true), { timeout: 5000, interval: 50 });
     expect(process.memoryUsage().rss - before).toBeLessThan(250 * 1024 * 1024);
-    expect(told).toBeLessThan(40_000_000);
-    expect(last !== undefined && 'screen' in last && last.whole && last.screen.includes('FINISHED')).toBe(true);
+    expect(told).toBeLessThan(10_000_000);
   }, 90_000);
 
   it('closing one ends what runs in it; what the agent left behind goes too', async () => {
