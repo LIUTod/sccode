@@ -139,7 +139,7 @@ describe('a day’s limit on what the runs spend', () => {
 
     await tick('17T10:01');
     const why = 'the daily limit for scheduled tasks (200 tokens) is spent';
-    expect(scheduled().at(-1)).toEqual({ notice: 'scheduled', schedule: second.id, error: why });
+    expect(scheduled().at(-1)).toEqual({ notice: 'scheduled', schedule: second.id, error: why, due: '2026-12-17T10:00:00.000Z' });
     expect(readSchedules(host.home).find((one) => one.id === second.id)).toMatchObject({ missed: { at: '2026-12-17T10:00:00.000Z', why } });
     expect(await runs(second.id)).toMatchObject([{ why }]);
     expect(asked()).toBe(2);
