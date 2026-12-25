@@ -10,7 +10,7 @@ import { NO_BACKING, setPrefs, type Prefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
-import { atEnd, chat, ownClipboard, pause, readThrough, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
+import { atEnd, chat, ownClipboard, pause, present, readThrough, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
 const SESSION = '20261103T080000Z-0410';
 const HUGE = '20261103T090000Z-0411';
@@ -255,6 +255,15 @@ async function keeps(walk: Walk): Promise<void> {
   await closed(1);
 }
 
+/** The hit gone to, which of how many it is, and whether it is in view in what was said on the way. */
+const mark = (): Range | undefined => [...(CSS.highlights.get('find-now') ?? [])][0] as Range | undefined;
+const count = (): string => document.querySelector('.findbar .cnt')?.textContent ?? '';
+const seen = (): boolean => {
+  const words = mark()?.startContainer.parentElement;
+  const box = mark()?.getBoundingClientRect();
+  return words != null && box !== undefined && words.closest('.course-said') !== null && words.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+};
+
 /** Words looked for are found in what is closed, and only what holds them is opened. */
 async function found(walk: Walk): Promise<void> {
   await at(1);
@@ -270,6 +279,18 @@ async function found(walk: Walk): Promise<void> {
   ]);
   closeFind(SESSION);
   await closed(1);
+  // In the closed end of a long piece of code: its part is opened, and the code with it.
+  await at(3);
+  openFind(SESSION, 'systemctl reload');
+  await until(() => count() === '1/2' && seen(), 5000);
+  const code = (): Element | null | undefined => mark()?.startContainer.parentElement?.closest('.codeblock');
+  await walk.step('course-code-find', [
+    ['code-opens', () => code() != null && !code()!.classList.contains('folded')],
+    ['code-seen', () => seen()],
+    ['code-only', () => all('.course-button[aria-expanded="true"]').length === 1 && all('.course-chapters > .step.open').length === 0],
+  ]);
+  closeFind(SESSION);
+  await closed(3);
   // Gone to from a search: the part that says them is open, and they are in view.
   await at(1, ['otp.ts']);
   await walk.step('course-place', [
@@ -278,6 +299,14 @@ async function found(walk: Walk): Promise<void> {
   ]);
   await closed(1);
 }
+
+/** Goes up as a wheel does, which lets go of the end at once; says whether the view is away from it by now. */
+const wentUp = (): boolean => {
+  if (present('.to-latest')) return true;
+  chat()!.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, bubbles: true, cancelable: true }));
+  chat()!.scrollTop -= 200;
+  return false;
+};
 
 /** A turn that runs in view: nothing is folded while it does; at its end all but its last words is, and they do not move. */
 async function ran(walk: Walk): Promise<void> {
@@ -329,7 +358,7 @@ async function ran(walk: Walk): Promise<void> {
   await actions.send('步骤：每种状态');
   const said = (kind: string): HTMLElement[] => all(`.md > ${kind}`, rows(3).findLast((row) => row.classList.contains('agent')) ?? null);
   await until(() => said('ul').length > 0, 60_000);
-  chat()!.scrollTop -= 200;
+  await until(wentUp, 5000);
   await until(() => !running(), 60_000);
   await pause(800);
   if (said('p')[0] !== undefined) chat()!.scrollTop += topOf(said('p')[0]) - roof() - 6;
@@ -353,6 +382,37 @@ async function ran(walk: Walk): Promise<void> {
   await until(() => !running(), 10_000);
 }
 
+/** Read further up in a turn that stands as it ran, its tab closed and opened again: at the line that holds by now what was read. */
+async function left(walk: Walk, name: string): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+  const id = getState().active;
+  await actions.choose('mode', 'trust');
+  await actions.send('load: answer 2 9000');
+  await until(running, 5000);
+  await until(() => !running(), 20_000);
+  await actions.send('load: work 2');
+  await until(() => rows(2).some((row) => row.classList.contains('agent')), 10_000);
+  await until(wentUp, 5000);
+  await until(() => !running(), 20_000);
+  await pause(400);
+  const stood = courses(2).length === 0;
+  // By as much at a time as a wheel gives: at one go it would pass what was the end when the view last moved, and follow again.
+  const far = (): number => topOf(rows(2).find((row) => row.classList.contains('work'))) - topOf(chat()) + 5;
+  await until(() => {
+    chat()!.scrollTop += Math.max(-120, Math.min(120, far()));
+    return Math.abs(far()) < 1;
+  }, 5000);
+  await pause(200);
+  actions.close(id);
+  await until(() => rows(2).length === 0, 3000);
+  await actions.open(id);
+  await until(() => courses(2).length === 1, 5000);
+  await still();
+  const off = topOf(courses(2)[0]) - roof();
+  await walk.step(name, [['back-stood', () => stood], ['back-there', () => Math.abs(off) < 4 || (console.warn(`course: ${String(off)} px off`), false)]]);
+}
+
 async function huge(walk: Walk): Promise<void> {
   const began = performance.now();
   await actions.open(HUGE);
@@ -371,6 +431,20 @@ async function huge(walk: Walk): Promise<void> {
   console.info(`course: 1600 steps drawn in ${String(Math.round(drawn))} ms, opened in ${String(Math.round(open))} ms`);
   await still();
   await walk.step('course-huge-open', [['huge-soon', () => open < 1000]]);
+  line(course())?.click();
+  await still();
+  // From the first of what every part holds to the one before it, the last: that part alone is opened.
+  openFind(HUGE, '跑它自己的测试');
+  const parts = (): number => all('.course-chapters > .step.open', course() ?? null).length;
+  await until(() => count() === '1/400' && seen(), 5000);
+  const before = parts();
+  const asked = performance.now();
+  keyOn(document.querySelector('.findbar input'), 'ArrowUp');
+  await until(() => count() === '400/400' && seen(), 30_000);
+  const took = performance.now() - asked;
+  console.info(`course: the last of 400 places found in ${String(Math.round(took))} ms`);
+  await walk.step('course-huge-find', [['hfind-seen', () => count() === '400/400' && seen()], ['hfind-only', () => parts() === before + 1 || (console.warn(`course: ${String(before)} parts open, then ${String(parts())}`), false)], ['hfind-soon', () => took < 2000]]);
+  closeFind(HUGE);
   line(course())?.click();
   await still();
 }
@@ -398,7 +472,10 @@ export const walk: AreaWalk = {
     'course-find': '查找收起來的內容：打開有這個詞的那一段', 'find-opens': '只打開了一段', 'find-marks': '詞被標出來了',
     'course-place': '從搜索結果過來', 'place-opens': '有這個詞的一段開著', 'place-marks': '詞被標出來了',
     'course-ran': '在眼前跑完的一輪', 'ran-not-before': '跑的時候沒有收', 'ran-folded': '結束後收成一行', 'ran-stands': '回答沒有動過', 'ran-end': '仍在最末尾', 'ran-wide': '和下面的改動卡左右對齊',
+    'course-code-find': '查找落在收起的長代碼裡', 'code-opens': '那段代碼展開了', 'code-seen': '詞在看得見的地方', 'code-only': '只打開了它在的那一行',
+    'course-back': '往上讀到一半，關了標籤再打開', 'course-back-light': '往上讀到一半，關了標籤再打開：淺色', 'back-stood': '關之前那一輪還沒收起', 'back-there': '回到收著剛才那幾步的那一行，在工具欄下面',
     'course-huge': '一輪一千六百步', 'huge-cells': '格子不超過 160 個，失敗的都在', 'huge-facts': '寫著 1600 步', 'course-huge-open': '展開它：四百行', 'huge-soon': '一秒內展開',
+    'course-huge-find': '四百段都有的詞，從第一處按上一處', 'hfind-seen': '到第四百處，詞在看得見的地方', 'hfind-only': '只多打開了那一段', 'hfind-soon': '兩秒之內',
     'course-look-light': '淺色', 'course-look-wide': '寬 1440', 'course-look-english': '英文', 'course-look-wall': '壁紙上', 'course-look-narrow': '寬 480', 'course-look-least': '寬 380，英文', 'look-whole': '這一行沒有橫著溢出',
   },
   async run(walk) {
@@ -408,6 +485,9 @@ export const walk: AreaWalk = {
     await keeps(walk);
     await found(walk);
     await ran(walk);
+    await left(walk, 'course-back');
+    setPrefs({ ...PLAIN, theme: 'light' });
+    await left(walk, 'course-back-light');
     for (const [name, prefs, width] of LOOKS) {
       setPrefs({ ...PLAIN, ...prefs });
       await sizeTo(width);

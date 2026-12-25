@@ -54,6 +54,9 @@ const read = (path, ms = 60) => ['read', { path }, '     1\texport const refresh
 const run = (command, out = 'ok\n', ms = 1800, ok = true) => ['shell', { command }, out, ms, ok];
 const edit = (path, before, after) => ['edit', { path, edits: [{ old: before, new: after }] }, '1 place changed', 40];
 
+/** Longer than what is shown of a piece of code: what comes after its nineteenth line is closed. */
+const SCRIPT = ['#!/usr/bin/env bash', 'set -euo pipefail', '', 'target=staging', 'keep=5', 'releases=/srv/app/releases', 'current=/srv/app/current', '', 'latest() {', '  ls -1t "$releases" | head -n "$1" | tail -n 1', '}', '', 'check() {', '  curl -fsS "https://$target.example.com/health" >/dev/null', '}', '', 'from=$(readlink "$current")', 'to=$(latest 2)', 'echo "from $from to $to"', 'ln -sfn "$releases/$to" "$current"', 'systemctl reload app', 'check || { ln -sfn "$from" "$current"; systemctl reload app; exit 1; }', 'ls -1t "$releases" | tail -n +$((keep + 1)) | xargs -r -I{} rm -r "$releases/{}"', 'echo "rolled back to $to"'];
+
 function course(where) {
   const { begin, part, joined, end, write } = record(where, COURSE_SESSION, '2026-11-03T08:00:00.000Z');
   begin('登录偶尔超时，查明原因并修复，跑完测试后发布到预发环境');
@@ -75,7 +78,7 @@ function course(where) {
   begin('把发布说明补上回滚的步骤');
   part('先看现在的说明和部署脚本。', [read('docs/release.md'), read('scripts/deploy.sh'), run('git log --oneline -5', '4be81a0 Refresh\n', 60)]);
   joined('回滚只写预发环境的，线上由运维处理');
-  part('只写预发环境的部分。', [edit('docs/release.md', '## 发布', '## 发布\n\n## 回滚（预发环境）'), run('pnpm lint:docs', 'ok\n', 1300)]);
+  part(`只写预发环境的部分，按脚本里的顺序：\n\n\`\`\`bash\n${SCRIPT.join('\n')}\n\`\`\``, [edit('docs/release.md', '## 发布', '## 发布\n\n## 回滚（预发环境）'), run('pnpm lint:docs', 'ok\n', 1300)]);
   end('补好了：`docs/release.md` 新增「回滚（预发环境）」一节，三步，和部署脚本的参数一致。');
   begin('顺便把依赖都升级到最新');
   part('先看有哪些可以升级。', [run('pnpm outdated', 'vitest 4.1.2 -> 4.1.4\n', 2400), read('package.json')]);
