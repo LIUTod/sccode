@@ -25,18 +25,22 @@ interface Piece {
   readonly right: number;
   readonly middle: number;
   readonly base: number;
+  /** The middle of a capital letter; a font may leave more room above its letters than under them, or less. */
+  readonly letter: number;
 }
 
 const round = (value: number): string => String(Math.round(value * 10) / 10);
 const near = (a: number, b: number): boolean => Math.abs(a - b) > SAME && Math.abs(a - b) < OTHER;
 
 let pen: CanvasRenderingContext2D | null | undefined;
-/** From the top of a line of text to its baseline: what the font says of itself. */
-function ascent(style: CSSStyleDeclaration): number {
+/** From the top of a line of text to its baseline, in whole dots of the screen as the page has it, and how high a capital letter is: what the font says of itself. */
+function heights(style: CSSStyleDeclaration, zoom: number): readonly [ascent: number, capital: number] {
   pen ??= document.createElement('canvas').getContext('2d');
-  if (pen === null || pen === undefined) return 0;
-  pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  return pen.measureText('x').fontBoundingBoxAscent;
+  if (pen === null || pen === undefined) return [0, 0];
+  const dots = window.devicePixelRatio;
+  pen.font = `${style.fontStyle} ${style.fontWeight} ${parseFloat(style.fontSize) * zoom * dots}px ${style.fontFamily}`;
+  const { fontBoundingBoxAscent, actualBoundingBoxAscent } = pen.measureText('H');
+  return [fontBoundingBoxAscent / dots, actualBoundingBoxAscent / dots];
 }
 
 /** Where an element's right side is cut by what holds it. */
@@ -69,8 +73,12 @@ function pieces(root: Element): Piece[] {
     range.selectNodeContents(node);
     const box = range.getClientRects()[0];
     if (box === undefined || box.width < 2 || box.bottom < shown.top || box.top > shown.bottom || away(one, box.top, box.bottom)) continue;
-    const zoom = box.height === 0 || (one as HTMLElement).offsetHeight === 0 ? 1 : one.getBoundingClientRect().height / (one as HTMLElement).offsetHeight || 1;
-    found.push({ words: node.textContent!.trim().slice(0, 22), one, left: box.left, right: cut(one, box.right), middle: (box.top + box.bottom) / 2, base: box.top + ascent(getComputedStyle(one)) * zoom });
+    // Drawn larger or smaller than it is laid out; `offsetHeight` is in whole pixels.
+    const [seen, laid] = [one.getBoundingClientRect().height, (one as HTMLElement).offsetHeight || 0];
+    const zoom = laid === 0 || Math.abs(seen - laid) <= 0.5 ? 1 : seen / laid;
+    const [ascent, capital] = heights(getComputedStyle(one), zoom);
+    const base = box.top + ascent;
+    found.push({ words: node.textContent!.trim().slice(0, 22), one, left: box.left, right: cut(one, box.right), middle: (box.top + box.bottom) / 2, base, letter: base - capital / 2 });
   }
   return found;
 }
@@ -137,13 +145,13 @@ export function nearMisses(within = 'body'): string[] {
     if (beside !== undefined && near(one.base, beside.base)) said.push(`baseline: “${beside.words}” ${round(beside.base - one.base)} from “${one.words}”`);
   }
 
-  // A glyph and the words after it.
+  // A glyph and the words after it: at the middle of their line, or of their letters.
   for (const glyph of root.querySelectorAll('svg')) {
     const box = glyph.getBoundingClientRect();
     if (box.width < 8 || box.width > 24 || !glyph.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || away(glyph, box.top, box.bottom)) continue;
     const middle = (box.top + box.bottom) / 2;
     const beside = all.find((one) => one.left >= box.right - 1 && one.left - box.right < 16 && Math.abs(one.middle - middle) < 8);
-    if (beside !== undefined && Math.abs(beside.middle - middle) > 1.1) said.push(`glyph: ${round(middle - beside.middle)} from the middle of “${beside.words}”`);
+    if (beside !== undefined && Math.min(Math.abs(beside.middle - middle), Math.abs(beside.letter - middle)) > 1.1) said.push(`glyph: ${round(middle - beside.middle)} from the middle of “${beside.words}”`);
   }
   return [...new Set(said)];
 }
@@ -209,3 +217,26 @@ export const walk: AreaWalk = {
     await sizeTo(...was);
   },
 };
+
+/** How far the fonts of other systems go above and under the line, in hundredths of their size: those for words, and for code. */
+const HEIGHTS = { windows: [[107.9, 25.1], [90.5, 26.5]], linux: [[116, 28.8], [92.8, 23.6]] } as const;
+
+/** Looks at the page as other systems lay it out: letters of this one with the heights of theirs. */
+export async function inOtherFonts(look: () => boolean): Promise<boolean> {
+  const { style } = document.documentElement;
+  let every = true;
+  for (const [system, [words, code]] of Object.entries(HEIGHTS)) {
+    for (const [what, [above, below], from] of [['font', words, ['Arial', 'Liberation Sans', 'DejaVu Sans']], ['mono', code, ['Menlo-Regular', 'Consolas', 'Liberation Mono', 'DejaVu Sans Mono']]] as const) {
+      const face = new FontFace(`${system}-${what}`, from.map((name) => `local("${name}")`).join(', '), { ascentOverride: `${String(above)}%`, descentOverride: `${String(below)}%`, lineGapOverride: '0%', weight: '100 900' });
+      document.fonts.add(face);
+      // None of these letters here: the page falls back to its own, and is looked at all the same.
+      await face.load().catch(() => undefined);
+      style.setProperty(`--${what}`, `"${system}-${what}", ${what === 'font' ? 'sans-serif' : 'monospace'}`);
+    }
+    await pause(250);
+    every = look() && every;
+  }
+  style.removeProperty('--font');
+  style.removeProperty('--mono');
+  return every;
+}
