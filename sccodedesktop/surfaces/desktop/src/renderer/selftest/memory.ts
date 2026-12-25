@@ -282,6 +282,7 @@ export const walk: AreaWalk = {
     await until(() => upkeep().includes('正在整理'), 2000);
     const waits = seen('[data-act="tidy"]').every((one) => (one as HTMLButtonElement).disabled);
     await until(() => notes.get().busy === undefined, 15_000);
+    if (!waits || !upkeep().includes('合并 1 条')) console.warn(`memory: tidying ${waits ? 'waited for' : 'not seen to wait'}, ${String(notes.get().busy)}, then: ${upkeep()}`);
     await step('memory-tidying', [
       ['tidied-back', () => undone],
       ['tidied-way', () => way],
