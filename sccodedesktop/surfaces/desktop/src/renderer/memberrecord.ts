@@ -38,7 +38,7 @@ async function read(session: string): Promise<void> {
   const answer = await actions.ask({ kind: 'open', session });
   reading.delete(session);
   if (!readers.has(session)) return;
-  if ('lines' in answer) put(session, { lines: answer.lines, running: answer.running, words: answer.live?.text ?? '', thinking: (answer.live?.thought ?? '') !== '' && (answer.live?.text ?? '') === '' });
+  if ('lines' in answer) put(session, { lines: answer.lines, running: answer.running, words: answer.live?.text ?? '', thinking: (answer.live?.thought ?? '') !== '' && (answer.live?.text ?? '') === '', unsaved: answer.unsaved });
   else put(session, now.get().records[session], failure(answer));
 }
 

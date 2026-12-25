@@ -70,6 +70,13 @@ function reading(lines: Lines, had: Reading | undefined): Transcript {
   return { ...view, turns: view.turns.map((turn) => kept(before.get(turn.n), turn)) };
 }
 
+/** The turns of a session as they stand: one still open in its record while nothing is at work is over all the same. `unsaved`: why its end could not be written. */
+export function turnsNow(turns: readonly TurnView[], running: boolean, unsaved: string | undefined): readonly TurnView[] {
+  const last = turns.at(-1);
+  if (running || last?.state !== 'running') return turns;
+  return [...turns.slice(0, -1), { ...last, ...(unsaved === undefined ? { state: 'lost' } : { state: 'failed', error: unsaved }) }];
+}
+
 /** What `make` makes of a turn, made once while nothing in it changed. */
 export function ofTurn<T extends object>(make: (turn: TurnView) => T): (turn: TurnView) => T {
   const made = new WeakMap<TurnView, T>();

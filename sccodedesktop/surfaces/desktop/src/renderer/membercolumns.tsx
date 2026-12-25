@@ -20,7 +20,7 @@ import { useKept } from './kept.ts';
 import { useMemberRecord } from './memberrecord.ts';
 import { comingKey, placesOf, rowsOf } from './memberrows.ts';
 import { cameTo, factsOf, standing, stopMember, Tell, ToCard, Took } from './members.tsx';
-import { transcriptOf } from './steady.ts';
+import { transcriptOf, turnsNow } from './steady.ts';
 import { StepRow } from './steps.tsx';
 import { actions, type SessionState } from './store.ts';
 
@@ -56,9 +56,9 @@ function Recorded({ session, project, asking }: { readonly session: string; read
 }
 
 function Rows({ session, project, record, asks, answers }: { readonly session: string; readonly project: string; readonly record: MemberRecord; /** It waits for the person: for a yes, or an answer. */ readonly asks: boolean; readonly answers: boolean }) {
-  const { lines, running, words, thinking } = record;
+  const { lines, running, words, thinking, unsaved } = record;
   const { turns } = transcriptOf(lines);
-  const rows = useMemo(() => rowsOf(turns), [turns]);
+  const rows = useMemo(() => rowsOf(turnsNow(turns, running, unsaved), unsaved), [turns, running, unsaved]);
   const [shown, setShown] = useState(ROWS);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => (box.current === null ? undefined : keepAtEnd(box.current)), []);

@@ -45,6 +45,8 @@ export const walk: AreaWalk = {
     'unsaved-own-ended': '重試後寫著結果，不開始一輪',
     'unsaved-member': '成員的會話同樣：補充給它的話在它的輸入框上方',
     'unsaved-member-words': '補充的話在排隊消息裡，一條',
+    'unsaved-column': '並排的欄裡，記錄末尾寫著寫不進去和原因',
+    'unsaved-column-why': '一行，有原因，沒有還在轉的步驟',
     'unsaved-member-sent': '能寫了，在排隊消息裡點「发送」',
     'unsaved-member-once': '那句話在對話裡出現一次，排隊消息沒了',
     'unsaved-english': '英文，窄窗口，淺色',
@@ -143,6 +145,19 @@ export const walk: AreaWalk = {
       ['unsaved-said', () => card().includes('会话记录无法写入') || words('.foot').includes('会话记录无法写入')],
       ['unsaved-member-words', () => waits(MORE)],
     ]);
+    // The same seen from its lead's window, side by side.
+    await sizeTo(1440, 900);
+    await actions.open(session);
+    click('.tools [data-tool="members"]');
+    await until(() => present('.mb'), 3000);
+    click('.panel [data-act="full"]');
+    await until(() => present('.mc-note.bad'), 5000);
+    await step('unsaved-column', [['unsaved-column-why', () => all('.mc-note.bad').some((one) => one.textContent === '会话记录无法写入：文件或文件夹不存在') && !present('.mc-record .spin')]]);
+    click('.panel [data-act="full"]');
+    click('.tools [data-tool="members"]');
+    await sizeTo();
+    await actions.open(member);
+    await until(() => present('.queue-row'), 3000);
     await bridge.call('work.shut', member, false);
     all('.queue-row .btn').at(-1)?.click();
     await until(running, 5000);

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TurnView } from '@sccode/session/transcript';
 
 import { placesOf, rowsOf } from './memberrows.ts';
+import { turnsNow } from './steady.ts';
 
 const none = (): boolean => false;
 
@@ -12,6 +13,15 @@ describe('how a turn of it ended', () => {
     expect(ends({})).toEqual([]);
     expect(ends({ state: 'stopped' })).toMatchObject([{ kind: 'note', text: '已停止', bad: false }]);
     expect(ends({ left: 'named' })).toMatchObject([{ kind: 'note', text: '最后的回复只说明了下一步，未执行', bad: false }]);
+  });
+  it('is said where its end, or all of it, could not be written', () => {
+    const why = 'the record could not be written (ENOSPC: no space left on device, write)';
+    const turn = (how: Partial<TurnView>): TurnView => ({ n: 1, state: 'running', items: [], ...how }) as unknown as TurnView;
+    const note = { kind: 'note', text: '会话记录无法写入：磁盘空间不足', bad: true };
+    expect(rowsOf(turnsNow([turn({})], true, undefined))).toEqual([]);
+    expect(rowsOf(turnsNow([turn({})], false, undefined))).toMatchObject([{ text: '已中断' }]);
+    expect(rowsOf(turnsNow([turn({})], false, why), why)).toMatchObject([note]);
+    expect(rowsOf(turnsNow([turn({ state: 'done' })], false, why), why)).toMatchObject([note]);
   });
 });
 

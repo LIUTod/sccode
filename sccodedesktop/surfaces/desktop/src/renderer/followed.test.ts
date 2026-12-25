@@ -26,6 +26,12 @@ describe('a record followed beside the tabs', () => {
     expect(followed(speaks, fact(said(1, 'agent')))?.words).toBe('');
   });
 
+  it('keeps why something is missing in it, until nothing is', () => {
+    const missing = followed(had, { notice: 'unsaved', session: 'm', why: 'no space' })!;
+    expect(missing.unsaved).toBe('no space');
+    expect(followed(missing, { notice: 'unsaved', session: 'm' })?.unsaved).toBeUndefined();
+  });
+
   it('with its turn over, nothing is coming in', () => {
     const over = followed({ ...had, words: 'Two' }, { notice: 'turn', session: 'm', running: false } as Notice)!;
     expect([over.running, over.words]).toEqual([false, '']);

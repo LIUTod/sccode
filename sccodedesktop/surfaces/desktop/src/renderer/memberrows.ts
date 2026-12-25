@@ -4,12 +4,14 @@
  * line that comes makes only its own. And which members have the columns. Pure.
  */
 
+import { notWritten } from '@sccode/session/cutoff';
 import type { CallView, Item, TurnView } from '@sccode/session/transcript';
 import { leftLine } from '@sccode/session/words';
 
-import { crowdedWords, FAILURES } from './failures.ts';
+import { crowdedWords, failureWords } from './failures.ts';
 import { t } from './i18n.ts';
 import { getPrefs } from './prefs.ts';
+import { whyOf } from './problems.ts';
 import { seenAs } from './stepview.ts';
 
 export type Told =
@@ -21,8 +23,14 @@ const wordsIn = (item: Extract<Item, { kind: 'words' }>): string => item.parts.m
 /** Its answers are counted turn by turn: the words coming in have the key of the answer they become. */
 const saidKey = (turn: number, n: number): string => `said:${String(turn)}.${String(n)}`;
 
+/** Its record could not be written, and why. */
+function missing(unsaved: string): string {
+  const [{ title }, { why }] = [failureWords(undefined, unsaved), whyOf(unsaved)];
+  return why === undefined ? t(title) : t('{what}：{why}', { what: t(title), why });
+}
 function endOf(turn: TurnView): string | undefined {
-  if (turn.state === 'failed') return turn.failure === undefined ? t('未完成：{error}', { error: turn.error ?? t('发生错误') }) : t(FAILURES[turn.failure].title);
+  if (turn.state === 'failed' && notWritten(turn.error)) return missing(turn.error!);
+  if (turn.state === 'failed') return turn.failure === undefined ? t('未完成：{error}', { error: turn.error ?? t('发生错误') }) : t(failureWords(turn.failure, turn.error).title);
   if (turn.left !== undefined) return leftLine(turn.left, getPrefs().language);
   return turn.state === 'stopped' ? t('已停止') : turn.state === 'budget' ? t('预算已用完，已停止') : turn.state === 'cut' ? t('回复被截断，已停止') : turn.state === 'lost' ? t('已中断') : undefined;
 }
@@ -66,7 +74,11 @@ function rowsIn(turn: TurnView): readonly Told[] {
   return rows;
 }
 
-export const rowsOf = (turns: readonly TurnView[]): readonly Told[] => turns.flatMap(rowsIn);
+/** `unsaved`: why something is missing in the record; it is said last, where no turn's end says it. */
+export function rowsOf(turns: readonly TurnView[], unsaved?: string): readonly Told[] {
+  const rows = turns.flatMap(rowsIn);
+  return unsaved === undefined || turns.at(-1)?.error === unsaved ? rows : [...rows, { key: 'unsaved', kind: 'note', text: missing(unsaved), bad: true }];
+}
 
 /** The key of the answer that the words coming in now become. */
 export function comingKey(turns: readonly TurnView[]): string {

@@ -143,8 +143,11 @@ async function links({ step }: Walk): Promise<void> {
   ]);
   await sizeTo(380, 760);
   setPrefs({ theme: 'light', language: 'en' });
+  actions.closeProblem();
   await pause(300);
-  await step('answer-link-narrow', [['answer-fits', () => document.documentElement.scrollWidth <= innerWidth && whole('.banner.card')]]);
+  mail?.click();
+  await until(() => present('.banner.card'), 3000);
+  await step('answer-link-narrow', [['answer-fits', () => document.documentElement.scrollWidth <= innerWidth && whole('.banner.card') && /^[^\u4e00-\u9fff]+$/.test(said())]]);
   setPrefs({ theme: 'dark', language: 'zh' });
   await sizeTo();
   actions.closeProblem();

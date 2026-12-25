@@ -10,6 +10,8 @@ export interface MemberRecord {
   /** The words coming in now; what the model thinks before them is only told of. */
   readonly words: string;
   readonly thinking: boolean;
+  /** Why something is missing in it, when it could not be written. */
+  readonly unsaved?: string | undefined;
 }
 
 /** The record with a notice of its session in it; nothing where a line was missed: it is fetched whole again rather than shown with a hole. */
@@ -22,6 +24,7 @@ export function followed(record: MemberRecord, notice: Notice): MemberRecord | u
     return { ...record, lines: [...record.lines, notice.line], ...(answered ? { words: '', thinking: false } : {}) };
   }
   if (notice.notice === 'turn') return { ...record, running: notice.running, ...(notice.running ? {} : { words: '', thinking: false }) };
+  if (notice.notice === 'unsaved') return { ...record, unsaved: notice.why };
   if (notice.notice !== 'live') return record;
   if (notice.live.kind === 'retry') return { ...record, words: '', thinking: false };
   if (notice.live.kind !== 'delta') return record;

@@ -51,7 +51,7 @@ import { lookAtUndo } from './review.ts';
 import { pagesShown } from './shown.ts';
 import { ShownPages } from './shownpages.tsx';
 import { MEASURED, Spine } from './spine.tsx';
-import { transcriptOf } from './steady.ts';
+import { transcriptOf, turnsNow } from './steady.ts';
 import { Steps } from './steps.tsx';
 import { actions, getState, modelIn, subscribe, useStore, type Line, type SessionState } from './store.ts';
 import { seenAs } from './stepview.ts';
@@ -537,8 +537,6 @@ const carriedTurns = new WeakMap<object, readonly TurnView[]>();
 
 type Shown = Pick<SessionState, 'id' | 'project' | 'running' | 'member' | 'carried' | 'lines' | 'spoken' | 'unsaved' | 'model'>;
 
-/** Its record could not be written: a turn whose end is missing there is over all the same. */
-const ended = (turn: TurnView, unsaved: string | undefined): TurnView => ({ ...turn, ...(unsaved === undefined ? { state: 'lost' } : { state: 'failed', error: unsaved }) });
 /** Nothing of a turn is there to say it at: it could not begin, or what is missing was no turn's. */
 const nowhere = (unsaved: string): TurnView => ({ n: 0, after: 0, by: 'person', state: 'failed', error: unsaved, started: '', items: [], steps: 0, tokens: 0, changed: [] });
 
@@ -726,8 +724,7 @@ export function Conversation({ id }: { readonly id: string }) {
   const entries = useMemo(() => {
     if (lines === undefined) return [];
     const { turns: read, undos, restores } = transcriptOf(lines);
-    const open = running ? undefined : read.at(-1);
-    const turns = open?.state === 'running' ? [...read.slice(0, -1), ended(open, unsaved)] : read;
+    const turns = turnsNow(read, running, unsaved);
     const own = entriesOf({ id, project, running, member, carried, lines, spoken, unsaved, model }, turns, undos, restores, speaking, asking);
     return brought === undefined ? own : [...importedEntries(brought, reading, turns.length > 0 || carried !== undefined), ...own];
   }, [id, project, running, member, carried, lines, spoken, unsaved, model, speaking, asking, brought, reading]);
