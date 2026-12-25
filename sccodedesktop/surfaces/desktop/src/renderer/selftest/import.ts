@@ -65,13 +65,14 @@ export const walk: AreaWalk = {
       await step('import-light', [['import-narrow', () => all('.bring *').every((one) => one.getBoundingClientRect().right <= window.innerWidth + 0.5)]]);
       setPrefs({ theme: 'dark' });
       await sizeTo();
-      const tabs = getState().tabs.length;
+      const tabs = getState().tabs;
       click('[data-act="bring"]');
       await until(() => present('[data-act="open"]'), 8000);
       await step('import-done', [['import-came', () => text('.bring .part-head').includes('已导入 3 项') && ['sessions', 'services', 'skills'].map((kind) => text(`[data-act="view-${kind}"] .st`)).join() === '1,2,']]);
       click('[data-act="open"]');
-      await until(() => getState().tabs.length === tabs + 1, 8000);
-      const brought = getState().tabs.at(-1)!;
+      await until(() => getState().tabs.length === tabs.length + 1, 8000);
+      // It stands beside the others of its project, not at the end.
+      const brought = getState().tabs.find((one) => !tabs.includes(one))!;
       await pause(500);
       await step('import-in', [['import-session', () => getState().active === brought && /购物车总价取整/.test(text('.brought-head')) && !present('.msg.person')], ['import-tier', () => getState().sessions[brought]?.mode === getState().defaults.mode], ['import-quiet', () => !document.body.innerText.includes('未能')]]);
       document.querySelector<HTMLElement>('.brought-head')?.click();
