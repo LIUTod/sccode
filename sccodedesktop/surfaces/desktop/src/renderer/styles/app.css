@@ -368,9 +368,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
    front while it works. Background commands after them, by their number */
 .tool.meters :is(.m, .wave) { display: none; }
 .tool.meters .context { display: inherit; flex-direction: inherit; align-items: center; gap: inherit; }
-.tool.meters .share-ring { width: 18px; height: 18px; }
 .tool.meters .context b { font-weight: 500; font-variant-numeric: tabular-nums; }
-.tool.meters .share-ring:not(.warn) .done { stroke: var(--fg-2); }
 .tool.meters .context.warn { color: var(--wait); }
 .tool.jobs { flex: none; flex-direction: row; gap: 4px; height: var(--h-m); min-width: 0; padding: 0 10px; border-radius: var(--r-pill); }
 .tool.jobs svg { width: 14px; height: 14px; color: var(--fg-3); }
@@ -1106,7 +1104,6 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
   .tool { flex: none; flex-direction: row; gap: 8px; height: var(--h-m); font-size: 13px; line-height: normal; padding: 0 12px; min-width: 0; border-radius: var(--r-pill); }
   .tool svg { width: 17px; height: 17px; }
   .tool .badge, .tool .live, .tool .news { position: static; }
-  .tool.meters .share-ring { width: 14px; height: 14px; }
   .tool.meters .context { gap: 6px; }
   .tool.meters .context b { font-size: 13px; font-weight: 600; }
 }

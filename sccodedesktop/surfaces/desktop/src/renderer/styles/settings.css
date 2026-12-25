@@ -70,8 +70,6 @@
 /* The two versions lie on the sheet itself, from one side to the other. */
 .personal > .personal-sides { margin: 8px -12px 0; }
 .personal > .personal-sides > :first-child { max-height: 320px; border-radius: 0 0 var(--r-well) var(--r-well); background: none; }
-/* The files of instructions a session read (`windows/budget.tsx`): one after the other as words, a long path going on in the next line. */
-.set-row[data-row="instructed"] button { display: inline; text-align: start; overflow-wrap: anywhere; }
 .set-hint, .set-text { margin: 0; font-size: 12px; line-height: 20px; color: var(--fg-3); }
 .set-text.within { padding: 8px 0; }
 .set-hint code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; user-select: text; }

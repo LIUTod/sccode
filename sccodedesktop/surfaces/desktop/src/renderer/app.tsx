@@ -20,6 +20,7 @@ import { phrase, t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { focusInput } from './inputs.ts';
 import { secondPress } from './keys.ts';
+import { LevelDot } from './level.tsx';
 import { balanceIn } from './money.ts';
 import { HANDOFF, metersOf, nearly, percent, seconds, tokens } from './meters.ts';
 import { useReadingsRoom } from './readingsroom.ts';
@@ -43,7 +44,6 @@ import { usePref } from './prefs.ts';
 import { Programs } from './programs.tsx';
 import { usePurse } from './purse.ts';
 import { useChangedCount } from './review.ts';
-import { Ring } from './ring.tsx';
 import { ofTurn, transcriptOf } from './steady.ts';
 import { actions, BENCH, getState, modelIn, questionsIn, useStore, type Line, type Tool } from './store.ts';
 import { middleCloses } from './tabbed.tsx';
@@ -517,7 +517,7 @@ function sessionTools(lines: readonly Line[], working: number | undefined, chang
 }
 
 /**
- * The session's readings at the end of its tools: how full the context is, always, as a ring and its per cent; how soon
+ * The session's readings at the end of its tools: how full the context is, always, as a level and its per cent; how soon
  * the last answer began, how fast it writes, how much came from the cache and what is left with the model service, when
  * the person chose to see them (`readings`); the budget, when one is set. Bars move in front while it works.
  */
@@ -579,7 +579,7 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
         </span>
       )}
       <span className={share >= HANDOFF ? 'context warn' : 'context'}>
-        <Ring share={share} warn={share >= HANDOFF} />
+        <LevelDot share={share} flows={working} warn={share >= HANDOFF} />
         <b>{setAside === true ? '—' : `${String(percent(share))}%`}</b>
       </span>
     </button>

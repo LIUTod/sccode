@@ -278,53 +278,6 @@
   .stretch .chev { transition: none; }
 }
 
-/* ---------- 上下文和預算（windows/budget.tsx） ---------- */
-.budget { display: grid; gap: 24px; align-content: start; min-width: 0; max-width: 720px; padding: 4px 0 8px; }
-.purse-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; padding: 12px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
-.purse-now b { font-size: 17px; font-weight: 600; }
-.purse-now > span:not(.meter) { color: var(--fg-3); }
-.purse-now .meter { flex-basis: 100%; margin-top: 8px; }
-.purse-set { padding: 12px 0; }
-.ctx-whole { padding-bottom: 8px; }
-.ctx-whole .purse-now { padding-bottom: 4px; }
-/* 每類一段，寬度按佔窗口的比例；段間 2px；剩下的是軌道；80% 處一道標記 */
-.split-gauge { position: relative; height: 36px; }
-.gauge { position: absolute; left: 0; right: 0; top: 6px; display: flex; gap: 2px; height: 8px; }
-.gauge i { display: block; height: 100%; min-width: 2px; border-radius: var(--r-hair); flex: none; }
-.gauge i.rest { flex: 1; min-width: 0; background: var(--hover-strong); }
-.split-gauge .tick { position: absolute; top: 2px; width: 2px; height: 16px; margin-left: -1px; border-radius: var(--r-hair); background: var(--fg-2); }
-.split-gauge .tick-label { position: absolute; top: 20px; transform: translateX(-80%); font-size: 11px; color: var(--fg-3); white-space: nowrap; }
-.split-gauge.warn .tick { background: var(--wait); }
-.split-gauge.warn .tick-label { color: var(--wait); }
-/* 五類只用墨色的深淺和強調色；對話用強調色，是壓縮會變小的那一段 */
-.c-system { background: var(--fg); }
-.c-tools { background: var(--fg-2); }
-.c-talk { background: var(--accent); }
-.c-known { background: var(--fg-3); }
-.c-files { background: color-mix(in srgb, var(--fg-3) 45%, transparent); }
-.ctx-parts { list-style: none; margin: 0; padding: 0; display: grid; }
-.ctx-parts li { display: grid; grid-template-columns: 12px minmax(0, 1fr) 64px 48px; align-items: center; column-gap: 8px; min-height: 32px; border-top: 1px solid var(--edge); font-size: 13px; }
-.ctx-parts li:first-child { border-top: 0; }
-.ctx-parts li.head { min-height: 24px; font-size: 12px; color: var(--fg-3); }
-.ctx-parts .sw { width: 8px; height: 8px; border-radius: var(--r-hair); }
-.ctx-parts .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ctx-parts .nm small { margin-left: 8px; font-size: 12px; color: var(--fg-3); }
-.ctx-parts button.nm { display: flex; align-items: center; gap: 4px; height: var(--h-s); margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: inherit; font: inherit; text-align: left; }
-.ctx-parts button.nm:hover { background: var(--hover); }
-.ctx-parts button.nm:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.ctx-parts button.nm > svg { flex: none; width: 14px; height: 14px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
-.ctx-parts button.nm[aria-expanded="true"] > svg { transform: rotate(90deg); }
-/* What the model is given, word for word, under its row */
-.ctx-given { grid-column: 1 / -1; padding: 0 0 12px; }
-.ctx-given > p { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--h-m); margin: 0; font-size: 12px; color: var(--fg-3); }
-.ctx-given pre { margin: 0; max-height: 280px; overflow: auto; padding: 12px; border-radius: var(--r-well); background: var(--sunk); color: var(--fg-2); font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.ctx-given pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-@media (prefers-reduced-motion: reduce) { .ctx-parts button.nm > svg { transition: none; } }
-.ctx-parts .tk, .ctx-parts .pc { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ctx-parts .tk { color: var(--fg-3); }
-.ctx-parts li.head .tk, .ctx-parts li.head .pc { color: var(--fg-3); }
-.readings-which .segmented { width: 160px; }
-
 /* ---------- 人自己運行的命令：輸入框裡的樣子，和對話裡的一塊 ---------- */
 .capsule textarea.own-command { font-family: var(--mono); font-size: 13px; line-height: 21px; }
 .capsule .own-typed svg { color: var(--fg-2); }
@@ -335,7 +288,6 @@
 .own-meta { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: var(--h-s); }
 .own-run .acts { margin: 0 0 -8px 16px; }
 .own-run:hover .acts, .own-run:focus-within .acts, .own-run.failed .acts { opacity: 1; }
-
 
 /* ---------- 思考：和步驟同一種底、同一種高，字在同一條線上 ---------- */
 /* 在話前面的；兩步之間的寫在工作行裡。思考時最後想到的一句跟在後面、右邊是秒數；答了以後收成「已思考 N 秒」 */

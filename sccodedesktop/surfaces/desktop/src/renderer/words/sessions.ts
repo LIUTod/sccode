@@ -251,7 +251,6 @@ export const words: Readonly<Record<string, string>> = {
   构成: 'Breakdown',
   '缓存占读取量的 {n}%': '{n}% of reads from cache',
   // windows/budget.tsx
-  本会话预算: 'Session budget',
   '达到上限时，在下一次请求前停止。成员的用量计入。': 'Stops before the next request once the limit is reached. Member usage is included.',
   未设上限: 'No limit',
   '已用 {n}%': '{n}% used',

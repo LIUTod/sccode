@@ -1109,8 +1109,6 @@ export const walk: AreaWalk = {
     await until(running, 5000);
     await until(() => (approveAll(), !running()), 60_000);
     toggleSmallWindow('budget');
-    await until(() => present('.budget .part-more > button'), 5000);
-    click('.budget .part-more > button');
     await until(() => all(`${row('instructed')} button`).length === 2, 5000);
     $(row('instructed'))?.scrollIntoView({ block: 'center' });
     await step('set-personal-read', [['set-personal-listed', () => /[\\/]\.agents[\\/]AGENTS\.md AGENTS\.md$/.test(all(`${row('instructed')} button`).map((one) => one.textContent).join(' '))]]);

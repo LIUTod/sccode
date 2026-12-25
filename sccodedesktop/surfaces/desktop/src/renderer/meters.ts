@@ -35,6 +35,8 @@ const RECENT = 5;
 interface Answers {
   /** By turn, how it stood last in it: the last question that said what it read, and whether the working memory was set aside since. */
   readonly turns: Map<number, { readonly last: ModelLine | undefined; readonly setAside: boolean }>;
+  /** The turns in which it was set aside. */
+  readonly handed: Set<number>;
   turn: number;
   firstMs: number | undefined;
   /** The last few that wrote something. */
@@ -47,11 +49,14 @@ interface Answers {
 const read = (call: ModelLine): number => (call.in ?? 0) + (call.cacheRead ?? 0) + (call.cacheWrite ?? 0);
 const standsAt = (seen: Answers, turn: number) => seen.turns.get(turn) ?? { last: undefined, setAside: false };
 const answersIn = scanned<Answers>(
-  () => ({ turns: new Map(), turn: 0, firstMs: undefined, recent: [], reported: false, total: 0, cached: 0 }),
+  () => ({ turns: new Map(), handed: new Set(), turn: 0, firstMs: undefined, recent: [], reported: false, total: 0, cached: 0 }),
   (seen, line) => {
     if (line.kind === 'turn-start') seen.turns.set((seen.turn = line.n), standsAt(seen, line.after));
     if (line.kind === 'undo') seen.turn = line.to;
-    if (line.kind === 'forgot') seen.turns.set(seen.turn, { last: undefined, setAside: true });
+    if (line.kind === 'forgot') {
+      seen.turns.set(seen.turn, { last: undefined, setAside: true });
+      seen.handed.add(seen.turn);
+    }
     if (line.kind !== 'model') return;
     // Of the conversation as it is, not told in short for a handoff.
     // What the service counted is not displaced by an estimate (an answer stopped half way).
@@ -85,6 +90,32 @@ export function metersOf(lines: readonly Line[], window: number): Meters {
     ...(speed === undefined ? {} : { speed }),
     ...(hit === undefined ? {} : { hit }),
   };
+}
+
+/**
+ * How full the context stood after each of these turns, of the window as it is now; undefined where nothing was asked
+ * since what came before was handed over. `handed`: a handoff was written in it.
+ */
+export interface Stood {
+  readonly n: number;
+  readonly share: number | undefined;
+  readonly handed: boolean;
+}
+export function courseOf(lines: readonly Line[], turns: readonly number[], window: number): readonly Stood[] {
+  const answers = answersIn(lines);
+  return turns.map((n) => {
+    const { last, setAside } = standsAt(answers, n);
+    return { n, share: setAside ? undefined : last === undefined ? 0 : (read(last) + (last.out ?? 0)) / window, handed: answers.handed.has(n) };
+  });
+}
+
+/** The course as it is now, by the objects of the one before where they say the same: what is drawn of it is drawn again only where it changed. */
+export function keptCourse(was: readonly Stood[], now: readonly Stood[]): readonly Stood[] {
+  const kept = now.map((one, at) => {
+    const had = was[at];
+    return had !== undefined && had.n === one.n && had.share === one.share && had.handed === one.handed ? had : one;
+  });
+  return kept.length === was.length && kept.every((one, at) => one === was[at]) ? was : kept;
 }
 
 const COMPACT = {

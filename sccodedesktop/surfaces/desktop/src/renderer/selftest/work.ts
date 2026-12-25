@@ -112,13 +112,11 @@ async function everyday({ step }: Walk): Promise<void> {
   await ended();
   await step('budget-out', [['budget-change', () => present('.foot [data-act="budget"]')]]);
   click('.foot [data-act="budget"]');
-  await step('budget-window', [['budget-open', () => present('.panel .budget')]]);
+  await step('budget-window', [['budget-open', () => present('.panel .budget') && present('#budget-more') && present('[data-act="no-limit"]')]]);
   // Each kind opens to what the model is sent, word for word.
-  await until(() => present('.budget .part-more > button'), 5000);
-  click('.budget .part-more > button');
-  await until(() => present('.ctx-parts [data-part="system"]'), 5000);
+  await until(() => present('.ctx-kinds [data-part="system"]'), 5000);
   const given = async (part: string): Promise<string> => {
-    click(`.ctx-parts [data-part="${part}"]`);
+    click(`.ctx-kinds [data-part="${part}"]`);
     await until(() => words(`#ctx-${part} pre`) !== '', 5000);
     return words(`#ctx-${part} pre`);
   };
@@ -128,14 +126,14 @@ async function everyday({ step }: Walk): Promise<void> {
   await step('budget-tools', [['tools-words', () => tools.startsWith('shell\n') && tools.includes('"properties"')]]);
   const notes = await given('talk');
   await step('budget-words', [['words-app', () => notes.includes('The goal the person set: ')]]);
-  click('.ctx-parts [data-part="talk"]');
+  click('.ctx-kinds [data-part="talk"]');
   press('Escape');
   await until(() => !present('.panel'), 3000);
   await actions.ask({ kind: 'budget', session: getState().active, tokens: null });
 
   // Another session's window of the same kind is its own: what was typed in this one is not in it.
   const own = getState().active;
-  const standsIn = async (session: string): Promise<boolean> => (await until(() => getState().active === session && getState().panels[session]?.tool === 'budget' && present('#budget-more'), 5000), await pause(400), getState().panels[session]?.tool === 'budget');
+  const standsIn = async (session: string): Promise<boolean> => (await until(() => getState().active === session && getState().panels[session]?.tool === 'budget' && (present('#budget-more') || (click('[data-act="budget-edit"]'), false)), 5000), await pause(400), getState().panels[session]?.tool === 'budget');
   await actions.newSession(bridge.selftestProject);
   const other = getState().active;
   toggleSmallWindow('budget');
@@ -528,7 +526,7 @@ export const walk: AreaWalk = {
     'steps-web': '搜索網頁：每條結果是一個鏈接', 'web-counted': '寫著搜索了兩次', 'web-words': '有結果的寫幾條，沒有的寫沒有結果', 'web-listed': '三條結果，各寫著網站',
     'steps-found': '查找之前的記錄：剛記下的筆記也在結果裡', 'other-found': '結果第一條是那條筆記，寫著類別和日期',
     'budget-other': '兩個會話都開著上下文和預算小窗', 'budget-both': '兩個都開著，這一個裡填了數字', 'budget-own': '在這個會話裡填的數字不出現在另一個會話裡',
-    'budget-out': '預算用盡', 'budget-change': '有「调整预算」', 'model-changed': '寫著從哪個換到哪個', 'budget-window': '「调整预算」打開上下文和預算小窗', 'budget-open': '小窗打開', 'budget-system': '點「系统说明」：模型收到的原文', 'system-words': '從底線到當天，逐字都在', 'system-one': '一次只打開一項', 'budget-tools': '點「工具」：每個工具的原文', 'tools-words': '名字、說明、參數都在', 'budget-words': '點「对话」：程序另外寫給模型的提示', 'words-app': '目標的那幾句在裡面',
+    'budget-out': '預算用盡', 'budget-change': '有「调整预算」', 'model-changed': '寫著從哪個換到哪個', 'budget-window': '「调整预算」打開上下文和預算小窗', 'budget-open': '小窗打開，上限用完了，改上限的框已經開著', 'budget-system': '點「系统说明」：模型收到的原文', 'system-words': '從底線到當天，逐字都在', 'system-one': '一次只打開一項', 'budget-tools': '點「工具」：每個工具的原文', 'tools-words': '名字、說明、參數都在', 'budget-words': '點「对话」：程序另外寫給模型的提示', 'words-app': '目標的那幾句在裡面',
     'step-running': '長命令：秒數、最後幾行、兩個按鈕', 'step-seconds': '秒數在走', 'step-tail': '最後幾行在動', 'step-buttons': '轉到後台、停止',
     'step-stopped': '只停這一步', 'step-turn-goes-on': '這一輪接著做', 'step-says-stopped': '那一行寫著已停止', 'foot-copies': '這一輪末尾可複製回答',
     'step-two': '兩步同時運行：各一行', 'step-two-rows': '兩行',

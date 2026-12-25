@@ -11,7 +11,8 @@ export function keepInStep(page: Document = document): void {
   page.addEventListener('animationstart', (event) => {
     // One of an element's `::before` or `::after` is told of as the element's own.
     for (const one of (event.target as Element).getAnimations({ subtree: true })) {
-      if ((one as CSSAnimation).animationName === event.animationName && one.effect?.getTiming().iterations === Infinity) one.startTime = 0;
+      // One that waits to be let go is left to its sheet: given a time to begin, it would run from then on.
+      if ((one as CSSAnimation).animationName === event.animationName && one.playState === 'running' && one.effect?.getTiming().iterations === Infinity) one.startTime = 0;
     }
   });
 }

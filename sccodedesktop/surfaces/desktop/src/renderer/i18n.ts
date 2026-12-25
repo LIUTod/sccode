@@ -469,7 +469,6 @@ export const EN: Readonly<Record<string, string>> = {
   "未完成": "Not finished",
   "查看过程": "View the work",
   "本会话暂无生成文件。截图、生成的图片和过长的输出会保存在此。": "No generated files in this session yet. Screenshots, generated images and long outputs are kept here.",
-  "输出速度": "Output speed",
   "无法读取。": "Cannot be read.",
   "用户": "User",
   "协作": "Collaboration",

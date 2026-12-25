@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Line } from './store.ts';
 
-import { metersOf, nearly, percent, purseOf, seconds, tokens, sharesOf } from './meters.ts';
+import { courseOf, keptCourse, metersOf, nearly, percent, purseOf, seconds, tokens, sharesOf } from './meters.ts';
 import { setPrefs } from './prefs.ts';
 
 let n = 0;
@@ -43,6 +43,36 @@ describe('a session’s meters', () => {
     expect(metersOf([...lines, turn(3, 1), model({ finish: 'other' })], 10_000).context).toEqual({ used: 1000, window: 10_000 });
     expect(metersOf([...lines, undo(2)], 10_000).context).toEqual({ used: 8100, window: 10_000 });
     expect(metersOf([...lines, undo(0)], 10_000).context).toEqual({ used: 0, window: 10_000 });
+  });
+
+  it('turn by turn: how full it stood after each, one with no answer as the one before it, and where a handoff was written', () => {
+    const turn = (of: number): Line => ({ kind: 'turn-start', line: ++n, at: '2026-12-17T08:00:00Z', n: of, after: of - 1, by: 'person' }) as Line;
+    const forgot = (): Line => ({ kind: 'forgot', line: ++n, at: '2026-12-17T08:00:00Z', keep_from: n, note: 'handoff', by: 'agent' }) as Line;
+    const lines = [turn(1), model({ in: 900, out: 100 }), turn(2), turn(3), model({ in: 8000, out: 100 }), forgot(), model({ in: 1900, out: 100 }), turn(4), forgot()];
+    expect(courseOf(lines, [1, 2, 3, 4], 10_000)).toEqual([
+      { n: 1, share: 0.1, handed: false },
+      { n: 2, share: 0.1, handed: false },
+      { n: 3, share: 0.2, handed: true },
+      { n: 4, share: undefined, handed: true },
+    ]);
+  });
+
+  it('turn by turn, in a session of three thousand: while one more runs, only an answer in it makes a new one, and only its own', () => {
+    const turn = (of: number): Line => ({ kind: 'turn-start', line: ++n, at: '2026-12-17T08:00:00Z', n: of, after: of - 1, by: 'person' }) as Line;
+    const result = (): Line => ({ kind: 'result', line: ++n, at: '2026-12-17T08:00:00Z', call: 'c', ok: true, text: '' }) as Line;
+    const turns = Array.from({ length: 3000 }, (_, at) => at + 1);
+    let lines = turns.flatMap((of) => [turn(of), model({ in: of, out: 10 })]);
+    let course = keptCourse([], courseOf(lines, turns, 10_000));
+    let [courses, drawn] = [0, 0];
+    for (let step = 0; step < 40; step += 1) {
+      lines = [...lines, step % 4 === 3 ? model({ in: 4000 + step, out: 10 }) : result()];
+      const next = keptCourse(course, courseOf(lines, turns, 10_000));
+      if (next !== course) courses += 1;
+      drawn += next.filter((one, at) => one !== course[at]).length;
+      course = next;
+    }
+    expect([courses, drawn]).toEqual([10, 10]);
+    expect(course.at(-1)).toEqual({ n: 3000, share: 0.4049, handed: false });
   });
 
   it('the first output time is the last one reported; the speed leaves the wait out', () => {

@@ -1,4 +1,4 @@
-/** A share of a whole as a ring: how full the context is (the tools, the workbench). */
+/** A share of a whole as a ring: how full a session's context is (the workbench). */
 export const Ring = ({ share, warn = false }: { readonly share: number; readonly warn?: boolean }) => (
   <svg className={warn ? 'share-ring warn' : 'share-ring'} viewBox="0 0 20 20" aria-hidden="true">
     <circle cx="10" cy="10" r="7.5" />

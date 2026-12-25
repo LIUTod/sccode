@@ -1,0 +1,115 @@
+/* ---------- 液面：多滿，和多滿的是什麼（level.tsx） ---------- */
+/* 五類各一種顏色；都是實色，後面的看不穿前面的 */
+:is(.level-box, .ctx-kinds) { --ground: color-mix(in srgb, var(--fg) 7%, var(--mat-sheet)); }
+.of-system { --of: var(--fg); }
+.of-tools { --of: var(--fg-2); }
+.of-talk { --of: var(--accent); }
+.of-known { --of: var(--fg-3); }
+.of-files { --of: color-mix(in srgb, var(--fg-3) 45%, var(--ground)); }
+
+/* 小而圓的一個，在工具行百分比前面。水面高低只動 translate，流動時兩層各轉各的；一步一步地轉，合成器少畫幾幀 */
+.level-dot { position: relative; display: block; flex: none; width: 18px; height: 18px; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--fg) 12%, transparent); contain: strict; }
+.level-dot i { position: absolute; left: -50%; top: 100%; width: 200%; height: 200%; background: color-mix(in srgb, var(--fg) 42%, transparent); translate: 0 calc(var(--of) * -50%); transition: translate 900ms var(--ease-out); }
+.level-dot i:first-child { opacity: 0; }
+.level-dot.flows i { background: var(--accent); border-radius: calc(84% / 2); animation: level-turns 4.2s steps(84) infinite; }
+.level-dot.flows i:first-child { opacity: 0.5; margin-top: -2px; border-radius: calc(76% / 2); animation-duration: 6.4s; animation-timing-function: steps(128); animation-direction: reverse; }
+.level-dot.warn i { background: var(--wait); }
+@keyframes level-turns { to { rotate: 360deg; } }
+
+/* 整個窗口：每類從左邊鋪到自己的末端，前面的在上；最後一類的前沿是兩道波，豎著走 */
+.level-whole { position: relative; height: 114px; }
+.level-box { position: relative; height: 90px; border-radius: var(--r-well); overflow: hidden; background: var(--ground); contain: strict; }
+.level-box > i { position: absolute; inset: 0; translate: calc(var(--end) * 100% - 100%); transition: translate var(--t-slide) var(--ease-out); }
+.level-box > i::before { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--of) var(--lit, 100%), var(--ground)); transition: background var(--t-press) linear; }
+.level-box > i.back { --lit: 28%; }
+.level-box > i.edge::before { right: 5px; }
+.level-box b { --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 90' preserveAspectRatio='none'%3E%3Cpath d='M0 0H5C10.3 16.4 10.3 28.6 5 45S-.3 73.6 5 90H0Z'/%3E%3C/svg%3E"); position: absolute; left: calc(100% - 5px); top: -90px; width: 10px; height: 180px; background: color-mix(in srgb, var(--of) var(--lit, 100%), var(--ground)); -webkit-mask: var(--wave) 0 0 / 10px 90px repeat-y; mask: var(--wave) 0 0 / 10px 90px repeat-y; animation: level-rolls 4.8s steps(96) infinite paused; }
+.level-box b:first-child { margin-left: 2px; -webkit-mask-position-y: 34px; mask-position: 0 34px; opacity: 0.45; animation-duration: 7.2s; animation-timing-function: steps(144); }
+.level-whole.flows .level-box b { animation-play-state: running; }
+.level-whole.warn .level-box b:first-child { background: var(--wait); }
+@keyframes level-rolls { to { translate: 0 90px; } }
+.level-mark { position: absolute; left: calc(var(--mark) * 100%); top: -4px; height: 112px; width: 1.5px; translate: -50%; border-radius: var(--r-hair); background: var(--fg-2); pointer-events: none; }
+.level-said { position: absolute; right: calc(100% - var(--mark) * 100% + 8px); bottom: 4px; font-size: 12px; line-height: 16px; color: var(--fg-3); white-space: nowrap; }
+.level-whole.warn .level-mark { background: var(--wait); }
+.level-whole.warn .level-said { color: var(--wait); }
+@media (prefers-reduced-motion: reduce) { .level-dot i, .level-box > i, .level-box > i::before { transition: none; } .level-dot.flows i { border-radius: 0; animation: none; } .level-box b { animation: none; } }
+:root[data-still] .level-dot.flows i { border-radius: 0; animation: none; }
+@media (forced-colors: active) { :is(.level-dot, .level-box, .ctx-kinds .sw, .level-mark) { forced-color-adjust: none; } }
+
+/* ---------- 上下文和預算（windows/budget.tsx、windows/context.tsx） ---------- */
+/* 整頁一個格：名字一列，說的一列，數一列。五類和下面三行共用，哪一塊都從同一條線開始 */
+.budget { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.budget-main { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 16px; align-content: start; min-width: 0; }
+.budget-main > *, .ctx > * { grid-column: 1 / -1; min-width: 0; }
+:is(.ctx, .ctx-kinds, .ctx-kinds > li, .ctx-kind, .budget-lines, .budget-line) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-width: 0; }
+.ctx-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-variant-numeric: tabular-nums; }
+.panel-body .ctx-now { margin: 4px 0 12px; }
+.ctx-now b { font-size: 17px; font-weight: 600; }
+.ctx-now span { color: var(--fg-3); }
+.ctx-now.warn b { color: var(--wait); }
+/* 懸停的底往外讓 8，字還在原處 */
+.ctx-kinds { list-style: none; margin: 8px 0 0; padding: 0; }
+.ctx-kind { align-items: baseline; height: 30px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 30px; text-align: left; }
+.ctx-kind .nm { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.ctx-kind .sw { flex: none; align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--of); }
+.ctx-kind small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg-3); }
+.ctx-kind .num { font-family: inherit; font-size: 12px; color: var(--fg-2); font-variant-numeric: tabular-nums; text-align: right; }
+.ctx-kinds > li:is(:hover, .pointed) > .ctx-kind:not([aria-expanded="true"]) { background: var(--hover); }
+.ctx-kind[aria-expanded="true"] { background: var(--hover-strong); }
+.ctx-kind:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ctx-kind:active { transform: none; }
+/* The files of instructions, under the row they belong to: in the column of what is said */
+.ctx-files { grid-column: 2 / -1; padding: 0 0 6px; font-size: 12px; line-height: 18px; color: var(--fg-3); }
+.ctx-files p { margin: 0; line-height: inherit; overflow-wrap: anywhere; }
+.ctx-files .link { display: inline; font-size: inherit; text-align: start; overflow-wrap: anywhere; }
+/* What the model is given, word for word: under its row, or beside it where there is room */
+.ctx-given { grid-column: 1 / -1; min-width: 0; padding: 0 0 8px; }
+.ctx-given > p { display: flex; align-items: center; gap: 8px; min-height: var(--h-m); margin: 0; font-size: 12px; color: var(--fg-3); }
+.ctx-given > p > b { font-size: 14px; font-weight: 600; color: var(--fg); }
+.ctx-given > p > span { flex: 1; }
+.ctx-given pre { margin: 0; max-height: 200px; overflow: auto; padding: 12px; border-radius: var(--r-well); background: var(--sunk); color: var(--fg-2); font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.ctx-given pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 響應、預算、讀數：能做的事在行尾，和上面的數齊右 */
+.budget-lines { row-gap: 4px; margin-top: 16px; }
+.budget-line { align-items: baseline; min-height: 32px; }
+.budget-line h4 { margin: 0; font-size: 13px; font-weight: 600; line-height: 32px; white-space: nowrap; }
+.budget-said { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; min-width: 0; font-size: 12px; line-height: 32px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.budget-said b { font-weight: 500; color: var(--fg); }
+.budget-said .warn b { color: var(--wait); }
+.budget-said > .btn { margin-left: auto; }
+.budget-said > .meter { flex-basis: 100%; margin-bottom: 8px; }
+.budget-said > .segmented { flex: 1; line-height: normal; }
+.budget-line.of-readings { align-items: center; }
+.purse-set { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-bottom: 8px; line-height: 18px; scroll-margin-bottom: 40px; }
+.purse-set > div { flex: 1 1 120px; }
+.purse-set > .btn { height: 32px; }
+.purse-set > small { flex-basis: 100%; font-size: 12px; color: var(--bad); }
+/* 鋪滿：左邊同小窗，右邊是一輪一輪填到哪裡，和按下的那一類的原文 */
+.panel-body:has(> .budget.wide) { padding: 0; overflow: hidden; display: flex; -webkit-mask-image: none; mask-image: none; animation: none; }
+.budget.wide { flex: 1; min-height: 0; grid-template-columns: clamp(380px, 42%, 460px) minmax(0, 1fr); align-content: stretch; }
+.budget.wide > .budget-main { overflow: auto; padding: 12px; align-content: start; box-shadow: 1px 0 0 var(--edge); }
+.budget-side { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 16px; min-width: 0; min-height: 0; padding: 12px; }
+.budget-side > .ctx-given:only-child { grid-row: 1 / -1; }
+.budget-side .ctx-given { display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 0; min-height: 0; }
+.budget-side .ctx-given pre { align-self: start; max-height: 100%; max-width: 860px; }
+.ctx-course { position: relative; }
+/* 和左邊「上下文」那一行一樣高：那裡有一個鍵 */
+.ctx-course > header { min-height: var(--h-s); }
+/* 那條線是什麼：和左邊液面上的是同一條 */
+.ctx-course > small { position: absolute; right: 0; bottom: 97px; font-size: 11px; line-height: 14px; color: var(--fg-3); }
+.ctx-course .num { font-family: inherit; font-size: 12px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.ctx-course ol { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(6px, 30px); justify-content: start; margin: 8px 0 0; padding: 0; overflow: auto hidden; background: linear-gradient(var(--edge), var(--edge)) 0 19px / 100% 1px no-repeat; }
+.ctx-course li { position: relative; }
+.ctx-course button { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--r-chip); background: none; color: var(--fg-3); font: inherit; }
+.ctx-course button:active { transform: none; }
+.ctx-course button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ctx-course button > span { display: flex; align-items: flex-end; height: 96px; padding: 0 10%; }
+.ctx-course button i { width: 100%; min-height: 1px; border-radius: var(--r-hair) var(--r-hair) 0 0; background: var(--fg-3); opacity: 0.55; }
+.ctx-course button[aria-current="true"] i, .ctx-course button:is(:hover, :focus-visible) i { opacity: 1; }
+.ctx-course button[aria-current="true"] i { background: var(--fg); }
+.ctx-course button[aria-current="true"], .ctx-course button:hover { color: var(--fg); }
+.ctx-course small { display: flex; justify-content: center; height: 18px; font-size: 11px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 交接的地方：此前的內容換成了摘要，從低處重新開始 */
+.ctx-course .handed::before { content: ''; position: absolute; left: 0; top: 0; height: 96px; border-left: 1.5px dashed var(--fg-3); }
+.ctx-course .handed > span { position: absolute; z-index: 1; left: 6px; top: 0; font-size: 11px; line-height: 16px; color: var(--fg-3); white-space: nowrap; }
+.ctx-course ol.many .handed > span { display: none; }

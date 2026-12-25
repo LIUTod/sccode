@@ -25,5 +25,6 @@ import { words as importing } from './import.ts';
 import { words as platform } from './platform.ts';
 import { words as usage } from './usage.ts';
 import { words as welcome } from './welcome.ts';
+import { words as tools } from './tools.ts';
 
-export const AREA_WORDS: Readonly<Record<string, string>> = { ...calls, ...memory, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...looks, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...talk, ...work, ...notices, ...platform, ...usage, ...welcome, ...importing, ...frame };
+export const AREA_WORDS: Readonly<Record<string, string>> = { ...calls, ...memory, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...looks, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...talk, ...work, ...notices, ...platform, ...usage, ...welcome, ...importing, ...tools, ...frame };
