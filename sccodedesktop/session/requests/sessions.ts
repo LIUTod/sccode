@@ -13,7 +13,7 @@ import { capped, PAUSED_THEN, type Together } from '../allowance.ts';
 import { dayStart } from '../clock.ts';
 import { type Digest, dayIn } from '../digest.ts';
 import { doingOf, follow, type Doing } from '../doing.ts';
-import { goesByItself } from '../goal.ts';
+import { goalGoesOn } from '../goal.ts';
 import { commandsOn } from '../owncommands.ts';
 import type { SessionSummary } from '../protocol.ts';
 import { whileAway } from '../report.ts';
@@ -481,7 +481,7 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
           });
           // Archived, it is out of sight: nothing in it goes on by itself, neither a goal nor a turn set to.
           const session = request.archived === true ? parts.sessions().find((one) => one.id === request.session) : undefined;
-          if (goesByItself(session?.goal())) session?.goalState('paused');
+          if (session !== undefined && goalGoesOn(session)) session.goalState('paused');
           session?.goOnLater(false);
           return summaryAfter(request.session);
         }

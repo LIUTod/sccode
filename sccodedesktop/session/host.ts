@@ -18,7 +18,7 @@ import { askedAbout, type AskedAbout } from './asking.ts';
 import { isNear, type FetchJson } from './connecting.ts';
 import { MOST_AHEAD_MS } from './cutoff.ts';
 import { goesOn } from './doing.ts';
-import { goalOf, goesByItself } from './goal.ts';
+import { goalGoesOn, goalOf } from './goal.ts';
 import { exportMarkdown } from './export.ts';
 import { lastSaid } from './folders.ts';
 import { catalogueOf, keepCatalogue } from './catalogue.ts';
@@ -697,7 +697,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       const entry = open.get(id);
       open.delete(id);
       await first?.();
-      if (goesByItself(entry?.session.goal())) entry?.session.goalState('paused');
+      if (entry !== undefined && goalGoesOn(entry.session)) entry.session.goalState('paused');
       entry?.session.goOnLater(false);
       await entry?.session.close();
     });
@@ -1402,7 +1402,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       if (first !== undefined) clearTimeout(first);
       gathered.flush();
       for (const settle of [...waiting.values()]) settle(undefined);
-      const going = [...open.values()].flatMap(({ session }) => (goesByItself(session.goal()) || session.goesOnAt() !== undefined ? [session.id] : []));
+      const going = [...open.values()].flatMap(({ session }) => (goalGoesOn(session) || session.goesOnAt() !== undefined ? [session.id] : []));
       // First: whatever is slow to end, or cuts this short, they are known to the next one.
       try {
         writeFileSync(goingOn, JSON.stringify(going));

@@ -29,15 +29,15 @@ afterAll(async () => {
 const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
 const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });
 
-function setup(answers: Answer[] = [], answering?: (request: ModelRequest) => Answer | Failure | Promise<Answer | Failure>) {
+function setup(answers: Answer[] = [], answering?: (request: ModelRequest, signal: AbortSignal) => Answer | Failure | Promise<Answer | Failure>) {
   const root = mkdtempSync(join(tmpdir(), 'sccode-host-'));
   made.push(root);
   const project = join(root, 'project');
   mkdirSync(project);
   const notices: Notice[] = [];
   const model: Model = {
-    async ask(request) {
-      if (answering !== undefined) return answering(request);
+    async ask(request, signal) {
+      if (answering !== undefined) return answering(request, signal);
       const next = answers.shift();
       if (next === undefined) throw new Error('the script ran out');
       return next;
@@ -1118,6 +1118,27 @@ describe('carrying on after the program stopped', () => {
     end!(said(''));
   });
 
+  it('closed in the turn a goal waits for, it is taken up again however long that is after; not one the person paused before it began', async () => {
+    for (const held of [false, true]) {
+      let asked = 0;
+      const { ask, host, project, root } = setup([], (_request, signal) => ((asked += 1), new Promise<Answer>((done) => signal.addEventListener('abort', () => done({ ...said(''), finish: 'stopped' }), { once: true }))));
+      await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+      const { session } = (await ask({ kind: 'open', project })) as unknown as { session: string };
+      await ask({ kind: 'send', session, text: 'Look around.' });
+      await until(() => asked === 1);
+      await ask({ kind: 'goal', session, set: { text: 'Keep the docs current.', budget: { turns: 1 } } });
+      if (held) await ask({ kind: 'goal', session, state: 'paused' });
+      await host.close();
+      const folder = sessionFolder(host.home, session);
+      const old = new Date(Date.now() - 200 * 3600_000);
+      utimesSync(folder.records, old, old);
+      const later = openHost({ home: join(root, '.sccode'), confinement: notShutIn, connect: () => ({ model: { ask: async () => said('Done.') } }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, () => {});
+      hosts.push(later);
+      expect(later.carryOn()).toEqual(held ? [] : [session]);
+      if (!held) await until(() => readRecord(folder).lines.some((line) => line.kind === 'said' && line.who === 'app' && line.text?.startsWith('The goal the person set: Keep the docs current.\nTurn 1 of it.') === true));
+    }
+  });
+
   it('a goal no one took up again, opened by the person: paused, and said why; one whose session is closed by them does not begin by itself', async () => {
     const { ask, host, project } = setup([]);
     await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
@@ -1220,6 +1241,25 @@ describe('carrying on after the program stopped', () => {
       expect(goal).not.toHaveProperty('resumeAt');
     }
   }, 30_000);
+
+  it('a goal that waits for the turn at work does not begin in a session archived or deleted meanwhile', async () => {
+    for (const away of [{ kind: 'keep-session', archived: true }, { kind: 'delete-session', stop: true }]) {
+      let end!: () => void;
+      const { ask, host, project, notices } = setup([], (_request, signal) => new Promise<Answer>((done) => ((end = () => done(said('Done.'))), signal.addEventListener('abort', () => done({ ...said(''), finish: 'stopped' }), { once: true }))));
+      await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+      const { session } = (await ask({ kind: 'open', project })) as unknown as { session: string };
+      await ask({ kind: 'send', session, text: 'Look around.' });
+      await until(() => end !== undefined);
+      await ask({ kind: 'goal', session, set: { text: 'Keep going.', budget: { turns: 5 } } });
+      expect(await ask({ ...away, session })).toMatchObject({ ok: true });
+      end();
+      if (away.kind === 'delete-session') expect(await ask({ kind: 'restore-session', session })).toMatchObject({ ok: true });
+      else await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+      const { lines } = readRecord(sessionFolder(host.home, session));
+      expect(lines.findLast((line) => line.kind === 'set' && line.what === 'goal')).toMatchObject({ to: { text: 'Keep going.', state: 'paused' } });
+      expect(lines.filter((line) => line.kind === 'turn-start')).toHaveLength(1);
+    }
+  });
 
   it('a goal waiting on the model service when the program stopped: its time come, it goes on', async () => {
     const { ask, host, project } = setup([said('Back at it.')]);

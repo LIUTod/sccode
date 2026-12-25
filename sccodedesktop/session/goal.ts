@@ -51,6 +51,12 @@ export interface NextGoal {
 /** Whether its next turn begins by itself: worked on, or paused until the model service is asked again. */
 export const goesByItself = (goal: Goal | undefined): goal is Goal => goal?.state === 'active' || (goal?.state === 'paused' && goal.resumeAt !== undefined);
 
+/** Whether a session's does: one that waits for the turn at work takes the place of the one there is. */
+export const goalGoesOn = (session: { goal(): Goal | undefined; goalNext(): NextGoal | undefined }): boolean => {
+  const next = session.goalNext();
+  return next === undefined ? goesByItself(session.goal()) : next.held !== true;
+};
+
 /** How many times running a goal waits for a model service out of reach, before it waits for the person. */
 export const MOST_WAITS = 12;
 
