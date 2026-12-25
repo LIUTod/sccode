@@ -1103,7 +1103,8 @@ describe('carrying on after the program stopped', () => {
   });
 
   it('a tab closed leaves what goes on in it: a command left running, a goal; once nothing does, the session is closed', async () => {
-    const { ask, project, notices } = setup([said('', [{ tool: 'shell', args: { command: 'sleep 2; echo built > built.txt', background: true } }]), said('Started.')]);
+    // It ends when the test lets it: on a slow computer a turn takes longer than a command of a second or two.
+    const { ask, project, notices } = setup([said('', [{ tool: 'shell', args: { command: 'until [ -e go ]; do sleep 0.1; done; echo built > built.txt', background: true } }]), said('Started.')]);
     await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
     const { session } = (await ask({ kind: 'open', project })) as unknown as { session: string };
     await ask({ kind: 'mode', session, mode: 'trust' });
@@ -1112,6 +1113,7 @@ describe('carrying on after the program stopped', () => {
     await ask({ kind: 'close', session });
     // Still there: its face can come back to it, and the command goes on.
     expect(await ask({ kind: 'mode', session, mode: 'trust' })).toMatchObject({ ok: true });
+    writeFileSync(join(project, 'go'), '');
     // The file is there a moment before what is written into it, and that before the command has ended.
     await until(() => existsSync(join(project, 'built.txt')) && readFileSync(join(project, 'built.txt'), 'utf8') === 'built\n');
     await expect.poll(async () => await ask({ kind: 'mode', session, mode: 'trust' }), { timeout: LONG_MS }).toMatchObject({ ok: false, error: `session ${session} is not open` });

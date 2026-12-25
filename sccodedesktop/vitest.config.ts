@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
  * its snapshots and the history): what is over in half a second elsewhere takes several there, and on any computer that
  * is busy with other things. A check that hangs still fails, only later.
  */
-const LIMIT_MS = process.platform === 'win32' ? 30_000 : 15_000;
+const LIMIT_MS = process.platform === 'win32' ? 60_000 : 15_000;
 
 export default defineConfig({
   test: {
