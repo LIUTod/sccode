@@ -74,10 +74,11 @@ function One({ call, open, live, alone }: { readonly call: CallView; readonly op
 
 /** Questions that wait for an answer, at the end of the turn's line: pressed, it goes to their card, in the input or folded there. */
 export function Waiting({ calls, session }: { readonly calls: readonly CallView[]; readonly session: string }) {
-  const first = putIn(calls[0]!).text;
-  const question = useStore((state) => questionsIn(state, session).find((each) => each.kind === 'answer' && each.text === first)?.question);
+  // Those of one asker are on one card: its own, not a member's in the same words.
+  const question = useStore((state) => questionsIn(state, session).find((each) => each.kind === 'answer' && !(each.session === session && each.member !== undefined))?.question);
+  if (question === undefined) return null;
   return (
-    <button type="button" className="step-wait answer asked-go" title={t('转到此问题')} onClick={() => question !== undefined && lookAt(question)}>
+    <button type="button" className="step-wait answer asked-go" title={t('转到此问题')} onClick={() => lookAt(question)}>
       <i className="dot waiting answer" />
       <span>{[t('待回答'), ...(calls.length < 2 ? [] : [t('{n} 个问题', { n: calls.length })])].join(' · ')}</span>
     </button>

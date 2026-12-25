@@ -210,6 +210,28 @@ describe('words selected in what was said on the way', () => {
   });
 });
 
+describe('the way from the line of a turn to the question that waits', () => {
+  it('is there once the question can be answered, and leads to the session\'s own, not to a member\'s in the same words', async () => {
+    const [{ createRoot }, { getState }, { cardsOf }, { useLookedAt }] = [await import('react-dom/client'), await import('./store.ts'), await import('./answering.ts'), await import('./approve.tsx')];
+    const place = await beside('g', {}, ...begins(1));
+    const tell = (notice: object): Promise<void> => act(async () => void port.give({ session: 'g', ...notice }));
+    const way = (): PageElement | null => place.querySelector('.asked-go');
+    await tell({ notice: 'turn', running: true });
+    for (const one of facts(...says('One thing first.'), { kind: 'call', id: 'q', tool: 'ask', args: { question: 'Which?' } })) await tell({ notice: 'fact', line: one });
+    expect(way() === null).toBe(true);
+    await tell({ notice: 'question', question: 7, kind: 'answer', text: 'Which?', member: 'api' });
+    expect(way() === null).toBe(true);
+    await tell({ notice: 'question', question: 8, kind: 'answer', text: 'Which?' });
+    await press(way()!);
+    const shown = document.createElement('div') as unknown as PageElement;
+    page.root.appendChild(shown);
+    await act(async () => createRoot(shown as never).render(createElement(() => String(useLookedAt(cardsOf(getState().questions))?.id))));
+    expect(shown.textContent).toBe('8');
+    page.root.removeChild(shown);
+    page.root.removeChild(place);
+  });
+});
+
 describe('a session whose tab was closed', () => {
   it('is back at the line that holds the row it was left at, where that is folded by now', async () => {
     const [{ createRoot }, { actions, getState }, { Conversation }] = [await import('react-dom/client'), await import('./store.ts'), await import('./conversation.tsx')];
