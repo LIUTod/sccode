@@ -8,6 +8,7 @@
 import type { SessionSummary } from '@sccode/session/protocol';
 import { greets } from '@sccode/session/titles';
 
+import { widthOf } from './editing.ts';
 import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
 import type { Line } from './store.ts';
@@ -35,12 +36,17 @@ export function startOf(id: string): string | undefined {
   return at === null ? undefined : `${at[1]!}-${at[2]!}-${at[3]!}T${at[4]!}:${at[5]!}:${at[6]!}.000Z`;
 }
 
-/** Of the first words, as many characters as a tab has room for beside a name. */
-const WORDS = 14;
+/** Of the first words, as many as a tab has room for beside a name, in letters. */
+const WORDS = 16;
 const short = (words: string | undefined, title: string): string | undefined => {
   if (words === undefined || words === '' || words === title) return undefined;
-  const all = [...words];
-  return all.length <= WORDS ? words : `${all.slice(0, WORDS).join('')}…`;
+  let [room, kept] = [WORDS, ''];
+  for (const one of words) {
+    room -= widthOf(one);
+    if (room < 0) return `${kept}…`;
+    kept += one;
+  }
+  return words;
 };
 
 /** Each tab's name, and beside it what tells it from the others of that name. */

@@ -24,6 +24,11 @@ const middle = (tab: HTMLElement | null): void => {
 
 /** The row turned as a wheel does it, so far to the right. */
 const turnRow = (by: number): void => void document.querySelector('.tab-list')?.dispatchEvent(new WheelEvent('wheel', { deltaY: by, bubbles: true, cancelable: true }));
+/** Nothing of what tells a tab from others of its name is cut, and the name is seen before it. */
+const besideWhole = (tab: HTMLElement | null): boolean => {
+  const beside = tab?.querySelector('.beside');
+  return beside != null && beside.scrollWidth <= beside.clientWidth && (tab?.querySelector('.name')?.clientWidth ?? 0) >= 46;
+};
 /** All of a tab is in the part of the row that is seen. */
 const wholly = (id: string): boolean => {
   const [tab, list] = [tabOf(id)?.getBoundingClientRect(), document.querySelector('.tab-list')?.getBoundingClientRect()];
@@ -80,8 +85,11 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
     twins.push(getState().active);
   }
   await until(() => all('.tab .beside').length > 1 && present('.where .dirty'), 5000);
-  const level = await inOtherFonts(inLine);
-  await step('tabs-fonts', [['tabs-twins', () => all('.tab .beside').length > 1 && present('.where .dirty')], ['tabs-in-line', () => inLine() && level]]);
+  // Nothing of what tells them apart is cut, and the name is seen beside it.
+  const besides = (): boolean => twins.every((id) => besideWhole(tabOf(id)));
+  let clear = besides();
+  const level = await inOtherFonts(() => ((clear = besides() && clear), inLine()));
+  await step('tabs-fonts', [['tabs-twins', () => all('.tab .beside').length > 1 && present('.where .dirty')], ['tabs-beside-whole', () => clear], ['tabs-in-line', () => inLine() && level]]);
   actions.close(...twins);
   setPrefs({ theme: 'dark', language: 'zh' });
   actions.close(a[0]!, a[1]!);
@@ -135,7 +143,7 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
 
 export const walk: AreaWalk = {
   titles: {
-    'tabs-together': '兩個項目各開兩個標籤：同一個項目的站在一起，前面寫著名字', 'tabs-by-project': '項目的名字、它的標籤，一組接一組', 'tabs-in-line': '標題欄、標籤、工具行：沒有差一點點沒對上的', 'tabs-fonts': '兩個同名的標籤；再換成別的系統的字體高度量一遍', 'tabs-twins': '名字旁邊寫著時間，標題欄寫著沒提交的改動', 'tabs-together-keys': '⌘1–9 和左右鍵照看得見的順序；新的一個到自己那一組的末尾', 'tabs-keys-seen': '⌘4 是第三個標籤，左鍵到它左邊那個', 'tabs-joins': '新會話在自己項目那一組的末尾，別的不動', 'tabs-same-place': '關掉再打開，還在原來的位置', 'tabs-together-en': '淺色、英文，1000 寬',
+    'tabs-together': '兩個項目各開兩個標籤：同一個項目的站在一起，前面寫著名字', 'tabs-by-project': '項目的名字、它的標籤，一組接一組', 'tabs-in-line': '標題欄、標籤、工具行：沒有差一點點沒對上的', 'tabs-fonts': '兩個同名的標籤；再換成別的系統的字體高度量一遍', 'tabs-twins': '名字旁邊寫著時間，標題欄寫著沒提交的改動', 'tabs-beside-whole': '時間沒有被切掉，名字也看得見', 'tabs-together-keys': '⌘1–9 和左右鍵照看得見的順序；新的一個到自己那一組的末尾', 'tabs-keys-seen': '⌘4 是第三個標籤，左鍵到它左邊那個', 'tabs-joins': '新會話在自己項目那一組的末尾，別的不動', 'tabs-same-place': '關掉再打開，還在原來的位置', 'tabs-together-en': '淺色、英文，1000 寬',
     'tabs-one-project': '只剩一個項目的標籤', 'tabs-no-name': '不寫項目的名字', 'tabs-waits-left': '等我處理的標籤翻到看不見的地方：行末出現它的點和箭頭', 'tabs-waits-there': '是那個會話，箭頭朝著它在的一邊，讀屏有它的名字', 'tabs-waits-right': '在另一頭看不見時，箭頭朝另一邊', 'tabs-waits-went': '按一下就到了那個標籤，「+」沒有挪位置', 'tabs-waits-after': '是同一個會話，箭頭朝右', 'tabs-front-whole': '行末有記號，窗口再變窄：在前面的標籤還是完整的', 'tabs-front-in-sight': '一個接一個很快地換過去，最後一個整個看得見', 'tabs-row-closed': '在工作台上，右邊的標籤都關掉了', 'tabs-row-there': '剩下的兩個整個看得見，行末的記號收起', 'tabs-waits-seen': '翻到它看得見的地方', 'tabs-waits-in-sight': '行末的收起，在前面的標籤沒有換',
     'tabs-closed': '關掉三個標籤：命令鍵、中鍵、標籤的叉',
     'tabs-shut': '三個都不在，會話還在',
@@ -162,7 +170,7 @@ export const walk: AreaWalk = {
     'tabs-from-bench': '在工作台上：回到上次用的那個',
     'tabs-bench': '從工作台回來',
     'tabs-alike': '三個同名的標籤：旁邊是各自的第一句話',
-    'tabs-alike-words': '第一句話不同就寫第一句話，不寫時間',
+    'tabs-alike-words': '第一句話不同就寫第一句話，不寫時間', 'tabs-alike-whole': '那幾個字沒有被切掉，在前面的標籤整個看得見',
     'tabs-rename': '標籤的菜單：重命名，就在標籤裡改', 'tabs-own-items': '關閉之後是重命名、歸檔、刪除', 'tabs-rename-in': '輸入框在那個標籤裡，有焦點',
     'tabs-archived': '從標籤歸檔：標籤跟著收走，有「撤銷」', 'tabs-renamed': '回車後標籤換了名，焦點在標籤上', 'tabs-away': '會話在「已归档」，標籤沒了',
     'tabs-archive-undone': '按「撤銷」', 'tabs-back-too': '會話和標籤都回來',
@@ -302,7 +310,7 @@ export const walk: AreaWalk = {
     for (const one of alike) await actions.open(one.id);
     for (const one of alike) await keep(one.id, { title: '接口限流' });
     await until(() => all('.tab .name').filter((one) => one.textContent === '接口限流').length === 3, 5000);
-    await step('tabs-alike', [['tabs-alike-words', () => alike.length === 3 && alike.every((one) => { const beside = tabOf(one.id)?.querySelector('.beside')?.textContent ?? ''; return beside !== '' && one.title.startsWith(beside.replace(/…$/, '')); })]]);
+    await step('tabs-alike', [['tabs-alike-words', () => alike.length === 3 && alike.every((one) => { const beside = tabOf(one.id)?.querySelector('.beside')?.textContent ?? ''; return beside !== '' && one.title.startsWith(beside.replace(/…$/, '')); })], ['tabs-alike-whole', () => alike.every((one) => besideWhole(tabOf(one.id))) && wholly(getState().active)]]);
     for (const one of alike) await keep(one.id, { title: '' });
 
     // To its session, from its tab: named anew in its place; put away, the tab goes with it, and both come back.

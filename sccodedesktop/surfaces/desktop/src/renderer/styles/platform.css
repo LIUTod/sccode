@@ -31,7 +31,7 @@ html[data-bar="system"] .tabs { padding-left: 48px; }
 /* With little room the tabs narrow first, then scroll in their own part of the row, faded where they are cut; the
    project's name gives way only after that. */
 html[data-bar="system"] .tab-list { flex: 1 1 0; min-width: 208px; mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 12px), transparent); }
-html[data-bar="system"] .tab { min-width: 84px; }
+html[data-bar="system"] .tab:not(.twin) { min-width: 84px; }
 html[data-bar="system"] .where { position: static; transform: none; flex: 0 1 auto; min-width: 0; align-self: center; max-width: 36%; margin-right: 2px; }
 html[data-bar="system"] .where button:not(.branch) { flex-shrink: 1000; min-width: 62px; }
 @media (max-width: 639px) {

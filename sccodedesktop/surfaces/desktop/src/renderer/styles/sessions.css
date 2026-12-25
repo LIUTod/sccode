@@ -162,13 +162,13 @@
 @media (prefers-reduced-motion: reduce) { .place, .hist-row .times svg { transition: none; } .chosen-bar { animation: none; } }
 
 /* ---------- 1.3 What tells a tab from others of its name, and the card under it ---------- */
-/* Both are read: the name keeps its first three words' width, and all the rest is for what tells it from the others. The whole
-   of both is in the card under the tab. */
-.tab:has(> .beside) { min-width: 156px; }
-.tab.on:has(> .beside) { min-width: 180px; }
-.tab:has(> .beside) .name { flex: 0 1 auto; min-width: 46px; }
+/* Both are read: the name keeps its first three words' width and gives way before what tells it from the others, which the
+   tab is wide enough for in any font. The whole of both is in the card under the tab. */
+.tab.twin { min-width: min-content; }
+.twin-words { flex: 1 1 0; min-width: 136px; display: grid; grid-template-columns: minmax(46px, auto) minmax(max-content, 1fr); align-items: baseline; gap: 8px; }
+.twin-words > .beside { max-width: 122px; }
 .beside { flex: 1 0 auto; max-width: calc(100% - 53px); font-size: 11px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tab:not(.on):is(:hover, :has(.x:focus-visible)) .name:has(+ .beside) { -webkit-mask-image: none; mask-image: none; }
+.tab:not(.on):is(:hover, :has(.x:focus-visible)) .twin-words > .name { -webkit-mask-image: none; mask-image: none; }
 .tab:not(.on):is(:hover, :has(.x:focus-visible)) .beside { -webkit-mask-image: linear-gradient(to left, transparent 14px, #000 34px); mask-image: linear-gradient(to left, transparent 14px, #000 34px); }
 .tab-card { position: fixed; inset: auto; margin: 0; padding: 12px; border: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); display: none; gap: 4px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg-2); font-size: 12px; pointer-events: none; animation: pop-in var(--t-press) var(--ease-out); }
 .tab-card:popover-open { display: grid; }

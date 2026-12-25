@@ -93,6 +93,8 @@ function SessionTab({ id, project, named, on, stop }: { readonly id: string; rea
   const summary = useStore((state) => (renamed ? state.summaries.find((one) => one.id === id) : undefined));
   const tab = useRef<HTMLDivElement>(null);
   const dot = stands !== undefined && (unread || !['bad', 'hold'].includes(stands.dot)) ? stands.dot : undefined;
+  /** What tells it from others of its name; not where the project's name before the tabs says it already. */
+  const apart = beside === named ? undefined : beside;
   return (
     <div
       ref={tab}
@@ -102,14 +104,22 @@ function SessionTab({ id, project, named, on, stop }: { readonly id: string; rea
       // What the card under it shows to the eye (`tabcard.tsx`).
       aria-description={[project === '' ? undefined : folderName(project), stands?.label].filter((part) => part !== undefined).join(' · ')}
       data-session={id}
-      className={`tab${on ? ' on' : ''}`}
+      className={`tab${on ? ' on' : ''}${apart === undefined || summary !== undefined ? '' : ' twin'}`}
       onClick={() => actions.activate(id)}
       onPointerEnter={() => actions.ready(id)}
       {...middleCloses(() => actions.close(id))}
     >
       {dot === undefined ? null : <i className={`dot ${dot}`} />}
-      {summary === undefined ? <span className="name">{title}</span> : <Renaming summary={summary} onDone={(back) => (tabRenamed.set({ id: undefined }), back && tab.current?.focus())} />}
-      {beside === undefined || beside === named || summary !== undefined ? null : <span className="beside">{beside}</span>}
+      {summary !== undefined ? (
+        <Renaming summary={summary} onDone={(back) => (tabRenamed.set({ id: undefined }), back && tab.current?.focus())} />
+      ) : apart === undefined ? (
+        <span className="name">{title}</span>
+      ) : (
+        <span className="twin-words">
+          <span className="name">{title}</span>
+          <span className="beside">{apart}</span>
+        </span>
+      )}
       <button
         type="button"
         className="x"
@@ -169,6 +179,8 @@ function Tabs() {
   const placed = useRef(false);
   /** Whether the row was turned by hand since the tab in front came there; whether that tab was in sight, and how wide the row was then. */
   const [turned, sight] = [useRef(false), useRef({ on: true, width: 0 })];
+  /** The row is on its way to the tab in front. */
+  const slides = useRef(false);
   /** Watches how wide each tab is. */
   const each = useRef<ResizeObserver>(undefined);
   /** The menu of one tab, or (no tab) of the button for a new session. */
@@ -199,10 +211,12 @@ function Tabs() {
     const on = box?.querySelector('.tab.on');
     // The first of its project's: the project's name before it too, where both have room.
     for (const one of [on?.previousElementSibling, on]) if (one?.matches('.tab, .tab-project') === true && (one === on || one.matches('.tab-project'))) one.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    slides.current = false;
     if (box === null || !slide || reducedMotion() || box.scrollLeft === from) return;
     // The farther it slides the longer it takes, the tab in front out of sight meanwhile: a far one is gone to at once, but for the last stretch.
     const to = box.scrollLeft;
     box.scrollLeft = to + Math.max(-SLIDES, Math.min(SLIDES, from - to));
+    slides.current = true;
     void box.scrollTo({ left: to, behavior: 'smooth' });
   };
   // The lens slides under the tab in front; the first time, and when the window changes size, it is simply there.
@@ -240,8 +254,9 @@ function Tabs() {
       place(false);
     });
     observer.observe(box);
-    // A tab gets wider or narrower by itself (its name, what tells it from another): the lens goes with it at once.
+    // A tab gets wider or narrower by itself (its name, what tells it from another): the one in front stays in sight, and the lens goes with it at once.
     const sizes = new ResizeObserver(() => {
+      if (!turned.current && !slides.current) show(false);
       const on = box.querySelector<HTMLElement>('.tab.on');
       const shape = lens.current;
       if (on === null || shape === null || (shape.style.width === `${String(on.offsetWidth)}px` && shape.style.transform === `translateX(${String(on.offsetLeft)}px)`)) return ends();
@@ -249,6 +264,8 @@ function Tabs() {
     });
     each.current = sizes;
     box.addEventListener('scroll', ends, { passive: true });
+    const arrives = (): void => void (slides.current = false);
+    box.addEventListener('scrollend', arrives);
     const byHand = (): void => void (turned.current = true);
     box.addEventListener('touchmove', byHand, { passive: true });
     // Listened to here: the page's own wheel listeners cannot stop what a wheel does by itself.
@@ -264,6 +281,7 @@ function Tabs() {
       observer.disconnect();
       sizes.disconnect();
       box.removeEventListener('scroll', ends);
+      box.removeEventListener('scrollend', arrives);
       box.removeEventListener('touchmove', byHand);
       box.removeEventListener('wheel', turn);
     };

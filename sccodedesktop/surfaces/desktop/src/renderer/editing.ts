@@ -48,7 +48,7 @@ export interface Sheet {
 }
 
 /** How wide a line stands, in letters: a Chinese one is two. */
-const widthOf = (line: string): number => line.length + (line.match(/[\u1100-\u115f\u2e80-\u9fff\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/g)?.length ?? 0) + (line.match(/\t/g)?.length ?? 0) * 3;
+export const widthOf = (line: string): number => line.length + (line.match(/[\u1100-\u115f\u2e80-\u9fff\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/g)?.length ?? 0) + (line.match(/\t/g)?.length ?? 0) * 3;
 const widest = (words: readonly string[]): number => words.reduce((most, line) => Math.max(most, widthOf(line)), 0);
 
 let ids = 0;

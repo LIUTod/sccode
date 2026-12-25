@@ -58,8 +58,11 @@ describe('tabs of one name', () => {
   });
   it('named alike, begun with other words: those, cut short; words that are the name, or begin alike, tell nothing', () => {
     const with_ = (at: string, words: string, more: object = {}): TabOf => ({ ...tab(at, '修复登录超时'), said: words, ...more });
-    expect(said([with_(id(23, 9, 5), '登录页一直转圈'), with_(id(23, 14, 32), '会话过期后没有提示，需要刷新页面才能重新登录')])).toEqual(['登录页一直转圈', '会话过期后没有提示，需要刷新…']);
+    expect(said([with_(id(23, 9, 5), '登录页一直转圈'), with_(id(23, 14, 32), '会话过期后没有提示，需要刷新页面才能重新登录')])).toEqual(['登录页一直转圈', '会话过期后没有提…']);
     expect(said([with_(id(23, 9, 5), '修复登录超时'), with_(id(23, 14, 32), '登录页一直转圈')])).toEqual(['09:05', '登录页一直转圈']);
+    // Only what is seen of them tells: other words after that do not.
+    expect(said([with_(id(23, 9, 5), '登录页在弱网环境下转圈'), with_(id(23, 14, 32), '登录页在弱网环境里报错')])).toEqual(['09:05', '14:32']);
+    expect(said([with_(id(23, 9, 5), 'the login page keeps turning'), with_(id(23, 14, 32), 'the first page is slow')])).toEqual(['the login page k…', 'the first page i…']);
     const long = '登录页在弱网环境下一直转圈的问题，';
     expect(said([with_(id(23, 9, 5), `${long}先看客户端`), with_(id(23, 14, 32), `${long}先看服务端`)])).toEqual(['09:05', '14:32']);
     expect(said([with_(id(23, 9, 5), '登录页一直转圈'), with_(id(23, 14, 32), '别的话', { project: '/w/api' })])).toEqual(['shop', 'api']);
