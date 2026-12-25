@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { NoteEntry } from '@sccode/session/protocol';
 
-import { bare, fileWords, keeps, liveAfter, nextTo, onlyBeneath, pieces, noteRefusal, rowsOf, tidyWhy, type Gone } from './notesrows.ts';
+import { bare, failingWords, fileWords, keeps, liveAfter, nextTo, onlyBeneath, pieces, noteRefusal, rowsOf, tidyWhy, type Gone } from './notesrows.ts';
 
 const entry = (text: string, more: Partial<NoteEntry> = {}): NoteEntry => ({ line: `- 2026-12-20 · fact · ${text} · from s#1`, text, date: '2026-12-20', kind: 'fact', ...more });
 const [a, b, c] = [entry('A'), entry('B'), entry('C')];
@@ -92,6 +92,15 @@ describe('a tidying, in the window’s words', () => {
     expect(tidyWhy('there are no notes to tidy')).toBe('暂无可整理的笔记');
     expect(tidyWhy('no draft could be read from the answer')).toBe('模型的回复无法读取');
     expect(tidyWhy('a correction is never let go')).toBe('结果未通过检查');
+  });
+
+  it('since when no notes are added, and why, in one line', () => {
+    const since = new Date(2026, 11, 20, 9, 5).toISOString();
+    const now = new Date(2026, 11, 23, 10, 0);
+    expect(failingWords({ since, why: 'service', said: 'connect ECONNREFUSED 10.0.0.1:443' }, now)).toBe('从 12-20 09:05 起未能记录 · 模型没有回复：连接被拒绝');
+    expect(failingWords({ since, why: 'service', said: 'HTTP 401 invalid api key' }, now)).toBe('从 12-20 09:05 起未能记录 · 模型没有回复：HTTP 401 invalid api key');
+    expect(failingWords({ since, why: 'answer' }, now)).toBe('从 12-20 09:05 起未能记录 · 模型的回复无法读取');
+    expect(failingWords({ since, why: 'notes', said: "EACCES: permission denied, open '/h/notes/person.md'" }, now)).toBe('从 12-20 09:05 起未能记录 · 笔记文件无法写入：没有访问权限');
   });
 
   it('why the person’s change was not made; what is not known here as the host says it', () => {

@@ -20,7 +20,7 @@ import { phrase, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { tokens } from '../meters.ts';
 import { notes, place, takeTidyBack, tidyNow, useNotes } from '../notes.ts';
-import { fileWords, keeps, rowsOf, tidyCounts, tidyWhy, type Kind, type NoteRow, type Section } from '../notesrows.ts';
+import { failingWords, fileWords, keeps, rowsOf, tidyCounts, tidyWhy, type Kind, type NoteRow, type Section } from '../notesrows.ts';
 import { More, Part, Sectioned, Way } from '../sections.tsx';
 import { openSettings } from '../settings/nav.ts';
 import { showWords } from '../saved.ts';
@@ -117,6 +117,7 @@ function Upkeep({ view, retired, words }: { readonly view: NotesView; /** Of tho
         act="keep"
         name={t('自动记录')}
         note={week.sessions === 0 ? undefined : t('近 7 天记录 {kept} 条，用量 {n} token', { kept: week.kept, n: tokens(week.tokens) })}
+        more={view.failing === undefined ? undefined : failingWords(view.failing)}
         value={view.keep ? t('已开启') : t('已关闭')}
         onPress={() => openSettings('memory', 'keep')}
       />

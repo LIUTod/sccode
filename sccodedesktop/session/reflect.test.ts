@@ -1,6 +1,6 @@
 /** Notes kept by itself: one session gone quiet, looked back over once; every draft held to the rules of `remember`. */
 
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,7 +11,7 @@ import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 import { notesIn, repeatedCorrections } from '@sccode/ruler/memory';
 
 import { projectNotesFile } from './prompt.ts';
-import { keptSince, reflect, reviewsIn, reviewsOf } from './reflect.ts';
+import { failingOf, keptSince, reflect, reviewsIn, reviewsOf } from './reflect.ts';
 import { APP_SEED } from './session.ts';
 
 const made: string[] = [];
@@ -341,6 +341,39 @@ describe('looking back over a session', () => {
     expect(await review()).toMatchObject({ kept: [], dropped: ['no draft could be read from the answer.'], tokens: 1900 });
     expect(requests).toHaveLength(4);
     expect(await review()).toBeUndefined();
+  });
+
+  it('since when nothing is kept, and why: no answer, none that can be read, notes that cannot be written; nothing of it once a look has come to its end', async () => {
+    const { home, project } = world();
+    const [hour, day] = ['2026-12-23T10:00:00.000Z', '2026-12-24T10:00:00.000Z'];
+    const note = drafts([{ kind: 'fact', about: 'person', note: 'Wants tests run before a commit.', quote: 'I always want the tests run before a commit' }]);
+    const said = (text: string): Answer => ({ said: [{ type: 'text', text }], calls: [], cost: { in: 900 }, finish: 'end' });
+    const { review } = reviewing(home, { failure: 'other', message: 'no route to the service' }, { failure: 'other', message: 'the key was refused' }, said('Nothing.'), said('Nothing.'), note, note);
+    record(home, project, [{ person: 'I always want the tests run before a commit.' }]);
+    expect(failingOf(home)).toBeUndefined();
+    await review();
+    await review(ID, hour);
+    expect(failingOf(home)).toEqual({ since: AT, why: 'service', said: 'the key was refused' });
+    await review(ID, day);
+    expect(failingOf(home)).toEqual({ since: AT, why: 'answer' });
+    // Nothing to quote, so nothing was asked: that says nothing of it.
+    record(home, project, [{ person: 'ok' }]);
+    await review(ID, day);
+    expect(failingOf(home)).toMatchObject({ why: 'answer' });
+    record(home, project, [{ person: 'I always want the tests run before a commit, as I said.' }]);
+    const file = join(home.notes, 'person.md');
+    writeFileSync(file, '');
+    chmodSync(file, 0o444);
+    try {
+      await expect(review(ID, day)).rejects.toThrow(/EACCES|EPERM/);
+      expect(failingOf(home)).toEqual({ since: AT, why: 'notes', said: expect.stringMatching(/EACCES|EPERM/) as unknown });
+      // The words are still to be looked at, another day.
+      expect(reviewsOf(home).get(ID)).toMatchObject({ failedAt: day });
+    } finally {
+      chmodSync(file, 0o644);
+    }
+    expect(await review(ID, day)).toMatchObject({ kept: [expect.stringContaining('Wants tests run') as unknown] });
+    expect(failingOf(home)).toBeUndefined();
   });
 
   it('the lines kept, with the file each went into, are in the log, to be told and taken back; a look that kept none is not among them', async () => {

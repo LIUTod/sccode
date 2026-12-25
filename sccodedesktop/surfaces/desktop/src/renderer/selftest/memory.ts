@@ -68,6 +68,7 @@ export const walk: AreaWalk = {
     'note-edited': '改了內容，原話還在，標「手动修改」',
     'memory-upkeep': '記錄與整理：自動記錄、上次整理、更正重複率、筆記文件、已停用的筆記',
     'upkeep-lines': '各一行，說明現在怎樣，沒有開關',
+    'upkeep-failing': '記不成時，自動記錄下面寫著從什麼時候起、為什麼；記得成就沒有這一句',
     'upkeep-retired': '已停用的筆記點開才列出，不能改',
     'memory-search': '搜索：字標出來，沒有匹配的塊不顯示',
     'search-marks': '只剩有這個字的，字標亮',
@@ -81,6 +82,7 @@ export const walk: AreaWalk = {
     'tidying-done': '合併了一條',
     'memory-kept': '靜下來的會話：自動記下的一條，有原話和出處',
     'kept-there': '標「自动记录」，原話是人說的',
+    'kept-mended': '記成了一條，「未能记录」那一句不在了',
     'memory-other': '換看另一個項目的筆記：還沒有筆記的樣子',
     'other-empty': '寫著暫無筆記，那一塊的名字換成那個項目',
     'other-back': '換回來，筆記還在',
@@ -218,6 +220,7 @@ export const walk: AreaWalk = {
     await step('memory-upkeep', [
       ['note-edited', () => edited.includes('手动修改') && edited.includes('改用旧语法的构建目标')],
       ['upkeep-lines', () => /近 7 天记录 \d+ 条/.test(upkeep()) && /已开启/.test(upkeep()) && /合并 1 条，移动 1 条，停用 1 条/.test(upkeep()) && /\d+%（\d+ \/ \d+）/.test(upkeep()) && part('记录和整理')?.querySelector('.switch') === null],
+      ['upkeep-failing', () => /从 .+ 起未能记录 · 模型没有回复：连接被拒绝/.test(upkeep()) === (notes.get().view?.failing !== undefined)],
       ['upkeep-retired', () => part('记录和整理')?.querySelector('.mem-note') != null && part('记录和整理')?.querySelector('[data-act="edit"]') === null],
     ]);
 
@@ -253,7 +256,7 @@ export const walk: AreaWalk = {
     await until(() => rowOf('导出的文件名带日期') !== undefined, 45_000);
     await openNote('导出的文件名带日期');
     rowOf('导出的文件名带日期')?.scrollIntoView({ block: 'center' });
-    await step('memory-kept', [['kept-there', () => (rowOf('导出的文件名带日期')?.textContent ?? '').includes('自动记录') && (rowOf('导出的文件名带日期')?.textContent ?? '').includes('格式一律用 YYYY-MM-DD')]]);
+    await step('memory-kept', [['kept-mended', () => !upkeep().includes('未能记录')], ['kept-there', () => (rowOf('导出的文件名带日期')?.textContent ?? '').includes('自动记录') && (rowOf('导出的文件名带日期')?.textContent ?? '').includes('格式一律用 YYYY-MM-DD')]]);
 
     openSessions({ query: 'vite' });
     const hit = (): HTMLElement | undefined => seen('.hist-row[data-hit^="n:"]').find((one) => one.querySelector('code.told') !== null);

@@ -1,9 +1,11 @@
 /** The notes as the memory window lists them: in order, looked through, with those just taken out in their place. Pure. */
 
-import type { NoteEntry } from '@sccode/session/protocol';
+import type { NoteEntry, NotesView } from '@sccode/session/protocol';
 
 import { t } from './i18n.ts';
 import { occurrences } from './place.ts';
+import { whyOf } from './problems.ts';
+import { amid, dayAndTime } from './when.ts';
 
 export type Section = 'person' | 'self' | 'project' | 'retired';
 /** `all`, or a note's kind. */
@@ -127,6 +129,13 @@ export function tidyWhy(refused: string): string {
       return failed === null ? t('结果未通过检查') : t('模型没有回复：{why}', { why: failed[1]! });
     }
   }
+}
+
+/** Since when nothing is added by itself, and why not. */
+export function failingWords({ since, why, said = '' }: NonNullable<NotesView['failing']>, now = new Date()): string {
+  const cause = whyOf(said).why ?? said;
+  const words = why === 'answer' ? t('模型的回复无法读取') : why === 'service' ? t('模型没有回复：{why}', { why: cause }) : t('笔记文件无法写入：{why}', { why: cause });
+  return `${t('从 {when} 起未能记录', { when: amid(dayAndTime(since, now)) })} · ${words}`;
 }
 
 /** A notes file (its path in the notes folder) by the name of its section; a project's by the project's. */

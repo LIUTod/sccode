@@ -14,7 +14,7 @@ import { notesIn, repeatedCorrections } from '@sccode/ruler/memory';
 import { fileState } from './known.ts';
 import { holdsKey, NOTE_CHARACTERS, RETIRED, squash, takeOffAside } from './notes.ts';
 import { projectNotesFile } from './prompt.ts';
-import { keptSince, reviewsIn } from './reflect.ts';
+import { failingOf, keptSince, reviewsIn, type ReviewFailing } from './reflect.ts';
 import { keepsByItself } from './reviews.ts';
 import { lastTidy, type TidyEntry, type TidyOp } from './tidy.ts';
 
@@ -57,6 +57,8 @@ export interface NotesView {
   /** Kept by itself in the last seven days: sessions looked back over, notes, tokens; and whether it does. */
   readonly week: { readonly sessions: number; readonly kept: number; readonly tokens: number };
   readonly keep: boolean;
+  /** It does, and nothing comes of it: since when, and why. */
+  readonly failing?: ReviewFailing;
 }
 
 const linesIn = (path: string): string[] => (existsSync(path) ? readFileSync(path, 'utf8').split('\n') : []);
@@ -91,6 +93,8 @@ export function notesView(home: Home, project: string | undefined, now: Date, ti
   });
   const { total, repeated } = repeatedCorrections(notesIn(home.notes));
   const tidy = lastTidy(home);
+  const keep = keepsByItself(home);
+  const failing = keep ? failingOf(home) : undefined;
   return {
     person: page(fileOf(home, 'person', undefined)),
     self: page(fileOf(home, 'self', undefined)),
@@ -99,7 +103,8 @@ export function notesView(home: Home, project: string | undefined, now: Date, ti
     corrections: { total, repeated: repeated.length },
     ...(tidy === undefined ? {} : { tidy: { ...tidy, takenBack: tidy.applied && takenBack(home, tidy.ops ?? []) } }),
     week: reviewsIn(home, now, 7),
-    keep: keepsByItself(home),
+    keep,
+    ...(failing === undefined ? {} : { failing }),
   };
 }
 

@@ -188,6 +188,21 @@ describe('looking back over sessions gone quiet', () => {
     expect(looks).toHaveLength(2);
   });
 
+  it('that nothing is kept, since when and why, is with the notes, until something is looked back over; each change is told', async () => {
+    const { clock, looks, notices, ask, until, send } = await world(() => (looks.length === 1 ? { failure: 'other', message: 'down', transient: true } : say('{"notes":[]}')));
+    const told = (): number => notices.filter((notice) => notice.notice === 'notes').length;
+    const failing = async () => (await ask<Extract<Response, { readonly notes: unknown }>>({ kind: 'notes' })).notes.failing;
+    const session = await send('I only work in the evening, so plan for that.');
+    clock.now += 11 * MINUTE;
+    const since = new Date(clock.now).toISOString();
+    expect(await until(() => told() === 1)).toBe(true);
+    expect(await failing()).toEqual({ since, why: 'service', said: 'down' });
+    await send('And one more thing about the plan.', session);
+    clock.now += 11 * MINUTE;
+    expect(await until(() => told() === 2)).toBe(true);
+    expect(await failing()).toBeUndefined();
+  });
+
   it('after a start: the latest sessions first, and a few in all', async () => {
     const { home, looks, until, beats } = await world(
       () => say('{"notes":[]}'),

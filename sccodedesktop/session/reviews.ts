@@ -12,7 +12,7 @@ import { listSessions, readSettings, sessionFolder, type History, type Home } fr
 import type { Cost, Model } from '@sccode/kernel';
 
 import { dayIn } from './digest.ts';
-import { reflect, reviewsOf, type Reflected } from './reflect.ts';
+import { failingOf, reflect, reviewsOf } from './reflect.ts';
 import type { Session, SessionEvent } from './session.ts';
 import { noteSpent } from './usage.ts';
 
@@ -31,8 +31,8 @@ export interface ReviewsSetup {
   readonly model: (session: string) => { readonly name: string; readonly model: Model; readonly window?: number } | undefined;
   readonly running: (session: string) => boolean;
   readonly isMember: (session: string) => boolean;
-  /** Notes were kept. */
-  readonly kept: (session: string, outcome: Reflected) => void;
+  /** Notes were kept, or that none can be (`failingOf`) is so now, or no more. */
+  readonly kept: () => void;
 }
 
 export interface Reviews {
@@ -83,10 +83,13 @@ export function openReviews(setup: ReviewsSetup): Reviews {
     if (chosen === undefined) return;
     due.delete(session);
     const spent = (cost: Cost, project: string): void => noteSpent(home, { day: today(setup.now()), what: 'review', model: chosen.name, project, cost });
-    const outcome = await reflect({ home, history: setup.history, now: setup.now, today, signal, spent, model: chosen.model, ...(chosen.window === undefined ? {} : { window: chosen.window }) }, session);
+    const before = failingOf(home)?.why;
+    const outcome = await reflect({ home, history: setup.history, now: setup.now, today, signal, spent, model: chosen.model, ...(chosen.window === undefined ? {} : { window: chosen.window }) }, session).finally(() => {
+      if (failingOf(home)?.why !== before) setup.kept();
+    });
     if (outcome === undefined) return;
     if (outcome.failed !== undefined) due.set(session, setup.now().getTime() + RETRY_MS);
-    else if (outcome.kept.length > 0) setup.kept(session, outcome);
+    else if (outcome.kept.length > 0) setup.kept();
   };
 
   return {

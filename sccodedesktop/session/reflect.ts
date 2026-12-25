@@ -85,6 +85,16 @@ interface Entry {
   readonly project?: string;
   readonly tokens?: number;
   readonly failed?: string;
+  /** The notes could not be written, and `failed` is why; without it, the model did not answer. */
+  readonly unwritten?: true;
+}
+
+/** Why the last look did not come to its end: the model did not answer, no draft could be read from what it said, or the notes could not be written; `said`: in the words that came. */
+export interface ReviewFailing {
+  /** The first of those since one that did. */
+  readonly since: string;
+  readonly why: 'service' | 'answer' | 'notes';
+  readonly said?: string;
 }
 
 export interface KeptNote {
@@ -93,6 +103,7 @@ export interface KeptNote {
 }
 
 const logFile = (home: Home): string => join(home.derived, 'reflect.jsonl');
+const UNREADABLE = 'no draft could be read from the answer.';
 
 function entries(home: Home): Entry[] {
   if (!existsSync(logFile(home))) return [];
@@ -107,7 +118,7 @@ function entries(home: Home): Entry[] {
   });
 }
 
-/** By session: up to where its record was looked at, how that went, and since when the model has not answered, if it has not. */
+/** By session: up to where its record was looked at, how that went, and since when it is still to be looked at, if that failed. */
 export function reviewsOf(home: Home): Map<string, { readonly at: string; readonly read: number; readonly kept: number; readonly failedAt?: string }> {
   const found = new Map<string, { at: string; read: number; kept: number; failedAt?: string }>();
   for (const entry of entries(home)) {
@@ -116,6 +127,18 @@ export function reviewsOf(home: Home): Map<string, { readonly at: string; readon
     else if (entry.read !== undefined) found.set(entry.session, { at: entry.at, read: entry.read, kept: (before?.kept ?? 0) + (entry.kept ?? 0) });
   }
   return found;
+}
+
+/** Since when nothing is kept by itself, and why not; undefined when the last look came to its end, or there was none. */
+export function failingOf(home: Home): ReviewFailing | undefined {
+  let failing: ReviewFailing | undefined;
+  for (const { at, read, tokens, dropped, failed, unwritten } of entries(home)) {
+    // Stopped, or nothing in it to ask about.
+    if (failed === undefined && (read === undefined || tokens === undefined)) continue;
+    const why = unwritten === true ? 'notes' : failed !== undefined ? 'service' : dropped?.includes(UNREADABLE) === true ? 'answer' : undefined;
+    failing = why === undefined ? undefined : { since: failing?.since ?? at, why, ...(failed === undefined ? {} : { said: failed }) };
+  }
+  return failing;
 }
 
 /** Each look after `since` that kept notes, and which; those from before the log named them are not among these. */
@@ -307,47 +330,52 @@ export async function reflect(setup: ReflectSetup, id: string): Promise<Reflecte
   }
   const done: KeptNote[] = [];
   const dropped: string[] = [];
-  if (drafts === undefined) dropped.push('no draft could be read from the answer.');
-  // What changed by hand and was not kept yet is a change of its own: taking a note back leaves it.
-  if ((drafts ?? []).length > 0) await setup.history?.keep('changes found before notes were kept by review');
-  const places = placesFor({ project, home: home.root });
-  const last = Date.parse(lines.at(-1)!.at);
-  for (const draft of (drafts ?? []).slice(0, MOST_DRAFTS)) {
-    const named = (draft as { readonly files?: unknown } | null)?.files;
-    const unseen = (Array.isArray(named) ? named : []).filter((file): file is string => typeof file === 'string').flatMap((file) => {
-      const whole = resolve(project, file);
-      if (!opened.has(whole)) return [`${file} was not opened in this session.`];
-      return existsSync(whole) && statSync(whole).mtimeMs > last ? [`${file} changed after this session.`] : [];
-    });
-    const checked = checkNote(draft, { home, project, session: id, lines, today: setup.today(setup.now()), places });
-    if ('why' in checked) {
-      dropped.push(checked.why);
-      continue;
-    }
-    // A fact about the project came from where its files were opened, not from the last thing said.
-    const from = checked.note.kind === 'environment' ? opened.get(resolve(project, (named as string[])[0]!))?.turn : undefined;
-    const now = kept();
-    const first = givenBefore(checked.note, now);
-    const note: Note = { ...checked.note, ...(from === undefined ? {} : { turn: from }), ...(first === undefined ? {} : { again: { session: first.session!, turn: first.turn ?? 0 } }), by: 'review' };
-    // The agent noted it as it was said, in words of its own: those stay, and the note says which one it repeats.
-    const own = first === undefined ? undefined : now.find((one) => one.kind === 'correction' && one.session === id && one.turn === note.turn && one.again === undefined && samePhrase(one.quote ?? '', note.quote ?? ''));
-    const marked = own === undefined ? undefined : replaceNote(files, own, { ...own, again: note.again! });
-    if (marked !== undefined) {
-      const [person, self] = (['person', 'together'] as const).map((about) => notesFileOf(home, about, belongs));
-      done.push({ about: marked.file === person ? 'person' : marked.file === self ? 'self' : 'project', line: marked.line });
-      await setup.history?.keep(`noted as said again (correction): ${own!.text}`);
-    } else if (note.kind === 'environment' && unseen.length > 0) dropped.push(unseen[0]!);
-    else if (now.some((one) => sameWords(note, one))) dropped.push('it is noted already.');
-    else if (gone.some((one) => saysAgain(note, one))) dropped.push('it was let go before.');
-    else {
-      const made = keepNote(notesFileOf(home, checked.about, belongs), note, files);
-      if ('already' in made) {
-        dropped.push('it is noted already.');
+  if (drafts === undefined) dropped.push(UNREADABLE);
+  try {
+    // What changed by hand and was not kept yet is a change of its own: taking a note back leaves it.
+    if ((drafts ?? []).length > 0) await setup.history?.keep('changes found before notes were kept by review');
+    const places = placesFor({ project, home: home.root });
+    const last = Date.parse(lines.at(-1)!.at);
+    for (const draft of (drafts ?? []).slice(0, MOST_DRAFTS)) {
+      const named = (draft as { readonly files?: unknown } | null)?.files;
+      const unseen = (Array.isArray(named) ? named : []).filter((file): file is string => typeof file === 'string').flatMap((file) => {
+        const whole = resolve(project, file);
+        if (!opened.has(whole)) return [`${file} was not opened in this session.`];
+        return existsSync(whole) && statSync(whole).mtimeMs > last ? [`${file} changed after this session.`] : [];
+      });
+      const checked = checkNote(draft, { home, project, session: id, lines, today: setup.today(setup.now()), places });
+      if ('why' in checked) {
+        dropped.push(checked.why);
         continue;
       }
-      done.push({ about: checked.about === 'together' ? 'self' : checked.about, line: made.line });
-      await setup.history?.keep(`kept by review (${note.kind}): ${note.text}`);
+      // A fact about the project came from where its files were opened, not from the last thing said.
+      const from = checked.note.kind === 'environment' ? opened.get(resolve(project, (named as string[])[0]!))?.turn : undefined;
+      const now = kept();
+      const first = givenBefore(checked.note, now);
+      const note: Note = { ...checked.note, ...(from === undefined ? {} : { turn: from }), ...(first === undefined ? {} : { again: { session: first.session!, turn: first.turn ?? 0 } }), by: 'review' };
+      // The agent noted it as it was said, in words of its own: those stay, and the note says which one it repeats.
+      const own = first === undefined ? undefined : now.find((one) => one.kind === 'correction' && one.session === id && one.turn === note.turn && one.again === undefined && samePhrase(one.quote ?? '', note.quote ?? ''));
+      const marked = own === undefined ? undefined : replaceNote(files, own, { ...own, again: note.again! });
+      if (marked !== undefined) {
+        const [person, self] = (['person', 'together'] as const).map((about) => notesFileOf(home, about, belongs));
+        done.push({ about: marked.file === person ? 'person' : marked.file === self ? 'self' : 'project', line: marked.line });
+        await setup.history?.keep(`noted as said again (correction): ${own!.text}`);
+      } else if (note.kind === 'environment' && unseen.length > 0) dropped.push(unseen[0]!);
+      else if (now.some((one) => sameWords(note, one))) dropped.push('it is noted already.');
+      else if (gone.some((one) => saysAgain(note, one))) dropped.push('it was let go before.');
+      else {
+        const made = keepNote(notesFileOf(home, checked.about, belongs), note, files);
+        if ('already' in made) {
+          dropped.push('it is noted already.');
+          continue;
+        }
+        done.push({ about: checked.about === 'together' ? 'self' : checked.about, line: made.line });
+        await setup.history?.keep(`kept by review (${note.kind}): ${note.text}`);
+      }
     }
+  } catch (error) {
+    log({ tokens, failed: error instanceof Error ? error.message : String(error), unwritten: true });
+    throw error;
   }
   if (drafts !== undefined && drafts.length > MOST_DRAFTS) dropped.push(`more than ${String(MOST_DRAFTS)} were given.`);
   log({ read, kept: done.length, ...(done.length === 0 ? {} : { project, notes: done }), ...(dropped.length === 0 ? {} : { dropped }), tokens });

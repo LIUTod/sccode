@@ -60,6 +60,8 @@ export const words: Readonly<Record<string, string>> = {
   '显示全部 {n} 条': 'Show all {n}',
   切换项目: 'Switch project',
   '记录和整理': 'Recording and cleanup',
+  '从 {when} 起未能记录': 'Nothing added since {when}',
+  '笔记文件无法写入：{why}': 'the note files cannot be written: {why}',
   '近 7 天记录 {kept} 条，用量 {n} token': '{kept} added in the last 7 days, {n} tokens',
   上次整理: 'Last cleanup',
   '重复出现的更正所占比例': 'Share of corrections that were repeated',

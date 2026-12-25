@@ -153,12 +153,13 @@ export function More({ name, now, open = false, children }: { readonly name: str
 }
 
 /** A line that leads to a page of its own; `value`: how it stands. */
-export function Way({ name, note, value, wait = false, act, onPress }: { readonly name: string; readonly note?: string | undefined; readonly value?: string | undefined; /** The value needs the person. */ readonly wait?: boolean; readonly act?: string; readonly onPress: () => void }) {
+export function Way({ name, note, more, value, wait = false, act, onPress }: { readonly name: string; readonly note?: string | undefined; /** On a line of its own under the note. */ readonly more?: string | undefined; readonly value?: string | undefined; /** The value needs the person. */ readonly wait?: boolean; readonly act?: string; readonly onPress: () => void }) {
   return (
     <button type="button" className="part-way" data-act={act} onClick={onPress}>
       <span className="set-name">
         <span>{name}</span>
         {note === undefined ? null : <small>{note}</small>}
+        {more === undefined ? null : <small>{more}</small>}
       </span>
       {value === undefined ? null : <span className={wait ? 'st wait' : 'st'}>{value}</span>}
       <Icon name="right" />

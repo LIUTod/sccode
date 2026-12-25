@@ -87,5 +87,7 @@ export default async function seed({ home: root, project: given }) {
   const lines = { 'mem-memory': { project, notes: [{ about: 'self', line: speaks }, { about: 'project', line: frozen }] } };
   // Up to where each was read: not looked at again.
   appendFileSync(join(home.derived, 'reflect.jsonl'), looked.map(([session, at, count, tokens]) => `${JSON.stringify({ at: at.toISOString(), session, read: readFileSync(join(home.sessions, session, 'records.jsonl')).length, kept: count, ...lines[session], tokens })}\n`).join(''));
+  // Since then the model did not answer, until the quiet one is looked back over.
+  appendFileSync(join(home.derived, 'reflect.jsonl'), [ago(2), ago(1)].map((at) => `${JSON.stringify({ at: at.toISOString(), session: 'mem-pages', failed: 'connect ECONNREFUSED 10.0.0.12:443' })}\n`).join(''));
   life.close();
 }
