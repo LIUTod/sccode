@@ -11,6 +11,7 @@ import { openHome, sessionFolder } from '@sccode/home/store';
 import { real, type Confinement } from '@sccode/hands';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
+import { goesOn } from './doing.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
 import { LONG_MS, posixShell } from './testing.ts';
 import { transcript } from './transcript.ts';
@@ -163,7 +164,9 @@ describe('the person speaks while a step runs', () => {
       expect(result(session.lines(), call)?.text).toMatch(new RegExp(`^early\\n\\(still running after \\d+ s: it goes on in the background as job ${call}; its whole output is in .*${call}\\.txt, ${more}, by a turn of its own if none runs then\\)$`));
     }
     expect(requests[1]!.messages.at(-1)).toMatchObject({ role: 'user', who: 'person', parts: [{ text: 'Stop, wrong folder.' }] });
-    expect(session.jobList().map((job) => [job.id, job.moved, job.ended])).toEqual([['c1.1', 'person', undefined], ['c1.2', 'person', undefined]]);
+    expect(session.jobList().map((job) => [job.id, job.moved, job.ended])).toEqual([['c1.1', 'heard', undefined], ['c1.2', 'heard', undefined]]);
+    // As while the turn waited for them: something goes on without the person, so the computer is kept awake.
+    expect(goesOn(session, new Set())).toBe(true);
     writeFileSync(join(project, 'go'), '');
     const told = (): string => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' ? [line.text ?? ''] : [])).join('\n');
     await until(() => /c1\.1 ended/.test(told()) && /c1\.2 ended/.test(told()) && !session.running);

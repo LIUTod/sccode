@@ -1,6 +1,6 @@
 /** A goal: turn after turn while it is open and the budget lasts; the model says when it is done or needs the person. */
 
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -45,7 +45,7 @@ function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
   };
   const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', ...more });
   open.push(session);
-  return { session, requests };
+  return { session, requests, project };
 }
 
 const settled = async (done: () => boolean): Promise<void> => expect(await came(done)).toBe(true);
@@ -106,6 +106,29 @@ describe('a goal', () => {
     expect(requests).toHaveLength(2);
     session.goalState('active');
     await settled(() => requests.length > 2);
+  });
+
+  it('waits for a command let go of because the person spoke: the next turn begins when it ends, or after a while; not at once', { timeout: 30_000 }, async () => {
+    const spokenOver = async (more: Partial<SessionSetup> = {}): Promise<ReturnType<typeof setup>> => {
+      const made = setup([() => said('', [call('shell', { command: 'while [ ! -e go ]; do sleep 0.05; done; echo built' })]), () => said('In the shop.'), () => said('', [library('goal.done', { summary: 'Built.' })]), () => said('Done.')], { letGoMs: 200, ...more });
+      made.session.setGoal('Build it.', { turns: 9 });
+      await settled(() => made.session.lines().some((line) => line.kind === 'gate'));
+      void made.session.send('Which folder is it in?');
+      await settled(() => made.session.lines().some((line) => line.kind === 'turn-end'));
+      return made;
+    };
+    const { session, requests, project } = await spokenOver();
+    await new Promise((wait) => setTimeout(wait, 700));
+    expect(requests).toHaveLength(2);
+    writeFileSync(join(project, 'go'), '');
+    await expect.poll(() => session.goal()?.state, { timeout: LONG_MS }).toBe('done');
+    expect(session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' ? [line.text!.split('\n')[0]] : []))).toEqual(['The goal the person set: Build it.', expect.stringMatching(/^Background job c1\.1 ended/)]);
+
+    const server = await spokenOver({ goalWaits: 900 });
+    await new Promise((wait) => setTimeout(wait, 400));
+    expect(server.requests).toHaveLength(2);
+    await expect.poll(() => server.session.goal()?.state, { timeout: LONG_MS }).toBe('done');
+    expect(goalNews(server.session)).toHaveLength(2);
   });
 
   it('does not wait for one that did not ask, a server left running say; nor for ever for one that did', { timeout: 30_000 }, async () => {

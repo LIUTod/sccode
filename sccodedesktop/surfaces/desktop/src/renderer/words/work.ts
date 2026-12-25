@@ -158,6 +158,7 @@ export const words: Readonly<Record<string, string>> = {
   '{time} 开始': 'Started {time}',
   '{time} 结束': 'Ended {time}',
   由用户转到后台: 'Moved to the background by you',
+  收到新消息后转到后台: 'Moved to the background when a message arrived',
   '运行时间较长，自动转到后台': 'Long-running, moved to the background automatically',
   '命令结束后留下的程序，输出不收集': 'Left running by a command that has ended; its output is not collected',
   查看输出: 'Show output',

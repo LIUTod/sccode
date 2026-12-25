@@ -166,6 +166,8 @@ describe('steps by their words', () => {
     expect(printedOf(moved)).toEqual({ output: 'half', job: 'c1.1' });
     const time = bare('shell', { command: 'x' }, { ok: true, text: '(still running after 120 s: it goes on in the background as job c1.1; its whole output is in /x, and you are told when it ends)' });
     expect(printedOf(time)).toEqual({ output: '', job: 'c1.1' });
+    const spoken = bare('shell', { command: 'x' }, { ok: true, text: 'half\n(still running after 6 s: it goes on in the background as job c1.1; its whole output is in /x, it is stopped after 60 s, and you are told when it ends, by a turn of its own if none runs then)' });
+    expect(printedOf(spoken)).toEqual({ output: 'half', job: 'c1.1' });
   });
 
   it('a note a command printed itself, not known here, stays in its output', () => {

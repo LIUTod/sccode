@@ -4,6 +4,7 @@
  * the last look — so a long session costs no more to follow than a short one.
  */
 
+import { waitedFor } from '@sccode/hands';
 import type { Line, TurnBy } from '@sccode/home/format';
 
 import { goesByItself, type Goal } from './goal.ts';
@@ -102,14 +103,14 @@ export function follow(): (lines: readonly Line[]) => Pick<Doing, 'turn' | 'step
 
 /**
  * Whether something of an open session goes on without the person: its turn, a member's, a goal between its turns or
- * waiting for the model service, a turn set to go on at its time, a command whose end begins a turn. Not what waits for them (`asked`: who of it has a
- * question before them, itself as undefined), nor a command left running that may never end, such as a server: one that
- * went to the background by its time is taken for that, though its end begins a turn too.
+ * waiting for the model service, a turn set to go on at its time, a command whose end is waited for (`waitedFor`). Not what
+ * waits for them (`asked`: who of it has a question before them, itself as undefined), nor a command left running that
+ * may never end, such as a server.
  */
 export function goesOn(session: Session, asked: ReadonlySet<string | undefined>): boolean {
   const goal = session.goal();
   if (session.running ? !asked.has(undefined) : goesByItself(goal) || session.goesOnAt() !== undefined) return true;
-  return session.members().some((member) => member.working && !asked.has(member.name)) || session.jobList().some((job) => job.wake && job.moved === undefined && job.ended === undefined);
+  return session.members().some((member) => member.working && !asked.has(member.name)) || session.jobList().some(waitedFor);
 }
 
 /** What an open session is doing; undefined when nothing is under way in it. */

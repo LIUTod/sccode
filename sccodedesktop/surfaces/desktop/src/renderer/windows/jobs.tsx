@@ -65,7 +65,7 @@ function Row({ job, now, elsewhere }: { readonly job: Job; readonly now: number;
   const facts = [
     running ? t('已运行 {time}', { time: tookBy(job, now) }) : t('用时 {time}', { time: tookBy(job, now) }),
     running ? t('{time} 开始', { time: clock(job.began) }) : t('{time} 结束', { time: clock(job.ended?.at) }),
-    job.moved === 'person' ? t('由用户转到后台') : job.moved === 'time' ? t('运行时间较长，自动转到后台') : job.moved === 'left' ? t('命令结束后留下的程序，输出不收集') : undefined,
+    job.moved === 'person' ? t('由用户转到后台') : job.moved === 'heard' ? t('收到新消息后转到后台') : job.moved === 'time' ? t('运行时间较长，自动转到后台') : job.moved === 'left' ? t('命令结束后留下的程序，输出不收集') : undefined,
     job.member === undefined ? undefined : t('成员 {name}', { name: job.member.name }),
     elsewhere,
   ].filter((fact) => fact !== undefined);

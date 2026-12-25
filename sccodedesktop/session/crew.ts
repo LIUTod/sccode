@@ -9,7 +9,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { inside, real } from '@sccode/hands';
+import { inside, real, waitedFor } from '@sccode/hands';
 import type { FailureKind, Line, Part, TurnReason } from '@sccode/home/format';
 import { listSessions, readRecord, sessionFolder, type Home } from '@sccode/home/store';
 import type { JobView, LetGo } from '@sccode/hands';
@@ -557,7 +557,7 @@ export function openCrew(setup: CrewSetup): Crew {
       return member.leaving === undefined ? speak() : member.leaving.then(speak);
     },
     letGo: (call) => waits.get(call),
-    wakes: () => read !== undefined && [...read.values()].some((one) => one.wake && one.session !== undefined && (one.session.running || atWork(one.session).some((job) => job.wake && job.moved === undefined))),
+    wakes: () => read !== undefined && [...read.values()].some((one) => one.wake && one.session !== undefined && (one.session.running || atWork(one.session).some(waitedFor))),
     untold() {
       const lines = setup.lines();
       const calls = new Set(lines.flatMap((line) => (line.kind === 'call' && line.tool === 'member' ? [line.id] : [])));

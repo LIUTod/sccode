@@ -427,7 +427,7 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
       if (ended !== undefined || settled || how.adopt === undefined) return;
       const whole = output.end();
       if (by === 'heard' && how.stops === true && how.late !== undefined && allowed !== undefined) setTimeout(how.late, allowed.left()).unref();
-      const job = how.adopt(child, { began, moved: by === 'heard' ? 'person' : by, before: whole.then(({ body, kept }) => (kept === undefined ? { text: body } : { file: kept.absolute })) });
+      const job = how.adopt(child, { began, moved: by, before: whole.then(({ body, kept }) => (kept === undefined ? { text: body } : { file: kept.absolute })) });
       moved = job;
       movedBy = by;
       forget();

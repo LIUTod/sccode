@@ -36,8 +36,11 @@ export interface JobView {
   readonly began: string;
   /** When it started in the background: at once, or when it was moved there. */
   readonly started: string;
-  /** Moved there while it ran: past the default time, or by the person; `left`: the command has ended, and this is what it left running. */
-  readonly moved?: 'time' | 'person' | 'left';
+  /**
+   * Moved there while it ran: past the default time, by the person, or because they said something and the turn went on
+   * with that (`heard`); `left`: the command has ended, and this is what it left running.
+   */
+  readonly moved?: 'time' | 'person' | 'heard' | 'left';
   /** Its output file. */
   readonly output: string;
   /** Bytes of output kept so far. */
@@ -52,6 +55,12 @@ export interface JobView {
    */
   readonly ended?: { readonly at: string; readonly code: number | null; readonly signal: string | null; readonly stopped?: string; readonly error?: string; readonly lost?: 'ended' | 'unknown' };
 }
+
+/**
+ * Whether its end is waited for, and begins a turn: as the model asked, or as it did before the person's words came
+ * first (`heard`). Not of one that went there by its time or the person's hand: that may be a server, which never ends.
+ */
+export const waitedFor = ({ wake, moved, ended }: JobView): boolean => wake && ended === undefined && (moved === undefined || moved === 'heard');
 
 /** How a command comes to run in the background. */
 export interface Moving {

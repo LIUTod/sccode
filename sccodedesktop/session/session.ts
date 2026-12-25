@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { belongsTo, rebuild, type Context, type Fact, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { openHistory, openWriter, readRecord, readRules, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type Search, type SessionFolder, type Writer, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
+import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 
 import { aboutHand } from './about.ts';
@@ -1631,8 +1631,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let news: { readonly text: string; readonly wake: boolean; readonly call?: string }[] = [];
   /** Whether what this call began belongs to the conversation as it stands: that of a turn undone since does not. */
   const stands = (call: string | undefined): boolean => call === undefined || standingTurns(writer.lines()).has(Number(/^c(\d+)/.exec(call)?.[1]));
-  /** Something at work whose end is to begin a turn, as the model asked: a command moved to the background may be a server, which never ends. */
-  const waking = (): boolean => shell.jobs.list().some((job) => job.wake && job.moved === undefined && job.ended === undefined && stands(job.id)) || crew?.wakes() === true;
+  /** Something at work whose end is waited for, and begins a turn. */
+  const waking = (): boolean => shell.jobs.list().some((job) => waitedFor(job) && stands(job.id)) || crew?.wakes() === true;
   /** Whether something at work, or ended just now, begins the next turn: a command that went to the background by its time too. */
   const comesBack = (): boolean => waking() || shell.jobs.list().some((job) => job.wake && job.ended === undefined && stands(job.id)) || news.some((one) => one.wake && stands(one.call));
   /** The person ended the last turn themselves: nothing it left at work begins another. */
