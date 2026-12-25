@@ -1,13 +1,13 @@
 /** The home on disk: folders, records appended one writer at a time, mended after a crash, model settings. */
 
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { check, type Fact } from '../format/index.ts';
+import { check, type Fact, type Line } from '../format/index.ts';
 import { openHome } from './home.ts';
 import { BadSettings, readModels } from './models.ts';
 import { startedAt } from './holder.ts';
@@ -104,6 +104,18 @@ describe('writing a session', () => {
     writer.close();
     expect(readFileSync(writer.folder.lock, 'utf8')).toBe(theirs);
     expect(readRecord(writer.folder).lines).toHaveLength(1);
+  });
+
+  it('its lock not there, or not to be read: not taken for another\'s, and why is said; back again, it writes on', () => {
+    const home = openHome(root(), '');
+    const writer = openWriter(home, 's6b', session('s6b'));
+    const set: Fact = { kind: 'set', at: at(1), what: 'model', to: 'main', by: 'person' };
+    renameSync(writer.folder.lock, `${writer.folder.lock}.away`);
+    expect(() => writer.append(set)).toThrow(/^the record could not be written \(ENOENT: .+writer\.lock is not there\)$/);
+    renameSync(`${writer.folder.lock}.away`, writer.folder.lock);
+    expect(writer.append(set).line).toBe(1);
+    writer.close();
+    expect(existsSync(writer.folder.lock)).toBe(false);
   });
 
   it('programs taking over the same old lock at once: one gets it and keeps it, the others are told who has it and write nothing', async () => {
@@ -306,6 +318,23 @@ process.exit(0);`;
     expect(check(reopened.lines()).broken).toEqual([]);
     expect(mend(reopened.lines())).toEqual([]);
     reopened.close();
+  });
+
+  it('in a session that goes on running while its record could not be written: the same, saying that; what is still at work has its end to come', () => {
+    const lines = [
+      { kind: 'command', at: at(1), id: 'p1', command: 'npm test', cwd: '/p', by: 'person' },
+      { kind: 'command', at: at(1), id: 'p2', command: 'npm start', cwd: '/p', by: 'person' },
+      { kind: 'turn-start', at: at(1), n: 1, after: 0, by: 'person' },
+      { kind: 'call', at: at(2), id: 'c1.1', tool: 'shell', args: {} },
+      { kind: 'gate', at: at(2), call: 'c1.1', allow: true, by: 'mode' },
+      { kind: 'call', at: at(3), id: 'c1.2', tool: 'read', args: {} },
+    ].map((fact, line) => ({ ...fact, line })) as Line[];
+    expect(mend(lines, new Date(at(9)), { why: 'no room', atWork: (id) => id === 'p2' })).toEqual([
+      { kind: 'command-end', at: at(9), id: 'p1', ok: false, text: `(no result: the record could not be written at ${at(3)} while this ran)`, lost: true },
+      { kind: 'result', at: at(9), call: 'c1.2', ok: false, text: `Not run: the record could not be written at ${at(3)}, before this began.`, lost: true },
+      { kind: 'result', at: at(9), call: 'c1.1', ok: false, text: `No result: the record could not be written at ${at(3)} while this ran; it may have done part of its work.`, lost: true },
+      { kind: 'turn-end', at: at(9), n: 1, reason: 'failed', error: 'no room' },
+    ]);
   });
 
   it('goes by what was read a moment ago, unless the record has grown since or ends in a line cut short', () => {

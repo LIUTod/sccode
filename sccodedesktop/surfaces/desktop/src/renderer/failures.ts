@@ -4,6 +4,8 @@
  * own words go beneath. What no rule could tell is said as that, not guessed at.
  */
 
+import { notWritten } from '@sccode/session/cutoff';
+
 import { phrase, t } from './i18n.ts';
 import type { FailureKind } from './work.ts';
 
@@ -37,7 +39,9 @@ export const FAILURES: Readonly<Record<FailureKind, FailureWords>> = {
 /** The system names a proxy of a kind that cannot be used, and going directly failed (`model/failures.ts`, `wordsOf`). */
 const SOCKS: FailureWords = { ...FAILURES.proxy, what: phrase('系统设置的 SOCKS 代理暂不支持，直接连接失败。在代理软件中开启 HTTP 代理，并设为系统代理。') };
 export const namesSocks = (said: string | undefined): boolean => said?.includes("the system's proxy is SOCKS") === true;
-export const failureWords = (kind: FailureKind | undefined, said: string | undefined): FailureWords => (kind === 'proxy' && namesSocks(said) ? SOCKS : FAILURES[kind ?? 'other']);
+/** Not the model service's doing: the session's record could not be written (`home/store/records.ts`). The reason is said with it. */
+const RECORD: FailureWords = { title: phrase('会话记录无法写入'), what: phrase('会话在此停止，之后的内容未保存。排除原因后重试。'), remedy: 'retry' };
+export const failureWords = (kind: FailureKind | undefined, said: string | undefined): FailureWords => (kind === 'proxy' && namesSocks(said) ? SOCKS : notWritten(said) ? RECORD : FAILURES[kind ?? 'other']);
 
 /** The context was nearly full and nothing was set aside: what a face says of it, and that it is tried again. */
 export const crowdedWords = (failure: FailureKind | undefined): string =>

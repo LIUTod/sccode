@@ -120,16 +120,18 @@ export function takeLock(path: string, me: { readonly token: string; readonly [m
   throw new Error(`${path} could not be taken (${last instanceof Error ? last.message : 'others take it and let go of it all the time'})`);
 }
 
-/** Whether the lock at `path` is still the one with this token: one taken over is the new holder's. */
-export const holds = (path: string, token: string): boolean => {
+/** Why the lock at `path` is no longer the one with this token; undefined while it is. `taken`: it is another holder's now; else it is not there, or cannot be read, and why. */
+export function lost(path: string, token: string): 'taken' | { readonly why: string } | undefined {
   try {
-    return saidIn(textOf(path) ?? '').token === token;
-  } catch {
-    return false;
+    const there = textOf(path);
+    if (there === undefined) return { why: `ENOENT: ${path} is not there` };
+    return saidIn(there).token === token ? undefined : 'taken';
+  } catch (error) {
+    return { why: error instanceof Error ? error.message : String(error) };
   }
-};
+}
 
 /** Lets go of it while it is still this one's. One that stays names a process that is gone, once this one has ended: it is taken over. */
 export function letGo(path: string, token: string): void {
-  if (holds(path, token)) away(path);
+  if (lost(path, token) === undefined) away(path);
 }

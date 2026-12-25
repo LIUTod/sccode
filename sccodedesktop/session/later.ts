@@ -26,6 +26,8 @@ export interface Later {
   saying(text: string, parts?: readonly Part[]): void;
   /** These words are in the record. */
   said(text: string): void;
+  /** The record could not take the words being said: they wait again, before the others. */
+  back(): void;
 }
 
 /** What waited when the session was last open; nothing when the file cannot be read as that. */
@@ -93,6 +95,13 @@ export function openLater(file: string, changed: () => void): Later {
       if (left.length === going.length) return;
       going = left;
       keep();
+    },
+    back() {
+      if (going.length === 0) return;
+      const again = going.map((one) => (one.n > 0 ? one : { ...one, n: (given += 1) }));
+      going = [];
+      taken = undefined;
+      put([...again, ...waiting]);
     },
   };
 }

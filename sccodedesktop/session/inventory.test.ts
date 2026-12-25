@@ -257,7 +257,9 @@ const NOTICES = ['aside', 'background', 'browser', 'browser-picture', 'doing', '
   // What came of a model chosen for a conversation too long for it: its handoff is written after the answer.
   'model', 'notes', 'question', 'scheduled', 'schedules-changed', 'services', 'settled',
   // Words said that no turn has in the record yet: a face shows them at once, and the same ones after it was closed.
-  'spoken', 'terminal-front', 'terminal-output', 'terminals', 'turn'];
+  'spoken', 'terminal-front', 'terminal-output', 'terminals', 'turn',
+  // The record could not be written: something of the session is missing there.
+  'unsaved'];
 
 /** Every part of what a tool takes says its type: some services check the whole of it and refuse the question otherwise. */
 const untyped = (schema: unknown, at = ''): string[] => {

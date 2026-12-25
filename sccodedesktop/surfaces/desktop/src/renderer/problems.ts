@@ -11,6 +11,7 @@ import { t } from './i18n.ts';
 type Known = readonly [RegExp, (found: RegExpExecArray) => string, 'whole'?];
 
 const KNOWN: readonly Known[] = [
+  [/^this session was taken over by another sccode/, () => t('此会话已由另一个 sccode 接管'), 'whole'],
   [/^another sccode \(process \d+ on .+\) is writing this session/, () => t('另一个 sccode 正在使用此会话')],
   [/^(.+) is (\d+) MB; at most (\d+) MB can go with words/, (found) => t('{name} 为 {size} MB，附件上限为 {most} MB', { name: found[1]!, size: found[2]!, most: found[3]! }), 'whole'],
   [/^the copy of the project this session worked in was taken away$/, () => t('副本已移除，可在项目中继续'), 'whole'],
@@ -24,6 +25,7 @@ const KNOWN: readonly Known[] = [
   [/^there is no schedule /, () => t('该定时任务已不存在'), 'whole'],
   [/^member .+ is not at work$/, () => t('该成员已停止运行'), 'whole'],
   [/^the last turn did not fail$/, () => t('最近一轮未失败，无需重试'), 'whole'],
+  [/^the words of the last turn are not there any more$/, () => t('该消息已不在，请重新输入'), 'whole'],
   [/^that terminal is closed$/, () => t('该终端已关闭'), 'whole'],
   [/ is not a shell of this computer$/, () => t('本机没有此 Shell'), 'whole'],
   [/^there is no side question /, () => t('该提问已结束'), 'whole'],

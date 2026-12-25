@@ -294,10 +294,10 @@ export function openCrew(setup: CrewSetup): Crew {
   let closing = false;
   /** Calls that wait for a member now. */
   const waits = new Map<string, LetGo>();
-  /** Closed once no call waits for it, it works on nothing and no command of its runs, unless it stays: its record is what it goes on from. */
+  /** Closed once no call waits for it, it works on nothing, no command of its runs and no words wait to be said to it, unless it stays: its record is what it goes on from. */
   const settle = async (member: Member): Promise<void> => {
     const { session } = member;
-    if (closing || session === undefined || member.stays || member.waiting > 0 || session.running || atWork(session).length > 0) return;
+    if (closing || session === undefined || member.stays || member.waiting > 0 || session.running || atWork(session).length > 0 || session.later().length > 0) return;
     delete member.session;
     closedSpending.set(member.id, spendingOf(session.lines()));
     member.leaving = session.close().finally(() => delete member.leaving);
@@ -486,7 +486,8 @@ export function openCrew(setup: CrewSetup): Crew {
         task: member.task,
         working,
         ...(working && member.session?.inLine === true ? { inLine: true as const } : {}),
-        ...(last?.kind === 'turn-end' ? { ended: last.reason } : {}),
+        // One that is over and has no end in its record could not be written there.
+        ...(!working && began !== undefined && !turn.some((line) => line.kind === 'turn-end') ? { ended: 'lost' as const } : last?.kind === 'turn-end' ? { ended: last.reason } : {}),
         steps: stepsIn(lines),
         tokens: lines.reduce((sum, line) => sum + (line.kind === 'model' ? tokensOf(line) : 0), 0),
         cached: lines.reduce((sum, line) => sum + (line.kind === 'model' ? (line.cacheRead ?? 0) + (line.before?.cacheRead ?? 0) : 0), 0),

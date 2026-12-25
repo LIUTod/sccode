@@ -11,7 +11,7 @@ import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { belongsTo, rebuild, type Context, type Fact, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
-import { openHistory, openWriter, readRecord, readRules, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type Search, type SessionFolder, type Writer, openSearch } from '@sccode/home/store';
+import { mend, openHistory, openWriter, readRecord, readRules, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
@@ -24,7 +24,7 @@ import { byHandNews, editing, keptChange, standingTurns, type Edit, type EditDon
 import { chainOf } from './undo.ts';
 import { compositionOf, toldIn, type Composition, type Told } from './composition.ts';
 import { openCrew, type MemberOf, type MemberView } from './crew.ts';
-import { canWaitUntil, cutOff, goesOnAt, goOnNews } from './cutoff.ts';
+import { canWaitUntil, cutOff, goesOnAt, goOnNews, notWritten } from './cutoff.ts';
 import { doorsOf, kindOf, within } from './doors.ts';
 import { earlier, MOST_EARLIER } from './earlier.ts';
 import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
@@ -69,6 +69,8 @@ export interface SessionSetup {
   readonly limits?: Limits;
   /** A session to go on with; a new one when absent. */
   readonly id?: string;
+  /** How its record is put on disk; given only by tests, to fill the disk. */
+  readonly io?: WriterIo;
   readonly app?: string;
   /** How commands are shut in; tried on this machine when not given. */
   readonly confinement?: Confinement;
@@ -176,6 +178,8 @@ export type SessionEvent =
   | { readonly kind: 'later' }
   /** What was said to it and is not in the record yet changed (`spoken`). */
   | { readonly kind: 'spoken'; readonly spoken: readonly Spoken[] }
+  /** Its record could not be written, and `why`; without it, it can be again (`unsaved`). */
+  | { readonly kind: 'unsaved'; readonly why?: string }
   /** The person added a folder beside the project, or took one away (`folders.ts`). */
   | { readonly kind: 'folders'; readonly folders: readonly FolderNow[] }
   /** One of its members' sessions says something (`crew.ts`). */
@@ -205,6 +209,12 @@ export interface Session {
    * that begin one for the picture of the project taken first. Shown meanwhile, so that no one takes them for lost.
    */
   spoken(): readonly Spoken[];
+  /**
+   * Why the record could not be written, when something of the session is missing in it: a turn that could not begin or
+   * whose end is not there, the end of a command. What is missing is written before the next that can be; words the
+   * person said that it could not take wait with those set for later.
+   */
+  unsaved(): string | undefined;
   /**
    * A turn begun by sccode itself (a schedule), with words of the program's: no one typed them now. `continues`: the
    * turn it carries on, cut off when the program stopped with no one watching.
@@ -414,7 +424,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const app = setup.app ?? 'sccode';
   // A copy of the project (`copies.ts`): it works there, and what it learns is about the project itself.
   const copy = copyAt(setup.home, project);
-  const writer: Writer = openWriter(setup.home, id, { kind: 'session', at: clock().toISOString(), format: 1, id, project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), app, parent: setup.member === undefined ? null : { session: setup.member.session, call: setup.member.call, name: setup.member.name }, from: setup.from ?? null }, undefined, had);
+  const writer: Writer = openWriter(setup.home, id, { kind: 'session', at: clock().toISOString(), format: 1, id, project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), app, parent: setup.member === undefined ? null : { session: setup.member.session, call: setup.member.call, name: setup.member.name }, from: setup.from ?? null }, setup.io, had);
   const folder = writer.folder;
   // Whose member it is: as it is opened, or as its record says when a face opens a member's session on its own.
   const head = writer.lines()[0];
@@ -449,7 +459,38 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     spoken = still;
     emit({ kind: 'spoken', spoken });
   };
+  /** Why the record did not take the last fact it did not take; all such reasons since the turn at work began; and why something is missing in it (`Session.unsaved`). */
+  let refused: string | undefined;
+  const refusals = new Set<string>();
+  let unsaved: string | undefined;
+  /** Ends that came while it could not be written, to be written first. */
+  const owed: Draft[] = [];
+  /** What of the last turn is among it: all of it, from its beginning, or its end. */
+  let gap: 'turn' | 'end' | undefined;
+  const missing = (why: string | undefined): void => {
+    if (why === undefined) gap = undefined;
+    if (unsaved === why) return;
+    unsaved = why;
+    emit({ kind: 'unsaved', ...(why === undefined ? {} : { why }) });
+  };
+  let settling = false;
+  /** Writes what is missing in the record; throws while it still cannot be. Of a turn that never began there is nothing to write: whether it can be, the next fact shows (`record`). */
+  const settle = (): void => {
+    if (unsaved === undefined || settling) return;
+    const { length } = writer.lines();
+    settling = true;
+    try {
+      for (; owed.length > 0; owed.shift()) write(owed[0]!);
+      for (const { at: _at, ...fact } of mend(writer.lines(), now(), { why: unsaved, atWork: (id) => inside.has(id) || ownRuns.printed(id) !== undefined })) write(fact);
+      writeSettings();
+    } finally {
+      settling = false;
+    }
+    if (gap !== 'turn' || writer.lines().length > length) missing(undefined);
+  };
   const record = (fact: Fact): Line => {
+    // A turn left open there is closed before anything is written after it.
+    if (unsaved !== undefined && running === undefined) settle();
     // A call's own library calls end with it, given their results before its own; a turn's
     // with the turn; those inside a command that goes on in the background, with that.
     if (fact.kind === 'result') {
@@ -470,8 +511,16 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (fact.kind === 'model') fact = whoAnswered(fact.unseen === undefined ? fact : unseenOnce(fact));
     // A fact made a moment ago may come after facts written since: the record's clock never goes back.
     const at = fact.at < last ? last : fact.at;
-    const line = writer.append(at === fact.at ? fact : ({ ...fact, at } as Fact));
+    let line: Line;
+    try {
+      line = writer.append(at === fact.at ? fact : ({ ...fact, at } as Fact));
+    } catch (error) {
+      refused = error instanceof Error ? error.message : String(error);
+      refusals.add(refused);
+      throw error;
+    }
     if (at > last) last = at;
+    if (gap === 'turn' && !settling) missing(undefined);
     if (line.kind === 'said' && line.who !== 'agent' && line.who !== 'app') later.said([line.text ?? '', ...(line.parts ?? []).map((part) => (part.type === 'text' ? part.text : ''))].join('\n'));
     // A member's result: from now on its spending is read from its record.
     emit({ kind: 'fact', line });
@@ -533,11 +582,20 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** `asked`: from the conversation, in the turn at work. */
   let goalSoon: { text: string; budget: GoalBudget; auto?: boolean; asked?: true } | undefined;
   let verdict: { state: 'done' | 'blocked'; why: string } | undefined;
-  /** Settings changed while a turn ran: written when it ends (`set` lives between turns). */
+  /** Settings changed while a turn ran: written when it ends (`set` lives between turns). And those the record could not take. */
   const unwritten: { what: string; to: unknown; by: 'person' | 'app' }[] = [];
   const set = (what: string, to: unknown, by: 'person' | 'app' = 'person'): void => {
-    if (running === undefined) write({ kind: 'set', what, to, by });
-    else unwritten.push({ what, to, by });
+    if (running !== undefined) return void unwritten.push({ what, to, by });
+    try {
+      write({ kind: 'set', what, to, by });
+    } catch {
+      // It holds all the same, and is written when it can be.
+      unwritten.push({ what, to, by });
+      missing(refused);
+    }
+  };
+  const writeSettings = (): void => {
+    for (; unwritten.length > 0; unwritten.shift()) write({ kind: 'set', ...unwritten[0]! });
   };
 
   const confinement = setup.confinement ?? findConfinement();
@@ -616,7 +674,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
   libraryHands.push(...jobHands(shell.jobs));
   /** The commands the person runs themselves. */
-  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, lines: () => writer.lines(), write: (fact) => void write(fact), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
+  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => (owed.push(fact), missing(refused)), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
   // The browser (this computer's Chrome): pages of this session's own, its profile in the home so sign-ins stay. A
   // member's pages are among its lead's, where the person sees them.
   const browser = browserHands({
@@ -1657,7 +1715,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    */
   const tell = (text: string, wake: boolean, call?: string): void => {
     if (running !== undefined) news.push({ text, wake, ...(call === undefined ? {} : { call }) });
-    else if (wake && stands(call)) void session.run(text, 'app');
+    else if (wake && stands(call)) {
+      // It could not begin, its record not to be written: the news is told with the next that does.
+      void session.run(text, 'app').then(() => gap === 'turn' && news.push({ text, wake: false, ...(call === undefined ? {} : { call }) }));
+    }
     else {
       news.push({ text, wake: false, ...(call === undefined ? {} : { call }) });
       // A goal that waited for it goes on.
@@ -1821,6 +1882,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const turnController = new AbortController();
     controller = turnController;
     pressed = false;
+    refusals.clear();
+    const from = writer.lines().length;
     if (who !== 'app' && only === undefined) speak({ who, text, typedAt: clock().toISOString(), ...(parts === undefined ? {} : { parts }) }, false);
     // A page asked for on the person's words is not held back by what they did before them (`hands/browser/front.ts`).
     if (memberOf === undefined) browser.browsing.spoken(by === 'person' ? 0 : undefined);
@@ -1850,6 +1913,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       await undoing;
       // The library's channel is open before the first command can want it.
       await opening;
+      settle();
       const rebuilt = rebuildNow();
       // After every turn of its own, and after the one it was forked from: the calls of both are in one conversation,
       // and a model service refuses two calls with one id (`c<turn>.<k>`).
@@ -1915,23 +1979,34 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         takeUp();
         if (servicesWait) services.restart();
         servicesWait = false;
-        try {
-          while (unwritten.length > 0) {
-            write({ kind: 'set', ...unwritten[0]! });
-            unwritten.shift();
-          }
-        } catch {
-          // The record cannot be written now (a full disk, or taken over): the settings wait for a later turn's end,
-          // and the faces are still told this one ended.
-        }
+      }
+      const its = writer.lines().slice(from);
+      /** It broke at the record, not beside it, as where a command of the person's could not be written: what is missing there is told, and nothing follows by itself, as it would meet the same. */
+      const broke = end.reason === 'failed' && end.error !== undefined && refusals.has(end.error);
+      if (broke) {
+        const began = its.findLastIndex((line) => line.kind === 'turn-start');
+        gap = began < 0 ? 'turn' : its.slice(began).some((line) => line.kind === 'turn-end') ? undefined : 'end';
+        if (gap !== undefined) missing(end.error);
+        // What the person said that the record does not have waits for them, as words set for later do.
+        later.back();
+        heard = [];
+        afterStop.length = 0;
+      }
+      try {
+        writeSettings();
+      } catch {
+        // The record cannot be written now (a full disk, or taken over): the settings wait until it can be, and the
+        // faces are still told this one ended.
+        missing(refused);
       }
       // What was to begin this turn and never reached the record (it could not be written) is on its way no more.
-      const still = spoken.filter((one) => one.joins || afterStop.some((words) => words.typedAt === one.at));
+      const still = broke ? [] : spoken.filter((one) => one.joins || afterStop.some((words) => words.typedAt === one.at));
       if (still.length < spoken.length) {
         spoken = still;
         emit({ kind: 'spoken', spoken });
       }
       emit({ kind: 'turn', running: false, end, ...(!closing && !pressed && end.reason === 'done' && comesBack() ? { goesOn: true as const } : {}) });
+      if (broke) return end;
       // Stopped while it was wound up: it ended as it did, and what follows waits as after any stop.
       const over: TurnEnd = pressed ? { ...end, reason: 'stopped' } : end;
       const goalGoesOn = afterTurn(over);
@@ -1949,7 +2024,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         // for the person: sent now they would undo the stop, or meet the same failure.
         const well = !closing && (over.reason === 'done' || over.reason === 'cut');
         const next = well ? later.take(undefined, true) : undefined;
-        if (next !== undefined) void session.send(next.text, next.parts);
+        if (next !== undefined) void session.send(next.text, next.parts, 'person');
         // Chosen after the turn's last question.
         else if (wanted !== undefined && !goalGoesOn && !closing) void begin('', 'person', 'app', undefined, undefined, 'change');
         else if (goalGoesOn && waking()) {
@@ -1999,6 +2074,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       return begin(text, who, who, parts);
     },
     spoken: () => spoken,
+    unsaved: () => unsaved,
     members: () => crew?.views() ?? [],
     composition: () => {
       const context = rebuildFor();
@@ -2053,12 +2129,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
     later: () => later.list(),
     sayLater(text, parts) {
-      if (running === undefined) void session.send(text, parts);
+      if (running === undefined) void session.send(text, parts, 'person');
       else later.add(text, parts);
     },
     takeLater(n, say) {
       const taken = later.take(n, say);
-      if (taken !== undefined && say === true) void session.send(taken.text, taken.parts);
+      if (taken !== undefined && say === true) void session.send(taken.text, taken.parts, 'person');
       return taken;
     },
     async compact(words) {
@@ -2074,11 +2150,24 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     steps,
     async again() {
       if (running !== undefined) throw new Error('a turn is running');
+      const [was, whose] = [unsaved, gap];
+      settle();
       const last = transcript(writer.lines()).turns.at(-1);
+      // Its words never reached the record: they are what is asked again.
+      if (whose === 'turn' || (last !== undefined && last.by === 'person' && last.again === undefined && notWritten(last.error) && !last.items.some((item) => item.kind === 'words' && item.who === 'person'))) {
+        const said = later.take(undefined, true);
+        if (said !== undefined) return session.send(said.text, said.parts, 'person');
+        if (was === undefined) throw new Error('the words of the last turn are not there any more');
+      }
+      // No turn has to be asked again: what was missing is in the record now, and a goal goes on.
+      if (was !== undefined && whose !== 'end') {
+        goalTurn();
+        return running ?? { reason: 'done' };
+      }
       if (last === undefined || (last.state !== 'failed' && last.state !== 'lost')) throw new Error('the last turn did not fail');
       // A turn that failed left the conversation at a question to ask, unless words of the answer had come by then; one
       // cut off may have ended anywhere. The model is told what happened: its own words last would be no question.
-      const told = last.state === 'lost' ? `sccode stopped during turn ${String(last.n)} (last seen at ${last.ended ?? last.started}) and runs again; the person asks you to go on from there.` : rebuildNow().messages.at(-1)?.role === 'assistant' ? `Your answer in turn ${String(last.n)} was broken off: the model service failed. The person asks you to go on from there.` : '';
+      const told = last.state === 'lost' ? `sccode stopped during turn ${String(last.n)} (last seen at ${last.ended ?? last.started}) and runs again; the person asks you to go on from there.` : rebuildNow().messages.at(-1)?.role === 'assistant' ? `Your answer in turn ${String(last.n)} was broken off: ${last.failure === undefined && last.error !== undefined ? last.error : 'the model service failed'}. The person asks you to go on from there.` : '';
       return begin(told, 'person', 'app', undefined, undefined, { again: last.n });
     },
     goOn: () => goOnWith(),

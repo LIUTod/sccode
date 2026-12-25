@@ -6,7 +6,7 @@
 
 import { memo, useState } from 'react';
 
-import { canWaitUntil, cutOff, goesOnAt } from '@sccode/session/cutoff';
+import { canWaitUntil, cutOff, goesOnAt, notWritten } from '@sccode/session/cutoff';
 import { goesByItself } from '@sccode/session/goal';
 import type { TurnView } from '@sccode/session/transcript';
 import { tookWords, turnLine } from '@sccode/session/words';
@@ -22,6 +22,7 @@ import { copyText } from './copying.tsx';
 import { tokens } from './meters.ts';
 import { toggleSmallWindow } from './panels.tsx';
 import { getPrefs } from './prefs.ts';
+import { whyOf } from './problems.ts';
 import { openSettings } from './settings/nav.ts';
 import { actions, useStore, type Line } from './store.ts';
 import { modelAsked } from './switches.ts';
@@ -142,6 +143,9 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
   const goes = useCanGoOn(session, turn, last);
   const goesAt = useStore((state) => (last ? goesOnAt(state.sessions[session]?.lines ?? [])?.at : undefined));
   const { title, what, remedy } = failureWords(turn.failure, turn.error);
+  const record = notWritten(turn.error);
+  /** What kept the record from being written, in words. */
+  const why = record ? whyOf(turn.error!).why : undefined;
   // Asked again since, or gone past: what it was in a line.
   if (!last)
     return (
@@ -152,7 +156,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
           {turn.error === undefined ? null : (
             <button type="button" className="link quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
               <Icon name="right" className={open ? 'chev open' : 'chev'} />
-              {t('服务返回的内容')}
+              {record ? t('错误信息') : t('服务返回的内容')}
             </button>
           )}
           {open ? <pre className="failure-said">{turn.error}</pre> : null}
@@ -171,10 +175,11 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
         <span className="when">{[t('失败'), ...(took === undefined ? [] : [took])].join(' · ')}</span>
       </header>
       <p>
+        {why === undefined ? null : t('原因：{why}。', { why })}
         {t(what).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{model}</code>, part]))}
         {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? t('自 {time} 起未能连接。', { time: clock(turn.since) }) : null}
         {turn.steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: turn.steps }) : null}
-        {turn.changed.length === 0 ? t('本轮未修改文件。') : null}
+        {turn.changed.length === 0 && !record ? t('本轮未修改文件。') : null}
       </p>
       {turn.error === undefined ? null : <Raw text={turn.error} name={`${session}:${turn.started}`} />}
       <div className="row start">

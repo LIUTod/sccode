@@ -1,0 +1,326 @@
+/** A record that cannot be written: a full disk, a folder without the right to write. */
+
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { check, type Fact, type Line } from '@sccode/home/format';
+import { openHome, readRecord, sessionFolder } from '@sccode/home/store';
+import type { Confinement } from '@sccode/hands';
+import type { Answer, Failure, Model, Request } from '@sccode/kernel';
+
+import { openHost, type Host } from './host.ts';
+import type { Notice, Request as Asks, Response } from './protocol.ts';
+import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
+import { LONG_MS, posixShell, until } from './testing.ts';
+import { transcript } from './transcript.ts';
+
+const made: string[] = [];
+const open: Session[] = [];
+const hosts: Host[] = [];
+afterAll(async () => {
+  for (const host of hosts) await host.close();
+  for (const session of open) await session.close();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+const FULL = 'the record could not be written (ENOSPC: no space left on device, write)';
+const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
+const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });
+type Step = (request: Request) => Answer | Failure | Promise<Answer | Failure>;
+
+/** `full`: the facts the disk has no room for, by what they are; none at first. */
+function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'sccode-unsaved-'));
+  made.push(root);
+  const project = join(root, 'project');
+  mkdirSync(project);
+  const disk: { full: (fact: Fact) => boolean } = { full: () => false };
+  const model: Model & { requests: Request[] } = {
+    requests: [],
+    async ask(request) {
+      model.requests.push(request);
+      const next = steps.shift();
+      if (next === undefined) throw new Error('the script ran out');
+      return next(request);
+    },
+  };
+  const session = openSession({
+    home: openHome(join(root, '.sccode'), APP_SEED),
+    project,
+    model,
+    confinement: notShutIn,
+    shell: posixShell,
+    env: process.env,
+    timeZone: 'UTC',
+    io: {
+      write(fd, bytes, from, length) {
+        if (disk.full(JSON.parse(bytes.toString('utf8')) as Fact)) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+        return writeSync(fd, bytes, from, length);
+      },
+    },
+    ...more,
+  });
+  open.push(session);
+  const told: SessionEvent[] = [];
+  session.on((event) => told.push(event));
+  return { session, model, disk, told };
+}
+const kinds = (lines: readonly Line[]): string[] => lines.map((line) => (line.kind === 'said' ? `said ${line.who}` : line.kind === 'turn-end' ? `turn-end ${line.reason}` : line.kind));
+const words = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'person' ? [line.text ?? ''] : []));
+
+describe('a record that cannot be written', () => {
+  it('words that would begin a turn: it says why, they wait with those that were to follow, and go when they are sent again', async () => {
+    const { session, model, disk, told } = setup([() => said('Done.'), () => said('Done too.')]);
+    disk.full = () => true;
+    const going = session.send('look into the login');
+    const more = session.send('and the logout');
+    expect(await going).toEqual({ reason: 'failed', error: FULL });
+    await more;
+    expect(session.running).toBe(false);
+    expect(session.unsaved()).toBe(FULL);
+    expect(told).toContainEqual({ kind: 'unsaved', why: FULL });
+    expect(session.spoken()).toEqual([]);
+    expect(session.later().map((one) => one.text)).toEqual(['look into the login', 'and the logout']);
+    expect(model.requests).toHaveLength(0);
+    // Still full: they stay.
+    expect((await session.again()).reason).toBe('failed');
+    expect(session.later().map((one) => one.text)).toEqual(['look into the login', 'and the logout']);
+    disk.full = () => false;
+    expect(await session.again()).toEqual({ reason: 'done' });
+    await until(() => session.later().length === 0 && !session.running);
+    expect(session.unsaved()).toBeUndefined();
+    expect(told.at(-1)).toMatchObject({ kind: 'turn', running: false });
+    expect(told.findLast((event) => event.kind === 'unsaved')).toEqual({ kind: 'unsaved' });
+    expect(words(session)).toEqual(['look into the login', 'and the logout']);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('what comes after the turn that could not begin, as its look at the project, does not take the reason away while nothing can be written', async () => {
+    const tried: string[] = [];
+    const { session, disk, told } = setup([() => said('Done.')], { modelName: 'main (m)' });
+    disk.full = (fact) => (tried.push(fact.kind), true);
+    expect(await session.send('look into the login')).toEqual({ reason: 'failed', error: FULL });
+    expect(await until(() => tried.includes('snapshot'), LONG_MS)).toBe(true);
+    expect(session.unsaved()).toBe(FULL);
+    expect(told.filter((event) => event.kind === 'unsaved')).toEqual([{ kind: 'unsaved', why: FULL }]);
+    // Something of it is written: it can be again, and the words are still there to be sent.
+    disk.full = () => false;
+    session.setMode('read-only');
+    expect(session.unsaved()).toBeUndefined();
+    expect(session.later().map((one) => one.text)).toEqual(['look into the login']);
+    expect(await session.again().catch((error: unknown) => String(error))).toContain('Error');
+  });
+
+  it('a turn under way: it ends with the reason; what it left open in the record is closed before anything follows it', async () => {
+    const { session, model, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'echo hi' } }]), () => said('Went on.'), () => said('Read.')]);
+    disk.full = (fact) => fact.kind === 'result' || fact.kind === 'turn-end';
+    const going = session.send('go');
+    await until(() => session.lines().some((line) => line.kind === 'call'));
+    void session.send('and tell me the time');
+    expect(await going).toEqual({ reason: 'failed', error: FULL });
+    expect(session.unsaved()).toBe(FULL);
+    expect(session.later().map((one) => one.text)).toEqual(['and tell me the time']);
+    expect(transcript(session.lines()).turns.at(-1)).toMatchObject({ n: 1, state: 'running' });
+    await expect(session.again()).rejects.toThrow('ENOSPC');
+    expect(session.unsaved()).toBe(FULL);
+    disk.full = () => false;
+    expect(await session.again()).toEqual({ reason: 'done' });
+    const [first, second] = transcript(session.lines()).turns;
+    expect(first).toMatchObject({ n: 1, state: 'failed', error: FULL });
+    expect(second).toMatchObject({ n: 2, again: 1, state: 'done' });
+    expect(session.lines().find((line) => line.kind === 'result')).toMatchObject({ call: 'c1.1', ok: false, lost: true, text: expect.stringMatching(/^No result: the record could not be written at .+ while this ran; it may have done part of its work\.$/) as unknown });
+    // The words that waited go after it, by themselves.
+    await until(() => words(session).length === 2 && !session.running);
+    expect(model.requests).toHaveLength(3);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('other words sent when there is room again: the turn left open is closed first', async () => {
+    const { session, disk } = setup([() => said('Half.'), () => said('Done.')]);
+    disk.full = (fact) => (fact.kind === 'said' && fact.who === 'agent') || fact.kind === 'turn-end';
+    await session.send('go');
+    disk.full = () => false;
+    expect(await session.send('and now?')).toEqual({ reason: 'done' });
+    expect(kinds(session.lines()).filter((kind) => /^(?:turn|said)/.test(kind))).toEqual(['turn-start', 'said person', 'turn-end failed', 'turn-start', 'said person', 'said agent', 'turn-end done']);
+    expect(session.unsaved()).toBeUndefined();
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('something between the turns, and a second turn that breaks: a turn left open is closed before either', async () => {
+    const { session, disk } = setup([() => said('Half.'), () => said('Half again.'), () => said('Done.')]);
+    const full = (fact: Fact): boolean => (fact.kind === 'said' && fact.who === 'agent') || fact.kind === 'turn-end';
+    disk.full = full;
+    await session.send('go');
+    // A setting holds from when it is made, and is written once it can be.
+    session.setMode('trust');
+    expect([session.mode(), kinds(session.lines()).includes('turn-end failed')]).toEqual(['trust', false]);
+    disk.full = () => false;
+    session.setMode('careful');
+    expect(kinds(session.lines()).slice(-3)).toEqual(['turn-end failed', 'set', 'set']);
+    expect(session.unsaved()).toBeUndefined();
+    disk.full = full;
+    await session.send('again');
+    // Its own end is missing, whatever was closed before it.
+    expect(session.unsaved()).toBe(FULL);
+    disk.full = () => false;
+    expect(await session.again()).toEqual({ reason: 'done' });
+    expect(transcript(session.lines()).turns.map((turn) => turn.state)).toEqual(['failed', 'failed', 'done']);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('news that was to begin a turn is told with the next that does', async () => {
+    const { session, model, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'sleep 0.6; echo ready', background: true, wake: true } }]), () => said('Waiting.'), () => said('Seen.')]);
+    session.setMode('trust');
+    await session.send('go');
+    disk.full = () => true;
+    await until(() => session.unsaved() !== undefined);
+    disk.full = () => false;
+    await session.send('well?');
+    expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain('Background job c1.1');
+  });
+
+  it('the words alone could not be written: the turn has its end in the record, with the reason, and the words wait', async () => {
+    const { session, disk } = setup([() => said('Done.')]);
+    disk.full = (fact) => fact.kind === 'said';
+    expect(await session.send('a long letter')).toEqual({ reason: 'failed', error: FULL });
+    expect(transcript(session.lines()).turns).toMatchObject([{ n: 1, state: 'failed', error: FULL }]);
+    expect(session.unsaved()).toBeUndefined();
+    expect(session.later().map((one) => one.text)).toEqual(['a long letter']);
+    disk.full = () => false;
+    // Asked again, it is those words that are said: without them there is nothing to ask.
+    expect(await session.again()).toEqual({ reason: 'done' });
+    expect(words(session)).toEqual(['a long letter']);
+    expect(session.later()).toEqual([]);
+  });
+
+  it('a command of the person\'s that ended meanwhile: its result is kept, and written with the next that can be', async () => {
+    const { session, disk } = setup([() => said('Done.')]);
+    disk.full = (fact) => fact.kind === 'command-end';
+    session.runOwn('echo made');
+    await until(() => session.unsaved() !== undefined);
+    expect(session.unsaved()).toBe(FULL);
+    disk.full = () => false;
+    await session.again();
+    expect(session.unsaved()).toBeUndefined();
+    expect(session.lines().at(-1)).toMatchObject({ kind: 'command-end', ok: true, text: expect.stringContaining('made') as unknown });
+  });
+
+  it('what of others could not be written while a turn ran is not what the turn failed of: a goal is told that the model failed', async () => {
+    let session: Session | undefined;
+    const steps: Step[] = [
+      async () => {
+        await until(() => session!.unsaved() !== undefined);
+        return { failure: 'refused', message: 'no such model', cost: { in: 1, out: 0 } } as Failure;
+      },
+    ];
+    const its = setup(steps);
+    ({ session } = its);
+    its.disk.full = (fact) => fact.kind === 'command-end';
+    session.runOwn('sleep 0.3; echo made');
+    session.setGoal('ship it', { turns: 5 });
+    await until(() => !session!.running && session!.goal()?.state === 'paused');
+    expect(transcript(session.lines()).turns.at(-1)).toMatchObject({ state: 'failed', error: 'no such model' });
+    expect(session.goal()).toMatchObject({ state: 'paused', why: 'the last turn failed: no such model' });
+    // What is missing is the command's end alone, and still told.
+    expect(session.unsaved()).toBe(FULL);
+    its.disk.full = () => false;
+    await session.again().catch(() => undefined);
+    expect(session.unsaved()).toBeUndefined();
+    expect(kinds(session.lines())).toContain('command-end');
+  });
+
+  it('a goal at work rests with the turn, and goes on after the next', async () => {
+    const { session, disk } = setup([() => said('Step one.'), () => said('Step two.'), () => said('', [{ tool: 'shell', args: { command: 'true' } }])]);
+    session.setGoal('ship it', { turns: 2 });
+    await until(() => session.running);
+    disk.full = () => true;
+    await until(() => !session.running);
+    expect(session.unsaved()).toBe(FULL);
+    disk.full = () => false;
+    expect((await session.again()).reason).toBe('done');
+  });
+});
+
+describe('what a face is told of it', () => {
+  /** A host with a scripted model, and its answers to what a face asks. `shut`: a session's folder is not there to be written, as on a drive that is gone. */
+  async function hosted(answer: (request: Request) => Answer | Promise<Answer>) {
+    const root = mkdtempSync(join(tmpdir(), 'sccode-unsaved-'));
+    made.push(root);
+    const project = join(root, 'project');
+    mkdirSync(project);
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(root, '.sccode'), confinement: notShutIn, connect: () => ({ model: { ask: async (request) => answer(request) } }), shell: posixShell, env: process.env, timeZone: 'UTC' }, (notice) => void notices.push(notice));
+    hosts.push(host);
+    let id = 0;
+    const ask = async <T extends Response>(request: Record<string, unknown>): Promise<T> => (await host.handle({ id: (id += 1), ...request } as Asks)) as T;
+    await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    const home = openHome(join(root, '.sccode'), '');
+    const shut = (one: string, now: boolean): void => {
+      const { lock } = sessionFolder(home, one);
+      renameSync(now ? lock : `${lock}.away`, now ? `${lock}.away` : lock);
+    };
+    const over = (one: string): number => notices.filter((notice) => notice.notice === 'turn' && notice.session === one && !notice.running).length;
+    const later = (one: string): string[] => notices.flatMap((notice) => (notice.notice === 'later' && notice.session === one ? [notice.later.map(({ text }) => text)] : [])).at(-1) ?? [];
+    return { ask, home, session, notices, shut, over, later };
+  }
+
+  it('why, as it happens and to a face that comes later; the words wait; asked again they go, and it is told that nothing is missing', async () => {
+    const { ask, session, notices, shut, over, later } = await hosted(() => said('Done.'));
+    shut(session, true);
+    expect(await ask({ kind: 'send', session, text: 'look into it' })).toMatchObject({ ok: true });
+    await until(() => over(session) === 1);
+    const why = expect.stringMatching(/^the record could not be written \(ENOENT: .+writer\.lock is not there\)$/) as unknown;
+    expect(notices).toContainEqual({ notice: 'unsaved', session, why });
+    expect(later(session)).toEqual(['look into it']);
+    expect(await ask({ kind: 'open', session })).toMatchObject({ unsaved: why, running: false });
+    shut(session, false);
+    expect(await ask({ kind: 'retry-turn', session })).toMatchObject({ done: true });
+    await until(() => over(session) === 2);
+    expect(notices.findLast((notice) => notice.notice === 'unsaved')).toEqual({ notice: 'unsaved', session });
+    expect(later(session)).toEqual([]);
+    const now = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', session });
+    expect(now.unsaved).toBeUndefined();
+    expect(transcript(now.lines).turns).toMatchObject([{ n: 1, state: 'done' }]);
+    // A command of the person's: not begun, it says why; over meanwhile, only its end is missing, and no turn begins for it.
+    shut(session, true);
+    expect(await ask({ kind: 'run-command', session, command: 'true' })).toMatchObject({ ok: false, error: why });
+    shut(session, false);
+    await ask({ kind: 'run-command', session, command: 'sleep 0.3' });
+    shut(session, true);
+    await until(() => notices.at(-1)?.notice === 'unsaved');
+    shut(session, false);
+    expect(await ask({ kind: 'retry-turn', session })).toMatchObject({ done: true });
+    expect(notices.findLast((notice) => notice.notice === 'unsaved')).toEqual({ notice: 'unsaved', session });
+    expect(over(session)).toBe(2);
+  });
+
+  it('a member\'s: the lead is told why, and what the person said to it waits in its own session', async () => {
+    let let_go: (() => void) | undefined;
+    const { ask, home, session, shut, over, later } = await hosted((request) => {
+      const first = request.messages[0]!;
+      if (first.role === 'user' && first.who === 'lead') return let_go === undefined ? new Promise((done) => (let_go = () => done(said('Looked.')))) : said('Looked again.');
+      return request.messages.length > 2 ? said('Ok.') : said('', [{ tool: 'member', args: { name: 'api', task: 'Look around.', wait: false } }]);
+    });
+    await ask({ kind: 'mode', session, mode: 'trust' });
+    await ask({ kind: 'send', session, text: 'Give it out.' });
+    await until(() => let_go !== undefined && over(session) === 1);
+    const { members } = await ask<Extract<Response, { members: unknown }>>({ kind: 'members', session });
+    const member = members[0]!.session;
+    await ask({ kind: 'open', session: member });
+    await ask({ kind: 'send', session: member, text: 'And the tests.' });
+    shut(member, true);
+    let_go!();
+    await until(() => over(member) === 1);
+    expect(later(member)).toEqual(['And the tests.']);
+    expect(await ask({ kind: 'later', session: member })).toMatchObject({ later: [{ text: 'And the tests.' }] });
+    await until(() => readRecord(sessionFolder(home, session)).lines.some((line) => line.kind === 'said' && line.who === 'app' && /api.+failed/s.test(line.text ?? '')));
+    shut(member, false);
+    await ask({ kind: 'later', session: member, say: 1 });
+    await until(() => over(member) === 2);
+    expect(readRecord(sessionFolder(home, member)).lines).toContainEqual(expect.objectContaining({ kind: 'said', who: 'person', text: 'And the tests.' }));
+  });
+});

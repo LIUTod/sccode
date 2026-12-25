@@ -69,13 +69,13 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
   };
 
   record({ kind: 'turn-start', n, after: start.after, by: start.by, ...(start.continues === undefined ? {} : { continues: start.continues }), ...(start.again === undefined ? {} : { again: start.again }) });
-  if (start.handed !== undefined) record({ kind: 'said', who: 'app', text: start.handed.text, file: start.handed.file, imported: start.handed.imported });
-  if (start.said !== undefined) {
-    const { who, text, parts } = start.said;
-    record({ kind: 'said', who, ...(text === undefined ? {} : { text }), ...(parts === undefined ? {} : { parts: [...parts] }) });
-  }
 
   try {
+    if (start.handed !== undefined) record({ kind: 'said', who: 'app', text: start.handed.text, file: start.handed.file, imported: start.handed.imported });
+    if (start.said !== undefined) {
+      const { who, text, parts } = start.said;
+      record({ kind: 'said', who, ...(text === undefined ? {} : { text }), ...(parts === undefined ? {} : { parts: [...parts] }) });
+    }
     for (;;) {
       if (signal.aborted) return end('stopped', { by: 'person' });
       if (!world.person.canSpend()) return end('budget');

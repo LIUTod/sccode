@@ -1,7 +1,7 @@
 /** The main process's part of one area: steps as they run, background commands, failures and retries. */
 
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { renameSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 
 import type { MainKit } from './kit.ts';
 
@@ -50,6 +50,12 @@ export function work(kit: MainKit): void {
     if (window === undefined) return;
     usual ??= [window.getSize()[0]!, window.getSize()[1]!];
     window.setSize(typeof width === 'number' ? width : usual[0], typeof height === 'number' ? height : usual[1]);
+  });
+  // The record of a session that cannot be written, as on a drive that is gone, and one that can be again.
+  kit.answer('work.shut', (session: unknown, shut: unknown) => {
+    const lock = join(kit.home, 'sessions', basename(String(session)), 'writer.lock');
+    if (shut === true) renameSync(lock, `${lock}.away`);
+    else renameSync(`${lock}.away`, lock);
   });
   const numbers: Record<string, unknown> = {};
   kit.answer('work.numbers', (name: unknown, value: unknown) => {

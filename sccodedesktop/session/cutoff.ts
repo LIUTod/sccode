@@ -28,6 +28,9 @@ export function cutOff(turn: Pick<TurnView, 'state' | 'endedBy' | 'failure' | 's
   return turn.state === 'failed' && turn.failure !== undefined && PASSES[turn.failure] !== undefined ? 'service' : undefined;
 }
 
+/** Whether what ended a turn is that the session's record could not be written (`home/store/records.ts`). */
+export const notWritten = (error: string | undefined): boolean => error !== undefined && /^the record could not be written |^this session was taken over by another sccode/.test(error);
+
 /** How far ahead a turn can be set to go on by itself: after a restart, records that have not moved for longer are not looked at. */
 export const MOST_AHEAD_MS = 48 * 3600 * 1000;
 

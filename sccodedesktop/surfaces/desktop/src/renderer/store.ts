@@ -7,6 +7,7 @@
 
 import { useSyncExternalStore } from 'react';
 
+import { notWritten } from '@sccode/session/cutoff';
 import type { FolderNow } from '@sccode/session/requests/folders';
 import { spokenAfter, type Spoken } from '@sccode/session/spoken';
 import type { Asked, Attachment, Carried, GivenAnswer, MemberView, Notice, Request, Response, SessionSummary, SettingsView, Thinking } from '@sccode/session/protocol';
@@ -23,6 +24,7 @@ import { docks, folded, openAt, putAt, putDown, standsAt, takenFrom, waits, wide
 import { back, closed, lately, type Closed } from './lasttabs.ts';
 import { getPrefs } from './prefs.ts';
 import { connectClient, cutOff, failure, type Asking } from './client.ts';
+import { failureWords } from './failures.ts';
 import { whyOf } from './problems.ts';
 import { t } from './i18n.ts';
 import { HANDOFF } from './meters.ts';
@@ -46,6 +48,8 @@ export interface SessionState {
   readonly lines: readonly Line[];
   /** What was said to it and is not in the record yet, in order. */
   readonly spoken: readonly Spoken[];
+  /** Why its record could not be written, while something of it is missing there. */
+  readonly unsaved?: string | undefined;
   readonly running: boolean;
   /** Between its turns: something at work in it begins the next one when it ends. */
   readonly goesOn: boolean;
@@ -463,6 +467,7 @@ const fromOpen = (answer: Extract<Response, { lines: unknown }>, unread = false)
     folders: answer.folders,
     lines: answer.lines,
     spoken: answer.spoken ?? [],
+    unsaved: answer.unsaved,
     running: answer.running,
     goesOn: false,
     mode: answer.mode,
@@ -568,6 +573,8 @@ function heard(notice: Notice): void {
       return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { folders: notice.folders });
     case 'spoken':
       return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { spoken: notice.spoken });
+    case 'unsaved':
+      return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { unsaved: notice.why });
     case 'model': {
       if (state.sessions[notice.session] === undefined) return;
       if (notice.model !== undefined && notice.window !== undefined) return patchSession(notice.session, { model: notice.model, window: notice.window });
@@ -594,7 +601,7 @@ function heard(notice: Notice): void {
       // A member's end is its lead's news. Where it goes on, what was asked for is not done yet.
       if (!notice.running && notice.end !== undefined && notice.end.reason !== 'stopped' && !(goesOn && notice.end.reason === 'done') && state.sessions[notice.session]?.member === undefined) {
         const end = notice.end;
-        tell('tellDone', notice.session, end.reason === 'done' ? t('已完成') : end.reason === 'budget' ? t('预算已用完，已停止') : end.reason === 'cut' ? t('回复被截断，已停止') : t('未完成：{error}', { error: end.error ?? t('发生错误') }));
+        tell('tellDone', notice.session, end.reason === 'done' ? t('已完成') : end.reason === 'budget' ? t('预算已用完，已停止') : end.reason === 'cut' ? t('回复被截断，已停止') : t('未完成：{error}', { error: notWritten(end.error) ? t(failureWords(end.failure, end.error).title) : (end.error ?? t('发生错误')) }));
       }
       return;
     }

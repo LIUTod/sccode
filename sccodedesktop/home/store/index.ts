@@ -12,8 +12,8 @@ export { readSkillSettings, setSkill, skillKey, type SkillSettings, type SkillSo
 export { addSchedule, badEvery, DEFAULT_RUN_BUDGET, due, LATE_MS, latest, localZone, markMissed, markRan, next, readSchedules, removeSchedule, settleAfterSleep, type Every, type Schedule, changeSchedule, lastRuns, noteRun, noteRunEnds, readRuns, startOf, type RunEnd, type ScheduleChange, type ScheduleRun } from './schedules.ts';
 export { BadSettings, changeModels, homeModels, readModels, type Models, type ModelSettings, type RawModels } from './models.ts';
 export { holderGone, nameThisProcess, startedAt, thisProcess, type Holder } from './holder.ts';
-export { guardIn, holds, letGo, takeLock } from './lock.ts';
-export { Busy, lastTurn, listSessions, mend, openWriter, readRecord, sessionFolder, sessionId, type LastTurn, type ReadRecord, type SessionFolder, type Writer } from './records.ts';
+export { guardIn, letGo, takeLock } from './lock.ts';
+export { Busy, lastTurn, listSessions, mend, openWriter, readRecord, sessionFolder, sessionId, type LastTurn, type ReadRecord, type SessionFolder, type Writer, type WriterIo } from './records.ts';
 export { writeSecret } from './secret.ts';
 export { renameOver, renameOverSoon } from './over.ts';
 export { keepPrograms, knownPrograms, movePrograms } from './programs.ts';

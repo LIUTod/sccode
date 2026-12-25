@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { mends, readLines, writeLine, type Fact, type Line, type Read, type TurnBy, type TurnReason } from '../format/index.ts';
 import { thisProcess } from './holder.ts';
 import type { Home } from './home.ts';
-import { guardIn, holds, letGo, takeLock } from './lock.ts';
+import { guardIn, letGo, lost, takeLock } from './lock.ts';
 
 /** `20261217T073012Z-7f3a`: when it began, and four random characters. Sorting by name is sorting by time. */
 export function sessionId(now: Date): string {
@@ -189,7 +189,9 @@ function writerOf(folder: SessionFolder, token: string, fd: number, put: NonNull
     lines: () => lines,
     append(fact) {
       if (!open) throw new Error('this session is closed');
-      if (!holds(folder.lock, token)) throw new Error('this session was taken over by another sccode: nothing more is written here');
+      const without = lost(folder.lock, token);
+      if (without === 'taken') throw new Error('this session was taken over by another sccode: nothing more is written here');
+      if (without !== undefined) throw new Error(`the record could not be written (${without.why})`);
       const bytes = Buffer.from(`${cut ? '\n' : ''}${writeLine(fact)}`);
       let done = 0;
       try {
@@ -236,8 +238,11 @@ function writerOf(folder: SessionFolder, token: string, fd: number, put: NonNull
  * What a crash left unfinished: a turn begun and never ended. Each call without a result gets
  * one (`lost`), saying what is known: the lock had let it through, so it may have done part of its work; or it never
  * got that far. The turn gets an end (`lost`, by the app). So does each command of the person's without one.
+ *
+ * `alive`: the same for a session that went on running while its record could not be written: why it could not be, and
+ * what of it is still at work, which has its end to come.
  */
-export function mend(lines: readonly Line[], now = new Date()): Fact[] {
+export function mend(lines: readonly Line[], now = new Date(), alive?: { readonly why: string; readonly atWork: (id: string) => boolean }): Fact[] {
   let open: number | undefined;
   /** Calls without a result, by what they are called inside. */
   const pending = new Map<string, string | undefined>();
@@ -265,15 +270,17 @@ export function mend(lines: readonly Line[], now = new Date()): Fact[] {
     else if (line.kind === 'command-end') commands.delete(line.id);
   }
   const at = now.toISOString() > last ? now.toISOString() : last;
-  const ends = [...commands].map((id): Fact => ({ kind: 'command-end', at, id, ok: false, text: `(no result: sccode stopped at ${last} while this ran)`, lost: true }));
+  const what = alive === undefined ? 'sccode stopped' : 'the record could not be written';
+  const over = (id: string): boolean => alive?.atWork(id) !== true;
+  const ends = [...commands].filter(over).map((id): Fact => ({ kind: 'command-end', at, id, ok: false, text: `(no result: ${what} at ${last} while this ran)`, lost: true }));
   const lost = (call: string): string =>
-    through.has(call) ? `No result: sccode stopped at ${last} while this ran; it may have done part of its work.` : `Not run: sccode stopped at ${last}, before this began.`;
-  const results = (calls: readonly [string, string | undefined][]): Fact[] => [...calls].reverse().map(([call]): Fact => ({ kind: 'result', at, call, ok: false, text: lost(call), lost: true }));
+    through.has(call) ? `No result: ${what} at ${last} while this ran; it may have done part of its work.` : `Not run: ${what} at ${last}, before this began.`;
+  const results = (calls: readonly [string, string | undefined][]): Fact[] => calls.filter(([call]) => over(call)).reverse().map(([call]): Fact => ({ kind: 'result', at, call, ok: false, text: lost(call), lost: true }));
   if (open === undefined) return [...ends, ...results(loose())];
   return [
     ...ends,
     // Latest first: a nested call ends before the call it came from.
     ...results([...pending]),
-    { kind: 'turn-end', at, n: open, reason: 'lost', by: 'app' },
+    alive === undefined ? { kind: 'turn-end', at, n: open, reason: 'lost', by: 'app' } : { kind: 'turn-end', at, n: open, reason: 'failed', error: alive.why },
   ];
 }

@@ -151,6 +151,10 @@ export const words: Readonly<Record<string, string>> = {
   '模型服务不接受该请求，常见于模型与接口不兼容。更换模型后重试。': 'The model service does not accept this request, which is common when the model and the API do not match. Change the model and retry.',
   执行失败: 'Failed',
   '本轮因错误中止，原因见下方。': 'An error ended this turn; the reason is below.',
+  会话记录无法写入: 'The session’s record cannot be written',
+  '原因：{why}。': 'Reason: {why}. ',
+  '会话在此停止，之后的内容未保存。排除原因后重试。': 'The session stopped here, and what came after was not saved. Retry once that is resolved.',
+  错误信息: 'Error message',
 
   // Background commands
   后台命令: 'Background commands',

@@ -109,7 +109,8 @@ export function pieceOf(path: string, before?: number): OutputPiece {
 /** Begun, or refused with why; how it ends is told as any turn's end is. */
 const begun = (session: Session, turn: Promise<unknown>): Promise<{ readonly done: true }> =>
   new Promise((done, refused) => {
-    turn.catch(refused);
+    // It may be over at once: there was only something left to write.
+    turn.then(() => done({ done: true }), refused);
     queueMicrotask(() => session.running && done({ done: true }));
   });
 

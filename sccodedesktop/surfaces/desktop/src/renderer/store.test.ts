@@ -511,7 +511,7 @@ describe('a turn that ended while something at work in it is to begin the next',
     await answers(port);
     await actions.open('b');
     const over = (more: object = {}): void => port.give({ notice: 'turn', session: 'a', running: false, end: { reason: 'done' }, ...more });
-    return { port, said, over, its: () => (({ running, goesOn, unread }) => ({ running, goesOn, unread }))(getState().sessions['a']!) };
+    return { port, said, over, state: () => getState().sessions['a']!, its: () => (({ running, goesOn, unread }) => ({ running, goesOn, unread }))(getState().sessions['a']!) };
   };
 
   it('is not said to be done until the turn that nothing follows', async () => {
@@ -531,6 +531,16 @@ describe('a turn that ended while something at work in it is to begin the next',
     expect(its()).toMatchObject({ goesOn: true, unread: false });
     port.give({ notice: 'doing', session: 'a', doing: null });
     expect([said, its()]).toEqual([[], { running: false, goesOn: false, unread: true }]);
+  });
+
+  it('one that ended because its record could not be written: why, in the window\'s words, and in its session until it can be', async () => {
+    const { port, said, over, state } = await away();
+    const why = 'the record could not be written (ENOSPC: no space left on device, write)';
+    port.give({ notice: 'unsaved', session: 'a', why });
+    over({ end: { reason: 'failed', error: why } });
+    expect([said, state().unsaved]).toEqual([['未完成：会话记录无法写入'], why]);
+    port.give({ notice: 'unsaved', session: 'a' });
+    expect(state().unsaved).toBeUndefined();
   });
 
   it('a turn that failed is told of all the same', async () => {

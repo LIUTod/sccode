@@ -595,7 +595,7 @@ export function Composer() {
       {active === BENCH ? null : <CopyLine key={`copy-${active}`} session={active} />}
       {active === BENCH ? null : <TodoStrip key={active} id={active} />}
       {active === BENCH ? null : <AsideCard key={`aside-${active}`} session={active} />}
-      {active === BENCH || member !== undefined ? null : (
+      {active === BENCH ? null : (
         <Queue
           key={`queue-${active}`}
           session={active}

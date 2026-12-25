@@ -57,6 +57,8 @@ export const words: Readonly<Record<string, string>> = {
   该定时任务已不存在: 'the scheduled task no longer exists',
   该成员已停止运行: 'the member is no longer running',
   '最近一轮未失败，无需重试': 'the last turn did not fail; no retry is needed',
+  '该消息已不在，请重新输入': 'that message is not there any more; type it again',
+  '此会话已由另一个 sccode 接管': 'another sccode has taken over this session',
   该终端已关闭: 'the terminal is closed',
   '本机没有此 Shell': 'this shell is not available on this computer',
   该提问已结束: 'the side question is over',

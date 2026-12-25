@@ -535,7 +535,12 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
 /** The turns of what a fork carries on from, read once. */
 const carriedTurns = new WeakMap<object, readonly TurnView[]>();
 
-type Shown = Pick<SessionState, 'id' | 'project' | 'running' | 'member' | 'carried' | 'lines' | 'spoken' | 'model'>;
+type Shown = Pick<SessionState, 'id' | 'project' | 'running' | 'member' | 'carried' | 'lines' | 'spoken' | 'unsaved' | 'model'>;
+
+/** Its record could not be written: a turn whose end is missing there is over all the same. */
+const ended = (turn: TurnView, unsaved: string | undefined): TurnView => ({ ...turn, ...(unsaved === undefined ? { state: 'lost' } : { state: 'failed', error: unsaved }) });
+/** Nothing of a turn is there to say it at: it could not begin, or what is missing was no turn's. */
+const nowhere = (unsaved: string): TurnView => ({ n: 0, after: 0, by: 'person', state: 'failed', error: unsaved, started: '', items: [], steps: 0, tokens: 0, changed: [] });
 
 /** Of the rows of words on their way into the record. */
 const GOING = 'going:';
@@ -627,7 +632,10 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
       of: inLine?.of,
       ...(steps === undefined ? {} : { find: () => workWords(steps.calls, session.project) }),
     });
-  } else entries.push(...spoken.slice(first));
+  } else {
+    entries.push(...spoken.slice(first));
+    if (session.unsaved !== undefined && last?.error !== session.unsaved) entries.push({ key: 'unsaved', kind: 'ended', said: false, guess: 130, body: <FailureCard turn={nowhere(session.unsaved)} last={session.member === undefined} /> });
+  }
   // Keys and the model's questions wait in the input (composer.tsx); the record keeps what was answered.
   return entries;
 }
@@ -687,6 +695,7 @@ export function Conversation({ id }: { readonly id: string }) {
   const member = useStore((state) => state.sessions[id]?.member);
   const carried = useStore((state) => state.sessions[id]?.carried);
   const spoken = useStore((state) => state.sessions[id]?.spoken ?? NONE_SPOKEN);
+  const unsaved = useStore((state) => state.sessions[id]?.unsaved);
   /** The model asked next; none while the person is to choose one, and none of a member's: it is its lead's. */
   const model = useStore((state) => (state.sessions[id] === undefined || state.sessions[id].member !== undefined || modelIn(state, id).gone ? '' : state.sessions[id].model));
   /** The conversation it was brought in with, and what of it is open (`imported.ts`). */
@@ -716,10 +725,12 @@ export function Conversation({ id }: { readonly id: string }) {
 
   const entries = useMemo(() => {
     if (lines === undefined) return [];
-    const { turns, undos, restores } = transcriptOf(lines);
-    const own = entriesOf({ id, project, running, member, carried, lines, spoken, model }, turns, undos, restores, speaking, asking);
+    const { turns: read, undos, restores } = transcriptOf(lines);
+    const open = running ? undefined : read.at(-1);
+    const turns = open?.state === 'running' ? [...read.slice(0, -1), ended(open, unsaved)] : read;
+    const own = entriesOf({ id, project, running, member, carried, lines, spoken, unsaved, model }, turns, undos, restores, speaking, asking);
     return brought === undefined ? own : [...importedEntries(brought, reading, turns.length > 0 || carried !== undefined), ...own];
-  }, [id, project, running, member, carried, lines, spoken, model, speaking, asking, brought, reading]);
+  }, [id, project, running, member, carried, lines, spoken, unsaved, model, speaking, asking, brought, reading]);
 
   const { density } = usePrefs();
   const rows = useMemo(() => {

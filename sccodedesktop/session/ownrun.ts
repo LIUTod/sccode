@@ -31,6 +31,8 @@ export function openOwnRuns(setup: {
   readonly env?: Environment;
   readonly lines: () => readonly Line[];
   readonly write: (fact: Draft<CommandFact> | Draft<CommandEndFact>) => void;
+  /** An end the record could not take: it is written when it can be. */
+  readonly owed: (fact: Draft<CommandEndFact>) => void;
   /** What one prints, as it comes. */
   readonly heard: (id: string, text: string) => void;
 }): OwnRuns {
@@ -68,11 +70,13 @@ export function openOwnRuns(setup: {
         .then((result) => {
           const by = controller.signal.aborted ? running.get(id)?.by : undefined;
           running.delete(id);
-          setup.write({ kind: 'command-end', id, ok: result.ok, ...(result.text === undefined ? {} : { text: result.text }), ...(result.file === undefined ? {} : { file: result.file }), ms: Date.now() - began, ...(by === undefined ? {} : { stopped: by }) });
-        })
-        .catch(() => {
-          // The record cannot be written now (a full disk, or taken over): it says so as it is opened again (`mend`).
-          running.delete(id);
+          const end = { kind: 'command-end', id, ok: result.ok, ...(result.text === undefined ? {} : { text: result.text }), ...(result.file === undefined ? {} : { file: result.file }), ms: Date.now() - began, ...(by === undefined ? {} : { stopped: by }) } as const;
+          try {
+            setup.write(end);
+          } catch {
+            // The record cannot be written now (a full disk, or taken over).
+            setup.owed(end);
+          }
         });
       running.set(id, { controller, by: 'person', printed: '', ended });
       return id;

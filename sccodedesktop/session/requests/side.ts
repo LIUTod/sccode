@@ -108,8 +108,12 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
           return { kept };
         }
         case 'later': {
-          const session = parts.known(request.session);
+          const of = parts.leadOf(request.session);
+          const session = of === undefined ? parts.known(request.session) : parts.known(of.lead).at(request.session);
           const { add } = request;
+          // A member that is not at work: nothing waits to be said to it.
+          if (session === undefined && add === undefined) return { later: [] };
+          if (session === undefined) throw new Error(`member ${of!.name} is not at work`);
           if (add !== undefined) session.sayLater(add.text, parts.attach(session, add.attachments ?? []));
           const named = request.drop ?? request.say;
           // Not waiting any more: they went as the person reached for them.
@@ -119,7 +123,8 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
       }
     },
     heard(session, event) {
-      if (event.kind === 'later') parts.tell({ notice: 'later', session: session.id, later: laterOf(session) });
+      const [from, its] = event.kind === 'member' ? [session.at(event.member), event.event] : [session, event];
+      if (its.kind === 'later' && from !== undefined) parts.tell({ notice: 'later', session: from.id, later: laterOf(from) });
     },
     async leaves(session) {
       for (const [id, one] of open) {

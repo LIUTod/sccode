@@ -10,6 +10,8 @@ describe('why something could not be done', () => {
     // The program's own sentence, said whole: not once more in English.
     expect(whyOf('session 20261223T01 is not among the deleted ones')).toEqual({ why: '该会话已彻底删除' });
     expect(whyOf('session 20261223T01 is not open').why).toBe('该会话不存在或已关闭');
+    expect(whyOf('the record could not be written (ENOSPC: no space left on device, write)').why).toBe('磁盘空间不足');
+    expect(whyOf('this session was taken over by another sccode: nothing more is written here')).toEqual({ why: '此会话已由另一个 sccode 接管' });
   });
   it('leaves out what the bridge to the main process puts before it', () => {
     expect(whyOf("Error: Error invoking remote method 'sccode:call': Error: ENOSPC: no space left on device, write").raw).toBe('ENOSPC: no space left on device, write');
