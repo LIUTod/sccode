@@ -153,7 +153,7 @@ describe('the service', () => {
     end!(words('Two.'));
     await until(() => asked === 3);
     const closed = next.close();
-    end!(words(''));
+    end!(words('Three.'));
     await closed;
   });
 

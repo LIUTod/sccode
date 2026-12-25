@@ -1,6 +1,6 @@
 /** Background jobs: started by the model or moved there past the default time; their end is news for the model. */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,7 @@ import { openHome, openHistory, type History } from '@sccode/home/store';
 import { real, type Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
+import { openLater } from './later.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { LONG_MS, posixShell } from './testing.ts';
 
@@ -130,6 +131,63 @@ describe('background jobs', () => {
     expect(appSaid(session.lines())).toEqual([expect.stringMatching(/^Background job c1\.1 ended with exit code 0/)]);
   });
 
+  it('moved there by its time, the model waiting for it: its end begins a turn, and the work goes on', async () => {
+    const { session, requests, project } = setup([() => shell({ command: 'while [ ! -e go ]; do sleep 0.05; done; echo passed' }), () => said('The tests still run.'), () => said('They passed.')], { defaultTimeout: 0.3 });
+    await session.send('Run the tests, then tell me.');
+    expect(resultOf(session.lines(), 'c1.1')).toContain('it goes on in the background as job c1.1');
+    writeFileSync(join(project, 'go'), '');
+    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length === 2);
+    expect(session.lines().filter((line) => line.kind === 'turn-start')[1]).toMatchObject({ by: 'app' });
+    expect(JSON.stringify(requests.at(-1)!.messages)).toContain('It ended with:\\npassed');
+  });
+
+  it('of a turn the person stopped, its end begins none', async () => {
+    let stop = (): void => undefined;
+    const { session, project } = setup([
+      () => shell({ command: 'while [ ! -e go ]; do sleep 0.05; done; echo passed' }),
+      () => (stop(), said('Never seen.')),
+    ], { defaultTimeout: 0.3 });
+    stop = () => session.stop();
+    expect(await session.send('Run the tests.')).toMatchObject({ reason: 'stopped' });
+    writeFileSync(join(project, 'go'), '');
+    await until(() => session.jobList()[0]?.ended !== undefined);
+    await new Promise((wait) => setTimeout(wait, 200));
+    expect(session.lines().filter((line) => line.kind === 'turn-start')).toHaveLength(1);
+  });
+
+  it('what is said while it works outlives sccode ending there: opened again, the words wait', async () => {
+    const { session, project } = setup([() => shell({ command: 'while [ ! -e go ]; do sleep 0.05; done' }), () => said('With tabs.')]);
+    const turn = session.send('Format it.');
+    await until(() => session.lines().some((line) => line.kind === 'gate'));
+    void session.send('Use tabs, not spaces.');
+    // As a crash leaves the session's folder.
+    const left = JSON.parse(readFileSync(join(session.folder.dir, 'later.json'), 'utf8')) as { text: string }[];
+    expect(left.map(({ text }) => text)).toEqual(['Use tabs, not spaces.']);
+    // What a session opened on that file has: waiting, with a number of its own.
+    const copy = join(session.folder.dir, 'as-left.json');
+    writeFileSync(copy, JSON.stringify(left));
+    const reopened = openLater(copy, () => undefined);
+    expect(reopened.list()).toEqual([{ n: 1, text: 'Use tabs, not spaces.' }]);
+    // Said, and the same words once more: the record of the first leaves the second.
+    reopened.take(1, true);
+    reopened.saying('Use tabs, not spaces.');
+    reopened.saying('Use tabs, not spaces.');
+    reopened.said('Use tabs, not spaces.');
+    expect(JSON.parse(readFileSync(copy, 'utf8'))).toHaveLength(1);
+    reopened.said('Use tabs, not spaces.');
+    expect(existsSync(copy)).toBe(false);
+    writeFileSync(join(project, 'go'), '');
+    await turn;
+    expect(existsSync(join(session.folder.dir, 'later.json'))).toBe(false);
+    expect(session.later()).toEqual([]);
+  });
+
+  it('a time in milliseconds is refused, not taken for hours', async () => {
+    const { session } = setup([() => shell({ command: 'sleep 60', timeout: 120_000 }), () => said('In seconds, then.')]);
+    await session.send('Wait.');
+    expect(resultOf(session.lines(), 'c1.1')).toBe('Not run: timeout is in seconds, 3600 at most.');
+  });
+
   it('begun in a turn that was undone: its end begins no turn and is not told; gone back to that turn, it is', async () => {
     const { session, requests, project } = setup([
       () => shell({ command: 'while [ ! -e go ]; do sleep 0.05; done; echo ready', background: true, wake: true }),
@@ -154,7 +212,7 @@ describe('background jobs', () => {
     const { session } = setup([() => shell({ command: 'echo first; sleep 1.5; echo second' }), () => shell({ command: 'sleep 3', timeout: 1 }), () => said('Done.')], { defaultTimeout: 0.5 });
     await session.send('Run both.');
     const moved = resultOf(session.lines(), 'c1.1');
-    expect(moved).toMatch(/^first\n\(still running after 0\.5 s: it goes on in the background as job c1\.1; its whole output is in .*c1\.1\.txt, and you are told when it ends\)$/);
+    expect(moved).toMatch(/^first\n\(still running after 0\.5 s: it goes on in the background as job c1\.1; its whole output is in .*c1\.1\.txt, and you are told when it ends, by a turn of its own if none runs then\)$/);
     expect(session.lines().find((line) => line.kind === 'result' && line.call === 'c1.1')).toMatchObject({ ok: true });
     expect(resultOf(session.lines(), 'c1.2')).toContain('(stopped after 1 s: it ran past its time)');
     // Its file holds all of it: what came before it was moved too.

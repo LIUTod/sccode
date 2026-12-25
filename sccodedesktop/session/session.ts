@@ -162,7 +162,8 @@ export type ModelChange = 'taken' | 'replaced' | { readonly stays: 'stopped' | '
 export type SessionEvent =
   | { readonly kind: 'fact'; readonly line: Line }
   | { readonly kind: 'live'; readonly event: Live }
-  | { readonly kind: 'turn'; readonly running: boolean; readonly end?: TurnEnd }
+  /** `goesOn`: it ended, and something it left at work begins the next when that ends. */
+  | { readonly kind: 'turn'; readonly running: boolean; readonly end?: TurnEnd; readonly goesOn?: true }
   /** Background jobs of this session running now: started, or one ended. */
   | { readonly kind: 'jobs'; readonly running: number }
   /** An outside service of this session as it stands now: starting, there, or not, with why. */
@@ -1611,8 +1612,15 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let news: { readonly text: string; readonly wake: boolean; readonly call?: string }[] = [];
   /** Whether what this call began belongs to the conversation as it stands: that of a turn undone since does not. */
   const stands = (call: string | undefined): boolean => call === undefined || standingTurns(writer.lines()).has(Number(/^c(\d+)/.exec(call)?.[1]));
-  /** Something at work whose end is to begin a turn. */
-  const waking = (): boolean => shell.jobs.list().some((job) => job.wake && job.ended === undefined && stands(job.id)) || crew?.wakes() === true;
+  /** Something at work whose end is to begin a turn, as the model asked: a command moved to the background may be a server, which never ends. */
+  const waking = (): boolean => shell.jobs.list().some((job) => job.wake && job.moved === undefined && job.ended === undefined && stands(job.id)) || crew?.wakes() === true;
+  /** Whether something at work, or ended just now, begins the next turn: a command that went to the background by its time too. */
+  const comesBack = (): boolean => waking() || shell.jobs.list().some((job) => job.wake && job.ended === undefined && stands(job.id)) || news.some((one) => one.wake && stands(one.call));
+  /** The person ended the last turn themselves: nothing it left at work begins another. */
+  const letLie = (): boolean => {
+    const last = writer.lines().findLast((line) => line.kind === 'turn-end');
+    return last?.kind === 'turn-end' && last.reason === 'stopped';
+  };
   /**
    * `wake`: it begins a turn of the program's when none runs, or, come as one was ending, once that one has ended.
    * `call`: what it is the end of; from a turn undone since, it is kept for when the conversation is back there.
@@ -1690,7 +1698,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         return outcome;
       },
     },
-    hands: { offered: () => stoppable, find: () => undefined },
+    hands: {
+      offered: () => stoppable,
+      find: () => undefined,
+      elsewhere: (name) => (ownLibrary().some((hand) => hand.name === name) ? `It is in the library: \`sccode call ${name} '<json arguments>'\` in the shell, or sccode.call("${name}", args) in Python.` : undefined),
+    },
     context: () => {
       beforeAsking();
       return context();
@@ -1888,7 +1900,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         spoken = still;
         emit({ kind: 'spoken', spoken });
       }
-      emit({ kind: 'turn', running: false, end });
+      emit({ kind: 'turn', running: false, end, ...(!closing && !pressed && end.reason === 'done' && comesBack() ? { goesOn: true as const } : {}) });
       // Stopped while it was wound up: it ended as it did, and what follows waits as after any stop.
       const over: TurnEnd = pressed ? { ...end, reason: 'stopped' } : end;
       const goalGoesOn = afterTurn(over);
@@ -1898,7 +1910,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         // Told as one, with the turn they begin.
         spoken = [];
         const parts = late.flatMap((word) => word.parts ?? []);
-        void session.send(late.map((word) => word.text).filter((text) => text !== '').join('\n\n'), parts.length === 0 ? undefined : parts, late.every((word) => word.who === 'person') ? 'person' : undefined);
+        const text = late.map((word) => word.text).filter((one) => one !== '').join('\n\n');
+        later.said(text);
+        void session.send(text, parts.length === 0 ? undefined : parts, late.every((word) => word.who === 'person') ? 'person' : undefined);
       } else {
         // Words set for after this turn: the next in order, when it ended as it should. Stopped or failed, they wait
         // for the person: sent now they would undo the stop, or meet the same failure.
@@ -1936,6 +1950,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     send(text, parts, by) {
       // A member's task is the lead's words, not the person's; the person may speak to it too, and says so.
       const who = memberOf === undefined ? 'person' : (by ?? 'lead');
+      if (who === 'person') later.saying(text, parts);
       if (running !== undefined) {
         const words: (typeof heard)[number] = { who, text, typedAt: clock().toISOString(), ...(parts === undefined || parts.length === 0 ? {} : { parts }) };
         if (controller?.signal.aborted === true) {
@@ -2317,13 +2332,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const told = shell.jobs.news(job.id);
     if (told !== undefined && !writer.lines().some((line) => line.kind === 'said' && line.who === 'app' && line.text?.includes(`Background job ${job.id} `) === true)) news.push({ text: told, wake: false, call: job.id });
   }
+  for (const one of crew?.untold() ?? []) news.push({ ...one, wake: false });
   shell.jobs.onEnd((job, told) => {
     try {
       endInside(job.id);
     } catch {
       // The record cannot be written now: they were ended all the same, and a later opening says so.
     }
-    if (!closing) tell(told, job.wake && !endedQuietly.has(job.id), job.id);
+    if (!closing) tell(told, job.wake && !endedQuietly.has(job.id) && (running !== undefined || !letLie()), job.id);
   });
 
   return session;

@@ -142,7 +142,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
   return {
     name: 'shell',
     description:
-      'Run a command in a new shell in the project; nothing carries over. Long output is kept whole in a file; its start and end come back. ' +
+      'Run a command in a new shell in the project; nothing carries over; those of one answer run at once. Long output comes back as start and end, whole in a file. ' +
       'The call returns when the shell exits; what it leaves running with & prints to no one.',
     parameters,
     concurrent: true,
@@ -155,7 +155,9 @@ export function shellHand(setup: ShellSetup): ShellHand {
       if (!existsSync(cwd) || !statSync(cwd).isDirectory()) return { ok: false, text: `There is no folder ${cwd}.` };
       // A timeout the model gave is its decision: the command is stopped then. Without one, past the default it goes on as a job.
       const own = typeof args.timeout === 'number' && Number.isFinite(args.timeout);
-      const timeout = own ? Math.min(Math.max(args.timeout as number, 1), MAX_TIMEOUT_S) : (setup.defaultTimeout ?? DEFAULT_TIMEOUT_S);
+      // More than there can be is mostly milliseconds: a command that hangs would hold the turn for an hour.
+      if (own && (args.timeout as number) > MAX_TIMEOUT_S) return { ok: false, text: `Not run: timeout is in seconds, ${String(MAX_TIMEOUT_S)} at most.` };
+      const timeout = own ? Math.max(args.timeout as number, 1) : (setup.defaultTimeout ?? DEFAULT_TIMEOUT_S);
       const wake = args.wake === true;
       if (args.background === true && jobs.running() >= MOST_JOBS) return { ok: false, text: `Not started: ${String(MOST_JOBS)} commands of this session run in the background, the most there can be at once. jobs.list shows them, jobs.stop ends one.` };
 
@@ -200,7 +202,8 @@ export function shellHand(setup: ShellSetup): ShellHand {
         env,
         verbatim: line.verbatim,
         timeout,
-        adopt: (child, moving) => jobs.adopt(ctx.call, command, child, wake, moving),
+        // The model waited for this one, and had no say in `wake`: its end is what it waits for.
+        adopt: (child, moving) => jobs.adopt(ctx.call, command, child, true, moving),
         stops: own,
         linger: setup.linger ?? 1500,
         signal: ctx.signal,
@@ -439,7 +442,7 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
       const notes: string[] = [];
       if (moved !== undefined) {
         const where = movedBy === 'person' ? `the person moved it to the background after ${String(Math.round((Date.now() - began.getTime()) / 1000))} s: it goes on as job ${moved.id}` : `still running after ${String(how.timeout)} s: it goes on in the background as job ${moved.id}`;
-        notes.push(`(${where}; its whole output is in ${moved.output}, and you are told when it ends)`);
+        notes.push(`(${where}; its whole output is in ${moved.output}, and you are told when it ends, by a turn of its own if none runs then)`);
       }
       else if (error !== undefined) notes.push(`(could not run: ${error.message})`);
       else if (ended === 'timeout') notes.push(`(stopped after ${String(how.timeout)} s: it ran past its time)`);

@@ -1,6 +1,6 @@
 /** Members: tasks given to agents of their own, at the same time, under the lead's stop and purse. */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -433,6 +433,66 @@ describe('members not waited for', () => {
     await until(() => session.goal()?.state === 'done');
     expect(session.lines().filter((line) => line.kind === 'turn-start')).toHaveLength(2);
     expect(appSaid(session).at(-1)).toMatch(/^Member m1: done, 0 steps\.\n\n12 files\.$/);
+  });
+
+  it('one that ends while a command of its goes on: the command is not ended with it, and what comes of it is told', async () => {
+    let memberAsks = 0;
+    let leadAsks = 0;
+    const { session, project } = setup(
+      () => {
+        leadAsks += 1;
+        return leadAsks === 1 ? said('', [{ tool: 'member', args: { task: 'Run the tests.', name: 'w' } }]) : said(leadAsks === 2 ? 'They still run.' : 'They passed.');
+      },
+      () => {
+        memberAsks += 1;
+        return memberAsks === 1 ? said('', [{ tool: 'shell', args: { command: 'while [ ! -e go ]; do sleep 0.05; done; echo passed > out.txt' } }]) : said(memberAsks === 2 ? 'The tests still run.' : 'All tests pass.');
+      },
+      { defaultTimeout: 0.3 },
+    );
+    await session.send('Have a member run the tests.');
+    const given = session.lines().find((line) => line.kind === 'result' && line.call === 'c1.1');
+    expect(given?.kind === 'result' ? given.text : '').toMatch(/^Member w: done, 1 step\. Still running in its background: c1\.1 \(while .*\)\. It goes on when that ends, and you are told\.\n\nThe tests still run\.$/);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length === 2);
+    expect(existsSync(join(project, 'out.txt'))).toBe(true);
+    expect(appSaid(session)[0]).toMatch(/^Member w: done, 0 steps\.\n\nAll tests pass\.$/);
+  });
+
+  it('one that ends without a word: said so, not what it said on the way taken for its answer', async () => {
+    let memberAsks = 0;
+    let leadAsks = 0;
+    const { session } = setup(
+      () => ((leadAsks += 1) === 1 ? said('', [{ tool: 'member', args: { task: 'Look.', name: 'w' } }]) : said('Ok.')),
+      () => ((memberAsks += 1) === 1 ? said('The files first.', [{ tool: 'shell', args: { command: 'true' } }]) : said('')),
+    );
+    await session.send('go');
+    const given = session.lines().find((line) => line.kind === 'result' && line.call === 'c1.1');
+    expect(given?.kind === 'result' ? given.text : '').toBe('Member w: done, 1 step. It wrote no last answer; what follows is what it said on the way.\n\nThe files first.');
+  });
+
+  it.each([true, false])('sccode stopped while it worked (waited for: %s): opened again, the lead is told what became of it, once', async (wait) => {
+    let leadAsks = 0;
+    const { session, home, project, model } = setup(
+      () => ((leadAsks += 1) === 1 ? said('', [{ tool: 'member', args: { task: 'Change it.', name: 'w', ...(wait ? {} : { wait: false }) } }]) : said('Ok.')),
+      (request, signal) => (request.messages.some((one) => one.role === 'tool') ? new Promise((done) => signal.addEventListener('abort', () => done({ said: [], calls: [], cost: {}, finish: 'stopped' }), { once: true })) : said('', [{ tool: 'write', args: { path: 'by-member.txt', content: 'x' } }])),
+    );
+    const turn = session.send('go');
+    await until(() => existsSync(join(project, 'by-member.txt')) && (wait || !session.running));
+    // As a crash leaves it: the records as they stand now, in a home of their own.
+    const crashed = join(mkdtempSync(join(tmpdir(), 'sccode-member-')), '.sccode');
+    made.push(crashed);
+    await until(() => session.members()[0]?.steps === 1 && session.members()[0]?.edited.length === 1);
+    cpSync(home.root, crashed, { recursive: true });
+    for (const id of [session.id, session.members()[0]!.session]) rmSync(sessionFolder(openHome(crashed, APP_SEED), id).lock, { force: true });
+    await session.close();
+    await turn;
+    const again = openSession({ home: openHome(crashed, APP_SEED), id: session.id, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: still });
+    open.push(again);
+    await again.send('What became of it?');
+    await again.send('And now?');
+    const told = appSaid(again).filter((text) => text.startsWith('Member w: '));
+    expect(told).toEqual(['Member w: lost (sccode stopped while it worked), 1 step. It edited by-member.txt.\n\nIt keeps all it did: given more in `to`, it goes on from there.']);
+    if (wait) expect(again.lines().find((line) => line.kind === 'result' && line.call === 'c1.1')).toMatchObject({ lost: true, text: expect.stringContaining('it may have done part of its work') as unknown });
   });
 
   it('given more as its turn is being closed: the call that waits comes back with the answer to that, not with the one before', async () => {

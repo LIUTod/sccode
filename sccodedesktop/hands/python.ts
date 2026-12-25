@@ -299,7 +299,9 @@ export function pythonHand(setup: PythonSetup): PythonHand {
       if (typeof args.code !== 'string' || args.code.trim() === '') return { ok: false, text: 'Give the code to run.' };
       const code = args.code;
       const seen = closes;
-      const timeout = Math.min(Math.max(typeof args.timeout === 'number' && Number.isFinite(args.timeout) ? args.timeout : DEFAULT_TIMEOUT_S, 1), MAX_TIMEOUT_S);
+      // More than there can be is mostly milliseconds.
+      if (typeof args.timeout === 'number' && args.timeout > MAX_TIMEOUT_S) return { ok: false, text: `Not run: timeout is in seconds, ${String(MAX_TIMEOUT_S)} at most.` };
+      const timeout = Math.max(typeof args.timeout === 'number' && Number.isFinite(args.timeout) ? args.timeout : DEFAULT_TIMEOUT_S, 1);
 
       const decision = await setup.lock.check({ kind: 'run', command: code, unconfined: false }, ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'Not run: stopped.' };

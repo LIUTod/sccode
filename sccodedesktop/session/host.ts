@@ -155,7 +155,7 @@ function wordsUnderWay(): { heard: (session: string, event: SessionEvent) => voi
       const { part } = event.event;
       if (part.type === 'text') words.set(session, { text: text + part.text, thought });
       else if (part.type === 'think') words.set(session, { text, thought: thought + part.text });
-    } else if ((event.kind === 'live' && event.event.kind === 'retry') || (event.kind === 'turn' && !event.running) || (event.kind === 'fact' && event.line.kind === 'said' && event.line.who === 'agent')) words.delete(session);
+    } else if ((event.kind === 'live' && event.event.kind === 'retry') || (event.kind === 'turn' && !event.running) || (event.kind === 'fact' && event.line.kind === 'said' && (event.line.who === 'agent' || event.line.who === 'app'))) words.delete(session);
   };
   return { heard, of: (session) => (words.has(session) ? { live: words.get(session)! } : {}) };
 }
@@ -627,7 +627,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       else if (event.kind === 'live') tell({ notice: 'live', session: id, live: event.event });
       else if (event.kind === 'spoken') tell({ notice: 'spoken', session: id, spoken: event.spoken });
       else if (event.kind === 'jobs') tell({ notice: 'jobs', session: id, running: event.running });
-      else if (event.kind === 'turn') tell({ notice: 'turn', session: id, running: event.running, ...(event.end === undefined ? {} : { end: event.end }) });
+      else if (event.kind === 'turn') tell({ notice: 'turn', session: id, running: event.running, ...(event.end === undefined ? {} : { end: event.end }), ...(event.goesOn === true ? { goesOn: true as const } : {}) });
       else if (event.kind === 'member') {
         // A member of this session: how it stands goes to its lead's faces; what it does, to those that opened it.
         if (event.event.kind === 'fact' || event.event.kind === 'turn') membersChanged(id);
@@ -712,7 +712,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   const leaves = async (entry: Entry): Promise<void> => {
     const { session } = entry;
     if (entry.left !== true || open.get(session.id) !== entry) return;
-    if (goesOn(session, new Set()) || session.jobs() > 0 || session.later().length > 0) return;
+    if (goesOn(session, new Set()) || session.jobs() > 0 || session.members().some((member) => (session.at(member.session)?.jobs() ?? 0) > 0) || session.later().length > 0) return;
     await putAway(session.id);
   };
   /** A session opened for unwatched work, its turn done: left, unless a face has opened it meanwhile. */
@@ -1072,7 +1072,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             }
             const session = known(request.session);
             const first = session.lines()[0];
-            if (first?.kind === 'session' && first.copy !== undefined && !existsSync(first.project)) throw new Error('the copy of the project this session worked in was taken away');
+            // Moved, or on a drive that is not there: at work, it would make the folder anew where it was.
+            if (first?.kind === 'session' && !existsSync(first.project)) throw new Error(first.copy === undefined ? `the project folder is not there: ${first.project}` : 'the copy of the project this session worked in was taken away');
             const { name } = open.get(request.session)!;
             if (gone.has(name)) throw new Error(notThere(name));
             const parts = (request.attachments ?? []).map((attachment) => attach(session.folder.files, attachment));

@@ -120,7 +120,7 @@ describe('moving a running command to the background', () => {
     expect(await turn).toEqual({ reason: 'done' });
     const moved = result(session.lines(), 'c1.1');
     expect(moved).toMatchObject({ ok: true });
-    expect(moved?.text).toMatch(/^early\n\(the person moved it to the background after \d+ s: it goes on as job c1\.1; its whole output is in .*jobs[\\/]c1\.1\.txt, and you are told when it ends\)$/);
+    expect(moved?.text).toMatch(/^early\n\(the person moved it to the background after \d+ s: it goes on as job c1\.1; its whole output is in .*jobs[\\/]c1\.1\.txt, and you are told when it ends, by a turn of its own if none runs then\)$/);
     expect(JSON.stringify(requests[1]!.messages)).toContain('the person moved it to the background');
     // As the person sees it: when it began, not when it was moved.
     const [job] = session.jobList();
@@ -251,6 +251,16 @@ describe('a turn cut off, gone on with', () => {
     expect(check(session.lines()).broken).toEqual([]);
     expect(transcript(session.lines()).turns.map((turn) => [turn.state, turn.continues])).toEqual([['lost', undefined], ['done', 1]]);
     await expect(session.goOn()).rejects.toThrow('the last turn was not cut off');
+  });
+
+  it('ended by the model without a word, asked again as it was: the person can have it go on', async () => {
+    const { session } = setup([() => shell({ command: 'echo looked' }), () => said(''), () => said(''), () => said(''), () => said('Here it is.')]);
+    expect(await session.send('Look.')).toEqual({ reason: 'done' });
+    expect(transcript(session.lines()).turns[0]).toMatchObject({ state: 'done', silent: true });
+    expect(told(session).filter((text) => text.startsWith('That answer came back empty'))).toHaveLength(2);
+    expect(await session.goOn()).toEqual({ reason: 'done' });
+    expect(told(session).at(-1)).toMatch(/^Turn 1 was cut off at \S+: the answer that ended it had no words\.\nThe person chose to go on with it; /);
+    expect(transcript(session.lines()).turns[1]!.silent).toBeUndefined();
   });
 
   it('by sccode closing, and by the model service; not one the person stopped, nor one that needs something changed', async () => {

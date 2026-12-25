@@ -1,6 +1,6 @@
 /** The side question, words for after the turn, and words for a handoff, through the host as a face asks for them. */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -297,6 +297,33 @@ it('words for after the turn stay in their file on the way into the next one, un
   expect(onTheWay).toEqual([expect.stringContaining('Then this.')]);
   expect(readRecord(sessionFolder(home, session)).lines.filter((line) => line.kind === 'said' && JSON.stringify(line.parts ?? '').includes('Then this.'))).toHaveLength(1);
   expect(existsSync(file)).toBe(false);
+});
+
+it('the project folder moved away: nothing is said to the session, so nothing makes the folder anew; back, it goes on', async () => {
+  const { ask, send, session, project, asked, turns } = await setup(() => said('Done.'), () => said(''));
+  await send('Work.');
+  await until(() => turns() === 1);
+  const where = realpathSync(project);
+  renameSync(project, `${project}-moved`);
+  expect(await send('More.')).toMatchObject({ ok: false, error: `the project folder is not there: ${where}` });
+  expect(asked.main).toHaveLength(1);
+  expect(existsSync(project)).toBe(false);
+  renameSync(`${project}-moved`, project);
+  expect(await ask({ kind: 'later', session })).toMatchObject({ later: [] });
+  await send('More.');
+  await until(() => turns() === 2);
+  expect(asked.main).toHaveLength(2);
+});
+
+it('a turn that ends with a command at work which begins the next: the notice of its end says that it goes on', async () => {
+  const { send, project, notices, turns } = await setup((n) => (n === 1 ? said('', [{ tool: 'shell', args: { command: 'while [ ! -e go ]; do sleep 0.05; done', background: true, wake: true } }]) : said(n === 2 ? 'It runs.' : 'It ended.')), () => said(''));
+  await send('Run it.');
+  await until(() => turns() === 1);
+  const ends = (): unknown[] => notices.flatMap((one) => (one.notice === 'turn' && !one.running ? [one.goesOn] : []));
+  expect(ends()).toEqual([true]);
+  writeFileSync(join(project, 'go'), '');
+  await until(() => turns() === 2);
+  expect(ends()).toEqual([true, undefined]);
 });
 
 it('words for after the turn are still there when the program has stopped and runs again', async () => {

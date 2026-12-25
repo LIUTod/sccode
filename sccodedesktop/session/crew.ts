@@ -111,6 +111,8 @@ export interface Crew {
   say(member: string, text: string, parts?: readonly Part[]): void | Promise<void>;
   /** Whether one at work is to begin a turn of the lead's when it ends. */
   wakes(): boolean;
+  /** Of members whose end the lead was never told, sccode having stopped or been closed first: what became of each, and the call that gave its work. */
+  untold(): readonly { readonly text: string; readonly call: string }[];
   /** Stops one member, or every one at work. */
   stop(member?: string): void;
   /** Stops every one at work, and waits until they have stopped. */
@@ -142,6 +144,8 @@ interface Member {
   view?: MemberView;
 }
 
+/** What a call that does not wait comes back with. */
+const GIVEN = /^Member .+ (?:is working on it|goes on with it|is told: it sees it before its next question); you are told when it ends\.$/;
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$/u;
 /** Files named in a report; the rest are counted. */
 const EDITED_SHOWN = 20;
@@ -186,6 +190,8 @@ function inBrief(call: CallView): CallView {
     nested: call.nested.slice(-LATELY).map(inBrief),
   };
 }
+/** The commands a member's session has in the background now. */
+const atWork = (session: Session): readonly JobView[] => session.jobList().filter((job) => job.ended === undefined);
 const refused = (text: string): HandResult => ({ ok: false, text: `Not given: ${text}` });
 
 export function openCrew(setup: CrewSetup): Crew {
@@ -259,17 +265,26 @@ export function openCrew(setup: CrewSetup): Crew {
     }
     const edited = [...paths].flatMap((path) => (existsSync(path) ? [shown(path)] : made.has(path) ? [] : [`${shown(path)} (gone now)`]));
     const files = edited.length === 0 ? '' : ` It edited ${edited.slice(0, EDITED_SHOWN).join(', ')}${edited.length > EDITED_SHOWN ? ` and ${String(edited.length - EDITED_SHOWN)} more` : ''}.`;
-    const time = timeOf(worked(turn, setup.now().getTime()));
+    // One cut off with sccode was ended in its record when that was next opened: no time to tell.
+    const time = end.reason === 'lost' ? undefined : timeOf(worked(turn, setup.now().getTime()));
     const head = `Member ${member.name}: ${end.reason}${end.error === undefined ? '' : ` (${end.error})`}, ${counted(steps, 'step')}.${time === undefined ? '' : ` It took ${time}.`}${files}`;
-    const answer = wordsOf(turn.findLast((line) => line.kind === 'said' && line.who === 'agent'));
-    return answer === '' ? head : `${head}\n\n${answer}`;
+    // Said before its last question, they are no answer: a member may end without a word.
+    const asked = turn.findLastIndex((line) => line.kind === 'model');
+    const answer = wordsOf(turn.slice(Math.max(0, asked)).findLast((line) => line.kind === 'said' && line.who === 'agent'));
+    const before = answer === '' ? wordsOf(turn.findLast((line) => line.kind === 'said' && line.who === 'agent')) : '';
+    const none = answer === '' && end.reason === 'done' ? ` It wrote no last answer${before === '' ? '' : '; what follows is what it said on the way'}.` : '';
+    const left = member.session === undefined ? [] : atWork(member.session);
+    const goesOn = left.some((job) => job.wake) && end.reason !== 'stopped' ? ' It goes on when that ends, and you are told.' : '';
+    const runs = left.length === 0 ? '' : ` Still running in its background: ${left.map((job) => `${job.id} (${firstLine(job.command).slice(0, 80)})`).join(', ')}.${goesOn}`;
+    const words = answer === '' ? before : answer;
+    return `${head}${none}${runs}${words === '' ? '' : `\n\n${words}`}`;
   };
 
   let closing = false;
-  /** Closed once no call waits for it and it works on nothing, unless it stays: its record is what it goes on from. */
+  /** Closed once no call waits for it, it works on nothing and no command of its runs, unless it stays: its record is what it goes on from. */
   const settle = async (member: Member): Promise<void> => {
     const { session } = member;
-    if (closing || session === undefined || member.stays || member.waiting > 0 || session.running) return;
+    if (closing || session === undefined || member.stays || member.waiting > 0 || session.running || atWork(session).length > 0) return;
     delete member.session;
     closedSpending.set(member.id, spendingOf(session.lines()));
     member.leaving = session.close().finally(() => delete member.leaving);
@@ -281,6 +296,8 @@ export function openCrew(setup: CrewSetup): Crew {
     closedSpending.delete(member.id);
     session.on((event) => {
       setup.heard?.(member.id, event);
+      // The last of its commands has ended: when that begins no turn, there is nothing left to stay open for.
+      if (event.kind === 'jobs' && event.running === 0 && !closing) setTimeout(() => void settle(member), 0);
       if (event.kind !== 'turn' || event.running || event.end === undefined || closing) return;
       const { end } = event;
       const report = reportOf(member, session.lines(), end);
@@ -389,6 +406,8 @@ export function openCrew(setup: CrewSetup): Crew {
       const was = session.running;
       member.task = task;
       member.given = ctx.call;
+      // Nothing to ask; the record says from here on that it began (`home/store/records.ts`).
+      ctx.gate({ allow: true, by: 'rule', rule: 'own-member' });
 
       if (args['wait'] === false) {
         // Not waited for: it stays open until this session closes, so what it left running goes on.
@@ -403,6 +422,8 @@ export function openCrew(setup: CrewSetup): Crew {
       member.waiting += 1;
       try {
         const end = await session.send(task);
+        // What it waits for itself ends later: the lead is told then, as of one not waited for.
+        if (atWork(session).some((job) => job.wake)) member.wake = true;
         return { ok: end.reason === 'done', text: member.report?.text ?? reportOf(member, session.lines(), end), session: member.id };
       } finally {
         ctx.signal.removeEventListener('abort', stop);
@@ -519,7 +540,28 @@ export function openCrew(setup: CrewSetup): Crew {
       };
       return member.leaving === undefined ? speak() : member.leaving.then(speak);
     },
-    wakes: () => read !== undefined && [...read.values()].some((one) => one.wake && one.session?.running === true),
+    wakes: () => read !== undefined && [...read.values()].some((one) => one.wake && one.session !== undefined && (one.session.running || atWork(one.session).some((job) => job.wake && job.moved === undefined))),
+    untold() {
+      const lines = setup.lines();
+      const calls = new Set(lines.flatMap((line) => (line.kind === 'call' && line.tool === 'member' ? [line.id] : [])));
+      /** The last call of each that came back before its work was done, or never. */
+      const waits = new Map<string, { readonly call: string; readonly line: number }>();
+      for (const line of lines) {
+        if (line.kind !== 'result' || !calls.has(line.call) || !(line.lost === true || GIVEN.test(line.text ?? ''))) continue;
+        const id = line.session ?? [...members().values()].find((one) => one.call === line.call)?.id;
+        if (id !== undefined) waits.set(id, { call: line.call, line: line.line });
+      }
+      return [...waits].flatMap(([id, { call, line }]) => {
+        const member = members().get(id);
+        if (member === undefined || lines.some((later) => later.line > line && later.kind === 'said' && later.who === 'app' && later.text?.includes(`Member ${member.name}: `) === true)) return [];
+        const its = record(id);
+        const over = its.findLast((one) => one.kind === 'turn-start' || one.kind === 'turn-end');
+        if (over === undefined) return [];
+        const cut = over.kind === 'turn-start' || over.reason === 'lost' || (over.reason === 'stopped' && over.by === 'app');
+        const text = cut ? reportOf(member, its, { reason: 'lost', error: 'sccode stopped while it worked' }) : over.kind === 'turn-end' ? reportOf(member, its, { reason: over.reason, ...(over.error === undefined ? {} : { error: over.error }) }) : '';
+        return [{ text: cut ? `${text}\n\nIt keeps all it did: given more in \`to\`, it goes on from there.` : text, call }];
+      });
+    },
     stop(id) {
       for (const one of this.sessions()) if (one.running && (id === undefined || one.id === id)) one.stop();
     },

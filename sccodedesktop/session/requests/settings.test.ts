@@ -126,6 +126,7 @@ describe('connections', () => {
     await change({ put: 'main', settings: large, key: 'sk-bad' });
     await change({ put: 'spare', settings: { protocol: 'openai', model: 'small' }, key: 'sk-good' });
     await change({ fallback: 'spare' });
+    mkdirSync(join(root, 'project'));
     const opened = await ask<{ session: string }>({ kind: 'open', project: join(root, 'project') });
     await ask({ kind: 'send', session: opened.session, text: 'hello' });
     const lines = () => readRecord(sessionFolder(host.home, opened.session)).lines;
