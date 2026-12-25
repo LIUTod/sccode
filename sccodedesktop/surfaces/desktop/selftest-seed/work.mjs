@@ -42,7 +42,7 @@ export default function seed({ home, project }) {
       add({ kind: 'result', call: id, ok: true, text, ms: 120 + ((n * 37) % 900), ...more }, 600);
     };
     call(1, 'read', { path: join(project, 'src/auth/session.ts') }, Array.from({ length: 30 }, (_, i) => `${String(i + 1).padStart(6)}\t${CODE[i % 3]}`).join('\n'));
-    call(2, 'shell', { command: `pnpm test case-${n}` }, outputOf(n));
+    call(2, 'shell', { command: `pnpm test case-${n}${n === 1 ? ' --bail' : ''}` }, outputOf(n));
     add({ kind: 'model', model: 'large-2026', in: 1200, out: 240, cacheRead: 22_000, ms: 5200, firstMs: 700, finish: 'end' });
     add({ kind: 'said', who: 'agent', parts: [{ type: 'text', text: answerOf(n) }], model: 'main (large-2026)' });
     add({ kind: 'turn-end', n, reason: 'done' });

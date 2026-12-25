@@ -180,7 +180,9 @@ export class PageElement extends PageNode {
   getAnimations(): readonly unknown[] {
     return [];
   }
-  scrollTo(): void {}
+  scrollTo(to?: { readonly top?: number }): void {
+    if (to?.top !== undefined) this['scrollTop'] = to.top;
+  }
   focus(): void {}
   select(): void {}
   /** Heard by every element it is in, from its own on. */
@@ -204,8 +206,9 @@ class PageRange {
   setEnd(_: PageNode, at: number): void {
     this.endOffset = at;
   }
+  /** Where the element its words are in stands. */
   getBoundingClientRect(): object {
-    return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+    return (this.startContainer?.parentNode as PageElement | null | undefined)?.getBoundingClientRect() ?? { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
   }
 }
 /** A mark on words of the page: where it is. */

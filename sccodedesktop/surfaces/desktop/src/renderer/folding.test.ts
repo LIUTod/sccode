@@ -356,3 +356,62 @@ describe('finding in the line of a turn that is over', () => {
     for (const n of [...all.keys()].reverse()) (await go('上一处'), at(n));
   });
 });
+
+describe('finding in a row that is not drawn yet', () => {
+  const PARTS = 12;
+  /** The view of the session of this name: its first turn far above what is drawn, whose steps hold the word. */
+  const far = async (session: string, ...first: readonly object[]): Promise<{ readonly place: PageElement; readonly find: (words: string) => Promise<void>; readonly go: (name: string) => Promise<void> }> => {
+    const place = await beside(session, {}, ...begins(1), ...first, ends(1), ...Array.from({ length: 40 }, (_, at) => [...begins(at + 2), ...says('Long words on something else.\n\n'.repeat(40)), ends(at + 2)]).flat());
+    const { openFind, closeFind } = await import('./findbar.tsx');
+    const read = async (): Promise<void> => (await settled(), await settled(), settled());
+    return {
+      place,
+      find: async (words) => (await act(async () => void closeFind(session)), await act(async () => openFind(session, words)), read()),
+      go: async (name) => (await press(place.querySelectorAll('.findbar .icon').find((one) => one.getAttribute('aria-label') === name)!), read()),
+    };
+  };
+  const here = (): PageElement | null => (page.marks.get('find-now') as PageMark | undefined)?.ranges[0]!.startContainer!.parentNode as PageElement | null;
+  const count = (place: PageElement): string => place.querySelector('.cnt')!.textContent;
+  /** Which parts of the first turn's line are open. */
+  const opened = (place: PageElement): readonly number[] => (place.querySelector('.course-chapters')?.childNodes ?? []).flatMap((one, at) => ((one as PageElement).classList.contains('open') ? [at] : []));
+
+  it('draws it, opens what the word is in, and marks the word', async () => {
+    const { place, find } = await far('far', ...says('Looking.'), ...does('a'), ...says('Changing.'), ...does('heron'), ...says('done 1'));
+    expect(place.querySelector('.course') === null).toBe(true);
+    await find('heron');
+    expect(count(place)).toBe('1/1');
+    expect(opened(place)).toEqual([1]);
+    expect(here()?.textContent).toBe('heron.ts');
+    page.root.removeChild(place);
+  });
+
+  it('brings the word into view where the row it is in is taller than the view', async () => {
+    const { place, find } = await far('tall', ...says(`${'Other words.\n\n'.repeat(60)}The heron.`));
+    const TOP = 5000;
+    laid.by = (element) => {
+      if (element.classList.contains('chat')) return { top: 0, height: 900, scrollHeight: 90_000 };
+      const word = element.tagName === 'P' && element.textContent === 'The heron.';
+      return word || element.dataset['entry'] !== undefined ? { top: (word ? TOP : 0) - (place.querySelector('.chat')!['scrollTop'] as number), height: 20 } : undefined;
+    };
+    await find('heron');
+    expect(count(place)).toBe('1/1');
+    expect(here()?.textContent).toBe('The heron.');
+    const seen = TOP - (place.querySelector('.chat')!['scrollTop'] as number);
+    expect(seen > 0 && seen < 900).toBe(true);
+    delete laid.by;
+    page.root.removeChild(place);
+  });
+
+  it('opens of its parts that one only, come to from after it or from before', async () => {
+    const parts = Array.from({ length: PARTS }, (_, at) => [...says('Going on.'), ...does(`heron${String(at)}`)]).flat();
+    const { place, find, go } = await far('farther', ...parts, ...says('done 1'));
+    await find('heron');
+    expect(count(place)).toBe(`1/${String(PARTS)}`);
+    expect(opened(place)).toEqual([0]);
+    await go('上一处');
+    expect(count(place)).toBe(`${String(PARTS)}/${String(PARTS)}`);
+    expect(opened(place)).toEqual([0, PARTS - 1]);
+    expect(here()?.textContent).toBe(`heron${String(PARTS - 1)}.ts`);
+    page.root.removeChild(place);
+  });
+});

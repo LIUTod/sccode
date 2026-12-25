@@ -248,8 +248,8 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
         const roof = view.top + (parseFloat(style.getPropertyValue('--tools-h')) || 0) + 56;
         const floor = view.bottom - (parseFloat(style.getPropertyValue('--composer-h')) || 0) - (parseFloat(style.getPropertyValue('--over-h')) || 0) - 24;
         if (top < roof || bottom > floor) box.scrollTo({ top: box.scrollTop + top - roof - (floor - roof) / 3, behavior: 'instant' });
-      } else if (row !== undefined) {
-        // It is in this entry, in what does not say what it holds.
+      } else if (row !== undefined && ranges.current.has(hit.key)) {
+        // It is in this entry, in what does not say what it holds. A row drawn only now is read in a moment.
         const closed = opener(row);
         if (closed === undefined) going.current = undefined;
         else closed.click();

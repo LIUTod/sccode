@@ -14,6 +14,8 @@ import { atEnd, chat, ownClipboard, pause, present, readThrough, running, sizeTo
 
 const SESSION = '20261103T080000Z-0410';
 const HUGE = '20261103T090000Z-0411';
+/** Four hundred turns, the first of which alone says `--bail`, in one of its steps. */
+const LONG = '20261101T080000Z-0400';
 
 const all = (selector: string, within: ParentNode | null = chat()): HTMLElement[] => [...(within?.querySelectorAll<HTMLElement>(selector) ?? [])];
 /** The rows of a turn that are drawn. */
@@ -261,7 +263,7 @@ const count = (): string => document.querySelector('.findbar .cnt')?.textContent
 const seen = (): boolean => {
   const words = mark()?.startContainer.parentElement;
   const box = mark()?.getBoundingClientRect();
-  return words != null && box !== undefined && words.closest('.course-said') !== null && words.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  return words != null && box !== undefined && words.closest('.course-in') !== null && words.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
 };
 
 /** Words looked for are found in what is closed, and only what holds them is opened. */
@@ -413,6 +415,27 @@ async function left(walk: Walk, name: string): Promise<void> {
   await walk.step(name, [['back-stood', () => stood], ['back-there', () => Math.abs(off) < 4 || (console.warn(`course: ${String(off)} px off`), false)]]);
 }
 
+/** From the end of a long session, a word in the closed steps of its first turn, which is not drawn. */
+async function far(walk: Walk): Promise<void> {
+  await actions.open(LONG);
+  await until(() => rows(400).length > 0, 10_000);
+  await pause(300);
+  const undrawn = rows(1).length === 0;
+  openFind(LONG, '--bail');
+  await until(seen, 5000);
+  // It is gone to as soon as it is looked for; the key goes round to it again.
+  const opens = line(courses(1)[0])?.getAttribute('aria-expanded') === 'true';
+  keyOn(document.querySelector('.findbar input'), 'Enter');
+  await pause(300);
+  await walk.step('course-far-find', [
+    ['far-undrawn', () => undrawn],
+    ['far-opens', () => opens],
+    ['far-seen', () => count() === '1/1' && seen()],
+  ]);
+  closeFind(LONG);
+  await closed(1);
+}
+
 async function huge(walk: Walk): Promise<void> {
   const began = performance.now();
   await actions.open(HUGE);
@@ -475,6 +498,7 @@ export const walk: AreaWalk = {
     'course-code-find': '查找落在收起的長代碼裡', 'code-opens': '那段代碼展開了', 'code-seen': '詞在看得見的地方', 'code-only': '只打開了它在的那一行',
     'course-back': '往上讀到一半，關了標籤再打開', 'course-back-light': '往上讀到一半，關了標籤再打開：淺色', 'back-stood': '關之前那一輪還沒收起', 'back-there': '回到收著剛才那幾步的那一行，在工具欄下面',
     'course-huge': '一輪一千六百步', 'huge-cells': '格子不超過 160 個，失敗的都在', 'huge-facts': '寫著 1600 步', 'course-huge-open': '展開它：四百行', 'huge-soon': '一秒內展開',
+    'course-far-find': '四百輪的會話，從末尾查第一輪收起的步驟裡的詞', 'far-undrawn': '那一輪原先沒有畫出來', 'far-opens': '它的那一行打開了', 'far-seen': '詞標出來，在看得見的地方',
     'course-huge-find': '四百段都有的詞，從第一處按上一處', 'hfind-seen': '到第四百處，詞在看得見的地方', 'hfind-only': '只多打開了那一段', 'hfind-soon': '兩秒之內',
     'course-look-light': '淺色', 'course-look-wide': '寬 1440', 'course-look-english': '英文', 'course-look-wall': '壁紙上', 'course-look-narrow': '寬 480', 'course-look-least': '寬 380，英文', 'look-whole': '這一行沒有橫著溢出',
   },
@@ -505,6 +529,7 @@ export const walk: AreaWalk = {
     setPrefs(PLAIN);
     await sizeTo();
     await huge(walk);
+    await far(walk);
     await actions.newSession(bridge.selftestProject);
   },
 };
