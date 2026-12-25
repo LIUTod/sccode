@@ -137,7 +137,6 @@ function Column({ session, member, asking, onAway }: { readonly session: Session
   );
 }
 
-/** Those that ended: what each was given and what it came to. A press opens it beside the others, or puts it away. */
 /** Those without work in hand, one kind of them: a press gives one a column, or takes it away. */
 function Others({ title, members, open, onPick }: { readonly title: string; readonly members: readonly MemberView[]; readonly open: ReadonlySet<string>; readonly onPick: (session: string) => void }) {
   if (members.length === 0) return null;

@@ -18,16 +18,25 @@ const fits = (): boolean => all('.panel .members, .panel .mb, .panel .mbs-shared
 const onLine = ['level-lines', (): boolean => aligned('.panel')] as const;
 /** What a step was about is cut where it does not fit, as in the conversation: nothing hangs out of its row. */
 const oneLine = (): boolean => all('.mc-record .step .object').every((one) => one.getBoundingClientRect().height <= 20);
+/** Between a word and the number after it. */
+const gaps = (): number[] =>
+  all('.panel .mbs-shared b').map((one) => {
+    const before = document.createRange();
+    before.selectNodeContents(one.previousSibling!);
+    before.setEnd(one.previousSibling!, one.previousSibling!.textContent!.trimEnd().length);
+    return one.getBoundingClientRect().left - before.getBoundingClientRect().right;
+  });
 /** Names, steps and answers of the rows begin at one place. */
 const lefts = (): number => new Set(all('.mb-name, .mb .lately .verb, .mb-said > span').map((one) => Math.round(one.getBoundingClientRect().left * 2) / 2)).size;
 
 export const walk: AreaWalk = {
   titles: {
-    'members-work': '四個成員同時：一人一行，下面是最近幾步，一眼都在', 'work-steps': '在跑的寫着最近幾步，最後一步亮着', 'work-asks': '等批准的那一步後面就是「待批准」', 'work-sight': '不用滾動', 'work-left': '名字、步驟、結果都從一條線開始', 'work-shared': '底下一行：權限和預算',
+    'members-work': '四個成員同時：一人一行，下面是最近幾步，一眼都在', 'work-steps': '在跑的寫着最近幾步，最後一步亮着', 'work-asks': '等批准的那一步後面就是「待批准」', 'work-sight': '不用滾動', 'work-left': '名字、步驟、結果都從一條線開始', 'work-shared': '底下一行：權限和預算，字和後面的數隔得一樣',
     'level-lines': '名字、數字、鍵都在線上', 'line-fits': '沒有一處超出',
     'members-card': '按「待批准」：到輸入框上面那張卡', 'card-there': '那張卡展開了',
     'members-wall': '背景上', 'members-wide': '鋪滿：每人一欄，各有自己的記錄', 'wide-each': '在做的各一欄，都有記錄；做完的在右邊的列表裡', 'wide-least': '每欄至少 280', 'wide-row': '每一步一行高，長的截短', 'wide-end': '各在自己記錄的末尾',
     'members-wide-1000': '1000 寬的鋪滿：放不下的橫着滾', 'members-tell': '在一欄裡對他說話', 'tell-sent': '說的話進了他的記錄', 'tell-gone': '框裡收走了',
+    'members-kept': '寫到一半按 Escape', 'kept-words': '離開輸入框，字還在，窗口沒有關', 'kept-away': '按「取消」才清掉',
     'members-done': '都做完：各一行結果、改了幾個文件、用時', 'done-rows': '四行都是做完的', 'done-failed': '做不成的寫着原因', 'done-files': '改了文件的寫着幾個',
     'members-en': '英文、淺色', 'members-narrow': '400 寬', 'members-done-wide': '都做完了：看着的那幾欄還在，右邊是全部', 'over-two': '看着的幾欄，加上四個的列表',
     'members-pick': '在列表裡再按一個：它也有一欄；再按就收起', 'pick-more': '多了一欄', 'pick-less': '收起的不再佔一欄', 'members-open': '按名字：打開它的整個過程', 'open-its': '那個成員的會話在前面', 'open-back': '回來時窗口還在',
@@ -48,7 +57,7 @@ export const walk: AreaWalk = {
       ['work-asks', () => present(`${row('文档')} .dot.waiting`) && document.querySelector(`${row('文档')} li.now .mb-ask`)?.textContent === '待批准'],
       ['work-sight', () => all('.mb').length === 4 && inSight()],
       ['work-left', () => lefts() === 1],
-      ['work-shared', () => words('.mbs-shared').includes('权限') && words('.mbs-shared').includes('预算')],
+      ['work-shared', () => words('.mbs-shared').includes('权限') && words('.mbs-shared').includes('预算') && gaps().length === 2 && gaps().every((one) => one > 2 && Math.abs(one - gaps()[0]!) < 0.6)],
       onLine,
     ]);
     setPrefs({ backDark: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
@@ -83,6 +92,18 @@ export const walk: AreaWalk = {
     approveAll();
     const told = await until(() => words(`${column('文档')} .mc-told`).includes('限流'), 15_000);
     await step('members-tell', [['tell-sent', () => told], ['tell-gone', () => document.querySelector<HTMLTextAreaElement>(`${column('文档')} textarea`)?.value === ''], ['line-fits', fits]]);
+
+    // Half written, Escape leaves the field and nothing else; its own key puts the words away.
+    const half = (): HTMLTextAreaElement | null => document.querySelector(`${column('文档')} textarea`);
+    half()?.focus();
+    setField(`${column('文档')} textarea`, '写到一半');
+    await until(() => present(`${column('文档')} .mb-tell .btn.quiet`), 1000);
+    half()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await pause(100);
+    const kept = half()?.value === '写到一半' && document.activeElement !== half();
+    click(`${column('文档')} .mb-tell .btn.quiet`);
+    await until(() => half()?.value === '', 1000);
+    await step('members-kept', [['kept-words', () => kept && present('.panel .mcs')], ['kept-away', () => half()?.value === '']]);
 
     click('.panel [data-act="full"]');
     await until(() => (approveAll(), !running()), 60_000);

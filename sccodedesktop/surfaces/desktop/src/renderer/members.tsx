@@ -151,9 +151,11 @@ export function Tell({ lead, member, always = false }: { readonly lead: string; 
         placeholder={always ? t('向 {name} 补充说明', { name: member.name }) : member.working ? t('在下一步之前加入') : t('成员据此继续，此前的过程保留')}
         title={member.working ? t('在下一步之前加入') : t('成员据此继续，此前的过程保留')}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && (!always || written !== '')) {
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.stopPropagation();
-            close();
+            // What is written stays; it is put away with its own key.
+            if (always || written !== '') event.currentTarget.blur();
+            else close();
           } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
             send();

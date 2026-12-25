@@ -47,7 +47,7 @@
 /* 和本會話共用的 */
 .mbs-shared { position: relative; z-index: 1; flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; margin: 0; padding: 4px 12px; box-shadow: 0 -1px 0 var(--edge); font-size: 12px; line-height: 24px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .mbs-shared b { font-weight: 500; color: var(--fg); }
-.mbs-shared > .link { height: 24px; font-size: inherit; font-weight: 400; color: inherit; }
+.mbs-shared > .link { display: block; height: 24px; font-size: inherit; font-weight: 400; color: inherit; }
 .mbs-shared > .link:hover { color: var(--fg); }
 .mbs-shared > .meter { align-self: center; width: 64px; }
 
