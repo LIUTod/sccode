@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { check, type Fact, type Line } from '../format/index.ts';
+import { check, Unsure, type Fact, type Line } from '../format/index.ts';
 import { openHome } from './home.ts';
 import { BadSettings, readModels } from './models.ts';
 import { startedAt } from './holder.ts';
@@ -246,6 +246,25 @@ process.exit(0);`;
     const empty = openWriter(home, 's10', session('s10'));
     expect(lastTurn(empty.folder, 10)).toBeUndefined();
     empty.close();
+  });
+
+  it('a line that is in the file though making sure of it failed: told as that where something is done on it, and there once', () => {
+    const home = openHome(root(), 'seed');
+    let sure = true;
+    const writer = openWriter(home, 's11', session('s11'), { sync: () => { if (!sure) throw new Error('EIO: i/o error, fdatasync'); } });
+    sure = false;
+    let thrown: unknown;
+    try {
+      writer.append({ kind: 'turn-start', at: at(1), n: 1, after: 0, by: 'person' });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Unsure);
+    expect(thrown).toMatchObject({ message: 'the record could not be written (EIO: i/o error, fdatasync)', line: { kind: 'turn-start', line: 1 } });
+    // Nothing is done on the end of a turn: it is there.
+    expect(writer.append({ kind: 'turn-end', at: at(2), n: 1, reason: 'done' })).toMatchObject({ kind: 'turn-end', line: 2 });
+    writer.close();
+    expect(readRecord(writer.folder).lines.map((line) => line.kind)).toEqual(['session', 'turn-start', 'turn-end']);
   });
 
   it('a session that could not be opened (a full disk) is let go of: it opens once there is room', () => {

@@ -193,6 +193,38 @@ describe('a record that cannot be written', () => {
     }
   });
 
+  it('the end of a turn that is in the file, though making sure of it failed: it ended as it says there, once, and what was set for after it goes', async () => {
+    const { session, disk, told } = setup([() => said('Done.'), () => said('Done too.')]);
+    let once = true;
+    disk.unsure = (fact) => fact.kind === 'turn-end' && once && !(once = false);
+    const going = session.send('go');
+    session.sayLater('and then this');
+    expect(await going).toEqual({ reason: 'done' });
+    await until(() => !session.running && session.later().length === 0);
+    expect(words(session)).toEqual(['go', 'and then this']);
+    expect(kinds(session.lines()).filter((kind) => kind.startsWith('turn-end'))).toEqual(['turn-end done', 'turn-end done']);
+    expect(check(session.lines()).broken).toEqual([]);
+    expect(told.filter((event) => event.kind === 'unsaved')).toEqual([]);
+  });
+
+  it('what only says what was done, in the file though making sure of it failed, is not told as refused nor written again', async () => {
+    const { session, disk, project, told } = setup([() => said('', [{ tool: 'write', args: { path: 'a.txt', content: 'one' } }]), () => said('Done.')]);
+    session.setMode('trust');
+    await session.send('go');
+    disk.unsure = (fact) => fact.kind !== 'command';
+    session.setMode('ask');
+    expect((await session.undo(0)).restored).toHaveLength(1);
+    expect(existsSync(join(project, 'a.txt'))).toBe(false);
+    session.runOwn('echo mine');
+    await until(() => session.lines().at(-1)?.kind === 'command-end');
+    disk.unsure = () => false;
+    await session.close();
+    expect(session.lines().filter((line) => line.kind === 'command-end')).toMatchObject([{ ok: true }]);
+    expect(session.lines().filter((line) => line.kind === 'set' && line.to === 'ask')).toHaveLength(1);
+    expect(session.lines().filter((line) => line.kind === 'undo')).toHaveLength(1);
+    expect(told.filter((event) => event.kind === 'unsaved')).toEqual([]);
+  });
+
   it('what a command called from the library came to, once: the command has it, and the record both in their order', async () => {
     const { session, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'sccode call jobs.list "{}" && echo after' } }]), () => said('Done.')]);
     let full = true;

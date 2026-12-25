@@ -8,7 +8,7 @@ import { closeSync, existsSync, fdatasyncSync, fstatSync, mkdirSync, openSync, r
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 
-import { mends, readLines, Unsure, writeLine, type Fact, type Line, type Read, type TurnBy, type TurnReason } from '../format/index.ts';
+import { IN_TURN, mends, readLines, Unsure, writeLine, type Fact, type Kind, type Line, type Read, type TurnBy, type TurnReason } from '../format/index.ts';
 import { thisProcess } from './holder.ts';
 import type { Home } from './home.ts';
 import { guardIn, letGo, lost, takeLock } from './lock.ts';
@@ -122,11 +122,18 @@ export interface Writer {
   readonly folder: SessionFolder;
   /** The record as it stands, kept in step with every line written. */
   lines(): readonly Line[];
-  /** Appends a fact; it is on disk when this returns. Gives the line it became. Throws when it could not be written, `Unsure` when it is in the file all the same. */
+  /**
+   * Appends a fact; it is on disk when this returns. Gives the line it became. Throws when it could not be written, and
+   * `Unsure` when it is in the file all the same: but only for a fact something is done on next (`GOES_ON`). One that
+   * says what was done already, as the end of a turn, is there, and there is nothing to keep from being done.
+   */
   append(fact: Fact): Line;
   /** Lets go of the session. */
   close(): void;
 }
+
+/** What a turn goes on from, and a command of the person's about to run. */
+const GOES_ON: ReadonlySet<Kind> = new Set<Kind>([...IN_TURN, 'turn-start', 'command']);
 
 export class Busy extends Error {
   readonly holder: { readonly pid: number; readonly host: string };
@@ -209,6 +216,7 @@ function writerOf(folder: SessionFolder, token: string, fd: number, { put, sync 
           const line = { ...fact, line: next } as Line;
           lines.push(line);
           next += 1;
+          if (!GOES_ON.has(fact.kind)) return line;
           throw new Unsure(why, line);
         } else if (own > 0) {
           // Part of it is in: read as a broken line, which has a number of its own; the next line begins anew.

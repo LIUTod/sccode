@@ -729,11 +729,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
   libraryHands.push(...jobHands(shell.jobs));
   /** The commands the person runs themselves. */
-  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => {
-    // Refused, and there all the same: only making sure of it failed.
-    if (!writer.lines().some((line) => line.kind === 'command-end' && line.id === fact.id)) owed.push({ ...fact, at: now().toISOString() });
-    missing(refused);
-  }, heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
+  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => (owed.push({ ...fact, at: now().toISOString() }), missing(refused)), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
   // The browser (this computer's Chrome): pages of this session's own, its profile in the home so sign-ins stay. A
   // member's pages are among its lead's, where the person sees them.
   const browser = browserHands({
