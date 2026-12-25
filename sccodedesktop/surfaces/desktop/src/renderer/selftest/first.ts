@@ -1,10 +1,11 @@
 /** The first time it is opened, after installing it: from nothing to the first task, on one page (`welcome.tsx`). */
 
+import { bench } from '../bench.ts';
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
-import { approveAll, box, pause, present, press, running, setField, sizeTo, until, type AreaWalk } from './kit.ts';
+import { approveAll, box, pause, present, press, running, setField, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
 const $ = <E extends HTMLElement = HTMLElement>(selector: string): E | null => document.querySelector<E>(selector);
 const all = (selector: string): readonly HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -30,6 +31,46 @@ const drag = (kind: string, file?: File): void => {
   $('.w-drop')?.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data }));
 };
 
+/** Where the workbench's columns begin, from the left. */
+const columns = (): readonly number[] => [...new Set(all('.bench .sec').map((one) => Math.round(one.getBoundingClientRect().left)))].sort((a, b) => a - b);
+/** The keys come into something, or go from it. A window that is not in front says neither by itself, and in none of its elements the focus is one that shows. */
+const into = (element: HTMLElement | null): void => {
+  element?.focus({ focusVisible: true } as FocusOptions);
+  if (element === null || document.hasFocus()) return;
+  Object.defineProperty(element, 'matches', { configurable: true, value: (selector: string) => selector === ':focus-visible' || Element.prototype.matches.call(element, selector) });
+  element.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  Reflect.deleteProperty(element, 'matches');
+};
+const outOf = (element: HTMLElement | null): void => {
+  element?.blur();
+  if (!document.hasFocus()) element?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+};
+/** The workbench in a wide window, nothing to be done: held still by the keys as by the pointer. */
+async function heldByKeys(step: Walk['step']): Promise<void> {
+  // Something comes to wait while the keys are among the projects: it stands after them, and they stay where they are.
+  // Gone to with the keys, it is not taken away by the pointer passing over; let go, it stands first, and is the same.
+  const { owed } = bench.get();
+  const place = (selector: string): DOMRect => $(selector)!.getBoundingClientRect();
+  into($('.b-name'));
+  const name = place('.b-name').top;
+  bench.set({ owed: [{ session: getState().tabs.at(-1)!, steps: [{ turn: 1, call: 'asked', what: 'git push' }] }] });
+  const late = await until(() => present('.b-ask [data-act="open"]'), 3000);
+  await pause(200);
+  const under = late && place('.b-name').top === name && place('[data-sec="waiting"]').top > place('[data-sec="projects"]').bottom;
+  const its = $('.b-ask [data-act="open"]');
+  into(its);
+  its?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+  its?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
+  await pause(300);
+  const kept = its !== null && document.activeElement === its;
+  await step('first-bench-keys', [['first-bench-late', () => under], ['first-bench-kept', () => kept]]);
+  outOf(document.activeElement as HTMLElement | null);
+  const first = await until(() => columns().length === 3 && place('[data-sec="waiting"]').top === place('[data-sec="projects"]').top, 3000);
+  await step('first-bench-keys-gone', [['first-bench-first', () => first], ['first-bench-same', () => its?.isConnected === true]]);
+  bench.set({ owed });
+  await until(() => columns().length === 2, 3000);
+}
+
 export const walk: AreaWalk = {
   titles: {
     'first-open': '第一次打開：左邊說明、三步和語言，右邊就是第一步', 'first-few': '四家常用的，加上更多服務、本機模型、手動填寫；寫著誰收費', 'first-in-sight': '不用滾動就看到全部七行', 'first-language': '簡體中文和 English 在這一頁上，不用進設置',
@@ -45,7 +86,7 @@ export const walk: AreaWalk = {
     'first-project-menu': '項目在這裡直接選：最近的幾個和打開其他文件夾', 'first-project-listed': '兩個項目都在，一個選中', 'first-empty': '換到空文件夾：示例不同', 'first-empty-tasks': '創建網頁、編寫腳本，沒有「了解项目」', 'first-empty-kept': '輸入的字跟著過來', 'first-empty-still': '選了另一個，項目的順序沒有變', 'first-empty-arrow': '方向鍵從一個項目到下一個', 'first-empty-narrow': '同一頁，英文，淺色，400 寬',
     'first-tasks': '沒說話就回工作台：第三步，示例任務', 'first-step-three': '自己到了第三步', 'first-filled': '點一個示例：填進輸入框，還沒有發出去', 'first-focus': '字在輸入框裡，光標也在', 'first-not-sent': '沒有替人發出',
     'first-back': '回到第一步：可以再接別的模型', 'first-back-there': '第一步打開，後面的沒有丟', 'first-english': '英文',
-    'first-answer': '發出第一個任務：回答來了', 'first-answered': '有回答', 'first-bench': '之後工作台就是工作台：項目、最近結束和示例任務', 'first-gone': '歡迎頁不再出現', 'first-apps': '本機有別的平台時，左下疊著它們的圖標', 'first-bench-wide': '寬窗口，沒有等人的，也沒有在做的', 'first-bench-columns': '兩欄，不超過 1000 寬，沒有空著的一欄', 'first-bench-lined': '沒有差一點點沒對上的', 'first-bench-held': '在做的停下時，指針在另一欄', 'first-bench-came': '開始做的時候成了三欄', 'first-bench-stood': '指針下面的一欄沒有動', 'first-bench-let-go': '指針離開以後', 'first-bench-light': '同一頁，英文，淺色，640 寬', 'first-bench-two': '只有三塊，沒有零，沒有空的分組', 'first-bench-once': '一個會話只在一處',
+    'first-answer': '發出第一個任務：回答來了', 'first-answered': '有回答', 'first-bench': '之後工作台就是工作台：項目、最近結束和示例任務', 'first-gone': '歡迎頁不再出現', 'first-apps': '本機有別的平台時，左下疊著它們的圖標', 'first-bench-wide': '寬窗口，沒有等人的，也沒有在做的', 'first-bench-columns': '兩欄，不超過 1000 寬，沒有空著的一欄', 'first-bench-lined': '沒有差一點點沒對上的', 'first-bench-held': '在做的停下時，指針在另一欄', 'first-bench-came': '開始做的時候成了三欄', 'first-bench-stood': '指針下面的一欄沒有動', 'first-bench-let-go': '指針離開以後', 'first-bench-keys': '鍵盤在項目裡時，來了一件等人處理的；再用鍵盤走到它的按鈕', 'first-bench-late': '它排在項目後面，項目沒有挪', 'first-bench-kept': '指針從上面經過，焦點還在那顆按鈕上', 'first-bench-keys-gone': '焦點離開以後', 'first-bench-first': '它自己一欄，在最前面', 'first-bench-same': '還是同一行，沒有重新畫一遍', 'first-bench-light': '同一頁，英文，淺色，640 寬', 'first-bench-two': '只有三塊，沒有零，沒有空的分組', 'first-bench-once': '一個會話只在一處',
     'first-new': '再開一個新會話：在哪裡做、有什麼可以開始', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：項目那一行、右邊、底下的按鈕都寫著，分支可以換', 'first-new-latest': '最近的會話有剛才那一個，寫著最後說的話', 'first-new-branches': '從項目這裡換分支', 'first-new-under': '分支的列表長在分支底下，左邊對齊', 'first-new-carried': '有沒提交的改動時，列表底下寫明會帶到目標分支；分支按鈕上不重複寫個數', 'first-new-moved': '新建一個分支並切換過去', 'first-new-moved-said': '右邊、左邊的一行和標題欄都寫著新的分支，沒提交的改動還在', 'first-new-beside': '按「N 处未提交」：改動在小窗裡，這一頁站到它旁邊', 'first-new-listed': '列著沒提交的文件', 'first-new-still': '後知道的出來時，別的都沒有動', 'first-new-lined': '和輸入框同寬，沒有差一點點沒對上的',
     'first-new-filled': '點它：填進輸入框', 'first-new-goal': '底下的按鈕：設定目標', 'first-goal-form': '打開目標的表單', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話',
   },
@@ -221,27 +262,27 @@ export const walk: AreaWalk = {
     ]);
     await sizeTo(1440, 900);
     await step('first-bench-wide', [
-      ['first-bench-columns', () => ((its) => its.length === 2 && its.every((one) => one.width >= 256))(all('.bench .stack').map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0)) && ($('.bench')?.getBoundingClientRect().width ?? 0) <= 1000],
+      ['first-bench-columns', () => columns().length === 2 && all('.bench .sec').every((one) => one.offsetWidth >= 256) && ($('.bench')?.getBoundingClientRect().width ?? 0) <= 1000],
       ['first-bench-lined', () => aligned('.bench')],
     ]);
     // What is at work has a column; over while the pointer is in another, it is there until the pointer has gone.
-    const wide = (): readonly DOMRect[] => all('.bench .stack').map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0);
     actions.activate(getState().tabs.at(-1)!);
     void actions.send('build it slowly: 把构建改为增量');
     await until(running, 8000);
     actions.activate(BENCH);
-    const came = await until(() => wide().length === 3 && present('[data-sec="work"] [data-act="stop"]'), 5000);
+    const came = await until(() => columns().length === 3 && present('[data-sec="work"] [data-act="stop"]'), 5000);
     const last = $('.bench-grid > .stack');
     last?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
-    const left = last?.getBoundingClientRect().left;
+    const apart = columns().slice(1).join();
     $('[data-sec="work"] [data-act="stop"]')?.click();
     await until(() => !present('[data-sec="work"]'), 8000);
     await pause(200);
-    const held = wide().length === 3 && last?.getBoundingClientRect().left === left;
+    const held = columns().join() === apart;
     await step('first-bench-held', [['first-bench-came', () => came], ['first-bench-stood', () => held]]);
     last?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
-    const went = await until(() => wide().length === 2, 3000);
+    const went = await until(() => columns().length === 2 && columns().join() !== apart, 3000);
     await step('first-bench-let-go', [['first-bench-columns', () => went]]);
+    await heldByKeys(step);
     setPrefs({ theme: 'light', language: 'en' });
     await sizeTo(640, 860);
     await until(() => text('[data-sec="begin"] h3') === 'Example tasks' && present('[data-sec="begin"] .w-tasks button'), 3000);

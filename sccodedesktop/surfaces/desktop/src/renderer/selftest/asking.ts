@@ -60,7 +60,7 @@ async function fromBench({ step }: Walk): Promise<void> {
     ['bench-asks-no-input', () => getComputedStyle(one('.composer')!).visibility === 'hidden'],
   ]);
   // The pointer is in the column all the while: nothing goes from under it.
-  const column = one('.bench .stack');
+  const column = one('.b-doing');
   column?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
   const stood = row(asks)?.getBoundingClientRect().top;
   press(asks, 'option');

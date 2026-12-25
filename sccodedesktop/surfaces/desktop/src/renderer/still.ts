@@ -10,16 +10,21 @@ export interface Held<R> {
   readonly gone: (row: R) => boolean;
 }
 
-/** Whether the pointer or the keyboard is in a place; `on`: for its element. */
-export function useInside(): { readonly inside: boolean; readonly on: { readonly onPointerEnter: () => void; readonly onPointerLeave: () => void; readonly onFocus: () => void; readonly onBlur: (event: { readonly currentTarget: Element; readonly relatedTarget: EventTarget | null }) => void } } {
-  const [inside, setInside] = useState(false);
+/**
+ * Whether the pointer or the keyboard is in a place, each for itself: the pointer leaving takes nothing from under the
+ * keys. A button pressed with the pointer has the focus too, and does not hold the place after the pointer has gone.
+ * `on`: for its element.
+ */
+export function useInside(): { readonly inside: boolean; readonly on: { readonly onPointerEnter: () => void; readonly onPointerLeave: () => void; readonly onFocus: (event: { readonly target: Element }) => void; readonly onBlur: (event: { readonly currentTarget: Element; readonly relatedTarget: EventTarget | null }) => void } } {
+  const [pointer, setPointer] = useState(false);
+  const [keys, setKeys] = useState(false);
   return {
-    inside,
+    inside: pointer || keys,
     on: {
-      onPointerEnter: () => setInside(true),
-      onPointerLeave: () => setInside(false),
-      onFocus: () => setInside(true),
-      onBlur: (event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setInside(false),
+      onPointerEnter: () => setPointer(true),
+      onPointerLeave: () => setPointer(false),
+      onFocus: ({ target }) => setKeys(target.matches(':focus-visible')),
+      onBlur: (event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setKeys(false),
     },
   };
 }

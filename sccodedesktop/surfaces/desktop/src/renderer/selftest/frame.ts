@@ -62,7 +62,7 @@ export const walk: AreaWalk = {
       ['frame-bench-lined', () => aligned('.bench')],
     ]);
     await sizeTo(1440, 900);
-    await step('frame-bench-wide', [['frame-bench-columns', () => ((its) => its.length === (present('[data-sec="waiting"], [data-sec="work"]') ? 3 : 2) && its.every((one) => one.width >= 256) && (its.length === 3 || (document.querySelector('.bench')?.getBoundingClientRect().width ?? 0) <= 1000))(all('.bench .stack').map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0))], ['frame-bench-lined', () => aligned('.bench')]]);
+    await step('frame-bench-wide', [['frame-bench-columns', () => ((its) => new Set(its.map((one) => Math.round(one.left))).size === (present('[data-sec="waiting"], [data-sec="work"]') ? 3 : 2) && its.every((one) => one.width >= 256) && (present('[data-sec="waiting"], [data-sec="work"]') || (document.querySelector('.bench')?.getBoundingClientRect().width ?? 0) <= 1000))(all('.bench .sec').map((one) => one.getBoundingClientRect()))], ['frame-bench-lined', () => aligned('.bench')]]);
     await sizeTo(...was);
 
     await actions.newSession(bridge.selftestProject);

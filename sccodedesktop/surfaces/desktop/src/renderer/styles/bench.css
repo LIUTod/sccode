@@ -8,7 +8,7 @@
 .overview > .bench { max-width: var(--wide); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .bench-grid { display: grid; gap: 24px 32px; grid-template-columns: minmax(0, 1fr); }
 .b-doing { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 24px; }
-.bench-grid .stack:empty { display: none; }
+.b-doing > :empty { display: none; }
 @container app (min-width: 760px) {
   .bench-grid:not(:has(> .stack:empty)) { grid-template-columns: minmax(0, 1fr) 256px; }
 }
@@ -18,15 +18,17 @@
   .overview > .bench { max-width: 1000px; }
   .overview > .bench:has(> .bench-grid[data-doing] > .stack:not(:empty)) { max-width: 1280px; }
   .bench-grid[data-doing] > .b-doing { display: contents; }
-  .bench-grid[data-doing] > .b-doing > .stack:empty { display: block; }
+  .bench-grid[data-doing] > .b-doing > * { grid-column: 1; }
+  .bench-grid[data-doing] > .b-doing > [data-group="projects"] { grid-area: 1 / 2 / span 2; }
+  .bench-grid[data-doing] > .stack { grid-area: 1 / 3 / span 2; }
   .bench-grid:not([data-doing], :has(> .stack:empty)) { grid-template-columns: minmax(0, 1fr) 320px; }
-  .bench-grid[data-doing] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .bench-grid[data-doing] { grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1fr); }
   .bench-grid[data-doing]:not(:has(> .stack:empty)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 280px; }
 }
 .bench .sec h3 .count { height: auto; margin-left: 4px; padding: 0; background: none; color: var(--wait); font-size: 12px; line-height: inherit; }
 .bench .sec h3 .links { display: inline-flex; gap: 12px; }
-.bench .stack .link { font-weight: 400; color: var(--fg-3); }
-.bench .stack .link:hover { color: var(--fg); text-decoration: none; }
+.bench-grid .link { font-weight: 400; color: var(--fg-3); }
+.bench-grid .link:hover { color: var(--fg); text-decoration: none; }
 .bench-lacks { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 
 /* A row: all of it but its own buttons opens what it is about. */

@@ -411,18 +411,20 @@ function Bench() {
   // A wide window has a column for what is to be done: it comes and goes while nobody is in any of them.
   const column = useRef(false);
   if (!inside && !beside.inside) column.current = some || busy;
-  const from = groups.rows.findIndex(({ key }) => key === 'projects');
   const kept = summaries.filter((one: SessionSummary) => one.archived === undefined).length;
   return (
     <div className="bench">
       <div className="bench-grid" data-doing={column.current || undefined}>
         <div className="b-doing" {...on}>
-          {/* One that comes while the pointer is in here stands after the projects until it has gone, so they stay where they are. */}
-          {[groups.rows.slice(0, from), groups.rows.slice(from)].map((its, at) => (
-            <div key={at} className="stack">
-              {its.map(({ key }) => (key === 'waiting' ? <Waiting key={key} held={waiting} /> : key === 'work' ? <AtWork key={key} held={work} /> : <Projects key={key} held={projects} />))}
-            </div>
-          ))}
+          {/* One that comes while somebody is in here stands after the others until they have gone. Its place is told by `order`: an element that is moved loses the focus in it. */}
+          {GROUPS.map((key) => {
+            const order = groups.rows.findIndex((one) => one.key === key);
+            return order < 0 ? null : (
+              <div key={key} data-group={key} style={{ order }}>
+                {key === 'waiting' ? <Waiting held={waiting} /> : key === 'work' ? <AtWork held={work} /> : <Projects held={projects} />}
+              </div>
+            );
+          })}
         </div>
         <div className="stack" {...beside.on}>
           <Ended rows={ended} told={away.some((row) => row.session === undefined || row.turn! > (been[row.session] ?? 0))} />

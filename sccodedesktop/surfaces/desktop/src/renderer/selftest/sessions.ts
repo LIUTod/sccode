@@ -280,7 +280,7 @@ export const walk: AreaWalk = {
     ]);
     // Wide: what is to be done, the projects, and what was and comes, each in a column of its own.
     const size = [window.innerWidth, window.innerHeight] as const;
-    const tops = (): readonly DOMRect[] => all('.bench .stack').map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0);
+    const tops = (): readonly DOMRect[] => ['waiting', 'projects', 'ended'].flatMap((name) => all(`.bench [data-sec="${name}"]`)).map((one) => one.getBoundingClientRect());
     const across = (): boolean => tops().length === 3 && new Set(tops().map((one) => one.top)).size === 1 && tops().every((one, n) => n === 0 || one.left >= tops()[n - 1]!.right + 24);
     await sizeTo(1440, 900);
     await step('sessions-bench-wide', [['bench-three', across], ['bench-in-line', () => aligned('.bench')]]);
@@ -302,7 +302,7 @@ export const walk: AreaWalk = {
     const was = [window.innerWidth, window.innerHeight] as const;
     const page = (): HTMLElement | null => document.querySelector('.overview');
     const clear = (): boolean => {
-      const last = Math.max(...all('.bench-grid .stack > :last-child').map((one) => one.getBoundingClientRect().bottom));
+      const last = Math.max(...all('.bench .sec').map((one) => one.getBoundingClientRect().bottom));
       return last <= (document.querySelector('.page')?.getBoundingClientRect().bottom ?? 0) - 24;
     };
     await sizeTo(760, 560);
