@@ -6,7 +6,7 @@
 import { createElement } from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { openPage, type Page, type PageElement } from './pagekit.ts';
+import { openPage, type Page, type PageElement, type PageMark } from './pagekit.ts';
 import { answers, attach, heard, type Port } from './storekit.ts';
 
 const LOADED_MS = 60_000;
@@ -18,16 +18,29 @@ const facts = (...some: readonly object[]): object[] => some.map((one) => ({ lin
 const begins = (n: number): object[] => [{ kind: 'turn-start', n, after: n - 1, by: 'person' }, { kind: 'said', who: 'person', text: `question ${String(n)}` }];
 const says = (text: string): object[] => [{ kind: 'model', in: 1, out: 1, finish: 'calls' }, { kind: 'said', who: 'agent', text }];
 const does = (...ids: readonly string[]): object[] => ids.flatMap((id) => [{ kind: 'call', id, tool: 'read', args: { path: `${id}.ts` } }, { kind: 'result', call: id, ok: !id.startsWith('bad'), text: 'a', ms: 5 }]);
-/** A step that is a script, and the call it made. */
-const script = (id: string, inner: string): object[] => [{ kind: 'call', id, tool: 'python', args: { code: 'look()' } }, { kind: 'call', id: inner, parent: id, tool: 'read', args: { path: `${inner}.ts` } }, { kind: 'result', call: inner, ok: true, text: 'a', ms: 5 }, { kind: 'result', call: id, ok: true, text: 'looked', ms: 9 }];
+/** A step that is a script, and the calls it made. */
+const script = (id: string, ...inner: readonly string[]): object[] => [{ kind: 'call', id, tool: 'python', args: { code: 'look()' } }, ...inner.flatMap((one) => [{ kind: 'call', id: one, parent: id, tool: 'read', args: { path: `${one}.ts` } }, { kind: 'result', call: one, ok: true, text: 'a', ms: 5 }]), { kind: 'result', call: id, ok: true, text: 'looked', ms: 9 }];
 const ends = (n: number, reason = 'done'): object => ({ kind: 'turn-end', n, reason });
 const recorded = (...some: readonly object[]): Promise<void> => act(async () => facts(...some).forEach((one) => void port.give({ session: 'a', notice: 'fact', line: one })));
 const goes = (running: boolean): Promise<void> => act(async () => void port.give({ session: 'a', notice: 'turn', running }));
-const press = (target: PageElement): Promise<void> =>
-  act(async () => page.root.listeners.get('click')?.forEach((heard) => heard({ type: 'click', target, button: 0, bubbles: true, timeStamp: performance.now(), preventDefault: () => {}, stopPropagation: () => {} })));
+const press = (target: PageElement): Promise<void> => act(async () => target.click());
 async function settled(): Promise<void> {
   await act(async () => void vi.advanceTimersByTime(2000));
   for (let n = 0; page.waiting() > 0 && n < 100; n += 1) await act(async () => void (vi.advanceTimersByTime(16), page.frame()));
+}
+/** Another session, read from its record and drawn beside the first; it takes the count of the lines over. */
+async function beside(session: string, more: object, ...some: readonly object[]): Promise<PageElement> {
+  const [{ createRoot }, { actions }, { Conversation }] = [await import('react-dom/client'), await import('./store.ts'), await import('./conversation.tsx')];
+  line = -1;
+  const lines = facts({ kind: 'session', project: '/work' }, ...some);
+  const opened = actions.open(session);
+  await answers(port, { said: { open: { session, ...more, lines, running: false, mode: 'careful', model: 'main (m)', window: 1000 } } });
+  await opened;
+  const place = document.createElement('div') as unknown as PageElement;
+  page.root.appendChild(place);
+  await act(async () => createRoot(place as never).render(createElement(Conversation, { id: session })));
+  await settled();
+  return place;
 }
 /** The rows drawn, in order: their kind, and what they say. */
 const rows = (): readonly { readonly kind: string; readonly text: string }[] =>
@@ -150,17 +163,82 @@ describe('what is in the line of a turn that is over', () => {
   });
 
   it('is there in a member\'s own session too', async () => {
-    const [{ createRoot }, { actions }, { Conversation }] = [await import('react-dom/client'), await import('./store.ts'), await import('./conversation.tsx')];
-    line = -1;
-    const lines = facts({ kind: 'session', project: '/work' }, ...begins(1), ...says('Look.'), ...does('s', 't'), ...says('found'), ends(1));
-    const opened = actions.open('b');
-    await answers(port, { said: { open: { session: 'b', member: { lead: 'a', name: 'api' }, lines, running: false, mode: 'careful', model: 'main (m)', window: 1000 } } });
-    await opened;
-    const place = document.createElement('div') as unknown as PageElement;
-    page.root.appendChild(place);
-    await act(async () => createRoot(place as never).render(createElement(Conversation, { id: 'b' })));
-    await settled();
+    const place = await beside('b', { member: { lead: 'a', name: 'api' } }, ...begins(1), ...says('Look.'), ...does('s', 't'), ...says('found'), ends(1));
     expect(place.querySelectorAll('.course-cell')).toHaveLength(2);
     page.root.removeChild(place);
+  });
+});
+
+describe('finding in the line of a turn that is over', () => {
+  const FAR = 'said before it '.repeat(16);
+  const MANY = 40;
+  let place: PageElement;
+  const parts = (n: number): readonly PageElement[] => place.querySelectorAll('.course')[n]!.querySelectorAll('.course-chapters .step').filter((one) => one.parentNode!.parentNode!.parentNode === place.querySelectorAll('.course')[n]!.querySelector('.step-fold'));
+  const opened = (n: number): readonly number[] => parts(n).flatMap((one, at) => (one.classList.contains('open') ? [at] : []));
+  const count = (): string => place.querySelector('.cnt')!.textContent;
+  /** What was opened for a hit is read once it is there: the line of the turn, then a part of it. */
+  const read = async (): Promise<void> => (await settled(), await settled(), settled());
+  /** What the hit it is at stands in. */
+  const here = (): PageElement | null => (page.marks.get('find-now') as PageMark | undefined)?.ranges[0]!.startContainer!.parentNode as PageElement | null;
+  const find = async (words: string): Promise<void> => {
+    const { openFind, closeFind } = await import('./findbar.tsx');
+    await act(async () => void closeFind('c'));
+    await act(async () => openFind('c', words));
+    await read();
+  };
+  const go = async (name: string): Promise<void> => (await press(place.querySelectorAll('.findbar .icon').find((one) => one.getAttribute('aria-label') === name)!), read());
+
+  beforeAll(async () => {
+    const chapters = (of: number, word: string): object[] => Array.from({ length: of }, (_, at) => [...says(`${FAR}${word} ${String(at)}`), ...does(`${word.slice(0, 2)}${String(at)}`)]).flat();
+    const code = ['```', ...Array.from({ length: 30 }, (_, at) => (at === 2 || at === 28 ? `wren ${String(at)}` : 'line')), '```'].join('\n');
+    place = await beside('c', {}, ...begins(1), ...chapters(3, 'kestrel'), ...says('done 1'), ends(1), ...begins(2), ...chapters(MANY, 'plover'), ...says('done 2'), ends(2),
+      ...begins(3), ...says(`One wren.\n\n${code}`), ...script('look', ...Array.from({ length: 9 }, (_, at) => (at === 1 || at === 8 ? `wren${String(at)}` : `i${String(at)}`))), ...says('Two wrens.'), ...does('u'), ...says('done 3'), ends(3));
+  });
+
+  it('opens the part a hit is in where its line does not show it, each as it is gone to', async () => {
+    await press(place.querySelectorAll('.course-button')[0]!);
+    await settled();
+    await find('kestrel');
+    for (const at of [0, 1, 2]) {
+      if (at > 0) await go('下一处');
+      else while (count() !== '1/3') await go('下一处');
+      expect(count()).toBe(`${String(at + 1)}/3`);
+      expect(opened(0)).toContain(at);
+      expect(here()?.closest('.course-said')?.textContent).toContain(`kestrel ${String(at)}`);
+    }
+  });
+
+  it('opens that part only, however many hold the words before it', async () => {
+    await find('plover');
+    while (count() !== `1/${String(MANY)}`) await go('下一处');
+    const before = opened(1);
+    await go('上一处');
+    expect(count()).toBe(`${String(MANY)}/${String(MANY)}`);
+    expect(here()?.closest('.course-said')?.textContent).toContain(`plover ${String(MANY - 1)}`);
+    expect(opened(1)).toEqual([...new Set([...before, MANY - 1])]);
+  });
+
+  it('takes nothing for a hit in what is on its way out', async () => {
+    const before = opened(1);
+    await press(place.querySelectorAll('.course-button')[1]!);
+    await find('plover');
+    expect(count()).toBe(`1/${String(MANY)}`);
+    expect(here()?.closest('.course-said')?.textContent).toContain('plover 0');
+    expect(opened(1)).toEqual([...new Set([0, ...before])]);
+  });
+
+  it('goes through all that a part holds: the rest of a long piece of code, a script\'s own steps', async () => {
+    const all = ['One wren.', 'wren 2\n', 'wren 28', 'wren1.ts', 'wren8.ts', 'Two wrens.'];
+    const at = (n: number): void => {
+      expect(count()).toBe(`${String(n + 1)}/${String(all.length)}`);
+      expect((page.marks.get('find-now') as PageMark).ranges[0]!.startContainer!.nodeValue).toContain(all[n]!);
+    };
+    await find('wren');
+    while (count() !== `1/${String(all.length)}`) await go('下一处');
+    for (const n of all.keys()) (at(n), await go('下一处'));
+    // Closed again, and gone through from the end.
+    await press(parts(2)[0]!.querySelector('.step-line')!);
+    await read();
+    for (const n of [...all.keys()].reverse()) (await go('上一处'), at(n));
   });
 });

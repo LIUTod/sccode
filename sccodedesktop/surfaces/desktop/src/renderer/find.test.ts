@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { counting, moved, nearestHit, plainOf, type Findable } from './find.ts';
+import { counting, inOpened, moved, nearestHit, plainOf, type Findable } from './find.ts';
 
 describe('the words of an answer as they are drawn', () => {
   it('without the marks of Markdown, so what is not drawn yet is counted as it will be', () => {
@@ -54,6 +54,15 @@ describe('hits', () => {
 
   it('next and previous go round', () => {
     expect([moved(0, 1, 3), moved(2, 1, 3), moved(0, -1, 3), moved(0, 1, 0)]).toEqual([1, 0, 2, 0]);
+  });
+
+  it('in a part that was opened, whatever more or less it shows than it said: from its beginning, or from its end', () => {
+    const part = { before: 4, held: 3, after: 2 };
+    expect([4, 5, 6].map((n) => inOpened(part, n, 9, false))).toEqual([4, 5, 6]);
+    expect([4, 6].map((n) => inOpened(part, n, 10, false))).toEqual([4, 6]);
+    expect([4, 6].map((n) => inOpened(part, n, 10, true))).toEqual([5, 7]);
+    expect([4, 6].flatMap((n) => [inOpened(part, n, 7, false), inOpened(part, n, 7, true)])).toEqual([4, 4, 4, 4]);
+    expect(inOpened(part, 5, 6, false)).toBeUndefined();
   });
 
   it('begins at the one nearest above the end of what is on screen, else the first', () => {

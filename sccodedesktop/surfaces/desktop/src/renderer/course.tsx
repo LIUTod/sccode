@@ -11,13 +11,13 @@ import type { CallView } from '@sccode/session/transcript';
 import { duration, step, stretch } from '@sccode/session/words';
 
 import { failuresOf, squaresOf, type Chapter, type Square } from './course.ts';
-import { heldIn, plainOf } from './find.ts';
+import { holding, plainOf } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { keep, keptAt, useKept } from './kept.ts';
 import { getPrefs } from './prefs.ts';
 import { Refused } from './stepanswer.tsx';
-import { Fold, StepRows } from './steps.tsx';
+import { Fold, StepRows, workWords } from './steps.tsx';
 import { failuresIn, seenAs, stateOf, TIMED_MS, tookOf, wordOf } from './stepview.ts';
 
 /** With so few steps there is room beside their squares for what they did. */
@@ -155,7 +155,8 @@ const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { rea
   const said = useMemo(() => lineOf(text), [text]);
   const failures = failuresIn(calls);
   // Opened, its words are under it whole, and the line says what was done.
-  const line = (open && calls.length > 0) || said === '' ? did(calls, project) : said;
+  const brief = said !== '' && !(open && calls.length > 0);
+  const line = brief ? said : did(calls, project);
   return (
     <li className={open ? 'step open' : 'step'}>
       <div className="step-row">
@@ -164,16 +165,16 @@ const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { rea
           className="step-line"
           data-more=""
           aria-expanded={open}
-          ref={(button) => {
-            if (button !== null) heldIn.set(button, () => wordsOfChapter(chapter, project));
-          }}
+          ref={open ? undefined : holding(() => wordsOfChapter(chapter, project))}
           onClick={() => setOpen(!open)}
         >
           <span className="slot">
             <Icon name="right" className="chev" />
           </span>
           <span className="step-what">
-            <span className="object said">{line === '' ? t('已思考') : line}</span>
+            <span className="object said" data-brief={brief ? '' : undefined}>
+              {line === '' ? t('已思考') : line}
+            </span>
           </span>
           {failures === 0 ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
           {open ? null : <Refused calls={calls} project={project} />}
@@ -185,15 +186,6 @@ const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { rea
   );
 });
 
-/** The steps as their rows read when they are open. */
-export const workWords = (calls: readonly CallView[], project: string): string =>
-  calls
-    .map((made) => {
-      const call = seenAs(made);
-      const { verb, object } = step(call, project, getPrefs().language, call.result !== undefined);
-      return [`${verb} ${object}`, ...(call.nested.length === 0 ? [] : [workWords(call.nested, project)])].join('\n');
-    })
-    .join('\n');
 /** What finding in the session looks through: everything that is in it when it is open. */
 const wordsOfChapter = ({ text, calls }: Chapter<ReactNode>, project: string): string => [plainOf(text), workWords(calls, project)].join('\n');
 export const wordsOfCourse = (chapters: readonly Chapter<ReactNode>[], project: string): string => chapters.map((one) => wordsOfChapter(one, project)).join('\n');
@@ -262,7 +254,7 @@ export const Course = memo(function Course({ session, project, name, chapters, m
   return (
     <div ref={box} className={open ? 'stretch course open' : 'stretch course'}>
       <div className="step-row course-line">
-        <button type="button" className="stretch-line course-button" data-more="" aria-expanded={open} aria-labelledby={facts} onClick={() => setOpen(!open)}>
+        <button type="button" className="stretch-line course-button" data-more="" aria-expanded={open} aria-labelledby={facts} ref={open ? undefined : holding(() => wordsOfCourse(chapters, project))} onClick={() => setOpen(!open)}>
           <Icon name="right" className="chev" />
         </button>
         <div className={calls.length > TOLD ? 'course-over' : 'course-over few'}>

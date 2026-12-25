@@ -1,13 +1,13 @@
 /**
  * Finding words in the conversation shown: a bar at its upper right, the count, the next and the one
  * before; every hit marked, the one it is at more strongly. The marks are the browser's own highlights, so the page's
- * elements stay as they are. An entry not drawn yet is counted from its words and drawn when gone to; a folded one that
- * holds a hit is opened then. Only while the bar is open is the page watched, and only what changed is read again.
+ * elements stay as they are. An entry not drawn yet is counted from its words and drawn when gone to; the closed part
+ * of one that holds a hit is opened then. Only while the bar is open is the page watched, and only what changed is read again.
  */
 
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
-import { counting, heldIn, moved, nearestHit, type Findable } from './find.ts';
+import { counting, heldIn, inOpened, moved, nearestHit, type Findable, type Part } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { live } from './live.ts';
@@ -43,16 +43,15 @@ function useSettled<T>(value: T, ms: number): T {
 
 /** What is read of an entry on screen. */
 interface Read {
+  /** The words wherever they stand: each is marked. */
   readonly ranges: readonly Range[];
-  /** Something in it is folded: it may hold more than is seen. */
+  /** Its hits in order: the words where they are read, or the closed part that holds them (`heldIn`). */
+  readonly places: readonly (Range | Element)[];
+  /** Something in it is closed and does not say what it holds: there may be more. */
   readonly folded: boolean;
 }
-/** What opens the first part of an entry that is folded and may hold `query`: a stretch of work, a step with steps of its own, a long piece of code. */
-const opener = (row: Element, query: string): HTMLButtonElement | undefined =>
-  [...row.querySelectorAll<HTMLButtonElement>('.stretch-line[data-more][aria-expanded="false"], .step-line[data-more][aria-expanded="false"], .brought-tool[data-more][aria-expanded="false"], .codeblock.folded .unfold button')].find((one) => {
-    const words = heldIn.get(one)?.();
-    return words === undefined || occurrences(words, [query]).length > 0;
-  });
+/** The first closed part of an entry that does not say what it holds: a stretch of work, steps brought in. */
+const opener = (row: Element): HTMLButtonElement | undefined => [...row.querySelectorAll<HTMLButtonElement>('.stretch-line[data-more][aria-expanded="false"], .brought-tool[data-more][aria-expanded="false"]')].find((one) => !heldIn.has(one));
 /** What unfolds a long message the place is in, while it shows its beginning only. */
 const unfolder = (place: Range): HTMLButtonElement | null => place.startContainer.parentElement?.closest('.said-words.folded')?.parentElement?.querySelector<HTMLButtonElement>('.unfold-words') ?? null;
 
@@ -73,18 +72,33 @@ const NOW = 'find-now';
 const MOST = 2000;
 const canMark = (): boolean => typeof CSS !== 'undefined' && 'highlights' in CSS;
 
-function rangesIn(element: Element, query: string): Range[] {
+const TEXT = 3;
+/** Not words of the entry, or on its way out. */
+const ASIDE = '.acts, .selbar, .code-head, .unfold, .step-fold.closes';
+
+function readIn(row: Element, query: string): Read {
   const ranges: Range[] = [];
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) => (node.parentElement?.closest('.acts, .selbar, .code-head, .unfold') === null ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT));
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    for (const [from, to] of occurrences(node.nodeValue ?? '', [query])) {
-      const range = document.createRange();
-      range.setStart(node, from);
-      range.setEnd(node, to);
-      ranges.push(range);
+  const places: (Range | Element)[] = [];
+  /** `brief`: the beginning of words that stand whole somewhere else, cut where the line ends: marked, and no hit of its own. */
+  const look = (within: Element, brief: boolean): void => {
+    for (const node of within.childNodes) {
+      if (node instanceof Element) {
+        if (!node.matches(ASIDE)) look(node, brief || node.hasAttribute('data-brief'));
+        const held = heldIn.get(node)?.();
+        if (held !== undefined) places.push(...occurrences(held, [query]).map(() => node));
+      } else if (node.nodeType === TEXT) {
+        for (const [from, to] of occurrences(node.nodeValue ?? '', [query])) {
+          const range = document.createRange();
+          range.setStart(node, from);
+          range.setEnd(node, to);
+          ranges.push(range);
+          if (!brief) places.push(range);
+        }
+      }
     }
-  }
-  return ranges;
+  };
+  look(row, false);
+  return { ranges, places, folded: opener(row) !== undefined };
 }
 
 function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
@@ -97,8 +111,8 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
   const input = useRef<HTMLInputElement>(null);
   const ranges = useRef(new Map<string, Read>());
   const [countIn] = useState(() => counting());
-  /** A hit gone to whose entry is to be drawn, or opened, first. */
-  const going = useRef<{ readonly key: string; readonly n: number } | undefined>(undefined);
+  /** A hit gone to whose entry is to be drawn, or opened, first; `back`: from one after it; `part`: what was opened for it last. */
+  const going = useRef<{ readonly key: string; readonly n: number; readonly back: boolean; readonly part?: Part } | undefined>(undefined);
 
   useEffect(() => {
     setQuery(bars.get().words);
@@ -140,7 +154,7 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
     const read = (row: HTMLElement): void => {
       const key = row.dataset['entry']!;
       if (wanted === '') known.delete(key);
-      else known.set(key, { ranges: rangesIn(row, wanted), folded: opener(row, wanted) !== undefined });
+      else known.set(key, readIn(row, wanted));
     };
     for (const row of box.querySelectorAll<HTMLElement>('[data-entry]')) read(row);
     setSeen((n) => n + 1);
@@ -161,29 +175,30 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
         setSeen((n) => n + 1);
       }, 60);
     });
-    watcher.observe(box, { subtree: true, childList: true, characterData: true });
+    // Closed and opened again before what was in it is gone, a part has nothing else that changes.
+    watcher.observe(box, { subtree: true, childList: true, characterData: true, attributeFilter: ['aria-expanded'] });
     return () => {
       window.clearTimeout(timer);
       watcher.disconnect();
     };
   }, [chat, wanted]);
 
-  // Every hit, in the order of the conversation: as seen where it is drawn whole, else by the entry's words too.
+  // Every hit, in the order of the conversation: as it is drawn, with what is closed in it; else by the entry's words.
   const hits = useMemo(
     () =>
       entries.flatMap((entry) => {
         const read = ranges.current.get(entry.key);
         const its = held.get(entry.key) ?? 0;
-        return Array.from({ length: read === undefined ? its : read.folded ? Math.max(read.ranges.length, its) : read.ranges.length }, (_, n) => ({ key: entry.key, n }));
+        return Array.from({ length: read === undefined ? its : read.folded ? Math.max(read.places.length, its) : read.places.length }, (_, n) => ({ key: entry.key, n }));
       }),
     [entries, held, seen],
   );
   const index = at === undefined ? -1 : hits.findIndex((hit) => hit.key === at.key && hit.n === at.n);
   const place = index >= 0 ? index : at === undefined ? -1 : hits.findIndex((hit) => hit.key === at.key);
 
-  const goTo = (hit: { readonly key: string; readonly n: number } | undefined): void => {
+  const goTo = (hit: { readonly key: string; readonly n: number } | undefined, back = false): void => {
     setAt(hit);
-    going.current = hit;
+    going.current = hit === undefined ? undefined : { ...hit, back };
     if (hit === undefined) return;
     leaveEnd();
     const at = now.findIndex((entry) => entry.key === hit.key);
@@ -196,7 +211,9 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
     const box = chat.current;
     if (wanted === '' || box === null) return setAt(undefined);
     const end = box.getBoundingClientRect().bottom;
-    const all = entries.flatMap((entry) => (ranges.current.get(entry.key)?.ranges ?? []).map((range, n) => ({ key: entry.key, n, top: range.getBoundingClientRect().top })));
+    // Those seen; of what is closed, where its line shows the words.
+    const shown = (place: Range | Element): boolean => !(place instanceof Element) || occurrences(place.textContent, [wanted]).length > 0;
+    const all = entries.flatMap((entry) => (ranges.current.get(entry.key)?.places ?? []).flatMap((place, n) => (shown(place) ? [{ key: entry.key, n, top: place.getBoundingClientRect().top }] : [])));
     const first = all[nearestHit(all.map((one) => one.top), end - box.clientHeight * 0.3)] ?? [...held.keys()].map((key) => ({ key, n: 0 })).at(-1);
     goTo(first === undefined ? undefined : { key: first.key, n: first.n });
   }, [wanted]);
@@ -207,29 +224,42 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
     const hit = going.current;
     if (box !== null && hit !== undefined) {
       const row = [...box.querySelectorAll<HTMLElement>('[data-entry]')].find((one) => one.dataset['entry'] === hit.key);
-      const range = ranges.current.get(hit.key)?.ranges[hit.n];
-      const folded = range === undefined ? null : unfolder(range);
-      if (folded !== null) folded.click();
-      else if (range !== undefined) {
+      const places = ranges.current.get(hit.key)?.places ?? [];
+      const n = hit.part === undefined ? hit.n : inOpened(hit.part, hit.n, places.length, hit.back);
+      const where = n === undefined ? undefined : places[n];
+      if (n !== hit.n) setAt({ key: hit.key, n: n ?? Math.max(0, hit.back ? hit.n : hit.n - 1) });
+      const folded = where === undefined || where instanceof Element ? null : unfolder(where);
+      if (n === undefined) going.current = undefined;
+      else if (where instanceof Element) {
+        // Opened already, it is read again in a moment.
+        if (heldIn.has(where)) {
+          const [before, end] = [places.indexOf(where), places.lastIndexOf(where) + 1];
+          going.current = { ...hit, n, part: { before, held: end - before, after: places.length - end } };
+          (where.closest('button') ?? where.querySelector('button'))?.click();
+        }
+      } else if (folded !== null) folded.click();
+      else if (where !== undefined) {
         going.current = undefined;
+        // What was opened for it is as tall as it will be at once.
+        if (hit.part !== undefined) for (const fold of row?.querySelectorAll('.step-fold.opens') ?? []) for (const one of fold.getAnimations()) one.finish();
         const view = box.getBoundingClientRect();
-        const { top, bottom } = range.getBoundingClientRect();
+        const { top, bottom } = where.getBoundingClientRect();
         const style = getComputedStyle(box);
         const roof = view.top + (parseFloat(style.getPropertyValue('--tools-h')) || 0) + 56;
         const floor = view.bottom - (parseFloat(style.getPropertyValue('--composer-h')) || 0) - (parseFloat(style.getPropertyValue('--over-h')) || 0) - 24;
         if (top < roof || bottom > floor) box.scrollTo({ top: box.scrollTop + top - roof - (floor - roof) / 3, behavior: 'instant' });
       } else if (row !== undefined) {
-        // It is in this entry, and not on screen: a stretch of work closed, or a long piece of code folded.
-        const closed = opener(row, wanted);
+        // It is in this entry, in what does not say what it holds.
+        const closed = opener(row);
         if (closed === undefined) going.current = undefined;
         else closed.click();
       }
     }
     if (!canMark()) return;
-    const here = at === undefined ? undefined : ranges.current.get(at.key)?.ranges[at.n];
+    const here = at === undefined ? undefined : ranges.current.get(at.key)?.places[at.n];
     const all = [...ranges.current.values()].flatMap((read) => read.ranges).slice(0, MOST);
     CSS.highlights.set(ALL, new Highlight(...all));
-    if (here === undefined) CSS.highlights.delete(NOW);
+    if (here === undefined || here instanceof Element) CSS.highlights.delete(NOW);
     else {
       const mark = new Highlight(here);
       mark.priority = 1;
@@ -245,7 +275,7 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
     [],
   );
 
-  const step = (by: number): void => goTo(hits[place < 0 ? (by > 0 ? 0 : hits.length - 1) : moved(place, by, hits.length)]);
+  const step = (by: number): void => goTo(hits[place < 0 ? (by > 0 ? 0 : hits.length - 1) : moved(place, by, hits.length)], by < 0);
   // Where the small window sits in the same corner, the bar goes to the other one.
   const covered = useStore((state) => state.panels[session] !== undefined && state.corner === 'tr');
   return (

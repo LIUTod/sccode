@@ -17,17 +17,41 @@ class Place {
   }
 }
 
+/** Tells those who watch a part of the page (`MutationObserver`) of what changed in it. */
+interface Watched {
+  readonly of: PageNode;
+  /** The attributes that are watched too. */
+  readonly names: readonly string[];
+  readonly heard: (record: Changed) => void;
+}
+const watchers = new Set<Watched>();
+interface Changed {
+  readonly target: PageNode;
+  readonly addedNodes: readonly PageNode[];
+  readonly removedNodes: readonly PageNode[];
+}
+const changed = (target: PageNode, addedNodes: readonly PageNode[] = [], removedNodes: readonly PageNode[] = [], name?: string): void => {
+  for (const { of, names, heard } of watchers) if ((name === undefined || names.includes(name)) && of.contains(target)) heard({ target, addedNodes, removedNodes });
+};
+
 class PageNode extends Place {
   parentNode: PageNode | null = null;
   readonly childNodes: PageNode[] = [];
   readonly nodeType: number;
   readonly nodeName: string;
-  nodeValue: string | null;
+  #text: string | null;
   constructor(type: number, name: string, text: string | null = null) {
     super();
     this.nodeType = type;
     this.nodeName = name;
-    this.nodeValue = text;
+    this.#text = text;
+  }
+  get nodeValue(): string | null {
+    return this.#text;
+  }
+  set nodeValue(text: string | null) {
+    this.#text = text;
+    changed(this);
   }
   get ownerDocument(): unknown {
     return document;
@@ -48,6 +72,7 @@ class PageNode extends Place {
     child.parentNode?.removeChild(child);
     child.parentNode = this;
     this.childNodes.splice(before === null ? this.childNodes.length : this.childNodes.indexOf(before), 0, child);
+    changed(this, [child]);
     return child;
   }
   appendChild(child: PageNode): PageNode {
@@ -56,6 +81,7 @@ class PageNode extends Place {
   removeChild(child: PageNode): PageNode {
     this.childNodes.splice(this.childNodes.indexOf(child), 1);
     child.parentNode = null;
+    changed(this, [], [child]);
     return child;
   }
   get isConnected(): boolean {
@@ -94,6 +120,7 @@ export class PageElement extends PageNode {
   }
   setAttribute(name: string, value: unknown): void {
     this.attributes.set(name, String(value));
+    changed(this, [], [], name);
   }
   removeAttribute(name: string): void {
     this.attributes.delete(name);
@@ -120,10 +147,19 @@ export class PageElement extends PageNode {
   get dataset(): Record<string, string> {
     return Object.fromEntries([...this.attributes].flatMap(([name, value]) => (name.startsWith('data-') ? [[name.slice(5).replace(/-(\w)/g, (_, one: string) => one.toUpperCase()), value]] : [])));
   }
-  /** By one name: a tag, a class, or an attribute that is there. */
+  /** By its names (a tag, classes, attributes that are there or say so much), under others (`.a .b`); any of several (`.a, .b`). Any other rule holds for none. */
   matches(selector: string): boolean {
-    const [, dot, name] = /^(\.|\[)?([\w-]+)\]?$/.exec(selector) ?? [];
-    return name !== undefined && (dot === '.' ? this.classList.contains(name) : dot === '[' ? this.hasAttribute(name) : this.tagName.toLowerCase() === name);
+    return selector.split(/,\s*/).some((one) => {
+      const [, over, its] = /^(?:(.+)\s+)?(\S+)$/.exec(one.trim()) ?? [];
+      const names = its?.match(/^[\w-]+|\.[\w-]+|\[[\w-]+(?:="[^"]*")?\]/g) ?? [];
+      if (its === undefined || names.join('') !== its) return false;
+      const holds = names.every((name) => {
+        if (name.startsWith('.')) return this.classList.contains(name.slice(1));
+        const [, attribute, value] = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(name) ?? [];
+        return attribute === undefined ? this.tagName.toLowerCase() === name : value === undefined ? this.hasAttribute(attribute) : this.getAttribute(attribute) === value;
+      });
+      return holds && (over === undefined || (this.parentNode instanceof PageElement && this.parentNode.closest(over) !== null));
+    });
   }
   querySelectorAll(selector: string): PageElement[] {
     return this.childNodes.flatMap((one) => (one instanceof PageElement ? [...(one.matches(selector) ? [one] : []), ...one.querySelectorAll(selector)] : []));
@@ -142,6 +178,35 @@ export class PageElement extends PageNode {
   }
   scrollTo(): void {}
   focus(): void {}
+  select(): void {}
+  /** Heard by every element it is in, from its own on. */
+  click(): void {
+    const event = { type: 'click', target: this, button: 0, bubbles: true, timeStamp: performance.now(), preventDefault: () => {}, stopPropagation: () => {} };
+    for (let one: PageNode | null = this; one !== null; one = one.parentNode) for (const heard of one.listeners.get('click') ?? []) heard(event);
+  }
+}
+
+/** From one place in the words of the page to another. */
+class PageRange {
+  startContainer: PageNode | undefined;
+  startOffset = 0;
+  endOffset = 0;
+  setStart(node: PageNode, at: number): void {
+    [this.startContainer, this.startOffset] = [node, at];
+  }
+  setEnd(_: PageNode, at: number): void {
+    this.endOffset = at;
+  }
+  getBoundingClientRect(): object {
+    return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+  }
+}
+/** A mark on words of the page: where it is. */
+export class PageMark {
+  readonly ranges: readonly PageRange[];
+  constructor(...ranges: readonly PageRange[]) {
+    this.ranges = ranges;
+  }
 }
 
 /** What React says of a component it drew, as its developer tools read it. */
@@ -203,11 +268,14 @@ export function openPage(): Page {
     createElement: make,
     createElementNS: (space: string, tag: string) => new PageElement(tag, space),
     createTextNode: (text: string) => new PageNode(3, '#text', text),
-    // Walked from its end backwards.
-    createTreeWalker: (of: PageNode) => {
-      const texts = of.texts();
-      return { lastChild: () => texts.at(-1) ?? null, previousNode: () => (texts.pop(), texts.at(-1) ?? null) };
+    // Its texts, walked from either end.
+    createTreeWalker: (of: PageNode, _show: number, takes?: (text: PageNode) => number) => {
+      const texts = of.texts().filter((text) => takes === undefined || takes(text) === 1);
+      let at = -1;
+      const go = (to: number): PageNode | null => (texts[to] === undefined ? null : texts[(at = to)]!);
+      return { nextNode: () => go(at + 1), lastChild: () => go(texts.length - 1), previousNode: () => go(at - 1) };
     },
+    createRange: () => new PageRange(),
     getSelection: () => null,
     hasFocus: () => true,
     getAnimations: () => [],
@@ -229,6 +297,35 @@ export function openPage(): Page {
       return [];
     }
   }
+  /** Says what changed once those who changed it are done. */
+  class ChangeWatcher extends Watcher {
+    readonly #tell: (records: readonly Changed[]) => void;
+    #watched: Watched | undefined;
+    #records: Changed[] = [];
+    constructor(tell: (records: readonly Changed[]) => void) {
+      super();
+      this.#tell = tell;
+    }
+    override observe(of?: PageNode, how?: { readonly attributeFilter?: readonly string[] }): void {
+      this.#watched = {
+        of: of!,
+        names: how?.attributeFilter ?? [],
+        heard: (record) => {
+          if (this.#records.push(record) > 1) return;
+          queueMicrotask(() => {
+            const records = this.#records;
+            this.#records = [];
+            if (this.#watched !== undefined) this.#tell(records);
+          });
+        },
+      };
+      watchers.add(this.#watched);
+    }
+    override disconnect(): void {
+      if (this.#watched !== undefined) watchers.delete(this.#watched);
+      this.#watched = undefined;
+    }
+  }
   const kept = new Map<string, string>();
   const marks = new Map<string, unknown>();
   const globals = {
@@ -238,22 +335,26 @@ export function openPage(): Page {
     HTMLElement: PageElement,
     Node: PageNode,
     ResizeObserver: Watcher,
-    MutationObserver: Watcher,
+    MutationObserver: ChangeWatcher,
     IntersectionObserver: Watcher,
     localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) },
     matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
     CSS: { highlights: marks },
-    Highlight: class {},
+    Highlight: PageMark,
     StaticRange: class {},
-    NodeFilter: { SHOW_TEXT: 4 },
+    NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },
     getComputedStyle: () => ({ getPropertyValue: () => '' }),
     requestAnimationFrame: (run: (now: number) => void) => (frames.set((asked += 1), run), asked),
     cancelAnimationFrame: (at: number) => void frames.delete(at),
+    requestIdleCallback: (run: (time: object) => void) => setTimeout(run, 0, { timeRemaining: () => 50 }),
+    cancelIdleCallback: (at: number) => clearTimeout(at),
     IS_REACT_ACT_ENVIRONMENT: true,
     __REACT_DEVTOOLS_GLOBAL_HOOK__: { isDisabled: false, supportsFiber: true, renderers: new Map(), inject: () => 1, checkDCE: () => {}, onCommitFiberUnmount: () => {}, onPostCommitFiberRoot: () => {}, onScheduleFiberRoot: () => {}, onCommitFiberRoot: (_: number, { current }: { readonly current: Fiber }) => read(current.child, []) },
   };
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
   const root = make('div');
+  page.appendChild(page.documentElement);
+  page.documentElement.appendChild(page.body);
   page.body.appendChild(root);
   return {
     root,

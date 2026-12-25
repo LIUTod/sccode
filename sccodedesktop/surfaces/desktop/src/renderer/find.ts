@@ -21,8 +21,31 @@ export function plainOf(markdown: string): string {
     .join('');
 }
 
-/** What a closed part of an entry holds, by the button that opens it: one that holds none of the words looked for stays closed. */
+/** What a closed part of an entry holds, by the button that opens it, or by what that button stands in: a hit there is gone to by opening that part alone. */
 export const heldIn = new WeakMap<Element, () => string>();
+/** For the `ref` of that element, while the part is closed. */
+export const holding =
+  (words: () => string) =>
+  (part: Element | null): (() => void) | undefined => {
+    if (part === null) return undefined;
+    heldIn.set(part, words);
+    return () => void heldIn.delete(part);
+  };
+
+/** A closed part among the hits of its entry: so many before it, in it by its words, and after it. */
+export interface Part {
+  readonly before: number;
+  readonly held: number;
+  readonly after: number;
+}
+/**
+ * Opened, a part may show more of the words than it said, or fewer: which hit of the entry, now that it has `of`, the
+ * `n`-th is, counted from the part's end when it was come to from there. Undefined: none is seen in it.
+ */
+export function inOpened({ before, held, after }: Part, n: number, of: number, back: boolean): number | undefined {
+  const its = of - before - after;
+  return its <= 0 ? undefined : Math.max(before, Math.min(back ? n + its - held : n, before + its - 1));
+}
 
 /** An entry of the conversation, and what is found in it, asked for only while looking: its words, in Markdown for an answer. */
 export interface Findable {

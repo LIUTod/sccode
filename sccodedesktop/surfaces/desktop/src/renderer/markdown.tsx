@@ -19,6 +19,7 @@ import { Diagram } from './diagrams.tsx';
 import { engine } from './engines.ts';
 import { FileLink } from './filelinks.tsx';
 import { fenceInfo, fileOf } from './fileplace.ts';
+import { holding } from './find.ts';
 import { highlighted } from './highlight.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
@@ -157,7 +158,7 @@ function FencedCode({ text, language, file, uncoloured }: FencedWords) {
         {html === undefined ? <code>{shown}</code> : <code className={language === 'diff' ? 'hljs of-diff' : 'hljs'} dangerouslySetInnerHTML={{ __html: html }} />}
       </pre>
       {fold.folded ? (
-        <div className="unfold">
+        <div className="unfold" ref={open ? undefined : holding(() => text.slice(fold.head.length))}>
           <button type="button" onClick={() => setOpen((now) => !now)}>
             {open ? t('收起') : t('展开全部 {n} 行', { n: fold.lines })}
           </button>

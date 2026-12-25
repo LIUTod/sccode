@@ -19,6 +19,7 @@ import { answerIn, memberOf } from './crewview.ts';
 import { Difference } from './difference.tsx';
 import { endWord } from './endwords.ts';
 import { StepFile, StepName } from './filelinks.tsx';
+import { holding } from './find.ts';
 import { NOTE_NAMES } from './grown.ts';
 import { highlighted } from './highlight.ts';
 import { t } from './i18n.ts';
@@ -441,6 +442,16 @@ function openWord(call: CallView, state: StepState, open: boolean): string | und
   return undefined;
 }
 
+/** Steps as their rows read when they are open: what finding looks through in those that are not. What was done and to what are two pieces of a row. */
+export const workWords = (calls: readonly CallView[], project: string): string =>
+  calls
+    .map((made) => {
+      const call = seenAs(made);
+      const { verb, object } = step(call, project, getPrefs().language, call.result !== undefined);
+      return [verb, object, ...(call.nested.length === 0 ? [] : [workWords(call.nested, project)])].join('\n');
+    })
+    .join('\n');
+
 /** So many of a script's own steps stand under it while it is closed. */
 const INNER = 6;
 
@@ -476,7 +487,7 @@ export const StepRow = memo(function StepRow({ call, ...shared }: Shared & { rea
           ))}
           {inner.length === call.nested.length ? null : (
             <li>
-              <button type="button" className="link more" onClick={() => setOpen(true)}>
+              <button type="button" className="link more" ref={holding(() => workWords(call.nested.slice(inner.length), shared.project))} onClick={() => setOpen(true)}>
                 {t('还有 {n} 步', { n: call.nested.length - inner.length })}
               </button>
             </li>
