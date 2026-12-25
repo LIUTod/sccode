@@ -743,6 +743,8 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   };
   /** The folder the line stays in once what hangs on the way to one that is not there (`&&`) has been passed by. */
   let stays: { readonly key: string; readonly folder: string | undefined } | undefined;
+  /** What ran before on the line, but for the going from folder to folder. */
+  let passed = '';
 
   /** One command as it stands: assignments and starters taken off, what a shell is given read in its place. */
   const run = async (command: Command, before: Command | undefined, depth: number, source: string, range?: { readonly start: number; readonly end: number }): Promise<void> => {
@@ -813,8 +815,8 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       if (args.includes('-')) return goes(past);
       const named = args.filter((arg) => arg === undefined || !arg.startsWith('-'))[0];
       const to = named === undefined ? undefined : place(named, cwd);
-      // One that is not there is not gone to, unless the line has made it by then.
-      if (to !== undefined && !isThere(to) && !source.slice(0, words[0]!.start).includes(basename(to))) stays = { key, folder: cwd };
+      // One that is not there is not gone to, unless something before it on the line may have made it by then.
+      if (to !== undefined && !isThere(to) && !passed.includes(basename(to))) stays = { key, folder: cwd };
       return goes(to);
     }
     if (program === 'export' || program === 'local' || program === 'readonly') {
@@ -879,6 +881,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     for (const [n, command] of all.entries()) {
       await run(command, before, depth, source, range);
       before = command;
+      if (!GOES.test(programOf(startedIn(command.words)[0]?.text ?? ''))) passed += `${source.slice(command.start, command.end)}\n`;
       if (stays === undefined || command.then === '&&' || command.then === '|') continue;
       // `cd x || exit`: nothing more runs.
       if (command.then !== '||' || !/^(?:exit|return)$/.test(all[n + 1]?.words[0]?.text ?? '')) state.folders.set(stays.key, stays.folder);

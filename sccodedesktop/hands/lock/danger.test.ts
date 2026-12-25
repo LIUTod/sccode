@@ -162,7 +162,7 @@ describe('deleting', () => {
   });
 
   it('a folder that is not there is not gone to: what comes after runs where the shell stood', async () => {
-    for (const line of ['cd nowhere; rm -rf data', 'cd nowhere\nrm -rf data', 'cd nowhere && ls; rm -rf data', 'cd nowhere 2>/dev/null || true; rm -rf data', 'cd package.json; rm -rf data', 'cd nowhere && ls | wc -l; rm -rf data']) expect([line, await what(line)]).toEqual([line, [['delete', 'data/']]]);
+    for (const line of ['cd nowhere; rm -rf data', 'cd nowhere\nrm -rf data', 'cd nowhere && ls; rm -rf data', 'cd nowhere 2>/dev/null || true; rm -rf data', 'cd package.json; rm -rf data', 'cd nowhere && ls | wc -l; rm -rf data', 'cd web; cd web; rm -rf ../data', "bash -c 'cd nowhere; rm -rf data'"]) expect([line, await what(line)]).toEqual([line, [['delete', 'data/']]]);
     // Nothing after it runs, or the line makes the folder first.
     for (const line of ['cd nowhere && rm -rf data', 'cd nowhere && ls && rm -rf data', 'cd nowhere || exit 1; rm -rf data', 'mkdir -p new/one; cd new/one; rm -rf data', 'git clone https://example.com/shop.git; cd shop; rm -rf data']) expect([line, await what(line)]).toEqual([line, []]);
   });
