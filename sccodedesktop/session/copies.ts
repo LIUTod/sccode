@@ -111,6 +111,11 @@ const ID = /^\d{4}-[0-9a-f]{4}$/;
 const NOTE = 'copy.json';
 /** Where its folder stands while it is deleted. */
 const ASIDE = '.removed';
+/** Every folder in this one can be read and written by the person from here on; links are not followed. */
+function opened(folder: string): void {
+  chmodSync(folder, 0o700);
+  for (const one of readdirSync(folder, { withFileTypes: true })) if (one.isDirectory()) opened(join(folder, one.name));
+}
 const MOST_LEFT = 12;
 const MOST_FILES = 200;
 /** How long what git ignores is looked through before a copy goes. */
@@ -575,7 +580,16 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
           }
         }
       }
-      rmSync(join(placeOf(home), copy.id), { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+      const whole = join(placeOf(home), copy.id);
+      const clear = (): void => rmSync(whole, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+      try {
+        clear();
+      } catch (error) {
+        // A folder in it that nothing may be taken out of, as some package stores write theirs.
+        if (platform === 'win32') throw error;
+        opened(whole);
+        clear();
+      }
       return { ok: true, ...(kept === undefined ? {} : { branch: kept }) };
     },
 

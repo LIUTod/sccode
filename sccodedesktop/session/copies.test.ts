@@ -360,6 +360,20 @@ describe('taken away', () => {
     expect([existsSync(copy.folder), existsSync(join(top, 'node_modules/x/index.js'))]).toEqual([false, true]);
   });
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('with folders in it nothing may be taken out of, as package stores write theirs: all of it, and nothing a link in it points to', async () => {
+    const { home, its, top, begin, putIn } = setup({ 'a.txt': 'a\n', '.gitignore': 'store\n' });
+    putIn(top, 'kept/one.txt', '1');
+    chmodSync(join(top, 'kept'), 0o500);
+    const copy = await begin();
+    putIn(copy.project, 'store/pkg/deep/one.js', '1');
+    symlinkSync(join(top, 'kept'), join(copy.project, 'store/pkg/link'));
+    for (const name of ['store/pkg/deep', 'store/pkg']) chmodSync(join(copy.project, name), 0o500);
+    expect(await its.remove(copy, true)).toEqual({ ok: true });
+    expect([readdirSync(dirname(dirname(copy.folder))).filter((name) => name === copy.id), copiesIn(home)]).toEqual([[], []]);
+    expect([readFileSync(join(top, 'kept/one.txt'), 'utf8'), statSync(join(top, 'kept')).mode & 0o777]).toEqual(['1', 0o500]);
+    chmodSync(join(top, 'kept'), 0o700);
+  });
+
   it.skipIf(process.platform === 'win32')('one that cannot be moved, held by another program, stays the copy it was, and goes when asked again', async () => {
     const { its, begin, putIn } = setup({ 'a.txt': 'a\n' });
     const copy = await begin();
