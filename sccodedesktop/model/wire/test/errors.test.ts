@@ -327,6 +327,14 @@ describe('normalizeAPIStatusError', () => {
     [400, '上下文长度超过模型限制'],
     [400, '请求超出模型最大上下文长度'],
     [400, '輸入超過最大長度'],
+    [400, 'Input is too long for requested model.'],
+    [400, "This model's maximum prompt length is 131072 but the request contains 160000 tokens."],
+    [400, 'Please reduce the length of the messages or completion.'],
+    [400, 'Input length 210000 exceeds the maximum allowed input length of 200000 tokens.'],
+    [400, 'prompt token count of 140000 exceeds the limit of 128000'],
+    [400, 'Prompt has 40,000 tokens, but the configured context size is 32,768 tokens'],
+    [400, '输入 token 数超过模型上限'],
+    [400, '请求的 Token 数量超出限制'],
   ])('normalizes %i "%s" to APIContextOverflowError', (statusCode, message) => {
     const error = normalizeAPIStatusError(statusCode, message, 'req-context');
     expect(error).toBeInstanceOf(APIContextOverflowError);
@@ -347,6 +355,10 @@ describe('normalizeAPIStatusError', () => {
     [400, '您的 token 用量已超出限制'],
     [400, '工具名称长度不能超过 64'],
     [400, 'max_tokens 超出范围'],
+    [400, 'max_tokens: 65536 exceeds the limit of 8192'],
+    [400, '每分钟输入 token 频率超过限制'],
+    [400, '请求的 token 额度已超过'],
+    [400, 'Tool description: input name is too long'],
   ])('keeps %i "%s" as APIStatusError', (statusCode, message) => {
     const error = normalizeAPIStatusError(statusCode, message);
     expect(error).toBeInstanceOf(APIStatusError);

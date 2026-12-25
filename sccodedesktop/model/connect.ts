@@ -219,8 +219,9 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
             }
             if (unmarked > 0) end.marked = false;
           }
-          if (result.finishReason === 'truncated') length.cut(asked);
-          return outcomeOf(result, spent(), request.tools.map((tool) => tool.name));
+          const outcome = outcomeOf(result, spent(), request.tools.map((tool) => tool.name));
+          if (result.finishReason === 'truncated' && !('failure' in outcome)) length.cut(asked);
+          return outcome;
         } catch (error) {
           const ended = spent();
           if (written.length > 0) shown = written;
@@ -336,6 +337,9 @@ function costOf(stream: StreamedMessage | undefined, ms: number, firstMs: number
   };
 }
 
+/** A question so large that ends without a word at the length limit filled the model's window; a smaller one was cut for another reason. */
+const FILLED = 16_000;
+
 /**
  * A finished stream as the kernel's answer or failure, by how the service said it ended. The two that are worth
  * repeating (no finish reason at all; the service's own failure) are thrown as retryable errors, so they take the same
@@ -367,6 +371,9 @@ function outcomeOf(result: GenerateResult, cost: Cost, tools: readonly string[])
     case 'tool_calls':
       return { ...answer, finish: calls.length > 0 ? 'calls' : 'end' };
     case 'truncated':
+      // Some services cut a question down to what the model takes, and nothing is left for the answer: it did not fit.
+      if (!something && cost.out === 0 && (cost.in ?? 0) + (cost.cacheRead ?? 0) + (cost.cacheWrite ?? 0) >= FILLED) return { failure: 'full', kind: 'too-large', message: `The service had no room left for an answer (finish reason "${raw}").`, cost };
+      return { ...answer, finish: 'cut' };
     case 'paused':
       // Cut by the output limit, or a long turn the service paused: whether to go on is the session's choice.
       return { ...answer, finish: 'cut' };

@@ -49,6 +49,19 @@ const instant: RetryPolicy = { retries: 2, sleep: async (ms) => { waits.push(ms)
 const request = (messages: Said[] = []): Request => ({ system: 'S', tools: [], messages });
 const source = { session: 's', line: 0 };
 
+describe('a question that filled the window', () => {
+  const usage = (inputOther: number, output: number): TokenUsage => ({ inputOther, output, inputCacheRead: 0, inputCacheCreation: 0 });
+  const ask = (reply: Reply) => modelOf(service([reply]).provider, instant).ask(request(), new AbortController().signal, () => {});
+
+  it('cut down by the service until no word fitted after it: it did not fit; not where a word came, nor of a small one, nor where nothing is said of it', async () => {
+    expect(await ask({ parts: [], finish: 'truncated', usage: usage(131_072, 0) })).toMatchObject({ failure: 'full', kind: 'too-large' });
+    expect(await ask({ parts: [{ type: 'text', text: 'It' }], finish: 'truncated', usage: usage(131_072, 1) })).toMatchObject({ finish: 'cut' });
+    expect(await ask({ parts: [], finish: 'truncated', usage: usage(900, 0) })).toMatchObject({ finish: 'cut' });
+    expect(await ask({ parts: [], finish: 'truncated', usage: usage(131_072, 16_384) })).toMatchObject({ finish: 'cut' });
+    expect(await ask({ parts: [], finish: 'truncated' })).toMatchObject({ finish: 'cut' });
+  });
+});
+
 describe('what goes out', () => {
   it('marks who said what: the person bare, the app and the lead wrapped; calls carry the record\'s ids', async () => {
     const { provider, sent } = service([{ parts: [{ type: 'text', text: 'ok' }] }]);

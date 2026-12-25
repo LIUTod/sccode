@@ -340,12 +340,26 @@ const CONTEXT_OVERFLOW_MESSAGE_PATTERNS = [
   /exceed(?:ed|s)?\s+the available context size/,
   // "`inputs` tokens + `max_new_tokens` must be <= 8192"
   /`?inputs`? tokens \+ `?max_new_tokens`? must be/,
+  // "Input is too long for requested model."
+  /\binput is too long\b/,
+  // "This model's maximum prompt length is 131072 but the request contains 160000 tokens."
+  /maximum prompt length is \d/,
+  // "Please reduce the length of the messages or completion."
+  /reduce the length of the (?:messages|prompt|input)/,
+  // "Input length 210000 exceeds the maximum allowed input length of 200000 tokens."
+  /exceed(?:ed|s)?\s+(?:the\s+)?maximum (?:allowed )?(?:input|prompt) length/,
+  // "prompt token count of 140000 exceeds the limit of 128000"
+  /(?:prompt|input) tokens?(?: count)?[^.;]{0,40}exceed(?:ed|s)?\s+the limit of \d/,
+  // "Prompt has 40,000 tokens, but the configured context size is 32,768 tokens"
+  /context size is [\d,]+ tokens/,
   // Chinese wording: the prompt, the input or the context named as too long or over its maximum length.
   /prompt\s*(?:超长|超長|过长|過長)/,
   /(?:输入|輸入)(?:内容|內容)?(?:过长|過長|超长|超長)/,
   /(?:输入|輸入|提示词|提示詞|prompt|消息|訊息|对话|對話|问题|問題|内容|內容)[^，。,.;；!！]{0,12}(?:超出|超过|超過)[^，。,.;；!！]{0,6}(?:最大)?(?:长度|長度)/,
   /上下文[^，。,.;；!！]{0,8}(?:超出|超过|超過|超限|过长|過長)/,
   /(?:超出|超过|超過)[^，。,.;；!！]{0,8}上下文/,
+  // "输入 token 数超过模型上限", not "每分钟 token 数" and not how long an answer may be
+  /(?:输入|輸入|请求|請求|提示词|提示詞|prompt)[^，。,.;；!！]{0,6}(?:tokens?|词元|詞元)[^，。,.;；!！额額配频頻]{0,10}(?:超出|超过|超過|超限)/,
 ] as const;
 
 export function isContextOverflowErrorCode(code: string | null | undefined): boolean {
