@@ -94,7 +94,7 @@ function SessionTab({ id, project, named, on, stop }: { readonly id: string; rea
   const tab = useRef<HTMLDivElement>(null);
   const dot = stands !== undefined && (unread || !['bad', 'hold'].includes(stands.dot)) ? stands.dot : undefined;
   /** What tells it from others of its name; not where the project's name before the tabs says it already. */
-  const apart = beside === named ? undefined : beside;
+  const apart = named !== undefined && [named, folderName(project)].includes(beside ?? named) ? undefined : beside;
   return (
     <div
       ref={tab}
