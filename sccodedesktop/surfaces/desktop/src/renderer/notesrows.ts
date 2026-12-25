@@ -3,7 +3,7 @@
 import type { NoteEntry, NotesView } from '@sccode/session/protocol';
 
 import { t } from './i18n.ts';
-import { occurrences } from './place.ts';
+import { occurrences } from './occurrences.ts';
 import { whyOf } from './problems.ts';
 import { amid, dayAndTime } from './when.ts';
 
@@ -75,27 +75,34 @@ export function liveAfter(rows: readonly NoteRow[], key: string): string | undef
 export function keeps(entry: NoteEntry, words: readonly string[], kind: Kind): boolean {
   if (kind !== 'all' && entry.kind !== kind) return false;
   if (words.length === 0) return true;
-  const all = [entry.text, entry.quote, entry.title, ...(entry.files ?? []).map((file) => file.path)].filter((part) => part !== undefined).join('\n').toLowerCase();
+  const all = [entry.text, bare(entry.text), entry.quote, entry.title, ...(entry.files ?? []).map((file) => file.path)].filter((part) => part !== undefined).join('\n').toLowerCase();
   return words.every((word) => all.includes(word));
 }
 /** Whether the words looked for are found, but not all of them in the note's own: some stand in what it rests on. */
-export const onlyBeneath = (entry: NoteEntry, words: readonly string[]): boolean => words.length > 0 && keeps(entry, words, 'all') && !words.every((word) => entry.text.toLowerCase().includes(word));
+export const onlyBeneath = (entry: NoteEntry, words: readonly string[]): boolean => words.length > 0 && keeps(entry, words, 'all') && !words.every((word) => `${entry.text}\n${bare(entry.text)}`.toLowerCase().includes(word));
 
 export interface Piece {
   readonly text: string;
   readonly code?: true;
   readonly mark?: true;
 }
-/** A note's words in pieces: what stands between backticks is code, the words looked for are marked. */
+/** A note's words in pieces: what stands between backticks is code, the words looked for are marked, over the backticks too. */
 export function pieces(text: string, words: readonly string[]): Piece[] {
-  return text.split(/(?<!`)`([^`]+)`(?!`)/).flatMap((part, at): Piece[] => {
+  const parts = text.split(/(?<!`)`([^`]+)`(?!`)/);
+  const marks = occurrences(parts.join(''), words);
+  let begins = 0;
+  return parts.flatMap((part, at): Piece[] => {
     const as = at % 2 === 1 ? { code: true as const } : {};
+    const from = begins;
+    begins += part.length;
     const found: Piece[] = [];
     let end = 0;
-    for (const [from, to] of occurrences(part, words)) {
-      if (from > end) found.push({ text: part.slice(end, from), ...as });
-      found.push({ text: part.slice(from, to), ...as, mark: true });
-      end = to;
+    for (const mark of marks) {
+      const [starts, stops] = [Math.max(mark[0] - from, 0), Math.min(mark[1] - from, part.length)];
+      if (starts >= stops) continue;
+      if (starts > end) found.push({ text: part.slice(end, starts), ...as });
+      found.push({ text: part.slice(starts, stops), ...as, mark: true });
+      end = stops;
     }
     if (end < part.length) found.push({ text: part.slice(end), ...as });
     return found;

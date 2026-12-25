@@ -24,7 +24,7 @@ import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { useKept } from '../kept.ts';
 import { OpenIn } from '../openin.tsx';
-import { occurrences } from '../place.ts';
+import { occurrences } from '../occurrences.ts';
 import { whyOf } from '../problems.ts';
 import { cite, linesKey, useFile, type FileView, type Lines } from '../projectfiles.ts';
 import type { Mark } from '../projecttree.ts';

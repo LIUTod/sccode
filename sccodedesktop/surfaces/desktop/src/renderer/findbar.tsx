@@ -7,13 +7,13 @@
 
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
-import { RUNS_ON } from './drawnwords.ts';
-import { counting, drawnOf, heldIn, inOpened, moved, nearestHit, type Findable, type Part } from './find.ts';
+import { counting, heldIn, inOpened, moved, nearestHit, type Findable, type Part } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { live } from './live.ts';
 import { focusInput } from './inputs.ts';
-import { occurrences } from './place.ts';
+import { occurrences } from './occurrences.ts';
+import { wordsOn, type OnPage } from './onpage.ts';
 import { useStore } from './store.ts';
 import type { Span } from './windowing.ts';
 
@@ -43,11 +43,7 @@ function useSettled<T>(value: T, ms: number): T {
 }
 
 /** What is read of an entry on screen. */
-interface Read {
-  /** The words wherever they stand: each is marked. */
-  readonly ranges: readonly Range[];
-  /** Its hits in order: the words where they are read, or the closed part that holds them (`heldIn`). */
-  readonly places: readonly (Range | Element)[];
+interface Read extends OnPage {
   /** Something in it is closed and does not say what it holds: there may be more. */
   readonly folded: boolean;
 }
@@ -73,95 +69,7 @@ const NOW = 'find-now';
 const MOST = 2000;
 const canMark = (): boolean => typeof CSS !== 'undefined' && 'highlights' in CSS;
 
-const TEXT = 3;
-/** Not words of the entry, or on its way out. */
-const ASIDE = '.acts, .selbar, .code-head, .unfold, .note-back, .step-fold.closes';
-
-/** Where words run on from one element into the next: what was said, and code, whose colours are elements too. Anywhere else each text stands by itself. */
-const SAID = '.md, .said-words';
-const CODE = 'pre, .w';
-type Runs = 'said' | 'code' | undefined;
-const runsOn = (node: Element, runs: Runs): boolean => runs !== undefined && !drawnOf.has(node) && (RUNS_ON.has(node.tagName.toLowerCase()) || node.matches(runs === 'code' ? 'span' : '.flink'));
-
-/** The texts of an element in the stretches they make: those of one are read as one; and what in it is closed, or a drawing. */
-export function stretchesIn(row: Element, each: (texts: readonly Node[], brief: boolean) => void, other: (one: Element, brief: boolean) => void): void {
-  let texts: Node[] = [];
-  const end = (brief: boolean): void => {
-    if (texts.length > 0) each(texts, brief);
-    texts = [];
-  };
-  /** `brief`: the beginning of words that stand whole somewhere else, cut where the line ends. */
-  const look = (within: Element, runs: Runs, brief: boolean): void => {
-    for (const node of within.childNodes) {
-      if (node instanceof Element) {
-        // A file named in words has its sign among them.
-        if (node.matches('.glyph')) continue;
-        const on = runsOn(node, runs);
-        if (!on) end(brief);
-        if (drawnOf.has(node)) other(node, brief);
-        else if (!node.matches(ASIDE)) look(node, node.matches(CODE) ? 'code' : node.matches(SAID) ? 'said' : runs, brief || node.hasAttribute('data-brief'));
-        if (!on) end(brief || node.hasAttribute('data-brief'));
-        if (heldIn.has(node)) other(node, brief);
-      } else if (node.nodeType === TEXT) {
-        texts.push(node);
-        // One that stands in an answer itself is a whole block of it.
-        if (runs === undefined || within.matches('.md')) end(brief);
-      }
-    }
-  };
-  look(row, undefined, false);
-  end(false);
-}
-
-/** Where the words are in texts read as one. */
-function rangesIn(texts: readonly Node[], query: string): Range[] {
-  const said = texts.length === 1 ? (texts[0]!.nodeValue ?? '') : texts.map((one) => one.nodeValue ?? '').join('');
-  /** The text it is at, and where that begins. */
-  let [at, begins] = [0, 0];
-  const go = (to: number, last: boolean): [Node, number] => {
-    for (let size = texts[at]!.nodeValue!.length; to > begins + size || (!last && to === begins + size); size = texts[at]!.nodeValue!.length) {
-      begins += size;
-      at += 1;
-    }
-    return [texts[at]!, to - begins];
-  };
-  return occurrences(said, [query]).map(([from, to]) => {
-    const range = document.createRange();
-    range.setStart(...go(from, false));
-    range.setEnd(...go(to, true));
-    return range;
-  });
-}
-
-function readIn(row: Element, query: string): Read {
-  const ranges: Range[] = [];
-  const places: (Range | Element)[] = [];
-  const found = (its: readonly Range[], brief: boolean): void => {
-    ranges.push(...its);
-    // Those of a beginning are marked, and no hits of their own.
-    if (!brief) places.push(...its);
-  };
-  stretchesIn(
-    row,
-    (texts, brief) => found(rangesIn(texts, query), brief),
-    (one, brief) => {
-      const drawing = drawnOf.get(one);
-      if (drawing === undefined) return void places.push(...occurrences(heldIn.get(one)!(), [query]).map(() => one));
-      const its = occurrences(drawing(), [query]);
-      if (its.length === 0) return;
-      // Its own letters, where they say the words as often; else the whole of it, for each.
-      const letters: Range[] = [];
-      stretchesIn(one, (texts) => letters.push(...rangesIn(texts, query)), () => {});
-      const whole = (): Range => {
-        const range = document.createRange();
-        range.selectNode(one);
-        return range;
-      };
-      found(letters.length === its.length ? letters : its.map(whole), brief);
-    },
-  );
-  return { ranges, places, folded: opener(row) !== undefined };
-}
+const readIn = (row: Element, query: string): Read => ({ ...wordsOn(row, [query]), folded: opener(row) !== undefined });
 
 function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
   const entries = useSettled(now, 250);

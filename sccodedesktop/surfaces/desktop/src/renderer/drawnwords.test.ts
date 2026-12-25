@@ -20,7 +20,7 @@ beforeAll(async () => {
   const { act } = await import('react');
   const { createRoot } = await import('react-dom/client');
   const { Markdown } = await import('./markdown.tsx');
-  const { stretchesIn } = await import('./findbar.tsx');
+  const { stretchesIn } = await import('./onpage.ts');
   const { drawnOf, heldIn } = await import('./find.ts');
   ({ drawnWords } = await import('./drawnwords.ts'));
   /** What the page shows of an answer, a line for each stretch of words; of what is closed and of drawings, what they say. */

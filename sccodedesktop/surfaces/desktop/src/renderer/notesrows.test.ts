@@ -70,6 +70,12 @@ describe('looking for a note', () => {
     expect(onlyBeneath(note, [])).toBe(false);
   });
 
+  it('is found by words that go over the marks of code, as it reads and as it is written', () => {
+    const note = entry('先用 `pnpm test` 检查');
+    expect([['用 pnpm test'], ['用 `pnpm'], ['用 npm']].map((words) => keeps(note, words, 'all'))).toEqual([true, true, false]);
+    expect(onlyBeneath(note, ['用 pnpm test'])).toBe(false);
+  });
+
   it('its words without the marks, for where nothing can be drawn; a mark that is not closed stays', () => {
     expect(bare('构建目标写在 `vite.config.ts` 的 `build.target`')).toBe('构建目标写在 vite.config.ts 的 build.target');
     expect(bare('反引号 ` 只有一个')).toBe('反引号 ` 只有一个');
@@ -78,6 +84,8 @@ describe('looking for a note', () => {
   it('what it says in pieces: code between marks, the words looked for wherever they are', () => {
     expect(pieces('用 `pnpm test`，不用 npm', [])).toEqual([{ text: '用 ' }, { text: 'pnpm test', code: true }, { text: '，不用 npm' }]);
     expect(pieces('用 `pnpm test`，不用 npm', ['npm'])).toEqual([{ text: '用 ' }, { text: 'p', code: true }, { text: 'npm', code: true, mark: true }, { text: ' test', code: true }, { text: '，不用 ' }, { text: 'npm', mark: true }]);
+    // Over the marks, on both sides of them.
+    expect(pieces('先用 `pnpm test` 检查', ['用 pnpm'])).toEqual([{ text: '先' }, { text: '用 ', mark: true }, { text: 'pnpm', code: true, mark: true }, { text: ' test', code: true }, { text: ' 检查' }]);
     expect(pieces('一个 ` 不成对', [])).toEqual([{ text: '一个 ` 不成对' }]);
     expect(pieces('``空``', [])).toEqual([{ text: '``空``' }]);
   });

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { entryOfTurn, entrySaying, occurrences } from './place.ts';
+import { entryOfTurn, entrySaying } from './place.ts';
 
 describe('the entry a turn begins with', () => {
   const entries = [{}, { turn: 1 }, {}, { turn: 2 }, {}, {}, { turn: 5 }, {}];
@@ -19,29 +19,19 @@ describe('the entry a turn begins with', () => {
 });
 
 describe('the entry of a turn that says the words looked for', () => {
-  const saying = (key: string, words: string, turn?: number) => ({ key, find: () => words, ...(turn === undefined ? {} : { turn }) });
-  const entries = [saying('a', '超时', 1), saying('b', '开头', 2), { key: 'c' }, saying('d', '说到 Login 的地方'), saying('e', '超时', 3)];
+  const saying = (key: string, words: string, turn?: number) => ({ key, kind: 'person', find: () => words, ...(turn === undefined ? {} : { turn }) });
+  const entries = [saying('a', '超时', 1), saying('b', '开头', 2), { key: 'c', kind: 'note' }, saying('d', '说到 Login 的地方'), saying('e', '超时', 3)];
   it('is further down in it: an answer in pieces, not all of them drawn', () => {
     expect(entrySaying(entries, 1, ['login'])).toBe(3);
     expect(entrySaying(entries, 1, ['开头', 'login'])).toBe(1);
   });
+  it('is one whose Markdown is drawn as the words, before one that has them as they are written', () => {
+    const answers = [saying('a', '开头', 1), { key: 'b', kind: 'agent', find: () => '见 [设置](https://a.example/login)' }, { key: 'c', kind: 'agent', find: () => '先**登录** `login` 再说' }];
+    expect(entrySaying(answers, 0, ['先登录 login'])).toBe(2);
+    expect(entrySaying(answers, 0, ['login'])).toBe(2);
+    expect(entrySaying(answers, 0, ['a.example/login'])).toBe(1);
+  });
   it('is never one of another turn', () => {
     expect(entrySaying(entries, 1, ['超时'])).toBeUndefined();
-  });
-});
-
-describe('where words are', () => {
-  it('each, whatever its case, in order', () => {
-    expect(occurrences('Login 登录 login', ['LOGIN', '登录'])).toEqual([[0, 5], [6, 8], [9, 14]]);
-  });
-  it('none over another: the longer from the same place', () => {
-    expect(occurrences('分页读取', ['分页', '分页读取'])).toEqual([[0, 4]]);
-    expect(occurrences('abcd', ['abc', 'bcd'])).toEqual([[0, 3]]);
-  });
-  it('a character whose lower case is longer does not move the places', () => {
-    expect(occurrences('İx 分页', ['分页'])).toEqual([[3, 5]]);
-  });
-  it('nothing for no words', () => {
-    expect(occurrences('abc', ['', 'z'])).toEqual([]);
   });
 });

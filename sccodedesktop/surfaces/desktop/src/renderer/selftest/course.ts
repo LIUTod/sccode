@@ -260,10 +260,10 @@ async function keeps(walk: Walk): Promise<void> {
 /** The hit gone to, which of how many it is, and whether it is in view in what was said on the way. */
 const mark = (): Range | undefined => [...(CSS.highlights.get('find-now') ?? [])][0] as Range | undefined;
 const count = (): string => document.querySelector('.findbar .cnt')?.textContent ?? '';
-const seen = (within = '.course-in'): boolean => {
-  const its = mark()?.commonAncestorContainer;
+const seen = (within = '.course-in', range = mark()): boolean => {
+  const its = range?.commonAncestorContainer;
   const words = its instanceof Element ? its : its?.parentElement;
-  const box = mark()?.getBoundingClientRect();
+  const box = range?.getBoundingClientRect();
   return words != null && box !== undefined && words.closest(within) !== null && words.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
 };
 
@@ -454,6 +454,17 @@ async function far(walk: Walk): Promise<void> {
     ['colour-seen', () => seen('.codeblock')],
   ]);
   closeFind(LONG);
+  // Gone to from a search, in a turn that is not drawn: the same words, marked as one.
+  const place = 300;
+  const there = rows(place).length > 0;
+  await actions.openAt(LONG, place, [said]);
+  const found = (): Range | undefined => [...(CSS.highlights.get('found') ?? [])][0] as Range | undefined;
+  await until(() => seen('.codeblock', found()), 5000);
+  await walk.step('course-place-colour', [
+    ['far-undrawn', () => !there],
+    ['place-whole', () => found()?.toString() === said && found()?.startContainer !== found()?.endContainer && rows(place).some((row) => row.contains(found()!.startContainer))],
+    ['place-seen', () => seen('.codeblock', found())],
+  ]);
 }
 
 async function huge(walk: Walk): Promise<void> {
@@ -520,6 +531,7 @@ export const walk: AreaWalk = {
     'course-huge': '一輪一千六百步', 'huge-cells': '格子不超過 160 個，失敗的都在', 'huge-facts': '寫著 1600 步', 'course-huge-open': '展開它：四百行', 'huge-soon': '一秒內展開',
     'course-far-find': '四百輪的會話，從末尾查第一輪收起的步驟裡的詞', 'far-undrawn': '那一輪原先沒有畫出來', 'far-opens': '它的那一行打開了', 'far-seen': '詞標出來，在看得見的地方',
     'course-colour-find': '跨著色的詞，連按八次下一處', 'colour-many': '總數一直是 133，每次都往下走', 'colour-whole': '整個詞標成一處', 'colour-seen': '在看得見的地方',
+    'course-place-colour': '從搜索結果到第三百輪，詞跨著色', 'place-whole': '整個詞標成一處，在那一輪裡', 'place-seen': '在看得見的地方',
     'course-huge-find': '四百段都有的詞，從第一處按上一處', 'hfind-seen': '到第四百處，詞在看得見的地方', 'hfind-only': '只多打開了那一段', 'hfind-soon': '兩秒之內',
     'course-look-light': '淺色', 'course-look-wide': '寬 1440', 'course-look-english': '英文', 'course-look-wall': '壁紙上', 'course-look-narrow': '寬 480', 'course-look-least': '寬 380，英文', 'look-whole': '這一行沒有橫著溢出',
   },

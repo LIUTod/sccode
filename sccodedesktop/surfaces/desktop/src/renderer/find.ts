@@ -45,9 +45,12 @@ export interface Findable {
   readonly find?: (() => string) | undefined;
 }
 
+/** The words an entry is found by: those of an answer as they are drawn. */
+export const wordsOf = ({ kind, find }: Pick<Findable, 'kind' | 'find'>): string => (find === undefined ? '' : kind === 'agent' ? drawnWords(find()) : find());
+
 interface Counted {
   readonly find: Findable['find'];
-  /** Its words as they are looked in, and whether whatever their case: `occurrences` (place.ts) finds the same. */
+  /** Its words as they are looked in, and whether whatever their case: `occurrences` (occurrences.ts) finds the same. */
   readonly inside: string;
   readonly anyCase: boolean;
   readonly query: string;
@@ -62,17 +65,18 @@ interface Counted {
 export function counting(): Counting {
   const known = new Map<string, Counted>();
   /** What an entry holds, as it was last made ready; nothing counted in it yet: any words may be. */
-  const holding = ({ key, kind, find }: Findable, says: () => string): Counted => {
+  const holding = (entry: Findable): Counted => {
+    const { key, find } = entry;
     const had = known.get(key);
     if (had !== undefined && had.find === find) return had;
-    const fresh = { find, ...lookedIn(kind === 'agent' ? drawnWords(says()) : says()), query: '', n: Infinity };
+    const fresh = { find, ...lookedIn(wordsOf(entry)), query: '', n: Infinity };
     known.set(key, fresh);
     return fresh;
   };
   const count = (entry: Findable, query: string): number => {
     const { key, find } = entry;
     if (query === '' || find === undefined) return 0;
-    const had = holding(entry, find);
+    const had = holding(entry);
     if (had.query === query || (had.n === 0 && query.startsWith(had.query))) return had.n;
     const { inside, anyCase } = had;
     const word = anyCase ? query.toLowerCase() : query;
@@ -84,7 +88,7 @@ export function counting(): Counting {
   return Object.assign(count, {
     ready(entries: readonly Findable[], from: number, more: () => boolean): number {
       let at = from;
-      for (; at < entries.length && more(); at += 1) if (entries[at]!.find !== undefined) holding(entries[at]!, entries[at]!.find!);
+      for (; at < entries.length && more(); at += 1) if (entries[at]!.find !== undefined) holding(entries[at]!);
       return at;
     },
   });

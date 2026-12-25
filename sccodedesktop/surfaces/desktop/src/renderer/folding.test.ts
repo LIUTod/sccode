@@ -482,3 +482,40 @@ describe('finding words that colours, bold or a link run through', () => {
     page.root.removeChild(place);
   });
 });
+
+describe('words a session is opened at', () => {
+  /** The session of this name drawn, and gone to in its first turn at these words; what is marked of them, in order. */
+  const opened = async (session: string, words: readonly string[], ...some: readonly object[]): Promise<{ readonly place: PageElement; readonly marked: readonly string[] }> => {
+    const place = await beside(session, {}, ...some);
+    const { actions } = await import('./store.ts');
+    let marked: readonly string[] = [];
+    // Read as they are marked: nothing stands anywhere here, so other rows are drawn as soon as the view has moved.
+    const marks = page.marks as Map<string, unknown>;
+    const marking = vi.spyOn(marks, 'set').mockImplementation((name, mark) => (name === 'found' ? ((marked = (mark as PageMark).ranges.map(String)), marks) : Map.prototype.set.call(marks, name, mark) as typeof marks));
+    await act(async () => void actions.openAt(session, 1, words));
+    await settled();
+    marking.mockRestore();
+    return { place, marked };
+  };
+  const code = '```ts\nconst needle = read("a");\n```';
+
+  it('are marked where colours, bold, code or a link run through them, each of several, and none over two blocks', async () => {
+    const { place, marked } = await opened('n', ['the last one', 'const needle', 'needle', 'heroncrane'], ...begins(1), ...says(`See the **last** [\`one\`](a.ts), a needle.\n\nheron\n\ncrane\n\n${code}`), ends(1));
+    expect(marked).toEqual(['the last one', 'needle', 'const needle']);
+    page.root.removeChild(place);
+  });
+
+  it('are marked in the part that holds them, which alone is opened, code in it coloured', async () => {
+    const { place, marked } = await opened('o', ['const needle'], ...begins(1), ...says('Looking.'), ...does('a'), ...says(`Changing.\n\n${code}`), ...does('b'), ...says('Going on.'), ...does('c'), ...says('done 1'), ends(1));
+    expect(place.querySelector('.course-chapters')!.childNodes.map((one) => (one as PageElement).classList.contains('open'))).toEqual([false, true, false]);
+    expect(marked).toEqual(['const needle']);
+    page.root.removeChild(place);
+  });
+
+  it('are gone to in the piece of a long answer that says them, bold as they are, whether or not that is drawn', async () => {
+    const long = Array.from({ length: 60 }, (_, at) => (at === 45 ? 'The **last** heron.' : `Other words ${String(at)}. ${'More of them. '.repeat(40)}`)).join('\n\n');
+    const { place, marked } = await opened('p', ['the last heron'], ...begins(1), ...says(long), ends(1), ...Array.from({ length: 40 }, (_, at) => [...begins(at + 2), ...says('Long words on something else.\n\n'.repeat(40)), ends(at + 2)]).flat());
+    expect(marked).toEqual(['The last heron']);
+    page.root.removeChild(place);
+  });
+});

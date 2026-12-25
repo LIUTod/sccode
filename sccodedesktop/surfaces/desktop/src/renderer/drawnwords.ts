@@ -1,7 +1,7 @@
 /**
  * An answer's words as they are drawn, from its Markdown: a line for each stretch of words that runs on, whatever is
  * coloured, in bold or a link in it. Finding looks through these where nothing is drawn yet, or closed, and joins the
- * words on the page the same way (`findbar.tsx`), so a hit counted is one that is there once it is drawn. The parser
+ * words on the page the same way (`onpage.ts`), so a hit counted is one that is there once it is drawn. The parser
  * that draws them says what they are; most are plain enough to be read without it (`plainwords.ts`).
  */
 

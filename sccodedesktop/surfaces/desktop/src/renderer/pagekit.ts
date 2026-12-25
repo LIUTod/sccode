@@ -156,8 +156,10 @@ export class PageElement extends PageNode {
   get lastElementChild(): PageElement | null {
     return this.children.at(-1) ?? null;
   }
-  get classList(): { readonly contains: (name: string) => boolean } {
-    return { contains: (name) => (this.getAttribute('class') ?? '').split(' ').includes(name) };
+  get classList(): Record<'add' | 'remove', (name: string) => void> & { readonly contains: (name: string) => boolean } {
+    const names = (this.getAttribute('class') ?? '').split(' ').filter((name) => name !== '');
+    const set = (all: readonly string[]): void => this.setAttribute('class', all.join(' '));
+    return { contains: (name) => names.includes(name), add: (name) => set([...new Set([...names, name])]), remove: (name) => set(names.filter((one) => one !== name)) };
   }
   get dataset(): Record<string, string> {
     return Object.fromEntries([...this.attributes].flatMap(([name, value]) => (name.startsWith('data-') ? [[name.slice(5).replace(/-(\w)/g, (_, one: string) => one.toUpperCase()), value]] : [])));

@@ -7,6 +7,9 @@
 
 import { useLayoutEffect, useState, type RefObject } from 'react';
 
+import { wordsOf, type Findable } from './find.ts';
+import { occurrences } from './occurrences.ts';
+import { wordsOn } from './onpage.ts';
 import type { Place } from './store.ts';
 import type { Span } from './windowing.ts';
 
@@ -23,28 +26,14 @@ export function entryOfTurn(entries: readonly { readonly turn?: number | undefin
   return found?.at;
 }
 
-/** Where each of `words` is in `text`, whatever its case: `[from, to)`, in order, none over another. */
-export function occurrences(text: string, words: readonly string[]): [number, number][] {
-  const lower = text.toLowerCase();
-  // A character whose lower case is longer would move every place after it: matched as written then.
-  const inside = lower.length === text.length ? lower : text;
-  const found: [number, number][] = [];
-  for (const word of new Set(words.map((one) => (inside === text ? one : one.toLowerCase())))) {
-    if (word === '') continue;
-    for (let at = inside.indexOf(word); at >= 0; at = inside.indexOf(word, at + word.length)) found.push([at, at + word.length]);
-  }
-  found.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
-  let end = 0;
-  return found.filter(([from, to]) => {
-    if (from < end) return false;
-    end = to;
-    return true;
-  });
-}
-
-/** The first entry of the turn that begins at `at` that says one of `words`; undefined when none does. */
+/** The first entry of the turn that begins at `at` that says one of `words`, as it is drawn or else as it is written (a link's address); undefined when none does. */
 export function entrySaying(entries: Setup['entries'], at: number, words: readonly string[]): number | undefined {
-  for (let n = at; n < entries.length && (n === at || entries[n]!.turn === undefined); n += 1) if (occurrences(entries[n]!.find?.() ?? '', words).length > 0) return n;
+  const next = entries.findIndex((entry, n) => n > at && entry.turn !== undefined);
+  const its = entries.slice(at, next < 0 ? undefined : next);
+  for (const said of [wordsOf, (entry: Setup['entries'][number]) => entry.find?.() ?? '']) {
+    const n = its.findIndex((entry) => occurrences(said(entry), words).length > 0);
+    if (n >= 0) return at + n;
+  }
   return undefined;
 }
 
@@ -54,23 +43,20 @@ const NAME = 'found';
 /** The most places marked: enough for a long turn. */
 const MOST = 400;
 
+/** Marks the words in these rows; which of them to bring into view: one that stands whole, not the beginning a line shows of it. */
 function mark(within: readonly Element[], words: readonly string[]): Range | undefined {
   if (typeof CSS === 'undefined' || !('highlights' in CSS)) return undefined;
   const ranges: Range[] = [];
-  for (const element of within) {
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node !== null && ranges.length < MOST; node = walker.nextNode()) {
-      for (const [from, to] of occurrences(node.nodeValue ?? '', words)) {
-        const range = document.createRange();
-        range.setStart(node, from);
-        range.setEnd(node, to);
-        ranges.push(range);
-      }
-    }
+  let first: Range | undefined;
+  for (const row of within) {
+    if (ranges.length >= MOST) break;
+    const its = wordsOn(row, words);
+    ranges.push(...its.ranges);
+    first ??= its.places.find((one) => !(one instanceof Element)) as Range | undefined;
   }
   if (ranges.length === 0) CSS.highlights.delete(NAME);
-  else CSS.highlights.set(NAME, new Highlight(...ranges));
-  return ranges[0];
+  else CSS.highlights.set(NAME, new Highlight(...ranges.slice(0, MOST)));
+  return first ?? ranges[0];
 }
 
 export const unmark = (): void => {
@@ -81,7 +67,7 @@ interface Setup {
   readonly place: Place | undefined;
   readonly chat: RefObject<HTMLElement | null>;
   /** Every entry of the conversation, each turn's first saying which it begins. */
-  readonly entries: readonly { readonly key: string; readonly turn?: number | undefined; /** Its words, asked for only when some are looked for. */ readonly find?: (() => string) | undefined; /** Opens what in it is closed over the words for which `says` holds; whether anything was. */ readonly open?: ((says: (text: string) => boolean) => boolean) | undefined }[];
+  readonly entries: readonly (Findable & { readonly turn?: number | undefined; /** Opens what in it is closed over the words for which `says` holds; whether anything was. */ readonly open?: ((says: (text: string) => boolean) => boolean) | undefined })[];
   /** The rows drawn now; the one wanted is asked for when it is not among them. */
   readonly drawn: Span;
   readonly draw: (at: number) => void;

@@ -8,7 +8,7 @@ import { unmarked } from '@sccode/session/titles';
 
 import { projectOf } from './belongs.ts';
 import { t } from './i18n.ts';
-import { occurrences } from './place.ts';
+import { occurrences } from './occurrences.ts';
 import { getPrefs, type Prefs } from './prefs.ts';
 import { entryOf, foundBy, placeOf, SECTIONS, type EntryId } from './settings/entries.ts';
 import type { PageId } from './settings/nav.ts';
