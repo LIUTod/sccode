@@ -1,8 +1,8 @@
 /**
- * A project's git state for the title bar: the branch, how far ahead of its upstream, how many paths are
- * not committed. Read with `git status --porcelain=v1 -b` in the project when asked (a project chosen, a turn ended, the
- * window brought back), never on a timer. One look at a time: the window is brought back more often than a large
- * repository is read.
+ * A project's git state for the title bar: the branch, how far ahead of its upstream, how many files are not committed:
+ * as many as the window of changes lists (`project.ts`, `head`). Read with `git status --porcelain=v1 -b` in the project
+ * when asked (a project chosen, a turn ended, the window brought back), never on a timer. One look at a time: the
+ * window is brought back more often than a large repository is read.
  */
 
 import { execFile } from 'node:child_process';
@@ -25,7 +25,8 @@ export function gitStateOf(porcelain: string): GitState | undefined {
   const fresh = /^No commits yet on (.+)$/.exec(said);
   const branch = fresh !== null ? fresh[1]! : said.startsWith('HEAD (no branch)') ? 'HEAD' : said.split('...')[0]!.split(' ')[0]!;
   const ahead = Number(/\[ahead (\d+)/.exec(said)?.[1] ?? '0');
-  return { branch, ahead, changed: lines.length - 1 };
+  // A repository inside this one is not a file of it: named as a folder, whatever is in it.
+  return { branch, ahead, changed: lines.slice(1).filter((line) => !/^\?\? .*\/"?$/.test(line)).length };
 }
 
 /**
@@ -47,6 +48,8 @@ async function stateNow(project: string): Promise<GitState | undefined> {
       const options = { encoding: 'buffer' as const, windowsHide: true, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, ...LOOK_ENV } };
       const child = execFile(gitProgram(), ['-C', project, ...LOOK, ...oneThread(project), ...args], options, (error, out) => {
         clearTimeout(timer);
+        // More new files than are read at once: as good as too late.
+        late ||= error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
         done({ code: error === null ? 0 : null, out });
       });
       late = false;
@@ -58,10 +61,10 @@ async function stateNow(project: string): Promise<GitState | undefined> {
     });
   const over = await passingOver(git).catch(() => undefined);
   if (over === undefined) return undefined;
-  const ask = (...how: readonly string[]) => git([...over.args, 'status', '--porcelain=v1', '-b', '--ignore-submodules=dirty', ...how]);
+  const ask = (...how: readonly string[]) => git([...over.args, 'status', '--porcelain=v1', '-b', '--ignore-submodules', ...how, '--', '.']);
   const known = '--untracked-files=no';
   if (wideOf(project) !== undefined || restsFor(question) !== undefined) return stateFrom(await ask(known));
-  const status = await ask();
+  const status = await ask('--untracked-files=all');
   if (!late) wasInTime(question);
   else {
     tookTooLong(question, 'it takes too long', MOST_LATE);

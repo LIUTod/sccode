@@ -264,6 +264,25 @@ describe('opening with the system', () => {
   });
 });
 
+describe('how many files are not committed', () => {
+  it('the title bar and the window say the same: files in a new folder one by one, of this folder only, repositories inside it left alone', async () => {
+    const { project, put, files } = setup({ 'app/a.txt': 'a\n', 'app/old.txt': 'the same\nwords\nas before\n', 'other/b.txt': 'b\n', '.gitignore': 'out/\n' });
+    git(project, 'add', '-A');
+    git(project, 'commit', '-qm', 'start');
+    const app = join(project, 'app');
+    for (const path of ['app/new/1.txt', 'app/new/deep/2.txt', 'app/new/deep/3.txt', 'app/out/x.js', 'app/说明 一.md', 'other/c.txt']) put(path, '1\n');
+    put('app/a.txt', 'changed\n');
+    put('other/b.txt', 'changed\n');
+    git(project, 'mv', 'app/old.txt', 'app/named.txt');
+    mkdirSync(join(app, 'inner'));
+    git(join(app, 'inner'), 'init', '-q');
+    put('app/inner/x.txt', 'x\n');
+    const head = await files.head(app);
+    expect(head?.files.map((file) => file.path)).toEqual(['a.txt', 'named.txt', 'new/1.txt', 'new/deep/2.txt', 'new/deep/3.txt', '说明 一.md']);
+    expect(await gitStateIn(app)).toMatchObject({ changed: head!.count });
+  });
+});
+
 describe('a repository that names programs', () => {
   it('none of them is run by looking: the list for finding, what is not committed, a file\'s sides, the title bar', async () => {
     const { root, project, put, files } = setup({ 'a.txt': 'a\n', 'sub/x.txt': 'x\n' });

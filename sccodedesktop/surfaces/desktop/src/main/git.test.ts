@@ -14,6 +14,10 @@ describe('a project’s git state for the title bar (prototype 1.2)', () => {
     expect(gitStateOf('## HEAD (no branch)\n')).toEqual({ branch: 'HEAD', ahead: 0, changed: 0 });
   });
 
+  it('a repository inside the project is not a file of it', () => {
+    expect(gitStateOf('## main\n?? inner/\n?? "\\350\\257\\264/"\n?? new/a.ts\n')).toMatchObject({ changed: 1 });
+  });
+
   it('nothing it can read is not a state', () => {
     expect(gitStateOf('')).toBeUndefined();
   });
