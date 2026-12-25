@@ -327,6 +327,27 @@ describe('read now, while a step runs', () => {
     expect(await turn).toEqual({ reason: 'done' });
     expect(conversation(requests[3]!).at(-1)).toBe('user: In short.');
   });
+
+  it.each([['is written then', 'The handoff.'], ['is not written then either', '']])('said while a handoff that did not come is asked for once more, and it %s: in the question that follows', async (_how, words) => {
+    let write!: () => void;
+    const { session, requests, told } = setup([() => said('Looked.'), () => said('', [shell('echo a')]), () => said(''), () => new Promise<Answer>((done) => (write = () => done(said(words)))), () => said('Done.')]);
+    await session.send('Look.');
+    const turn = session.send('Go on.');
+    void session.compact();
+    // The second asking: of the conversation in short, with nothing to call.
+    await until(() => requests.length === 4, LONG_MS);
+    expect(requests[3]!.tools).toEqual([]);
+    void session.send('In short.');
+    expect(session.hearNow()).toBe('step');
+    expect(session.spoken()).toMatchObject([{ waits: 'step' }]);
+    write();
+    expect(await turn).toEqual({ reason: 'done' });
+    expect(session.lines().some((line) => line.kind === 'forgot')).toBe(words !== '');
+    expect(requests).toHaveLength(5);
+    expect(conversation(requests[4]!).at(-1)).toBe('user: In short.');
+    expect(told.at(-1)).toEqual([]);
+    expect(session.lines().filter((line) => line.kind === 'said' && line.who === 'person' && line.text === 'In short.')).toHaveLength(1);
+  });
 });
 
 describe('through the host', () => {
