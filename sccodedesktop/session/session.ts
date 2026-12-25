@@ -2115,6 +2115,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         afterStop.length = 0;
       }
       try {
+        // What is missing may go in by now, as a command's end that was refused once. Of a turn that could not begin there is nothing to write.
+        if (gap !== 'turn') settle();
         writeSettings();
       } catch {
         // The record cannot be written now (a full disk, or taken over): the settings wait until it can be, and the

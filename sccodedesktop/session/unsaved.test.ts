@@ -293,6 +293,25 @@ describe('a record that cannot be written', () => {
     expect(session.lines().at(-1)).toMatchObject({ kind: 'command-end', ok: true, text: expect.stringContaining('made') as unknown });
   });
 
+  it('a command\'s end refused once while a turn runs: nothing is missing any more once that turn has ended, and it is told', async () => {
+    let session: Session | undefined;
+    const its = setup([async () => {
+      await until(() => session!.unsaved() !== undefined);
+      return said('Done.');
+    }]);
+    ({ session } = its);
+    let full = true;
+    its.disk.full = (fact) => fact.kind === 'command-end' && full && !(full = false);
+    session.runOwn('sleep 0.3; echo made');
+    expect(await session.send('go')).toEqual({ reason: 'done' });
+    expect(session.unsaved()).toBeUndefined();
+    expect(its.told.findLast((event) => event.kind === 'unsaved')).toEqual({ kind: 'unsaved' });
+    // Before the turn is told to be over: what is shown at its end stands.
+    expect(its.told.findLastIndex((event) => event.kind === 'unsaved')).toBeLessThan(its.told.findLastIndex((event) => event.kind === 'turn'));
+    expect(session.lines().filter((line) => line.kind === 'command-end')).toMatchObject([{ ok: true, text: expect.stringContaining('made') as unknown }]);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
   it('what of others could not be written while a turn ran is not what the turn failed of: a goal is told that the model failed', async () => {
     let session: Session | undefined;
     const steps: Step[] = [
