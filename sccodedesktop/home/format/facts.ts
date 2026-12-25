@@ -188,6 +188,8 @@ export interface ModelFact extends At {
   readonly unseen?: readonly Unseen[];
   /** Asked for a handoff, maybe over the conversation told in short: how much it read is not how large the conversation is. */
   readonly handoff?: true;
+  /** With `handoff`, when it was not answered: why, as at the end of a turn. */
+  readonly failure?: FailureKind;
   /** Answered, or failed, by the connection named to stand in when the session's own keeps failing. */
   readonly standIn?: StoodIn;
   /** The session's own failed, and the one named to stand in was not asked: the conversation (`used` tokens) does not fit its window. */

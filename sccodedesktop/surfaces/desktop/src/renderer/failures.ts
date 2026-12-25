@@ -4,7 +4,7 @@
  * own words go beneath. What no rule could tell is said as that, not guessed at.
  */
 
-import { phrase } from './i18n.ts';
+import { phrase, t } from './i18n.ts';
 import type { FailureKind } from './work.ts';
 
 export type Remedy = 'models' | 'model' | 'computer' | 'retry';
@@ -38,6 +38,10 @@ export const FAILURES: Readonly<Record<FailureKind, FailureWords>> = {
 const SOCKS: FailureWords = { ...FAILURES.proxy, what: phrase('系统设置的 SOCKS 代理暂不支持，直接连接失败。在代理软件中开启 HTTP 代理，并设为系统代理。') };
 export const namesSocks = (said: string | undefined): boolean => said?.includes("the system's proxy is SOCKS") === true;
 export const failureWords = (kind: FailureKind | undefined, said: string | undefined): FailureWords => (kind === 'proxy' && namesSocks(said) ? SOCKS : FAILURES[kind ?? 'other']);
+
+/** The context was nearly full and nothing was set aside: what a face says of it, and that it is tried again. */
+export const crowdedWords = (failure: FailureKind | undefined): string =>
+  failure === undefined ? t('上下文接近上限，模型未写出交接摘要，稍后自动重试') : t('上下文接近上限，未能压缩（{why}），稍后自动重试', { why: t(FAILURES[failure].title) });
 
 /**
  * A service's own words in one line: its status and its message, without the JSON they came in. Whole where it is not

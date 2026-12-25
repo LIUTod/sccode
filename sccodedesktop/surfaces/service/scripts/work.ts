@@ -1,5 +1,7 @@
 /** The fake model's part of one area: steps as they run, background commands, failures and retries. */
 
+import { handoffRequest } from '@sccode/session/handoff';
+
 import type { Outcome, Script, ScriptKit } from './kit.ts';
 
 /** A long answer of about `length` characters: prose, lists, code, tables, one diagram, in the order a review reads. */
@@ -122,6 +124,11 @@ export const script: Script = (request, kit) => {
   const from = request.messages.findLastIndex((message) => message.role === 'user' && message.who === 'person');
   const last = request.messages[from]?.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') ?? '';
   const step = request.messages.slice(from + 1).filter((message) => message.role === 'assistant').length;
+  // A handoff the model does not write, however it is asked (`selftest/budget.ts`).
+  if (request.messages.some((message) => message.parts.some((part) => part.type === 'text' && part.text.includes('压缩：没有写出摘要')))) {
+    if (handoffRequest(kit.last) !== undefined) return kit.wait(200).then(() => ({ said: [{ type: 'think', text: '先想一下要写什么。' }], calls: [], cost: kit.cost(20, 100), finish: 'end' }));
+    if (last.includes('压缩：没有写出摘要')) return kit.say('接口的超时设置已核对，没有需要修改的地方。');
+  }
   // Smoothness (`selftest/smooth.ts`): a long answer at the pace of a fast service; an hour's words, run fast.
   if (last.includes('流畅度：长回答')) return stream(kit, longAnswer(20_000), 16, 16);
   if (last.includes('流畅度：并行')) return step === 0 ? Promise.resolve(kit.call(TOGETHER)) : kit.say('二十个文件都已核对。');

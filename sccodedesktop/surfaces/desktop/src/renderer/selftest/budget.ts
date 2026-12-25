@@ -27,7 +27,9 @@ const oneEdge = (selector: string, side: 'left' | 'right'): boolean => {
   });
   return edges.length > 1 && Math.max(...edges) - Math.min(...edges) < 0.6;
 };
-const inside = (): boolean => all('.panel .panel-body, .panel .budget-main, .panel .budget-side').every((one) => getComputedStyle(one).overflowX === 'visible' || one.scrollWidth <= one.clientWidth);
+/** What the mark says is there from its first letter. */
+const wholeMark = (): boolean => all('.panel .level-said').every((one) => one.scrollWidth <= one.clientWidth);
+const inside = (): boolean => wholeMark() && all('.panel .panel-body, .panel .budget-main, .panel .budget-side').every((one) => getComputedStyle(one).overflowX === 'visible' || one.scrollWidth <= one.clientWidth);
 /** All of it without scrolling. */
 const whole = (selector: string): boolean => {
   const one = document.querySelector(selector);
@@ -62,6 +64,8 @@ export const walk: AreaWalk = {
     'budget-handed': '壓縮以後：液面落下，寫明是估的', 'handed-falls': '對話那一行比壓縮前少', 'handed-near': '寫「约」和「下一次请求后更新」',
     'budget-handed-turns': '鋪滿時標出交接的地方', 'handed-mark': '那一輪前面一道虛線，寫「交接」',
     'budget-near': '過了 80%：線和百分比變色，寫明下一次請求前壓縮', 'near-warn': '窗裡和工具行都變色', 'near-said': '寫明「下一次请求前压缩」',
+    'budget-missed': '過了 80%、模型沒有寫出摘要：對話裡一行說明，工作照常完成', 'missed-line': '對話裡寫明模型未寫出、稍後自動重試', 'missed-said': '窗裡寫明上次未能壓縮', 'missed-goes-on': '這一輪照常有回答',
+    'budget-missed-en': '同一處，英文、淺色',
     'budget-english': '英文、淺色', 'budget-english-wide': '英文、鋪滿', 'english-fits': '沒有一處超出或疊在一起',
     'budget-narrow': '400 寬的窗口', 'narrow-fits': '沒有超出窗口',
   },
@@ -184,6 +188,17 @@ export const walk: AreaWalk = {
       ['near-said', () => words('.level-said').includes('下一次请求前压缩')],
       ['level-stands', stands],
     ]);
+    await turn('压缩：没有写出摘要');
+    await pause(900);
+    await step('budget-missed', [
+      ['missed-line', () => all('.msg, .note, .row').some((one) => (one.textContent ?? '').includes('上下文接近上限，模型未写出交接摘要，稍后自动重试'))],
+      ['missed-said', () => words('.level-said').includes('上次未能压缩') && wholeMark()],
+      ['missed-goes-on', () => (document.querySelector('main')?.textContent ?? '').includes('接口的超时设置已核对')],
+    ]);
+    setPrefs({ language: 'en', theme: 'light' });
+    await until(() => words('.level-said').includes('last attempt failed'), 5000);
+    await step('budget-missed-en', [['missed-said', () => words('.level-said').includes('last attempt failed')], ['narrow-fits', inside]]);
+    setPrefs({ language: 'zh', theme: 'dark' });
     toggleSmallWindow('budget');
     await changeConnections({ remove: 'small' });
     await sizeTo(...was);

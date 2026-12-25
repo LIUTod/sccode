@@ -187,7 +187,7 @@ function readTurn(home: Home, session: string, n: number): HandResult {
   for (const item of turn.items) {
     if (item.kind === 'words') out.push(`${item.who}: ${item.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')}`);
     else if (item.kind === 'handoff') out.push(`(working memory was set aside here)`);
-    else
+    else if (item.kind === 'work')
       for (const call of item.calls) {
         const result = call.result?.text ?? '';
         const lines = result.split('\n');

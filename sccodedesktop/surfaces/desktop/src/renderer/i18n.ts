@@ -231,6 +231,8 @@ export const EN: Readonly<Record<string, string>> = {
   压缩上下文: 'Compact context',
   已压缩上下文: 'Context compacted',
   '上下文接近上限，已压缩，继续执行': 'Context nearly full; compacted, continuing',
+  '上下文接近上限，模型未写出交接摘要，稍后自动重试': 'Context nearly full; the model wrote no handoff summary, trying again later',
+  '上下文接近上限，未能压缩（{why}），稍后自动重试': 'Context nearly full; not compacted ({why}), trying again later',
   收起交接摘要: 'Hide handoff summary',
   查看交接摘要: 'Show handoff summary',
   '正在生成交接摘要': 'Writing handoff summary',

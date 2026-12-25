@@ -95,6 +95,9 @@ export function setAsideHere(result: Result, records: string): string {
 /** What the program says when the answer to it was a call and no words. */
 export const NO_HANDOFF = 'That answer was a call and no words: the call was not run, and there is no handoff yet.';
 
+/** And when it was words with a call beside them. */
+export const HANDOFF_AND_CALL = 'That answer had a call beside its words: the call was not run. The handoff is what you say in answer to this request, all of it together.';
+
 /** Of the conversation told in short: a call's arguments and a result, each at most this many characters. */
 const CALL_CHARACTERS = 500;
 const RESULT_CHARACTERS = 2_000;

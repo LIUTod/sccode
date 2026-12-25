@@ -29,7 +29,7 @@
 .level-whole.warn .level-box b:first-child { background: var(--wait); }
 @keyframes level-rolls { to { translate: 0 90px; } }
 .level-mark { position: absolute; left: calc(var(--mark) * 100%); top: -4px; height: 112px; width: 1.5px; translate: -50%; border-radius: var(--r-hair); background: var(--fg-2); pointer-events: none; }
-.level-said { position: absolute; right: calc(100% - var(--mark) * 100% + 8px); bottom: 4px; font-size: 12px; line-height: 16px; color: var(--fg-3); white-space: nowrap; }
+.level-said { position: absolute; left: 0; right: calc(100% - var(--mark) * 100% + 8px); bottom: 4px; font-size: 12px; line-height: 16px; color: var(--fg-3); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .level-whole.warn .level-mark { background: var(--wait); }
 .level-whole.warn .level-said { color: var(--wait); }
 @media (prefers-reduced-motion: reduce) { .level-dot i, .level-box > i, .level-box > i::before { transition: none; } .level-dot.flows i { border-radius: 0; animation: none; } .level-box b { animation: none; } }

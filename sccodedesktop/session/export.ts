@@ -116,7 +116,7 @@ export function exportMarkdown(lines: readonly Line[], title?: string, language:
         out.push(`**${words[item.who]}${words.colon.trimEnd()}**${/^(?:#|>|\||```|[*+-] |\d+[.)] )/.test(text) ? '\n\n' : ' '}${text}`, '');
       } else if (item.kind === 'work') {
         out.push(...item.calls.map((call) => step(call, words)), '');
-      } else out.push(`**${words.setAside}${words.colon.trimEnd()}**`, '', ...item.note.trim().split('\n').map((line) => (line === '' ? '>' : `> ${line}`)), '');
+      } else if (item.kind === 'handoff') out.push(`**${words.setAside}${words.colon.trimEnd()}**`, '', ...item.note.trim().split('\n').map((line) => (line === '' ? '>' : `> ${line}`)), '');
     }
     out.push(...ownOf(turn.n));
   }

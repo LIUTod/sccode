@@ -29,7 +29,7 @@ import { doorsOf, kindOf, within } from './doors.ts';
 import { earlier, MOST_EARLIER } from './earlier.ts';
 import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
 import { foundNews, type Earlier } from './found.ts';
-import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold, setAsideHere, unanswered } from './handoff.ts';
+import { carried, HANDOFF, HANDOFF_AND_CALL, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold, setAsideHere, unanswered } from './handoff.ts';
 import { openLater, type LaterWords } from './later.ts';
 import { openLimits, type Limits } from './limits.ts';
 import { madeIn } from './made.ts';
@@ -356,8 +356,15 @@ export interface Session {
 export const DEFAULT_WINDOW = 128_000;
 /** Share of the window at which the model is asked for a handoff before its next question. */
 export const ROOM = 0.8;
+/** After a request for a handoff that came to nothing, the next is made once the conversation has grown by this share of the window, or in the next turn. */
+const AGAIN = 0.05;
+/** And by so many tokens at least: of a small window a share is one short step. */
+const AGAIN_TOKENS = 2_000;
 /** How full a window may be for a question already asked to go to the model that stands in: tokens are counted differently there. */
 const FITS = 0.95;
+
+/** Whether a failure is about the request as it was made, so that another, shorter one may do. */
+const ofTheRequest = ({ failure, kind }: Failure): boolean => failure === 'full' || kind === 'too-large' || kind === 'request' || kind === 'blocked';
 
 /** The result of a library call still running when the call it runs inside ends. */
 export const ENDED_INSIDE = 'Ended: the call it ran inside ended first.';
@@ -1371,15 +1378,16 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     return counted === undefined ? requestTokens(context) : Math.ceil(messages.slice(counted.upTo).reduce((sum, message) => sum + messageTokens(message), counted.tokens));
   };
 
-  /** No handoff came of the last request for one in this turn: not asked for again in it, unless the service answers that the conversation does not fit. */
-  let letBe = false;
+  /** No handoff came of the last request for one: the next is made when the conversation takes so many tokens, or in the next turn. A service that answers that it does not fit is not waited for. */
+  let notBefore = 0;
   /**
    * The model writes itself a handoff; everything before it but the last steps is set aside (`forgot`). `soon`: memory
    * is nearly full; `asked`: the person asked; `smaller`: they chose a model whose window (`size`) it is too long for;
-   * `full`: the service answered that the conversation does not fit, or did so to this request: then it is asked for
-   * once over the conversation told in short (`retold`). Only when that does not fit either, or gives no words, is the
-   * earlier part set aside without one, and not when the person asked or chose. Whatever else goes wrong leaves
-   * everything as it is (`'failed'`, with the reason): the question that follows meets it, and says so.
+   * `full`: the service answered that the conversation does not fit. Where it does not fit, where the service will not
+   * have this request, or where the model wrote none (it went on calling, or only thought), it is asked for once over
+   * the conversation told in short (`retold`), with no tools to call. Only of one that does not fit is the earlier part
+   * set aside without a handoff, when that gives none either, and not when the person asked or chose. Whatever else
+   * goes wrong leaves everything as it is (`'failed'`, with the reason), and it is asked for again (`notBefore`).
    */
   const handoff = async (signal: AbortSignal, live: (event: Live) => void, why: 'soon' | 'asked' | 'smaller' | 'full', words?: string, size = windowNow()): Promise<TurnEnd | undefined> => {
     const tell = (text: string): number => write({ kind: 'said', who: 'app', text, handoff: true }).line;
@@ -1401,7 +1409,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         const outcome = await askModel({ system, ...(here === undefined ? {} : { here }), tools: short ? [] : tools, messages: messages() }, signal, live, messages).catch((error: unknown): Failure => ({ failure: 'other', message: error instanceof Error ? error.message : String(error) }));
         if (!short) tookLess(outcome);
         if ('failure' in outcome) {
-          write({ kind: 'model', ...outcome.cost, finish: outcome.failure, handoff: true });
+          write({ kind: 'model', ...outcome.cost, finish: outcome.failure, handoff: true, ...(outcome.kind === undefined ? {} : { failure: outcome.kind }) });
           return outcome;
         }
         write({ kind: 'model', ...outcome.cost, finish: outcome.finish, handoff: true });
@@ -1412,23 +1420,29 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         if (outcome.finish === 'cut' && !signal.aborted && cuts < 2) {
           cuts += 1;
           tell(cutWords(outcome, 'handoff'));
-        } else if (outcome.finish === 'calls' && text === '' && !signal.aborted && calls < 1) {
+        } else if (outcome.finish === 'calls' && !signal.aborted && calls < 1) {
           calls += 1;
-          tell(NO_HANDOFF);
-        } else return pieces.length === 0 ? undefined : pieces.join('\n');
+          tell(text === '' ? NO_HANDOFF : HANDOFF_AND_CALL);
+        } else {
+          // Words beside a call may be no more than what it was about to do: with tools to call, no handoff.
+          return pieces.length === 0 || (outcome.finish === 'calls' && !short) ? undefined : pieces.join('\n');
+        }
       }
     };
     const full = (one: string | Failure | undefined): boolean => typeof one === 'object' && one.failure === 'full';
-    let short = why === 'full';
-    let its = await written(short);
-    if (!short && full(its) && !signal.aborted) {
-      short = true;
-      its = await written(short);
+    /** The conversation as it stands does not fit. */
+    let tooMuch = why === 'full';
+    let its = await written(tooMuch);
+    if (!tooMuch && !signal.aborted && (its === undefined || (typeof its === 'object' && ofTheRequest(its)))) {
+      tooMuch = full(its);
+      const its2 = await written(true);
+      // Of the two, what the service said is the reason.
+      its = its2 ?? (tooMuch ? undefined : its);
     }
     // Stopped, whoever asked for it: what there is of it is not a handoff, and nothing is set aside.
     if (signal.aborted) return { reason: 'stopped' };
-    if (typeof its !== 'string' && (why === 'asked' || why === 'smaller' || !short || (its !== undefined && !full(its)))) {
-      letBe = true;
+    if (typeof its !== 'string' && (why === 'asked' || why === 'smaller' || !tooMuch || (its !== undefined && !full(its)))) {
+      notBefore = estimate() + Math.max(AGAIN_TOKENS, windowNow() * AGAIN);
       return { reason: 'failed', error: its?.message ?? 'the model wrote no handoff' };
     }
     const note = typeof its === 'string' ? its : `The earlier part of this session no longer fits in working memory and was set aside without a handoff (the model could not write one). The whole record is ${folder.records}.`;
@@ -1436,7 +1450,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const itself = writer.lines().at(-1)!.line + 1;
     const now = rebuildNow();
     // What the person asked to be set aside is, whole.
-    const keeping = why === 'asked' || typeof its !== 'string' ? undefined : ([now.messages, Math.min(windowNow(), size), now.forgot, id, why !== 'full' && !short] as const);
+    const keeping = why === 'asked' || typeof its !== 'string' ? undefined : ([now.messages, Math.min(windowNow(), size), now.forgot, id, !tooMuch] as const);
     const step = keeping && unanswered(...keeping);
     const kept = step?.from ?? (keeping && keptFrom(...keeping));
     const without = step?.without.map((result) => ({ call: result.call, note: setAsideHere(result, folder.records) })) ?? [];
@@ -1735,7 +1749,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       roomAsked = false;
       const words = roomWords;
       roomWords = undefined;
-      if (why === 'soon' && !asked && (letBe || estimate() < windowNow() * ROOM || !worked())) return;
+      if (why === 'soon' && !asked && (estimate() < Math.max(windowNow() * ROOM, notBefore) || !worked())) return;
       const never = tooLong;
       tooLong = false;
       await handoff(signal, live, asked ? 'asked' : never ? 'full' : why, words);
@@ -1831,7 +1845,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
     async function work(): Promise<TurnEnd> {
       ownAgain();
-      letBe = false;
+      notBefore = 0;
       // An undo the person asked for before these words is done first: the turn goes on from where it leaves things.
       await undoing;
       // The library's channel is open before the first command can want it.
@@ -2161,7 +2175,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (again || fits(to) || modelOf(label) === next().speaking) {
         tooLong = again && !fits(to);
         // That the one before could not write a handoff says nothing of this one.
-        letBe = false;
+        notBefore = 0;
         // The handoff being written for the one chosen before is not needed any more.
         if (changing) controller?.abort();
         session.setModel(another, label, itsWindow);

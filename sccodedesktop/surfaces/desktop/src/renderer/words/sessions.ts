@@ -260,6 +260,7 @@ export const words: Readonly<Record<string, string>> = {
   取消上限: 'Remove limit',
   '压缩：用模型生成的交接摘要代替此前的对话和附件，完整记录保留。': 'Compacting replaces the earlier conversation and attachments with a handoff summary written by the model; the full record is kept.',
   '达到 {n}% 时自动压缩': 'Compacts automatically at {n}%',
+  '已过 {n}%，上次未能压缩，稍后自动重试': 'Past {n}%; last attempt failed, will retry',
   响应: 'Response',
   '服务商未提供的数据显示为「—」。': 'Data the provider does not report is shown as “—”.',
   最近一次请求: 'Latest request',

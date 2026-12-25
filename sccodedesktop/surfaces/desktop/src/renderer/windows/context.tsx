@@ -157,7 +157,7 @@ function CourseOf({ session: { id, lines, window } }: { readonly session: Sessio
 
 /** The whole of it; `wide`: beside its kinds there is room for the course of the turns, and for what is read. */
 export function Context({ session, wide, under }: { readonly session: SessionState; readonly wide: boolean; /** Stands under it, in its column. */ readonly under: ReactNode }) {
-  const { used, window: size, setAside, estimated } = useMemo(() => metersOf(session.lines, session.window), [session.lines, session.window]).context;
+  const { used, window: size, setAside, missed, estimated } = useMemo(() => metersOf(session.lines, session.window), [session.lines, session.window]).context;
   const made = useComposition(session);
   const told = useTold(session);
   const held = useTurnsHeld(session);
@@ -202,7 +202,7 @@ export function Context({ session, wide, under }: { readonly session: SessionSta
             parts={parts === undefined ? [{ id: 'system', said: t('已用 {n}%', { n: percent(share) }), share }] : parts.map((part) => ({ id: part.id, said: said(part), share: part.share * Math.min(1, share) }))}
             flows={flows}
             warn={warn}
-            mark={{ at: HANDOFF, said: warn ? t('已过 {n}%，下一次请求前压缩', { n: HANDOFF * 100 }) : t('达到 {n}% 时自动压缩', { n: HANDOFF * 100 }) }}
+            mark={{ at: HANDOFF, said: !warn ? t('达到 {n}% 时自动压缩', { n: HANDOFF * 100 }) : missed === true ? t('已过 {n}%，上次未能压缩，稍后自动重试', { n: HANDOFF * 100 }) : t('已过 {n}%，下一次请求前压缩', { n: HANDOFF * 100 }) }}
             hot={pointed ?? reads}
             onPoint={parts === undefined ? undefined : setPointed}
             onPick={parts === undefined ? undefined : pick}

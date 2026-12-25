@@ -26,6 +26,15 @@ describe('a session’s meters', () => {
     expect(metersOf([...lines, model({ in: 800, out: 50 })], 10_000).context).toEqual({ used: 850, window: 10_000 });
   });
 
+  it('a handoff asked for and not written is known of until one is, also after the question that follows', () => {
+    const forgot = (): Line => ({ kind: 'forgot', line: ++n, at: '2026-12-17T08:00:00Z', keep_from: n, note: 'handoff', by: 'agent' }) as Line;
+    const lines = [model({ in: 9000, out: 100 }), model({ in: 9100, out: 10, handoff: true })];
+    expect(metersOf(lines, 10_000).context).toEqual({ used: 9100, window: 10_000, missed: true });
+    const after = [...lines, model({ in: 9200, out: 100 })];
+    expect(metersOf(after, 10_000).context).toEqual({ used: 9300, window: 10_000, missed: true });
+    expect(metersOf([...after, model({ in: 9300, out: 10, handoff: true }), forgot()], 10_000).context).toEqual({ used: 0, window: 10_000, setAside: true });
+  });
+
   it('counted by length where the service said nothing, and marked so; never in place of what the service counted, nor in the speed or the cache share', () => {
     const near = model({ in: 700, out: 100, ms: 2000, estimated: true });
     expect(metersOf([near], 10_000)).toEqual({ context: { used: 800, window: 10_000, estimated: true } });

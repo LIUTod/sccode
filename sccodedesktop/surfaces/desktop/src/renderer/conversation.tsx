@@ -19,6 +19,7 @@ import { readComments } from './comments.ts';
 import { Found } from './earlier.tsx';
 import { CopyWords, FailureCard, Foot } from './ending.tsx';
 import { sizeOf } from './filechange.tsx';
+import { crowdedWords } from './failures.ts';
 import { FindBar } from './findbar.tsx';
 import { follows, stillFollowing } from './follow.ts';
 import { thoughtSeconds } from './thought.ts';
@@ -498,6 +499,8 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
       }
     } else if (item.kind === 'handoff') {
       note(key, <Handoff item={item} name={`${session}:${key}`} />);
+    } else if (item.kind === 'crowded') {
+      note(key, crowdedWords(item.failure));
     }
   }
   if (prefix !== '') return entries;
