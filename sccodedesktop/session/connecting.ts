@@ -8,7 +8,7 @@ import type { FailureKind } from '@sccode/home/format';
 import { AGENT } from '@sccode/home/identity';
 import type { ModelSettings } from '@sccode/home/store';
 import type { Model } from '@sccode/kernel';
-import { withoutKey } from '@sccode/model';
+import { addressFor, withoutKey } from '@sccode/model';
 
 /** A name a connection can go by: the record writes `name (model)`, and JSON puts names of digits alone out of order. */
 export const goodName = (name: string): boolean => name.trim() === name && /^[^()\n\r\t]{1,60}$/.test(name) && !/^\d+$/.test(name) && name !== '__proto__';
@@ -118,12 +118,13 @@ const trimmed = (address: string): string => address.replace(/\/+$/, '');
 /** The models an address lists, by the names it goes by; at most 500. Why it gave none never says the key back. */
 export async function modelsAt(settings: Pick<ModelSettings, 'protocol' | 'baseUrl' | 'key'>, get: FetchJson = fetchJson, ms = 10_000): Promise<string[]> {
   const { key } = settings;
+  const at = (own: string): string => trimmed(addressFor(settings.protocol, settings.baseUrl ?? own));
   const [url, headers] =
     settings.protocol === 'anthropic'
-      ? [`${trimmed(settings.baseUrl ?? 'https://api.anthropic.com')}/v1/models?limit=500`, { 'anthropic-version': '2023-06-01', ...(key === undefined ? {} : { 'x-api-key': key }) }]
+      ? [`${at('https://api.anthropic.com')}/v1/models?limit=500`, { 'anthropic-version': '2023-06-01', ...(key === undefined ? {} : { 'x-api-key': key }) }]
       : settings.protocol === 'google-genai'
-        ? [`${trimmed(settings.baseUrl ?? 'https://generativelanguage.googleapis.com')}/v1beta/models?pageSize=500`, key === undefined ? {} : { 'x-goog-api-key': key }]
-        : [`${trimmed(settings.baseUrl ?? 'https://api.openai.com/v1')}/models`, key === undefined ? {} : { authorization: `Bearer ${key}` }];
+        ? [`${at('https://generativelanguage.googleapis.com')}/v1beta/models?pageSize=500`, key === undefined ? {} : { 'x-goog-api-key': key }]
+        : [`${at('https://api.openai.com/v1')}/models`, key === undefined ? {} : { authorization: `Bearer ${key}` }];
   const listed = (await get(url, headers as Record<string, string>, ms).catch((error: unknown) => {
     throw new Error(withoutKey(error instanceof Error ? error.message : String(error), key));
   })) as { data?: unknown; models?: unknown } | null;

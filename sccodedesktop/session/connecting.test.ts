@@ -83,6 +83,12 @@ describe('the models an address offers', () => {
       ['https://generativelanguage.googleapis.com/v1beta/models?pageSize=500', { 'x-goog-api-key': 'sk-3' }],
     ]);
   });
+  it('an address with the version at its end is asked where the one without it is; for the others it is a part of the address', async () => {
+    const asked: string[] = [];
+    const get = async (url: string): Promise<unknown> => (asked.push(url), { data: [] });
+    for (const [protocol, baseUrl] of [['anthropic', 'https://y.example/v1'], ['anthropic', 'https://y.example/api/v1/'], ['google-genai', 'https://z.example/v1beta'], ['google-genai', 'https://z.example/v1/'], ['openai', 'https://x.example/v1'], ['openai_responses', 'https://x.example/v1/']] as const) await modelsAt({ protocol, baseUrl }, get);
+    expect(asked).toEqual(['https://y.example/v1/models?limit=500', 'https://y.example/api/v1/models?limit=500', 'https://z.example/v1beta/models?pageSize=500', 'https://z.example/v1beta/models?pageSize=500', 'https://x.example/v1/models', 'https://x.example/v1/models']);
+  });
   it('this computer: only the usual addresses, those that answer', async () => {
     const asked: string[] = [];
     const found = await localModels(async (url) => {

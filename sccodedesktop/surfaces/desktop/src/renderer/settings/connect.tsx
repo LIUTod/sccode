@@ -392,12 +392,12 @@ function Here({ first, onKept, onAddress }: { readonly first: boolean; readonly 
   );
 }
 
-/** `note`: the name each goes by in the services' own documents, the same in every language. */
-const INTERFACES: readonly { readonly value: string; readonly note: string }[] = [
+/** `note`: the name each goes by in the services' own documents, the same in every language. `adds`: the version that goes after the address by itself, whether written there or not. */
+const INTERFACES: readonly { readonly value: string; readonly note: string; readonly adds?: string }[] = [
   { value: 'openai', note: '/chat/completions' },
   { value: 'openai_responses', note: '/responses' },
-  { value: 'anthropic', note: '/messages' },
-  { value: 'google-genai', note: ':generateContent' },
+  { value: 'anthropic', note: '/messages', adds: '/v1' },
+  { value: 'google-genai', note: ':generateContent', adds: '/v1beta' },
 ];
 
 /** How long after the last change to a key the models are read with it. */
@@ -454,10 +454,11 @@ function Address({ first, preset, onKept }: { readonly first: boolean; readonly 
     else setTouched(true);
   };
   const failure = adding.failed === undefined ? undefined : fieldOf(adding.failed.failed.why);
+  const adds = INTERFACES.find((one) => one.value === protocol)?.adds;
   return (
     <form className="set-form plain" onSubmit={(event) => (event.preventDefault(), add(false))}>
-      <Field label={t('服务地址')} wrong={(touched || address.includes(' ')) && baseUrl === undefined && address !== '' ? t('网址无效，例如 https://api.example.com/v1') : failure === 'address' ? '' : undefined} hint={t('通常以 /v1 结尾')}>
-        <input autoFocus={preset === undefined} value={address} spellCheck={false} placeholder="https://…/v1" onBlur={() => setTouched(true)} onChange={(event) => (setAddress(event.target.value), adding.clear())} />
+      <Field label={t('服务地址')} wrong={(touched || address.includes(' ')) && baseUrl === undefined && address !== '' ? t('网址无效，例如 https://api.example.com/v1') : failure === 'address' ? '' : undefined} hint={adds === undefined ? t('通常以 /v1 结尾') : t('末尾有无 {version} 均可', { version: adds })}>
+        <input autoFocus={preset === undefined} value={address} spellCheck={false} placeholder={adds === undefined ? 'https://…/v1' : 'https://…'} onBlur={() => setTouched(true)} onChange={(event) => (setAddress(event.target.value), adding.clear())} />
       </Field>
       <div className="set-field">
         <span className="set-label">{t('接口格式')}</span>

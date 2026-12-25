@@ -8,6 +8,7 @@ import { AGENT } from '@sccode/home/identity';
 import type { Answer, Cost, Failure, Model, ModelLive, ProposedCall, Request } from '@sccode/kernel';
 
 import { openLength, ownLength, refusesLength, type Length } from './answer-length.ts';
+import { addressFor } from './catalog.ts';
 import { composing } from './composing.ts';
 import { noneRefused, openDepth, type Depth, type Refused } from './depth.ts';
 import { ENDED_EARLY, failureKind, wordsOf, worthAsking } from './failures.ts';
@@ -74,7 +75,7 @@ export function connect(connection: Connection, retry: RetryPolicy = DEFAULT_RET
     model: connection.model,
     // Not the name of the library the request is made with, which a packed program has in a shortened form at that.
     defaultHeaders: { 'User-Agent': AGENT },
-    ...(connection.baseUrl === undefined ? {} : { baseUrl: connection.baseUrl }),
+    ...(connection.baseUrl === undefined ? {} : { baseUrl: addressFor(connection.protocol, connection.baseUrl) }),
     ...(connection.key === undefined ? {} : { apiKey: typeof connection.key === 'string' ? connection.key : [...connection.key] }),
     ...(claudes(connection) ? { defaultMaxTokens: connection.output } : {}),
   };

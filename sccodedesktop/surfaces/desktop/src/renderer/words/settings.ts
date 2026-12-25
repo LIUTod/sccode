@@ -143,6 +143,7 @@ export const words: Readonly<Record<string, string>> = {
   '服务地址': 'Service address',
   '网址无效，例如 https://api.example.com/v1': 'Invalid address; example: https://api.example.com/v1',
   '通常以 /v1 结尾': 'Usually ends with /v1',
+  '末尾有无 {version} 均可': 'With or without {version} at the end',
   '此地址未返回模型列表，需填写服务商提供的模型名称': 'This address did not return a model list. Enter the model name from the provider.',
   '服务商提供的模型名称，或从地址读取': 'The model name the provider gives, or read it from the address',
   '读取列表': 'Read list',

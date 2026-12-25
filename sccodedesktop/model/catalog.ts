@@ -59,8 +59,8 @@ const PROTOCOLS: readonly (readonly [string, CatalogProtocol, string?])[] = [
 ];
 const protocolOf = (sdk: unknown): CatalogProtocol | undefined => PROTOCOLS.find(([known]) => sdk === known)?.[1];
 const ownAddress = (sdk: unknown): string | undefined => PROTOCOLS.find(([known]) => sdk === known)?.[2];
-/** Written for SDKs that add the version themselves for Anthropic's and Google's protocols; this layer's clients do too. */
-const addressFor = (protocol: CatalogProtocol, api: string | undefined): string | undefined => (api === undefined ? undefined : protocol === 'anthropic' ? api.replace(/\/v1\/?$/, '') : protocol === 'google-genai' ? api.replace(/\/v1(?:beta)?\/?$/, '') : api);
+/** An address without the version at its end, for Anthropic's and Google's protocols: their clients add it themselves. The catalogue writes it, and so do people. */
+export const addressFor = <T extends string | undefined>(protocol: string, address: T): T => (address === undefined ? address : protocol === 'anthropic' ? address.replace(/\/v1\/*$/, '') : protocol === 'google-genai' ? address.replace(/\/v1(?:beta)?\/*$/, '') : address) as T;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined);

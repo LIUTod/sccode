@@ -534,6 +534,17 @@ describe('a connection uses only what the person configured', () => {
     if (protocol === 'anthropic') expect(sent[0]?.headers['authorization']).toBeUndefined();
   });
 
+  // The clients of these two add the version themselves; people write it, and settings kept earlier may have it.
+  it.each([
+    { protocol: 'anthropic', bases: ['https://conf.example/v1', 'https://conf.example/v1/'], url: 'https://conf.example/v1/messages' },
+    { protocol: 'anthropic', bases: ['https://conf.example/api/v1', 'https://conf.example/api/', 'https://conf.example/api'], url: 'https://conf.example/api/v1/messages' },
+    { protocol: 'google-genai', bases: ['https://conf.example/v1beta', 'https://conf.example/v1beta/', 'https://conf.example/v1'], url: 'https://conf.example/v1beta/models/m:streamGenerateContent' },
+  ] as const)('$protocol: an address with the version at its end goes where the one without it does: $url', async ({ protocol, bases, url }) => {
+    const sent = network([unauthorized]);
+    for (const baseUrl of bases) await ask({ protocol, model: 'm', baseUrl, key: 'conf-key' });
+    expect(sent.map((one) => one.url.split('?')[0])).toEqual(bases.map(() => url));
+  });
+
   it.each([
     { protocol: 'openai', url: 'https://api.openai.com/v1/chat/completions' },
     { protocol: 'openai_responses', url: 'https://api.openai.com/v1/responses' },
