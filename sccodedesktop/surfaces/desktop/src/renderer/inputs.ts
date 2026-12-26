@@ -217,6 +217,11 @@ const files = live<Readonly<Record<string, readonly Pending[] | undefined>>>({})
 const NO_FILES: readonly Pending[] = [];
 export const filesOf = (id: string): readonly Pending[] => files.get()[id] ?? NO_FILES;
 export const useFiles = (id: string): readonly Pending[] => files.use((all) => all[id] ?? NO_FILES);
+/** Something was begun there and not sent. */
+export function useLeft(id: string): boolean {
+  const begun = drafts.use(({ all }) => !empty(all[id] ?? NO_DRAFT));
+  return useFiles(id).length > 0 || begun;
+}
 export const setFiles = (id: string, its: readonly Pending[]): void => files.set({ [id]: its.length === 0 ? undefined : its });
 /** After those that are there; one of the same place on disk goes once. */
 export const addFiles = (id: string, more: readonly Pending[]): void => setFiles(id, [...filesOf(id), ...more.filter((item) => !filesOf(id).some((one) => one.key === item.key))]);

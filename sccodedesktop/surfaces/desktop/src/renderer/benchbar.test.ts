@@ -181,3 +181,59 @@ describe('functions at the foot', () => {
     ]);
   });
 });
+
+describe('words written on a session\'s own card', () => {
+  const fn = (id: string, more: Partial<Fn> = {}): Fn => ({ id, group: 'session', name: id, hint: '', icon: 'x', how: 'run', ...more }) as Fn;
+  /** The writing on the card of `a`, and how often it ended or was opened again. */
+  const card = (all: Awaited<ReturnType<typeof begun>>) => {
+    const went = { left: 0, back: 0 };
+    const its = all.onlyTo('a', () => (went.left += 1), () => (went.back += 1));
+    return { went, its, say: (text: string, later = false) => its.say(text, [], { later, draft: { text }, files: [] }) };
+  };
+
+  it('go to that one, whoever is chosen at the foot; no tab opens for it', async () => {
+    const all = await begun([summary('a'), summary('b')]);
+    all.raise();
+    all.add('b');
+    const { its, say } = card(all);
+    expect(await all.done(say('go on'))).toBe(true);
+    expect(all.told('send')).toEqual(['a: go on']);
+    expect([its.refuses(), its.first(), all.foot.get().ids]).toEqual([false, false, ['b']]);
+    expect([all.getState().active, all.getState().tabs]).toEqual([all.BENCH, []]);
+  });
+
+  it('it closes as they go, and opens again when they are not taken', async () => {
+    const all = await begun([summary('a')]);
+    const { its, went, say } = card(all);
+    const taken = say('go on');
+    its.went!(taken);
+    expect(went).toEqual({ left: 1, back: 0 });
+    expect(await all.done(taken, ({ kind }) => (kind === 'send' ? 'the disk is full' : undefined))).toBe(false);
+    expect(went).toEqual({ left: 1, back: 1 });
+    its.went!(Promise.resolve(true));
+    await Promise.resolve();
+    expect(went).toEqual({ left: 2, back: 1 });
+  });
+
+  it('a function is done for that one alone, and the writing ends', async () => {
+    const all = await begun([summary('a', { running: true }), summary('b', { running: true })]);
+    all.raise();
+    all.add('b');
+    const { its, went } = card(all);
+    expect(its.does(fn('stop'), '')).toBe(true);
+    await all.done(Promise.resolve());
+    expect(all.asked.filter((one) => one.kind === 'stop').map((one) => one.session)).toEqual(['a']);
+    expect(went.left).toBe(1);
+    // A goal is written here first.
+    expect(its.does(fn('goal'), '')).toBe(false);
+    expect(went.left).toBe(1);
+  });
+
+  it('the lists are those of the foot for one session, without what opens it', async () => {
+    const { its } = card(await begun([summary('a')]));
+    const ids = (items: readonly Fn[]) => items.map((one) => one.id);
+    const some = ['stop', 'goal', 'compact', 'find', 'settings', 'mode'].map((id) => fn(id));
+    expect(ids(its.lists(some, ''))).toEqual(['goal', 'compact', 'mode']);
+    expect(ids(its.adds(['mention', 'aside', 'compact', 'goal'].map((id) => fn(id))))).toEqual(['mention', 'goal']);
+  });
+});

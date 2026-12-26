@@ -1,0 +1,281 @@
+/** A part of the stage's area (`stage.ts`): from one session to sixteen on it, and words written to each on its own card. */
+
+import { bridge } from '../bridge.ts';
+import { draftOf } from '../inputs.ts';
+import { closeSmallWindow } from '../panels.tsx';
+import { NO_BACKING, setPrefs } from '../prefs.ts';
+import { wallState } from '../settings/wall.ts';
+import { actions, BENCH, getState } from '../store.ts';
+import { stopJob } from '../work.ts';
+import { aligned } from './aligned.ts';
+import { box, pause, press, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
+import { drawnFile } from './talk.ts';
+
+const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
+const words = (selector: string): string => all(selector).map((one) => one.textContent ?? '').join('\n');
+const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
+const card = (session: string): string => `.st-in[data-all] .st-card[data-node="${session}"]`;
+const key = (session: string): string => `[data-act="write"][data-of="${session}"]`;
+const field = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('.st-say .words textarea');
+const write = (text: string): void => {
+  const its = field();
+  if (its === null) return;
+  its.focus();
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(its, text);
+  its.setSelectionRange(text.length, text.length);
+  its.dispatchEvent(new Event('input', { bubbles: true }));
+};
+const times = (session: string, text: string): number => getState().sessions[session]?.lines.filter((line) => line.kind === 'said' && line.who === 'person' && (line.text ?? JSON.stringify(line.parts)).includes(text)).length ?? 0;
+const boxOf = (selector: string): DOMRect => document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
+const rows = (): string[] => all('.st-say .fn-item').map((one) => one.querySelector('b, .t > span')?.textContent ?? '');
+/** The open list is all in the window, wide enough for its words, and nothing lies over it. */
+const listSeen = (): boolean => {
+  const at = boxOf('.st-say > .fn');
+  const over = [[at.left + 12, at.top + 12], [at.right - 12, at.top + 12], [at.left + 12, at.bottom - 12], [at.right - 12, at.bottom - 12]].every(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.st-say > .fn') != null);
+  return at.width >= 320 && at.left >= 0 && at.right <= window.innerWidth && at.top >= 40 && at.bottom <= window.innerHeight && over;
+};
+/** The hints under the list are on one line, each whole. */
+const hintsLine = (): boolean => {
+  const its = all('.st-say .fn-foot > :not(.fn-whom)').map((one) => [one, one.getBoundingClientRect()] as const);
+  const foot = boxOf('.st-say .fn-foot');
+  return its.length >= 3 && its.every(([one, at]) => at.height < 26 && one.scrollWidth <= one.clientWidth + 1 && at.right <= foot.right - 12);
+};
+/** All of the input stands in its card, and its keys in it. */
+const sayInside = (): boolean => {
+  const its = boxOf('.st-say');
+  const on = boxOf('.st-card[data-write]');
+  return (
+    its.width > 0 &&
+    [...all('.st-say > :not(.fn), .st-say-keys > *')].every((one) => {
+      const at = one.getBoundingClientRect();
+      return at.width === 0 || (at.left >= its.left - 0.5 && at.right <= its.right + 0.5 && at.top >= its.top - 0.5 && at.bottom <= its.bottom + 0.5);
+    }) &&
+    its.left >= on.left && its.right <= on.right && its.top >= on.top && its.bottom <= on.bottom
+  );
+};
+/** The keys of all the cards stand where their card is, over no words. */
+const keysApart = (): boolean =>
+  all('.st-card > .st-write').every((one) => {
+    const sign = one.querySelector('svg')!.getBoundingClientRect();
+    return [...one.parentElement!.querySelectorAll('.wheel, .st-of, .st-got, .st-told > *, .btn, em')].every((part) => {
+      const range = document.createRange();
+      range.selectNodeContents(part);
+      const at = range.getBoundingClientRect();
+      const its = part.getBoundingClientRect();
+      const [left, right] = [Math.max(at.left, its.left), Math.min(at.right, its.right - Number.parseFloat(getComputedStyle(part).paddingRight))];
+      const clear = right <= left || right <= sign.left + 0.5 || left >= sign.right - 0.5 || at.bottom <= sign.top + 0.5 || at.top >= sign.bottom - 0.5;
+      if (!clear) console.warn(`under the key: “${part.textContent ?? ''}” ${String(Math.round(right))} from ${String(Math.round(sign.left))}`);
+      return clear;
+    });
+  });
+
+export const titles: AreaWalk['titles'] = {
+  'stage-1': '一個會話：就是它那一頁', 'stage-3': '三個會話：並排', 'stage-4': '四個會話，一個已結束', 'stage-6': '六個會話：一行一個', 'stage-16': '十六個會話',
+  'say-keys': '每張卡片都有「发送指令」，不壓着別的字',
+  'say-card': '按「发送指令」：在卡片裡寫', 'say-focus': '光標已經在裡面', 'say-high': '卡片不變高，下面的東西沒有動', 'say-step': '正在做的那一步還看得見', 'say-hint': '空着時寫着會怎樣加入', 'say-inside': '輸入和它的鍵都在卡片裡',
+  'say-plus': '卡片裡的加號', 'plus-rows': '圖片或文件、引用文件、目標、全部功能', 'list-seen': '單子整張在窗口裡，沒有被蓋住',
+  'say-slash': '卡片裡的 /', 'slash-ten': '列出能不進會話就做的',
+  'say-slash-en': '英文', 'hints-line': '底下的提示各在一行，沒有斷開',
+  'say-draft': '收起：字留着', 'draft-key': '那個鍵標出有草稿，焦點在它上面', 'draft-there': '會話的輸入框裡是同一份',
+  'say-both': '底部的輸入也開着', 'both-own': '各寫各的，焦點在剛打開的那個',
+  'say-sent': '連按兩次回車', 'sent-once': '只發出一次', 'sent-note': '卡片上寫着這句話，還沒讀到時寫「下一步前加入」', 'sent-here': '還在工作台，沒有多出標籤，輸入收起',
+  'say-waits': '等批准的也能寫', 'waits-hint': '寫着批准後加入', 'waits-keys': '批准的鍵還在', 'waits-heard': '發出去以後寫着「批准后加入」，批准後讀到',
+  'say-over': '給已結束的會話', 'over-goes': '它又開始運行',
+  'say-row': '一行一個時：在那一行寫，帶圖和文件', 'row-with': '圖和文件都在輸入裡', 'say-light': '淺色、英文', 'say-1000': '1000 寬', 'say-520': '520 寬', 'stage-wall': '有壁紙',
+  'say-goal': '目標：預算在下面一行', 'goal-line': '預算那一行在輸入裡',
+};
+
+export const walk: AreaWalk['run'] = async ({ step }) => {
+  const was = [window.innerWidth, window.innerHeight] as const;
+  /** One begun behind the page in front; answered once it stands on the stage. */
+  const begin = async (text: string, mode: 'trust' | 'ask' = 'trust'): Promise<string> => {
+    const session = (await actions.newSession(bridge.selftestProject, undefined, true))!;
+    await actions.choose('mode', mode, session);
+    await actions.send(text, [], session);
+    await until(() => getState().sessions[session]?.running === true || getState().questions.some((one) => one.session === session), 8000);
+    if (getState().active === BENCH) await until(() => present(card(session)), 3000);
+    return session;
+  };
+  const tabs = (): string => getState().tabs.join();
+  // What waits there from before would stand among them.
+  const waited = getState().summaries.filter((its) => its.goal?.state === 'blocked' && its.archived === undefined);
+  for (const its of waited) await actions.ask({ kind: 'keep-session', session: its.id, archived: true });
+  await sizeTo(1440, 900);
+  const one = await begin('stage: steps 核对三处配置说明');
+  actions.activate(BENCH);
+  closeSmallWindow();
+  await until(() => present('.st-in:not([data-all]) .st-steps li'), 8000);
+  await pause(600);
+  await step('stage-1', [['all-in-line', () => aligned('.b-above')]]);
+
+  const two = await begin('stage: steps 整理发布说明');
+  const asks = await begin('stage: asks 发布桌面端的预览版', 'ask');
+  await until(() => [one, two, asks].every((its) => present(card(its))) && present(`${card(asks)} .b-acts`), 8000);
+  await pause(900);
+  await step('stage-3', [['say-keys', keysApart], ['all-in-line', () => aligned('.b-above')]]);
+
+  // ---------- side by side
+  const [high, below] = [boxOf(card(one)).height, boxOf('.b-below').top];
+  click(key(one));
+  await until(() => field() !== null, 2000);
+  await pause(700);
+  await step('say-card', [
+    ['say-focus', () => document.activeElement === field()],
+    ['say-high', () => boxOf(card(one)).height === high && boxOf('.b-below').top === below],
+    ['say-step', () => all(`${card(one)} .st-steps li`).length === 1 && boxOf(`${card(one)} .st-steps li`).bottom <= boxOf('.st-say').top],
+    ['say-hint', () => field()?.placeholder === '补充说明，下一步前加入'],
+    ['say-inside', sayInside],
+    ['all-in-line', () => aligned('.b-above')],
+  ]);
+  click('.st-say .round.add');
+  await until(() => rows().length > 0, 2000);
+  await pause(250);
+  await step('say-plus', [['plus-rows', () => ['图片或文件…', '引用文件或会话', '目标', '全部功能'].every((its) => rows().includes(its)) && !rows().includes('顺便问')], ['list-seen', listSeen]]);
+  press('Escape');
+  await pause(100);
+  write('/');
+  await until(() => rows().length > 3, 3000);
+  await pause(250);
+  await step('say-slash', [['slash-ten', () => ['停止', '目标', '压缩上下文', '运行命令', '记住…', '定时…', '写项目说明', '模型', '思考强度', '权限'].every((its) => rows().includes(its)) && !rows().includes('设置')], ['list-seen', listSeen], ['hints-line', hintsLine]]);
+  // In another language the page is drawn anew: the input is opened again, with its draft.
+  const speaks = async (language: 'zh' | 'en'): Promise<void> => {
+    setPrefs({ language });
+    await pause(300);
+    if (field() === null) click(key(one));
+    await until(() => field() !== null, 2000);
+    write('');
+  };
+  await speaks('en');
+  write('/');
+  await until(() => rows().includes('Stop'), 2000);
+  await pause(250);
+  await step('say-slash-en', [['list-seen', listSeen], ['hints-line', hintsLine]]);
+  await speaks('zh');
+  write('先核对 README');
+  press('Escape');
+  await until(() => field() === null, 2000);
+  await pause(300);
+  const marked = present(`${key(one)}[data-left]`) && document.activeElement?.matches(key(one)) === true;
+  actions.activate(one);
+  await until(() => box() !== null && box()!.offsetParent !== null, 3000);
+  await pause(200);
+  const same = box()?.value === '先核对 README';
+  actions.activate(BENCH);
+  await until(() => present(key(one)), 4000);
+  await pause(500);
+  await step('say-draft', [['draft-key', () => marked && present(`${key(one)}[data-left]`)], ['draft-there', () => same]]);
+
+  click(key(one));
+  await until(() => field() !== null, 2000);
+  click('.bar-call');
+  await until(() => present('.bar textarea'), 2000);
+  await pause(500);
+  const bar = document.querySelector<HTMLTextAreaElement>('.bar textarea');
+  await step('say-both', [['both-own', () => document.activeElement === bar && bar?.value === '' && field()?.value === '先核对 README']]);
+  press('Escape');
+  press('Escape');
+  field()?.focus();
+  const [had, before] = [tabs(), times(one, '先核对 README')];
+  press('Enter');
+  if (field() !== null) press('Enter');
+  // They may be read before the card says them.
+  const noted = await until(() => words(`${card(one)} .st-told q`) === '先核对 README' && (words(`${card(one)} .st-told small`) === '下一步前加入' || times(one, '先核对 README') === before + 1), 5000);
+  await step('say-sent', [['sent-note', () => noted], ['sent-here', () => field() === null && getState().active === BENCH && tabs() === had && draftOf(one).text === '']]);
+  const heard = await until(() => times(one, '先核对 README') === before + 1 && !present(`${card(one)} .st-told small`), 12_000);
+  await pause(400);
+
+  // ---------- one that waits
+  click(key(asks));
+  await until(() => field() !== null, 2000);
+  await pause(500);
+  const hint = field()?.placeholder;
+  await step('say-waits', [['sent-once', () => heard && times(one, '先核对 README') === before + 1], ['waits-hint', () => hint === '补充说明，批准后加入'], ['waits-keys', () => all(`${card(asks)} .b-acts .btn`).length >= 2], ['say-high', () => boxOf(card(asks)).height === high && boxOf('.b-below').top === below], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  write('发布后把版本号记下来');
+  press('Enter');
+  const after = await until(() => words(`${card(asks)} .st-told small`) === '批准后加入', 3000);
+  const short = await begin('stage: short 核对说明');
+  await until(() => present(`${card(short)}[data-slim]`), 12_000);
+  await pause(900);
+  await step('stage-4', [['say-keys', keysApart], ['all-in-line', () => aligned('.b-above')]]);
+  await pause(500);
+  click(`${card(asks)} .b-acts .btn`);
+  const read = await until(() => times(asks, '发布后把版本号记下来') === 1, 8000);
+
+  click(key(short));
+  await until(() => field() !== null, 2000);
+  await pause(700);
+  await step('say-over', [['waits-heard', () => after && read], ['say-high', () => boxOf('.b-below').top === below], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  write('/goal ');
+  press('Enter');
+  await until(() => present('.st-say .goal-line'), 2000);
+  write('把三处说明写进 README');
+  await pause(300);
+  await step('say-goal', [['goal-line', () => present('.st-say .goal-line') && sayInside()], ['all-in-line', () => aligned('.b-above')]]);
+  write('');
+  press('Backspace');
+  await until(() => !present('.st-say .goal-line'), 2000);
+  write('stage: steps 再核对一遍');
+  press('Enter');
+  const goes = await until(() => present(`${card(short)}:not([data-slim])`), 8000);
+
+  // ---------- one under the other
+  const more = [await begin('stage: steps 压缩首页图片'), await begin('stage: behind 每分钟同步一次文档')];
+  await until(() => more.every((its) => present(card(its))) && document.querySelector<HTMLElement>('.st-in')?.dataset['way'] === 'down', 8000);
+  await pause(900);
+  await step('stage-6', [['over-goes', () => goes], ['say-keys', keysApart], ['all-in-line', () => aligned('.b-above')]]);
+  click(key(two));
+  await until(() => field() !== null, 2000);
+  await pause(500);
+  await step('say-row-empty', [['say-focus', () => document.activeElement === field()], ['say-high', () => boxOf(card(two)).height === 52], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  const data = new DataTransfer();
+  data.items.add(await drawnFile('首页截图.png', 900, 600, '#3d6fd6', '#101a30'));
+  data.items.add(new File(['x'.repeat(48_000)], 'build.log', { type: 'text/plain' }));
+  field()!.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+  await until(() => all('.st-say .with-rail > *').length === 2, 4000);
+  write('按这张截图核对首页，日志里的两处告警一起处理');
+  await pause(300);
+  await step('say-row', [['row-with', () => all('.st-say .with-rail > *').length === 2], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  setPrefs({ theme: 'light', language: 'en' });
+  await pause(500);
+  if (field() === null) click(key(two));
+  await until(() => field() !== null, 2000);
+  await pause(300);
+  await step('say-light', [['say-high', () => boxOf(card(two)).height === high], ['draft-there', () => field()?.value.startsWith('按这张截图') === true], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  setPrefs({ theme: 'dark', language: 'zh' });
+  await pause(300);
+  for (const [name, width] of [['say-1000', 1000], ['say-520', 520]] as const) {
+    await sizeTo(width, 860);
+    await pause(400);
+    if (field() === null) click(key(two));
+    await until(() => field() !== null, 2000);
+    field()!.scrollIntoView({ block: 'center' });
+    await pause(300);
+    await step(name, [['say-keys', keysApart], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  }
+  await sizeTo(1440, 900);
+  if (field() === null) click(key(two));
+  await until(() => field() !== null, 2000);
+  press('Enter');
+  await until(() => field() === null, 2000);
+  setPrefs({ backDark: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
+  await until(() => wallState.get().shown, 5000);
+  await until(() => present(`${card(two)} .st-with`), 5000);
+  await pause(500);
+  await step('stage-wall', [['say-keys', keysApart]]);
+  setPrefs({ backDark: NO_BACKING });
+  for (const [n, its] of ['核对接口超时', '整理依赖清单', '改写安装说明', '补上错误码', '合并两份配置', '核对翻译', '清理旧的脚本', '更新截图', '核对发布清单', '统计告警'].entries()) if (all('.st-nodes > .st-card').length < 16) await begin(`stage: ${n % 3 === 2 ? 'short' : 'steps'} ${its}`);
+  while (all('.st-nodes > .st-card').length < 16) {
+    await begin('stage: steps 核对更多说明');
+    await pause(300);
+  }
+  await pause(1200);
+  await step('stage-16', [['say-keys', keysApart], ['all-in-line', () => aligned('.st-nodes')], ['all-whole', () => whole('.b-above')]]);
+  for (const its of getState().summaries.filter((all) => all.running === true)) await actions.stop(its.id);
+  for (const its of getState().questions) await actions.stop(its.session);
+  const jobs = await actions.ask({ kind: 'jobs' });
+  if ('jobs' in jobs) for (const job of jobs.jobs.filter((its) => its.ended === undefined && its.session === more[1])) await stopJob(job);
+  for (const its of waited) await actions.ask({ kind: 'keep-session', session: its.id, archived: false });
+  await sizeTo(...was);
+  actions.activate(one);
+  await pause(300);
+};

@@ -123,7 +123,11 @@ export function FnMenu({ id, items, view, over, whom, at, onPick, onHover }: { r
             <kbd>Esc</kbd>
             {t('关闭')}
           </span>
-          {whom === undefined ? null : <span className="fn-whom">{whom}</span>}
+          {whom === undefined ? null : (
+            <span className="fn-whom">
+              <span>{whom}</span>
+            </span>
+          )}
           <span className="fn-enter">
             <kbd>Enter</kbd>
             {inHand === undefined || inHand.of !== undefined ? t('执行') : t(HOW[inHand.how])}

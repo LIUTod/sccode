@@ -108,7 +108,7 @@ export function stillThere(ids: readonly string[]): void {
 }
 /** While words are written there, a press on a session's card chooses it for them; the card's own keys stay its own. */
 export function chosenBy(target: EventTarget): string | undefined {
-  if (!foot.get().on || !(target instanceof Element) || target.closest('button:not(.st-name), .st-asked, input, textarea') !== null) return undefined;
+  if (!foot.get().on || !(target instanceof Element) || target.closest('button:not(.st-name), .st-asked, .st-say') !== null) return undefined;
   return target.closest<HTMLElement>('.st-in[data-all] .st-card')?.dataset['node'];
 }
 
@@ -119,13 +119,13 @@ export const nameOf = (id: string): string => {
   const summary = summaryOf(id);
   return summary === undefined ? t('会话') : called(summary);
 };
-const runs = (id: string): boolean => getState().sessions[id]?.running ?? summaryOf(id)?.running === true;
+export const runs = (id: string): boolean => getState().sessions[id]?.running ?? summaryOf(id)?.running === true;
 
 type Known = Pick<SessionState, 'model' | 'thinking'>;
 /** Of sessions no tab has read: the model and the level each goes by. Undefined while it is not known. */
 const known = live<{ readonly by: Readonly<Record<string, Known | undefined>> }>({ by: {} });
 /** Asks for it when such a session is chosen; one with a tab is known, and followed, there. */
-async function lookAt(id: string): Promise<void> {
+export async function lookAt(id: string): Promise<void> {
   if (getState().sessions[id] !== undefined || known.get().by[id] !== undefined) return;
   const answer = await actions.ask({ kind: 'open', session: id });
   if (!('lines' in answer)) return;
@@ -245,26 +245,29 @@ function refuses(one?: string): boolean {
   return true;
 }
 
+const isThere = (item: Fn): boolean => THERE.includes(idOf(item));
+const isEach = (item: Fn): boolean => EACH.includes(idOf(item)) || (idOf(item) === 'goal' && item.of !== undefined);
 /** A function done for the sessions chosen; false: it goes on in the input. */
 function does(item: Fn, words: string): boolean {
-  const id = idOf(item);
-  const there = THERE.includes(id);
-  const each = EACH.includes(id) || (id === 'goal' && item.of !== undefined);
   // Words of the window's own are for none of them.
-  if (!there && !each && id !== 'init') return false;
+  if (!isThere(item) && !isEach(item) && idOf(item) !== 'init') return false;
   const { ids } = foot.get();
   if (ids.length === 0) {
     foot.set({ fn: { item, words }, who: true });
     return true;
   }
-  if (refuses(aloneName(item))) return true;
-  if (id === 'init') return false;
-  if (there) {
+  return refuses(aloneName(item)) || doneFor(ids, item, words, lower);
+}
+/** The same for these sessions; `leave`: the writing here ends, for it is seen in the session. */
+function doneFor(ids: readonly string[], item: Fn, words: string, leave: () => void): boolean {
+  const id = idOf(item);
+  if (isThere(item)) {
     const [session] = ids as [string];
-    lower();
+    leave();
     void actions.open(session).then(() => getState().active === session && runFunction(item, words));
     return true;
   }
+  if (!isEach(item)) return false;
   const nothing = (): void => {};
   void toEach(ids, async (session) => {
     if (id === 'stop') return !runs(session) || actions.stop(session);
@@ -320,6 +323,41 @@ export function othersOf(ids: readonly string[], sent: (text: string, ids: reado
       return true;
     },
     whom: ids.length === 0 ? t('随后选择会话') : ids.length === 1 ? t('用于「{name}」', { name: nameOf(ids[0]!) }) : t('用于所选的 {n} 个会话', { n: ids.length }),
+  };
+}
+/** The same for one session on its own card, which is not chosen. `leave`: the writing there ends; `back`: what was written is there again, for it was not taken. */
+export function onlyTo(id: string, leave: () => void, back: () => void): Others {
+  const ids = [id];
+  return {
+    ids,
+    given: true,
+    rows: () => [],
+    add: () => {},
+    refuses: () => false,
+    async say(text, attachments, { later }) {
+      if (!later || !runs(id)) return actions.send(text, attachments, id);
+      const taken = await sayLater(id, text, attachments);
+      // It stands in no card before it is said.
+      if (taken) actions.done(t('本轮结束后发送给「{name}」', { name: nameOf(id) }));
+      return taken;
+    },
+    went(taken) {
+      leave();
+      void taken.then((ok) => ok !== false || back());
+    },
+    lists: (all, typed) => listed(all, typed, ids),
+    adds: (all) => all.filter((item) => item.id !== 'aside' && item.id !== 'compact'),
+    get values() {
+      return valuesFor(ids);
+    },
+    does(item, words) {
+      const done = doneFor(ids, item, words, leave);
+      if (done) leave();
+      return done;
+    },
+    alone: aloneName,
+    first: () => false,
+    whom: t('用于「{name}」', { name: nameOf(id) }),
   };
 }
 /** What only the input can do of a function chosen first: it is there as long as the foot is open. */

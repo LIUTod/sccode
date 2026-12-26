@@ -12,6 +12,7 @@ import type { Confinement } from '@sccode/hands';
 import type { Answer, Failure, Model, ModelLive, Request } from '@sccode/kernel';
 import { connect, forgetAnswered, type Connection } from '@sccode/model';
 
+import { doingOf, follow } from './doing.ts';
 import { ATTACHMENT_BYTES, openHost } from './host.ts';
 import type { Attachment, Notice, Request as Asks, Response as Answered } from './protocol.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
@@ -148,6 +149,23 @@ describe('taken back before the model read it', () => {
     await turn;
     await new Promise((wait) => setTimeout(wait, 50));
     expect([personSaid(session), requests.length, session.running]).toEqual([1, 1, false]);
+  });
+});
+
+describe('what the overview says of them', () => {
+  it('words that join the turn are the last said, and marked as not read until they are; those that begin a turn are not', async () => {
+    const { session, requests, project } = setup([() => said('', [shell('while [ ! -e go ]; do sleep 0.05; done')]), writing(text('Then'))]);
+    const seen = follow();
+    const turn = session.send('Go.');
+    expect(doingOf(session, seen)?.person).toEqual({ text: 'Go.' });
+    await began(session);
+    void session.send('This too.');
+    expect(doingOf(session, seen)?.person).toEqual({ text: 'This too.', waits: true });
+    writeFileSync(join(project, 'go'), '');
+    await until(() => requests.length === 2, LONG_MS);
+    expect(doingOf(session, seen)?.person).toEqual({ text: 'This too.' });
+    session.stop();
+    await turn;
   });
 });
 

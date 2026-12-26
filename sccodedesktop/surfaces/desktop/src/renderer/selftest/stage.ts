@@ -6,6 +6,7 @@ import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { stopJob } from '../work.ts';
 import { aligned, inOtherFonts, onlySeen } from './aligned.ts';
+import * as saying from './stagesay.ts';
 import { clearOfSystem, comesBack, drawnOn, pause, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -67,6 +68,7 @@ const filesWhole = (): boolean => all('.st-path > :last-child').length > 0 && al
 
 export const walk: AreaWalk = {
   titles: {
+    ...saying.titles,
     'stage-head': '頂部的框：此刻最該看的一件', 'head-asks': '有等批准的，寫著等得最久的那個會話和等了多久', 'head-places': '項目數在左邊標題下面', 'stage-goes': '按頂部的框', 'head-goes': '按框：到那張卡片，焦點在它上面', 'head-stays': '還在全部會話，沒有打開它',
     'cards-said': '每個會話寫著人最後說的那句', 'cards-ends': '做完的步驟右邊有結果，正在做的數秒',
     'stage-head-steps': '沒有等批准的：寫最新開始的一步', 'head-named': '寫著的那個會話，只有它的線亮著', 'head-calm': '幾步連著開始，每句至少停 1.6 秒', 'head-moves': '一步一步跟著換',
@@ -84,7 +86,9 @@ export const walk: AreaWalk = {
     'stage-crews': '三個會話各有十個成員', 'crews-cards': '一個會話還是一張卡，列出成員在做的，還沒輪到的寫排隊', 'crews-told': '寫著一共幾個成員，看得完整', 'stage-crews-rows': '再多兩個會話，改成一行一個', 'crews-rows': '每行最多寫一個成員', 'stage-crews-within': '按其中一個', 'crews-ten': '十個成員都列著',
     'stage-none': '都結束了', 'none-last': '最近的那一個還在，寫着結果', 'stage-goes-on': '標籤已經關掉的會話，在工作台上繼續', 'goes-on-works': '它又在運行', 'goes-on-no-tab': '沒有多出標籤，還在工作台',
   },
-  async run({ step }) {
+  async run(walking) {
+    const { step } = walking;
+    await saying.walk(walking);
     const was = [window.innerWidth, window.innerHeight] as const;
     const begin = async (text: string, mode: 'trust' | 'ask'): Promise<string> => {
       await actions.newSession(bridge.selftestProject);

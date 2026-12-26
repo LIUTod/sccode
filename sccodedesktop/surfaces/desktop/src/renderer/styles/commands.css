@@ -22,7 +22,11 @@
 /* 按下 Enter 會怎樣，跟著選中的那一條；在右端，換了字別的不動 */
 .fn-enter { margin-left: auto; }
 /* Whom it is for, where the words go to sessions chosen for them (`benchbar.ts`). */
-.fn-whom { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The hints stay on one line and whole; this gets what they leave, cut short, and with less than a few words' room it is out of sight on a second line. */
+.fn-foot > span { white-space: nowrap; }
+.fn-foot > .fn-whom:not(:first-child) { flex: 1 1 0; min-width: 0; height: 1lh; display: flex; flex-wrap: wrap; overflow: hidden; }
+.fn-whom::before { content: ''; width: 0; height: 1lh; }
+.fn-whom > span { flex: 1 1 96px; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; }
 .fn-whom + .fn-enter { margin-left: 0; }
 
 /* 窄的時候一條兩行：說明在名字下面，命令仍在右端 */

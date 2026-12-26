@@ -14,10 +14,12 @@ import type { WaitingRow } from './benchrows.ts';
 import { BrandMark } from './brand.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { useFiles } from './inputs.ts';
 import { useWidth } from './review.ts';
 import { Rolled } from './rolled.tsx';
 import { At, Clock, Lasts, OVER, SaidLast, Steps, useAtWork, useLines, useTold } from './stageparts.tsx';
-import { asksLeave, cardOf, headOf, inkOf, shareOf, SLIM_SESSION, wayOf, type SessionCard } from './stagerows.ts';
+import { Say, SayKey, useSaying } from './stagesay.tsx';
+import { asksLeave, BESIDE, cardOf, headOf, inkOf, shareOf, SLIM_SESSION, wayOf, type SessionCard } from './stagerows.ts';
 import { actions, useStore } from './store.ts';
 import { counted, Wheel } from './wheel.tsx';
 
@@ -36,14 +38,19 @@ interface CardProps {
   readonly most: number;
   readonly look: (session: string) => void;
   readonly tell: (card: SessionCard) => void;
+  /** Words are written to it here. */
+  readonly writes: boolean;
+  readonly saying: Pick<ReturnType<typeof useSaying>, 'open' | 'leave' | 'back'>;
 }
-const One = memo(function One({ session, rows, at, named, point, most, look, tell }: CardProps) {
+const One = memo(function One({ session, rows, at, named, point, most, look, tell, writes, saying }: CardProps) {
   const card = useCard(session, rows);
   const { title, where, state, dot, word, slim, steps, rests, person, ask, crew, fact, share, since, before, over, at: stood, stops, said, files } = card;
   const project = useStore((all) => all.summaries.find((one) => one.id === session)?.project ?? '');
   useEffect(() => tell(card));
   /** Words written at the foot go here. */
   const to = foot.use((now) => now.on && now.ids.includes(session));
+  /** Files wait with what is written to it. */
+  const adds = useFiles(session).length > 0;
   const [stopping, setStopping] = useState(false);
   useEffect(() => setStopping(false), [state, since]);
   const clock = stood !== undefined ? <At at={stood} /> : since === undefined ? null : <Clock since={since} over={over} before={before} />;
@@ -73,10 +80,12 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
       data-at={at ? '' : undefined}
       data-named={named ? '' : undefined}
       data-to={to ? '' : undefined}
+      data-write={writes ? '' : undefined}
+      data-with={writes && adds ? '' : undefined}
       onPointerEnter={() => point(session)}
       onPointerLeave={() => point(undefined)}
-      // Pressed anywhere but on a key or in what is asked, it opens as its name does.
-      onClick={(event) => (event.target as Element).closest('button, .st-asked') === null && look(session)}
+      // Pressed anywhere but on a key, in what is asked or where words are written, it opens as its name does.
+      onClick={(event) => event.currentTarget.contains(event.target as Element) && (event.target as Element).closest('button, .st-asked, .st-say') === null && look(session)}
     >
       <i className="st-glow" aria-hidden="true" />
       {slim ? (
@@ -118,7 +127,7 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
           ) : (
             <div className="st-mid">
               <SaidLast said={person} />
-              {steps.length === 0 ? <p className="st-word">{rests}</p> : <Steps steps={steps} live project={project} most={most} />}
+              {steps.length === 0 ? <p className="st-word">{rests}</p> : <Steps steps={steps} live project={project} most={writes ? 1 : most} />}
             </div>
           )}
           <footer>
@@ -127,7 +136,7 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
                 <i style={{ transform: `scaleX(${String(share)})` }} />
               </span>
             )}
-            {ask === undefined ? null : <SaidLast said={person} />}
+            {ask === undefined ? null : <SaidLast said={person} asks={ask.kind === 'key'} />}
             {fact === undefined && crew === undefined ? null : (
               <span className="num ell st-far">
                 {crew === undefined ? null : <span>{crew}</span>}
@@ -138,6 +147,7 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
           </footer>
         </div>
       )}
+      {writes ? <Say key="say" session={session} asks={ask?.kind} leave={() => saying.leave(session)} back={() => saying.back(session)} /> : <SayKey key="key" session={session} title={title} onPress={() => saying.open(session)} />}
     </article>
   );
 });
@@ -162,7 +172,7 @@ export function StageAll({ sessions, waiting, look }: { readonly sessions: reado
     asked.current.set(session, rows);
     return rows;
   };
-  const way = wayOf(width, sessions.map((session) => shareOf(told[session] ?? { slim: false }, SLIM_SESSION)));
+  const way = sessions.length > BESIDE ? 'down' : wayOf(width, sessions.map((session) => shareOf(told[session] ?? { slim: false }, SLIM_SESSION)));
   const many = way === 'down' && sessions.length > 4;
   const head = useTold(headOf(cards, waiting), (session) => told[session]?.now !== undefined);
   const at = on === LEAD ? head?.session : on;
@@ -171,6 +181,7 @@ export function StageAll({ sessions, waiting, look }: { readonly sessions: reado
     card?.scrollIntoView({ block: 'nearest' });
     card?.querySelector<HTMLElement>('.st-name')?.focus({ preventScroll: true });
   };
+  const saying = useSaying(root);
   useLines(root, cards.map((card) => ({ node: card.key, sign: card.slim ? OVER : card.sign })));
 
   const count = (which: (card: SessionCard) => boolean): number => cards.filter(which).length;
@@ -214,9 +225,9 @@ export function StageAll({ sessions, waiting, look }: { readonly sessions: reado
             )}
           </div>
         </div>
-        <div className="st-nodes">
+        <div className="st-nodes" data-writes={saying.on === undefined ? undefined : ''}>
           {sessions.map((session) => (
-            <One key={session} session={session} rows={rowsOf(session)} at={at === session} named={head?.kind === 'busy' && head.session === session} point={point} most={many ? 1 : 3} look={look} tell={tell} />
+            <One key={session} session={session} rows={rowsOf(session)} at={at === session} named={head?.kind === 'busy' && head.session === session} point={point} most={many ? 1 : 3} look={look} tell={tell} writes={saying.on === session} saying={saying} />
           ))}
         </div>
         {total === 0 ? null : (

@@ -102,6 +102,10 @@ export interface Others extends Choosing {
   first(): boolean;
   /** For whom what is chosen in the list is. */
   readonly whom: string;
+  /** Whom they go to is given, not chosen: `@` names what can be referred to, as in that session's conversation. */
+  readonly given?: true;
+  /** Words, a command or a goal are on their way; whether they were taken. */
+  went?(taken: Promise<boolean | 'kept'>): void;
 }
 
 /** Where words are written: `usePlace` says it of a session. */
@@ -336,7 +340,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   useEffect(() => setWriting(asked !== undefined && (input.current?.value.trim() ?? '') !== ''), [asked]);
 
   // ↑ in an empty input brings back what was said before; Escape puts the empty input back.
-  const naming = useMentions({ session: id, project, choosing: to, input, write, off: menu !== undefined || !ready || commanding });
+  const naming = useMentions({ session: id, project, choosing: to?.given === true ? undefined : to, input, write, off: menu !== undefined || !ready || commanding });
   const [recalled, setRecalled] = useState<{ readonly texts: readonly string[]; readonly at: number } | undefined>();
   const recall = (by: 1 | -1): boolean => {
     const texts = recalled?.texts ?? (by > 0 ? earlier(saidIn(project), goes ?? '', saidBefore(getState().sessions[goes ?? '']?.lines ?? NO_LINES)) : []);
@@ -366,7 +370,9 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
       if (question === '') return;
       write('');
       keepDraft(id, { quotes: undefined, pastes: undefined });
-      return void asides.ask(id, question);
+      void asides.ask(id, question);
+      // Its answer is read in the conversation.
+      return to === undefined ? undefined : void actions.open(id);
     }
     const comments = commentsOf(id);
     const said = addComments(quoted, comments);
@@ -385,7 +391,9 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     const going = files.length === 0 ? undefined : goingOf(files);
     const go = (attachments: readonly Attachment[]): Promise<boolean | 'kept'> => (to !== undefined ? to.say(said, attachments, { later, draft: was, files }) : later && running ? sayLater(from, said, attachments) : actions.send(said, attachments, from));
     const unread = (error: unknown): boolean => (actions.fail(t('消息未发送'), error instanceof Error ? error.message : String(error)), false);
-    void (going === undefined ? go(given) : going.then((ready) => go([...given, ...ready]), unread)).then((taken) => {
+    const told = going === undefined ? go(given) : going.then((ready) => go([...given, ...ready]), unread);
+    to?.went?.(told);
+    void told.then((taken) => {
       if (taken === 'kept') return;
       if (taken) return letGo(files);
       // Not taken: the words and all that went with them are the person's still, beside what they have written since.
@@ -402,7 +410,9 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     setRecalled(undefined);
     write('');
     if (to === undefined) showEnd(from);
-    void runOwn(command, goes).then((ran) => {
+    const taken = runOwn(command, goes);
+    to?.went?.(taken);
+    void taken.then((ran) => {
       if (!ran && putBack(draftOf(from)).text === '') giveBack(from, { text }, { stays: true });
     });
   };
@@ -417,7 +427,9 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
       write('');
       keepDraft(from, { chip: undefined, quotes: undefined, pastes: undefined });
     } else leave();
-    void actions.setGoal(text, budget, goalAuto(goes, draft), goes).then((taken) => {
+    const set = actions.setGoal(text, budget, goalAuto(goes, draft), goes);
+    to?.went?.(set);
+    void set.then((taken) => {
       if (taken) return;
       if (draft.stood !== undefined) return putOver(was, from);
       const now = putBack(draftOf(from));

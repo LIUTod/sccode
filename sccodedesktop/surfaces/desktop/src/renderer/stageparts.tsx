@@ -54,8 +54,14 @@ export function Goes({ since }: { readonly since: string }) {
 /** For how long what the head says has gone on, or how long it took. */
 export const Lasts = ({ lasted }: { readonly lasted: Lasted | undefined }) => <span className="st-took num">{lasted === undefined ? null : 'since' in lasted ? <Goes since={lasted.since} /> : lasted.took}</span>;
 
-/** What the person said last, in one line, and how much went with it. */
-export function SaidLast({ said }: { readonly said: Said | undefined }) {
+/** What the person said last, in one line, and how much went with it; not read yet, when it will be. `asks`: a step waits for their yes. */
+export function SaidLast({ said, asks = false }: { readonly said: Said | undefined; readonly asks?: boolean }) {
+  const line = useRef<HTMLQuoteElement>(null);
+  const was = useRef(said?.text);
+  useLayoutEffect(() => {
+    if (was.current !== undefined && said !== undefined && was.current !== said.text && !reducedMotion()) line.current?.animate([{ transform: 'translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: OUT });
+    was.current = said?.text;
+  }, [said?.text]);
   if (said === undefined) return null;
   const { text, pictures = 0, files = 0 } = said;
   const withIt = (icon: 'image' | 'doc', n: number, what: string) =>
@@ -67,11 +73,12 @@ export function SaidLast({ said }: { readonly said: Said | undefined }) {
     );
   return (
     <p className="st-told" title={t('最后发送：{text}', { text })}>
-      <q>
+      <q ref={line}>
         {withIt('image', pictures, t('{n} 张图片', { n: pictures }))}
         {withIt('doc', files, t('{n} 个文件', { n: files }))}
         {text}
       </q>
+      {said.waits === true ? <small>{asks ? t('批准后加入') : t('下一步前加入')}</small> : null}
     </p>
   );
 }

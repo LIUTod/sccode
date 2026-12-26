@@ -15,7 +15,7 @@ import { askingOf, stateOf } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { AddKey, InputWords, useInput, useSendKeys } from './input.tsx';
-import { filesOf, focusInput, setFiles, useDraft, useFiles } from './inputs.ts';
+import { filesOf, setFiles, useDraft, useFiles } from './inputs.ts';
 import { letGo } from './attach.tsx';
 import type { MentionRow } from './mention.ts';
 import { MentionList } from './mentions.tsx';
@@ -46,7 +46,8 @@ function fly(text: string, ids: readonly string[]): void {
 
 const open = (who: boolean): void => {
   flushSync(() => raise(who));
-  focusInput();
+  // Words may be written on a card too.
+  document.querySelector<HTMLElement>('.bar textarea')?.focus();
 };
 /** Where a key pressed is for something else than writing. */
 const TAKEN = 'input, textarea, select, webview, [contenteditable="true"], [role="dialog"], [role="listbox"], [role="menu"], .panel, .side-dock';

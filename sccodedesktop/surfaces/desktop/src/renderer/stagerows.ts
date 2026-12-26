@@ -433,6 +433,8 @@ export const [SLIM, SLIM_SESSION] = [0.46, 0.7];
 /** What is asked for leave stands in its card whole, with what is to be known of it: that one is wider. */
 export const asksLeave = (ask: WaitingRow | undefined): boolean => ask?.card?.kind === 'key';
 export const shareOf = ({ slim, ask }: { readonly slim: boolean; readonly ask?: WaitingRow | undefined }, over = SLIM): number => (slim ? over : asksLeave(ask) ? 1.5 : 1);
+/** So many sessions stand side by side at most; more are a list, however wide the window is. */
+export const BESIDE = 5;
 /** Side by side while each has its room; else under each other. */
 export function wayOf(width: number, shares: readonly number[]): 'across' | 'down' {
   const room = (width - GAP * (shares.length - 1)) / shares.reduce((sum, one) => sum + one, 0);

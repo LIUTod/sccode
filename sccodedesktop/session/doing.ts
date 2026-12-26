@@ -252,7 +252,8 @@ export function doingOf(session: Session, followed: ReturnType<typeof follow>): 
   const { all: whole, limit } = session.spent();
   // On its way into the record, it is the last already.
   const spoken = session.spoken().findLast((one) => one.who === 'person');
-  const last = (spoken === undefined ? undefined : saidOf(spoken.parts)) ?? person;
+  const saying = spoken === undefined ? undefined : saidOf(spoken.parts);
+  const last = saying === undefined ? person : spoken!.joins ? { ...saying, waits: true as const } : saying;
   const changed = [...new Set([...files, ...members.flatMap((member) => (member.working ? member.edited : []))])].slice(0, FILES);
   return {
     ...(turn === undefined ? (session.running ? { between: true as const } : {}) : { turn }),

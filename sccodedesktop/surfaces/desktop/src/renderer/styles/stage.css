@@ -38,10 +38,11 @@ button.st-name:active { transform: none; }
 .st-lead[data-state="waiting"] .st-now { color: var(--wait); }
 
 /* What the person said last, over what is done about it. */
-.st-told { margin: 0; justify-self: start; max-width: 100%; min-width: 0; height: 20px; font-size: 12px; line-height: 20px; color: var(--fg-2); }
-.st-told > q { quotes: none; display: block; overflow: hidden; padding: 0 8px; border-radius: var(--r-well) var(--r-well) var(--r-hair) var(--r-well); background: var(--hover-strong); text-overflow: ellipsis; white-space: nowrap; }
+.st-told { margin: 0; justify-self: start; max-width: 100%; min-width: 0; display: flex; gap: 8px; height: 20px; font-size: 12px; line-height: 20px; color: var(--fg-2); }
+.st-told > small { flex: none; font-size: 12px; color: var(--accent); }
+.st-told > q { quotes: none; min-width: 0; overflow: hidden; padding: 0 8px; border-radius: var(--r-well) var(--r-well) var(--r-hair) var(--r-well); background: var(--hover-strong); text-overflow: ellipsis; white-space: nowrap; }
 .st-with { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; vertical-align: top; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.st-with svg { width: 13px; height: 13px; }
+.st-with svg { width: 12px; height: 12px; }
 /* One session alone: under its name, in the room the lines leave. */
 .st-in:not([data-all]) .st-what { position: relative; }
 .st-in:not([data-all], [data-way="down"]) .st-what > .st-told { position: absolute; top: calc(100% + 4px); left: 4px; max-width: 320px; }
@@ -205,10 +206,11 @@ button.st-name:active { transform: none; }
 .st-in[data-way="down"] .st-said { -webkit-line-clamp: 1; align-self: center; }
 
 /* Of all the sessions each line has the same columns: its name, what it is at, how far it is, what it used. */
-.st-in[data-all][data-way="down"] { --side: 264px; --foot: 208px; }
-.st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full { grid-template: 100% / var(--side) minmax(0, 1fr) var(--foot); align-items: center; gap: 16px; padding: 0 12px; }
+.st-in[data-all][data-way="down"] { --side: 264px; --key: 84px; --foot: 208px; }
+.st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full { grid-template: 100% / var(--side) minmax(0, 1fr) var(--key) var(--foot); align-items: center; gap: 16px; padding: 0 12px; }
+.st-in[data-all][data-way="down"] .st-full > footer { grid-column: -2; }
 .st-in[data-all][data-way="down"] .st-steps { --row: 22px; height: auto; max-height: calc(3 * var(--row)); }
-.st-in[data-all][data-way="down"] .st-card[data-slim], .st-in[data-all][data-way="down"][data-many] .st-card:not([data-state="waiting"]) { height: 52px; }
+.st-in[data-all][data-way="down"] .st-card[data-slim], .st-in[data-all][data-way="down"][data-many] .st-card:not([data-state="waiting"], [data-write]) { height: 52px; }
 .st-in[data-all][data-way="down"] .st-word { line-height: 22px; }
 /* Of many each has two lines, those of its name; what was said and what is done stand on the same two. */
 .st-in[data-all][data-way="down"] .st-what { padding-left: 6px; }
@@ -218,21 +220,21 @@ button.st-name:active { transform: none; }
 /* The foot has room for one of the two. */
 .st-in[data-all][data-way="down"] .st-full > footer > .st-told:has(+ .ell) { display: none; }
 .st-in[data-all][data-way="down"] .st-share { top: auto; bottom: -6px; height: 2px; border-radius: var(--r-hair); background: var(--sunk); }
-.st-in[data-all][data-way="down"] .st-slim { grid-template: 100% / 28px calc(var(--side) - 32px) minmax(0, 1fr) var(--foot); }
-.st-in[data-all][data-way="down"] .st-of { text-align: right; }
+.st-in[data-all][data-way="down"] .st-slim { grid-template: 100% / 28px calc(var(--side) - 32px) minmax(0, 1fr) var(--key) var(--foot); }
+.st-in[data-all][data-way="down"] .st-of { grid-column: -2; text-align: right; }
 .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] { height: auto; min-height: 80px; }
 /* What is asked stands in the column of the steps, its answers after it. */
-.st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: minmax(0, auto) / var(--side) minmax(0, 1fr) auto var(--foot); align-content: center; padding: 12px; }
+.st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: minmax(0, auto) / var(--side) minmax(0, 1fr) auto var(--key) var(--foot); align-content: center; padding: 12px; }
 .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-asked { max-height: 160px; }
 .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-keys { padding-block: 0; }
 
 @container app (max-width: 1179px) {
-  .st-in[data-all][data-way="down"] { --side: 200px; --foot: 156px; }
+  .st-in[data-all][data-way="down"] { --side: 200px; --key: 28px; --foot: 156px; }
   /* The answers under what is asked. */
-  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: minmax(0, auto) auto / var(--side) minmax(0, 1fr) var(--foot); gap: 8px 16px; }
+  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: minmax(0, auto) auto / var(--side) minmax(0, 1fr) var(--key) var(--foot); gap: 8px 16px; }
   .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > :is(header, footer) { grid-row: 1 / 3; }
   .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > header { grid-column: 1; }
-  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > footer { grid-column: 3; }
+  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > footer { grid-column: 4; }
   .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-keys { grid-area: 2 / 2; }
   .st-in:not([data-way="down"]) .st-top { grid-template-columns: minmax(0, 1fr) auto; row-gap: 12px; }
   .st-in:not([data-way="down"]) .st-lead { grid-area: 2 / 1 / 3 / -1; width: 344px; justify-self: center; }
@@ -250,7 +252,7 @@ button.st-name:active { transform: none; }
   .st-in[data-way="down"] .st-nodes { padding-left: 40px; }
   .st-in[data-way="down"] .st-card:not([data-slim], [data-state="waiting"], [data-kind="result"]) { height: 148px; }
   .st-in[data-way="down"][data-many] .st-card:not([data-slim], [data-state="waiting"], [data-kind="result"]) { height: 84px; }
-  .st-in[data-all][data-way="down"][data-many] .st-card:not([data-slim], [data-state="waiting"]) { height: 92px; }
+  .st-in[data-all][data-way="down"][data-many] .st-card:not([data-slim], [data-state="waiting"], [data-write]) { height: 92px; }
   .st-in[data-all][data-way="down"] .st-full > footer > .st-told { display: none; }
   .st-in[data-all][data-way="down"] .st-lead { column-gap: 12px; }
   .st-in[data-way="down"] .st-card:not([data-state="waiting"]) > .st-full { grid-template: 48px minmax(0, 1fr) / minmax(0, 1fr); gap: 0; padding: 0 12px; }
@@ -270,11 +272,90 @@ button.st-name:active { transform: none; }
   .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-keys { grid-area: 3 / 1 / 4 / -1; flex-wrap: wrap; }
   .st-in[data-all][data-way="down"] .st-slim { grid-template: 100% / 28px minmax(0, 1fr) auto; }
 }
+/* ---------- Words written to a session on its card (`stagesay.tsx`) ---------- */
+/* The key: a faint sign in its own place, with its words while the card is pointed at; what stands there makes room. */
+.st-write { position: absolute; z-index: 1; right: 4px; bottom: 12px; display: flex; flex-direction: row-reverse; align-items: center; gap: 4px; height: var(--h-s); min-width: 28px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; font-weight: 500; white-space: nowrap; transition: background var(--t-press) linear, color var(--t-press) linear; }
+.st-write svg { flex: none; width: 14px; height: 14px; }
+.st-write > span { opacity: 0; transition: opacity var(--t-press) linear; }
+.st-write[data-left] { color: var(--accent); }
+.st-card:hover > .st-write, .st-write:focus-visible { background: var(--hover-strong); color: var(--fg); }
+.st-card:hover > .st-write:hover { background: color-mix(in srgb, var(--fg) 18%, transparent); }
+.st-card:hover > .st-write > span, .st-write:focus-visible > span, .st-in[data-way="down"] .st-write[data-left] > span { opacity: 1; }
+.st-in[data-all]:not([data-way="down"]) .st-full > footer, .st-in[data-all]:not([data-way="down"]) .st-of { padding-right: 32px; }
+.st-in[data-all]:not([data-way="down"]) .st-card:is(:hover, :has(> .st-write:focus-visible)) > .st-full > footer > .wheel { opacity: 0; }
+.st-in[data-all]:not([data-way="down"]) .st-card:is(:hover, :has(> .st-write:focus-visible)) > .st-slim > .st-of { color: transparent; }
+.st-full > footer > .wheel, .st-of { transition: opacity var(--t-press) linear, color var(--t-press) linear; }
+/* In a line it has a column of its own. */
+.st-in[data-all][data-way="down"] .st-write { right: calc(var(--foot) + 28px); top: 0; bottom: 0; margin-block: auto; }
+
+/* The input: in a line one row, its keys at its end; lists go over the card's edge. */
+.st-card[data-write] { z-index: 2; overflow: visible; }
+.st-say { --row: 36px; width: auto; box-shadow: none; border-radius: var(--r-float); grid-template-columns: minmax(0, 1fr) auto; }
+.st-say::before { background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent); animation: say-in var(--t-slide) var(--ease-out); }
+@keyframes say-in { from { clip-path: inset(0 0 0 88%); opacity: 0.4; } to { clip-path: inset(0); } }
+.st-say > :not(.fn) { grid-column: 1 / -1; animation: st-in var(--t-slide) linear; }
+.st-say > .words { grid-area: 8 / 1; }
+.st-say > .st-say-keys { grid-area: 8 / 2; }
+.st-say > .words ~ :not(.st-say-keys, .fn) { grid-row: 9; }
+.st-say textarea { min-height: var(--row); max-height: 100px; padding: calc((var(--row) - 1lh) / 2) 8px calc((var(--row) - 1lh) / 2) 12px; font-size: 13px; }
+.st-say :is(.hint, .mention-marks) { padding: calc((var(--row) - 1lh) / 2) 8px 0 12px; font-size: 13px; }
+.st-say textarea::placeholder { white-space: nowrap; overflow: hidden; }
+.st-say .words .chip-fn { margin: 6px 0 0 8px; }
+.st-say-keys { align-self: end; display: flex; align-items: center; gap: 4px; height: var(--row); padding: 0 4px; }
+.st-say .round { width: 28px; height: 28px; }
+.st-say .round svg { width: 14px; height: 14px; }
+.st-out { flex: none; height: var(--h-s); padding: 0 6px; border: 0; border-radius: var(--r-pill); background: none; color: var(--fg-3); font-size: 11px; white-space: nowrap; }
+.st-out:hover { color: var(--fg); }
+.st-out > kbd { min-width: 0; padding: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
+.st-say > .fn { left: var(--fn-left, 0); right: auto; width: var(--fn-wide, 100%); }
+.st-say[data-down] > .fn { top: calc(100% + 8px); bottom: auto; transform-origin: 24px 0; }
+
+/* Side by side the card stays as high as it is, the step under way in sight over the words; files take the place of the step. What needs more than that makes all of the cards higher. */
+.st-in[data-all]:not([data-way="down"]) .st-nodes[data-writes] { height: auto; min-height: 244px; }
+.st-in[data-all]:not([data-way="down"]) .st-nodes[data-writes] > .st-card:not([data-write]) { contain: size; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write] { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-leave]) { flex-grow: 1.15; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-full { height: auto; grid-template-rows: 52px var(--row); padding-bottom: 0; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-slim { height: auto; grid-template-rows: 52px; padding-bottom: 0; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-full > .st-mid { grid-template-rows: minmax(0, 1fr); padding: 0; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-full > .st-mid > :is(.st-steps, .st-word) { grid-row: 1; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-full > footer, .st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-full > .st-mid > .st-told, .st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-slim > :is(.st-mid, .st-of) { display: none; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-say { display: flex; flex-direction: column; margin: 6px 12px 12px; border-radius: var(--r-row); }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-say > .words { flex: 1 0 auto; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-say > .st-say-keys { align-self: stretch; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-say .round.add { margin-right: auto; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-say textarea { max-height: 88px; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"])[data-with] > .st-full { grid-template-rows: 52px; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"])[data-with] > .st-full > .st-mid { display: none; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"])[data-with] > .st-say textarea { max-height: 56px; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-say { --with-wrap: nowrap; --with-bar: none; }
+/* What waits there keeps its room, and its answers. */
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write][data-state="waiting"] { grid-template-rows: minmax(0, 1fr) auto; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write][data-state="waiting"] > .st-full { grid-template-rows: 52px minmax(0, 1fr) auto; padding-bottom: 0; }
+.st-in[data-all]:not([data-way="down"]) .st-card[data-write][data-state="waiting"] > .st-say { margin: 0 8px 6px; }
+
+/* In a line it stands in the columns of what is said and done, and of its key. */
+.st-in[data-all][data-way="down"] .st-card[data-write] { height: auto; min-height: 104px; display: grid; align-items: center; grid-template-columns: minmax(0, 1fr); }
+.st-in[data-all][data-way="down"] .st-card[data-write][data-slim], .st-in[data-all][data-way="down"][data-many] .st-card[data-write] { min-height: 52px; }
+.st-in[data-all][data-way="down"] .st-card[data-write] > :is(.st-full, .st-slim, .st-say) { grid-area: 1 / 1; }
+.st-in[data-all][data-way="down"] .st-card[data-write] > * > .st-mid { visibility: hidden; }
+.st-in[data-all][data-way="down"] .st-card[data-write] > .st-say { margin: 8px calc(var(--foot) + 28px) 8px calc(var(--side) + 28px); }
+.st-in[data-all][data-way="down"] .st-card[data-write][data-state="waiting"] > .st-say { grid-row: 2; margin-block: 0 12px; margin-right: 12px; }
+@container app (max-width: 1179px) { .st-in[data-all][data-way="down"] .st-write > span { display: none; } }
+@container app (max-width: 639px) {
+  .st-in[data-all][data-way="down"] .st-write { right: 4px; top: auto; bottom: 8px; margin: 0; }
+  .st-in[data-all][data-way="down"] .st-card[data-slim] > .st-write { bottom: 12px; }
+  .st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full > :is(.st-mid, .st-keys) { margin-right: 28px; }
+  .st-in[data-all][data-way="down"] .st-slim > .st-of { margin-right: 28px; }
+  .st-in[data-all][data-way="down"] .st-card[data-write]:not([data-slim]) > .st-full { height: auto; }
+  .st-in[data-all][data-way="down"] .st-card[data-write] > * > .st-mid { display: none; }
+  .st-in[data-all][data-way="down"] .st-card[data-write] > .st-say { grid-row: 2; margin: 0 8px 8px; }
+}
 :root[data-still] :is(.wheels > i::before, .st-card, .st-bar > i, .st-share > i) { transition: none; }
-:root[data-still] :is(.st-card, .st-full, .st-slim, .st-result) { animation: none; }
+:root[data-still] :is(.st-card, .st-full, .st-slim, .st-result, .st-say::before, .st-say > *) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .wheels > i::before, .st-card, .st-bar > i, .st-share > i { transition: none; }
-  .st-card, .st-full, .st-slim, .st-result { animation: none; }
+  .st-card, .st-full, .st-slim, .st-result, .st-say::before, .st-say > :not(.fn) { animation: none; }
 }
 @media (forced-colors: active) {
   .st-box, .st-card, .st-lead { border: 1px solid CanvasText; }

@@ -15,6 +15,8 @@ export interface PersonSaid {
   readonly pictures?: number;
   /** Files, and texts pasted in. */
   readonly files?: number;
+  /** Not read yet: it joins the turn at work before its next step (`doing.ts`). */
+  readonly waits?: true;
 }
 
 const CHARACTERS = 200;
