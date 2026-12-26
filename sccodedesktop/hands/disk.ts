@@ -13,14 +13,31 @@
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync, type BigIntStats, type Stats } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync, type BigIntStats, type Stats } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 
 import { renameOverSoon } from '@sccode/home/store';
 import { asCompared } from '@sccode/home/within';
 
 import type { Confinement } from './lock/confine.ts';
 import type { Places } from './lock/places.ts';
+
+/**
+ * The path as the disk has it. One kind of space looks like another and is typed for it (the Mac puts a narrow one
+ * before AM and PM in a screenshot's name): where nothing has the name given, it is the one beside it, when there is
+ * one, that differs from it in nothing else.
+ */
+export function asThere(path: string): string {
+  const plain = (name: string): string => name.replace(/\p{Zs}/gu, ' ');
+  const name = plain(basename(path));
+  if (!name.includes(' ') || existsSync(path)) return path;
+  try {
+    const like = readdirSync(dirname(path)).filter((one) => plain(one) === name);
+    return like.length === 1 ? join(dirname(path), like[0]!) : path;
+  } catch {
+    return path;
+  }
+}
 
 /**
  * Which file it is, whatever it is called. Whole numbers of any size: on Windows a file's number is longer than what a

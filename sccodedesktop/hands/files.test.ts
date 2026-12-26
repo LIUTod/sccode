@@ -112,6 +112,22 @@ describe('read', () => {
     expect(await read.run({ path: 'nothing.txt' }, context().ctx)).toEqual({ ok: false, text: `There is no file ${join(project, 'nothing.txt')}.` });
   });
 
+  it('a name with another kind of space in it is found by an ordinary one, when it is the only one; so it is changed', async () => {
+    const { read, write, edit, project } = setup();
+    const name = 'Screenshot 2026-12-26 at 10.00.00\u202fAM.txt';
+    writeFileSync(join(project, name), 'one\n');
+    const typed = name.replace('\u202f', ' ');
+    expect(await read.run({ path: typed }, context().ctx)).toEqual({ ok: true, text: '     1\tone' });
+    expect(await edit.run({ path: typed, old_string: 'one', new_string: 'two' }, context().ctx)).toMatchObject({ ok: true });
+    expect((await write.run({ path: typed, content: 'three\n' }, context().ctx)).text).toBe(`Replaced ${name} (1 line).`);
+    expect(readdirSync(project)).toEqual([name]);
+    // One of that very name comes first; of two others, neither is meant more than the other.
+    writeFileSync(join(project, typed), 'its own\n');
+    expect((await read.run({ path: typed }, context().ctx)).text).toBe('     1\tits own');
+    renameSync(join(project, typed), join(project, name.replace('\u202f', '\u00a0')));
+    expect((await read.run({ path: typed }, context().ctx)).text).toBe(`There is no file ${join(project, typed)}.`);
+  });
+
   it.skipIf(process.platform !== 'win32')('a path as Git’s bash prints it is the file it names (a drive as /c is written on Windows alone)', async () => {
     const { read, project } = setup();
     writeFileSync(join(project, 'a.txt'), 'one\n');

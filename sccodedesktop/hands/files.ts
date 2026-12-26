@@ -18,7 +18,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Change } from '@sccode/home/format';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
-import { identities, oneAtATime, readRegular, writeReplacing, type Identity } from './disk.ts';
+import { asThere, identities, oneAtATime, readRegular, writeReplacing, type Identity } from './disk.ts';
 import { bytesOf, sameAgain, textIn, type Written } from './encoding.ts';
 import { toGate } from './gate.ts';
 import { asWindows } from './gitbash.ts';
@@ -174,7 +174,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
     const lines = together([...(had?.hash === hash ? (had.lines ?? []) : []), ...read]);
     seen.set(path, lines[0]?.[0] === 1 && lines[0][1] >= of ? { hash } : { hash, lines });
   };
-  const at = (path: string): string => real(resolve(setup.project, asWindows(fromHome(path))));
+  const at = (path: string): string => real(asThere(resolve(setup.project, asWindows(fromHome(path)))));
   /** A path of the project as the model may write it: from the project. Another, whole. */
   const inside = (path: string): string => {
     const from = relative(real(setup.project), path);

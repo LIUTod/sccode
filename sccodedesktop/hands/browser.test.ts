@@ -382,6 +382,9 @@ it('a file to give that begins with `~` is in the person\'s own folder', async (
   for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, root);
   try {
     expect((await call('upload', { files: ['~/photo.png'] })).text).toBe(`Not given: there is no file ${join(root, 'photo.png')}.`);
+    // There with another kind of space in its name, it is the file meant.
+    writeFileSync(join(root, 'at 10.00\u202fAM.png'), 'x');
+    expect((await call('upload', { files: ['~/at 10.00 AM.png'] })).text).not.toContain('there is no file');
   } finally {
     vi.unstubAllEnvs();
   }

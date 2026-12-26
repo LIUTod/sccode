@@ -20,6 +20,7 @@ import { clipboards, KEY_NAMES, strokeOf } from './browser/keys.ts';
 import { CRASHED, LOAD_MS, type About, type Box, type Located, type Page, type Scrolled } from './browser/page.ts';
 import { countsSaid, type Seen } from './browser/problems.ts';
 import { again } from './browser/telling.ts';
+import { asThere } from './disk.ts';
 import { fenced } from './fence.ts';
 import { PICTURE_BYTES } from './files.ts';
 import { toGate } from './gate.ts';
@@ -1029,7 +1030,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
       async run(raw, ctx) {
         const { files } = raw as { files?: unknown };
         if (!Array.isArray(files) || files.length === 0 || files.some((one) => typeof one !== 'string')) return refused('Give the files, by their whole paths.');
-        const paths = (files as string[]).map((one) => real(resolve(fromHome(one))));
+        const paths = (files as string[]).map((one) => real(asThere(resolve(fromHome(one)))));
         for (const path of paths) {
           const decision = await lock.check({ kind: 'read', path }, ctx.signal);
           if (!decision.allow) {
