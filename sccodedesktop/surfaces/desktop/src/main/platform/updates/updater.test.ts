@@ -248,6 +248,90 @@ describe('updates', () => {
     rmSync(join(folder, 'updates.json'));
   });
 
+  it('not now: it is not shown for a day and not put in place by itself, until the person says so', async () => {
+    fetched('0.2.0');
+    const first = app('0.1.0');
+    expect(first.updater.now).toMatchObject({ phase: 'ready', remind: true, held: false, quiet: false });
+    first.updater.later();
+    expect(first.told.at(-1)).toMatchObject({ phase: 'ready', version: '0.2.0', held: true, quiet: true });
+    // Opened again: the app opens as it is.
+    const again = app('0.1.0');
+    expect(await again.updater.beforeWindow()).toBe(false);
+    clock += 23 * 3_600_000;
+    again.updater.daily();
+    expect(again.updater.now.quiet).toBe(true);
+    // A day later it is shown again, and still waits for a word.
+    clock += 2 * 3_600_000;
+    again.updater.daily();
+    expect(again.told.at(-1)).toMatchObject({ version: '0.2.0', held: true, quiet: false });
+    const later = app('0.1.0');
+    expect(later.updater.now).toMatchObject({ phase: 'ready', held: true, quiet: false });
+    expect([await later.updater.beforeWindow(), later.installed]).toEqual([false, []]);
+    await later.updater.install();
+    expect(later.installed).toEqual(['0.2.0']);
+  });
+
+  it('of one put off a newer one is still looked for, and shown at once', async () => {
+    release('0.2.0');
+    const { updater } = app('0.1.0');
+    await updater.check();
+    updater.later();
+    release('0.3.0');
+    clock += 25 * 3_600_000;
+    updater.daily();
+    await until(() => updater.now.phase === 'ready' && updater.now.version === '0.3.0');
+    expect(updater.now).toMatchObject({ held: false, quiet: false });
+    // Nobody said anything of this one: it comes the next time the app is opened.
+    expect(await app('0.1.0').updater.beforeWindow()).toBe(true);
+  });
+
+  it('no more reminders: none is shown nor put in place by itself, until they are on again', async () => {
+    release('0.2.0');
+    const first = app('0.1.0');
+    await first.updater.check();
+    expect(first.updater.set({ remind: false })).toBe(true);
+    expect(first.updater.now).toMatchObject({ phase: 'ready', remind: false, held: true, quiet: true });
+    release('0.3.0');
+    const next = app('0.1.0');
+    expect(await next.updater.beforeWindow()).toBe(false);
+    clock += 25 * 3_600_000;
+    next.updater.daily();
+    await until(() => next.updater.now.phase === 'ready' && next.updater.now.version === '0.3.0');
+    expect(next.updater.now).toMatchObject({ remind: false, held: true, quiet: true });
+    // Another setting changed leaves this one as it is.
+    next.updater.set({ auto: false });
+    expect(next.updater.now.remind).toBe(false);
+    next.updater.later();
+    next.updater.set({ remind: true });
+    expect(next.updater.now).toMatchObject({ remind: true, held: false, quiet: false });
+    expect(await app('0.1.0').updater.beforeWindow()).toBe(true);
+  });
+
+  it('now, of one that is only found: it is fetched, then put in place; one that cannot be fetched says so', async () => {
+    release('0.2.0');
+    const { updater, told, installed } = app('0.1.0');
+    updater.set({ auto: false });
+    await updater.check();
+    down = true;
+    await updater.install();
+    expect([updater.now.phase, updater.now.trouble, installed]).toEqual(['failed', 'network', []]);
+    down = false;
+    told.length = 0;
+    await updater.install();
+    expect(phases(told)).toEqual(['checking', 'found', 'fetching', 'ready']);
+    expect(installed).toEqual(['0.2.0']);
+  });
+
+  it('now, on Windows, waits for what runs; not now after all, it waits for a word again', async () => {
+    fetched('0.2.0');
+    const { updater, installed } = app('0.1.0', { place: { how: 'installer' }, settled: async () => false });
+    updater.later();
+    await updater.install();
+    expect([updater.now.phase, installed]).toEqual(['waiting', []]);
+    updater.wait();
+    expect(updater.now).toMatchObject({ phase: 'ready', held: true });
+  });
+
   it('put off while it was being asked whether anything still runs: it is not put in place', async () => {
     fetched('0.2.0');
     let runs = true;

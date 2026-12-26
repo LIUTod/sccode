@@ -70,6 +70,7 @@ const PATHS = {
   suspend: '<path d="M3.5 10h9M9 6.5l3.5 3.5L9 13.5M16.5 4.5v11"/>',
   undock: '<rect x="3" y="3.5" width="14" height="13" rx="2"/><rect x="9" y="6.5" width="5.5" height="5" rx="1"/>',
   aside: '<path d="M4 4.5h12a1 1 0 011 1v7a1 1 0 01-1 1H9l-4 3v-3H4a1 1 0 01-1-1v-7a1 1 0 011-1z"/><path d="M10 7.2v.1M10 9.5v1.8"/>',
+  renew: '<path d="M10 14.5V6M6.5 9.5L10 6l3.5 3.5"/><circle cx="10" cy="10" r="7.25"/>',
   refresh: '<path d="M4 10a6 6 0 0110.6-3.8L16.5 8"/><path d="M16.5 4v4h-4"/><path d="M16 10a6 6 0 01-10.6 3.8L3.5 12"/><path d="M3.5 16v-4h4"/>',
   quote: '<path d="M4 5.5h12M4 10h12M4 14.5h7"/><path d="M14 12.5v5M11.5 15h5"/>',
   terminal: '<rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M6 8l2.5 2L6 12M10.5 12.5h3.5"/>',

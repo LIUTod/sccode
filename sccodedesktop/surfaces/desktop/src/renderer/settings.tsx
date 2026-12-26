@@ -52,7 +52,7 @@ function Found({ query }: { readonly query: string }) {
   const growing = useGrowing();
   const personal = useOwn();
   const updates = useUpdates();
-  const hidden: EntryId[] = [...(personal ? [] : (['personal'] as const)), ...(growing ? [] : (['keep', 'lookBack', 'grow'] as const)), ...(updates === undefined ? (['update', 'autoUpdate'] as const) : []), ...(updates?.previews === true ? [] : (['channel'] as const))];
+  const hidden: EntryId[] = [...(personal ? [] : (['personal'] as const)), ...(growing ? [] : (['keep', 'lookBack', 'grow'] as const)), ...(updates === undefined ? (['update', 'autoUpdate', 'remindUpdate'] as const) : []), ...(updates?.previews === true ? [] : (['channel'] as const))];
   const words = wordsIn(query);
   const hits = found(query, hidden);
   if (words.length === 0) return <p className="set-hint">{t('按名称和说明搜索全部分区。')}</p>;

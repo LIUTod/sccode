@@ -5,7 +5,8 @@
  * It looks once a day, when the app starts or its window comes to the front (no clock runs for it), and when asked.
  * A new version is fetched in the background if the person left that on, and is only taken when it is newer than this
  * one and its signature, size and SHA-256 hold. It is installed when the person says so, or the next time the app is
- * opened — then before the window, by the version known to work.
+ * opened — then before the window, by the version known to work. One the person put off, and any while they want no
+ * reminders, is installed only when they say so.
  */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,6 +38,12 @@ export interface UpdateState {
   readonly trouble?: Trouble;
   /** Opened by the person's hand on its page: this place cannot be replaced by the app. */
   readonly byHand: boolean;
+  /** A new version is shown beside the window's pages, not only in the settings. */
+  readonly remind: boolean;
+  /** Put in place only when the person says so: they put this version off, or want no reminders. */
+  readonly held: boolean;
+  /** Not shown now, for the same reasons; one put off is shown again after a day. */
+  readonly quiet: boolean;
 }
 
 /** What is kept between starts, in one file beside the downloads. */
@@ -49,6 +56,9 @@ interface Kept {
   readonly installing?: { readonly version: string };
   /** Versions that did not start here: not taken again by themselves. */
   readonly bad?: readonly string[];
+  readonly remind?: boolean;
+  /** The version put off, and when (ISO). */
+  readonly later?: { readonly version: string; readonly at: string };
 }
 
 export interface UpdaterSetup {
@@ -91,7 +101,7 @@ export class Updater {
     this.setup = setup;
     this.kept = this.read();
     const { installing, ready, bad = [] } = this.kept;
-    this.state = { current: setup.current, auto: this.kept.auto !== false, channel: setup.previews && this.kept.channel === 'preview' ? 'preview' : 'stable', previews: setup.previews, phase: 'idle', byHand: setup.place.how === 'page', ...(this.kept.checkedAt === undefined ? {} : { checkedAt: this.kept.checkedAt }) };
+    this.state = { current: setup.current, auto: this.kept.auto !== false, channel: setup.previews && this.kept.channel === 'preview' ? 'preview' : 'stable', previews: setup.previews, phase: 'idle', byHand: setup.place.how === 'page', remind: true, held: false, quiet: false, ...(this.kept.checkedAt === undefined ? {} : { checkedAt: this.kept.checkedAt }) };
     if (installing !== undefined && installing.version !== setup.current) {
       // It was to be the new version that starts here, and it is not: the old one was brought back.
       this.keep({ installing: undefined, ready: undefined, bad: [...new Set([...bad, installing.version])] });
@@ -99,6 +109,7 @@ export class Updater {
     } else if (ready !== undefined && newer(ready.version, setup.current)) {
       this.state = { ...this.state, phase: 'ready', version: ready.version, notes: ready.notes };
     } else if (ready !== undefined && installing === undefined) this.keep({ ready: undefined });
+    this.state = { ...this.state, ...this.said(this.state.version) };
   }
 
   get now(): UpdateState {
@@ -113,7 +124,7 @@ export class Updater {
   /** This version was the one being installed, and it started: said once its window is drawn. */
   started(): boolean {
     const mine = this.first;
-    if (mine) this.keep({ installing: undefined, ready: undefined });
+    if (mine) this.keep({ installing: undefined, ready: undefined, later: undefined });
     // Downloads of a version that is in place, or that did not work.
     if (this.kept.ready === undefined) this.tidied = rm(join(this.setup.folder, 'files'), { recursive: true, force: true }).catch(() => undefined);
     return mine;
@@ -121,8 +132,12 @@ export class Updater {
 
   /** Once a day, when there is a moment for it: at the start, when the window comes to the front. */
   daily(): void {
+    // The day one was put off for may be over.
+    if (this.said(this.state.version).quiet !== this.state.quiet) this.tell({});
+    // One that is fetched comes with the next start, and a newer one after it; one held back may never: a newer one is looked for.
+    if (!this.state.auto || this.busy !== undefined || (this.state.phase === 'ready' && !this.state.held) || this.state.phase === 'waiting') return;
     // One that did not start here is told until the person has seen to it.
-    if (!this.state.auto || this.busy !== undefined || ['ready', 'waiting'].includes(this.state.phase) || this.state.trouble === 'install') return;
+    if (this.state.trouble === 'install') return;
     const last = Date.parse(this.kept.checkedAt ?? '');
     const age = this.time().getTime() - last;
     if (age >= 0 && age < DAY_MS) return;
@@ -135,9 +150,10 @@ export class Updater {
   }
 
   /** False: it could not be written, and holds until the app closes. */
-  set(change: { readonly auto?: boolean; readonly channel?: Channel }): boolean {
+  set(change: { readonly auto?: boolean; readonly channel?: Channel; readonly remind?: boolean }): boolean {
     const channel = this.setup.previews ? (change.channel ?? this.state.channel) : 'stable';
-    const kept = this.keep({ ...(change.auto === undefined ? {} : { auto: change.auto }), channel });
+    // Reminders wanted again begin with the version there is.
+    const kept = this.keep({ ...(change.auto === undefined ? {} : { auto: change.auto }), ...(change.remind === undefined ? {} : { remind: change.remind }), ...(change.remind === true ? { later: undefined } : {}), channel });
     const other = channel !== this.state.channel;
     this.tell({ ...(change.auto === undefined ? {} : { auto: change.auto }), channel, ...(other && ['latest', 'found', 'failed'].includes(this.state.phase) ? { phase: 'idle' as const, version: undefined, notes: undefined, trouble: undefined } : {}) });
     return kept;
@@ -150,7 +166,23 @@ export class Updater {
     return this.once(() => this.take(found));
   }
 
-  /** The person says now: at once, or when what runs has ended (Windows). */
+  /** The person says now, of one that is found or fetched: it is fetched where it is not, then put in place. After a fault it is looked for again. */
+  async install(): Promise<void> {
+    if (this.state.phase === 'failed') await this.look(true);
+    if (this.state.phase === 'found') await this.download();
+    await this.restart();
+  }
+
+  /** The person says not now: it is not shown for a day, and stays until they say so. False: as with `set`. */
+  later(): boolean {
+    const { version } = this.state;
+    if (version === undefined) return true;
+    const kept = this.keep({ later: { version, at: this.time().toISOString() } });
+    this.tell({});
+    return kept;
+  }
+
+  /** At once, or when what runs has ended (Windows). */
   async restart(): Promise<void> {
     if (this.state.phase !== 'ready' && this.state.phase !== 'waiting') return;
     if (await this.setup.settled()) this.change();
@@ -171,12 +203,21 @@ export class Updater {
 
   /** Opened again with a new version waiting: it is put in place before there is a window. Whether it will be. */
   async beforeWindow(): Promise<boolean> {
-    if (this.state.phase !== 'ready' || !(await this.setup.settled())) return false;
+    if (this.state.phase !== 'ready' || this.state.held || !(await this.setup.settled())) return false;
     return this.change();
   }
 
   private time(): Date {
     return this.setup.now?.() ?? new Date();
+  }
+
+  /** What the person said of being told, for a version. */
+  private said(version: string | undefined): Pick<UpdateState, 'remind' | 'held' | 'quiet'> {
+    const remind = this.kept.remind !== false;
+    const later = this.kept.later?.version === version ? this.kept.later : undefined;
+    // A clock set back does not make the day longer.
+    const age = later === undefined ? DAY_MS : this.time().getTime() - Date.parse(later.at);
+    return { remind, held: !remind || later !== undefined, quiet: !remind || (age >= 0 && age < DAY_MS) };
   }
 
   private change(): boolean {
@@ -302,7 +343,7 @@ export class Updater {
   private tell(change: { [K in keyof UpdateState]?: UpdateState[K] | undefined }): void {
     const next: Record<string, unknown> = { ...this.state, ...change };
     for (const [name, value] of Object.entries(next)) if (value === undefined) delete next[name];
-    this.state = next as unknown as UpdateState;
+    this.state = { ...(next as unknown as UpdateState), ...this.said(next['version'] as string | undefined) };
     this.setup.tell(this.state);
   }
 

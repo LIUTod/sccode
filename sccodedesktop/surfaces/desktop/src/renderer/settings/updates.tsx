@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import type { UpdateState } from '../../main/platform/updates/updater.ts';
 import { bridge } from '../bridge.ts';
 import { Segmented, Switch } from '../controls.tsx';
-import { phrase, t } from '../i18n.ts';
+import { phrase, sentences, t } from '../i18n.ts';
 import { live } from '../live.ts';
 import { Markdown } from '../markdown.tsx';
 import { getPrefs } from '../prefs.ts';
@@ -37,14 +37,17 @@ const TROUBLES: Readonly<Record<NonNullable<UpdateState['trouble']>, readonly [w
   space: [phrase('磁盘空间不足，无法下载更新'), phrase('释放空间后重试。')],
   install: [phrase('版本 {version} 未能启动，已恢复到 {current}'), phrase('不会再自动安装此版本。')],
 };
-const megabytes = (bytes: number): string => (bytes / 1_000_000).toFixed(1);
-const say = (what: string, ...args: unknown[]): void => void bridge.call(`updates.${what}`, ...args);
+export const megabytes = (bytes: number): string => (bytes / 1_000_000).toFixed(1);
+export const sayUpdate = (what: 'check' | 'download' | 'install' | 'wait'): void => void bridge.call(`updates.${what}`);
+/** What went wrong, and what comes of it. */
+export const troubleOf = ({ trouble = 'network', version = '', current }: UpdateState): readonly [what: string, then: string] => [t(TROUBLES[trouble][0], { version, current }), t(TROUBLES[trouble][1])];
 
-/** Where another version is fetched by hand. */
-const page = (): Promise<void> => bridge.call('updates.page').then((address) => (typeof address === 'string' ? openPage(address) : undefined));
+/** The page of the new version: what is new in it, and its files to fetch by hand. */
+export const updatePage = (): Promise<void> => bridge.call('updates.page').then((address) => (typeof address === 'string' ? openPage(address) : undefined));
 
-const set = (change: { readonly auto?: boolean; readonly channel?: string }): void =>
-  void bridge.call('updates.set', change).then((kept) => kept === false && actions.fail(t('设置未保存'), '', t('重新打开 sccode 后恢复为之前的设置。')));
+const keeps = (what: string, ...args: unknown[]): void => void bridge.call(what, ...args).then((kept) => kept === false && actions.fail(t('设置未保存'), '', t('重新打开 sccode 后恢复为之前的设置。')));
+export const setUpdates = (change: { readonly auto?: boolean; readonly channel?: string; readonly remind?: boolean }): void => keeps('updates.set', change);
+export const putOffUpdate = (): void => keeps('updates.later');
 
 export function useUpdates(): UpdateState | undefined {
   useEffect(follow, []);
@@ -57,10 +60,10 @@ export const updateControls = {
     if (state === undefined) return null;
     const { phase, checkedAt } = state;
     const when = checkedAt === undefined ? undefined : dayAndTime(checkedAt);
-    const looked = phase === 'checking' ? t('正在检查') : when === undefined ? t('尚未检查') : phase === 'ready' && state.trouble !== undefined ? t(TROUBLES[state.trouble][0], { version: state.version ?? '', current: state.current }) : phase === 'latest' ? t('已是最新版本 · 上次检查：{when}', { when }) : t('上次检查：{when}', { when });
+    const looked = phase === 'checking' ? t('正在检查') : when === undefined ? t('尚未检查') : phase === 'ready' && state.trouble !== undefined ? troubleOf(state)[0] : phase === 'latest' ? t('已是最新版本 · 上次检查：{when}', { when }) : t('上次检查：{when}', { when });
     return (
       <Row id="update" query={query ?? ''} note={looked}>
-        <button type="button" className="btn quiet" disabled={['checking', 'fetching', 'waiting'].includes(phase)} onClick={() => say('check')}>
+        <button type="button" className="btn quiet" disabled={['checking', 'fetching', 'waiting'].includes(phase)} onClick={() => sayUpdate('check')}>
           {t('检查更新')}
         </button>
       </Row>
@@ -71,7 +74,16 @@ export const updateControls = {
     if (state === undefined) return null;
     return (
       <Row id="autoUpdate" query={query ?? ''} note={state.auto ? undefined : t('仅在点击「检查更新」时查找新版本')}>
-        <Switch label={t('自动下载更新')} on={state.auto} onChange={(on) => set({ auto: on })} />
+        <Switch label={t('自动下载更新')} on={state.auto} onChange={(on) => setUpdates({ auto: on })} />
+      </Row>
+    );
+  },
+  remindUpdate: ({ query }) => {
+    const state = useUpdates();
+    if (state === undefined) return null;
+    return (
+      <Row id="remindUpdate" query={query ?? ''}>
+        <Switch label={t('更新提醒')} on={state.remind} onChange={(on) => setUpdates({ remind: on })} />
       </Row>
     );
   },
@@ -87,7 +99,7 @@ export const updateControls = {
             { value: 'preview', name: t('预览') },
           ]}
           value={state.channel}
-          onChange={(to) => set({ channel: to })}
+          onChange={(to) => setUpdates({ channel: to })}
         />
       </Row>
     );
@@ -97,12 +109,13 @@ export const updateControls = {
 /** Looking for a new version, and how one stands. */
 export function Updates() {
   const state = useUpdates();
-  const { update: Update, autoUpdate: Auto, channel: Channel } = updateControls;
+  const { update: Update, autoUpdate: Auto, remindUpdate: Remind, channel: Channel } = updateControls;
   if (state === undefined) return null;
   return (
     <>
       <Update />
       <Auto />
+      <Remind />
       <Channel />
       {/* Read aloud when it changes, except for how far a download is. */}
       <div role="status">
@@ -115,8 +128,8 @@ export function Updates() {
 function Now({ state }: { readonly state: UpdateState }) {
   const { phase, version = '', current, trouble, byHand } = state;
   const [open, setOpen] = useState(false);
-  const button = (name: string, what: string, primary = true) => (
-    <button type="button" className={`btn small ${primary ? 'primary' : 'quiet'}`} onClick={() => (what === 'page' ? void page() : say(what))}>
+  const button = (name: string, what: 'page' | Parameters<typeof sayUpdate>[0], primary = true) => (
+    <button type="button" className={`btn small ${primary ? 'primary' : 'quiet'}`} onClick={() => (what === 'page' ? void updatePage() : sayUpdate(what))}>
       {name}
     </button>
   );
@@ -127,11 +140,11 @@ function Now({ state }: { readonly state: UpdateState }) {
       : phase === 'fetching'
         ? { dot: 'running', what: t('正在下载 {version}', { version }), act: <span className="num" aria-hidden="true">{`${megabytes(state.got ?? 0)} / ${megabytes(state.size ?? 0)} MB`}</span>, why: undefined }
         : phase === 'ready'
-          ? { dot: 'ok', what: t('有新版本 {version}，重启后生效', { version }), act: button(t('立即重启'), 'restart'), why: bridge.platform === 'win32' ? t('已下载。安装时后台服务需要退出，因此在运行中的任务结束后安装。不重启时，下次打开 sccode 时安装。') : t('已下载。重启会重新打开窗口，后台服务在运行中的任务结束后更新。不重启时，下次打开 sccode 时安装。') }
+          ? { dot: 'ok', what: t('有新版本 {version}，重启后生效', { version }), act: button(t('立即重启'), 'install'), why: sentences(bridge.platform === 'win32' ? t('已下载。安装时后台服务需要退出，因此在运行中的任务结束后安装。') : t('已下载。重启会重新打开窗口，后台服务在运行中的任务结束后更新。'), !state.held && t('不重启时，下次打开 sccode 时安装。')) }
           : phase === 'waiting'
             ? { dot: 'running', what: t('等待任务结束后重启，安装 {version}', { version }), act: button(t('取消'), 'wait', false), why: t('有任务在运行或有待处理项，全部结束后自动重启。') }
             : phase === 'failed' && trouble !== undefined
-              ? { dot: 'bad', what: t(TROUBLES[trouble][0], { version, current }), act: button(t('重试'), 'check', false), why: t(TROUBLES[trouble][1]) }
+              ? { dot: 'bad', what: troubleOf(state)[0], act: button(t('重试'), 'check', false), why: troubleOf(state)[1] }
               : undefined;
   if (said === undefined) return null;
   return (

@@ -244,6 +244,16 @@ export const walk: AreaWalk = {
     'updates-fits': '不超出小窗的寬',
     'platform-updates-failed': '更新：新版本沒有啟動，已恢復；英文',
     'platform-updates-off': '更新：關了自動下載，找到新版本，等人點下載',
+    'platform-rail-none': '沒有新版本：左邊沒有「更新」', 'rail-none': '左邊沒有「更新」按鈕',
+    'platform-rail-new': '有新版本：左邊「设置」上面多一個「更新」', 'rail-new': '看得見，寫着「更新」', 'rail-still': '「设置」沒有動，隔 6 像素',
+    'platform-card': '按下去：旁邊的小卡', 'card-says': '新版本和當前版本', 'card-keys': '立即更新、暂不更新、不再提醒，光標在第一個', 'card-notes': '更新說明是一條鏈接，不寫在卡裡', 'card-fits': '整張在窗口裡，按鈕一行', 'card-beside': '從左欄的邊起 8 像素',
+    'platform-card-waits': '要等任務結束', 'card-waits': '說明在等什麼，可以取消，按鈕外有圈在轉',
+    'platform-card-fetching': '正在下載，淺色', 'card-fetching': '進度和大小',
+    'platform-card-failed': '沒下成', 'card-failed': '原因和「重试」',
+    'platform-card-english': '小卡，英文', 'platform-card-shut': 'Esc 關上', 'card-shut': '光標回到按鈕',
+    'platform-rail-later': '按了「暂不更新」', 'rail-as-before': '左欄和沒有新版本時一樣', 'rail-stop': '左欄仍有一個 Tab 停留的按鈕',
+    'platform-menu-new': '480 寬：收起的菜單裡', 'menu-new': '菜單裡有「更新」，按鈕上有點或待處理的個數',
+    'platform-card-narrow': '480 寬的小卡，不能自動更新的安裝方式', 'card-by-hand': '「打开下载页」和原因',
   },
   async run(walk) {
     const { step } = walk;
@@ -432,7 +442,7 @@ export const walk: AreaWalk = {
     await step('platform-about', [['updates-hidden', () => !present('[data-row="update"]')]]);
 
     // Updates: no release is reached here, so each state is given as the main process would.
-    const base = { current: '0.1.0', auto: true, channel: 'stable', previews: false, checkedAt: new Date().toISOString(), byHand: false, version: '0.2.0', notes: { zh: '- 终端面板支持分屏\n- 修复长会话滚动时的停顿', en: '- The terminal panel can be split\n- Fixed pauses when scrolling long sessions' } } as const;
+    const base = { current: '0.1.0', auto: true, channel: 'stable', previews: false, checkedAt: new Date().toISOString(), byHand: false, remind: true, held: false, quiet: false, version: '0.2.0', notes: { zh: '- 终端面板支持分屏\n- 修复长会话滚动时的停顿', en: '- The terminal panel can be split\n- Fixed pauses when scrolling long sessions' } } as const;
     const shows = async (): Promise<void> => {
       await until(() => present('.update'), 3000);
       document.querySelector('.update')?.scrollIntoView({ block: 'end' });
@@ -464,8 +474,86 @@ export const walk: AreaWalk = {
     updates.set({ state: { ...base, phase: 'failed', trouble: 'install' } });
     await shows();
     await step('platform-updates-failed');
-    updates.set({ state: undefined });
     setPrefs({ language: 'zh' });
     press('Escape');
+
+    // The button in the rail: not there before there is something to do, then its card says what can be done.
+    updates.set({ state: { ...base, phase: 'latest' } });
+    await pause(400);
+    const rail = (name: string): HTMLElement | undefined => document.querySelector<HTMLElement>(`.rail [data-rail="${name}"]`) ?? undefined;
+    const seen = (name: string): boolean => rail(name)?.checkVisibility({ visibilityProperty: true }) === true;
+    const card = (): HTMLElement | undefined => document.querySelector<HTMLElement>('.up-card') ?? undefined;
+    const keys = (): string => [...(card()?.querySelectorAll('.up-keys .btn') ?? [])].map((one) => one.textContent).join('|');
+    const said = (): string => card()?.querySelector('p')?.textContent ?? '';
+    const fits = (): boolean => ((at) => at !== undefined && at.left >= 8 && at.right <= innerWidth - 8 && at.top >= 8 && at.bottom <= innerHeight - 8 && card()!.scrollWidth <= card()!.clientWidth)(card()?.getBoundingClientRect());
+    const oneRow = (): boolean => new Set([...(card()?.querySelectorAll('.up-keys .btn') ?? [])].map((one) => Math.round(one.getBoundingClientRect().top))).size === 1;
+    const gap = (): number => (rail('settings')?.getBoundingClientRect().top ?? 0) - Math.max(...[...document.querySelectorAll('.rail .rail-btn')].filter((one) => one !== rail('settings') && one !== rail('update')).map((one) => one.getBoundingClientRect().bottom));
+    const before = { at: rail('settings')?.getBoundingClientRect().top, gap: gap() };
+    await step('platform-rail-none', [['rail-none', () => !seen('update')]]);
+    updates.set({ state: { ...base, phase: 'ready' } });
+    await pause(400);
+    await step('platform-rail-new', [
+      ['rail-new', () => seen('update') && rail('update')?.textContent === '更新'],
+      ['rail-still', () => rail('settings')?.getBoundingClientRect().top === before.at && Math.abs((rail('settings')?.getBoundingClientRect().top ?? 0) - (rail('update')?.getBoundingClientRect().bottom ?? 0) - 6) < 0.6],
+    ]);
+    rail('update')?.click();
+    await until(() => card() !== undefined, 2000);
+    await pause(250);
+    await step('platform-card', [
+      ['card-says', () => card()?.querySelector('h2')?.textContent === '有新版本 0.2.0' && card()?.querySelector('small')?.textContent === '当前 0.1.0'],
+      ['card-keys', () => keys() === '立即更新|暂不更新|不再提醒' && document.activeElement?.textContent === '立即更新'],
+      ['card-notes', () => card()?.querySelector('[data-act="update-notes"]')?.textContent === '查看详细更新说明' && card()?.querySelector('.prose') === null],
+      ['card-fits', () => fits() && oneRow()],
+      ['card-beside', () => (card()?.getBoundingClientRect().left ?? 0) === 72],
+    ]);
+    updates.set({ state: { ...base, phase: 'waiting' } });
+    await pause(250);
+    await step('platform-card-waits', [['card-waits', () => keys() === '取消更新' && said().includes('自动更新并重新打开窗口') && present('.up-ring.up-waits')]]);
+    updates.set({ state: { ...base, auto: false, phase: 'fetching', got: 47_300_000, size: 108_900_000 } });
+    setPrefs({ theme: 'light' });
+    await pause(400);
+    await step('platform-card-fetching', [['card-fetching', () => keys() === '' && card()?.querySelector('.num')?.textContent === '47.3 / 108.9 MB' && fits()]]);
+    updates.set({ state: { ...base, auto: false, phase: 'failed', trouble: 'network' } });
+    await pause(250);
+    await step('platform-card-failed', [['card-failed', () => keys() === '重试' && seen('update') && said() === '无法连接更新服务器检查网络连接后重试。' && fits()]]);
+    await pause(250);
+    // Another language draws the page anew: the card is opened again.
+    setPrefs({ language: 'en' });
+    updates.set({ state: { ...base, phase: 'ready' } });
+    await until(() => seen('update') && rail('update')?.textContent === 'Update', 2000);
+    rail('update')?.focus();
+    rail('update')?.click();
+    await until(() => card() !== undefined, 2000);
+    await pause(250);
+    await step('platform-card-english', [['card-fits', () => fits() && oneRow()]]);
+    press('Escape');
+    await pause(250);
+    await step('platform-card-shut', [['card-shut', () => card() === undefined && document.activeElement === rail('update')]]);
+    // Put off, or no reminders wanted: the button goes, and the rail is as it was.
+    setPrefs({ language: 'zh', theme: 'dark' });
+    await until(() => rail('update')?.textContent === '更新', 2000);
+    rail('update')?.click();
+    await until(() => card() !== undefined, 2000);
+    card()?.querySelector<HTMLElement>('[data-act="update-later"]')?.click();
+    updates.set({ state: { ...base, phase: 'ready', held: true, quiet: true } });
+    await pause(400);
+    await step('platform-rail-later', [['rail-none', () => !seen('update') && card() === undefined], ['rail-as-before', () => rail('settings')?.getBoundingClientRect().top === before.at && Math.abs(gap() - before.gap) < 0.6], ['rail-stop', () => document.querySelectorAll('.rail button[tabindex="0"]').length === 1 && document.querySelector('.rail button[tabindex="0"]')?.checkVisibility({ visibilityProperty: true }) === true]]);
+    updates.set({ state: { ...base, byHand: true, phase: 'found' } });
+    // Narrower than the rail: in the menu that holds the same.
+    await bridge.call('platform.size', 480, 620);
+    await until(() => document.querySelector('.rail-menu')?.checkVisibility() === true, 2000);
+    await pause(300);
+    document.querySelector<HTMLElement>('.rail-menu .rail-btn')?.click();
+    await until(() => present('.rail-pop'), 2000);
+    await pause(250);
+    await step('platform-menu-new', [['menu-new', () => document.querySelector('.rail-pop .new')?.textContent === '更新' && present('.rail-menu .rail-btn :is(.dot, .count)')]]);
+    document.querySelector<HTMLElement>('.rail-pop .new')?.click();
+    await until(() => card() !== undefined, 2000);
+    await pause(250);
+    await step('platform-card-narrow', [['card-by-hand', () => keys() === '打开下载页|暂不更新|不再提醒' && said().startsWith('当前安装方式不能自动更新')], ['card-fits', () => fits() && oneRow()]]);
+    press('Escape');
+    await bridge.call('platform.size', 1000, 860);
+    updates.set({ state: undefined });
+    await pause(300);
   },
 };

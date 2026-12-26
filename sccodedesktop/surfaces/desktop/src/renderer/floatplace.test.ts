@@ -34,6 +34,11 @@ describe('what opens over something', () => {
     const low: Room = { ...panel, bottom: 90 + 130 };
     expect(inside(placed({ from: button(900, 130), size, room: low }), low)).toBe(true);
   });
+  it('beside a button of the rail: their middles in line, as low as the page lets it', () => {
+    const rail = (top: number): Room => ({ left: 0, top, right: 64, bottom: top + 48 });
+    expect(placed({ from: rail(400), size, room: page, beside: true })).toEqual({ x: 72, y: 372 });
+    expect(placed({ from: rail(750), size: { width: 336, height: 190 }, room: page, beside: true })).toEqual({ x: 72, y: 860 - 190 - 8 });
+  });
   it('a window smaller than itself: its beginning is what can be read', () => {
     const at = placed({ from: button(900, 100), size, room: { left: 700, top: 90, right: 990, bottom: 150 } });
     expect(at).toEqual({ x: 708, y: 98 });

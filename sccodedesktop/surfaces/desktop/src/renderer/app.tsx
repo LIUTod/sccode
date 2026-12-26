@@ -36,6 +36,7 @@ import { folderParts } from './historyrows.ts';
 import { SideDock } from './sidedock.tsx';
 import { sessionsKey } from './sessionsview.ts';
 import { reducedMotion } from './motion.ts';
+import { RAIL_UPDATE, RailUpdate, UpdateCard, useNewVersion } from './newversion.tsx';
 import { Notices } from './notices.tsx';
 import type { At } from './floating.tsx';
 import { closeAside } from './aside.tsx';
@@ -52,7 +53,6 @@ import { TabCard, useStands } from './tabcard.tsx';
 import { isReopen, railKeys, type RailKey } from './tabkeys.ts';
 import { KEYS as TAB_KEYS, TabMenu } from './tabmenu.tsx';
 import { RAIL_USAGE, RailUsage, useUsed } from './railusage.tsx';
-import { useUpdates } from './settings/updates.tsx';
 import { headed, heads } from './tabgroups.ts';
 import { useTabName, useTabs } from './tabnames.ts';
 import { TabSwitch } from './tabswitch.tsx';
@@ -376,7 +376,8 @@ const RAIL_KEYS: Readonly<Record<string, RailKey>> = { [BENCH]: BENCH_KEY, sessi
 
 /**
  * The rail: a narrow column of round buttons under the title bar. The workbench is a page; the
- * others open small windows. Over the settings, the tokens used of late (`railusage.tsx`). Waiting work counts on the workbench. One Tab stop for the whole rail; arrow keys, Home and
+ * others open small windows. Over the settings, the tokens used of late (`railusage.tsx`), and a new version while there
+ * is something to do about one (`newversion.tsx`). Waiting work counts on the workbench. One Tab stop for the whole rail; arrow keys, Home and
  * End move along it. Each has its name under it, and says its key beside it after a moment, or at once under the keyboard.
  */
 function Rail() {
@@ -384,16 +385,17 @@ function Rail() {
   const open = useStore((state) => state.panels[state.active]?.tool);
   const docked = useStore((state) => state.docks[state.active]?.open);
   const attention = useWaitingCount();
-  /** Fetched, and in place at the next start: said where its button is found, and nowhere in the way. */
-  const fresh = useUpdates()?.phase === 'ready';
+  const fresh = useNewVersion();
   const used = useUsed();
-  const [focus, setFocus] = useState<string>(BENCH);
+  const [last, setFocus] = useState<string>(BENCH);
+  // Its button gone, the rail keeps its Tab stop.
+  const focus = last === RAIL_UPDATE && !fresh ? SETTINGS.id : last;
   const all = [...RAIL, SETTINGS];
   const press = (id: typeof BENCH | Tool): void => (id === BENCH ? actions.activate(BENCH) : toggleSmallWindow(id));
   const button = (item: (typeof all)[number]) => {
     // One is lit: a window of the whole app over the workbench is where the person is, not the workbench under it.
     const on = item.id === BENCH ? active === BENCH && !all.some((one) => one.id === open) : open === item.id || docked === item.id;
-    const said = item.id === BENCH && attention > 0 ? t('{name}，{n} 项待处理', { name: t(item.label), n: attention }) : item.id === 'settings' && fresh ? t('{name}，有更新，重启后生效', { name: t(item.label) }) : t(item.label);
+    const said = item.id === BENCH && attention > 0 ? t('{name}，{n} 项待处理', { name: t(item.label), n: attention }) : t(item.label);
     return (
       <button
         key={item.id}
@@ -411,7 +413,6 @@ function Rail() {
         <span className="face">
           <Icon name={item.icon} />
           {item.id === BENCH && attention > 0 ? <b className="count wait">{attention > 99 ? '99+' : attention}</b> : null}
-          {item.id === 'settings' && fresh ? <i className="dot unread" /> : null}
         </span>
         <span className="name" aria-hidden="true">
           {t(item.label)}
@@ -440,6 +441,7 @@ function Rail() {
       {RAIL.map(button)}
       <span className="grow" />
       {used ? <RailUsage on={open === RAIL_USAGE || docked === RAIL_USAGE} focus={focus} onFocus={setFocus} /> : null}
+      <RailUpdate shown={fresh} stop={focus === RAIL_UPDATE} onFocus={() => setFocus(RAIL_UPDATE)} />
       {button(SETTINGS)}
     </nav>
   );
@@ -450,6 +452,8 @@ function RailMenu() {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const attention = useWaitingCount();
+  const fresh = useNewVersion();
+  const [update, setUpdate] = useState(false);
   useEffect(() => {
     if (!open) return;
     box.current?.querySelector<HTMLButtonElement>('.rail-pop button')?.focus();
@@ -476,15 +480,32 @@ function RailMenu() {
         event.stopPropagation();
       }}
     >
-      <button type="button" className={open ? 'rail-btn on' : 'rail-btn'} title={open ? undefined : t('全局菜单')} aria-label={attention > 0 ? t('全局菜单，{n} 项待处理', { n: attention }) : t('全局菜单')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+      <button type="button" className={open ? 'rail-btn on' : 'rail-btn'} title={open ? undefined : t('全局菜单')} aria-label={attention > 0 ? t('全局菜单，{n} 项待处理', { n: attention }) : fresh ? t('全局菜单，有新版本') : t('全局菜单')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
         <Icon name="list" />
-        {count}
+        {count ?? (fresh ? <i className="dot unread" /> : null)}
       </button>
       {open ? (
         <div className="rail-pop" role="menu" aria-label={t('全局')}>
           {[...RAIL, SETTINGS].map((item) => (
             <Fragment key={item.id}>
               {item === SETTINGS ? <span className="rail-sep" aria-hidden="true" /> : null}
+              {item === SETTINGS && fresh ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="new"
+                  data-rail={RAIL_UPDATE}
+                  onClick={() => {
+                    setOpen(false);
+                    // Where the keys go back to once its card is closed.
+                    box.current?.querySelector<HTMLButtonElement>('.rail-btn')?.focus();
+                    setUpdate(true);
+                  }}
+                >
+                  <Icon name="renew" />
+                  <span>{t('更新|rail')}</span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 role="menuitem"
@@ -502,6 +523,7 @@ function RailMenu() {
           ))}
         </div>
       ) : null}
+      {update ? <UpdateCard at={box.current!.querySelector('.rail-btn')!} onClose={() => setUpdate(false)} /> : null}
     </div>
   );
 }

@@ -86,11 +86,12 @@ export function updates(kit: MainKit, waits: () => boolean, leave: () => void): 
   kit.answer('updates.state', () => updater.now);
   kit.answer('updates.check', () => updater.check());
   kit.answer('updates.download', () => updater.download());
-  kit.answer('updates.restart', () => updater.restart());
+  kit.answer('updates.install', () => updater.install());
+  kit.answer('updates.later', () => updater.later());
   kit.answer('updates.wait', () => updater.wait());
   kit.answer('updates.set', (change: unknown) => {
-    const { auto, channel } = (change ?? {}) as { auto?: unknown; channel?: unknown };
-    return updater.set({ ...(typeof auto === 'boolean' ? { auto } : {}), ...(channel === 'stable' || channel === 'preview' ? { channel } : {}) });
+    const { auto, channel, remind } = (change ?? {}) as { auto?: unknown; channel?: unknown; remind?: unknown };
+    return updater.set({ ...(typeof auto === 'boolean' ? { auto } : {}), ...(typeof remind === 'boolean' ? { remind } : {}), ...(channel === 'stable' || channel === 'preview' ? { channel } : {}) });
   });
   kit.answer('updates.page', () => (updater.now.version === undefined ? undefined : pageAddress(updater.now.version)));
   return {

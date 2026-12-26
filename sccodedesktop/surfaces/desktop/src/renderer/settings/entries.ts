@@ -99,6 +99,7 @@ export const ENTRIES = {
   version: { section: 'about', name: phrase('版本') },
   update: { section: 'about', name: phrase('检查更新'), words: phrase('升级 新版本') },
   autoUpdate: { section: 'about', name: phrase('自动下载更新'), note: phrase('有新版本时在后台下载，不会自动重启'), words: phrase('升级 新版本') },
+  remindUpdate: { section: 'about', name: phrase('更新提醒'), note: phrase('有新版本时在左侧显示「更新」按钮'), words: phrase('升级 新版本') },
   channel: { section: 'about', name: phrase('更新通道'), note: phrase('预览版更早收到新功能，可能不稳定'), words: phrase('升级 稳定 预览') },
   language: { section: 'general', name: phrase('界面语言'), note: phrase('不影响模型回复使用的语言'), words: phrase('中文 英文 语言') },
   send: { section: 'general', name: phrase('发送消息'), note: phrase('另一组按键用于换行'), words: phrase('回车 快捷键 换行') },

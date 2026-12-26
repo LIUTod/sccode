@@ -244,7 +244,6 @@ export const EN: Readonly<Record<string, string>> = {
   '{n} 处未提交': '{n} uncommitted',
   全局: 'Global',
   '{name}，{n} 项待处理': '{name}, {n} pending',
-  '{name}，有更新，重启后生效': '{name}, an update is ready: restart to apply',
   思考中: 'Thinking',
   已思考: 'Thought',
   '{n} 秒': '{n}s',

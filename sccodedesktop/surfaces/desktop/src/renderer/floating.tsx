@@ -28,6 +28,8 @@ interface Props {
   readonly inside?: boolean;
   /** Its left edge in line with that of what it is about, as a dialog's always is; else the right ones are. */
   readonly begin?: boolean;
+  /** At its right instead of under it. */
+  readonly beside?: boolean;
   readonly children: ReactNode;
 }
 
@@ -39,7 +41,7 @@ const windowOf = (at: At): Room | undefined => {
   return its === undefined ? undefined : { left: Math.max(its.left, page.left), top: Math.max(its.top, page.top), right: Math.min(its.right, page.right), bottom: Math.min(its.bottom, page.bottom) };
 };
 
-export function Floating({ at, onClose, className, role, label, first, onKeyDown, inside = false, begin = role === 'dialog', children }: Props) {
+export function Floating({ at, onClose, className, role, label, first, onKeyDown, inside = false, begin = role === 'dialog', beside = false, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const back = useRef<Element | null>(document.activeElement);
   useLayoutEffect(() => {
@@ -55,13 +57,13 @@ export function Floating({ at, onClose, className, role, label, first, onKeyDown
       const room = its !== undefined && its.bottom - its.top >= height + 16 ? its : PAGE();
       const pointer = !(at instanceof Element);
       const from: Room = pointer ? { left: at.x, top: at.y, right: at.x, bottom: at.y } : at.getBoundingClientRect();
-      const { x, y } = placed({ from, size: { width, height }, room, pointer, begin });
+      const { x, y } = placed({ from, size: { width, height }, room, pointer, begin, beside });
       element.style.left = `${String(x)}px`;
       element.style.top = `${String(y)}px`;
       // It grows out of what it is about.
-      const out = pointer ? from.left : (from.left + from.right) / 2;
+      const out = pointer ? from.left : beside ? x : (from.left + from.right) / 2;
       element.style.setProperty('--from-x', `${String(Math.round(Math.max(0, Math.min(width, out - x))))}px`);
-      element.style.setProperty('--from-y', y < from.top ? '100%' : '0');
+      element.style.setProperty('--from-y', beside ? `${String(Math.round((from.top + from.bottom) / 2 - y))}px` : y < from.top ? '100%' : '0');
     };
     put();
     const grows = role === 'dialog' ? new ResizeObserver(put) : undefined;
