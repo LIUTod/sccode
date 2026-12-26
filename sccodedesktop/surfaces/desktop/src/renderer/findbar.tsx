@@ -67,6 +67,8 @@ const ALL = 'find';
 const NOW = 'find-now';
 /** The most places marked at once. */
 const MOST = 2000;
+/** So long a key may wait for the entries to be made ready to be counted in. */
+const SLICE_MS = 5;
 const canMark = (): boolean => typeof CSS !== 'undefined' && 'highlights' in CSS;
 
 const readIn = (row: Element, query: string): Read => ({ ...wordsOn(row, [query]), folded: opener(row) !== undefined });
@@ -93,27 +95,33 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
 
   // The key typed is on screen first; what it finds comes after it.
   const wanted = useDeferredValue(query.trim());
-  // What each entry holds by its words, drawn or not: counted once for each entry and query.
+  /** The entries made ready to be counted in, where that took longer than a key may wait. */
+  const [made, setMade] = useState<readonly Findable[]>();
+  // What each entry holds by its words, drawn or not: counted once for each entry and query; undefined until they are ready.
   const held = useMemo(() => {
     const found = new Map<string, number>();
     if (wanted === '') return found;
+    const until = performance.now() + SLICE_MS;
+    if (made !== entries && countIn.ready(entries, 0, () => performance.now() < until) < entries.length) return undefined;
     for (const entry of entries) {
       const n = countIn(entry, wanted);
       if (n > 0) found.set(entry.key, n);
     }
     return found;
-  }, [entries, wanted]);
+  }, [entries, wanted, made]);
 
-  // Made ready while the person has yet to type: over a long session that is more than one key's time.
+  // Made ready a little at a time, while there is nothing else to do: before the person types too.
+  const counted = held !== undefined;
   useEffect(() => {
     let at = 0;
     const go = (time: IdleDeadline): void => {
       at = countIn.ready(entries, at, () => time.timeRemaining() > 1);
       if (at < entries.length) waiting = requestIdleCallback(go);
+      else if (!counted) setMade(entries);
     };
     let waiting = requestIdleCallback(go);
     return () => cancelIdleCallback(waiting);
-  }, [entries]);
+  }, [entries, counted]);
 
   // The entries on screen are read where they are drawn; afterwards only those that change.
   useLayoutEffect(() => {
@@ -158,6 +166,7 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
   const hits = useMemo(
     () =>
       entries.flatMap((entry) => {
+        if (held === undefined) return [];
         const read = ranges.current.get(entry.key);
         const its = held.get(entry.key) ?? 0;
         return Array.from({ length: read === undefined ? its : read.folded ? Math.max(read.places.length, its) : read.places.length }, (_, n) => ({ key: entry.key, n }));
@@ -178,16 +187,20 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
   };
 
   // The first hit for new words: the one nearest to what is being read.
+  const begun = useRef<string>(undefined);
   useLayoutEffect(() => {
     const box = chat.current;
-    if (wanted === '' || box === null) return setAt(undefined);
+    if (begun.current === wanted) return;
+    begun.current = undefined;
+    if (wanted === '' || held === undefined || box === null) return setAt(undefined);
+    begun.current = wanted;
     const end = box.getBoundingClientRect().bottom;
     // Those seen; of what is closed, where its line shows the words.
     const shown = (place: Range | Element): boolean => !(place instanceof Element) || occurrences(place.textContent, [wanted]).length > 0;
     const all = entries.flatMap((entry) => (ranges.current.get(entry.key)?.places ?? []).flatMap((place, n) => (shown(place) ? [{ key: entry.key, n, top: place.getBoundingClientRect().top }] : [])));
     const first = all[nearestHit(all.map((one) => one.top), end - box.clientHeight * 0.3)] ?? [...held.keys()].map((key) => ({ key, n: 0 })).at(-1);
     goTo(first === undefined ? undefined : { key: first.key, n: first.n });
-  }, [wanted]);
+  }, [wanted, counted]);
 
   // Goes to a hit once its entry is drawn, opening what is folded over it; marks them all.
   useLayoutEffect(() => {
@@ -270,7 +283,7 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
       <Icon name="search" />
       <input ref={input} type="text" value={query} aria-label={t('查找本会话')} placeholder={t('查找本会话')} spellCheck={false} onChange={(event) => setQuery(event.target.value)} />
       <span className="cnt" role="status">
-        {wanted === '' ? '' : hits.length === 0 ? t('无结果') : `${String(place + 1)}/${String(hits.length)}`}
+        {wanted === '' || !counted ? '' : hits.length === 0 ? t('无结果') : `${String(place + 1)}/${String(hits.length)}`}
       </span>
       <button type="button" className="icon" aria-label={t('上一处')} title={t('上一处（Shift+Enter）')} disabled={hits.length === 0} onClick={() => step(-1)}>
         <Icon name="up" />

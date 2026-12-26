@@ -529,6 +529,23 @@ describe('finding words that colours, bold or a link run through', () => {
     }
     page.root.removeChild(place);
   });
+
+  it('leaves a key typed as the bar is opened no wait for a long conversation to be counted: the number is there once it is', async () => {
+    const TURNS = 60;
+    const { place, count, first, next } = await finding('t', ...Array.from({ length: TURNS }, (_, at) => [...begins(at + 1), ...says(`${'Other words.\n\n'.repeat(10)}A shrike.`), ends(at + 1)]).flat());
+    let now = 0;
+    // Each entry takes a while to be made ready.
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 1));
+    const typed = await first('shrike');
+    clock.mockRestore();
+    expect([(place.querySelector('.findbar input') as unknown as HTMLInputElement).value, typed]).toEqual(['shrike', '']);
+    await settled();
+    expect(count().split('/')[1]).toBe(String(TURNS));
+    expect((await next()).split('/')[1]).toBe(String(TURNS));
+    // By now it takes no time.
+    expect((await first('shr')).split('/')[1]).toBe(String(TURNS));
+    page.root.removeChild(place);
+  });
 });
 
 describe('words a session is opened at', () => {
