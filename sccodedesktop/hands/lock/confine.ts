@@ -36,9 +36,9 @@ export interface Confinement {
 /** A string as Seatbelt's profile language writes it. */
 const quoted = (text: string): string => `"${text.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
 
-/** What is not to be read stays where it is; in a wall it does anyway. */
+/** What is not to be read, or never to be written, stays where it is; in a wall it does anyway. */
 function held(places: Places): string[] {
-  const kept = places.unreadable.filter((path) => !places.walls.some((wall) => inside(path, wall)));
+  const kept = [...places.unreadable, ...(places.forbidden ?? [])].filter((path) => !places.walls.some((wall) => inside(path, wall)));
   if (kept.length === 0) return [];
   const above = new Set(kept.flatMap((path) => foldersAbove(path)));
   return [
@@ -52,8 +52,8 @@ const LISTS_WHAT_RUNS = ['/bin/ps', '/usr/bin/top'];
 /**
  * The Seatbelt profile. Everything is allowed, then every file write denied; then the table's entries, least specific
  * first, each allowing or denying writes again, so the most specific one wins (later rules win in Seatbelt). Then the
- * folders above the home may not be renamed, the keys may not be read, nor what the person keeps from being read be
- * carried off to a name that may (but for the file the shut-in writer renames, `disk.ts`), the service may not be reached (connecting is
+ * folders above the home may not be renamed, the keys may not be read, nor what the person keeps from being read, or
+ * written, be carried off to a name that may (but for the file the shut-in writer renames, `disk.ts`), the service may not be reached (connecting is
  * neither a read nor a write), and nothing is handed to a process outside the sandbox through AppleEvents or
  * LaunchServices (`open`, `osascript`). Paths must be real: Seatbelt sees
  * `/private/var/…`, never the `/var/…` link.

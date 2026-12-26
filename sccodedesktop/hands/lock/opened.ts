@@ -116,7 +116,9 @@ export function refusedIn(text: string, places: Places, user = homedir()): reado
 export function refusedSaid(text: string, places: Places, user = homedir()): string | undefined {
   const refused = refusedIn(text, places, user);
   if (refused.length === 0) return undefined;
+  // Where a rule of the person's forbids it, no folder named opens it, and it may be in the project.
+  const never = refused.every((path) => (places.forbidden ?? []).some((folder) => inside(path, folder)));
   // The folder it is in, or itself: one the program makes when it first starts.
-  const opens = refused.some((path) => isOwn(dirname(path), user) || (isOwn(path, user) && statSync(path, { throwIfNoEntry: false })?.isFile() !== true));
-  return `(the lock lets nothing be written at ${refused.join(' and ')}, outside the project${opens ? '; writable opens the folders it names' : ''})`;
+  const opens = !never && refused.some((path) => isOwn(dirname(path), user) || (isOwn(path, user) && statSync(path, { throwIfNoEntry: false })?.isFile() !== true));
+  return `(the lock lets nothing be written at ${refused.join(' and ')}${never ? '' : ', outside the project'}${opens ? '; writable opens the folders it names' : ''})`;
 }

@@ -229,8 +229,10 @@ export function lockOf(setup: LockSetup): Lock {
 function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Action, signal: AbortSignal, again: boolean): Promise<Decision> } {
   const { confinement } = setup;
   const placesNow = (rules = setup.rules?.() ?? []): Places => {
-    const kept = rules.flatMap((rule) => (rule.deny === 'read' && rule.path !== undefined ? [real(rule.path)] : []));
-    return kept.length === 0 ? setup.places : { ...setup.places, unreadable: [...setup.places.unreadable, ...kept] };
+    const never = (what: 'read' | 'write'): string[] => rules.flatMap((rule) => (rule.deny === what && rule.path !== undefined ? [real(rule.path)] : []));
+    const [read, written] = [never('read'), never('write')];
+    if (read.length + written.length === 0) return setup.places;
+    return { ...setup.places, unreadable: [...setup.places.unreadable, ...read], ...(written.length === 0 ? {} : { forbidden: [...(setup.places.forbidden ?? []), ...written] }) };
   };
 
   /** The table a command is shut in to: with the folders opened to it, and those a rule of the person's opens to all. Python keeps the one it began with, and what it holds. */

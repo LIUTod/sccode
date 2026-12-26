@@ -55,7 +55,8 @@ export async function editing({ project, folders, places }: Pick<Restoring, 'pro
   const root = path.includes('\0') ? undefined : holderOf(path, [project, ...folders]);
   if (root === undefined || path === root) return refused('it is not a file of the project');
   if (inside(path, join(root, '.git'))) return refused("it is git's own");
-  if (writeVerdict(path, places) !== 'writable' || !readable(path, places)) return refused('it is kept out of reach');
+  // A rule of theirs that forbids writing is about the agent.
+  if (writeVerdict(path, { ...places, forbidden: [] }) !== 'writable' || !readable(path, places)) return refused('it is kept out of reach');
 
   // The agent may be changing it just now: what is there is looked at once that is done.
   return oneAtATime(path, async () => {

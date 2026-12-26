@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { check, writeLine } from '@sccode/home/format';
-import { openHome } from '@sccode/home/store';
+import { addRule, openHome } from '@sccode/home/store';
 import { hashOf, oneAtATime, real, type Confinement } from '@sccode/hands';
 import type { Answer, Model } from '@sccode/kernel';
 
@@ -72,6 +72,13 @@ describe('a file changed by hand', () => {
     const lines = session.lines().length;
     expect(await edit('run.sh', 'echo 1\necho 3')).toEqual({ hash: hashOf('echo 1\r\necho 3\r\n') });
     expect(session.lines().length).toBe(lines);
+  });
+
+  it('also where a rule of theirs forbids writing: that is about the agent', async () => {
+    const { root, edit, at, read } = setup([], { 'settled.md': 'one\n' });
+    addRule(openHome(join(root, '.sccode'), APP_SEED), { deny: 'write', path: at('settled.md') });
+    expect(await edit('settled.md', 'two')).toEqual({ hash: hashOf('two\n') });
+    expect(read('settled.md')).toBe('two\n');
   });
 
   it('while something else is changing it, waits for that, and is not written over it', async () => {

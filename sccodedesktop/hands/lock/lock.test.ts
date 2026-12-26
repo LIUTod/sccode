@@ -335,6 +335,32 @@ describe('the lock\'s decisions', () => {
     expect(lock.places.unreadable).toEqual([...places.unreadable, diary]);
   });
 
+  it('a folder the person forbids writing in: refused to the hand in every mode, and closed to what commands write, unlocked ones too, whatever in it is open otherwise', async () => {
+    const { root, user, project, places } = world();
+    const rules: Rule[] = [];
+    const lock = (mode: Mode) => lockOf({ places: { ...places, scratch: [join(root, 'passing')] }, confinement: working, mode: () => mode, ask: async () => true, rules: () => rules });
+    /** What a command's table says of each. */
+    const said = async (mode: Mode, unconfined: boolean, ...paths: string[]): Promise<string[]> => {
+      const { within } = await lock(mode).check({ kind: 'run', command: 'make', unconfined, shell: { cwd: project } }, signal);
+      return paths.map((path) => writeVerdict(path, within!));
+    };
+    const [inIt, beside] = [join(project, 'private', 'new', 'a.txt'), join(project, 'privately.txt')];
+    expect(await said('ask', false, inIt, beside)).toEqual(['writable', 'writable']);
+    rules.push({ deny: 'write', path: join(project, 'private') });
+    for (const mode of ['ask', 'trust'] as const) {
+      expect(await lock(mode).check({ kind: 'write', path: inIt }, signal)).toMatchObject({ allow: false, rule: 'yours' });
+      for (const unconfined of [false, true]) expect([mode, unconfined, await said(mode, unconfined, inIt, beside)]).toEqual([mode, unconfined, ['outside', 'writable']]);
+    }
+    // What a terminal, Python and the outside services are started with.
+    expect(writeVerdict(inIt, lock('ask').places)).toBe('outside');
+
+    // One that holds the project, the caches and a passing folder; and a rule that would open one in it to commands.
+    rules.push({ deny: 'write', path: root }, { allow: 'write', path: join(user, '.tool'), opens: true });
+    mkdirSync(join(user, '.tool'));
+    const all = [beside, join(user, '.npm', 'x'), join(root, 'passing', 'x'), join(user, '.tool', 'x')];
+    for (const unconfined of [false, true]) expect([unconfined, await said('ask', unconfined, ...all)]).toEqual([unconfined, all.map(() => 'outside')]);
+  });
+
   it('starting the services a project\'s own file names is the person\'s to say in every mode, trust too; read-only does not start them', async () => {
     const starts = { kind: 'services', what: 'tracker: npx tracker-mcp', changed: false } as const;
     for (const mode of ['ask', 'trust'] as const) {
@@ -736,12 +762,20 @@ describe('shutting commands in', () => {
       '(deny file-write-unlink (require-all (subpath "/work/project/private/diary") (require-not (regex #"/\\.sccode-[0-9a-f]+$"))))',
     ]);
     expect(profile.join('\n')).not.toContain('file-write-unlink');
+    // One never to be written stays, too; nothing in it is open, and nothing of the work after it opens it again.
+    const never = seatbeltProfile(unlocked({ ...places, forbidden: ['/work/project/db'], writable: [...places.writable, '/work/project/db/cache'] }, 'darwin')).split('\n');
+    expect(never.filter((line) => line.includes('/work/project'))).toEqual([
+      '(allow file-write* (subpath "/work/project"))',
+      '(deny file-write* (subpath "/work/project/db"))',
+      '(deny file-write-unlink (literal "/work/project") (literal "/work") (literal "/"))',
+      '(deny file-write-unlink (require-all (subpath "/work/project/db") (require-not (regex #"/\\.sccode-[0-9a-f]+$"))))',
+    ]);
     expect(seatbeltProfile({ ...places, writable: ['/a "quoted"\\path'] })).toContain('(subpath "/a \\"quoted\\"\\\\path")');
   });
 
   it.skipIf(process.platform !== 'darwin')('Seatbelt accepts the profiles it is given (the system compiles them before applying)', () => {
     const real = placesFor({ project: folder('profile'), home: join(folder('profile-home'), '.sccode') });
-    for (const table of [real, readOnly(real), unlocked(real), looking(real, [join(real.writable[0]!, '.env')]), { ...real, unreadable: [...real.unreadable, join(real.writable[0]!, 'diary')] }]) {
+    for (const table of [real, readOnly(real), unlocked(real), looking(real, [join(real.writable[0]!, '.env')]), { ...real, unreadable: [...real.unreadable, join(real.writable[0]!, 'diary')], forbidden: [join(real.writable[0]!, 'db')] }]) {
       const ran = spawnSync('/usr/bin/sandbox-exec', ['-p', seatbeltProfile(table), '/usr/bin/true'], { encoding: 'utf8' });
       // Either it ran, or (inside another sandbox) only applying it was refused: never a syntax error.
       expect([ran.status, ran.stderr]).toSatisfy(([status, stderr]: [number, string]) => status === 0 || stderr.includes('sandbox_apply'));
@@ -784,6 +818,11 @@ describe('shutting commands in', () => {
       for (const [at, path] of paths.entries()) expect([name, path, paths.slice(0, at).filter((before) => inside(before, path))]).toEqual([name, path, []]);
     }
     expect(opened).toContain(`--bind ${dirname(root)} ${dirname(root)}`);
+    // Never to be written: read-only, without the lock too, and nothing in it bound otherwise.
+    const db = join(root, 'db');
+    mkdirSync(join(db, 'cache'), { recursive: true });
+    const never = mounts(unlocked({ ...table, writable: [...table.writable, join(db, 'cache')], forbidden: [db] }, 'linux'));
+    expect(never.filter((one) => one.includes(db))).toEqual([`--ro-bind ${db} ${db}`]);
   });
 
   const here = findConfinement();
@@ -904,6 +943,27 @@ describe('shutting commands in', () => {
       const { stdout } = spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8' });
       expect(stdout.trim()).toBe('done');
     }
+  });
+
+  it.skipIf(!here.working)('a folder the person forbids writing in: a command reads what is in it, and changes nothing there, unlocked or not', () => {
+    const { project, places: table } = world();
+    const at = (...path: string[]): string => join(project, ...path);
+    mkdirSync(at('db', 'migrations'), { recursive: true });
+    writeFileSync(at('db', 'migrations', '1.sql'), 'one');
+    writeFileSync(at('settled.md'), 'settled');
+    const rules: Rule[] = [{ deny: 'write', path: at('db', 'migrations') }, { deny: 'write', path: at('settled.md') }];
+    const { places } = lockOf({ places: table, confinement: here, mode: () => 'ask', ask: async () => true, rules: () => rules });
+    for (const within of [places, unlocked(places)]) {
+      const lines = ['echo 2 > db/migrations/2.sql', 'echo x >> db/migrations/1.sql', 'rm db/migrations/1.sql', 'mv db/migrations db/gone', 'rm -rf db/migrations', 'echo x > settled.md', 'echo x > new && mv -f new settled.md', 'rm -f settled.md', 'echo in > db/a.sql', 'cat db/migrations/1.sql settled.md'];
+      const argv = here.wrap(['/bin/sh', '-c', `cd "${project}"; ${lines.join('; ')}`], within);
+      expect(spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8' }).stdout).toBe('onesettled');
+      expect([existsSync(at('db', 'migrations', '2.sql')), existsSync(at('db', 'gone')), existsSync(at('db', 'a.sql'))]).toEqual([false, false, true]);
+    }
+    // The folder it is in stays where it is too, but for bwrap: moved, what is in it would be open under another name.
+    if (here.kind !== 'seatbelt') return;
+    const argv = here.wrap(['/bin/sh', '-c', `mv "${at('db')}" "${at('db-2')}"`], places);
+    spawnSync(argv[0]!, argv.slice(1));
+    expect(existsSync(at('db-2'))).toBe(false);
   });
 
   it.skipIf(!here.working)('the service cannot be reached from inside, by any name; the channel a session gives its commands can', async () => {

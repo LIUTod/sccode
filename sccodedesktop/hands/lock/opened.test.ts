@@ -156,5 +156,7 @@ describe('what a program was kept from writing', () => {
     // Not offered for what a shell reads as it starts, nor where something starts from.
     expect(refusedSaid(`sh: ${join(user, '.zshrc')}: Operation not permitted`, places, user)).toBe(`(the lock lets nothing be written at ${join(user, '.zshrc')}, outside the project)`);
     expect(refusedSaid(`sh: ${join(user, '.ssh', 'config')}: Operation not permitted`, places, user)).not.toContain('writable opens');
+    // A rule of the person's forbids it: in the project or not, and no folder named opens it.
+    expect(refusedSaid(`sh: ${join(own, 'x')}: Operation not permitted`, { ...places, forbidden: [own] }, user)).toBe(`(the lock lets nothing be written at ${join(own, 'x')})`);
   });
 });

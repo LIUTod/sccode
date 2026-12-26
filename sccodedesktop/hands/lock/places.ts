@@ -7,6 +7,8 @@
  * Caches are here, not in scratch, because what lands in them runs later in other projects: read-only closes them.
  * - scratch: temporary folders, nobody's work; read-only still lets a command write here.
  * - kept: in what may be written, what may not: it is asked about like any other place outside.
+ * - forbidden: where a rule of the person's forbids writing. Nothing in it may be written, whatever is said here of what
+ * it holds, by what runs without the lock either.
  * - opened: folders outside the project the person opened to what commands run (`opened.ts`). Nothing brings back what
  * is deleted there.
  * - walls: the whole sccode home — the record, the notes and seed (they change only through their own hands), the
@@ -37,6 +39,7 @@ export interface Places {
   readonly writable: readonly string[];
   readonly scratch: readonly string[];
   readonly kept?: readonly string[];
+  readonly forbidden?: readonly string[];
   readonly opened?: readonly string[];
   readonly walls: readonly string[];
   readonly fixed: readonly string[];
@@ -204,10 +207,12 @@ export type Kind = 'wall' | 'writable' | 'scratch';
 
 /** Every entry of the table with its kind, least specific first; at the same path a wall comes last, so it wins. */
 export function entries(places: Places): { readonly path: string; readonly kind: Kind | 'kept' }[] {
+  const forbidden = places.forbidden ?? [];
+  const open = (path: string): boolean => !forbidden.some((folder) => inside(path, folder));
   const all = [
-    ...places.scratch.map((path) => ({ path, kind: 'scratch' as const })),
-    ...[...places.writable, ...(places.opened ?? [])].map((path) => ({ path, kind: 'writable' as const })),
-    ...(places.kept ?? []).map((path) => ({ path, kind: 'kept' as const })),
+    ...places.scratch.filter(open).map((path) => ({ path, kind: 'scratch' as const })),
+    ...[...places.writable, ...(places.opened ?? [])].filter(open).map((path) => ({ path, kind: 'writable' as const })),
+    ...[...(places.kept ?? []), ...forbidden].map((path) => ({ path, kind: 'kept' as const })),
     ...places.walls.map((path) => ({ path, kind: 'wall' as const })),
   ];
   const rank = { scratch: 0, writable: 1, kept: 2, wall: 3 };
