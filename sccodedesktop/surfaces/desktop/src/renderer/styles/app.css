@@ -709,7 +709,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .named > * { flex: 0 1 auto; min-width: min(2.5em, var(--signs) * 0.4em); overflow: hidden; text-overflow: ellipsis; font: inherit; }
 .named > b { flex-shrink: 100000; }
 .named > .alike { flex-shrink: 10000000000; min-width: min(1em, var(--signs) * 0.4em); }
-.named > i { flex: none; }
+.named > :is(i, .whole) { flex: none; }
 .list .why { font-size: 12px; color: var(--fg-3); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .st { font-size: 12px; color: var(--fg-2); white-space: nowrap; flex: none; }
 .st.wait { color: var(--wait); font-weight: 500; }

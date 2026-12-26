@@ -9,13 +9,15 @@ import type { Pieces } from './historyrows.ts';
 
 /** So few signs that they are drawn whole are not given more room than they take. */
 const signs = (words: string): CSSProperties => ({ '--signs': [...words].length }) as CSSProperties;
+/** A name so short that nothing of it would be left beside the mark of the cut (src, docs): it stands whole. */
+const SHORT = 4;
 
 /** `before` and `after`: the words around it, which are never cut. */
 export function Named({ of: [name, alike = '', own], className, title, before = '', after = '' }: { readonly of: Pieces; readonly className?: string; readonly title?: string; readonly before?: string; readonly after?: string }) {
   return (
     <span className={className === undefined ? 'named' : `named ${className}`} title={title}>
       {before === '' ? null : <i>{before}</i>}
-      <b style={signs(name)}>{name}</b>
+      <b className={[...name].length > SHORT ? undefined : 'whole'} style={signs(name)}>{name}</b>
       {own === undefined ? null : <i> — </i>}
       {/* Cut at its beginning, so that its end stands at what follows it. */}
       {alike === '' ? null : (
