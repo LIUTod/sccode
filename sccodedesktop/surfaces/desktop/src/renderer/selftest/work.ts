@@ -78,6 +78,8 @@ async function everyday({ step }: Walk): Promise<void> {
   // Steps about more than files: a note with its kind, a record searched, a member with a way to its session, a schedule, a goal.
   await ask('步骤：其他。重试放在请求级，不要放在连接级，GET 和 HEAD 才重试。');
   await until(() => (approveAll(), !running() && present('.capsule .pick.goal.out')), 40_000);
+  // The line of the goal's last round stands a moment longer: the steps are those of the turn before it.
+  await until(() => !present('.chat .turn-line'), 5000);
   await pause(300);
   const others = [...document.querySelectorAll<HTMLElement>('.stretch-line')].at(-1);
   others?.click();
