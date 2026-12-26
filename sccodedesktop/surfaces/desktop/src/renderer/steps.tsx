@@ -562,17 +562,21 @@ export function useShared(given: Pick<Shared, 'session' | 'project' | 'asking'>)
   return { ...given, live: true, awaited, answers };
 }
 
-/** What a command printed, or prints: as tall whatever comes, the newest at its foot, and gone back through by scrolling. */
+/**
+ * What a command printed, or prints: as tall whatever comes, the newest at its foot, and gone back through by scrolling.
+ * While it runs nothing is said of having none: what it printed before the window was open is not known here.
+ */
 function Printing({ session, call }: { readonly session: string; readonly call: CallView }) {
   const now = work.use(({ tails }) => tails[`${session}:${call.id}`]);
   const held = useRef('');
   if (now !== undefined) held.current = now;
-  const text = settled(now ?? (call.result === undefined ? held.current : printedOf(call).output)).replace(/\s+$/, '');
+  const over = call.result === undefined ? undefined : printedOf(call);
+  const text = settled(now ?? over?.output ?? held.current).replace(/\s+$/, '');
   const box = useRef<HTMLPreElement>(null);
   useEffect(() => (box.current === null ? undefined : keepAtEnd(box.current)), []);
   return (
     <pre className="tail-box whole" ref={box} tabIndex={0} aria-label={t('输出')}>
-      <span>{text === '' ? t('没有输出') : <Inked text={text} />}</span>
+      <span>{text !== '' ? <Inked text={text} /> : over === undefined ? null : over.job === undefined ? t('没有输出') : t('在后台运行，结束时告知模型。')}</span>
     </pre>
   );
 }
