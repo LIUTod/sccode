@@ -303,6 +303,26 @@ describe('the model', () => {
     expect(asked).toEqual(['thinking new', 'mode new']);
   });
 
+  it('what the person chooses in a new session while it is being given what new ones start with stays; pressed to and fro, the last holds', async () => {
+    window({ defaults: { thinking: 'high', mode: 'careful' } });
+    const { actions, getState } = await import('./store.ts');
+    const port = attach();
+    const asked: string[] = [];
+    const said = { settings: models('a', 'a'), open: fresh('new') };
+    const heard = (one: Asked): undefined => void (['thinking', 'mode'].includes(one.kind) && asked.push(`${one.kind} ${String((one as { mode?: string }).mode ?? (one as { level?: string }).level)}`));
+    await answers(port, { said });
+    const made = actions.newSession('/work');
+    // The service is slow to take the first of them: they press the permission meanwhile, more than once.
+    await answers(port, { said, held: ({ kind }) => kind === 'thinking' || kind === 'mode', wrong: heard });
+    const pressed = ['ask', 'trust', 'careful', 'trust'].map((mode) => actions.choose('mode', mode));
+    await answers(port, { said, wrong: heard });
+    await Promise.all([made, ...pressed]);
+    // The window's own first, then theirs in the order they were pressed.
+    expect(asked.filter((one) => one.startsWith('mode'))).toEqual(['mode careful', 'mode ask', 'mode trust', 'mode careful', 'mode trust']);
+    expect(asked.filter((one) => one.startsWith('thinking'))).toEqual(['thinking high']);
+    expect(getState().sessions['new']).toMatchObject({ mode: 'trust', thinking: 'high' });
+  });
+
   it('taken away: the next words open the choice, and nothing goes out', async () => {
     const { actions, BENCH, getState, modelIn } = await opened(['a']);
     const port = attach();

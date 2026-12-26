@@ -849,6 +849,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* What the row has no room for gives way in steps (`inputroom.ts`): what each choice is for, the model's service where its name says enough,
    the goal's word, the permission's word. The model's name stays whole until the last step, then gives way before its end. */
 .controls > .pick { flex: none; }
+.controls.unread-yet > .pick { visibility: hidden; }
 .pick .sep, .pick .dim, .pick.model .whose { color: var(--fg-3); }
 .pick.model .name { white-space: pre; }
 .controls[data-room] .pick .dim { display: none; }

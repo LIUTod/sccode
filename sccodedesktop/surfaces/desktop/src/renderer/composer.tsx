@@ -943,7 +943,8 @@ export function Composer() {
         )}
         {goal === undefined ? null : <GoalLine session={active} draft={goal} onChange={(change) => setChip({ kind: 'goal', name: '', goal: { ...(draftOf(active).chip?.goal ?? goal), ...change } })} onEnter={() => send()} onLeave={goal.stood === undefined ? undefined : dropChip} />}
         {key !== undefined || onCard ? null : (
-        <div className="controls" ref={setBar}>
+        // Its model and permission are not known before its record is read: the keys wait for them, with nothing on them that may be wrong.
+        <div className={active !== BENCH && session === undefined ? 'controls unread-yet' : 'controls'} ref={setBar}>
           <button
             type="button"
             className="round add"

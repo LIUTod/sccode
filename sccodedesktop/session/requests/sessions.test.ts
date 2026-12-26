@@ -599,6 +599,81 @@ describe('what is going on', () => {
   });
 });
 
+describe('what the person lets a session do', () => {
+  type Opened = Extract<Response, { lines: unknown }>;
+  type At = Awaited<ReturnType<typeof setup>> & { readonly session: string; readonly trust: () => Promise<unknown>; readonly say: (text: string) => Promise<void> };
+  const ways: Readonly<Record<string, (at: At) => Promise<unknown>>> = {
+    'chosen before anything was said': async ({ trust, say }) => (await trust(), say('one')),
+    'chosen after a turn': async ({ trust, say }) => (await say('one'), trust()),
+    'chosen after a turn, which is undone': async ({ ask, session, trust, say }) => (await say('one'), await trust(), await say('two'), ask({ kind: 'undo', session, turn: 0 })),
+    'chosen, and what came before set aside': async ({ ask, session, trust, say }) => (await say('one'), await trust(), await say('two'), await ask({ kind: 'compact', session }), say('three')),
+    'chosen, its tab closed and opened again': async ({ ask, session, trust, say }) => (await say('one'), await trust(), await ask({ kind: 'close', session }), ask({ kind: 'open', session })),
+    'chosen, and a goal worked on after it': async ({ ask, session, trust, say }) => (await say('one'), await trust(), await ask({ kind: 'goal', session, set: { text: 'Cover it', budget: { turns: 1 }, auto: true } })),
+  };
+  for (const [way, go] of Object.entries(ways)) {
+    it(`${way}: it is so when sccode was left and begins again, and is not asked for a second time`, async () => {
+      const its = await setup(() => said('Done.'));
+      const { session } = await its.ask<Opened>({ kind: 'open', project: its.project });
+      // As the window does with a new one.
+      await its.ask({ kind: 'mode', session, mode: 'careful' });
+      const say = async (text: string): Promise<void> => {
+        const before = its.notices.length;
+        await its.ask({ kind: 'send', session, text });
+        await until(() => its.notices.slice(before).some((notice) => notice.notice === 'turn' && notice.session === session && !notice.running));
+      };
+      await go({ ...its, session, say, trust: () => its.ask({ kind: 'mode', session, mode: 'trust' }) });
+      await its.host.close();
+      const again = its.asking(its.open());
+      expect((await again<Opened>({ kind: 'open', session })).mode).toBe('trust');
+    });
+  }
+  it('changed over and over while a turn runs, between turns and as one ends: the last of each is what holds, then and when it begins again', async () => {
+    let wait = held();
+    const its = await setup((request, signal) => wait.answering(request, signal));
+    await its.ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' }, other: { protocol: 'anthropic', model: 'o' } } } });
+    const { session } = await its.ask<Opened>({ kind: 'open', project: its.project });
+    const modes = ['careful', 'ask', 'trust'] as const;
+    /** Pressed one after another, none waited for, as somebody does who clicks to and fro. */
+    const pressed = async (times: number, last: (typeof modes)[number], name: string): Promise<void> => {
+      const all = Array.from({ length: times }, (_, n) => [its.ask({ kind: 'mode', session, mode: modes[n % 3] }), its.ask({ kind: 'model', session, name: n % 2 === 0 ? 'other' : 'main' })]).flat();
+      await Promise.all([...all, its.ask({ kind: 'mode', session, mode: last }), its.ask({ kind: 'model', session, name })]);
+    };
+    const now = async (ask: typeof its.ask) => (({ mode, model }) => [mode, model])(await ask<Opened>({ kind: 'open', session }));
+    for (const [turn, last, name] of [[1, 'trust', 'other'], [2, 'careful', 'main'], [3, 'trust', 'other']] as const) {
+      wait = held();
+      const before = its.notices.length;
+      const ended = (): boolean => its.notices.slice(before).some((notice) => notice.notice === 'turn' && notice.session === session && !notice.running);
+      void its.ask({ kind: 'send', session, text: String(turn) });
+      await pressed(7, modes[turn % 3]!, 'main');
+      await until(() => its.notices.slice(before).some((notice) => notice.notice === 'turn' && notice.session === session && notice.running));
+      const more = pressed(20, last, name);
+      wait.letGo();
+      await more;
+      expect(await now(its.ask)).toEqual([last, name === 'main' ? 'main (m)' : 'other (o)']);
+      await until(ended);
+      expect(await now(its.ask)).toEqual([last, name === 'main' ? 'main (m)' : 'other (o)']);
+    }
+    await its.host.close();
+    expect(await now(its.asking(its.open()) as typeof its.ask)).toEqual(['trust', 'other (o)']);
+  });
+  it('chosen while a turn runs, and sccode is gone before that has ended', async () => {
+    const wait = held();
+    const its = await setup(wait.answering);
+    const { session } = await its.ask<Opened>({ kind: 'open', project: its.project });
+    await its.ask({ kind: 'mode', session, mode: 'careful' });
+    void its.ask({ kind: 'send', session, text: 'one' });
+    await until(() => its.notices.some((notice) => notice.notice === 'turn' && notice.session === session && notice.running));
+    await its.ask({ kind: 'mode', session, mode: 'trust' });
+    // The record as the disk has it now, put back once this host is gone.
+    const record = sessionFolder(its.home, session).records;
+    const cut = readFileSync(record);
+    wait.letGo();
+    await its.host.close();
+    writeFileSync(record, cut);
+    expect((await its.asking(its.open())<Opened>({ kind: 'open', session })).mode).toBe('trust');
+  });
+});
+
 describe('how the last turn went', () => {
   it('cut off in the middle and not opened since: what it did until then, and that it can go on', async () => {
     const wait = held();

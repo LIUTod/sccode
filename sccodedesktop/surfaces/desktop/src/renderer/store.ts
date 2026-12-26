@@ -525,12 +525,20 @@ async function read(id: string): Promise<string | undefined> {
   return undefined;
 }
 
-/** What new sessions start with, where it is not what the session has and no one chose that in it. */
-async function asNew(id: string, answer: { readonly lines: readonly Line[]; readonly mode: Mode }): Promise<void> {
+/**
+ * What new sessions start with, where it is not what the session has and no one chose that in it; `like` another
+ * session, what that one has. Sent all at once, before anything can be pressed in it: what the person chooses comes
+ * after it, and holds.
+ */
+async function asNew(id: string, answer: { readonly lines: readonly Line[]; readonly mode: Mode; readonly model: string; readonly thinking?: Thinking | undefined }, like?: SessionState): Promise<void> {
   const chosen = new Set(answer.lines.flatMap((line) => (line.kind === 'set' ? [line.what] : [])));
-  const { thinking, mode } = state.defaults;
-  if (!chosen.has('model') && !modelIn(state, id).gone && thinking !== undefined) await actions.choose('thinking', thinking, id);
-  if (!chosen.has('permission') && mode !== answer.mode) await actions.choose('mode', mode, id);
+  const { gone } = modelIn(state, like?.id ?? id);
+  const { thinking, mode } = like ?? state.defaults;
+  await Promise.all([
+    like !== undefined && !gone && modelName(like.model) !== modelName(answer.model) ? actions.choose('model', modelName(like.model), id) : undefined,
+    !chosen.has('model') && !gone && (like === undefined ? thinking !== undefined : thinking !== answer.thinking) ? actions.choose('thinking', thinking ?? null, id) : undefined,
+    !chosen.has('permission') && mode !== answer.mode ? actions.choose('mode', mode, id) : undefined,
+  ]);
 }
 
 /** Areas that ask the host for something of their own once connected, and again after it came back. */
@@ -728,7 +736,7 @@ export const actions = {
   },
 
   /** A new session in a project: the one in front, unless another is given; a folder is asked for when none is known. */
-  async newSession(project?: string, /** What is typed in that one comes along. */ from?: string, /** The one in front stays there. */ behind = false): Promise<string | undefined> {
+  async newSession(project?: string, /** What is typed in that one comes along. */ from?: string, /** The one in front stays there. */ behind = false, /** With the model, thinking and permission of this one. */ like?: SessionState): Promise<string | undefined> {
     const where = project ?? projectIn(state, state.active) ?? (await bridge.pickFolder());
     if (where === undefined) return undefined;
     const answer = await ask({ kind: 'open', project: where });
@@ -746,7 +754,7 @@ export const actions = {
     const open = state.panels[state.active];
     const sessions = { ...state.sessions, [id]: fromOpen(answer) };
     set({ sessions, tabs: withTab(id, undefined, sessions), ...(behind ? {} : { ...front(id), panels: { ...state.panels, [state.active]: open === undefined || !wide(open.tool) ? open : open.under } }) });
-    await asNew(id, answer);
+    await asNew(id, answer, like);
     return id;
   },
 
@@ -764,12 +772,8 @@ export const actions = {
     const was = state.sessions[id];
     const at = state.tabs.indexOf(id);
     if (was === undefined || at < 0) return undefined;
-    const made = await (project === undefined ? actions.newSession(was.project) : actions.newSession(project, id));
+    const made = await (project === undefined ? actions.newSession(was.project, undefined, false, was) : actions.newSession(project, id, false, was));
     if (made === undefined) return undefined;
-    const now = state.sessions[made]!;
-    if (modelName(was.model) !== modelName(now.model) && !modelIn(state, id).gone) await actions.choose('model', modelName(was.model), made);
-    if (was.thinking !== now.thinking) await actions.choose('thinking', was.thinking ?? null, made);
-    if (was.mode !== now.mode) await actions.choose('mode', was.mode, made);
     set({ tabs: withTab(made, state.tabs.filter((tab) => tab !== made).indexOf(id)) });
     actions.close(id);
     return made;
