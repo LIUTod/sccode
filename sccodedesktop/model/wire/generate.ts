@@ -320,6 +320,7 @@ function flushPart(
       name: part.name,
       arguments: part.arguments,
       extras: part.extras,
+      ...(part.given === undefined ? {} : { given: part.given }),
     };
     const ordinal = message.toolCalls.length;
     message.toolCalls.push(stored as ToolCall);

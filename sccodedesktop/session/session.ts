@@ -1434,10 +1434,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * The record as the model answering now is to see it: another model's thinking taken out
    * (its `opaque` is that service's signature, which no other accepts), and empty words with it; words left with
    * nothing are left out. Who said what is on each line (`model`), or for older lines, the `set model` before them.
+   * So with the id a service gave a call (`given`): the `model` line of the answer the call came in says whose it is.
    * `writing`: a handoff is being written from this line on, and what was said of it is in what is sent.
    */
   const forSpeaker = (lines: readonly Line[], to = speaking, writing = Infinity): Line[] => {
     let before: string | undefined;
+    let answered: string | undefined;
     const out: Line[] = [];
     const said = (line: Line): Line => {
       if (line.kind !== 'said' || line.handoff !== true || line.line < writing) return line;
@@ -1446,6 +1448,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     };
     for (const line of lines) {
       if (line.kind === 'set' && line.what === 'model') before = modelOf(line.to);
+      if (line.kind === 'model') answered = line.standIn?.by ?? line.asked ?? before;
+      if (line.kind === 'call' && line.given !== undefined && answered !== to) {
+        const { given: _given, ...rest } = line;
+        out.push(rest);
+        continue;
+      }
       if (line.kind !== 'said' || line.who !== 'agent' || line.parts === undefined) {
         out.push(said(line));
         continue;

@@ -386,3 +386,22 @@ describe('what check holds the record to', () => {
     expect(check(lines).broken).toEqual(['line 3: a snapshot inside turn 1', 'line 4: a snapshot inside turn 1']);
   });
 });
+
+describe('a field a later version adds to a line', () => {
+  it('is kept with the line, and the record is read, held to its rules and rebuilt as without it', () => {
+    const facts: Draft[] = [
+      session('s'),
+      { kind: 'turn-start', n: 1, after: 0, by: 'person' },
+      { kind: 'said', who: 'person', text: 'Go.' },
+      { kind: 'model', finish: 'calls' },
+      { kind: 'call', id: 'c1.1', tool: 'shell', args: { command: 'ls' } },
+      { kind: 'result', call: 'c1.1', ok: true, text: 'a' },
+      { kind: 'turn-end', n: 1, reason: 'done' },
+    ];
+    const later = record(...facts.map((fact) => ({ ...fact, later: { on: ['a', 1] } }) as unknown as Draft));
+    expect([later.unknown, later.broken, later.torn]).toEqual([[], [], false]);
+    expect(later.lines.every((line) => 'later' in line)).toBe(true);
+    sound(later);
+    expect(rebuild(later)).toEqual(rebuild(record(...facts)));
+  });
+});

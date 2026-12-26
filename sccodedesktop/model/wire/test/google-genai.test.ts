@@ -553,7 +553,7 @@ describe('GoogleGenAIChatProvider', () => {
       // - exactly 3 contents in order (user, model with 2 function_calls, user with 2 function_responses bundled)
       // - both tool results are N:1 packed into ONE user Content
       // - text parts are concatenated into `response.output` (system-reminder + result)
-      // - functionCall / functionResponse never include an `id` field
+      // - functionCall / functionResponse include no `id`: the service gave these calls none
       expect(body['contents']).toEqual([
         { parts: [{ text: 'Calculate 2+3 and 4*5' }], role: 'user' },
         {
@@ -724,7 +724,7 @@ describe('GoogleGenAIChatProvider', () => {
     });
   });
 
-  describe('no id in functionCall or functionResponse', () => {
+  describe('no id in functionCall or functionResponse where the service gave none', () => {
     it('does not include id in functionCall or functionResponse parts', () => {
       const history: Message[] = [
         { role: 'user', content: [{ type: 'text', text: 'Add 2 and 3' }], toolCalls: [] },
@@ -1024,6 +1024,7 @@ describe('GoogleGenAIChatProvider', () => {
           type: 'function',
           id: 'add_call_1',
           name: 'add', arguments: '{"a":2,"b":3}',
+          given: 'call_1',
         },
       ]);
     });
@@ -1055,6 +1056,7 @@ describe('GoogleGenAIChatProvider', () => {
           type: 'function',
           id: 'search_fc_1',
           name: 'search', arguments: '{"q":"test"}',
+          given: 'fc_1',
         },
       ]);
     });

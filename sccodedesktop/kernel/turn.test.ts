@@ -56,6 +56,15 @@ describe('a turn', () => {
     sound(f.facts);
   });
 
+  it('a call has the id of the program, and beside it the one its service gave, where it gave any', async () => {
+    const f = fake([() => answer('', [{ tool: 'shell', args: {}, given: 'fc_1' }, { tool: 'shell', args: {} }, { tool: 'shell', argsText: '{', given: 'fc_2' }]), () => answer('Done.')], [hand('shell', async () => ({ ok: true }))]);
+    await runTurn({ n: 1, after: 0, by: 'person' }, f.world);
+    expect(f.facts.filter((fact) => fact.kind === 'call')).toMatchObject([{ id: 'c1.1', given: 'fc_1' }, { id: 'c1.2' }, { id: 'c1.3', given: 'fc_2' }]);
+    expect(f.facts.filter((fact) => fact.kind === 'call')[1]).not.toHaveProperty('given');
+    expect(f.requests[1]!.messages.flatMap((message) => (message.role === 'assistant' ? message.calls.map((call) => call.given) : []))).toEqual(['fc_1', undefined, 'fc_2']);
+    sound(f.facts);
+  });
+
   it('tells the model plainly when a tool does not exist, when arguments are not JSON, and when they were cut off', async () => {
     const f = fake([() => answer('', [{ tool: 'nope', args: {} }, { tool: 'shell', argsText: '{"command":' }], 'cut'), () => answer('Smaller then.')], [hand('shell', async () => ({ ok: true }))]);
     await runTurn({ n: 1, after: 0, by: 'person' }, f.world);

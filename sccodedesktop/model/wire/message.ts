@@ -42,6 +42,8 @@ export interface ToolCall {
   name: string;
   arguments: string | null;
   extras?: Record<string, unknown> | undefined;
+  /** The id the service gave it, of a service that wants it back; `id` is what a result names the call by here. */
+  given?: string | undefined;
   /**
    * Provider-specific streaming index used to route argument deltas to the
    * correct parallel tool call. Set by streaming providers (OpenAI Chat

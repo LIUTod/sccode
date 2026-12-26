@@ -1075,6 +1075,37 @@ describe('google-genai: what a call is signed with', () => {
   });
 });
 
+describe('google-genai: the id its service gives a call', () => {
+  const calls = (...parts: unknown[]) => sse([{ data: { candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2 } } }]);
+  const person: Said = { role: 'user', who: 'person', parts: [{ type: 'text', text: 'Look.' }], source };
+  const idsIn = (sent: Sent | undefined, of: 'functionCall' | 'functionResponse'): unknown[] =>
+    (sent?.body as { contents: { parts: Record<string, { name: string; id?: string } | undefined>[] }[] }).contents.flatMap((one) => one.parts).flatMap((part) => (part[of] === undefined ? [] : [[part[of].name, 'id' in part[of] ? part[of].id : 'none']]));
+  const googles = { protocol: 'google-genai', model: 'gemini-3-pro', baseUrl: 'https://conf.example', key: 'k' } as const;
+
+  it('goes back as it came with the call and with its result; a call it gave none has none', async () => {
+    const sent = network([calls({ functionCall: { id: 'fc-7/a', name: 'read', args: { path: 'a' } }, thoughtSignature: 'signed' }, { functionCall: { name: 'read', args: { path: 'b' } } }, { functionCall: { id: '', name: 'look', args: {} } }), calls({ text: 'ok' })]);
+    const answer = await ask(googles);
+    if (!('calls' in answer)) throw new Error(JSON.stringify(answer));
+    expect(answer.calls).toEqual([{ tool: 'read', args: { path: 'a' }, given: 'fc-7/a' }, { tool: 'read', args: { path: 'b' } }, { tool: 'look', args: {} }]);
+    const history: Said[] = [
+      person,
+      { role: 'assistant', parts: answer.said, calls: answer.calls.map((call, k) => ({ ...call, args: call.args, id: `c1.${String(k + 1)}` })), source },
+      ...answer.calls.map((_, k): Said => ({ role: 'tool', call: `c1.${String(k + 1)}`, ok: true, parts: [{ type: 'text', text: 'x' }], source })),
+    ];
+    await connect(googles, instant).model.ask(request(history), new AbortController().signal, () => {});
+    const ids = [['read', 'fc-7/a'], ['read', 'none'], ['look', 'none']];
+    expect(idsIn(sent[1], 'functionCall')).toEqual(ids);
+    expect(idsIn(sent[1], 'functionResponse')).toEqual(ids);
+    // Over another protocol there is no place for it.
+    for (const protocol of ['openai', 'openai_responses', 'anthropic'] as const) {
+      const elsewhere = network([json(401, { error: { message: 'no' } })]);
+      await connect({ protocol, model: 'm', baseUrl: 'https://conf.example', key: 'k' }, instant).model.ask(request(history), new AbortController().signal, () => {});
+      expect(JSON.stringify(elsewhere[0]!.body)).toContain('c1_1');
+      expect(JSON.stringify(elsewhere[0]!.body)).not.toContain('fc-7');
+    }
+  });
+});
+
 describe('empty answers, and what a request cost', () => {
   it('thinking only, cut by the output limit: "cut", with the thinking', async () => {
     const { provider, sent } = service([{ parts: [{ type: 'think', think: 'Long thought' }], finish: 'truncated' }]);

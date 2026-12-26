@@ -352,10 +352,11 @@ function outcomeOf(result: GenerateResult, cost: Cost, tools: readonly string[])
   const { said, written } = withoutWritten(came, tools);
   const calls: ProposedCall[] = result.message.toolCalls.map((call) => {
     const text = call.arguments ?? '';
+    const given = call.given === undefined ? {} : { given: call.given };
     try {
-      return { tool: call.name, args: text.trim() === '' ? {} : (JSON.parse(text) as unknown) };
+      return { tool: call.name, args: text.trim() === '' ? {} : (JSON.parse(text) as unknown), ...given };
     } catch {
-      return { tool: call.name, argsText: text };
+      return { tool: call.name, argsText: text, ...given };
     }
   });
   const raw = result.rawFinishReason ?? result.finishReason ?? '';
@@ -415,7 +416,7 @@ function toWire(message: Said, pictures: Prepared): Message {
       return {
         role: 'assistant',
         content: message.parts.flatMap(toContent),
-        toolCalls: message.calls.map((call) => ({ type: 'function', id: call.id, name: nameOf(call.tool), arguments: argumentsOf(call) })),
+        toolCalls: message.calls.map((call) => ({ type: 'function', id: call.id, name: nameOf(call.tool), arguments: argumentsOf(call), ...(call.given === undefined ? {} : { given: call.given }) })),
       };
     case 'tool':
       return { role: 'tool', content: message.parts.flatMap(toContent), toolCalls: [], toolCallId: message.call };

@@ -105,6 +105,20 @@ describe('a connection that keeps failing', () => {
     expect(words(main.asked[2]!)).toContain('Second.');
   });
 
+  it('a call made without a word before it: the id the service of the one gave it is not sent to the other', async () => {
+    const calls = (given: string): Partial<Answer> => ({ said: [], calls: [{ tool: 'shell', args: { command: 'echo hi' }, given }], finish: 'calls' });
+    const main = scripted(say('', calls('fc-main')), key, say('Mine.'));
+    const spare = scripted(say('', calls('fc-spare')), say('It says hi.'));
+    const { session } = start(main, spare);
+    expect(await session.send('One')).toEqual({ reason: 'done' });
+    expect(words(main.asked[1]!)).toContain('fc-main');
+    expect(words(spare.asked[0]!)).not.toContain('fc-main');
+    expect(words(spare.asked[1]!)).toContain('fc-spare');
+    await session.send('Two');
+    expect(words(main.asked[2]!)).toContain('fc-main');
+    expect(words(main.asked[2]!)).not.toContain('fc-spare');
+  });
+
   it('is not left for a question it refused, nor when nothing else was named, or the same', async () => {
     const refused: Failure = { failure: 'refused', kind: 'request', message: '400 · bad schema' };
     const spare = scripted();

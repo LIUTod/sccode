@@ -92,6 +92,8 @@ export interface CallFact extends At {
   readonly args?: unknown;
   /** The arguments as written, when they could not be parsed. */
   readonly argsText?: string;
+  /** The id its model's service gave it, where the service wants it back: sent back unchanged to that model, and to no other. Never the one the record knows it by. */
+  readonly given?: string;
   /** A nested call: made from inside this call (a script running `sccode call`). Recorded, never part of the context. */
   readonly parent?: string;
 }

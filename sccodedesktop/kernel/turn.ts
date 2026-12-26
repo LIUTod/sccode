@@ -145,7 +145,7 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
 
       const step = answer.calls.map((proposed): CallFact & { readonly proposed: ProposedCall } => {
         calls += 1;
-        return { kind: 'call', at: '', id: `c${String(n)}.${String(calls)}`, tool: proposed.tool, ...(proposed.argsText === undefined ? { args: proposed.args } : { argsText: proposed.argsText }), proposed };
+        return { kind: 'call', at: '', id: `c${String(n)}.${String(calls)}`, tool: proposed.tool, ...(proposed.argsText === undefined ? { args: proposed.args } : { argsText: proposed.argsText }), ...(proposed.given === undefined ? {} : { given: proposed.given }), proposed };
       });
       for (const { proposed: _proposed, at: _at, ...call } of step) record(call);
       await runStep(step, answer.finish === 'cut', world, record);

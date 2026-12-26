@@ -20,6 +20,8 @@ export interface ContextCall {
   readonly args: unknown;
   /** The arguments as written, when they could not be parsed. */
   readonly argsText?: string;
+  /** The id its service gave it, sent back with it. */
+  readonly given?: string;
 }
 
 export type Message =
@@ -226,7 +228,7 @@ export function rebuild(read: Read, load?: Loader, upTo?: number): Context {
             messages.push(message);
             step = { message, results: new Map() };
           }
-          const call: ContextCall = { id: line.id, tool: line.tool, args: line.args, ...(line.argsText === undefined ? {} : { argsText: line.argsText }) };
+          const call: ContextCall = { id: line.id, tool: line.tool, args: line.args, ...(line.argsText === undefined ? {} : { argsText: line.argsText }), ...(line.given === undefined ? {} : { given: line.given }) };
           step.message = { ...step.message, calls: [...step.message.calls, call] };
           messages[messages.length - 1] = step.message;
           break;

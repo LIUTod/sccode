@@ -34,12 +34,13 @@ export interface Cost {
   readonly unseen?: readonly Unseen[];
 }
 
-/** A call as the model wrote it. The kernel gives it its id. */
+/** A call as the model wrote it. The kernel gives it its id; `given`: the one its service gave it, where that is wanted back. */
 export interface ProposedCall {
   readonly tool: string;
   readonly args?: unknown;
   /** The arguments as written, when they could not be parsed (cut off, or not JSON). */
   readonly argsText?: string;
+  readonly given?: string;
 }
 
 /**

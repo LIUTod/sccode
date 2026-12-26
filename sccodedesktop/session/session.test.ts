@@ -345,6 +345,31 @@ describe('the person\'s hand', () => {
     expect(session.lines().filter((line) => line.kind === 'said' && line.who === 'agent').map((line) => (line.kind === 'said' ? line.model : ''))).toEqual(['a (m1)', 'b (m2)', 'a (m1)']);
   });
 
+  it('nor the ids another\'s service gave its calls, with words before them or without; its own come back to it as they were', async () => {
+    const calls = (given: string): Answer['calls'] => [{ ...call('shell', { command: 'echo hi' }), given }];
+    const { session, home, project, model: a } = setup([() => said('', calls('from-a-1')), () => said('Again.', calls('from-a-2')), () => said('One.'), () => said('Three.')], { modelName: 'a (m1)' });
+    const b = scripted([() => said('', calls('from-b')), () => said('Two.')]);
+    const given = (request: Request): unknown[] => request.messages.flatMap((message) => (message.role === 'assistant' ? message.calls.map((one) => one.given) : []));
+    await session.send('one');
+    expect(given(a.requests[2]!)).toEqual(['from-a-1', 'from-a-2']);
+    session.setModel(b, 'b (m2)');
+    await session.send('two');
+    expect(given(b.requests[1]!)).toEqual([undefined, undefined, 'from-b']);
+    session.setModel(a, 'a (m1) thinking=high');
+    await session.send('three');
+    expect(given(a.requests[3]!)).toEqual(['from-a-1', 'from-a-2', undefined]);
+    expect(session.lines().flatMap((line) => (line.kind === 'call' ? [line.given] : []))).toEqual(['from-a-1', 'from-a-2', 'from-b']);
+    sound(session);
+    // Nor in a session that goes on from this one.
+    for (const [modelName, has] of [['a (m1)', ['from-a-1', 'from-a-2', undefined]], ['b (m2)', [undefined, undefined, 'from-b']]] as const) {
+      const next = scripted([() => said('On.')]);
+      const fork = openSession({ home, project, model: next, modelName, from: { session: session.id, turn: 2 }, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC' });
+      open.push(fork);
+      await fork.send('on');
+      expect(given(next.requests[0]!)).toEqual(has);
+    }
+  });
+
   it('older words with no model on them are taken as the model the last set before them names', async () => {
     const { session, home, model } = setup([() => ({ said: [{ type: 'think', text: 'Hm.', opaque: 'signed-by-a' }, { type: 'text', text: 'Old.' }], calls: [], cost: {}, finish: 'end' })]);
     session.setModel(model, 'a (m1)');

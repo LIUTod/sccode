@@ -140,8 +140,9 @@ interface GoogleContent {
 
 interface GooglePart {
   text?: string;
-  functionCall?: { name: string; args: Record<string, unknown> };
+  functionCall?: { id?: string; name: string; args: Record<string, unknown> };
   functionResponse?: {
+    id?: string;
     name: string;
     response: Record<string, string>;
     parts: unknown[];
@@ -300,6 +301,7 @@ function messageToGoogleGenAI(message: Message, signs: boolean): GoogleContent {
 
     const functionCallPart: GooglePart = {
       functionCall: {
+        ...(toolCall.given === undefined ? {} : { id: toolCall.given }),
         name: toolCall.name,
         args,
       },
@@ -322,10 +324,13 @@ function messageToGoogleGenAI(message: Message, signs: boolean): GoogleContent {
  * content in the tool result. This preserves multimodal tool outputs so the
  * next Gemini/Vertex turn can see them — returning only the text would silently
  * drop media and break tool chains that rely on images or audio.
+ *
+ * `given`: the id the service gave the call, which its result then names it by.
  */
 function toolMessageToFunctionResponseParts(
   message: Message,
   toolNameById: Map<string, string>,
+  given?: string,
 ): GooglePart[] {
   if (message.role !== 'tool') {
     throw new ChatProviderError('Expected a tool message.');
@@ -359,6 +364,7 @@ function toolMessageToFunctionResponseParts(
 
   const functionResponsePart: GooglePart = {
     functionResponse: {
+      ...(given === undefined ? {} : { id: given }),
       name: toolCallIdToName(message.toolCallId, toolNameById),
       response: { output: textOutput },
       parts: [],
@@ -464,8 +470,8 @@ export function messagesToGoogleGenAIContents(messages: Message[], signs = false
         // Each tool result may expand to multiple parts (functionResponse +
         // media parts for image/audio/video outputs).
         const parts: GooglePart[] = [];
-        for (const toolMsg of sortedToolMessages) {
-          parts.push(...toolMessageToFunctionResponseParts(toolMsg, toolNameById));
+        for (const [index, toolMsg] of sortedToolMessages.entries()) {
+          parts.push(...toolMessageToFunctionResponseParts(toolMsg, toolNameById, message.toolCalls[index]?.given));
         }
         contents.push({ role: 'user', parts });
         i = j;
@@ -583,8 +589,8 @@ export class GoogleGenAIStreamedMessage implements StreamedMessage {
           const fc = p['functionCall'] as Record<string, unknown>;
           const name = fc['name'] as string;
           if (!name) continue;
-          const id_ = (fc['id'] as string) ?? crypto.randomUUID();
-          const toolCallId = `${name}_${id_}`;
+          const given = typeof fc['id'] === 'string' && fc['id'] !== '' ? fc['id'] : undefined;
+          const toolCallId = `${name}_${given ?? crypto.randomUUID()}`;
           const signature = p['thoughtSignature'];
           if (typeof signature === 'string' && signature !== '') parts.push({ type: 'think', think: '', encrypted: signature });
           parts.push({
@@ -592,6 +598,7 @@ export class GoogleGenAIStreamedMessage implements StreamedMessage {
             id: toolCallId,
             name,
             arguments: fc['args'] ? JSON.stringify(fc['args']) : '{}',
+            ...(given === undefined ? {} : { given }),
           } satisfies ToolCall);
         }
       }
