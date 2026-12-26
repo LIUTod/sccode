@@ -82,8 +82,8 @@ export async function run(): Promise<void> {
       ['rule-said', () => present('.capsule .ask .rule code')],
       ['card-covers-nothing', clearOfInput],
     ]);
-    // 本会话批准: the same command does not ask again in this session.
-    document.querySelectorAll<HTMLButtonElement>('.capsule .ask .row .btn')[2]?.click();
+    // 本会话批准: the same command does not ask again in this session. Not the one after it, which is a rule for every session.
+    document.querySelector<HTMLButtonElement>('.capsule .ask .row [aria-label="本会话批准"]')?.click();
     // It thinks after its step: the line of the steps moves, counts seconds, shows the last thing thought.
     const thinking = await until(() => (document.querySelector('.turn-line[data-as="thinking"] .object')?.textContent ?? '') !== '', 10_000);
     await step('thinking', [['thinking-shown', () => thinking], ['thinking-last-line', () => thinking]]);

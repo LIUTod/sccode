@@ -486,7 +486,9 @@ export const walk: AreaWalk = {
 
     // The person's words open where they were said.
     await line();
-    stepOf('note', '回答时先说结论')?.querySelector<HTMLButtonElement>('.g-said')?.click();
+    const saidIn = (): HTMLButtonElement | null | undefined => stepOf('note', '回答时先说结论')?.querySelector<HTMLButtonElement>('.g-said');
+    await until(() => saidIn() != null, 8000);
+    saidIn()?.click();
     const opened = await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined, 8000);
     press('Escape');
     await step('growth-said-opens', [['growth-session-open', () => opened]]);

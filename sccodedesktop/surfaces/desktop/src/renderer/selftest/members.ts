@@ -106,6 +106,8 @@ export const walk: AreaWalk = {
     await until(() => half()?.value === '', 1000);
     await step('members-kept', [['kept-words', () => kept && present('.panel .mcs')], ['kept-away', () => half()?.value === '']]);
 
+    // Those looked at now: on a quick computer some were over before there was a column to look at.
+    const watched = all('.mc[data-member]').map((one) => one.dataset['member'] ?? '');
     click('.panel [data-act="full"]');
     await until(() => (approveAll(), !running()), 60_000);
     await until(() => all('.mb[data-over]').length === 4, 8000);
@@ -131,7 +133,7 @@ export const walk: AreaWalk = {
     click('.panel [data-act="full"]');
     await until(() => all('.mc:not(.mc-over)').length > 0, 5000);
     await pause(500);
-    await step('members-done-wide', [['over-two', () => all('.mc:not(.mc-over)').length >= 2 && all('.mc-over li').length === 4], ['line-fits', fits], onLine]);
+    await step('members-done-wide', [['over-two', () => watched.length > 0 && watched.every((name) => present(column(name))) && all('.mc:not(.mc-over)').length === watched.length && all('.mc-over li').length === 4], ['line-fits', fits], onLine]);
     setPrefs({ theme: 'dark' });
     for (const name of ['测试', '依赖']) if (present(column(name))) click(`${column(name)} [data-act="away"]`);
     await pause(200);
