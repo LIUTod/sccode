@@ -2,10 +2,13 @@
  * How long an answer may be, as a request says it. When nothing is said, some of the servers behind a
  * service end it at a length of their own: 16,384 tokens, and a model that thought about the page it was to make used
  * all of them before a word was written; asked for more, the same service gave it. So it is said
- * where it is known, and asked for once an answer was cut. A service that refuses the number is asked as before, at once.
+ * where it is known, and asked for once an answer was cut. A service that refuses the number is asked again at once:
+ * with the one it names, or less, down to what was known.
  */
 
 import type { Request } from '@sccode/kernel';
+
+import { OF_TIME_OR_ACCOUNT } from './wire/errors.ts';
 
 /** More is never asked for: some services count what is asked for against what may be spent in a minute, used or not. */
 const MOST = 65_536;
@@ -33,23 +36,27 @@ function sizeOf(request: Request): number {
 /** `known`: the longest answer the model writes, as its settings or the catalogue say; `window`: all it can hold. */
 export function openLength(known?: number, window?: number): Length {
   let said = known === undefined ? undefined : Math.min(known, MOST);
-  /** Asking for more than was known: until the service refuses it, and only tried once. */
-  let more: 'untried' | 'on' | 'refused' = 'untried';
+  /** More than was known, asked for once an answer was cut: less each time the service refuses it, and none once it refuses all of it. */
+  let more: number | 'untried' | 'refused' = 'untried';
   return {
     ask(request) {
-      const most = more === 'on' ? MOST : said;
+      const most = typeof more === 'number' ? more : said;
       if (most === undefined) return undefined;
       const n = window === undefined ? most : Math.min(most, window - sizeOf(request) - MARGIN);
       return n < LEAST && n < most ? undefined : n;
     },
     cut(asked) {
       // Cut at less than was known because the window had no room for it: nothing to learn from.
-      if (more === 'untried' && asked === said && (said ?? 0) < MOST) more = 'on';
+      if (more === 'untried' && asked === said && (said ?? 0) < MOST) more = MOST;
     },
-    refused(asked) {
+    refused(asked, words) {
       if (asked === undefined) return false;
-      if (more === 'on') more = 'refused';
-      else said = undefined;
+      if (more === 'untried' || asked <= (said ?? 0)) said = undefined;
+      else if (typeof more === 'number') {
+        // With nothing known there is nothing to come down to: half could be less than the service gives unasked.
+        const less = ofTheModel(words) ? (namedIn(words, asked) ?? (said === undefined ? 0 : Math.floor(asked / 2))) : 0;
+        more = less > (said ?? 0) ? Math.min(more, less) : 'refused';
+      }
       return true;
     },
   };
@@ -64,15 +71,20 @@ export function ownLength(own: number): Length {
     refused(asked, words, before) {
       const refused = asked ?? own;
       if (refused <= LEAST) return false;
-      const named = numbersIn(words).filter((n) => n >= LEAST && n < refused);
-      less = named.length > 0 ? Math.max(...named) : Math.max(LEAST, Math.floor(refused / 2));
+      less = namedIn(words, refused) ?? Math.max(LEAST, Math.floor(refused / 2));
       return before === 0;
     },
   };
 }
-/** The numbers a sentence names, not those that are part of a name or an identifier. */
-const numbersIn = (words: string): number[] => [...words.matchAll(/(?<![\w.-])(?:\d{1,3}(?:,\d{3})+|\d+)(?!\w)/g)].map(([n]) => Number(n.replaceAll(',', '')));
+/** The length a refusal names in place of the one `refused`: the largest number under it, not one that is part of a name or an identifier. */
+function namedIn(words: string, refused: number): number | undefined {
+  const named = [...words.matchAll(/(?<![\w.-])(?:\d{1,3}(?:,\d{3})+|\d+)(?!\w)/g)].map(([n]) => Number(n.replaceAll(',', ''))).filter((n) => n >= LEAST && n < refused);
+  return named.length === 0 ? undefined : Math.max(...named);
+}
 
-const ABOUT_LENGTH = /max[_ ]?(?:completion|output|new)?[_ ]?tokens|tokens per min|\bTPM\b|request too large|quota|credits|额度|余额/i;
+const MAX_TOKENS = /max[_ ]?(?:completion|output|new)?[_ ]?tokens/i;
+const ABOUT_LENGTH = new RegExp(`${MAX_TOKENS.source}|tokens per min|\\bTPM\\b|request too large|quota|credits|额度|余额`, 'i');
 /** Whether a refusal may be for the length asked for, by its words: a number over the model's own, over what may be spent in a minute, or over what is left to spend (some set the whole length aside beforehand). */
 export const refusesLength = (words: string): boolean => ABOUT_LENGTH.test(words);
+/** Whether it is over how long the model answers, not over what may be spent. */
+const ofTheModel = (words: string): boolean => MAX_TOKENS.test(words) && !OF_TIME_OR_ACCOUNT.test(words.toLowerCase());

@@ -1213,6 +1213,64 @@ describe('how long an answer may be', () => {
     expect(purse.asked).toEqual([64_000, undefined]);
   });
 
+  it('refused for its length by a service that gives more than was known: at once with the number it names, and with that from then on', async () => {
+    waits.length = 0;
+    for (const [known, words, named] of [
+      [8192, 'max_tokens: 65536 > 64000, which is the maximum allowed number of output tokens for claude-sonnet-5-20260929 (request 111222x)', 64_000],
+      [4096, 'max_tokens is too large: 65536. This model supports at most 16384 completion tokens, whereas you provided 65536.', 16_384],
+      [8000, 'Range of max_tokens should be [1, 32768]', 32_768],
+      [undefined, '请求的 max_tokens 超过模型最大输出长度 32768', 32_768],
+    ] as const) {
+      const { provider, asked } = counted([cutAt(known ?? 16_384), refused(words), fine, cutAt(named), fine]);
+      const got = await ask(provider, openLength(known), 4);
+      expect(asked).toEqual([known, 65_536, named, named, named]);
+      expect(got).toMatchObject([{ finish: 'cut' }, { finish: 'end' }, { finish: 'cut' }, { finish: 'end' }]);
+    }
+    expect(waits).toEqual([]);
+  });
+
+  it('that names no number: half as much each time, not less than was known, and what was taken is kept', async () => {
+    const no = refused('max_tokens is too large');
+    const some = counted([cutAt(4096), no, no, fine, fine]);
+    expect(await ask(some.provider, openLength(4096), 3)).toMatchObject([{ finish: 'cut' }, { finish: 'end' }, { finish: 'end' }]);
+    expect(some.asked).toEqual([4096, 65_536, 32_768, 16_384, 16_384]);
+    const none = counted([cutAt(4096), no, no, no, no, fine, fine]);
+    expect(await ask(none.provider, openLength(4096), 3)).toMatchObject([{ finish: 'cut' }, { finish: 'end' }, { finish: 'end' }]);
+    expect(none.asked).toEqual([4096, 65_536, 32_768, 16_384, 8192, 4096, 4096]);
+  });
+
+  it('refused for what may be spent, in a minute or at all: its numbers are not how long the model answers', async () => {
+    for (const over of [
+      new APIProviderRateLimitError('Request too large for m on tokens per minute (TPM): Limit 30000, Requested 70000'),
+      new APIStatusError(402, 'This request requires more credits, or fewer max_tokens. You requested up to 65536 tokens, but can only afford 12000.'),
+      new APIStatusError(403, '预扣费额度失败, 用户剩余额度: 20000, 需要预扣费额度: 65536'),
+    ]) {
+      const { provider, asked } = counted([cutAt(8192), over, fine, fine]);
+      expect(await ask(provider, openLength(8192), 3)).toMatchObject([{ finish: 'cut' }, { finish: 'end' }, { finish: 'end' }]);
+      expect(asked).toEqual([8192, 65_536, 8192, 8192]);
+    }
+  });
+
+  it('two questions at the same time, both refused: what was known stays', () => {
+    const length = openLength(8192);
+    length.cut(8192);
+    expect([length.ask(request()), length.ask(request())]).toEqual([65_536, 65_536]);
+    const words = 'max_tokens must be less than or equal to 8192';
+    expect([length.refused(65_536, words, 0), length.refused(65_536, words, 0)]).toEqual([true, true]);
+    expect(length.ask(request())).toBe(8192);
+  });
+
+  it('on the wire: what a relay was found to give is asked of it from the first question of the next session', async () => {
+    const over = json(400, { error: { message: 'max_tokens is too large: 65536. This model supports at most 16384 completion tokens, whereas you provided 65536.', type: 'invalid_request_error' } });
+    const sent = network([chat('half', 'length'), over, chat('whole', 'stop'), chat('whole', 'stop')]);
+    const session = () => connect({ protocol: 'openai', model: 'm', key: 'k', baseUrl: 'https://longer.example/v1', output: 4096 }, instant).model;
+    const first = session();
+    expect(await first.ask(request(), new AbortController().signal, () => {})).toMatchObject({ finish: 'cut' });
+    expect(await first.ask(request(), new AbortController().signal, () => {})).toMatchObject({ finish: 'end' });
+    expect(await session().ask(request(), new AbortController().signal, () => {})).toMatchObject({ finish: 'end' });
+    expect(sent.map(({ body }) => body['max_tokens'])).toEqual([4096, 65_536, 16_384, 16_384]);
+  });
+
   it('too long together with what is asked: asked without it before room is made', async () => {
     const { provider, asked } = counted([new APIContextOverflowError(400, "This model's maximum context length is 131072 tokens. However, you requested 140000 tokens (74464 in the messages, 65536 in the completion)."), fine, fine]);
     const got = await ask(provider, openLength(65_536), 2);

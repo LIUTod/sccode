@@ -395,7 +395,7 @@ const TIME_OR_ACCOUNT = [
   String.raw`\b(?:quota|balance|credits?|billing|plan|accounts?|keys?)\b|moderation`,
   '每(?:秒|分|小时|小時|天|日|周|週|月)|[今当當单單本](?:日|天|周|週|月)|频率|頻率|频次|頻次|限流|并发|併發|並發|额度|額度|配额|配額|余额|餘額|充值|套餐|[账帳帐][户戶号號]|密钥|密鑰|有效期|过期|過期|稍[后後候]|审核|審核|(?:消息|訊息|图片|圖片|文件)(?:的)?(?:数量|數量|条数|條數|个数|個數)',
 ].join('|');
-const OF_TIME_OR_ACCOUNT = new RegExp(TIME_OR_ACCOUNT);
+export const OF_TIME_OR_ACCOUNT = new RegExp(TIME_OR_ACCOUNT);
 const OF_ANOTHER_LIMIT = new RegExp(
   [
     TIME_OR_ACCOUNT,
