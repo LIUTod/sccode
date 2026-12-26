@@ -4,7 +4,7 @@
  * the keys (`hands/lock`). Plain data: what a connection becomes is the model side's business.
  */
 
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 
 import type { Home } from './home.ts';
 import { BadSettings, readJson } from './json.ts';
@@ -106,11 +106,20 @@ export function changeModels(home: Home, change: (settings: RawModels, keys: Rec
   if (!object(secrets)) throw new BadSettings(`${home.keys} needs { "<name>": "<key>" }`);
   const keys = Object.fromEntries(Object.entries(secrets).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
   change(settings, keys);
-  // The keys first: a name in the settings never waits for its key.
-  writeSecret(home.keys, keys);
   const partial = `${home.models}.${String(process.pid)}.partial`;
-  writeFileSync(partial, `${JSON.stringify(settings, null, 2)}\n`, { flush: true });
-  renameOver(partial, home.models);
+  let kept = false;
+  try {
+    writeFileSync(partial, `${JSON.stringify(settings, null, 2)}\n`, { flush: true });
+    // The keys first: a name in the settings never waits for its key.
+    writeSecret(home.keys, keys);
+    kept = true;
+    renameOver(partial, home.models);
+  } catch (error) {
+    // Neither without the other: a model still in the settings has its key.
+    rmSync(partial, { force: true });
+    if (kept) writeSecret(home.keys, secrets);
+    throw error;
+  }
 }
 
 /** The home's own settings. */
