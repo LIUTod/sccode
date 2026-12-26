@@ -194,17 +194,52 @@ describe('what a file is besides its contents', () => {
 });
 
 // Windows has no such permissions, and an administrator is stopped by none.
-describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a folder that cannot be looked into', () => {
-  it('its file is left, and the others go back', async () => {
-    const { session, at, read } = setup([run('echo 2 > shut/a.txt; echo 2 > b.txt'), done], { 'shut/a.txt': '1\n', 'b.txt': '1\n' });
+describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('files that cannot be looked at', () => {
+  const FILES = { 'shut/a.txt': '1\n', 'shut/deep/gone.txt': 'gone\n', 'b.txt': '1\n', 'z.txt': '1\n' };
+  const names = ['shut/a.txt', 'shut/deep/gone.txt', 'shut/new.txt'];
+
+  it('in a folder that is shut: each is left and said, asked for or not; the others go back, and the undo is in the record', async () => {
+    const { session, at, read } = setup([run('echo 2 > shut/a.txt; rm shut/deep/gone.txt; echo n > shut/new.txt; echo 2 > b.txt; echo 2 > z.txt'), done], FILES);
+    await session.send('one');
+    const left = names.map((name) => ({ path: at(name), why: expect.any(String), reason: 'refused' }));
+    for (const force of [[], names.map(at)]) {
+      chmodSync(at('shut'), 0o000);
+      try {
+        expect(await session.undo(0, force)).toEqual({ restored: [at('b.txt'), at('z.txt')], kept: left });
+      } finally {
+        chmodSync(at('shut'), 0o755);
+      }
+      expect(session.lines().at(-1)).toMatchObject({ kind: 'undo', restored: [at('b.txt'), at('z.txt')], kept: names.map((name) => ({ path: at(name), why: 'refused' })) });
+      expect([read('b.txt'), read('z.txt'), read('shut/a.txt'), read('shut/new.txt')]).toEqual(['1\n', '1\n', '2\n', 'n\n']);
+      // What stayed is as that turn left it.
+      expect(await session.undo(1)).toEqual({ restored: [at('b.txt'), at('z.txt')], kept: [] });
+    }
+    expect((await session.undo(0)).kept).toEqual([]);
+    expect([read('shut/a.txt'), read('shut/deep/gone.txt'), existsSync(at('shut/new.txt'))]).toEqual(['1\n', 'gone\n', false]);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('one that is itself shut: left and said, and put back when they say so', async () => {
+    const { session, at, read } = setup([run('echo 2 > a.txt; echo 2 > b.txt'), done], { 'a.txt': '1\n', 'b.txt': '1\n' });
+    await session.send('one');
+    chmodSync(at('a.txt'), 0o000);
+    expect(await session.undo(0)).toEqual({ restored: [at('b.txt')], kept: [{ path: at('a.txt'), why: expect.any(String), reason: 'refused' }] });
+    await session.undo(1);
+    expect(await session.undo(0, [at('a.txt')])).toEqual({ restored: [at('a.txt'), at('b.txt')], kept: [] });
+    expect(read('a.txt')).toBe('1\n');
+  });
+
+  it('without snapshots too', async () => {
+    const write = (path: string): { tool: string; args: unknown } => ({ tool: 'write', args: { path, content: '2\n' } });
+    const { session, at, read } = setup([calls(write('shut/new.txt'), write('z.txt')), done], { 'shut/a.txt': '1\n' }, false);
     await session.send('one');
     chmodSync(at('shut'), 0o000);
     try {
-      expect(await session.undo(0)).toEqual({ restored: [at('b.txt')], kept: [{ path: at('shut/a.txt'), why: expect.any(String), reason: 'gone' }] });
+      expect(await session.undo(0)).toMatchObject({ restored: [at('z.txt')], kept: [{ path: at('shut/new.txt'), reason: 'refused' }] });
     } finally {
       chmodSync(at('shut'), 0o755);
     }
-    expect([read('shut/a.txt'), read('b.txt')]).toEqual(['2\n', '1\n']);
+    expect(read('shut/new.txt')).toBe('2\n');
   });
 });
 

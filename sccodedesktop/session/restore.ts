@@ -13,6 +13,7 @@ import { hashOf, readRegular, writeReplacing, type Confinement, type Environment
 
 import { byHandSince } from './byhand.ts';
 import { changesByTurn, edgesOf } from './changes.ts';
+import { foundAt } from './fileside.ts';
 import { everIn, stands } from './folders.ts';
 import { blobIn, exec, link, type Snapshots } from './snapshot.ts';
 import { planUndo, recordedChanges, restoresOn, standsAt, turnsBetween, type Step } from './undo.ts';
@@ -98,6 +99,8 @@ const AT_ONCE = 200;
 const PAUSE_EVERY = 16;
 /** How long before its line the picture at a turn's start may have been taken. */
 const PICTURE_MS = 1_000;
+/** The name of a file that cannot be looked at, or be read: it is there or not, and as it was left or not. */
+const UNSEEN = 'not to be looked at';
 
 export interface Restoring {
   lines(): readonly Line[];
@@ -121,6 +124,8 @@ interface Looked extends Step {
   readonly planned: PlannedFile;
   /** Its folder is not the one it was: a link stands there now, say. Never written to, asked for or not. */
   readonly elsewhere?: true;
+  /** Whether it is as it was left cannot be seen (`UNSEEN`). */
+  readonly unseen?: true;
 }
 
 /** The files of a plan the person wants otherwise: put back though it would leave them, left though it would put them back. */
@@ -136,11 +141,16 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
   const { snapshots } = session;
   /** A file as it is now, named the way `like` is: a kept content's hash, or the snapshot store's name for it. */
   const nameNow = async (path: string, like: string | undefined): Promise<string | undefined> => {
-    // Where a folder stands there is no file.
-    if (isFolder(path)) return undefined;
-    if (like?.startsWith('git:') === true && snapshots !== undefined) return snapshots.refOf(path);
-    const opened = readRegular(path, [], Number.MAX_SAFE_INTEGER);
-    return opened.kind === 'missing' ? undefined : opened.kind === 'file' ? `files/${hashOf(opened.bytes)}` : 'not a regular file';
+    try {
+      const there = foundAt(path);
+      // Where a folder stands there is no file.
+      if (there === undefined || there.isDirectory()) return undefined;
+      if (like?.startsWith('git:') === true && snapshots !== undefined) return await snapshots.refOf(path);
+      const opened = readRegular(path, [], Number.MAX_SAFE_INTEGER);
+      return opened.kind === 'missing' ? undefined : opened.kind === 'file' ? `files/${hashOf(opened.bytes)}` : 'not a regular file';
+    } catch {
+      return UNSEEN;
+    }
   };
 
   const look = async (to: number): Promise<{ readonly plan: UndoPlan; readonly files: readonly Looked[] }> => {
@@ -217,6 +227,7 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
       files.push({
         ...step,
         ...(away.has(rootOf(step.path)) && existsSync(rootOf(step.path)) ? { elsewhere: true as const } : {}),
+        ...(name === UNSEEN ? { unseen: true as const } : {}),
         planned: {
           path: step.path,
           does,
@@ -275,6 +286,7 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
         const reason = left.has(file.path) ? (file.planned.kept ?? 'asked') : forced.has(file.path) ? undefined : file.planned.kept;
         if (file.elsewhere === true) kept.push({ path: file.path, why: 'something else is in the place of its folder', reason: 'refused' });
         else if (reason === undefined) going.push(file);
+        else if (file.unseen === true) kept.push({ path: file.path, why: 'it cannot be looked at', reason: 'refused' });
         else kept.push({ path: file.path, why: WHY[reason], reason });
       }
       // What goes, first: a folder may stand where a file was.
@@ -284,8 +296,14 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
         const contents = (await snapshots?.contents(some.flatMap((file) => (file.to?.startsWith('git:') === true ? [file.to] : [])))) ?? new Map<string, Buffer>();
         for (const [n, { path, to: ref }] of some.entries()) {
           if (n % PAUSE_EVERY === PAUSE_EVERY - 1) await setImmediate();
-          const content = ref === undefined ? undefined : (contents.get(ref) ?? (existsSync(join(session.folder, ref)) ? readFileSync(join(session.folder, ref)) : undefined));
-          const refused = ref === undefined ? removed(path) : content === undefined ? 'its earlier contents are not kept any more' : link(ref) ? relinked(path, content.toString('utf8')) : await putInPlace(path, content, session.places, ref.startsWith('git:') ? exec(ref) : undefined);
+          let refused: string | undefined;
+          try {
+            const content = ref === undefined ? undefined : (contents.get(ref) ?? (existsSync(join(session.folder, ref)) ? readFileSync(join(session.folder, ref)) : undefined));
+            refused = ref === undefined ? removed(path) : content === undefined ? 'its earlier contents are not kept any more' : link(ref) ? relinked(path, content.toString('utf8')) : await putInPlace(path, content, session.places, ref.startsWith('git:') ? exec(ref) : undefined);
+          } catch (error) {
+            // One that fails is said; the others go back all the same.
+            refused = (error as Error).message;
+          }
           if (refused === undefined) restored.push(path);
           else kept.push({ path, why: refused, reason: 'refused' });
         }
