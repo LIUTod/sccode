@@ -43,7 +43,7 @@ const COPY = "const { readFileSync, writeFileSync } = require('node:fs'); writeF
 const asGiven = (argv: readonly string[]): string[] => (argv[0] === '/bin/sh' && argv[3] === 'sccode-write' && !existsSync(argv[0]) ? [process.execPath, '-e', COPY, argv[4]!] : [...argv]);
 const MACOS: Shape = { computer: 'macOS 26.5 (arm64)', folder: '/Users/ada', between: '/', shell: '/bin/zsh', confinement: { kind: 'seatbelt', working: true, wrap: asGiven } };
 const LINUX: Shape = { computer: 'Linux 6.8.0-45-generic (x64)', folder: '/home/ada', between: '/', shell: '/bin/bash', confinement: { kind: 'bwrap', working: true, wrap: asGiven } };
-const WINDOWS: Shape = { computer: 'Windows 11 Pro (x64)', folder: 'C:\\Users\\Ada', between: '\\', shell: '/git/bin/bash.exe', confinement: { kind: 'none', working: false, why: 'nothing shuts commands in on win32 yet', wrap: asGiven } };
+const WINDOWS: Shape = { computer: 'Windows 11 Pro (x64)', folder: 'C:\\Users\\Ada', between: '\\', shell: '/git/bin/bash.exe', confinement: { kind: 'none', working: false, why: 'sccode has no sandbox for Windows yet', wrap: asGiven } };
 
 const FILES: Readonly<Record<string, string>> = {
   'shop/AGENTS.md': 'Prices are whole cents. Run `pnpm test` before you say it is done.\n',

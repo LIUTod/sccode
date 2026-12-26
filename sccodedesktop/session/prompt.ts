@@ -130,7 +130,7 @@ function project(s: Surroundings): string {
     'read-only': `${its('read-only')}: the project and caches are not written, and nothing is changed beyond this computer; pages can be searched for and read. ${keys}`,
     trust: `${its('trust')}: what would need the person's yes runs without asking them (sccode's home stays closed).`,
     careful: `${its('careful')}: every change, command, action on a page and address on the network waits for the person's yes, unless one of their rules answers; reading files does not${s.lock.confined ? ', nor do commands that only look (ls, rg, git status)' : ''}. No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
-    ask: `${its('ask')}: sccode asks the person each time about a command that cannot be taken back ${lost}; no rule answers for it. ${keys}`,
+    ask: `${its('ask')}: sccode asks the person about a command that changes something beyond this computer (a push, a pull request), unless one of their rules answers, and each time about one that cannot be taken back ${lost}; no rule answers for that. ${keys}`,
   };
   lines.push(`- ${MODES[s.lock.mode]}`);
   if (s.services !== undefined) lines.push(`- ${s.services}`);
@@ -142,7 +142,7 @@ function where(s: Surroundings): string {
     `- This computer: ${s.computer}; commands run in ${s.shell}.`,
     s.lock.confined
       ? '- Commands run in a system sandbox: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, including a program\'s own folder in the user\'s home. writable opens the folders it names, unconfined all but sccode\'s home; both ask the person.'
-      : `- Commands are not sandboxed on this computer (${s.lock.why ?? 'no sandbox'}): only the permission rules limit where a command writes.`,
+      : `- Commands are not sandboxed on this computer (${s.lock.why ?? 'no sandbox'}): what a command writes outside the project is not refused. writable and unconfined have no effect here, except that the person is asked.`,
     ...(s.face === 'window' && s.member === undefined
       ? ['- The person reads this session in the sccode window, where answers are drawn as Markdown: tables, task lists, alerts (> [!NOTE], > [!TIP], > [!WARNING], > [!CAUTION]), math in $…$ and $$…$$; mermaid code blocks are drawn as diagrams. A file of the project named in inline code (`src/a.ts:42`) opens at that line when clicked. A question put with ask comes up as a card, its options chosen with one key; one written in an answer is only text.',
           '- The person can open terminals in that window, numbered together with yours (terminal.open). You can read theirs, not type into them; they see yours, and take one over by typing in it.',

@@ -65,7 +65,7 @@ describe('the system text', () => {
     expect(text).not.toContain('# How you work');
     expect(text).not.toContain('# What you know');
     expect(text).toContain('# Where you are\n\n- This computer: macOS 26.5 (arm64); commands run in zsh.\n- Commands run in a system sandbox');
-    expect(text).toContain('# This project\n\n- The project: /work/shop, a git repository on branch main.\n- The mode is 「自动 / Auto」: sccode asks the person each time about a command that cannot be taken back');
+    expect(text).toContain('# This project\n\n- The project: /work/shop, a git repository on branch main.\n- The mode is 「自动 / Auto」: sccode asks the person about a command that changes something beyond this computer (a push, a pull request), unless one of their rules answers, and each time about one that cannot be taken back');
     expect(text.endsWith('\n\n# Now\n\n- Today is Thursday, 17 December 2026 (Asia/Shanghai).')).toBe(true);
     expect(text).toContain('- Commands run in a system sandbox');
     expect(text).toContain('# Skills\n\nYou have none yet.');
@@ -170,7 +170,7 @@ describe('the system text', () => {
 
   it('the lock as it is: not shut in, read-only, trust', () => {
     expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: false, why: 'sandbox_apply: Operation not permitted', mode: 'ask' } } })).toContain(
-      '- Commands are not sandboxed on this computer (sandbox_apply: Operation not permitted): only the permission rules limit where a command writes.',
+      '- Commands are not sandboxed on this computer (sandbox_apply: Operation not permitted): what a command writes outside the project is not refused. writable and unconfined have no effect here, except that the person is asked.',
     );
     expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode: 'read-only' } } })).toContain('The mode is 「只读 / Read-only」');
     expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode: 'careful' } } })).toContain('The mode is 「默认 / Default」: every change, command, action on a page and address on the network waits for the person\'s yes');
@@ -229,7 +229,7 @@ describe('folders beside the project', () => {
     expect(here()).toBe(`# This project
 
 - The project: /work/shop, a git repository on branch main.
-- The mode is 「自动 / Auto」: sccode asks the person each time about a command that cannot be taken back (deleting what an undo does not bring back, a force push, a dropped database, publishing); no rule answers for it. A file that holds keys (.env, a private key) is opened only with their yes; a search passes over it.
+- The mode is 「自动 / Auto」: sccode asks the person about a command that changes something beyond this computer (a push, a pull request), unless one of their rules answers, and each time about one that cannot be taken back (deleting what an undo does not bring back, a force push, a dropped database, publishing); no rule answers for that. A file that holds keys (.env, a private key) is opened only with their yes; a search passes over it.
 
 # Now
 
