@@ -214,13 +214,14 @@ export function tookFrom(id: string): string | undefined {
   took.delete(id);
   return from;
 }
-/** What came into an input from elsewhere, the last of it; `stays`: the caret is left where the person writes. */
-const came = live<{ readonly last?: { readonly id: string; readonly stays: boolean } }>({});
-export const useCame = (): { readonly id: string; readonly stays: boolean } | undefined => came.use(({ last }) => last);
+/** The sessions into whose input something came from elsewhere that it has not shown yet; `stays`: the caret is left where the person writes. */
+const came = live<Readonly<Record<string, { readonly stays: boolean } | undefined>>>({});
+export const useCame = (id: string): { readonly stays: boolean } | undefined => came.use((all) => all[id]);
+export const cameIsShown = (id: string): void => came.set({ [id]: undefined });
 /** The one way into a session's input for what is not typed there: a change to its message (`inMessage`), which the input then shows (`composer.tsx`). `files`: the keys of files that come with it. */
 export function intoInput(id: string, change: (message: Draft) => Draft, { files, stays = false }: { readonly files?: readonly string[]; readonly stays?: boolean } = {}): void {
   setDraft(id, inMessage(draftOf(id), change, files));
-  came.set({ last: { id, stays } });
+  came.set({ [id]: { stays } });
 }
 /** Words given to a session's input, with all that goes with them: after what is there. */
 export const giveBack = (id: string, was: Draft, { gap, ...how }: { readonly gap?: string; readonly files?: readonly string[]; readonly stays?: boolean } = {}): void => intoInput(id, (message) => backIn(message, was, gap), how);

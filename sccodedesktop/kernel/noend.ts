@@ -26,7 +26,7 @@ export function noEnd({ said, written }: Pick<Answer, 'said' | 'written'>): { re
 export function announces(text: string): boolean {
   // Code at the end is what was to be shown, whatever its last line is.
   if (/(?:```|~~~)\s*$/u.test(text)) return false;
-  const words = text.replace(/[\s*_`]+$/u, '');
+  const words = text.replace(/(?<![\s*_`])[\s*_`]+$/u, '');
   if (/[:：]$/u.test(words)) return true;
   const sentences = words.split(/\n+|(?<=[。！!？?])(?=[^。！!？?])|(?<=\.)\s+/u);
   const last = (sentences.pop() ?? '').replace(/^[\s*_`>#-]+/u, '');

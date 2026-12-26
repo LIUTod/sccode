@@ -256,6 +256,13 @@ describe('an answer that is no end', () => {
     // Not read, though a step may be meant: the person sees where it stopped, and says to go on.
     '你说得对，我来改。', '原因找到了，我现在改。',
   ])('is an end: %s', (text) => expect(announces(text)).toBe(false));
+
+  it('is told at once, however long a run of blanks stands in it', () => {
+    const since = performance.now();
+    expect(announces(`Looked.${' '.repeat(100_000)}Let me check.`)).toBe(true);
+    // Read again from each blank on, it takes seconds, and everything waits for it.
+    expect(performance.now() - since).toBeLessThan(1000);
+  });
 });
 
 describe('the person\'s hand', () => {

@@ -2552,6 +2552,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       // Nothing is to begin by itself on what is taken back: not a goal, nor one asked for in the turn at work.
       if (goalSoon?.asked === true) noNext(holdGoal);
       else holdGoal();
+      // What the model said of it in the turn at work is taken back with that turn.
+      verdict = undefined;
       const before = undoing;
       let done!: () => void;
       undoing = new Promise<void>((resolve) => (done = resolve));

@@ -588,6 +588,22 @@ describe('the person stops, or takes back', () => {
     }
   });
 
+  it('the turn in which the model said it was done, or that it needs the person, is taken back: that is taken back too; stopped, it stands', async () => {
+    for (const [entry, act, state] of [
+      ['goal.done', (session: Session) => session.undo(1), 'paused'],
+      ['goal.blocked', (session: Session) => session.undo(1), 'paused'],
+      ['goal.done', (session: Session) => session.stop(), 'done'],
+    ] as const) {
+      let session!: Session;
+      let acted: unknown;
+      ({ session } = setup([() => said('On it.'), () => said('', [library(entry, entry === 'goal.done' ? { summary: 'Tidy.' } : { need: 'Which one?' })]), () => ((acted = act(session) ?? true), said('Yes.'))]));
+      session.setGoal('Tidy up.', { turns: 5 });
+      await settled(() => acted !== undefined && !session.running);
+      await acted;
+      expect([entry, session.goal()?.state]).toEqual([entry, state]);
+    }
+  });
+
   it('stopped, and then set going again, or another set, before the turn has ended: what was said last holds', async () => {
     for (const [then, text] of [[(session: Session) => session.goalState('active'), 'First.'], [(session: Session) => session.setGoal('Second.', { turns: 2 }), 'Second.']] as const) {
       let session!: Session;

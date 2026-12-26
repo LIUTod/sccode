@@ -39,7 +39,7 @@ import { handed } from './handed.ts';
 import { phrase, sentences, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { partsOf, useInputRoom } from './inputroom.ts';
-import { draftOf, earlier, enterMeans, giveBack, isLong, keepDraft, leaveGoal, noteSaid, pasteNames, pressOf, saidIn, setDraft, tookFrom, useCame, useDraft, withQuotes, type Draft, type Paste, type Quote } from './inputs.ts';
+import { cameIsShown, draftOf, earlier, enterMeans, giveBack, isLong, keepDraft, leaveGoal, noteSaid, pasteNames, pressOf, saidIn, setDraft, tookFrom, useCame, useDraft, withQuotes, type Draft, type Paste, type Quote } from './inputs.ts';
 import { named } from './mention.ts';
 import { MentionList, MentionMarks, useMentions } from './mentions.tsx';
 import { MODES, TIERS } from './modes.ts';
@@ -341,13 +341,14 @@ export function Composer() {
     return () => void besides.set(active, held.current);
   }, [active]);
   // What came from elsewhere is in the session's draft (`intoInput`): the words show it, the caret after them. Beside a goal being changed it is not seen, which is said.
-  const came = useCame();
-  const shownOf = useRef(came);
+  const came = useCame(active);
   useLayoutEffect(() => {
     const box = input.current;
-    if (came === shownOf.current || came?.id !== active || box === null) return;
-    shownOf.current = came;
+    if (came === undefined || box === null) return;
+    cameIsShown(active);
     if (goal?.stood !== undefined) return actions.say(t('已放入原来的输入内容，结束修改目标后显示'));
+    // Just come to the front: it is shown with the session's own words and caret (above).
+    if (holds.current !== active) return;
     const { value, selectionStart, selectionEnd } = box;
     show();
     setRecalled(undefined);
