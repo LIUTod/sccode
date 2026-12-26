@@ -19,6 +19,18 @@ runs:
     - shell: bash
       working-directory: sccodedesktop
       run: pnpm install --frozen-lockfile
+    # What shuts commands in on Linux, for the tests that ask it of the system itself; without it they are passed over.
+    # Ubuntu lets only programs with a profile of their own make the user namespaces it needs: not so here. It is tried
+    # at once, so that one that does not work is a failure here and not a row of tests nobody ran.
+    - if: inputs.window != 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        # A server that does not answer is asked again, not waited for.
+        ask='-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20'
+        sudo apt-get $ask update
+        sudo apt-get $ask install -y --no-install-recommends bubblewrap
+        if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
+        bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net --unshare-pid --unshare-ipc -- true
     # What the window needs to draw where there is no screen, and Chinese letters for its pictures; then the desktop's
     # word on light or dark, which it follows (`platform/systemtheme.ts`).
     - if: inputs.window == 'true' && runner.os == 'Linux'
