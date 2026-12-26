@@ -158,11 +158,16 @@ export function commandPath(command: string, env: Environment, cwd: string, plat
   return undefined;
 }
 
-/** How Windows runs a .cmd (what `npx` is there): through cmd.exe, every argument quoted, nothing in it read as cmd's. */
+/**
+ * How Windows runs a .cmd (what `npx` is there): through cmd.exe, every argument quoted, nothing in it read as cmd's. A
+ * .cmd hands them on in a line of its own (`%*`), which is read again: there a quote within one ends the quoting for all
+ * that follows, and `&` begins a command. So with one in them, they are written to be read twice.
+ */
 export function throughCmd(path: string, args: readonly string[]): string[] {
   const plain = (text: string): string => text.replace(/[()[\]%!^"`<>&|;, *?]/g, '^$&');
   const quoted = (text: string): string => plain(`"${text.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1')}"`);
-  return ['/d', '/s', '/c', `"${[plain(path), ...args.map(quoted)].join(' ')}"`];
+  const twice = args.some((arg) => arg.includes('"'));
+  return ['/d', '/s', '/c', `"${[plain(path), ...args.map((arg) => (twice ? plain(quoted(arg)) : quoted(arg)))].join(' ')}"`];
 }
 
 /** The line of a process's last words that says most: one naming an error, else the last that is no stack. */

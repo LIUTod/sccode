@@ -1,5 +1,6 @@
 /** Outside services: a real server process over stdio, or HTTP, its tools as library entries, under the lock. */
 
+import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -596,7 +597,21 @@ describe('finding a command, on any system', () => {
     // An entry that names no whole path means whatever folder one stands in.
     expect(commandPath('package.json', { PATH: `.${delimiter}` }, '/', 'linux')).toBeUndefined();
     expect(commandPath('npx', { Path: dir, PATHEXT: '.EXE;.CMD' }, '/', 'win32')).toBe(join(dir, 'npx.CMD'));
-    expect(throughCmd('C:\\Program Files\\nodejs\\npx.cmd', ['-y', 'a b', 'x&calc', 'say "hi"'])).toEqual(['/d', '/s', '/c', '"C:\\Program^ Files\\nodejs\\npx.cmd ^"-y^" ^"a^ b^" ^"x^&calc^" ^"say^ \\^"hi\\^"^""']);
+    expect(throughCmd('C:\\Program Files\\nodejs\\npx.cmd', ['-y', 'a b', 'x&calc'])).toEqual(['/d', '/s', '/c', '"C:\\Program^ Files\\nodejs\\npx.cmd ^"-y^" ^"a^ b^" ^"x^&calc^""']);
+  });
+
+  it('through a .cmd that hands its arguments on, as npm writes them: with a quote in one of them, all are read twice', () => {
+    expect(throughCmd('C:\\t\\x.cmd', ['{"a":"b&c"}', 'd'])).toEqual(['/d', '/s', '/c', '"C:\\t\\x.cmd ^^^"{\\^^^"a\\^^^":\\^^^"b^^^&c\\^^^"}^^^" ^^^"d^^^""']);
+  });
+  it.skipIf(process.platform !== 'win32')('and they arrive as they were given', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sccode mcp-'));
+    made.push(dir);
+    writeFileSync(join(dir, 'said.cjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)))');
+    writeFileSync(join(dir, 'x.cmd'), `@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\nSET "_prog=${process.execPath}"\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\said.cjs" %*\r\n`);
+    for (const args of [['-y', 'a b', 'x&calc'], ['say "hi"'], ['{"a":"b&c|d>e"}', 'x&y', '%PATH%'], ['5" & 6"', '100%', '^', 'a\\'], ['', '中文 (1)']]) {
+      const ran = spawnSync(process.env['ComSpec'] ?? 'cmd.exe', throughCmd(join(dir, 'x.cmd'), args), { windowsVerbatimArguments: true, encoding: 'utf8', windowsHide: true });
+      expect([args, JSON.parse(ran.stdout)]).toEqual([args, args]);
+    }
   });
 
   // On Windows itself such a name is not made by a test: here it is a link whose end may not be looked at, which `stat` and `readlink` answer the same way.
