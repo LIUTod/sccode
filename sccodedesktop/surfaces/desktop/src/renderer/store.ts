@@ -684,6 +684,8 @@ export const questionsIn = (from: { readonly questions: readonly Question[]; rea
   const member = from.sessions[id]?.member;
   return from.questions.filter((one) => one.session === id || (member !== undefined && one.session === member.lead && one.member === member.name));
 };
+/** Whether the agent of a session itself waits for a yes: not a member of it, which waits in its own. */
+export const waitsForYes = (from: Parameters<typeof questionsIn>[0], id: string): boolean => questionsIn(from, id).some((one) => one.kind === 'key' && one.member === from.sessions[id]?.member?.name);
 
 // ---------- what the person does
 
@@ -691,6 +693,12 @@ export const questionsIn = (from: { readonly questions: readonly Question[]; rea
 const seen = (id: string, tool: Tool): Partial<State> => ({ away: { ...state.away, [id]: state.away[id]?.filter((one) => one !== tool) } });
 /** The tab that comes to the front. */
 const front = (id: string): Partial<State> => ({ active: id, ...(id === BENCH ? {} : { used: lately(state.used, id) }) });
+/** What came to the front is read, where it was not yet, and what is new in it is seen. */
+function shown(id: string): void {
+  if (id === BENCH) return;
+  if (state.sessions[id] === undefined) void load(id).then((error) => fail(t('未能打开会话'), error));
+  else patchSession(id, { unread: false });
+}
 /** Where the person asked to go last: a session read since then gets its tab, and the page stays where they are. */
 let going = 0;
 /** Whether the page of a session on its way has its last turns to show (`conversation.tsx`). */
@@ -721,9 +729,7 @@ export const actions = {
     going += 1;
     if (id === state.active) return;
     set({ ...front(id), pop: undefined });
-    if (id === BENCH) return;
-    if (state.sessions[id] === undefined) void load(id).then((error) => fail(t('未能打开会话'), error));
-    else patchSession(id, { unread: false });
+    shown(id);
   },
 
   async open(id: string): Promise<void> {
@@ -756,9 +762,11 @@ export const actions = {
     const tabs = state.tabs.filter(stays);
     // In place of the one in front: the nearest before it that stays, else the first.
     const active = gone.has(state.active) ? (state.tabs.slice(0, state.tabs.indexOf(state.active)).findLast(stays) ?? tabs[0] ?? BENCH) : state.active;
+    const other = active !== state.active;
     const used = (active === BENCH ? state.used : lately(state.used, active)).filter(stays);
     set({ tabs, active, used, closed: closed(state.closed, state.tabs, ids), sessions: Object.fromEntries(Object.entries(state.sessions).filter(([id]) => stays(id))) });
     for (const id of ids) void ask({ kind: 'close', session: id });
+    if (other) shown(active);
   },
 
   /** The tab last closed, back where it stood; one whose session is gone is passed over. */

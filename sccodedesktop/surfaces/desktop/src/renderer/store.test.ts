@@ -270,6 +270,33 @@ describe('the tabs', () => {
     expect(getState().active).toBe('b1');
   });
 
+  it('the one that comes to the front as another is closed is read if it was not yet, and what is new in it is seen', async () => {
+    const summary = (id: string) => ({ id, project: '/work', title: id, updated: '2026-01-01T00:00:00Z', running: false, turn: 1 });
+    const tabs = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const { actions, getState } = await opened(tabs, ['f', 'a', 'b']);
+    const port = attach();
+    const said = { sessions: { sessions: tabs.map(summary) } };
+    await answers(port, { said });
+    actions.activate('f');
+    expect(getState().sessions['e']).toBeUndefined();
+    actions.close('f');
+    await answers(port, { said });
+    expect(getState().active).toBe('e');
+    expect(getState().sessions['e']?.lines).toHaveLength(2);
+
+    vi.stubGlobal('document', { hasFocus: () => true });
+    actions.activate('b');
+    port.give({ notice: 'turn', session: 'a', running: true });
+    port.give({ notice: 'turn', session: 'a', running: false, end: { reason: 'done' } });
+    expect(getState().sessions['a']?.unread).toBe(true);
+    actions.close('b');
+    expect(getState()).toMatchObject({ active: 'a', sessions: { a: { unread: false } } });
+    // One closed behind it changes nothing in front.
+    const asked = port.asked.length;
+    actions.close('d');
+    expect(port.asked.slice(asked).map((one) => one.kind)).toEqual(['close']);
+  });
+
   it('a session asked for twice is read once', async () => {
     const { actions } = await opened(['a', 'b']);
     const port = attach();
