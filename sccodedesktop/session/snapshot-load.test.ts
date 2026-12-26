@@ -118,7 +118,8 @@ describe.skipIf(process.platform === 'win32')('a folder git cannot look at in ti
     const { store, alive, most, looks } = setup('case "$all" in *" init "*) [ -e "$root/made" ] && sleep 0.6; : > "$root/made" ;; esac\nsleep 0.15');
     const all = Promise.all([store(), store(), store()].map((one) => one.take()));
     await expect.poll(() => alive().length, { ...LONG, interval: 5 }).toBeGreaterThan(0);
-    await expect.poll(() => alive().map((pid) => getPriority(pid)), { ...LONG, interval: 5 }).toContain(10);
+    // Or as far behind as the tests themselves, where they are run behind the rest: nothing comes forward from there.
+    await expect.poll(() => alive().map((pid) => getPriority(pid)), { ...LONG, interval: 5 }).toContain(Math.max(10, getPriority()));
     // The two halves of one look; and beside them no other's.
     expect(await most(all)).toBeLessThanOrEqual(3);
     expect((await all).every((one) => one !== undefined)).toBe(true);

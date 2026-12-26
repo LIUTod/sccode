@@ -1,6 +1,6 @@
 /** Background jobs across a restart: what a stopped sccode left is ended, told honestly, and never mistaken for another process. */
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,9 +36,11 @@ const gone = async (pid: number): Promise<boolean> => {
 };
 
 const windows = process.platform === 'win32';
+/** Whether `ps` may be run, which tells when a process began: some sandboxes refuse it, and then none is ended by its number. */
+const tells = !windows && spawnSync('ps', ['-p', String(process.pid)], { stdio: 'ignore' }).status === 0;
 
 describe('jobs a stopped sccode left', () => {
-  it.skipIf(windows)('one still running is ended with it; its output so far and how it ended are told (Windows does not say when a process began, so none is ended by its number)', async () => {
+  it.skipIf(!tells)('one still running is ended with it; its output so far and how it ended are told (Windows does not say when a process began, so none is ended by its number)', async () => {
     const files = folder();
     const child = spawn('/bin/sh', ['-c', 'sleep 60'], { detached: true, stdio: 'ignore' });
     const now = new Date().toISOString();
