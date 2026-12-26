@@ -1,6 +1,6 @@
 /**
  * Where a model's words are read otherwise than the letter of Markdown and of the plugins that draw them: those were
- * made for words with spaces between, and take a sentence without any into an address. Remark
+ * made for words with spaces between, and take a sentence without any into an address, or for a formula. Remark
  * plugins, each after the one whose reading it changes. No drawing here.
  */
 
@@ -131,4 +131,30 @@ export function remarkAddresses(this: Parser): (tree: unknown) => void {
     });
   };
   return (tree) => visit(tree as Node);
+}
+
+/** What only a formula has: a command, something raised, something lowered. */
+const TEX = /\\[a-z]|\^|_\{/i;
+/** Letters and marks of a sentence. */
+const SENTENCE = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\uff01-\uff65]/u;
+
+/**
+ * Whether what stands between two dollar signs is a formula, and not a sentence between two amounts or two names
+ * (`$5 to $10`, `$HOME 和 $PATH`, `${A}/${B}`). `after`: what follows the second.
+ */
+const isFormula = (words: string, after: string): boolean => TEX.test(words) || !(/^\s|\s$/.test(words) || SENTENCE.test(words) || /[\d{]/.test(after));
+
+/** One dollar sign begins a formula only where the next one ends it. */
+export function remarkFormulas(this: Parser): void {
+  instead(this, ['mathText'], (its) => ({
+    ...its,
+    tokenize(effects, ok, nok) {
+      const start = this.now();
+      const ended: State = (code) => {
+        const said = this.sliceSerialize({ start, end: this.now() });
+        return (said.startsWith('$$') || isFormula(said.slice(1, -1), characterOf(code)) ? ok : nok)(code);
+      };
+      return its.tokenize.call(this, effects, ended, nok);
+    },
+  }));
 }

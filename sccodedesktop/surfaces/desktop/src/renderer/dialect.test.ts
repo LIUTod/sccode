@@ -5,6 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openPage, type Page, type PageElement } from './pagekit.ts';
 
+// Formulas stay the words they are of.
+vi.mock('./engines.ts', async (real) => ({ ...(await real<object>()), engine: () => Promise.resolve(undefined) }));
+
 let page: Page;
 /** What the page shows of an answer: its words in the elements that say something of them. */
 let shown: (markdown: string) => Promise<string>;
@@ -15,6 +18,7 @@ function seen(node: PageElement): string {
   if (node.nodeType === 3) return node.nodeValue!;
   const [tag, inner] = [node.tagName.toLowerCase(), node.childNodes.map((one) => seen(one as PageElement)).join('')];
   if (LEFT_OUT.has(tag) || node.classList.contains('code-head')) return '';
+  if (node.classList.contains('formula-source')) return `<math>${inner}</math>`;
   if (tag === 'a') return `<a ${node.getAttribute('href') ?? ''}>${inner}</a>`;
   return PASSED.has(tag) ? inner : `<${tag}>${inner}</${tag}>`;
 }
@@ -96,5 +100,34 @@ describe('a tilde', () => {
     '是~~删除~~的': '是<del>删除</del>的',
     'the ~~old~~ one': 'the <del>old</del> one',
     '`~/a` 与 `~/b`': '<code>~/a</code> 与 <code>~/b</code>',
+  });
+});
+
+describe('a dollar sign', () => {
+  each('is one before an amount or a name', {
+    '$5 now and $10 later': '$5 now and $10 later',
+    '原价 $100，折后 $80。': '原价 $100，折后 $80。',
+    '从$100涨到$200，再到$300': '从$100涨到$200，再到$300',
+    '$5/$10, then US$5，HK$10': '$5/$10, then US$5，HK$10',
+    '设 $HOME 和 $PATH': '设 $HOME 和 $PATH',
+    '设$HOME和$PATH': '设$HOME和$PATH',
+    '`echo $A` 和 $B，或者 "${C}" 与 $D。': '<code>echo $A</code> 和 $B，或者 "${C}" 与 $D。',
+    '每月 $20，面积是 $x^2$。': '每月 $20，面积是 <math>x^2</math>。',
+    '在 ${A}/${B} 下': '在 ${A}/${B} 下',
+    '只有 $5': '只有 $5',
+  });
+  each('begins a formula, and ends it', {
+    '面积 $x^2$ 与 $n$。': '面积 <math>x^2</math> 与 <math>n</math>。',
+    '$\\alpha$ 和 $\\beta$': '<math>\\alpha</math> 和 <math>\\beta</math>',
+    '$ \\alpha $ 和 $ \\beta $': '<math>\\alpha</math> 和 <math>\\beta</math>',
+    '$速度 = \\frac{路程}{時間}$': '<math>速度 = \\frac{路程}{時間}</math>',
+    '功率 $P_{总}$ 是': '功率 <math>P_{总}</math> 是',
+    '令$a+b$为和，$f(x) = 2x$': '令<math>a+b</math>为和，<math>f(x) = 2x</math>',
+    '1920$\\times$1080': '1920<math>\\times</math>1080',
+    'the $n$th and $$a b$$ one': 'the <math>n</math>th and <math>a b</math> one',
+    '`$x$` and \\$5 or \\$6': '<code>$x$</code> and $5 or $6',
+  });
+  it('twice on a line of its own begins a formula on lines of its own', async () => {
+    expect(await shown('$$\n速度 = 5\n$$')).toBe('<math>速度 = 5</math>');
   });
 });
