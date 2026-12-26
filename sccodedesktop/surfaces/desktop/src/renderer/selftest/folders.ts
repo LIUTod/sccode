@@ -142,6 +142,7 @@ export const walk: AreaWalk = {
       ['fits', fits],
       ['message-fits', () => messageFits() && all('.notices .banner button').length > 0],
     ]);
+    actions.closeProblem();
     await closed();
     await actions.newSession(project);
     await until(() => present('.new-page .w-folders'), 5000);

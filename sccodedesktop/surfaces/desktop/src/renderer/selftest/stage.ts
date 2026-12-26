@@ -338,10 +338,12 @@ export const walk: AreaWalk = {
     for (let left = 50; left > 0 && !('error' in (await actions.ask({ kind: 'goal', session: which }))); left -= 1) await pause(100);
     const tabs = getState().tabs.join();
     await until(() => present('.st-foot [data-act="go-on"]:not(:disabled)'), 8000);
+    // What went wrong before, elsewhere in the window, may still be told.
+    const { problem } = getState();
     click('.st-foot [data-act="go-on"]');
     const goesOn = await until(() => getState().summaries.find((one) => one.id === which)?.running === true, 8000);
     await pause(300);
-    await step('stage-goes-on', [['goes-on-works', () => goesOn && getState().problem === undefined], ['goes-on-no-tab', () => getState().active === BENCH && getState().tabs.join() === tabs]]);
+    await step('stage-goes-on', [['goes-on-works', () => goesOn && getState().problem === problem], ['goes-on-no-tab', () => getState().active === BENCH && getState().tabs.join() === tabs]]);
     click('.b-back');
     await until(() => present('.st-in[data-all]'), 3000);
     await actions.stop(which);
