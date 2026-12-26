@@ -151,7 +151,7 @@ describe.skipIf(!works)('a page opened by a page', () => {
     const its = world();
     await answered(its, { 'site.test/': FIRST });
     await its.call('open', { url: 'https://site.test/', page: 1 });
-    const { browsing } = windowAt(its, { size: { width: 1280, height: 900 } });
+    const { browsing } = windowAt(its, { size: { width: 1280, height: 720 } });
     browsing.take();
     press(browsing.inHand(1)!);
     expect(await until(() => browsing.front === 2, 1500)).toBe(true);
@@ -244,7 +244,7 @@ describe.skipIf(!works)('its picture', () => {
     const rows = Array.from({ length: 400 }, (_, n) => `<p>Row ${String(n)} <a href="#">open</a></p>`).join('');
     const base = await serve({ '/': `<title>Long</title>${rows}` });
     await its.call('open', { url: base });
-    windowAt(its, { size: { width: 1280, height: 900 } });
+    windowAt(its, { size: { width: 1280, height: 720 } });
     // What a browser does on starting is over.
     await pause(6000);
     // On a busy computer the browser is still at something else at times: what it costs is the least of a few looks.
@@ -640,7 +640,7 @@ describe.skipIf(!works)('a page of the person\'s own', () => {
     browsing.look('window', { width: 700, height: 500, scale: 1 });
     expect(browsing.view().pages[0]!.size).toEqual({ width: 700, height: 500 });
     await its.call('snapshot', { page: 1 });
-    expect(browsing.view().pages[0]!.size).toEqual({ width: 1280, height: 900 });
+    expect(browsing.view().pages[0]!.size).toEqual({ width: 1280, height: 720 });
   }, 30_000);
 
   it('is used without taking the pages over; an agent\'s is not, while it works there', async () => {

@@ -35,7 +35,7 @@ export const wide = (tool: Tool): boolean => WIDE.includes(tool);
  * Those that are a screen of their own. Enlarged, one has the page to itself, over the tools and the input
  * (`enlarged.tsx`); any other window leaves both in sight.
  */
-const SCREENS: readonly Tool[] = ['terminal'];
+const SCREENS: readonly Tool[] = ['browser', 'terminal'];
 export const fillsPage = (panel: { readonly tool: Tool; readonly full: boolean } | undefined): boolean => panel?.full === true && SCREENS.includes(panel.tool);
 
 /** Whether a page this wide holds a docked window and the conversation. */

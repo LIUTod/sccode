@@ -746,7 +746,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
       name: 'browser.scroll',
       description: 'Scroll a page, or what a thing is in, by turning the wheel over it, and read the page once it has settled: a list that loads as it is scrolled has more in it then. The whole page is read wherever it stands; what is in view is what a picture shows.',
       parameters: object({
-        down: { type: 'number', description: 'How far, in the page\'s own points (a page in view is about 900 high); less than 0: up.' },
+        down: { type: 'number', description: 'How far, in the page\'s own points (a page in view is about 720 high); less than 0: up.' },
         right: { type: 'number', description: 'How far across; less than 0: left.' },
         to: { type: 'string', enum: ['top', 'bottom'], description: 'To its beginning or its end, instead.' },
         ref: { type: 'string', description: 'What this thing is in, instead of the page; without a distance, the thing is brought into view.' },

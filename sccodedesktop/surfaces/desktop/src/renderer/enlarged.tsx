@@ -15,8 +15,8 @@ import { morph } from './motion.ts';
 import { actions, useStore } from './store.ts';
 import { SessionLine } from './turnline.tsx';
 
-/** What was asked for and stands over the window now. */
-export const over = live<{ readonly shown?: 'input' | undefined }>({});
+/** What was asked for and stands over the window now: one at a time. */
+export const over = live<{ readonly shown?: 'input' | 'steps' | undefined }>({});
 const nothing = (): void => over.set({ shown: undefined });
 /** Escape: whether there was something to put away. */
 export function putAway(): boolean {
@@ -30,6 +30,9 @@ export function showInput(): void {
   focusInput();
 }
 
+/** What the agent did, over the window (`windows/browser.tsx`). */
+export const toggleSteps = (): void => over.set(({ shown }) => ({ shown: shown === 'steps' ? undefined : 'steps' }));
+
 /** Where in the window's head its tabs go: null until that is there, undefined while the window does not have the page to itself. */
 export const HeadRow = createContext<HTMLElement | null | undefined>(undefined);
 export const useFills = (): boolean => useContext(HeadRow) !== undefined;
@@ -42,8 +45,22 @@ export function Tabs({ children }: { readonly children: ReactNode }) {
   return head === null ? null : createPortal(<div className="ttabs in-head" onDoubleClick={(event) => event.target === event.currentTarget && morph(() => actions.toggleFull())}>{children}</div>, head);
 }
 
-/** The line at the foot. `onLine`: what a press on the agent's line does. */
-export function LineFoot({ session, onLine, children }: { readonly session: string; readonly onLine: () => void; readonly children?: ReactNode }) {
+interface Foot {
+  readonly session: string;
+  /** What a press on the agent's line does. */
+  readonly onLine: () => void;
+  /** What has to be said now, in the place of the agent's line. */
+  readonly instead?: ReactNode;
+  /** What is said while no turn is under way. */
+  readonly rest?: ReactNode;
+  /** What is known of what is shown, beside the line. */
+  readonly children?: ReactNode;
+  /** The window's own keys, before and after the one for the input. */
+  readonly first?: ReactNode;
+  readonly last?: ReactNode;
+}
+/** The line at the foot. */
+export function LineFoot({ session, onLine, instead, rest, children, first, last }: Foot) {
   const input = over.use((now) => now.shown === 'input');
   const said = useStore((state) => state.sessions[session]?.spoken.length ?? 0);
   const before = useRef(said);
@@ -55,14 +72,21 @@ export function LineFoot({ session, onLine, children }: { readonly session: stri
   useEffect(() => nothing, []);
   return (
     <div className="line-foot">
-      <div className="line-said">
-        <SessionLine session={session} onPress={onLine} />
-      </div>
+      {instead ?? (
+        <>
+          <div className="line-said">
+            <SessionLine session={session} onPress={onLine} />
+          </div>
+          <div className="line-rest">{rest}</div>
+        </>
+      )}
       {children}
       <div className="line-keys">
+        {first}
         <button type="button" className="btn quiet small" data-act="say" aria-pressed={input} onClick={() => (input ? nothing() : showInput())}>
           {t('发送指令')}
         </button>
+        {last}
       </div>
     </div>
   );

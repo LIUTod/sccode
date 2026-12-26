@@ -172,7 +172,7 @@ describe.skipIf(!works)('the pointer', () => {
     const open = await call('open', { url: base });
     const down = await call('scroll', { down: 700 });
     // The pointer is over the feed in the middle of the page, not over the list.
-    expect(down.text).toMatch(/^Scrolled 700 down: from 700 to 1600 of \d+ are in view\./);
+    expect(down.text).toMatch(/^Scrolled 700 down: from 700 to 1420 of \d+ are in view\./);
     const row = ref(open.text, 'button "Row 2"');
     const list = await call('scroll', { ref: row, down: 400 });
     expect(list.text).toMatch(/^Scrolled 400 down in what \S+ is in: from 4\d\d to 7\d\d of 18\d\d are in view\./);
@@ -181,7 +181,7 @@ describe.skipIf(!works)('the pointer', () => {
     expect((await call('wait', { until: 'text', text: 'More of it' })).text).toMatch(/^The text is there/);
     await call('scroll', { to: 'bottom' });
     expect((await call('scroll', { down: 500 })).text).toMatch(/^It did not move: it is at its end \(from \d+ to (\d+) of \1 are in view\)\./);
-    expect((await call('scroll', { to: 'top' })).text).toMatch(/^Scrolled to the top: from 0 to 900 of /);
+    expect((await call('scroll', { to: 'top' })).text).toMatch(/^Scrolled to the top: from 0 to 720 of /);
     expect(await call('scroll', {})).toMatchObject({ ok: false });
   }, 60_000);
 });

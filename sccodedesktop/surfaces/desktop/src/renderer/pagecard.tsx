@@ -18,7 +18,7 @@ export function PageCard({ card, cards, row, writing }: { readonly card: Card; r
   const session = leadOf(question.session);
   const held = pages.use((now) => now.views[session]?.held !== undefined);
   return (
-    <div className="ask" role="group" aria-label={t('待人工验证')}>
+    <div className="ask of-page" role="group" aria-label={t('待人工验证')}>
       <div className="q-head">
         <Icon name="browser" />
         <span>{t('待人工验证')}</span>

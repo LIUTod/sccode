@@ -28,7 +28,7 @@ describe('a small window docked at the right (prototype 1.10)', () => {
 
 describe('a window that has the page to itself', () => {
   it('is one that is a screen of its own, and only enlarged', () => {
-    expect([undefined, { tool: 'terminal', full: false } as const, { tool: 'terminal', full: true } as const, { tool: 'changes', full: true } as const].map(fillsPage)).toEqual([false, false, true, false]);
+    expect([undefined, { tool: 'terminal', full: false } as const, { tool: 'terminal', full: true } as const, { tool: 'browser', full: true } as const, { tool: 'changes', full: true } as const].map(fillsPage)).toEqual([false, false, true, true, false]);
   });
 });
 

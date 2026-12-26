@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
+import { showInput, useFills } from '../enlarged.tsx';
 import { handElements } from '../handed.ts';
 import { t } from '../i18n.ts';
 import { pointAt, type PageView, type Pointed } from '../pages.ts';
@@ -27,6 +28,7 @@ export function Picking({ page, session, at, where, redrawn, onEnd }: {
 }) {
   const [pointed, setPointed] = useState<Pointed | undefined>();
   const [taking, setTaking] = useState(false);
+  const fills = useFills();
   /** The pointer, while it is over the picture. */
   const spot = useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
   const there = useRef(true);
@@ -68,6 +70,8 @@ export function Picking({ page, session, at, where, redrawn, onEnd }: {
     if (element === undefined) return actions.say(t('未能添加此元素，需重新选取'));
     handElements([{ name: nameFor(element), text: element.text, ...(element.picture === undefined ? {} : { picture: element.picture }) }], to);
     onEnd();
+    // Seen where it went, also where the input is out of sight.
+    if (fills) showInput();
   };
 
   const box = pointed?.box;

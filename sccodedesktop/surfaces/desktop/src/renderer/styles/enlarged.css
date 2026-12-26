@@ -5,6 +5,7 @@
 .tools:has(+ .stage[data-fills]), .stage[data-fills] ~ .composer { visibility: hidden; }
 .stage[data-fills]:not([data-say]) ~ .composer:not(:has(.capsule.wait)) .todo-fold { visibility: hidden; }
 .stage[data-fills] ~ .notices { top: 64px; }
+.stage[data-fills]:has(> .is-browser) ~ .notices { top: 108px; }
 
 /* The input over it, 8 above the line at its foot: asked for, or with something in it that waits for the person. */
 .stage[data-say] ~ .composer, .stage[data-fills] ~ .composer:has(.capsule.wait) { bottom: 44px; z-index: 7; visibility: visible; animation: say-in var(--t-slide) var(--ease-out); }
@@ -17,7 +18,10 @@
 /* What the agent does, what is known, what can be pressed: as high with a turn under way as without. */
 .line-foot { display: flex; align-items: center; gap: 12px; flex: none; height: 40px; padding: 0 8px 0 12px; font-size: 13px; }
 .line-said { flex: 1 1 0; min-width: 0; margin-left: -8px; }
-.line-said:empty { display: none; }
+.line-rest { flex: 0 1 auto; min-width: 0; }
+:is(.line-said, .line-rest):empty, .line-said:not(:empty) + .line-rest { display: none; }
+/* Where it is short all the room is its words': the squares, the clock and the key that shows under the pointer are left out. */
+@container (max-width: 240px) { .line-said :is(.course-now, .turn-clock, .step-acts) { display: none; } }
 .line-keys { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
 @media (prefers-reduced-motion: reduce) {

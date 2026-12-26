@@ -493,7 +493,7 @@ async function pointer({ step }: Walk): Promise<void> {
   const moving = (): number => document.getAnimations().filter((one) => one.playState === 'running' && ((one.effect as KeyframeEffect | null)?.target?.closest('.bstage') ?? null) !== null).length;
   const BUY = { x: 65, y: 341, width: 160, height: 40 };
   /** In the lower right corner: its words have to stand on the other side. */
-  const CLEAR = { x: 1085, y: 841, width: 120, height: 40 };
+  const CLEAR = { x: 1085, y: 657, width: 120, height: 40 };
   const [buy, clear] = [BUY, CLEAR].map(({ x, y, width, height }) => [x + width / 2, y + height / 2] as const) as [readonly [number, number], readonly [number, number]];
 
   void actions.send('在浏览器中打开预订页面');
@@ -686,7 +686,7 @@ async function pointer({ step }: Walk): Promise<void> {
   await ask('点击「清空」，然后点击「确认预订」');
   await acting(n);
   const before = hand() !== null;
-  await pressAt(640, 780);
+  await pressAt(640, 600);
   const taken = await seen(() => view()?.held !== undefined, 4000);
   await frame();
   const off = hand() === null;
@@ -831,7 +831,7 @@ export const walk: AreaWalk = {
     'brow-elsewhere-said': '寫明在幾號頁、在做什麼',
     'brow-stays': '前面的頁沒有被換走',
     'brow-full': '鋪滿整頁：畫面在左，步驟在右',
-    'brow-beside': '步驟在畫面右邊',
+    'brow-over': '步驟蓋在畫面上，在底下那一行上面；標籤和地址都在窗口裡',
     'brow-dock': '停靠在右側',
     'brow-docked': '停靠的窗口裡有瀏覽器',
     'brow-light': '淺色主題',
@@ -1017,8 +1017,11 @@ export const walk: AreaWalk = {
     click(`.ttab[data-page="${String(detail.page)}"] [role="tab"]`);
     await until(() => front()?.page === detail.page, 3000);
     click('.panel [data-act="full"]');
-    await pause(600);
-    await step('brow-full', [['brow-beside', () => present('.bsteps') && (document.querySelector('.bsteps')?.getBoundingClientRect().left ?? 0) >= (document.querySelector('.bstage')?.getBoundingClientRect().right ?? Infinity) && inWindow()]]);
+    await pause(400);
+    click('.line-foot [data-act="steps"]');
+    await until(() => present('.bsteps.deck'), 2000);
+    await pause(300);
+    await step('brow-full', [['brow-over', () => (document.querySelector('.bsteps.deck')?.getBoundingClientRect().bottom ?? Infinity) <= (document.querySelector('.line-foot')?.getBoundingClientRect().top ?? 0) && inWindow()]]);
     click('.panel [data-act="full"]');
     await pause(400);
     click('.panel [data-act="dock"]');

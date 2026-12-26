@@ -5,11 +5,12 @@
  */
 
 import { bridge } from '../bridge.ts';
+import { pages, type BrowserView } from '../pages.ts';
 import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, getState, questionsIn } from '../store.ts';
 import { TermView } from '../termview.ts';
-import { approveAll, keyIn, pause, present, running, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
+import { approveAll, keyIn, pause, present, press, running, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 
 const click = (selector: string): void => {
   const element = document.querySelector<HTMLElement>(selector);
@@ -29,6 +30,7 @@ const same = (one: DOMRect, other: DOMRect): boolean => [one.left - other.left, 
 const large = (): boolean => present('.stage.full > .panel');
 const toggle = (): void => click('.panel [data-act="full"]');
 const PANEL = '.stage > .panel';
+const PICTURE = '.panel .bstage canvas';
 
 const seen = (selector: string): boolean => getComputedStyle(document.querySelector(selector)!).visibility === 'visible';
 /** The input, or what waits in it, stands over the window, clear of the line at its foot, and can be pressed. */
@@ -203,6 +205,133 @@ async function terminal({ step, failed }: Walk): Promise<void> {
   await until(() => !present('.panel'), 3000);
 }
 
+// ---------- the browser
+
+const view = (): BrowserView | undefined => pages.get().views[getState().active];
+/** How large the page is shown, as a share of its own size. */
+const share = (): number => box(PICTURE).width / (view()?.pages.find((page) => page.page === view()?.front)?.size.width ?? Infinity);
+
+async function browser({ step }: Walk): Promise<void> {
+  let allowed = true;
+  const yes = window.setInterval(() => allowed && approveAll(), 30);
+  try {
+    void actions.send('在浏览器中打开预订页面');
+    await until(running, 5000);
+    await until(() => !running(), 30_000);
+    click('.tools [data-tool="browser"]');
+    await until(() => present(`${PICTURE}.there`), 8000);
+    await pause(400);
+    const [before, was] = [share(), box(PANEL)];
+    toggle();
+    await until(() => share() > before, 3000);
+    await pause(500);
+    console.warn(`enlarged: a page of the agent's at ${String(innerWidth)} x ${String(innerHeight)}: ${(before * 100).toFixed(0)}% small, ${(share() * 100).toFixed(0)}% large`);
+    const at = box(PICTURE);
+    const middle = (): boolean => Math.abs(at.left - box('.bstage').left - (box('.bstage').right - at.right)) < 2;
+    await step('en-browser', [
+      ['en-fills', () => fills()],
+      ['en-apart', apart],
+      ['en-nearly-whole', () => share() >= 0.9],
+      ['en-middle', middle],
+      ['en-said', () => words('.line-foot').includes('点击画面或「接手」后由你操作，Agent 暂停')],
+    ]);
+
+    // At work: the line of its turn is the foot's, and the picture stays where it is, in every frame.
+    let still = true;
+    let watching = true;
+    const watch = (): void => {
+      still = still && same(box(PICTURE), at);
+      if (watching) requestAnimationFrame(watch);
+    };
+    watch();
+    void actions.send('在预订页面点击「清空」，然后点击「确认预订」');
+    await until(() => lined() && /点击/.test(words('.line-foot .turn-line')), 15_000);
+    await pause(300);
+    await step('en-page-work', [
+      ['en-line', lined],
+      ['en-apart', apart],
+      ['en-picture-stays', () => still],
+    ]);
+    // Its steps over the picture, which gives them no room; Escape puts them away first, and then makes the window small.
+    click('.line-foot [data-act="steps"]');
+    await until(() => present('.bsteps.deck'), 1000);
+    await pause(400);
+    const deck = box('.bsteps.deck');
+    await step('en-steps', [
+      ['en-steps-over', () => deck.width === 300 && deck.bottom < box('.line-foot').top && deck.right < box(PANEL).right],
+      ['en-steps-said', () => document.querySelectorAll('.bsteps.deck li').length === view()?.steps.length && words('.line-foot [data-act="steps"]') === `步骤 ${String(view()?.steps.length)}`],
+      ['en-picture-stays', () => still],
+    ]);
+    await until(() => !running(), 30_000);
+    await pause(300);
+    watching = false;
+    press('Escape');
+    const away = await until(() => !present('.bsteps.deck'), 1000);
+    const stays = away && large();
+    press('Escape');
+    await until(() => !large(), 1000);
+    await pause(400);
+    await step('en-browser-escape', [
+      ['en-steps-away', () => stays],
+      ['en-shrinks', () => present('.stage:not(.full) > .panel.is-browser') && same(box(PANEL), was)],
+    ]);
+
+    // It waits for a yes: the card comes over the window by itself, and goes with the answer.
+    toggle();
+    await until(large, 1000);
+    allowed = false;
+    void actions.send('在预订页面点击「清空」');
+    await until(() => questionsIn(getState(), getState().active).length > 0, 15_000);
+    await pause(500);
+    await step('en-page-asks', [
+      ['en-card', () => overFoot() && present('.capsule .ask')],
+      ['en-picture-stays', () => same(box(PICTURE), at)],
+    ]);
+    allowed = true;
+    await until(() => !running(), 30_000);
+    const gone = await until(() => !seen('.composer .capsule'), 2000);
+
+    // The person takes the pages, and gives them back.
+    click('.line-foot [data-act="take"]');
+    await until(() => view()?.held !== undefined, 3000);
+    await pause(300);
+    await step('en-taken', [
+      ['en-card-gone', () => gone],
+      ['en-held', () => words('.line-foot').includes('已暂停 Agent 的操作') && present('.line-foot [data-act="give-back"]') && present('.bstage.held')],
+      ['en-picture-stays', () => same(box(PICTURE), at)],
+    ]);
+    click('.line-foot [data-act="give-back"]');
+    await until(() => view()?.held === undefined, 3000);
+
+    setPrefs({ theme: 'light', language: 'en' });
+    await until(() => matchMedia('(prefers-color-scheme: light)').matches, 3000);
+    void actions.send('在预订页面点击「清空」，然后点击「确认预订」');
+    await until(lined, 15_000);
+    await pause(600);
+    await step('en-page-light', [['en-fills', () => fills()], ['en-apart', apart]]);
+    await sizeTo(480, 720);
+    await until(() => document.querySelector('.line-foot .turn-words') !== null, 5000);
+    /** What the line says has room: a word of it, not a letter. */
+    const said = document.querySelector('.line-foot .turn-words')?.getBoundingClientRect().width ?? 0;
+    await step('en-page-narrow', [['en-fills', () => fills()], ['en-apart', apart], ['en-says', () => said >= 80 || (console.warn(`enlarged: ${String(Math.round(said))} for the words at 480`), false)]]);
+    await until(() => !running(), 30_000);
+    await sizeTo(1440, 900);
+    setPrefs({ language: 'zh', backLight: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
+    await until(() => wallState.get().shown, 4000);
+    await pause(400);
+    await step('en-page-wall', [['en-fills', () => fills()], ['en-apart', apart]]);
+
+    // An empty browser, for a page of the person's own.
+    click('.panel [data-act="new"]');
+    await until(() => present('.panel .bstart input'), 2000);
+    await pause(300);
+    await step('en-page-empty', [['en-fills', () => fills()], ['en-apart', apart]]);
+  } finally {
+    window.clearInterval(yes);
+    setPrefs({ theme: 'dark', language: 'zh', backLight: NO_BACKING });
+  }
+}
+
 export const walk: AreaWalk = {
   titles: {
     'en-terminal': '終端放大（1440×900），裡面是一個畫滿整屏的程序',
@@ -215,6 +344,17 @@ export const walk: AreaWalk = {
     'en-words-over': '選中終端裡的字，加到對話；再按 Esc',
     'en-terminal-narrow': '終端放大，480 寬，淺色，英文',
     'en-wall': '有壁紙',
+    'en-browser': '瀏覽器放大：Agent 的網頁',
+    'en-page-work': 'Agent 在這一頁操作',
+    'en-steps': '按「步骤」',
+    'en-browser-escape': '按兩次 Esc',
+    'en-page-asks': '在網頁上操作需要批准',
+    'en-taken': '批准後接手',
+    'en-page-light': '瀏覽器，淺色，英文，Agent 在操作',
+    'en-page-narrow': '同上，480 寬',
+    'en-says': '底下那一行的字有地方寫',
+    'en-page-wall': '瀏覽器，有壁紙',
+    'en-page-empty': '放大時打開新頁面',
     'en-fills': '佔滿標籤下面整頁，四邊留 8；標籤和標題一行；底下一行 40 高',
     'en-apart': '頭上和底下那兩行沒有伸出去、沒有疊著',
     'en-frame': '程序畫的框四邊完整，寫的尺寸和畫面一致',
@@ -229,6 +369,15 @@ export const walk: AreaWalk = {
     'en-card': '批准的卡片自己出來，在底下那一行上面，按得到',
     'en-line': '底下那一行就是這一輪的狀態條，高度不變',
     'en-line-gone': '狀態條收起',
+    'en-nearly-whole': '網頁顯示到原大小的 90% 以上',
+    'en-middle': '網頁在正中',
+    'en-said': '底下寫明怎樣接手',
+    'en-picture-stays': '畫面的位置和大小一點沒動',
+    'en-steps-over': '步驟蓋在畫面右邊，不佔寬度',
+    'en-steps-said': '每一步都在，按鈕上寫著步數',
+    'en-steps-away': '第一次收起步驟，窗口還是放大的',
+    'en-card-gone': '批准後卡片收起',
+    'en-held': '寫明已暫停 Agent 的操作，可以交還',
     'en-same-size': '終端的行數列數沒變',
     'en-elsewhere': '底下寫明 Agent 在幾號終端',
     'en-given': '輸入框出來，裡面有選中的字，窗口還是放大的',
@@ -240,6 +389,7 @@ export const walk: AreaWalk = {
     await sizeTo(1440, 900);
     try {
       await terminal(walk);
+      await browser(walk);
     } finally {
       actions.closePanel();
       setPrefs({ theme: 'system' });

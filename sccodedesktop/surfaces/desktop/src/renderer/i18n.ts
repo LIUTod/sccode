@@ -335,6 +335,7 @@ export const EN: Readonly<Record<string, string>> = {
   缩小: 'Shrink',
   '缩小（Esc）': 'Shrink (Esc)',
   发送指令: 'Send instructions',
+  '步骤 {n}': 'Steps {n}',
   放大: 'Enlarge',
   关闭: 'Close',
   '关闭（Esc）': 'Close (Esc)',

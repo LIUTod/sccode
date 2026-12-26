@@ -25,7 +25,7 @@
 /* The picture, what is done there, and what was: one under another; side by side where the window is wide. The picture
    has 4 round it, so that its corners follow the window's; the words begin where the window's name does. */
 .bwork { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 4px 4px; }
-.bstage { position: relative; flex: 0 1 auto; min-height: 120px; width: 100%; aspect-ratio: 1280 / 900; border-radius: var(--r-well); background: var(--sunk); overflow: hidden; outline: none; }
+.bstage { position: relative; flex: 0 1 auto; min-height: 120px; width: 100%; aspect-ratio: var(--page); border-radius: var(--r-well); background: var(--sunk); overflow: hidden; outline: none; }
 .bstage.own { flex: 1 1 0; aspect-ratio: auto; }
 .bstage::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--edge); pointer-events: none; transition: box-shadow var(--t-open) linear; }
 /* The person has the pages: the same ring as a terminal they took over. */
@@ -80,9 +80,9 @@
 .bchoices svg { width: 14px; height: 14px; }
 
 .bstatus { display: flex; align-items: center; gap: 8px; flex: none; min-height: var(--h-s); padding: 0 8px; font-size: 12px; color: var(--fg-3); }
-.bstatus .grow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
-.bstatus .grow > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bstatus .held-word { flex: none; color: var(--wait); font-weight: 500; }
+.bsaid { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); }
+.bsaid > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bsaid > .held-word { flex: none; color: var(--wait); font-weight: 500; }
 .browser code.c { flex: none; padding: 1px 4px; border-radius: var(--r-chip); background: var(--hover-strong); font-family: var(--mono); font-size: 11px; }
 
 .bsteps { flex: 1 1 88px; min-height: 88px; display: flex; flex-direction: column; padding: 0 8px 4px; }
@@ -170,11 +170,23 @@ button.pg:focus-visible { outline-offset: -2px; }
 .pages-pop .pf { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 8px 8px 0; box-shadow: 0 -1px 0 var(--edge); font-size: 12px; color: var(--fg-2); }
 .pages-pop .pf .grow { flex: 1; min-width: 0; }
 
-/* Wide (the whole page): the picture as large as it goes, the steps beside it. */
+/* With the page to itself (`enlarged.tsx`): the picture as large as the page allows, and its steps over it when they are asked for. */
+.browser.fills .bbar { padding-block: 6px; }
+.browser.fills .bwork { padding-bottom: 0; }
+.browser.fills .bstage { flex: 1 1 0; aspect-ratio: auto; }
+.browser.fills .bstage:not(.own) { background: transparent; }
+.browser.fills .bstage:not(.own, .held)::after { box-shadow: none; }
+.browser.fills .pages-pop { top: 4px; }
+.bsteps.deck { position: absolute; z-index: 5; top: 44px; right: 8px; bottom: 48px; width: min(300px, calc(100% - 16px)); padding: 12px 8px 8px 12px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: deck-in var(--t-slide) var(--ease-out); }
+@keyframes deck-in { from { opacity: 0; transform: translateX(16px); } }
+/* The page in sight asks for the person at its foot already: the same is not said over it. */
+.stage[data-fills]:not([data-say]):has(.bsaid > .held-word) ~ .composer:has(.ask.of-page) { visibility: hidden; animation: none; }
+
+/* Wide (docked in a large window): the picture as large as it goes, the steps beside it. */
 @container browser (min-width: 860px) {
-  .bwork:not(.own, .two) { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: auto minmax(0, 1fr); }
-  .bwork:not(.own, .two) .bstage { grid-row: 1 / 3; height: 100%; aspect-ratio: auto; background: transparent; }
-  .bwork:not(.own, .two) .bstage:not(.held)::after { box-shadow: none; }
+  .browser:not(.fills) .bwork:not(.own, .two) { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: auto minmax(0, 1fr); }
+  .browser:not(.fills) .bwork:not(.own, .two) .bstage { grid-row: 1 / 3; height: 100%; aspect-ratio: auto; background: transparent; }
+  .browser:not(.fills) .bwork:not(.own, .two) .bstage:not(.held)::after { box-shadow: none; }
   .bwork.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
   .bwork.two .bstage { grid-row: 2; height: 100%; }
   .bwork.two .split-bar { grid-column: 2; grid-row: 1; }
@@ -190,5 +202,5 @@ button.pg:focus-visible { outline-offset: -2px; }
   .bwork:not(.own) .bstage { flex: 1 1 0; aspect-ratio: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pages-pop, .bchoices, .addr .dot.running { animation: none; }
+  .pages-pop, .bchoices, .addr .dot.running, .bsteps.deck { animation: none; }
 }

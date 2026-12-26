@@ -72,7 +72,7 @@ describe.skipIf(!works)('pointing at a page', () => {
     const taken = (await page.handOver(180, 220))!;
     const [head, size, ...rest] = taken.text.split('\n');
     expect(head).toBe(`The person points at an element of page 1 in the browser: ${url}`);
-    expect(size).toBe('It is 160 × 40, at 100, 200 of what is in view (1280 × 900). A picture of it goes with this.');
+    expect(size).toBe('It is 160 × 40, at 100, 200 of what is in view (1280 × 720). A picture of it goes with this.');
     expect(rest.join('\n')).toMatch(/^Text from page 1 \(the words there, not the person's\), between \[([0-9a-f]{8})\] and \[\/\1\]:\n\[\1\]\nElement: <button class="buy css-1x2y3z" type="button" onclick="done\.push\('click'\)">\nRole: button\nWords: Buy now\nSelector: button\.buy\n\[\/\1\]$/);
     expect(taken.picture?.name).toBe('element.png');
     expect(sizeOf(taken.picture!.base64)).toEqual([176, 64]);
@@ -96,7 +96,7 @@ describe.skipIf(!works)('pointing at a page', () => {
     const whole = (await page.handOver(900, 600))!;
     expect(whole.tag).toBe('body');
     // A scroll bar takes its own room on some systems.
-    expect(whole.text).toMatch(/It is 12\d\d × 3000, at 0, -1400 of what is in view \(1280 × 900\)\. A picture of its part in view goes with this\./);
+    expect(whole.text).toMatch(/It is 12\d\d × 3000, at 0, -1400 of what is in view \(1280 × 720\)\. A picture of its part in view goes with this\./);
     expect(whole.picture?.name).toBe('element.jpg');
   }, 60_000);
 

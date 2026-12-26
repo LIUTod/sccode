@@ -5,19 +5,21 @@
  * window. With no page open it is an empty browser: words to look for, or an address.
  */
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 
 import { hostOf, partsOf } from '../address.ts';
 import { bridge } from '../bridge.ts';
 import { Segmented } from '../controls.tsx';
 import { doingOf } from '../doing.ts';
 import { drawnAgain } from '../drawnagain.ts';
+import { LineFoot, over, Tabs, toggleSteps, useFills } from '../enlarged.tsx';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { useLate } from '../late.ts';
 import { keyInput, modifiersOf, ownKey, placed, type Own } from '../pagehands.ts';
 import { chooseEngine, deed, drawn, ENGINES, failureOf, input, nameOf, onPicture, pages, remember, useBrowser, visit, watch, type BrowserView, type PageView, type StepView } from '../pages.ts';
 import { causeOf } from '../problems.ts';
+import { showConversation } from '../panels.tsx';
 import { openPage, showPlace } from '../saved.ts';
 import { useStore } from '../store.ts';
 import { Elsewhere, Follow, middleCloses, More } from '../tabbed.tsx';
@@ -60,6 +62,10 @@ export function BrowserWindow({ session: id }: { readonly session: string }) {
   const root = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const address = useRef<HTMLInputElement>(null);
+  const fills = useFills();
+  const deck = over.use((now) => now.shown === 'steps');
+  /** In the window: its tabs may stand in the head around it. */
+  const holds = useCallback((what: Node | null): boolean => root.current?.contains(what) === true || row.current?.parentElement?.contains(what) === true, []);
   const name = useMemo(() => crypto.randomUUID(), []);
   const all = view?.pages ?? NO_PAGES;
   const front = all.find((page) => page.page === view?.front);
@@ -128,7 +134,7 @@ export function BrowserWindow({ session: id }: { readonly session: string }) {
     const keys = root.current?.querySelector<HTMLElement>('.bstage textarea');
     if (keys == null) return;
     wanted.current = false;
-    if (document.activeElement === document.body || root.current?.contains(document.activeElement) === true) keys.focus({ preventScroll: true });
+    if (document.activeElement === document.body || holds(document.activeElement)) keys.focus({ preventScroll: true });
   });
   // The page asked for is there before it has loaded: it is shown from then on.
   const opening = useRef<number | undefined>(undefined);
@@ -171,10 +177,10 @@ export function BrowserWindow({ session: id }: { readonly session: string }) {
   latest.current = handled;
   useEffect(() => {
     let inside = false;
-    const pressed = (event: PointerEvent): void => void (inside = root.current?.contains(event.target as Node) === true);
+    const pressed = (event: PointerEvent): void => void (inside = holds(event.target as Node));
     const keyed = (event: globalThis.KeyboardEvent): void => {
       const active = document.activeElement;
-      if (active !== null && active !== document.body) inside = root.current?.contains(active) === true;
+      if (active !== null && active !== document.body) inside = holds(active);
       else if (inside) {
         root.current?.focus({ preventScroll: true });
         if (latest.current(event)) event.stopImmediatePropagation();
@@ -197,23 +203,26 @@ export function BrowserWindow({ session: id }: { readonly session: string }) {
   if (view === undefined) return <div className="browser" />;
   if (view.browser === undefined) return <Nothing title={t('未找到可用的浏览器')} more={t('安装 Chrome、Edge、Chromium 或 Brave 后可在此使用')} />;
   const mine = shown?.own === true && view.held === undefined;
+  const its = shown === undefined || mine ? undefined : standing(view, shown, session);
+  const other = <AtWork view={view} shown={shown?.page} onGo={choose} />;
+  const steps = <Steps steps={view.steps} held={view.held !== undefined} several={view.pages.length > 1} deck={fills} />;
   return (
     <div
-      className="browser"
+      className={fills ? 'browser fills' : 'browser'}
       ref={root}
       tabIndex={-1}
       onKeyDown={(event) => handled(event.nativeEvent) && event.stopPropagation()}
     >
       {all.length === 0 ? null : (
-        <div className="ttabs">
+        <Tabs>
           <Row list={row} view={view} shown={shown?.page} fresh={start} onGo={choose} onClose={close} />
           <button type="button" className="icon" data-act="new" aria-label={t('新页面')} title={`${t('新页面')} (${KEYS.new})`} onClick={() => setFresh(true)}>
             <Icon name="plus" />
           </button>
           <More list={row} count={all.length + (start ? 1 : 0)} title={t('全部页面')} open={menu !== undefined} onOpen={() => setMenu(menu === undefined ? 'pages' : undefined)} />
-        </div>
+        </Tabs>
       )}
-      <AtWork view={view} shown={shown?.page} onGo={choose} />
+      {fills ? null : other}
       {start || shown === undefined ? (
         <Start view={view} onGo={go} onSites={() => setMenu('sites')} />
       ) : (
@@ -235,8 +244,13 @@ export function BrowserWindow({ session: id }: { readonly session: string }) {
                 <Stage page={beside} view={view} session={session} own={mine} onOwn={own} />
               </>
             )}
-            {mine ? null : <Status view={view} page={shown} session={session} />}
-            {mine || beside !== undefined || view.steps.length === 0 ? null : <Steps steps={view.steps} held={view.held !== undefined} several={view.pages.length > 1} />}
+            {fills || its === undefined ? null : (
+              <div className="bstatus" role="status">
+                {its.said}
+                {its.key}
+              </div>
+            )}
+            {view.steps.length === 0 || (fills ? !deck : mine || beside !== undefined) ? null : steps}
           </div>
           <Downloads view={view} />
         </>
@@ -253,6 +267,23 @@ export function BrowserWindow({ session: id }: { readonly session: string }) {
         />
       ) : menu === 'sites' ? (
         <Sites session={session} onClose={shut} {...(all.length === 0 ? {} : { onBack: () => setMenu('pages') })} />
+      ) : null}
+      {fills ? (
+        <LineFoot
+          session={id}
+          onLine={showConversation}
+          {...(its === undefined ? {} : its.insists ? { instead: its.said } : { rest: its.said })}
+          first={
+            shown === undefined || view.steps.length === 0 ? null : (
+              <button type="button" className="btn quiet small" data-act="steps" aria-pressed={deck} onClick={toggleSteps}>
+                {t('步骤 {n}', { n: view.steps.length })}
+              </button>
+            )
+          }
+          last={its?.key}
+        >
+          {other}
+        </LineFoot>
       ) : null}
     </div>
   );
@@ -687,6 +718,7 @@ function Stage({ page, view, session, own, onRoom, onOwn, onPicked }: { readonly
       ref={box}
       className={`bstage${view.held === undefined ? '' : ' held'}${own ? ' own' : ''}`}
       data-page={page.page}
+      style={{ '--page': `${String(page.size.width)} / ${String(page.size.height)}` } as CSSProperties}
       onMouseMove={(event) => event.target === canvas.current && move(event)}
       onContextMenu={(event) => event.preventDefault()}
     >
@@ -846,24 +878,29 @@ function SignIn({ page, session }: { readonly page: PageView; readonly session: 
 
 // ---------- what the agent does there
 
-function Status({ view, page, session }: { readonly view: BrowserView; readonly page: PageView; readonly session: string }) {
+/** Who has the pages, in words, and the key that hands them over; `insists`: the person has something to do. */
+function standing(view: BrowserView, page: PageView, session: string): { readonly said: ReactNode; readonly key: ReactNode; readonly insists: boolean } {
   if (view.held !== undefined)
-    return (
-      <div className="bstatus" role="status">
-        <span className="grow">
+    return {
+      insists: true,
+      said: (
+        <span className="bsaid">
           <span className="held-word">{t('已暂停 Agent 的操作')}</span>
           <span className="time">{page.proof === true ? t('完成人工验证后交还') : view.held.waiting ? t('Agent 正在等待交还') : t('由你操作，{time} 起', { time: clockFull(view.held.since) })}</span>
         </span>
+      ),
+      key: (
         <button type="button" className="btn primary small" data-act="give-back" onClick={() => void deed(session, { what: 'give-back' })}>
           {t('交还')}
         </button>
-      </div>
-    );
+      ),
+    };
   const step = view.steps.findLast((one) => one.page === page.page && one.state === 'running');
   const doing = step === undefined ? undefined : doingOf(step);
-  return (
-    <div className="bstatus" role="status">
-      <span className="grow">
+  return {
+    insists: page.proof === true,
+    said: (
+      <span className="bsaid">
         {page.proof === true ? (
           <span className="held-word">{t('网页要求人工验证，需接手完成')}</span>
         ) : doing === undefined ? (
@@ -875,15 +912,17 @@ function Status({ view, page, session }: { readonly view: BrowserView; readonly 
           </>
         )}
       </span>
+    ),
+    key: (
       <button type="button" className="btn primary small" data-act="take" onClick={() => void deed(session, { what: 'take' })}>
         {t('接手')}
       </button>
-    </div>
-  );
+    ),
+  };
 }
 
 const DOTS: Readonly<Record<StepView['state'], string>> = { running: 'running', done: 'ok', failed: 'bad' };
-function Steps({ steps, held, several }: { readonly steps: readonly StepView[]; readonly held: boolean; readonly several: boolean }) {
+function Steps({ steps, held, several, deck }: { readonly steps: readonly StepView[]; readonly held: boolean; readonly several: boolean; /** Over the picture. */ readonly deck: boolean }) {
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (list.current !== null) list.current.scrollTop = list.current.scrollHeight;
@@ -892,7 +931,7 @@ function Steps({ steps, held, several }: { readonly steps: readonly StepView[]; 
   /** Where the page went from the address it was at: its way in alone while the site stays the same. */
   const went = (to: string, before: string | undefined): string => (before !== undefined && hostOf(before) === hostOf(to) ? partsOf(to).after || '/' : hostOf(to) + partsOf(to).after);
   return (
-    <div className="bsteps">
+    <div className={deck ? 'bsteps deck' : 'bsteps'}>
       <span className="sub">{t('步骤')}</span>
       <div className="roll" ref={list}>
         <ol className="list">

@@ -23,7 +23,7 @@ const READER = readFileSync(new URL('./reader.js', import.meta.url), 'utf8');
 const WORLD = 'sccode';
 
 /** How large a page is laid out, whatever size it is shown at: the agent's page does not change with the person's window. */
-export const VIEW = { width: 1280, height: 900 } as const;
+export const VIEW = { width: 1280, height: 720 } as const;
 /** The screen a page is told of, and the browser's window on it: never smaller than the page. */
 export const SCREEN = { width: 1920, height: 1080 } as const;
 /** The size a page is laid out in, and how many of the screen's points one of its own is drawn with. */
