@@ -105,10 +105,11 @@ export function waitRows({ spoken, later, asked, lines, idle }: { readonly spoke
     if (lines.some((line) => line.kind === 'said' && line.who === 'person' && (line.typedAt ?? line.at) >= one.since && (line.text ?? textOf(line.parts ?? NO_PARTS)) === one.text)) return [];
     return [{ key: one.key, text: one.text, parts: one.parts ?? NO_PARTS, state: 'joining', now: false, back: false, lead: false }];
   });
+  // An older service still at work says nothing of what goes with them.
   const after = later.map((one): WaitRow => {
     // Its answer came, and it is here: the record could not take it, and it waits as before.
     const pressed = asked.some((its) => its.n === one.n && !its.over);
-    return { key: `later-${String(one.n)}`, text: one.text, parts: besideOf(one.parts), state: pressed ? 'joining' : idle ? 'unsent' : 'after', n: one.n, now: !pressed, back: !pressed, lead: false };
+    return { key: `later-${String(one.n)}`, text: one.text, parts: besideOf(one.parts ?? NO_PARTS), state: pressed ? 'joining' : idle ? 'unsent' : 'after', n: one.n, now: !pressed, back: !pressed, lead: false };
   });
   return [...joins, ...between, ...after];
 }

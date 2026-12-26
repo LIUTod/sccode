@@ -11,6 +11,7 @@ import { useWaitingCount } from './bench.ts';
 import { BrandMark } from './brand.tsx';
 import { bridge } from './bridge.ts';
 import { passOver } from './answercard.tsx';
+import { Caught } from './caught.tsx';
 import { cardShown, Composer } from './composer.tsx';
 import { Wave } from './controls.tsx';
 import { Conversation } from './conversation.tsx';
@@ -672,7 +673,7 @@ function Stage() {
   return (
     <main className={`stage${full ? ' full' : ''}`} data-beside={beside}>
       <SmallWindow />
-      {active === BENCH ? <Workbench key={BENCH} /> : <Conversation key={active} id={active} />}
+      <Caught key={active}>{active === BENCH ? <Workbench /> : <Conversation id={active} />}</Caught>
     </main>
   );
 }

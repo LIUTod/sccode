@@ -327,7 +327,8 @@ function Went({ all, day, name }: { readonly all: UsageView; readonly day: Usage
   const stale = day !== undefined && one.stale;
   const models = useStore((state) => state.settings?.models);
   const standing = useStanding();
-  const { total, own } = usage;
+  // An older service still at work says nothing of its own.
+  const { total, own = [] } = usage;
   const hit = cacheShare(total);
   const names = useMemo(() => folderNames([...new Set([...usage.projects, ...usage.sessions].map((row) => row.project))]), [usage]);
   const rows: Readonly<Record<By, () => readonly Row[]>> = {

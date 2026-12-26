@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 
 import { App } from './app.tsx';
 import { bridge } from './bridge.ts';
+import { Caught } from './caught.tsx';
 import { followFocus } from './focusback.ts';
 import { followFrame } from './frame.ts';
 import { leaveToMethod } from './keys.ts';
@@ -35,7 +36,11 @@ function Root() {
   return <App key={language} />;
 }
 
-createRoot(document.getElementById('root')!).render(<Root />);
+createRoot(document.getElementById('root')!).render(
+  <Caught again={() => window.location.reload()}>
+    <Root />
+  </Caught>,
+);
 /** False in a build that goes out (`build.mjs`): the walks through the window are not in it. */
 declare const CHECKS: boolean;
 if (CHECKS && bridge.shot) void import('./shot.ts').then((shot) => shot.play(bridge.shotScript));

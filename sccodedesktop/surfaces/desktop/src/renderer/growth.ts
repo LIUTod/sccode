@@ -32,9 +32,11 @@ let shown = PAGE;
 /** Views of each kind on screen: only what is looked at is fetched again. */
 const looking = { view: 0, steps: 0 };
 
+/** An older service still at work does not say it by the line, nor what drafting has heard: as one that could not say. */
+const said = (view: GrowthView): GrowthView | null => ((view.seed.rows as unknown) === undefined || (view.drafting.said as unknown) === undefined ? null : view);
 async function fetchView(): Promise<void> {
   const answer = await actions.ask({ kind: 'growth' });
-  growth.set({ view: 'growth' in answer ? answer.growth : null });
+  growth.set({ view: 'growth' in answer ? said(answer.growth) : null });
 }
 async function fetchSteps(): Promise<void> {
   const answer = await actions.ask({ kind: 'growth-steps', limit: shown });
@@ -74,7 +76,7 @@ async function doing(what: string, request: Parameters<typeof actions.ask>[0]): 
   const answer = await actions.ask(request);
   const problem = failure(answer);
   actions.fail(t('更改未生效'), problem === undefined ? undefined : refusal(problem));
-  if ('growth' in answer) growth.set({ view: answer.growth });
+  if ('growth' in answer) growth.set({ view: said(answer.growth) });
   if (looking.steps > 0) await fetchSteps();
   growth.set({ busy: undefined });
   return problem === undefined;
@@ -91,7 +93,7 @@ export const cancelSchedule = (step: string, schedule: string): Promise<boolean>
 /** The person changes a line of the way of working: other words, out (`now` left out), a new one before it (`was` left out). Why not, when it was not. */
 export async function changeLine(change: { readonly at: number; readonly was?: string; readonly now?: string }): Promise<string | undefined> {
   const answer = await actions.ask({ kind: 'seed-line', ...change });
-  if ('growth' in answer) growth.set({ view: answer.growth });
+  if ('growth' in answer) growth.set({ view: said(answer.growth) });
   const problem = failure(answer);
   return problem === undefined ? undefined : lineRefusal(problem);
 }

@@ -7,6 +7,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { Caught } from './caught.tsx';
 import { Empty } from './controls.tsx';
 import { extending } from './extending.ts';
 import { atRight, docks, dockWidth, roomToDock, waits, wide } from './dock.ts';
@@ -55,7 +56,12 @@ export const TITLES: Readonly<Record<Tool, string>> = {
 };
 
 /** What a window holds: the same whether it floats, fills the page or is docked. */
-export function Body({ panel }: { readonly panel: Pick<Panel, 'tool' | 'turn'> }) {
+export const Body = ({ panel }: { readonly panel: Pick<Panel, 'tool' | 'turn'> }) => (
+  <Caught key={panel.tool === 'grown' ? 'memory' : panel.tool}>
+    <Held panel={panel} />
+  </Caught>
+);
+function Held({ panel }: { readonly panel: Pick<Panel, 'tool' | 'turn'> }) {
   // The session without its streaming words: a small window over a session at work is drawn again only per fact.
   const id = useStore((state) => (state.active === BENCH ? undefined : state.active));
   const lines = useStore((state) => (state.active === BENCH ? undefined : state.sessions[state.active]?.lines));
