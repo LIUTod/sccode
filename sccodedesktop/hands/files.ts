@@ -377,7 +377,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
   const edit: Hand = {
     name: 'edit',
     description:
-      'Replace text in a file: `old_string`, exactly as it is in the file and there once; with `replace_all`, everywhere it appears. Comes back with the changed lines.',
+      'Replace text in a file. `old_string` must match the file exactly and occur once; with `replace_all`, every occurrence is replaced. Returns the changed lines.',
     parameters: {
       type: 'object',
       properties: {

@@ -141,12 +141,12 @@ function where(s: Surroundings): string {
   const lines: string[] = [
     `- This computer: ${s.computer}; commands run in ${s.shell}.`,
     s.lock.confined
-      ? '- Commands are shut in by the system: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, also in the folder a program keeps for itself in the home. writable opens the folders it names, unconfined all but sccode\'s home; both ask the person.'
-      : `- Commands are not shut in on this computer (${s.lock.why ?? 'no sandbox'}): nothing but the rules stops a command from writing anywhere.`,
+      ? '- Commands run in a system sandbox: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, including a program\'s own folder in the user\'s home. writable opens the folders it names, unconfined all but sccode\'s home; both ask the person.'
+      : `- Commands are not sandboxed on this computer (${s.lock.why ?? 'no sandbox'}): only the permission rules limit where a command writes.`,
     ...(s.face === 'window' && s.member === undefined
       ? ['- The person reads this session in the sccode window, where answers are drawn as Markdown: tables, task lists, alerts (> [!NOTE], > [!TIP], > [!WARNING], > [!CAUTION]), math in $…$ and $$…$$; mermaid code blocks are drawn as diagrams. A question put with ask comes up as a card, its options chosen with one key; one written in an answer is only text.',
-          '- The person can open terminals in that window, numbered in one row with yours (terminal.open). Theirs you can read, not type into; yours they see, and take over by typing in them.',
-          '- Pages you work on in the browser (browser.* from code) are shown to the person as they change, in a window beside the conversation, once they open it. They can take them into their own hands (to sign in, say) and give them back; what you ask of a page meanwhile waits.']
+          '- The person can open terminals in that window, numbered together with yours (terminal.open). You can read theirs, not type into them; they see yours, and take one over by typing in it.',
+          '- Pages you work on in the browser (browser.* from code) are shown to the person as they change, in a window beside the conversation, once they open it. They can take control of them (to sign in, for example) and give it back; your actions on a page wait until then.']
       : []),
     `- sccode's home is ${s.home}; nothing there can be written except your skills folder.`,
   ];

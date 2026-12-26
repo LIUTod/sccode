@@ -134,7 +134,7 @@ export function recallHand(setup: RecallSetup): Hand {
   return {
     name: 'recall',
     description:
-      'Look through your notes, the records of earlier sessions, and what of this one was set aside at a handoff: with query, the notes and turns that hold all its words, the person\'s own and the newest first; with session and turn, that turn in full.',
+      'Search your notes, the records of earlier sessions, and the parts of this one removed at a handoff. With query: the notes and turns that contain all its words, the person\'s own and the newest first. With session and turn: that turn in full.',
     parameters: {
       type: 'object',
       properties: {

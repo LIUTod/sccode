@@ -60,7 +60,7 @@ const parameters = {
     background: { type: 'boolean', description: 'For what runs long (a server): returns at once with a job id and its output\'s file; you are told when it ends.' },
     wake: { type: 'boolean', description: 'With background: a turn begins to tell you when it ends.' },
     writable: { type: 'array', items: { type: 'string' }, description: 'Folders outside the project it writes in. Asks the person.' },
-    unconfined: { type: 'boolean', description: 'Without the lock. Asks the person.' },
+    unconfined: { type: 'boolean', description: 'Outside the sandbox. Asks the person.' },
   },
   required: ['command'],
   additionalProperties: false,
@@ -166,8 +166,8 @@ export function shellHand(setup: ShellSetup): ShellHand {
   return {
     name: 'shell',
     description:
-      'Run a command in a new shell in the project; nothing carries over; those of one answer run at once. Long output comes back as start and end, whole in a file. ' +
-      'The call returns when the shell exits; what it leaves running with & prints to no one.',
+      'Run a command in a new shell in the project; no state is kept, and calls in one answer run in parallel. Long output comes back as start and end, in full in a file. ' +
+      'The call returns when the shell exits; output of what it leaves running with & is lost.',
     parameters,
     concurrent: true,
     async run(raw, ctx): Promise<HandResult> {

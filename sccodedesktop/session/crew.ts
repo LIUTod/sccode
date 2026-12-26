@@ -439,12 +439,12 @@ export function openCrew(setup: CrewSetup): Crew {
   const hand: Hand = {
     name: 'member',
     description:
-      'Give a task to a member: another agent in this project with the same hands, which works on it alone and gives back its last answer and the files it edited. Members given tasks in one step work at the same time. ' +
-      'It knows the project and its instructions as you do, and of this conversation only the task. It keeps all it did: name it in `to`, now or in any later turn, and it goes on from there.',
+      'Give a task to a member: another agent in this project with the same tools, which works separately and returns its last answer and the files it edited. Tasks given in one step run in parallel. ' +
+      'It is given the project, its instructions and the task, not this conversation. It keeps its own history: name it in `to`, now or in a later turn, and it continues from there.',
     parameters: {
       type: 'object',
       properties: {
-        task: { type: 'string', description: 'What to do, and what of it is written nowhere it can read: it reads the files you can. With to, what to do now.' },
+        task: { type: 'string', description: 'What to do, with any information that is not in a file: it can read the files you can. With to: the next task.' },
         name: { type: 'string', description: 'A short name for a new one.' },
         to: { type: 'string', description: 'A member given a task before.' },
         wait: { type: 'boolean', description: 'false: carry on, or end your turn; you are told when it ends.' },

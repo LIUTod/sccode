@@ -347,7 +347,7 @@ describe('members', () => {
     const seen = JSON.stringify(lead[1]!.messages);
     expect(seen).toContain("['Answer to: Count A.', 'Answer to: Count B.']");
     expect(seen).not.toContain('c1.1.1');
-    expect(lead[0]!.system).toContain('member: your own tools, the same from code');
+    expect(lead[0]!.system).toContain('member: your own tools, from code');
   });
 });
 

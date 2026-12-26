@@ -33,7 +33,7 @@ export function itemsOf(args: unknown): TodoItem[] | undefined {
 
 export const todoHand: Hand = {
   name: 'todo',
-  description: 'The steps of a task that takes several, shown to the person, so they see how far it is. Give the whole list each time.',
+  description: 'The steps of a task that takes several, shown to the person as its progress. Each call replaces the whole list.',
   parameters: {
     type: 'object',
     properties: { items: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, state: { type: 'string', enum: [...TODO_STATES] } }, required: ['text', 'state'] } } },

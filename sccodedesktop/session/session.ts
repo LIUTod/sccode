@@ -1454,7 +1454,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         home: setup.home.root,
         library: [
           ...doorsOf(libraryHands.map(declaration)),
-          `${fromCode().map((hand) => hand.name).join(', ')}: your own tools, the same from code (gated and recorded the same; what they return goes to the script)`,
+          `${fromCode().map((hand) => hand.name).join(', ')}: your own tools, from code, with the same permissions and records; what they return goes to the script`,
           ...(outside.own === undefined ? [] : [outside.own]),
         ],
         ...(outside.project === undefined ? {} : { services: outside.project }),

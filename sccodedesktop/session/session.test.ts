@@ -107,7 +107,7 @@ describe('a turn', () => {
     expect(first.system.startsWith(FLOOR)).toBe(true);
     expect(first.here).toContain(`- The project: ${real(project)} (not a git repository).`);
     expect(first.system).not.toContain(real(project));
-    expect(first.system).toContain('- Commands are not shut in on this computer (test)');
+    expect(first.system).toContain('- Commands are not sandboxed on this computer (test)');
     expect(first.system).not.toContain('# How you work');
     expect(first.tools.map((tool) => tool.name)).toEqual(['shell', 'python', 'read', 'write', 'edit', 'ask', 'todo', 'remember', 'recall', 'seed', 'member']);
     expect(model.requests[1]!.messages.at(-1)).toMatchObject({ role: 'tool', call: 'c1.1', parts: [{ type: 'text', text: 'hi' }] });

@@ -64,10 +64,10 @@ describe('the system text', () => {
     expect(text.startsWith(FLOOR)).toBe(true);
     expect(text).not.toContain('# How you work');
     expect(text).not.toContain('# What you know');
-    expect(text).toContain('# Where you are\n\n- This computer: macOS 26.5 (arm64); commands run in zsh.\n- Commands are shut in');
+    expect(text).toContain('# Where you are\n\n- This computer: macOS 26.5 (arm64); commands run in zsh.\n- Commands run in a system sandbox');
     expect(text).toContain('# This project\n\n- The project: /work/shop, a git repository on branch main.\n- The mode is 「自动 / Auto」: the person is asked each time about a command that cannot be taken back');
     expect(text.endsWith('\n\n# Now\n\n- Today is Thursday, 17 December 2026 (Asia/Shanghai).')).toBe(true);
-    expect(text).toContain('- Commands are shut in by the system');
+    expect(text).toContain('- Commands run in a system sandbox');
     expect(text).toContain('# Skills\n\nYou have none yet.');
   });
 
@@ -128,7 +128,7 @@ describe('the system text', () => {
     expect(window).toContain('A question put with ask comes up as a card');
     expect(window).toContain('$$');
     expect(window).toContain('- Pages you work on in the browser (browser.* from code) are shown to the person as they change');
-    expect(window).toContain('Theirs you can read, not type into');
+    expect(window).toContain('You can read theirs, not type into them');
     expect(told({ seed: '', notes: {}, surroundings })).not.toContain('terminal');
     expect(told({ seed: '', notes: {}, surroundings })).not.toContain('sccode window');
     expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, face: 'window', member: { name: 'api', others: [] } } })).not.toContain('sccode window');
@@ -170,7 +170,7 @@ describe('the system text', () => {
 
   it('the lock as it is: not shut in, read-only, trust', () => {
     expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: false, why: 'sandbox_apply: Operation not permitted', mode: 'ask' } } })).toContain(
-      '- Commands are not shut in on this computer (sandbox_apply: Operation not permitted): nothing but the rules stops a command from writing anywhere.',
+      '- Commands are not sandboxed on this computer (sandbox_apply: Operation not permitted): only the permission rules limit where a command writes.',
     );
     expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode: 'read-only' } } })).toContain('The mode is 「只读 / Read-only」');
     expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode: 'careful' } } })).toContain('The mode is 「默认 / Default」: every change, command, action on a page and address on the network waits for the person\'s yes');

@@ -26,7 +26,7 @@ const DOORS: Readonly<Record<string, Door>> = {
   },
   terminal: {
     entries: ['terminal.open', 'terminal.list'],
-    says: 'terminal: a screen and keys, seen by the person too. For a program that asks, a full-screen one, a server to watch. `sccode call terminal.open \'{"command":"…"}\'` opens one, and answers with its screen and all that can be done there; terminal.list has the person\'s and yours.',
+    says: 'terminal: an interactive terminal, seen by the person too. For programs that prompt for input, full-screen programs and servers to watch. `sccode call terminal.open \'{"command":"…"}\'` opens one, and answers with its screen and all that can be done there; terminal.list has the person\'s and yours.',
     tells: true,
   },
   schedule: {
