@@ -18,6 +18,7 @@ import type { Hand, HandResult, TurnEnd } from '@sccode/kernel';
 import { LEFT_SAID } from './cutoff.ts';
 import type { Session, SessionEvent } from './session.ts';
 import type { Spoken } from './spoken.ts';
+import { cameOf, wordsOfResult, type Came } from './stepcounts.ts';
 import { transcript, type CallView } from './transcript.ts';
 
 /** What a member's session is opened with: a new one's, or (`id`) one that is there already. */
@@ -39,6 +40,9 @@ export interface MemberOf {
   /** The members at work now besides this one: read once, as it begins. */
   readonly others?: () => readonly { readonly name: string; readonly task: string }[];
 }
+
+/** A step told in brief. */
+export type BriefCall = CallView & { readonly came?: Came };
 
 /** A member as a face shows it. */
 export interface MemberView {
@@ -68,8 +72,8 @@ export interface MemberView {
   /** When its last turn began, and when it ended: absent while it works. */
   readonly began?: string;
   readonly over?: string;
-  /** The latest steps of its last turn, the newest last, in brief: what each was given cut short, no results. */
-  readonly lately: readonly CallView[];
+  /** The latest steps of its last turn, the newest last, in brief: what each was given cut short, and of its result no more than the numbers it comes to. */
+  readonly lately: readonly BriefCall[];
   /** The first line of what it said at the end of its last turn; when it could not go on, why. */
   readonly last?: string;
   /** With `ended: failed`, when it was the model that could not answer: why. */
@@ -202,9 +206,10 @@ const stepsIn = (lines: readonly Line[]): number => lines.filter((line) => line.
 const LATELY = 3;
 const BRIEF = 200;
 /** A step without what it was given at length and what came back: enough to say what it is and how it stands. */
-function inBrief(call: CallView): CallView {
+function inBrief(call: CallView): BriefCall {
   const args = Object.entries((call.args ?? {}) as Record<string, unknown>).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value.slice(0, BRIEF)] as const] : ['number', 'boolean'].includes(typeof value) ? [[name, value] as const] : []));
   const { result, gate } = call;
+  const came = result?.ok === true ? cameOf(call.tool, call.args, wordsOfResult(result)) : undefined;
   return {
     id: call.id,
     tool: call.tool,
@@ -212,6 +217,7 @@ function inBrief(call: CallView): CallView {
     ...(call.began === undefined ? {} : { began: call.began }),
     ...(gate === undefined ? {} : { gate: { allow: gate.allow, by: gate.by } }),
     ...(result === undefined ? {} : { result: { ok: result.ok, ...(result.stopped === true ? { stopped: true } : {}), ...(result.lost === true ? { lost: true } : {}), ...(result.ms === undefined ? {} : { ms: result.ms }) } }),
+    ...(came === undefined ? {} : { came }),
     nested: call.nested.slice(-LATELY).map(inBrief),
   };
 }

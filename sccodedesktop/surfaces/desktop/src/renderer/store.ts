@@ -301,7 +301,7 @@ function modelOf(label: string): { readonly model: string; readonly thinking: Th
 
 /** Changes a session's goal, and with it the permission it is worked on in, at once: the record says so only between turns. */
 async function changeGoal(session: string, change: Omit<Extract<Request, { kind: 'goal' }>, 'id' | 'kind' | 'session'>): Promise<boolean> {
-  const answer = await ask({ kind: 'goal', session, ...change });
+  const answer = await askOf({ kind: 'goal', session, ...change });
   if ('goal' in answer) patchSession(session, { mode: answer.mode });
   fail(t('未能更改目标'), failure(answer));
   return 'goal' in answer;
@@ -355,6 +355,22 @@ const client = connectClient({
   host: (host) => set({ hostDown: !host.running, ...(host.fell === true ? { fell: true } : {}) }),
 });
 const ask = (request: Asking): Promise<Response> => client.ask(request);
+/** A session no tab has, opened in the service for something, closes there once nothing goes on in it. */
+const letGo = (session: string): void => void (state.tabs.includes(session) || ask({ kind: 'close', session }));
+/**
+ * Something for a session by its name, whether a tab has it or not. One the service has closed since, such as a
+ * scheduled run that is over, is opened there for it, and gets no tab.
+ */
+async function askOf(request: Asking & { readonly session: string }): Promise<Response> {
+  const answer = await ask(request);
+  if (!('error' in answer) || !answer.error.endsWith('is not open')) return answer;
+  const opened = await ask({ kind: 'open', session: request.session });
+  if ('error' in opened) return opened;
+  const done = ask(request);
+  // How much is left of a budget is told of an open one alone, and closing ends a command of the person's own.
+  if (request.kind !== 'budget' && request.kind !== 'run-command') letGo(request.session);
+  return done;
+}
 
 /** Tells the service whether it goes on with no window (设置 → 后台服务); a service started since does not know. */
 export const setStay = (on: boolean): void => client.stay(on);
@@ -814,12 +830,16 @@ export const actions = {
   /** Says words in a session, the one in front unless another is named; false: they did not get there. */
   async send(text: string, attachments: readonly Attachment[] = [], id = state.active): Promise<boolean> {
     if (id === BENCH || (id === state.active && actions.lacksModel())) return false;
-    const before = timesSaid(state.sessions[id], text);
-    const answer = await ask({ kind: 'send', session: id, text, ...(attachments.length === 0 ? {} : { attachments }) });
+    const had = state.sessions[id];
+    const since = new Date().toISOString();
+    const answer = await askOf({ kind: 'send', session: id, text, ...(attachments.length === 0 ? {} : { attachments }) });
     // Given back though they arrived, they would be sent a second time.
     const arrived = async (): Promise<boolean> => {
       const now = await ask({ kind: 'open', session: id });
-      return 'lines' in now && timesSaid(now as Extract<Response, { lines: unknown }>, text) > before;
+      if (!('lines' in now)) return false;
+      letGo(id);
+      // How often they were said in one that was not read before is not known: those said since count.
+      return timesSaid({ ...now, lines: had === undefined ? now.lines.filter((line) => line.at >= since) : now.lines }, text) > timesSaid(had, text);
     };
     const problem = cutOff(answer) && (await arrived()) ? undefined : failure(answer);
     fail(t('消息未发送'), problem);
@@ -880,10 +900,10 @@ export const actions = {
     if (state.active === forked) then();
   },
 
-  /** The person sets the session's working memory aside now; a turn of its own, or before the running one's next question. `words`: what to keep. */
-  async compact(words?: string): Promise<void> {
-    if (state.active === BENCH) return;
-    const answer = await ask({ kind: 'compact', session: state.active, ...(words === undefined || words === '' ? {} : { words }) });
+  /** The person sets a session's working memory aside now, the one in front unless another is named; a turn of its own, or before the running one's next question. `words`: what to keep. */
+  async compact(words?: string, session = state.active): Promise<void> {
+    if (session === BENCH) return;
+    const answer = await askOf({ kind: 'compact', session, ...(words === undefined || words === '' ? {} : { words }) });
     const problem = failure(answer);
     if (problem !== undefined) return fail(t('未能压缩上下文'), problem);
     const compacting = (answer as { compacting?: string }).compacting;
@@ -944,15 +964,22 @@ export const actions = {
     patchSession(session, pick === 'model' ? { model: `${value ?? ''} (${model?.model ?? ''})`, ...('window' in answer ? { window: answer.window } : {}) } : pick === 'thinking' ? { thinking: (value ?? undefined) as Thinking | undefined } : { mode: value as Mode });
   },
 
-  /** Sets the session's goal with its budget; begun at once, or when the turn running now ends. `auto`: worked on in `ask` where the session is `careful`, which it goes back to after. */
-  async setGoal(text: string, budget: { turns?: number; tokens?: number; minutes?: number }, auto = false): Promise<boolean> {
-    if (state.active === BENCH) return false;
-    return changeGoal(state.active, { set: { text, budget, ...(auto ? { auto } : {}) } });
+  /** Sets a session's goal with its budget, the one in front unless another is named; begun at once, or when the turn running now ends. `auto`: worked on in `ask` where the session is `careful`, which it goes back to after. */
+  async setGoal(text: string, budget: { turns?: number; tokens?: number; minutes?: number }, auto = false, session = state.active): Promise<boolean> {
+    if (session === BENCH) return false;
+    return changeGoal(session, { set: { text, budget, ...(auto ? { auto } : {}) } });
   },
 
   /** Pauses the goal, sets it going again, or ends it. */
-  async goalState(to: 'active' | 'paused' | 'ended'): Promise<void> {
-    if (state.active !== BENCH) await changeGoal(state.active, { state: to });
+  async goalState(to: 'active' | 'paused' | 'ended', session = state.active): Promise<void> {
+    if (session !== BENCH) await changeGoal(session, { state: to });
+  },
+
+  /** What a session may use from now on, in tokens; false: it stays as it was. */
+  async setBudget(session: string, tokens: number): Promise<boolean> {
+    const problem = failure(await askOf({ kind: 'budget', session, tokens }));
+    fail(t('未能更改预算'), problem);
+    return problem === undefined;
   },
 
   setPop(pop: Pick | 'goal' | undefined): void {
@@ -1066,6 +1093,7 @@ export const actions = {
     set({ problem: undefined });
   },
   ask,
+  askOf,
   listed,
   refreshSummaries,
   refreshProjects,

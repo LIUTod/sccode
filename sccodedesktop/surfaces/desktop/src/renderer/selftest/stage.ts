@@ -57,7 +57,7 @@ export const walk: AreaWalk = {
     'stage-answer': '在卡裡批准或拒絕', 'answer-under': '鍵自己挪到指針下面時按到的，不算', 'answer-there': '按了之後那張卡不再等', 'stage-still': '減少動態：沒有東西自己動，數字照樣更新', 'still-counts': '數字還在變',
     'stage-beside': '並排時等回答的卡', 'beside-flat': '這時候是並排的', 'beside-level': '底行都在同一條線，等回答的也是', 'beside-words': '每個選項的字都看得完整', 'beside-lists': '下面的列表：每行的字和標題同一條左邊，開關和標題右邊的鍵同一條右邊',
     'stage-within': '看其中一個', 'within-in': '進去了', 'within-row': '上面那一行和剛才一樣高，標題沒有挪', 'within-keys': '「全部会话」和其他會話的鍵同一條上邊',
-    'stage-none': '都結束了', 'none-last': '最近的那一個還在，寫着結果',
+    'stage-none': '都結束了', 'none-last': '最近的那一個還在，寫着結果', 'stage-goes-on': '標籤已經關掉的會話，在工作台上繼續', 'goes-on-works': '它又在運行', 'goes-on-no-tab': '沒有多出標籤，還在工作台',
   },
   async run({ step }) {
     const was = [window.innerWidth, window.innerHeight] as const;
@@ -233,6 +233,16 @@ export const walk: AreaWalk = {
       ['all-in-line', () => aligned('.b-above')],
       ['all-fonts', () => withinFonts],
     ]);
+    // Stopped, its tab closed and the service done with it, it goes on from here all the same: no tab comes back for it.
+    await actions.stop(which);
+    actions.close(which);
+    for (let left = 50; left > 0 && !('error' in (await actions.ask({ kind: 'goal', session: which }))); left -= 1) await pause(100);
+    const tabs = getState().tabs.join();
+    await until(() => present('.st-foot [data-act="go-on"]:not(:disabled)'), 8000);
+    click('.st-foot [data-act="go-on"]');
+    const goesOn = await until(() => getState().summaries.find((one) => one.id === which)?.running === true, 8000);
+    await pause(300);
+    await step('stage-goes-on', [['goes-on-works', () => goesOn && getState().problem === undefined], ['goes-on-no-tab', () => getState().active === BENCH && getState().tabs.join() === tabs]]);
     click('.b-back');
     await until(() => present('.st-in[data-all]'), 3000);
     await actions.stop(which);

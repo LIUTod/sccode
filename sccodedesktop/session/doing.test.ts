@@ -2,10 +2,12 @@
 
 import { describe, expect, it } from 'vitest';
 
-import type { Fact, Line } from '@sccode/home/format';
+import type { Fact, Line, Part } from '@sccode/home/format';
 
 import { membersIn } from './crew.ts';
 import { follow } from './doing.ts';
+import type { NextGoal } from './goal.ts';
+import type { PersonSaid } from './personsaid.ts';
 import { went } from './went.ts';
 
 type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> & { at?: string } : never) : never;
@@ -33,13 +35,34 @@ describe('following a session', () => {
   });
 
   it('the latest three of all it reached for, in the order they began, each with how it ended', () => {
-    const { lines, add } = record();
+    const { lines, add, at } = record();
     const seen = follow();
     const call = (id: string, tool: string, args: object): Draft => ({ kind: 'call', id, tool, args });
     add({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, call('a', 'read', { path: '/p/a.ts' }), { kind: 'result', call: 'a', ok: true }, call('b', 'shell', { command: 'pnpm test' }), { kind: 'result', call: 'b', ok: false }, ...todo('t', '>'), call('c', 'read', { path: '/p/b.ts' }), call('d', 'edit', { path: '/p/b.ts' }));
-    expect(seen(lines).lately).toEqual([{ id: 'b', tool: 'shell', args: { command: 'pnpm test' }, ok: false }, { id: 'c', tool: 'read', args: { path: '/p/b.ts' } }, { id: 'd', tool: 'edit', args: { path: '/p/b.ts' } }]);
+    expect(seen(lines).lately).toEqual([{ id: 'b', tool: 'shell', args: { command: 'pnpm test' }, began: at(3), ok: false }, { id: 'c', tool: 'read', args: { path: '/p/b.ts' }, began: at(7) }, { id: 'd', tool: 'edit', args: { path: '/p/b.ts' }, began: at(8) }]);
     add({ kind: 'turn-end', n: 1, reason: 'done' }, { kind: 'turn-start', n: 2, after: 1, by: 'person' });
     expect(seen(lines)).not.toHaveProperty('lately');
+  });
+
+  it('each since when the lock let it through, how long it took, and what it came to in numbers: lines read, changed, results found', () => {
+    const { lines, add, at } = record();
+    const seen = follow();
+    const done = (id: string, tool: string, args: object, text: string, more: object = {}): Draft[] => [{ kind: 'call', id, tool, args }, { kind: 'result', call: id, ok: true, text, ms: 1500, ...more } as Draft];
+    add({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'call', id: 'a', tool: 'shell', args: { command: 'pnpm i' } });
+    expect(seen(lines).lately).toEqual([{ id: 'a', tool: 'shell', args: { command: 'pnpm i' }, began: at(1) }]);
+    add({ kind: 'gate', call: 'a', allow: true, by: 'person' }, { kind: 'result', call: 'a', ok: true, text: 'Running in the background as job j1. ', ms: 40, job: true });
+    expect(seen(lines).lately).toEqual([{ id: 'a', tool: 'shell', args: { command: 'pnpm i' }, began: at(2), ok: true, ms: 40, job: true }]);
+    const came = (...facts: Draft[]): unknown => (add(...facts), seen(lines).lately!.at(-1)!.came);
+    const long = `${'x'.repeat(300)}\n`;
+    expect(came(...done('b', 'read', { path: '/p/a.ts' }, '     1\tone\n     2\ttwo'))).toEqual({ lines: 2 });
+    expect(came(...done('c', 'read', { path: '/p/a.ts' }, '    10\tone\n\n(lines 10–59 of 400)'))).toEqual({ lines: 50 });
+    // By what it was given whole, though what is told of that is cut short.
+    expect(came(...done('d', 'edit', { path: '/p/a.ts', old_string: `${long}b`, new_string: `${long}c\nd` }, 'Changed.'))).toEqual({ added: 2, removed: 1 });
+    expect(came(...done('e', 'write', { path: '/p/b.ts', content: 'one\ntwo\n' }, 'Created /p/b.ts'))).toEqual({ added: 2, removed: 0 });
+    expect(came(...done('f', 'web.search', { query: 'x' }, '1. A\n   https://a.example/\n   About it.\n2. B\n   https://b.example/'))).toEqual({ found: 2 });
+    expect(came(...done('g', 'mcp.team.list', {}, 'none'))).toBeUndefined();
+    expect(came({ kind: 'call', id: 'h', tool: 'read', args: { path: '/p/none' } }, { kind: 'result', call: 'h', ok: false, text: '     1\tno' })).toBeUndefined();
+    expect(seen(lines).did!.services!.lately).toEqual([{ id: 'g', tool: 'mcp.team.list', args: {}, began: expect.any(String), ok: true, ms: 1500 }]);
   });
 
   it('one that still runs is told on while others that began after it have ended', () => {
@@ -71,7 +94,7 @@ describe('following a session', () => {
     const seen = follow();
     const call = (id: string, tool: string, args: object, parent?: string): Draft => ({ kind: 'call', id, tool, args, ...(parent === undefined ? {} : { parent }) });
     add({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, call('c1.1', 'read', { path: '/p/a.ts' }), { kind: 'result', call: 'c1.1', ok: true }, call('c1.2', 'read', { path: '/p/b.ts' }), { kind: 'result', call: 'c1.2', ok: false });
-    expect(seen(lines).did).toEqual({ files: { counts: { read: 2 }, lately: [{ id: 'c1.1', tool: 'read', args: { path: '/p/a.ts' }, ok: true }, { id: 'c1.2', tool: 'read', args: { path: '/p/b.ts' }, ok: false }] } });
+    expect(seen(lines).did).toMatchObject({ files: { counts: { read: 2 }, lately: [{ id: 'c1.1', tool: 'read', args: { path: '/p/a.ts' }, ok: true }, { id: 'c1.2', tool: 'read', args: { path: '/p/b.ts' }, ok: false }] } });
     add(call('c1.3', 'edit', { path: '/p/a.ts' }), call('c1.4', 'read', { path: '/p/c.ts' }), call('c1.5', 'python', { code: 'x' }), call('c1.5.1', 'browser.open', { url: 'http://localhost' }, 'c1.5'), call('c1.6', 'mcp.tracker.find', {}), call('c1.7', 'member', { task: 'x' }), ...todo('c1.8', '>'));
     const { did } = seen(lines);
     expect(Object.keys(did!)).toEqual(['files', 'commands', 'web', 'services']);
@@ -122,6 +145,61 @@ describe('following a session', () => {
   });
 });
 
+describe('what the person said last', () => {
+  const said = (text: string, ...parts: Part[]): Draft => (parts.length === 0 ? { kind: 'said', who: 'person', text } : { kind: 'said', who: 'person', parts: [...(text === '' ? [] : [{ type: 'text' as const, text }]), ...parts] });
+  const picture: Part = { type: 'image', path: 'files/a.png' };
+  const turn = (n: number, after: number, ...facts: Draft[]): Draft[] => [{ kind: 'turn-start', n, after, by: 'person' }, ...facts, { kind: 'turn-end', n, reason: 'done' }];
+  const last = (...facts: Draft[]): PersonSaid | undefined => {
+    const { lines, add } = record();
+    add(...facts);
+    expect(went(lines, [])?.person).toEqual(follow()(lines).person);
+    return follow()(lines).person;
+  };
+
+  it('in one line, without what it quotes, and no more of it than is shown', () => {
+    expect(last(...turn(1, 0))).toBeUndefined();
+    expect(last(...turn(1, 0, said('first'), { kind: 'said', who: 'app', text: 'news' }, { kind: 'said', who: 'agent', text: 'ok', model: 'm' } as Draft))).toEqual({ text: 'first' });
+    expect(last(...turn(1, 0, said('> an answer\n>\n> of three lines\n\nfix  it\nplease')))).toEqual({ text: 'fix it please' });
+    // Nothing but a quote: it is what was sent.
+    expect(last(...turn(1, 0, said('> an answer')))?.text).toBe('> an answer');
+    const long = last(...turn(1, 0, said('word '.repeat(100_000))))!.text;
+    expect([long.length, long.endsWith('…')]).toEqual([200, true]);
+  });
+
+  it('how much went with it: pictures, files and pasted texts; what an @ name stands for is in the words', () => {
+    const text = (name: string): Part => ({ type: 'text', name, text: 'x' });
+    expect(last(...turn(1, 0, said('see these', picture, picture, { type: 'file', path: 'files/b.pdf' } as Part, text('pasted text'), text('@notes'))))).toEqual({ text: 'see these', pictures: 2, files: 2 });
+    expect(last(...turn(1, 0, said('', picture)))).toEqual({ text: '', pictures: 1 });
+  });
+
+  it('a command of their own and a goal they set are; the model\'s goal, and a goal that goes on, are not', () => {
+    const goal = (text: string, from: number, by: 'person' | 'app', state = 'active'): Draft => ({ kind: 'set', what: 'goal', to: { text, budget: { turns: 5 }, state, from }, by }) as Draft;
+    expect(last(...turn(1, 0, said('one')), { kind: 'command', id: 'p1', command: 'pnpm test' } as Draft)).toEqual({ text: '!pnpm test' });
+    expect(last(...turn(1, 0, said('one')), goal('all green', 3, 'person'))).toEqual({ text: 'all green' });
+    expect(last(...turn(1, 0, said('one')), goal('all green', 3, 'person'), ...turn(2, 1, said('and the docs')), goal('all green', 3, 'person', 'paused'))).toEqual({ text: 'and the docs' });
+    expect(last(...turn(1, 0, said('one'), { kind: 'call', id: 'c1', tool: 'goal.set', args: { goal: 'all green ', turns: 5 } }), goal('all green', 4, 'person'))).toEqual({ text: 'one' });
+  });
+
+  it('a goal set while a turn works is said then, not as it begins; one the model asked for is not', () => {
+    const { lines, add } = record();
+    const seen = follow();
+    const next = (text: string, asked?: true): NextGoal => ({ text, budget: { turns: 5 }, ...(asked === undefined ? {} : { asked }) });
+    add({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, said('one'));
+    expect(seen(lines, next('theirs', true)).person).toEqual({ text: 'one' });
+    expect(seen(lines, next('all green')).person).toEqual({ text: 'all green' });
+    add(said('two'));
+    expect(seen(lines, next('all green')).person).toEqual({ text: 'two' });
+    add({ kind: 'turn-end', n: 1, reason: 'done' }, { kind: 'set', what: 'goal', to: { text: 'all green', budget: { turns: 5 }, state: 'active', from: 4 }, by: 'person' } as Draft);
+    expect(seen(lines).person).toEqual({ text: 'two' });
+  });
+
+  it('what was said in a turn undone is not the last any more', () => {
+    expect(last(...turn(1, 0, said('one')), ...turn(2, 1, said('two')))).toEqual({ text: 'two' });
+    expect(last(...turn(1, 0, said('one')), ...turn(2, 1, said('two')), { kind: 'undo', to: 1, by: 'person' })).toEqual({ text: 'one' });
+    expect(last(...turn(1, 0, said('one')), ...turn(2, 1, said('two')), { kind: 'undo', to: 1, by: 'person' }, ...turn(3, 1, said('three')))).toEqual({ text: 'three' });
+  });
+});
+
 describe('how a turn went', () => {
   const said = (text: string): Draft => ({ kind: 'said', who: 'agent', text, model: 'main (m)' }) as Draft;
   it('its time, end, reaches, tokens and last words; none while one runs, or before any', () => {
@@ -135,7 +213,7 @@ describe('how a turn went', () => {
       turn: { n: 2, by: 'person', since: at(3) },
       over: at(9),
       state: 'done',
-      did: { commands: { counts: { run: 1 }, lately: [{ id: 'c2.1', tool: 'shell', args: { command: 'pnpm test' }, ok: true }] } },
+      did: { commands: { counts: { run: 1 }, lately: [{ id: 'c2.1', tool: 'shell', args: { command: 'pnpm test' }, began: at(5), ok: true }] } },
       used: { read: 10, cached: 0, written: 2 },
       said: 'Fixed. All pass.',
     });

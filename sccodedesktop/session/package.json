@@ -27,6 +27,7 @@
     "./requests/work": "./requests/work.ts",
     "./snapshot": "./snapshot.ts",
     "./spoken": "./spoken.ts",
+    "./stepcounts": "./stepcounts.ts",
     "./stretch": "./stretch.ts",
     "./textbytes": "./textbytes.ts",
     "./textfile": "./textfile.ts",

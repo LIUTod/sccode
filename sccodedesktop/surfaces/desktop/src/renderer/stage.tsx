@@ -173,13 +173,6 @@ function Result({ went, session, project }: { readonly went: Answers; readonly s
   );
 }
 
-/** The service may have closed a session that is over, such as a scheduled run: it is opened for it. */
-async function setBudget(session: string, tokens: number): Promise<Awaited<ReturnType<typeof actions.ask>>> {
-  const answer = await actions.ask({ kind: 'budget', session, tokens });
-  if (!('error' in answer) || !answer.error.endsWith('is not open')) return answer;
-  const opened = await actions.ask({ kind: 'open', session });
-  return 'error' in opened ? opened : actions.ask({ kind: 'budget', session, tokens });
-}
 /** Set with the keys, it is sent once they rest. */
 const REST_MS = 500;
 /** The tokens of the turn by who used them, and where the budget ends: moved, that much is left from now on. */
@@ -210,11 +203,7 @@ function Meter({ stage, session, at, point }: { readonly stage: Standing; readon
   const send = (value: number): void => {
     setSet({ left: value, was: told.current });
     // None at all is no budget the host knows: with one token it ends before the next question.
-    void setBudget(session, Math.max(1, value)).then((answer) => {
-      if (!('error' in answer)) return;
-      setSet(undefined);
-      actions.fail(t('未能更改预算'), answer.error);
-    });
+    void actions.setBudget(session, Math.max(1, value)).then((taken) => taken || setSet(undefined));
   };
   const moved = (clientX: number, from: number): number => {
     const { left: start, width } = bar.current!.getBoundingClientRect();
@@ -286,14 +275,7 @@ function Meter({ stage, session, at, point }: { readonly stage: Standing; readon
 }
 
 /** Goes on with a turn that is over: one that was cut off as `continue-turn` does; one the person stopped, or whose budget ran out, by the word for it. */
-async function goOn(session: string, cut: boolean): Promise<boolean> {
-  await actions.ask({ kind: 'open', session });
-  if (cut) return continueTurn(session);
-  const answer = await actions.ask({ kind: 'send', session, text: t('继续|say') });
-  const problem = 'error' in answer ? answer.error : undefined;
-  actions.fail(t('消息未发送'), problem);
-  return problem === undefined;
-}
+const goOn = (session: string, cut: boolean): Promise<boolean> => (cut ? continueTurn(session) : actions.send(t('继续|say'), [], session));
 
 function Foot({ stage, session }: { readonly stage: Standing; readonly session: string }) {
   const { parts, went, left } = stage;

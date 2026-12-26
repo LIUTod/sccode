@@ -10,6 +10,7 @@ import type { MemberView } from './crew.ts';
 import { capped } from './allowance.ts';
 import { cutOff } from './cutoff.ts';
 import { reaching, usedWith, type Reaches, type Uses } from './doing.ts';
+import { personIn, type PersonSaid } from './personsaid.ts';
 import { plainLine } from './titles.ts';
 import { tokensOf, transcript } from './transcript.ts';
 
@@ -43,22 +44,24 @@ export interface TurnWent {
   readonly budget?: { readonly tokens: number; readonly spent: number };
   /** What it said at the end, as one plain line, cut short. */
   readonly said?: string;
+  /** What the person said to it last, that turn or since. */
+  readonly person?: PersonSaid;
 }
 
 const SAID = 600;
 
 /** `members`: every one the session has, as they stand now, with their records. `files` and `budget` are not in it. */
 export function went(lines: readonly Line[], members: readonly { readonly view: MemberView; readonly lines: readonly Line[] }[]): TurnWent | undefined {
-  const turn = transcript(lines).turns.at(-1);
+  const { turns } = transcript(lines);
+  const turn = turns.at(-1);
   if (turn === undefined || turn.state === 'running') return undefined;
   const from = lines.findLastIndex((line) => line.kind === 'turn-start' && line.n === turn.n);
   const to = lines.findIndex((line, at) => at > from && line.kind === 'turn-end' && line.n === turn.n);
   const did = reaching();
   let used: Uses | undefined;
   for (const line of lines.slice(from, to < 0 ? undefined : to + 1)) {
-    if (line.kind === 'call') did.call(line);
-    else if (line.kind === 'result') did.result(line);
-    else if (line.kind === 'model') used = usedWith(used, line);
+    did.line(line);
+    if (line.kind === 'model') used = usedWith(used, line);
   }
   const inIt = (line: Line): boolean => line.at >= turn.started && (turn.ended === undefined || line.at <= turn.ended);
   const worked = members.flatMap(({ view, lines: its }) => {
@@ -69,6 +72,7 @@ export function went(lines: readonly Line[], members: readonly { readonly view: 
   const words = turn.items.flatMap((item) => (item.kind === 'words' && item.who === 'agent' && item.handoff !== true ? [item.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')] : [])).findLast((text) => text.trim() !== '');
   const said = words === undefined ? '' : plainLine(words, SAID);
   const reached = did.now();
+  const person = personIn(lines, turns);
   return {
     turn: { n: turn.n, by: turn.by, since: turn.started },
     ...(turn.ended === undefined ? {} : { over: turn.ended }),
@@ -83,5 +87,6 @@ export function went(lines: readonly Line[], members: readonly { readonly view: 
     ...(worked.length === 0 ? {} : { members: worked.map(({ view }) => view) }),
     ...(Object.keys(spent).length === 0 ? {} : { spent }),
     ...(said === '' ? {} : { said }),
+    ...(person === undefined ? {} : { person }),
   };
 }

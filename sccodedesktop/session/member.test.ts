@@ -1125,6 +1125,7 @@ describe('the person and a session\'s members', () => {
     // Told several times a second: what a step was given is cut short, and what came back is not among it.
     expect(JSON.stringify(at!.lately).length).toBeLessThan(2000);
     expect(at!.lately.every((call) => call.result?.text === undefined && call.result?.parts === undefined)).toBe(true);
+    expect(at!.lately.map((call) => [call.came?.removed, (call.came?.added ?? 0) > 0])).toEqual([[0, true], [0, true], [0, true]]);
     expect(at!.began).toMatch(/^2\d{3}-/);
     expect(at!.over).toBeUndefined();
     expect(at!.last).toBeUndefined();

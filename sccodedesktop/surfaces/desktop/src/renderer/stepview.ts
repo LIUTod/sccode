@@ -5,6 +5,7 @@
  * words, and the output is left as it was. Pure: tested on the hands' own wording.
  */
 
+import { changedIn, foundIn, pageIn, placesIn, readIn, wordsOfResult } from '@sccode/session/stepcounts';
 import type { CallView } from '@sccode/session/transcript';
 import { duration, kindOfStep, meant } from '@sccode/session/words';
 
@@ -56,10 +57,7 @@ export function writingWords({ tool, path }: { readonly tool: string; readonly p
 }
 
 /** A result's words, its pictures left out. */
-export function textOfResult(result: CallView['result']): string {
-  if (result === undefined) return '';
-  return result.text ?? (result.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
-}
+export const textOfResult = (result: CallView['result']): string => wordsOfResult(result);
 
 export const picturesOf = (call: CallView): string[] => (call.result?.parts ?? []).flatMap((part) => (part.type === 'image' ? [part.path] : []));
 
@@ -110,25 +108,9 @@ export function printedOf(call: CallView): Printed {
 }
 
 const args = (call: CallView): Record<string, unknown> => (typeof call.args === 'object' && call.args !== null ? (call.args as Record<string, unknown>) : {});
-const linesIn = (text: string): number => (text === '' ? 0 : text.replace(/\n$/, '').split('\n').length);
 
 /** Lines added and taken away, as far as the call itself says; nothing for a file replaced (its change says). */
-export function countsOf(call: CallView): { readonly added: number; readonly removed: number } | undefined {
-  if (call.result?.ok !== true) return undefined;
-  const kind = kindOfStep(call);
-  const { old_string: before, new_string: after, content } = args(call);
-  if (kind === 'edit' && typeof before === 'string' && typeof after === 'string') {
-    const times = Number(/ in (\d+) places; the first:/.exec(textOfResult(call.result))?.[1] ?? 1);
-    const [a, b] = [before.split('\n'), after.split('\n')];
-    let start = 0;
-    while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
-    let end = 0;
-    while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end += 1;
-    return { added: (b.length - start - end) * times, removed: (a.length - start - end) * times };
-  }
-  if (kind === 'write' && typeof content === 'string' && textOfResult(call.result).startsWith('Created ')) return { added: linesIn(content), removed: 0 };
-  return undefined;
-}
+export const countsOf = (call: CallView): { readonly added: number; readonly removed: number } | undefined => (call.result?.ok !== true ? undefined : changedIn(kindOfStep(call), args(call), textOfResult(call.result)));
 
 /** `1.2 秒`, `12 秒`, then `1:24`. */
 export function tookOf(ms: number): string {
@@ -174,22 +156,11 @@ export function notesFound(call: CallView): { readonly date?: string; readonly k
   return found;
 }
 
-/** A page's words without the frame around them (`hands/fence.ts`), and what came after it. */
-export function pageOf(call: CallView): string {
-  const text = textOfResult(call.result);
-  const frame = /\[([0-9a-f]{8})\]\n([\s\S]*)\n\[\/\1\]/.exec(text);
-  return frame === null ? text : frame[2]!;
-}
+/** A page's words without the frame around them, and what came after it. */
+export const pageOf = (call: CallView): string => pageIn(textOfResult(call.result));
 
-/** What a search of the web found (`hands/search.ts`), as its list says it. */
-export function foundOf(call: CallView): readonly { readonly title: string; readonly url: string; readonly text: string }[] {
-  const lines = pageOf(call).split('\n');
-  return lines.flatMap((line, at) => {
-    const title = /^\d+\. (.+)$/.exec(line)?.[1];
-    const url = /^ {3}(https?:\/\/\S+)$/.exec(lines[at + 1] ?? '')?.[1];
-    return title === undefined || url === undefined ? [] : [{ title, url, text: /^ {3}(.+)$/.exec(lines[at + 2] ?? '')?.[1] ?? '' }];
-  });
-}
+/** What a search of the web found, as its list says it. */
+export const foundOf = (call: CallView): ReturnType<typeof foundIn> => foundIn(textOfResult(call.result));
 
 export interface Word {
   readonly text: string;
@@ -234,16 +205,15 @@ export function wordOf(call: CallView, state: StepState): Word | undefined {
   }
   if (kind === 'read') {
     if (picturesOf(call).length > 0) return { text: t('图片') };
-    const part = /\n\(lines (\d+)–(\d+) of (\d+)(?:; written in \S+)?\)$/.exec(text);
-    if (part !== null) return { text: t('第 {from}–{to} 行，共 {all} 行', { from: part[1]!, to: part[2]!, all: part[3]! }) };
-    const entries = / is a folder with (\d+) entries:/.exec(text)?.[1];
-    if (entries !== undefined) return { text: t('{n} 项', { n: Number(entries) }) };
-    return /^\s*1\t/.test(text) ? { text: t('{n} 行', { n: linesIn(text.replace(/\n\(written in \S+\)$/, '')) }) } : undefined;
+    const read = readIn(text);
+    if (read === undefined) return undefined;
+    if ('from' in read) return { text: t('第 {from}–{to} 行，共 {all} 行', read) };
+    return { text: 'entries' in read ? t('{n} 项', { n: read.entries }) : t('{n} 行', { n: read.lines }) };
   }
   if (kind === 'write') return text.startsWith('Created ') ? { text: t('新文件') } : undefined;
   if (kind === 'edit') {
-    const places = / in (\d+) places; the first:/.exec(text)?.[1];
-    return places === undefined ? undefined : { text: t('{n} 处', { n: Number(places) }) };
+    const places = placesIn(text);
+    return places === undefined ? undefined : { text: t('{n} 处', { n: places }) };
   }
   if (kind === 'search') {
     const n = foundOf(call).length;

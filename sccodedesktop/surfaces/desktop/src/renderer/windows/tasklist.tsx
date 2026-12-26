@@ -268,13 +268,6 @@ export function TaskList({ schedules }: { readonly schedules: Schedules }) {
   );
 }
 
-/** A session closed is not at work in the service: it is opened there first, without a tab. */
-async function setGoal(session: string, state: 'active' | 'paused'): Promise<void> {
-  if (getState().sessions[session] === undefined) await actions.ask({ kind: 'open', session });
-  const answer = await actions.ask({ kind: 'goal', session, state });
-  actions.fail(t('未能更改目标'), 'error' in answer ? answer.error : undefined);
-}
-
 export function GoalList() {
   const goals = useGoals();
   return (
@@ -298,7 +291,7 @@ export function GoalList() {
                     <small className="ell">{goal.facts.join(' · ')}</small>
                   </button>
                   <span className="task-does">
-                    <button type="button" className="btn quiet small" onClick={() => void setGoal(goal.session, goal.act === 'pause' ? 'paused' : 'active')}>
+                    <button type="button" className="btn quiet small" onClick={() => void actions.goalState(goal.act === 'pause' ? 'paused' : 'active', goal.session)}>
                       {goal.act === 'pause' ? t('暂停') : t('继续')}
                     </button>
                   </span>

@@ -8,8 +8,10 @@
 import { waitedFor, type JobView } from '@sccode/hands';
 import { paidFor, type Line, type TurnBy } from '@sccode/home/format';
 
-import { goesByItself, type Goal } from './goal.ts';
+import { goesByItself, type Goal, type NextGoal } from './goal.ts';
+import { personIn, saidOf, saying, type PersonSaid } from './personsaid.ts';
 import type { Session } from './session.ts';
+import { cameOf, wordsOfResult, type Came } from './stepcounts.ts';
 import { itemsOf, todoIn } from './todo.ts';
 import { transcript } from './transcript.ts';
 import { reachOf, verbOf, type Reach, type Verb } from './words.ts';
@@ -23,8 +25,15 @@ export interface DoingStep {
 /** One of its latest steps, by the call's name in the record. */
 export interface DoneStep extends DoingStep {
   readonly id: string;
+  /** When it began: once the lock let it through. */
+  readonly began?: string;
   /** How it ended; absent while it runs. */
   readonly ok?: boolean;
+  /** How long it took. */
+  readonly ms?: number;
+  /** It goes on in the background. */
+  readonly job?: true;
+  readonly came?: Came;
 }
 /** What was reached for of one kind: how often each was done, and the latest of them, the newest last. */
 export interface Reached {
@@ -51,6 +60,8 @@ export interface Doing {
   readonly turn?: { readonly n: number; readonly by: TurnBy; readonly since: string };
   /** With no turn in the record, it is at one all the same: what begins or closes a turn is under way, such as the picture of the project's files. */
   readonly between?: true;
+  /** What the person said to it last, whatever turn that was in; not there when nothing of theirs is known. */
+  readonly person?: PersonSaid;
   readonly step?: DoingStep;
   /** What it reached for in this turn, itself or from a script of its own, in the order it first did. */
   readonly did?: Reaches;
@@ -105,23 +116,38 @@ function latest(steps: readonly DoneStep[]): readonly DoneStep[] {
   return steps.toSpliced(Math.max(0, ended), 1);
 }
 
-/** What was reached for, call by call. */
-export function reaching(): { readonly call: (line: Extract<Line, { kind: 'call' }>) => void; readonly result: (line: Extract<Line, { kind: 'result' }>) => void; readonly now: () => Reaches; readonly lately: () => readonly DoneStep[] } {
+/** What was reached for, line by line of a turn. */
+export function reaching(): { readonly line: (line: Line) => void; readonly now: () => Reaches; readonly lately: () => readonly DoneStep[] } {
   let did: Reaches = {};
   let all: readonly DoneStep[] = [];
+  /** What those under way were given, whole. */
+  const given = new Map<string, unknown>();
+  const known = (id: string, more: Partial<DoneStep>): void => {
+    const its = (steps: readonly DoneStep[]): readonly DoneStep[] => steps.map((one) => (one.id === id ? { ...one, ...more } : one));
+    did = Object.fromEntries(Object.entries(did).map(([reach, { counts, lately }]) => [reach, { counts, lately: its(lately) }]));
+    all = its(all);
+  };
   return {
-    call({ id, tool, args }) {
-      const reach = reachOf(tool);
-      if (reach === undefined) return;
-      const had = did[reach] ?? { counts: {}, lately: [] };
-      const verb = verbOf(tool);
-      const one = { id, tool, args: shortened(args) };
-      did = { ...did, [reach]: { counts: { ...had.counts, [verb]: (had.counts[verb] ?? 0) + 1 }, lately: latest([...had.lately, one]) } };
-      all = latest([...all, one]);
-    },
-    result({ call, ok }) {
-      for (const [reach, { counts, lately }] of Object.entries(did)) if (lately.some((one) => one.id === call)) did = { ...did, [reach]: { counts, lately: lately.map((one) => (one.id === call ? { ...one, ok } : one)) } };
-      if (all.some((one) => one.id === call)) all = all.map((one) => (one.id === call ? { ...one, ok } : one));
+    line(line) {
+      if (line.kind === 'call') {
+        const { id, tool, args, at } = line;
+        const reach = reachOf(tool);
+        if (reach === undefined) return;
+        given.set(id, args);
+        const had = did[reach] ?? { counts: {}, lately: [] };
+        const verb = verbOf(tool);
+        const one = { id, tool, args: shortened(args), began: at };
+        did = { ...did, [reach]: { counts: { ...had.counts, [verb]: (had.counts[verb] ?? 0) + 1 }, lately: latest([...had.lately, one]) } };
+        all = latest([...all, one]);
+      } else if (line.kind === 'gate') {
+        if (given.has(line.call)) known(line.call, { began: line.at });
+      } else if (line.kind === 'result' && given.has(line.call)) {
+        const { call, ok, ms, job } = line;
+        const { tool } = [...all, ...Object.values(did).flatMap(({ lately }) => lately)].find((one) => one.id === call) ?? {};
+        const came = tool === undefined || !ok ? undefined : cameOf(tool, given.get(call), wordsOfResult(line));
+        given.delete(call);
+        known(call, { ok, ...(ms === undefined ? {} : { ms }), ...(job === undefined ? {} : { job }), ...(came === undefined ? {} : { came }) });
+      }
     },
     now: () => did,
     lately: () => all,
@@ -135,8 +161,8 @@ export function usedWith(had: Uses | undefined, line: Extract<Line, { kind: 'mod
   return { read: read + (all.in ?? 0) + (all.cacheWrite ?? 0), cached: cached + (all.cacheRead ?? 0), written: written + (all.out ?? 0) };
 }
 
-/** Follows one record: call it with the record's lines, whenever; it reads those it has not seen. */
-export function follow(): (lines: readonly Line[]) => Pick<Doing, 'turn' | 'step' | 'did' | 'lately' | 'used' | 'files' | 'todo'> {
+/** Follows one record: call it with the record's lines, whenever; it reads those it has not seen. `next`: the goal that waits for the turn at work, which the record does not have yet. */
+export function follow(): (lines: readonly Line[], next?: NextGoal) => Pick<Doing, 'turn' | 'person' | 'step' | 'did' | 'lately' | 'used' | 'files' | 'todo'> {
   let taken = 0;
   let turn: Doing['turn'];
   let step: DoingStep | undefined;
@@ -146,9 +172,12 @@ export function follow(): (lines: readonly Line[]) => Pick<Doing, 'turn' | 'step
   let todo: DoingTodo | undefined;
   /** A list just given, until its call says it was shown. */
   let given: { readonly call: string; readonly items: NonNullable<ReturnType<typeof itemsOf>> } | undefined;
-  return (lines) => {
+  const said = saying();
+  return (lines, next) => {
     for (; taken < lines.length; taken += 1) {
       const line = lines[taken]!;
+      said.line(line);
+      did.line(line);
       if (line.kind === 'turn-start') {
         turn = { n: line.n, by: line.by, since: line.at };
         step = undefined;
@@ -163,26 +192,30 @@ export function follow(): (lines: readonly Line[]) => Pick<Doing, 'turn' | 'step
       } else if (line.kind === 'model') {
         used = usedWith(used, line);
       } else if (line.kind === 'call') {
-        did.call(line);
         if (line.parent !== undefined) continue;
         const items = line.tool === 'todo' ? itemsOf(line.args) : undefined;
         if (items !== undefined) given = { call: line.id, items };
         else if (line.tool !== 'todo') step = { tool: line.tool, args: shortened(line.args) };
       } else if (line.kind === 'result') {
-        did.result(line);
         const more = (line.changed ?? []).flatMap(({ path }) => (files.includes(path) ? [] : [path]));
         if (more.length > 0) files = [...files, ...new Set(more)].slice(0, FILES);
         if (line.call !== given?.call) continue;
         if (line.ok) todo = given.items.length === 0 ? undefined : listed(given.items);
         given = undefined;
       } else if (line.kind === 'undo') {
-        // Another branch: the list that stands there.
-        const there = todoIn(transcript(lines.slice(0, taken + 1)));
+        // Another branch: the list that stands there, and the words said there.
+        const upTo = lines.slice(0, taken + 1);
+        const stands = transcript(upTo);
+        const there = todoIn(stands);
         todo = there === undefined ? undefined : listed([...there.items]);
+        said.back(personIn(upTo, stands.turns));
       }
     }
+    said.next(next);
+    const person = said.now();
     const reached = did.now();
     return {
+      ...(person === undefined ? {} : { person }),
       ...(turn === undefined
         ? {}
         : { turn, ...(step === undefined ? {} : { step }), ...(Object.keys(reached).length === 0 ? {} : { did: reached, lately: did.lately() }), ...(used === undefined ? {} : { used }), ...(files.length === 0 ? {} : { files }) }),
@@ -205,7 +238,7 @@ export function goesOn(session: Session, asked: ReadonlySet<string | undefined>)
 
 /** What an open session is doing; undefined when nothing is under way in it. */
 export function doingOf(session: Session, followed: ReturnType<typeof follow>): Doing | undefined {
-  const { turn, step, did, lately, used, files = [], todo } = followed(session.lines());
+  const { turn, step, did, lately, used, files = [], todo, person } = followed(session.lines(), session.goalNext());
   const goal = session.goal();
   const waits = goesByItself(goal);
   const jobs = session.jobs();
@@ -217,9 +250,13 @@ export function doingOf(session: Session, followed: ReturnType<typeof follow>): 
   const use = session.goalUse();
   const spent = turn === undefined ? {} : session.membersSpent(turn.since);
   const { all: whole, limit } = session.spent();
+  // On its way into the record, it is the last already.
+  const spoken = session.spoken().findLast((one) => one.who === 'person');
+  const last = (spoken === undefined ? undefined : saidOf(spoken.parts)) ?? person;
   const changed = [...new Set([...files, ...members.flatMap((member) => (member.working ? member.edited : []))])].slice(0, FILES);
   return {
     ...(turn === undefined ? (session.running ? { between: true as const } : {}) : { turn }),
+    ...(last === undefined ? {} : { person: last }),
     ...(step === undefined ? {} : { step }),
     ...(did === undefined ? {} : { did }),
     ...(lately === undefined ? {} : { lately }),

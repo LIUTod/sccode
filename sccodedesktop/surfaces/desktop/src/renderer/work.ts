@@ -157,8 +157,8 @@ export async function refreshJobs(session?: string): Promise<void> {
 }
 
 /** Whether there was anything to do it to; what went wrong is said. */
-async function done(asked: Parameters<typeof actions.ask>[0]): Promise<boolean> {
-  const answer = await actions.ask(asked);
+async function done(asked: Parameters<typeof actions.askOf>[0]): Promise<boolean> {
+  const answer = await actions.askOf(asked);
   actions.fail(t('操作未完成'), failure(answer));
   return 'done' in answer && answer.done;
 }
@@ -172,7 +172,7 @@ export const retryTurn = (session: string): Promise<boolean> => done({ kind: 're
 export const continueTurn = (session: string, later?: boolean): Promise<boolean> => done({ kind: 'continue-turn', session, ...(later === undefined ? {} : { later }) });
 /** The person runs a command themselves in a session's project. False: it was not run. */
 export async function runOwn(command: string, session: string): Promise<boolean> {
-  const problem = failure(await actions.ask({ kind: 'run-command', session, command }));
+  const problem = failure(await actions.askOf({ kind: 'run-command', session, command }));
   actions.fail(t('命令未运行'), problem);
   return problem === undefined;
 }

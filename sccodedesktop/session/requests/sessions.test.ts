@@ -557,7 +557,10 @@ describe('what is going on', () => {
     const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
     await ask({ kind: 'send', session, text: 'go' });
     await until(() => notices.some((notice) => notice.notice === 'doing' && notice.doing?.step !== undefined));
-    expect(await ask({ kind: 'doing' })).toMatchObject({ doing: { [session]: { turn: { n: 1, by: 'person' }, step: { tool: 'shell', args: { command: 'true' } } } } });
+    expect(await ask({ kind: 'doing' })).toMatchObject({ doing: { [session]: { turn: { n: 1, by: 'person' }, person: { text: 'go' }, step: { tool: 'shell', args: { command: 'true' } } } } });
+    // Added while it works: it is what was said last at once, before the turn has it.
+    await ask({ kind: 'send', session, text: 'and the docs' });
+    expect(await ask({ kind: 'doing' })).toMatchObject({ doing: { [session]: { person: { text: 'and the docs' } } } });
     wait.letGo();
     await until(() => notices.some((notice) => notice.notice === 'doing' && notice.doing === null));
     expect(notices.filter((notice) => notice.notice === 'doing').at(-1)).toEqual({ notice: 'doing', session, doing: null });
@@ -596,6 +599,7 @@ describe('what is going on', () => {
       spent: { [member!]: 11 },
       files: { count: 1, added: 2, removed: 0, first: [{ path: join(realpathSync.native(project), 'login.ts'), added: 2 }] },
       said: 'Done.',
+      person: { text: 'Fix the timeout' },
     };
     expect(await ask({ kind: 'went', session })).toMatchObject({ went: { ...came, budget: { tokens: 5000, spent: 33 } } });
     await host.close();

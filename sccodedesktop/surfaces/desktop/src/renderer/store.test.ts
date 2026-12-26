@@ -427,6 +427,54 @@ describe('questions of the model', () => {
   });
 });
 
+describe('something for a session no tab has', () => {
+  it('is asked of it where it is open; closed since, it is opened in the service for it, gets no tab, and closes there after', async () => {
+    const { actions, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port);
+    const open = new Set(['a']);
+    const over: string[] = [];
+    const held = ({ kind, session }: Asked): boolean => {
+      if (session !== undefined) over.push(`${kind} ${session}`);
+      return false;
+    };
+    const wrong = ({ kind, session = '' }: Asked): string | undefined => {
+      if (kind === 'open') open.add(session);
+      return ['open', 'close'].includes(kind) || open.has(session) ? undefined : `session ${session} is not open`;
+    };
+    const asking = async <T,>(what: Promise<T>): Promise<[T, readonly string[]]> => {
+      over.length = 0;
+      await answers(port, { held, wrong });
+      return [await what, [...over]];
+    };
+    expect(await asking(actions.send('go', [], 'b'))).toEqual([true, ['send b', 'open b', 'send b', 'close b']]);
+    // Open there, at work for a schedule say: nothing is opened, nor closed.
+    expect(await asking(actions.send('and on', [], 'b'))).toEqual([true, ['send b']]);
+    expect(await asking(actions.stop('b'))).toEqual([true, ['stop b']]);
+    open.delete('b');
+    expect(await asking(actions.setGoal('all green', { turns: 5 }, false, 'b'))).toMatchObject([expect.any(Boolean), ['goal b', 'open b', 'goal b', 'close b']]);
+    open.delete('b');
+    expect(await asking(actions.compact('the tests', 'b'))).toMatchObject([undefined, ['compact b', 'open b', 'compact b', 'close b']]);
+    open.delete('b');
+    // What is left of a budget is told of an open one alone.
+    expect(await asking(actions.setBudget('b', 5000))).toEqual([true, ['budget b', 'open b', 'budget b']]);
+    expect(getState().tabs).toEqual(['a']);
+    expect(Object.keys(getState().sessions)).toEqual(['a']);
+    expect(getState().problem).toBeUndefined();
+  });
+
+  it('one that cannot be opened says why, once', async () => {
+    const { actions, getState } = await opened(['a']);
+    const port = attach();
+    await answers(port);
+    const sent = actions.send('go', [], 'gone');
+    await answers(port, { wrong: ({ kind, session }) => (session !== 'gone' ? undefined : kind === 'open' ? 'there is no session gone' : 'session gone is not open') });
+    expect(await sent).toBe(false);
+    expect(getState().problem).toMatchObject({ what: '消息未发送', why: '该会话不存在或已关闭' });
+    expect(getState().tabs).toEqual(['a']);
+  });
+});
+
 describe('a press that answers', () => {
   const key = (question: number) => ({ question, session: 'a', kind: 'key', text: `run ${String(question)}` });
 
