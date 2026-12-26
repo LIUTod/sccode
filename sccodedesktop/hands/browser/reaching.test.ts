@@ -69,9 +69,9 @@ describe.skipIf(!works)('waiting', () => {
   }, 60_000);
 
   it('for a download under way, or one that has yet to begin; it can be read where it is said to be', async () => {
-    const { call, files, home, project } = world();
+    const { call, browser, files, home, project } = world();
     const base = await serve({
-      '/': `<title>Files</title><a href="/slow">Slow</a><script>setTimeout(() => { const a = document.createElement('a'); a.href = '/late'; a.click(); }, 10000)</script>`,
+      '/': '<title>Files</title><a href="/slow">Slow</a>',
       '/slow': (_request, response) => {
         response.setHeader('content-type', 'application/octet-stream');
         response.setHeader('content-disposition', 'attachment; filename="big.bin"');
@@ -90,7 +90,10 @@ describe.skipIf(!works)('waiting', () => {
     expect((await call('wait', { until: 'download' })).text).toContain(`Downloaded "big.bin" (4,100 bytes): ${path}`);
     expect(readable(path, placesFor({ project, home }))).toBe(true);
     expect(readFileSync(path, 'utf8')).toBe(`${'half'.repeat(1024)}done`);
-    expect((await call('wait', { until: 'download' })).text).toContain('Downloaded "late.txt" (4 bytes)');
+    // Begun only now: the answer before names all that came until then, so on a busy computer one begun by the page's own clock is in that.
+    const late = call('wait', { until: 'download' });
+    await browser.browsing.page(1)!.run(`setTimeout(() => { const a = document.createElement('a'); a.href = '/late'; a.click(); }, 500), 0`);
+    expect((await late).text).toContain('Downloaded "late.txt" (4 bytes)');
     expect((await call('wait', { until: 'download', timeout: 0.3 })).text).toMatch(/^Not yet after 0\.\d s: no download has begun\./);
   }, 60_000);
 
