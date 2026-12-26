@@ -9,7 +9,7 @@ import { setImmediate } from 'node:timers/promises';
 
 import type { Change, Line, UndoFact } from '@sccode/home/format';
 import { onDisk, sameLetters } from '@sccode/home/store';
-import { asCompared, holderOf } from '@sccode/home/within';
+import { asCompared, holderOf, inside } from '@sccode/home/within';
 import { hashOf, readRegular, writeReplacing, type Confinement, type Environment, type Lock } from '@sccode/hands';
 
 import { byHandSince } from './byhand.ts';
@@ -141,6 +141,18 @@ export function otherAt(path: string, among: ReadonlySet<string>): string | unde
 }
 export const OTHER_CASE = 'a file whose name differs from it in case alone is in its place';
 
+/**
+ * The link that has the place of a folder on the way to a file, below the one of `roots` it is in. What the disk gives
+ * through it is a file of another place: there is none by the name asked for, and none is put there, or taken away.
+ */
+export function linkOver(path: string, roots: readonly string[]): string | undefined {
+  const root = holderOf(path, roots);
+  let link: string | undefined;
+  if (root !== undefined) for (let at = dirname(path); inside(at, root) && !inside(root, at); at = dirname(at)) if (isLink(at)) link = at;
+  return link;
+}
+export const LINK_OVER = 'a link is in the place of its folder';
+
 /** The files of a plan the person wants otherwise: put back though it would leave them, left though it would put them back. */
 export interface Otherwise {
   readonly force?: readonly string[];
@@ -198,7 +210,7 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
     const before = lines.findLast((line) => line.kind === 'turn-start' || line.kind === 'undo');
     const undone = new Set(before?.kind === 'undo' ? before.restored : []);
     let ran: readonly Run[] | undefined;
-    const nameOf = async (path: string, like: string | undefined): Promise<string | undefined> => (otherAt(path, among) === undefined ? nameNow(path, like) : undefined);
+    const nameOf = async (path: string, like: string | undefined): Promise<string | undefined> => (otherAt(path, among) === undefined && linkOver(path, roots) === undefined ? nameNow(path, like) : undefined);
     const lastBy = async (step: Step, called: readonly string[], turns: readonly number[], restored: boolean): Promise<Whose> => {
       const content = await nameOf(step.path, 'files/');
       if (called.some((name) => undone.has(name) || wrote.get(name)?.has(content) === true)) return 'ours';
@@ -259,11 +271,14 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
         },
       });
     }
-    // What is in the place of a file that comes back: one whose name differs in case alone goes when it goes with the rest, a
-    // folder when all that is in it does; one that holds anything else stays.
+    // What is in the place of a file that comes back: one whose name differs in case alone goes when it goes with the rest, and
+    // so does a link in the place of its folder; a folder when all that is in it does; one that holds anything else stays.
     const goes = new Set(files.flatMap(({ path, to: ref, planned }) => (ref === undefined && planned.kept === undefined ? [path] : [])));
     for (const [n, file] of files.entries()) {
-      if (file.to === undefined || file.planned.kept !== undefined || (file.other === undefined ? !isFolder(file.path) || !holdsOther(file.path, goes) : goes.has(file.other))) continue;
+      if (file.to === undefined || file.planned.kept !== undefined) continue;
+      const over = linkOver(file.path, roots);
+      const goesToo = over !== undefined ? goes.has(onDisk(over)) : file.other === undefined ? !isFolder(file.path) || !holdsOther(file.path, goes) : goes.has(file.other);
+      if (goesToo) continue;
       const { unsure: _, ...planned } = file.planned;
       files[n] = { ...file, planned: { ...planned, kept: 'changed' } };
     }
@@ -300,6 +315,7 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
     plan: async (to) => (await look(to)).plan,
     async apply(to, { force = [], keep = [] }) {
       const { plan, files } = await look(to);
+      const roots = rootsOf(session);
       const restored: string[] = [];
       const kept: Undone['kept'][number][] = [];
       const [forced, left] = [new Set(force), new Set(keep)];
@@ -327,15 +343,17 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
             const content = ref === undefined ? undefined : (contents.get(ref) ?? (existsSync(join(session.folder, ref)) ? readFileSync(join(session.folder, ref)) : undefined));
             const seat = (): string => seatOf(path, (folder) => recased.has(asCompared(folder)));
             refused =
-              ref === undefined
-                ? removed(path)
-                : content === undefined
-                  ? 'its earlier contents are not kept any more'
-                  : other !== undefined && foundAt(path)?.isDirectory() === false
-                    ? OTHER_CASE
-                    : link(ref)
-                      ? relinked(seat(), content.toString('utf8'))
-                      : await putInPlace(seat(), content, session.places, ref.startsWith('git:') ? exec(ref) : undefined);
+              linkOver(path, roots) !== undefined
+                ? LINK_OVER
+                : ref === undefined
+                  ? removed(path)
+                  : content === undefined
+                    ? 'its earlier contents are not kept any more'
+                    : other !== undefined && foundAt(path)?.isDirectory() === false
+                      ? OTHER_CASE
+                      : link(ref)
+                        ? relinked(seat(), content.toString('utf8'))
+                        : await putInPlace(seat(), content, session.places, ref.startsWith('git:') ? exec(ref) : undefined);
           } catch (error) {
             // One that fails is said; the others go back all the same.
             refused = (error as Error).message;
@@ -376,10 +394,17 @@ function leftByHands(lines: readonly Line[], turns: readonly number[], worked: r
   return left;
 }
 
-/** Whether a folder stands there; of what cannot be looked at, not. */
+/** Whether a folder stands there, or a link; of what cannot be looked at, not. */
 function isFolder(path: string): boolean {
   try {
     return lstatSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function isLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
   } catch {
     return false;
   }

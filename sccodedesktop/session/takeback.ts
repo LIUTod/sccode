@@ -11,15 +11,14 @@ import { join, relative, resolve, sep } from 'node:path';
 
 import type { Change, Line } from '@sccode/home/format';
 import { holderOf } from '@sccode/home/within';
-import { onDisk } from '@sccode/home/store';
-import { hashOf, inside, keep, readRegular, real, rewritten, type Environment, type Kept } from '@sccode/hands';
+import { hashOf, inside, keep, readRegular, rewritten, type Environment, type Kept } from '@sccode/hands';
 
 import { byHandSince } from './byhand.ts';
 import { changesByTurn } from './changes.ts';
 import { foundAt } from './fileside.ts';
 import { stands } from './folders.ts';
 import { gitProgram, linkText, LOOK, LOOK_ENV } from './gitlook.ts';
-import { OTHER_CASE, otherAt, putInPlace, relinked, removed, rootsOf, type KeptReason, type Restoring } from './restore.ts';
+import { LINK_OVER, linkOver, OTHER_CASE, otherAt, putInPlace, relinked, removed, rootsOf, type KeptReason, type Restoring } from './restore.ts';
 import { exec, link } from './snapshot.ts';
 import { replaced, type Stretch } from './stretch.ts';
 import { lastTold, restoresOn, standsAt, together, turnsBetween } from './undo.ts';
@@ -62,9 +61,7 @@ const isWhole = (found: Found): found is Whole => found !== undefined && 'bytes'
 const ALONE: ReadonlySet<string> = new Set();
 const markOf = (ref: string): Whole['mark'] => (link(ref) ? '+link' : exec(ref) ? '+x' : '');
 
-/** The file as it is; none where the disk gives another of `among` for its name (`otherAt`). */
-function foundNow(path: string, among: ReadonlySet<string>): Found {
-  if (otherAt(path, among) !== undefined) return undefined;
+function fileAt(path: string): Found {
   const stats = foundAt(path);
   // Where a folder stands there is no file.
   if (stats === undefined || stats.isDirectory()) return undefined;
@@ -81,9 +78,13 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
   const nothing: Done = { changed: [] };
   const left = (kept: KeptReason, why: string): Done => ({ changed: [], kept, why });
 
+  /** Whether what the disk gives for a name is another file: one of `among` (`otherAt`), or one of the place a link leads to (`linkOver`). */
+  const another = (path: string, among: ReadonlySet<string>): boolean => otherAt(path, among) !== undefined || linkOver(path, rootsOf(session)) !== undefined;
+  /** The file as it is. */
+  const foundNow = (path: string, among: ReadonlySet<string>): Found => (another(path, among) ? undefined : fileAt(path));
   /** Whether the file is what `ref` names; undefined: that there is none. */
   const isAs = async (path: string, ref: string | undefined, among: ReadonlySet<string>): Promise<boolean> => {
-    if (ref?.startsWith('git:') === true) return otherAt(path, among) === undefined && (await snapshots?.refOf(path)) === ref;
+    if (ref?.startsWith('git:') === true) return !another(path, among) && (await snapshots?.refOf(path)) === ref;
     const now = foundNow(path, among);
     if (ref === undefined || !isWhole(now)) return ref === undefined && now === undefined;
     return ref.replace(/^files\//, '').slice(0, 64) === hashOf(now.bytes) && (now.mark === '+link') === link(ref);
@@ -108,7 +109,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
       if (same(each.now, each.to)) continue;
       const before = isWhole(each.now) ? keeping(each.now) : undefined;
       const after = isWhole(each.to) ? keeping(each.to) : undefined;
-      const refused = !isWhole(each.to) ? removed(each.path) : otherAt(each.path, among) !== undefined ? OTHER_CASE : each.to.mark === '+link' ? relinked(each.path, each.to.bytes.toString('utf8')) : await putInPlace(each.path, each.to.bytes, session.places, each.to.mark === '+x');
+      const refused = linkOver(each.path, rootsOf(session)) !== undefined ? LINK_OVER : !isWhole(each.to) ? removed(each.path) : otherAt(each.path, among) !== undefined ? OTHER_CASE : each.to.mark === '+link' ? relinked(each.path, each.to.bytes.toString('utf8')) : await putInPlace(each.path, each.to.bytes, session.places, each.to.mark === '+x');
       if (refused !== undefined) return { ...left('refused', refused), changed };
       changed.push({ path: each.path, ...(before === undefined ? {} : { before }), ...(after === undefined ? {} : { after }) });
     }
@@ -118,7 +119,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
   /** The project, or the folder beside it, a file is in: only files of theirs, by their own names; what is asked for here is named by the window. */
   const rootOf = (path: string): string | undefined => {
     const root = holderOf(path, rootsOf(session));
-    return root !== undefined && (root === project || stands(root)) && !inside(path, join(root, '.git')) && real(join(path, '..')) === onDisk(join(path, '..')) ? root : undefined;
+    return root !== undefined && (root === project || stands(root)) && !inside(path, join(root, '.git')) && linkOver(path, [root]) === undefined ? root : undefined;
   };
 
   async function part({ path, part: stretch }: Extract<TakeBack, { part: Stretch }>): Promise<Done> {
