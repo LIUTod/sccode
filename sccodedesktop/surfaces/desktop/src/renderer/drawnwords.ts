@@ -5,7 +5,7 @@
  * that draws them says what they are; most are plain enough to be read without it (`plainwords.ts`).
  */
 
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Options } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 
@@ -19,8 +19,8 @@ import { getPrefs } from './prefs.ts';
 import { blockStates } from './stream.ts';
 import { partsOf, remarkMarks, remarkNumbers, type Part } from './wordparts.ts';
 
-/** How the model's words are read, here and where they are drawn (`markdown.tsx`). */
-export const PLUGINS = [remarkGfm, remarkAddresses, remarkMath, remarkAlerts, remarkMarks, remarkNumbers];
+/** How the model's words are read, here and where they are drawn (`markdown.tsx`). Two tildes strike out; one stands before a number or a path. */
+export const PLUGINS: NonNullable<Options['remarkPlugins']> = [[remarkGfm, { singleTilde: false }], remarkAddresses, remarkMath, remarkAlerts, remarkMarks, remarkNumbers];
 
 /** The word over an alert. */
 export const ALERT_WORDS: Readonly<Record<AlertKind, () => string>> = { note: () => t('注意'), tip: () => t('提示'), important: () => t('重要'), warning: () => t('警告'), caution: () => t('危险') };

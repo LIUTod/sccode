@@ -85,3 +85,16 @@ describe('an address written as itself', () => {
     '`https://example.com/a，b`': '<code>https://example.com/a，b</code>',
   });
 });
+
+describe('a tilde', () => {
+  each('alone is one', {
+    '需要 3~5 天，费用 100~200 元。': '需要 3~5 天，费用 100~200 元。',
+    '改 ~/.zshrc、~/.bashrc 两个文件': '改 ~/.zshrc、~/.bashrc 两个文件',
+    '约~100MB到~200MB': '约~100MB到~200MB',
+  });
+  each('with a second strikes out, and is itself in code', {
+    '是~~删除~~的': '是<del>删除</del>的',
+    'the ~~old~~ one': 'the <del>old</del> one',
+    '`~/a` 与 `~/b`': '<code>~/a</code> 与 <code>~/b</code>',
+  });
+});
