@@ -146,50 +146,89 @@ describe('the service itself', () => {
   /** The most a start waits for, all together: the system asked twice when a process began (3 s each), the home's guard (5 s), the lock on commands tried twice (10 s each). */
   const START_MS = 31_000;
 
-  it('a fault ends it: the cause is in the log and no word said is, no goodbye is said, and the next one says it was so', { timeout: 90_000 }, async () => {
+  /** One home, and the service of it as a program of its own: started, spoken to, and what is in its log. */
+  function setup() {
     const root = folder();
     const home = join(root, 'h');
     const project = join(root, 'p');
     mkdirSync(project);
     const logged = (): string => (existsSync(join(home, 'derived')) ? readdirSync(join(home, 'derived')).filter((name) => name.endsWith('.log')).map((name) => readFileSync(join(home, 'derived', name), 'utf8')).join('') : '');
-    const start = (): ChildProcess => {
-      const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env: { PATH: process.env['PATH'], HOME: root, SCCODE_HOME: home, SCREAM_CODE_HOME: join(root, 'none'), SCCODE_FAKE_MODEL: '1' }, stdio: 'ignore' });
-      running.push(child);
-      return child;
-    };
     const until = async (check: () => boolean, ms = 15_000): Promise<void> => {
       for (const end = Date.now() + ms; !check(); ) {
         if (Date.now() > end) throw new Error(`waited too long; its log until now:\n${logged()}`);
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
     };
-    /** Until it has started; one that ends instead is not waited for. */
-    const begins = async (child: ChildProcess): Promise<void> => {
+    /** Once it has started; one that ends instead is not waited for. `over`: how it ended. */
+    const begin = async () => {
+      const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env: { PATH: process.env['PATH'], HOME: root, SCCODE_HOME: home, SCREAM_CODE_HOME: join(root, 'none'), SCCODE_FAKE_MODEL: '1' }, stdio: 'ignore' });
+      running.push(child);
+      const over = new Promise<number | null>((done) => child.on('exit', done));
       const said = `started (process ${String(child.pid)})`;
       await until(() => logged().includes(said) || child.exitCode !== null || child.signalCode !== null, START_MS);
       expect(logged()).toContain(said);
+      return { child, over };
     };
-    const first = start();
-    const over = new Promise<number | null>((done) => first.on('exit', done));
-    await begins(first);
-    const heard: Record<string, unknown>[] = [];
-    let closed = false;
-    const link = await connectService(servicePlace(home).socket, (message) => heard.push(message as Record<string, unknown>), () => (closed = true));
-    const ask = async (id: number, request: Record<string, unknown>): Promise<Record<string, unknown>> => {
-      link.send({ ...request, id });
-      await until(() => heard.some((one) => one['id'] === id));
-      return heard.find((one) => one['id'] === id)!;
+    /** A window of it: asks, and hears what it tells. */
+    const connect = async () => {
+      const heard: Record<string, unknown>[] = [];
+      let closed = false;
+      let id = 0;
+      const link = await connectService(servicePlace(home).socket, (message) => heard.push(message as Record<string, unknown>), () => (closed = true));
+      const ask = async (kind: string, more: Readonly<Record<string, unknown>> = {}): Promise<Record<string, unknown>> => {
+        const mine = (id += 1);
+        link.send({ id: mine, kind, ...more });
+        await until(() => heard.some((one) => one['id'] === mine));
+        return heard.find((one) => one['id'] === mine)!;
+      };
+      return { heard, ask, closed: () => closed };
     };
-    await ask(1, { kind: 'save-settings', models: { default: 'm', models: { m: { protocol: 'anthropic', model: 'x' } } } });
-    const { session } = await ask(2, { kind: 'open', project });
-    link.send({ id: 3, kind: 'send', session, text: '自检：后台服务出错退出' });
-    expect(await over).toBe(1);
-    await until(() => closed);
+    return { project, logged, until, begin, connect };
+  }
+  const SETTINGS = { models: { default: 'm', models: { m: { protocol: 'anthropic', model: 'x' }, n: { protocol: 'anthropic', model: 'y' } } } };
+
+  it('a fault ends it: the cause is in the log and no word said is, no goodbye is said, and the next one says it was so', { timeout: 90_000 }, async () => {
+    const { project, logged, until, begin, connect } = setup();
+    const first = await begin();
+    const { ask, heard, closed } = await connect();
+    await ask('save-settings', SETTINGS);
+    const { session } = await ask('open', { project });
+    void ask('send', { session, text: '自检：后台服务出错退出' }).catch(() => undefined);
+    expect(await first.over).toBe(1);
+    await until(closed);
     expect(heard.some((one) => one['service'] === 'leaving')).toBe(false);
     expect(logged()).toMatch(/ a fault no one caught, leaving: TypeError: Cannot read properties of undefined \(reading 'state'\)\n    at /);
     expect(logged()).not.toContain('自检');
     expect(logged()).not.toMatch(/ left\n/);
-    await begins(start());
-    expect(logged()).toContain(` the one before it (process ${String(first.pid)}) ended without leaving`);
+    await begin();
+    expect(logged()).toContain(` the one before it (process ${String(first.child.pid)}) ended without leaving`);
+  });
+
+  it('ended by the system in the middle of an answer: what was pressed and said until then is there in the next one, the turn is known to be cut off, and it goes on', { timeout: 90_000 }, async () => {
+    const { project, until, begin, connect } = setup();
+    const first = await begin();
+    const window = await connect();
+    await window.ask('save-settings', SETTINGS);
+    const { session } = await window.ask('open', { project });
+    await window.ask('send', { session, text: '自检' });
+    await until(() => window.heard.some((one) => one['notice'] === 'fact' && (one['line'] as { kind: string }).kind === 'result'));
+    // One press after another, back and forth: the last of each counts. It is gone the moment the last is answered.
+    for (const [kind, more] of [['mode', { mode: 'trust' }], ['model', { name: 'n' }], ['mode', { mode: 'careful' }], ['send', { text: '先看配置' }], ['later', { add: { text: '再跑测试' } }], ['model', { name: 'm' }], ['model', { name: 'n' }], ['mode', { mode: 'read-only' }]] as const)
+      expect(await window.ask(kind, { session, ...more }), kind).toMatchObject({ ok: true });
+    first.child.kill('SIGKILL');
+    await first.over;
+
+    await begin();
+    const { ask, heard } = await connect();
+    const now = await ask('open', { session });
+    expect(now).toMatchObject({ ok: true, running: false, mode: 'read-only', model: 'n (y)' });
+    const lines = now['lines'] as readonly Record<string, unknown>[];
+    expect(lines.findLast((line) => line['kind'] === 'turn-end')).toMatchObject({ n: 1, reason: 'lost' });
+    // Each word of the person's once: what the model had read is in the record, what it had not waits to be sent.
+    expect(lines.filter((line) => line['kind'] === 'said' && line['who'] === 'person').map((line) => line['text'])).toEqual(['自检']);
+    expect(await ask('later', { session })).toMatchObject({ later: [{ text: '先看配置' }, { text: '再跑测试' }] });
+    expect(await ask('mode', { session, mode: 'trust' })).toMatchObject({ ok: true });
+    await ask('send', { session, text: '继续' });
+    await until(() => heard.some((one) => one['notice'] === 'fact' && (one['line'] as { kind: string }).kind === 'result'));
   });
 });
