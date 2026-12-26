@@ -1257,6 +1257,15 @@ export class Browsing implements Owner, Keeper {
   }
 }
 
+/**
+ * A computer named by one word: only with a port, or a slash at the end. `node:20` and `error:404` are looked for, as no
+ * port of so few digits but 80 is likely, and so is `react/jsx-runtime`, which reads the same as a folder of a site.
+ */
+const ONE_WORD = /^(?=[\w-]*[a-z])[a-z\d][\w-]*(?::(?:80|\d{4,5})(?:[/?#].*)?|\/(?:.*\/)?)$/i;
+/** Names no public site has: mostly answered by http alone. A company's `.internal` may be by https alone, so only with a port. */
+const OWN_NETWORK = /^[^/:?#]+\.(?:(?:local|lan|test)(?:[:/?#]|$)|internal:\d)/i;
+const HTTPS_PORT = /^[^/:]+:\d*443(?:[/?#]|$)/;
+
 /** An address as a person types it: whole, or without its beginning (`example.com`, `localhost:3000`); undefined when it is none. */
 export function addressOf(typed: string): string | undefined {
   const text = typed.trim();
@@ -1266,8 +1275,9 @@ export function addressOf(typed: string): string | undefined {
   if (/^[a-z][a-z\d+.-]*:/i.test(text) && !/^[^/:]+:\d+(?:[/?#]|$)/.test(text)) return undefined;
   const host = /^(\[[\da-f:]+\]|[^/:?#]+)/i.exec(text)?.[1] ?? '';
   const local = /^(?:localhost|\[[\da-f:]+\]|\d{1,3}(?:\.\d{1,3}){3}|.+\.localhost)$/i.test(host);
+  const word = ONE_WORD.test(text);
   // Its last part is a name: `3.14` is a number, not a place.
-  if (!local && !/^[^.]+(?:\.[^.]+)*\.(?!\d+$)[^.]+$/.test(host)) return undefined;
-  const whole = `${local ? 'http' : 'https'}://${text}`;
+  if (!local && !word && !/^[^.]+(?:\.[^.]+)*\.(?!\d+$)[^.]+$/.test(host)) return undefined;
+  const whole = `${local || ((word || OWN_NETWORK.test(text)) && !HTTPS_PORT.test(text)) ? 'http' : 'https'}://${text}`;
   return URL.canParse(whole) ? new URL(whole).href : undefined;
 }

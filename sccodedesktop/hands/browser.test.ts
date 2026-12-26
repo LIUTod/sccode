@@ -401,4 +401,26 @@ describe('an address as a person types it', () => {
     expect(addressOf('app.localhost:5173')).toBe('http://app.localhost:5173/');
     for (const none of ['', 'hello', 'two words.com', 'javascript:alert(1)', 'chrome://settings', 'data:text/html,x', 'mailto:a@b.c']) expect(addressOf(none), none).toBeUndefined();
   });
+
+  it('a computer of the person\'s own network by its name: with a port, or a slash at the end; what else has a colon or a slash in it is words', () => {
+    for (const [typed, url] of [
+      ['gpu-box:8000', 'http://gpu-box:8000/'],
+      ['gpu-box:8000/v1/models?a=1', 'http://gpu-box:8000/v1/models?a=1'],
+      ['my_app:8080', 'http://my_app:8080/'],
+      ['NAS/', 'http://nas/'],
+      ['intranet/docs/', 'http://intranet/docs/'],
+      ['myapp.local:8080', 'http://myapp.local:8080/'],
+      ['shop.test', 'http://shop.test/'],
+      ['router.lan/status', 'http://router.lan/status'],
+      ['host.docker.internal:3000', 'http://host.docker.internal:3000/'],
+      // May be answered by https alone, as companies have it; a port that says so is.
+      ['wiki.corp.internal', 'https://wiki.corp.internal/'],
+      ['nas:8443', 'https://nas:8443/'],
+      ['app.test:443/x', 'https://app.test/x'],
+      ['example.com:8080', 'https://example.com:8080/'],
+      ['local.example.com', 'https://local.example.com/'],
+    ] as const)
+      expect(addressOf(typed), typed).toBe(url);
+    for (const words of ['intranet', 'why?', 'c#', '24/7', '24/7/', '16:9', '10:3000', 'node:fs', 'node:20', 'error:404', 'gpu-box:99999', 'foo:bar', 'C:/x', 'C:\\x', 'react/jsx-runtime', 'tcp/ip', '问题:2024', '.local', '-x:8080']) expect(addressOf(words), words).toBeUndefined();
+  });
 });
