@@ -2,10 +2,21 @@ import { describe, expect, it } from 'vitest';
 
 import type { ServiceView, SkillView } from '@sccode/session/protocol';
 
-import { refusedWords, restOfTools, serviceLine, skillLine, startsOf, tail, whyWords } from './extendwords.ts';
+import { notKeptWords, refusedWords, restOfTools, serviceLine, skillLine, startsOf, tail, whyWords } from './extendwords.ts';
 
 const service = (more: Partial<ServiceView>): ServiceView => ({ name: 'tracker', line: 'npx -y tracker-mcp', command: { command: 'npx', args: '-y tracker-mcp' }, keys: [], state: 'idle', ...more });
 const tool = (name: string, may: 'free' | 'asks' | 'allowed' | 'never' = 'free') => ({ name, description: '', may });
+
+describe('changes to skills that are not kept', () => {
+  it('git is missing only where it is; anything else is said as it is', () => {
+    expect(notKeptWords({ kept: true })).toBeUndefined();
+    expect(notKeptWords({ kept: false, problem: 'git is not installed on this computer' })).toBe('本机未安装 git，变更不会被记录，无法撤销。');
+    expect(notKeptWords({ kept: false, problem: 'git could not make the history: error: could not lock config file' })).toBe('变更记录不可用：git could not make the history: error: could not lock config file');
+    expect(notKeptWords({ kept: false, problem: "the history could not be kept: EACCES: permission denied, open '/x'" })).toBe('变更记录不可用：没有访问权限');
+    // A service from before this version, still running, does not say why.
+    expect(notKeptWords({ kept: false })).toBe('本机未安装 git，变更不会被记录，无法撤销。');
+  });
+});
 
 describe('an outside service in a line', () => {
   it('its state, its tools, whether it is shut in or where it is', () => {

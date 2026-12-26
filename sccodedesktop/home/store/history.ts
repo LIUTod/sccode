@@ -239,6 +239,8 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
       mkdirSync(join(dir, 'info'), { recursive: true });
       writeFileSync(join(dir, 'info', 'exclude'), `${KEPT.join('\n')}\n`);
       writeFileSync(join(dir, 'info', 'attributes'), '* -text -filter -ident -eol\n');
+      // What kept it from being made before.
+      why = undefined;
       return true;
     })());
 

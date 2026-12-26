@@ -52,6 +52,18 @@ function setup(ask: Model['ask'] = async () => said('Done.'), more: Partial<Host
 const skillsOf = async (answer: ReturnType<typeof setup>['answer'], project?: string): Promise<readonly SkillView[]> => (await answer<Extract<Response, { skillList: unknown }>>({ kind: 'skills', ...(project === undefined ? {} : { project }) })).skillList;
 
 describe('skills in the window', () => {
+  it('whether changes to them are kept, and why not', async () => {
+    const { host, answer } = setup();
+    // Another keeper of this home is making the history, or was cut off a moment ago.
+    mkdirSync(host.home.history, { recursive: true });
+    writeFileSync(join(host.home.history, 'config.lock'), '');
+    expect(await answer({ kind: 'skills' })).toMatchObject({ kept: false, problem: expect.stringMatching(/^git could not make the history: /) as unknown });
+    rmSync(join(host.home.history, 'config.lock'));
+    const after = await answer({ kind: 'skills' });
+    expect(after).toMatchObject({ kept: true });
+    expect(after).not.toHaveProperty('problem');
+  });
+
   it('each with where it is, who added it and when, and why it is not used when it is not', async () => {
     const { project, user, host, answer, skill } = setup(async (request) => (request.messages.length === 1 ? said('', [{ tool: 'shell', args: { command: `mkdir -p '${join(host.home.skills, 'by-agent')}' && printf -- '---\\nname: by-agent\\ndescription: The agent wrote it.\\n---\\n' > '${join(host.home.skills, 'by-agent', 'SKILL.md')}'` } }]) : said('Done.')));
     skill(join(host.home.skills, 'by-hand'), 'by-hand');

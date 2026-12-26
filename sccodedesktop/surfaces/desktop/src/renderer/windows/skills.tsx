@@ -11,7 +11,7 @@ import type { SkillFile, SkillGone, SkillVersionView, SkillView } from '@sccode/
 import { useAnswer } from '../answer.ts';
 import { Switch, Waiting } from '../controls.tsx';
 import { backSkill, bringVersion, extending, lookAt, newSkill, pickAndLook, projectNow, removeSkill, showPart, turnSkill, watch, type SkillList } from '../extending.ts';
-import { skillLine, tail } from '../extendwords.ts';
+import { notKeptWords, skillLine, tail } from '../extendwords.ts';
 import { Confirm, Menu } from '../floating.tsx';
 import { Against, Said } from '../growthparts.tsx';
 import { phrase, t } from '../i18n.ts';
@@ -157,7 +157,7 @@ function SkillsPage() {
       ) : (
         <>
           <Group id="acted" name={t('自动停用或恢复')} note={t('脚本连续出错，或使用后撤销、停止、更正增多')} skills={shown.filter(acted)} list={list} />
-          <Group id="home" name={t('个人技能')} note={t('用于所有项目')} skills={home} list={list} foot={list.kept ? undefined : t('本机未安装 git，变更不会被记录，无法撤销。')}>
+          <Group id="home" name={t('个人技能')} note={t('用于所有项目')} skills={home} list={list} foot={notKeptWords(list)}>
             {wanted === '' && list.gone.length > 0 ? <Gone gone={list.gone} /> : null}
           </Group>
           <Group id="project" name={project === undefined ? t('项目技能') : t('项目技能 · {name}', { name: folderName(project) })} note={t('随项目保存，仅用于此项目')} skills={placed('project')} list={list} />

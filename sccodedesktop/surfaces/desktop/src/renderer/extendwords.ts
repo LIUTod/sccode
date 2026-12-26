@@ -39,6 +39,14 @@ export function reachWords(detail: string): string {
   return detail;
 }
 
+/** That changes to skills are not kept, and why. A service from before this version, still running, does not say why. */
+export function notKeptWords({ kept, problem = NO_GIT }: { readonly kept: boolean; readonly problem?: string | undefined }): string | undefined {
+  if (kept) return undefined;
+  return problem === NO_GIT ? t('本机未安装 git，变更不会被记录，无法撤销。') : t('变更记录不可用：{why}', { why: causeOf(problem) });
+}
+/** As the history has it (`home/store/history.ts`). */
+const NO_GIT = 'git is not installed on this computer';
+
 /** What a sign-in came to. */
 const signInWords = ({ kind, detail = '' }: ServiceWhy): string => {
   switch (kind) {

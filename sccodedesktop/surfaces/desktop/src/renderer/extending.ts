@@ -27,6 +27,8 @@ export interface SkillList {
   readonly gone: readonly SkillGone[];
   /** Changes are kept in the history. */
   readonly kept: boolean;
+  /** Why they are not. */
+  readonly problem?: string | undefined;
   /** A skill's scripts are shut in. */
   readonly confined: boolean;
 }
@@ -59,7 +61,7 @@ async function askSkills(): Promise<void> {
   const answer = await actions.ask({ kind: 'skills', ...about() });
   if (extending.get().project !== project) return;
   // A service from before this version, still running, says nothing of those removed.
-  if ('skillList' in answer) extending.set({ skills: { skills: answer.skillList, gone: (answer.gone as readonly SkillGone[] | undefined) ?? [], kept: answer.kept, confined: answer.confined } });
+  if ('skillList' in answer) extending.set({ skills: { skills: answer.skillList, gone: (answer.gone as readonly SkillGone[] | undefined) ?? [], kept: answer.kept, problem: answer.problem, confined: answer.confined } });
   else actions.fail(t('未能读取技能'), failure(answer));
 }
 async function askServices(): Promise<void> {

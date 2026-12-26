@@ -35,6 +35,16 @@ const addSkill = async (way: string): Promise<void> => {
   await until(() => present(`[data-item="${way}"]`), 3000);
   click(`[data-item="${way}"]`);
 };
+/** What stands below the person's own skills. */
+const foot = (): string => text('.part:has([data-group="home"]) .part-foot');
+/** The list as a service gives it whose history git could not make; gives the way back. */
+const unkept = async (): Promise<() => void> => {
+  const { skills } = extending.get();
+  if (skills === undefined) return () => {};
+  extending.set({ skills: { ...skills, kept: false, problem: `git could not make the history: error: could not lock config file ${bridge.selftestProject}/history/config: File exists\nfatal: could not set 'core.repositoryformatversion' to '0'` } });
+  await until(() => foot() !== '', 3000);
+  return () => extending.set({ skills });
+};
 /** The page a server is written on. */
 const addService = async (): Promise<void> => {
   click('[data-act="add-service"]');
@@ -98,6 +108,9 @@ export const walk: AreaWalk = {
     'extend-light': '淺色主題',
     'extend-narrow': '480 寬：技能', 'extend-narrow-services': '480 寬：MCP 服務', 'extend-narrow-form': '480 寬：表單一欄',
     'extend-fits': '內容不超出窗口的寬',
+    'extend-not-kept': '歷史留不下來：技能頁寫出原因',
+    'extend-not-kept-english': '歷史留不下來：英文界面寫出原因',
+    'not-kept': '寫的是「变更记录不可用」和原因，不說沒裝 git',
     'extend-english': '英文界面',
     'english-shown': '分頁是 Skills 和 MCP servers',
     'extend-search': '搜索 mcp：找到技能和MCP 服務的窗口',
@@ -169,6 +182,11 @@ export const walk: AreaWalk = {
     await step('extend-skill-remove', [['remove-asked', () => document.activeElement?.getAttribute('data-act') === 'no']]);
     click('.floating.confirm [data-act="yes"]');
     const removed = await until(() => !present(skill('changelog-check')) && !list().includes('changelog-check'), 8000);
+
+    // Said below the person's own skills: by now there are some, whatever else is walked.
+    const notKept = await unkept();
+    await step('extend-not-kept', [['not-kept', () => foot().startsWith('变更记录不可用：git could not make the history') && !foot().includes('未安装')], ['extend-fits', fits]]);
+    notKept();
 
     // ---------- outside services
     page('services');
@@ -306,6 +324,9 @@ export const walk: AreaWalk = {
     await step('extend-english', [['english-shown', () => text('[data-section="services"]').includes('MCP servers')], ['extend-fits', fits]]);
     // By the name other agents have for it, in either language.
     showPart('skills');
+    const kept = await unkept();
+    await step('extend-not-kept-english', [['not-kept', () => foot().startsWith('Change history is not available: git could not make the history') && !foot().includes('installed')], ['extend-fits', fits]]);
+    kept();
     openSessions({ query: 'mcp' });
     const named = await until(() => text('[data-hit="w:skills"]').includes('MCP servers'), 3000);
     await step('extend-search', [['mcp-found', () => named]]);

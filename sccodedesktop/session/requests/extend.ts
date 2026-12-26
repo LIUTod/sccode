@@ -104,8 +104,8 @@ export type Requests =
   | { readonly kind: 'service-sign-out'; readonly name: string; readonly project?: string };
 
 export type Answers =
-  /** `kept`: changes are kept in the history (git is there); `confined`: commands, a skill's scripts too, are shut in. */
-  | { readonly skillList: readonly SkillView[]; readonly gone: readonly SkillGone[]; readonly kept: boolean; readonly confined: boolean }
+  /** `kept`: changes are kept in the history; `problem`: why they are not; `confined`: commands, a skill's scripts too, are shut in. */
+  | { readonly skillList: readonly SkillView[]; readonly gone: readonly SkillGone[]; readonly kept: boolean; readonly problem?: string; readonly confined: boolean }
   | { readonly skillOpened: { readonly start: string; readonly files: readonly SkillFile[]; readonly versions: readonly SkillVersionView[] } }
   | { readonly skillLooked: Looked }
   | { readonly installed: readonly string[] }
@@ -182,8 +182,10 @@ export function extend(parts: HostParts): HostArea<Requests, Answers> {
     const versions = await history.versions();
     const { aside, skills: trials } = await skillsView(home, history);
     const byPath = new Map(skills.map((one) => [one.path, one]));
+    const problem = history.why();
     return {
-      kept: history.why() === undefined,
+      kept: problem === undefined,
+      ...(problem === undefined ? {} : { problem }),
       confined: parts.confinement.working,
       gone: [...versions].flatMap(([folder, all]) => (all[0]?.gone === true && all[1] !== undefined && all[1].gone !== true ? [{ ...versionView(all[0]), skill: folder.slice('skills/'.length), id: all[1].id }] : [])).sort((a, b) => b.at.localeCompare(a.at)).slice(0, LISTED),
       skillList: skills.map((one): SkillView => {
