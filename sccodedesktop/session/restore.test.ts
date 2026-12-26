@@ -49,7 +49,7 @@ function setup(answers: (Answer | ((request: Request) => Promise<Answer>))[], fi
   const at = (path: string): string => join(project, path);
   const read = (path: string): string => readFileSync(at(path), 'utf8');
   /** Each file of a plan in one line. */
-  const told = (plan: UndoPlan): string[] => plan.files.map((file) => `${file.path.slice(project.length + 1)}: ${file.does}, turn ${file.turns.join(' and ')}${file.byCommand === true ? ', a command' : ''}${file.unsure === true ? ', unsure' : ''}${file.kept === undefined ? '' : `, kept: ${file.kept}`}`);
+  const told = (plan: UndoPlan): string[] => plan.files.map((file) => `${file.path.slice(project.length + 1).replaceAll('\\', '/')}: ${file.does}, turn ${file.turns.join(' and ')}${file.byCommand === true ? ', a command' : ''}${file.unsure === true ? ', unsure' : ''}${file.kept === undefined ? '' : `, kept: ${file.kept}`}`);
   return { project, session, at, read, told };
 }
 

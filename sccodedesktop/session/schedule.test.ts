@@ -219,13 +219,13 @@ describe('the host runs them', () => {
     const answers: Answer[] = [{ said: [], calls: [{ tool: 'write', args: { path: 'made.txt', content: 'x' } }], cost: { in: 10, out: 1 }, finish: 'calls' }, { said: [{ type: 'text', text: 'Looked.' }], calls: [], cost: { in: 10, out: 1 }, finish: 'end' }];
     const model: Model = { ask: async () => answers.shift() ?? { failure: 'other', message: 'the script ran out' } };
     const notices: Notice[] = [];
-    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model }), shell: '/bin/sh', env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
     hosts.push(host);
     await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
     addSchedule(host.home, { project, task: 'Check the dependencies.', every: { kind: 'day', at: '09:00' }, budget: 5000, mode: 'read-only' }, new Date(2026, 11, 16, 12));
     await host.tick(new Date(2026, 11, 17, 9, 1));
     const ran = notices.find((notice) => notice.notice === 'scheduled');
-    for (let i = 0; i < 200 && !notices.some((notice) => notice.notice === 'turn' && !notice.running); i += 1) await new Promise((wait) => setTimeout(wait, 10));
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
     const { lines } = readRecord(sessionFolder(host.home, ran?.notice === 'scheduled' ? ran.session! : ''));
     const set = lines.findIndex((line) => line.kind === 'set' && line.what === 'permission');
     expect(lines[set]).toMatchObject({ to: 'read-only', by: 'person' });
