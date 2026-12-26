@@ -4,6 +4,7 @@
  * and what Enter means when something waits for the person. The rules are here; the input (`composer.tsx`) draws them.
  */
 
+import { changedIn, putBack } from './goaldraft.ts';
 import { live } from './live.ts';
 import type { Mention } from './mention.ts';
 import type { Chip } from './slash.ts';
@@ -58,13 +59,18 @@ export function drafted(all: Readonly<Record<string, Draft>>, id: string, draft:
 
 const NO_DRAFT: Draft = { text: '' };
 
-/** Words that were not taken, with all that went with them, in the input again: after what has been written there since, as words given back are; where a goal is being changed (`goaldraft.ts`), with what was set aside for it, `files` too. */
-export function backIn(now: Draft, was: Draft, files: readonly string[] = []): Draft {
-  const goal = now.chip?.goal;
-  if (goal?.stood !== undefined) return { ...now, chip: { ...now.chip!, goal: { ...goal, stood: { draft: backIn(goal.stood.draft, was), files: [...goal.stood.files, ...files] } } } };
+/** Words and all that goes with them, after what is written there (`gap`: what is between); a name stands for the later of two things. */
+export function backIn(now: Draft, was: Draft, gap = '\n'): Draft {
   const typed = now.text.trimEnd();
   const both = <T,>(some: readonly T[] | undefined, more: readonly T[] | undefined): readonly T[] | undefined => (some === undefined ? more : more === undefined ? some : [...some, ...more]);
-  return { text: typed === '' ? was.text : `${typed}\n${was.text}`, chip: now.chip ?? was.chip, quotes: both(now.quotes, was.quotes), pastes: both(now.pastes, was.pastes), mentions: both(now.mentions, was.mentions), at: now.at };
+  const names = now.mentions?.filter((one) => was.mentions?.some((more) => more.text === one.text) !== true);
+  return { text: was.text === '' ? now.text : typed === '' ? was.text : `${typed}${gap}${was.text}`, chip: now.chip ?? was.chip, quotes: both(now.quotes, was.quotes), pastes: both(now.pastes, was.pastes), mentions: both(names, was.mentions), at: now.at };
+}
+/** A change to the message an input holds: where a goal is being changed there (`goaldraft.ts`), to the one set aside for it, `files` with it. */
+export function inMessage(now: Draft, change: (message: Draft) => Draft, files: readonly string[] = []): Draft {
+  const goal = now.chip?.goal;
+  if (goal?.stood === undefined) return change(now);
+  return { ...now, chip: { ...now.chip!, goal: { ...goal, stood: { ...goal.stood, draft: inMessage(goal.stood.draft, change), files: [...goal.stood.files, ...files] } } } };
 }
 
 /** How long it is, all in: with what is set aside while a goal is changed. */
@@ -208,9 +214,17 @@ export function tookFrom(id: string): string | undefined {
   took.delete(id);
   return from;
 }
-/** Words given back to a session's input, after what is there. */
-export const giveBack = (id: string, text: string): void => setDraft(id, backIn(draftOf(id), { text }));
-export const addQuote = (id: string, quote: Quote): void => keepDraft(id, { quotes: [...(draftOf(id).quotes ?? []), quote] });
+/** What came into an input from elsewhere, the last of it; `stays`: the caret is left where the person writes. */
+const came = live<{ readonly last?: { readonly id: string; readonly stays: boolean } }>({});
+export const useCame = (): { readonly id: string; readonly stays: boolean } | undefined => came.use(({ last }) => last);
+/** The one way into a session's input for what is not typed there: a change to its message (`inMessage`), which the input then shows (`composer.tsx`). `files`: the keys of files that come with it. */
+export function intoInput(id: string, change: (message: Draft) => Draft, { files, stays = false }: { readonly files?: readonly string[]; readonly stays?: boolean } = {}): void {
+  setDraft(id, inMessage(draftOf(id), change, files));
+  came.set({ last: { id, stays } });
+}
+/** Words given to a session's input, with all that goes with them: after what is there. */
+export const giveBack = (id: string, was: Draft, { gap, ...how }: { readonly gap?: string; readonly files?: readonly string[]; readonly stays?: boolean } = {}): void => intoInput(id, (message) => backIn(message, was, gap), how);
+export const addQuote = (id: string, quote: Quote): void => giveBack(id, { text: '', quotes: [quote] });
 
 let said: Readonly<Record<string, readonly Said[]>> = read<Record<string, readonly Said[]>>(SAID_KEY, {});
 export const saidIn = (project: string): readonly Said[] => said[project] ?? [];
@@ -218,4 +232,11 @@ export function noteSaid(project: string, one: Said): void {
   const { [project]: its, ...others } = said;
   said = Object.fromEntries([...Object.entries(others), [project, saidMore(its ?? [], one)] as const].slice(-PROJECTS));
   write(SAID_KEY, said);
+}
+/** A goal being changed is left: what was set aside for it is the input's again; words of it that were changed are among those ↑ brings back. */
+export function leaveGoal(id: string, project: string): void {
+  const now = draftOf(id);
+  const text = changedIn(now);
+  if (text !== '') noteSaid(project, { session: id, text });
+  setDraft(id, putBack(now));
 }

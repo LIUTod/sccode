@@ -190,7 +190,7 @@ export async function install(): Promise<void> {
 }
 /** One written by the agent: a new session, with the beginning of the words for it. */
 export async function newSkill(): Promise<void> {
-  if ((await actions.newSession(projectNow())) !== undefined) actions.write(t('新建一个技能，用途是：'));
+  if ((await actions.newSession(projectNow())) !== undefined) actions.putDraft(t('新建一个技能，用途是：'));
 }
 
 // ---------- outside services

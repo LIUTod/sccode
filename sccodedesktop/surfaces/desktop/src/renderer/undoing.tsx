@@ -20,7 +20,7 @@ import { folderNames } from './historyrows.ts';
 import { phrase, t } from './i18n.ts';
 import type { Mention } from './mention.ts';
 import { Icon } from './icons.tsx';
-import { draftOf, focusInput, giveBack, keepDraft, splitQuotes } from './inputs.ts';
+import { giveBack, splitQuotes } from './inputs.ts';
 import { picture } from './pictures.tsx';
 import { commentsOf, lookAtUndo, nameIn, planOf, setComments, undo, type Of } from './review.ts';
 import { handedName } from './requestnow.ts';
@@ -271,14 +271,9 @@ export function backToInput(session: string, text: string, pasted: readonly Past
   const said = readComments(text);
   if (said !== undefined) setComments(session, [...commentsOf(session), ...said.comments]);
   const { quotes, rest } = splitQuotes(said?.typed ?? text);
-  const had = draftOf(session);
-  keepDraft(session, { quotes: [...(had.quotes ?? []), ...quotes.map((quote) => ({ text: quote }))], pastes: [...(had.pastes ?? []), ...pasted.map(({ name, text }, at) => ({ key: `back-${String(after)}-${String(at)}`, text, ...(handedName(name) === undefined ? {} : { name }) }))], mentions: [...(had.mentions ?? []), ...mentions] });
-  void alongBack(session, from, sent);
-  if (rest === '') return getState().active === session ? focusInput() : undefined;
   // A paragraph of its own, after what is written there.
-  const words = had.text.trim() === '' ? rest : `\n${rest}`;
-  if (getState().active === session) return actions.putDraft(words);
-  giveBack(session, words);
+  giveBack(session, { text: rest, quotes: quotes.map((quote) => ({ text: quote })), pastes: pasted.map(({ name, text }, at) => ({ key: `back-${String(after)}-${String(at)}`, text, ...(handedName(name) === undefined ? {} : { name }) })), mentions }, { gap: '\n\n' });
+  void alongBack(session, from, sent);
 }
 
 function RewriteSheet({ session, after, text, pasted, sent, mentions, onClose }: { readonly session: Of; readonly after: number; readonly text: string; readonly pasted: readonly PastedText[]; readonly sent: SentAlong; readonly mentions: readonly Mention[]; readonly onClose: () => void }) {

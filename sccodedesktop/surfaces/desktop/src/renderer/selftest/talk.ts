@@ -40,7 +40,43 @@ export function drag(kind: 'dragover' | 'drop' | 'dragleave', files: readonly Fi
 /** A row of the input's menu, pressed. */
 const row = (name: string): void => all<HTMLButtonElement>('.fn .fn-item').find((one) => one.textContent?.includes(name) === true)?.click();
 
-/** What goes with the words and how the input stands at its sizes. */
+/** The texts of all there are. */
+const words = (selector: string): readonly string[] => all(selector).map((one) => one.textContent ?? '');
+/** What goes with the words in the input: quotes, pastes, files. */
+const beside = (): readonly string[] => [...words('.capsule .quote-in'), ...words('.capsule .chip.paste'), ...words('.capsule .with-rail [role="listitem"]')];
+/** The session's goal is to be changed, from its small window. */
+const edit = async (): Promise<void> => {
+  if (!present('.pop.goal')) document.querySelector<HTMLButtonElement>('.capsule .pick.goal')?.click();
+  await until(() => present('.pop.goal'), 3000);
+  [...document.querySelectorAll<HTMLButtonElement>('.pop.goal .btn')].find((one) => one.textContent === '编辑')?.click();
+  await until(() => document.querySelector('.chip-fn')?.textContent === '修改目标', 3000);
+  await pause(200);
+};
+const cross = (): void => document.querySelector<HTMLButtonElement>('.chip-fn button')?.click();
+const clear = async (): Promise<void> => {
+  const next = (): HTMLElement | undefined => all('.capsule .quote-in .icon, .capsule .chip.paste button:last-child, .capsule .with-rail .off')[0];
+  for (let one = next(); one !== undefined; one = next()) {
+    one.click();
+    await pause(50);
+  }
+};
+/** One of everything there is, chosen from the whole list over what is written. */
+const list = async (name: string): Promise<void> => {
+  document.querySelector<HTMLButtonElement>('.capsule .round.add')?.click();
+  await until(() => present('.fn.short'), 3000);
+  row('全部功能');
+  await until(() => present('.fn.lines .fn-group'), 3000);
+  row(name);
+};
+/** Pressed with the mouse, as the system gives it. */
+const pressed = async (one: Element | null | undefined): Promise<void> => {
+  one?.scrollIntoView({ block: 'nearest' });
+  await pause(100);
+  const at = one?.getBoundingClientRect();
+  if (at === undefined) return;
+  for (const kind of ['mouseMove', 'mouseDown', 'mouseUp'] as const) await bridge.call('browser.selftest-mouse', kind, at.left + at.width / 2, at.top + at.height / 2);
+};
+
 /** A goal written in the input, where the person is asked each time: the line under it says what comes of that, and offers 自动 for this goal alone. */
 async function goalAlone({ step }: Walk): Promise<void> {
   await actions.newSession(bridge.selftestProject);
@@ -213,33 +249,17 @@ async function goalAlone({ step }: Walk): Promise<void> {
   actions.stop();
   await until(() => !running(), 10_000);
   await goalHeld(step);
+  await goalElsewhere(step);
 }
 
 /** All that stands in the input when a goal is to be changed is set aside whole, with the caret where it was, and comes back whole however that ends. */
 async function goalAside(step: Walk['step']): Promise<void> {
   const here = getState().active;
   const other = getState().tabs.find((id) => id !== here) ?? BENCH;
-  const words = (selector: string): readonly string[] => all(selector).map((one) => one.textContent ?? '');
-  const beside = (): readonly string[] => [...words('.capsule .quote-in'), ...words('.capsule .chip.paste'), ...words('.capsule .with-rail [role="listitem"]')];
   const stands = (): string => [box()?.value, box()?.selectionStart, box()?.selectionEnd, ...beside(), ...words('.capsule .chip-fn')].join('\n');
   const goal = (): string => goalNow(getState().sessions[here])?.text ?? '';
-  const edit = async (): Promise<void> => {
-    if (!present('.pop.goal')) document.querySelector<HTMLButtonElement>('.capsule .pick.goal')?.click();
-    await until(() => present('.pop.goal'), 3000);
-    [...document.querySelectorAll<HTMLButtonElement>('.pop.goal .btn')].find((one) => one.textContent === '编辑')?.click();
-    await until(() => document.querySelector('.chip-fn')?.textContent === '修改目标', 3000);
-    await pause(200);
-  };
-  const cross = (): void => document.querySelector<HTMLButtonElement>('.chip-fn button')?.click();
   /** As it was, a moment after. */
   const same = (was: string): Promise<boolean> => until(() => stands() === was, 1500);
-  const clear = async (): Promise<void> => {
-    const next = (): HTMLElement | undefined => all('.capsule .quote-in .icon, .capsule .chip.paste button:last-child, .capsule .with-rail .off')[0];
-    for (let one = next(); one !== undefined; one = next()) {
-      one.click();
-      await pause(50);
-    }
-  };
   /** Words with the caret in them, a quote, a long paste, a file. */
   const fill = async (): Promise<string> => {
     await clear();
@@ -303,13 +323,6 @@ async function goalAside(step: Walk['step']): Promise<void> {
   const asides = await until(() => box()?.value === 'half a sentence' && beside().length === 4 && document.querySelector('.chip-fn')?.textContent === '顺便问', 1500);
   cross();
   // Another thing chosen from the whole list: until then the goal is still being changed, and after it what was there is there.
-  const list = async (name: string): Promise<void> => {
-    document.querySelector<HTMLButtonElement>('.capsule .round.add')?.click();
-    await until(() => present('.fn.short'), 3000);
-    row('全部功能');
-    await until(() => present('.fn.lines .fn-group'), 3000);
-    row(name);
-  };
   was = await fill();
   await edit();
   await list('定时…');
@@ -356,6 +369,165 @@ async function goalAside(step: Walk['step']): Promise<void> {
   await step('talk-goal-sent-alone', [['talk-goal-whole', () => stands() === was], ['talk-goal-own-sent', () => words('.msg.person .bubble').at(-1)?.startsWith('在项目里写一份 AGENTS.md') === true && all('.msg.person').at(-1)?.textContent?.includes('server.log') !== true]]);
   await until(() => (approveAll(), !running()), 30_000);
   await clear();
+}
+
+/** While a goal is changed in the input, what comes there from elsewhere waits with the message set aside for it, and changed words that are left are among those said before. */
+async function goalElsewhere(step: Walk['step']): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+  await actions.choose('mode', 'trust');
+  const here = getState().active;
+  const goal = (): string => goalNow(getState().sessions[here])?.text ?? '';
+  const quiet = (): Promise<boolean> => until(() => (approveAll(), !running()), 30_000);
+  /** Only the goal's own words are in the input. */
+  const alone = (words = goal()): boolean => box()?.value === words && beside().length === 0 && document.querySelector('.chip-fn')?.textContent === '修改目标';
+  typeIn('/goal look around');
+  await pause(200);
+  keyIn('Enter');
+  await until(() => present('.goal-line'), 3000);
+  setField('.goal-line .goal-limit input', '1');
+  await pause(200);
+  keyIn('Enter');
+  await until(running, 5000);
+  await quiet();
+
+  // Taken back out of what waits for the turn's end, with its file.
+  typeIn('side: slow answer');
+  keyIn('Enter');
+  await until(running, 5000);
+  drag('drop', [new File(['x'.repeat(86_000)], 'server.log', { type: 'text/plain' })]);
+  await until(() => beside().length === 1, 5000);
+  typeIn('fix the log');
+  box()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: bridge.platform === 'darwin', ctrlKey: bridge.platform !== 'darwin', bubbles: true, cancelable: true }));
+  await until(() => present('.queue-row [data-act="back"]') && beside().length === 0, 5000);
+  typeIn('half a sentence');
+  await edit();
+  await pressed(document.querySelector('.queue-row [data-act="back"]'));
+  await until(() => !present('.queue-row'), 5000);
+  await pause(500);
+  const unmixed = alone();
+  await step('talk-goal-taken-back', [['talk-goal-its-own', () => unmixed], ['talk-goal-where', () => words('.notices').some((one) => one.includes('已放入原来的输入内容'))], ['talk-in-line', () => aligned('.capsule')]]);
+  cross();
+  const back = await until(() => box()?.value === 'half a sentence\n\nfix the log' && beside().join() === words('.capsule .with-rail [role="listitem"]').join() && beside().length === 1, 2000);
+  await step('talk-goal-back-left', [['talk-goal-with', () => back], ['talk-in-line', () => aligned('.capsule')]]);
+  actions.stop();
+  await until(() => !running(), 10_000);
+  await clear();
+
+  // A message to be said differently, with a quote; then the goal is saved.
+  all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '引用')?.click();
+  await until(() => beside().length === 1, 2000);
+  typeIn('and the tests too');
+  await pause(100);
+  keyIn('Enter');
+  await until(running, 5000);
+  await quiet();
+  await pause(500);
+  typeIn('half a sentence');
+  await edit();
+  typeIn('look around, then the docs');
+  const acts = '.acts button[aria-haspopup="dialog"]';
+  await pressed(all('.msg.person').find((one) => one.textContent?.includes('and the tests too') === true)?.querySelector(acts));
+  await until(() => document.querySelector<HTMLButtonElement>('.rewrite .btn.primary')?.disabled === false, 8000);
+  await pressed(document.querySelector('.rewrite .btn.primary'));
+  await until(() => getState().sessions[here]?.lines.some((line) => line.kind === 'undo') === true, 8000);
+  await pause(500);
+  const rewritten = alone('look around, then the docs');
+  await step('talk-goal-rewrite', [['talk-goal-its-own', () => rewritten], ['talk-in-line', () => aligned('.capsule')]]);
+  box()?.focus();
+  keyIn('Enter');
+  await until(() => goal() !== 'look around', 3000);
+  const saved = await until(() => box()?.value === 'half a sentence\n\nand the tests too' && words('.capsule .quote-in').length === 1, 2000);
+  await step('talk-goal-rewrite-saved', [['talk-goal-own-words', () => goal() === 'look around, then the docs'], ['talk-goal-with', () => saved]]);
+  // Saved, it goes on: held, and its turn stopped.
+  await actions.goalState('paused');
+  actions.stop();
+  await until(() => !running(), 10_000);
+  await clear();
+
+  // Written for a question that is over without it; not sent; a quote.
+  typeIn('');
+  await edit();
+  await actions.send('提问：两个');
+  await until(() => present('.capsule .q-own textarea'), 10_000);
+  setField('.capsule .q-own textarea', 'neither of them');
+  await pause(200);
+  actions.stop();
+  await until(() => getState().questions.length === 0 && !running(), 10_000);
+  await pause(300);
+  const unasked = alone();
+  cross();
+  const answer = await until(() => box()?.value === 'neither of them', 2000);
+  const { send } = actions;
+  let refuse = (): void => undefined;
+  Object.assign(actions, { send: () => new Promise<boolean>((done) => (refuse = () => done(false))) });
+  typeIn('one more thing');
+  await pause(50);
+  keyIn('Enter');
+  await until(() => box()?.value === '', 2000);
+  await edit();
+  refuse();
+  await pause(300);
+  const unsent = alone();
+  Object.assign(actions, { send });
+  all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '引用')?.click();
+  await pause(300);
+  const unquoted = alone();
+  cross();
+  const more = await until(() => box()?.value === 'one more thing' && beside().length === 1, 2000);
+  await step('talk-goal-others', [['talk-goal-question', () => unasked && answer], ['talk-goal-unsent', () => unsent && more], ['talk-goal-quoted', () => unquoted && more], ['talk-in-line', () => aligned('.capsule')]]);
+  await clear();
+
+  // Changed and left, each way: the words are there with ↑.
+  let n = 0;
+  const found = async (leave: () => unknown): Promise<boolean> => {
+    await edit();
+    const changed = `look around, then ${String((n += 1))}`;
+    typeIn(changed);
+    await pause(50);
+    await leave();
+    await pause(200);
+    typeIn('');
+    await pause(50);
+    keyIn('ArrowUp');
+    await pause(50);
+    const is = box()?.value === changed;
+    keyIn('Escape');
+    await pause(50);
+    cross();
+    await pause(50);
+    typeIn('');
+    return is;
+  };
+  const ways: readonly (readonly [string, () => unknown])[] = [
+    ['talk-goal-crossed', cross],
+    ['talk-goal-erased', () => (box()?.setSelectionRange(0, 0), keyIn('Backspace'))],
+    ['talk-goal-escaped', () => keyIn('Escape')],
+    ['talk-goal-to-remember', () => list('记住…')],
+    ['talk-goal-to-aside', () => list('顺便问一句')],
+    ['talk-goal-to-run', () => list('运行命令')],
+    ['talk-goal-to-quote', () => all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '顺便问')?.click()],
+  ];
+  const again: boolean[] = [];
+  for (const [, leave] of ways) {
+    again.push(await found(leave));
+    await clear();
+  }
+  await step('talk-goal-again-up', ways.map(([name], at) => [name, () => again[at] === true]));
+  // The goal chosen again while it is changed: it is what is there.
+  await edit();
+  typeIn('look around, then the rest');
+  setField('.goal-line .goal-limit input', '3');
+  await pause(50);
+  await list('目标');
+  await pause(200);
+  await step('talk-goal-same', [['talk-goal-kept', () => alone('look around, then the rest') && document.querySelector<HTMLInputElement>('.goal-line .goal-limit input')?.value === '3'], ['talk-in-line', () => aligned('.capsule')]]);
+  cross();
+  await pause(100);
+  await clear();
+  typeIn('');
+  await actions.goalState('ended');
+  await quiet();
 }
 
 /** A goal at work, held, gone on with and ended in its small window; while it is at work the permission is this goal's alone. */
@@ -410,6 +582,7 @@ async function goalHeld(step: Walk['step']): Promise<void> {
   await step('talk-goal-ended', [['talk-goal-no-pill', () => pill() === null && !present('.pop.goal') && /默认/.test(mode())]]);
 }
 
+/** What goes with the words and how the input stands at its sizes. */
 async function input({ step }: Walk): Promise<void> {
   document.querySelector<HTMLButtonElement>('.capsule .round.add')?.click();
   await until(() => present('.fn.short .fn-item'), 3000);
@@ -518,6 +691,9 @@ export const walk: AreaWalk = {
     'talk-goal-over': '目標停止後，權限恢復為「默认」', 'talk-goal-ran-auto': '在做的時候是「自动」，沒有請求批准', 'talk-goal-back': '輸入框下寫著「默认」',
     'talk-all-over-words': '寫了話再打開「全部功能」', 'talk-all-listed': '全部的行都在', 'talk-words-stay': '寫的話還在', 'talk-run-of-words': '選「运行命令」', 'talk-words-run': '寫的話成了要運行的命令',
     'talk-goal-listed': '改的時候從「全部功能」選「定时」：原來的都在', 'talk-goal-sent-alone': '從「全部功能」選「写项目说明」', 'talk-goal-own-sent': '發出去的只有那一句',
+    'talk-goal-taken-back': '改目標時，用鼠標把排著的一條撤回', 'talk-goal-its-own': '輸入框裡還是只有目標的話', 'talk-goal-where': '寫明放到了哪裡', 'talk-goal-back-left': '放下不改', 'talk-goal-with': '原來的話後面接著放回的話，帶的東西都在',
+    'talk-goal-rewrite': '改目標時，用鼠標把說過的一條改寫', 'talk-goal-rewrite-saved': '然後保存目標', 'talk-goal-others': '改目標時從別處來的其他幾種，放下後都在', 'talk-goal-question': '沒答完的問題裡寫的字', 'talk-goal-unsent': '沒送出去的話', 'talk-goal-quoted': '引用的一段回答',
+    'talk-goal-again-up': '目標改了一半就離開：按 ↑ 找得回改過的話', 'talk-goal-crossed': '按標記的「×」', 'talk-goal-to-remember': '選「记住」', 'talk-goal-to-aside': '選「顺便问一句」', 'talk-goal-to-run': '選「运行命令」', 'talk-goal-to-quote': '對一段回答「顺便问」', 'talk-goal-same': '改的時候再選「目标」：還是改到一半的樣子',
     'talk-plus': '「+」的菜單', 'talk-plus-wide': '寬 340', 'talk-plus-mention': '第二項是引用文件或會話',
     'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-read': '提示有自己的實底，底下的字不透上來', 'talk-drop-gone': '鬆開後那一層沒了',
     'talk-attached': '附件：圖片 56 方的縮略圖，文件是寫明類型和大小的卡片，大圖寫明會縮小', 'talk-attached-four': '兩張圖、兩張卡', 'talk-attached-sizes': '類型和大小', 'talk-attached-large': '寫明哪一張較大',

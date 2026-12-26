@@ -167,6 +167,7 @@ export const EN: Readonly<Record<string, string>> = {
   '设定任务和预算，逐轮执行直至完成': 'Set a task and a budget; runs turn by turn until done',
   设定目标: 'Set a goal',
   修改目标: 'Change the goal',
+  '已放入原来的输入内容，结束修改目标后显示': 'Added to what you were writing. It is shown once you finish changing the goal',
   '要完成的任务': 'Task to complete',
   轮数: 'Turns',
   分钟: 'Minutes',

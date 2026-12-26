@@ -9,7 +9,7 @@ import { useEffect, useMemo } from 'react';
 import type { RequestNow, Standing } from '@sccode/session/requests/changes';
 
 import { t } from './i18n.ts';
-import { draftOf, focusInput, handedOver, keepDraft } from './inputs.ts';
+import { handedOver, intoInput } from './inputs.ts';
 import { live } from './live.ts';
 import { checksSaid, dueIn, newIn, newsOf, saidThere, seeing, unreadSaid, type Known, type Seen } from './requestnow.ts';
 import { actions, getState } from './store.ts';
@@ -162,7 +162,6 @@ export async function hand(project: string, of: OfBranch, what: 'checks' | 'comm
     actions.say(unread !== undefined ? unreadSaid(unread) : !answer.ok ? answer.error : what === 'checks' ? t('没有未通过的检查') : t('这些评论已解决或已删除'));
     return void askRequest(project, of, true);
   }
-  keepDraft(session, { pastes: handedOver(draftOf(session).pastes ?? [], handed.name, handed.text) });
+  intoInput(session, (message) => ({ ...message, pastes: handedOver(message.pastes ?? [], handed.name, handed.text) }));
   see(request, what === 'checks' ? 'checks' : (handed.comments ?? []));
-  if (getState().active === session) focusInput();
 }

@@ -39,7 +39,7 @@ import { handed } from './handed.ts';
 import { phrase, sentences, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { partsOf, useInputRoom } from './inputroom.ts';
-import { backIn, draftOf, earlier, enterMeans, isLong, keepDraft, noteSaid, pasteNames, pressOf, saidIn, setDraft, tookFrom, useDraft, withQuotes, type Draft, type Paste, type Quote } from './inputs.ts';
+import { draftOf, earlier, enterMeans, giveBack, isLong, keepDraft, leaveGoal, noteSaid, pasteNames, pressOf, saidIn, setDraft, tookFrom, useCame, useDraft, withQuotes, type Draft, type Paste, type Quote } from './inputs.ts';
 import { named } from './mention.ts';
 import { MentionList, MentionMarks, useMentions } from './mentions.tsx';
 import { MODES, TIERS } from './modes.ts';
@@ -130,7 +130,6 @@ export function Composer() {
   const model = useStore((state) => modelIn(state, state.active).name);
   const gone = useStore((state) => modelIn(state, state.active).gone);
   const pop = useStore((state) => state.pop);
-  const draft = useStore((state) => state.draft);
   const questions = useStore((state) => state.questions);
   /** This is a member's session: what it may do and which model it uses are its lead's to choose. */
   const member = useStore((state) => (state.active === BENCH ? undefined : state.sessions[state.active]?.member));
@@ -199,9 +198,9 @@ export function Composer() {
   /** The files that go with what is written now: not those set aside while a goal is changed. */
   const files = goal?.stood === undefined ? pending : pending.filter((one) => !goal.stood!.files.includes(one.key));
   /** A goal being changed is left, saved or not: what stood in the input before its words stands there again. */
-  const leaveGoal = (): void => {
+  const leave = (): void => {
     if (goal?.stood === undefined) return;
-    setDraft(active, putBack(draftOf(active)));
+    leaveGoal(active, project);
     show();
   };
   /** Puts a goal to be changed (`written`) over what stands in the input of a session. */
@@ -212,7 +211,7 @@ export function Composer() {
   /** The mark taken away; of a goal that was to be changed, its words too. */
   const dropChip = (): void => {
     if (goal?.stood === undefined) setChip(undefined);
-    else leaveGoal();
+    else leave();
     input.current?.focus();
   };
   /** The command in what is typed: not after a mark, nor to a member, whose project is its lead's to work in. */
@@ -224,7 +223,11 @@ export function Composer() {
   useEffect(() => {
     if (given.length === 0) return;
     handed.set({ items: [] });
-    for (const item of given) add([givenOf(item)], item.to);
+    for (const item of given) {
+      const one = givenOf(item);
+      add([one], item.to);
+      giveBack(item.to ?? active, { text: '' }, { files: [one.key] });
+    }
   }, [given]);
 
   // The function menu: opened by a slash at the start, or by +.
@@ -337,17 +340,20 @@ export function Composer() {
     toWords();
     return () => void besides.set(active, held.current);
   }, [active]);
-  // Words taken back to be changed come into the input.
-  useEffect(() => {
-    if (draft === undefined) return;
-    const text = actions.takeDraft();
-    if (text === undefined || input.current === null) return;
-    // After what is typed there already, never in its place.
-    const had = input.current.value.trimEnd();
-    // A name goes on in the line; other words begin one of their own.
-    write(had === '' ? text : `${had}${text.startsWith('@') ? ' ' : '\n'}${text}`);
-    input.current.focus();
-  }, [draft]);
+  // What came from elsewhere is in the session's draft (`intoInput`): the words show it, the caret after them. Beside a goal being changed it is not seen, which is said.
+  const came = useCame();
+  const shownOf = useRef(came);
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (came === shownOf.current || came?.id !== active || box === null) return;
+    shownOf.current = came;
+    if (goal?.stood !== undefined) return actions.say(t('已放入原来的输入内容，结束修改目标后显示'));
+    const { value, selectionStart, selectionEnd } = box;
+    show();
+    setRecalled(undefined);
+    if (!came.stays) box.focus();
+    else if (value.trim() !== '') box.setSelectionRange(selectionStart, selectionEnd);
+  }, [came]);
 
   /** The words opened over the window, and where the caret was. */
   const [large, setLarge] = useState<{ readonly text: string; readonly caret: number } | undefined>();
@@ -405,18 +411,9 @@ export function Composer() {
     void (going === undefined ? go(given) : going.then((ready) => go([...given, ...ready]), unread)).then((taken) => {
       if (taken) return letGo(files);
       // Not taken: the words and all that went with them are the person's still, beside what they have written since.
-      const now = backIn(draftOf(from), was, files.map((one) => one.key));
-      keepDraft(from, now);
+      giveBack(from, was, { files: files.map((one) => one.key), stays: true });
       if (comments.length > 0) setComments(from, [...comments, ...commentsOf(from)]);
       put(files, from);
-      const box = input.current;
-      if (getState().active !== from || box === null) return;
-      // The caret stays where they are writing.
-      const { value, selectionStart, selectionEnd } = box;
-      box.value = now.text;
-      if (value.trim() !== '') box.setSelectionRange(selectionStart, selectionEnd);
-      grow();
-      look(now.text);
     });
   };
   /** Runs a command of the person's own; what else is in the input stays there. Not run: it is theirs to change. */
@@ -427,9 +424,7 @@ export function Composer() {
     write('');
     showEnd(from);
     void runOwn(command, from).then((ran) => {
-      if (ran || draftOf(from).text !== '') return;
-      keepDraft(from, { text });
-      if (getState().active === from) write(text);
+      if (!ran && putBack(draftOf(from)).text === '') giveBack(from, { text }, { stays: true });
     });
   };
   /** The goal in the input set, or changed: what stood there before one that is changed comes back. Not taken, it is still being written. */
@@ -442,13 +437,12 @@ export function Composer() {
     if (draft.stood === undefined) {
       write('');
       keepDraft(from, { chip: undefined, quotes: undefined, pastes: undefined });
-    } else leaveGoal();
+    } else leave();
     void actions.setGoal(text, budget, goalAuto(from, draft)).then((taken) => {
       if (taken) return;
       if (draft.stood !== undefined) return putOver(was, from);
-      if (draftOf(from).text !== '') return;
-      keepDraft(from, was);
-      if (getState().active === from) write(was.text);
+      const now = putBack(draftOf(from));
+      if (now.text === '' && now.chip === undefined) giveBack(from, was, { stays: true });
     });
   };
   /** What is in the input, sent. */
@@ -499,9 +493,11 @@ export function Composer() {
   };
   const wordsIn = (): boolean => (input.current?.value ?? '').trim() !== '';
   const hands: Input = {
-    mark: (next) => (leaveGoal(), setChip(next)),
+    mark: (next) => (leave(), setChip(next)),
     goal(words) {
-      leaveGoal();
+      // It is being changed already.
+      if (goal?.stood !== undefined && words === '') return;
+      leave();
       const had = goalNow(getState().sessions[active]);
       // After one that is done, other words are another goal.
       const has = had?.state === 'done' && words !== '' ? undefined : had;
@@ -517,7 +513,7 @@ export function Composer() {
       void actions.send(text);
     },
     run(command) {
-      leaveGoal();
+      leave();
       if (command.trim() !== '') return runTyped(`!${command.trim()}`, command.trim());
       setChip(undefined);
       // Words that are typed are the command.

@@ -73,7 +73,7 @@ export function Examples({ project }: { readonly project: string }) {
 /** Into the input of the session in front; from the workbench and the first steps, of a new one in `project`. */
 const fill = async (words: string, project?: string): Promise<void> => {
   if (getState().active === BENCH && (await actions.newSession(project)) === undefined) return;
-  actions.write(words);
+  actions.putDraft(words);
   focusInput();
 };
 

@@ -170,8 +170,6 @@ export interface State {
   readonly defaults: Defaults;
   readonly message?: Message | undefined;
   readonly problem?: Problem | undefined;
-  /** Words to put back in the input (taken back to be changed). */
-  readonly draft?: string | undefined;
   /** The turn last asked for (`actions.openAt`). */
   readonly place?: Place | undefined;
 }
@@ -454,10 +452,7 @@ async function refreshQuestions(): Promise<void> {
 }
 /** What was written for questions that were not answered with it is in the input again, by session. */
 function toInput(words: ReadonlyMap<string, string>): void {
-  for (const [session, text] of words) {
-    if (state.active === session) set({ draft: state.draft === undefined ? text : `${state.draft}\n${text}` });
-    else giveBack(session, text);
-  }
+  for (const [session, text] of words) giveBack(session, { text });
 }
 
 /** How often the person said just this in a session, with what is on its way into the record. */
@@ -806,20 +801,9 @@ export const actions = {
     else fail(t('未能更改项目列表'), failure(answer));
   },
 
-  /** Words for the input: what is typed there already stays, before them. */
+  /** Words for the input of the one in front, for the person to finish: what is typed there already stays, before them. */
   putDraft(text: string): void {
-    set({ draft: text });
-  },
-
-  /** Puts words in the input, for the person to finish. */
-  write(text: string): void {
-    set({ draft: text });
-  },
-
-  takeDraft(): string | undefined {
-    const draft = state.draft;
-    if (draft !== undefined) set({ draft: undefined });
-    return draft;
+    giveBack(state.active, { text });
   },
 
   /** Says words in a session, the one in front unless another is named; false: they did not get there. */

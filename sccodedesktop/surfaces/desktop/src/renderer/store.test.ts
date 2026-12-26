@@ -391,12 +391,12 @@ describe('questions of the model', () => {
     actions.answer(3, ['x'], undefined, 'sent');
     port.give({ notice: 'settled', question: 3 });
     expect(port.asked.find((request) => request.kind === 'answer')).toMatchObject({ question: 3, value: ['x'], words: 'sent' });
-    expect(getState().draft).toBeUndefined();
+    expect(draftOf('a').text).toBe('');
     // Stopped, or answered in another window.
     port.give({ notice: 'settled', question: 1 });
     port.give({ notice: 'settled', question: 2 });
     port.give({ notice: 'settled', question: 5 });
-    expect(getState().draft).toBe('the first\nthe fifth');
+    expect(draftOf('a').text).toBe('the first\nthe fifth');
     expect(draftOf('b').text).toBe('the second');
     expect(givenTo(one!)).toEqual({ chosen: [], words: '' });
     // Gone while the service was away.
@@ -404,6 +404,36 @@ describe('questions of the model', () => {
     await answers(attach());
     expect(getState().questions).toEqual([]);
     expect(draftOf('b').text).toBe('the second\nthe fourth');
+  });
+});
+
+describe('while a goal is changed in the input', () => {
+  it('whatever comes there from elsewhere waits with the message that was set aside', async () => {
+    const { actions } = await opened(['a']);
+    vi.stubGlobal('document', { hasFocus: () => true, querySelector: () => null });
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined }));
+    const port = attach();
+    await answers(port);
+    await actions.open('a');
+    const { addQuote, draftOf, giveBack, setDraft } = await import('./inputs.ts');
+    const { backToInput } = await import('./undoing.tsx');
+    const { cite } = await import('./projectfiles.ts');
+    const goal = { turns: '1', tokens: '', minutes: '', auto: false, stood: { draft: { text: 'half a sentence' }, files: [], text: 'pass the tests' } };
+    setDraft('a', { text: 'pass the tests, all of them', chip: { kind: 'goal', name: '', goal } });
+    const none = { pictures: [], files: [], elements: [] };
+    const message = () => draftOf('a').chip?.goal?.stood?.draft;
+    // Taken back, or to be said differently.
+    backToInput('a', '> line 3\n\nfix it', [{ name: 'pasted text', text: 'a log' }], [{ text: '@b.ts', kind: 'file' }], 2, 'a', none);
+    expect(message()).toMatchObject({ text: 'half a sentence\n\nfix it', quotes: [{ text: 'line 3' }], pastes: [{ text: 'a log' }], mentions: [{ text: '@b.ts', kind: 'file' }] });
+    // Written for a question that is gone; not sent.
+    giveBack('a', { text: 'the first' });
+    actions.putDraft('see git status');
+    addQuote('a', { text: 'an answer' });
+    cite('a', 'src/c.ts');
+    expect(message()?.text).toBe('half a sentence\n\nfix it\nthe first\nsee git status @src/c.ts ');
+    expect(message()?.quotes).toEqual([{ text: 'line 3' }, { text: 'an answer' }]);
+    expect(draftOf('a')).toMatchObject({ text: 'pass the tests, all of them', chip: { goal: { turns: '1' } } });
+    expect([draftOf('a').quotes, draftOf('a').pastes, draftOf('a').mentions]).toEqual([undefined, undefined, undefined]);
   });
 });
 
@@ -421,7 +451,7 @@ describe('the way to the service falls', () => {
     expect(getState().questions).toEqual([]);
     await answers(attach(), { said: { questions: { questions: [key] } } });
     expect(getState().questions).toEqual([key]);
-    expect(getState().draft).toBe('not today');
+    expect((await import('./inputs.ts')).draftOf('a').text).toBe('not today');
     expect(getState().problem?.what).toBe('回答未送达');
   });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { backIn, drafted, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, handedOver, isLong, lasting, pasteNames, pressOf, saidMore, splitQuotes, withQuotes, type Draft, type Said } from './inputs.ts';
+import { NEW_GOAL } from './goaldraft.ts';
+import { backIn, drafted, draftOf, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, handedOver, isLong, lasting, leaveGoal, pasteNames, pressOf, saidIn, saidMore, setDraft, splitQuotes, withQuotes, type Draft, type Said } from './inputs.ts';
 
 describe('drafts', () => {
   it('one a session; an empty one is not kept; the oldest go when there are too many', () => {
@@ -31,6 +32,24 @@ describe('a message that was not taken', () => {
       mentions: [{ text: '@b.md', kind: 'file' }, { text: '@a.ts', kind: 'file' }],
       chip: { kind: 'remember', name: '' },
     });
+  });
+  it('what goes with no words leaves those there as they are; one name stands for one thing', () => {
+    expect(backIn({ text: 'fix the ' }, { text: '', quotes: [{ text: 'line 3' }] })).toMatchObject({ text: 'fix the ', quotes: [{ text: 'line 3' }] });
+    expect(backIn({ text: 'see @a.ts', mentions: [{ text: '@a.ts', kind: 'file' }] }, { text: '@a.ts ', mentions: [{ text: '@a.ts', kind: 'file' }] }, ' ')).toMatchObject({ text: 'see @a.ts @a.ts ', mentions: [{ text: '@a.ts', kind: 'file' }] });
+  });
+});
+
+describe('a goal being changed that is left', () => {
+  const changed = (session: string, text: string): void => setDraft(session, { text, chip: { kind: 'goal', name: '', goal: { ...NEW_GOAL, stood: { draft: { text: 'half a sentence' }, files: [], text: 'pass the tests' } } } });
+  it('gives the input back what stood there; words of it that were changed are among those said', () => {
+    changed('a', 'pass the tests, all of them');
+    leaveGoal('a', '/work');
+    expect(draftOf('a')).toEqual({ text: 'half a sentence' });
+    expect(saidIn('/work')).toEqual([{ session: 'a', text: 'pass the tests, all of them' }]);
+    changed('a', 'pass the tests');
+    leaveGoal('a', '/work');
+    expect(draftOf('a')).toEqual({ text: 'half a sentence' });
+    expect(saidIn('/work')).toHaveLength(1);
   });
 });
 

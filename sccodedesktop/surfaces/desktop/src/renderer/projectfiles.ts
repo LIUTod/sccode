@@ -8,13 +8,13 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import type { FileSide } from '@sccode/session/fileside';
 
 import { bridge } from './bridge.ts';
-import { draftOf, keepDraft } from './inputs.ts';
+import { giveBack } from './inputs.ts';
 import { keep, keptAt } from './kept.ts';
 import { live } from './live.ts';
 import { named } from './mention.ts';
 import { above, entriesIn, sameEntries, type Entry } from './projecttree.ts';
 import { openTool, useAsking } from './review.ts';
-import { actions, type SessionState } from './store.ts';
+import type { SessionState } from './store.ts';
 
 export interface FileView extends FileSide {
   readonly changed: number;
@@ -125,6 +125,5 @@ export function openFile(session: SessionState, path: string, lines?: { readonly
 /** Names a file in the input, as `@` does there. */
 export function cite(session: string, path: string): void {
   const text = named(path);
-  keepDraft(session, { mentions: [...(draftOf(session).mentions ?? []).filter((one) => one.text !== text), { text, kind: 'file' }] });
-  actions.putDraft(`${text} `);
+  giveBack(session, { text: `${text} `, mentions: [{ text, kind: 'file' }] }, { gap: ' ' });
 }

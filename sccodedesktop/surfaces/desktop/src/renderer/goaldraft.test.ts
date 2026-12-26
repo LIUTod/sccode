@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { TurnView } from '@sccode/session/transcript';
 import { goalNews, type Goal } from '@sccode/session/goal';
 
-import { budgetOf, draftFrom, goalRounds, NEW_GOAL, over, putBack, setByModel } from './goaldraft.ts';
-import { backIn, drafted, lasting, DRAFT_CHARACTERS, type Draft } from './inputs.ts';
+import { budgetOf, changedIn, draftFrom, goalRounds, NEW_GOAL, over, putBack, setByModel } from './goaldraft.ts';
+import { backIn, drafted, inMessage, lasting, DRAFT_CHARACTERS, type Draft } from './inputs.ts';
 
 const goal: Goal = { text: 'pass the tests\non all three', budget: { turns: 10, tokens: 200_000 }, state: 'active', from: 3 };
 
@@ -36,7 +36,7 @@ describe('a goal that is changed in the input', () => {
   it('stands there alone; all that stood there is set aside, and comes back whole', () => {
     const now = over(stood, ['server.log'], written);
     expect({ text: now.text, quotes: now.quotes, pastes: now.pastes, mentions: now.mentions, at: now.at }).toEqual({ text: goal.text });
-    expect(now.chip?.goal).toEqual({ ...draftFrom(goal), stood: { draft: stood, files: ['server.log'] } });
+    expect(now.chip?.goal).toEqual({ ...draftFrom(goal), stood: { draft: stood, files: ['server.log'], text: goal.text } });
     expect(putBack(now)).toBe(stood);
     expect(putBack(over({ text: '' }, [], written))).toEqual({ text: '' });
   });
@@ -53,9 +53,17 @@ describe('a goal that is changed in the input', () => {
     expect(putBack(again)).toBe(since);
   });
   it('a message that was not taken meanwhile waits with what was set aside', () => {
-    const now = backIn(over(stood, ['server.log'], written), { text: 'fix it', quotes: [{ text: 'line 9' }] }, ['late.log']);
+    const now = inMessage(over(stood, ['server.log'], written), (message) => backIn(message, { text: 'fix it', quotes: [{ text: 'line 9' }] }), ['late.log']);
     expect({ text: now.text, quotes: now.quotes, files: now.chip?.goal?.stood?.files }).toEqual({ text: goal.text, files: ['server.log', 'late.log'] });
     expect(putBack(now)).toMatchObject({ text: 'half a sentence\nfix it', quotes: [{ text: 'line 3', turn: 2 }, { text: 'line 9' }] });
+  });
+  it('its words are changed when they are no longer the ones that came, taken or not', () => {
+    const now = over(stood, [], written);
+    expect(changedIn(now)).toBe('');
+    expect(changedIn({ ...now, text: ` ${goal.text}\n` })).toBe('');
+    expect(changedIn({ ...now, text: 'pass them ' })).toBe('pass them');
+    expect(changedIn(over({ text: 'later' }, [], { ...now, text: 'pass them' }))).toBe('pass them');
+    expect(changedIn(stood)).toBe('');
   });
   it('is kept with it past a restart, and counted with it', () => {
     const all = drafted({}, 'a', over(stood, [], written));
