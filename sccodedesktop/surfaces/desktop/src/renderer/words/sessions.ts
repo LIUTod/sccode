@@ -404,7 +404,6 @@ export const words: Readonly<Record<string, string>> = {
   关闭标签: 'Close tab',
   关闭其他标签: 'Close other tabs',
   关闭右侧标签: 'Close tabs to the right',
-  '{name}：项目菜单': '{name}: project menu',
   查看此项目的会话: 'View sessions of this project',
   关闭此项目的标签: 'Close tabs of this project',
   重新打开关闭的标签: 'Reopen closed tab',

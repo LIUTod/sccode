@@ -13,7 +13,7 @@ import { openSettings } from '../settings/nav.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { openTasks } from '../taskview.ts';
-import { approveAll, atEnd, chat, groupOf, keyIn, overNoWords, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
+import { approveAll, atEnd, chat, keyIn, overNoWords, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const one = (selector: string): HTMLElement | null => document.querySelector<HTMLElement>(selector);
@@ -51,7 +51,7 @@ export const walk: AreaWalk = {
     'looks-stack': '順便問、排隊、輸入框一起在：對話還有一半', 'looks-half': '對話佔工具行以下的 45% 以上', 'looks-stack-narrow': '寬 640', 'looks-queue-open': '點開排隊的一行：每條都在', 'looks-queue-rows': '兩條', 'looks-queue-one': '排隊的收成一行', 'looks-aside-end': '順便問停在最新的回答',
     'looks-answers': '同類的有幾項：最常答的一個最重，其餘退後', 'looks-one-primary': '只有一個實心的', 'looks-back': '保存規則的兩個沒有底色', 'looks-answers-narrow': '寬 640，淺色，英文',
     'looks-once': '批准過一次的：記在那一步上，不另起一行', 'looks-once-none': '沒有「仅本次」那一行', 'looks-once-said': '那一步寫著已批准',
-    'looks-tabs': '標籤多、有幾個同名', 'looks-tabs-name': '每個名字至少看得見三個字', 'looks-tabs-told': '同名的，看得見的字不同', 'looks-tabs-once': '前面寫著的項目名，標籤裡不再寫一遍', 'looks-tabs-light': '淺色', 'looks-tabs-narrow': '寬 640',
+    'looks-tabs': '標籤多、有幾個同名', 'looks-tabs-name': '每個名字至少看得見三個字', 'looks-tabs-told': '同名的，看得見的字不同', 'looks-tabs-alone': '這一行裡只有會話', 'looks-tabs-light': '淺色', 'looks-tabs-narrow': '寬 640',
     'looks-confirm-skill': '移除技能的確認', 'looks-confirm-history': '刪除會話的確認', 'looks-confirm-task': '刪除定時任務的確認', 'looks-confirm-in': '整個在小窗裡', 'looks-confirm-order': '先是取消，再是動作', 'looks-confirm-focus': '焦點在取消',
     'looks-notice': '小窗開着時的提示：不蓋住它的標題和按鈕', 'looks-notice-wide': '標題的字和按鈕都露着', 'looks-notice-in': '整個在頁面裡', 'looks-notice-narrow': '寬 640', 'looks-notice-over': '標題的字和按鈕都露着', 'looks-notice-least': '寬 400', 'looks-notice-under': '標題的字和按鈕都露着', 'looks-notice-full': '放大的窗口', 'looks-notice-whole': '標題的字和按鈕都露着',
     'looks-window': '小窗的末尾：還有內容時淡出', 'looks-window-soft': '開頭時末尾是淡的', 'looks-window-hard': '到底時末尾是實的',
@@ -186,10 +186,10 @@ export const walk: AreaWalk = {
     }
     await pause(400);
     const tabs = (): HTMLElement[] => all('.tab-list .tab');
-    /** What can be read of a tab: its project's name before it, its name as far as it shows, and what is beside it when none of it is cut. */
+    /** What can be read of a tab: its name as far as it shows, and what is beside it when none of it is cut. */
     const read = (tab: HTMLElement): string => {
       const beside = tab.querySelector<HTMLElement>('.beside');
-      return `${groupOf(tab)} | ${tab.querySelector('.name')?.textContent ?? ''} | ${beside === null || beside.getClientRects().length === 0 || !whole(beside) ? '' : (beside.textContent ?? '')}`;
+      return `${tab.querySelector('.name')?.textContent ?? ''} | ${beside === null || beside.getClientRects().length === 0 || !whole(beside) ? '' : (beside.textContent ?? '')}`;
     };
     const told = [
       ['looks-tabs-name', () => tabs().every((tab) => whole(tab.querySelector('.name')) || (tab.querySelector<HTMLElement>('.name')?.clientWidth ?? 0) >= 44)],
@@ -199,7 +199,7 @@ export const walk: AreaWalk = {
         if (same.length > 0) console.warn(`looks: tabs that read the same: ${same.join('; ')}`);
         return same.length === 0;
       }],
-      ['looks-tabs-once', () => tabs().every((tab) => groupOf(tab).split(' — ')[0] !== tab.querySelector('.beside')?.textContent)],
+      ['looks-tabs-alone', () => all('.tab-list > :not(.lens, .tab)').length === 0],
     ] as const;
     await step('looks-tabs', told);
     await theme('light');

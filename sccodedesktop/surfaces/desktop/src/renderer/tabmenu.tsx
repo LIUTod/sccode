@@ -9,7 +9,6 @@ import { Menu, type At, type MenuItem } from './floating.tsx';
 import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { back } from './lasttabs.ts';
-import { useFolderWays } from './openin.tsx';
 import { remove } from './removing.tsx';
 import { tabRenamed } from './renaming.tsx';
 import { awayItems, renameItem } from './sessionitems.ts';
@@ -17,7 +16,7 @@ import { archiveSessions } from './several.ts';
 import { openSessions } from './sessionsview.ts';
 import { actions, projectIn, useStore } from './store.ts';
 import { tabKeys } from './tabkeys.ts';
-import { useTabName } from './tabnames.ts';
+import { useTabName, useTabs } from './tabnames.ts';
 
 export const KEYS = tabKeys(bridge.platform);
 
@@ -41,6 +40,9 @@ export function TabMenu({ id, at, onClose }: { readonly id: string | undefined; 
   const place = id === undefined ? -1 : tabs.indexOf(id);
   const others = tabs.filter((one) => one !== id);
   const after = tabs.slice(place + 1);
+  const known = useTabs();
+  /** Those of its project, where tabs of others are open too. */
+  const its = ((project) => (project === undefined || project === '' ? [] : known.filter((one) => one.project === project).map((one) => one.id)))(known.find((one) => one.id === id)?.project);
   const reopen: (MenuItem | null)[] = again ? [null, { id: 'reopen', icon: 'undo', name: t('重新打开关闭的标签'), key: KEYS.reopen, run: () => void actions.reopen() }] : [];
   const items: (MenuItem | null)[] =
     id === undefined || place < 0
@@ -58,6 +60,7 @@ export function TabMenu({ id, at, onClose }: { readonly id: string | undefined; 
           ...(others.length === 0 ? [] : [{ id: 'close-others', icon: 'minus', name: t('关闭其他标签'), run: () => actions.close(...others) } satisfies MenuItem]),
           // Of the first one, those after it are all the others.
           ...(after.length === 0 || place === 0 ? [] : [{ id: 'close-after', icon: 'right', name: t('关闭右侧标签'), run: () => actions.close(...after) } satisfies MenuItem]),
+          ...(its.length < 2 || its.length === tabs.length ? [] : [{ id: 'close-project', icon: 'folder', name: t('关闭此项目的标签'), note: String(its.length), run: () => actions.close(...its) } satisfies MenuItem]),
           ...reopen,
           ...(summary === undefined
             ? []
@@ -74,19 +77,4 @@ export function TabMenu({ id, at, onClose }: { readonly id: string | undefined; 
               ]),
         ];
   return <Menu at={at} label={id === undefined ? t('会话|tabs') : title} items={items} onClose={onClose} />;
-}
-
-/** What a press on a project's name before its tabs offers. `tabs`: those after it. */
-export function GroupMenu({ project, tabs, at, onClose }: { readonly project: string; readonly tabs: readonly string[]; readonly at: At; readonly onClose: () => void }) {
-  const { waysOf } = useFolderWays();
-  const name = folderNames([project]).get(project)!;
-  const items: (MenuItem | null)[] = [
-    { id: 'new', icon: 'plus', name: t('在 {name} 新建会话', { name }), hint: project, run: () => void actions.newSession(project) },
-    { id: 'sessions', icon: 'list', name: t('查看此项目的会话'), run: () => openSessions({ project }) },
-    null,
-    ...waysOf(project),
-    null,
-    { id: 'close', icon: 'x', name: t('关闭此项目的标签'), note: String(tabs.length), run: () => actions.close(...tabs) },
-  ];
-  return <Menu label={name} at={at} items={items} begin onClose={onClose} />;
 }

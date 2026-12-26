@@ -44,9 +44,6 @@ describe('tabs of one name', () => {
   it('in different projects: the project; two of those with one folder name, the folder above too', () => {
     expect(said([tab(id(23, 9, 0), '新会话'), tab(id(23, 9, 1), '新会话', '/w/api')])).toEqual(['shop', 'api']);
     expect(said([tab(id(23, 9, 0), '新会话', '/a/web'), tab(id(23, 9, 1), '新会话', '/b/web')])).toEqual(['web — a', 'web — b']);
-    // That it is the project is told too: the row need not write it where the project's name stands before its tabs.
-    const both = [tab(id(23, 9, 0), '新会话'), tab(id(23, 9, 1), '新会话', '/w/api'), tab(id(23, 9, 2), '新会话', '/w/api')];
-    expect(both.map((one) => tabNames(both, now).get(one.id)!.project)).toEqual([true, undefined, undefined]);
   });
   it('one folder written in two ways, by a link in its path: as in one project', () => {
     expect(said([tab(id(23, 9, 0), '新会话', '/var/tmp/web'), tab(id(20, 8, 0), '新会话', '/private/var/tmp/web')])).toEqual(['09:00', '12-20']);

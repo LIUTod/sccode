@@ -20,6 +20,7 @@ import { useFolderWays } from './openin.tsx';
 import { toggleSmallWindow } from './panels.tsx';
 import { useMoves } from './repository.ts';
 import { openTool, setView } from './review.ts';
+import { openSessions } from './sessionsview.ts';
 import { actions, BENCH, projectIn, useStore } from './store.ts';
 import { KEYS } from './tabmenu.tsx';
 import { stamp } from './when.ts';
@@ -54,6 +55,7 @@ function WhereMenu({ at, project, folder, git, managed, toBranches, onClose }: {
           ...(git === undefined || git.changed === 0
             ? []
             : [{ id: 'changes', icon: 'diff', name: t('查看未提交的改动'), note: String(git.changed), run: () => (active === BENCH ? void reviewChanges(project) : (setView(active, { scope: 'head' }), openTool('changes'))) } satisfies MenuItem]),
+          { id: 'sessions', icon: 'list', name: t('查看此项目的会话'), run: () => openSessions({ project }) } satisfies MenuItem,
           null,
           ...waysOf(folder),
           null,

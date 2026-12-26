@@ -2,7 +2,6 @@
 
 import { projectOf } from '../belongs.ts';
 import { bridge } from '../bridge.ts';
-import { folderParts } from '../historyrows.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { keep } from '../sessionacts.ts';
@@ -36,8 +35,8 @@ const wholly = (id: string): boolean => {
   const [tab, list] = [tabOf(id)?.getBoundingClientRect(), document.querySelector('.tab-list')?.getBoundingClientRect()];
   return tab !== undefined && list !== undefined && tab.left >= list.left - 0.5 && tab.right <= list.right + 0.5;
 };
-/** The row as it is read: a project's name, then its tabs. */
-const row = (): string => all('.tab-list > :is(.tab, .tab-project)').map((one) => one.dataset['session'] ?? `[${one.textContent}]`).join(' ');
+/** The row as it is read: the sessions, and whatever else should stand there. */
+const row = (): string => all('.tab-list > :not(.lens)').map((one) => one.dataset['session'] ?? `[${one.textContent}]`).join(' ');
 
 /** The title bar, the tabs and the tools; a number in a pill of its own stands at the middle of the pill, not on the line of the words before it. */
 const inLine = (): boolean => {
@@ -70,34 +69,47 @@ async function pressed(step: Walk['step'], one: string, other: string): Promise<
   window.removeEventListener('mousedown', goes, true);
   await step('tabs-pressed', [['tabs-once', () => missed.length === 0], ['tabs-at-once', () => late.length === 0], ['tabs-types', () => typed]]);
 }
-/** The folder's name before its tabs is seen to be one, and a press on it does something. */
-async function folder(step: Walk['step'], project: string): Promise<void> {
-  const name = (): HTMLElement | undefined => all('.tab-project').at(-1);
-  const at = name()!.getBoundingClientRect();
-  const front = getState().active;
-  await mouse('mouseMove', at.left + at.width / 2, at.top + at.height / 2);
-  for (const kind of ['mouseDown', 'mouseUp'] as const) await mouse(kind, at.left + at.width / 2, at.top + at.height / 2);
+/** The folder of the session in front is in the title bar, and goes with it; what is done with it is in its menu, and its tabs are closed together from a tab's. */
+async function folder(step: Walk['step'], id: string, other: string): Promise<void> {
+  const said = (): string => document.querySelector('.where [data-tool="projects"] > span')?.getAttribute('title')?.split('\n')[0] ?? '';
+  const escape = async (): Promise<void> => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await until(() => !present('.floating.menu'), 1500);
+  };
+  const [before, tabs] = [getState().active, getState().tabs];
+  const wrong: string[] = [];
+  for (const one of tabs) {
+    actions.activate(one);
+    await pause(60);
+    if (said() !== projectOf(getState().sessions[one]!)) wrong.push(`${one}: ${said()}`);
+  }
+  for (const one of wrong) console.warn(`tabs: the title bar says another project: ${one}`);
+  document.querySelector<HTMLElement>('.where [data-tool="projects"]')!.click();
   const opened = await until(() => present('.floating.menu'), 1500);
   const items = all('.floating.menu [role="menuitem"]').map((one) => one.dataset['item'] ?? '');
   // Where the window is dragged by a press never reaches the page.
-  const reached = [...all('.tab-list'), ...all('.tab-list > :is(.tab, .tab-project)')].every((one) => getComputedStyle(one).getPropertyValue('-webkit-app-region') === 'no-drag');
-  const looks = getComputedStyle(name()!, '::before');
-  const apart = name()!.querySelector('svg') !== null && looks.backgroundColor !== 'rgba(0, 0, 0, 0)' && Number.parseFloat(looks.borderRadius) > 8;
-  const middle = (one: Element): number => ((its) => (its.top + its.bottom) / 2)(one.getBoundingClientRect());
-  const [glyph, words] = [name()!.querySelector('svg')!, name()!.querySelector('small')!];
-  const centred = [glyph, words].every((one) => Math.abs(middle(one) - middle(name()!)) <= 1) && Math.abs(middle(words) - middle(document.querySelector('.tab .name')!)) <= 1;
-  await step('tabs-folder', [['tabs-folder-centred', () => centred], ['tabs-folder-apart', () => apart], ['tabs-folder-opens', () => opened && ['new', 'sessions', 'folder', 'close'].every((one) => items.includes(one)) && getState().active === front], ['tabs-reached', () => reached], ['tabs-in-line', inLine]]);
-  document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  await until(() => !present('.floating.menu'), 1500);
-  // Four more of it: no room for the names, and the tabs keep theirs.
-  const more = getState().summaries.filter((one) => one.archived === undefined && projectOf(one) === project && !getState().tabs.includes(one.id)).slice(0, 3).map((one) => one.id);
-  for (const id of more) await actions.open(id);
-  const small = (): boolean => all('.tab-project').every((one) => one.offsetWidth <= 32 && Math.abs(one.querySelector('svg')!.getBoundingClientRect().top * 2 + 13 - one.getBoundingClientRect().top * 2 - 34) <= 2 && one.querySelector('svg') !== null && (one.getAttribute('aria-label') ?? '') !== '');
-  await until(small, 1500);
-  await step('tabs-folder-small', [['tabs-folder-icon', small]]);
-  actions.close(...more);
-  actions.activate(front);
-  await until(() => !small(), 1500);
+  const reached = [...all('.tab-list'), ...all('.tab-list > .tab')].every((one) => getComputedStyle(one).getPropertyValue('-webkit-app-region') === 'no-drag');
+  await step('tabs-folder', [['tabs-folder-follows', () => wrong.length === 0 && new Set(tabs.map((one) => projectOf(getState().sessions[one]!))).size === 2], ['tabs-folder-opens', () => opened && ['new', 'sessions', 'folder'].every((one) => items.includes(one))], ['tabs-reached', () => reached], ['tabs-in-line', inLine]]);
+  await escape();
+  const box = tabOf(id)!.getBoundingClientRect();
+  tabOf(id)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 20, clientY: box.top + 20 }));
+  const item = (): HTMLElement | null => document.querySelector('.floating.menu [data-item="close-project"]');
+  await until(() => item() !== null, 1500);
+  const counted = item()?.textContent?.includes('2') === true;
+  let left: string | undefined;
+  await step('tabs-folder-closes', [['tabs-folder-its', () => {
+    if (left === undefined) {
+      item()?.click();
+      left = [...new Set(getState().tabs.map((one) => projectOf(getState().sessions[one]!)))].join('|');
+    }
+    return counted && getState().tabs.length === 2 && left === other;
+  }]]);
+  for (const _ of [1, 2]) {
+    const count = getState().tabs.length;
+    reopen();
+    await until(() => getState().tabs.length === count + 1, 3000);
+  }
+  actions.activate(before);
 }
 
 /** Each button at the top that opens something: one press opens it, the next closes it; and with it open, a press beside them closes it too. */
@@ -108,10 +120,10 @@ async function top(step: Walk['step']): Promise<void> {
   const open = (): boolean => document.querySelector('[popover="auto"]:popover-open') !== null;
   const moves = (): boolean => all('.titlebar, .tabs').some((one) => getComputedStyle(one).getPropertyValue('-webkit-app-region') === 'drag');
   const [wrong, seen]: [string[], string[]] = [[], []];
-  for (const one of all('.titlebar button, .tab-add.more, .tab-project').filter((each) => each.checkVisibility() && each.getClientRects().length > 0)) {
+  for (const one of all('.titlebar button, .tab-add.more').filter((each) => each.checkVisibility() && each.getClientRects().length > 0)) {
     const box = one.getBoundingClientRect();
     const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
-    const name = one.dataset['tool'] ?? one.dataset['act'] ?? one.dataset['project'] ?? one.className;
+    const name = one.dataset['tool'] ?? one.dataset['act'] ?? one.className;
     seen.push(name);
     await press(x, y);
     if (!(await until(open, 1500))) wrong.push(`${name}: not opened by one press`);
@@ -126,17 +138,17 @@ async function top(step: Walk['step']): Promise<void> {
     if (open()) wrong.push(`${name}: not closed by a press on the bar`);
   }
   // From one that is open straight to the next: still one press each.
-  const its = [...all('.tab-project'), ...all('.tab-add.more'), ...all('.titlebar [data-tool="projects"]'), ...all('.tab-project')];
+  const its = [...all('.tab-add.more'), ...all('.titlebar [data-tool="projects"]'), ...all('.tab-add.more')];
   for (const [n, one] of its.entries()) {
     const box = one.getBoundingClientRect();
     await press(box.left + box.width / 2, box.top + box.height / 2);
     await pause(250);
-    if (one.getAttribute('aria-expanded') !== 'true' || !open()) wrong.push(`${one.dataset['project'] ?? one.className}: not opened while another was open (${String(n)})`);
+    if (one.getAttribute('aria-expanded') !== 'true' || !open()) wrong.push(`${one.className}: not opened while another was open (${String(n)})`);
   }
   document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await pause(250);
   for (const one of wrong) console.warn(`top: ${one}`);
-  await step('tabs-top', [['tabs-top-once', () => wrong.length === 0 && seen.length >= 4], ['tabs-top-moves', moves]]);
+  await step('tabs-top', [['tabs-top-once', () => wrong.length === 0 && ['projects', 'new-ways'].every((one) => seen.includes(one))], ['tabs-top-moves', moves]]);
 }
 
 /** The sessions' rows share one menu: from that of one row straight to the next row's, by its button and by a right press, one press each. */
@@ -190,25 +202,23 @@ async function rows(step: Walk['step']): Promise<void> {
   await sizeTo();
 }
 
-/** Tabs of one project stand together, its name before them; and one that waits, out of sight, is one press away. */
+/** Tabs of one project stand together, with nothing but sessions in the row; and one that waits, out of sight, is one press away. */
 async function together(step: Walk['step'], plus: () => void): Promise<void> {
   // None that waits: the one that does is begun here.
   const kept = getState().summaries.filter((one) => one.archived === undefined && one.titleBy !== 'schedule' && !getState().questions.some((its) => its.session === one.id));
   const of = (project: string): string[] => kept.filter((one) => projectOf(one) === project).map((one) => one.id);
   const [web, api] = [...new Set(kept.map(projectOf))].filter((project) => of(project).length > 5) as [string, string];
   const [w, a] = [of(web), of(api)];
-  // Two projects may be called the same.
-  const names = new Map([...folderParts([web, api], true)].map(([path, parts]) => [path, parts.join(' — ')]));
   actions.close(...getState().tabs);
   for (const id of [w[0]!, a[0]!]) await actions.open(id);
   const first = tabOf(a[0]!)!.getBoundingClientRect().left;
   await actions.open(w[1]!);
   const grew = tabOf(a[0]!)!.getBoundingClientRect().left > first;
   await actions.open(a[1]!);
-  const placed = `[${names.get(web)!}] ${w[0]!} ${w[1]!} [${names.get(api)!}] ${a[0]!} ${a[1]!}`;
+  const placed = [w[0], w[1], a[0], a[1]].join(' ');
   await step('tabs-together', [['tabs-by-project', () => grew && row() === placed], ['tabs-in-line', inLine]]);
   await pressed(step, w[0]!, a[0]!);
-  await folder(step, api);
+  await folder(step, a[0]!, web);
   await top(step);
   await rows(step);
   await actions.open(a[1]!);
@@ -246,7 +256,6 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
   actions.close(...twins);
   setPrefs({ theme: 'dark', language: 'zh' });
   actions.close(a[0]!, a[1]!);
-  await step('tabs-one-project', [['tabs-no-name', () => row() === `${w[0]!} ${w[1]!}`]]);
 
   // One waits for the person at the left end of a row that goes on past it, then at the right end.
   await actions.newSession(web);
@@ -296,12 +305,13 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
 
 export const walk: AreaWalk = {
   titles: {
-    'tabs-together': '兩個項目各開兩個標籤：同一個項目的站在一起，前面寫著名字', 'tabs-by-project': '項目的名字、它的標籤，一組接一組', 'tabs-in-line': '標題欄、標籤、工具行：沒有差一點點沒對上的',
+    'tabs-together': '兩個項目各開兩個標籤：同一個項目的站在一起', 'tabs-by-project': '這一行只有會話，沒有文件夾名', 'tabs-in-line': '標題欄、標籤、工具行：沒有差一點點沒對上的',
     'tabs-pressed': '用鼠標在兩個會話之間來回點 24 次，每次只按一下', 'tabs-once': '每一下都切過去，鬆開時滑出標籤也算', 'tabs-at-once': '按下就切，不等鬆開', 'tabs-types': '切過去就能打字',
     'tabs-rows': '會話窗口：從一行的菜單直接點另一行的', 'tabs-rows-once': '點「更多」和右鍵都一樣，每次一下就換過去',
     'tabs-top': '標題欄和標籤行的每個按鈕：用鼠標按一下打開，再按一下收起，按旁邊也收起', 'tabs-top-once': '沒有哪一個要按兩下', 'tabs-top-moves': '都收起後，標題欄照樣拖動窗口',
-    'tabs-folder': '標籤前面的文件夾名：帶圖標和底色，點它打開菜單', 'tabs-folder-apart': '有圖標、有底色，和會話標題不是一個樣子', 'tabs-folder-centred': '圖標和字在底色的正中，和會話標題在一條線上', 'tabs-folder-opens': '在這裡新建、查看它的會話、打開文件夾、關閉它的標籤；前面的會話沒有換', 'tabs-reached': '這一行沒有哪一塊是拖動窗口的', 'tabs-folder-small': '標籤多了', 'tabs-folder-icon': '文件夾名只留圖標，讀屏仍有名字', 'tabs-fonts': '兩個同名的標籤；再換成別的系統的字體高度量一遍', 'tabs-twins': '名字旁邊寫著時間，標題欄寫著沒提交的改動', 'tabs-beside-whole': '時間沒有被切掉，名字也看得見', 'tabs-together-keys': '⌘1–9 和左右鍵照看得見的順序；新的一個到自己那一組的末尾', 'tabs-keys-seen': '⌘4 是第三個標籤，左鍵到它左邊那個', 'tabs-joins': '新會話在自己項目那一組的末尾，別的不動', 'tabs-same-place': '關掉再打開，還在原來的位置', 'tabs-together-en': '淺色、英文，1000 寬',
-    'tabs-one-project': '只剩一個項目的標籤', 'tabs-no-name': '不寫項目的名字', 'tabs-waits-left': '等我處理的標籤翻到看不見的地方：行末出現它的點和箭頭', 'tabs-waits-there': '是那個會話，箭頭朝著它在的一邊，讀屏有它的名字', 'tabs-waits-right': '在另一頭看不見時，箭頭朝另一邊', 'tabs-waits-went': '按一下就到了那個標籤，「+」沒有挪位置', 'tabs-waits-after': '是同一個會話，箭頭朝右', 'tabs-front-whole': '行末有記號，窗口再變窄：在前面的標籤還是完整的', 'tabs-front-in-sight': '一個接一個很快地換過去，最後一個整個看得見', 'tabs-row-closed': '在工作台上，右邊的標籤都關掉了', 'tabs-row-there': '剩下的兩個整個看得見，行末的記號收起', 'tabs-waits-seen': '翻到它看得見的地方', 'tabs-waits-in-sight': '行末的收起，在前面的標籤沒有換',
+    'tabs-folder': '文件夾在標題欄，跟著前面的會話換；它的菜單', 'tabs-folder-follows': '換到哪個會話，就寫哪個項目', 'tabs-folder-opens': '新建、查看它的會話、打開文件夾都在', 'tabs-reached': '這一行沒有哪一塊是拖動窗口的', 'tabs-folder-closes': '標籤的菜單', 'tabs-folder-its': '「關閉此項目的標籤」寫著個數，按了只關它的',
+    'tabs-fonts': '兩個同名的標籤；再換成別的系統的字體高度量一遍', 'tabs-twins': '名字旁邊寫著時間，標題欄寫著沒提交的改動', 'tabs-beside-whole': '時間沒有被切掉，名字也看得見', 'tabs-together-keys': '⌘1–9 和左右鍵照看得見的順序；新的一個到自己那一組的末尾', 'tabs-keys-seen': '⌘4 是第三個標籤，左鍵到它左邊那個', 'tabs-joins': '新會話在自己項目那一組的末尾，別的不動', 'tabs-same-place': '關掉再打開，還在原來的位置', 'tabs-together-en': '淺色、英文，1000 寬',
+    'tabs-waits-left': '等我處理的標籤翻到看不見的地方：行末出現它的點和箭頭', 'tabs-waits-there': '是那個會話，箭頭朝著它在的一邊，讀屏有它的名字', 'tabs-waits-right': '在另一頭看不見時，箭頭朝另一邊', 'tabs-waits-went': '按一下就到了那個標籤，「+」沒有挪位置', 'tabs-waits-after': '是同一個會話，箭頭朝右', 'tabs-front-whole': '行末有記號，窗口再變窄：在前面的標籤還是完整的', 'tabs-front-in-sight': '一個接一個很快地換過去，最後一個整個看得見', 'tabs-row-closed': '在工作台上，右邊的標籤都關掉了', 'tabs-row-there': '剩下的兩個整個看得見，行末的記號收起', 'tabs-waits-seen': '翻到它看得見的地方', 'tabs-waits-in-sight': '行末的收起，在前面的標籤沒有換',
     'tabs-closed': '關掉三個標籤：命令鍵、中鍵、標籤的叉',
     'tabs-shut': '三個都不在，會話還在',
     'tabs-again': '連按三次重開：都回來了',
@@ -370,7 +380,7 @@ export const walk: AreaWalk = {
     const items = (): string[] => all('.floating.menu [role="menuitem"]').map((one) => one.dataset['item'] ?? '');
     middle(tabOf(d));
     await menuOf(tabOf(b));
-    await step('tabs-menu', [['tabs-menu-items', () => items().filter((id) => !['rename', 'archive', 'delete'].includes(id)).join() === 'close,close-others,close-after,reopen' && all('.menu-key').slice(0, 2).map((one) => one.textContent).join() === (mac ? '⌘W,⌘⇧T' : 'Ctrl+W,Ctrl+Shift+T')]]);
+    await step('tabs-menu', [['tabs-menu-items', () => items().filter((id) => !['rename', 'archive', 'delete', 'close-project'].includes(id)).join() === 'close,close-others,close-after,reopen' && ['close', 'reopen'].map((id) => document.querySelector(`.floating.menu [data-item="${id}"] .menu-key`)?.textContent).join() === (mac ? '⌘W,⌘⇧T' : 'Ctrl+W,Ctrl+Shift+T')]]);
     document.querySelector<HTMLElement>('[data-item="close-others"]')?.click();
     await until(() => getState().tabs.length === 1, 3000);
     const left = getState().tabs.join() === b;

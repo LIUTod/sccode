@@ -11,7 +11,7 @@ import { openTasks } from '../taskview.ts';
 import { goTo, leave, openSessions } from '../sessionsview.ts';
 import { folderName } from '../workbench.tsx';
 import { aligned } from './aligned.ts';
-import { groupOf, pause, present, running, setField, sizeTo, slashed, until, type AreaWalk } from './kit.ts';
+import { pause, present, running, setField, sizeTo, slashed, until, type AreaWalk } from './kit.ts';
 import { fits, plain, seen } from './sight.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -504,7 +504,7 @@ async function many(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void>
     ['tabs-in-sight', inSight],
     ['tabs-add', () => (document.querySelector('.tab-add')?.getBoundingClientRect().right ?? 1e6) <= window.innerWidth],
     ['tabs-one-stop', () => tabs().filter((one) => one.tabIndex === 0).length === 1],
-    ['tabs-told-apart', () => ((said) => new Set(said).size === said.length && tabs().some((one) => one.querySelector('.beside') !== null))(tabs().map((one) => `${one.querySelector('.name')?.textContent ?? ''} · ${one.querySelector('.beside')?.textContent ?? ''} · ${groupOf(one)}`))],
+    ['tabs-told-apart', () => ((said) => new Set(said).size === said.length && tabs().some((one) => one.querySelector('.beside') !== null))(tabs().map((one) => `${one.querySelector('.name')?.textContent ?? ''} · ${one.querySelector('.beside')?.textContent ?? ''}`))],
   ]);
   const seen = tabs().filter((one) => one.getBoundingClientRect().left > strip.getBoundingClientRect().left + 30).slice(0, 2);
   const over = (tab: HTMLElement | undefined): void => void tab?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));

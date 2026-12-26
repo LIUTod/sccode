@@ -29,16 +29,3 @@ export function placedIn(tabs: readonly string[], id: string, of: Of, at?: numbe
   else while (place > 0 && place < rest.length && theirs[place - 1] === theirs[place]) place += 1;
   return [...rest.slice(0, place), id, ...rest.slice(place)];
 }
-
-/** Which tab each project's begin with; none where all of them are of one. */
-export function heads(tabs: readonly string[], of: Of): ReadonlyMap<string, string> {
-  const theirs = stands(tabs, of);
-  const all = tabs.flatMap((id, at) => (theirs[at] !== undefined && theirs[at] !== theirs[at - 1] ? [[id, theirs[at]] as const] : []));
-  return new Map(all.length > 1 ? all : []);
-}
-/** So wide a tab is still read well. */
-const READ = 148;
-/** Whether the projects' names leave the tabs too little: then their icons stand alone. By the widths of the whole names, whatever is shown, so that it does not go to and fro. */
-export const crowded = (room: number, tabs: number, names: readonly number[]): boolean => names.length > 0 && tabs * READ + names.reduce((sum, one) => sum + one, 0) > room;
-/** Whether a tab's project is written before its tabs, by what `heads` found: not that of a tab that has none, though other names stand in the row. */
-export const headed = (found: ReadonlyMap<string, string>, project: string): boolean => [...found.values()].includes(project);

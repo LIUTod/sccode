@@ -230,10 +230,8 @@ export function folderPieces(paths: readonly string[]): ReadonlyMap<string, Piec
   }
   return new Map(paths.map((path) => [path, pieces.get(path)!]));
 }
-/** The same as two. `parting`: a long place only from where it parts from the others, for one with little room. */
-export const folderParts = (paths: readonly string[], parting = false): ReadonlyMap<string, readonly [name: string, place?: string]> =>
-  new Map([...folderPieces(paths)].map(([path, [name, alike = '', own]]) => [path, own === undefined ? [name] : [name, parting && alike !== '' && roomOf([...alike, ...own]) > 12 ? `…${own}` : alike + own]]));
-export const folderNames = (paths: readonly string[]): ReadonlyMap<string, string> => new Map([...folderParts(paths)].map(([path, parts]) => [path, parts.join(' — ')]));
+/** The same as words. */
+export const folderNames = (paths: readonly string[]): ReadonlyMap<string, string> => new Map([...folderPieces(paths)].map(([path, [name, alike = '', own]]) => [path, own === undefined ? name : `${name} — ${alike}${own}`]));
 
 // ---------- the runs of a task
 

@@ -268,28 +268,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .lens::before, .lens::after { content: ""; position: absolute; bottom: 0; width: 12px; height: 12px; }
 .lens::before { left: -12px; background: radial-gradient(circle at 0 0, transparent 11.5px, var(--mat-page) 12px); }
 .lens::after { right: -12px; background: radial-gradient(circle at 100% 0, transparent 11.5px, var(--mat-page) 12px); }
-/* A project's name before its tabs, where there are several: a folder on a ground of its own, so that it is not read as a
-   session. A press opens its menu. Its words stand on the line of the tabs'. */
-.tab-project { position: relative; isolation: isolate; flex: none; display: flex; gap: 6px; height: 34px; margin: 0 4px; padding: 0 8px; border: 0; background: transparent; color: var(--fg-2); font: inherit; font-size: 13px; line-height: 34px; white-space: nowrap; user-select: none; transition: color var(--t-press) linear; }
-.tab-project::before { content: ""; position: absolute; z-index: -1; inset: 5px 0; border-radius: var(--r-pill); background: var(--hover-strong); }
-.tab-project:hover, .tab-project.open { color: var(--fg); }
-/* Over a wallpaper its ground takes from the greys what the frame's paper leaves them: the name has the full ink there. */
-:root[data-wall] .tab-project { color: var(--fg); }
-:root[data-wall] .tab-project:is(:hover, .open)::before { background: linear-gradient(var(--hover), var(--hover)) var(--hover-strong); }
-.tab-project > svg { flex: none; width: 13px; height: 13px; }
-.tab-project > span { width: max-content; max-width: 142px; }
-.tab-project small { display: inline-flex; max-width: 100%; font-size: 12px; line-height: 16px; }
-/* The name gives way before the place that tells it from another of its name. */
-.tab-project small > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; font-style: normal; white-space: pre; }
-.tab-project small > i { flex: none; max-width: 100px; }
-/* Too little room for the names and the tabs: the folder alone. The name keeps its width, by which it is known when there is room again. */
-.tab-list[data-tight] > .tab-project { align-items: center; }
-.tab-list[data-tight] > .tab-project > svg { margin: 0; translate: none; }
-.tab-list[data-tight] > .tab-project > span { position: absolute; visibility: hidden; }
-.tab + .tab-project { margin-left: 8px; }
 /* No press between them, or over them, goes to nothing. */
-.tab::after, .tab-project::after { content: ""; position: absolute; z-index: -1; inset: -4px -1px 0; }
-.tab-project::after { inset-inline: -4px; }
+.tab::after { content: ""; position: absolute; z-index: -1; inset: -4px -1px 0; }
 .tab {
   position: relative; height: 34px; padding: 0 8px 0 12px; display: flex; align-items: baseline; gap: 8px; flex: 0 1 auto; width: 196px; min-width: 120px;
   font-size: 13px; line-height: 34px; color: var(--fg-2); border: 0; background: transparent; user-select: none; border-radius: var(--r-well) var(--r-well) 0 0; isolation: isolate;

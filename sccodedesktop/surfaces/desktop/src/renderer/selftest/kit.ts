@@ -132,8 +132,6 @@ export function ownClipboard(): { readonly copied: (string | Blob)[]; takes: boo
 export const press = (key: string): void => void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 /** Where words are typed now: the input, or in its place the field of the question that waits. */
 export const box = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('.capsule .words:not([hidden]) textarea') ?? document.querySelector('.capsule .q-own textarea');
-/** The project's name that stands before a tab and those with it. */
-export const groupOf = (tab: Element | null): string => (tab === null ? '' : tab.matches('.tab-project') ? (tab.textContent ?? '') : groupOf(tab.previousElementSibling));
 /** Fills a field as typing would: through the element's own setter, so a page that holds its value hears it too. */
 const fill = (field: HTMLInputElement | HTMLTextAreaElement, value: string): void => {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field) as object, 'value')?.set?.call(field, value);

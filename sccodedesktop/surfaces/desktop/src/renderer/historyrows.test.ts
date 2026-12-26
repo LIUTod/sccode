@@ -2,7 +2,7 @@ import type { SessionSummary } from '@sccode/session/protocol';
 import { describe, expect, it } from 'vitest';
 
 import type { WaitingRow } from './benchrows.ts';
-import { askingOf, countsOf, folderNames, folderParts, folderPieces, historyOf, lineOf, outcomeOf, projectsOf, projectsStand, rowsOf, runsIn, runsStand, stateOf, waitsOf, within, type HistoryAsked, type HistoryItem } from './historyrows.ts';
+import { askingOf, countsOf, folderNames, folderPieces, historyOf, lineOf, outcomeOf, projectsOf, projectsStand, rowsOf, runsIn, runsStand, stateOf, waitsOf, within, type HistoryAsked, type HistoryItem } from './historyrows.ts';
 
 const now = new Date(2026, 11, 23, 10, 0);
 const at = (month: number, day: number, hour = 9): string => new Date(2026, month - 1, day, hour).toISOString();
@@ -56,21 +56,14 @@ describe('the sessions, as rows', () => {
     expect([...projectsOf(more)]).toEqual([['/w/shop', 5], ['/w/api', 1], ['/other/shop', 1]]);
     expect([...folderNames([...projectsOf(more).keys()]).values()]).toEqual(['shop — w', 'api', 'shop — other']);
   });
-  it('folders of one name by where they are, as far up as tells them apart; with little room, from the word they part in', () => {
-    const said = (paths: readonly string[], parting = false): string[] => [...folderParts(paths, parting).values()].map((parts) => parts.join(' — '));
+  it('folders of one name by where they are, as far up as tells them apart', () => {
+    const said = (paths: readonly string[]): string[] => [...folderNames(paths).values()];
     expect(said(['/w/2026/shop/web', '/w/2027/shop/web', '/w/2027/blog/web', '/w/api'])).toEqual(['web — 2026/shop', 'web — 2027/shop', 'web — blog', 'api']);
     expect(said(['C:\\work\\a\\x\\web', 'C:\\work\\b\\x\\web', '/web'])).toEqual(['web — a\\x', 'web — b\\x', 'web — /']);
     // One folder, by a link in its path.
     expect(said(['/var/tmp/web', '/private/var/tmp/web'])).toEqual(['web — tmp', 'web — tmp']);
     const long = ['/w/customer-portal-2026/web', '/w/customer-portal-2027/web', '/w/other/web'];
     expect(said(long)).toEqual(['web — customer-portal-2026', 'web — customer-portal-2027', 'web — other']);
-    expect(said(long, true)).toEqual(['web — …2026', 'web — …2027', 'web — other']);
-    expect(said(['/w/customer-portal/web', '/w/customer-portal-2/web'], true)).toEqual(['web — …portal', 'web — …portal-2']);
-    expect(said(['/w/customerPortal2026/web', '/w/customerPortal2027/web'], true)).toEqual(['web — …2026', 'web — …2027']);
-    expect(said(['/w/华东区客户服务门户项目甲/web', '/w/华东区客户服务门户项目乙/web'], true)).toEqual(['web — …门户项目甲', 'web — …门户项目乙']);
-    // As much of it as none of the others ends with.
-    expect(said(['/w/customers-2026-a/web', '/w/customers-2026-b/web', '/w/suppliers-2026-a/web'], true)).toEqual(['web — …mers-2026-a', 'web — …b', 'web — suppliers-2026-a']);
-    expect(said(['/w/customer-a/web', '/w/customer-b/web'], true)).toEqual(['web — customer-a', 'web — customer-b']);
   });
   it('folders of one name in pieces: what their places share, and what tells them apart, however short they are', () => {
     const pieces = (...paths: string[]) => [...folderPieces(paths).values()];
