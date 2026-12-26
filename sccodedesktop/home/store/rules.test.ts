@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { openHome } from './home.ts';
-import { BadSettings } from './models.ts';
+import { BadSettings } from './json.ts';
 import { addRule, readRules, removeRule } from './rules.ts';
 
 const made: string[] = [];

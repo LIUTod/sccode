@@ -8,11 +8,11 @@
  * written first and the folders moved after, so what the file says holds, and a move cut short is finished later.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Home } from './home.ts';
-import { BadSettings } from './models.ts';
+import { BadSettings, readJson } from './json.ts';
 import { renameOver } from './over.ts';
 
 export interface KeptSession {
@@ -64,12 +64,7 @@ export function readShelf(home: Home): Shelf {
   }
   const had = last.get(path);
   if (had !== undefined && had.mtime === stat.mtimeMs && had.size === stat.size) return had.value;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(path, 'utf8')) as unknown;
-  } catch (error) {
-    throw new BadSettings(`${path} is not valid JSON: ${(error as Error).message}`);
-  }
+  const raw = readJson(path);
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new BadSettings(`${path} is not valid: it holds { "sessions": { … }, "projects": { … } }`);
   const value = { ...raw, sessions: (raw as Partial<Shelf>).sessions ?? {}, projects: (raw as Partial<Shelf>).projects ?? {} };
   last.set(path, { mtime: Number(stat.mtimeMs), size: Number(stat.size), value });

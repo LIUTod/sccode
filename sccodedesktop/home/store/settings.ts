@@ -4,11 +4,11 @@
  * not known here is kept as it is. No hand the agent has writes the home.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Home } from './home.ts';
-import { BadSettings } from './models.ts';
+import { BadSettings, readJson } from './json.ts';
 import { renameOver } from './over.ts';
 
 export interface HomeSettings {
@@ -43,12 +43,7 @@ const object = (value: unknown): value is Record<string, unknown> => typeof valu
 /** The settings; none without a file. A file that cannot be used says why. */
 export function readSettings(home: Home): HomeSettings {
   if (!existsSync(file(home))) return {};
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(file(home), 'utf8')) as unknown;
-  } catch (error) {
-    throw new BadSettings(`${file(home)} is not valid JSON: ${(error as Error).message}`);
-  }
+  const raw = readJson(file(home));
   if (!object(raw)) throw new BadSettings(`${file(home)} needs { … }`);
   const { memory, background, schedules } = raw;
   if (memory !== undefined && (!object(memory) || !['keep', 'look'].every((one) => ['boolean', 'undefined'].includes(typeof memory[one])))) throw new BadSettings(`${file(home)}: memory needs { "keep": true or false, "look": true or false }`);

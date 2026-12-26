@@ -13,6 +13,7 @@ import { join } from 'node:path';
 
 import type { TurnLeft, TurnReason } from '../format/facts.ts';
 import type { Home } from './home.ts';
+import { readJson } from './json.ts';
 import { renameOver } from './over.ts';
 
 export type Every =
@@ -402,7 +403,7 @@ export function settleAfterSleep(lastBeat: number | undefined, now: number, ever
 const file = (home: Home): string => join(home.root, 'schedules.json');
 
 export function readSchedules(home: Home): Schedule[] {
-  return existsSync(file(home)) ? (JSON.parse(readFileSync(file(home), 'utf8')) as Schedule[]) : [];
+  return existsSync(file(home)) ? (readJson(file(home)) as Schedule[]) : [];
 }
 
 function writeSchedules(home: Home, schedules: readonly Schedule[]): void {

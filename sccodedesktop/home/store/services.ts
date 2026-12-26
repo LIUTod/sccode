@@ -18,7 +18,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Home } from './home.ts';
-import { BadSettings } from './models.ts';
+import { BadSettings, readJson } from './json.ts';
 import { renameOver } from './over.ts';
 import { writeSecret } from './secret.ts';
 
@@ -107,18 +107,10 @@ export function servicesFrom(raw: unknown): Services | undefined {
 
 const file = (home: Home): string => join(home.root, 'mcp.json');
 
-function parsed(path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')) as unknown;
-  } catch (error) {
-    throw new BadSettings(`${path} is not valid JSON: ${(error as Error).message}`);
-  }
-}
-
 /** Those the person connected. A file that cannot be read at all says why. */
 export function readServices(home: Home): Services {
   if (!existsSync(file(home))) return { services: {}, problems: {} };
-  const read = servicesFrom(parsed(file(home)));
+  const read = servicesFrom(readJson(file(home)));
   if (read === undefined) throw new BadSettings(`${file(home)} needs "servers": { "<name>": { "command": … } }`);
   return read;
 }
@@ -138,7 +130,7 @@ const ADDRESS = ['url', 'httpUrl', 'serverUrl', 'headers', 'oauth'];
  * `off` alone, taken away when given nothing. Everything else in the file stays as the person wrote it.
  */
 export function changeService(home: Home, name: string, change: ServiceSettings | { readonly off: boolean } | undefined): void {
-  const raw = existsSync(file(home)) ? parsed(file(home)) : { servers: {} };
+  const raw = existsSync(file(home)) ? readJson(file(home)) : { servers: {} };
   if (!isMap(raw)) throw new BadSettings(`${file(home)} needs "servers": { "<name>": { "command": … } }`);
   const key = [...(['servers', 'mcpServers'] as const)].find((one) => isMap(raw[one]) && name in (raw[one] as Raw)) ?? (isMap(raw['servers']) || !isMap(raw['mcpServers']) ? 'servers' : 'mcpServers');
   const map = { ...(isMap(raw[key]) ? raw[key] : {}) };

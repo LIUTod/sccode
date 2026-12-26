@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { openHome } from './home.ts';
-import { BadSettings } from './models.ts';
+import { BadSettings } from './json.ts';
 import { approvalOf, approveServices, changeService, expandService, projectServices, readServices, servicesFrom, setProjectService, variablesIn } from './services.ts';
 
 const made: string[] = [];

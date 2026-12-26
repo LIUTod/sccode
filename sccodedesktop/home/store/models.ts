@@ -4,9 +4,10 @@
  * the keys (`hands/lock`). Plain data: what a connection becomes is the model side's business.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 
 import type { Home } from './home.ts';
+import { BadSettings, readJson } from './json.ts';
 import { renameOver } from './over.ts';
 import { writeSecret } from './secret.ts';
 
@@ -38,23 +39,12 @@ export interface Models {
   readonly models: Readonly<Record<string, ModelSettings>>;
 }
 
-/** Why the settings could not be used, said so the person can fix the file. */
-export class BadSettings extends Error {}
-
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-function parse(path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8')) as unknown;
-  } catch (error) {
-    throw new BadSettings(`${path} is not valid JSON: ${(error as Error).message}`);
-  }
-}
 
 /** The model settings at `models` (a home's `models.json`, or any file of the same shape), with keys from `keys`. */
 export function readModels(models: string, keys?: string): Models {
   if (!existsSync(models)) throw new BadSettings(`there is no ${models}: say which model services to use`);
-  const raw = parse(models);
+  const raw = readJson(models);
   if (!object(raw) || !object(raw['models'])) throw new BadSettings(`${models} needs "models": { "<name>": { "protocol": …, "model": … } }`);
   const found: Record<string, ModelSettings> = {};
   for (const [name, entry] of Object.entries(raw['models'])) {
@@ -83,7 +73,7 @@ export function readModels(models: string, keys?: string): Models {
   if (chosen !== '' && found[chosen] === undefined) throw new BadSettings(`${models}: the default "${chosen}" is not one of its models`);
 
   if (keys !== undefined && existsSync(keys)) {
-    const secrets = parse(keys);
+    const secrets = readJson(keys);
     if (!object(secrets)) throw new BadSettings(`${keys} needs { "<name>": "<key>" }`);
     for (const [name, key] of Object.entries(secrets)) {
       if (found[name] !== undefined && typeof key === 'string') found[name] = { ...found[name], key };
@@ -109,10 +99,10 @@ export interface RawModels {
  * settings aside first, then in their place; the keys where they stand, `secret.ts`). A file that is not JSON is the person's to mend: it is said, never written over.
  */
 export function changeModels(home: Home, change: (settings: RawModels, keys: Record<string, string>) => void): void {
-  const read = existsSync(home.models) ? parse(home.models) : {};
+  const read = existsSync(home.models) ? readJson(home.models) : {};
   if (!object(read)) throw new BadSettings(`${home.models} needs "models": { "<name>": { "protocol": …, "model": … } }`);
   const settings = { ...read, models: object(read['models']) ? { ...read['models'] } : {} } as RawModels;
-  const secrets = existsSync(home.keys) ? parse(home.keys) : {};
+  const secrets = existsSync(home.keys) ? readJson(home.keys) : {};
   if (!object(secrets)) throw new BadSettings(`${home.keys} needs { "<name>": "<key>" }`);
   const keys = Object.fromEntries(Object.entries(secrets).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
   change(settings, keys);

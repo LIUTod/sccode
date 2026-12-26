@@ -9,7 +9,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { check, Unsure, type Fact, type Line } from '../format/index.ts';
 import { openHome } from './home.ts';
-import { BadSettings, readModels } from './models.ts';
+import { BadSettings } from './json.ts';
+import { readModels } from './models.ts';
 import { startedAt } from './holder.ts';
 import { Busy, lastTurn, listSessions, mend, openWriter, readRecord, sessionFolder, sessionId } from './records.ts';
 

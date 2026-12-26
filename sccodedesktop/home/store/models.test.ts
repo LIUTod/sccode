@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { openHome } from './home.ts';
-import { BadSettings, changeModels, homeModels } from './models.ts';
+import { BadSettings } from './json.ts';
+import { changeModels, homeModels } from './models.ts';
 
 const made: string[] = [];
 afterAll(() => {

@@ -4,11 +4,11 @@
  * to a question, or by hand; no hand the agent has writes the home.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
 import type { Home } from './home.ts';
-import { BadSettings } from './models.ts';
+import { BadSettings, readJson } from './json.ts';
 import { renameOver } from './over.ts';
 
 /** What a rule is about: the kinds of the lock's actions that can be asked about or refused. */
@@ -39,13 +39,7 @@ const file = (home: Home): string => join(home.root, 'rules.json');
 /** The rules, in their order; none when there is no file. A file that cannot be used says why. */
 export function readRules(home: Home): Rule[] {
   if (!existsSync(file(home))) return [];
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(file(home), 'utf8')) as unknown;
-  } catch (error) {
-    throw new BadSettings(`${file(home)} is not valid JSON: ${(error as Error).message}`);
-  }
-  const rules = (raw as { rules?: unknown } | null)?.rules;
+  const rules = (readJson(file(home)) as { rules?: unknown } | null)?.rules;
   if (!Array.isArray(rules)) throw new BadSettings(`${file(home)} needs "rules": [ … ]`);
   return rules.map((entry, index) => ruleIn(entry, `${file(home)}: rule ${String(index + 1)}`));
 }
