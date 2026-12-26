@@ -14,7 +14,7 @@ it('found as the window connects, then mended', async () => {
   await import('./rulefile.ts');
   const port = attach();
   await answers(port, { said: { rules: { rules: [], path, problem } } });
-  expect(getState().problem).toMatchObject({ what: '规则文件无法读取', why: 'rules.json 不是有效的 JSON（第 1 行第 41 列）', raw: [problem], note: expect.stringContaining('每一步都请求批准') as string });
+  expect(getState().problem).toMatchObject({ what: '规则文件无法读取', why: 'rules.json 不是有效的 JSON（第 1 行第 41 列）', raw: [problem], note: `文件：${path}。可以读取之前，每一步都请求批准，「完全放行」下同样如此。` });
   port.give({ notice: 'rules' });
   expect(getState().problem).toBeUndefined();
 });

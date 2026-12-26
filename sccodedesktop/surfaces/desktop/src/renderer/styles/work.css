@@ -71,7 +71,7 @@
 .turn-words { --row: 100cqw; position: relative; flex: 1; min-width: 0; container-type: inline-size; }
 .turn-said { display: flex; align-items: baseline; gap: 6px; }
 /* What it is about has the room that is left; without that, what is said last gives way. */
-.turn-said > .step-verb { flex: none; max-width: 100%; }
+.turn-said > .step-verb { flex: none; max-width: 100%; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
 .turn-said > .object { flex: 1 1 0; }
 .turn-said > .object ~ .step-word { flex: none; }
 /* Beside what a command prints it is as long as it is, up to half of the room. */

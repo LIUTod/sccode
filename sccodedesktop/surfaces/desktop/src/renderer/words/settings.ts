@@ -315,7 +315,7 @@ export const words: Readonly<Record<string, string>> = {
   '添加规则': 'Add rule',
   '规则文件无法读取': 'The rules file cannot be read',
   '规则文件无法读取，每一步都请求批准：{why}': 'The rules file cannot be read, so every step needs approval: {why}',
-  '可以读取之前，每一步都请求批准，「完全放行」下同样如此。': 'Until it can be read, every step needs approval, also under “Full access”.',
+  '文件：{path}。可以读取之前，每一步都请求批准，「完全放行」下同样如此。': 'File: {path}. Until it can be read, every step needs approval, also under “Full access”.',
   '部分规则未生效': 'Some rules have no effect',
   '部分规则未生效：{why}': 'Some rules have no effect: {why}',
   'rules.json 第 {n} 条：{why}': 'rule {n} in rules.json: {why}',

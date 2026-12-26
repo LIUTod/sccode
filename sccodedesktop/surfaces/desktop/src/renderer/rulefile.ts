@@ -15,7 +15,7 @@ export const badRules = ({ bad = [] }: RulesWrong): string | undefined => (bad.l
 
 function heard(wrong: RulesWrong): void {
   // A service of earlier code, used until its turns end, names no file, and does not ask.
-  actions.fail(t('规则文件无法读取'), wrong.problem, wrong.path === undefined ? undefined : t('可以读取之前，每一步都请求批准，「完全放行」下同样如此。'));
+  actions.fail(t('规则文件无法读取'), wrong.problem, wrong.path === undefined ? undefined : t('文件：{path}。可以读取之前，每一步都请求批准，「完全放行」下同样如此。', { path: wrong.path }));
   actions.fail(t('部分规则未生效'), badRules(wrong), t('文件：{path}。其余规则照常生效。', { path: wrong.path ?? '' }));
 }
 
