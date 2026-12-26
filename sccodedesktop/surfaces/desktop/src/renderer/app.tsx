@@ -673,7 +673,7 @@ function Stage() {
   return (
     <main className={`stage${full ? ' full' : ''}`} data-beside={beside}>
       <SmallWindow />
-      <Caught key={active}>{active === BENCH ? <Workbench /> : <Conversation id={active} />}</Caught>
+      <Caught key={active} page>{active === BENCH ? <Workbench /> : <Conversation id={active} />}</Caught>
     </main>
   );
 }

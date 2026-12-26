@@ -37,7 +37,7 @@ function Root() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <Caught again={() => window.location.reload()}>
+  <Caught page again={() => window.location.reload()}>
     <Root />
   </Caught>,
 );
