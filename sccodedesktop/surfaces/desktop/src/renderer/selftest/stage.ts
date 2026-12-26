@@ -14,6 +14,24 @@ const named = (session: string): string => words(`${card(session)} .st-name b`);
 const boxes = (selector: string): DOMRect[] => all(selector).map((one) => one.getBoundingClientRect());
 /** One and the same, to a tenth of a pixel. */
 const same = (numbers: readonly number[]): boolean => numbers.length > 0 && Math.max(...numbers) - Math.min(...numbers) < 0.1;
+/** Where the words of something begin and end, its box aside. */
+const inkOf = (part: Element): DOMRect => {
+  const range = document.createRange();
+  range.selectNodeContents(part);
+  return range.getBoundingClientRect();
+};
+/** Under the stage: the rows' words begin where their heading's do, and what stands at their end ends where its key does. */
+const lists = (): boolean => {
+  const secs = all('.b-below .sec').filter((one) => one.querySelector(':scope > .rows .bench-row') !== null);
+  return (
+    secs.length >= 2 &&
+    secs.every((sec) => {
+      const { left } = inkOf(sec.querySelector('h3')!);
+      const end = inkOf(sec.querySelector('h3 .link:last-of-type')!).right;
+      return [...sec.querySelectorAll('.bench-row .grow')].every((one) => Math.abs(inkOf(one).left - left) < 0.6) && [...sec.querySelectorAll('.rows [role="switch"]')].every((one) => Math.abs(one.getBoundingClientRect().right - end) < 0.6);
+    })
+  );
+};
 /** No word of a card stands outside it. */
 const inside = (): boolean =>
   all('.st-card').every((one) => {
@@ -41,7 +59,7 @@ export const walk: AreaWalk = {
     'stage-over': '一個做完了', 'over-stays': '它還在原來的位置，寫着做成了什麼', 'over-others': '其他的沒有動位置',
     'stage-light': '淺色、英文', 'stage-1000': '1000 寬：一行一個，列對齊', 'rows-columns': '名字、步驟、進度、token 各在一條線', 'stage-520': '520 寬', 'stage-wide': '1440 寬',
     'stage-answer': '在卡裡批准或拒絕', 'answer-under': '鍵自己挪到指針下面時按到的，不算', 'answer-there': '按了之後那張卡不再等', 'stage-still': '減少動態：沒有東西自己動，數字照樣更新', 'still-counts': '數字還在變',
-    'stage-beside': '並排時等回答的卡', 'beside-flat': '這時候是並排的', 'beside-level': '底行都在同一條線，等回答的也是', 'beside-words': '每個選項的字都看得完整',
+    'stage-beside': '並排時等回答的卡', 'beside-flat': '這時候是並排的', 'beside-level': '底行都在同一條線，等回答的也是', 'beside-words': '每個選項的字都看得完整', 'beside-lists': '下面的列表：每行的字和標題同一條左邊，開關和標題右邊的鍵同一條右邊',
     'stage-none': '都結束了', 'none-last': '最近的那一個還在，寫着結果',
   },
   async run({ step }) {
@@ -188,6 +206,7 @@ export const walk: AreaWalk = {
     await step('stage-beside', [
       ['beside-flat', flat],
       ['beside-level', () => boxes('.st-full > footer').length >= 2 && same(boxes('.st-full > footer').map((one) => one.top)) && same(boxes('.st-full > footer').map((one) => one.bottom))],
+      ['beside-lists', lists],
       ['beside-words', () => all(`${card(which)} .st-keys .ell`).length === 3 && all(`${card(which)} .st-keys .ell`).every((one) => one.scrollWidth <= one.clientWidth)],
       ['all-inside', inside],
       ['all-in-line', () => aligned('.b-above')],

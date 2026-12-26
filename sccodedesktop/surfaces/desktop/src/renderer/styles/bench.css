@@ -24,7 +24,7 @@
 .b-box { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; padding: 12px 8px 8px; border-radius: var(--r-float); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); }
 .b-box:empty { display: none; }
 .b-box > .sec > h3 { padding: 0 8px; }
-.b-box > .sec > :is(p, .examples) { padding: 0 8px; }
+.b-box > .sec > :is(p, .examples, .rows) { padding: 0 8px; }
 @container app (min-width: 760px) {
   .b-below:has(> .b-box:nth-child(2):not(:empty) ~ .b-box:not(:empty)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .b-below:has(> .b-box:nth-child(2):not(:empty) ~ .b-box:not(:empty)) > .b-box:first-child { grid-column: 1 / -1; }
