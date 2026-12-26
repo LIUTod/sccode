@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cut, filesFor, knownOf, named, namingAt, partsOf, put, standing, takenBack, type Mention } from './mention.ts';
+import { cut, filesFor, knownOf, named, namingAt, ofFolder, partsOf, put, standing, takenBack, type Mention } from './mention.ts';
 
 const at = (text: string): ReturnType<typeof namingAt> => {
   const caret = text.indexOf('|');
@@ -96,5 +96,14 @@ describe('the files that answer to a name', () => {
     looked = 0;
     expect(filesFor(known, 'session1', 12)).toHaveLength(12);
     expect(looked).toBeLessThan(1000);
+  });
+});
+
+describe('a folder let go over an input', () => {
+  it('is named by its place in the project, one elsewhere by the whole of it; not one whose name only begins alike', () => {
+    expect(ofFolder('/w/shop/src/app', '/w/shop')).toEqual({ text: '@src/app/', kind: 'folder' });
+    expect(ofFolder('C:\\w\\shop\\my files', 'C:\\w\\shop').text).toBe('@"my files/"');
+    expect(ofFolder('/w/shop-old/src', '/w/shop').text).toBe('@/w/shop-old/src/');
+    expect(ofFolder('/w/shop', '').text).toBe('@/w/shop/');
   });
 });

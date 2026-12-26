@@ -29,7 +29,7 @@ import { goalNow } from './goalview.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { addFiles, cameIsShown, draftOf, earlier, enterMeans, filesOf, giveBack, isLong, keepDraft, leaveGoal, noteSaid, pasteNames, pressOf, saidIn, setDraft, setFiles, useCame, useDraft, useFiles, withQuotes, type Draft, type Paste, type Quote } from './inputs.ts';
-import { named } from './mention.ts';
+import { ofFolder } from './mention.ts';
 import { MentionList, MentionMarks, useMentions, type Choosing } from './mentions.tsx';
 import { MODES, TIERS } from './modes.ts';
 import { CommentsChip } from './notes.tsx';
@@ -462,11 +462,10 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
       .then((more) => add(more));
   /** A folder let go over the window: the words name it, as `@` would. */
   const nameFolder = (path: string): void => {
-    const inside = project !== '' && /^[\\/]/.test(path.slice(project.length)) && path.startsWith(project);
-    const text = named(`${(inside ? path.slice(project.length + 1) : path).replaceAll('\\', '/')}/`);
+    const its = ofFolder(path, project);
     const had = input.current?.value ?? '';
-    write(`${had}${had === '' || /\s$/.test(had) ? '' : ' '}${text} `);
-    keepDraft(id, { mentions: [...(draftOf(id).mentions ?? []).filter((one) => one.text !== text), { text, kind: 'folder' }] });
+    write(`${had}${had === '' || /\s$/.test(had) ? '' : ' '}${its.text} `);
+    keepDraft(id, { mentions: [...(draftOf(id).mentions ?? []).filter((one) => one.text !== its.text), its] });
     input.current?.focus();
   };
   const wordsIn = (): boolean => (input.current?.value ?? '').trim() !== '';
@@ -617,6 +616,18 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
   /** The words opened over the window, and where the caret was. */
   const [large, setLarge] = useState<{ readonly text: string; readonly caret: number } | undefined>();
   useEffect(() => setLarge(undefined), [id]);
+  // In a narrower place the words take more lines, and a line of the workbench has less room around them: they are measured again.
+  const measure = useRef(grow);
+  measure.current = grow;
+  useEffect(() => {
+    let frame = 0;
+    const sizes = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => measure.current());
+    });
+    sizes.observe(input.current!);
+    return () => (cancelAnimationFrame(frame), sizes.disconnect());
+  }, []);
   /** What the empty input says: what to write there now, its keys in brackets (`Hint`). */
   const hint =
     settings === undefined

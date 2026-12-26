@@ -64,6 +64,11 @@ export function without(text: string, naming: Naming, caret: number): { readonly
 
 /** A name with a space in it stands in quotation marks, so where it ends is plain. */
 export const named = (name: string): string => (/\s/.test(name) ? `@"${name.replaceAll('"', '')}"` : `@${name}`);
+/** A folder, as the words name it: by its place in the project, or, of one elsewhere, the whole of it. */
+export function ofFolder(path: string, project: string): Mention {
+  const inside = project !== '' && /^[\\/]/.test(path.slice(project.length)) && path.startsWith(project);
+  return { text: named(`${(inside ? path.slice(project.length + 1) : path).replaceAll('\\', '/')}/`), kind: 'folder' };
+}
 
 /** A long name cut to where it can stand in a line of words. */
 export const cut = (name: string, most = 24): string => ([...name].length <= most ? name : `${[...name].slice(0, most).join('')}…`);
