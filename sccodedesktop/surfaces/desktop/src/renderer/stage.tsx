@@ -27,6 +27,7 @@ import { cameTo, standing, stopMember, Took } from './members.tsx';
 import { percent, tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
 import { useWidth } from './review.ts';
+import { Say, SayKey, useDropped, type Saying } from './stagesay.tsx';
 import { At, Clock, Lasts, OVER, SaidLast, Steps, useAtWork, useLines } from './stageparts.tsx';
 import { asksLeave, inkOf, nudged, RESULT, rounded, scaleOf, shareOf, shownOf, stageOf, wayOf, type Reach, type Stage as Standing, type StageNode } from './stagerows.ts';
 import { actions, useStore } from './store.ts';
@@ -277,7 +278,7 @@ function Meter({ stage, session, at, point }: { readonly stage: Standing; readon
 /** Goes on with a turn that is over: one that was cut off as `continue-turn` does; one the person stopped, or whose budget ran out, by the word for it. */
 const goOn = (session: string, cut: boolean): Promise<boolean> => (cut ? continueTurn(session) : actions.send(t('继续|say'), [], session));
 
-function Foot({ stage, session }: { readonly stage: Standing; readonly session: string }) {
+function Foot({ stage, session, title, write }: { readonly stage: Standing; readonly session: string; readonly title: string; readonly write: (session: string) => void }) {
   const { parts, went, left } = stage;
   const now = bench.use((all) => all.doing[session]);
   const [busy, setBusy] = useState(false);
@@ -311,6 +312,7 @@ function Foot({ stage, session }: { readonly stage: Standing; readonly session: 
             {t('调整预算')}
           </button>
         ) : null}
+        <SayKey session={session} title={title} alone onPress={() => write(session)} />
         {stage.stops ? (
           <button type="button" className="btn quiet small" data-act="stop" disabled={busy} onClick={act(() => actions.stop(session))}>
             {t('停止')}
@@ -326,13 +328,14 @@ function Foot({ stage, session }: { readonly stage: Standing; readonly session: 
 }
 
 /** `rows`: what of this session waits for the person, those answered a moment ago among them while they are held (`still.ts`). */
-export function Stage({ session, rows }: { readonly session: string; readonly rows: readonly WaitingRow[] }) {
+export function Stage({ session, rows, saying }: { readonly session: string; readonly rows: readonly WaitingRow[]; readonly saying: Saying }) {
   const stage = stageOf({ ...useAtWork(session), rows });
   const summary = useStore((state) => state.summaries.find((one) => one.id === session));
   const project = summary?.project ?? '';
   const branch = useGitState(project)?.branch;
   const [measure, width] = useWidth();
   const root = useRef<HTMLDivElement>(null);
+  const dropped = useDropped(session, saying.open);
   const [at, point] = useState<string | undefined>();
   const { shown, more } = shownOf(stage.nodes);
   const { went } = stage;
@@ -345,7 +348,7 @@ export function Stage({ session, rows }: { readonly session: string; readonly ro
 
   const cards = shown.map((node) => <Card key={node.key} node={node} stage={stage} session={session} project={project} at={at} point={point} most={way === 'down' && shown.filter((one) => !one.slim).length > 4 ? 1 : 3} />);
   return (
-    <section className="st-box" data-sec="stage" data-of={session} data-state={stage.state} aria-label={called(summary)} ref={measure}>
+    <section className="st-box" data-sec="stage" data-of={session} data-state={stage.state} data-to={dropped.over ? '' : undefined} aria-label={called(summary)} ref={measure} {...dropped.on}>
       <div className="st-in" data-way={way} data-many={shown.filter((one) => !one.slim).length > 4 ? '' : undefined} data-at={at === undefined ? undefined : ''} ref={root}>
         <canvas aria-hidden="true" />
         <div className="st-top">
@@ -362,7 +365,7 @@ export function Stage({ session, rows }: { readonly session: string; readonly ro
                 </>
               )}
             </small>
-            <SaidLast said={stage.person} />
+            <SaidLast said={stage.person} asks={rows.some((one) => one.kind === 'key')} />
             <span className="sr" role="status">
               {stage.state === 'waiting' ? stage.now : stage.word}
             </span>
@@ -397,7 +400,10 @@ export function Stage({ session, rows }: { readonly session: string; readonly ro
           </button>
         )}
         <Meter stage={stage} session={session} at={at} point={point} />
-        <Foot stage={stage} session={session} />
+        <div className="st-last" data-write={saying.on === session ? '' : undefined}>
+          <Foot stage={stage} session={session} title={called(summary)} write={saying.open} />
+          {saying.on === session ? <Say session={session} asks={rows[0]?.kind} leave={() => saying.leave(session)} back={() => saying.back(session)} /> : null}
+        </div>
       </div>
     </section>
   );

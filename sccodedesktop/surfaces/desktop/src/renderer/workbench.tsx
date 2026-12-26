@@ -38,6 +38,7 @@ import { openSettings } from './settings/nav.ts';
 import { staged } from './staged.ts';
 import { Stage } from './stage.tsx';
 import { StageAll } from './stageall.tsx';
+import { useSaying } from './stagesay.tsx';
 import { Clock } from './stageparts.tsx';
 import { stoodOn, viewOf, type Going, type View } from './stagerows.ts';
 import { useInside, useMinute, useStill, type Held } from './still.ts';
@@ -386,8 +387,13 @@ function Bench() {
   const into = opened.current || goes(had.into) ? had.into : undefined;
   const latest = summaries.reduce<SessionSummary | undefined>((found, one) => (one.last === undefined || one.archived !== undefined || (found !== undefined && found.last!.at > one.last.at) ? found : one), undefined);
   const ended = [...all.filter((row) => row.fresh === true), ...all].flatMap((row) => row.session ?? []);
+  const place = useRef<HTMLDivElement>(null);
+  // Kept here, it goes on in whichever of the two stages the session stands.
+  const saying = useSaying(place);
   const was = useRef<View | undefined>(undefined);
-  const view = viewOf({ into, stood, ended: latest === undefined ? ended : [...ended, latest.id], was: was.current, held: above.inside, known });
+  // Where words are being written somebody is in it, also with another window in front.
+  const written = saying.on !== undefined && (was.current === 'all' ? stood.includes(saying.on) : was.current?.session === saying.on);
+  const view = viewOf({ into, stood, ended: latest === undefined ? ended : [...ended, latest.id], was: was.current, held: above.inside || written, known });
   const on = view === undefined || view === 'all' ? undefined : view.session;
   useEffect(() => {
     opened.current = true;
@@ -400,7 +406,6 @@ function Bench() {
     staged.set({ into: session });
   }, []);
   // What had the keys may go with the press: they go to the card of the session looked at before, else to the name at the top.
-  const place = useRef<HTMLDivElement>(null);
   const keys = useRef<Element | null>(null);
   const before = useRef(on);
   // Read before each drawing too: a window behind others is told of no focus.
@@ -467,7 +472,7 @@ function Bench() {
             <h3>{heading}</h3>
             <Others rows={others} look={look} />
           </div>
-          {on === undefined ? <StageAll sessions={stood} waiting={waiting} look={look} /> : <Stage key={on} session={on} rows={its} />}
+          {on === undefined ? <StageAll sessions={stood} waiting={waiting} look={look} saying={saying} /> : <Stage key={on} session={on} rows={its} saying={saying} />}
         </div>
       )}
       <div className="b-below" {...below.on}>

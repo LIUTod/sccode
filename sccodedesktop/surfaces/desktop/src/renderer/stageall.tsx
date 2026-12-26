@@ -19,7 +19,7 @@ import { useFiles } from './inputs.ts';
 import { useWidth } from './review.ts';
 import { Rolled } from './rolled.tsx';
 import { At, Clock, Lasts, OVER, SaidLast, Steps, useAtWork, useLines, useTold } from './stageparts.tsx';
-import { Say, SayKey, useSaying } from './stagesay.tsx';
+import { Say, SayKey, useDropped, type Saying } from './stagesay.tsx';
 import { asksLeave, BESIDE, cardOf, headOf, inkOf, ROOMY, shareOf, SLIM_SESSION, wayOf, type SessionCard } from './stagerows.ts';
 import { actions, useStore } from './store.ts';
 import { counted, Wheel } from './wheel.tsx';
@@ -52,7 +52,7 @@ interface CardProps {
   readonly tell: (card: SessionCard) => void;
   /** Words are written to it here. */
   readonly writes: boolean;
-  readonly saying: Pick<ReturnType<typeof useSaying>, 'open' | 'leave' | 'back'>;
+  readonly saying: Saying;
   /** Only others are looked at (`KINDS`). */
   readonly out: boolean;
 }
@@ -63,6 +63,7 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
   useEffect(() => tell(card));
   /** Words written at the foot go here. */
   const to = foot.use((now) => now.on && now.ids.includes(session));
+  const dropped = useDropped(session, saying.open);
   /** Files wait with what is written to it. */
   const adds = useFiles(session).length > 0;
   const [stopping, setStopping] = useState(false);
@@ -93,9 +94,10 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
       data-slim={slim ? '' : undefined}
       data-at={at ? '' : undefined}
       data-named={named ? '' : undefined}
-      data-to={to ? '' : undefined}
+      data-to={to || dropped.over ? '' : undefined}
       data-write={writes ? '' : undefined}
       data-with={writes && adds ? '' : undefined}
+      {...dropped.on}
       onPointerEnter={() => point(session)}
       onPointerLeave={() => point(undefined)}
       // Pressed anywhere but on a key, in what is asked or where words are written, it opens as its name does.
@@ -170,7 +172,7 @@ const NONE: readonly WaitingRow[] = [];
 /** The head is pointed at: so is the card it is about. */
 const LEAD = ' ';
 /** `sessions`: those on it, in their places. `waiting`: all that waits for the person. */
-export function StageAll({ sessions, waiting, look }: { readonly sessions: readonly string[]; readonly waiting: readonly WaitingRow[]; readonly look: (session: string) => void }) {
+export function StageAll({ sessions, waiting, look, saying }: { readonly sessions: readonly string[]; readonly waiting: readonly WaitingRow[]; readonly look: (session: string) => void; readonly saying: Saying }) {
   const [measure, width] = useWidth();
   const root = useRef<HTMLDivElement>(null);
   const [on, point] = useState<string | undefined>();
@@ -198,7 +200,6 @@ export function StageAll({ sessions, waiting, look }: { readonly sessions: reado
     card?.scrollIntoView({ block: 'nearest' });
     card?.querySelector<HTMLElement>('.st-name')?.focus({ preventScroll: true });
   };
-  const saying = useSaying(root);
   useLines(root, cards.map((card) => ({ node: card.key, sign: card.slim ? OVER : card.sign })));
 
   const counts = KINDS.map(([kind, name]) => ({ kind, name: t(name), n: cards.filter((card) => kindOf(card) === kind).length })).filter(({ n }) => n > 0);
@@ -246,7 +247,7 @@ export function StageAll({ sessions, waiting, look }: { readonly sessions: reado
             )}
           </div>
         </div>
-        <div className="st-nodes" data-writes={saying.on === undefined ? undefined : ''}>
+        <div className="st-nodes" data-writes={saying.on !== undefined && sessions.includes(saying.on) ? '' : undefined}>
           {sessions.map((session) => (
             <One key={session} session={session} rows={rowsOf(session)} at={at === session} named={head?.kind === 'busy' && head.session === session} point={point} most={many ? 1 : 3} look={look} tell={tell} writes={saying.on === session} saying={saying} out={isOut(session)} />
           ))}

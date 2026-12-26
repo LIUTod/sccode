@@ -5,24 +5,26 @@
  * opened for it: the words go, and the card says them.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DOMAttributes, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 
+import { broughtBy, pendingOf } from './attach.tsx';
 import { lookAt, onlyTo, runs, says, useBlind } from './benchbar.ts';
 import type { WaitingRow } from './benchrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { AddKey, InputWords, useInput, usePlace, useSendKeys } from './input.tsx';
-import { filesOf, typedIn, useLeft } from './inputs.ts';
-import { useStore } from './store.ts';
+import { addFiles, filesOf, giveBack, typedIn, useLeft } from './inputs.ts';
+import { ofFolder } from './mention.ts';
+import { getState, useStore } from './store.ts';
 
-/** The key: a sign, and its words where the card is pointed at. `title`: whose card it is. */
-export function SayKey({ session, title, onPress }: { readonly session: string; readonly title: string; readonly onPress: () => void }) {
+/** The key: a sign, and its words where the card is pointed at. `title`: whose card it is. `alone`: that session has the whole stage, and this is one of its keys. */
+export function SayKey({ session, title, alone = false, onPress }: { readonly session: string; readonly title: string; readonly alone?: boolean; readonly onPress: () => void }) {
   const left = useLeft(session);
   return (
-    <button type="button" className="st-write" data-act="write" data-of={session} data-left={left ? '' : undefined} aria-label={left ? t('向「{name}」发送指令，有草稿', { name: title }) : t('向「{name}」发送指令', { name: title })} title={left ? t('发送指令（有草稿）') : t('发送指令')} onClick={onPress}>
+    <button type="button" className={alone ? 'btn quiet small' : 'st-write'} data-act="write" data-of={session} data-left={left ? '' : undefined} aria-label={left ? t('向「{name}」发送指令，有草稿', { name: title }) : t('向「{name}」发送指令', { name: title })} title={left ? t('发送指令（有草稿）') : t('发送指令')} onClick={onPress}>
       <Icon name="send" />
-      <span>{left ? t('草稿') : t('发送指令')}</span>
+      <span data-room={alone ? t('发送指令') : undefined}>{left ? t('草稿') : t('发送指令')}</span>
     </button>
   );
 }
@@ -107,7 +109,51 @@ export function Say({ session, asks, leave, back }: { readonly session: string; 
   );
 }
 
-/** Which of the cards words are written on: one at a time. What was begun on another stays in its draft. */
+/** A drag is over once nothing is heard of it for so long. */
+const GONE_MS = 600;
+/** Files let go over a session on the stage go into what is written to it there (`open`); a folder is named in the words. `over`: they are held over it. */
+export function useDropped(session: string, open: (session: string) => void): { readonly over: boolean; readonly on: Pick<DOMAttributes<HTMLElement>, 'onDragEnter' | 'onDragOver' | 'onDragLeave' | 'onDrop'> } {
+  const [over, setOver] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const end = (): void => {
+    window.clearTimeout(timer.current);
+    setOver(false);
+  };
+  // What is taken here the window does not take (`attach.tsx`).
+  const held = (event: DragEvent<HTMLElement>): void => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    setOver(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(end, GONE_MS);
+  };
+  return {
+    over,
+    on: {
+      onDragEnter: held,
+      onDragOver: held,
+      onDragLeave: (event) => event.currentTarget.contains(event.relatedTarget as Node | null) || end(),
+      onDrop(event) {
+        end();
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        const { files, folders } = broughtBy(event.dataTransfer);
+        open(session);
+        const project = getState().summaries.find((one) => one.id === session)?.project ?? '';
+        for (const place of folders) {
+          const its = ofFolder(place, project);
+          giveBack(session, { text: `${its.text} `, mentions: [its] }, { gap: ' ' });
+        }
+        if (files.length > 0) void pendingOf(files).then((more) => addFiles(session, more));
+      },
+    },
+  };
+}
+
+export type Saying = ReturnType<typeof useSaying>;
+/** On which card of the stage (`root`) words are written: one at a time. What was begun on another stays in its draft. */
 export function useSaying(root: { readonly current: HTMLElement | null }): { readonly on: string | undefined; readonly open: (session: string) => void; readonly leave: (session: string) => void; readonly back: (session: string) => void } {
   const [on, setOn] = useState<string | undefined>();
   const keysOf = (session: string): HTMLElement | null => root.current?.querySelector<HTMLElement>(`[data-act="write"][data-of="${CSS.escape(session)}"]`) ?? null;
@@ -119,7 +165,7 @@ export function useSaying(root: { readonly current: HTMLElement | null }): { rea
         const had = document.activeElement?.closest('.st-say') != null;
         flushSync(() => setOn((now) => (now === session ? undefined : now)));
         // The keys were in it: they go to the key it was opened by.
-        if (had && document.activeElement === document.body) keysOf(session)?.focus({ preventScroll: true });
+        if (had) keysOf(session)?.focus({ preventScroll: true });
       },
       // Not over what the person does by then.
       back: (session) => setOn((now) => now ?? (document.activeElement === document.body || document.activeElement === keysOf(session) ? session : undefined)),

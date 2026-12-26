@@ -88,7 +88,7 @@ button.st-name:active { transform: none; }
 .st-glow { position: absolute; inset: 0; border-radius: inherit; opacity: 0; pointer-events: none; background: radial-gradient(180px 72px at var(--gx, 50%) var(--gy, 0), color-mix(in srgb, var(--accent) 12%, transparent), transparent); }
 .st-glow::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: radial-gradient(170px 90px at var(--gx, 50%) var(--gy, 0), var(--accent), transparent); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 
-.st-full { height: 100%; display: grid; grid-template: 52px minmax(0, 1fr) 40px / minmax(0, 1fr); padding: 6px 12px; animation: st-in var(--t-slide) linear; }
+.st-full { height: 100%; display: grid; grid-template: 52px minmax(0, 1fr) 40px / minmax(0, 1fr); padding: 6px 12px; }
 .st-full > header { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; }
 /* What it used, and in its place the key that stops it, while it is pointed at. */
 .st-end { display: grid; justify-items: end; align-items: center; }
@@ -124,8 +124,8 @@ button.st-name:active { transform: none; }
 .st-card[data-state="waiting"] > .st-full { grid-template-rows: 52px minmax(0, 1fr) auto; grid-auto-rows: 40px; }
 .st-card[data-state="waiting"] > .st-full > .st-keys { padding-block: 6px; }
 
-/* One that is over: what it came to */
-.st-slim { height: 100%; display: grid; grid-template: 28px auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; padding: 12px; animation: st-in var(--t-slide) linear 120ms backwards; }
+/* One that is over: what it came to. It is there at once in the place of what stood in the card, which is never empty. */
+.st-slim { height: 100%; display: grid; grid-template: 28px auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; padding: 12px; }
 .st-said { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; align-self: start; font-size: 12px; line-height: 17px; color: var(--fg-2); overflow-wrap: anywhere; }
 .st-of { font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .st-result { height: 100%; display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; padding: 12px 16px; animation: st-in var(--t-slide) linear 120ms backwards; }
@@ -334,6 +334,16 @@ button.st-name:active { transform: none; }
 .st-say > .fn { left: var(--fn-left, 0); right: auto; width: var(--fn-wide, 100%); }
 .st-say[data-down] > .fn { top: calc(100% + 8px); bottom: auto; transform-origin: 24px 0; }
 
+/* One session alone: it stands over the facts and keys under the bar. What needs more than their height goes up over the cards, and nothing below moves. */
+.st-last { position: relative; }
+.st-last[data-write] > .st-foot { visibility: hidden; }
+.st-last > .st-say { position: absolute; z-index: 2; inset: auto 0 0; }
+.st-last > .st-say::before { background: linear-gradient(var(--sunk), var(--sunk)), var(--solid-window); }
+.st-foot [data-act="write"][data-left] { color: var(--accent); }
+/* As wide with either word: the facts beside it do not wrap anew. */
+.st-foot [data-room]::after { content: attr(data-room); display: block; height: 0; overflow: hidden; visibility: hidden; }
+.st-box[data-to] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+
 /* Side by side the card stays as high as it is, the step under way in sight over the words; files take the place of the step. What needs more than that makes all of the cards higher. */
 .st-in[data-all]:not([data-way="down"]) .st-nodes[data-writes] { height: auto; min-height: 244px; }
 .st-in[data-all]:not([data-way="down"]) .st-nodes[data-writes] > .st-card:not([data-write]) { contain: size; }
@@ -387,10 +397,10 @@ button.st-name:active { transform: none; }
   .st-in[data-all][data-way="down"] .st-card[data-write] > .st-say { grid-row: 2; margin: 0 8px 8px; }
 }
 :root[data-still] :is(.wheels > i::before, .st-card, .st-bar > i, .st-share > i) { transition: none; }
-:root[data-still] :is(.st-card, .st-full, .st-slim, .st-result, .st-say::before, .st-say > *) { animation: none; }
+:root[data-still] :is(.st-card, .st-result, .st-say::before, .st-say > *) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .wheels > i::before, .st-card, .st-bar > i, .st-share > i { transition: none; }
-  .st-card, .st-full, .st-slim, .st-result, .st-say::before, .st-say > :not(.fn) { animation: none; }
+  .st-card, .st-result, .st-say::before, .st-say > :not(.fn) { animation: none; }
 }
 @media (forced-colors: active) {
   .st-box, .st-card, .st-lead { border: 1px solid CanvasText; }
