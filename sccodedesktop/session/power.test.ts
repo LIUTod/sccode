@@ -161,6 +161,86 @@ describe('the power goes', () => {
     );
   }, 12 * LONG_MS);
 
+  it('whatever is pressed meanwhile, on a disk now quick and now slow: no word is gone or there twice, none is left waiting for a turn that is over, and each was asked with if its turn was done', async () => {
+    const press = fc.record({ does: fc.constantFrom('say', 'say', 'say', 'later', 'stop', 'now', 'unsay', 'model', 'undo', 'open again'), after: fc.constantFrom(0, 0, 1, 3, 8, 20) });
+    await fc.assert(
+      fc.asyncProperty(fc.array(press, { minLength: 4, maxLength: 16 }), fc.infiniteStream(fc.constantFrom('end', 'end', 'write', 'shell')), fc.infiniteStream(fc.constantFrom(0, 0, 2, 9, 25)), async (presses, does, waits) => {
+        const dir = root();
+        const project = join(dir, 'project');
+        mkdirSync(project);
+        const home = openHome(join(dir, '.sccode'), APP_SEED);
+        let session: Session | undefined;
+        /** Words told as said, and not taken back. */
+        const words = new Set<string>();
+        const wrong: string[] = [];
+        const { io, look } = powered(
+          () => (session === undefined ? join(dir, 'none') : session.folder.records),
+          (kept) => {
+            const later = join(session!.folder.dir, 'later.json');
+            const there = `${existsSync(later) ? readFileSync(later, 'utf8') : ''}${kept.toString('utf8')}`;
+            for (const one of words) if (!there.includes(one)) wrong.push(`"${one}" is gone`);
+          },
+          () => waits.next().value,
+        );
+        const asked: string[] = [];
+        const model: Model = {
+          async ask(request, signal) {
+            asked.push(JSON.stringify(request.messages));
+            await new Promise((done) => setTimeout(done, waits.next().value));
+            const next: 'end' | 'write' | 'shell' = does.next().value;
+            return signal.aborted ? { ...said('Half'), finish: 'stopped' } : next === 'end' ? said('Done.') : said('', [DOES[next](`mark${String(asked.length)}`)]);
+          },
+        };
+        const start = (id?: string): Session => {
+          const one = openSession({ home, project, ...(id === undefined ? {} : { id }), model, modelName: 'one', confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', snapshots: false, mode: 'trust', io });
+          open.push(one);
+          return one;
+        };
+        session = start();
+        let count = 0;
+        for (const { does: one, after } of presses) {
+          // What was pressed before is under way by then: a window sends no two in the same step.
+          await new Promise((done) => setTimeout(done, after));
+          const word = `word-${String((count += 1))}.`;
+          if (one === 'say') void session.send(word);
+          else if (one === 'later') session.sayLater(word);
+          else if (one === 'stop') session.stop();
+          else if (one === 'now') session.hearNow();
+          else if (one === 'model') session.setModel(model, word);
+          else if (one === 'undo') await session.undo(Math.max(0, session.lines().filter((line) => line.kind === 'turn-start').length - 1));
+          else if (one === 'unsay') {
+            const at = session.spoken().at(-1)?.at;
+            const back = at === undefined ? undefined : session.unsay(at);
+            if (back !== undefined) words.delete(back.text);
+          } else {
+            const { id } = session;
+            await session.close();
+            session = start(id);
+          }
+          if (one === 'say' || one === 'later') words.add(word);
+          look();
+        }
+        let still = 0;
+        await until(() => ((still = session!.running ? 0 : still + 1), still > 5), LONG_MS);
+        // None is still on its way with nothing at work to take it.
+        expect(session.spoken()).toEqual([]);
+        await session.close();
+        look();
+        expect(wrong).toEqual([]);
+        const { lines } = readRecord(session.folder);
+        expect(check(lines)).toEqual({ broken: [], unfinished: false });
+        const inRecord = lines.flatMap((line) => (line.kind === 'said' && line.who === 'person' ? [{ line: line.line, text: line.text ?? '' }] : []));
+        const all = [...inRecord, ...session.later()].map(({ text }) => text).join('\n');
+        expect([...words].filter((one) => all.split(one).length !== 2)).toEqual([]);
+        for (const { line, text } of inRecord) {
+          const end = lines.slice(line).find((one) => one.kind === 'turn-end');
+          if (end?.kind === 'turn-end' && end.reason === 'done') for (const one of text.split('\n\n')) expect(asked.some((request) => request.includes(one)), `${one} was asked with`).toBe(true);
+        }
+      }),
+      { numRuns: 20 },
+    );
+  }, 12 * LONG_MS);
+
   it('lines written together are made sure of together, and none before it is', async () => {
     const dir = root();
     let flushes = 0;
