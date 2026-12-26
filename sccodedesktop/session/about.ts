@@ -68,13 +68,14 @@ export const TOPICS: readonly Topic[] = [
     name: 'conversation',
     says: 'sessions: words sent meanwhile, side questions, a full context, names, history, forks',
     lines: () => [
-      'What the person sends while you work joins the turn before its next step (what only waits by then, for commands and members, is let go of and goes on in the background), or waits until it ends, as they choose. Files and pictures can go with it, and @ names a file, a folder, a session or a note.',
+      'What the person sends while you work joins the turn before its next step (what only waits by then, for commands and members, is let go of and goes on in the background), or waits until it ends, as they choose; one that waits has 「立即插入 / Insert now」 and 「撤回 / Take back」. Files and pictures can go with it, and @ names a file, a folder, a session or a note.',
+      '/stop, or Esc twice, stops the turn. /find looks for words in the conversation, /copy copies your last answer; from the fourth turn on the turns are listed at its left, to go to one. While the network is away a turn waits, about ten minutes, and goes on by itself.',
       '/btw, 「顺便问 / Side question」: answered beside the conversation, also while you work, by reading only; it does not enter the conversation.',
       'When the context is nearly full you write a handoff that takes the place of what was before; /compact does it at once, and what is typed after it is kept in mind. The record stays whole, and recall finds what was in it.',
       'A session is named by itself, after the first thing asked in it that says what it is about; a name the person gives stays.',
       `「会话 / Sessions」 (/resume): every session, to open, rename, pin, archive or delete; a deleted one can be brought back for ${String(TRASH_DAYS)} days. Its field finds what was said in any of them, and notes, projects, functions and settings by name.`,
       '/fork begins another session with the conversation so far, /new an empty one, /clear one in the place of this; /export writes the conversation as Markdown.',
-      'Sessions work side by side, each in its tab. 「工作台 / Workbench」 shows what runs, what waits for the person and what ended meanwhile.',
+      'Sessions work side by side, each in its tab. 「工作台 / Workbench」 shows every session at work with its steps and members as they go, what waits for the person, answered there, and what ended meanwhile.',
     ],
   },
   {
@@ -83,7 +84,7 @@ export const TOPICS: readonly Topic[] = [
     lines: ({ home }) => {
       const { keeps, looks } = settingsOf(home);
       return [
-        'Notes are about the person, about how the two of you work in any project, or about one project; each has its day, its kind, and the person\'s words or the files it rests on. You keep one with remember, at once.',
+        'Notes are about the person, about how the two of you work in any project, or about one project; each has its day, its kind, and the person\'s words or the files it rests on. You keep one with remember, at once; the person has you do it with /remember.',
         `By itself, once a session has been quiet for ${String(QUIET_MS / 60_000)} minutes, sccode has a model look back over it and keeps up to ${String(MOST_DRAFTS)} notes (「自动记录笔记 / Keep notes automatically」 in 「设置 / Settings」). ${keeps}.`,
         'By itself, once a night after 3:00 when the notes changed, sccode has them tidied: a note is moved to the file it belongs in, those that say the same are merged, one that no longer holds is retired. No word is changed; what the person wrote is never merged away or retired, a correction only retired when a later note in their own words takes its place. It can also be begun by hand.',
         `The notes about the person, the two of you and this project are told as a session begins, up to ${count(NOTES_CHARACTERS)} characters, the person's own first. recall finds all the others, those of other projects and the retired, and what was said in earlier sessions.`,
@@ -115,7 +116,7 @@ export const TOPICS: readonly Topic[] = [
       `「${MODE_NAMES.careful}」: every change, command, act on a page, line typed into a program and address reached asks first, unless a rule of theirs answers. Reading files does not, nor, where the system shuts commands in, do commands that only look.`,
       `「${MODE_NAMES.ask}」: work in the project does not ask, nor does looking at what is beyond this computer. What writes outside the project, runs outside the system's lock, changes something beyond this computer (a push, another machine, an MCP server) or is set up to run later does.`,
       `「${MODE_NAMES.trust}」: nothing asks but a project's own MCP servers, the first time.`,
-      `「${MODE_NAMES['read-only']}」: nothing is written and nothing leaves this computer. It is not among the ones offered in the window; a scheduled task can be set to it.`,
+      `「${MODE_NAMES['read-only']}」: the project and caches are not written, and nothing is changed beyond this computer; pages can still be searched for and read. It is not among the ones offered in the window; a scheduled task can be set to it.`,
       `In every mode but 「${MODE_NAMES.trust}」 a file that holds keys is opened only with their yes, and what cannot be taken back (deleting what an undo does not bring back, a force push, a dropped database, publishing) asks each time, whatever the rules.`,
       'In every mode sccode\'s home stays closed to tools, but for your skills, and a rule of the person\'s that forbids something holds.',
       'On the card the person answers 「批准 / Approve」, 「本会话批准 / Approve for this session」, 「始终批准 / Always approve」, which keeps a rule, or 「拒绝 / Deny」. 「规则 / Rules」 in 「设置 / Settings」 has them all.',
@@ -145,7 +146,7 @@ export const TOPICS: readonly Topic[] = [
     name: 'members',
     says: 'agents you give part of a task to',
     lines: () => [
-      'member gives a task to an agent with a session of its own: your tools without member and seed, the same mode, budget and stop. Several work at once; one can have another model, this conversation, or a folder of its own. It answers once, and can be sent on later by its name.',
+      'member gives a task to an agent with a session of its own: your tools without todo, seed and member, the same mode, budget and stop. Several work at once; one can have another model, this conversation, or a folder of its own. It answers once, and can be sent on later by its name.',
       'member.list says how each stands, for how long it worked and what it used (new tokens, and apart from them those read again from the cache); member.stop stops one.',
       '「成员 / Members」 (/agents) shows the person each one\'s work as it goes, where they can add words for it. Closing or stopping the session stops them.',
     ],
@@ -182,14 +183,18 @@ export const TOPICS: readonly Topic[] = [
     lines: () => [
       'The person connects models in 「设置 / Settings」 (/providers). You cannot read or use the keys. /model and /think choose for a session, from the next request on.',
       '「默认模型 / Default model」 is for new sessions; 「后台模型 / Background model」 for names, notes, drafts and other work of sccode\'s own; 「备用模型 / Fallback model」 goes on with a turn when the session\'s own keeps failing.',
-      '「上下文和预算 / Context and budget」 (/context): how full the context is and of what, and a budget of tokens for the session, members included, at which it stops. 「用量 / Usage」 (/usage): tokens by day, model, project and session. Tokens only: sccode knows no prices.',
+      '「上下文和预算 / Context and budget」 (/context): how full the context is and of what, and a budget of tokens for the session, members included, at which it stops. 「用量 / Usage」 (/usage): tokens by day, model, project and session. sccode knows no prices; of some services the window for usage shows what is left in the account (「余额 / Balance」).',
     ],
   },
   {
     name: 'settings',
     says: 'the settings, updates, import and export, where everything is kept',
     lines: ({ home }) => [
-      '「设置 / Settings」 (/settings) is the person\'s alone. 「通用 / General」: language, keys (/shortcuts), notifications, running on with the window closed, at login, keeping awake. 「外观 / Appearance」: theme (/theme), wallpaper and how much of it shows, sizes. 「模型 / Models」. 「权限 / Permissions」: the mode of new sessions, rules. 「记忆 / Memory」: what sccode keeps, looks up and changes by itself. 「数据 / Data」: 「导入 / Import」 (sessions had with other agents on this computer, and the notes and skills of an earlier sccode), 「导出全部数据 / Export all data」, storage. 「关于 / About」: updates, and 「本机环境 / This computer」, whether the sandbox, Git, Python and a browser are there (/doctor).',
+      '「设置 / Settings」 (/settings) is the person\'s alone. 「通用 / General」: the window\'s language, the key that sends and all others (/shortcuts), notifications when something waits or a turn ends, an icon by the clock with a small window, running on with the window closed, at login, keeping awake.',
+      '「外观 / Appearance」: 「主题 / Theme」 (/theme), 「强调色 / Accent color」, wallpaper (one for each theme, how it lies, how much of it shows, the shade over it), sizes of the window, the conversation and code, spacing, 「减少动态效果 / Reduce motion」, the system\'s title bar (Linux).',
+      '「模型 / Models」 connects models and has those for each use, and thinking for new sessions. 「权限 / Permissions」: the mode of new sessions, 「规则 / Rules」. 「记忆 / Memory」: what sccode keeps, looks up and changes by itself.',
+      '「数据 / Data」: 「从其他平台导入 / Import from other apps」 (sessions, model connections, MCP servers, skills and schedules of other agents on this computer), 「导出全部数据 / Export all data」, the room it takes.',
+      '「关于 / About」: the version and updates, 「本机环境 / This computer」 (/doctor), whether the sandbox, Git, Python and a browser are there, and facts to send with a report. A new version is fetched by itself unless that is off, previews only for who asks for them; then 「更新 / Update」 stands over the settings at the left: now, not for a day, or no more such reminders (「更新提醒 / Update reminders」 turns them on again).',
       `Sessions, notes, skills and settings are files on this computer, in ${home.root}. What leaves it goes to the model services the person connected and to the pages and services used in a task; sccode also asks for its updates and the public list of models.`,
       '/help lists the commands of the input.',
     ],
