@@ -111,5 +111,7 @@ export const walk: AreaWalk = {
     ]);
     closeSmallWindow();
     await actions.ask({ kind: 'remove-schedule', schedule: saved.schedule.id });
+    // A session in front again: a workbench that stays open keeps in their places those that ended meanwhile.
+    await actions.newSession(bridge.selftestProject);
   },
 };
