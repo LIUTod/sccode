@@ -3,8 +3,8 @@
  * out without touching any, and the same done. Both come from one reading, so what is done is what was said.
  */
 
-import { existsSync, lstatSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
 import type { Change, Line, UndoFact } from '@sccode/home/format';
@@ -136,6 +136,8 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
   const { snapshots } = session;
   /** A file as it is now, named the way `like` is: a kept content's hash, or the snapshot store's name for it. */
   const nameNow = async (path: string, like: string | undefined): Promise<string | undefined> => {
+    // Where a folder stands there is no file.
+    if (isFolder(path)) return undefined;
     if (like?.startsWith('git:') === true && snapshots !== undefined) return snapshots.refOf(path);
     const opened = readRegular(path, [], Number.MAX_SAFE_INTEGER);
     return opened.kind === 'missing' ? undefined : opened.kind === 'file' ? `files/${hashOf(opened.bytes)}` : 'not a regular file';
@@ -225,6 +227,13 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
         },
       });
     }
+    // A folder in the place of a file that comes back goes when all that is in it does; one that holds anything else stays.
+    const goes = new Set(files.flatMap(({ path, to: ref, planned }) => (ref === undefined && planned.kept === undefined ? [path] : [])));
+    for (const [n, file] of files.entries()) {
+      if (file.to === undefined || file.planned.kept !== undefined || !isFolder(file.path) || !holdsOther(file.path, goes)) continue;
+      const { unsure: _, ...planned } = file.planned;
+      files[n] = { ...file, planned: { ...planned, kept: 'changed' } };
+    }
     files.sort((a, b) => (a.path < b.path ? -1 : 1));
     // Turns without both snapshots: what commands changed in them cannot be put back, and that is said.
     const { members, jobs } = session.working;
@@ -268,6 +277,8 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
         else if (reason === undefined) going.push(file);
         else kept.push({ path: file.path, why: WHY[reason], reason });
       }
+      // What goes, first: a folder may stand where a file was.
+      going.sort((a, b) => Number(a.to !== undefined) - Number(b.to !== undefined));
       for (let at = 0; at < going.length; at += AT_ONCE) {
         const some = going.slice(at, at + AT_ONCE);
         const contents = (await snapshots?.contents(some.flatMap((file) => (file.to?.startsWith('git:') === true ? [file.to] : [])))) ?? new Map<string, Buffer>();
@@ -279,6 +290,7 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
           else kept.push({ path, why: refused, reason: 'refused' });
         }
       }
+      restored.sort();
       kept.sort((a, b) => (a.path < b.path ? -1 : 1));
       return { restored, kept, ...(plan.partial === undefined ? {} : { partial: plan.partial }) };
     },
@@ -310,8 +322,56 @@ function leftByHands(lines: readonly Line[], turns: readonly number[], worked: r
   return left;
 }
 
+/** Whether a folder stands there; of what cannot be looked at, not. */
+function isFolder(path: string): boolean {
+  try {
+    return lstatSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+/** What the system puts in a folder somebody looked at. */
+const BY_THE_SYSTEM: ReadonlySet<string> = new Set(['.DS_Store', 'Thumbs.db']);
+/** Whether there is a file in a folder besides these; one that cannot be read is taken to have one. */
+function holdsOther(folder: string, these: ReadonlySet<string>): boolean {
+  try {
+    return readdirSync(folder, { withFileTypes: true }).some((entry) => {
+      const path = join(folder, entry.name);
+      return entry.isDirectory() ? holdsOther(path, these) : !these.has(path) && !BY_THE_SYSTEM.has(entry.name);
+    });
+  } catch {
+    return true;
+  }
+}
+/** Makes room for a file: a folder without files in it goes from its place. Why there is none, when there is not. */
+function room(path: string): string | undefined {
+  const away = (folder: string): void => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (entry.isDirectory()) away(join(folder, entry.name));
+      else if (BY_THE_SYSTEM.has(entry.name)) rmSync(join(folder, entry.name), { force: true });
+    }
+    // Only an empty one goes this way: a file that came in the meantime stays.
+    rmdirSync(folder);
+  };
+  try {
+    for (let at = dirname(path); at !== dirname(at); at = dirname(at)) {
+      const there = statSync(at, { throwIfNoEntry: false });
+      if (there?.isDirectory() === true) break;
+      if (there !== undefined) return 'a file is in the place of its folder';
+    }
+    if (!isFolder(path)) return undefined;
+    if (holdsOther(path, new Set())) return 'a folder with other files in it is in its place';
+    away(path);
+    return undefined;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
 /** A file put as it was; why not, when it cannot be. `runs`: whether it can be run, when that is known; else as it is now. */
 export async function putInPlace(path: string, content: Buffer, places: Lock['places'], runs?: boolean): Promise<string | undefined> {
+  const none = room(path);
+  if (none !== undefined) return none;
   const opened = readRegular(path, [], Number.MAX_SAFE_INTEGER);
   // A link in its place goes: the file is put back beside it and renamed over it, never written through it.
   const was = opened.kind === 'file' ? opened.mode : undefined;
@@ -332,6 +392,8 @@ export function removed(path: string): string | undefined {
 
 /** A link put back where it was; why not, when it cannot be. */
 export function relinked(path: string, target: string): string | undefined {
+  const none = room(path);
+  if (none !== undefined) return none;
   try {
     rmSync(path, { force: true });
     symlinkSync(target, path);

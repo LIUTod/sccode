@@ -2,7 +2,7 @@
 
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -33,7 +33,10 @@ function setup(answers: (Answer | ((request: Request) => Promise<Answer>))[], fi
   const home = openHome(join(root, '.sccode'), APP_SEED);
   const project = real(join(root, 'project'));
   mkdirSync(project);
-  for (const [path, content] of Object.entries(files)) writeFileSync(join(project, path), content);
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(project, path)), { recursive: true });
+    writeFileSync(join(project, path), content);
+  }
   const model: Model = {
     async ask(request) {
       const next = answers.shift();
@@ -187,6 +190,87 @@ describe('what a file is besides its contents', () => {
     expect(readlinkSync(at('link'))).toBe('target.txt');
     expect(read('link')).toBe('t\n');
     expect(existsSync(at('other')) || existsSync(at('made'))).toBe(false);
+  });
+});
+
+// Windows has no such permissions, and an administrator is stopped by none.
+describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a folder that cannot be looked into', () => {
+  it('its file is left, and the others go back', async () => {
+    const { session, at, read } = setup([run('echo 2 > shut/a.txt; echo 2 > b.txt'), done], { 'shut/a.txt': '1\n', 'b.txt': '1\n' });
+    await session.send('one');
+    chmodSync(at('shut'), 0o000);
+    try {
+      expect(await session.undo(0)).toEqual({ restored: [at('b.txt')], kept: [{ path: at('shut/a.txt'), why: expect.any(String), reason: 'gone' }] });
+    } finally {
+      chmodSync(at('shut'), 0o755);
+    }
+    expect([read('shut/a.txt'), read('b.txt')]).toEqual(['2\n', '1\n']);
+  });
+});
+
+describe('a file and a folder, one put in the place of the other', () => {
+  const toFolder = run('rm docs && mkdir -p docs/deep && echo 1 > docs/one.txt && echo 2 > docs/deep/two.txt');
+  const toFile = run('rm -r docs && echo new > docs');
+  const FOLDER = { 'docs/one.txt': '1\n', 'docs/deep/two.txt': '2\n' };
+
+  it('a folder where a file was: it goes with all that was made in it, and the file is back; undone and done again too', async () => {
+    const { session, at, read, told } = setup([toFolder, done], { docs: 'one file\n' });
+    await session.send('one');
+    expect(told(await session.planUndo(0))).toEqual(['docs: recreate, turn 1, a command', 'docs/deep/two.txt: remove, turn 1, a command', 'docs/one.txt: remove, turn 1, a command']);
+    const all = [at('docs'), at('docs/deep/two.txt'), at('docs/one.txt')];
+    expect(await session.undo(0)).toEqual({ restored: all, kept: [] });
+    expect(read('docs')).toBe('one file\n');
+    expect(session.lines().at(-1)).toMatchObject({ kind: 'undo', restored: all });
+    expect(await session.undo(1)).toEqual({ restored: all, kept: [] });
+    expect([read('docs/one.txt'), read('docs/deep/two.txt')]).toEqual(['1\n', '2\n']);
+    // What the system leaves in a folder that was looked at is nobody's.
+    writeFileSync(at('docs/.DS_Store'), 'seen');
+    expect(await session.undo(0)).toEqual({ restored: all, kept: [] });
+    expect(read('docs')).toBe('one file\n');
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('a file where a folder was: the folder is back with all that was in it; undone and done again too', async () => {
+    const { session, at, read, told } = setup([toFile, done], FOLDER);
+    await session.send('one');
+    expect(told(await session.planUndo(0))).toEqual(['docs: remove, turn 1, a command', 'docs/deep/two.txt: recreate, turn 1, a command', 'docs/one.txt: recreate, turn 1, a command']);
+    const all = [at('docs'), at('docs/deep/two.txt'), at('docs/one.txt')];
+    expect(await session.undo(0)).toEqual({ restored: all, kept: [] });
+    expect([read('docs/one.txt'), read('docs/deep/two.txt')]).toEqual(['1\n', '2\n']);
+    expect(await session.undo(1)).toEqual({ restored: all, kept: [] });
+    expect(read('docs')).toBe('new\n');
+    expect(await session.undo(0)).toEqual({ restored: all, kept: [] });
+    expect([read('docs/one.txt'), read('docs/deep/two.txt')]).toEqual(['1\n', '2\n']);
+  });
+
+  it('a folder the person has put something of their own in stays with it, asked for or not; the file that has no place is said, and is back once the folder is free', async () => {
+    const { session, at, read, told } = setup([toFolder, done], { docs: 'one file\n' });
+    await session.send('one');
+    writeFileSync(at('docs/deep/mine.md'), 'their words\n');
+    expect(told(await session.planUndo(0))).toEqual(['docs: recreate, turn 1, a command, kept: changed', 'docs/deep/two.txt: remove, turn 1, a command', 'docs/one.txt: remove, turn 1, a command']);
+    const made = [at('docs/deep/two.txt'), at('docs/one.txt')];
+    expect(await session.undo(0)).toEqual({ restored: made, kept: [{ path: at('docs'), why: expect.any(String), reason: 'changed' }] });
+    expect([read('docs/deep/mine.md'), existsSync(at('docs/one.txt'))]).toEqual(['their words\n', false]);
+    // The folder stands: there is no file to take away.
+    expect(await session.undo(1)).toEqual({ restored: made, kept: [] });
+    expect(await session.undo(0, [at('docs')])).toEqual({ restored: made, kept: [{ path: at('docs'), why: 'a folder with other files in it is in its place', reason: 'refused' }] });
+    expect(read('docs/deep/mine.md')).toBe('their words\n');
+    await session.undo(1);
+    rmSync(at('docs/deep/mine.md'));
+    expect((await session.undo(0)).kept).toEqual([]);
+    expect(read('docs')).toBe('one file\n');
+  });
+
+  it('a file the person has written in since stays; those of the folder have no place then, and are said; it goes when they say so', async () => {
+    const { session, at, read } = setup([toFile, done], FOLDER);
+    await session.send('one');
+    writeFileSync(at('docs'), 'their words\n');
+    const inside = [at('docs/deep/two.txt'), at('docs/one.txt')];
+    expect(await session.undo(0)).toMatchObject({ restored: [], kept: [{ path: at('docs'), reason: 'changed' }, ...inside.map((path) => ({ path, why: 'a file is in the place of its folder', reason: 'refused' }))] });
+    expect(read('docs')).toBe('their words\n');
+    await session.undo(1);
+    expect(await session.undo(0, [at('docs')])).toEqual({ restored: [at('docs'), ...inside], kept: [] });
+    expect([read('docs/one.txt'), read('docs/deep/two.txt')]).toEqual(['1\n', '2\n']);
   });
 });
 
