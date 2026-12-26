@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { belongsTo, readLines, rebuild, type Line, type Part, type SessionFact, type ShownPage } from '@sccode/home/format';
 import { AGENT } from '@sccode/home/identity';
-import { addRule, BadSettings, changeModels, defaultHome, due, homeModels, lastTurn, listSessions, removeRule, settleAfterSleep, markMissed, markRan, openHistory, openHome, readRecord, readSchedules, removeSchedule, openSearch, sessionFolder, type Home, type Models, type ModelSettings, keepSession, localZone, noteRun, readRuns, type ReadRecord, type Rule, type RulesNow, type Schedule } from '@sccode/home/store';
+import { addRule, BadSettings, changeModels, defaultHome, due, homeModels, lastTurn, listSessions, removeRule, rulesNow, settleAfterSleep, markMissed, markRan, openHistory, openHome, readRecord, readSchedules, removeSchedule, openSearch, sessionFolder, type Home, type Models, type ModelSettings, keepSession, localZone, noteRun, readRuns, type ReadRecord, type Rule, type RulesNow, type Schedule } from '@sccode/home/store';
 import { browserOn, defaultShell, describeRule, endAsked, findConfinement, findPython, keep, onPath, personsEnvironment, Terminals, textIn, type Confinement, type Environment, type Mode, real } from '@sccode/hands';
 import type { Cost, Model } from '@sccode/kernel';
 import { endedBy, openAllowance, spentThen } from './allowance.ts';
@@ -50,7 +50,7 @@ import { describeEvery, nameOf, scheduleView } from './schedule.ts';
 import { empty, shelfOf, summaryOf, titles } from './summary.ts';
 import { noteSpent, readSpent, usageOf } from './usage.ts';
 import { openAreas } from './requests/index.ts';
-import { rulesAnswer, wrongIn } from './requests/settings.ts';
+import { wrongIn } from './requests/settings.ts';
 import { sidesOf } from './side.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
 import { standInFrom } from './standin.ts';
@@ -327,7 +327,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     });
   };
 
-  /** What of the rules file was found wrong last, as a session read it for a step: told when it is otherwise. */
+  /** What of the rules file was found wrong last, as a session read it for a step or a window asked for it: told when it is otherwise. */
   let wrongRules = '{}';
   const rulesRead = (now: RulesNow): void => {
     const wrong = wrongIn(now);
@@ -1292,7 +1292,10 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
           case 'rules':
             try {
               if (request.remove !== undefined) removeRule(home, request.remove);
-              return { id, ok: true, ...rulesAnswer(home) };
+              const now = rulesNow(home);
+              // What this window has from the answer is what the next step's reading is held against.
+              rulesRead(now);
+              return { id, ok: true, rules: now.rules, ...wrongIn(now) };
             } catch (error) {
               return { id, ok: true, rules: [], problem: error instanceof Error ? error.message : String(error) };
             }

@@ -88,7 +88,7 @@ const FIELDS: readonly (keyof ConnectionSettings)[] = ['protocol', 'model', 'bas
 /** What of the rules file cannot be used, to be told; nothing when all of it can. */
 export const wrongIn = ({ path, bad, problem }: RulesNow): RulesWrong => (problem !== undefined ? { path, problem } : bad.length > 0 ? { path, bad } : {});
 /** The person's rules as they are answered. */
-export function rulesAnswer(home: Home): { readonly rules: readonly Rule[] } & RulesWrong {
+function rulesAnswer(home: Home): { readonly rules: readonly Rule[] } & RulesWrong {
   const now = rulesNow(home);
   return { rules: now.rules, ...wrongIn(now) };
 }

@@ -116,4 +116,18 @@ describe('a rules file with something wrong in it', () => {
     expect(told()).toHaveLength(2);
     expect(told()[1]).toEqual({ notice: 'rules' });
   });
+
+  it('found by a window that asked, no session having read it: mended, the window is told that nothing is wrong any more', async () => {
+    const { ask, go, write, told } = await setup(`{ "rules": [${DENY}] }`, [forbidden]);
+    write(`{ "rules": [${DENY},] }`);
+    const problem = expect.stringContaining('rules.json') as string;
+    expect(await ask({ kind: 'rules' })).toMatchObject({ rules: [], problem });
+    write(`{ "rules": [${DENY}] }`);
+    await go();
+    expect(told()).toMatchObject([{ problem }, {}]);
+    expect(told().at(-1)).toEqual({ notice: 'rules' });
+    // Asked for again, it is as it was told.
+    expect(await ask({ kind: 'rules' })).not.toHaveProperty('problem');
+    expect(told()).toHaveLength(2);
+  });
 });
