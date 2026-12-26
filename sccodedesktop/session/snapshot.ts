@@ -33,7 +33,7 @@ import type { Environment, Lost } from '@sccode/hands';
 // By itself: the desktop's main process has this file too, and takes in none of the hands.
 import { holdsKeys, keysUnder } from '@sccode/hands/secrets';
 import type { SnapshotFact } from '@sccode/home/format';
-import { behind, EMPTY_TO_GIT, enter, gitAlone, linksIn, linkText, LONG_PATHS, nestedOf, oneThread, passingBy, restsFor, Round, STAGED, tookTooLong, wasInTime } from '@sccode/home/store';
+import { behind, EMPTY_TO_GIT, enter, gitAlone, linksIn, linkText, LONG_PATHS, nestedOf, onDisk, oneCase, oneThread, passingBy, restsFor, Round, sameLetters, STAGED, tookTooLong, wasInTime } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 
 import { INSTRUCTION_NAMES, instructedIn } from './instructed.ts';
@@ -209,6 +209,17 @@ const UNFLUSHED: readonly string[] = ['-c', 'core.fsync=-loose-object'];
  * there, in the system's settings, which are not read here. Elsewhere it says nothing.
  */
 const BY_FOLDER: readonly string[] = ['-c', 'core.fscache=true'];
+/** Whether git takes names that differ in case for one. */
+const inOneCase = (is: boolean): readonly string[] => ['-c', `core.ignorecase=${String(is)}`];
+
+/** Git on a Mac joins the marks of letters to them, whatever the disk has (`é`, `が`): a name of its as the disk has it, which is how the hands record it. */
+function asOnDisk(path: string): string {
+  if (process.platform !== 'darwin' || path.normalize('NFD') === path) return path;
+  const has = onDisk(path);
+  return sameLetters(has, path) ? has : path;
+}
+/** And a name of the disk's as git has it. */
+const asInGit = (name: string): string => (process.platform === 'darwin' ? name.normalize('NFC') : name);
 
 interface Ran {
   readonly code: number | null;
@@ -331,6 +342,13 @@ export function openSnapshots(store: string, project: string, { folders = () => 
     const index = join(store, root === project ? 'index' : `index-${createHash('sha256').update(root).digest('hex').slice(0, 16)}`);
     return { root, index, glance: `${index}-glance` };
   };
+  /** Of each folder, whether its disk takes names that differ in case for one: asked of that disk, as git looks at the store's. */
+  const cases = new Map<string, boolean>();
+  const caseOf = (root: string): boolean | undefined => {
+    const known = cases.get(root) ?? oneCase(root);
+    if (known !== undefined) cases.set(root, known);
+    return known;
+  };
   /** Repositories in a folder, as each index of the store has them: read with one snapshot, for the next `add` to pass by. */
   const links = new Map<string, readonly string[]>();
   /** What an index holds, as a tree: known until something is put into it. */
@@ -365,9 +383,10 @@ export function openSnapshots(store: string, project: string, { folders = () => 
   /** `round`: what it is a part of, which says how long it may take; without one it is a question of its own. */
   const git = async (args: readonly string[], input?: Buffer | string, at: { readonly root: string; readonly index?: string } = { root: project }, round?: Round): Promise<Ran> => {
     const its = await env();
+    const oneOf = caseOf(at.root);
     return new Promise((done) => {
       if (closed || round?.ended !== undefined) return done({ code: null, out: Buffer.alloc(0), err: round?.ended ?? 'the session is closed' });
-      const child = spawn(gitAlone(its), [...LONG_PATHS, ...UNFLUSHED, ...BY_FOLDER, ...oneThread(at.root), '-c', `core.excludesFile=${leftFile(at.root)}`, ...args], {
+      const child = spawn(gitAlone(its), [...LONG_PATHS, ...UNFLUSHED, ...BY_FOLDER, ...oneThread(at.root), '-c', `core.excludesFile=${leftFile(at.root)}`, ...(oneOf === undefined ? [] : inOneCase(oneOf)), ...args], {
         cwd: at.root,
         env: {
           ...its,
@@ -518,18 +537,55 @@ export function openSnapshots(store: string, project: string, { folders = () => 
     return true;
   };
 
-  /** Undefined: git could not say. */
-  const lookAt = async (at: At, passing: readonly string[], round: Round): Promise<Look | undefined> => {
+  /** What git leaves out of a folder now (NUL-separated, folders ending in `/`), as the project's `.gitignore` and the store's own list say. */
+  const leavesOut = async (at: At, round: Round): Promise<Buffer> => {
+    const listed = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], undefined, at, round);
+    if (listed.code !== 0) throw new Error(listed.err);
+    return listed.out;
+  };
+  /**
+   * Of files whose names are new, those the index has under a name in another case: that name goes from it, as it did
+   * from the disk. Their new names; from `names` goes what is not new but left out, which git minds the case of here.
+   */
+  const recased = async (at: At, names: Map<string, string>, hidden: () => Promise<Buffer>, round: Round): Promise<ReadonlySet<string>> => {
+    const fresh = (): string[] => [...names].flatMap(([name, mark]) => (mark === '?' ? [name] : []));
+    if (fresh().length === 0) return new Set();
+    const isHidden = hides((await hidden()).toString('utf8').split('\0').filter((entry) => entry !== ''));
+    for (const name of fresh()) if (isHidden(name)) names.delete(name);
+    const others = new Map(fresh().map((name) => [name.replace(/\/$/, '').toLowerCase(), name]));
+    if (others.size === 0 || !existsSync(at.index)) return new Set();
+    const is = (name: string): string => {
+      const { dev, ino } = lstatSync(join(at.root, name), { bigint: true, throwIfNoEntry: false }) ?? {};
+      return `${String(dev)} ${String(ino)}`;
+    };
+    const kept = (await git(['ls-files', '-z', '--cached'], undefined, at, round)).out.toString('utf8').split('\0');
+    const had = kept.flatMap((name) => {
+      const other = name === '' ? undefined : others.get(name.toLowerCase());
+      return other !== undefined && other.replace(/\/$/, '') !== name && is(other) === is(name) ? [{ name, other }] : [];
+    });
+    if (had.length === 0) return new Set();
+    trees.delete(at.index);
+    const gone = await git(['update-index', '-z', '--force-remove', '--stdin'], had.map(({ name }) => name).join('\0'), at, round);
+    if (gone.code !== 0) throw new Error(gone.err);
+    for (const { name } of had) names.delete(name);
+    return new Set(had.map(({ other }) => other));
+  };
+
+  /** Undefined: git could not say. `hidden`: what it leaves out, asked for when it is needed. */
+  const lookAt = async (at: At, passing: readonly string[], round: Round, hidden: () => Promise<Buffer>): Promise<Look | undefined> => {
     const { root, index } = at;
     const began = performance.now();
-    const listed = await git(['ls-files', '-z', '-t', '--others', '--modified', '--deleted', '--exclude-standard', '--', '.', ...passing], undefined, at, round);
+    // By their exact names: where the disk takes two for one, git takes a file for the one it has, and its new name for none.
+    const exactly = caseOf(root) === true;
+    const listed = await git([...(exactly ? inOneCase(false) : []), 'ls-files', '-z', '-t', '--others', '--modified', '--deleted', '--exclude-standard', '--', '.', ...passing], undefined, at, round);
     if (listed.code !== 0) return undefined;
     // Each with a letter before it: `?` new, `C` changed, `R` gone (then said to be changed too).
     const names = new Map<string, string>();
     for (const entry of listed.out.toString('utf8').split('\0')) if (entry !== '' && names.get(entry.slice(2)) !== 'R') names.set(entry.slice(2), entry[0]!);
+    const renamed = exactly ? await recased(at, names, hidden, round) : new Set<string>();
     // Of a folder not kept before they are known by now: keeping its files takes longer than naming them.
     if (index === placeOf(root).index && !instructed.has(root)) knows(root, instructedIn([...names.keys()].filter((name) => INSTRUCTION_NAMES.includes(name.slice(name.lastIndexOf('/') + 1))).map((name) => `\t${name}\0`).join('')));
-    const left = await leaveOut(at, [...names].flatMap(([name, mark]) => (mark === '?' ? [name] : [])), round);
+    const left = await leaveOut(at, [...names].flatMap(([name, mark]) => (mark === '?' && !renamed.has(name) ? [name] : [])), round);
     if (left) for (const [name, mark] of names) if (mark === '?' && isLeft(leftIn(root), name)) names.delete(name);
     return { names: [...names.keys()], kept: [...names.values()].filter((mark) => mark !== 'R').length, left, long: performance.now() - began > LONG_MS };
   };
@@ -619,20 +675,16 @@ export function openSnapshots(store: string, project: string, { folders = () => 
       rmSync(`${at.index}.lock`, { force: true });
       // What the folder's .gitignore and the store's own exclude hide is left out. It is listed: without that, a file
       // the next `.gitignore` stops hiding would look new, and undo would delete it.
-      const hiding = async (): Promise<Buffer> => {
-        const listed = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], undefined, at, round);
-        if (listed.code !== 0) throw new Error(listed.err);
-        return listed.out;
-      };
       const passing = await passed(root, at.index, round);
-      const parts = [lookAt(at, passing, round), hiding()] as const;
+      const leaves = leavesOut(at, round);
+      const parts = [lookAt(at, passing, round, () => leaves), leaves] as const;
       const [look, listed] = await Promise.all(parts).catch(async (error: unknown) => {
         // One of them is not enough: the other is not left at work, nor is the next one begun beside it.
         await round.end((error as Error).message);
         await Promise.allSettled(parts);
         throw error;
       });
-      const out = look?.left === true ? await hiding() : listed;
+      const out = look?.left === true ? await leavesOut(at, round) : listed;
       if (round.ended !== undefined) throw new Error(round.ended);
       round.within(TAKING_MS, `its files cannot be kept in ${String(TAKING_MS / 1000)} s`);
       const tree = await treeNow(at, passing, look, round);
@@ -679,7 +731,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
         }
         const at = { root, index: own };
         const passing = await passed(root, own, round);
-        const tree = await treeNow(at, passing, await lookAt(at, passing, round), round);
+        const tree = await treeNow(at, passing, await lookAt(at, passing, round, () => leavesOut(at, round)), round);
         wasInTime(own);
         return { tree };
       } catch {
@@ -745,7 +797,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
           its
             // There all along, out of sight until the `.gitignore` changed.
             .filter((file) => file.before !== undefined || !isHidden(file.path))
-            .map((file) => ({ ...file, path: join(root, file.path), ...(file.from === undefined ? {} : { from: join(root, file.from) }) }))
+            .map((file) => ({ ...file, path: asOnDisk(join(root, file.path)), ...(file.from === undefined ? {} : { from: asOnDisk(join(root, file.from)) }) }))
         );
       }),
     );
@@ -756,7 +808,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
     const all = (): Lost[] => paths.map((path) => ({ path, why: 'not-kept' }));
     if (closedTo() !== undefined || !(await prepare())) return all();
     const at = { root, index: placeOf(root).index };
-    const named = paths.map((path) => ({ path, name: relative(root, path) }));
+    const named = paths.map((path) => ({ path, name: asInGit(relative(root, path)) }));
     const checked = await git(['check-ignore', '--no-index', '-z', '--stdin'], Buffer.from(named.map((one) => one.name).filter((name) => name !== '').join('\0')), at);
     // 1: none of them is ignored; anything else is git unable to say.
     if (checked.code !== 0 && checked.code !== 1) return all();
@@ -847,7 +899,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
       const left = new Set<string>();
       for (const path of paths) {
         const root = holderOf(path, [...trees.keys()]);
-        if (root === undefined || path === root || hidden.get(root)!(relative(root, path).split(sep).join('/'))) {
+        if (root === undefined || path === root || hidden.get(root)!(asInGit(relative(root, path)).split(sep).join('/'))) {
           left.add(path);
           continue;
         }

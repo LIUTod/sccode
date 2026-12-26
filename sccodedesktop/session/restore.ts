@@ -3,12 +3,13 @@
  * out without touching any, and the same done. Both come from one reading, so what is done is what was said.
  */
 
-import { existsSync, lstatSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, symlinkSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { basename, dirname, join, sep } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
 import type { Change, Line, UndoFact } from '@sccode/home/format';
-import { holderOf } from '@sccode/home/within';
+import { onDisk, sameLetters } from '@sccode/home/store';
+import { asCompared, holderOf } from '@sccode/home/within';
 import { hashOf, readRegular, writeReplacing, type Confinement, type Environment, type Lock } from '@sccode/hands';
 
 import { byHandSince } from './byhand.ts';
@@ -126,7 +127,19 @@ interface Looked extends Step {
   readonly elsewhere?: true;
   /** Whether it is as it was left cannot be seen (`UNSEEN`). */
   readonly unseen?: true;
+  /** What has its place on a disk that takes both names for one. */
+  readonly other?: string;
 }
+
+/**
+ * The file that has a path's place on a disk that takes names in another case for one, when it is another of `among`:
+ * then there is none by the name asked for, though the disk gives one. Any other is the file itself, called otherwise since.
+ */
+export function otherAt(path: string, among: ReadonlySet<string>): string | undefined {
+  const has = onDisk(path);
+  return has !== path && among.has(has) ? has : undefined;
+}
+export const OTHER_CASE = 'a file whose name differs from it in case alone is in its place';
 
 /** The files of a plan the person wants otherwise: put back though it would leave them, left though it would put them back. */
 export interface Otherwise {
@@ -163,6 +176,7 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
     const now = session.running && edgesOf(lines).get(from)?.end === undefined ? await snapshots?.glance() : undefined;
     const changed = await changesByTurn(lines, snapshots, between, { folder: session.folder, lines: false, renames: false }, now);
     const all = between.toSorted((a, b) => a - b).flatMap((turn) => (changed.get(turn)?.files ?? []).map((change) => ({ turn, change })));
+    const among = new Set(all.map(({ change }) => change.path));
     const hands = new Set(recordedChanges(lines).filter(({ turn }) => between.includes(turn)).map(({ change }) => change.path));
 
     // Put back by the person since, alone or in part: as it was left here too.
@@ -184,8 +198,10 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
     const before = lines.findLast((line) => line.kind === 'turn-start' || line.kind === 'undo');
     const undone = new Set(before?.kind === 'undo' ? before.restored : []);
     let ran: readonly Run[] | undefined;
-    const lastBy = async (step: Step, turns: readonly number[], restored: boolean): Promise<Whose> => {
-      if (undone.has(step.path) || wrote.get(step.path)?.has(await nameNow(step.path, 'files/')) === true) return 'ours';
+    const nameOf = async (path: string, like: string | undefined): Promise<string | undefined> => (otherAt(path, among) === undefined ? nameNow(path, like) : undefined);
+    const lastBy = async (step: Step, called: readonly string[], turns: readonly number[], restored: boolean): Promise<Whose> => {
+      const content = await nameOf(step.path, 'files/');
+      if (called.some((name) => undone.has(name) || wrote.get(name)?.has(content) === true)) return 'ours';
       const window = during(turns);
       // Put back in part by the person since: its time is that of the putting back.
       const written = step.now === undefined || restored ? undefined : writtenIn(step.path, window, step.to !== undefined && blobIn(step.now) === blobIn(step.to));
@@ -209,39 +225,45 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
     const files: Looked[] = [];
     for (const [n, step] of planUndo(lines, from, to, all).entries()) {
       if (n % PAUSE_EVERY === PAUSE_EVERY - 1) await setImmediate();
-      const name = await nameNow(step.path, step.now ?? step.to);
+      const other = otherAt(step.path, among);
+      // By the name the disk has too, where someone gave it one in another case: the hands may have recorded that.
+      const called = other === undefined ? [...new Set([step.path, onDisk(step.path)])] : [step.path];
+      const name = await nameOf(step.path, step.now ?? step.to);
       let asLeft = name === step.now;
       let restored = false;
       // Already as it should be, whoever made it so: nothing to do, and nothing to say.
-      if (!asLeft && (await nameNow(step.path, step.to ?? step.now)) === step.to) continue;
-      if (!asLeft && putBack.has(step.path)) asLeft = restored = (await nameNow(step.path, 'files/')) === putBack.get(step.path);
-      if (asLeft && byHand.has(step.path)) asLeft = false;
+      if (!asLeft && (await nameOf(step.path, step.to ?? step.now)) === step.to) continue;
+      if (!asLeft && putBack.has(step.path)) asLeft = restored = (await nameOf(step.path, 'files/')) === putBack.get(step.path);
+      if (asLeft && called.some((one) => byHand.has(one))) asLeft = false;
       const turns = all.filter(({ change }) => change.path === step.path).map(({ turn }) => turn);
       const does = step.to === undefined ? 'remove' : step.now === undefined ? 'recreate' : 'restore';
-      const last = asLeft ? await lastBy(step, turns, restored) : undefined;
+      const last = asLeft ? await lastBy(step, called, turns, restored) : undefined;
       const inBetween = last === undefined || last === 'others' || putBack.has(step.path) ? undefined : betweenTurns(step.path);
       const by = inBetween === undefined || inBetween === 'ours' ? last : inBetween;
       // Of a file the session wrote, something else wrote it after that. One made again takes nothing away: not in doubt.
-      const ours = hands.has(step.path) || inBetween === 'others';
+      const byHands = called.some((one) => hands.has(one));
+      const ours = byHands || inBetween === 'others';
       const kept = away.has(rootOf(step.path)) ? ('gone' as const) : !asLeft ? (name === undefined ? ('gone' as const) : ('changed' as const)) : by === 'others' ? (ours ? ('changed' as const) : by) : by === 'unclear' && does === 'remove' && !ours ? by : undefined;
       files.push({
         ...step,
         ...(away.has(rootOf(step.path)) && existsSync(rootOf(step.path)) ? { elsewhere: true as const } : {}),
         ...(name === UNSEEN ? { unseen: true as const } : {}),
+        ...(other === undefined ? {} : { other }),
         planned: {
           path: step.path,
           does,
           turns,
-          ...(hands.has(step.path) ? {} : { byCommand: true as const }),
+          ...(byHands ? {} : { byCommand: true as const }),
           ...(kept === undefined ? {} : { kept }),
           ...(by === 'unclear' && kept === undefined && does !== 'recreate' ? { unsure: true as const } : {}),
         },
       });
     }
-    // A folder in the place of a file that comes back goes when all that is in it does; one that holds anything else stays.
+    // What is in the place of a file that comes back: one whose name differs in case alone goes when it goes with the rest, a
+    // folder when all that is in it does; one that holds anything else stays.
     const goes = new Set(files.flatMap(({ path, to: ref, planned }) => (ref === undefined && planned.kept === undefined ? [path] : [])));
     for (const [n, file] of files.entries()) {
-      if (file.to === undefined || file.planned.kept !== undefined || !isFolder(file.path) || !holdsOther(file.path, goes)) continue;
+      if (file.to === undefined || file.planned.kept !== undefined || (file.other === undefined ? !isFolder(file.path) || !holdsOther(file.path, goes) : goes.has(file.other))) continue;
       const { unsure: _, ...planned } = file.planned;
       files[n] = { ...file, planned: { ...planned, kept: 'changed' } };
     }
@@ -289,17 +311,31 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
         else if (file.unseen === true) kept.push({ path: file.path, why: 'it cannot be looked at', reason: 'refused' });
         else kept.push({ path: file.path, why: WHY[reason], reason });
       }
+      // Folders the turns gave a name in another case, by what they are called now: they get their own back, but where a file in them stays.
+      const recased = new Set<string>();
+      for (const { path, other } of going) for (let [was, is] = [path, other ?? path]; was !== is; [was, is] = [dirname(was), dirname(is)]) if (was !== path) recased.add(asCompared(is));
+      for (const { path } of kept) for (let at = dirname(path); at !== dirname(at); at = dirname(at)) recased.delete(asCompared(at));
       // What goes, first: a folder may stand where a file was.
       going.sort((a, b) => Number(a.to !== undefined) - Number(b.to !== undefined));
       for (let at = 0; at < going.length; at += AT_ONCE) {
         const some = going.slice(at, at + AT_ONCE);
         const contents = (await snapshots?.contents(some.flatMap((file) => (file.to?.startsWith('git:') === true ? [file.to] : [])))) ?? new Map<string, Buffer>();
-        for (const [n, { path, to: ref }] of some.entries()) {
+        for (const [n, { path, to: ref, other }] of some.entries()) {
           if (n % PAUSE_EVERY === PAUSE_EVERY - 1) await setImmediate();
           let refused: string | undefined;
           try {
             const content = ref === undefined ? undefined : (contents.get(ref) ?? (existsSync(join(session.folder, ref)) ? readFileSync(join(session.folder, ref)) : undefined));
-            refused = ref === undefined ? removed(path) : content === undefined ? 'its earlier contents are not kept any more' : link(ref) ? relinked(path, content.toString('utf8')) : await putInPlace(path, content, session.places, ref.startsWith('git:') ? exec(ref) : undefined);
+            const seat = (): string => seatOf(path, (folder) => recased.has(asCompared(folder)));
+            refused =
+              ref === undefined
+                ? removed(path)
+                : content === undefined
+                  ? 'its earlier contents are not kept any more'
+                  : other !== undefined && foundAt(path)?.isDirectory() === false
+                    ? OTHER_CASE
+                    : link(ref)
+                      ? relinked(seat(), content.toString('utf8'))
+                      : await putInPlace(seat(), content, session.places, ref.startsWith('git:') ? exec(ref) : undefined);
           } catch (error) {
             // One that fails is said; the others go back all the same.
             refused = (error as Error).message;
@@ -386,8 +422,30 @@ function room(path: string): string | undefined {
   }
 }
 
+/**
+ * Where a file of this name goes: into the folders there are, and over the file there is, by the names the disk has for
+ * them. A folder called so but for the case is given the name asked for when it is `free` to be: when nothing else is in it.
+ */
+function seatOf(path: string, free: (folder: string) => boolean = (folder) => !holdsOther(folder, new Set())): string {
+  for (;;) {
+    const has = onDisk(path);
+    const [now, asked] = [dirname(has).split(sep), dirname(path).split(sep)];
+    const at = now.findIndex((name, n) => !sameLetters(name, asked[n] ?? name));
+    if (at < 0) return has;
+    const [folder, wanted] = [now.slice(0, at + 1).join(sep), [...now.slice(0, at), asked[at]].join(sep)];
+    if (!free(folder)) return has;
+    try {
+      renameSync(folder, wanted);
+    } catch {
+      return has;
+    }
+    if (onDisk(wanted) !== wanted) return onDisk(path);
+  }
+}
+
 /** A file put as it was; why not, when it cannot be. `runs`: whether it can be run, when that is known; else as it is now. */
-export async function putInPlace(path: string, content: Buffer, places: Lock['places'], runs?: boolean): Promise<string | undefined> {
+export async function putInPlace(asked: string, content: Buffer, places: Lock['places'], runs?: boolean): Promise<string | undefined> {
+  const path = seatOf(asked);
   const none = room(path);
   if (none !== undefined) return none;
   const opened = readRegular(path, [], Number.MAX_SAFE_INTEGER);
@@ -409,7 +467,8 @@ export function removed(path: string): string | undefined {
 }
 
 /** A link put back where it was; why not, when it cannot be. */
-export function relinked(path: string, target: string): string | undefined {
+export function relinked(asked: string, target: string): string | undefined {
+  const path = seatOf(asked);
   const none = room(path);
   if (none !== undefined) return none;
   try {

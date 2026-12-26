@@ -11,6 +11,7 @@ import { join, relative, resolve, sep } from 'node:path';
 
 import type { Change, Line } from '@sccode/home/format';
 import { holderOf } from '@sccode/home/within';
+import { onDisk } from '@sccode/home/store';
 import { hashOf, inside, keep, readRegular, real, rewritten, type Environment, type Kept } from '@sccode/hands';
 
 import { byHandSince } from './byhand.ts';
@@ -18,7 +19,7 @@ import { changesByTurn } from './changes.ts';
 import { foundAt } from './fileside.ts';
 import { stands } from './folders.ts';
 import { gitProgram, linkText, LOOK, LOOK_ENV } from './gitlook.ts';
-import { putInPlace, relinked, removed, rootsOf, type KeptReason, type Restoring } from './restore.ts';
+import { OTHER_CASE, otherAt, putInPlace, relinked, removed, rootsOf, type KeptReason, type Restoring } from './restore.ts';
 import { exec, link } from './snapshot.ts';
 import { replaced, type Stretch } from './stretch.ts';
 import { restoresOn, standsAt, together, turnsBetween } from './undo.ts';
@@ -57,9 +58,13 @@ interface Whole {
 }
 type Found = Whole | undefined | { readonly why: string };
 const isWhole = (found: Found): found is Whole => found !== undefined && 'bytes' in found;
+/** Of a file asked about by itself. */
+const ALONE: ReadonlySet<string> = new Set();
 const markOf = (ref: string): Whole['mark'] => (link(ref) ? '+link' : exec(ref) ? '+x' : '');
 
-function onDisk(path: string): Found {
+/** The file as it is; none where the disk gives another of `among` for its name (`otherAt`). */
+function foundNow(path: string, among: ReadonlySet<string>): Found {
+  if (otherAt(path, among) !== undefined) return undefined;
   const stats = foundAt(path);
   // Where a folder stands there is no file.
   if (stats === undefined || stats.isDirectory()) return undefined;
@@ -77,9 +82,9 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
   const left = (kept: KeptReason, why: string): Done => ({ changed: [], kept, why });
 
   /** Whether the file is what `ref` names; undefined: that there is none. */
-  const isAs = async (path: string, ref: string | undefined): Promise<boolean> => {
-    if (ref?.startsWith('git:') === true) return (await snapshots?.refOf(path)) === ref;
-    const now = onDisk(path);
+  const isAs = async (path: string, ref: string | undefined, among: ReadonlySet<string>): Promise<boolean> => {
+    if (ref?.startsWith('git:') === true) return otherAt(path, among) === undefined && (await snapshots?.refOf(path)) === ref;
+    const now = foundNow(path, among);
     if (ref === undefined || !isWhole(now)) return ref === undefined && now === undefined;
     return ref.replace(/^files\//, '').slice(0, 64) === hashOf(now.bytes) && (now.mark === '+link') === link(ref);
   };
@@ -93,8 +98,9 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
   const same = (a: Found, b: Found): boolean => (a === undefined && b === undefined) || (isWhole(a) && isWhole(b) && a.mark === b.mark && a.bytes.equals(b.bytes));
 
   /** Puts these files as given, each kept first as it is; what changed, for the record. */
-  const put = async (all: readonly { readonly path: string; readonly to: Found }[]): Promise<Done> => {
-    const now = all.map(({ path, to }) => ({ path, to, now: onDisk(path) }));
+  const put = async (all: readonly { readonly path: string; readonly to: Found }[], among: ReadonlySet<string>): Promise<Done> => {
+    // What goes, first: another may be in its place under its name in another case.
+    const now = all.map(({ path, to }) => ({ path, to, now: foundNow(path, among) })).sort((a, b) => Number(a.to !== undefined) - Number(b.to !== undefined));
     // All of them can be read, and what they should be is known, before the first is touched.
     for (const each of now) for (const one of [each.now, each.to]) if (one !== undefined && 'why' in one) return left('refused', one.why);
     const changed: Change[] = [];
@@ -102,7 +108,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
       if (same(each.now, each.to)) continue;
       const before = isWhole(each.now) ? keeping(each.now) : undefined;
       const after = isWhole(each.to) ? keeping(each.to) : undefined;
-      const refused = !isWhole(each.to) ? removed(each.path) : each.to.mark === '+link' ? relinked(each.path, each.to.bytes.toString('utf8')) : await putInPlace(each.path, each.to.bytes, session.places, each.to.mark === '+x');
+      const refused = !isWhole(each.to) ? removed(each.path) : otherAt(each.path, among) !== undefined ? OTHER_CASE : each.to.mark === '+link' ? relinked(each.path, each.to.bytes.toString('utf8')) : await putInPlace(each.path, each.to.bytes, session.places, each.to.mark === '+x');
       if (refused !== undefined) return { ...left('refused', refused), changed };
       changed.push({ path: each.path, ...(before === undefined ? {} : { before }), ...(after === undefined ? {} : { after }) });
     }
@@ -112,12 +118,12 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
   /** The project, or the folder beside it, a file is in: only files of theirs, by their own names; what is asked for here is named by the window. */
   const rootOf = (path: string): string | undefined => {
     const root = holderOf(path, rootsOf(session));
-    return root !== undefined && (root === project || stands(root)) && !inside(path, join(root, '.git')) && real(join(path, '..')) === join(path, '..') ? root : undefined;
+    return root !== undefined && (root === project || stands(root)) && !inside(path, join(root, '.git')) && real(join(path, '..')) === onDisk(join(path, '..')) ? root : undefined;
   };
 
   async function part({ path, part: stretch }: Extract<TakeBack, { part: Stretch }>): Promise<Done> {
     if (rootOf(path) === undefined) return left('refused', 'it is not a file of the project');
-    const now = onDisk(path);
+    const now = foundNow(path, ALONE);
     if (now === undefined) return left('gone', 'it is gone');
     if (!isWhole(now)) return left('refused', now.why);
     if (now.mark === '+link') return left('refused', 'it is a link');
@@ -125,7 +131,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
     if (next === 'changed') return left('changed', 'these lines were changed since');
     if (next === 'not-text') return left('refused', 'it is not text');
     if (next === 'not-kept') return left('refused', 'it cannot be written again in its encoding as it is');
-    return { ...(await put([{ path, to: { bytes: next, mark: now.mark } }])), part: true };
+    return { ...(await put([{ path, to: { bytes: next, mark: now.mark } }], ALONE)), part: true };
   }
 
   async function file({ path, from, to, turn, force }: Extract<TakeBack, { to: string }>): Promise<Done> {
@@ -135,6 +141,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
     const looked = turn === undefined ? branch : branch.filter((n) => n >= turn);
     const changed = await changesByTurn(lines, snapshots, looked, { folder: session.folder, lines: false, renames: false });
     const byHand = byHandSince(lines, looked);
+    const among = new Set([...changed.values()].flatMap((turn) => turn.files.map((change) => change.path)));
     const goals: { path: string; to: Found }[] = [];
     const later = new Set<number>();
     let since: 'changed' | 'gone' | undefined;
@@ -145,7 +152,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
       if (to === 'head') {
         const root = rootOf(name);
         if (root === undefined) return left('refused', 'it is not a file of the project');
-        const kept = await inHead(root, name, onDisk(name), await session.environment());
+        const kept = await inHead(root, name, foundNow(name, among), await session.environment());
         // Changes from before the session, or from beside it, are in it too: nobody but the person knows what they are worth.
         const first = mine === undefined ? undefined : await contentOf(mine.change.before);
         if (mine === undefined || !same(first, kept)) since ??= 'changed';
@@ -157,14 +164,14 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
       if (mine === undefined) continue;
       // As the last turn that changed it left it, or as the person last put it back.
       const last = restoresOn(lines).flatMap((restore) => restore.changed).findLast((change) => change.path === name);
-      if (!(await isAs(name, steps.at(-1)!.change.after)) && !(last !== undefined && (await isAs(name, last.after)))) since = onDisk(name) === undefined ? 'gone' : 'changed';
+      if (!(await isAs(name, steps.at(-1)!.change.after, among)) && !(last !== undefined && (await isAs(name, last.after, among)))) since = foundNow(name, among) === undefined ? 'gone' : 'changed';
       // Changed by hand between two of the turns: that would go unsaid.
       else if (byHand.has(name) || steps.some((step, i) => i > 0 && apart(steps[i - 1]!.change.after, step.change.before) && last === undefined)) since ??= 'changed';
     }
     if (goals.length === 0) return left('refused', turn === undefined ? 'no turn of this session changed it' : `turn ${String(turn)} did not change it`);
-    if (goals.every((goal) => same(onDisk(goal.path), goal.to))) return nothing;
+    if (goals.every((goal) => same(foundNow(goal.path, among), goal.to))) return nothing;
     if (force !== true && (since !== undefined || later.size > 0)) return { ...left(since ?? 'changed', since === 'gone' ? 'it is gone' : 'it holds changes made since, or not by this session'), ...(later.size === 0 ? {} : { turns: [...later] }), ...(since === 'changed' ? { byHand: true as const } : {}) };
-    return put(goals);
+    return put(goals, among);
   }
 
   async function again({ again: numbers, force }: Extract<TakeBack, { again: readonly number[] }>): Promise<Done> {
@@ -172,9 +179,10 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
     const restores = restoresOn(session.lines()).filter((restore) => wanted.has(restore.line));
     if (restores.length !== wanted.size) throw new Error('there is no such restore in the record');
     const changes = together(restores);
-    if (force !== true) for (const { path, after } of changes) if (!(await isAs(path, after))) return left(onDisk(path) === undefined ? 'gone' : 'changed', 'it was changed since');
+    const among = new Set(changes.map((change) => change.path));
+    if (force !== true) for (const { path, after } of changes) if (!(await isAs(path, after, among))) return left(foundNow(path, among) === undefined ? 'gone' : 'changed', 'it was changed since');
     const goals = await Promise.all(changes.map(async ({ path, before }) => ({ path, to: await contentOf(before) })));
-    return { ...(await put(goals)), ...(changes.some((change) => change.part) ? { part: true as const } : {}) };
+    return { ...(await put(goals, among)), ...(changes.some((change) => change.part) ? { part: true as const } : {}) };
   }
 
   return (what) => {
