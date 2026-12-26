@@ -22,7 +22,7 @@ import { COMMAND_ENTER, COMMAND_SHIFT_ENTER, KeyCard, lookAlong, useFolded, useL
 import { countOf, type Row, placed } from './approving.ts';
 import { AsideCard } from './aside.tsx';
 import { asides, useTalk } from './asides.ts';
-import { chosenOf, DropVeil, givenOf, goingOf, letGo, pendingOf, Rail, type Pending } from './attach.tsx';
+import { broughtBy, chosenOf, DropVeil, givenOf, goingOf, isOfWords, letGo, pendingOf, Rail, type Pending } from './attach.tsx';
 import { byPressing } from './benchrows.ts';
 import { bridge } from './bridge.ts';
 import { forSession, listsNow, runCommand, type Input } from './commands.ts';
@@ -794,11 +794,15 @@ export function Composer() {
             if (!besideWords && event.currentTarget.value.trim() === '') setWriting(false);
           }}
           onPaste={(event) => {
-            const files = [...event.clipboardData.files];
+            const { files, folders } = broughtBy(event.clipboardData);
             const text = event.clipboardData.getData('text/plain');
-            if (files.length === 0 && !isLong(text)) return;
+            const some = files.length + folders.length > 0 && !isOfWords(event.clipboardData);
+            if (!some && !isLong(text)) return;
             event.preventDefault();
-            if (files.length > 0) void pendingOf(files).then((more) => add(more));
+            if (some) {
+              folders.forEach(nameFolder);
+              if (files.length > 0) void pendingOf(files).then((more) => add(more));
+            }
             // A long text is a piece of its own beside the words.
             else keepDraft(active, { pastes: [...pastes, { key: `${String(Date.now())}-${String(pastes.length)}`, text: text.replaceAll('\r\n', '\n') }] });
           }}

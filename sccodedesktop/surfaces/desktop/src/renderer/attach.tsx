@@ -86,6 +86,20 @@ export function pendingOf(files: readonly File[]): Promise<Pending[]> {
   );
 }
 
+/** The files a drop or the clipboard brings, and the places of the folders among them, which have nothing to send. */
+export function broughtBy(data: DataTransfer): { readonly files: readonly File[]; readonly folders: readonly string[] } {
+  const items = [...data.items].filter((item) => item.kind === 'file');
+  const isFolder = (at: number): boolean => items[at]?.webkitGetAsEntry()?.isDirectory === true;
+  const all = [...data.files];
+  return { files: all.filter((_, at) => !isFolder(at)), folders: all.filter((_, at) => isFolder(at)).map((one) => bridge.pathOf(one)).filter((place) => place !== '') };
+}
+/** Whether the picture on the clipboard is one of the words beside it, as cells and pieces of a document are copied: the words are what was copied. Beside a picture itself stands, at most, its address. */
+export function isOfWords(data: DataTransfer): boolean {
+  const words = data.getData('text/plain').trim();
+  const address = /^[a-z][a-z\d+.-]*:\S+$/i.test(words) && !/<table/i.test(data.getData('text/html'));
+  return words !== '' && !address && [...data.files].every((one) => bridge.pathOf(one) === '');
+}
+
 /** What was chosen in the system's dialog: only paths come from there, so the main process says how large they are. */
 export async function chosenOf(paths: readonly string[]): Promise<Pending[]> {
   return Promise.all(
@@ -193,13 +207,8 @@ export function DropVeil({ off, bench, onFiles, onFolder }: { readonly off: bool
       // Never the window's own answer to a file, which is to open it in place of the page.
       event.preventDefault();
       if (how.current.off) return;
-      const files: File[] = [];
-      const items = [...event.dataTransfer!.items].filter((item) => item.kind === 'file');
-      for (const [at, file] of [...event.dataTransfer!.files].entries()) {
-        const folder = items[at]?.webkitGetAsEntry()?.isDirectory === true;
-        if (folder && bridge.pathOf(file) !== '') how.current.onFolder(bridge.pathOf(file));
-        else if (!folder) files.push(file);
-      }
+      const { files, folders } = broughtBy(event.dataTransfer!);
+      folders.forEach((place) => how.current.onFolder(place));
       if (files.length > 0) how.current.onFiles(files);
     };
     window.addEventListener('dragenter', moving);

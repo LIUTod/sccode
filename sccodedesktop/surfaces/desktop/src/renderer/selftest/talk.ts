@@ -276,6 +276,21 @@ async function goalAside(step: Walk['step']): Promise<void> {
     return stands();
   };
 
+  // Cells are copied with a picture of them; a picture alone is one.
+  await clear();
+  const pastes = (text: string): boolean => {
+    const cells = new DataTransfer();
+    if (text !== '') cells.setData('text/plain', text);
+    cells.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'image.png', { type: 'image/png' }));
+    return box()?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: cells, bubbles: true, cancelable: true })) === true;
+  };
+  const asWords = pastes('name\tcount\nA\t3');
+  await pause(300);
+  const none = beside().length === 0;
+  const asPicture = !pastes('');
+  await until(() => beside().length === 1, 5000);
+  await step('talk-paste-cells', [['talk-paste-words', () => asWords && none], ['talk-paste-picture', () => asPicture && beside().length === 1]]);
+
   let was = await fill();
   await step('talk-goal-stands', [['talk-goal-three', () => beside().length === 3]]);
   await edit();
@@ -708,6 +723,7 @@ export const walk: AreaWalk = {
     'talk-goal-bare': '只打 /goal，再按退格', 'talk-goal-empty': '輸入框寫著要什麼，還不能發送', 'talk-goal-taken': '標記和那一行都沒有了', 'talk-goal-alone': '在做的時候：權限旁邊寫著「仅本目标」', 'talk-goal-only': '自动，只給這個目標', 'talk-goal-apart': '和權限、和牌子都不擠著', 'talk-goal-held': '小窗裡按「暂停」', 'talk-goal-rests': '停下了，權限恢復「默认」', 'talk-goal-goes-on': '按「继续」', 'talk-goal-again': '又在做，權限又是「自动」', 'talk-goal-ended': '打 /goal end', 'talk-goal-no-pill': '牌子和小窗都沒有了',
     'talk-goal-window': '做完一輪：小窗裡有各輪，對話裡有目標的話', 'talk-goal-said': '目標的話是人說的一個氣泡', 'talk-goal-rounds': '一輪一行，一輪一格', 'talk-goal-window-narrow': '開著時窗口變窄', 'talk-goal-in': '小窗整個在窗口裡', 'talk-goal-change': '編輯：在輸入框裡改', 'talk-goal-its': '目標的話和預算', 'talk-goal-left': '放下不改', 'talk-goal-back-words': '原來寫了一半的話回來了', 'talk-goal-asked': '有待批准時寫目標', 'talk-goal-both': '卡片和預算那一行都在', 'talk-goal-kept-apart': '回車是設定目標', 'talk-goal-soon': '有一輪在跑時設的目標：牌子馬上在，小窗說什麼時候開始', 'talk-goal-when': '「本轮结束后开始」，字是剛設的那句', 'talk-goal-not-begun': '開始之前結束它', 'talk-goal-none-ran': '這一輪完了，沒有目標的一輪跟著開始', 'talk-goal-not-no': '那一項仍在等批准，沒有被當成拒絕理由', 'talk-goal-on': '開關開著',
     'talk-goal-unread': '預算裡寫了讀不出的數', 'talk-goal-reads': '20万、200k、1.5m、200,000、1,200、1k 都讀得出', 'talk-goal-marked': '讀不出的那一格標出來（輪數寫 3m、時間寫 30m 也是），寫明原因，發送和回車都不設下', 'talk-goal-read': '預算寫成 20万', 'talk-goal-arrows': '上、下鍵加一減一，到一為止；沒寫數時按下鍵不設限', 'talk-goal-limit': '設下的正是寫的：一輪、二十萬 token',
+    'talk-paste-cells': '粘貼表格裡複製的格子，再粘貼一張圖片', 'talk-paste-words': '格子按文字粘貼，不成圖片', 'talk-paste-picture': '圖片是附件',
     'talk-goal-stands': '輸入框裡有話、引用、粘貼、文件', 'talk-goal-three': '引用、粘貼、文件各一', 'talk-goal-aside': '這時改目標', 'talk-goal-alone-in': '輸入框裡只有目標的話', 'talk-goal-again-whole': '按標記的「×」', 'talk-goal-whole': '原來的話、光標、引用、粘貼、文件都在，沒有多沒有少',
     'talk-goal-ways': '放下不改的其他辦法，之後都和原來一樣', 'talk-goal-erased': '最前面按退格', 'talk-goal-escaped': '按 Esc', 'talk-goal-from-budget': '在預算的格裡按 Esc', 'talk-goal-switched': '換個標籤再回來，還在改；放下後都在', 'talk-goal-reopened': '關了標籤再打開，還在改；放下後都在', 'talk-goal-asked-beside': '改的時候對一段回答「顺便问」：原來的都在，多一段引用',
     'talk-goal-refused': '服務沒有接受改的目標', 'talk-goal-still': '改的話還在輸入框裡，目標沒變', 'talk-goal-saved': '改好了', 'talk-goal-meanwhile': '按下保存，還沒回答時：原來的已經回來', 'talk-goal-more': '沒接受的那次，等的時候接著寫的也在', 'talk-goal-own-words': '目標只有它自己的話',
