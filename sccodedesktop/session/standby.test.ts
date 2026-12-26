@@ -75,6 +75,14 @@ describe('what the project\'s own repository holds', () => {
     expect(await lost('nothing')).toEqual([]);
   });
 
+  it('a file where a folder was is in no commit; what is beside it still is', async () => {
+    const { project } = repository();
+    const { run } = repositories({ env: async () => process.env });
+    rmSync(join(project, 'src'), { recursive: true });
+    writeFileSync(join(project, 'src'), 'new');
+    expect(await notCommitted(run, project, [join(project, 'src'), join(project, 'lib/c.ts')])).toEqual([{ path: join(project, 'src'), why: 'not-kept', own: true }]);
+  });
+
   it('a name with signs git reads as a pattern, and a project that is a folder in the repository', async () => {
     const { project, write } = repository();
     const { run } = repositories({ env: async () => process.env });

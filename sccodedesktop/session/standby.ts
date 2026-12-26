@@ -13,6 +13,7 @@ import { join, relative } from 'node:path';
 import { hashOf, inside, type Lost } from '@sccode/hands';
 import type { Line } from '@sccode/home/format';
 
+import { foundAt } from './fileside.ts';
 import { LOOK, LOOK_ENV, oneThread, passingOver } from './gitlook.ts';
 import type { Run } from './repository.ts';
 
@@ -43,7 +44,7 @@ export async function notCommitted(run: Run, root: string, paths: readonly strin
     // One said to be deleted that is not there has nothing left to lose.
     const states = listed(status.out)
       .map((entry) => ({ path: at(entry.slice(3)), ignored: entry.startsWith('!!'), gone: entry.slice(0, 2).includes('D') }))
-      .filter((one) => !one.gone || lstatSync(one.path, { throwIfNoEntry: false }) !== undefined);
+      .filter((one) => !one.gone || foundAt(one.path) !== undefined);
     return paths.flatMap((path): Lost[] => {
       const own = (its: string): Lost => ({ path: its, why: 'not-kept', own: true });
       const about = states.filter((one) => inside(one.path, path) || inside(path, one.path)).map(({ path: its, ignored }) => ({ path: inside(path, its) ? path : its, ignored }));
