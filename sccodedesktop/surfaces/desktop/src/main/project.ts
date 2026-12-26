@@ -12,12 +12,12 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, lstat, mkdir, open, readdir, realpath, stat } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, realpath, stat } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
 
 import { KEY_FILES, OWN } from '@sccode/session/closed';
 import { documentKind } from '@sccode/session/documents';
-import { behind, EMPTY_TO_GIT, endWhole, gitProgram, LOOK, LOOK_ENV, oneAtATime, oneThread, passingOver, restsFor, Round, tookTooLong, wasInTime } from '@sccode/session/gitlook';
+import { behind, clearLocks, EMPTY_TO_GIT, endWhole, gitProgram, LOOK, LOOK_ENV, madeWhole, oneAtATime, oneThread, passingOver, restsFor, Round, tookTooLong, wasInTime } from '@sccode/session/gitlook';
 import { mostOf, sideOf, stampOf, type FileSide } from '@sccode/session/fileside';
 import { differences, ONE_PAIR, type Differs } from '@sccode/session/snapshot';
 import { editable } from '@sccode/session/textbytes';
@@ -170,9 +170,10 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
     const own = await git(root, ['rev-parse', '--is-inside-work-tree']);
     if (own.code === 0 && own.out.toString().trim() === 'true') return {};
     if (own.code === null) return undefined;
-    const has = await access(join(setup.spare, 'HEAD')).then(() => true, () => false);
-    if (!has) {
+    if (!madeWhole(setup.spare)) {
       await mkdir(setup.spare, { recursive: true });
+      // A new lock may be another window's, making it now; no git is let run longer.
+      clearLocks(setup.spare, TIME_MS);
       if ((await git(setup.spare, ['init', '--quiet', '--bare', '.'])).code !== 0) return undefined;
     }
     return { GIT_DIR: setup.spare, GIT_WORK_TREE: root, GIT_CONFIG_GLOBAL: EMPTY_TO_GIT };

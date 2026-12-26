@@ -74,6 +74,28 @@ describe('the tree', () => {
     expect((await files.list(project, '', false)).map((entry) => entry.name)).toEqual(['.gitignore', 'a.ts']);
     expect((await files.index(project)).paths.split('\0').sort()).toEqual(['.gitignore', 'a.ts']);
   });
+
+  it.each<readonly [string, (spare: string) => void]>([
+    ['a lock is there', (spare) => (mkdirSync(spare), writeFileSync(join(spare, 'config.lock'), ''), utimesSync(join(spare, 'config.lock'), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000)))],
+    ['its head is there, and no place for what it keeps', (spare) => (mkdirSync(join(spare, 'refs'), { recursive: true }), writeFileSync(join(spare, 'HEAD'), 'ref: refs/heads/main\n'))],
+  ])('nor when the empty one it is asked with was cut off as it was made: %s', async (_, left) => {
+    const { root, project, files } = setup({ '.gitignore': 'dist/\n', 'dist/x.js': '', 'a.ts': '' }, false);
+    left(join(root, 'spare.git'));
+    expect((await files.index(project)).paths.split('\0').sort()).toEqual(['.gitignore', 'a.ts']);
+    expect((await files.list(project, '', false)).map((entry) => entry.name)).toEqual(['.gitignore', 'a.ts']);
+  });
+
+  it('while another window makes that one, its lock is left alone, and the files are listed from the disk', async () => {
+    const { root, project, files } = setup({ '.gitignore': 'dist/\n', 'dist/x.js': '', 'a.ts': '' }, false);
+    const lock = join(root, 'spare.git', 'config.lock');
+    mkdirSync(join(root, 'spare.git'));
+    writeFileSync(lock, '');
+    expect((await files.index(project)).paths.split('\0').sort()).toEqual(['.gitignore', 'a.ts', 'dist/x.js']);
+    expect(existsSync(lock)).toBe(true);
+    // It is done, or cut off long ago: asked again, git answers.
+    utimesSync(lock, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    expect((await files.index(project)).paths.split('\0').sort()).toEqual(['.gitignore', 'a.ts']);
+  });
 });
 
 describe('a finished file outside the project', () => {
