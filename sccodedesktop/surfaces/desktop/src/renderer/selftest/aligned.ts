@@ -103,6 +103,8 @@ function pieces(root: Element): Piece[] {
     const right = cut(one, box.right);
     // Cut at its beginning, words begin where what holds them does.
     const left = Math.max(box.left, one.closest('[dir="rtl"]')?.getBoundingClientRect().left ?? box.left);
+    // Cut to nothing: there to be read aloud.
+    if (right - left < 2) continue;
     found.push({ words: node.textContent!.trim().slice(0, 22), one, left, right, ends: right < box.right || endGiven(one, right), middle: (box.top + box.bottom) / 2, base, letter: base - capital / 2 });
   }
   return found;
@@ -223,6 +225,18 @@ export function nearMisses(within = 'body'): string[] {
     if (beside !== undefined && fromWords(middle, beside) > 1.1) said.push(`glyph: ${round(middle - beside.middle)} from the middle of “${beside.words}”`);
   }
   return [...new Set(said)];
+}
+
+/** The measures themselves: words that are only read aloud, in a box of one dot, stand in no column. */
+export function onlySeen(): boolean {
+  const rows = document.createElement('div');
+  rows.id = 'only-seen';
+  rows.style.cssText = 'position: fixed; left: -900px; top: 0; width: 400px; height: 120px;';
+  for (const [n, left] of [40, 40, 41.5].entries()) rows.append(Object.assign(document.createElement('span'), { className: 'sr', textContent: 'read aloud', style: `left: ${String(left)}px; top: ${String(n * 40)}px` }));
+  document.body.append(rows);
+  const found = nearMisses('#only-seen');
+  rows.remove();
+  return found.length === 0;
 }
 
 /** Nothing in it nearly lines up; what does is said in the report. `but`: what is meant so, by a part of what is said of it. */

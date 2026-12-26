@@ -1,9 +1,10 @@
 /** One area of the self-test: the workbench's stage, with several sessions at work at once. */
 
 import { bridge } from '../bridge.ts';
+import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { aligned } from './aligned.ts';
+import { aligned, inOtherFonts, onlySeen } from './aligned.ts';
 import { clearOfSystem, pause, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -27,8 +28,10 @@ const lists = (): boolean => {
     secs.length >= 2 &&
     secs.every((sec) => {
       const { left } = inkOf(sec.querySelector('h3')!);
-      const end = inkOf(sec.querySelector('h3 .link:last-of-type')!).right;
-      return [...sec.querySelectorAll('.bench-row .grow')].every((one) => Math.abs(inkOf(one).left - left) < 0.6) && [...sec.querySelectorAll('.rows [role="switch"]')].every((one) => Math.abs(one.getBoundingClientRect().right - end) < 0.6);
+      // Not every heading has a key.
+      const key = sec.querySelector('h3 .link:last-of-type');
+      const end = key === null ? undefined : inkOf(key).right;
+      return [...sec.querySelectorAll('.bench-row .grow')].every((one) => Math.abs(inkOf(one).left - left) < 0.6) && [...sec.querySelectorAll('.rows [role="switch"]')].every((one) => end !== undefined && Math.abs(one.getBoundingClientRect().right - end) < 0.6);
     })
   );
 };
@@ -54,12 +57,13 @@ const lit = (): boolean => {
 export const walk: AreaWalk = {
   titles: {
     'stage-all': '工作台：幾個會話同時在做，一個一張卡', 'all-there': '在做的、等批准的、後台命令、目標、有成員的都在，一個不少', 'all-order': '先開始的在前', 'all-count': '左邊的數字和卡對得上', 'all-heads': '每張卡：名字、項目和時間、最近的步驟',
-    'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的就在卡裡回答，命令看得完整', 'all-level': '並排時每張一樣高，標題、步驟、底行都在同一條線', 'all-inside': '沒有一個字伸出卡外', 'all-lines': '線畫到了每一張', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的',
+    'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的就在卡裡回答，命令看得完整', 'all-level': '並排時每張一樣高，標題、步驟、底行都在同一條線', 'all-inside': '沒有一個字伸出卡外', 'all-lines': '線畫到了每一張', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的', 'all-fonts': '換成別的系統的字體高度，也沒有', 'all-measured': '只給讀屏的字不算在內',
     'stage-look': '按一張卡：看它裡面', 'look-its': '裡面是那個會話', 'look-others': '其他的在上面，等批准的標出來', 'look-back': '按「全部会话」回到全部', 'look-stays': '別的會話開始了新一步，看着的不變', 'stage-keys': '用鍵盤進出一個會話', 'keys-in': '進去以後焦點在裡面，不落在空處', 'keys-back': '回來以後焦點在原來那張卡', 'stage-archived': '還在做的時候歸檔', 'archived-there': '做完之前一直在台上',
     'stage-over': '一個做完了', 'over-stays': '它還在原來的位置，寫着做成了什麼', 'over-others': '其他的沒有動位置',
     'stage-light': '淺色、英文', 'stage-1000': '1000 寬：一行一個，列對齊', 'rows-columns': '名字、步驟、進度、token 各在一條線', 'stage-520': '520 寬', 'stage-wide': '1440 寬',
     'stage-answer': '在卡裡批准或拒絕', 'answer-under': '鍵自己挪到指針下面時按到的，不算', 'answer-there': '按了之後那張卡不再等', 'stage-still': '減少動態：沒有東西自己動，數字照樣更新', 'still-counts': '數字還在變',
     'stage-beside': '並排時等回答的卡', 'beside-flat': '這時候是並排的', 'beside-level': '底行都在同一條線，等回答的也是', 'beside-words': '每個選項的字都看得完整', 'beside-lists': '下面的列表：每行的字和標題同一條左邊，開關和標題右邊的鍵同一條右邊',
+    'stage-within': '看其中一個', 'within-in': '進去了', 'within-row': '上面那一行和剛才一樣高，標題沒有挪', 'within-keys': '「全部会话」和其他會話的鍵同一條上邊',
     'stage-none': '都結束了', 'none-last': '最近的那一個還在，寫着結果',
   },
   async run({ step }) {
@@ -87,6 +91,8 @@ export const walk: AreaWalk = {
     const mine = [steps, crew, asks, goal, behind];
     await sizeTo(1440, 900);
     actions.activate(BENCH);
+    // One left open by another area lies over the workbench.
+    closeSmallWindow();
     await until(() => mine.every((one) => present(card(one))) && present(`${card(steps)} .st-steps li`), 10_000);
     await pause(900);
     const places = (): string[] => all('.st-nodes > .st-card').map((one) => one.dataset['node'] ?? '');
@@ -195,14 +201,17 @@ export const walk: AreaWalk = {
     setPrefs({ still: false });
 
     // One after the other they are stopped; the workbench opened again begins with what goes on.
-    for (const one of [goal, crew, steps]) await actions.stop(one);
-    await until(() => [goal, crew, steps].every((one) => getState().sessions[one]?.running !== true), 10_000);
+    // So are those that other areas left waiting.
+    const waits = [...new Set(getState().questions.map((one) => one.session))];
+    for (const one of [goal, crew, steps, ...waits]) await actions.stop(one);
+    await until(() => [goal, crew, steps].every((one) => getState().sessions[one]?.running !== true) && !getState().questions.some((one) => waits.includes(one.session)), 10_000);
     // Few enough to stand beside each other, one of them with answers to choose from.
     const which = await begin('stage: which 导出订单', 'ask');
     await until(() => getState().questions.some((one) => one.session === which), 8000);
     actions.activate(BENCH);
     await until(() => present(`${card(which)} [data-act="option"]`), 8000);
     await pause(900);
+    const besideFonts = await inOtherFonts(() => aligned('.b-above'));
     await step('stage-beside', [
       ['beside-flat', flat],
       ['beside-level', () => boxes('.st-full > footer').length >= 2 && same(boxes('.st-full > footer').map((one) => one.top)) && same(boxes('.st-full > footer').map((one) => one.bottom))],
@@ -210,7 +219,25 @@ export const walk: AreaWalk = {
       ['beside-words', () => all(`${card(which)} .st-keys .ell`).length === 3 && all(`${card(which)} .st-keys .ell`).every((one) => one.scrollWidth <= one.clientWidth)],
       ['all-inside', inside],
       ['all-in-line', () => aligned('.b-above')],
+      ['all-fonts', () => besideFonts],
+      ['all-measured', onlySeen],
     ]);
+    // Looked into: its heading beside the key back, and the others at the end of that row.
+    const over = (): number => document.querySelector('.b-over')!.getBoundingClientRect().height;
+    const [high, head] = [over(), inkOf(document.querySelector('.b-over > h3')!).top];
+    click(`${card(which)} [data-act="look"]`);
+    const within = await until(() => present('.b-back'), 3000);
+    await pause(400);
+    const withinFonts = await inOtherFonts(() => aligned('.b-above'));
+    await step('stage-within', [
+      ['within-in', () => within],
+      ['within-row', () => Math.abs(over() - high) < 0.1 && Math.abs(inkOf(document.querySelector('.b-over > h3')!).top - head) <= 1.1],
+      ['within-keys', () => same(boxes('.b-over .b-back, .b-others button').map((one) => one.top))],
+      ['all-in-line', () => aligned('.b-above')],
+      ['all-fonts', () => withinFonts],
+    ]);
+    click('.b-back');
+    await until(() => present('.st-in[data-all]'), 3000);
     await actions.stop(which);
     await sizeTo(...was);
     actions.activate(steps);

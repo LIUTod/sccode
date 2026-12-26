@@ -325,7 +325,7 @@ function Others({ rows, look }: { readonly rows: readonly Other[]; readonly look
     <ul className="b-others" aria-label={t('其他会话')}>
       {shown.map(({ session, title, dot, word, about, since }) => (
         <li key={session} data-of={session} data-waits={dot.startsWith('waiting') ? '' : undefined}>
-          <button type="button" title={[title, about ?? word].join('\n')} onClick={() => look(session)}>
+          <button type="button" className="on-line" title={[title, about ?? word].join('\n')} onClick={() => look(session)}>
             <i className={`dot ${dot}`} aria-hidden="true" />
             <span className="ell">{title}</span>
             <small>{dot === 'running' && since !== undefined ? <Clock since={since} /> : word}</small>
@@ -334,7 +334,7 @@ function Others({ rows, look }: { readonly rows: readonly Other[]; readonly look
       ))}
       {more === 0 ? null : (
         <li>
-          <button type="button" aria-expanded={all} onClick={() => setAll(!all)}>
+          <button type="button" className="on-line" aria-expanded={all} onClick={() => setAll(!all)}>
             {all ? t('收起') : `+${String(more)}`}
           </button>
         </li>
@@ -451,7 +451,7 @@ function Bench() {
         >
           <div className="b-over">
             {on === undefined || stood.length < 2 ? null : (
-              <button type="button" className="btn quiet small b-back" data-act="all" onClick={() => look(undefined)}>
+              <button type="button" className="btn quiet small on-line b-back" data-act="all" onClick={() => look(undefined)}>
                 <Icon name="left" />
                 {t('全部会话')}
               </button>
