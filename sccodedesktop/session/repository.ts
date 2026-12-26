@@ -685,6 +685,8 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
         if (await isPushed(place, commit)) return { ok: false, said: '', why: 'pushed' };
         const message = words(await ask(place.root, ['log', '-1', '--format=%B', commit]));
         const on = await ask(place.root, ['rev-parse', '--verify', '--quiet', `${commit}^`]);
+        // Out of a merge git goes back to where the branch stands, and what the commit held would be gone from the files.
+        if (doingIn(place) !== undefined) return { ok: false, said: '', why: 'doing' };
         const ran = await stepTo(place, on.code === 0 ? words(on) : undefined, commit, act);
         if (ran.code !== 0) return { ok: false, said: ran.said, why: (await headOf(place)) === commit ? 'git' : 'moved' };
         madeHere.delete(place.folder);

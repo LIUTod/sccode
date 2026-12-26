@@ -154,3 +154,25 @@ describe.skipIf(process.platform === 'win32')('a commit made in a terminal meanw
     expect(moments).toBeGreaterThan(5);
   });
 });
+
+describe('a commit taken back while a merge is under way in the repository', () => {
+  it('begun in a terminal since: it stays until that is done with, and so does its work once the merge is given up', async () => {
+    const at = setup();
+    at.git('switch', '-qc', 'feature');
+    at.put('z.txt', 'theirs\n');
+    at.git('commit', '-qam', 'Theirs');
+    at.git('switch', '-q', 'main');
+    at.put('z.txt', 'ours\n');
+    at.git('commit', '-qam', 'Ours');
+    at.put('a.txt', 'A\n');
+    const { commit } = await at.commit('One');
+    expect((await at.acts.look(at.project))!.last).toHaveProperty('undo');
+    // Both changed z.txt.
+    expect(() => at.git('merge', 'feature')).toThrow();
+    expect(await at.acts.uncommit(at.project, commit!)).toEqual({ ok: false, said: '', why: 'doing' });
+    expect((await at.acts.unmerge(at.project)).ok).toBe(true);
+    expect([at.read('a.txt'), at.read('z.txt'), at.log()]).toEqual(['A\n', 'ours\n', ['One', 'Ours', 'start']]);
+    expect((await at.acts.uncommit(at.project, commit!)).ok).toBe(true);
+    expect([at.read('a.txt'), at.log()]).toEqual(['A\n', ['Ours', 'start']]);
+  });
+});
