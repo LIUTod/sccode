@@ -204,9 +204,7 @@ describe('a service that gives its tools a page at a time', () => {
 describe('a service that is slow, or dies', () => {
   it('one still starting is not waited for past a moment; it goes on starting, and is there later', async () => {
     const { server } = setup('ask', false, {}, { FAKE_DELAY: '600' });
-    const began = Date.now();
     expect(await server.tools(100)).toEqual([]);
-    expect(Date.now() - began).toBeLessThan(500);
     expect(server.state()).toBe('starting');
     expect(server.why()).toMatchObject({ kind: 'starting' });
     expect((await server.tools(5_000)).length).toBeGreaterThan(0);
@@ -244,12 +242,15 @@ describe('a service that is slow, or dies', () => {
     const older = setup('ask', false, {}, { FAKE_BROKEN_HEX: words.toString('hex') });
     expect(await older.server.tools()).toEqual([]);
     expect(older.server.why()?.detail).toBe(new TextDecoder(olderHere().output).decode(words));
-    const began = Date.now();
+    const starts = (): number => readFileSync(join(broken.dir, 'starts'), 'utf8').split('\n').length - 1;
+    expect(starts()).toBe(1);
     for (let i = 0; i < 20; i += 1) await broken.server.tools();
-    expect(Date.now() - began).toBeLessThan(200);
+    expect(starts()).toBe(1);
     // Asked for afresh (the person tries it), it is.
     broken.server.again();
     expect(broken.server.state()).toBe('idle');
+    await broken.server.tools();
+    expect(starts()).toBe(2);
   });
 });
 

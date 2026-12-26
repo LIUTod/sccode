@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const env = process.env;
+if (env.FAKE_NOTES) appendFileSync(join(env.FAKE_NOTES, 'starts'), 'started\n');
 if (env.FAKE_BROKEN_HEX) {
   process.stderr.write(Buffer.from(env.FAKE_BROKEN_HEX, 'hex'));
   process.exit(1);

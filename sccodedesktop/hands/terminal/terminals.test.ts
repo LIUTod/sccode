@@ -136,14 +136,18 @@ describe('terminals kept beside the sessions', () => {
   });
 
   describe.skipIf(windows)('what runs in front, as the system lists it', () => {
-    /** A `ps` that says that a program is in front until the file `runs` is gone, then the shell; its first answer comes after `slow` seconds. */
-    const listing = (root: string, slow = 0): { readonly asked: () => number } => {
+    /**
+     * A `ps` that says that a program is in front until the file `runs` is gone, then the shell; its first answer comes
+     * once there is a file `answer`, where it is `held`. It notes in `asked` that it was asked, in `told` that it answers.
+     */
+    const listing = (root: string, held = false): { readonly asked: () => number; readonly told: () => number } => {
       const bin = join(root, 'bin');
       mkdirSync(bin);
       writeFileSync(join(root, 'runs'), '');
-      writeFileSync(join(bin, 'ps'), `#!/bin/sh\ncd '${root}'\nif [ -e runs ]; then says='7 7 7 /bin/sh ./build.sh'; else says='7 7 9 other'; fi\necho asked >> asked\nif [ "$(wc -l < asked)" -eq 1 ]; then sleep ${String(slow)}; fi\necho "$says"\n`, { mode: 0o755 });
+      writeFileSync(join(bin, 'ps'), `#!/bin/sh\ncd '${root}'\nif [ -e runs ]; then says='7 7 7 /bin/sh ./build.sh'; else says='7 7 9 other'; fi\necho asked >> asked\nif [ "$(wc -l < asked)" -eq 1 ]; then ${held ? 'while [ ! -e answer ]; do sleep 0.05; done' : ':'}; fi\necho told >> told\necho "$says"\n`, { mode: 0o755 });
       vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
-      return { asked: () => (existsSync(join(root, 'asked')) ? readFileSync(join(root, 'asked'), 'utf8').split('\n').length - 1 : 0) };
+      const lines = (name: string): number => (existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8').split('\n').length - 1 : 0);
+      return { asked: () => lines('asked'), told: () => lines('told') };
     };
     afterEach(() => vi.unstubAllEnvs());
 
@@ -152,11 +156,12 @@ describe('terminals kept beside the sessions', () => {
       const one = person();
       await one.settled({ quietMs: 300, maxMs: 8000 });
       listing(root);
-      // Run by the shell itself, it has its name.
-      writeFileSync(join(root, 'build.sh'), `sleep 1.5\nrm '${root}/runs'\necho bui""lt\n`);
+      // Run by the shell itself, it has its name. It runs until it was seen: on a busy computer that takes a while.
+      writeFileSync(join(root, 'build.sh'), `while [ ! -e '${root}/seen' ]; do sleep 0.05; done\nrm '${root}/runs'\necho bui""lt\n`);
       one.type(`${SHELL} '${root}/build.sh'\r`);
       expect(await one.settled({ until: () => one.busy, maxMs: 8000 })).toBe('until');
       expect(one.view().name).toBe('build.sh');
+      writeFileSync(join(root, 'seen'), '');
       expect(await shows(one, 'built')).toBe('until');
       expect(await one.settled({ until: () => !one.busy, maxMs: 8000 })).toBe('until');
     }, 30_000);
@@ -165,12 +170,17 @@ describe('terminals kept beside the sessions', () => {
       const { person, root } = world();
       const one = person();
       await one.settled({ quietMs: 300, maxMs: 8000 });
-      const { asked } = listing(root, 2);
-      one.type(`sleep 1; rm '${root}/runs'; echo bui""lt\r`);
+      const { asked, told } = listing(root, true);
+      // It ends once it was asked about, before the answer.
+      one.type(`while [ ! -e '${root}/asked' ]; do sleep 0.05; done; rm '${root}/runs'; echo bui""lt\r`);
       expect(await shows(one, 'built')).toBe('until');
-      const until = Date.now() + 10_000;
-      while ((asked() < 2 || one.busy) && Date.now() < until) await new Promise((done) => setTimeout(done, 50));
-      await new Promise((done) => setTimeout(done, 2500));
+      // The answer comes when nothing is printed any more: what comes after it would be asked about anyway.
+      expect(await one.settled({ quietMs: 600, maxMs: 8000 })).toBe('quiet');
+      expect(told()).toBe(0);
+      writeFileSync(join(root, 'answer'), '');
+      const until = Date.now() + 20_000;
+      while ((asked() < 2 || told() < 1 || one.busy) && Date.now() < until) await new Promise((done) => setTimeout(done, 50));
+      await new Promise((done) => setTimeout(done, 300));
       expect(asked()).toBeGreaterThanOrEqual(2);
       expect(one.view().busy).toBe(false);
     }, 30_000);
