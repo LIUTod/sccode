@@ -7,14 +7,26 @@
 /** What of the parser (`micromark`) is touched here. */
 type Code = number | null;
 type State = (code: Code) => State | undefined;
-type Point = object;
+interface Point {
+  readonly offset: number;
+}
 interface Context {
+  /** The character before. */
+  readonly previous: Code;
+  readonly parser: { readonly constructs: { readonly insideSpan: { readonly null: readonly Construct[] } } };
   now(): Point;
   sliceSerialize(of: { readonly start: Point; readonly end: Point }): string;
 }
+/** What was read; of stars, whether they can begin and end what stands out. */
+interface Token {
+  readonly start: Point;
+  readonly end: Point;
+  _open?: boolean;
+  _close?: boolean;
+}
 interface Effects {
-  enter(type: string): unknown;
-  exit(type: string): unknown;
+  enter(type: string): Token;
+  exit(type: string): Token;
   consume(code: Code): void;
   /** Goes on with `then` from where it stands now, whether `its` was read or only looked at. */
   readonly attempt: (its: Construct, then: State, otherwise: State) => State;
@@ -24,6 +36,7 @@ interface Construct {
   readonly name?: string;
   readonly partial?: true;
   readonly tokenize: (this: Context, effects: Effects, ok: State, nok: State) => State;
+  readonly resolveAll?: (events: unknown, context: Context) => unknown;
 }
 interface Extension {
   readonly text?: Record<string, Construct | readonly Construct[]>;
@@ -52,7 +65,7 @@ function instead(parser: Parser, names: readonly string[], make: (its: Construct
 const characterOf = (code: Code): string => (code === null || code < 0 ? ' ' : String.fromCharCode(code));
 
 /** A letter of a writing that has no spaces between its words. */
-const LETTER = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}]/u;
+export const LETTER = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}]/u;
 
 /** The marks that end or part a sentence there, or stand around words in it. */
 const MARK = /[\u2014\u2018-\u201f\u2026\u3001\u3002\u3008-\u3011\u3014-\u301f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff3d\uff5b-\uff65]/;
@@ -162,4 +175,33 @@ export function remarkFormulas(this: Parser): void {
       return its.tokenize.call(this, effects, ended, nok);
     },
   }));
+}
+
+/** The parser's own reading of stars and low lines. */
+const starsOf = ({ parser }: Context): Construct => parser.constructs.insideSpan.null.find((one) => one.name === 'attention')!;
+
+/**
+ * Two stars or more begin and end bold also where a mark stands within them and a letter right outside
+ * (`**注意：**请先备份`): Markdown asks for a space there, which such writing does not have. One star alone is left as it
+ * is: it multiplies as often (`数量*（单价+税）*折扣`).
+ */
+export function remarkBold(this: Parser): void {
+  const stars: Construct = {
+    name: 'attention',
+    tokenize(effects, ok, nok) {
+      const before = characterOf(this.previous);
+      let run: Token | undefined;
+      const read: State = (code) => {
+        const after = characterOf(code);
+        if (run !== undefined && run.end.offset - run.start.offset > 1) {
+          if (LETTER.test(before) && /\S/.test(after)) run._open = true;
+          if (LETTER.test(after) && /\S/.test(before)) run._close = true;
+        }
+        return ok(code);
+      };
+      return starsOf(this).tokenize.call(this, { ...effects, exit: (type) => (run = effects.exit(type)) }, read, nok);
+    },
+    resolveAll: (events, context) => starsOf(context).resolveAll!(events, context),
+  };
+  extensionsOf(this).push({ text: { ['*'.charCodeAt(0)]: stars } });
 }

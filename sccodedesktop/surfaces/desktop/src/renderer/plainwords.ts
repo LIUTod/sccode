@@ -4,8 +4,12 @@
  * parser (undefined): `drawnwords.test.ts` holds the two against each other over chance answers.
  */
 
+import { LETTER } from './dialect.ts';
+
 const SPACE = /^\s?$/u;
 const POINT = /^[\p{P}\p{S}]$/u;
+/** What two stars with a mark within them may have right outside (`remarkBold`). */
+const beside = (one: string): boolean => SPACE.test(one) || POINT.test(one) || LETTER.test(one);
 /** An address takes in marks that stand beside it. */
 const ADDRESS = /:\/\/|www\.|@/i;
 const LINK = /\[([^[\]]+)\]\([^\s()<>\\`]+\)/y;
@@ -30,7 +34,7 @@ function inline(text: string): string | undefined {
     } else if (one === '*' && !(SPACE.test(before) && SPACE.test(after))) {
       const next = text[at + 2] ?? '';
       if (after !== '*' || next === '*') return undefined;
-      const [opens, closes] = [!SPACE.test(next) && (!POINT.test(next) || SPACE.test(before) || POINT.test(before)), !SPACE.test(before) && (!POINT.test(before) || SPACE.test(next) || POINT.test(next))];
+      const [opens, closes] = [!SPACE.test(next) && (!POINT.test(next) || beside(before)), !SPACE.test(before) && (!POINT.test(before) || beside(next))];
       if (bold ? !closes : !opens) return undefined;
       bold = !bold;
       at += 1;

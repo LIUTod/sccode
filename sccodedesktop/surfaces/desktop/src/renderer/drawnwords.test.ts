@@ -42,7 +42,8 @@ const LONG = `\`\`\`ts\n${Array.from({ length: 30 }, (_, at) => `const part${Str
 const ANSWERS: Readonly<Record<string, string>> = {
   'bold, code and links in a line': 'The **refresh `token`** of `src/auth.ts` has *no* timeout, see [the ~~old~~ settings](https://docs.example.com/a?b=c).',
   'names with marks in them': 'Call `__init__` and `src/**/*.ts`, not snake_case_name, 2 * 3 * 4 or a\\*b, &amp; so on.',
-  'marks that are none': 'A ** b ** c, **"quoted"**after, **注意：**后面, and __all__ of it',
+  'marks that are none': 'A ** b ** c, **"quoted"**after, and __all__ of it',
+  'bold in a sentence without spaces': '**注意：**后面，这是**“重要”**的，执行**`npm i`（推荐）**即可。',
   'headings': '# One `two`\n\n## Three ##\n\nFour\n====\n\nFive\n---\n\nsix',
   'lists': '- one **two**\n- three\n  - four\n  five\n- [x] done\n- [ ] open\n\n1. first\n2. second\n\n   more of it\n\n* a\n+ b',
   'lines broken in a paragraph': 'one\ntwo  \nthree\\\nfour',

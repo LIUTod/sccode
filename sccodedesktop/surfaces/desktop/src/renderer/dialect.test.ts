@@ -137,3 +137,28 @@ describe('a dollar sign', () => {
     expect(await shown('$$\n速度 = 5\n$$')).toBe('<math>速度 = 5</math>');
   });
 });
+
+describe('two stars', () => {
+  each('are bold with a mark within them and a letter right outside', {
+    '**注意：**请先备份。': '<strong>注意：</strong>请先备份。',
+    '这是**“重要”**的内容，用**`code`**看，执行**npm install（推荐）**即可。': '这是<strong>“重要”</strong>的内容，用<strong><code>code</code></strong>看，执行<strong>npm install（推荐）</strong>即可。',
+    '先**停止服务。**再**（全部）**删除': '先<strong>停止服务。</strong>再<strong>（全部）</strong>删除',
+    '***很重要。***然后': '<em><strong>很重要。</strong></em>然后',
+    '**「注意」**と**（重要）**です': '<strong>「注意」</strong>と<strong>（重要）</strong>です',
+    '**주의:**백업하세요': '<strong>주의:</strong>백업하세요',
+  });
+  it('are so in a list and a table', async () => {
+    expect(await shown('- **原因：**没有配置\n- **结果**：好')).toBe('<ul>\n<li><strong>原因：</strong>没有配置</li>\n<li><strong>结果</strong>：好</li>\n</ul>');
+    expect(await shown('| 甲 |\n|---|\n| **修复（推荐）：**加上 |')).toContain('<strong>修复（推荐）：</strong>加上');
+  });
+  each('are what they were otherwise', {
+    'a **bold** word, **"quoted"** and __this__ too': 'a <strong>bold</strong> word, <strong>"quoted"</strong> and <strong>this</strong> too',
+    '**Done.**Next and **a (b)**c': '**Done.**Next and **a (b)**c',
+    'A ** b ** c, 2 ** 3': 'A ** b ** c, 2 ** 3',
+    '甲 ** 乙 ** 丙': '甲 ** 乙 ** 丙',
+    '数量*（单价+税）*折扣': '数量*（单价+税）*折扣',
+    '变量_（旧）_备份与 `**注意：**请`': '变量_（旧）_备份与 <code>**注意：**请</code>',
+    '\\*\\*注意：\\*\\*请': '**注意：**请',
+    'an *old* and *“new”* one': 'an <em>old</em> and <em>“new”</em> one',
+  });
+});
