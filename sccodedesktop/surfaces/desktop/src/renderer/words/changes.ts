@@ -189,6 +189,8 @@ export const words: Readonly<Record<string, string>> = {
   '文件不是文本，或编码未知': 'the file is not text, or its encoding is not known',
   文件的编码无法原样写回: 'the file’s encoding cannot be written back unchanged',
   之前的内容已不再保留: 'its earlier contents are no longer kept',
+  '其位置现在是文件夹，其中有其他文件': 'a folder with other files is now in its place',
+  其所在文件夹的位置现在是一个文件: 'a file is now in the place of its folder',
   'git 对该文件使用了过滤程序': 'git applies a filter to this file',
   '无法从 git 读取': 'it could not be read from git',
   '会话正在运行': 'the session is running',

@@ -28,6 +28,8 @@ const WHY: Readonly<Record<string, string>> = {
   'it is not text': phrase('文件不是文本，或编码未知'),
   'it cannot be written again in its encoding as it is': phrase('文件的编码无法原样写回'),
   'its earlier contents are not kept any more': phrase('之前的内容已不再保留'),
+  'a folder with other files in it is in its place': phrase('其位置现在是文件夹，其中有其他文件'),
+  'a file is in the place of its folder': phrase('其所在文件夹的位置现在是一个文件'),
   'git keeps it through a filter': phrase('git 对该文件使用了过滤程序'),
   'git could not be asked for it': phrase('无法从 git 读取'),
   'a turn is running': phrase('会话正在运行'),

@@ -6,7 +6,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
 import type { Change, Line } from '@sccode/home/format';
@@ -15,6 +15,7 @@ import { hashOf, inside, keep, readRegular, real, rewritten, type Environment, t
 
 import { byHandSince } from './byhand.ts';
 import { changesByTurn } from './changes.ts';
+import { foundAt } from './fileside.ts';
 import { stands } from './folders.ts';
 import { gitProgram, linkText, LOOK, LOOK_ENV } from './gitlook.ts';
 import { putInPlace, relinked, removed, rootsOf, type KeptReason, type Restoring } from './restore.ts';
@@ -59,8 +60,9 @@ const isWhole = (found: Found): found is Whole => found !== undefined && 'bytes'
 const markOf = (ref: string): Whole['mark'] => (link(ref) ? '+link' : exec(ref) ? '+x' : '');
 
 function onDisk(path: string): Found {
-  const stats = lstatSync(path, { throwIfNoEntry: false });
-  if (stats === undefined) return undefined;
+  const stats = foundAt(path);
+  // Where a folder stands there is no file.
+  if (stats === undefined || stats.isDirectory()) return undefined;
   if (stats.isSymbolicLink()) return { bytes: Buffer.from(linkText(path)), mark: '+link' };
   const opened = readRegular(path, [], Number.MAX_SAFE_INTEGER);
   if (opened.kind === 'missing') return undefined;

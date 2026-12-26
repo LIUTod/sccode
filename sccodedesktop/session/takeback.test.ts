@@ -166,6 +166,26 @@ describe('one file', () => {
     expect(session.lines().at(-1)).toMatchObject({ kind: 'restore', changed: [{ path: at('b.txt') }, { path: at('a.txt') }] });
   });
 
+  it('a folder in the place of the file, or a file in that of its folder: said, and nothing is touched; put back once there is room', async () => {
+    const folder = setup([run('rm docs && mkdir -p docs/deep && echo 1 > docs/deep/one.txt'), done], { docs: 'one file\n' });
+    await folder.session.send('one');
+    expect(await folder.session.takeBack({ path: folder.at('docs'), to: 'before' })).toEqual({ kept: 'refused', why: 'a folder with other files in it is in its place' });
+    expect(folder.read('docs/deep/one.txt')).toBe('1\n');
+    await folder.session.takeBack({ path: folder.at('docs/deep/one.txt'), to: 'before' });
+    expect(await folder.session.takeBack({ path: folder.at('docs'), to: 'before' })).toEqual({ line: expect.any(Number) });
+    expect(folder.read('docs')).toBe('one file\n');
+
+    const file = setup([run('mkdir docs && echo 1 > docs/one.txt'), done, run('rm -r docs && echo new > docs'), done]);
+    await file.session.send('one');
+    await file.session.send('two');
+    const one = { path: file.at('docs/one.txt'), to: 'before', turn: 2 } as const;
+    expect(await file.session.takeBack(one)).toEqual({ kept: 'refused', why: 'a file is in the place of its folder' });
+    expect(file.read('docs')).toBe('new\n');
+    await file.session.takeBack({ path: file.at('docs'), to: 'before' });
+    expect(await file.session.takeBack(one)).toEqual({ line: expect.any(Number) });
+    expect(file.read('docs/one.txt')).toBe('1\n');
+  });
+
   it('changed since by someone else, or gone: left, said, and done when the person says so; what was there is kept', async () => {
     const { session, at, read } = setup([run('echo 2 > a.txt; echo 2 > b.txt'), done], { 'a.txt': '1\n', 'b.txt': '1\n' });
     await session.send('one');
