@@ -8,7 +8,7 @@ import { openHost, transcript, type CallView, type Notice, type Request } from '
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { setPrefs } from './prefs.ts';
-import { approvedOnce, countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, tookOf, wordOf } from './stepview.ts';
+import { approvedOnce, countsOf, endOf, failuresIn, foundOf, goneOn, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, tookOf, wordOf, type BriefStep } from './stepview.ts';
 import { posixShell } from '../../../../session/testing.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'sccode-stepview-'));
@@ -127,6 +127,21 @@ describe('steps as the hands leave them', () => {
 
 describe('steps by their words', () => {
   setPrefs({ language: 'zh' });
+
+  it('told in brief: the end of its row, of the numbers alone', () => {
+    const end = (tool: string, more: object, ok = true, ms?: number): string | undefined => {
+      const call = { id: '1', tool, args: {}, nested: [], result: { ok, ...(ms === undefined ? {} : { ms }) }, ...more } as unknown as BriefStep;
+      return endOf(call, stateOf(call, true));
+    };
+    expect([end('edit', { came: { added: 27, removed: 11 } }, true, 4000), end('write', { came: { added: 8 } }), end('edit', {}, true, 4000)]).toEqual(['+27 −11', '+8', undefined]);
+    expect([end('read', { came: { lines: 248 } }), end('read', { came: { entries: 12 } }), end('web.search', { came: { found: 0 } }), end('web.search', { came: { found: 7 } })]).toEqual(['248 行', '12 项', '没有结果', '7 条结果']);
+    expect([end('shell', {}, true, 39_200), end('shell', {}, true, 400), end('shell', {}), end('shell', { job: true }, true, 1500), end('mcp.docs.find', {}, true, 2100)]).toEqual(['39 秒', undefined, undefined, '在后台运行', '2.1 秒']);
+    // One that failed: a command by its time, which says no more here; the others in the words their rows have.
+    expect([end('shell', {}, false, 5000), end('edit', {}, false), end('mcp.docs.find', {}, false, 5000)]).toEqual(['5.0 秒', '未修改', '未完成']);
+    expect([end('shell', { gate: { allow: false, by: 'person' } }, false), end('shell', { result: { ok: false, stopped: true } })]).toEqual(['未获批准', '已停止']);
+    expect(end('shell', { result: undefined, began: '2026-12-26T10:00:00.000Z' })).toBeUndefined();
+    expect([goneOn(400), goneOn(59_900), goneOn(84_000)]).toEqual(['0 秒', '59 秒', '1:24']);
+  });
 
   it('a step the person refused is not also said to be not approved; one that a rule or the lock refused is', () => {
     const refused = (by: string): CallView => bare('shell', { command: 'git push' }, { ok: false, text: 'Not run.' }, { gate: { allow: false, by } });

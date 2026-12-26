@@ -122,5 +122,6 @@
 
 /* A path on one line (`midpath.tsx`): what comes before its last part gives way first */
 .mid-path { display: flex; min-width: 0; max-width: 100%; white-space: pre; user-select: text; }
+.mid-path i { font-style: normal; }
 .mid-path > span { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .mid-path > :first-child:not(:last-child) { flex-shrink: 10000; max-width: calc(round(down, 100% - var(--end) + 0.05px, 1ch) + 0.5px); }

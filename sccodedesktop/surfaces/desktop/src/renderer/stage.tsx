@@ -10,7 +10,6 @@
 
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
-import type { CallView } from '@sccode/session/transcript';
 import { step } from '@sccode/session/words';
 
 import { AskBody } from './askrow.tsx';
@@ -28,9 +27,10 @@ import { cameTo, standing, stopMember, Took } from './members.tsx';
 import { percent, tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
 import { useWidth } from './review.ts';
-import { At, Clock, OVER, Steps, useAtWork, useLines } from './stageparts.tsx';
+import { At, Clock, Lasts, OVER, SaidLast, Steps, useAtWork, useLines } from './stageparts.tsx';
 import { asksLeave, inkOf, nudged, RESULT, rounded, scaleOf, shareOf, shownOf, stageOf, wayOf, type Reach, type Stage as Standing, type StageNode } from './stagerows.ts';
 import { actions, useStore } from './store.ts';
+import type { BriefStep } from './stepview.ts';
 import { called } from './tabwords.ts';
 import type { Answers } from './wentof.ts';
 import { counted, Wheel } from './wheel.tsx';
@@ -126,7 +126,7 @@ const Card = memo(function Card({ node, stage, session, project, at, point, most
     </article>
   );
 });
-const lastStep = (steps: readonly CallView[], project: string): string | undefined => {
+const lastStep = (steps: readonly BriefStep[], project: string): string | undefined => {
   const last = steps.at(-1);
   if (last === undefined) return undefined;
   const { verb, object } = step(last, project, getPrefs().language, true);
@@ -362,17 +362,21 @@ export function Stage({ session, rows }: { readonly session: string; readonly ro
                 </>
               )}
             </small>
+            <SaidLast said={stage.person} />
+            <span className="sr" role="status">
+              {stage.state === 'waiting' ? stage.now : stage.word}
+            </span>
           </div>
           <div className="st-lead" data-at={at === 'lead' ? '' : undefined} onPointerEnter={() => point('lead')} onPointerLeave={() => point(undefined)}>
             <i className="st-glow" aria-hidden="true" />
             <span className={stage.state === 'over' && stage.dot === 'ok' ? 'st-tile done' : 'st-tile'}>{stage.state === 'over' && stage.dot === 'ok' ? <Icon name="check" /> : <i className={`dot ${stage.state === 'waiting' ? (stage.live ? 'running' : 'hold') : stage.dot}`} role="img" aria-label={stage.word} />}</span>
             <span className="st-name">
               <b>{stage.own === undefined ? t('Agent') : t('主会话')}</b>
-              <small className="ell" title={stage.now} role="status">
+              <small className="ell" title={stage.now}>
                 {stage.now}
               </small>
             </span>
-            {stage.own === undefined ? null : <Wheel n={stage.own} />}
+            {stage.own === undefined ? <Lasts lasted={stage.lasted} /> : <Wheel n={stage.own} />}
           </div>
           <div className="st-sum">
             {stage.total === 0 ? null : (

@@ -1,29 +1,34 @@
 /**
  * What stands on the workbench's stage (`stage.tsx`, `stageall.tsx`), worked out from what the host says: which sessions,
- * and whether all of them or one. Of all of them, a card for each. Of one, the agent at its head, a card for each member
- * that took part in the turn, or, where it works alone, for each thing it reached for (files, commands, pages,
- * services), what waits for the person in the card it belongs to, and the tokens of the turn by who used them. Pure, so
- * what is shown can be checked without a window.
+ * and whether all of them or one. Of all of them, a card for each, and at their head the one thing most worth knowing
+ * now. Of one, the agent at its head, a card for each member that took part in the turn, or, where it works alone, for
+ * each thing it reached for (files, commands, pages, services), what waits for the person in the card it belongs to, and
+ * the tokens of the turn by who used them. Pure, so what is shown can be checked without a window.
  */
 
 import type { MemberView, SessionSummary } from '@sccode/session/protocol';
-import type { CallView } from '@sccode/session/transcript';
-import { didWords } from '@sccode/session/words';
+import { didWords, duration, kindOfStep, step } from '@sccode/session/words';
 
 import { askedFor } from './approving.ts';
 import { nowOf, WAITING_TAGS, type Doings, type WaitingRow } from './benchrows.ts';
+import { namesIn } from './changed.ts';
 import { endedWell, endWord } from './endwords.ts';
 import { folderName } from './foldername.ts';
 import { goalPill } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
 import type { KeyWhat } from './keyed.ts';
 import { getPrefs } from './prefs.ts';
+import { TIMED_MS, tookOf, type BriefStep } from './stepview.ts';
 import { called } from './tabwords.ts';
 import type { Answers } from './wentof.ts';
 
 type Doing = Doings[string];
 type Went = Answers;
 type Reaches = NonNullable<Doing['did']>;
+/** What the person said to a session last. */
+export type Said = NonNullable<Doing['person']>;
+/** For how long: it goes on since then, or it took so long. */
+export type Lasted = { readonly since: string } | { readonly took: string };
 export type Reach = keyof Reaches;
 
 /** A session with something under way or before the person; `since`: when that began. */
@@ -66,7 +71,7 @@ export interface StageNode {
   readonly slim: boolean;
   /** A step of it is under way. */
   readonly busy: boolean;
-  readonly steps: readonly CallView[];
+  readonly steps: readonly BriefStep[];
   readonly member?: MemberView;
   /** Tokens it used in this turn. */
   readonly tokens?: number;
@@ -93,8 +98,10 @@ export interface Stage {
   readonly word: string;
   readonly since?: string;
   readonly over?: string;
-  /** What the agent is at. */
+  /** What the agent is at, and for how long. */
   readonly now: string;
+  readonly lasted?: Lasted;
+  readonly person?: Said;
   /** With members: what it used itself. */
   readonly own?: number;
   readonly total: number;
@@ -109,8 +116,8 @@ export interface Stage {
 const REACHES: Readonly<Record<Reach, string>> = { files: phrase('文件'), commands: phrase('命令|reach'), web: phrase('网页'), services: phrase('MCP 服务') };
 
 /** A step as the host tells it in short, as the words for steps take it. */
-const asCall = ({ id, tool, args, ok }: NonNullable<Reaches[Reach]>['lately'][number]): CallView => ({ id, tool, args, nested: [], ...(ok === undefined ? {} : { result: { ok } }) }) as CallView;
-const open = (steps: readonly CallView[]): boolean => steps.some((one) => one.result === undefined);
+const asCall = ({ id, tool, args, ok, ms, ...more }: NonNullable<Reaches[Reach]>['lately'][number]): BriefStep => ({ id, tool, args, nested: [], ...(ok === undefined ? {} : { result: { ok, ...(ms === undefined ? {} : { ms }) } }), ...more }) as BriefStep;
+const open = (steps: readonly BriefStep[]): boolean => steps.some((one) => one.result === undefined);
 
 /** Whose step it is that is asked about; none: it stands in a card of its own. */
 const ASKS: Readonly<Partial<Record<KeyWhat, Reach>>> = {
@@ -133,7 +140,7 @@ export function atNow({ now, last, ending }: { readonly now: Doing | undefined; 
 /** The command in the background that has run longest, and how many beside it. */
 const behindOf = (doing: Doing | undefined): StageNode[] =>
   doing?.behind === undefined ? [] : [{ key: 'behind', kind: 'behind', name: t('后台命令'), slim: false, busy: true, steps: [behindStep(doing.behind)], since: doing.behind.began, ...(doing.jobs! > 1 ? { counts: t('另有 {n} 条', { n: doing.jobs! - 1 }) } : {}) }];
-const behindStep = ({ command, began }: NonNullable<Doing['behind']>): CallView => asCall({ id: `behind ${began}`, tool: 'shell', args: { command } });
+const behindStep = ({ command, began }: NonNullable<Doing['behind']>): BriefStep => asCall({ id: `behind ${began}`, tool: 'shell', args: { command }, began });
 
 /**
  * `doing`: what it does now, or did last while how the turn went is not here yet (`live` says which). `rows`: what of it
@@ -200,8 +207,15 @@ export function stageOf({ summary, doing, live, went, crew = [], rows }: { reado
   };
   const [first] = rows;
   const who = first?.card?.questions[0].member;
+  const how = at(first === undefined ? undefined : who === undefined ? t(WAITING_TAGS[first.kind]) : t('{name} {what}', { name: who, what: t(WAITING_TAGS[first.kind]) }));
+  const latest = live ? doing?.lately?.at(-1) : undefined;
+  const ended = (over ? went.over : undefined) ?? summary?.last?.at;
+  const since = first !== undefined ? askedAt(first) : latest?.ok === undefined ? latest?.began : undefined;
+  const person = over ? went.person : doing?.person;
   return {
-    ...at(first === undefined ? undefined : who === undefined ? t(WAITING_TAGS[first.kind]) : t('{name} {what}', { name: who, what: t(WAITING_TAGS[first.kind]) })),
+    ...how,
+    ...(since !== undefined ? { lasted: { since } } : how.state === 'over' && turn !== undefined && ended !== undefined ? { lasted: { took: betweenOf(turn.since, ended) } } : {}),
+    ...(person === undefined ? {} : { person }),
     live,
     stops: live || (doing !== undefined && doing.turn === undefined && (doing.goal !== undefined || doing.resumeAt !== undefined || its.some((one) => one.working))),
     ...(turn === undefined ? {} : { since: turn.since }),
@@ -215,10 +229,27 @@ export function stageOf({ summary, doing, live, went, crew = [], rows }: { reado
   };
 }
 
+/** Since when what is asked waits; an older service does not say. */
+const askedAt = ({ card }: WaitingRow): string | undefined => card?.questions[0].at;
+const betweenOf = (since: string, over: string): string => duration(Math.max(0, Date.parse(over) - Date.parse(since)));
+
 /** One of its steps on a session's card; `who`: the member whose it is. */
 export interface CardStep {
-  readonly call: CallView;
+  readonly call: BriefStep;
   readonly who?: string;
+}
+/** What a session is at, as the head of the stage says it. */
+export interface Now {
+  /** The step of it, or of its members, that began last; none yet; none, but a command in the background; it waits to go on by itself. */
+  readonly kind: 'step' | 'turn' | 'behind' | 'later';
+  /** The same while it is the same step. */
+  readonly id: string;
+  /** A file by its name alone; `whole`: with its folder. */
+  readonly words: string;
+  readonly whole: string;
+  /** Empty where that is not said. */
+  readonly began: string;
+  readonly lasted?: Lasted;
 }
 /** A session among all of them, on a card of its own. */
 export interface SessionCard {
@@ -230,7 +261,10 @@ export interface SessionCard {
   readonly dot: string;
   readonly word: string;
   readonly slim: boolean;
+  /** Undefined: it is over. */
+  readonly now?: Now;
   readonly steps: readonly CardStep[];
+  readonly person?: Said;
   readonly ask?: WaitingRow;
   /** What kind of work it is, or how far: a goal's rounds, its list, a scheduled task, a command in the background, its members. */
   readonly fact?: string;
@@ -252,6 +286,16 @@ export interface SessionCard {
   readonly files: number;
 }
 
+/** Its object is a file or a folder: of its path the name is what tells it apart. */
+export const onFile = (call: BriefStep): boolean => ['read', 'edit', 'write'].includes(kindOfStep(call));
+function stepNow(call: BriefStep, project: string): Omit<Now, 'kind'> {
+  const { began, result } = call;
+  const { verb, object } = step(call, project, getPrefs().language, result !== undefined);
+  const said = (its: string): string => `${verb} ${its}`.trim();
+  const lasted: Lasted | undefined = result === undefined ? (began === undefined ? undefined : { since: began }) : result.ms === undefined || result.ms < TIMED_MS ? undefined : { took: tookOf(result.ms) };
+  return { id: call.id, words: said(onFile(call) ? namesIn(object).name || object : object), whole: said(object), began: began ?? '', ...(lasted === undefined ? {} : { lasted }) };
+}
+
 /** `live` and the others as for `stageOf`, which says how the session stands. */
 export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session: string }): SessionCard {
   const { session, summary, doing, went, live, rows } = given;
@@ -262,6 +306,10 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
   const own = live ? (doing?.lately ?? []).map(asCall) : [];
   const steps: CardStep[] = working.length > 0 ? working.flatMap((one) => (one.steps.length === 0 ? [] : [{ call: one.steps.at(-1)!, who: one.name }])).slice(0, 3) : own.length > 0 ? own.map((call) => ({ call })) : slim || doing?.behind === undefined ? [] : [{ call: behindStep(doing.behind) }];
   const { todo, members } = doing ?? {};
+  const project = summary?.project ?? '';
+  const newest = [...own, ...working.flatMap((one) => one.steps)].reduce<BriefStep | undefined>((last, one) => (last === undefined || (one.began ?? '') >= (last.began ?? '') ? one : last), undefined);
+  const at = (kind: 'turn' | 'later', words: string): Now => ({ kind, id: kind, words, whole: words, began: '' });
+  const now: Now | undefined = slim ? undefined : newest !== undefined ? { kind: 'step', ...stepNow(newest, project) } : live ? at('turn', t('正在生成回复')) : doing?.behind !== undefined ? { kind: 'behind', ...stepNow(behindStep(doing.behind), project) } : at('later', stage.word);
   const turns = goal?.budget.turns;
   const [fact, share]: [string | undefined, number?] =
     rows.length > 1
@@ -288,7 +336,9 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
     dot: stage.dot,
     word: stage.word,
     slim,
+    ...(now === undefined ? {} : { now }),
     steps,
+    ...(stage.person === undefined ? {} : { person: stage.person }),
     ...(rows[0] === undefined ? {} : { ask: rows[0] }),
     ...(fact === undefined ? {} : { fact }),
     ...(share === undefined || !Number.isFinite(share) ? {} : { share: Math.min(1, share) }),
@@ -302,6 +352,68 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
     ...(went?.said === undefined || !slim ? {} : { said: went.said }),
     files: slim ? (went?.files?.count ?? 0) : 0,
   } as SessionCard;
+}
+
+/** What stands at the head of all the sessions. */
+export interface Head {
+  readonly kind: 'waiting' | 'busy' | 'over';
+  /** The same while the same thing is said. */
+  readonly id: string;
+  /** Whose card it is about. */
+  readonly session?: string;
+  readonly words: string;
+  readonly whole: string;
+  readonly lasted?: Lasted;
+}
+const NOWS: readonly Now['kind'][] = ['step', 'turn', 'behind', 'later'];
+const waitsFor = ([first, ...others]: readonly WaitingRow[]): Head | undefined => {
+  if (first === undefined) return undefined;
+  const what = others.every((row) => row.kind === first.kind) ? t(WAITING_TAGS[first.kind]) : t('待处理');
+  const words = `${what}${others.length === 0 ? '' : ` ${String(others.length + 1)}`} · ${first.title}`;
+  const since = askedAt(first);
+  return { kind: 'waiting', id: first.key, session: first.session, words, whole: words, ...(since === undefined ? {} : { lasted: { since } }) };
+};
+/**
+ * The one thing most worth knowing now: of the steps held on an answer of the person's the one that has waited longest;
+ * with none, the step that began last, wherever that was; with nothing under way, what else is left to them (a goal that
+ * is blocked, a step that was refused); else that all is over, and how long the longest took. `waiting`: all that waits.
+ * Undefined while the cards do not say it yet.
+ */
+export function headOf(cards: readonly SessionCard[], waiting: readonly WaitingRow[]): Head | undefined {
+  const waits = waiting.filter((row) => cards.some((card) => card.key === row.session));
+  const held = waits.filter((row) => row.card !== undefined).sort((a, b) => a.card!.questions[0].question - b.card!.questions[0].question);
+  if (held.length > 0) return waitsFor(held);
+  let [at, now]: [SessionCard?, Now?] = [];
+  for (const card of cards) {
+    if (card.now === undefined || card.state === 'waiting') continue;
+    const nearer = now === undefined ? -1 : NOWS.indexOf(card.now.kind) - NOWS.indexOf(now.kind);
+    if (nearer < 0 || (nearer === 0 && card.now.began > now!.began)) [at, now] = [card, card.now];
+  }
+  if (at === undefined || now === undefined) {
+    if (waits.length > 0 || cards.length === 0 || !cards.every((card) => card.slim)) return waitsFor(waits);
+    const took = Math.max(...cards.map(({ since, over, before }) => (since === undefined || over === undefined ? 0 : before * 1000 + Date.parse(over) - Date.parse(since))));
+    return { kind: 'over', id: 'over', words: t('全部结束'), whole: t('全部结束'), ...(took <= 0 ? {} : { lasted: { took: duration(took) } }) };
+  }
+  return { kind: 'busy', id: `${at.key} ${now.id}`, session: at.key, words: `${at.title} · ${now.words}`, whole: `${at.title} · ${now.whole}`, ...(now.lasted === undefined ? {} : { lasted: now.lasted }) };
+}
+
+/** What the head says, and since when. */
+export interface Told {
+  readonly head: Head;
+  readonly at: number;
+}
+/** So long a step stands there before another takes its place. */
+export const STAYS_MS = 1600;
+/**
+ * What it says next, `now` being the latest: the same goes on with how long it lasts; what waits and the end of all come
+ * at once; of steps that begin one after another only the last is said. `works`: whether that session goes on, whose step
+ * would stand there for nothing.
+ */
+export function toldNext(had: Told | undefined, now: Head | undefined, time: number, works: (session: string) => boolean): Told | undefined {
+  if (now === undefined) return had;
+  if (had?.head.id === now.id) return JSON.stringify(had.head) === JSON.stringify(now) ? had : { ...had, head: now };
+  if (had?.head.kind === 'busy' && now.kind === 'busy' && time - had.at < STAYS_MS && works(had.head.session!)) return had;
+  return { head: now, at: time };
 }
 
 /** The least a card with its steps is wide. */

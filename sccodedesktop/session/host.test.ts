@@ -401,8 +401,8 @@ describe('a session through the host', () => {
     await ask({ kind: 'send', session: opened.session, text: 'run it' });
     await until(() => notices.some((notice) => notice.notice === 'question'));
     const question = notices.find((notice) => notice.notice === 'question');
-    // With the rule a yes "from now on" or "for this session" would become.
-    expect(question).toEqual({ notice: 'question', question: numbered(notices), session: opened.session, kind: 'key', text: 'run without the lock: cp ok.txt out.txt', rule: 'commands beginning "cp", run without the lock' });
+    // With the rule a yes "from now on" or "for this session" would become, and since when it waits.
+    expect(question).toEqual({ notice: 'question', question: numbered(notices), at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/), session: opened.session, kind: 'key', text: 'run without the lock: cp ok.txt out.txt', rule: 'commands beginning "cp", run without the lock' });
     // A face that connects now still learns of it.
     expect(await ask({ kind: 'questions' })).toMatchObject({ questions: [{ question: numbered(notices), session: opened.session, kind: 'key', text: 'run without the lock: cp ok.txt out.txt', rule: 'commands beginning "cp", run without the lock' }] });
     await ask({ kind: 'answer', question: numbered(notices), value: true });

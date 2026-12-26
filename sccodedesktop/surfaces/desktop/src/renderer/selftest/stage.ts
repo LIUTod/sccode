@@ -4,6 +4,7 @@ import { bridge } from '../bridge.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { stopJob } from '../work.ts';
 import { aligned, inOtherFonts, onlySeen } from './aligned.ts';
 import { clearOfSystem, comesBack, drawnOn, pause, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
 
@@ -47,8 +48,31 @@ const inside = (): boolean =>
 /** The lines are drawn; where the system's drawing process ends now and then, a moment later. */
 const lit = (): Promise<boolean> => until(() => drawnOn(document.querySelector<HTMLCanvasElement>('.st-in > canvas')), 3000);
 
+/** What the head of all the sessions says, and of whom. */
+const headSays = (): string => words('.st-now .rolls-now');
+const headIs = (): string | undefined => document.querySelector<HTMLElement>('.st-lead')?.dataset['state'];
+const litOnes = (): string[] => all('.st-card[data-named]').map((one) => one.dataset['node'] ?? '');
+/** Side by side: the names, what was said to them, the step each is at and the feet, each on one line in all the cards that have them. */
+const level = (): boolean => {
+  const beside = '.st-nodes > .st-card';
+  // Where they come to rest: a step that has just begun is still on its way there.
+  const last = all(`${beside} .st-steps`).map((one) => one.closest('.st-card')!.getBoundingClientRect().top + one.offsetTop + one.offsetHeight);
+  const lines = { names: boxes(`${beside} .st-name > b`).map((one) => one.top), told: boxes(`${beside} .st-mid > .st-told`).map((one) => one.top), last, feet: boxes(`${beside} :is(.st-full > footer, .st-of)`).map((one) => one.top), ends: boxes(`${beside} :is(.st-full > footer, .st-of)`).map((one) => one.bottom) };
+  const off = Object.entries(lines).filter(([, at]) => at.length > 0 && !same(at));
+  for (const [name, at] of off) console.warn(`not on one line, ${name}: ${at.join(', ')}`);
+  return off.length === 0 && lines.names.length > 1;
+};
+/** Every file a step names is told by all of its name. */
+const filesWhole = (): boolean => all('.st-path > :last-child').length > 0 && all('.st-path > :last-child').every((one) => one.scrollWidth <= one.clientWidth);
+
 export const walk: AreaWalk = {
   titles: {
+    'stage-head': '頂部的框：此刻最該看的一件', 'head-asks': '有等批准的，寫著等得最久的那個會話和等了多久', 'head-places': '項目數在左邊標題下面', 'stage-goes': '按頂部的框', 'head-goes': '按框：到那張卡片，焦點在它上面', 'head-stays': '還在全部會話，沒有打開它',
+    'cards-said': '每個會話寫著人最後說的那句', 'cards-ends': '做完的步驟右邊有結果，正在做的數秒',
+    'stage-head-steps': '沒有等批准的：寫最新開始的一步', 'head-named': '寫著的那個會話，只有它的線亮著', 'head-calm': '幾步連著開始，每句至少停 1.6 秒', 'head-moves': '一步一步跟著換',
+    'stage-few': '並排，其中一個已結束', 'few-level': '標題、說的話、最下面的一步、底行，各在同一條線', 'few-files': '每個文件名都寫得完整',
+    'stage-thin': '並排，卡片窄', 'thin-folders': '先收起文件夾，文件名完整', 'thin-times': '只留正在做的用時',
+    'stage-head-over': '全部結束', 'head-over': '寫「全部结束」和最長的用時，沒有可去的卡片',
     'stage-all': '工作台：幾個會話同時在做，一個一張卡', 'all-there': '在做的、等批准的、後台命令、目標、有成員的都在，一個不少', 'all-order': '先開始的在前', 'all-count': '左邊的數字和卡對得上', 'all-heads': '每張卡：名字、項目和時間、最近的步驟',
     'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的就在卡裡回答，命令看得完整', 'all-level': '並排時每張一樣高，標題、步驟、底行都在同一條線', 'all-inside': '沒有一個字伸出卡外', 'all-lines': '線畫到了每一張', 'lines-back': '繪圖中斷時畫布不顯示，恢復後線重新畫上', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的', 'all-fonts': '換成別的系統的字體高度，也沒有', 'all-measured': '只給讀屏的字不算在內',
     'stage-look': '按一張卡：看它裡面', 'look-its': '裡面是那個會話', 'look-others': '其他的在上面，等批准的標出來', 'look-back': '按「全部会话」回到全部', 'look-stays': '別的會話開始了新一步，看着的不變', 'stage-keys': '用鍵盤進出一個會話', 'keys-in': '進去以後焦點在裡面，不落在空處', 'keys-back': '回來以後焦點在原來那張卡', 'stage-archived': '還在做的時候歸檔', 'archived-there': '做完之前一直在台上',
@@ -108,6 +132,18 @@ export const walk: AreaWalk = {
       ['all-in-line', () => aligned('.b-above')],
     ]);
 
+    // Of those that wait, also from other areas, the one asked first.
+    const longest = getState().questions.toSorted((a, b) => a.question - b.question).find((one) => places().includes(one.session))!.session;
+    const asksFirst = await until(() => headIs() === 'waiting' && headSays().startsWith('待批准') && headSays().endsWith(named(longest)) && /\d/.test(words('.st-took')), 4000);
+    // The sessions read and run by turns: only a read ends with a number of lines.
+    const counted = await until(() => /^\d+ 行$/m.test(all('.st-got:not([data-now])').map((one) => one.textContent).join('\n')), 4000);
+    await step('stage-head', [
+      ['head-asks', () => asksFirst],
+      ['head-places', () => / · [1-9]\d* 个项目$/.test(words('.st-what > small')) && !words('.st-lead').includes('个项目')],
+      ['cards-said', () => words(`${card(steps)} .st-mid > .st-told`) === 'stage: steps 核对三处配置说明' && words(`${card(asks)} .st-told`).startsWith('stage: asks')],
+      ['cards-ends', () => counted],
+    ]);
+
     const title = named(steps);
     // Pressed on one of its steps, which is no key: it opens all the same.
     click(`${card(steps)} .st-steps li`);
@@ -150,11 +186,20 @@ export const walk: AreaWalk = {
     setPrefs({ theme: 'dark', language: 'zh' });
     const columns = (): boolean => {
       const full = '.st-card:not([data-slim]) >';
-      return flat() || (same(boxes(`${full} .st-full > header .st-name b`).map((one) => one.left)) && same(boxes(`${full} .st-full > :is(.st-steps, .st-asked, .st-word)`).map((one) => Math.round(one.left))) && same(boxes(`${full} .st-full > footer`).map((one) => one.right)) && same(boxes('.st-card .st-full > footer .wheel').map((one) => one.right)));
+      return flat() || (same(boxes(`${full} .st-full > header .st-name b`).map((one) => one.left)) && same(boxes(`${full} .st-full > :is(.st-mid, .st-asked)`).map((one) => Math.round(one.left))) && same(boxes(`${full} .st-full > footer`).map((one) => one.right)) && same(boxes('.st-card .st-full > footer .wheel').map((one) => one.right)));
     };
     for (const [name, width, height] of [['stage-1000', 1000, 860], ['stage-520', 520, 800]] as const) {
       await sizeTo(width, height);
       await pause(400);
+      if (name === 'stage-520') {
+        document.querySelector('.st-nodes')!.lastElementChild!.scrollIntoView({ block: 'end' });
+        document.querySelector<HTMLElement>('.st-lead > button')!.focus();
+        click('.st-lead > button');
+        await pause(100);
+        const to = document.querySelector<HTMLElement>(card(longest))!.getBoundingClientRect();
+        const [there, on] = [to.top >= 0 && to.top < window.innerHeight, document.activeElement?.closest('.st-card')?.getAttribute('data-node')];
+        await step('stage-goes', [['head-goes', () => there && on === longest], ['head-stays', () => present('.st-in[data-all]') && getState().active === BENCH]]);
+      }
       const there = await lit();
       await step(name, [['rows-columns', columns], ['all-inside', inside], ['all-lines', () => there], ['all-whole', () => whole('.b-above')], ['all-in-line', () => aligned('.b-above')]]);
     }
@@ -197,11 +242,60 @@ export const walk: AreaWalk = {
     await step('stage-still', [['still-counts', () => goes], ['all-inside', inside]]);
     setPrefs({ still: false });
 
-    // One after the other they are stopped; the workbench opened again begins with what goes on.
-    // So are those that other areas left waiting.
-    const waits = [...new Set(getState().questions.map((one) => one.session))];
-    for (const one of [goal, crew, steps, ...waits]) await actions.stop(one);
-    await until(() => [goal, crew, steps].every((one) => getState().sessions[one]?.running !== true) && !getState().questions.some((one) => waits.includes(one.session)), 10_000);
+    // Nothing waits any more, here or from other areas: the head goes on with the steps.
+    for (const one of new Set(getState().questions.map((its) => its.session))) await actions.stop(one);
+    await actions.stop(crew);
+    await until(() => headIs() === 'busy', 6000);
+    const heard: { readonly at: number; readonly says: string; readonly named: string; readonly right: boolean }[] = [];
+    for (const end = performance.now() + 9000; performance.now() < end; await pause(30)) {
+      const says = headSays();
+      const [one, ...others] = litOnes();
+      if (says !== heard.at(-1)?.says) heard.push({ at: performance.now(), says, named: one ?? '', right: one !== undefined && others.length === 0 && says.startsWith(named(one)) });
+    }
+    await step('stage-head-steps', [
+      ['head-moves', () => heard.length >= 3],
+      ['head-calm', () => heard.slice(2).every((one, n) => one.at - heard[n + 1]!.at > 1500)],
+      ['head-named', () => heard.every((one) => one.right)],
+    ]);
+
+    // Fewer of them stand side by side, one of them over.
+    actions.activate(steps);
+    await pause(200);
+    actions.activate(BENCH);
+    await until(() => present(card(steps)) && present(card(goal)), 6000);
+    const ends = (await actions.newSession(bridge.selftestProject, undefined, true))!;
+    await actions.choose('mode', 'trust', ends);
+    await actions.send('stage: short 核对说明并写入记录', [], ends);
+    await until(() => present(`${card(ends)}[data-slim] .st-said`) && flat(), 12_000);
+    await pause(900);
+    await until(() => /docs\/build/.test(words(`${card(steps)} .st-steps`)), 6000);
+    await step('stage-few', [['beside-flat', flat], ['few-level', level], ['few-files', filesWhole], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
+    const widest = (): number => Math.max(...boxes('.st-card:not([data-slim])').map((one) => one.width));
+    for (let width = 1400; width > 700 && flat() && widest() >= 249; width -= 40) await sizeTo(width, 900);
+    await pause(700);
+    await until(() => /docs\/build/.test(words(`${card(steps)} .st-steps`)), 6000);
+    await step('stage-thin', [
+      ['beside-flat', flat],
+      ['thin-folders', () => filesWhole() && all('.st-path > :first-child:not(:last-child)').every((one) => one.getClientRects().length === 0)],
+      ['thin-times', () => all('.st-got:not([data-now])').every((one) => one.getClientRects().length === 0)],
+      ['few-level', level],
+      ['all-inside', inside],
+    ]);
+    await sizeTo(1440, 900);
+    // All of them end, what goes on of other areas too, and a goal that waits for the person.
+    for (const one of getState().summaries.filter((its) => its.goal !== undefined)) await actions.goalState('ended', one.id);
+    for (const one of getState().summaries.filter((its) => its.running === true)) await actions.stop(one.id);
+    const jobs = await actions.ask({ kind: 'jobs' });
+    if ('jobs' in jobs) for (const job of jobs.jobs.filter((its) => its.ended === undefined)) await stopJob(job);
+    const allOver = await until(() => headIs() === 'over' && headSays() === '全部结束', 10_000);
+    await pause(700);
+    await step('stage-head-over', [
+      ['head-over', () => allOver && /^\d+:\d\d$/.test(words('.st-took')) && present('.st-lead > button[aria-disabled="true"]') && litOnes().length === 0],
+      ['few-level', level],
+      ['all-in-line', () => aligned('.b-above')],
+    ]);
+    const again = await begin('stage: steps 再核对一遍', 'trust');
+
     // Few enough to stand beside each other, one of them with answers to choose from.
     const which = await begin('stage: which 导出订单', 'ask');
     await until(() => getState().questions.some((one) => one.session === which), 8000);
@@ -246,6 +340,7 @@ export const walk: AreaWalk = {
     click('.b-back');
     await until(() => present('.st-in[data-all]'), 3000);
     await actions.stop(which);
+    await actions.stop(again);
     await sizeTo(...was);
     actions.activate(steps);
     await pause(200);

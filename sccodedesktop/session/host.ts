@@ -318,7 +318,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       };
       const stopped = (): void => settle(undefined);
       waiting.set(id, settle);
-      const put: Asked = { question: id, session, kind, text, ...(rule === undefined ? {} : { rule }), ...more, ...(member === undefined ? {} : { member }), ...about };
+      const put: Asked = { question: id, at: (setup.now?.() ?? new Date()).toISOString(), session, kind, text, ...(rule === undefined ? {} : { rule }), ...more, ...(member === undefined ? {} : { member }), ...about };
       asking.set(id, put);
       signal.addEventListener('abort', stopped, { once: true });
       tell({ notice: 'question', ...put });

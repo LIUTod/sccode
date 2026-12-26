@@ -1,6 +1,6 @@
 /**
  * The lines of the workbench's stage and the light on them, drawn on one canvas under the cards (`stage.tsx`): from the
- * agent to each card. A light runs along a line when a step really begins there, and back when a member has done; the
+ * agent to each card, the one the head speaks of in the accent. A light runs along a line when a step really begins there, and back when a member has done; the
  * card it comes to is lit for a moment. A frame is drawn only while something moves: a page at rest costs nothing, and
  * one that is not seen, or where less movement is asked for, has its lines and no light.
  */
@@ -119,7 +119,7 @@ export function stageLines(stage: HTMLElement): Lines {
     const inks = getComputedStyle(canvas);
     const from = boxOf(lead, own);
     const ways = new Map<string, readonly Point[]>();
-    /** By how they are drawn: one that is over, at work, pointed at, waiting. Each in one stroke: where lines share a way it is no darker. */
+    /** By how they are drawn: one that is over, at work, said at the head, pointed at, waiting. Each in one stroke: where lines share a way it is no darker. */
     const strokes: (Path2D | undefined)[] = [];
     let moves = false;
     for (const card of stage.querySelectorAll<HTMLElement>('[data-node]')) {
@@ -136,7 +136,8 @@ export function stageLines(stage: HTMLElement): Lines {
       ways.set(node, points);
       const upTo = Math.floor((points.length - 1) * part);
       if (upTo < 1) continue;
-      const kind = card.dataset['state'] === 'waiting' ? 3 : card.dataset['at'] !== undefined ? 2 : card.dataset['slim'] === undefined ? 1 : 0;
+      const { state, at, named, slim } = card.dataset;
+      const kind = state === 'waiting' ? 4 : at !== undefined ? 3 : named !== undefined ? 2 : slim === undefined ? 1 : 0;
       const path = (strokes[kind] ??= new Path2D());
       path.moveTo(...points[0]!);
       for (let i = 1; i <= upTo; i += 1) path.lineTo(...points[i]!);
@@ -145,8 +146,8 @@ export function stageLines(stage: HTMLElement): Lines {
     for (const node of grown.keys()) if (!ways.has(node) && stage.querySelector(`[data-node="${CSS.escape(node)}"]`) === null) grown.delete(node);
     strokes.forEach((path, kind) => {
       if (path === undefined) return;
-      pen.strokeStyle = kind === 3 ? inks.outlineColor : inks.color;
-      pen.globalAlpha = [0.16, 0.26, 0.6, 1][kind]!;
+      pen.strokeStyle = [inks.color, inks.color, inks.textDecorationColor, inks.color, inks.outlineColor][kind]!;
+      pen.globalAlpha = [0.16, 0.26, 0.55, 0.6, 1][kind]!;
       pen.lineWidth = kind > 1 ? 1.5 : 1;
       pen.stroke(path);
     });

@@ -1,19 +1,21 @@
 /** What the two faces of the workbench's stage are made of: one session (`stage.tsx`), and all of them (`stageall.tsx`). */
 
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 import { duration, kindOfStep, step } from '@sccode/session/words';
 
 import { bench } from './bench.ts';
+import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { MidPath } from './midpath.tsx';
 import { OUT, reducedMotion } from './motion.ts';
 import { getPrefs } from './prefs.ts';
 import { stageLines, type Lines } from './stagelines.ts';
-import { atNow, type CardStep } from './stagerows.ts';
+import { atNow, onFile, toldNext, type CardStep, type Head, type Lasted, type Said, type Told } from './stagerows.ts';
 import { STEP_ICONS } from './stepicons.ts';
 import { useSeconds } from './still.ts';
 import { actions, useStore } from './store.ts';
-import { stateOf } from './stepview.ts';
+import { endOf, goneOn, stateOf } from './stepview.ts';
 import { useWent } from './wentof.ts';
 import { dayAndTime } from './when.ts';
 
@@ -33,10 +35,50 @@ export function useAtWork(session: string) {
   return { summary, doing: doing ?? (went === undefined ? last.current : undefined), live, went, crew };
 }
 
-const ROW = 30;
+/** What the head of all the sessions says of `now`, the latest there is to say (`toldNext`). `works`: whether a session goes on. */
+export function useTold(now: Head | undefined, works: (session: string) => boolean): Head | undefined {
+  const [had, setHad] = useState<Told | undefined>();
+  const told = toldNext(had, now, performance.now(), works);
+  if (told !== had) setHad(told);
+  // While another waits to be said it is looked at each second, in a window that is seen: what came meanwhile is left out.
+  useSeconds(now !== undefined && told?.head.id !== now.id);
+  return told?.head;
+}
+
+/** How long a step has gone on: nothing for the first second. */
+export function Goes({ since }: { readonly since: string }) {
+  useSeconds();
+  const ms = Date.now() - Date.parse(since);
+  return ms < 1000 ? null : goneOn(ms);
+}
+/** For how long what the head says has gone on, or how long it took. */
+export const Lasts = ({ lasted }: { readonly lasted: Lasted | undefined }) => <span className="st-took num">{lasted === undefined ? null : 'since' in lasted ? <Goes since={lasted.since} /> : lasted.took}</span>;
+
+/** What the person said last, in one line, and how much went with it. */
+export function SaidLast({ said }: { readonly said: Said | undefined }) {
+  if (said === undefined) return null;
+  const { text, pictures = 0, files = 0 } = said;
+  const withIt = (icon: 'image' | 'doc', n: number, what: string) =>
+    n === 0 ? null : (
+      <span className="st-with" role="img" aria-label={what} title={what}>
+        <Icon name={icon} />
+        {n}
+      </span>
+    );
+  return (
+    <p className="st-told" title={t('最后发送：{text}', { text })}>
+      <q>
+        {withIt('image', pictures, t('{n} 张图片', { n: pictures }))}
+        {withIt('doc', files, t('{n} 个文件', { n: files }))}
+        {text}
+      </q>
+    </p>
+  );
+}
+
 /**
  * The latest steps, the one under way last: one that comes moves the others up by its row. Of a session with members
- * each row is a member's, under its name, and changes in its place.
+ * each row is a member's, under its name, and changes in its place. At its end what a step came to, or how long it has gone on.
  */
 export function Steps({ steps, live, project, most }: { readonly steps: readonly CardStep[]; readonly live: boolean; readonly project: string; readonly most: number }) {
   const list = useRef<HTMLOListElement>(null);
@@ -44,7 +86,8 @@ export function Steps({ steps, live, project, most }: { readonly steps: readonly
   const last = shown.at(-1)?.who === undefined ? shown.at(-1)?.call.id : undefined;
   const was = useRef(last);
   useLayoutEffect(() => {
-    if (last !== undefined && was.current !== undefined && was.current !== last && shown.length > 1 && !reducedMotion()) list.current?.animate([{ transform: `translateY(${String(ROW)}px)` }, { transform: 'none' }], { duration: 320, easing: OUT });
+    // Each row by itself: the list cuts off what is not in it yet.
+    if (last !== undefined && was.current !== undefined && was.current !== last && shown.length > 1 && !reducedMotion()) for (const row of list.current!.children) row.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 320, easing: OUT });
     was.current = last;
   }, [last]);
   return (
@@ -53,11 +96,19 @@ export function Steps({ steps, live, project, most }: { readonly steps: readonly
         const state = stateOf(call, live);
         const going = state === 'running';
         const { verb, object } = step(call, project, getPrefs().language, !going);
+        const what = object === '' && who !== undefined ? verb : object;
+        const whole = who === undefined ? object : `${verb} ${object}`;
+        const end = going ? call.began === undefined ? undefined : <Goes since={call.began} /> : endOf(call, state);
         return (
           <li key={who ?? call.id} data-state={state}>
             <Icon name={state === 'failed' ? 'warn' : STEP_ICONS[kindOfStep(call)]} />
             <span className="ell">{who ?? verb}</span>
-            <em title={who === undefined ? object : `${verb} ${object}`}>{object === '' && who !== undefined ? verb : object}</em>
+            <em title={whole}>{onFile(call) && what === object ? <MidPath path={object} title={whole} className="st-path" /> : what}</em>
+            {end === undefined ? null : (
+              <small className="st-got num" data-now={going ? '' : undefined}>
+                {end}
+              </small>
+            )}
           </li>
         );
       })}

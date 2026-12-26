@@ -6,6 +6,7 @@
  */
 
 import { changedIn, foundIn, pageIn, placesIn, readIn, wordsOfResult } from '@sccode/session/stepcounts';
+import type { MemberView } from '@sccode/session/protocol';
 import type { CallView } from '@sccode/session/transcript';
 import { duration, kindOfStep, meant } from '@sccode/session/words';
 
@@ -167,6 +168,9 @@ export interface Word {
   readonly tone?: 'bad';
 }
 
+const [linesSaid, entriesSaid] = [(n: number): string => t('{n} 行', { n }), (n: number): string => t('{n} 项', { n })];
+const foundSaid = (n: number): string => (n === 0 ? t('没有结果') : t('{n} 条结果', { n }));
+
 /** The word a step's result comes down to; undefined when there is nothing to add to its verb. */
 export function wordOf(call: CallView, state: StepState): Word | undefined {
   switch (state) {
@@ -208,26 +212,43 @@ export function wordOf(call: CallView, state: StepState): Word | undefined {
     const read = readIn(text);
     if (read === undefined) return undefined;
     if ('from' in read) return { text: t('第 {from}–{to} 行，共 {all} 行', read) };
-    return { text: 'entries' in read ? t('{n} 项', { n: read.entries }) : t('{n} 行', { n: read.lines }) };
+    return { text: 'entries' in read ? entriesSaid(read.entries) : linesSaid(read.lines) };
   }
   if (kind === 'write') return text.startsWith('Created ') ? { text: t('新文件') } : undefined;
   if (kind === 'edit') {
     const places = placesIn(text);
     return places === undefined ? undefined : { text: t('{n} 处', { n: places }) };
   }
-  if (kind === 'search') {
-    const n = foundOf(call).length;
-    return { text: n === 0 ? t('没有结果') : t('{n} 条结果', { n }) };
-  }
-  if (kind === 'recall' && typeof args(call)['query'] === 'string') {
-    const hits = notesFound(call).length + hitsOf(call).length;
-    return { text: hits === 0 ? t('没有结果') : t('{n} 条结果', { n: hits }) };
-  }
+  if (kind === 'search') return { text: foundSaid(foundOf(call).length) };
+  if (kind === 'recall' && typeof args(call)['query'] === 'string') return { text: foundSaid(notesFound(call).length + hitsOf(call).length) };
   const yes = call.gate?.allow === true && call.gate.by === 'person' && call.gate.kept === undefined ? [t('已批准')] : [];
   if (meant(call).at(-1)!.tool === 'goal.set') return { text: [...budgetSaid(meant(call).at(-1)!), ...yes, t('本轮结束后开始')].join(' · ') };
   if (kind === 'schedule' && yes.length > 0) return { text: yes[0]! };
   return undefined;
 }
+
+/** A step as the workbench is told it: of its result, the numbers it comes to. `job`: it goes on in the background. */
+export type BriefStep = MemberView['lately'][number] & { readonly job?: true };
+/** The same for one told in brief, for the end of its row: a change by its lines, what was read or found by how much, else how long it took. */
+export function endOf(call: BriefStep, state: StepState): string | undefined {
+  if (state === 'running' || state === 'waiting') return undefined;
+  if (state === 'refused') return t('未获批准');
+  const kind = kindOfStep(call);
+  const program = kind === 'run' || kind === 'python';
+  if (call.job === true) return t('在后台运行');
+  if (state !== 'done' && !(state === 'failed' && program)) return wordOf(call, state)?.text;
+  const { added = 0, removed = 0, lines, entries, found } = call.came ?? {};
+  const changed = [...(added > 0 ? [`+${String(added)}`] : []), ...(removed > 0 ? [`−${String(removed)}`] : [])];
+  if (changed.length > 0) return changed.join(' ');
+  if (entries !== undefined) return entriesSaid(entries);
+  if (lines !== undefined) return linesSaid(lines);
+  if (found !== undefined) return foundSaid(found);
+  // A change to a file and a note are there at once.
+  const ms = call.result?.ms;
+  return ms === undefined || ms < TIMED_MS || kind === 'edit' || kind === 'write' || kind === 'remember' ? undefined : tookOf(ms);
+}
+/** How long something has gone on by now, in whole seconds, then `1:24`. */
+export const goneOn = (ms: number): string => (ms < 60_000 ? t('{n} 秒', { n: Math.max(0, Math.floor(ms / 1000)) }) : duration(ms));
 
 /**
  * The person said yes to this step, for this once: told while its row is open. A yes that is kept, and a no, are told at

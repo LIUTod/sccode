@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { MemberView, SessionSummary } from '@sccode/session/protocol';
 
 import type { WaitingRow } from './benchrows.ts';
-import { atNow, cardOf, inkOf, nudged, RESULT, rounded, scaleOf, shareOf, shownOf, SLIM_SESSION, stageOf, stoodOn, viewOf, wayOf, type StageNode } from './stagerows.ts';
+import { atNow, cardOf, headOf, inkOf, nudged, RESULT, rounded, scaleOf, shareOf, shownOf, SLIM_SESSION, stageOf, STAYS_MS, stoodOn, toldNext, viewOf, wayOf, type Head, type StageNode, type Told } from './stagerows.ts';
 
 const SINCE = '2026-12-26T10:00:00.000Z';
 const summary = { id: 's', title: 'Tidy the parser', project: '/work/app', last: { n: 3, state: 'done', at: '2026-12-26T10:04:00.000Z' } } as unknown as SessionSummary;
@@ -81,6 +81,77 @@ describe('a session among all of them', () => {
     const went = { turn: { n: 3, since: SINCE }, over: '2026-12-26T10:04:00.000Z', state: 'done', used: { read: 1, cached: 2, written: 3 }, said: 'All 412 pass.', files: { count: 9, added: 1, removed: 1, first: [] } } as never;
     const its = card(undefined, { went });
     expect([its.slim, its.dot, its.said, its.files, its.tokens, its.over]).toEqual([true, 'ok', 'All 412 pass.', 9, 6, '2026-12-26T10:04:00.000Z']);
+  });
+});
+
+describe('the head of all of them', () => {
+  const at = (second: number): string => new Date(Date.parse(SINCE) + second * 1000).toISOString();
+  const doing = (lately: readonly object[], more: object = {}) => ({ turn: { n: 4, by: 'person', since: SINCE }, lately, ...more });
+  const card = (session: string, its: object | undefined, more: object = {}) => cardOf({ session, summary: { ...summary, id: session, title: session.toUpperCase() }, doing: its as never, live: (its as { turn?: object } | undefined)?.turn !== undefined, rows: [], ...more });
+  const row = (session: string, question: number, more: object = {}): WaitingRow => ({ key: `q${String(question)}`, session, kind: 'key', title: session.toUpperCase(), why: 'npm publish', card: { kind: 'key', questions: [{ question, at: at(question), text: 'run: npm publish' }] }, ...more }) as unknown as WaitingRow;
+  const over = (session: string, seconds: number) => card(session, undefined, { went: { turn: { n: 3, since: SINCE }, over: at(seconds), state: 'done' } });
+  const reading = card('a', doing([step('1', 'read', { path: '/work/app/src/a.ts' }, true), { ...step('2', 'shell', { command: 'npm test' }), began: at(3) }]));
+  const edited = card('b', doing([{ ...step('1', 'edit', { path: '/work/app/src/export/json.ts' }, true), began: at(9), ms: 1200 }]));
+
+  it('the step that began last, wherever that was: a file by its name, with its folder where all of it is said', () => {
+    expect(headOf([reading], [])).toEqual({ kind: 'busy', id: 'a 2', session: 'a', words: 'A · 运行 npm test', whole: 'A · 运行 npm test', lasted: { since: at(3) } });
+    expect(headOf([reading, edited], [])).toEqual({ kind: 'busy', id: 'b 1', session: 'b', words: 'B · 修改 json.ts', whole: 'B · 修改 src/export/json.ts', lasted: { took: '1.2 秒' } });
+    expect(headOf([edited, reading], [])?.session).toBe('b');
+  });
+  it("a member's step is the session's; one in the background, and one that waits to go on, only where no turn runs", () => {
+    const crewed = card('c', doing([{ ...step('m', 'member', { name: 'Ada' }), began: at(1) }], { members: { working: 1, all: 1 } }), { crew: [member('Ada', { lately: [{ ...step('m1', 'edit', { path: 'b.ts' }), began: at(20) }] as never })] });
+    expect(headOf([reading, crewed], [])).toMatchObject({ id: 'c m1', words: 'C · 修改 b.ts', lasted: { since: at(20) } });
+    const behind = card('d', { jobs: 1, behind: { command: 'node sync.mjs --watch', began: at(60) } });
+    const later = card('e', { resumeAt: at(90) });
+    expect(headOf([behind, reading], [])?.session).toBe('a');
+    expect(headOf([later, behind], [])).toMatchObject({ session: 'd', words: 'D · 运行 node sync.mjs --watch', lasted: { since: at(60) } });
+    expect(headOf([later], [])).toMatchObject({ session: 'e', words: 'E · 等待中' });
+    expect(headOf([behind, card('f', doing([]))], [])).toMatchObject({ session: 'f', words: 'F · 正在生成回复' });
+  });
+  it('what waits for the person comes before all, the one that has waited longest, and how many there are', () => {
+    expect(headOf([reading, edited], [row('b', 30)])).toEqual({ kind: 'waiting', id: 'q30', session: 'b', words: '待批准 · B', whole: '待批准 · B', lasted: { since: at(30) } });
+    expect(headOf([reading, edited], [row('b', 30), row('a', 12)])).toMatchObject({ id: 'q12', session: 'a', words: '待批准 2 · A' });
+    expect(headOf([reading, edited], [row('b', 30), row('a', 12, { kind: 'answer' })])?.words).toBe('待处理 2 · A');
+    // A goal that is blocked holds nothing up: it may stand so for days, and comes after what goes on.
+    const blocked = row('b', 0, { kind: 'goal', card: undefined });
+    expect(headOf([reading, edited], [blocked, row('a', 12)])).toMatchObject({ session: 'a', words: '待批准 · A' });
+    expect(headOf([reading, over('b', 60)], [blocked])).toMatchObject({ kind: 'busy', session: 'a' });
+    expect(headOf([over('a', 60), over('b', 60)], [blocked])).toEqual({ kind: 'waiting', id: 'q0', session: 'b', words: '目标受阻 · B', whole: '目标受阻 · B' });
+    // Of a session that is not on the stage.
+    expect(headOf([reading], [row('z', 1)])?.kind).toBe('busy');
+  });
+  it('all over: that, and how long the longest took', () => {
+    expect(headOf([over('a', 65), over('b', 240)], [])).toEqual({ kind: 'over', id: 'over', words: '全部结束', whole: '全部结束', lasted: { took: '4:00' } });
+    expect(headOf([over('a', 65), reading], [])?.session).toBe('a');
+    expect(headOf([], [])).toBeUndefined();
+  });
+  it('an older service says neither when a step began nor how long it took: the first of them, and no time', () => {
+    const old = (session: string) => card(session, doing([step('1', 'read', { path: 'a.ts' }, true), step('2', 'edit', { path: 'b.ts' })]));
+    expect(headOf([old('a'), old('b')], [])).toEqual({ kind: 'busy', id: 'a 2', session: 'a', words: 'A · 修改 b.ts', whole: 'A · 修改 b.ts' });
+    expect(headOf([reading], [row('a', 5, { card: { kind: 'key', questions: [{ question: 5, text: 'run: x' }] } })])).toEqual({ kind: 'waiting', id: 'q5', session: 'a', words: '待批准 · A', whole: '待批准 · A' });
+  });
+
+  describe('what is said there', () => {
+    const head = (id: string, kind: Head['kind'] = 'busy'): Head => ({ kind, id, session: id.split(' ')[0]!, words: id, whole: id });
+    const works = (): boolean => true;
+    const say = (steps: readonly (readonly [now: Head, time: number])[], goes = works): string[] => {
+      let had: Told | undefined;
+      return steps.map(([now, time]) => (had = toldNext(had, now, time, goes))!.head.id);
+    };
+    it('a step stands for a while; of those that begin meanwhile only the last is said', () => {
+      expect(say([[head('a 1'), 0], [head('b 1'), 300], [head('a 2'), 900], [head('b 2'), STAYS_MS - 1], [head('b 2'), STAYS_MS], [head('c 1'), STAYS_MS + 200]])).toEqual(['a 1', 'a 1', 'a 1', 'a 1', 'b 2', 'b 2']);
+    });
+    it('what waits, what goes on after it, and the end of all are said at once; so is another step when that session has ended', () => {
+      expect(say([[head('a 1'), 0], [head('q1', 'waiting'), 100], [head('b 1'), 200], [head('over', 'over'), 300]])).toEqual(['a 1', 'q1', 'b 1', 'over']);
+      expect(say([[head('a 1'), 0], [head('b 1'), 100]], () => false)).toEqual(['a 1', 'b 1']);
+    });
+    it('the same step says how long it took once it is done, and stands no longer for that', () => {
+      const had = toldNext(undefined, head('a 1'), 0, works)!;
+      expect(toldNext(had, head('a 1'), 500, works)).toBe(had);
+      const done = toldNext(had, { ...head('a 1'), lasted: { took: '1.2 秒' } }, 900, works)!;
+      expect([done.head.lasted, done.at]).toEqual([{ took: '1.2 秒' }, 0]);
+      expect(toldNext(done, undefined, 1000, works)).toBe(done);
+    });
   });
 });
 

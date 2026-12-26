@@ -170,6 +170,8 @@ export interface MemoryView {
  */
 export interface Asked extends AskedAbout {
   readonly question: number;
+  /** Since when it waits; an older service does not say. */
+  readonly at?: string;
   readonly session: string;
   /** A yes for something held back, an answer in words, or proof to a page that a person is there: given on the page itself, null passes over it. */
   readonly kind: 'key' | 'answer' | 'page';
