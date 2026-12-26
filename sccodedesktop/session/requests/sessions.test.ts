@@ -594,7 +594,7 @@ describe('what is going on', () => {
       used: { read: 20, cached: 0, written: 2 },
       members: [{ session: member, name: 'tests', task: 'look at the tests', working: false, ended: 'done', tokens: 11, last: 'Two of them wait too long.' }],
       spent: { [member!]: 11 },
-      files: { count: 1, added: 2, removed: 0, first: [{ path: join(realpathSync(project), 'login.ts'), added: 2 }] },
+      files: { count: 1, added: 2, removed: 0, first: [{ path: join(realpathSync.native(project), 'login.ts'), added: 2 }] },
       said: 'Done.',
     };
     expect(await ask({ kind: 'went', session })).toMatchObject({ went: { ...came, budget: { tokens: 5000, spent: 33 } } });
