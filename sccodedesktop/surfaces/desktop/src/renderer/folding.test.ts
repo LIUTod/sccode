@@ -541,6 +541,19 @@ describe('finding words that colours, bold or a link run through', () => {
     page.root.removeChild(place);
   });
 
+  it('counts a long conversation also on a page that is never idle', async () => {
+    const TURNS = 60;
+    vi.stubGlobal('requestIdleCallback', () => 0);
+    const { place, count, first } = await finding('busy', ...Array.from({ length: TURNS }, (_, at) => [...begins(at + 1), ...says(`${'Other words.\n\n'.repeat(10)}A shrike.`), ends(at + 1)]).flat());
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 1));
+    await first('shrike');
+    clock.mockRestore();
+    await settled();
+    expect(count().split('/')[1]).toBe(String(TURNS));
+    page.root.removeChild(place);
+  });
+
   it('leaves a key typed as the bar is opened no wait for a long conversation to be counted: the number is there once it is', async () => {
     const TURNS = 60;
     const { place, count, first, next } = await finding('t', ...Array.from({ length: TURNS }, (_, at) => [...begins(at + 1), ...says(`${'Other words.\n\n'.repeat(10)}A shrike.`), ends(at + 1)]).flat());

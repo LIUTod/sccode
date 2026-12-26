@@ -110,17 +110,28 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
     return found;
   }, [entries, wanted, made]);
 
-  // Made ready a little at a time, while there is nothing else to do: before the person types too.
+  // Made ready a little at a time: before the person types, while there is nothing else to do; once they wait for the count, between whatever there is, which on a busy page may never leave a moment.
   const counted = held !== undefined;
   useEffect(() => {
-    let at = 0;
-    const go = (time: IdleDeadline): void => {
-      at = countIn.ready(entries, at, () => time.timeRemaining() > 1);
-      if (at < entries.length) waiting = requestIdleCallback(go);
+    let [at, idle, timer] = [0, 0, 0];
+    const go = (more: () => boolean): void => {
+      at = countIn.ready(entries, at, more);
+      if (at < entries.length) next();
       else if (!counted) setMade(entries);
     };
-    let waiting = requestIdleCallback(go);
-    return () => cancelIdleCallback(waiting);
+    const next = (): void => {
+      if (counted) idle = requestIdleCallback((time) => go(() => time.timeRemaining() > 1));
+      else
+        timer = window.setTimeout(() => {
+          const until = performance.now() + SLICE_MS;
+          go(() => performance.now() < until);
+        });
+    };
+    next();
+    return () => {
+      cancelIdleCallback(idle);
+      window.clearTimeout(timer);
+    };
   }, [entries, counted]);
 
   // The entries on screen are read where they are drawn; afterwards only those that change.
