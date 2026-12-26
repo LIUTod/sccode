@@ -30,6 +30,7 @@ import { goalNow } from './goalview.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { addFiles, cameIsShown, draftOf, earlier, enterMeans, filesOf, giveBack, isLong, keepDraft, leaveGoal, noteSaid, pasteNames, pressOf, saidIn, setDraft, setFiles, useCame, useDraft, useFiles, withQuotes, type Draft, type Paste, type Quote } from './inputs.ts';
+import { knownOf } from './known.ts';
 import { ofFolder } from './mention.ts';
 import { MentionList, MentionMarks, useMentions, type Choosing } from './mentions.tsx';
 import { MODES, TIERS } from './modes.ts';
@@ -482,7 +483,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
       // It is being changed already.
       if (goal?.stood !== undefined && words === '') return;
       leave();
-      const had = goalNow(getState().sessions[goes ?? '']);
+      const had = goalNow(knownOf(goes ?? ''));
       // After one that is done, other words are another goal.
       const has = had?.state === 'done' && words !== '' ? undefined : had;
       // A goal that is there is changed, in place of what stands in the input, which is kept for after.

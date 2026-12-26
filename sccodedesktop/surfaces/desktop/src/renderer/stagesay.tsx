@@ -9,12 +9,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { flushSync } from 'react-dom';
 
 import { broughtBy, pendingOf } from './attach.tsx';
-import { lookAt, onlyTo, runs, says, useBlind } from './benchbar.ts';
+import { onlyTo, runs, says, useBlind } from './benchbar.ts';
 import type { WaitingRow } from './benchrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { AddKey, InputWords, useInput, usePlace, useSendKeys } from './input.tsx';
 import { addFiles, filesOf, giveBack, typedIn, useLeft } from './inputs.ts';
+import { lookAt } from './known.ts';
 import { ofFolder } from './mention.ts';
 import { getState, useStore } from './store.ts';
 
@@ -47,7 +48,7 @@ export function Say({ session, asks, leave, back }: { readonly session: string; 
   const to = useMemo(() => onlyTo(session, () => done.current.leave(), () => done.current.back()), [session]);
   const now = useInput({ ...usePlace(session), project, home: project, running, turns: true, to });
   const { input, ready, something, noGoalYet, goal, commanding, menu, naming } = now;
-  // Of one no tab has read, its model is asked for: what it can do is by that.
+  // Of one no tab has read, its model, permission and goal are asked for: what it can do is by those.
   useEffect(() => void lookAt(session), [session]);
   const blind = useBlind(ids).length > 0;
   const asking = useMemo(() => new Map(asks === undefined ? [] : [[session, asks] as const]), [session, asks]);

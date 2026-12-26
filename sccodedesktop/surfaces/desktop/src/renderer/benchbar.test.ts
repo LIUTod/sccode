@@ -365,8 +365,16 @@ async function drawn(summaries: readonly object[], { models = ['main'], tabs = [
     await settled();
     return event;
   };
+  /** Typed whole, and Enter. */
+  const type = async (text: string): Promise<void> => {
+    const field = Object.assign($('textarea')!, { value: text, selectionStart: text.length, selectionEnd: text.length, setSelectionRange: () => undefined });
+    await happens('input', field);
+    await happens('keydown', field, { key: 'Enter', keyCode: 13 });
+  };
+  /** The service tells of what was set in the record of a session. */
+  const fact = (session: string, what: string, to: unknown): Promise<void> => act(async () => port.give({ notice: 'fact', session, line: { line: 9, at: '2026-12-26T02:00:00.000Z', kind: 'set', what, to, by: 'person' } }));
   const told = (kind: string): Asked[] => asked.filter((one) => one.kind === kind);
-  return { ...store, ...inputs, ...bar, staged, draw, settled, press, happens, told, $ };
+  return { ...store, ...inputs, ...bar, staged, draw, settled, press, happens, type, fact, told, $ };
 }
 /** Drawing loads the whole input. */
 const LONG = atLeast(20_000);
@@ -456,4 +464,60 @@ describe('the list of sessions, open while something is written', () => {
     await happens('input', field);
     expect(foot.get().who).toBe(false);
   }, LONG);
+});
+
+describe('a goal for a session no tab has read', () => {
+  const goal = (more: object = {}) => ({ text: 'pass the tests', budget: { turns: 4 }, state: 'paused', from: 0, ...more });
+  const opens = (mode: string, ...its: readonly object[]) => ({ open: { lines: its.map((to, line) => ({ line, at: '2026-12-26T01:00:00.000Z', kind: 'set', what: 'goal', to, by: 'person' })), running: false, mode, model: 'main (m-main)', window: 1000 } });
+  const draft = (auto: boolean) => ({ text: 'no warnings', chip: { kind: 'goal' as const, name: '', goal: { turns: '10', tokens: '', minutes: '', auto } } });
+  const line = (all: Awaited<ReturnType<typeof drawn>>): string => all.$('.goal-line')!.textContent;
+
+  it.each([
+    ['on its card', 'a'],
+    ['at the foot', undefined],
+  ])('%s: it is said that it stops where a yes is needed, and going on by itself is offered and set', async (_, card) => {
+    const all = await drawn([summary('a')], { said: opens('careful') });
+    if (card === undefined) all.raise();
+    if (card === undefined) all.add('a');
+    all.keepDraft(card ?? all.FOOT, draft(false));
+    await all.draw(card);
+    expect(line(all)).toContain('需要批准时暂停');
+    await all.press('.goal-alone [role="switch"]');
+    expect(line(all)).toContain('目标停止后恢复「默认」');
+    await all.press('.round.go');
+    expect(all.told('goal')).toMatchObject([{ session: 'a', set: { text: 'no warnings', auto: true } }]);
+  }, LONG);
+
+  it('what is changed elsewhere after it was looked at holds: its permission, its goal', async () => {
+    const all = await drawn([summary('a')], { said: opens('careful', goal()) });
+    all.keepDraft('a', draft(false));
+    await all.draw('a');
+    expect(line(all)).toContain('需要批准时暂停');
+    await all.fact('a', 'permission', 'ask');
+    expect(line(all)).not.toContain('需要批准时暂停');
+    await all.fact('a', 'permission', 'careful');
+    expect(line(all)).toContain('需要批准时暂停');
+    all.setDraft('a', { text: '' });
+    await all.fact('a', 'goal', goal({ text: 'pass the lint' }));
+    await all.type('/goal');
+    expect(all.draftOf('a')).toMatchObject({ text: 'pass the lint', chip: { goal: { turns: '4' } } });
+  }, LONG);
+
+  it('one that has a goal opens that to be changed, and begins no other', async () => {
+    const all = await drawn([summary('a')], { said: opens('ask', goal()) });
+    await all.draw('a');
+    await all.type('/goal');
+    expect(all.draftOf('a')).toMatchObject({ text: 'pass the tests', chip: { goal: { turns: '4' } } });
+  }, LONG);
+
+  it('chosen again it is asked for again: another program may have written its record', async () => {
+    const all = await begun([summary('a')]);
+    all.add('a');
+    await all.done(Promise.resolve());
+    all.drop('a');
+    const times = all.told('open').length;
+    all.add('a');
+    await all.done(Promise.resolve());
+    expect([times, all.told('open').length]).toEqual([1, 2]);
+  });
 });

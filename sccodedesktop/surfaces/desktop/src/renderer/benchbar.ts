@@ -17,6 +17,7 @@ import { askingOf, folderNames, outcomeOf, stateOf, type Asking } from './histor
 import { phrase, t } from './i18n.ts';
 import type { Others } from './input.tsx';
 import { addFiles, filesOf, giveBack, typedIn } from './inputs.ts';
+import { known, knownOf, lookAt } from './known.ts';
 import { DEPTHS, LEVEL_NAMES, levelsFor } from './levels.ts';
 import { live } from './live.ts';
 import type { MentionRow } from './mention.ts';
@@ -24,7 +25,7 @@ import { MODES, TIERS } from './modes.ts';
 import { sayLater } from './queued.ts';
 import type { Fn, Lists } from './slash.ts';
 import { staged } from './staged.ts';
-import { actions, BENCH, getState, onConnected, type Mode, type SessionState } from './store.ts';
+import { actions, BENCH, getState, onConnected, type Mode } from './store.ts';
 import { modelName } from './switches.ts';
 import { called } from './tabwords.ts';
 import { dayAndTime } from './when.ts';
@@ -121,23 +122,10 @@ export const nameOf = (id: string): string => {
 };
 export const runs = (id: string): boolean => getState().sessions[id]?.running ?? summaryOf(id)?.running === true;
 
-type Known = Pick<SessionState, 'model' | 'thinking'>;
-/** Of sessions no tab has read: the model and the level each goes by. Undefined while it is not known. */
-const known = live<{ readonly by: Readonly<Record<string, Known | undefined>> }>({ by: {} });
-/** Asks for it when such a session is chosen; one with a tab is known, and followed, there. */
-export async function lookAt(id: string): Promise<void> {
-  if (getState().sessions[id] !== undefined || known.get().by[id] !== undefined) return;
-  const answer = await actions.ask({ kind: 'open', session: id });
-  if (!('lines' in answer)) return;
-  known.set(({ by }) => ({ by: { ...by, [id]: { model: answer.model, thinking: answer.thinking } } }));
-  if (!getState().tabs.includes(id)) void actions.ask({ kind: 'close', session: id });
-}
-// What it knew may have changed while the service was away; who was chosen before the window opened is asked for now.
+// Also who was chosen before the window opened.
 onConnected(() => {
-  known.set({ by: {} });
   for (const id of foot.get().ids) void lookAt(id);
 });
-const knownOf = (id: string): Known | undefined => getState().sessions[id] ?? known.get().by[id];
 const modelOf = (id: string): string | undefined => {
   const model = knownOf(id)?.model;
   return model === undefined ? undefined : modelName(model);
@@ -275,9 +263,6 @@ function doneFor(ids: readonly string[], item: Fn, words: string, leave: () => v
     if (item.of?.value === undefined) return true;
     if (id === 'goal') runCommand(item, words, { session, mark: nothing, goal: nothing, send: nothing, run: nothing, list: nothing });
     else await actions.choose(id as 'model' | 'thinking' | 'mode', item.of.value as Mode, session);
-    // What is known of one no tab has read is what it was before.
-    if (known.get().by[session] !== undefined) known.set(({ by }) => ({ by: { ...by, [session]: undefined } }));
-    void lookAt(session);
     return true;
   });
   return true;

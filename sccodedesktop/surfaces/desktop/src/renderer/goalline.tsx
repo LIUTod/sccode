@@ -12,16 +12,19 @@ import { budgetOf, MOST_SQUARES, partOf, type GoalDraft } from './goaldraft.ts';
 import { goalIn } from './goalview.ts';
 import { sentences, t } from './i18n.ts';
 import { useInputRoom } from './inputroom.ts';
+import { knownOf, useKnown, type Known } from './known.ts';
 import { useShutIn } from './shutin.ts';
-import { getState, useStore, type SessionState } from './store.ts';
 
 /** The session asks for approval each time, or did until the goal at work took it to 自动. */
-const asksEachTime = (session: SessionState | undefined): boolean => {
+const asksEachTime = (session: Known | undefined): boolean => {
   const goal = goalIn(session?.lines ?? []);
   return session?.mode === 'careful' || (goal?.state === 'active' && goal.before === 'careful');
 };
-/** What the goal as written is worked on in: 自动 where that was chosen for it, in a session that asks each time. */
-export const goalAuto = (id: string, draft: GoalDraft): boolean => draft.auto && asksEachTime(getState().sessions[id]);
+/** What the goal as written is worked on in: 自动 where that was chosen for it, in a session that asks each time; of one not known yet the service looks itself (`session.ts`, `setGoal`). */
+export const goalAuto = (id: string, draft: GoalDraft): boolean => {
+  const its = knownOf(id);
+  return draft.auto && (its === undefined || asksEachTime(its));
+};
 
 /** Its steps: the squares go, then the permission stands on a line of its own. */
 const STEPS = 2;
@@ -84,7 +87,7 @@ function Squares({ count, onChange }: { readonly count: number; readonly onChang
 /** `onEnter`: the goal is set from here too. `onLeave`: Escape leaves one that is being changed. */
 export function GoalLine({ session, draft, onChange, onEnter, onLeave }: { readonly session: string; readonly draft: GoalDraft; readonly onChange: (change: Partial<GoalDraft>) => void; readonly onEnter: () => void; readonly onLeave: (() => void) | undefined }) {
   const shutIn = useShutIn();
-  const careful = useStore((state) => asksEachTime(state.sessions[session]));
+  const careful = useKnown(session, asksEachTime);
   const [line, setLine] = useState<HTMLElement | null>(null);
   const { budget, why, unread = [] } = budgetOf(draft);
   const state = why === 'none' ? t('至少设定一项预算') : why === 'number' ? t('预算为大于 0 的整数') : !careful ? undefined : draft.auto ? t('目标停止后恢复「默认」') : t('需要批准时暂停');

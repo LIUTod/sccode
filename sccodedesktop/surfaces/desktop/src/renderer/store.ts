@@ -296,7 +296,7 @@ export function useStore<T>(select: (state: State) => T): T {
 }
 
 /** The record's `main (model-large) thinking=high`, as a session holds it. */
-function modelOf(label: string): { readonly model: string; readonly thinking: Thinking | undefined } {
+export function modelOf(label: string): { readonly model: string; readonly thinking: Thinking | undefined } {
   const thinking = / thinking=(\S+)$/.exec(label);
   return { model: thinking === null ? label : label.slice(0, thinking.index), thinking: thinking?.[1] as Thinking | undefined };
 }
