@@ -1,6 +1,6 @@
 /** A goal: turn after turn while it is open and the budget lasts; the model says when it is done or needs the person. */
 
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,7 +15,7 @@ import { atLeast } from '../limits.ts';
 import { goalNews as goalNewsOf, goalTurnOf, used, type Goal } from './goal.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { counting } from './tokens.ts';
-import { LONG_MS, posixShell, until as came } from './testing.ts';
+import { asCrashed, LONG_MS, posixShell, until as came } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -513,17 +513,28 @@ describe('sccode gone in the turn a goal waits for', () => {
   /** A session copied as it is on the disk in the middle of its turn, as a crash leaves it, and opened from there. */
   const crashed = async (during: (session: Session) => void, steps: Step[], first?: (session: Session) => void) => {
     let session!: Session;
-    let copy!: string;
+    let copied: { readonly failed?: unknown } | undefined;
     const root = mkdtempSync(join(tmpdir(), 'sccode-goal-'));
     made.push(root);
+    const copy = join(root, 'copy');
     const project = join(root, 'project');
     mkdirSync(project);
     const home = openHome(join(root, '.sccode'), APP_SEED);
-    const answers: Step[] = [...(first === undefined ? [] : [() => said('First.')]), () => (during(session), (copy = join(root, 'copy')), cpSync(home.root, copy, { recursive: true }), said('Yes.'))];
+    // What went wrong in it is the test's to say: thrown in a step, it would be an answer that failed, and the turn's.
+    const copying = (): { readonly failed?: unknown } => {
+      try {
+        asCrashed(home.root, copy);
+        return {};
+      } catch (failed) {
+        return { failed };
+      }
+    };
+    const answers: Step[] = [...(first === undefined ? [] : [() => said('First.')]), () => (during(session), (copied = copying()), said('Yes.'))];
     ({ session } = setup(answers, { home, project }));
     first?.(session);
     if (first === undefined) await session.send('Look around.');
-    else await settled(() => copy !== undefined);
+    await settled(() => copied !== undefined);
+    if (copied !== undefined && 'failed' in copied) throw copied.failed;
     session.stop();
     await settled(() => !session.running);
     const left = openHome(copy, APP_SEED);

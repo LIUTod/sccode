@@ -1,6 +1,6 @@
 /** Members: tasks given to agents of their own, at the same time, under the lead's stop and purse. */
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,7 +13,7 @@ import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { Places, placesOn } from './atonce.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
-import { LONG_MS, posixShell, until as came } from './testing.ts';
+import { asCrashed, LONG_MS, posixShell, until as came } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -562,7 +562,7 @@ describe('members not waited for', () => {
     const crashed = join(mkdtempSync(join(tmpdir(), 'sccode-member-')), '.sccode');
     made.push(crashed);
     await until(() => session.members()[0]?.steps === 1 && session.members()[0]?.edited.length === 1);
-    cpSync(home.root, crashed, { recursive: true });
+    asCrashed(home.root, crashed);
     for (const id of [session.id, session.members()[0]!.session]) rmSync(sessionFolder(openHome(crashed, APP_SEED), id).lock, { force: true });
     await session.close();
     await turn;

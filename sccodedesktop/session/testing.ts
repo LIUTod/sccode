@@ -1,8 +1,8 @@
 /** For tests: a zip written by hand, whatever is asked of it (the wrong things too); a repository that names programs everywhere it can; a POSIX shell on every system; a program of any name; waiting for something to come to be; a session that was. */
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
 
 import { defaultShell } from '@sccode/hands';
@@ -52,6 +52,13 @@ export function pastSession(home: Home, id: string, first: Fact): { readonly app
     },
   };
 }
+
+/**
+ * A home copied as it is on the disk at this moment, as a crash leaves it. Without the stores git may be writing into
+ * just now: a file of its own gone between two looks ends the copy halfway, on Windows before the sessions. Nor the
+ * sockets of what runs.
+ */
+export const asCrashed = (home: string, to: string): void => cpSync(home, to, { recursive: true, filter: (path) => !/^(history|derived|run)$|[\\/]snapshots$/.test(relative(home, path)) });
 
 /** Snapshots a turn waits for until they name the instructions below the project, however long the computer takes: the first question has them then. */
 export const patient = (store: Snapshots): Snapshots => ({ ...store, told: () => store.told(LONG_MS) });

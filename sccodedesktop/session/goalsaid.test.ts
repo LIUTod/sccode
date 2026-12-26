@@ -1,8 +1,8 @@
 /** What the person says of a goal, and what they set, while a turn runs holds from that moment on, also where sccode stops before the turn has ended. */
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -13,7 +13,7 @@ import type { Answer } from '@sccode/kernel';
 import type { Goal, NextGoal } from './goal.ts';
 import { openHost, type Host } from './host.ts';
 import type { Request } from './protocol.ts';
-import { LONG_MS, posixShell, until as came } from './testing.ts';
+import { asCrashed, LONG_MS, posixShell, until as came } from './testing.ts';
 
 const made: string[] = [];
 const hosts: Host[] = [];
@@ -98,8 +98,7 @@ async function begun(deaf = false) {
     /** The same, from what is on the disk at this moment, as a crash leaves it. */
     crash: () => {
       const home = join(root, `home-${String((homes += 1))}`);
-      // Not the stores that something may be writing into just now, nor the sockets of what runs: no goal is in them.
-      cpSync(at.home, home, { recursive: true, filter: (path) => !/^(history|derived|run)$|[\\/]snapshots$/.test(relative(at.home, path)) });
+      asCrashed(at.home, home);
       rmSync(sessionFolder(openHome(home, ''), session).lock, { recursive: true, force: true });
       return again(home, at.host.close());
     },
