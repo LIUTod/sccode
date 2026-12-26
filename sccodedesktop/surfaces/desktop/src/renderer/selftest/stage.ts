@@ -144,7 +144,7 @@ export const walk: AreaWalk = {
     const counted = await until(() => /^\d+ 行$/m.test(all('.st-got:not([data-now])').map((one) => one.textContent).join('\n')), 4000);
     await step('stage-head', [
       ['head-asks', () => asksFirst],
-      ['head-places', () => / · [1-9]\d* 个项目$/.test(words('.st-what > small')) && !words('.st-lead').includes('个项目')],
+      ['head-places', () => /^[1-9]\d* 个项目$/.test(words('.st-sifts > span')) && !words('.st-lead').includes('个项目')],
       ['cards-said', () => words(`${card(steps)} .st-mid > .st-told`) === 'stage: steps 核对三处配置说明' && words(`${card(asks)} .st-told`).startsWith('stage: asks')],
       ['cards-ends', () => counted],
     ]);

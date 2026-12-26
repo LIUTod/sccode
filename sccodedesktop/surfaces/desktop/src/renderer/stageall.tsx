@@ -7,19 +7,20 @@
  */
 
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 
 import { AskBody } from './askrow.tsx';
 import { foot } from './benchbar.ts';
 import type { WaitingRow } from './benchrows.ts';
 import { BrandMark } from './brand.tsx';
-import { t } from './i18n.ts';
+import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { useFiles } from './inputs.ts';
 import { useWidth } from './review.ts';
 import { Rolled } from './rolled.tsx';
 import { At, Clock, Lasts, OVER, SaidLast, Steps, useAtWork, useLines, useTold } from './stageparts.tsx';
 import { Say, SayKey, useSaying } from './stagesay.tsx';
-import { asksLeave, BESIDE, cardOf, headOf, inkOf, shareOf, SLIM_SESSION, wayOf, type SessionCard } from './stagerows.ts';
+import { asksLeave, BESIDE, cardOf, headOf, inkOf, ROOMY, shareOf, SLIM_SESSION, wayOf, type SessionCard } from './stagerows.ts';
 import { actions, useStore } from './store.ts';
 import { counted, Wheel } from './wheel.tsx';
 
@@ -27,6 +28,17 @@ import { counted, Wheel } from './wheel.tsx';
 function useCard(session: string, rows: readonly WaitingRow[]): SessionCard {
   return cardOf({ session, ...useAtWork(session), rows });
 }
+
+/** How a session stands, as they are counted at the top; each count shows only those. */
+const KINDS = [
+  ['busy', phrase('运行中')],
+  ['waiting', phrase('待处理')],
+  ['later', phrase('等待中')],
+  ['over', phrase('已结束')],
+] as const;
+type Kind = (typeof KINDS)[number][0];
+/** One that goes on in the background is counted among those at work. */
+const kindOf = ({ state, dot }: SessionCard): Kind => (state === 'running' || (state === 'later' && dot === 'running') ? 'busy' : state);
 
 interface CardProps {
   readonly session: string;
@@ -41,8 +53,10 @@ interface CardProps {
   /** Words are written to it here. */
   readonly writes: boolean;
   readonly saying: Pick<ReturnType<typeof useSaying>, 'open' | 'leave' | 'back'>;
+  /** Only others are looked at (`KINDS`). */
+  readonly out: boolean;
 }
-const One = memo(function One({ session, rows, at, named, point, most, look, tell, writes, saying }: CardProps) {
+const One = memo(function One({ session, rows, at, named, point, most, look, tell, writes, saying, out }: CardProps) {
   const card = useCard(session, rows);
   const { title, where, state, dot, word, slim, steps, rests, person, ask, crew, fact, share, since, before, over, at: stood, stops, said, files } = card;
   const project = useStore((all) => all.summaries.find((one) => one.id === session)?.project ?? '');
@@ -56,8 +70,7 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
   const clock = stood !== undefined ? <At at={stood} /> : since === undefined ? null : <Clock since={since} over={over} before={before} />;
   const line = (first: string | undefined) => (
     <>
-      {first}
-      {first === undefined || clock === null ? null : ' · '}
+      {first === undefined ? null : <span className="st-first">{clock === null ? first : `${first} · `}</span>}
       {clock}
     </>
   );
@@ -73,6 +86,7 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
     <article
       className="st-card"
       data-node={session}
+      hidden={out}
       data-kind="session"
       data-leave={asksLeave(ask) ? '' : undefined}
       data-state={ask !== undefined ? 'waiting' : slim ? 'over' : state === 'later' ? 'idle' : 'busy'}
@@ -176,7 +190,10 @@ export function StageAll({ sessions, waiting, look }: { readonly sessions: reado
   const many = way === 'down' && sessions.length > 4;
   const head = useTold(headOf(cards, waiting), (session) => told[session]?.now !== undefined);
   const at = on === LEAD ? head?.session : on;
+  /** Only these are looked at, until there are none of them. */
+  const [only, setOnly] = useState<Kind | undefined>();
   const goTo = (): void => {
+    if (head?.session !== undefined && isOut(head.session)) flushSync(() => setOnly(undefined));
     const card = head?.session === undefined ? null : (root.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(head.session)}"]`) ?? null);
     card?.scrollIntoView({ block: 'nearest' });
     card?.querySelector<HTMLElement>('.st-name')?.focus({ preventScroll: true });
@@ -184,26 +201,30 @@ export function StageAll({ sessions, waiting, look }: { readonly sessions: reado
   const saying = useSaying(root);
   useLines(root, cards.map((card) => ({ node: card.key, sign: card.slim ? OVER : card.sign })));
 
-  const count = (which: (card: SessionCard) => boolean): number => cards.filter(which).length;
-  const counts = [
-    [t('运行中'), count((one) => one.state === 'running' || (one.state === 'later' && one.dot === 'running'))],
-    [t('待处理'), count((one) => one.state === 'waiting')],
-    [t('等待中'), count((one) => one.state === 'later' && one.dot !== 'running')],
-    [t('已结束'), count((one) => one.slim)],
-  ] as const;
+  const counts = KINDS.map(([kind, name]) => ({ kind, name: t(name), n: cards.filter((card) => kindOf(card) === kind).length })).filter(({ n }) => n > 0);
+  if (only !== undefined && !counts.some(({ kind }) => kind === only)) setOnly(undefined);
+  // The one words are being written on stays, however it stands by then.
+  const isOut = (session: string): boolean => only !== undefined && saying.on !== session && told[session] !== undefined && kindOf(told[session]) !== only;
   const total = cards.reduce((sum, one) => sum + one.tokens, 0);
   const projects = new Set(cards.flatMap((one) => one.where ?? [])).size;
   return (
     <section className="st-box" data-sec="stage" data-of="all" aria-label={t('全部会话')} ref={measure}>
-      <div className="st-in" data-all="" data-way={way} data-many={many ? '' : undefined} data-at={at === undefined ? undefined : ''} ref={root}>
+      <div className="st-in" data-all="" data-way={way} data-many={many ? '' : undefined} data-dense={many && sessions.length > ROOMY ? '' : undefined} data-at={at === undefined ? undefined : ''} ref={root}>
         <canvas aria-hidden="true" />
         <div className="st-top">
           <div className="st-what">
             <b className="num">{t('{n} 个会话', { n: sessions.length })}</b>
-            <small className="ell num">
-              <span role="status">{counts.flatMap(([name, n]) => (n === 0 ? [] : [`${name} ${String(n)}`])).join(' · ')}</span>
-              {projects === 0 ? null : ` · ${t('{n} 个项目', { n: projects })}`}
-            </small>
+            <span className="sr" role="status">
+              {counts.map(({ name, n }) => `${name} ${String(n)}`).join(t('、'))}
+            </span>
+            <div className="st-sifts num">
+              {counts.map(({ kind, name, n }) => (
+                <button key={kind} type="button" data-act="sift" data-kind={kind} aria-pressed={only === kind} title={only === kind ? t('显示全部会话') : t('只看{state}的会话', { state: name })} onClick={() => setOnly(only === kind ? undefined : kind)}>
+                  {name} {n}
+                </button>
+              ))}
+              {projects === 0 ? null : <span>{t('{n} 个项目', { n: projects })}</span>}
+            </div>
           </div>
           <div className="st-lead" data-state={head?.kind} onPointerEnter={() => point(LEAD)} onPointerLeave={() => point(undefined)}>
             <i className="st-glow" aria-hidden="true" />
@@ -227,7 +248,7 @@ export function StageAll({ sessions, waiting, look }: { readonly sessions: reado
         </div>
         <div className="st-nodes" data-writes={saying.on === undefined ? undefined : ''}>
           {sessions.map((session) => (
-            <One key={session} session={session} rows={rowsOf(session)} at={at === session} named={head?.kind === 'busy' && head.session === session} point={point} most={many ? 1 : 3} look={look} tell={tell} writes={saying.on === session} saying={saying} />
+            <One key={session} session={session} rows={rowsOf(session)} at={at === session} named={head?.kind === 'busy' && head.session === session} point={point} most={many ? 1 : 3} look={look} tell={tell} writes={saying.on === session} saying={saying} out={isOut(session)} />
           ))}
         </div>
         {total === 0 ? null : (

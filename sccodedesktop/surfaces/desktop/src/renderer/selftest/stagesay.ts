@@ -82,6 +82,8 @@ export const titles: AreaWalk['titles'] = {
   'say-waits': '等批准的也能寫', 'waits-hint': '寫着批准後加入', 'waits-keys': '批准的鍵還在', 'waits-heard': '發出去以後寫着「批准后加入」，批准後讀到',
   'say-over': '給已結束的會話', 'over-goes': '它又開始運行',
   'say-row': '一行一個時：在那一行寫，帶圖和文件', 'row-with': '圖和文件都在輸入裡', 'say-light': '淺色、英文', 'say-1000': '1000 寬', 'say-520': '520 寬', 'stage-wall': '有壁紙',
+  'dense-low': '一行 36 高，等批准的高一些', 'dense-all': '十六個一屏放得下（等批准的命令長，多出的不算）', 'dense-beside': '說的話和在做的並排，不壓着', 'say-dense': '在密的一行裡寫', 'stage-16-light': '淺色、英文', 'stage-16-1000': '1000 寬', 'stage-16-520': '520 寬',
+  'say-sift': '寫着的時候只看另一類', 'sift-stays': '寫着的那一行留着，字也在', 'stage-sift': '按上面的計數：只看那一類', 'sift-only': '只有已結束的，數目對', 'sift-head': '按頂部的框', 'sift-back': '全部回來，焦點在等批准的那張', 'sift-none': '那一類沒有了', 'sift-frees': '自己回到全部',
   'say-goal': '目標：預算在下面一行', 'goal-line': '預算那一行在輸入裡',
 };
 
@@ -263,13 +265,50 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await pause(500);
   await step('stage-wall', [['say-keys', keysApart]]);
   setPrefs({ backDark: NO_BACKING });
+  await begin('stage: asks 发布命令行的预览版', 'ask');
   for (const [n, its] of ['核对接口超时', '整理依赖清单', '改写安装说明', '补上错误码', '合并两份配置', '核对翻译', '清理旧的脚本', '更新截图', '核对发布清单', '统计告警'].entries()) if (all('.st-nodes > .st-card').length < 16) await begin(`stage: ${n % 3 === 2 ? 'short' : 'steps'} ${its}`);
   while (all('.st-nodes > .st-card').length < 16) {
     await begin('stage: steps 核对更多说明');
     await pause(300);
   }
   await pause(1200);
-  await step('stage-16', [['say-keys', keysApart], ['all-in-line', () => aligned('.st-nodes')], ['all-whole', () => whole('.b-above')]]);
+  const lines = (): HTMLElement[] => all('.st-nodes > .st-card:not([hidden])');
+  const low = (): boolean => lines().every((its) => (its.dataset['state'] === 'waiting' ? its.offsetHeight >= 56 : its.offsetHeight === 36));
+  /** What was said and what is done stand beside each other, neither over the other. */
+  const beside = (): boolean => all('.st-in[data-dense] .st-mid').every((its) => its.childElementCount < 2 || its.children[0]!.getBoundingClientRect().right <= its.children[1]!.getBoundingClientRect().left);
+  await step('stage-16', [['dense-low', low], ['dense-all', () => lines().length === 16 && lines().at(-1)!.getBoundingClientRect().bottom - lines().reduce((more, its) => more + Math.max(0, its.offsetHeight - 56), 0) <= window.innerHeight], ['dense-beside', beside], ['say-keys', keysApart], ['all-in-line', () => aligned('.st-nodes')], ['all-whole', () => whole('.b-above')]]);
+  click(key(more[0]!));
+  await until(() => field() !== null, 2000);
+  write('图片压缩后核对首页的加载时间');
+  await pause(400);
+  await step('say-dense', [['say-high', low], ['say-inside', sayInside], ['say-focus', () => document.activeElement === field()]]);
+  // Of a kind the one written on is not: it stays, with those of that kind.
+  click('.st-sifts [data-kind="over"]');
+  await pause(300);
+  await step('say-sift', [['sift-stays', () => lines().some((its) => its.dataset['node'] === more[0]) && lines().every((its) => its.dataset['node'] === more[0] || its.dataset['state'] === 'over') && field()?.value === '图片压缩后核对首页的加载时间']]);
+  write('');
+  press('Escape');
+  await until(() => field() === null, 2000);
+  const over = lines().length;
+  await step('stage-sift', [['sift-only', () => over > 0 && lines().every((its) => its.dataset['state'] === 'over') && document.querySelector('.st-sifts [data-kind="over"]')?.getAttribute('aria-pressed') === 'true' && words('.st-sifts [data-kind="over"]').endsWith(` ${String(over)}`)], ['all-in-line', () => aligned('.b-above')]]);
+  click('.st-lead > button');
+  await pause(200);
+  await step('sift-head', [['sift-back', () => lines().length === 16 && (document.activeElement?.closest<HTMLElement>('.st-card')?.dataset['state'] ?? '') === 'waiting' && !present('.st-sifts [aria-pressed="true"]')]]);
+  // The last of its kind goes: all of them stand there again.
+  click('.st-sifts [data-kind="waiting"]');
+  await pause(200);
+  const alone = lines().length === 1;
+  click('.st-card[data-state="waiting"] .b-acts .btn');
+  await step('sift-none', [['sift-frees', () => alone && lines().length > 1]]);
+  setPrefs({ theme: 'light', language: 'en' });
+  await pause(500);
+  await step('stage-16-light', [['dense-low', low], ['dense-beside', beside], ['say-keys', keysApart]]);
+  setPrefs({ theme: 'dark', language: 'zh' });
+  for (const [name, width] of [['stage-16-1000', 1000], ['stage-16-520', 520]] as const) {
+    await sizeTo(width, 860);
+    await pause(400);
+    await step(name, [['say-keys', keysApart], ...(width < 640 ? [] : [['dense-beside', beside] as const]), ['all-whole', () => whole('.b-above')]]);
+  }
   for (const its of getState().summaries.filter((all) => all.running === true)) await actions.stop(its.id);
   for (const its of getState().questions) await actions.stop(its.session);
   const jobs = await actions.ask({ kind: 'jobs' });

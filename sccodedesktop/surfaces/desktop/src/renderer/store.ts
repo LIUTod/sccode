@@ -17,7 +17,8 @@ import { transcript } from '@sccode/session/transcript';
 import { leftLine } from '@sccode/session/words';
 
 import { isArmed, letGoOf, together } from './answering.ts';
-import { giveBack, onDraftsKept, takeOver, typedIn } from './inputs.ts';
+import { giveBack, takeOver, typedIn } from './inputs.ts';
+import { onDraftsKept } from './keeping.ts';
 import { projectOf } from './belongs.ts';
 import { KEY_WHAT } from './approving.ts';
 import { bridge } from './bridge.ts';

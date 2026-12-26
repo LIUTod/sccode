@@ -6,6 +6,7 @@
 
 import type { Pending } from './attach.tsx';
 import { changedIn, putBack } from './goaldraft.ts';
+import { write, writeDrafts } from './keeping.ts';
 import { live } from './live.ts';
 import type { Mention } from './mention.ts';
 import type { Chip } from './slash.ts';
@@ -168,15 +169,6 @@ const read = <T>(key: string, none: T): T => {
     return none;
   }
 };
-/** Why it could not be written; undefined: it was. */
-const write = (key: string, value: unknown): string | undefined => {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return undefined;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-};
 const DRAFTS_KEY = 'sccode.drafts';
 const SAID_KEY = 'sccode.said';
 /** Projects whose words are kept. */
@@ -184,17 +176,10 @@ const PROJECTS = 20;
 
 const drafts = live<{ readonly all: Readonly<Record<string, Draft>> }>({ all: read<Record<string, Draft>>(DRAFTS_KEY, {}) });
 let timer: ReturnType<typeof setTimeout> | undefined;
-/** Told once why drafts cannot be written down, and once that they are again: till then they live as long as the window. */
-let tellKept: (why: string | undefined) => void = () => {};
-export const onDraftsKept = (tell: typeof tellKept): void => void (tellKept = tell);
-let unkept = false;
 const flush = (): void => {
   clearTimeout(timer);
   timer = undefined;
-  const why = write(DRAFTS_KEY, lasting(drafts.get().all));
-  if (unkept === (why !== undefined)) return;
-  unkept = why !== undefined;
-  tellKept(why);
+  writeDrafts(DRAFTS_KEY, lasting(drafts.get().all));
 };
 if (typeof window !== 'undefined') window.addEventListener('beforeunload', () => timer !== undefined && flush());
 

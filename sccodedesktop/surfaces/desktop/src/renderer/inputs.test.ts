@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Pending } from './attach.tsx';
 import { NEW_GOAL } from './goaldraft.ts';
-import { addFiles, backIn, drafted, draftOf, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, filesOf, handedOver, isLong, lasting, leaveGoal, onDraftsKept, pasteNames, pressOf, saidIn, saidMore, setDraft, setFiles, splitQuotes, takeOver, withQuotes, type Draft, type Said } from './inputs.ts';
+import { addFiles, backIn, drafted, draftOf, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, filesOf, handedOver, isLong, lasting, leaveGoal, pasteNames, pressOf, saidIn, saidMore, setDraft, setFiles, splitQuotes, takeOver, withQuotes, type Draft, type Said } from './inputs.ts';
+import { onDraftsKept } from './keeping.ts';
 
 describe('drafts', () => {
   it('one a session; an empty one is not kept; the oldest go when there are too many', () => {

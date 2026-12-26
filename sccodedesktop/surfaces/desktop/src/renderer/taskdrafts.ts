@@ -8,6 +8,7 @@ import type { Request } from '@sccode/session/protocol';
 import { bench, type Schedules } from './bench.ts';
 import { everyOf, formOf, type EveryForm } from './every.ts';
 import { t } from './i18n.ts';
+import { writeDrafts } from './keeping.ts';
 import { live } from './live.ts';
 import { tokens } from './meters.ts';
 import { amountOf } from './taskrows.ts';
@@ -96,9 +97,5 @@ export function keepDraft(id: string, draft: Draft | undefined): void {
   const there = new Set(['', id, ...bench.get().schedules.map((one) => one.id)]);
   const of = Object.fromEntries([...Object.entries(drafts.get().of).filter(([key]) => key !== id && there.has(key)), ...(draft === undefined ? [] : [[id, draft] as const])]);
   drafts.set({ of });
-  try {
-    localStorage.setItem(KEPT, JSON.stringify(of));
-  } catch {
-    // Then it is kept only while the window is open.
-  }
+  writeDrafts(KEPT, of);
 }

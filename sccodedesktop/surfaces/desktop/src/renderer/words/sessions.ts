@@ -431,6 +431,7 @@ export const words: Readonly<Record<string, string>> = {
   '向「{name}」发送指令': 'Send instructions to “{name}”',
   '向「{name}」发送指令，有草稿': 'Send instructions to “{name}”, with a draft',
   '发送指令（有草稿）': 'Send instructions (with a draft)',
+  '只看{state}的会话': 'Only these sessions: {state}',
   批准后加入: 'Read once approved',
   下一步前加入: 'Read before the next step',
   '本轮结束后发送给「{name}」': 'Goes to “{name}” after this turn',

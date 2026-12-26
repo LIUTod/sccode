@@ -15,6 +15,20 @@ const had = { id: 's-1', task: '检查链接', project: '/w/shop', every: { kind
 describe('drafts of scheduled tasks', () => {
   beforeEach(() => (kept.clear(), drafts.set({ of: {} })));
 
+  it('one that cannot be written down stays in the window, and it is said', async () => {
+    const { onDraftsKept } = await import('./keeping.ts');
+    const told: (string | undefined)[] = [];
+    onDraftsKept((why) => void told.push(why));
+    const set = vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {
+      throw new Error('exceeded the quota');
+    });
+    keepDraft('', { ...draftOf(undefined, '/w/shop'), task: 'x' });
+    expect([told, drafts.get().of['']?.task]).toEqual([['exceeded the quota'], 'x']);
+    keepDraft('', { ...draftOf(undefined, '/w/shop'), task: 'xy' });
+    expect(told).toEqual(['exceeded the quota', undefined]);
+    set.mockRestore();
+  });
+
   it('a form left with nothing changed in it is not one', () => {
     const first = draftOf(undefined, '/w/shop');
     expect(differs({ ...first }, first)).toBe(false);
