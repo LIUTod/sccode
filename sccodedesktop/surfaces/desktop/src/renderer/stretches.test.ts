@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CallView, Item } from '@sccode/session/transcript';
 
-import { runAt, type Piece } from './stretches.ts';
+import { runAt, workOf, type Piece } from './stretches.ts';
 
 const call = (id: string, tool = 'shell'): CallView => ({ id, tool, args: {}, nested: [], result: { ok: true } });
 const work = (line: number, ...calls: CallView[]): Item => ({ kind: 'work', calls, line });
@@ -80,5 +80,25 @@ describe('a stretch of work', () => {
     const first = run(items)!.pieces;
     expect(run([...items, words(4, 'Done.')])!.pieces).toBe(first);
     expect(run([...items, thought(4, 'y'), work(5, call('c'))])!.pieces).not.toBe(first);
+  });
+});
+
+describe('the work of a turn', () => {
+  const worked = (...items: readonly Item[]) => workOf(items, items.map((_, n) => `k${String(n)}`));
+  const told = ({ calls, thoughts }: ReturnType<typeof workOf>): string => [...calls.map((one) => one.id), ''].flatMap((id) => [...(thoughts.has(id) ? [`(${thoughts.get(id)!.text.replaceAll('\n\n', ' + ')})`] : []), ...(id === '' ? [] : [id])]).join(' ');
+
+  it('is every step of it, whatever was said between them, with what was thought before each and at the end', () => {
+    expect(told(worked(thought(1, 'one'), work(2, call('a')), words(3, 'Now the rest.'), thought(4, 'two'), work(5, call('b'), call('c')), words(6, 'Done.')))).toBe('(one) a (hm + two) b c (hm)');
+    expect(worked(words(1, 'Done.')).thoughts.get('')).toMatchObject({ key: 'k0' });
+  });
+
+  it('leaves out what has rows of its own: questions, and members given tasks together', () => {
+    expect(told(worked(work(1, call('q', 'ask'), call('a')), work(2, call('m1', 'member'), call('m2', 'member')), work(3, call('m3', 'member'))))).toBe('a m3');
+  });
+
+  it('is nothing where it only spoke', () => {
+    const spoken: Item = { kind: 'words', who: 'agent', parts: [{ type: 'text', text: 'Hello.' }], line: 1 };
+    expect(worked(spoken)).toMatchObject({ calls: [] });
+    expect(worked(spoken).thoughts.size).toBe(0);
   });
 });

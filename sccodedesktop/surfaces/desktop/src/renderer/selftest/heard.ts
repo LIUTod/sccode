@@ -108,7 +108,8 @@ export const walk: AreaWalk = {
     await until(thinks, 5000);
     await step('heard-thinking', [['heard-in-line', () => all('.chat .thought').length === before && all('.turn-line').length === 1]]);
     await until(() => (approveAll(), !running()), 40_000);
-    await pause(500);
+    await until(() => !present('.chat .turn-line'), 3000);
+    await pause(200);
     const counts = stop();
     const began = counts.findIndex((n) => n > 0);
     all('.chat .thought').at(-1)?.querySelector<HTMLButtonElement>('.thought-head')?.click();
@@ -116,7 +117,7 @@ export const walk: AreaWalk = {
     const body = document.querySelector('.chat .thought.open .thought-body')?.textContent ?? '';
     const seconds = Number(/\d+/.exec(document.querySelector('.chat .thought.open .secs')?.textContent ?? '')?.[0] ?? 0);
     await step('heard-thoughts', [
-      ['heard-one-row', () => began >= 0 && counts.slice(began).every((n) => n === 1) && all('.chat .thought').length - before === 1],
+      ['heard-one-row', () => (began >= 0 && counts.slice(began).every((n) => n === 1) && all('.chat .thought').length - before === 1) || (console.warn(`heard: rows of thought ${counts.filter((n, at) => n !== counts[at - 1]).join(', ')}`), false)],
       ['heard-all-thoughts', () => ['先列出三件事', '把第一项划掉', '还差一条测试', '三件都完成了'].every((part) => body.includes(part)) && seconds >= 3],
     ]);
   },

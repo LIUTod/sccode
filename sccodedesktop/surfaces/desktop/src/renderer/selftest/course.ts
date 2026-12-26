@@ -311,6 +311,9 @@ const wentUp = (): boolean => {
   return false;
 };
 
+/** A turn that ran in view and was not folded: its line stands after its last words, where it was while it ran. */
+const stoodAtEnd = (turn: number): boolean => / agent( changes)? course end$/.test(kinds(turn));
+
 /** A turn that runs in view: nothing is folded while it does; at its end all but its last words is, and they do not move. */
 async function ran(walk: Walk): Promise<void> {
   await actions.newSession(bridge.selftestProject);
@@ -367,7 +370,7 @@ async function ran(walk: Walk): Promise<void> {
   if (said('p')[0] !== undefined) chat()!.scrollTop += topOf(said('p')[0]) - roof() - 6;
   await pause(300);
   const up = await readThrough('.msg.agent .md > p');
-  await walk.step('course-up', [['up-stands', () => courses(3).length === 0], ['up-kept', () => up.words !== '' && up.moved.length === 0]]);
+  await walk.step('course-up', [['up-stands', () => stoodAtEnd(3) || (console.warn(`course: ${kinds(3)}`), false)], ['up-kept', () => up.words !== '' && up.moved.length === 0]]);
   document.querySelector<HTMLButtonElement>('.to-latest')?.click();
   await until(atEnd, 3000);
   // What is being marked on the way stays, until the next turn begins with nothing marked in it.
@@ -377,11 +380,11 @@ async function ran(walk: Walk): Promise<void> {
   document.getSelection()?.selectAllChildren(marked?.querySelector('.md') ?? marked!);
   await until(() => !running(), 30_000);
   await pause(1200);
-  const [stood, kept] = [courses(4).length === 0, String(document.getSelection()).trim() !== ''];
+  const [stood, kept] = [stoodAtEnd(4), String(document.getSelection()).trim() !== ''];
   document.getSelection()?.removeAllRanges();
   await actions.send('load: answer 1 9000');
-  await until(() => courses(4).length > 0, 10_000);
-  await walk.step('course-held', [['held-stood', () => stood && kept], ['held-folds', () => courses(4).length === 1]]);
+  await until(() => courses(4).length > 0 && !stoodAtEnd(4), 10_000);
+  await walk.step('course-held', [['held-stood', () => stood && kept], ['held-folds', () => / course agent( changes)? end$/.test(kinds(4)) || (console.warn(`course: ${kinds(4)}`), false)]]);
   await until(() => !running(), 10_000);
 }
 
@@ -399,9 +402,10 @@ async function left(walk: Walk, name: string): Promise<void> {
   await until(wentUp, 5000);
   await until(() => !running(), 20_000);
   await pause(400);
-  const stood = courses(2).length === 0;
+  // Its end may be further down than what is drawn: what was said on the way still has rows of its own.
+  const stood = /^(person )?agent agent/.test(kinds(2)) || (console.warn(`course: ${kinds(2)}`), false);
   // By as much at a time as a wheel gives: at one go it would pass what was the end when the view last moved, and follow again.
-  const far = (): number => topOf(rows(2).find((row) => row.classList.contains('work'))) - topOf(chat()) + 5;
+  const far = (): number => topOf(rows(2).find((row) => row.classList.contains('agent'))) - topOf(chat()) + 5;
   await until(() => {
     chat()!.scrollTop += Math.max(-120, Math.min(120, far()));
     return Math.abs(far()) < 1;
@@ -538,15 +542,15 @@ export const walk: AreaWalk = {
     'course-parts': '從一段選到另一段', 'parts-no-bar': '中間隔著步驟，不出現操作',
     'course-kept': '去別的標籤再回來', 'kept-open': '打開的那一段還開著',
     'course-keeps': '往上翻著讀：改寬度、開關小窗、換語言和主題', 'keeps-folded': '在收成一行的幾輪之間讀，位置沒有動', 'keeps-open': '在展開的一段裡讀，位置沒有動',
-    'course-up': '跑的時候往上翻著讀，結束後改寬度、換語言', 'up-stands': '沒有收', 'up-kept': '正在讀的位置沒有動',
-    'course-held': '跑的時候選中了一段話，結束後', 'held-stood': '沒有收，選中的還在', 'held-folds': '取消選中、下一輪開始時收成一行',
+    'course-up': '跑的時候往上翻著讀，結束後改寬度、換語言', 'up-stands': '沒有收到最後的話之前，還在末尾', 'up-kept': '正在讀的位置沒有動',
+    'course-held': '跑的時候選中了一段話，結束後', 'held-stood': '那一行還在末尾，選中的還在', 'held-folds': '取消選中、下一輪開始時收成一行',
     'course-others': '三步的一輪，和中途補充過的一輪', 'others-few': '步數少時格子後面寫做了什麼', 'others-added': '人補充的話留在原處，前後各一行', 'others-end': '分成兩行時結尾仍寫總數',
     'course-stopped': '被停止的一輪：最後說的話和之後的步驟留著', 'stopped-rows': '最後的話沒有收進去', 'stopped-end': '結尾寫著已停止',
     'course-find': '查找收起來的內容：打開有這個詞的那一段', 'find-opens': '只打開了一段', 'find-marks': '詞被標出來了',
     'course-place': '從搜索結果過來', 'place-opens': '有這個詞的一段開著', 'place-marks': '詞被標出來了',
     'course-ran': '在眼前跑完的一輪', 'ran-not-before': '跑的時候沒有收', 'ran-folded': '結束後收成一行', 'ran-stands': '回答沒有動過', 'ran-end': '仍在最末尾', 'ran-wide': '和下面的改動卡左右對齊',
     'course-code-find': '查找落在收起的長代碼裡', 'code-opens': '那段代碼展開了', 'code-seen': '詞在看得見的地方', 'code-only': '只打開了它在的那一行',
-    'course-back': '往上讀到一半，關了標籤再打開', 'course-back-light': '往上讀到一半，關了標籤再打開：淺色', 'back-stood': '關之前那一輪還沒收起', 'back-there': '回到收著剛才那幾步的那一行，在工具欄下面',
+    'course-back': '往上讀到一半，關了標籤再打開', 'course-back-light': '往上讀到一半，關了標籤再打開：淺色', 'back-stood': '關之前說過的話還各是各的', 'back-there': '回到收著剛才讀的那段話的那一行，在工具欄下面',
     'course-huge': '一輪一千六百步', 'huge-cells': '格子不超過 160 個，失敗的都在', 'huge-facts': '寫著 1600 步', 'course-huge-open': '展開它：四百行', 'huge-soon': '一秒內展開',
     'course-far-find': '四百輪的會話，從末尾查第一輪收起的步驟裡的詞', 'far-undrawn': '那一輪原先沒有畫出來', 'far-opens': '它的那一行打開了', 'far-seen': '詞標出來，在看得見的地方',
     'course-colour-find': '跨著色的詞，連按八次下一處', 'colour-many': '總數一直是 133，每次都往下走', 'colour-whole': '整個詞標成一處', 'colour-seen': '在看得見的地方',

@@ -1,14 +1,14 @@
 /* A turn that is over, as one line (course.tsx): the same row the turn's line was, on the same edges. Its arrow stands where
    the bars stood, the squares begin where the words began, and the time ends where the clock did. */
-.course { --saw: 17%; --ran: 42%; }
-:root[data-theme="dark"] .course { --saw: 20%; --ran: 46%; }
-.course-line { min-height: var(--h-m); }
+:is(.course-run, .course-now) { --saw: 17%; --ran: 42%; }
+:root[data-theme="dark"] :is(.course-run, .course-now) { --saw: 20%; --ran: 46%; }
+.course-line { min-height: var(--h-line); }
 /* The whole row is pressed; the squares lie over it, and are pressed themselves. */
-.course-line > .course-button { position: absolute; inset: 0; height: auto; padding-top: calc((var(--h-m) - 14px) / 2); }
+.course-line > .course-button { position: absolute; inset: 0; height: auto; padding-top: calc((var(--h-line) - 14px) / 2); }
 .course-line > .course-button > .chev { align-self: flex-start; }
 .course-over { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 0 12px; padding: 0 12px 0 28px; color: var(--fg-2); pointer-events: none; }
 .course-line:hover > .course-over { color: var(--fg); }
-.course-run { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 6px; margin-left: -2px; padding-block: calc((var(--h-m) - 16px) / 2); pointer-events: auto; }
+.course-run { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 6px; margin-left: -2px; padding-block: calc((var(--h-line) - 16px) / 2); pointer-events: auto; }
 .course-part { display: flex; flex-wrap: wrap; row-gap: 8px; }
 .course-cell { --ink: color-mix(in srgb, var(--fg) var(--saw), transparent); position: relative; width: 12px; height: 16px; padding: 0; border: 0; background: transparent; }
 .course-cell.ran { --ink: color-mix(in srgb, var(--fg) var(--ran), transparent); }
@@ -19,10 +19,16 @@
 .course-cell.not::after { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) var(--ran), transparent); }
 /* What can be pressed is taller than what is seen, as far as the next row of them. */
 .course-cell::before { content: ""; position: absolute; inset: -4px 0; }
-.course-cell:hover::after { outline: 1.5px solid var(--fg); outline-offset: 1px; }
+.course-run > * > .course-cell:hover::after { outline: 1.5px solid var(--fg); outline-offset: 1px; }
 .course-cell:focus-visible { outline: none; }
 .course-cell:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 1px; }
-.course-facts { flex: 1 0 auto; max-width: 100%; display: flex; align-items: baseline; justify-content: flex-end; gap: 12px; height: var(--h-m); line-height: var(--h-m); font-size: 13px; }
+/* The same squares while the turn runs, the last ones where there is little room: the one at work in the colour of what moves. */
+.course-now { flex: none; align-self: center; display: flex; margin-inline: -2px; }
+.course-now > .now { --ink: var(--accent); }
+.course-now > .pends { --ink: var(--wait); }
+.course-now > .course-cell::after { transition: background var(--t-open) linear; }
+@container (max-width: 520px) { .course-now > :nth-last-child(n + 7) { display: none; } }
+.course-facts { flex: 1 0 auto; max-width: 100%; display: flex; align-items: baseline; justify-content: flex-end; gap: 12px; height: var(--h-line); line-height: var(--h-line); font-size: 13px; }
 .course-facts > * { flex: none; }
 /* Of a few steps what was done stands after their squares, in the room that is left. */
 .course-facts > .course-did { flex: 0 1 auto; margin-right: auto; }

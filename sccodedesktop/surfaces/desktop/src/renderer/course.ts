@@ -8,13 +8,13 @@ import type { CallView } from '@sccode/session/transcript';
 import { kindOfStep } from '@sccode/session/words';
 
 import { failuresIn, stateOf } from './stepview.ts';
-import type { Thinking } from './stretches.ts';
+import { joined, type Thinking } from './stretches.ts';
 
 /** What stands between two things that keep their place: words with the row they were (`body`), what was thought, steps. */
 export type Part<B> =
   /** `on`: it goes on with the words before it (`pieces.ts`). */
   | { readonly kind: 'words'; readonly key: string; readonly text: string; readonly body: B; readonly on?: boolean; readonly at?: string | undefined }
-  | { readonly kind: 'thought'; readonly key: string; readonly body: B }
+  | { readonly kind: 'thought'; readonly key: string; readonly body: B; readonly thinking: Thinking }
   | { readonly kind: 'steps'; readonly key: string; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking> };
 
 export interface Chapter<B> {
@@ -54,7 +54,7 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
   }
   const open: Open[] = [];
   /** Thought with nothing after it yet: it is of what comes next. */
-  let ahead: { readonly key: string; readonly rows: B[] } | undefined;
+  let ahead: { readonly key: string; readonly rows: B[]; thinking: Thinking } | undefined;
   const begin = (key: string, at?: string): Open => {
     const next: Open = { key: ahead?.key ?? key, text: '', rows: ahead?.rows ?? [], calls: [], thoughts: new Map(), at };
     ahead = undefined;
@@ -63,8 +63,7 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
   };
   for (const part of parts) {
     if (part.kind === 'thought') {
-      ahead ??= { key: part.key, rows: [] };
-      ahead.rows.push(part.body);
+      ahead = ahead === undefined ? { key: part.key, rows: [part.body], thinking: part.thinking } : { ...ahead, rows: [...ahead.rows, part.body], thinking: joined(ahead.thinking, part.thinking) };
       continue;
     }
     const last = open.at(-1);
@@ -78,7 +77,10 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
     its.calls.push(...part.calls);
     for (const [before, thinking] of part.thoughts) its.thoughts.set(before, thinking);
   }
-  if (ahead !== undefined) begin(ahead.key);
+  // Thought last, for the words the line stands over: after the last steps, where there are some.
+  const its = open.at(-1);
+  if (ahead !== undefined && its !== undefined && its.calls.length > 0) its.thoughts.set('', joined(its.thoughts.get(''), ahead.thinking));
+  else if (ahead !== undefined) begin(ahead.key);
   return open.map(({ at, ...its }, n) => {
     const ms = tookIn([...(at === undefined ? [] : [{ kind: 'words', key: '', text: '', body: undefined, at } as const]), { kind: 'steps', key: '', calls: its.calls, thoughts: its.thoughts }], open.slice(n + 1).find((one) => one.at !== undefined)?.at ?? until);
     return { ...its, ...(ms === undefined ? {} : { ms }) };

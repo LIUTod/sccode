@@ -87,6 +87,19 @@ const TOGETHER = together([1.31, 0.42, 2.74, 0.88, 1.95, 0.35, 2.21, 1.07, 0.61,
 /** Twelve of twenty soon, and then nothing for a while: how the last of them was taken in can be looked at frame by frame. */
 const PAUSING = together([0.4, 9, 0.9, 0.5, 9, 0.6, 1.1, 9, 0.3, 9, 0.7, 9, 0.8, 9, 2.4, 0.45, 9, 1, 0.95, 9]);
 
+/** A command that prints `lines` one after another, over in `seconds`. */
+const printing = (seconds: number, lines: readonly string[], ends = ''): { readonly tool: string; readonly args: unknown } => ({ tool: 'shell', args: { command: `for l in ${lines.map((one) => `'${one}'`).join(' ')}; do echo "$l"; sleep ${(seconds / lines.length).toFixed(2)}; done${ends}` } });
+const CART = ['RUN  v3.1.0', '✓ cart/add.test.ts (8)', '✓ cart/remove.test.ts (5)'];
+/** A turn as they mostly are: a few commands of some seconds, one of them failing, short steps and words between them (`selftest/line.ts`). */
+const CHECKED: readonly { readonly thought: string; readonly words?: string; readonly call: { readonly tool: string; readonly args: unknown } }[] = [
+  { thought: '先看依赖有没有装', call: printing(2.9, ['Lockfile is up to date', 'Packages: +412', 'Progress: resolved 412, reused 398', 'Progress: resolved 412, reused 411', '+ vite 6.2.0', '+ vitest 3.1.0']) },
+  { thought: '跑一遍测试看看现状', words: '依赖已装好，先跑一遍测试看现状。', call: printing(3.4, [...CART, '✗ cart/total.test.ts (3)', 'expected 129.90, got 129.9', 'Tests  1 failed | 15 passed'], '; exit 1') },
+  { thought: '', call: { tool: 'read', args: { path: 'README.md' } } },
+  { thought: '小数位没有补齐', words: '合计少补了一位小数，改掉再测。', call: { tool: 'write', args: { path: 'src/cart/total.ts', content: 'export const total = (cents: number): string => (cents / 100).toFixed(2);\n' } } },
+  { thought: '', call: printing(2.7, [...CART, '✓ cart/total.test.ts (3)', 'Tests  16 passed']) },
+  { thought: '', call: printing(2.5, ['Checking 214 files…', 'Found 0 errors']) },
+];
+
 const library = (name: string, args: unknown): string => `sccode call ${name} '${JSON.stringify(args)}'`;
 
 /** Each about something else; the goal comes last, since it begins as the turn ends. */
@@ -147,6 +160,19 @@ export const script: Script = (request, kit) => {
     if (step === 1) return thoughtOut(kit, '文件写好了，数一下行数是否是 160。', { tool: 'shell', args: { command: 'sleep 1; wc -l src/long.ts' } }, 1);
     return kit.say('已写入 160 行，行数核对一致。');
   }
+  if (last.includes('步骤：一次检查'))
+    return (async () => {
+      const { thought, words, call } = CHECKED[step] ?? { thought: '整理结果', words: undefined, call: undefined };
+      await kit.wait(thought === '' ? 60 : 300);
+      const made = thought === '' ? undefined : await thoughtOut(kit, thought, { tool: 'read', args: {} }, 0);
+      if (kit.signal.aborted) return { said: [], calls: [], cost: kit.cost(0), finish: 'stopped' };
+      const said = made !== undefined && 'said' in made ? made.said : [];
+      const told = call === undefined ? await kit.say('购物车合计已修好：金额固定保留两位小数，16 项测试通过，类型检查没有错误。') : words === undefined ? undefined : await kit.say(words);
+      // Between the words and the step they announce the call is still being written.
+      if (words !== undefined) await kit.wait(600);
+      const spoken = told !== undefined && 'said' in told ? told.said : [];
+      return { said: [...said, ...spoken], calls: call === undefined ? [] : [call], cost: kit.cost(60, 200), finish: call === undefined ? 'end' : 'calls' };
+    })();
   if (last.includes('步骤：并行停顿')) return step === 0 ? Promise.resolve(kit.call(PAUSING)) : kit.say('二十个文件都已核对。');
   // Everything the line of a turn can say, one after another (`selftest/line.ts`).
   if (last.includes('步骤：每种状态')) {

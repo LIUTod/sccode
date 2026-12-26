@@ -43,9 +43,8 @@ interface Work {
   /** By `session:call`: the end of what a running command has printed. */
   readonly tails: Readonly<Record<string, string>>;
   readonly retrying: Readonly<Record<string, Retrying | undefined>>;
-  /** Since when the model of a session is thinking, while it does; and how long it did, once it says or does something. */
+  /** Since when the model of a session is thinking, while it does. */
   readonly thinking: Readonly<Record<string, number | undefined>>;
-  readonly thought: Readonly<Record<string, number | undefined>>;
   readonly writing: Readonly<Record<string, Writing | undefined>>;
   /** Since when the words of its answer come, until they are in the record. */
   readonly answering: Readonly<Record<string, number | undefined>>;
@@ -56,7 +55,7 @@ interface Work {
 /** How much of a running command's output is held: more than its row ever shows. */
 const TAIL = 6000;
 
-export const work = live<Work>({ begun: {}, tails: {}, retrying: {}, thinking: {}, thought: {}, writing: {}, answering: {}, jobs: {} });
+export const work = live<Work>({ begun: {}, tails: {}, retrying: {}, thinking: {}, writing: {}, answering: {}, jobs: {} });
 
 /** When the model of a session was last heard from (`Date.now()`): read by the row that says it is slow, followed by nothing. */
 const heard = new Map<string, number>();
@@ -68,23 +67,23 @@ const without = <T>(record: Readonly<Record<string, T>>, key: string): Readonly<
   return rest;
 };
 
-/** What the model of a session is at now: thinking, writing a call, or neither. The time it thought is kept until it is in the record. */
+/** What the model of a session is at now: thinking, writing a call, or neither. */
 function at(session: string, now: number, what: 'thinking' | Omit<Writing, 'began'> | 'words' | 'over'): void {
-  const { thinking, thought, writing, answering } = work.get();
+  const { thinking, writing, answering } = work.get();
   const since = thinking[session];
   if (what === 'words' && answering[session] === undefined) work.set({ answering: { ...answering, [session]: now } });
   if (what === 'over' && answering[session] !== undefined) work.set({ answering: without(answering, session) });
   if (what === 'thinking') {
-    if (since === undefined) work.set({ thinking: { ...thinking, [session]: now }, thought: without(thought, session), writing: without(writing, session) });
+    if (since === undefined) work.set({ thinking: { ...thinking, [session]: now }, writing: without(writing, session) });
     return;
   }
   const was = writing[session];
   if (typeof what === 'object') {
-    work.set({ writing: { ...writing, [session]: { ...what, began: was?.tool === what.tool ? was.began : now } }, ...(since === undefined ? {} : { thinking: without(thinking, session), thought: { ...thought, [session]: now - since } }) });
+    work.set({ writing: { ...writing, [session]: { ...what, began: was?.tool === what.tool ? was.began : now } }, ...(since === undefined ? {} : { thinking: without(thinking, session) }) });
     return;
   }
-  if (since === undefined && was === undefined && (what === 'words' || thought[session] === undefined)) return;
-  work.set({ thinking: without(thinking, session), writing: without(writing, session), thought: what === 'over' ? without(thought, session) : since === undefined ? thought : { ...thought, [session]: now - since } });
+  if (since === undefined && was === undefined) return;
+  work.set({ thinking: without(thinking, session), writing: without(writing, session) });
 }
 
 /** One background command as it stands now, in the list of its session. */
@@ -139,7 +138,7 @@ onNotice((notice) => hear(notice));
 // one. The background commands of the tabs are asked for as each session is read again.
 onConnected(() => {
   const here = new Set(getState().tabs.map(leadOf));
-  work.set(({ jobs }) => ({ begun: {}, tails: {}, retrying: {}, thinking: {}, thought: {}, writing: {}, answering: {}, jobs: Object.fromEntries(Object.entries(jobs).filter(([session]) => here.has(session))) }));
+  work.set(({ jobs }) => ({ begun: {}, tails: {}, retrying: {}, thinking: {}, writing: {}, answering: {}, jobs: Object.fromEntries(Object.entries(jobs).filter(([session]) => here.has(session))) }));
 });
 onRead((session) => {
   const lead = leadOf(session);

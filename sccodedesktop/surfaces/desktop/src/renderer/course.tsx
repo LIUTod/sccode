@@ -191,7 +191,8 @@ const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { rea
 const wordsOfChapter = ({ text, calls }: Chapter<ReactNode>, project: string): string => [drawnWords(text), workWords(calls, project)].join('\n');
 export const wordsOfCourse = (chapters: readonly Chapter<ReactNode>[], project: string): string => chapters.map((one) => wordsOfChapter(one, project)).join('\n');
 
-const courseName = (session: string, name: string): string => `course:${session}:${name}`;
+/** What of a turn's line is open is kept by this name. */
+export const courseName = (session: string, name: string): string => `course:${session}:${name}`;
 /** Opens a course at the first of its chapters that says one of `words`; whether anything was closed over them. */
 export function openCourse(session: string, name: string, chapters: readonly Chapter<ReactNode>[], project: string, says: (text: string) => boolean): boolean {
   const its = chapters.find((one) => says(wordsOfChapter(one, project)));

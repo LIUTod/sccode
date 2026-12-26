@@ -1,7 +1,7 @@
 /* members at the same time, a branch each (crewtree.tsx, lately.tsx) */
 
 .crew { min-width: 0; font-size: 13px; color: var(--fg-2); }
-.crew-head { display: flex; gap: 6px; width: 100%; height: var(--h-m); line-height: var(--h-m); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-well); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: color var(--t-press) linear; }
+.crew-head { display: flex; gap: 6px; width: 100%; height: var(--h-line); line-height: var(--h-line); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-well); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: color var(--t-press) linear; }
 .crew-head:is(:hover, :active) { color: var(--fg); }
 button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 :is(.crew-head, .branch-line) { user-select: none; }

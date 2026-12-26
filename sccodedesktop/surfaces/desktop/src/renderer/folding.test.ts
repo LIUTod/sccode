@@ -1,6 +1,6 @@
 /**
  * When a turn becomes one line (`course.tsx`, `conversation.tsx`): read from the record it is one from the first; one that
- * ran in view stands as it did until the next begins, for here nothing is as tall as the view; and what is not folded.
+ * ran in view has it at its end until the next begins, for here nothing is as tall as the view; and what is not folded.
  */
 
 import { createElement } from 'react';
@@ -104,12 +104,17 @@ describe('a turn that is over', () => {
     await goes(true);
     await recorded(...begins(4), ...says('Looking.'), ...does('i', 'j'), ...says('Changing.'), ...does('k'));
     await settled();
-    expect(kinds('question 4').filter((kind) => kind === 'work course-row')).toEqual([]);
+    expect(kinds('question 4')).toEqual(['person', 'agent', 'agent', 'work live']);
     await recorded(...says('answer 4'), ends(4));
+    // Its end is in the record, and the project as it is now still being kept: the line stands where it was, and once.
+    expect(kinds('question 4')).toEqual(['person', 'agent', 'agent', 'agent', 'work live']);
+    expect(page.root.querySelector('.turn-line')!.querySelectorAll('.course-cell')).toHaveLength(3);
     await goes(false);
+    expect(kinds('question 4')).toEqual(['person', 'agent', 'agent', 'agent', 'work live']);
     await settled();
-    expect(kinds('question 4')).toEqual(['person', 'agent', 'work', 'agent', 'work', 'agent', 'ended']);
-    expect(rows().at(-1)!.text).toContain('3 步');
+    expect(kinds('question 4')).toEqual(['person', 'agent', 'agent', 'agent', 'work course-row', 'ended']);
+    expect(rows().at(-2)!.text).toContain('3 步');
+    expect(rows().at(-1)!.text).not.toContain('3 步');
     await goes(true);
     await recorded(...begins(5));
     await settled();
@@ -117,35 +122,33 @@ describe('a turn that is over', () => {
   });
 });
 
-describe('the output of a step that failed, opened by itself', () => {
+describe('a step that failed in a turn under way', () => {
   const output = (id: string): string => `why ${id} failed`;
   const fails = (id: string): object[] => [{ kind: 'call', id, tool: 'read', args: { path: `${id}.ts` } }, { kind: 'result', call: id, ok: false, text: output(id), ms: 5 }];
   /** Whether it is on the page once what goes has gone. */
   const there = async (id: string): Promise<boolean> => (await settled(), page.root.textContent.includes(output(id)));
+  const live = (): PageElement => page.root.querySelector('.turn-line')!;
 
-  it('is put away once a later step of the turn went through, whatever was said between them', async () => {
+  it('is said in the line and opens nothing, whatever follows it', async () => {
     await recorded(...says('One.'), ...does('l'), ...fails('m'));
-    expect(await there('m')).toBe(true);
-    await recorded(...says('Two.'), ...fails('n'));
-    expect(await there('m')).toBe(true);
-    expect(await there('n')).toBe(true);
-    await recorded(...says('Three.'), { kind: 'call', id: 'o', tool: 'read', args: { path: 'o.ts' } });
-    expect(await there('m')).toBe(true);
-    await recorded({ kind: 'result', call: 'o', ok: true, text: 'a', ms: 5 });
     expect(await there('m')).toBe(false);
+    expect(live().textContent).toContain('1 步失败');
+    await recorded(...says('Two.'), ...fails('n'), ...says('Three.'), ...does('o'));
     expect(await there('n')).toBe(false);
+    expect(live().textContent).toContain('2 步失败');
+    expect(live().querySelectorAll('.course-cell.bad')).toHaveLength(2);
+    expect(kinds('question 5')).toEqual(['person', 'agent', 'agent', 'agent', 'work live']);
   });
 
-  it('is said to have failed all the same, and is there again when its line is pressed', async () => {
-    const line = (says: string): PageElement => page.root.querySelectorAll('.stretch-line').findLast((one) => one.textContent.includes(says))!;
-    expect(line('步失败').textContent).toContain('1 步失败');
-    expect(line('n.ts').querySelector('.step-what')?.classList.contains('bad')).toBe(true);
-    await press(line('n.ts'));
+  it('is read where its line is opened by hand, all the turn\'s steps in it, and goes when that is closed', async () => {
+    await press(live().querySelector('.stretch-line')!);
+    expect(live().querySelectorAll('.step')).toHaveLength(4);
+    await press(live().querySelectorAll('.step-line').find((one) => one.textContent.includes('n.ts'))!);
     expect(await there('n')).toBe(true);
     // Opened by hand it stays, whatever goes through after it.
     await recorded(...says('Four.'), ...does('r'));
     expect(await there('n')).toBe(true);
-    await press(line('n.ts'));
+    await press(live().querySelector('.stretch-line')!);
     expect(await there('n')).toBe(false);
   });
 });

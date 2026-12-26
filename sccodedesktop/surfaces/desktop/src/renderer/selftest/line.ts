@@ -49,7 +49,7 @@ const STATES: readonly (readonly [string, () => boolean])[] = [
   ['writing', () => as('writing') && timed()],
   ['parallel', () => as('running') && (line()?.querySelectorAll('.step-verb').length ?? 0) > 0 && getState().sessions[getState().active]!.lines.filter((one) => one.kind === 'result').length > 8],
   ['handed', () => as('waiting') && timed()],
-  ['running', () => as('running') && (line()?.querySelector('.tail-box')?.textContent ?? '').includes('case 3')],
+  ['running', () => as('running') && (line()?.querySelector('.prints')?.textContent ?? '').includes('case 3')],
   ['retrying', () => as('retrying') && timed()],
   ['away', () => as('retrying') && timed() && /\d\d:\d\d/.test(line()?.querySelector('.turn-words .step-word')?.textContent ?? '')],
   ['answering', () => as('answering') && timed()],
@@ -92,6 +92,8 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
     seen.push(state);
     // Come in, as every new row does.
     await until(() => line()?.closest('.msg')?.getAnimations().length === 0, 1000);
+    // Other words roll in: the ones before them are gone.
+    await until(() => line()?.querySelector('.rolls-was') === null, 400);
     await pictured(`line-${name}-${state}`);
   }
   await until(() => !running(), 20_000);
@@ -101,10 +103,79 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
   const moving = (chat()?.getAnimations({ subtree: true }) ?? []).filter((one) => one.playState === 'running' && one.timeline === document.timeline).map((one) => `${(one as CSSAnimation).animationName ?? (one as CSSTransition).transitionProperty} on ${((one.effect as KeyframeEffect).target as Element).className}`);
   await walk.step(`line-${name}`, [
     ['line-every-state', () => seen.length === STATES.length || (console.warn(`line: seen only ${seen.join(', ')}`), false)],
-    ['line-one', () => were.size === 1 && most === 1],
+    ['line-one', () => (were.size === 1 && most === 1) || (console.warn(`line: ${String(were.size)} elements, ${String(most)} at once`), false)],
     // The words over it may end between two dots of the screen: a dot at most is by that.
     ['line-one-place', () => Math.max(...stood) - Math.min(...stood) <= 1 || (console.warn(`line: its foot stood at ${[...stood].join(', ')}`), false)],
     ['line-gone', () => (line() === null && moving.length === 0) || (console.warn(`line: ${line() === null ? '' : 'still there; '}${moving.join(', ')}`), false)],
+  ]);
+}
+
+/** What of the turn under way stands in the conversation: how tall it is, how much was said in it, how many lines tell of its steps. */
+function shape(): { readonly high: number; readonly said: number; readonly bars: number } | undefined {
+  const rows = [...document.querySelectorAll<HTMLElement>('.chat .msg')];
+  const from = rows.findLastIndex((one) => one.classList.contains('person'));
+  const last = rows.at(-1);
+  if (from < 0 || last === undefined) return undefined;
+  const its = rows.slice(from + 1);
+  const words = its.filter((one) => one.classList.contains('agent'));
+  return {
+    high: last.offsetTop + last.offsetHeight - rows[from]!.offsetTop,
+    // Words that begin count from the frame their place is there, before the first letter.
+    said: words.reduce((sum, one) => sum + 1 + (one.querySelector('.md')?.textContent ?? '').length, 0),
+    bars: its.reduce((sum, one) => sum + [...one.querySelectorAll('.stretch, .thought')].filter((bar) => bar.parentElement!.closest('.stretch, .thought') === null).length, 0),
+  };
+}
+
+/**
+ * A turn of some commands, short steps and words between them, watched in every frame: how often what stands in the
+ * conversation got taller or shorter with no word more said, and how many lines told of its steps at once.
+ */
+async function steady(walk: Walk): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+  await actions.choose('mode', 'trust');
+  await actions.send('load: answer 2 9000');
+  await until(running, 5000);
+  await until(() => !running(), 20_000);
+  await pause(400);
+  await actions.send('步骤：一次检查');
+  await until(() => line() !== null, 5000);
+  await pause(400);
+  let [jumps, bars, last, watching] = [0, 0, -Infinity, true];
+  let was = shape();
+  const watch = (): void => {
+    if (!watching) return;
+    const now = shape();
+    if (now !== undefined && was !== undefined) {
+      if (now.high !== was.high && now.said === was.said) {
+        // What opens or shuts over some frames is one.
+        if (performance.now() - last > 120) jumps += 1;
+        last = performance.now();
+      }
+      bars = Math.max(bars, now.bars);
+    }
+    was = now;
+    if (running()) requestAnimationFrame(watch);
+    else watching = false;
+  };
+  watch();
+  const over = (): number => getState().sessions[getState().active]!.lines.filter((one) => one.kind === 'result').length;
+  const from = over();
+  await until(() => over() === from + 1, 20_000);
+  await until(() => as('running'), 10_000);
+  await pause(2700);
+  await bridge.selftestShot('line-steady-command');
+  await until(() => over() === from + 2, 10_000);
+  await pause(120);
+  await bridge.selftestShot('line-steady-failed');
+  await until(() => over() === from + 5, 20_000);
+  await pause(2200);
+  await bridge.selftestShot('line-steady-last');
+  await until(() => !watching, 30_000);
+  await pause(900);
+  await walk.step('line-steady', [
+    ['line-no-jump', () => jumps === 0 || (console.warn(`line: jumped ${String(jumps)} times`), false)],
+    ['line-one-bar', () => bars === 1 || (console.warn(`line: ${String(bars)} lines at once`), false)],
   ]);
 }
 
@@ -202,10 +273,14 @@ export const walk: AreaWalk = {
   titles: {
     'line-dark': '工作的那一行：一輪走完', 'line-light-en': '淺色、英文、寬 480', 'line-light': '淺色', 'line-wall': '壁紙上', 'line-wall-light': '壁紙上，淺色', 'line-narrow': '寬 400',
     'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '在屏幕上只站過一個位置', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
+    'line-steady': '幾個命令、一步失敗、中間說兩次話的一輪，每一幀都看', 'line-no-jump': '沒有多出話來時，對話的高度一次也沒變', 'line-one-bar': '講步驟的行同時只有一條',
     'words-wheel': '字正快速出來時，真的滾輪往上滾一小格', 'wheel-let-go': '一小格就停止跟隨，畫面在往上', 'wheel-at-once': '從滾動那一刻起，畫面沒有再往下過一幀', 'wheel-stays': '回答繼續寫，讀的那一段不動', 'wheel-follows': '回到最末尾後又跟著走',
   },
   async run(walk) {
     const byName = bridge.selftestAreas.includes('line');
+    setPrefs(PLAIN);
+    await sizeTo();
+    await steady(walk);
     for (const look of byName ? LOOKS : LOOKS.slice(0, 2)) {
       await through(walk, look);
       if (look.name === 'dark') await wheel(walk);

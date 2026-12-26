@@ -248,23 +248,5 @@ function budgetSaid(call: CallView): readonly string[] {
   ];
 }
 
-/**
- * Whether a step that failed opens by itself: when there is something to read that says why. A command that only
- * answers no (`grep` finding nothing, `test`) exits 1 without a word, and is left closed.
- */
-export function worthOpening(call: CallView, state: StepState): boolean {
-  if (state !== 'failed') return false;
-  const kind = kindOfStep(call);
-  if (kind !== 'run' && kind !== 'python') return true;
-  const { output, notRun, timedOut } = printedOf(call);
-  return output.trim() !== '' || notRun !== undefined || timedOut !== undefined;
-}
-
-/** Whether work went on after this step failed: one that began once it had ended was done. */
-export function wentOn(calls: readonly CallView[], failed: CallView): boolean {
-  const ended = Date.parse(failed.began ?? '') + (failed.result?.ms ?? 0);
-  return calls.some((call) => call.result?.ok === true && Date.parse(call.began ?? '') >= ended);
-}
-
 /** How many of these steps failed, a script's own calls not counted: they are its business. */
 export const failuresIn = (calls: readonly CallView[]): number => calls.filter((call) => stateOf(call, true) === 'failed').length;

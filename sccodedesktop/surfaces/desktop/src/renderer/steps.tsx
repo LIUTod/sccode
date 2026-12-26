@@ -1,9 +1,8 @@
 /**
- * The steps the agent takes, as the person sees them: between the words, a stretch of steps is one
- * line that says what was done; while it runs, the line says what is being done, for how long, and what it prints.
- * Opened, each step has a row of its own; a row opens to what it did: the command and its output, a change to a file,
- * a page, what a search found, pictures, a member. A step opens by itself only when it has just failed and says why.
- * One step can be stopped, or a command moved to the background, while the turn goes on.
+ * The steps the agent takes, as the person sees them: a stretch of them that is over is one line that says what was
+ * done; those of a turn under way are in its line (`turnline.tsx`). Opened, each step has a row of its own; a row opens to
+ * what it did: the command and its output, a change to a file, a page, what a search found, pictures, a member. Nothing
+ * opens by itself. One step can be stopped, or a command moved to the background, while the turn goes on.
  */
 
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -14,18 +13,17 @@ import { duration, kindOfStep, meant, step, stretch } from '@sccode/session/word
 
 import { settled } from './ansi.ts';
 import { hostOf } from './address.ts';
-import { Wave } from './controls.tsx';
 import { answerIn, memberOf } from './crewview.ts';
 import { Difference } from './difference.tsx';
 import { endWord } from './endwords.ts';
 import { StepFile, StepName } from './filelinks.tsx';
 import { holding } from './find.ts';
+import { keepAtEnd } from './follow.ts';
 import { NOTE_NAMES } from './grown.ts';
 import { highlighted } from './highlight.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { keep, keptAt, useKept } from './kept.ts';
-import { Lately } from './lately.tsx';
+import { useKept } from './kept.ts';
 import { Markdown } from './markdown.tsx';
 import { showMemory, toggleSmallWindow } from './panels.tsx';
 import { KeptPictures } from './pictures.tsx';
@@ -38,12 +36,12 @@ import { KeptRule, Refused, StepAnswer } from './stepanswer.tsx';
 import { actions, useStore } from './store.ts';
 import { refusalWords, resultWords } from './resultwords.ts';
 import type { Thinking } from './stretches.ts';
-import { countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wentOn, wordOf, worthOpening, type StepState } from './stepview.ts';
+import { countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wordOf, type StepState } from './stepview.ts';
 import { lastThought, thoughtSeconds } from './thought.ts';
 import { leadOf, stopStep, toBackground, work } from './work.ts';
 
-/** A step this old says how long it has run, shows what it prints, and can be stopped by itself. */
-export const LONG_MS = 2000;
+/** A step this old says how long it has run, and shows what it prints where that is wanted. */
+const LONG_MS = 2000;
 
 const since = (began: string | undefined): number => (began === undefined ? 0 : Math.max(0, Date.now() - Date.parse(began)));
 
@@ -84,25 +82,39 @@ function Tail({ session, call }: { readonly session: string; readonly call: stri
   );
 }
 
-/** Stop only this step; a command, also: let it go on in the background. */
-function Acts({ session, call }: { readonly session: string; readonly call: CallView }) {
-  const [asked, setAsked] = useState<'stop' | 'move' | undefined>();
-  // Asked and nothing came of it (it was just ending): the buttons are there again.
+/** A press this soon after another step took the place was meant for the one before it. */
+const MEANT_MS = 300;
+/**
+ * What can be done to the step that runs: a command goes on in the background, any step is stopped. Seen when the row is
+ * pointed at or has the keyboard; its room is kept whether or not anything runs (`call`), so nothing moves as steps come
+ * and go. A step that was over by then was not pressed.
+ */
+export function Acts({ session, call }: { readonly session: string; readonly call: CallView | undefined }) {
+  const [asked, setAsked] = useState<{ readonly of: string; readonly what: 'stop' | 'move' } | undefined>();
+  const id = call?.id;
+  const came = useRef({ id, at: -Infinity });
+  if (came.current.id !== id) came.current = { id, at: performance.now() };
+  /** The step the pointer went down on. */
+  const down = useRef<string | undefined>(undefined);
+  const now = asked?.of === id ? asked?.what : undefined;
   const press = (what: 'stop' | 'move') => () => {
-    setAsked(what);
-    void (what === 'stop' ? stopStep(session, call.id) : toBackground(session, call.id)).then((done) => done || setAsked(undefined));
+    const meant = down.current ?? id;
+    down.current = undefined;
+    if (id === undefined || meant !== id || now !== undefined || performance.now() - came.current.at < MEANT_MS) return;
+    setAsked({ of: id, what });
+    // Nothing came of it (it was just ending): the buttons are there again.
+    void (what === 'stop' ? stopStep(session, id) : toBackground(session, id)).then((done) => done || setAsked(undefined));
   };
+  const act = (what: 'stop' | 'move', name: string, title: string, there: boolean) => (
+    <button type="button" className="icon" data-act={what === 'stop' ? 'stop' : 'background'} aria-label={name} title={title} aria-disabled={!there || now !== undefined} hidden={!there && id !== undefined} tabIndex={there ? 0 : -1} onPointerDown={() => void (down.current = id)} onClick={press(what)}>
+      <Icon name={what === 'stop' ? 'stop' : 'suspend'} />
+    </button>
+  );
   return (
-    <div className="step-acts">
-      {call.tool === 'shell' ? (
-        <button type="button" className="btn quiet small" data-act="background" disabled={asked !== undefined} title={t('命令继续运行，本轮不再等待')} onClick={press('move')}>
-          {t('转到后台')}
-        </button>
-      ) : null}
-      <button type="button" className="btn quiet small" data-act="stop" disabled={asked !== undefined} title={t('只停止这一步，本轮继续')} onClick={press('stop')}>
-        {asked === 'stop' ? t('正在停止') : t('停止')}
-      </button>
-    </div>
+    <span className="step-acts" data-on={id === undefined ? undefined : ''} data-asked={now}>
+      {act('move', t('转到后台'), `${t('转到后台')} · ${t('命令继续运行，本轮不再等待')}`, call?.tool === 'shell')}
+      {act('stop', now === 'stop' ? t('正在停止') : t('停止这一步'), now === 'stop' ? t('正在停止') : `${t('停止这一步')} · ${t('只停止这一步，本轮继续')}`, id !== undefined)}
+    </span>
   );
 }
 
@@ -347,7 +359,7 @@ function Detail({ session, call, state }: { readonly session: string; readonly c
 
 // ---------- a row, and a stretch
 
-interface Shared {
+export interface Shared {
   readonly session: string;
   readonly project: string;
   /** Its turn is under way. */
@@ -455,8 +467,8 @@ export const workWords = (calls: readonly CallView[], project: string): string =
 /** So many of a script's own steps stand under it while it is closed. */
 const INNER = 6;
 
-/** A step that runs a script is told by the script's own steps too, under it. */
-export const StepRow = memo(function StepRow({ call, ...shared }: Shared & { readonly call: CallView }) {
+/** A step that runs a script is told by the script's own steps too, under it. `prints`: what a command prints stands under it while it runs, without its being opened. */
+export const StepRow = memo(function StepRow({ call, prints = false, ...shared }: Shared & { readonly call: CallView; readonly prints?: boolean }) {
   const { session } = shared;
   const state = standsAt(call, shared);
   const [open, setOpen] = useKept(`step:${session}:${call.id}`, false);
@@ -476,14 +488,14 @@ export const StepRow = memo(function StepRow({ call, ...shared }: Shared & { rea
         </button>
         <Beyond session={session} call={call} />
         <KeptRule call={call} />
+        {state === 'running' ? <Acts session={session} call={call} /> : null}
       </div>
-      <Fold open={long && !open}>{() => <Tail session={session} call={call.id} />}</Fold>
-      <Fold open={open}>{() => <><Detail session={session} call={call} state={state} />{long ? <Tail session={session} call={call.id} /> : null}</>}</Fold>
-      <Fold open={long}>{() => <Acts session={session} call={call} />}</Fold>
+      {prints ? <Fold open={long && !open}>{() => <Tail session={session} call={call.id} />}</Fold> : null}
+      <Fold open={open}>{() => <><Detail session={session} call={call} state={state} />{going ? <Tail session={session} call={call.id} /> : null}</>}</Fold>
       {inner.length === 0 ? null : (
         <ol className="steps-in">
           {inner.map((one) => (
-            <StepRow key={one.id} call={seenAs(one)} {...shared} />
+            <StepRow key={one.id} call={seenAs(one)} prints={prints} {...shared} />
           ))}
           {inner.length === call.nested.length ? null : (
             <li>
@@ -498,8 +510,8 @@ export const StepRow = memo(function StepRow({ call, ...shared }: Shared & { rea
   );
 });
 
-/** What the model thought before a step: a row among the steps, opened to the whole of it. */
-function ThoughtRow({ session, thinking }: { readonly session: string; readonly thinking: Thinking }) {
+/** What the model thought before a step: a row among the steps, opened to the whole of it. `now`: it still thinks. */
+function ThoughtRow({ session, thinking, now = false }: { readonly session: string; readonly thinking: Thinking; readonly now?: boolean }) {
   const [open, setOpen] = useKept(`thought:${session}:${thinking.key}`, false);
   const seconds = thoughtSeconds(thinking.ms);
   return (
@@ -510,7 +522,7 @@ function ThoughtRow({ session, thinking }: { readonly session: string; readonly 
             <Icon name="right" className="chev" />
           </span>
           <span className="step-what">
-            <span className="step-verb" data-told="">{t('已思考')}</span>
+            <span className="step-verb" data-told="">{now ? t('思考中') : t('已思考')}</span>
             <span className="object said" data-brief="">{lastThought(thinking.text)}</span>
           </span>
           {seconds === undefined ? null : <span className="step-time">{t('{n} 秒', { n: seconds })}</span>}
@@ -542,156 +554,113 @@ export const StepRows = memo(function StepRows({ session, project, calls: made, 
   );
 });
 
-/** The latest steps of the one member that works, under the line that gave it its task. */
-function AtWork({ session, project, call, waits }: { readonly session: string; readonly project: string; readonly call: CallView; readonly waits: boolean }) {
-  const member = useStore((state) => memberOf(state.members[leadOf(session)]?.members, call));
-  return member?.working === true ? <Lately steps={member.lately} project={project} asking={waits} /> : null;
+/** What a step of a turn under way depends on besides itself. */
+export function useShared(given: Pick<Shared, 'session' | 'project' | 'asking'>): Shared {
+  const lead = leadOf(given.session);
+  const awaited = useStore((state) => state.questions.flatMap((one) => (one.session === lead && one.member !== undefined ? [one.member] : [])).join('\n'));
+  const answers = useStore((state) => !state.questions.some((one) => one.session === lead && one.kind === 'key'));
+  return { ...given, live: true, awaited, answers };
 }
 
-interface StretchProps extends Omit<Shared, 'awaited' | 'answers'> {
-  readonly calls: readonly CallView[];
+/** What a command printed, or prints: as tall whatever comes, the newest at its foot, and gone back through by scrolling. */
+function Printing({ session, call }: { readonly session: string; readonly call: CallView }) {
+  const now = work.use(({ tails }) => tails[`${session}:${call.id}`]);
+  const held = useRef('');
+  if (now !== undefined) held.current = now;
+  const text = settled(now ?? (call.result === undefined ? held.current : printedOf(call).output)).replace(/\s+$/, '');
+  const box = useRef<HTMLPreElement>(null);
+  useEffect(() => (box.current === null ? undefined : keepAtEnd(box.current)), []);
+  return (
+    <pre className="tail-box whole" ref={box} tabIndex={0} aria-label={t('输出')}>
+      <span>{text === '' ? t('没有输出') : <Inked text={text} />}</span>
+    </pre>
+  );
+}
+
+/** What the model thinks now, after what it thought since the last step. */
+function ThinksNow({ session, before, name }: { readonly session: string; readonly before: Thinking | undefined; readonly name: string }) {
+  const now = useStore((state) => state.sessions[session]?.liveThought ?? '');
+  const text = [before?.text ?? '', now].filter((one) => one !== '').join('\n\n');
+  return text === '' ? null : <ThoughtRow session={session} thinking={{ key: name, text, ...(now !== '' || before?.ms === undefined ? {} : { ms: before.ms }) }} now={now !== ''} />;
+}
+
+const PRINTS: ReadonlySet<string> = new Set(['run', 'python']);
+/** The steps of a turn under way, opened from its line: a row each, what was thought before it, and under them what the command at hand prints, or the last one printed. */
+export function StepsNow({ shared, calls, thoughts, thinks }: { readonly shared: Shared; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking>; /** What is thought after the last step is opened by this name. */ readonly thinks: string }) {
+  const commands = calls.filter((call) => PRINTS.has(kindOfStep(call)));
+  const at = commands.findLast((call) => call.result === undefined) ?? commands.at(-1);
+  return (
+    <>
+      <ol>
+        {calls.map((call) => (
+          <Fragment key={call.id}>
+            {thoughts.has(call.id) ? <ThoughtRow session={shared.session} thinking={thoughts.get(call.id)!} /> : null}
+            <StepRow call={call} {...shared} />
+          </Fragment>
+        ))}
+        <ThinksNow session={shared.session} before={thoughts.get('')} name={thinks} />
+      </ol>
+      {at === undefined ? null : <Printing key={at.id} session={shared.session} call={at} />}
+    </>
+  );
+}
+
+interface StepsProps {
+  readonly session: string;
+  readonly project: string;
   /** Of the stretch, for whether it is open. */
   readonly name: string;
-  /** A later step of the turn, in another stretch, went through. */
-  readonly went?: boolean;
+  readonly calls: readonly CallView[];
+  readonly thoughts: ReadonlyMap<string, Thinking>;
 }
 
-/** How a stretch of steps stands: what of it runs, whether it is open, the step that failed while the person watched. */
-export function useStretch({ calls: made, name, went = false, ...given }: StretchProps) {
-  const { session, live } = given;
-  const lead = leadOf(session);
-  const awaited = useStore((state) => (live ? state.questions.flatMap((one) => (one.session === lead && one.member !== undefined ? [one.member] : [])).join('\n') : ''));
-  const answers = useStore((state) => live && !state.questions.some((one) => one.session === lead && one.kind === 'key'));
-  const shared: Shared = { ...given, awaited, answers };
+/** A stretch of steps that is over: the line says what was done. One step is its own line, and opens to what it did; more of them open to a row each. */
+export const Steps = memo(function Steps({ session, project, name, calls: made, thoughts }: StepsProps) {
   const calls = useMemo(() => made.map(seenAs), [made]);
-  // One step is its own line, and opens to what it did; more of them are a line that opens to a row each.
   const only = calls.length === 1 ? calls[0] : undefined;
-  const first = calls[0]?.id;
-  const [onlyOpen, setOnlyOpen] = useKept(`step:${session}:${first ?? ''}`, false);
-  const [allOpen, setAllOpen] = useKept(`steps:${session}:${name}`, false);
-  /** The step that failed while the person watched: its row stays with the line, open to what it says. */
-  const [told, setTold] = useKept<string | undefined>(`told:${session}:${name}`, undefined);
-  /** One that is its own line is the person's once they opened or closed it. */
-  const setOnly = (value: boolean): void => (setTold(undefined), setOnlyOpen(value));
-  const [open, setOpen] = only === undefined ? [first !== undefined && allOpen, setAllOpen] : [onlyOpen, setOnly];
-  const under = calls.find((call) => call.id === told);
-  const failed = live ? calls.findLast((call) => worthOpening(call, stateOf(call, live))) : undefined;
-  useEffect(() => {
-    if (failed === undefined || failed.id === told || keptAt(`step:${session}:${failed.id}`) !== undefined) return;
-    if (told !== undefined) keep(`step:${session}:${told}`, false);
-    keep(`step:${session}:${failed.id}`, true);
-    setTold(failed.id);
-  }, [failed?.id]);
-  // Opened by the person while it was the only one: still open when others follow it.
-  const was = useRef(only);
-  useEffect(() => {
-    if (was.current !== undefined && was.current.id === first && only === undefined && onlyOpen && told !== first) setAllOpen(true);
-    was.current = only;
-  }, [only === undefined, first]);
-  const running = live ? calls.filter((call) => call.result === undefined) : [];
-  return { shared, calls, only, open, setOpen, under, went, running, failures: failuresIn(calls), more: only === undefined || only.nested.length > 0 };
-}
-
-/** So many steps at once, taking long, have a row each by themselves; more of them would be a wall: the line counts them, and opens to them. */
-const BESIDE = 3;
-
-/** What is in a stretch besides its line: opened, all of it; closed, what matters now: the one that failed, and what runs and takes long. */
-export function StretchBody({ of: { shared, calls, only, open, setOpen, under, went, running }, thoughts }: { readonly of: ReturnType<typeof useStretch>; /** What was thought before each (`stretches.ts`). */ readonly thoughts: ReadonlyMap<string, Thinking> }) {
-  const { session, project } = shared;
-  /** Put away once work went on, but not from under the pointer of someone reading it. */
-  const [read, setRead] = useState(false);
-  const stands = under !== undefined && (read || !(went || wentOn(calls, under)));
-  /** The same of one that is its own line. */
-  const over = only !== undefined && under !== undefined && open && !stands;
-  useEffect(() => void (over && setOpen(false)), [over]);
-  const one = running.length === 1 ? running[0] : undefined;
-  const waits = running.filter((call) => standsAt(call, shared) === 'waiting').length;
-  const long = useLong(one?.began ?? running[0]?.began, running.length > 0 && waits < running.length);
-  /** The most that ran at once since nothing did. */
-  const most = useRef(0);
-  most.current = running.length === 0 ? 0 : Math.max(most.current, running.length);
-  /** The few that run at once and take long: they stay with the line until the last of them is over, and go together. */
-  const beside = useRef<readonly string[]>([]);
-  if (long && running.length > 1) beside.current = running.map((call) => call.id);
-  const together = !open && only === undefined && long && most.current > 1 && most.current <= BESIDE;
-  const tail = one !== undefined && long && !together && (!open || only !== undefined);
-  /** The one that ran last: what it printed is put away once it is over. */
-  const last = useRef(one);
-  if (one !== undefined) last.current = one;
-  const thought = (before: string) => {
-    const thinking = thoughts.get(before);
-    return thinking === undefined ? null : <ThoughtRow key={thinking.key} session={session} thinking={thinking} />;
-  };
-  const rows = (some: readonly CallView[], all = false) => (
-    <ol>
-      {some.map((call) => (
-        <Fragment key={call.id}>
-          {all ? thought(call.id) : null}
-          <StepRow call={call} {...shared} />
-        </Fragment>
-      ))}
-      {all ? thought('') : null}
-    </ol>
-  );
-  return (
-    <div className="stretch-in">
-      {one?.tool === 'member' && !open ? <AtWork session={session} project={project} call={one} waits={waits > 0} /> : null}
-      <Fold key={last.current?.id} open={tail && !open}>
-        {() => (
-          <>
-            {last.current!.tool === 'member' ? null : <Tail session={session} call={last.current!.id} />}
-            <Acts session={session} call={last.current!} />
-          </>
-        )}
-      </Fold>
-      {open || only !== undefined || under === undefined ? null : (
-        <Fold open={stands} over={setRead}>
-          {() => rows([under])}
-        </Fold>
-      )}
-      <Fold open={together}>{() => rows(calls.filter((call) => beside.current.includes(call.id)))}</Fold>
-      <Fold open={open} {...(only === undefined ? {} : { over: setRead })}>
-        {() =>
-          only === undefined ? (
-            rows(calls, true)
-          ) : (
-            <>
-              {thoughts.size === 0 ? null : (
-                <ol>
-                  {thought(only.id)}
-                  {thought('')}
-                </ol>
-              )}
-              <Detail session={session} call={only} state={standsAt(only, shared)} />
-              {tail ? <Tail session={session} call={only.id} /> : null}
-              {tail ? <Acts session={session} call={only} /> : null}
-              {only.nested.length === 0 ? null : rows(only.nested.map(seenAs))}
-            </>
-          )
-        }
-      </Fold>
-    </div>
-  );
-}
-
-/** A stretch of steps that is over: the line says what was done. Steps the person did something else beside may still run in it. */
-export const Steps = memo(function Steps({ thoughts, ...its }: StretchProps & { readonly thoughts: ReadonlyMap<string, Thinking> }) {
-  const of = useStretch(its);
-  const { shared, calls, only, open, setOpen, running, failures } = of;
+  const [open, setOpen] = useKept(only === undefined ? `steps:${session}:${name}` : `step:${session}:${only.id}`, false);
+  const failures = failuresIn(calls);
+  const shared: Shared = { session, project, ...OVER };
+  const about = [...thoughts.values()];
   return (
     <div className={`stretch${open ? ' open' : ''}`}>
       <div className="step-row">
-        <button type="button" className="stretch-line" data-more={of.more ? '' : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="stretch-line" data-more={only === undefined || only.nested.length > 0 ? '' : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name="right" className="chev" />
-          {only === undefined ? <span className="stretch-did">{stretch(calls, its.project, getPrefs().language, running.length > 0)}</span> : <Did call={only} {...shared} brief approved={open} />}
+          {only === undefined ? <span className="stretch-did">{stretch(calls, project, getPrefs().language, false)}</span> : <Did call={only} {...shared} brief approved={open} />}
           {failures === 0 || only !== undefined ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
-          <Refused calls={only === undefined ? calls : open ? [] : only.nested} project={its.project} />
-          {running.some((call) => standsAt(call, shared) !== 'waiting') ? <Wave /> : null}
+          <Refused calls={only === undefined ? calls : open ? [] : only.nested} project={project} />
         </button>
-        {only === undefined ? null : <Beyond session={its.session} call={only} />}
+        {only === undefined ? null : <Beyond session={session} call={only} />}
         {only === undefined ? null : <KeptRule call={only} />}
       </div>
-      <StretchBody of={of} thoughts={thoughts} />
+      <div className="stretch-in">
+        <Fold open={open}>
+          {() =>
+            only === undefined ? (
+              <StepRows session={session} project={project} calls={calls} thoughts={thoughts} />
+            ) : (
+              <>
+                {about.length === 0 ? null : (
+                  <ol>
+                    {about.map((one) => (
+                      <ThoughtRow key={one.key} session={session} thinking={one} />
+                    ))}
+                  </ol>
+                )}
+                <Detail session={session} call={only} state={stateOf(only, false)} />
+                {only.nested.length === 0 ? null : (
+                  <ol>
+                    {only.nested.map((one) => (
+                      <StepRow key={one.id} call={seenAs(one)} {...shared} />
+                    ))}
+                  </ol>
+                )}
+              </>
+            )
+          }
+        </Fold>
+      </div>
     </div>
   );
 });

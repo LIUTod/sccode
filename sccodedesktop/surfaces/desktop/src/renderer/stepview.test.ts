@@ -8,7 +8,7 @@ import { openHost, transcript, type CallView, type Notice, type Request } from '
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { setPrefs } from './prefs.ts';
-import { approvedOnce, countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, tookOf, wentOn, wordOf, worthOpening } from './stepview.ts';
+import { approvedOnce, countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, tookOf, wordOf } from './stepview.ts';
 import { posixShell } from '../../../../session/testing.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'sccode-stepview-'));
@@ -120,8 +120,7 @@ describe('steps as the hands leave them', () => {
     expect([old('     1\t中\n     2\t文\n(written in GBK)'), old('     2\t文\n(lines 2–2 of 9; written in GBK)')]).toEqual(['2 行', '第 2–2 行，共 9 行']);
   });
 
-  it('a failure opens by itself when it says something; one without a word does not', () => {
-    expect([0, 1, 2, 3, 9].map((at) => worthOpening(all[at]!, stateOf(all[at]!, false)))).toEqual([false, true, false, true, true]);
+  it('how many of them failed', () => {
     expect(failuresIn(all)).toBe(5);
   });
 });
@@ -143,16 +142,6 @@ describe('steps by their words', () => {
     expect(approvedOnce(answered({ allow: false, by: 'person' }))).toBe(false);
     expect(approvedOnce(answered({ allow: true, by: 'mode' }))).toBe(false);
     expect(approvedOnce(bare('shell', {}))).toBe(false);
-  });
-
-  it('work went on after a failed step once one that began later was done; not by one beside it, nor by another failure', () => {
-    const at = (second: number, ok: boolean | undefined): CallView => bare('shell', {}, ok === undefined ? undefined : { ok, text: 'x', ms: 2000 }, { began: new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString() });
-    const failed = at(10, false);
-    expect(wentOn([failed], failed)).toBe(false);
-    expect(wentOn([at(1, true), failed, at(11, true)], failed)).toBe(false);
-    expect(wentOn([failed, at(13, undefined)], failed)).toBe(false);
-    expect(wentOn([failed, at(13, false)], failed)).toBe(false);
-    expect(wentOn([failed, at(13, false), at(20, true)], failed)).toBe(true);
   });
 
   it('how it stands: under way, waiting for a yes, refused, stopped, lost with the program', () => {

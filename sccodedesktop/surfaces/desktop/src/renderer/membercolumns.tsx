@@ -68,7 +68,7 @@ function Rows({ session, project, record, asks, answers }: { readonly session: s
     () =>
       rows.slice(-shown).map((row) =>
         row.kind === 'step' ? (
-          <StepRow key={row.key} call={row.call} session={session} project={project} live={row.live} asking={asks} awaited="" answers={answers} />
+          <StepRow key={row.key} call={row.call} session={session} project={project} live={row.live} asking={asks} awaited="" answers={answers} prints />
         ) : row.kind === 'said' ? (
           <Said key={row.key} text={row.text} streaming={false} />
         ) : (

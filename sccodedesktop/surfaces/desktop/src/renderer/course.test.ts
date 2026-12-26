@@ -8,7 +8,7 @@ const at = (seconds: number): string => new Date(Date.UTC(2026, 0, 1, 0, 0, seco
 const call = (id: string, tool: string, { ok = true, began = 0, ms = 1000, ...rest }: Partial<Omit<CallView, 'began'>> & { readonly ok?: boolean; readonly began?: number; readonly ms?: number } = {}): CallView => ({ id, tool, args: { path: `${id}.ts` }, began: at(began), result: { ok, text: '', ms }, nested: [], ...rest });
 const words = (key: string, second = 0, on = false): Part<string> => ({ kind: 'words', key, text: `said ${key}`, body: `row ${key}`, at: at(second), ...(on ? { on } : {}) });
 const steps = (key: string, ...calls: readonly CallView[]): Part<string> => ({ kind: 'steps', key, calls, thoughts: new Map() });
-const thought = (key: string): Part<string> => ({ kind: 'thought', key, body: `thought ${key}` });
+const thought = (key: string): Part<string> => ({ kind: 'thought', key, body: `thought ${key}`, thinking: { key, text: `thought ${key}` } });
 
 describe('the chapters of a turn', () => {
   it('begin where the model said something, and hold the steps that followed', () => {
@@ -19,6 +19,13 @@ describe('the chapters of a turn', () => {
   it('keep the pieces of long words together, and what was thought with what came after it', () => {
     const chapters = chaptersOf([words('w1'), words('w1/2', 0, true), steps('s1', call('a', 'read')), thought('t'), words('w2'), steps('s2', call('b', 'read'))]);
     expect(chapters.map(({ rows }) => rows)).toEqual([['row w1', 'row w1/2'], ['thought t', 'row w2']]);
+  });
+
+  it('have what was thought last after the last steps, and as one of its own where there are none', () => {
+    const [only, ...none] = chaptersOf([steps('s1', call('a', 'read')), thought('t'), thought('u')]);
+    expect(none).toEqual([]);
+    expect(only!.thoughts.get('')).toMatchObject({ key: 't', text: 'thought t\n\nthought u' });
+    expect(chaptersOf([steps('s1', call('a', 'read')), words('w'), thought('t')]).map(({ rows }) => rows)).toEqual([[], ['row w'], ['thought t']]);
   });
 
   it('take as long as from their words to the end of the last of their steps', () => {

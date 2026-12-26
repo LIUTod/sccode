@@ -5,7 +5,7 @@
  * tasks together, and anything the window says in between end a stretch. Pure.
  */
 
-import type { CallView, Item, TurnView } from '@sccode/session/transcript';
+import { handoffFrom, type CallView, type Item, type TurnView } from '@sccode/session/transcript';
 
 import { crewsIn } from './crewview.ts';
 
@@ -38,17 +38,50 @@ export interface Run {
 
 type Words = Extract<Item, { kind: 'words' }>;
 
+const thinkingIn = ({ parts }: Words): string => parts.flatMap((part) => (part.type === 'think' ? [part.text] : [])).join('\n').trim();
 /** What was thought, of words that are nothing else; undefined for any other item. */
 function thoughtIn(item: Item): string | undefined {
   if (item.kind !== 'words' || item.who !== 'agent' || item.parts.length === 0) return undefined;
   if (item.parts.some((part) => part.type !== 'think' && !(part.type === 'text' && part.text.trim() === ''))) return undefined;
-  return item.parts.flatMap((part) => (part.type === 'think' ? [part.text] : [])).join('\n').trim();
+  return thinkingIn(item);
 }
 
 /** The to-do list is kept in view over the input (`todo.tsx`), not told step by step: only one that could not be kept is. */
 const untold = ({ tool, result }: CallView): boolean => tool === 'todo' && result?.ok !== false;
 /** So many steps of a turn are told: what is said of them in numbers is what can be counted in it. */
 export const stepsTold = ({ steps, items }: Pick<TurnView, 'steps' | 'items'>): number => steps - items.reduce((sum, item) => sum + (item.kind === 'work' ? item.calls.filter(untold).length : 0), 0);
+
+/** All the work of a turn, whatever was said, asked or noted between its steps: what the turn's one line tells (`turnline.tsx`). */
+export interface Work {
+  /** Its steps in order. Questions, and members given tasks together, have rows of their own. */
+  readonly calls: readonly CallView[];
+  /** What was thought, by the call each came before; under `''`, what no step has followed. */
+  readonly thoughts: ReadonlyMap<string, Thinking>;
+}
+export const NO_WORK: Work = { calls: [], thoughts: new Map() };
+
+export function workOf(items: readonly Item[], keys: readonly string[]): Work {
+  const calls: CallView[] = [];
+  const thoughts = new Map<string, Thinking>();
+  let waiting: Thinking | undefined;
+  for (const [at, item] of items.entries()) {
+    if (item.kind === 'words') {
+      // A handoff being written is set in place once it is whole: neither it nor what was thought for it is the turn's work.
+      const text = item.who === 'agent' && handoffFrom(items, at) === undefined ? thinkingIn(item) : '';
+      if (text !== '') waiting = joined(waiting, { key: keys[at]!, text, ...(item.thinkMs === undefined ? {} : { ms: item.thinkMs }) });
+    }
+    if (item.kind !== 'work') continue;
+    const given = new Set([...crewsIn(item.calls).values()].flat());
+    for (const call of item.calls) {
+      if (given.has(call) || call.tool === 'ask' || untold(call)) continue;
+      if (waiting !== undefined) thoughts.set(call.id, waiting);
+      waiting = undefined;
+      calls.push(call);
+    }
+  }
+  if (waiting !== undefined) thoughts.set('', waiting);
+  return calls.length === 0 && thoughts.size === 0 ? NO_WORK : { calls, thoughts };
+}
 
 function piecesOf(items: readonly Item[], keys: readonly string[], live: boolean): Piece[] {
   const pieces: Piece[] = [];

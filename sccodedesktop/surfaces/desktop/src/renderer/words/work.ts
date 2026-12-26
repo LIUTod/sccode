@@ -27,11 +27,11 @@ export const words: Readonly<Record<string, string>> = {
   // Steps
   步骤: 'Steps',
   '同时运行 {n} 步': 'Running {n} steps',
-  '已完成 {n}': '{n} done',
   '正在等待 {n} 个成员': 'Waiting for {n} {n|member|members}',
   '{n} 步失败': '{n} failed',
   '转到后台': 'Move to background',
   '命令继续运行，本轮不再等待': 'The command keeps running; the turn no longer waits for it',
+  停止这一步: 'Stop this step',
   '只停止这一步，本轮继续': 'Stops only this step; the turn continues',
   正在停止: 'Stopping',
   '还有 {n} 步': '{n} more {n|step|steps}',

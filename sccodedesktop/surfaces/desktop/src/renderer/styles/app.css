@@ -41,6 +41,8 @@
   --r-pill: 999px;
   --h-s: 28px;
   --h-m: 32px;
+  /* The rows between the words of the conversation: what was done, thought, and is under way. */
+  --h-line: 36px;
   --ring: inset 0 1px 0 var(--shine), inset 0 0 0 1px var(--edge);
   --float-shadow: 0 8px 24px -8px var(--shadow);
   /* The input stands on a page as white as it is, all the time: deeper than what floats for a moment, and seen at its sides. */

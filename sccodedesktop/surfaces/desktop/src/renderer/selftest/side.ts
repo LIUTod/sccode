@@ -254,6 +254,8 @@ export const walk: AreaWalk = {
     await armed();
     keyIn('Enter');
     await until(() => !running(), 20_000);
+    // Its line has taken its place at the end of the turn.
+    await until(() => !present('.chat .turn-line'), 3000);
     const work = all('.stretch').at(-1);
     work?.querySelector<HTMLButtonElement>('.stretch-line[aria-expanded="false"]')?.click();
     await pause(300);
@@ -352,7 +354,7 @@ export const walk: AreaWalk = {
     await step('side-approve-command', [['side-in-line', () => aligned('.capsule')], ['side-command-mark', () => text('.capsule .ask .cmd mark.asked').includes('git push')], ['side-rules-both', () => all('.capsule .ask .rule code').map((one) => one.textContent).join() === 'cp,git push' && all('.capsule .ask .cmd .kept').map((one) => one.textContent).join() === 'cp,git push']]);
     keyIn('Escape');
     await until(() => present('.capsule.danger .ask .warn'), 10_000);
-    await step('side-danger', [['side-in-line', () => aligned('.capsule')], ['side-danger-red', () => present('.capsule.danger')], ['side-danger-said', () => text('.capsule .ask .warn').includes('uploads') && present('.capsule .ask .warn .why')], ['side-danger-two', () => all('.capsule .ask .row .btn').length === 2], ['side-refused-there', () => all('.msg.work .step-no').at(-1)?.textContent === '已拒绝']]);
+    await step('side-danger', [['side-in-line', () => aligned('.capsule')], ['side-danger-red', () => present('.capsule.danger')], ['side-danger-said', () => text('.capsule .ask .warn').includes('uploads') && present('.capsule .ask .warn .why')], ['side-danger-two', () => all('.capsule .ask .row .btn').length === 2], ['side-refused-there', () => all('.msg.work .step-no').at(-1)?.textContent === '1 步已拒绝']]);
     setPrefs({ theme: 'light' });
     await pause(400);
     await step('side-light');
@@ -365,7 +367,8 @@ export const walk: AreaWalk = {
     keyIn('Enter');
     await until(() => !running(), 20_000);
     // The turn is over and one line: each step's answer is in it.
-    await until(() => present('.msg.work .step-no'), 3000);
+    await until(() => !present('.chat .turn-line'), 3000);
+    await pause(300);
     (all('.course-button[aria-expanded="false"]').at(-1) as HTMLElement | undefined)?.click();
     await until(() => present('.course.open .course-chapters'), 3000);
     (all('.course.open .course-chapters > .step > .step-row > .step-line').at(-1) as HTMLElement | undefined)?.click();

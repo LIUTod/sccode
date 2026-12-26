@@ -32,15 +32,14 @@ async function everyday({ step }: Walk): Promise<void> {
   await actions.choose('mode', 'trust');
   // Its steps make this file, whatever the walks before left of it.
   await bridge.call('changes.test-remove', bridge.selftestProject, 'src/timeout.ts');
-  // Steps of every kind: one line; the failed one stays under it, open to what it says.
+  // Steps of every kind: one line, which says that one failed and opens nothing by itself.
   await ask('步骤：逐项');
   await ended();
   await pause(300);
   await step('steps', [
     ['steps-line', () => /运行|修改|读取/.test(words('.stretch-did'))],
-    ['steps-failed', () => words('.stretch-line .step-word.bad').includes('1')],
-    ['steps-only-failed-open', () => document.querySelectorAll('.stretch .step').length === 1 && present('.step.failed.open .output')],
-    ['steps-colours', () => present('.step.failed .hue-red')],
+    ['steps-failed', () => words('.stretch .step-word.bad').includes('1')],
+    ['steps-none-open', () => !present('.stretch .step') && !present('.stretch .output')],
   ]);
   click('.stretch-line');
   await pause(400);
@@ -48,12 +47,13 @@ async function everyday({ step }: Walk): Promise<void> {
     ['steps-rows', () => document.querySelectorAll('.stretch .step').length === 7],
     ['steps-counts', () => present('.step-counts .add') && present('.step-counts .del')],
   ]);
-  for (const at of [0, 2, 3, 4, 5]) document.querySelectorAll<HTMLElement>('.stretch .step > .step-row > .step-line')[at]?.click();
+  for (const at of [0, 2, 3, 4, 5, 6]) document.querySelectorAll<HTMLElement>('.stretch .step > .step-row > .step-line')[at]?.click();
   await until(() => present('.step .diff .del') && present('.step .picture'), 5000);
   await pause(400);
   show('.step:nth-child(1)');
   await step('steps-details', [
     ['steps-given', () => present('.step .given')],
+    ['steps-colours', () => present('.step.failed .hue-red')],
     ['steps-diff', () => present('.step .difference .dr.add') && present('.step .difference .dr.del')],
     // A quarter turn: right, for one that is closed, is none.
     ['steps-arrows', () => { const arrows = [...document.querySelectorAll('.stretch .step.open > .step-row > .step-line > .slot > .chev')].map((one) => getComputedStyle(one).transform); return arrows.length > 0 && arrows.every((one) => one === 'matrix(0, 1, -1, 0, 0, 0)'); }],
@@ -65,20 +65,14 @@ async function everyday({ step }: Walk): Promise<void> {
   await step('steps-all', [['steps-whole', () => words('.step .output.all code').includes('line 1 of') && words('.step .output.all code').includes('line 400 of')]]);
   click('.stretch-line');
 
-  // Work goes on after a failed step: what it says is put away, the line still tells of it.
+  // A step fails and the work goes on: the line tells of it, and nothing opens for it.
   await ask('步骤：之后做成');
-  const newest = (what: string): Element | null | undefined => [...document.querySelectorAll('.stretch')].at(-1)?.querySelector(what);
-  // Each looked at as it comes to be: by the time its picture is taken the next step may be there, or the turn over.
-  const opened = await until(() => newest('.output')?.textContent?.includes('expected 5000') === true && running(), 10_000);
+  const failed = (): boolean => words('.turn-line .step-word.bad').includes('1');
+  const told = await until(() => failed() && running(), 10_000);
   await pause(300);
-  await step('steps-failed-now', [['steps-failed-open', () => opened]]);
-  // Alone it is the line itself, with no row: what it says is what goes.
-  const away = await until(() => newest('.output') == null && newest('.step') == null && running(), 10_000);
-  const told = newest('.stretch-line .step-word.bad')?.textContent?.includes('1') === true;
-  await step('steps-went-on', [
-    ['steps-put-away', () => away && newest('.output') == null],
-    ['steps-failed', () => told],
-  ]);
+  // Looked at as it is seen: by the time its picture is taken the turn may be over.
+  const quiet = !present('.turn-line .step, .turn-line .output, .turn-line .tail-box');
+  await step('steps-failed-now', [['steps-failed', () => told], ['steps-none-open', () => quiet]]);
   await ended();
 
   // Steps about more than files: a note with its kind, a record searched, a member with a way to its session, a schedule, a goal.
@@ -170,15 +164,45 @@ async function everyday({ step }: Walk): Promise<void> {
   toggleSmallWindow('budget');
   await until(() => !present('.panel'), 3000);
 
-  // A long command: seconds, its last lines, and the two buttons; stopped by itself.
+  // A long command: its last line and how long, with the two buttons; opened by hand, all it printed so far. Stopped by itself.
   await ask('步骤：长命令');
-  await until(() => (words('.stretch .tail-box').match(/case/g) ?? []).length >= 3, 15_000);
+  /** What is said once more for the light alone is not in the page. */
+  const PRINTS = '.turn-line .prints:not([data-said])';
+  await until(() => words(PRINTS).includes('case 3'), 15_000);
+  const high = (): number => $('.turn-line')?.offsetHeight ?? 0;
+  const low = high();
+  const acts = (): HTMLElement => $('.turn-line .step-acts')!;
+  const shown = (): boolean => getComputedStyle(acts()).opacity === '1';
+  const hidden = !shown();
+  // By the keys, which show where they are only in a window that has the focus; and by the pointer, a real one.
+  await bridge.call('work.focused', true);
+  $('.turn-line .stretch-line')?.focus();
+  await bridge.call('terminal.selftest-key', 'Tab', []);
+  const byKeys = (await until(shown, 2000)) && acts().contains(document.activeElement);
+  (document.activeElement as HTMLElement | null)?.blur();
+  await bridge.call('work.focused', false);
+  await until(() => !shown(), 2000);
+  const box = acts().getBoundingClientRect();
+  await bridge.call('browser.selftest-mouse', 'mouseMove', box.left - 200, box.top + box.height / 2);
+  const byPointer = await until(shown, 2000);
   await step('step-running', [
-    ['step-seconds', () => /\d+ (秒|s)/.test(words('.stretch-line .step-time'))],
-    ['step-tail', () => words('.stretch .tail-box').includes('case')],
-    ['step-buttons', () => document.querySelectorAll('.stretch .step-acts button').length === 2],
+    ['step-buttons-shown', () => (hidden && byKeys && byPointer) || (console.warn(`steps: hidden ${String(hidden)}, by the keys ${String(byKeys)}, by the pointer ${String(byPointer)}`), false)],
+    ['step-seconds', () => /\d+ (秒|s)/.test(words('.turn-line .turn-clock'))],
+    ['step-last-line', () => words(PRINTS).includes('case') && !present('.turn-line .tail-box')],
+    ['step-buttons', () => document.querySelectorAll('.turn-line .step-acts[data-on] button:not([hidden])').length === 2],
   ]);
-  click('.step-acts [data-act="stop"]');
+  await bridge.call('browser.selftest-mouse', 'mouseMove', 2, 2);
+  click('.turn-line .stretch-line');
+  await pause(300);
+  const [tall, from] = [high(), words('.turn-line .tail-box')];
+  await until(() => words('.turn-line .tail-box') !== from, 5000);
+  await step('step-running-open', [
+    ['step-all-lines', () => /case 1\n[\s\S]*case 3/.test(words('.turn-line .tail-box'))],
+    ['step-as-tall', () => tall > low && high() === tall],
+  ]);
+  click('.turn-line .stretch-line');
+  await pause(300);
+  click('.turn-line .step-acts[data-on] [data-act="stop"]');
   const wentOn = await until(() => words('.msg.agent .md').includes('已按要求停止'), 15_000);
   await ended();
   await step('step-stopped', [
@@ -202,7 +226,9 @@ async function everyday({ step }: Walk): Promise<void> {
   let watching = true;
   const watch = (): void => {
     const at = line();
-    if (at !== undefined && atRest(at) && atRest(bubble()!)) stood.add(Math.round(at.getBoundingClientRect().top - bubble()!.getBoundingClientRect().bottom));
+    // Until something is said: words of the answer come over it.
+    const wordless = ![...document.querySelectorAll('.msg.agent')].some((one) => (bubble()?.compareDocumentPosition(one) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (at !== undefined && wordless && atRest(at) && atRest(bubble()!)) stood.add(Math.round(at.getBoundingClientRect().top - bubble()!.getBoundingClientRect().bottom));
     const verb = at?.querySelector('.step-verb, .word, .stretch-did')?.textContent ?? '';
     if (verb !== '' && verb !== said.at(-1)) said.push(verb);
     if (present('.turn-line:not([data-as="answering"])')) most = Math.max(most, [...document.querySelectorAll('.stretch, .thought')].filter((one) => (bubble()!.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).length);
@@ -226,7 +252,7 @@ async function everyday({ step }: Walk): Promise<void> {
     ['one-line-alone', () => most === 1],
     // One word after another, none that flashes by between them, and never back to a step that was done. The file is
     // written in a moment, which can lie between two frames.
-    ['one-line-says', () => /^(正在等待模型 )?思考中 正在编写 (写入 )?思考中 运行 已写入 1 个文件并运行 1 条命令$/.test(said.join(' ')) || (console.warn(`steps: the line said ${said.join(' ')}`), false)],
+    ['one-line-says', () => /^(正在等待模型 )?思考中 正在编写 (写入 )?思考中 运行( 正在回答)?$/.test(said.join(' ')) || (console.warn(`steps: the line said ${said.join(' ')}`), false)],
     ['one-line-over', () => !late],
     ['one-line-did', () => /已写入 1 个文件并运行 1 条命令/.test(words('.msg.work:last-of-type .stretch-did') || [...document.querySelectorAll('.stretch-did')].at(-1)?.textContent || '')],
   ]);
@@ -240,16 +266,27 @@ async function everyday({ step }: Walk): Promise<void> {
   both?.click();
   await pause(220);
 
-  // Two at a time: a row each, once they take long.
+  // Two at a time: a square each, and a row each once it is opened.
   await ask('步骤：两个命令');
-  await until(() => document.querySelectorAll('.turn-line .step .tail-box').length === 2, 10_000);
-  await step('step-two', [['step-two-rows', () => document.querySelectorAll('.turn-line .step').length === 2]]);
+  await until(() => document.querySelectorAll('.turn-line .course-cell.now').length === 2, 10_000);
+  await pause(2500);
+  await step('step-two', [
+    ['step-two-said', () => words('.turn-line .turn-words').includes('同时运行 2 步') && document.querySelectorAll('.turn-line .course-cell.now').length === 2],
+    ['step-two-no-buttons', () => !present('.turn-line > .step-row > .step-acts[data-on]')],
+  ]);
+  click('.turn-line .stretch-line');
+  await pause(300);
+  await step('step-two-open', [['step-two-rows', () => document.querySelectorAll('.turn-line .step').length === 2 && document.querySelectorAll('.turn-line .step .step-acts[data-on]').length === 2]]);
+  click('.turn-line .stretch-line');
   await ended();
 
   // Moved to the background; its window: the last lines, how long, its output, stopping it.
   await ask('步骤：转后台');
-  await until(() => present('.step-acts [data-act="background"]'), 10_000);
-  click('.step-acts [data-act="background"]');
+  const TO_BACK = '.turn-line .step-acts[data-on] [data-act="background"]:not([hidden])';
+  await until(() => present(TO_BACK), 10_000);
+  // A press just as the step begins was meant for the one before it.
+  await pause(400);
+  click(TO_BACK);
   await ended();
   await until(() => present('.tools [data-tool="jobs"]'), 3000);
   click('.tools [data-tool="jobs"]');
@@ -528,8 +565,8 @@ export const walk: AreaWalk = {
   titles: {
     'goal-window': '目標小窗：目標、用量、結束在左', 'goal-end-left': '「結束」在最左', 'goal-two-parts': '兩輪兩格，下面一輪一行',
     steps: '步驟：一行說做了什麼；失敗的那一步留在下面，打開著',
-    'steps-failed-now': '剛失敗的一步', 'steps-failed-open': '它說的話打開著', 'steps-went-on': '之後的一步做成了', 'steps-put-away': '失敗那一步的輸出收起了',
-    'steps-line': '一行說做了什麼', 'steps-failed': '寫著一步失敗', 'steps-only-failed-open': '只有失敗的那一步自己打開', 'steps-colours': '輸出保留命令自己的顏色',
+    'steps-failed-now': '剛失敗的一步：那一行寫著，什麼也沒有自己打開',
+    'steps-line': '一行說做了什麼', 'steps-failed': '寫著一步失敗', 'steps-none-open': '沒有步驟、沒有輸出自己打開', 'steps-colours': '輸出保留命令自己的顏色',
     'steps-open': '步驟：展開後每一步一行', 'steps-rows': '七步七行', 'steps-counts': '改文件的行寫著加減行數',
     'steps-details': '步驟：再點開是命令、輸出、改動', 'steps-given': '命令原樣', 'steps-diff': '改動有加有減', 'steps-arrows': '打開的每一行，箭頭朝下',
     'steps-output': '步驟：長輸出只顯示末尾，圖片直接顯示', 'steps-folded': '長輸出摺著', 'steps-picture': '圖片在',
@@ -539,9 +576,9 @@ export const walk: AreaWalk = {
     'steps-found': '查找之前的記錄：剛記下的筆記也在結果裡', 'other-found': '結果第一條是那條筆記，寫著類別和日期',
     'budget-other': '兩個會話都開著上下文和預算小窗', 'budget-both': '兩個都開著，這一個裡填了數字', 'budget-own': '在這個會話裡填的數字不出現在另一個會話裡',
     'budget-out': '預算用盡', 'budget-change': '有「调整预算」', 'model-changed': '寫著從哪個換到哪個', 'budget-window': '「调整预算」打開上下文和預算小窗', 'budget-open': '小窗打開，上限用完了，改上限的框已經開著', 'budget-system': '點「系统说明」：模型收到的原文', 'system-words': '從底線到當天，逐字都在', 'system-one': '一次只打開一項', 'budget-tools': '點「工具」：每個工具的原文', 'tools-words': '名字、說明、參數都在', 'budget-words': '點「对话」：程序另外寫給模型的提示', 'words-app': '目標的那幾句在裡面',
-    'step-running': '長命令：秒數、最後幾行、兩個按鈕', 'step-seconds': '秒數在走', 'step-tail': '最後幾行在動', 'step-buttons': '轉到後台、停止',
+    'step-running': '長命令：秒數、輸出的最後一行、兩個按鈕', 'step-seconds': '秒數在走', 'step-last-line': '輸出的最後一行在那一行裡，下面沒有多出東西', 'step-buttons': '轉到後台、停止', 'step-buttons-shown': '平時不顯，指到那一行或用鍵盤走到才顯', 'step-running-open': '按那一行：步驟和到現在的輸出', 'step-all-lines': '從第一行起都在', 'step-as-tall': '又印了幾行，高度不變',
     'step-stopped': '只停這一步', 'step-turn-goes-on': '這一輪接著做', 'step-says-stopped': '那一行寫著已停止', 'foot-copies': '這一輪末尾可複製回答',
-    'step-two': '兩步同時運行：各一行', 'step-two-rows': '兩行',
+    'step-two': '兩步同時運行：還是一行，兩格', 'step-two-said': '寫著兩步，兩格都亮', 'step-two-no-buttons': '沒有不知道對哪一步的按鈕', 'step-two-open': '打開：各一行', 'step-two-rows': '兩行，各有自己的按鈕',
     jobs: '後台命令：小窗', 'jobs-running': '在運行', 'jobs-tail': '最後幾行', 'jobs-output': '後台命令：全部輸出', 'jobs-whole': '輸出在', 'jobs-stopped': '後台命令：停止', 'jobs-ended': '停下了',
     'waiting-slow': '模型服務慢：同一行說明', 'waiting-said': '寫著響應較慢',
     retrying: '重試：第幾次、幾秒後、立即重試、停止', 'retry-counts': '有次數和秒數', 'retry-buttons': '兩個按鈕',

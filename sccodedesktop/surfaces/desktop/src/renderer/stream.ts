@@ -25,6 +25,12 @@ export function answerKeys(turn: number, items: readonly ItemLike[]): (string | 
   return items.map((item) => (isAnswer(item) ? wordsKey(turn, index++) : undefined));
 }
 
+/** The key of each of a turn's items; `prefix`: of a turn carried from another session. */
+export function keysOf({ n, items }: { readonly n: number; readonly items: readonly (ItemLike & { readonly line: number })[] }, prefix = ''): string[] {
+  const answers = answerKeys(n, items);
+  return items.map((item, at) => `${prefix}${answers[at] ?? `${String(n)}:${String(item.line)}`}`);
+}
+
 /** The key of the words streaming now: the turn's next answer, the one they become in the record. */
 export const liveKey = (turn: number, items: readonly ItemLike[]): string => wordsKey(turn, items.filter(isAnswer).length);
 
