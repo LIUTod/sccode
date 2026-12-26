@@ -106,6 +106,12 @@ class PageNode extends Place {
   }
 }
 
+/** Takes every stroke, and says nothing was drawn. */
+const PEN: object = new Proxy(
+  { measureText: (text: string) => ({ width: text.length }), getImageData: (_x: number, _y: number, width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }) },
+  { get: (known: Record<string | symbol, unknown>, name) => known[name] ?? (() => PEN), set: () => true },
+);
+
 export class PageElement extends PageNode {
   readonly attributes = new Map<string, string>();
   readonly style: Record<string, unknown> = { setProperty: (name: string, value: string): void => void (this.style[name] = value) };
@@ -200,6 +206,11 @@ export class PageElement extends PageNode {
   }
   scrollTo(to?: { readonly top?: number }): void {
     if (to?.top !== undefined) this['scrollTop'] = to.top;
+  }
+  scrollIntoView(): void {}
+  /** What is drawn on it goes nowhere. */
+  getContext(): object {
+    return PEN;
   }
   focus(): void {}
   select(): void {}
@@ -381,7 +392,7 @@ export function openPage(): Page {
     IntersectionObserver: Watcher,
     localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) },
     matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
-    CSS: { highlights: marks },
+    CSS: { highlights: marks, escape: (name: string) => name },
     Highlight: PageMark,
     StaticRange: class {},
     NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },

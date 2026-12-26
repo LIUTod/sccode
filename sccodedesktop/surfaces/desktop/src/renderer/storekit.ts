@@ -41,16 +41,17 @@ const usual = (request: Asked): object => {
       return {};
   }
 };
-/** Answers all there is and all that follows from it: but what `held` names, with why not where `wrong` says so, and with what `said` has for its kind. */
-export async function answers(port: Port, { held = () => false, wrong = () => undefined, said = {} }: { readonly held?: (request: Asked) => boolean; readonly wrong?: (request: Asked) => string | undefined; readonly said?: Readonly<Record<string, object>> } = {}): Promise<void> {
+/** Answers all there is and all that follows from it: but what `held` names, with why not where `wrong` says so, and with what `said` has for its kind; or all of it as `says` has it, which refuses what it has nothing for. */
+export async function answers(port: Port, { held = () => false, wrong = () => undefined, said = {}, says }: { readonly held?: (request: Asked) => boolean; readonly wrong?: (request: Asked) => string | undefined; readonly said?: Readonly<Record<string, object>>; readonly says?: (request: Asked) => object | undefined } = {}): Promise<void> {
   for (let quiet = 0; quiet < 3; ) {
     const at = port.asked.findIndex((request) => typeof request.id === 'number' && !held(request));
     if (at < 0) quiet += 1;
     else {
       quiet = 0;
       const [request] = port.asked.splice(at, 1);
-      const error = wrong(request!);
-      port.give(error === undefined ? { id: request!.id, ok: true, ...usual(request!), ...said[request!.kind] } : { id: request!.id, ok: false, error });
+      const all = says?.(request!);
+      const error = says !== undefined && all === undefined ? `there is no request ${request!.kind}` : wrong(request!);
+      port.give(error === undefined ? { id: request!.id, ok: true, ...(all ?? { ...usual(request!), ...said[request!.kind] }) } : { id: request!.id, ok: false, error });
     }
     await settle();
   }
