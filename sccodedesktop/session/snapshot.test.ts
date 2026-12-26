@@ -616,4 +616,26 @@ describe('what an undo would not bring back', () => {
     expect(await lost('fresh')).toEqual(['fresh']);
     expect(await lost('src')).toEqual([]);
   });
+
+  // Git gives such a name with the marks of its letters joined to them, whatever the disk has.
+  it.skipIf(process.platform !== 'darwin').each(['NFC', 'NFD'] as const)('a file there before the turn that is ignored, with letters like é in its name (%s): deleting it is a loss, and asked about', async (form) => {
+    const root = real(mkdtempSync(join(tmpdir(), 'sccode-letters-')));
+    made.push(root);
+    const project = join(root, 'project');
+    const [file, inFolder] = ['données.csv', 'relevés/août.txt'].map((name) => join(project, name.normalize(form))) as [string, string];
+    mkdirSync(dirname(inFolder), { recursive: true });
+    writeFileSync(join(project, '.gitignore'), '*.csv\nrelevés/\n');
+    for (const path of [file, inFolder]) writeFileSync(path, 'the only one\n');
+    const snapshots = openSnapshots(join(root, 'store'), project);
+    const began = await snapshots.take();
+    expect((await snapshots.lost([file, inFolder], began)).map((one) => one.path)).toEqual([file, inFolder]);
+    const answers = [done, run('rm *.csv'), done];
+    const asked: string[] = [];
+    const session = openSession({ home: openHome(join(root, '.sccode'), APP_SEED), project, model: { ask: async () => answers.shift()! }, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', mode: 'ask', snapshots, ask: async ({ why }) => (asked.push(why), false) });
+    open.push(session);
+    await session.send('nothing yet');
+    await session.send('go on');
+    expect(asked).toHaveLength(1);
+    expect(existsSync(file)).toBe(true);
+  });
 });

@@ -835,7 +835,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
     if (hidden === undefined) return lost;
     const isHidden = hides(hidden);
     const wasThere = (path: string): boolean => {
-      const name = relative(root, path).split(sep).join('/');
+      const name = asInGit(relative(root, path)).split(sep).join('/');
       return isHidden(name) || hidden.some((entry) => entry === `${name}/` || entry.startsWith(`${name}/`));
     };
     const keys = async (path: string): Promise<boolean> => holdsKeys(path) || (await keysUnder(path))?.length !== 0;
