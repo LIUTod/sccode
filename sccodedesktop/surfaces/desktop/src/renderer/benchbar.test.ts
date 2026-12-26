@@ -586,7 +586,7 @@ describe('the arrow in an empty input brings back what was said', () => {
 describe('only the sessions of one kind are looked at on the stage, and the one that has the keys is not of it any more', () => {
   const waits = { goal: { text: 'pass', state: 'blocked' } };
   /** `a`, `b` and `d` wait for the person, `c` is over; those that wait are looked at. */
-  const sifted = async () => {
+  const sifted = async (behind = false) => {
     const all = await drawn(['a', 'b', 'c', 'd'].map((id) => summary(id, { last: { n: 1, by: 'person', state: 'done', at: '2026-12-26T01:00:00.000Z' }, ...(id === 'c' ? {} : waits) })));
     const { StageAll } = await import('./stageall.tsx');
     const { useSaying } = await import('./stagesay.tsx');
@@ -598,12 +598,15 @@ describe('only the sessions of one kind are looked at on the stage, and the one 
       const saying = useSaying(root);
       return createElement('div', { ref: root }, createElement(StageAll, { sessions: ['a', 'b', 'c', 'd'], waiting, look: () => undefined, saying }));
     };
-    /** What has the keys: its class, and the session of its card. An element that is not shown does not take them. */
+    /** What has the keys: its class, and the session of its card. An element that is not shown does not take them, and one that is gone has them no more. */
     let keys: PageElement | undefined;
+    Object.defineProperty(document, 'activeElement', { configurable: true, get: () => (keys?.isConnected === true ? keys : document.body) });
+    // A window behind others tells of no focus.
+    document.hasFocus = () => !behind;
     vi.spyOn(PageElement.prototype, 'focus').mockImplementation(function (this: PageElement) {
       if (this.closest('[hidden]') !== null) return;
       keys = this;
-      all.hears('focusin', this);
+      if (!behind) all.hears('focusin', this);
     });
     const at = (): string => `${keys?.closest('.st-card')?.dataset['node'] ?? ''} ${keys?.getAttribute('class') ?? keys?.tagName ?? ''}`;
     await all.draw(createElement(Stage));
@@ -614,8 +617,11 @@ describe('only the sessions of one kind are looked at on the stage, and the one 
   };
   const shown = ({ $ }: Awaited<ReturnType<typeof sifted>>): string[] => ['a', 'b', 'c', 'd'].filter((id) => !$(`[data-node="${id}"]`)!.hasAttribute('hidden'));
 
-  it('the next one that is seen has them, after the last the one before; none left, all are seen', async () => {
-    const all = await sifted();
+  it.each([
+    ['in front', false],
+    ['behind others', true],
+  ])('the next one that is seen has them, after the last the one before; none left, all are seen: the window %s', async (_, behind) => {
+    const all = await sifted(behind);
     await all.press('[data-kind="waiting"]');
     expect(shown(all)).toEqual(['a', 'b', 'd']);
     await all.focus(all.name('b'));
@@ -624,7 +630,7 @@ describe('only the sessions of one kind are looked at on the stage, and the one 
     await all.goesOn('d');
     expect([shown(all), all.at()]).toEqual([['a'], 'a st-name']);
     await all.goesOn('a');
-    expect(shown(all)).toEqual(['a', 'b', 'c', 'd']);
+    expect([shown(all), all.at()]).toEqual([['a', 'b', 'c', 'd'], 'a st-name']);
   }, LONG);
 
   it('also as the writing on a card of another kind ends', async () => {
@@ -635,6 +641,16 @@ describe('only the sessions of one kind are looked at on the stage, and the one 
     await all.focus('textarea');
     await all.press('[data-act="leave"]');
     expect([shown(all), all.at()]).toEqual([['a', 'b', 'd'], 'd st-name']);
+  }, LONG);
+
+  it('the window goes behind others, which is told as if something else had them, and then the one that has them ends', async () => {
+    const all = await sifted();
+    await all.press('[data-kind="waiting"]');
+    await all.focus(all.name('b'));
+    document.hasFocus = () => false;
+    await all.happens('focusout', all.$(all.name('b'))!);
+    await all.goesOn('b');
+    expect([shown(all), all.at()]).toEqual([['a', 'd'], 'd st-name']);
   }, LONG);
 
   it('keys that are elsewhere stay there', async () => {

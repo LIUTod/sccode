@@ -426,12 +426,13 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await step('sift-none', [['sift-frees', () => single && lines().length > 1]]);
   click('.st-sifts [data-kind="busy"]');
   await pause(300);
-  const ends = lines()[0]!.dataset['node']!;
+  // The first of all is not among those looked at.
+  const [ends, next] = lines().map((its) => its.dataset['node']!) as [string, string];
   document.querySelector<HTMLElement>(`${card(ends)} .st-name`)?.focus();
   await actions.stop(ends);
   const out = await until(() => !present(card(ends)), 8000);
   await pause(300);
-  await step('sift-gone', [['sift-on', () => out && keysOn(ends)]]);
+  await step('sift-gone', [['sift-on', () => out && document.activeElement !== null && document.activeElement === document.querySelector(`${card(next)} .st-name`)]]);
   click('.st-sifts [aria-pressed="true"]');
   await pause(200);
   setPrefs({ theme: 'light', language: 'en' });

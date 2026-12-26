@@ -40,6 +40,8 @@ type Kind = (typeof KINDS)[number][0];
 /** One that goes on in the background is counted among those at work. */
 const kindOf = ({ state, dot }: SessionCard): Kind => (state === 'running' || (state === 'later' && dot === 'running') ? 'busy' : state);
 
+const cardAt = (at: Element): string | undefined => at.closest<HTMLElement>('.st-card')?.dataset['node'];
+
 interface CardProps {
   readonly session: string;
   readonly rows: readonly WaitingRow[];
@@ -200,15 +202,18 @@ export function StageAll({ sessions, waiting, look, saying }: { readonly session
     card?.scrollIntoView({ block: 'nearest' });
     card?.querySelector<HTMLElement>('.st-name')?.focus({ preventScroll: true });
   };
-  /** The card that has the keys. Not of those looked at any more, it leaves them to the next that is, or to the count that is pressed. */
+  /** The card that has the keys. Read before each drawing too: a window behind others is told of no focus. */
   const held = useRef<string | undefined>(undefined);
+  if (document.activeElement !== null && document.activeElement !== document.body) held.current = cardAt(document.activeElement);
+  // What had them is gone: they stay on that card, or, where it is not among those looked at any more, go to the next that is, or to the count that is pressed.
   useLayoutEffect(() => {
-    if (held.current === undefined) return;
+    const now = document.activeElement;
+    if (held.current === undefined || (now !== null && now !== document.body && now.closest('[hidden]') === null)) return;
     const all = [...root.current!.querySelectorAll<HTMLElement>('.st-card')];
     const at = all.findIndex((one) => one.dataset['node'] === held.current);
-    if (at < 0 || !all[at]!.hasAttribute('hidden')) return;
+    if (at < 0) return;
     const next = [...all.slice(at), ...all.slice(0, at).reverse()].find((one) => !one.hasAttribute('hidden'));
-    next?.scrollIntoView({ block: 'nearest' });
+    // The page stays where it is read.
     (next?.querySelector<HTMLElement>('.st-name') ?? root.current!.querySelector<HTMLElement>('.st-sifts [aria-pressed="true"]'))?.focus({ preventScroll: true });
   });
   useLines(root, cards.map((card) => ({ node: card.key, sign: card.slim ? OVER : card.sign })));
@@ -258,7 +263,7 @@ export function StageAll({ sessions, waiting, look, saying }: { readonly session
             )}
           </div>
         </div>
-        <div className="st-nodes" data-writes={saying.on !== undefined && sessions.includes(saying.on) ? '' : undefined} onFocus={(event) => (held.current = event.target.closest<HTMLElement>('.st-card')?.dataset['node'])} onBlur={() => (held.current = undefined)}>
+        <div className="st-nodes" data-writes={saying.on !== undefined && sessions.includes(saying.on) ? '' : undefined} onFocus={(event) => (held.current = cardAt(event.target))} onBlur={() => document.hasFocus() && (held.current = undefined)}>
           {sessions.map((session) => (
             <One key={session} session={session} rows={rowsOf(session)} at={at === session} named={head?.kind === 'busy' && head.session === session} point={point} most={many ? 1 : 3} look={look} tell={tell} writes={saying.on === session} saying={saying} out={isOut(session)} />
           ))}
