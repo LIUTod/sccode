@@ -70,7 +70,7 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
 
   /** Every element the line was, every place its foot stood on screen, and how many lines there were at once. */
   const were = new Set<HTMLElement>();
-  const stood = new Set<number>();
+  const stood = new Map<number, string>();
   let [most, watching] = [0, true];
   const watch = (): void => {
     if (!watching) return;
@@ -80,11 +80,16 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
       most = Math.max(most, document.querySelectorAll('.chat .turn-line').length);
       // What came in this frame is followed at its end: until then the view is not at the end of it.
       const box = chat()!;
-      if (box.scrollHeight - box.scrollTop - box.clientHeight <= 1 && one.closest('.msg')!.getAnimations().length === 0) stood.add(Math.round(one.querySelector('.stretch-line')!.getBoundingClientRect().bottom));
+      if (box.scrollHeight - box.scrollTop - box.clientHeight <= 1 && one.closest('.msg')!.getAnimations().length === 0) {
+        const foot = Math.round(one.querySelector('.stretch-line')!.getBoundingClientRect().bottom);
+        // What its place comes of, for a place it stood at once and no more.
+        if (!stood.has(foot)) stood.set(foot, `${one.dataset['as'] ?? ''} at ${String(Math.round(performance.now() - from))} ms, window ${String(innerHeight)}, view ${String(box.clientHeight)} of ${String(box.scrollHeight)}, input ${String(document.querySelector<HTMLElement>('.composer')?.offsetHeight)}, kept ${getComputedStyle(box).paddingBottom}, last ${one.closest('.col')?.lastElementChild?.className ?? ''}`);
+      }
     }
     requestAnimationFrame(watch);
   };
   await actions.send('步骤：每种状态');
+  const from = performance.now();
   watch();
   const seen: string[] = [];
   for (const [state, there] of STATES) {
@@ -105,7 +110,7 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
     ['line-every-state', () => seen.length === STATES.length || (console.warn(`line: seen only ${seen.join(', ')}`), false)],
     ['line-one', () => (were.size === 1 && most === 1) || (console.warn(`line: ${String(were.size)} elements, ${String(most)} at once`), false)],
     // The words over it may end between two dots of the screen: a dot at most is by that.
-    ['line-one-place', () => Math.max(...stood) - Math.min(...stood) <= 1 || (console.warn(`line: its foot stood at ${[...stood].join(', ')}`), false)],
+    ['line-one-place', () => Math.max(...stood.keys()) - Math.min(...stood.keys()) <= 1 || (console.warn(`line: its foot stood at ${[...stood].map(([foot, then]) => `${String(foot)} (${then})`).join(', then ')}`), false)],
     ['line-gone', () => (line() === null && moving.length === 0) || (console.warn(`line: ${line() === null ? '' : 'still there; '}${moving.join(', ')}`), false)],
   ]);
 }
