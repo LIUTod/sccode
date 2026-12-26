@@ -5,14 +5,14 @@
  * it waits for the person (`styles/enlarged.css`).
  */
 
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 
 import { t } from './i18n.ts';
-import { focusInput } from './inputs.ts';
+import { filesOf, focusInput, typedIn } from './inputs.ts';
 import { live } from './live.ts';
 import { morph } from './motion.ts';
-import { actions, useStore } from './store.ts';
+import { actions, getState } from './store.ts';
 import { SessionLine } from './turnline.tsx';
 
 /** What was asked for and stands over the window now: one at a time. */
@@ -28,6 +28,11 @@ export function putAway(): boolean {
 export function showInput(): void {
   flushSync(() => over.set({ shown: 'input' }));
   focusInput();
+}
+
+/** Words written in the input of a session were taken: what the window shows is whole again, unless more is being written by then. */
+export function taken(session: string): void {
+  if (over.get().shown === 'input' && getState().active === session && !typedIn(session) && filesOf(session).length === 0) nothing();
 }
 
 /** What the agent did, over the window (`windows/browser.tsx`). */
@@ -62,13 +67,6 @@ interface Foot {
 /** The line at the foot. */
 export function LineFoot({ session, onLine, instead, rest, children, first, last }: Foot) {
   const input = over.use((now) => now.shown === 'input');
-  const said = useStore((state) => state.sessions[session]?.spoken.length ?? 0);
-  const before = useRef(said);
-  // Sent, the words are the conversation's: what the window shows is whole again.
-  useEffect(() => {
-    if (said > before.current && over.get().shown === 'input') nothing();
-    before.current = said;
-  }, [said]);
   useEffect(() => nothing, []);
   return (
     <div className="line-foot">

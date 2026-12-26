@@ -22,6 +22,7 @@ import { listsNow, runCommand, type Input } from './commands.ts';
 import { projectOf } from './belongs.ts';
 import { addComments } from './comments.ts';
 import { showEnd } from './conversation.tsx';
+import { taken as wordsTaken } from './enlarged.tsx';
 import { FnMenu } from './fnmenu.tsx';
 import { budgetOf, draftFrom, NEW_GOAL, over, putBack, type GoalDraft } from './goaldraft.ts';
 import { goalAuto, GoalLine } from './goalline.tsx';
@@ -395,7 +396,12 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     to?.went?.(told);
     void told.then((taken) => {
       if (taken === 'kept') return;
-      if (taken) return letGo(files);
+      if (taken) {
+        letGo(files);
+        // Kept for after the turn, they wait over the input, which stays for the next.
+        if (to === undefined && !(later && running)) wordsTaken(from);
+        return;
+      }
       // Not taken: the words and all that went with them are the person's still, beside what they have written since.
       giveBack(from, was, { files: files.map((one) => one.key), stays: true });
       if (comments.length > 0) setComments(from, [...comments, ...commentsOf(from)]);

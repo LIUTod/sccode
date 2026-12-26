@@ -167,6 +167,31 @@ async function terminal({ step, failed }: Walk): Promise<void> {
   await pause(300);
   await step('en-rest', [['en-fills', () => fills()], ['en-apart', apart], ['en-line-gone', () => !present('.line-foot .turn-line')], ['en-same-size', () => shape() === now]]);
 
+  // Words kept for after the turn go out while the next are being written: the input stays under the hands.
+  const mode = getState().sessions[getState().active]!.mode;
+  await actions.choose('mode', 'trust');
+  void actions.send('side: long work');
+  await until(running, 8000);
+  click('.line-foot [data-act="say"]');
+  await until(() => seen('.composer .capsule'), 1000);
+  typeIn('改完后更新 README');
+  document.querySelector('.capsule textarea')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: bridge.platform === 'darwin', ctrlKey: bridge.platform !== 'darwin', bubbles: true, cancelable: true }));
+  await until(() => present('.queue-row [data-act="now"]:not(:disabled)'), 3000);
+  const open = seen('.composer .capsule');
+  document.querySelector<HTMLElement>('.capsule textarea')?.focus();
+  await type('abc');
+  document.querySelector<HTMLElement>('.queue-row [data-act="now"]')?.click();
+  const went = await until(() => !present('.queue-row') && getState().sessions[getState().active]!.lines.some((one) => one.kind === 'said' && JSON.stringify(one).includes('README')), 15_000);
+  await type('def');
+  const written = document.querySelector<HTMLTextAreaElement>('.capsule textarea')?.value;
+  if (!went || written !== 'abcdef') console.warn(`enlarged: gone out ${String(went)}, open before ${String(open)}, written ${String(written)}`);
+  await step('en-writes-on', [['en-over-foot', () => open && overFoot()], ['en-keys-in', () => document.activeElement?.matches('.capsule textarea') === true], ['en-all-written', () => went && written === 'abcdef']]);
+  typeIn('');
+  await key('Escape');
+  await actions.stop();
+  await until(() => !running(), 8000);
+  await actions.choose('mode', mode);
+
   // Words chosen on the screen go to the input, which is seen then.
   click(`.ttab[data-n="${own}"] [role="tab"]`);
   await until(framed, 3000);
@@ -331,6 +356,19 @@ async function browser({ step }: Walk): Promise<void> {
     await until(() => present('.panel .bstart input'), 2000);
     await pause(300);
     await step('en-page-empty', [['en-fills', () => fills()], ['en-apart', apart]]);
+
+    // The steps are open over a page, and an empty one is asked for: they are put away with the page, and Escape is the window's at once.
+    click('.panel .ttab[data-page] button[role="tab"]');
+    await until(() => present('.line-foot [data-act="steps"]'), 2000);
+    click('.line-foot [data-act="steps"]');
+    const open = await until(() => present('.bsteps.deck'), 1000);
+    click('.panel [data-act="new"]');
+    await until(() => present('.panel .bstart input'), 2000);
+    await pause(300);
+    press('Escape');
+    const small = await until(() => !large(), 1000);
+    if (!open || !small) console.warn(`enlarged: steps open ${String(open)}, small after one Escape ${String(small)}`);
+    await step('en-empty-escape', [['en-one-escape', () => open && small]]);
   } finally {
     window.clearInterval(yes);
     setPrefs({ theme: 'dark', language: 'zh', backLight: NO_BACKING });
@@ -346,6 +384,7 @@ export const walk: AreaWalk = {
     'en-asks': '說完以後，Agent 需要批准',
     'en-at-work': 'Agent 在另一個終端裡操作',
     'en-rest': '一輪結束',
+    'en-writes-on': '留到本輪之後的一句發出去時，正在寫下一句',
     'en-words-over': '選中終端裡的字，加到對話；再按 Esc',
     'en-terminal-narrow': '終端放大，480 寬，淺色，英文',
     'en-wall': '有壁紙',
@@ -360,6 +399,8 @@ export const walk: AreaWalk = {
     'en-says': '底下那一行的字有地方寫',
     'en-page-wall': '瀏覽器，有壁紙',
     'en-page-empty': '放大時打開新頁面',
+    'en-empty-escape': '步驟開著時打開新頁面，按一次 Esc',
+    'en-one-escape': '一次就縮回小窗',
     'en-fills': '佔滿標籤下面整頁，四邊留 8；標籤和標題一行；底下一行 40 高',
     'en-apart': '頭上和底下那兩行沒有伸出去、沒有疊著',
     'en-frame': '程序畫的框四邊完整，寫的尺寸和畫面一致',
@@ -371,6 +412,7 @@ export const walk: AreaWalk = {
     'en-over-foot': '輸入框蓋在窗口上，在底下那一行上面，按得到',
     'en-keys-in': '光標在輸入框裡',
     'en-input-gone': '說完，輸入框收起',
+    'en-all-written': '打的字一個沒少',
     'en-card': '批准的卡片自己出來，在底下那一行上面，按得到',
     'en-line': '底下那一行就是這一輪的狀態條，高度不變',
     'en-line-gone': '狀態條收起',
