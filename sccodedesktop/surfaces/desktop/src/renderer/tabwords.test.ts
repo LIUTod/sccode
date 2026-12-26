@@ -44,6 +44,11 @@ describe('tabs of one name', () => {
   it('in different projects: the project; two of those with one folder name, the folder above too', () => {
     expect(said([tab(id(23, 9, 0), '新会话'), tab(id(23, 9, 1), '新会话', '/w/api')])).toEqual(['shop', 'api']);
     expect(said([tab(id(23, 9, 0), '新会话', '/a/web'), tab(id(23, 9, 1), '新会话', '/b/web')])).toEqual(['web — a', 'web — b']);
+    // In pieces, so that with little room what they share is cut and not what tells them apart; a name of its own is drawn as it is.
+    const names = tabNames([tab(id(23, 9, 0), '新会话', '/a/web'), { ...tab(id(23, 9, 1), '新会话', '/b/web') }, tab(id(23, 9, 2), '新会话', '/b/api')], now);
+    expect([...names.values()].map((one) => one.place)).toEqual([{ of: ['web', '', 'a'] }, { of: ['web', '', 'b'] }, undefined]);
+    const forks = tabNames([{ ...tab(id(23, 9, 0), '登录', '/a/web'), fork: true }, { ...tab(id(23, 9, 1), '登录', '/b/web'), fork: true }], now);
+    expect([...forks.values()].map((one) => one.place)).toEqual([{ of: ['web', '', 'a'], before: '另开 ' }, { of: ['web', '', 'b'], before: '另开 ' }]);
   });
   it('one folder written in two ways, by a link in its path: as in one project', () => {
     expect(said([tab(id(23, 9, 0), '新会话', '/var/tmp/web'), tab(id(20, 8, 0), '新会话', '/private/var/tmp/web')])).toEqual(['09:00', '12-20']);

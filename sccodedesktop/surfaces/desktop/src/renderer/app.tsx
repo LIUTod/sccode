@@ -32,6 +32,7 @@ import { useNews } from './requests.ts';
 import { Removing } from './removing.tsx';
 import { Renaming, tabRenamed } from './renaming.tsx';
 import { wide } from './dock.ts';
+import { Named } from './named.tsx';
 import { SideDock } from './sidedock.tsx';
 import { sessionsKey } from './sessionsview.ts';
 import { reducedMotion } from './motion.ts';
@@ -84,7 +85,7 @@ function TitleBar() {
  */
 function SessionTab({ id, project, on, stop }: { readonly id: string; readonly project: string; readonly on: boolean; /** The row's one Tab stop. */ readonly stop: boolean }) {
   /** `apart`: what tells it from others of its name. */
-  const { title, beside: apart } = useTabName(id);
+  const { title, beside: apart, place } = useTabName(id);
   const stands = useStands(id);
   // How its last turn ended is said by the dot only until the person has looked; the card goes on saying it.
   const unread = useStore((state) => state.sessions[id]?.unread === true);
@@ -125,7 +126,7 @@ function SessionTab({ id, project, on, stop }: { readonly id: string; readonly p
       ) : (
         <span className="twin-words">
           <span className="name">{title}</span>
-          <span className="beside">{apart}</span>
+          <span className="beside">{place === undefined ? apart : <Named {...place} />}</span>
         </span>
       )}
       <button

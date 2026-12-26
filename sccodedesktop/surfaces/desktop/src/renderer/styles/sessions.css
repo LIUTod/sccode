@@ -168,6 +168,8 @@
 .twin-words { flex: 1 1 0; min-width: 136px; display: grid; grid-template-columns: minmax(46px, auto) minmax(max-content, 1fr); align-items: baseline; gap: 8px; }
 .twin-words > .beside { max-width: 122px; }
 .beside { flex: 1 0 auto; max-width: calc(100% - 53px); font-size: 11px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A folder called the same as another's (named.tsx) is as wide as its words where there is room, and gives way in its own order. */
+.beside > .named { width: max-content; max-width: 100%; }
 .tab:not(.on):is(:hover, :has(.x:focus-visible)) .twin-words > .name { -webkit-mask-image: none; mask-image: none; }
 .tab:not(.on):is(:hover, :has(.x:focus-visible)) .beside { -webkit-mask-image: linear-gradient(to left, transparent 14px, #000 34px); mask-image: linear-gradient(to left, transparent 14px, #000 34px); }
 .tab-card { position: fixed; inset: auto; margin: 0; padding: 12px; border: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); display: none; gap: 4px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg-2); font-size: 12px; pointer-events: none; animation: pop-in var(--t-press) var(--ease-out); }

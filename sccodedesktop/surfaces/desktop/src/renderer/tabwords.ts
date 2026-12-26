@@ -9,7 +9,7 @@ import type { SessionSummary } from '@sccode/session/protocol';
 import { greets } from '@sccode/session/titles';
 
 import { widthOf } from './editing.ts';
-import { folderNames } from './historyrows.ts';
+import { folderNames, folderPieces, type Pieces } from './historyrows.ts';
 import { t } from './i18n.ts';
 import type { Line } from './store.ts';
 import { clockFull, dayAndTime, stamp } from './when.ts';
@@ -28,6 +28,8 @@ export interface TabOf {
 export interface TabName {
   readonly title: string;
   readonly beside?: string;
+  /** `beside` is a folder's name, called the same as another's: its pieces, drawn so that what tells them apart is not what is cut; `before`: the word in front of it. */
+  readonly place?: { readonly of: Pieces; readonly before?: string };
 }
 
 /** When a session began, by its name (`20261217T073012Z-7f3a`, `home/store/records.ts`). */
@@ -61,7 +63,8 @@ export function tabNames(tabs: readonly TabOf[], now = new Date()): Map<string, 
       names.set(group[0]!.id, fork === true ? { title, beside: t('另开') } : { title });
       continue;
     }
-    const folders = folderNames([...new Set(group.map((one) => one.project))]);
+    const paths = [...new Set(group.map((one) => one.project))];
+    const [folders, pieces] = [folderNames(paths), folderPieces(paths)];
     const differs = [(one: TabOf) => folders.get(one.project), (one: TabOf) => (one.copy === true ? t('副本') : undefined), (one: TabOf) => short(one.said, title)];
     const of = (one: TabOf, time: (iso: string) => string): string => {
       const start = startOf(one.id);
@@ -79,7 +82,9 @@ export function tabNames(tabs: readonly TabOf[], now = new Date()): Map<string, 
       const nth = (before.get(least) ?? 0) + 1;
       if (clear === undefined) before.set(least, nth);
       const beside = clear?.[at] ?? (startOf(one.id) === undefined ? least : `${least} · ${String(nth)}`);
-      names.set(one.id, fork === true ? { title, beside: `${t('另开')} ${beside}` } : { title, beside });
+      const its = pieces.get(one.project)!;
+      const place = its.length > 1 && beside === folders.get(one.project) ? { place: { of: its, ...(fork === true ? { before: `${t('另开')} ` } : {}) } } : {};
+      names.set(one.id, { title, beside: fork === true ? `${t('另开')} ${beside}` : beside, ...place });
     }
   }
   return names;

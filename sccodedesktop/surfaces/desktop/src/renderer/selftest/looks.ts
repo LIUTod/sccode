@@ -186,10 +186,11 @@ export const walk: AreaWalk = {
     }
     await pause(400);
     const tabs = (): HTMLElement[] => all('.tab-list .tab');
-    /** What can be read of a tab: its name as far as it shows, and what is beside it when none of it is cut. */
+    /** What can be read of a tab: its name as far as it shows, and what is beside it when none of what tells it apart is cut. */
     const read = (tab: HTMLElement): string => {
       const beside = tab.querySelector<HTMLElement>('.beside');
-      return `${tab.querySelector('.name')?.textContent ?? ''} | ${beside === null || beside.getClientRects().length === 0 || !whole(beside) ? '' : (beside.textContent ?? '')}`;
+      const tells = beside?.querySelector<HTMLElement>('.named > :last-child') ?? beside;
+      return `${tab.querySelector('.name')?.textContent ?? ''} | ${beside === null || beside.getClientRects().length === 0 || !whole(beside) || !whole(tells) ? '' : (beside.textContent ?? '')}`;
     };
     const told = [
       ['looks-tabs-name', () => tabs().every((tab) => whole(tab.querySelector('.name')) || (tab.querySelector<HTMLElement>('.name')?.clientWidth ?? 0) >= 44)],

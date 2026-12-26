@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { t } from './i18n.ts';
 import { lastUsed, stepped } from './lasttabs.ts';
+import { Named } from './named.tsx';
 import { actions, getState, useStore } from './store.ts';
 import { isSwitch } from './tabkeys.ts';
 import { useStands } from './tabcard.tsx';
@@ -26,7 +27,7 @@ interface Switching {
 }
 
 function Row({ id, on }: { readonly id: string; readonly on: boolean }) {
-  const { title, beside } = useTabName(id);
+  const { title, beside, place } = useTabName(id);
   const project = useStore((state) => state.sessions[id]?.project ?? state.summaries.find((one) => one.id === id)?.project ?? '');
   const stands = useStands(id);
   const box = useRef<HTMLDivElement>(null);
@@ -37,7 +38,7 @@ function Row({ id, on }: { readonly id: string; readonly on: boolean }) {
     <div ref={box} className="switch-row" role="option" aria-selected={on} data-switch={id}>
       <span className="slot">{stands === undefined ? null : <i className={`dot ${stands.dot}`} title={stands.label} />}</span>
       <span className="title">{title}</span>
-      {beside === undefined ? null : <span className="beside">{beside}</span>}
+      {beside === undefined ? null : <span className="beside">{place === undefined ? beside : <Named {...place} />}</span>}
       {project === '' || beside === folderName(project) ? null : <span className="proj">{folderName(project)}</span>}
     </div>
   );
