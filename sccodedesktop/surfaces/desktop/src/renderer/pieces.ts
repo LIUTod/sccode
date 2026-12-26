@@ -14,8 +14,8 @@ const NEXT = 3000;
 const LONGEST = 1.5;
 
 const HEADING = /^ {0,3}#{1,6}[ \t]/;
-/** Its notes stand at the end of an answer, and its marks lead there: it stays whole. */
-const NOTED = /^ {0,3}\[\^[^\]\s]+\]:/m;
+/** Its notes, and the addresses of links that go by a name, stand at the end of an answer, and its marks and links lead there: it stays whole. */
+const NOTED = /^ {0,3}\[(?:\^[^\]\s]+\]:|[^[\]\n]+\]:[ \t]*<?https?:)/m;
 
 const folds = (block: string): number => (block.match(/<details(?:\s[^>]*)?>/gi) ?? []).length - (block.match(/<\/details>/gi) ?? []).length;
 

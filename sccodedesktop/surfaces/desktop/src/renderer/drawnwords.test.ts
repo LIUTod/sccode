@@ -58,6 +58,7 @@ const ANSWERS: Readonly<Record<string, string>> = {
   'what stands folded': 'Before\n\n<details><summary>More <b>of</b> it</summary>\n\nInside **bold** `code`\n\n- a\n- b\n\n</details>\n\nAfter',
   'marks of the page itself': 'Press <kbd>Ctrl</kbd> or <br> here<!-- not this -->\n\n<div>\nraw **words**\n</div>\n\n<br>\n\n<!-- nor this -->\n\n| a |\n|---|\n| one<br/>**two** |',
   'addresses': 'At https://example.com/a_b_c and www.example.com, or me@example.com. <https://example.com/x>',
+  'links by a name': 'See [the **docs**][1] and [that].\n\n- [x][1]\n\n[1]: https://example.com/a\n[that]: https://example.com/b',
   'rules between': 'one\n\n---\n\ntwo\n\n***\n\nthree',
 };
 

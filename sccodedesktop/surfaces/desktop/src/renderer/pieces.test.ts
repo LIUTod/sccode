@@ -50,6 +50,7 @@ describe('a very long answer in pieces', () => {
     expect(cutsOf(folded).filter((cut) => cut > opens && cut < closes)).toEqual([]);
     expect(cutsOf(folded).length).toBeGreaterThan(0);
     expect(cutsOf(`${long(60, '[^1]')}\n\n[^1]: 出处`)).toEqual([]);
+    expect(cutsOf(`${long(60, '[文档][1]')}\n\n[1]: https://example.com/a`)).toEqual([]);
   });
 
   it('names a piece by its answer', () => {

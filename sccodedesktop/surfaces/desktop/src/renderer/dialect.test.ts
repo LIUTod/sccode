@@ -187,3 +187,13 @@ describe('HTML in an answer', () => {
     expect(await shown('<div>\n一<br>二\n</div>')).toBe('<div>\n一<br>二\n</div>');
   });
 });
+
+describe('a link by a name', () => {
+  it('goes to the address the answer ends with', async () => {
+    expect(await shown('见 [文档][1] 与 [2]。\n\n[1]: https://example.com/a\n[2]: https://example.com/b')).toBe('<p>见 <a https://example.com/a>文档</a> 与 <a https://example.com/b>2</a>。</p>');
+    expect(await shown('- 甲\n- [文档][]\n\n[文档]: https://example.com/a')).toBe('<ul>\n<li>甲</li>\n<li><a https://example.com/a>文档</a></li>\n</ul>');
+  });
+  it('without one is the words it is', async () => {
+    expect(await shown('见 [文档][1]，`a[1]`。\n\n后')).toBe('<p>见 [文档][1]，<code>a[1]</code>。</p><p>后</p>');
+  });
+});

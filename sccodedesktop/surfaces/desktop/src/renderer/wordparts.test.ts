@@ -34,6 +34,21 @@ describe('footnotes over blocks', () => {
   });
 });
 
+describe('links whose addresses stand in another block', () => {
+  const words = (text: string, streaming = false): string[] => parts(text, streaming).parts.map((part) => (part.kind === 'words' ? part.text : ''));
+  it('have them under the blocks they are in, and no others', () => {
+    expect(words('见 [文档][1] 与 [Docs]。\n\n别处 [x](y) [2]: 无\n\n```\n[文档][1]\n```\n\n[1]: https://example.com/a\n[docs]: <https://example.com/b> "名"')).toEqual([
+      '见 [文档][1] 与 [Docs]。\n\n[1]: https://example.com/a\n[docs]: <https://example.com/b> "名"',
+      '别处 [x](y) [2]: 无',
+      '```\n[文档][1]\n```',
+      '[1]: https://example.com/a\n[docs]: <https://example.com/b> "名"',
+    ]);
+  });
+  it('are the words as they are until those have come', () => {
+    expect(words('见 [文档][1]。\n\n后', true)).toEqual(['见 [文档][1]。', '后']);
+  });
+});
+
 describe('details over blocks', () => {
   it('its blocks are its own, closed unless it says open', () => {
     const found = parts('前。\n\n<details>\n<summary>完整<b>日志</b></summary>\n\n```\na\n\nb\n```\n\n第二段\n\n</details>\n\n后。');

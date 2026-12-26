@@ -1,7 +1,7 @@
 /**
- * What an answer is made of beyond its blocks: footnotes and `<details>` reach over several blocks,
- * and each block is worked out on its own (`blocks.ts`), so both are put together here. The numbers a footnote's mark
- * shows and the notes at the answer's end come from the whole of it.
+ * What an answer is made of beyond its blocks: footnotes, `<details>` and links whose addresses stand at its end reach
+ * over several blocks, and each block is worked out on its own (`blocks.ts`), so they are put together here. The numbers
+ * a footnote's mark shows and the notes at the answer's end come from the whole of it.
  */
 
 import { blocksOf, soleFence } from './blocks.ts';
@@ -29,6 +29,24 @@ const DEFINED = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]?(.*)/;
 const MARKS = /\[\^([^\]\s]+)\](?!:)/g;
 const OPENS = /^ {0,3}<details(\s[^>]*)?>/i;
 
+/** A line that says where a link of this name goes (`[docs]: https://…`). */
+const ADDRESS = /^ {0,3}\[(?!\^)([^[\]]+)\]:[ \t]*\S/;
+const linkName = (name: string): string => name.trim().replace(/\s+/g, ' ').toLowerCase();
+/** What may be a link by a name, whether it stands alone or after the link's words. */
+const NAMED = /\[(?!\^)([^[\]]+)\](?![:(])/g;
+
+/** The lines that say where links go, by name; the first of a name holds. */
+function addressesIn(blocks: readonly BlockState[]): ReadonlyMap<string, string> {
+  const found = new Map<string, string>();
+  for (const { text } of blocks)
+    if (ADDRESS.test(text))
+      for (const line of text.split('\n')) {
+        const name = ADDRESS.exec(line)?.[1];
+        if (name !== undefined && !found.has(linkName(name))) found.set(linkName(name), line);
+      }
+  return found;
+}
+
 const isFence = (text: string): boolean => soleFence(text) !== undefined;
 
 /** The marks in a block, code left out. */
@@ -48,6 +66,13 @@ function closing(blocks: readonly BlockState[], from: number): number | undefine
 
 export function partsOf(blocks: readonly BlockState[], streaming: boolean): Parts {
   const parts: Part[] = [];
+  const addresses = addressesIn(blocks);
+  /** A block with the addresses of its links under it, where they stand in another. */
+  const withAddresses = (block: BlockState): BlockState => {
+    if (addresses.size === 0 || block.plain || ADDRESS.test(block.text) || isFence(block.text)) return block;
+    const its = new Set([...block.text.matchAll(NAMED)].flatMap((found) => addresses.get(linkName(found[1]!)) ?? []));
+    return its.size === 0 ? block : { ...block, text: `${block.text}\n\n${[...its].join('\n')}` };
+  };
   const said = new Map<string, string>();
   const order: string[] = [];
   /** The note whose further paragraphs, indented, may still follow. */
@@ -87,7 +112,7 @@ export function partsOf(blocks: readonly BlockState[], streaming: boolean): Part
     }
     last = undefined;
     for (const id of marksIn(text)) if (!order.includes(id)) order.push(id);
-    parts.push({ kind: 'words', at, ...block });
+    parts.push({ kind: 'words', at, ...withAddresses(block) });
   }
   // Marks without a note are words, not marks; notes no mark points to are still said, after the others.
   const marked = streaming ? order : order.filter((id) => said.has(id));
