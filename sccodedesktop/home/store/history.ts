@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import type { Home } from './home.ts';
 import { behind, endNow, restsFor, tookTooLong } from './lane.ts';
 import { linksIn, nestedOf, passingBy, STAGED } from './nested.ts';
-import { EMPTY_TO_GIT, gitAlone, LONG_PATHS } from './tools.ts';
+import { clearLocks, EMPTY_TO_GIT, gitAlone, LONG_PATHS, madeWhole } from './tools.ts';
 
 /** `History.own`, also where there is no history: the change is made all the same. */
 export async function ownChange<T>(history: Pick<History, 'own'> | undefined, found: string, make: () => T | Promise<T>, message: string | ((made: T) => string | undefined)): Promise<{ readonly made: T; readonly change?: string }> {
@@ -224,11 +224,15 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
 
   const prepare = (): Promise<boolean> =>
     (ready ??= (async () => {
-      if (!existsSync(join(dir, 'HEAD'))) {
+      if (!madeWhole(dir)) {
         mkdirSync(dir, { recursive: true });
+        // A new one may be another keeper's of this home, making it now; no git is let run longer.
+        clearLocks(dir, LONGEST_MS);
         const made = await git(['init', '--quiet', '--template=']);
         if (made.code !== 0) {
           why = made.code === null && made.late === undefined ? 'git is not installed on this computer' : `git could not make the history: ${made.err.trim()}`;
+          // What git has against it now it may not have the next time.
+          if (made.code !== null) ready = undefined;
           return false;
         }
       }

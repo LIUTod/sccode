@@ -33,7 +33,7 @@ import type { Environment, Lost } from '@sccode/hands';
 // By itself: the desktop's main process has this file too, and takes in none of the hands.
 import { holdsKeys, keysUnder } from '@sccode/hands/secrets';
 import type { SnapshotFact } from '@sccode/home/format';
-import { behind, EMPTY_TO_GIT, endNow, enter, gitAlone, linksIn, linkText, LONG_PATHS, nestedOf, onDisk, oneCase, oneThread, passingBy, restsFor, Round, sameLetters, STAGED, tookTooLong, wasInTime } from '@sccode/home/store';
+import { behind, clearLocks, EMPTY_TO_GIT, endNow, enter, gitAlone, linksIn, linkText, LONG_PATHS, madeWhole, nestedOf, onDisk, oneCase, oneThread, passingBy, restsFor, Round, sameLetters, STAGED, tookTooLong, wasInTime } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 
 import { INSTRUCTION_NAMES, instructedIn } from './instructed.ts';
@@ -435,8 +435,10 @@ export function openSnapshots(store: string, project: string, { folders = () => 
   /** Makes the store the first time. */
   const prepare = (): Promise<boolean> =>
     (ready ??= (async () => {
-      if (!existsSync(join(store, 'HEAD'))) {
+      if (!madeWhole(store)) {
         mkdirSync(store, { recursive: true });
+        // This session's alone: a lock there is of one that was cut off.
+        clearLocks(store);
         const made = await git(['init', '--quiet', '--template=']);
         if (made.code !== 0) {
           whys.set(project, made.err.includes('ENOENT') || made.code === null ? 'git is not installed on this computer' : `git could not make the store: ${made.err.trim()}`);

@@ -10,8 +10,8 @@
  * the install. sccode looks at git by itself, so on such a Mac it would come up again and again, asked for by no one.
  */
 
-import { existsSync, readlinkSync } from 'node:fs';
-import { win32 } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readlinkSync, rmSync } from 'node:fs';
+import { join, win32 } from 'node:path';
 
 type Env = Readonly<Record<string, string | undefined>>;
 type Exists = (path: string) => boolean;
@@ -34,6 +34,24 @@ export const EMPTY_TO_GIT = '/dev/null';
 
 /** Before git's command, where git keeps what is on disk: on Windows it fails on a path of more than 260 characters unless told, and then keeps nothing. */
 export const LONG_PATHS: readonly string[] = ['-c', 'core.longpaths=true'];
+
+/**
+ * Whether git made this store of its own to the end: the place for what it keeps comes last. One cut off before that
+ * (a crash, the power gone) is made anew, which git allows once its locks are gone (`clearLocks`).
+ */
+export const madeWhole = (store: string): boolean => existsSync(join(store, 'HEAD')) && existsSync(join(store, 'objects'));
+
+/** Takes away the locks, on its settings or its head, that stand in a store not made whole; `longerThan`, in ms: only those nobody can be holding any more. */
+export function clearLocks(store: string, longerThan?: number): void {
+  for (const name of readdirSync(store)) {
+    if (!name.endsWith('.lock')) continue;
+    try {
+      if (longerThan === undefined || Date.now() - lstatSync(join(store, name)).mtimeMs > longerThan) rmSync(join(store, name), { force: true });
+    } catch {
+      // Gone by itself, or open in another program (Windows): git says what it has against it.
+    }
+  }
+}
 
 /** Where a link leads, as git keeps it: on Windows with `/`, though the system has it with `\`. What is held against what git kept has to be read this way. */
 export function linkText(path: string, platform: NodeJS.Platform = process.platform): string {

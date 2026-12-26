@@ -223,6 +223,52 @@ describe('the store', () => {
     expect(store.why()).toBeUndefined();
   });
 
+  /** The store as git makes it, before anything is in it. */
+  const begun = (store: string): void => {
+    mkdirSync(store, { recursive: true });
+    execFileSync('git', ['init', '--quiet', '--template='], { env: { ...process.env, GIT_DIR: store, GIT_WORK_TREE: dirname(store), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+  };
+  const locked = (store: string, name = 'config.lock'): void => {
+    mkdirSync(store, { recursive: true });
+    writeFileSync(join(store, name), '[core]\n');
+  };
+
+  it.each<readonly [string, (store: string) => void]>([
+    ['only the lock of its settings is there', (store) => locked(store)],
+    ['only the lock of its head is there', (store) => locked(store, 'HEAD.lock')],
+    ['its head is there, and no place for what it keeps', (store) => (begun(store), rmSync(join(store, 'objects'), { recursive: true }))],
+    ['it is whole, the lock of its settings still there', (store) => (begun(store), locked(store))],
+  ])('its making cut off in the middle, and the session opened again: what a command changes then is undone; %s', async (_, left) => {
+    const root = mkdtempSync(join(tmpdir(), 'sccode-cut-off-'));
+    made.push(root);
+    const project = real(join(root, 'project'));
+    mkdirSync(project);
+    writeFileSync(join(project, 'kept.txt'), 'one\n');
+    const answers = [done, run('echo two > kept.txt'), done];
+    const begin = (id?: string): Session => {
+      const session = openSession({ home: openHome(join(root, '.sccode'), APP_SEED), project, model: { ask: async () => answers.shift()! }, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ...(id === undefined ? {} : { id }) });
+      open.push(session);
+      session.setMode('trust');
+      return session;
+    };
+    const first = begin();
+    await first.send('look');
+    await first.close();
+    const store = join(first.folder.dir, 'snapshots');
+    rmSync(store, { recursive: true });
+    left(store);
+    // Of one that is whole nothing is taken away, and nothing git wrote there is written again.
+    const own = existsSync(join(store, 'objects')) ? ['HEAD', 'config', 'config.lock'].map((name) => [name, readFileSync(join(store, name), 'utf8')] as const) : [];
+
+    const session = begin(first.id);
+    await session.send('change it with a command');
+    expect(readFileSync(join(project, 'kept.txt'), 'utf8')).toBe('two\n');
+    expect(session.snapshots()!.why()).toBeUndefined();
+    expect(await session.undo(1)).toEqual({ restored: [join(project, 'kept.txt')], kept: [] });
+    expect(readFileSync(join(project, 'kept.txt'), 'utf8')).toBe('one\n');
+    for (const [name, text] of own) expect([name, readFileSync(join(store, name), 'utf8')]).toEqual([name, text]);
+  });
+
   it('a file changed in the same second as the index, to the same length, is seen as changed by a glance', async () => {
     const root = mkdtempSync(join(tmpdir(), 'sccode-same-second-'));
     made.push(root);

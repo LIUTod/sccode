@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -140,6 +140,51 @@ describe('the history', () => {
     expect(await history.keep('second')).toBeDefined();
     expect(history.why()).toBeUndefined();
     expect((await history.log()).map((one) => one.message)).toContain('second');
+  });
+
+  /** The history as git makes it, before anything is in it. */
+  const begun = (dir: string): void => {
+    mkdirSync(dir, { recursive: true });
+    execFileSync('git', ['init', '--quiet', '--template='], { env: { ...process.env, GIT_DIR: dir, GIT_WORK_TREE: join(dir, '..'), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+  };
+
+  it.each(['config.lock', 'HEAD.lock'])('its making cut off in the middle: made anew once the lock left there is nobody\'s, by the one that found it held too; %s', async (left) => {
+    const home = made();
+    mkdirSync(home.history, { recursive: true });
+    const lock = join(home.history, left);
+    // One just made may be another keeper's, making it now.
+    writeFileSync(lock, '');
+    const history = openHistory(home);
+    expect(await history.keep('first')).toBeUndefined();
+    expect(history.why()).toMatch(/could not make the history/);
+    expect(existsSync(lock)).toBe(true);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lock, old, old);
+    expect(await history.keep('first')).toBeDefined();
+    expect([history.why(), existsSync(lock)]).toEqual([undefined, false]);
+    writeFileSync(home.seed, 'changed');
+    expect(await openHistory(home).keep('second')).toBeDefined();
+  });
+
+  it('its making cut off once its head was there: made to the end', async () => {
+    const home = made();
+    begun(home.history);
+    rmSync(join(home.history, 'objects'), { recursive: true });
+    const history = openHistory(home);
+    expect(await history.keep('first')).toBeDefined();
+    expect(history.why()).toBeUndefined();
+  });
+
+  it('one that is whole goes on beside a lock of its settings, however old, and that one stays as it is', async () => {
+    const home = made();
+    begun(home.history);
+    const [lock, settings] = [join(home.history, 'config.lock'), join(home.history, 'config')];
+    writeFileSync(lock, '[core]\n');
+    const old = new Date(Date.now() - 3_600_000);
+    utimesSync(lock, old, old);
+    const before = readFileSync(settings);
+    expect(await openHistory(home).keep('first')).toBeDefined();
+    expect([readFileSync(lock, 'utf8'), readFileSync(settings).equals(before)]).toEqual(['[core]\n', true]);
   });
 
   it('a skill that is a repository of its own is not looked into: what it names is not run', async () => {
