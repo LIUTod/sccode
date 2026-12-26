@@ -86,6 +86,16 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
     return of === undefined ? parts.known(id) : parts.known(of.lead).at(id);
   };
 
+  /** By session: a new one begins once the one asked for before it has, so the last asked is the one that stays. */
+  const beginning = new Map<string, Promise<unknown>>();
+  const inTurn = <T>(session: string, begins: () => Promise<T>): Promise<T> => {
+    const its = (beginning.get(session) ?? Promise.resolve()).then(begins, begins);
+    beginning.set(session, its);
+    const over = (): void => void (beginning.get(session) === its && beginning.delete(session));
+    its.then(over, over);
+    return its;
+  };
+
   const begin = async (session: Session): Promise<Side> => {
     for (const [id, one] of open) {
       if (one.session !== session.id) continue;
@@ -129,9 +139,11 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
       switch (request.kind) {
         case 'aside': {
           if (request.text.trim() === '') throw new Error('say what to ask');
-          const asked = request.aside === undefined ? await begin(parts.known(request.session)) : known(request.aside);
-          void asked.ask(request.text);
-          return { aside: asked.id };
+          const asking = (asked: Side): { readonly aside: string } => {
+            void asked.ask(request.text);
+            return { aside: asked.id };
+          };
+          return request.aside === undefined ? inTurn(request.session, async () => asking(await begin(parts.known(request.session)))) : asking(known(request.aside));
         }
         case 'aside-stop':
           known(request.aside).stop();
@@ -173,6 +185,7 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
       if (its.kind === 'later' && from !== undefined) parts.tell({ notice: 'later', session: from.id, later: laterOf(from) });
     },
     async leaves(session) {
+      await beginning.get(session)?.catch(() => {});
       for (const [id, one] of open) {
         if (one.session !== session) continue;
         open.delete(id);
@@ -180,6 +193,7 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
       }
     },
     async close() {
+      await Promise.allSettled(beginning.values());
       for (const one of open.values()) await one.close();
       open.clear();
     },

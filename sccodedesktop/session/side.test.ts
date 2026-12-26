@@ -162,6 +162,24 @@ describe('the side question', () => {
     expect(await ask({ kind: 'aside', session: 'x', aside: first, text: 'Again?' })).toMatchObject({ ok: false, error: `there is no side question ${first}` });
   });
 
+  it('two asked at once while one is open: the last asked is the one there, and nothing of the others is left at work', async () => {
+    let at = 0;
+    const { askAside, answered, ask, session, home } = await setup(() => said('Main.'), async (_, request) => {
+      at += 1;
+      // The others until they are stopped.
+      return texts(request).includes('Three?') ? said('Three.') : new Promise<Answer>(() => {});
+    });
+    const first = await askAside('One?');
+    await until(() => at === 1);
+    const [second, third] = await Promise.all([askAside('Two?'), askAside('Three?')]);
+    await answered(third);
+    for (const gone of [first, second]) expect(await ask({ kind: 'aside', session, aside: gone, text: 'Again?' })).toMatchObject({ ok: false, error: `there is no side question ${gone}` });
+    // Closed, a record is let go of.
+    const sides = sidesOf(home, session).sessions;
+    expect(readdirSync(sides).filter((id) => existsSync(join(sides, id, 'writer.lock')))).toEqual([third]);
+    expect(await askAside('Four?', { aside: third })).toBe(third);
+  });
+
   it('its record not to be written: the card is told why, and it is not left answering', async () => {
     const { askAside, home, session, notices } = await setup(() => said('Main.'), () => {
       const sides = sidesOf(home, session).sessions;
