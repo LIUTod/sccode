@@ -143,7 +143,7 @@ button.g-said, .g-turn { border-radius: var(--r-chip); }
 }
 
 /* On the workbench: a task asked for as a habit, to be taken up or not. Two rows high, its words under the heading's. */
-.g-offers { list-style: none; margin: 0; padding: 0; display: grid; }
+.g-offers { list-style: none; margin: 0; padding: 0 8px; display: grid; }
 .g-offer { display: grid; align-content: start; min-height: 88px; padding: 4px 0 8px; min-width: 0; }
 .g-offer .g-task { margin: 0; font-size: 14px; line-height: 20px; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .g-offer .why { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }

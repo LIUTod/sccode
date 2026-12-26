@@ -18,10 +18,11 @@ const open = async (step: HTMLElement | undefined): Promise<void> => {
   await until(() => step?.querySelector('.g-detail') != null, 3000);
   step?.scrollIntoView({ block: 'nearest' });
 };
-/** The words of every plain list of the workbench begin where its heading does, or the marks before them do; its rows end together and are of one height. */
+/** The words of every plain list of the workbench begin where those of its heading do, or the marks before them do; its rows end together and are of one height. */
 const linedUp = (): boolean =>
   [...document.querySelectorAll('.bench .sec')].every((section) => {
-    const heading = section.querySelector('h3')!.getBoundingClientRect().left;
+    const title = section.querySelector('h3')!;
+    const heading = title.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(title).paddingLeft);
     const rows = [...section.querySelectorAll('.rows > li')];
     const words = [...rows.map((row) => row.querySelector('.dot') ?? row.querySelector('.grow')!), ...section.querySelectorAll('.g-task, .w-name')].map((one) => one.getBoundingClientRect().left);
     // One with buttons of its own is higher.
