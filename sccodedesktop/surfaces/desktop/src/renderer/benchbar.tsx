@@ -114,16 +114,17 @@ function Open() {
     input.current?.focus();
   };
   const listKeys = (event: KeyboardEvent<HTMLElement>): void => {
-    if (!who || event.nativeEvent.isComposing) return;
+    if (!who || event.nativeEvent.isComposing || event.keyCode === 229) return;
     const move = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
     if (move !== 0 && rows.length > 0) setAt((inHand + move + rows.length) % rows.length);
     else if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && rows[inHand] !== undefined) pick(rows[inHand]);
     else if (event.key === 'Escape') close();
-    // Anything typed is for the words.
-    else return event.key.length === 1 ? close() : undefined;
+    else return;
     event.preventDefault();
     event.stopPropagation();
   };
+  // What comes in is for the words. Not told by the key: an input method's has a name of its own on each system.
+  const comes = (): void => void (who && close());
   const keys = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') {
@@ -157,7 +158,7 @@ function Open() {
   const more = its.slice(NAMED);
 
   return (
-    <div className="capsule bar" data-keys={now.byKeys ? '' : undefined} role="group" aria-label={t('发送指令')} onKeyDownCapture={listKeys} onKeyDown={keys} onBlur={left}>
+    <div className="capsule bar" data-keys={now.byKeys ? '' : undefined} role="group" aria-label={t('发送指令')} onKeyDownCapture={listKeys} onKeyDown={keys} onInput={comes} onCompositionStart={comes} onBlur={left}>
       <i className="bar-light" key={lit} aria-hidden="true" />
       {who ? <MentionList id="bar-who" list={{ rows, at: inHand, project: '', pick, hover: setAt }} /> : null}
       <div className="bar-to">

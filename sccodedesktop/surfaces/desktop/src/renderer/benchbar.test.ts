@@ -320,9 +320,9 @@ describe('a session that is over, with the service itself', () => {
 async function drawn(summaries: readonly object[], { models = ['main'], tabs = [], said = {} }: { readonly models?: readonly string[]; readonly tabs?: readonly string[]; readonly said?: Readonly<Record<string, object>> } = {}) {
   vi.doUnmock('./panels.tsx');
   const { root } = openPage();
-  // React asks whether the page tells of input by itself; else it reads each key as one.
+  // React asks whether the page tells of input and of writing with an input method by itself; else it reads the keys as that.
   Object.assign(document, { oninput: null });
-  Object.assign(window, { addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, (heard.get(type) ?? new Set()).add(listener)) });
+  Object.assign(window, { CompositionEvent: class {}, addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, (heard.get(type) ?? new Set()).add(listener)) });
   const { act } = await import('react');
   const { createRoot } = await import('react-dom/client');
   const store = await import('./store.ts');
@@ -414,5 +414,46 @@ describe('files let go over the foot', () => {
     expect(all.foot.get()).toMatchObject({ on: true, who: true, ids: [] });
     expect(all.filesOf(all.FOOT).map((one) => one.name)).toEqual(['notes.txt']);
     expect(all.$('textarea')).not.toBeNull();
+  }, LONG);
+});
+
+describe('the list of sessions, open while something is written', () => {
+  // What Chromium says of the first key an input method takes: its letter on macOS, `Process` on Windows; 229 on both.
+  it.each([
+    ['macOS', 'n'],
+    ['Windows', 'Process'],
+  ])('with an input method on %s: it shuts as the writing begins, so Enter sends the words and chooses no one', async (_, first) => {
+    const { draw, press, happens, told, raise, add, foot, staged, $ } = await drawn([summary('a', { running: true }), summary('b', { running: true })]);
+    staged.set({ stood: ['a', 'b'] });
+    raise();
+    add('b');
+    await draw();
+    await press('[data-act="who"]');
+    expect(foot.get().who).toBe(true);
+    const field = Object.assign($('textarea')!, { value: '', selectionStart: 0, selectionEnd: 0, setSelectionRange: () => undefined });
+    await happens('keydown', field, { key: first, keyCode: 229 });
+    await happens('compositionstart', field);
+    expect(foot.get().who).toBe(false);
+    // The one that ends the writing is the input method's.
+    await happens('keydown', field, { key: 'Enter', keyCode: 229, isComposing: true });
+    field.value = '你好';
+    await happens('input', field);
+    expect(told('send')).toEqual([]);
+    await happens('keydown', field, { key: 'Enter', keyCode: 13 });
+    expect(foot.get().ids).toEqual(['b']);
+    expect(told('send')).toMatchObject([{ session: 'b', text: '你好' }]);
+  }, LONG);
+
+  it('words that come in by any other way shut it too; a key that writes nothing does not', async () => {
+    const { draw, press, happens, raise, foot, $ } = await drawn([summary('a')]);
+    raise();
+    await draw();
+    await press('[data-act="who"]');
+    const field = Object.assign($('textarea')!, { value: '', selectionStart: 0, selectionEnd: 0, setSelectionRange: () => undefined });
+    await happens('keydown', field, { key: 'c', metaKey: true });
+    expect(foot.get().who).toBe(true);
+    field.value = 'pasted';
+    await happens('input', field);
+    expect(foot.get().who).toBe(false);
   }, LONG);
 });
