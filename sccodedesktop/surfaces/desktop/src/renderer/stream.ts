@@ -6,7 +6,7 @@
 
 import { reveal } from '@sccode/session/words';
 
-import { blocksOf } from './blocks.ts';
+import { blocksOf, endsInCode } from './blocks.ts';
 
 /** A turn's n-th answer: the same while it streams and once it is in the record. */
 export const wordsKey = (turn: number, index: number): string => `${String(turn)}:w${String(index)}`;
@@ -65,32 +65,23 @@ export interface BlockState {
   readonly plain: boolean;
 }
 
-const OPEN_FENCE = /^ {0,3}(`{3,}|~{3,})/;
-
-/** Whether a block ends inside a code fence that has not closed. */
-function endsOpen(block: string): boolean {
-  let open: { readonly char: string; readonly length: number } | undefined;
-  for (const line of block.split('\n')) {
-    const fence = OPEN_FENCE.exec(line)?.[1];
-    if (fence === undefined) continue;
-    if (open === undefined) open = { char: fence[0]!, length: fence.length };
-    else if (fence[0] === open.char && fence.length >= open.length && line.trim() === fence) open = undefined;
-  }
-  return open !== undefined;
-}
-
-const RULE = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+const RULE = /^\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
 /**
  * The last block of words still arriving, as far as it is shown. A table grows by whole rows: a row is not read as
  * half of one, and the table is worked out again once per row instead of with every few characters. What begins as a
- * table's head is held back until the line under it says whether it is one.
+ * table's head is held back until the line under it says whether it is one. In an item of a list it stands after a
+ * blank line of its block.
  */
 function arrived(block: string): string | undefined {
-  if (!/^ {0,3}\|/.test(block)) return block;
-  const lines = block.split('\n');
-  if (lines.length === 1 || (lines.length === 2 && /^[\s|:-]*$/.test(lines[1]!))) return undefined;
-  return RULE.test(lines[1]!) ? lines.slice(0, -1).join('\n') : block;
+  if (!block.includes('|')) return block;
+  const all = block.split('\n');
+  const from = all.findLastIndex((line) => line.trim() === '') + 1;
+  if (!(from === 0 ? /^ {0,3}\|/ : /^\s*\|/).test(all[from]!) || (from > 0 && endsInCode(block))) return block;
+  const lines = all.slice(from).map((line) => line.trimStart());
+  const before = all.slice(0, from).join('\n').trimEnd();
+  if (lines.length === 1 || (lines.length === 2 && /^[\s|:-]*$/.test(lines[1]!))) return before === '' ? undefined : before;
+  return RULE.test(lines[1]!) ? all.slice(0, -1).join('\n') : block;
 }
 
 /**
@@ -103,6 +94,6 @@ export function blockStates(text: string, streaming: boolean, split: (text: stri
   return blocks.flatMap((block, at) => {
     if (at < blocks.length - 1) return [{ text: block, plain: false }];
     const shown = arrived(block);
-    return shown === undefined ? [] : [{ text: shown, plain: endsOpen(shown) }];
+    return shown === undefined ? [] : [{ text: shown, plain: endsInCode(shown) }];
   });
 }

@@ -232,7 +232,7 @@
 
 /* What had come before the answer broke off: it stays to be read, and goes when the new one begins. */
 .broken { opacity: 0.55; transition: opacity var(--t-slide) linear; }
-.broken .md.streaming > *:last-child::after, .broken .md.streaming > :is(ul, ol):last-child > li:last-child::after { display: none !important; }
+.broken .md.streaming > *:last-child::after, .broken .md.streaming > :is(ul, ol):last-child > li:last-child::after, .broken .md.streaming > :is(ul, ol):last-child > li:last-child > p:last-child::after { display: none !important; }
 .link.quiet { color: var(--fg-3); }
 .link.quiet:hover { color: var(--fg-2); }
 

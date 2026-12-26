@@ -162,3 +162,13 @@ describe('two stars', () => {
     'an *old* and *“new”* one': 'an <em>old</em> and <em>“new”</em> one',
   });
 });
+
+describe('a list with blank lines in it', () => {
+  it('has its words, its code and its lists in the items they are written in', async () => {
+    expect(await shown('1. 甲\n\n    说明\n\n    ```bash\n    npm i\n\n    npm test\n    ```\n\n2. 乙')).toBe('<ol>\n<li>\n<p>甲</p>\n<p>说明</p>\n<pre><code>npm i\n\nnpm test</code></pre>\n</li>\n</ol><ol>\n<li>乙</li>\n</ol>');
+    expect(await shown('- 外\n\n  - 内一\n\n  - 内二')).toBe('<ul>\n<li>\n<p>外</p>\n<ul>\n<li>\n<p>内一</p>\n</li>\n<li>\n<p>内二</p>\n</li>\n</ul>\n</li>\n</ul>');
+  });
+  it('ends where the words go on beside it', async () => {
+    expect(await shown('- 甲\n\n正文\n\n    npm i')).toBe('<ul>\n<li>甲</li>\n</ul><p>正文</p><pre><code>npm i</code></pre>');
+  });
+});

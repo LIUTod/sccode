@@ -63,5 +63,16 @@ describe('the model’s words from the stream to the record (plan-ui-polish 二)
     // Whole once the words are, and never held back when it is not a table.
     expect(shown('Rows:\n\n| a | b |\n|---|---:|\n| 1 | 2 |', false)).toEqual(['Rows:', '| a | b |\n|---|---:|\n| 1 | 2 |']);
     expect(shown('|x| is its size,\nand it is not')).toEqual(['|x| is its size,\nand it is not']);
+    // In an item of a list, after a blank line of its block; not in code.
+    expect(shown('1. 甲\n\n   | a | b')).toEqual(['1. 甲']);
+    expect(shown('1. 甲\n\n   | a | b |\n   |--')).toEqual(['1. 甲']);
+    expect(shown('1. 甲\n\n    | a | b |\n    |---|---|\n    | 1 | 2 |\n    | 3')).toEqual(['1. 甲\n\n    | a | b |\n    |---|---|\n    | 1 | 2 |']);
+    expect(shown('1. 甲\n\n   | a | b |\n   |---|---|\n   | 1 | 2 |', false)).toEqual(['1. 甲\n\n   | a | b |\n   |---|---|\n   | 1 | 2 |']);
+    expect(shown('```\na\n\n| b')).toEqual(['```\na\n\n| b']);
+  });
+
+  it('while streaming, code in an item of a list stays plain too until it is closed', () => {
+    expect(blockStates('1. 甲\n\n    ```ts\n    const a = 1;', true).map((block) => block.plain)).toEqual([true]);
+    expect(blockStates('1. 甲\n\n    ```ts\n    const a = 1;\n    ```', true).map((block) => block.plain)).toEqual([false]);
   });
 });
