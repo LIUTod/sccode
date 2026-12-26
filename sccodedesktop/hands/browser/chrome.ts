@@ -179,6 +179,9 @@ export class Chrome {
       // This profile is sccode's own: no extensions of its own running beside the pages, and no prompt for the system's keychain.
       '--disable-extensions',
       '--disable-component-extensions-with-background-pages',
+      // On macOS each start makes a copy of the browser and its end takes it away: another started in between, the person's
+      // own too, may be looked for in the one just gone, and cannot open. Ended by force, the copies stay.
+      ...(process.platform === 'darwin' ? ['--disable-features=MacAppCodeSignClone'] : []),
       '--use-mock-keychain',
       '--password-store=basic',
       `--window-size=${String(SCREEN.width)},${String(SCREEN.height)}`,

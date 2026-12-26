@@ -1,6 +1,6 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +9,7 @@ import { lockOf } from '../lock/lock.ts';
 import { placesFor, real } from '../lock/places.ts';
 import { Browsing } from './browsing.ts';
 import { chromeFor, complaintOf, endChrome } from './chrome.ts';
+import { browserWorks, cleanUp, world } from './testing.ts';
 
 describe('what the browser complains of', () => {
   it('is said in its own words, without where in its code', () => {
@@ -272,5 +273,17 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
       expect(Buffer.byteLength(second)).toBeLessThanOrEqual(255);
       expect(Buffer.from(first).toString()).toBe(first);
     }
+  });
+});
+
+const works = process.platform === 'darwin' && (await browserWorks());
+describe.skipIf(!works)('the browser of this Mac', () => {
+  afterEach(cleanUp);
+  it('starts without a copy of itself in the temporary folder: with one coming and going, the person\'s own may not open', async () => {
+    const place = join(dirname(real(tmpdir())), 'X');
+    const copies = (): string[] => (existsSync(place) ? readdirSync(place).flatMap((app) => readdirSync(join(place, app))) : []);
+    const before = copies();
+    expect((await world().call('open', { url: 'data:text/html,<title>ok</title>' })).ok).toBe(true);
+    expect(copies().filter((one) => !before.includes(one))).toEqual([]);
   });
 });
