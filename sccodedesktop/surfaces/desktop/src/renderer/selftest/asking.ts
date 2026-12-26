@@ -7,7 +7,7 @@
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { approveAll, box, keyIn, pause, present, running, setField, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
+import { approveAll, armed, box, keyIn, pause, present, running, setField, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
 
 const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
 const one = <E extends HTMLElement = HTMLElement>(selector: string): E | null => document.querySelector<E>(selector);
@@ -205,6 +205,7 @@ async function several({ step }: Walk): Promise<void> {
   await step('asking-several-narrow', [['asking-fits', fits]]);
   setPrefs({ theme: 'dark', language: 'zh' });
   await sizeTo();
+  await armed();
   main()?.click();
   await ended();
   await step('asking-several-said', [['asking-several-lines', () => texts('.asked-card .asked-a > li').join() === '导出为 CSV,修复 5 处错误']]);

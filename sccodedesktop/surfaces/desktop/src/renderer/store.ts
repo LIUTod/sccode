@@ -16,7 +16,7 @@ import type { Asked, Attachment, Carried, GivenAnswer, MemberView, Notice, Reque
 import { transcript } from '@sccode/session/transcript';
 import { leftLine } from '@sccode/session/words';
 
-import { letGoOf, together } from './answering.ts';
+import { isArmed, letGoOf, together } from './answering.ts';
 import { giveBack, takeOver, typedIn } from './inputs.ts';
 import { projectOf } from './belongs.ts';
 import { KEY_WHAT } from './approving.ts';
@@ -892,10 +892,18 @@ export const actions = {
   },
 
   /**
-   * `remember` with a yes: the rule the key offered holds for this session, or always (`rules.json`); `words`: said with
-   * it, the reason of a no, or what was written beside the options chosen.
+   * The person's answer, by a press. `remember` with a yes: the rule the key offered holds for this session, or always
+   * (`rules.json`); `words`: said with it, the reason of a no, or what was written beside the options chosen. False: the
+   * question had only just come up, and the press was for what stood there before (`isArmed`).
    */
-  answer(question: number, value: GivenAnswer, remember?: 'session' | 'always', words?: string): void {
+  answer(question: number, value: GivenAnswer, remember?: 'session' | 'always', words?: string): boolean {
+    if (!isArmed(question)) return false;
+    actions.giveAnswer(question, value, remember, words);
+    return true;
+  },
+
+  /** An answer on its way to a question: it waits here no more, unless the answer did not arrive. */
+  giveAnswer(question: number, value: GivenAnswer, remember?: 'session' | 'always', words?: string): void {
     const its = state.questions.find((waiting) => waiting.question === question);
     set({ questions: state.questions.filter((waiting) => waiting.question !== question) });
     const written = letGoOf((one) => one === question);

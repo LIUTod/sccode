@@ -408,7 +408,7 @@ describe('questions of the model', () => {
     give(three!, { chosen: ['x'], words: 'sent' });
     give(five!, { chosen: [], words: 'the fifth' });
     // Answered from here: what follows is no news.
-    actions.answer(3, ['x'], undefined, 'sent');
+    actions.giveAnswer(3, ['x'], undefined, 'sent');
     port.give({ notice: 'settled', question: 3 });
     expect(port.asked.find((request) => request.kind === 'answer')).toMatchObject({ question: 3, value: ['x'], words: 'sent' });
     expect(draftOf('a').text).toBe('');
@@ -424,6 +424,37 @@ describe('questions of the model', () => {
     await answers(attach());
     expect(getState().questions).toEqual([]);
     expect(draftOf('b').text).toBe('the second\nthe fourth');
+  });
+});
+
+describe('a press that answers', () => {
+  const key = (question: number) => ({ question, session: 'a', kind: 'key', text: `run ${String(question)}` });
+
+  it('is for what was there to be read: the second of two quick ones is not for the card that came up under the first', async () => {
+    const { actions, getState } = await opened(['a']);
+    const { ARMED_MS, cameUp } = await import('./answering.ts');
+    vi.stubGlobal('document', { hasFocus: () => true });
+    let now = 10_000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const port = attach();
+    await answers(port);
+    for (const question of [1, 2, 3]) port.give({ notice: 'question', ...key(question) });
+    const waiting = () => getState().questions.map((one) => one.question);
+    // Not drawn anywhere yet.
+    expect([actions.answer(1, true), waiting()]).toEqual([false, [1, 2, 3]]);
+    cameUp(getState().questions);
+    now += ARMED_MS;
+    expect(actions.answer(1, true)).toBe(true);
+    // The one under it is in hand from here on, though its line was there before.
+    cameUp([getState().questions[0]!], true);
+    now += 120;
+    expect([actions.answer(2, true), waiting()]).toEqual([false, [2, 3]]);
+    // Told again, as another is drawn beside it, it has been there all the same.
+    cameUp(getState().questions);
+    now += ARMED_MS - 120;
+    expect([actions.answer(2, false, undefined, 'not now'), actions.answer(3, true), waiting()]).toEqual([true, true, []]);
+    expect(port.asked.filter((request) => request.kind === 'answer')).toMatchObject([{ question: 1, value: true }, { question: 2, value: false, words: 'not now' }, { question: 3, value: true }]);
+    clock.mockRestore();
   });
 });
 
@@ -467,7 +498,7 @@ describe('the way to the service falls', () => {
     await answers(port);
     await actions.open('a');
     port.give({ notice: 'question', ...key });
-    actions.answer(7, false, undefined, 'not today');
+    actions.giveAnswer(7, false, undefined, 'not today');
     expect(getState().questions).toEqual([]);
     await answers(attach(), { said: { questions: { questions: [key] } } });
     expect(getState().questions).toEqual([key]);
@@ -481,7 +512,7 @@ describe('the way to the service falls', () => {
     const port = attach();
     await answers(port);
     port.give({ notice: 'question', ...key });
-    actions.answer(7, true);
+    actions.giveAnswer(7, true);
     await answers(attach());
     expect(getState().questions).toEqual([]);
     expect(getState().problem).toBeUndefined();

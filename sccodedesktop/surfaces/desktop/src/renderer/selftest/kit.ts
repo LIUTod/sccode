@@ -4,6 +4,7 @@
  * and says in words what its steps and checks mean (`titles`, for the report).
  */
 
+import { isArmed } from '../answering.ts';
 import { bridge } from '../bridge.ts';
 import { follows } from '../follow.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
@@ -249,8 +250,11 @@ export const slashed = (text: string): string => text.replaceAll('\\', '/');
 
 /** Says yes to every key the session waits for, as a person pressing 批准 would. */
 export function approveAll(): void {
-  for (const question of questionsIn(getState(), getState().active)) if (question.kind === 'key') actions.answer(question.question, true);
+  for (const question of questionsIn(getState(), getState().active)) if (question.kind === 'key') actions.giveAnswer(question.question, true);
 }
+
+/** What waits in the session has been there long enough for a press to be for it. */
+export const armed = (): Promise<boolean> => until(() => questionsIn(getState(), getState().active).every((one) => isArmed(one.question)), 3000);
 
 /** Every button in the tools row that opens a small window, as the row shows them now. */
 export const toolButtons = (): string[] => [...document.querySelectorAll<HTMLButtonElement>('.tools [data-tool]')].map((button) => button.dataset['tool'] ?? '').filter((tool) => tool !== '');

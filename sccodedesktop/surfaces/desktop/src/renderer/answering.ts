@@ -67,6 +67,19 @@ export function answerOf(question: Question, given: Given): { readonly value: st
   return words !== '' ? { value: chosen, words } : { value: question.multiple === true ? chosen : chosen[0]! };
 }
 
+// ---------- a press is for what was there to be read
+
+/** So long after it came up a question is answered by a press: the second of two quick ones comes within this. */
+export const ARMED_MS = 500;
+/** When each that waits last came up where a press answers it. */
+const came = new Map<number, number>();
+/** Told by what draws them, as it does; `anew`: also of those that were drawn before, in a line or elsewhere. */
+export function cameUp(questions: readonly Question[], anew = false): void {
+  for (const { question } of questions) if (anew || !came.has(question)) came.set(question, performance.now());
+}
+/** Whether a press is for this question: made earlier, it was for what stood there before. */
+export const isArmed = (question: number): boolean => performance.now() - (came.get(question) ?? Infinity) >= ARMED_MS;
+
 // ---------- kept in the page's own storage
 
 interface Kept extends Given {
@@ -138,6 +151,7 @@ export function goOn(card: Card, after = 0): void {
  * was answered in another window) is given back by session: the words are still the person's.
  */
 export function letGoOf(gone: (question: number) => boolean): ReadonlyMap<string, string> {
+  for (const question of came.keys()) if (gone(question)) came.delete(question);
   const back = new Map<string, string>();
   const all = Object.entries(answers.get().all);
   const left = all.filter(([question]) => !gone(Number(question)));

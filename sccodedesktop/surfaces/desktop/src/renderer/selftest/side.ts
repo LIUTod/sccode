@@ -4,7 +4,7 @@ import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { modelName } from '../switches.ts';
 import { aligned } from './aligned.ts';
-import { approveAll, box, chat, keyIn, pause, present, running, typeIn, until, type AreaWalk } from './kit.ts';
+import { approveAll, armed, box, chat, keyIn, pause, present, running, typeIn, until, type AreaWalk } from './kit.ts';
 
 const text = (selector: string): string => document.querySelector(selector)?.textContent ?? '';
 /** Those that wait, each in its line; the one in hand by its place. */
@@ -248,8 +248,10 @@ export const walk: AreaWalk = {
     await step('side-folded', [['side-fold-line', () => present('.capsule .ask-fold') && !present('.capsule .ask')], ['side-fold-controls', () => present('.capsule .controls .round')]]);
     click('.capsule .ask-fold');
     await until(() => present('.capsule .ask'), 2000);
+    await armed();
     keyIn('Enter');
     await until(() => text('.capsule .ask .file-head .path').includes('config.ts'), 5000);
+    await armed();
     keyIn('Enter');
     await until(() => !running(), 20_000);
     const work = all('.stretch').at(-1);
@@ -334,10 +336,12 @@ export const walk: AreaWalk = {
     await until(() => present('.capsule .waits'), 3000);
     for (const _ of [1, 2]) {
       const now = waiting();
+      await armed();
       keyIn('Escape');
       await until(() => waiting() < now, 3000);
     }
     await until(() => present('.capsule .ask .opt'), 3000);
+    await armed();
     keyIn('Escape');
     await until(() => !running(), 20_000);
     await step('side-refused', [['side-in-line', () => aligned('.chat')], ['side-refused-count', () => all('.msg.work .step-no').at(-1)?.textContent === '3 步已拒绝' && (all('.msg.work .step-no').at(-1)?.getAttribute('title') ?? '').split('\n').length === 3]]);

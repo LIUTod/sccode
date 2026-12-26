@@ -5,7 +5,7 @@
 
 import { bridge } from '../bridge.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
-import { approveAll, box, pause, present, running, typeIn, until, type AreaWalk } from './kit.ts';
+import { approveAll, armed, box, pause, present, running, typeIn, until, type AreaWalk } from './kit.ts';
 
 const waiting = (): readonly number[] => questionsIn(getState(), getState().active).map((one) => one.question);
 /** A key in the input as the keyboard gives it, held until it has come as often as `times`. */
@@ -23,6 +23,12 @@ export const walk: AreaWalk = {
     'pressed-paged-second': '拒絕的是第二項，第一項和第三項還在等',
     'pressed-held': '按住 Enter：只批准了一張',
     'pressed-held-one': '下一張還在等',
+    'pressed-twice': '三項待批准，快速連按兩次 Enter',
+    'pressed-twice-one': '只批准了第一項，後兩項還在等',
+    'pressed-twice-no': '再快速連按兩次 Esc',
+    'pressed-twice-no-one': '只拒絕了第二項，最後一項還在等',
+    'pressed-twice-then': '隔一會兒按一次 Enter',
+    'pressed-twice-last': '最後一項也有了回答',
     'pressed-composing': '輸入法組字時按 Esc',
     'pressed-composing-shown': '組字的字母在輸入框裡',
     'pressed-composing-kept': '兩張卡片都還在等',
@@ -47,6 +53,7 @@ export const walk: AreaWalk = {
     document.querySelector<HTMLButtonElement>('.capsule .wait-one:nth-child(2) .wait-line')?.click();
     await until(() => present('.capsule .wait-one.on:nth-child(2)'), 2000);
     box()?.focus();
+    await armed();
     await pressed('Escape');
     await until(() => waiting().length < 3, 3000);
     await step('pressed-paged', [['pressed-paged-second', () => second !== undefined && waiting().join() === [first, third].join()]]);
@@ -69,6 +76,24 @@ export const walk: AreaWalk = {
     await step('pressed-held', [['pressed-held-one', () => waiting().length === 1]]);
     await ended();
 
+    // Two presses, each let go: the second comes before the card under the first one has been read.
+    const twice = async (key: string): Promise<void> => (await pressed(key), await pause(80), await pressed(key), await pause(300));
+    await actions.send('side: check');
+    await until(() => waiting().length === 3 && present('.capsule .ask .cmd'), 10_000);
+    const [, under, last] = waiting();
+    box()?.focus();
+    await armed();
+    await twice('Enter');
+    await step('pressed-twice', [['pressed-twice-one', () => waiting().join() === [under, last].join()]]);
+    await armed();
+    await twice('Escape');
+    await step('pressed-twice-no', [['pressed-twice-no-one', () => waiting().join() === String(last)]]);
+    await armed();
+    await pressed('Enter');
+    await until(() => waiting().length === 0, 3000);
+    await step('pressed-twice-then', [['pressed-twice-last', () => waiting().length === 0]]);
+    await ended();
+
     await actions.send('提问：两个');
     await until(() => present('.capsule.answer .ask'), 10_000);
     const its = getState().active;
@@ -78,9 +103,9 @@ export const walk: AreaWalk = {
     await pause(300);
     await step('pressed-number', [['pressed-number-tab', () => getState().active === getState().tabs[0]], ['pressed-number-kept', () => getState().questions.some((one) => one.question === asked[0])]]);
     actions.activate(its);
-    for (const question of waiting()) actions.answer(question, null);
+    for (const question of waiting()) actions.giveAnswer(question, null);
     await until(() => waiting().length === 1 && waiting()[0] !== asked[0], 5000);
-    for (const question of waiting()) actions.answer(question, null);
+    for (const question of waiting()) actions.giveAnswer(question, null);
     await until(() => !running(), 20_000);
 
     await actions.send('side: long work');

@@ -49,7 +49,7 @@ export const walk: AreaWalk = {
     const through = async (): Promise<void> => {
       await until(running, 5000);
       await until(() => {
-        for (const one of questionsIn(getState(), getState().active)) if (one.kind === 'key') actions.answer(one.question, true, 'session');
+        for (const one of questionsIn(getState(), getState().active)) if (one.kind === 'key') actions.giveAnswer(one.question, true, 'session');
         return !running();
       }, 40_000);
     };
@@ -96,7 +96,7 @@ export const walk: AreaWalk = {
     const card = (): string => document.querySelector('.capsule .ask')?.textContent ?? '';
     const shown = (what: string): Promise<boolean> => until(() => card().includes(what), 10_000);
     const yes = (): void => {
-      for (const one of questionsIn(getState(), getState().active)) if (one.kind === 'key') actions.answer(one.question, true);
+      for (const one of questionsIn(getState(), getState().active)) if (one.kind === 'key') actions.giveAnswer(one.question, true);
     };
     await actions.send('步骤：密钥文件');
     await shown('修改密钥文件');

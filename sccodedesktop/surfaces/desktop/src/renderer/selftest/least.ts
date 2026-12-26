@@ -81,7 +81,7 @@ export const walk: AreaWalk = {
     await until(() => present('.capsule.answer .ask'), 10_000);
     await seen('least-question');
     for (let left = 4; left > 0 && running(); left -= 1) {
-      for (const one of getState().questions) actions.answer(one.question, null);
+      for (const one of getState().questions) actions.giveAnswer(one.question, null);
       await until(() => !running(), 4000);
     }
 

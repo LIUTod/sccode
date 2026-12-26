@@ -208,7 +208,7 @@ export function Pager({ card, cards, row }: { readonly card: Card; readonly card
   const at = cards.indexOf(card);
   const go = (to: number): void => {
     const next = cards[to];
-    if (next !== undefined) looking.set({ question: next.id });
+    if (next !== undefined) pick(next);
   };
   const step = (by: 1 | -1, name: string) => (
     <button type="button" className="icon" aria-label={name} title={name} disabled={cards[at + by] === undefined} onClick={() => go(at + by)}>
@@ -225,6 +225,18 @@ export function Pager({ card, cards, row }: { readonly card: Card; readonly card
 }
 /** The one gone to; none: the first that waits. */
 const looking = live<{ readonly question?: number | undefined }>({});
+/** The one the person has gone to from the line it had in the list: they have read of it, and the next press is for it. */
+let picked: number | undefined;
+/** Whether the card that comes up now is that one; asked once. */
+export const isPicked = ({ id }: Card): boolean => {
+  const its = picked === id;
+  picked = undefined;
+  return its;
+};
+const pick = ({ id }: Card): void => {
+  picked = id;
+  looking.set({ question: id });
+};
 /** To the card of one of those that wait, open: from where it is said that it waits. */
 export const lookAt = (question: number): void => {
   looking.set({ question });
@@ -234,7 +246,7 @@ export const lookAt = (question: number): void => {
 export function lookAlong(cards: readonly Card[], from: Card, by: 1 | -1): void {
   const keys = cards.filter((one) => one.kind === 'key');
   const next = keys[keys.indexOf(from) + by];
-  if (next !== undefined) looking.set({ question: next.id });
+  if (next !== undefined) pick(next);
 }
 /** Those that waited when they were last drawn, in their order. */
 let listed: readonly number[] = [];
@@ -304,7 +316,7 @@ function Waiting({ card, project, mixed, askers, together }: { readonly card: Ca
   const whole = [said, key?.page?.address, key?.page?.shown, danger === undefined ? undefined : consequence(danger).said].filter((one) => one !== undefined).join('\n');
   return (
     <li className="wait-one" data-with={together ? '' : undefined}>
-      <button type="button" className="wait-line" title={whole} onClick={() => lookAt(question.question)}>
+      <button type="button" className="wait-line" title={whole} onClick={() => (pick(card), unfoldCard())}>
         {key !== undefined && key.what !== 'other' ? <InLine command={said} /> : <span className="ell">{said}</span>}
         {change === undefined ? null : <ChangeSaid change={change} />}
         <span className="wait-end">

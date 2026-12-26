@@ -17,8 +17,8 @@ import type { Attachment } from '@sccode/session/protocol';
 import { AlongsideLine } from './alongsideline.tsx';
 import { CopyLine } from './copies.tsx';
 import { AnswerCard } from './answercard.tsx';
-import { cardsOf, type Card } from './answering.ts';
-import { COMMAND_ENTER, COMMAND_SHIFT_ENTER, KeyCard, lookAlong, useFolded, useLookedAt } from './approve.tsx';
+import { cameUp, cardsOf, type Card } from './answering.ts';
+import { COMMAND_ENTER, COMMAND_SHIFT_ENTER, isPicked, KeyCard, lookAlong, useFolded, useLookedAt } from './approve.tsx';
 import { countOf, type Row, placed } from './approving.ts';
 import { AsideCard } from './aside.tsx';
 import { asides, useTalk } from './asides.ts';
@@ -151,6 +151,11 @@ export function Composer() {
     shown = card;
     return () => void (shown = undefined);
   }, [card]);
+  // From when a press may answer each: those that wait, as they come, and the one in hand from when it is open.
+  useLayoutEffect(() => cameUp(keys), [keys]);
+  useLayoutEffect(() => {
+    if (card !== undefined && !isPicked(card)) cameUp(card.questions, true);
+  }, [card?.id]);
   const danger = (waiting?.questions[0].dangers ?? []).length > 0;
   const input = useRef<HTMLTextAreaElement>(null);
   /** Whether there are words, and whether they are a command: looked at whenever they change. */
@@ -898,10 +903,9 @@ export function Composer() {
               if (means === 'nothing' || event.repeat) return;
               if (means === 'take') return page === undefined ? undefined : void takePage(page);
               if (key === undefined) return;
-              if (means === 'approve' || means === 'approve-session') return actions.answer(key.question, true, means === 'approve' ? undefined : 'session');
+              if (means === 'approve' || means === 'approve-session') return void actions.answer(key.question, true, means === 'approve' ? undefined : 'session');
               // The words are why not: they go back with it.
-              write('');
-              actions.answer(key.question, false, undefined, words);
+              if (actions.answer(key.question, false, undefined, words)) write('');
             }
           }}
         />

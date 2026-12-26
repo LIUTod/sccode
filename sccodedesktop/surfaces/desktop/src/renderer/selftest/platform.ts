@@ -263,7 +263,7 @@ export const walk: AreaWalk = {
     // What other areas left waiting or at work is ended first: the tray counts every session.
     const settle = async (): Promise<void> => {
       const busy = (): string[] => getState().tabs.filter((id) => getState().sessions[id]?.running === true);
-      for (const question of getState().questions) actions.answer(question.question, question.kind === 'key' ? false : null);
+      for (const question of getState().questions) actions.giveAnswer(question.question, question.kind === 'key' ? false : null);
       for (const id of busy()) {
         actions.activate(id);
         actions.stop();

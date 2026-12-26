@@ -35,7 +35,7 @@ function sendAll({ questions }: Card): void {
 /** The question looked at is passed over. Alone, that is its answer; among others it is sent with them. */
 export function passOver(card: Card): void {
   const question = card.questions[placeOf(card)]!;
-  if (card.questions.length === 1) return actions.answer(question.question, null);
+  if (card.questions.length === 1) return void actions.answer(question.question, null);
   give(question, { ...givenTo(question), skipped: true });
   goOn(card);
 }
@@ -101,7 +101,7 @@ export function AnswerCard({ card, cards, row, beside }: { readonly card: Card; 
     const before = givenTo(question);
     if (quick) {
       const { value, words } = answerOf(question, { chosen: [option], words: before.words });
-      return actions.answer(question.question, value, undefined, words);
+      return void actions.answer(question.question, value, undefined, words);
     }
     give(question, press(before, question, option));
     // The first answer of a question that takes one goes on to the next; a change of it stays, to be looked at.

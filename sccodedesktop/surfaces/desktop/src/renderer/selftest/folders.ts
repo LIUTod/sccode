@@ -160,7 +160,7 @@ export const walk: AreaWalk = {
     const last = questionsIn(getState(), now().id)[0];
     await pause(200);
     await step('folders-asked', [['asked-shown', () => last !== undefined || now().lines.some((line) => line.kind === 'gate' && line.allow && line.rule !== 'writable')], ['asked-fits', () => last === undefined || cardFits()]]);
-    if (last !== undefined) actions.answer(last.question, false);
+    if (last !== undefined) actions.giveAnswer(last.question, false);
     await until(() => !running(), 20_000);
 
     await slashPick('add-dir');

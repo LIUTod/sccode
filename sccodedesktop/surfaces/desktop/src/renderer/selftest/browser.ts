@@ -87,7 +87,7 @@ async function asked({ step }: Walk): Promise<void> {
       const one = waiting()[0];
       if (one === undefined) return false;
       if (one.text.includes(what)) return present('.capsule .ask .page-act');
-      actions.answer(one.question, true);
+      actions.giveAnswer(one.question, true);
       return false;
     }, 30_000);
   };

@@ -764,7 +764,7 @@ export const walk: AreaWalk = {
       ['talk-wait-still', () => present('.step-wait .dot') && getComputedStyle(document.querySelector('.step-wait .dot')!, '::after').display === 'none'],
     ]);
     // A yes that is kept leaves a line of its own.
-    for (const question of getState().questions) if (question.session === getState().active && question.kind === 'key') actions.answer(question.question, true, 'session');
+    for (const question of getState().questions) if (question.session === getState().active && question.kind === 'key') actions.giveAnswer(question.question, true, 'session');
     await until(() => /\d/.test([...document.querySelectorAll('.turn-line[data-as="thinking"] .step-time')].at(-1)?.textContent ?? ''), 10_000);
     // Looked at as it is seen: on a slow computer the thinking is over by the time its picture is taken.
     const inRow = present('.turn-line[data-as="thinking"] .object') && !present('.thought');

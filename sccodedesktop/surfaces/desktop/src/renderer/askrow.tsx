@@ -6,9 +6,9 @@
  * workbench's stage (`stage.tsx`), and in the small window of the system's bar.
  */
 
-import { useRef, type MouseEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, type MouseEvent, type PointerEvent } from 'react';
 
-import { answerOf, type Card } from './answering.ts';
+import { answerOf, ARMED_MS, cameUp, type Card } from './answering.ts';
 import { KeySaid, lookAt } from './approve.tsx';
 import { askedFor, KEY_WHAT } from './approving.ts';
 import { WAITING_DOTS, WAITING_TAGS, type WaitingRow } from './benchrows.ts';
@@ -33,8 +33,6 @@ async function goTo(row: WaitingRow): Promise<void> {
   if (row.card !== undefined) lookAt(row.card.id);
 }
 
-/** Shown a moment ago, a press on its keys was meant for what stood there before: it does nothing. */
-const ARMED_MS = 500;
 /** When an answer was last given in any of them, and where: what is answered makes room, and the next stands under the pointer for the second press of two. */
 let given = { at: -ARMED_MS, x: 0, y: 0 };
 /** A press that has a place: of a pointer, not of a key. */
@@ -51,20 +49,21 @@ const came = ({ clientX, clientY }: PointerEvent): void => {
 /** What is asked, and its answers: in a row of the lists, and in a card of the workbench's stage. `gone`: it is answered, and the row stands still for now. */
 export function AskBody({ row, project, gone = false, stage = false, leave }: { /** In a card of the stage, which is as high as it is: what is asked is scrolled in it. */ readonly stage?: boolean; readonly row: WaitingRow; readonly project: string; readonly gone?: boolean; readonly leave?: (() => void) | undefined }) {
   const said = answered.use((now) => now.said[row.key]);
-  const shown = useRef(performance.now());
   const { card } = row;
+  useLayoutEffect(() => {
+    if (card !== undefined && !gone) cameUp(card.questions, true);
+  }, [card?.id, gone]);
   const question = card?.questions[0];
   const key = card?.kind === 'key' ? question : undefined;
   const danger = (key?.dangers ?? []).length > 0;
   const quick = card === undefined ? [] : answersOf(card);
-  const give = (event: MouseEvent<HTMLButtonElement>, words: string, send: () => void): void => {
+  const give = (event: MouseEvent<HTMLButtonElement>, words: string, send: () => boolean): void => {
     const now = performance.now();
-    if (now - Math.max(shown.current, cameUnder, again(event) ? given.at : -ARMED_MS) < ARMED_MS) return;
+    if (now - Math.max(cameUnder, again(event) ? given.at : -ARMED_MS) < ARMED_MS || !send()) return;
     given = { at: now, x: event.clientX, y: event.clientY };
     // The buttons go with the answer: the keys stay with what it was about.
     event.currentTarget.closest('.b-ask, .st-card')?.querySelector<HTMLElement>('.b-title, .st-name')?.focus({ preventScroll: true });
     answered.set((had) => ({ said: { ...had.said, [row.key]: words } }));
-    send();
   };
   const asked = key === undefined ? <p className="b-why">{card?.kind === 'answer' && card.questions.length === 1 ? question!.text : row.why}</p> : <KeySaid question={key} project={project} />;
   return (

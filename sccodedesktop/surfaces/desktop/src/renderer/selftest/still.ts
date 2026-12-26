@@ -7,7 +7,7 @@
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { approveAll, atEnd, box, chat, keyIn, pause, present, press, running, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
+import { approveAll, armed, atEnd, box, chat, keyIn, pause, present, press, running, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 
 const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
@@ -156,7 +156,7 @@ async function through({ step }: Walk, by: 'system' | 'here'): Promise<void> {
     await actions.choose('mode', 'careful');
     say('提问：两个');
     await until(() => present('.capsule .ask .opt'), 10_000);
-    await pause(300);
+    await armed();
     keyIn('1');
     await pause(1200);
     keyIn('Escape');
