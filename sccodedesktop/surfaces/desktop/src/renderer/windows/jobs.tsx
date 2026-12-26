@@ -12,6 +12,7 @@ import { settled } from '../ansi.ts';
 import { clock } from '../clock.ts';
 import { Empty, Hint, Segmented } from '../controls.tsx';
 import { t } from '../i18n.ts';
+import { useKept } from '../kept.ts';
 import { Inked, Output } from '../printed.tsx';
 import { useSeconds } from '../still.ts';
 import { actions, useStore } from '../store.ts';
@@ -58,7 +59,9 @@ function StopButton({ job, now }: { readonly job: Job; readonly now: number }) {
 }
 
 function Row({ job, now, elsewhere }: { readonly job: Job; readonly now: number; /** Shown among other sessions': the session it is in. */ readonly elsewhere: string | undefined }) {
-  const [open, setOpen] = useState(false);
+  const name = `job:${job.member?.session ?? job.session}:${job.id}`;
+  // Kept by its name: a command that ends goes from one list to the other, and what was opened stays open.
+  const [open, setOpen] = useKept(name, false);
   const running = job.ended === undefined;
   const { word, bad } = endingOf(job);
   const last = useMemo(() => settled(job.tail).replace(/\s+$/, '').split('\n').slice(running ? -3 : -1).join('\n'), [job.tail, running]);
@@ -85,7 +88,7 @@ function Row({ job, now, elsewhere }: { readonly job: Job; readonly now: number;
         {open ? (
           <>
             {job.command.trim().includes('\n') ? <pre className="given">{job.command.trim()}</pre> : null}
-            <Output name={`job:${job.member?.session ?? job.session}:${job.id}`} text={job.tail} live={running} source={job.bytes > new TextEncoder().encode(job.tail).length ? { session: job.member?.session ?? job.session, job: job.id } : undefined} />
+            <Output name={name} text={job.tail} live={running} source={job.bytes > new TextEncoder().encode(job.tail).length ? { session: job.member?.session ?? job.session, job: job.id } : undefined} />
             {job.tail.trim() === '' && job.moved !== 'left' ? <p className="step-note">{t('没有输出')}</p> : null}
           </>
         ) : last === '' ? null : (
