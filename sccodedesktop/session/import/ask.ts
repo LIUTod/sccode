@@ -1,6 +1,7 @@
 /** Asking the thread that reads what was had elsewhere (`thread.ts`): started when first asked, and let go, with the copies it made, once nothing has been asked for a while. */
 
 import { rmSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
@@ -34,11 +35,18 @@ export function openElsewhere(setup: DeskSetup, quietMs: number = QUIET_MS): Els
     waiting.clear();
     if (was === undefined) return;
     await was.worker.terminate();
-    rmSync(was.copies, { recursive: true, force: true });
+    // What is still held (Windows, for a moment after the thread) goes the next time one is started.
+    await rm(was.copies, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
   };
   const start = (): Worker => {
     // What a run that ended suddenly left behind.
-    if ((started += 1) === 1) rmSync(setup.copies, { recursive: true, force: true });
+    if ((started += 1) === 1) {
+      try {
+        rmSync(setup.copies, { recursive: true, force: true });
+      } catch {
+        // Held by something: it is only in the way of the disk's room, not of reading.
+      }
+    }
     // A folder for each thread: one that is just ending may still hold its own.
     const copies = join(setup.copies, String(started));
     const worker = new Worker(new URL('./thread.ts', import.meta.url), { workerData: { ...setup, copies } satisfies DeskSetup, name: 'sccode import' });

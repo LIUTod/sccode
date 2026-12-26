@@ -1,6 +1,6 @@
 /** Bringing conversations in without the catalogue of other agents, and with many and large files; nothing there is changed. */
 
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -41,6 +41,36 @@ describe('the desk', () => {
     await expect(desk.whole('made-up', '../../outside.jsonl')).rejects.toThrow('no longer there');
     expect((await desk.whole('made-up', 'projects/shop/good.jsonl')).markdown).toContain('**Agent:** Done.');
     expect(statSync(file)).toMatchObject({ mtimeMs: before.mtimeMs, size: before.size, ino: before.ino });
+  });
+
+  // On Windows a file that was open a moment ago; here, one in a folder nothing may be taken from.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('its copies, where they cannot be taken away just now, stop nothing: they go the next time', async () => {
+    const one = person('held', { 'good.jsonl': said('A request') + said('Done.', 'assistant') });
+    const copies = join(root, 'held-copies');
+    const shut = join(copies, '1', 'shut');
+    const open = (): ReturnType<typeof openElsewhere> => openElsewhere({ old: join(root, 'none'), person: one, copies, agents });
+    const hold = (): void => {
+      mkdirSync(shut, { recursive: true });
+      writeFileSync(join(shut, 'copy.db'), '');
+      chmodSync(shut, 0o500);
+    };
+    const first = open();
+    await first.sources();
+    hold();
+    try {
+      await first.close();
+      expect(existsSync(shut)).toBe(true);
+      const second = open();
+      expect((await second.list('made-up')).entries).toHaveLength(1);
+      chmodSync(shut, 0o700);
+      await second.close();
+    } finally {
+      if (existsSync(shut)) chmodSync(shut, 0o700);
+    }
+    const third = open();
+    await third.sources();
+    expect(existsSync(shut)).toBe(false);
+    await third.close();
   });
 
   it('5,000 files and one of 64 MB are read by a thread of their own: the service is not held up', async () => {
