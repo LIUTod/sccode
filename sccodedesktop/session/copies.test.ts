@@ -179,6 +179,36 @@ describe('brought to the project', () => {
     expect([has(top, 'b.txt'), has(top, 'c.txt'), has(top, 'new.txt')]).toEqual(['person\n', 'C\n', 'person\n']);
   });
 
+  it('a folder made where a file was; a file the person put where a folder was is not written over, and what has no place there is said', async () => {
+    const { top, its, begin, again, putIn, has } = setup({ docs: 'one file\n', 'lib/a.txt': 'a\n', 'lib/b.txt': 'b\n' });
+    const copy = await begin();
+    rmSync(join(copy.folder, 'docs'));
+    putIn(copy.folder, 'docs/one.txt', '1\n');
+    expect(await its.bring(again(copy))).toMatchObject({ ok: true });
+    expect(has(top, 'docs/one.txt')).toBe('1\n');
+    putIn(copy.folder, 'lib/a.txt', 'A\n');
+    rmSync(join(top, 'lib'), { recursive: true });
+    writeFileSync(join(top, 'lib'), 'their words\n');
+    expect(await its.look(again(copy))).toMatchObject({ there: true });
+    expect(await its.bring(again(copy))).toEqual({ ok: false, why: 'conflicts', paths: ['lib/a.txt'] });
+    expect(has(top, 'lib')).toBe('their words\n');
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a folder made where a file was, and then a file that cannot be written: the project is as it was', async () => {
+    const { top, its, begin, putIn, has } = setup({ docs: 'one file\n', 'shut/a.txt': 'a\n' });
+    const copy = await begin();
+    rmSync(join(copy.folder, 'docs'));
+    putIn(copy.folder, 'docs/deep/one.txt', '1\n');
+    putIn(copy.folder, 'shut/new.txt', 'new\n');
+    chmodSync(join(top, 'shut'), 0o555);
+    try {
+      expect(await its.bring(copy)).toMatchObject({ ok: false, why: 'git' });
+    } finally {
+      chmodSync(join(top, 'shut'), 0o755);
+    }
+    expect([has(top, 'docs'), readdirSync(join(top, 'shut'))]).toEqual(['one file\n', ['a.txt']]);
+  });
+
   it('a file of the project saved while it is worked out: nothing is touched, and it is said which; asked again, both are there', async () => {
     const { root, home, top, begin, again, putIn, has } = setup({ 'a.txt': lines(), 'b.txt': 'b\n' });
     const copy = await begin();

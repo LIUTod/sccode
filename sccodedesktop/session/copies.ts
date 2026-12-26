@@ -18,6 +18,7 @@ import { linksIn, linkText, nestedOf, passingBy, renameOver, STAGED, type Home }
 import { inside, real } from '@sccode/hands';
 
 import { standingTurns } from './byhand.ts';
+import { foundAt } from './fileside.ts';
 import { LOOK, LOOK_ENV, oneAtATime, oneThread, passingOver } from './gitlook.ts';
 import { onlyHere, REMADE, unlinked, type OnlyHere } from './onlyhere.ts';
 import type { Unknown } from './programs.ts';
@@ -300,7 +301,7 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
     const found = new Map<string, Entry | 'folder'>();
     const files: { readonly path: string; readonly mode: string }[] = [];
     for (const path of paths) {
-      const its = lstatSync(join(top, path), { throwIfNoEntry: false });
+      const its = foundAt(join(top, path));
       if (its === undefined) continue;
       if (its.isSymbolicLink()) found.set(path, { mode: LINK, blob: words(await must(top, ['hash-object', '--stdin'], { input: linkText(join(top, path)) })) });
       else if (its.isFile()) files.push({ path, mode: runs(its) ? '100755' : '100644' });
@@ -344,9 +345,15 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
         if (!inside(real(dirname(to)), top)) throw new Error(`${path} would be written outside the project`);
         const had = lstatSync(to, { throwIfNoEntry: false });
         const before = had === undefined ? undefined : had.isSymbolicLink() ? { link: readlinkSync(to) } : { bytes: readFileSync(to), mode: had.mode };
+        /** The first of the folders made for it. */
+        let made: string | undefined;
         back.push(() => {
           rmSync(to, { force: true });
-          if (before === undefined) return;
+          if (before === undefined) {
+            // A file may have stood where they are.
+            if (made !== undefined) for (let folder = dirname(to); inside(folder, made); folder = dirname(folder)) rmdirSync(folder);
+            return;
+          }
           mkdirSync(dirname(to), { recursive: true });
           if ('link' in before) symlinkSync(before.link!, to);
           else {
@@ -365,7 +372,7 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
           }
           continue;
         }
-        mkdirSync(dirname(to), { recursive: true });
+        made = mkdirSync(dirname(to), { recursive: true });
         if (is.mode === LINK) {
           rmSync(to, { force: true });
           symlinkSync(readlinkSync(from), to);
@@ -484,7 +491,7 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
       const last = ({ path, now: is }: Changed): Entry | undefined | null => (before === undefined ? null : before.has(path) ? before.get(path) : is);
       /** A file of the project as it was looked at: saved since, it is another. */
       const mark = (path: string): string => {
-        const own = lstatSync(join(copy.top, path), { throwIfNoEntry: false });
+        const own = foundAt(join(copy.top, path));
         return own === undefined ? '' : [own.ino, own.size, own.mtimeMs].join(':');
       };
       const looked = new Map(files.map(({ path }) => [path, mark(path)] as const));
@@ -494,6 +501,8 @@ export function copies({ home, run, now = () => new Date(), platform = process.p
       for (const change of files) {
         const { path, was, now: is } = change;
         const own = ours.get(path);
+        // Gone in the copy, and a folder in its place in the project: no file is there either.
+        if (own === 'folder' && is === undefined && was?.mode !== '160000') continue;
         if (own === 'folder' || is?.mode === '160000' || was?.mode === '160000') {
           met.push(path);
           continue;
