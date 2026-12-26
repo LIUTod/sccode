@@ -73,6 +73,10 @@ export function BrowserWindow({ session: id }: { readonly session: string }) {
   const start = view !== undefined && (fresh || front === undefined);
   const shown = start ? undefined : front;
   const beside = shown === undefined || second === shown.page ? undefined : all.find((page) => page.page === second);
+  // The steps stand over a page: where none is shown there is nothing of them for Escape to put away.
+  useEffect(() => {
+    if (start && deck) toggleSteps();
+  }, [start, deck]);
 
   // Looked at while a page is shown here: its picture is made for this window's room.
   const looks = connected && shown !== undefined && room !== undefined;
