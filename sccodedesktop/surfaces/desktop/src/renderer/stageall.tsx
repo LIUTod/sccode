@@ -39,7 +39,7 @@ interface CardProps {
 }
 const One = memo(function One({ session, rows, at, named, point, most, look, tell }: CardProps) {
   const card = useCard(session, rows);
-  const { title, where, state, dot, word, slim, steps, person, ask, fact, share, since, before, over, at: stood, stops, said, files } = card;
+  const { title, where, state, dot, word, slim, steps, rests, person, ask, crew, fact, share, since, before, over, at: stood, stops, said, files } = card;
   const project = useStore((all) => all.summaries.find((one) => one.id === session)?.project ?? '');
   useEffect(() => tell(card));
   /** Words written at the foot go here. */
@@ -118,7 +118,7 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
           ) : (
             <div className="st-mid">
               <SaidLast said={person} />
-              {steps.length === 0 ? <p className="st-word">{word === t('运行中') ? t('正在生成回复') : word}</p> : <Steps steps={steps} live project={project} most={most} />}
+              {steps.length === 0 ? <p className="st-word">{rests}</p> : <Steps steps={steps} live project={project} most={most} />}
             </div>
           )}
           <footer>
@@ -128,7 +128,12 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
               </span>
             )}
             {ask === undefined ? null : <SaidLast said={person} />}
-            {fact === undefined ? null : <span className="num ell">{fact}</span>}
+            {fact === undefined && crew === undefined ? null : (
+              <span className="num ell st-far">
+                {crew === undefined ? null : <span>{crew}</span>}
+                {fact === undefined ? null : <span>{crew === undefined ? fact : ` · ${fact}`}</span>}
+              </span>
+            )}
             {card.tokens === 0 ? null : <Wheel n={card.tokens} />}
           </footer>
         </div>

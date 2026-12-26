@@ -53,6 +53,7 @@ export const words: Readonly<Record<string, string>> = {
   正在生成回复: 'Writing a reply',
   '等待模型服务，{time} 重试': 'Waiting for the model service, retrying at {time}',
   '{n} 个成员运行中': '{n} {n|member|members} running',
+  '{n} 个成员排队中': '{n} {n|member|members} queued',
   '{n} 条后台命令': '{n} background {n|command|commands}',
   '已中断|session': 'Interrupted',
   '任务|window': 'Tasks',

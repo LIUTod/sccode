@@ -61,7 +61,23 @@ describe('a session among all of them', () => {
   it('members: what each is at, under its name; a scheduled task is said to be one; more than one question are counted', () => {
     const crew = [member('Ada', { lately: [step('m1', 'edit', { path: 'b.ts' })] as never }), member('Bo', { working: false })];
     const its = card({ ...turn, members: { working: 1, all: 2 } }, { crew });
-    expect([its.steps.map((one) => [one.who, one.call.id]), its.fact]).toEqual([[['Ada', 'm1']], '2 个成员']);
+    expect([its.steps.map((one) => [one.who, one.call.id]), its.crew, its.fact, its.rests]).toEqual([[['Ada', 'm1']], '2 个成员', undefined, undefined]);
+    // Beside a list or a goal as well: not each of them has a line on the card.
+    const ten = Array.from({ length: 10 }, (_, n) => member(`T${String(n)}`, { lately: [step(`t${String(n)}`, 'shell', { command: 'date' })] as never }));
+    const all = card({ ...turn, todo: { done: 1, all: 4 }, members: { working: 10, all: 10 } }, { crew: ten });
+    expect([all.steps.length, all.crew, all.fact, all.share]).toEqual([3, '10 个成员', '待办 1/4', 0.25]);
+    const goal = { text: 'Cover it', state: 'active', budget: { turns: 40 }, used: { turns: 14, minutes: 372, tokens: 1_276_000 }, worked: 22_000 };
+    const pursued = card({ ...turn, goal, members: { working: 10, all: 10 } }, { crew: ten });
+    expect([pursued.crew, pursued.fact]).toEqual(['10 个成员', '目标 · 14/40 轮']);
+  });
+  it('members that have done nothing yet: they wait in line for those of other sessions, or are to begin', () => {
+    const crew = (inLine: number) => Array.from({ length: 10 }, (_, n) => member(`T${String(n)}`, { lately: [], ...(n < inLine ? { inLine: true } : {}) } as never));
+    const said = (inLine: number) => {
+      const its = card({ ...turn, members: { working: 10, all: 10 } }, { crew: crew(inLine) });
+      return [its.rests, its.now?.words];
+    };
+    expect([said(10), said(4)]).toEqual([['10 个成员排队中', '10 个成员排队中'], ['等待 10 个成员', '等待 10 个成员']]);
+    expect([card(turn).rests, card({ jobs: 1, behind: { command: 'node a.mjs', began: SINCE } }).rests]).toEqual(['正在生成回复', undefined]);
     expect(card({ turn: { ...turn.turn, by: 'schedule' } }).fact).toBe('定时任务');
     const asks = card(turn, { rows: [key(undefined), key('Ada', 'q2')] });
     expect([asks.state, asks.ask?.key, asks.fact]).toEqual(['waiting', 'q1', '另有 1 项待处理']);

@@ -81,6 +81,7 @@ export const walk: AreaWalk = {
     'stage-answer': '在卡裡批准或拒絕', 'answer-under': '鍵自己挪到指針下面時按到的，不算', 'answer-there': '按了之後那張卡不再等', 'stage-still': '減少動態：沒有東西自己動，數字照樣更新', 'still-counts': '數字還在變',
     'stage-beside': '並排時等回答的卡', 'beside-flat': '這時候是並排的', 'beside-level': '底行都在同一條線，等回答的也是', 'beside-words': '每個選項的字都看得完整', 'beside-lists': '下面的列表：每行的字和標題同一條左邊，開關和標題右邊的鍵同一條右邊',
     'stage-within': '看其中一個', 'within-in': '進去了', 'within-row': '上面那一行和剛才一樣高，標題沒有挪', 'within-keys': '「全部会话」和其他會話的鍵同一條上邊',
+    'stage-crews': '三個會話各有十個成員', 'crews-cards': '一個會話還是一張卡，列出成員在做的，還沒輪到的寫排隊', 'crews-told': '寫著一共幾個成員，看得完整', 'stage-crews-rows': '再多兩個會話，改成一行一個', 'crews-rows': '每行最多寫一個成員', 'stage-crews-within': '按其中一個', 'crews-ten': '十個成員都列著',
     'stage-none': '都結束了', 'none-last': '最近的那一個還在，寫着結果', 'stage-goes-on': '標籤已經關掉的會話，在工作台上繼續', 'goes-on-works': '它又在運行', 'goes-on-no-tab': '沒有多出標籤，還在工作台',
   },
   async run({ step }) {
@@ -347,5 +348,35 @@ export const walk: AreaWalk = {
     actions.activate(BENCH);
     await pause(800);
     await step('stage-none', [['none-last', () => present('.st-box')], ['all-in-line', () => aligned('.b-above')]]);
+
+    // Each with ten members at work: still a card each, and the ten of them one press away.
+    await sizeTo(1440, 900);
+    const crews: string[] = [];
+    for (const what of ['升级依赖', '核对文案', '整理测试']) crews.push(await begin(`stage: crew ${what}`, 'trust'));
+    actions.activate(BENCH);
+    // As many are at work as this computer has room for: those of the first come first, and the others say that they wait.
+    const goesOnIn = (one: string): boolean => all(`${card(one)} .st-steps li`).length > 0 || /^(10 个成员排队中|等待 10 个成员)$/.test(words(`${card(one)} .st-word`));
+    const tens = await until(() => crews.every((one) => /10 个成员/.test(words(`${card(one)} .st-far`)) && goesOnIn(one)) && all('.st-card .st-steps li').length >= 2, 20_000);
+    await pause(900);
+    /** What is seen of the foot is whole. */
+    const told = (one: string): boolean => {
+      const line = document.querySelector(`${card(one)} .st-far`)!;
+      const [crew] = line.children as unknown as HTMLElement[];
+      return crew?.textContent === '10 个成员' && ([...line.children] as HTMLElement[]).every((its) => its.scrollWidth <= its.clientWidth) && crew.getBoundingClientRect().bottom <= line.getBoundingClientRect().bottom + 1;
+    };
+    await step('stage-crews', [['crews-cards', () => tens && crews.every((one) => all(card(one)).length === 1 && goesOnIn(one))], ['crews-told', () => crews.every(told)], ['beside-flat', flat], ['few-level', level], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
+    await sizeTo(...was);
+    const more = [await begin('stage: steps 核对三处配置说明', 'trust'), await begin('stage: steps 整理发布说明', 'trust')];
+    actions.activate(BENCH);
+    await until(() => more.every((one) => present(`${card(one)} .st-steps li`)) && !flat(), 8000);
+    await pause(900);
+    await step('stage-crews-rows', [['crews-rows', () => !flat() && crews.every((one) => goesOnIn(one) && all(`${card(one)} .st-steps li`).length <= 1)], ['crews-told', () => crews.every(told)], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
+    click(`${card(crews[0]!)} [data-act="look"]`);
+    const ten = await until(() => present('.b-back') && all('.st-nodes > .st-card[data-kind="member"]').length === 10, 6000);
+    await pause(700);
+    await step('stage-crews-within', [['crews-ten', () => ten], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
+    click('.b-back');
+    for (const one of [...crews, ...more]) await actions.stop(one);
+    await until(() => [...crews, ...more].every((one) => getState().summaries.find((its) => its.id === one)?.running !== true), 10_000);
   },
 };

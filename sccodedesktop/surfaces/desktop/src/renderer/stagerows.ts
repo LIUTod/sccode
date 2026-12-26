@@ -266,7 +266,11 @@ export interface SessionCard {
   readonly steps: readonly CardStep[];
   readonly person?: Said;
   readonly ask?: WaitingRow;
-  /** What kind of work it is, or how far: a goal's rounds, its list, a scheduled task, a command in the background, its members. */
+  /** Where it has no step to show: what it is at. */
+  readonly rests?: string;
+  /** How many members it has, while they are at work: not each has a line on the card. */
+  readonly crew?: string;
+  /** What kind of work it is, or how far: a goal's rounds, its list, a scheduled task, a command in the background. */
   readonly fact?: string;
   /** How far, as a share. */
   readonly share?: number;
@@ -307,9 +311,12 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
   const steps: CardStep[] = working.length > 0 ? working.flatMap((one) => (one.steps.length === 0 ? [] : [{ call: one.steps.at(-1)!, who: one.name }])).slice(0, 3) : own.length > 0 ? own.map((call) => ({ call })) : slim || doing?.behind === undefined ? [] : [{ call: behindStep(doing.behind) }];
   const { todo, members } = doing ?? {};
   const project = summary?.project ?? '';
+  const [atWork, all] = [members?.working ?? 0, stage.nodes.filter((one) => one.kind === 'member').length];
+  /** Said where there is no step: members may have none yet, as many are at work as the computer has room for. */
+  const rests = !live ? stage.word : atWork === 0 ? t('正在生成回复') : working.length > 0 && working.every((one) => one.member!.inLine === true) ? t('{n} 个成员排队中', { n: working.length }) : t('等待 {n} 个成员', { n: atWork });
   const newest = [...own, ...working.flatMap((one) => one.steps)].reduce<BriefStep | undefined>((last, one) => (last === undefined || (one.began ?? '') >= (last.began ?? '') ? one : last), undefined);
   const at = (kind: 'turn' | 'later', words: string): Now => ({ kind, id: kind, words, whole: words, began: '' });
-  const now: Now | undefined = slim ? undefined : newest !== undefined ? { kind: 'step', ...stepNow(newest, project) } : live ? at('turn', t('正在生成回复')) : doing?.behind !== undefined ? { kind: 'behind', ...stepNow(behindStep(doing.behind), project) } : at('later', stage.word);
+  const now: Now | undefined = slim ? undefined : newest !== undefined ? { kind: 'step', ...stepNow(newest, project) } : live ? at('turn', rests) : doing?.behind !== undefined ? { kind: 'behind', ...stepNow(behindStep(doing.behind), project) } : at('later', stage.word);
   const turns = goal?.budget.turns;
   const [fact, share]: [string | undefined, number?] =
     rows.length > 1
@@ -318,13 +325,11 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
         ? [goalPill({ text: goal.text, budget: goal.budget, state: goal.state, from: 0 }, goal.used), turns !== undefined ? goal.used.turns / turns : goal.budget.tokens !== undefined ? goal.used.tokens / goal.budget.tokens : goal.used.minutes / goal.budget.minutes!]
         : live && todo !== undefined
           ? [t('待办 {done}/{all}', { done: todo.done, all: todo.all }), todo.done / todo.all]
-          : (members?.working ?? 0) > 0
-            ? [t('{n} 个成员', { n: stage.nodes.filter((one) => one.kind === 'member').length })]
-            : doing?.turn?.by === 'schedule'
-              ? [t('定时任务')]
-              : !live && doing?.behind !== undefined
-                ? [doing.jobs! > 1 ? t('{n} 条后台命令', { n: doing.jobs! }) : t('后台命令')]
-                : [undefined];
+          : doing?.turn?.by === 'schedule'
+            ? [t('定时任务')]
+            : !live && doing?.behind !== undefined
+              ? [doing.jobs! > 1 ? t('{n} 条后台命令', { n: doing.jobs! }) : t('后台命令')]
+              : [undefined];
   const ended = stage.over ?? summary?.last?.at;
   // Its time goes on while something does; of one that waits with nothing under way, when it came to that.
   const since = live ? stage.since : (doing?.behind?.began ?? (slim ? stage.since : undefined));
@@ -340,6 +345,8 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
     steps,
     ...(stage.person === undefined ? {} : { person: stage.person }),
     ...(rows[0] === undefined ? {} : { ask: rows[0] }),
+    ...(steps.length > 0 ? {} : { rests }),
+    ...(atWork === 0 ? {} : { crew: t('{n} 个成员', { n: all }) }),
     ...(fact === undefined ? {} : { fact }),
     ...(share === undefined || !Number.isFinite(share) ? {} : { share: Math.min(1, share) }),
     tokens: goal?.used.tokens ?? (live || slim ? stage.total : 0),
