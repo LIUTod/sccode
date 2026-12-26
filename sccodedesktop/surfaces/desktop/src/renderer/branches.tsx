@@ -9,6 +9,7 @@ import type { BranchView } from '@sccode/session/requests/changes';
 
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { causeOf } from './problems.ts';
 import { branchesOf, move } from './repository.ts';
 import { openTool, setView } from './review.ts';
 import { actions, BENCH, getState, useStore } from './store.ts';
@@ -86,7 +87,7 @@ function Branches({ project, changed, under, onClose }: { readonly project: stri
       onClose();
       return actions.done(row.kind === 'new' ? t('已新建并切换到') : t('已切换到'), { path: name });
     }
-    if (typeof did === 'string') return setStopped({ to: name, words: did });
+    if (typeof did === 'string') return setStopped({ to: name, words: causeOf(did) });
     if (did.why === 'programs') return;
     const why = did.why === 'in-the-way' ? t('未切换到 {branch}：以下文件有未提交的改动，切换会覆盖这些改动。', { branch: name }) : did.why === 'name' ? t('「{name}」不能用作分支名称。', { name }) : did.why === 'taken' ? t('分支 {branch} 已存在。', { branch: name }) : did.why === 'busy' ? t('此仓库中正在执行另一项操作') : did.why === 'running' ? t('会话正在运行，结束后可切换。') : did.said;
     setStopped({ to: name, words: why, ...(did.paths === undefined ? {} : { paths: did.paths }) });

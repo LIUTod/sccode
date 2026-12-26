@@ -11,6 +11,7 @@ import type { RequestNow, Standing } from '@sccode/session/requests/changes';
 import { t } from './i18n.ts';
 import { handedOver, intoInput } from './inputs.ts';
 import { live } from './live.ts';
+import { causeOf } from './problems.ts';
 import { checksSaid, dueIn, newIn, newsOf, saidThere, seeing, unreadSaid, type Known, type Seen } from './requestnow.ts';
 import { actions, getState } from './store.ts';
 
@@ -159,7 +160,7 @@ export async function hand(project: string, of: OfBranch, what: 'checks' | 'comm
   if (after !== undefined) put(project, { ...after, handing: undefined });
   const { handed, unread } = 'words' in answer ? answer.words : { handed: undefined, unread: undefined };
   if (handed === undefined) {
-    actions.say(unread !== undefined ? unreadSaid(unread) : !answer.ok ? answer.error : what === 'checks' ? t('没有未通过的检查') : t('这些评论已解决或已删除'));
+    actions.say(unread !== undefined ? unreadSaid(unread) : !answer.ok ? causeOf(answer.error) : what === 'checks' ? t('没有未通过的检查') : t('这些评论已解决或已删除'));
     return void askRequest(project, of, true);
   }
   intoInput(session, (message) => ({ ...message, pastes: handedOver(message.pastes ?? [], handed.name, handed.text) }));

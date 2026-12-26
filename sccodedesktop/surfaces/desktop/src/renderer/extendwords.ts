@@ -8,6 +8,7 @@ import type { Response, ServiceList, ServiceTool, ServiceView, ServiceWhy, Skill
 
 import { harmWords, trialWords } from './growthwords.ts';
 import { phrase, t } from './i18n.ts';
+import { causeOf } from './problems.ts';
 
 type Refused = Extract<Response, { refused: unknown }>['refused'];
 
@@ -52,7 +53,7 @@ const signInWords = ({ kind, detail = '' }: ServiceWhy): string => {
     case 'unreachable':
       return t('无法连接登录服务：{why}。检查网络后重试。', { why: reachWords(detail) });
     case 'failed':
-      return t('登录未完成：{why}。', { why: detail });
+      return t('登录未完成：{why}。', { why: causeOf(detail) });
     default:
       return t('使用前需要登录。');
   }
@@ -91,7 +92,7 @@ export function whyWords(why: ServiceWhy, state: ServiceView['state']): string {
     case 'stopped':
       return t('已停止。');
     default:
-      return t('启动失败：{why}。', { why: detail });
+      return t('启动失败：{why}。', { why: causeOf(detail) });
   }
 }
 
@@ -190,7 +191,7 @@ export function refusedWords({ kind, detail }: Refused): string {
     case 'stopped':
       return t('已停止。');
     case 'failed':
-      return t('未完成：{why}。', { why: detail });
+      return t('未完成：{why}。', { why: causeOf(detail) });
     case 'no-sign-in':
     case 'no-client':
     case 'denied':
@@ -210,7 +211,7 @@ const SKILL_PROBLEMS: readonly (readonly [RegExp, string])[] = [
 export function skillProblem(problem: string): string {
   for (const [pattern, words] of SKILL_PROBLEMS) {
     const found = pattern.exec(problem);
-    if (found !== null) return t(words, { why: found[1] ?? '' });
+    if (found !== null) return t(words, { why: causeOf(found[1] ?? '') });
   }
   return problem;
 }

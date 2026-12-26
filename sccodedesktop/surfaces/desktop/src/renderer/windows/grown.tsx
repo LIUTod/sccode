@@ -15,6 +15,7 @@ import { Against, Numbers, Said, SeedChanges } from '../growthparts.tsx';
 import { beganWords, costWords, endedWords, foundWhen, harmWords, madeNow, noteLine, percentOf, stepTitle } from '../growthwords.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
+import { causeOf } from '../problems.ts';
 import { useStore } from '../store.ts';
 import { Told } from '../told.tsx';
 import { clock, dayName } from '../when.ts';
@@ -250,7 +251,7 @@ export function Grown() {
   }
   return (
     <div className="g-line">
-      {problem === undefined ? null : <p className="muted small">{t('变更记录不可用：{why}', { why: problem })}</p>}
+      {problem === undefined ? null : <p className="muted small">{t('变更记录不可用：{why}', { why: causeOf(problem) })}</p>}
       {steps.length === 0 ? <Empty>{t('暂无变更。笔记、技能和工作方式的每次变更都记录在此，均可撤销。')}</Empty> : <p className="part-foot">{t('撤销某次变更只还原该次修改，之后的变更保留；撤销后可再次恢复。')}</p>}
       <div className="g-days">
         {days.map(({ day, steps: its }) => (

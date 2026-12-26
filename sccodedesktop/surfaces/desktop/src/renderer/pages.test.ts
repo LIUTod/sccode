@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { eachAlone, kept } from './storekit.ts';
+import { answers, attach, eachAlone, kept, settle } from './storekit.ts';
 
 const KEPT = 'sccode.browser';
 /** The window opened with this kept, on a system set to that region. */
@@ -43,5 +43,21 @@ describe('where words are looked for', () => {
     expect((await opened('CN')).inForce()).toBe('bing');
     vi.resetModules();
     expect((await opened('CN', { engine: 'google', recent: [] })).inForce()).toBe('bing');
+  });
+});
+
+describe('one more page than there can be', () => {
+  eachAlone();
+
+  it('is said with how many are open', async () => {
+    const { visit } = await import('./pages.ts');
+    const { getState } = await import('./store.ts');
+    const port = attach();
+    await answers(port);
+    const done = visit('s', 'example.com');
+    await settle();
+    await answers(port, { wrong: (request) => (request.kind === 'browser-do' ? '24 pages are open' : undefined) });
+    expect(await done).toBe(false);
+    expect(getState().problem).toMatchObject({ what: '网页操作未完成', why: '已打开 24 个页面，达到上限' });
   });
 });

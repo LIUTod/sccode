@@ -7,6 +7,7 @@ import { bridge } from '../bridge.ts';
 import { Segmented, Switch } from '../controls.tsx';
 import { t } from '../i18n.ts';
 import { setPrefs, usePrefs } from '../prefs.ts';
+import { causeOf } from '../problems.ts';
 import { Part } from '../sections.tsx';
 import { setStay } from '../store.ts';
 import type { Controls } from './controls.ts';
@@ -55,7 +56,7 @@ export const serviceControls = {
   login: ({ query }) => {
     const { stay } = usePrefs();
     const { login, set } = useLogin();
-    const note = login?.can === false ? t('当前系统暂不支持') : login?.problem === undefined ? undefined : t('未能写入系统的登录项：{why}', { why: login.problem });
+    const note = login?.can === false ? t('当前系统暂不支持') : login?.problem === undefined ? undefined : t('未能写入系统的登录项：{why}', { why: causeOf(login.problem) });
     return (
       <Row id="login" query={query ?? ''} note={note} off={login?.can === false}>
         <Switch

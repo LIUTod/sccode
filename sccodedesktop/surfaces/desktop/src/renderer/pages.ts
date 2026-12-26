@@ -113,7 +113,7 @@ onNotice((notice) => {
 export async function deed(session: string, what: BrowserDeed): Promise<boolean> {
   const problem = failure(await actions.ask({ kind: 'browser-do', session, deed: what }));
   if (problem === undefined) return true;
-  actions.fail(t('网页操作未完成'), /^\d+ pages are open$/.test(problem) ? t('打开的页面过多，需先关闭一些') : problem === 'not an address' ? t('地址无效') : problem === 'this file is not opened' ? t('该文件不允许打开') : failureOf(problem));
+  actions.fail(t('网页操作未完成'), /^\d+ pages are open$/.test(problem) ? t('已打开 {n} 个页面，达到上限', { n: parseInt(problem, 10) }) : problem === 'not an address' ? t('地址无效') : problem === 'this file is not opened' ? t('该文件不允许打开') : failureOf(problem));
   return false;
 }
 /** An address or words, as typed, in a page of its own or in the one named. */

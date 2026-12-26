@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { projectOf } from '../belongs.ts';
 import { everyOf } from '../every.ts';
 import { t } from '../i18n.ts';
+import { causeOf } from '../problems.ts';
 import { Sentence } from '../sentence.tsx';
 import { Field, Stands } from '../settings/parts.tsx';
 import { BENCH, getState } from '../store.ts';
@@ -77,7 +78,7 @@ export function TaskForm() {
     setProblem(undefined);
     const answer = await saveTask({ name: draft.name, task: draft.task, project: draft.project, every: written, timeZone: draft.timeZone, budget, lateHours: Number(draft.lateHours), mode: draft.mode === 'ask' ? null : draft.mode }).finally(() => (saving.current = false));
     setBusy(false);
-    if ('why' in answer) return setProblem(t('未能保存：{why}', { why: answer.why }));
+    if ('why' in answer) return setProblem(t('未能保存：{why}', { why: causeOf(answer.why) }));
     keepDraft('', undefined);
     openTasks({ page: 'one', id: answer.saved.id });
   };

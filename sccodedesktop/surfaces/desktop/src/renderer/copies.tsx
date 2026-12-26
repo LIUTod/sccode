@@ -17,6 +17,7 @@ import { nameOf } from './found.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { live } from './live.ts';
+import { causeOf } from './problems.ts';
 import { pressed } from './programs.tsx';
 import { moved } from './repository.ts';
 import { Part } from './sections.tsx';
@@ -68,7 +69,7 @@ async function act(project: string, what: CopyAct): Promise<CopyDone | string> {
   }
 }
 const whyNot = (did: CopyDone | string, name = ''): string => {
-  if (typeof did === 'string') return did;
+  if (typeof did === 'string') return causeOf(did);
   switch (did.why) {
     case 'repository':
       return t('此文件夹不是 git 仓库，无法创建副本。');
@@ -311,7 +312,7 @@ function CopyBox({ project, at, sessions = [], onClose }: { readonly project: st
     </button>
   );
 
-  if (view === undefined || view === null) return shell(problem !== undefined ? <p role="alert">{t('无法读取副本：{error}', { error: problem })}</p> : view === null ? <p>{t('副本已不存在。')}</p> : <Waiting />);
+  if (view === undefined || view === null) return shell(problem !== undefined ? <p role="alert">{t('无法读取副本：{error}', { error: causeOf(problem) })}</p> : view === null ? <p>{t('副本已不存在。')}</p> : <Waiting />);
   if (page.is === 'stopped')
     return shell(
       <div className="copy-page" role="alert">

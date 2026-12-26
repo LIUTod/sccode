@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 
 import type { LookedSkill } from '@sccode/session/protocol';
 
+import { causeOf } from '../problems.ts';
 import { Tick } from '../tick.tsx';
 import { dropInstalling, extending, install, type Installing } from '../extending.ts';
 import { skillProblem, tail } from '../extendwords.ts';
@@ -61,7 +62,7 @@ function Address({ address, why, onLook }: { readonly address: string; readonly 
       </label>
       {why === undefined ? null : (
         <p className="why bad" role="alert">
-          {why}
+          {causeOf(why)}
         </p>
       )}
       <div className="row">
@@ -156,7 +157,7 @@ function Brought({ looked, chosen, busy, why, confined, kept }: Extract<Installi
       )}
       {why === undefined ? null : (
         <p className="why bad" role="alert">
-          {why}
+          {causeOf(why)}
         </p>
       )}
       <div className="row">

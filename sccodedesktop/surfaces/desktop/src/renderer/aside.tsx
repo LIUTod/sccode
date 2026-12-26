@@ -19,7 +19,7 @@ import { addQuote, draftOf, focusInput, keepDraft } from './inputs.ts';
 import { copiedWords, copyText, useCopied } from './copying.tsx';
 import { tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
-import { whyOf } from './problems.ts';
+import { causeOf } from './problems.ts';
 import { useSeconds } from './still.ts';
 import { useStore } from './store.ts';
 
@@ -46,7 +46,7 @@ const Question = memo(function Question({ one, project, thinking, session }: { r
       {one.answer !== '' ? <AgentWords text={one.answer} streaming={running} /> : running ? <Waiting calls={one.calls} project={project} thinking={thinking} /> : null}
       {running || one.state === 'done' ? null : (
         <p className="aside-end">
-          <span>{one.state === 'stopped' ? t('已停止') : one.error === undefined ? t('未完成') : t('未完成：{error}', { error: whyOf(one.error).why ?? one.error })}</span>
+          <span>{one.state === 'stopped' ? t('已停止') : one.error === undefined ? t('未完成') : t('未完成：{error}', { error: causeOf(one.error) })}</span>
           <button type="button" className="btn quiet small" onClick={() => asides.again(session)}>
             {t('重试')}
           </button>

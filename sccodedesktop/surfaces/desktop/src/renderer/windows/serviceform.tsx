@@ -15,6 +15,7 @@ import { refusedWords, settingsWords, whyWords } from '../extendwords.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { seconds } from '../meters.ts';
+import { causeOf } from '../problems.ts';
 import { keyNote, useShutIn } from '../shutin.ts';
 import { actions } from '../store.ts';
 import { Tick } from '../tick.tsx';
@@ -265,7 +266,7 @@ function Said({ said, testing }: { readonly said: ServiceTested | string | undef
     );
   }
   if (said === undefined) return null;
-  if (typeof said === 'string') return line(said, true);
+  if (typeof said === 'string') return line(causeOf(said), true);
   if (said.why?.kind === 'sign-in') return line(t('已连接到服务，使用前需要登录。添加后在列表中登录。'), false);
   if (said.why !== undefined) return line(whyWords(said.why, 'failed'), true);
   return (
@@ -320,7 +321,7 @@ function Paste({ onDone }: { readonly onDone: () => void }) {
       <KeyNote />
       {typeof read === 'string' ? (
         <p className="why bad" role="status">
-          {read}
+          {causeOf(read)}
         </p>
       ) : null}
       {found === undefined ? null : (

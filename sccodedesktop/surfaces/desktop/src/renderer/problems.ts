@@ -10,6 +10,16 @@ import { t } from './i18n.ts';
 /** `whole`: one of the program's own fixed sentences, which its words here say all of; it is not shown a second time. */
 type Known = readonly [RegExp, (found: RegExpExecArray) => string, 'whole'?];
 
+/** To a tenth, rounded up: what is over a limit is not shown as the limit itself. */
+const megabytes = (bytes: string): number => Math.ceil((Number(bytes) / 1048576) * 10) / 10;
+/** The browser for pages, ended as it started: how, and what it said of it (`hands/browser/chrome.ts`). */
+function browserEnded(how: string, said: string | undefined): string {
+  const code = /^exit code (\d+)$/.exec(how)?.[1];
+  const ended = t('进程已退出（{how}）', { how: code === undefined ? how : t('退出码 {code}', { code }) });
+  const more = said?.replace(/Where the browser cannot run its own sandbox \(a container\), (\w+=1) turns it off/, (_all, set: string) => t('在容器等无法使用浏览器沙箱的环境中，可设置 {set} 关闭沙箱', { set }));
+  return more === undefined ? ended : t('{what}：{why}', { what: ended, why: more });
+}
+
 const KNOWN: readonly Known[] = [
   [/^this session was taken over by another sccode/, () => t('此会话已由另一个 sccode 接管'), 'whole'],
   [/^another sccode \(process \d+ on .+\) is writing this session/, () => t('另一个 sccode 正在使用此会话')],
@@ -32,6 +42,43 @@ const KNOWN: readonly Known[] = [
   [/^that offer is answered already$/, () => t('该建议已处理'), 'whole'],
   [/^the output is not there any more$/, () => t('该输出已不存在'), 'whole'],
   [/^not the address of a page$/, () => t('不是网页地址'), 'whole'],
+  // A project, or a folder of it, that was deleted, moved or disconnected while the window was open.
+  [/^(.+) is not a project folder$/s, (found) => t('项目文件夹不可用：{folder}', { folder: found[1]! }), 'whole'],
+  [/^the project (.+) is not there$/s, (found) => t('项目文件夹不存在：{folder}', { folder: found[1]! }), 'whole'],
+  [/^there is no folder (.+)$/s, (found) => t('文件夹不存在：{path}', { path: found[1]! }), 'whole'],
+  [/^the repository of this copy is not at (.+) any more$/s, (found) => t('原仓库已不在 {folder}', { folder: found[1]! }), 'whole'],
+  // A link among the files leads anywhere.
+  [/ is not in the project$/, () => t('该文件在项目之外')],
+  [/ is kept out of reach$/, () => t('该位置受保护，不允许访问')],
+  [/ is not a file$|^it is a folder, not a file$|^it is not a regular file but /, () => t('不是普通文件')],
+  [/^it would be (\d+) bytes, more than is edited here \((\d+)\)$/, (found) => t('内容为 {size} MB，编辑上限为 {most} MB', { size: megabytes(found[1]!), most: megabytes(found[2]!) }), 'whole'],
+  [/^the copy cannot go into the home itself$/, () => t('不能导出到 sccode 的数据目录中'), 'whole'],
+  [/^(\d+) terminals are open, the most there can be$/, (found) => t('已打开 {n} 个终端，达到上限', { n: Number(found[1]) }), 'whole'],
+  [/^these background commands were told to end and still run: (.+); no file was changed$/s, (found) => t('{n} 条后台命令未能停止，未还原任何文件', { n: found[1]!.split(', ').length }), 'whole'],
+  [/^the settings of this repository cannot be read by git$/, () => t('git 无法读取此仓库的配置'), 'whole'],
+  [/^git did not list the changes in time$/, () => t('git 未在时限内列出改动'), 'whole'],
+  [/^the files changed since they were listed$/, () => t('文件在列出后有变化，核对后重试'), 'whole'],
+  [/^no model is set up$/, () => t('尚未设置模型'), 'whole'],
+  [/^the model gave no message$/, () => t('模型的回复为空'), 'whole'],
+  [/ is not a skill listed here$/, () => t('该技能已不存在')],
+  // Of a conversation in another app.
+  [/^this conversation is no longer there$/, () => t('原会话已不存在'), 'whole'],
+  [/^nothing can be read in this conversation$/, () => t('会话中没有可读取的内容'), 'whole'],
+  [/^too large$/, () => t('内容过大'), 'whole'],
+  [/^the browser did not answer within (\d+) s and was ended$/, (found) => t('{n} 秒内没有响应', { n: Number(found[1]) }), 'whole'],
+  [/^the browser ended \((.+?)\)(?:[.:] (.+))?$/s, (found) => browserEnded(found[1]!, found[2]), 'whole'],
+  // A file of the home, changed by hand.
+  [/^(?:.*[\\/])?([^\\/]+\.json) is not valid JSON\b.*?\(line (\d+) column (\d+)\)/s, (found) => t('{name} 不是有效的 JSON（第 {line} 行第 {column} 列）', { name: found[1]!, line: found[2]!, column: found[3]! })],
+  [/^(?:.*[\\/])?([^\\/]+\.json) is not valid JSON\b/, (found) => t('{name} 不是有效的 JSON', { name: found[1]! })],
+  // A calendar rule, as it is typed for a task (`home/store/schedules.ts`).
+  [/^"(.+)" is not NAME=VALUE$/s, (found) => t('「{part}」不是 NAME=VALUE 格式', { part: found[1]! }), 'whole'],
+  [/^(\S+) is not understood here; (.+) are$/, (found) => t('不支持 {name}，可用：{all}', { name: found[1]!, all: found[2]!.replace(' and ', ', ') }), 'whole'],
+  [/^say the .+: (BY\w+)$/, (found) => t('缺少 {name}', { name: found[1]! }), 'whole'],
+  [/^FREQ is (HOURLY, .+)$/, (found) => t('{name} 的值可以是 {all}', { name: 'FREQ', all: found[1]!.replace(' or ', ', ') }), 'whole'],
+  [/^BYDAY is a list of (MO, .+)$/, (found) => t('{name} 的值可以是 {all}', { name: 'BYDAY', all: found[1]! }), 'whole'],
+  [/^(BY\w+) is a list of (\d+) to (\d+)$/, (found) => t('{name} 的值是 {low} 至 {high} 的整数', { name: found[1]!, low: found[2]!, high: found[3]! }), 'whole'],
+  [/^(INTERVAL|COUNT) is a whole number from 1$/, (found) => t('{name} 的值是大于 0 的整数', { name: found[1]! }), 'whole'],
+  [/^UNTIL is a date like (\S+) or (\S+)$/, (found) => t('{name} 的值是日期，例如 {day} 或 {time}', { name: 'UNTIL', day: found[1]!, time: found[2]! }), 'whole'],
   [/\bE(?:ACCES|PERM)\b/, () => t('没有访问权限')],
   [/\bENOSPC\b/, () => t('磁盘空间不足')],
   // Node has no name for a quota that is used up, only the system's number: 69 on macOS, 122 on Linux.
@@ -44,6 +91,8 @@ const KNOWN: readonly Known[] = [
   [/\bECONNREFUSED\b/, () => t('连接被拒绝')],
   [/\bETIMEDOUT\b/, () => t('连接超时')],
   [/\b(?:ENOTFOUND|EAI_AGAIN)\b/, () => t('网络未连接，或地址不存在')],
+  // What the system says of it comes first: no rights, no program there, too many files open.
+  [/^a terminal cannot be opened here: /, () => t('Shell 无法启动')],
 ];
 
 /** Words for a person already: in the window's language, or short enough to stand after a colon in English. */
@@ -61,4 +110,10 @@ export function whyOf(error: string): { readonly why?: string; readonly raw?: st
   }
   if (words === '') return {};
   return readable(words) ? { why: words } : { raw: words };
+}
+
+/** The same, to stand in a sentence: in the window's words where they are known, else as it came. */
+export function causeOf(error: string): string {
+  const { why, raw } = whyOf(error);
+  return why ?? raw ?? '';
 }

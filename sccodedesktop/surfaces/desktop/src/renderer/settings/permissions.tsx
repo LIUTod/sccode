@@ -13,6 +13,7 @@ import { phrase, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { partsOfRule } from '../keyed.ts';
 import { MODES, TIERS } from '../modes.ts';
+import { causeOf } from '../problems.ts';
 import { Part } from '../sections.tsx';
 import { RULE_ABOUT, SessionRules } from '../sessionrules.tsx';
 import { modeNote, useShutIn } from '../shutin.ts';
@@ -70,7 +71,7 @@ function AddRule({ onAdded, onClose }: { readonly onAdded: (rules: readonly Rule
   const add = async (): Promise<void> => {
     const rule = { [effect]: about, ...(about === 'run' ? { command: text } : about === 'write' ? { path: text } : { host: text }) } as unknown as Rule;
     const answer = await actions.ask({ kind: 'add-rule', rule });
-    if (!answer.ok) return setWrong(answer.error);
+    if (!answer.ok) return setWrong(causeOf(answer.error));
     if (!('rules' in answer)) return;
     if ('whyNot' in answer && answer.whyNot !== undefined) return setWrong(t(REFUSED[answer.whyNot]));
     onAdded(answer.rules);
@@ -163,7 +164,7 @@ function Rules() {
     try {
       const answer = await actions.ask({ kind: 'rules', remove: place });
       const why = ruleRefused(answer);
-      setFailed(why === undefined ? undefined : t('未能移除：{why}', { why }));
+      setFailed(why === undefined ? undefined : t('未能移除：{why}', { why: causeOf(why) }));
       if (why !== undefined) return;
       take(answer);
       setGone({ rule, place });
@@ -174,7 +175,7 @@ function Rules() {
   const putBack = async ({ rule, place }: NonNullable<typeof gone>): Promise<void> => {
     const answer = await actions.ask({ kind: 'add-rule', rule, place });
     const why = ruleRefused(answer);
-    setFailed(why === undefined ? undefined : t('未能撤销：{error}', { error: why }));
+    setFailed(why === undefined ? undefined : t('未能撤销：{error}', { error: causeOf(why) }));
     if (why !== undefined) return;
     take(answer);
     setGone(undefined);
@@ -186,7 +187,7 @@ function Rules() {
   const put = gone === undefined ? undefined : partsOfRule(gone.rule);
   return (
     <div ref={box} data-row="rules" className="set-stack">
-      {problem === undefined ? null : <p className="set-problem">{t('规则文件无法读取：{why}', { why: problem })}</p>}
+      {problem === undefined ? null : <p className="set-problem">{t('规则文件无法读取：{why}', { why: causeOf(problem) })}</p>}
       {failed === undefined ? null : (
         <p className="set-hint bad" role="alert">
           {failed}

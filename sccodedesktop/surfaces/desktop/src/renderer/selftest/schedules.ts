@@ -340,7 +340,7 @@ async function halfWritten(step: Walk['step'], id: string): Promise<void> {
   const kept = drafts.get().of[id]?.task === `${task} 先看日志。`;
   await step('task-refused', [
     ['task-half', () => stays],
-    ['task-refused-said', () => kept && /ENOSPC/.test(words('.sentence-problem')) && /有未保存的修改/.test(words('.task-draft')) && !present(field)],
+    ['task-refused-said', () => kept && words('.sentence-problem').includes('磁盘空间不足') && /有未保存的修改/.test(words('.task-draft')) && !present(field)],
   ]);
   // Opened again it is written on from what was kept, and Escape goes back to that.
   click('[data-act="edit"]');
@@ -563,7 +563,7 @@ async function written(step: Walk['step']): Promise<void> {
   submit();
   await until(() => present('.page-foot .set-stands.bad'), 3000);
   actions.ask = ask;
-  await step('form-unsaved', [['form-unsaved-said', () => /未能保存：EACCES/.test(words('.page-foot')) && document.querySelector<HTMLTextAreaElement>('.task-form textarea')?.value === '检查文档里的链接，列出失效的。' && !document.querySelector<HTMLButtonElement>('[data-act="save"]')!.disabled]]);
+  await step('form-unsaved', [['form-unsaved-said', () => words('.page-foot').includes('未能保存：没有访问权限') && document.querySelector<HTMLTextAreaElement>('.task-form textarea')?.value === '检查文档里的链接，列出失效的。' && !document.querySelector<HTMLButtonElement>('[data-act="save"]')!.disabled]]);
   setPrefs({ theme: 'light' });
   await sizeTo(480);
   await step('form-480', [['form-in', () => fits() && seen(document.querySelector('[data-act="save"]'))], ['form-aligned', () => aligned('.panel')]]);

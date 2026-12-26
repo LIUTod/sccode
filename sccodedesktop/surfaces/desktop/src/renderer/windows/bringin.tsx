@@ -16,6 +16,7 @@ import { showPart } from '../extending.ts';
 import { phrase, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { toggleSmallWindow } from '../panels.tsx';
+import { causeOf } from '../problems.ts';
 import { Part, Sectioned, Way } from '../sections.tsx';
 import { goTo as toSettings, openSettings } from '../settings/nav.ts';
 import { Tick } from '../settings/parts.tsx';
@@ -109,7 +110,7 @@ function Apps() {
       <div className="page-parts">
         {problem !== undefined ? (
           <p className="set-hint bad" role="alert">
-            {t('无法读取：{why}', { why: problem })}
+            {t('无法读取：{why}', { why: causeOf(problem) })}
           </p>
         ) : sources === undefined ? (
           <Waiting />
@@ -133,7 +134,7 @@ function AppRow({ source, holds }: { readonly source: ImportSource; readonly hol
   const has = KINDS.map((kind) => ({ kind, things: holds[kind]?.things ?? [] })).filter(({ things }) => things.some((one) => one.state !== 'cannot'));
   const said = has.map(({ kind, things }) => t(COUNTS[kind], { n: countOf(things.filter((one) => one.state !== 'cannot')) }));
   const broken = holds.sessions?.why;
-  const later = holds.sessions === undefined ? (source.large === true ? t('会话较多，打开后读取') : t('正在读取…')) : broken === undefined ? undefined : t('无法读取：{why}', { why: broken });
+  const later = holds.sessions === undefined ? (source.large === true ? t('会话较多，打开后读取') : t('正在读取…')) : broken === undefined ? undefined : t('无法读取：{why}', { why: causeOf(broken) });
   const line = [...said, ...(later === undefined ? [] : [later])].join(' · ') || t('没有可导入的内容');
   return (
     <button type="button" className="bring-app" data-source={source.id} onClick={() => change({ page: { source: source.id } })}>
@@ -208,7 +209,7 @@ function KindRow({ source, kind, has, choice, now }: { readonly source: string; 
       <div className="bring-kind" data-kind={kind}>
         <span className="set-name bring-name">
           <span>{t(NAMES[kind])}</span>
-          <small className="bad">{t('无法读取：{why}', { why })}</small>
+          <small className="bad">{t('无法读取：{why}', { why: causeOf(why) })}</small>
         </span>
       </div>
     );
@@ -409,7 +410,7 @@ function Going({ source, run }: { readonly source: ImportSource; readonly run: R
               <div key={index} className="bring-lost">
                 <span className="set-name bring-name">
                   <span className="ell">{name}</span>
-                  <small className="bad">{why}</small>
+                  <small className="bad">{causeOf(why)}</small>
                 </span>
               </div>
             ))}

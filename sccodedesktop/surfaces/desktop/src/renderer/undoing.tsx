@@ -22,6 +22,7 @@ import type { Mention } from './mention.ts';
 import { Icon } from './icons.tsx';
 import { giveBack, splitQuotes } from './inputs.ts';
 import { picture } from './pictures.tsx';
+import { causeOf } from './problems.ts';
 import { commentsOf, lookAtUndo, nameIn, planOf, setComments, undo, type Of } from './review.ts';
 import { handedName } from './requestnow.ts';
 import { actions, getState } from './store.ts';
@@ -214,7 +215,7 @@ export function UndoPreview({ session, plan, waiting, onCancel }: { readonly ses
         {plan.partial === undefined ? null : <p className="undo-note">{plan.partial.folders === undefined ? t('{turns}没有项目快照：通过命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns) }) : t('{turns}没有 {names} 的快照：其中通过命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns), names: [...folderNames(plan.partial.folders).values()].join(t('、')) })}</p>}
         {typeof state === 'object' ? (
           <p className="undo-note" role="alert">
-            {t('未能撤销：{error}', { error: state.problem })}
+            {t('未能撤销：{error}', { error: causeOf(state.problem) })}
           </p>
         ) : null}
       </div>
@@ -323,7 +324,7 @@ function RewriteSheet({ session, after, text, pasted, sent, mentions, onClose }:
       {plan === undefined ? (
         <p className="muted">{t('正在核对文件…')}</p>
       ) : typeof plan === 'string' ? (
-        <p className="undo-note">{t('未能核对将还原的文件：{error}', { error: plan })}</p>
+        <p className="undo-note">{t('未能核对将还原的文件：{error}', { error: causeOf(plan) })}</p>
       ) : back.length === 0 ? (
         <p>{t('内容放回输入框。没有需要还原的文件。')}</p>
       ) : (
@@ -346,7 +347,7 @@ function RewriteSheet({ session, after, text, pasted, sent, mentions, onClose }:
       {known?.partial === undefined ? null : <p className="undo-note">{t('{turns}没有项目快照：通过命令修改的文件不会还原。', { turns: turnsSaid(known.partial.turns) })}</p>}
       {problem === undefined ? null : (
         <p className="undo-note" role="alert">
-          {t('未能撤销：{error}', { error: problem })}
+          {t('未能撤销：{error}', { error: causeOf(problem) })}
         </p>
       )}
       <div className="row">

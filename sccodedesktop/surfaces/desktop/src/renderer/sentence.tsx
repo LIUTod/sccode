@@ -11,6 +11,7 @@ import { bridge } from './bridge.ts';
 import { Choose, type Option } from './choose.tsx';
 import { Floating } from './floating.tsx';
 import { t } from './i18n.ts';
+import { causeOf } from './problems.ts';
 
 interface Named {
   /** What the word says of it: `权限`. */
@@ -91,7 +92,7 @@ export function useChanges(): Changes {
     problem,
     change: async ({ now, ...step }, make) => {
       const why = await make();
-      setProblem(why === undefined ? undefined : t('未能更改：{why}', { why }));
+      setProblem(why === undefined ? undefined : t('未能更改：{why}', { why: causeOf(why) }));
       if (why === undefined) setSteps((had) => after(had, step, now));
     },
     back: async () => {
@@ -99,7 +100,7 @@ export function useChanges(): Changes {
       if (last === undefined || going.current) return;
       going.current = true;
       const why = await last.back().finally(() => (going.current = false));
-      setProblem(why === undefined ? undefined : t('未能撤销：{error}', { error: why }));
+      setProblem(why === undefined ? undefined : t('未能撤销：{error}', { error: causeOf(why) }));
       if (why === undefined) setSteps((had) => had.filter((one) => one !== last));
     },
   };

@@ -25,7 +25,7 @@ import { Icon } from '../icons.tsx';
 import { useKept } from '../kept.ts';
 import { OpenIn } from '../openin.tsx';
 import { occurrences } from '../occurrences.ts';
-import { whyOf } from '../problems.ts';
+import { causeOf } from '../problems.ts';
 import { cite, linesKey, useFile, type FileView, type Lines } from '../projectfiles.ts';
 import type { Mark } from '../projecttree.ts';
 import { actions, type SessionState } from '../store.ts';
@@ -208,7 +208,7 @@ export function OneFile({ session, path, mark, turns, onBack }: One) {
           ) : null}
           {problem !== undefined && draft === undefined ? (
             <p className="undo-note" role="alert">
-              {gone ? t('该文件已不存在。') : t('无法读取该文件：{error}', { error: whyOf(problem).why ?? problem })}
+              {gone ? t('该文件已不存在。') : t('无法读取该文件：{error}', { error: causeOf(problem) })}
             </p>
           ) : view === undefined && draft === undefined ? (
             <Waiting />
@@ -261,7 +261,7 @@ export const whyFixed = (fixed: Fixed): string =>
         ? t('该文件有一行长达 {n} 个字符，不能在此编辑。', { n: fixed.n.toLocaleString('en-US') })
         : '';
 export const whySaid = ({ why, said = '' }: Edited, view: FileView | undefined): string =>
-  why === 'letters' ? t('未保存：该文件的编码（{encoding}）不包含字符 {letters}', { encoding: (view?.encoding ?? 'utf-8').toUpperCase(), letters: said }) : t('未保存：{error}', { error: whyOf(said).why ?? said });
+  why === 'letters' ? t('未保存：该文件的编码（{encoding}）不包含字符 {letters}', { encoding: (view?.encoding ?? 'utf-8').toUpperCase(), letters: said }) : t('未保存：{error}', { error: causeOf(said) });
 
 interface WordsProps extends Omit<Parameters<typeof Paper>[0], 'handle' | 'text'> {
   readonly view: FileView | undefined;

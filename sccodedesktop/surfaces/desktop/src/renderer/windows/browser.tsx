@@ -16,6 +16,7 @@ import { Icon } from '../icons.tsx';
 import { useLate } from '../late.ts';
 import { keyInput, modifiersOf, ownKey, placed, type Own } from '../pagehands.ts';
 import { chooseEngine, deed, drawn, ENGINES, failureOf, input, nameOf, onPicture, pages, remember, useBrowser, visit, watch, type BrowserView, type PageView, type StepView } from '../pages.ts';
+import { causeOf } from '../problems.ts';
 import { openPage, showPlace } from '../saved.ts';
 import { useStore } from '../store.ts';
 import { Elsewhere, Follow, middleCloses, More } from '../tabbed.tsx';
@@ -454,7 +455,7 @@ function Start({ view, onGo, onSites }: { readonly view: BrowserView; readonly o
         </button>
       </form>
       <Segmented label={t('搜索引擎')} options={ENGINES.map((one) => ({ value: one.id, name: t(one.name) }))} value={engine} onChange={chooseEngine} />
-      {view.problem === undefined ? null : <p className="bproblem">{t('浏览器未能启动：{why}', { why: view.problem })}</p>}
+      {view.problem === undefined ? null : <p className="bproblem">{t('浏览器未能启动：{why}', { why: causeOf(view.problem) })}</p>}
       {recent.length === 0 ? null : (
         <div className="brecent">
           <span className="sub">{t('最近打开')}</span>

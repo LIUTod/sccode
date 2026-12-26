@@ -14,6 +14,7 @@ import { Confirm } from '../floating.tsx';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { MidPath } from '../midpath.tsx';
+import { causeOf } from '../problems.ts';
 import { Part } from '../sections.tsx';
 import { stamp } from '../when.ts';
 import { folderName } from '../workbench.tsx';
@@ -45,7 +46,7 @@ export function ServicesPage() {
     <>
       {list.problem === undefined ? null : (
         <div className="ext-card" role="alert">
-          <p className="why bad">{t('mcp.json 无法读取，MCP 服务未启用：{why}', { why: list.problem })}</p>
+          <p className="why bad">{t('mcp.json 无法读取，MCP 服务未启用：{why}', { why: causeOf(list.problem) })}</p>
         </div>
       )}
       {list.project === undefined ? null : <OfProject list={list}>{rows(true)}</OfProject>}

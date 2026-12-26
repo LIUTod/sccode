@@ -8,6 +8,7 @@ import { everyWords } from './every.ts';
 import { grownLine } from './grown.ts';
 import { phrase, t } from './i18n.ts';
 import { tokens } from './meters.ts';
+import { causeOf } from './problems.ts';
 import { dayName } from './when.ts';
 
 /** Why a draft was not used, as the host says it, in the window's words; the model's own reason is kept as it wrote it. */
@@ -128,7 +129,7 @@ export function lineRefusal(error: string): string {
   if (error === 'that line is not there any more') return t('该行已不在文件中');
   if (error.startsWith('it holds what looks like a key')) return t('内容疑似包含密钥或密码，未保存。工作方式会随每个会话发送给模型');
   const most = /^the seed would be \d+ characters; at most (\d+)$/.exec(error);
-  return most === null ? error : t('工作方式最多 {n} 个字符', { n: Number(most[1]) });
+  return most === null ? causeOf(error) : t('工作方式最多 {n} 个字符', { n: Number(most[1]) });
 }
 
 /** What began a trial, when it was not the words themselves that asked for it. */

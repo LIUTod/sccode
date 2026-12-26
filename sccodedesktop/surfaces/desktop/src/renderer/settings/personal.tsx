@@ -9,7 +9,7 @@ import { bridge } from '../bridge.ts';
 import { Difference } from '../difference.tsx';
 import { ended } from '../editing.ts';
 import { t } from '../i18n.ts';
-import { whyOf } from '../problems.ts';
+import { causeOf } from '../problems.ts';
 import { showPlace, showWords } from '../saved.ts';
 import { Part } from '../sections.tsx';
 import { Clash, whyFixed, whySaid } from '../windows/onefile.tsx';
@@ -58,7 +58,7 @@ export function Personal() {
   const shown = draft !== undefined || (problem === undefined && (file === undefined || file.text !== undefined));
   const why =
     problem !== undefined
-      ? t('无法读取该文件：{error}', { error: whyOf(problem).why ?? problem })
+      ? t('无法读取该文件：{error}', { error: causeOf(problem) })
       : draft !== undefined || file === undefined || file.hash !== undefined
         ? undefined
         : file.text !== undefined

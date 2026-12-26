@@ -10,6 +10,7 @@ import { Choose } from '../choose.tsx';
 import { Segmented } from '../controls.tsx';
 import { everyOf, ruleFor, timeOf, WEEK, type EveryForm } from '../every.ts';
 import { phrase, t } from '../i18n.ts';
+import { causeOf } from '../problems.ts';
 import { Field } from '../settings/parts.tsx';
 import { actions } from '../store.ts';
 import type { Draft } from '../taskdrafts.ts';
@@ -66,7 +67,7 @@ export function wrongWhen({ every }: When, next: Next | undefined): { readonly t
     ...said('time', every.kind !== 'hours' && every.kind !== 'rule' && timeOf(every.time) === undefined, t('填写时间，例如 09:00')),
     ...said('minute', every.kind === 'hours' && !(Number.isInteger(every.minute) && every.minute >= 0 && every.minute < 60), t('填写 0 至 59')),
     ...said('days', every.kind === 'week' && every.days.length === 0, t('至少选择一天')),
-    ...(every.kind !== 'rule' ? {} : every.rule.trim() === '' ? { rule: t('填写日历规则') } : next?.bad === undefined ? {} : { rule: t('规则无法使用：{why}', { why: next.bad }) }),
+    ...(every.kind !== 'rule' ? {} : every.rule.trim() === '' ? { rule: t('填写日历规则') } : next?.bad === undefined ? {} : { rule: t('规则无法使用：{why}', { why: causeOf(next.bad) }) }),
     ...said('over', next !== undefined && next.bad === undefined && next.times.length === 0, t('此时间已过，不会运行')),
   };
 }

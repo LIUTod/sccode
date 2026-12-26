@@ -7,6 +7,7 @@
 import type { CheckView, NotRead, RequestNow } from '@sccode/session/requests/changes';
 
 import { phrase, t } from './i18n.ts';
+import { causeOf } from './problems.ts';
 
 /** What of a request the person has seen: comments by their ids, and which checks failed on which commit. */
 export interface Seen {
@@ -90,7 +91,7 @@ const WHY: Readonly<Record<NotRead['why'], string>> = {
   limit: phrase('{host} 暂时限制了读取次数，稍后再次读取。'),
   other: phrase('无法读取检查结果和评论：{said}'),
 };
-export const unreadSaid = ({ why, host, tool = '', said }: NotRead): string => t(WHY[why], { host, tool, said, command: `${tool} auth login --hostname ${host}` });
+export const unreadSaid = ({ why, host, tool = '', said }: NotRead): string => t(WHY[why], { host, tool, said: causeOf(said), command: `${tool} auth login --hostname ${host}` });
 
 /** The names what is handed over goes by in the record (`requestnews.ts`), as the window says them. */
 const NAMES: readonly (readonly [RegExp, string])[] = [

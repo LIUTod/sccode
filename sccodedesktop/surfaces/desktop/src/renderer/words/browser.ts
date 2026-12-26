@@ -28,7 +28,6 @@ export const words: Readonly<Record<string, string>> = {
   在网页中运行脚本: 'Run a script on the page',
   要输入或运行的内容: 'Content to type or run',
   '百度': 'Baidu',
-  '打开的页面过多，需先关闭一些': 'Too many pages are open; close some first',
   '地址无效': 'The address is not valid',
   '该文件不允许打开': 'Opening this file is not allowed',
   '读取页面': 'Reading the page',

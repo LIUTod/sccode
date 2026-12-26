@@ -14,6 +14,7 @@ import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { add, edit, place, putBack, takeOut } from '../notes.ts';
 import { bare, liveAfter, nextTo, onlyBeneath, type NoteRow, type Section } from '../notesrows.ts';
+import { causeOf } from '../problems.ts';
 import { Told } from '../told.tsx';
 import { dayName } from '../when.ts';
 
@@ -154,7 +155,7 @@ function Editing({ about, entry, onDone }: { readonly about: NoteAbout; readonly
     <div className="mem-edit">
       <Words box={box} label={t('编辑笔记')} text={text} bad={problem !== undefined} onText={(to) => (setText(to), setProblem(undefined))} onKeep={() => void save()} onLeave={() => onDone(entry.line)} />
       <div className="mem-foot">
-        {problem === undefined ? <small>{rests}</small> : <small className="bad" role="alert">{problem}</small>}
+        {problem === undefined ? <small>{rests}</small> : <small className="bad" role="alert">{causeOf(problem)}</small>}
         <button type="button" className="btn quiet small" onClick={() => onDone(entry.line)}>
           {t('取消')}
         </button>
@@ -198,7 +199,7 @@ export function NoteForm({ abouts, onDone }: { readonly abouts: readonly { reado
         <Segmented label={t('种类|notes')} options={OWN.map((value) => ({ value, name: nameOfKind(value) }))} value={kind} onChange={setKind} />
       </div>
       <div className="mem-foot">
-        {problem === undefined ? <small /> : <small className="bad" role="alert">{problem}</small>}
+        {problem === undefined ? <small /> : <small className="bad" role="alert">{causeOf(problem)}</small>}
         <button type="button" className="btn quiet small" onClick={() => onDone()}>
           {t('取消')}
         </button>

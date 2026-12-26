@@ -15,6 +15,7 @@ import { Empty, Waiting } from '../controls.tsx';
 import { Counts } from '../filechange.tsx';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
+import { causeOf } from '../problems.ts';
 import { leaveUndo, lookAtUndo, useTurnChanged, useUndoAhead } from '../review.ts';
 import { getPrefs } from '../prefs.ts';
 import { showConversation } from '../panels.tsx';
@@ -268,7 +269,7 @@ export function Turns({ session }: { readonly session: SessionState }) {
       </div>
       {ahead === undefined ? null : ahead.problem !== undefined ? (
         <p className="undo-note" role="alert">
-          {t('未能核对将还原的文件：{error}', { error: ahead.problem })}
+          {t('未能核对将还原的文件：{error}', { error: causeOf(ahead.problem) })}
         </p>
       ) : plan === undefined ? (
         <Waiting />

@@ -13,6 +13,7 @@ import { Switch } from '../controls.tsx';
 import { t } from '../i18n.ts';
 import { live } from '../live.ts';
 import { showMemory } from '../panels.tsx';
+import { causeOf } from '../problems.ts';
 import { Part, Way } from '../sections.tsx';
 import { actions, useStore } from '../store.ts';
 import type { Asking } from '../client.ts';
@@ -128,7 +129,7 @@ export function Growing() {
       <Personal />
       {problem === undefined ? null : (
         <p className="set-problem" role="alert">
-          {problem}
+          {causeOf(problem)}
         </p>
       )}
       {there ? (

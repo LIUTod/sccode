@@ -33,6 +33,7 @@ import { useKept } from '../kept.ts';
 import { reducedMotion } from '../motion.ts';
 import { NoteBox, NoteKept } from '../notes.tsx';
 import { MoreOfFile, OpenIn } from '../openin.tsx';
+import { causeOf } from '../problems.ts';
 import { Merging } from '../pulling.tsx';
 import { change, mark, resolve, useRepository } from '../repository.ts';
 import { closeAll, useRequest } from '../requests.ts';
@@ -173,7 +174,7 @@ export function Changes({ session }: { readonly session: SessionState }) {
   const nothing: ReactNode =
     problem !== undefined ? (
       <p className="undo-note" role="alert">
-        {t('无法读取改动：{error}', { error: problem })}
+        {t('无法读取改动：{error}', { error: causeOf(problem) })}
       </p>
     ) : view.scope === 'head' && changed === null ? (
       <Empty>{t('此项目不是 git 仓库。')}</Empty>
@@ -451,7 +452,7 @@ function FileInFront({ session, file, scope, parting, turn, now, name, wide, pla
   const body =
     problem !== undefined ? (
       <p className="undo-note" role="alert">
-        {t('无法读取该文件的历史版本：{error}', { error: problem })}
+        {t('无法读取该文件的历史版本：{error}', { error: causeOf(problem) })}
       </p>
     ) : sides === undefined ? (
       <Waiting />

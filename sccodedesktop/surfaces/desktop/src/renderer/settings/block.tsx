@@ -14,6 +14,7 @@ import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { FIXED, LEVEL_NAMES, levelsFor } from '../levels.ts';
 import { seconds } from '../meters.ts';
+import { causeOf } from '../problems.ts';
 import { getState, useStore } from '../store.ts';
 import { rowsOf, saidOf, sizeIn, standOf, toTry, type Block, type Connection, type Stand } from './blocks.ts';
 import { change, changeConnections, factsOf, KeyPage, lacksKey, makeDefault, removeConnection, settingsOf, tries, Trouble, tryConnection } from './models.tsx';
@@ -59,7 +60,7 @@ function NewKey({ names, connection, uses, onDone }: { readonly names: readonly 
     let why = await changeConnections({ put: first!, settings: settingsOf(models[first!] ?? connection), key });
     // Replaced, it is replaced for all that went by the old one; where there was none, each is given it.
     if (!connection.hasKey) for (const name of others) if (why === undefined && models[name] !== undefined) why = await changeConnections({ put: name, settings: settingsOf(models[name]), keyFrom: first! });
-    if (why !== undefined) return setWrong(why);
+    if (why !== undefined) return setWrong(causeOf(why));
     onDone();
     askAgain([...names, ...also], uses, true);
   };
@@ -94,7 +95,7 @@ function NewAddress({ names, connection, uses, onDone }: { readonly names: reado
       const its = models[name];
       if (its === undefined || its.baseUrl !== connection.baseUrl) continue;
       const why = await changeConnections({ put: name, settings: { ...settingsOf(its), baseUrl: next } });
-      if (why !== undefined) return setWrong(why);
+      if (why !== undefined) return setWrong(causeOf(why));
     }
     onDone();
     askAgain(names, uses, true);
@@ -256,7 +257,7 @@ function Details({ name, connection, uses, said, onKey, only }: { readonly name:
           <small>{t('第 {n} 个，共 {all} 个', { n: place + 1, all: names.length })}</small>
         </div>
       )}
-      {wrong?.field === 'all' ? <p className="set-problem">{wrong.why}</p> : null}
+      {wrong?.field === 'all' ? <p className="set-problem">{causeOf(wrong.why)}</p> : null}
       <div className="conn-acts">
         {only ? null : (
           <button type="button" className="btn quiet small" disabled={tried === 'busy'} onClick={() => void tryConnection(name, connection)}>

@@ -10,6 +10,7 @@ import { inked, lastLines, plainText } from './ansi.ts';
 import { t } from './i18n.ts';
 import { useKept } from './kept.ts';
 import { CopyButton } from './copying.tsx';
+import { causeOf } from './problems.ts';
 import { outputOf, type OutputPiece } from './work.ts';
 
 export const Inked = memo(function Inked({ text }: { readonly text: string }) {
@@ -105,7 +106,7 @@ export function Output({ name, text, source, live = false }: OutputProps) {
           <button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>
             {all ? t('收起') : lines === undefined ? t('显示全部') : t('显示全部 {n} 行', { n: lines })}
           </button>
-          {problem === undefined ? null : <span className="muted">{t('无法读取完整输出：{error}', { error: problem })}</span>}
+          {problem === undefined ? null : <span className="muted">{t('无法读取完整输出：{error}', { error: causeOf(problem) })}</span>}
         </div>
       ) : null}
     </div>

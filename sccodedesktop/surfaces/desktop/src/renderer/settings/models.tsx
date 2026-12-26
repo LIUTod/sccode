@@ -16,6 +16,7 @@ import { FIXED, LEVEL_NAMES, levelsFor } from '../levels.ts';
 import { live } from '../live.ts';
 import { tokens } from '../meters.ts';
 import { focusInput } from '../inputs.ts';
+import { causeOf } from '../problems.ts';
 import { openPage } from '../saved.ts';
 import { Sentence, useChanges, type Word } from '../sentence.tsx';
 import { actions, BENCH, getState, setSettings, useStore } from '../store.ts';
@@ -332,7 +333,7 @@ function Refused() {
   return (
     <p className="set-problem" role="alert">
       <Icon name="warn" />
-      <span>{t('未能更改：{why}', { why })}</span>
+      <span>{t('未能更改：{why}', { why: causeOf(why) })}</span>
     </p>
   );
 }

@@ -81,6 +81,6 @@ describe('a skill in a line', () => {
     expect(skillLine(skill({ named: true }))).toBe('仅在指定名称时使用 · 根据提交记录整理版本说明');
     expect(skillLine(skill({ coveredBy: '.agents/skills/release-notes/' }))).toBe('未使用：同名技能 .agents/skills/release-notes/ 优先');
     expect(skillLine(skill({ problem: 'it has no description' }))).toBe('无法使用：SKILL.md 中没有 description。');
-    expect(skillLine(skill({ problem: 'it cannot be read: EACCES' }))).toBe('无法使用：SKILL.md 无法读取（EACCES）。');
+    expect(skillLine(skill({ problem: 'it cannot be read: EACCES' }))).toBe('无法使用：SKILL.md 无法读取（没有访问权限）。');
   });
 });

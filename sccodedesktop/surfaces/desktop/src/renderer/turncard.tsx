@@ -17,6 +17,7 @@ import { FinishedRow, useSizes } from './finished.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { useOpenMenu } from './openin.tsx';
+import { causeOf } from './problems.ts';
 import { lookAtUndo, nameIn, openChange, useSides, useTurnChanged, type Of } from './review.ts';
 import { seePage, ShownPages } from './shownpages.tsx';
 import type { ShownPage } from './shown.ts';
@@ -206,7 +207,7 @@ function Peek({ session, file, row, name, onEnter, onLeave, onClose }: { readonl
         <Kind file={file} />
         <Lines file={file} />
       </div>
-      {problem !== undefined ? <p className="muted small">{t('无法读取该文件的历史版本：{error}', { error: problem })}</p> : sides === undefined ? <p className="muted small late">{t('加载中…')}</p> : <FileSides sides={sides} file={file} compact style={{ maxHeight: 190 }} />}
+      {problem !== undefined ? <p className="muted small">{t('无法读取该文件的历史版本：{error}', { error: causeOf(problem) })}</p> : sides === undefined ? <p className="muted small late">{t('加载中…')}</p> : <FileSides sides={sides} file={file} compact style={{ maxHeight: 190 }} />}
       <p className="peek-foot">{t('点击后在「改动」中查看完整差异')}</p>
     </div>,
     document.body,

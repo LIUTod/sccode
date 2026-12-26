@@ -15,6 +15,7 @@ import { sentences, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { live } from '../live.ts';
 import { seconds } from '../meters.ts';
+import { causeOf } from '../problems.ts';
 import { openPage } from '../saved.ts';
 import { keyNote, useShutIn } from '../shutin.ts';
 import { actions, getState, useStore } from '../store.ts';
@@ -171,7 +172,7 @@ function useAdding(first: boolean, onKept: Kept) {
 function Finish({ adding, ready, count = 1, passed = false, onAdd }: { readonly adding: ReturnType<typeof useAdding>; readonly ready: boolean; /** How many models it is for. */ readonly count?: number; /** The first of them answered already. */ readonly passed?: boolean; readonly onAdd: (anyway: boolean) => void }) {
   return (
     <div className="set-finish">
-      {adding.problem === undefined ? null : <p className="set-problem">{adding.problem}</p>}
+      {adding.problem === undefined ? null : <p className="set-problem">{causeOf(adding.problem)}</p>}
       {adding.failed === undefined ? null : <Trouble failed={adding.failed.failed} baseUrl={adding.failed.baseUrl} model={adding.failed.model} />}
       <div className="set-acts">
         {adding.busy ? <Stands how="busy">{t('正在测试连接…')}</Stands> : null}

@@ -7,6 +7,7 @@ import type { Response } from '@sccode/session/protocol';
 import { bridge } from '../bridge.ts';
 import { failure } from '../client.ts';
 import { phrase, t } from '../i18n.ts';
+import { causeOf } from '../problems.ts';
 import { showPlace } from '../saved.ts';
 import { More, Part, Way } from '../sections.tsx';
 import { openSessions } from '../sessionsview.ts';
@@ -55,7 +56,7 @@ export const dataControls = {
       setState(answer.ok ? { busy: false, path: (answer as { copied: string }).copied } : { busy: false, problem: answer.error });
     };
     return (
-      <Row id="copy" query={query ?? ''} note={state.path === undefined ? (state.problem === undefined ? undefined : t('未能导出：{why}', { why: state.problem })) : <Stands how="ok">{t('已导出到 {path}', { path: shortPath(state.path, bridge.platform) })}</Stands>}>
+      <Row id="copy" query={query ?? ''} note={state.path === undefined ? (state.problem === undefined ? undefined : t('未能导出：{why}', { why: causeOf(state.problem) })) : <Stands how="ok">{t('已导出到 {path}', { path: shortPath(state.path, bridge.platform) })}</Stands>}>
         {state.path === undefined ? (
           <button type="button" className="btn quiet" disabled={state.busy} onClick={() => void copy()}>
             {state.busy ? t('正在导出…') : t('导出…')}

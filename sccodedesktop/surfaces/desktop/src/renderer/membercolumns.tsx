@@ -20,6 +20,7 @@ import { useKept } from './kept.ts';
 import { useMemberRecord } from './memberrecord.ts';
 import { comingKey, placesOf, rowsOf } from './memberrows.ts';
 import { cameTo, factsOf, standing, stopMember, Tell, ToCard, Took } from './members.tsx';
+import { causeOf } from './problems.ts';
 import { transcriptOf, turnsNow } from './steady.ts';
 import { StepRow } from './steps.tsx';
 import { actions, type SessionState } from './store.ts';
@@ -46,7 +47,7 @@ function Recorded({ session, project, asking }: { readonly session: string; read
   if (record !== undefined) return <Rows session={session} project={project} record={record} asks={asking !== undefined} answers={asking !== undefined && asking.kind !== 'key'} />;
   return problem !== undefined ? (
     <p className="mc-note" role="alert">
-      {t('未能打开会话：{error}', { error: problem })}
+      {t('未能打开会话：{error}', { error: causeOf(problem) })}
     </p>
   ) : (
     <div className="mc-record">

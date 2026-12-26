@@ -8,6 +8,7 @@ import { endedWell, endWord } from './endwords.ts';
 import { GOAL_STATES, goalWhy } from './goalview.ts';
 import { t } from './i18n.ts';
 import { tokens } from './meters.ts';
+import { causeOf } from './problems.ts';
 import { weekdayOf } from './when.ts';
 
 export type Run = Extract<Response, { runs: unknown }>['runs'][number];
@@ -18,7 +19,7 @@ export function runWords(run: Run): { readonly dot: string; readonly label: stri
   if (run.state === undefined) return { dot: 'missed', label: t('错过'), ...(run.why === undefined ? {} : { why: missedWhy(run.why, hoursLate(run.due, run.at)) }) };
   if (run.state === 'running') return { dot: 'running', label: t('运行中') };
   const label = run.capped === true ? t('已达到每日上限') : endWord(run);
-  if (run.state === 'failed' || run.state === 'lost') return { dot: 'bad', label, ...(run.error === undefined ? {} : { why: run.error.split('\n')[0]! }), bad: true };
+  if (run.state === 'failed' || run.state === 'lost') return { dot: 'bad', label, ...(run.error === undefined ? {} : { why: causeOf(run.error.split('\n')[0]!) }), bad: true };
   return { dot: run.state === 'budget' ? 'hold' : endedWell(run) ? 'ok' : 'unread', label, ...(run.refused === undefined ? {} : { why: t('{n} 项操作未获批准', { n: run.refused }) }) };
 }
 

@@ -10,6 +10,7 @@ import { failure } from '../client.ts';
 import { Confirm } from '../floating.tsx';
 import { t } from '../i18n.ts';
 import { deed, failureOf } from '../pages.ts';
+import { causeOf } from '../problems.ts';
 import { sizeOf } from '../settings/parts.tsx';
 import { actions } from '../store.ts';
 import { ago } from '../when.ts';
@@ -62,7 +63,7 @@ export function Sites({ session, onBack, onClose }: { readonly session: string; 
   return (
     <div className="pages-pop sites" role="dialog" aria-label={t('网站数据')} tabIndex={-1} ref={box} onKeyDown={keys}>
       <div className="ph">{sites === undefined || sites.length === 0 ? t('网站数据') : t('网站数据 · {n} 个网站', { n: sites.length })}</div>
-      {problem !== undefined ? <p className="none">{t('浏览器未能启动：{why}', { why: problem })}</p> : sites === undefined ? <p className="none late"><i className="spin" />{t('正在读取…')}</p> : sites.length === 0 ? <p className="none">{t('暂无网站数据')}</p> : null}
+      {problem !== undefined ? <p className="none">{t('浏览器未能启动：{why}', { why: causeOf(problem) })}</p> : sites === undefined ? <p className="none late"><i className="spin" />{t('正在读取…')}</p> : sites.length === 0 ? <p className="none">{t('暂无网站数据')}</p> : null}
       {sites?.map(({ site, cookies, bytes, opened }) => (
         <div key={site} className={`site${asked?.site === site ? ' asked' : ''}`} data-site={site}>
           <span className="t">

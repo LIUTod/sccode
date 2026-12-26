@@ -27,7 +27,7 @@ import { back, closed, lately, type Closed } from './lasttabs.ts';
 import { getPrefs, onKept } from './prefs.ts';
 import { connectClient, cutOff, failure, type Asking } from './client.ts';
 import { failureWords } from './failures.ts';
-import { whyOf } from './problems.ts';
+import { causeOf, whyOf } from './problems.ts';
 import { t } from './i18n.ts';
 import { HANDOFF } from './meters.ts';
 import { modelName } from './switches.ts';
@@ -605,7 +605,7 @@ function heard(notice: Notice): void {
       // A member's end is its lead's news. Where it goes on, what was asked for is not done yet.
       if (!notice.running && notice.end !== undefined && notice.end.reason !== 'stopped' && !(goesOn && notice.end.reason === 'done') && state.sessions[notice.session]?.member === undefined) {
         const end = notice.end;
-        tell('tellDone', notice.session, end.reason === 'done' ? (end.left === undefined ? t('已完成') : leftLine(end.left, getPrefs().language)) : end.reason === 'budget' ? t('预算已用完，已停止') : end.reason === 'cut' ? t('回复被截断，已停止') : t('未完成：{error}', { error: notWritten(end.error) ? t(failureWords(end.failure, end.error).title) : (end.error ?? t('发生错误')) }));
+        tell('tellDone', notice.session, end.reason === 'done' ? (end.left === undefined ? t('已完成') : leftLine(end.left, getPrefs().language)) : end.reason === 'budget' ? t('预算已用完，已停止') : end.reason === 'cut' ? t('回复被截断，已停止') : t('未完成：{error}', { error: notWritten(end.error) ? t(failureWords(end.failure, end.error).title) : (end.error === undefined ? t('发生错误') : causeOf(end.error)) }));
       }
       return;
     }

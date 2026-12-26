@@ -14,6 +14,7 @@ import { rowsOf, runsIn, taskOf, type Folds, type HistoryItem, type Listed } fro
 import { phrase, t } from './i18n.ts';
 import type { IconName } from './icons.tsx';
 import { showMemory, showSkill, TITLES } from './panels.tsx';
+import { causeOf } from './problems.ts';
 import { openTool } from './review.ts';
 import { openSettings } from './settings/nav.ts';
 import { narrowed, type Fn } from './slash.ts';
@@ -64,7 +65,7 @@ function openWindow(tool: Tool, words: string): void {
 /** The end of the head over what was said: how many, or why there are not all of them. */
 function saidNote(said: Said | undefined, n: number): { readonly note: string; readonly hint?: string; readonly busy?: true } {
   if (said === undefined) return { note: t('搜索中…'), busy: true };
-  if (said.problem !== undefined && said.problem !== '') return { note: t('会话内容无法搜索'), hint: said.problem };
+  if (said.problem !== undefined && said.problem !== '') return { note: t('会话内容无法搜索'), hint: causeOf(said.problem) };
   if (said.reading !== undefined) return { note: t('正在建立索引：{read}/{of} 个会话', said.reading) };
   return { note: said.close === true ? t('没有包含全部关键词的结果，以下为最接近的结果') : `${String(n)}${said.hits.length >= ASKED ? '+' : ''}`, hint: t('会话内容按词匹配，最新的在前') };
 }

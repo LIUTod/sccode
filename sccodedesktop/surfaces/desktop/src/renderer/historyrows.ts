@@ -12,6 +12,7 @@ import { goalWaits, nowOf, WAITING_DOTS, WAITING_TAGS, type Doings, type Waiting
 import { endedWell, endWord } from './endwords.ts';
 import type { Marked } from './found.ts';
 import { phrase, t } from './i18n.ts';
+import { causeOf } from './problems.ts';
 import { dayName } from './when.ts';
 
 export type DeletedView = Extract<Response, { deleted: unknown }>['deleted'][number];
@@ -71,7 +72,7 @@ export function stateOf(summary: SessionSummary, waiting: Asking, unread: Readon
   const asks = waiting.get(summary.id);
   if (asks === 'key' || asks === 'page' || asks === 'answer') return { dot: WAITING_DOTS[asks], label: t(WAITING_TAGS[asks]) };
   if (summary.running) return { dot: 'running', label: t('运行中') };
-  if (summary.last?.state === 'failed') return { dot: 'bad', ...(summary.last.error === undefined ? { label: t('失败') } : { label: t('失败：{error}', { error: summary.last.error }), word: t('失败') }) };
+  if (summary.last?.state === 'failed') return { dot: 'bad', ...(summary.last.error === undefined ? { label: t('失败') } : { label: t('失败：{error}', { error: causeOf(summary.last.error) }), word: t('失败') }) };
   if (summary.last?.state === 'lost') return { dot: 'bad', label: t('已中断|session') };
   if (goalWaits(summary.goal)) return { dot: 'hold', label: t('目标受阻') };
   if (asks !== undefined) return { dot: 'hold', label: t(WAITING_TAGS[asks]) };
@@ -130,7 +131,7 @@ export function lineOf(summary: SessionSummary, waits: Waits | undefined, its: D
   if (now.length > 0) return now.join(' · ');
   if (summary.running) return t('运行中');
   const { last, said = '' } = summary;
-  if (last?.state === 'failed' && last.error !== undefined) return t('失败：{error}', { error: last.error.trim().split('\n')[0]! });
+  if (last?.state === 'failed' && last.error !== undefined) return t('失败：{error}', { error: causeOf(last.error.trim().split('\n')[0]!) });
   if (last !== undefined && !endedWell(last)) return [endWord(last), said].filter((part) => part !== '').join(' · ');
   if (said !== '') return said;
   return summary.from !== undefined && 'imported' in summary.from ? t('来自 {where}', { where: summary.from.imported }) : '';

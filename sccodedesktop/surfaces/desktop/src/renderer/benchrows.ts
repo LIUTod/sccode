@@ -14,6 +14,7 @@ import { phrase, t } from './i18n.ts';
 import { keyOf } from './keyed.ts';
 import { tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
+import { causeOf } from './problems.ts';
 import type { Question } from './store.ts';
 import { called } from './tabwords.ts';
 import { clock } from './when.ts';
@@ -200,7 +201,7 @@ export function missedWhy(why: string, late?: number): string {
   if (why === 'no model is chosen') return t('未选择默认模型');
   if (why === 'all schedules were paused then') return t('当时全部定时任务已暂停');
   if (/[\\/]settings\.json\b/.test(why)) return t('设置文件 settings.json 无法使用');
-  return why;
+  return causeOf(why);
 }
 
 /** What ended while the person was away; one running (again) now is among what is at work instead. */
@@ -214,7 +215,7 @@ export function awayRows(report: Report, missed: Missed, summaries: readonly Ses
     const goalState = goal === undefined || last.state !== 'done' ? undefined : t(GOAL_STATES[goal.state as 'out'] ?? '');
     const changed = entry.turns.reduce((sum, turn) => sum + turn.changed, 0);
     const who = goal !== undefined ? t('目标') : entry.turns.some((turn) => turn.by === 'schedule') ? t('定时') : undefined;
-    const end = goalState ?? (failed && last.error !== undefined ? t('失败：{error}', { error: firstLine(last.error) }) : last.capped === true ? t('已达到每日上限') : endWord(last));
+    const end = goalState ?? (failed && last.error !== undefined ? t('失败：{error}', { error: causeOf(firstLine(last.error)) }) : last.capped === true ? t('已达到每日上限') : endWord(last));
     const more = [changed === 0 ? undefined : t('修改 {n} 个文件', { n: changed }), entry.refused.length === 0 ? undefined : t('{n} 项操作未获批准', { n: entry.refused.length })].filter((one) => one !== undefined);
     const well = goal === undefined ? endedWell(last) : last.state === 'done' && (goal.state === 'done' || goal.state === 'active');
     const dot = failed ? 'bad' : well ? 'ok' : 'unread';
@@ -243,7 +244,7 @@ export function endedRows(away: readonly AwayRow[], summaries: readonly SessionS
     const { last } = one;
     if (last === undefined || last.state === 'running' || one.running || one.archived !== undefined || told.has(one.id) || !(unread.has(one.id) || sameDay(last.at, now))) return [];
     const failed = last.state === 'failed' || last.state === 'lost';
-    const why = failed && last.error !== undefined ? t('失败：{error}', { error: firstLine(last.error) }) : endWord(last);
+    const why = failed && last.error !== undefined ? t('失败：{error}', { error: causeOf(firstLine(last.error)) }) : endWord(last);
     return [{ key: one.id, dot: failed ? 'bad' : endedWell(last) ? 'ok' : 'unread', session: one.id, turn: last.n, title: called(one), why, at: last.at, ...(unread.has(one.id) ? { fresh: true as const } : {}) }];
   });
   return [...seen, ...others].sort((a, b) => (a.at < b.at ? 1 : -1));

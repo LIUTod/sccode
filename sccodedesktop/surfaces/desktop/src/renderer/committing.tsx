@@ -13,6 +13,7 @@ import type { Choice } from './chosen.ts';
 import { Waiting } from './controls.tsx';
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { causeOf } from './problems.ts';
 import { change, changeRequest, commit, draftRequest, draftWords, openRequest, stop, uncommit, useIts, type Act, type Ended } from './repository.ts';
 import { openPage } from './saved.ts';
 import { actions } from './store.ts';
@@ -92,7 +93,7 @@ export function EndedAs({ project, ended }: { readonly project: string; readonly
     );
   }
   if (did?.why === 'stopped') return <p className="git-ended" role="status">{t('{act}：{why}', { act: t(FAILED[act]), why: t(WHY.stopped) })}</p>;
-  const why = did?.why === undefined || !(did.why in WHY) ? (requested === undefined ? (problem ?? '') : t('命令行工具返回错误')) : t(WHY[did.why as keyof typeof WHY]);
+  const why = did?.why === undefined || !(did.why in WHY) ? (requested === undefined ? causeOf(problem ?? '') : t('命令行工具返回错误')) : t(WHY[did.why as keyof typeof WHY]);
   const url = requested?.url;
   return (
     <div className="git-ended failed" role="alert">

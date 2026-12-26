@@ -10,6 +10,7 @@ import { goalOf, goalTurnOf, type Goal, type GoalUse, type NextGoal } from '@scc
 import { phrase, t } from './i18n.ts';
 import { tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
+import { causeOf } from './problems.ts';
 import { scanned } from './scanned.ts';
 import type { Line, SessionState } from './store.ts';
 
@@ -66,14 +67,14 @@ export function goalWhy(goal: Goal): string | undefined {
   if (why === 'sccode was closed, and it was not taken up again') return t('sccode 退出后未自动继续');
   if (why === "the session's budget is spent") return t('会话预算已用完');
   const failed = /^the last turn failed: ([\s\S]*)$/.exec(why);
-  if (failed !== null) return t('上一轮失败：{error}', { error: failed[1]! });
+  if (failed !== null) return t('上一轮失败：{error}', { error: causeOf(failed[1]!) });
   const later = /^the model service could not be reached \(([\s\S]*)\); trying again at /.exec(why);
   if (later !== null && goal.resumeAt !== undefined) {
     const at = new Date(goal.resumeAt).toLocaleTimeString(getPrefs().language === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' });
-    return t('模型服务暂时无法连接（{error}），{at} 重试', { error: later[1]!, at });
+    return t('模型服务暂时无法连接（{error}），{at} 重试', { error: causeOf(later[1]!), at });
   }
   const gaveUp = /^the model service could not be reached \(([\s\S]*)\); tried (\d+) times, now waiting for the person$/.exec(why);
-  if (gaveUp !== null) return t('模型服务无法连接（{error}），已重试 {n} 次，等待处理', { error: gaveUp[1]!, n: gaveUp[2]! });
+  if (gaveUp !== null) return t('模型服务无法连接（{error}），已重试 {n} 次，等待处理', { error: causeOf(gaveUp[1]!), n: gaveUp[2]! });
   const out = /^its ([\d,]+) (tokens are spent|turns are used|minutes are used)$/.exec(why);
   if (out !== null) return out[2] === 'tokens are spent' ? t('{n} token 已用完', { n: out[1]! }) : out[2] === 'turns are used' ? t('{n} 轮已用完', { n: out[1]! }) : t('{n} 分钟已用完', { n: out[1]! });
   return why;

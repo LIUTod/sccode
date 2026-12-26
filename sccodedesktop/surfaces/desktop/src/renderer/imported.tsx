@@ -17,6 +17,7 @@ import { useKept } from './kept.ts';
 import { live } from './live.ts';
 import { Markdown } from './markdown.tsx';
 import { getPrefs } from './prefs.ts';
+import { causeOf } from './problems.ts';
 import { actions } from './store.ts';
 import { stamp } from './when.ts';
 
@@ -194,7 +195,7 @@ function End({ session, reading }: { readonly session: string; readonly reading:
   if (reading.problem !== undefined)
     return (
       <>
-        <span>{t('无法读取：{why}', { why: reading.problem })}</span>
+        <span>{t('无法读取：{why}', { why: causeOf(reading.problem) })}</span>
         <button type="button" className="link" onClick={() => openImported(session)}>
           {t('重试')}
         </button>
