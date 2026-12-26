@@ -353,7 +353,8 @@ export function extractUsage(usage: unknown): TokenUsage | null {
  * - `'length'` → `'truncated'`
  * - `'content_filter'`, `'sensitive'` → `'filtered'`
  * - `'model_context_window_exceeded'` → `'overflow'`
- * - `'error'`, `'network_error'`, `'insufficient_system_resource'` →
+ * - `'error'`, `'network_error'`, `'insufficient_system_resource'`,
+ * `'repeat'` (broken off for saying the same over and over) →
  * `'failed'`: the service's own failure reported through the terminal
  * finish reason instead of an error. Only normalized here, not thrown, so
  * the stream is read to its end (usage often follows the finish chunk);
@@ -383,6 +384,7 @@ export function normalizeOpenAIFinishReason(raw: string | null | undefined): {
     case 'error':
     case 'network_error':
     case 'insufficient_system_resource':
+    case 'repeat':
       return { finishReason: 'failed', rawFinishReason: raw };
     default:
       return { finishReason: 'other', rawFinishReason: raw };

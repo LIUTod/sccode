@@ -52,6 +52,7 @@ describe('normalizeOpenAIFinishReason (the chat-completions helper)', () => {
     [' Error ', 'failed', ' Error '],
     ['network_error', 'failed', 'network_error'],
     ['insufficient_system_resource', 'failed', 'insufficient_system_resource'],
+    ['repeat', 'failed', 'repeat'],
     ['error_code', 'other', 'error_code'],
     ['unknown_value', 'other', 'unknown_value'],
     // An empty reason is no signal.

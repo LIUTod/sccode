@@ -778,7 +778,7 @@ describe('how the answer ended', () => {
     expect(sent).toHaveLength(3);
   });
 
-  it.each(['insufficient_system_resource', 'network_error', 'error'])('the service reports its own failure ("%s"): retried, then "other" with what the last request cost', async (reason) => {
+  it.each(['insufficient_system_resource', 'network_error', 'error', 'repeat'])('the service reports its own failure ("%s"): retried, then "other" with what the last request cost', async (reason) => {
     const sent = network([chat('par', reason)]);
     expect(await ask({ protocol: 'openai', model: 'm', key: 'k' })).toMatchObject({ failure: 'other', cost: { in: 100, out: 20 } });
     expect(sent).toHaveLength(3);
@@ -787,6 +787,12 @@ describe('how the answer ended', () => {
   it('the service reports its own failure once, then answers', async () => {
     const sent = network([chat('par', 'network_error'), chat('Done.', 'stop')]);
     expect(await ask({ protocol: 'openai', model: 'm', key: 'k' })).toMatchObject({ finish: 'end', said: [{ type: 'text', text: 'Done.' }] });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('the service breaks an answer off that says the same over and over: it is no end, and is asked for again', async () => {
+    const sent = network([chat('Three are done, two are left. Now the fourth. Now the fourth. Now the', 'repeat'), chat('All five are done.', 'stop')]);
+    expect(await ask({ protocol: 'openai', model: 'm', key: 'k' })).toMatchObject({ finish: 'end', said: [{ type: 'text', text: 'All five are done.' }] });
     expect(sent).toHaveLength(2);
   });
 
