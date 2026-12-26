@@ -265,6 +265,17 @@ describe('those a project’s file names, in the window', () => {
     expect(existsSync(join(home.root, 'project-services.json'))).toBe(true);
   });
 
+  it('one that code calls by another name than its own says which; the person’s come first', async () => {
+    const { list, project, home } = setup();
+    const it = { command: 'x' };
+    writeFileSync(join(home.root, 'mcp.json'), JSON.stringify({ mcpServers: { 天气: it, 航班: it, tracker: it, 地图: { ...it, disabled: true } } }));
+    writeFileSync(join(project, '.mcp.json'), JSON.stringify({ mcpServers: { 航班: it, 酒店: it, 'my docs': it } }));
+    expect((await list(project)).services.map(({ name, called }) => [name, called])).toEqual([
+      ['天气', '__'], ['航班', '___2'], ['tracker', undefined], ['地图', undefined],
+      ['航班', '___2'], ['酒店', '___3'], ['my docs', 'my_docs'],
+    ]);
+  });
+
   it('one a session has running is shown so, by itself; ended with the session, it is known from then', async () => {
     let steps = 0;
     const world = setup(async () => ((steps += 1) === 1 ? said('', [{ tool: 'shell', args: { command: 'sccode call mcp.tracker.list_issues' } }]) : said('Done.')));

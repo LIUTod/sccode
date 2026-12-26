@@ -163,7 +163,7 @@ function ServiceOpen({ id, service, confined, onDone }: { readonly id: string; r
           <MidPath className="path" path={service.line} />
           <span className="spacer" />
           <span className="calls">
-            {t('代码中调用')} <code>{`mcp.${name}.*`}</code>
+            {t('代码中调用')} <code>{`mcp.${service.called ?? name}.*`}</code>
           </span>
         </div>
       )}

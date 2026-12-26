@@ -12,8 +12,8 @@ import { createHash } from 'node:crypto';
 import { basename, dirname } from 'node:path';
 
 import type { ToolDeclaration } from '@sccode/home/format';
-import { approvalOf, approveServices, expandService, projectServices, readServices, readSignIn, variablesIn, writeSignIn, type Home, type ProjectServices, type ServiceSettings } from '@sccode/home/store';
-import { connectServer, endTogether, personsEnvironment, withGrant, type Auth, type Environment, type Lock, type Offer, type Server, type ServerState, type Why } from '@sccode/hands';
+import { approvalOf, approveServices, expandService, projectServices, readServices, readSignIn, variablesIn, writeSignIn, type Home, type ProjectServices, type Services, type ServiceSettings } from '@sccode/home/store';
+import { callable, connectServer, endTogether, personsEnvironment, withGrant, type Auth, type Environment, type Lock, type Offer, type Server, type ServerState, type Why } from '@sccode/hands';
 import type { Hand } from '@sccode/kernel';
 
 export interface ServicesSetup {
@@ -59,7 +59,6 @@ export interface SessionServices {
   close(): void;
 }
 
-const safe = (name: string): string => name.replace(/[^A-Za-z0-9_-]/g, '_');
 /** What a whole list waits for each service. */
 const LIST_MS = 8_000;
 
@@ -92,6 +91,16 @@ interface Known {
   readonly of?: ProjectServices;
 }
 
+/** Every service turned on, by the name code calls it; the person's before a project's of that name. Two names may be written the same: each has its own. */
+export function namedInCode(own: Services['services'], theirs: ProjectServices | undefined): ReadonlyMap<string, Known> {
+  const known = new Map<string, Known>();
+  const add = (one: Known): void => void known.set(callable(one.name, known), one);
+  for (const [name, settings] of Object.entries(own)) if (settings.off !== true) add({ name, settings });
+  const persons = new Set([...known.values()].map((one) => one.name));
+  if (theirs !== undefined) for (const [name, settings] of Object.entries(theirs.services)) if (settings.off !== true && !persons.has(name)) add({ name, settings, of: theirs });
+  return known;
+}
+
 export function openServices(setup: ServicesSetup): SessionServices {
   const { home, lock } = setup;
   /** Those started here, with the settings each was started with. */
@@ -99,28 +108,18 @@ export function openServices(setup: ServicesSetup): SessionServices {
   let asking: Promise<true | string> | undefined;
 
   const project = (): ProjectServices | undefined => projectServices(setup.folders(), home);
-  /** Every service there is now, turned on, by the name code calls it; the person's before a project's of that name. */
+  /** Every service there is now, and what of the person's file cannot be used. */
   const all = (): { readonly known: ReadonlyMap<string, Known>; readonly problem?: string } => {
-    const known = new Map<string, Known>();
-    /** Two names may be written the same: each has its own. */
-    const add = (one: Known): void => {
-      const base = safe(one.name);
-      let key = base;
-      for (let more = 2; known.has(key); more += 1) key = `${base}_${String(more)}`;
-      known.set(key, one);
-    };
+    let own: Services['services'] = {};
     let problem: string | undefined;
     try {
-      const own = readServices(home);
-      for (const [name, settings] of Object.entries(own.services)) if (settings.off !== true) add({ name, settings });
-      for (const [name, why] of Object.entries(own.problems)) problem = `${problem === undefined ? '' : `${problem}; `}${name}: ${why}`;
+      const read = readServices(home);
+      own = read.services;
+      for (const [name, why] of Object.entries(read.problems)) problem = `${problem === undefined ? '' : `${problem}; `}${name}: ${why}`;
     } catch (error) {
       problem = (error as Error).message;
     }
-    const theirs = project();
-    const own = new Set([...known.values()].map((one) => one.name));
-    if (theirs !== undefined) for (const [name, settings] of Object.entries(theirs.services)) if (settings.off !== true && !own.has(name)) add({ name, settings, of: theirs });
-    return { known, ...(problem === undefined ? {} : { problem }) };
+    return { known: namedInCode(own, project()), ...(problem === undefined ? {} : { problem }) };
   };
 
   /** The person's yes to the project's file as it stands, asked for when there is none; otherwise, why not. */

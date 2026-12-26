@@ -3,7 +3,7 @@
 export { fileHands, LINE_CHARACTERS, PICTURE_BYTES, READ_BYTES, READ_LINES, READ_TEXT, type FilesSetup } from './files.ts';
 export { hashOf, keep, Keeping, type Kept } from './keep.ts';
 export { openLibrary, type Library, type LibraryHandler } from './library.ts';
-export { CALL_MS, connectServer, START_MS, WAIT_MS, type Auth, type McpSetup, type Offer, type Server, type ServerSettings, type ServerState, type ServiceResult, type TroubleKind, type Why } from './mcp.ts';
+export { CALL_MS, callable, connectServer, START_MS, WAIT_MS, type Auth, type McpSetup, type Offer, type Server, type ServerSettings, type ServerState, type ServiceResult, type TroubleKind, type Why } from './mcp.ts';
 export { signIn, SignInTrouble, signOut, withGrant, type Grant, type SignInKind } from './oauth.ts';
 export { PAGE_BYTES, PAGE_CHARACTERS, readableText, webFetchHand, type WebSetup } from './web.ts';
 export { webSearchHand, type SearchHand, type SearchSetup } from './search.ts';

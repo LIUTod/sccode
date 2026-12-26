@@ -19,7 +19,7 @@ import {
 } from '@sccode/home/store';
 import { connectServer, endTogether, lockOf, personsEnvironment, placesFor, ruling, signIn, SignInTrouble, signOut, START_MS, type Confinement, type Environment, type Offer, type Server, type SignInKind, type TroubleKind } from '@sccode/hands';
 
-import { keysOf, projectServiceName, whatItStarts, type ServiceNow } from './services.ts';
+import { keysOf, namedInCode, projectServiceName, whatItStarts, type ServiceNow } from './services.ts';
 
 /** Why it is not there: the kind of trouble, its settings that cannot be used, or a sign-in that came to nothing. */
 export interface ServiceWhy {
@@ -42,6 +42,8 @@ export interface ServiceKey {
 
 export interface ServiceView {
   readonly name: string;
+  /** What code calls it, when not by its name. */
+  readonly called?: string;
   /** Named by the project's own file. */
   readonly project?: true;
   /** What it runs, or where it is. */
@@ -234,7 +236,7 @@ export function openConnections(setup: ConnectSetup): Connections {
     });
   };
 
-  const view = (name: string, settings: ServiceSettings, theirs: ProjectServices | undefined, about: { readonly env: Environment; readonly rules: readonly Rule[]; readonly running: ReadonlyMap<string, ServiceNow>; readonly said?: ReturnType<typeof approvalOf>; readonly covered: boolean }): ServiceView => {
+  const view = (name: string, settings: ServiceSettings, theirs: ProjectServices | undefined, about: { readonly env: Environment; readonly rules: readonly Rule[]; readonly running: ReadonlyMap<string, ServiceNow>; readonly said?: ReturnType<typeof approvalOf>; readonly covered: boolean; /** What code calls each that is turned on. */ readonly called: ReadonlyMap<string, string> }): ServiceView => {
     const key = keyOf(name, theirs);
     const kept = seen()[key];
     const last = kept?.mark === markOf(settings) ? kept : undefined;
@@ -255,8 +257,10 @@ export function openConnections(setup: ConnectSetup): Connections {
     })();
     const why: ServiceWhy | undefined = missing.length > 0 && state === 'failed' ? { kind: 'variables', detail: missing.join(', ') } : state === 'failed' || (state === 'sign-in' && last?.why?.kind !== 'sign-in') ? last?.why : undefined;
     const offers = live && now.offers.length > 0 ? now.offers : last?.tools;
+    const called = settings.off === true ? name : (about.called.get(name) ?? name);
     return {
       name,
+      ...(called === name ? {} : { called }),
       ...(theirs === undefined ? {} : { project: true }),
       line: lineOf(settings),
       ...('url' in settings
@@ -376,7 +380,8 @@ export function openConnections(setup: ConnectSetup): Connections {
         const key = keyOf(service.name, service.project ? ofProject(session.project) : undefined);
         if (running.get(key)?.state !== 'connected') running.set(key, service);
       }
-      const about = { env: await environment(), rules: rules(), running };
+      const called = new Map([...namedInCode(own.services, theirs)].map(([key, one]) => [one.name, key]));
+      const about = { env: await environment(), rules: rules(), running, called };
       return {
         services: [
           ...Object.entries(own.services).map(([name, settings]) => view(name, settings, undefined, { ...about, covered: false })),
