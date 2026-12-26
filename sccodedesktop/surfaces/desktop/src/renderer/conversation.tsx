@@ -59,7 +59,7 @@ import { ShownPages } from './shownpages.tsx';
 import { MEASURED, Spine } from './spine.tsx';
 import { transcriptOf, turnsNow } from './steady.ts';
 import { Steps, workWords } from './steps.tsx';
-import { actions, getState, modelIn, onEnd, subscribe, useStore, type Line, type SessionState } from './store.ts';
+import { actions, getState, modelIn, onEnd, subscribe, useStore, waitsForYes, type Line, type SessionState } from './store.ts';
 import { seenAs } from './stepview.ts';
 import { joined, runAt, stepsTold, workOf, type Piece, type Thinking } from './stretches.ts';
 import { firstShown, keysOf, nextShown, visibleText } from './stream.ts';
@@ -847,7 +847,7 @@ function Whole({ id }: { readonly id: string }) {
     const { live = '' } = state.sessions[id] ?? {};
     return live === '' ? undefined : cutsSoFar(live);
   });
-  const asking = useStore((state) => state.questions.some((one) => one.kind === 'key' && one.session === id && one.member === undefined));
+  const asking = useStore((state) => waitsForYes(state, id));
   const chat = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const [was] = useState(() => inView.get(id)?.() ?? left.get(id));

@@ -115,3 +115,47 @@ describe('what can be done to the step that runs', () => {
     expect($('.turn-line') === null).toBe(true);
   });
 });
+
+describe('a turn that was under way as the window opened', () => {
+  let shown: { unmount(): void } | undefined;
+  /** The line of a session as the service gives it then. */
+  const opens = async (session: string, lines: readonly object[], more: object = {}): Promise<void> => {
+    const { actions } = await import('./store.ts');
+    const { SessionLine } = await import('./turnline.tsx');
+    const { createRoot } = await import('react-dom/client');
+    line = -1;
+    const whole = [{ kind: 'session', project: '/work' }, { kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'said', who: 'person', text: 'go' }, ...lines].map(fact);
+    const opened = actions.open(session);
+    await answers(port, { said: { open: { session, lines: whole, running: true, mode: 'careful', model: 'main (m)', window: 1000, ...more } } });
+    await opened;
+    const place = document.createElement('div') as unknown as PageElement;
+    await act(async () => shown?.unmount());
+    page.root.appendChild(place);
+    const root = createRoot(place as never);
+    shown = root;
+    await act(async () => root.render(createElement(SessionLine, { session })));
+    await pass(400);
+  };
+
+  it('nothing is said of a command having printed nothing while it runs; one in the background is said to be there', async () => {
+    await opens('c', runs('c1', 'pnpm build'));
+    await press($('.stretch-line')!);
+    expect($('.tail-box')!.textContent).toBe('');
+    await give({ session: 'c', notice: 'fact', line: fact({ kind: 'result', call: 'c1', ok: true, text: '(no output)', ms: 5 }) });
+    await pass(400);
+    expect($('.tail-box')!.textContent).toBe('没有输出');
+
+    await opens('d', [...runs('d1', 'pnpm dev'), { kind: 'result', call: 'd1', ok: true, text: 'Running in the background as job c1.1. What it prints goes to files/c1.1.txt; you are told when it ends. So far it printed:\nLocal: http://localhost:5173/', ms: 5 }]);
+    await press($('.stretch-line')!);
+    expect($('.tail-box')!.textContent).toBe('在后台运行，结束时告知模型。');
+  });
+
+  it('a member that waits for a yes is said to wait in its own session, and not in its lead\u2019s', async () => {
+    await opens('m', runs('m1', 'git push'), { member: { lead: 'a', name: 'anna' } });
+    await give({ notice: 'question', question: 1, at: new Date().toISOString(), member: 'anna', kind: 'key', text: 'run: git push' });
+    await pass(400);
+    expect($('.turn-line')!.textContent).toContain('待批准');
+    const { getState, waitsForYes } = await import('./store.ts');
+    expect(waitsForYes(getState(), 'a')).toBe(false);
+  });
+});

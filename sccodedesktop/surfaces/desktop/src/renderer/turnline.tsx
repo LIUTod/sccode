@@ -32,7 +32,7 @@ import { Refused } from './stepanswer.tsx';
 import { Acts, Fold, standsAt, StepsNow, useShared } from './steps.tsx';
 import { failuresIn, seenAs } from './stepview.ts';
 import { useSeconds } from './still.ts';
-import { actions, getState, useStore, type SessionState } from './store.ts';
+import { actions, getState, useStore, waitsForYes, type SessionState } from './store.ts';
 import { keysOf, liveKey } from './stream.ts';
 import { NO_WORK, workOf, type Work } from './stretches.ts';
 import { lastThought } from './thought.ts';
@@ -426,7 +426,7 @@ export function SessionLine({ session, onPress }: { readonly session: string; re
   const unsaved = useStore((state) => state.sessions[session]?.unsaved);
   const sent = useStore((state) => state.sessions[session]?.spoken.some((one) => !one.joins) === true);
   const begun = useBegun(session);
-  const asking = useStore((state) => state.questions.some((one) => one.kind === 'key' && one.session === session && one.member === undefined));
+  const asking = useStore((state) => waitsForYes(state, session));
   const line = useMemo(() => (lines === undefined || !running ? undefined : lineOf(lines, turnsNow(transcriptOf(lines).turns, running, unsaved), sent || begun)), [lines, running, unsaved, sent, begun]);
   return line === undefined ? null : <TurnLine session={session} project={project} asking={asking} {...line} {...(onPress === undefined ? {} : { onPress })} />;
 }
