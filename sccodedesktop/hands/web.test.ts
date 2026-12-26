@@ -73,6 +73,12 @@ describe('a page as text', () => {
       ].join('\n'),
     );
   });
+
+  it('a page that stands whole in one form is read; what is filled in or pressed there is left out', () => {
+    const its = `<head><title>通知公告</title></head><body><form id="form1" action="./view.aspx"><input type="hidden" name="__VIEWSTATE" value="/wEPDwUK"><script>go()</script><nav>首页</nav>
+<h1>关于放假的通知</h1><p>各部门：<br>假期为三天。</p><select><option>选择年份</option><option>2025</option></select><textarea>留言</textarea><button>提交</button></form><p>联系电话：010</p></body>`;
+    expect(readableText(its, 'https://x.example/')).toBe('# 通知公告\n\n# 关于放假的通知\n\n各部门：\n假期为三天。\n\n联系电话：010');
+  });
 });
 
 describe('web.fetch', () => {

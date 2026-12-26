@@ -158,7 +158,9 @@ export function readableText(html: string, base: string): string {
   let body = upTo(html, '-->', (text) => text.replace(/<!--[\s\S]*?-->/g, ''));
   // The main part, when the page says which it is.
   body = innerOf(body, 'main') ?? innerOf(body, 'article') ?? body;
-  body = putting(body, ['script', 'style', 'noscript', 'svg', 'template', 'iframe', 'head', 'nav', 'footer', 'form'], () => '');
+  body = putting(body, ['script', 'style', 'noscript', 'svg', 'template', 'iframe', 'head', 'nav', 'footer'], () => '');
+  // A form may hold the whole page: only what is filled in or pressed is no text of it.
+  body = putting(body, ['form'], ({ inner }) => `\n${putting(inner, ['select', 'textarea', 'button'], () => '')}\n`);
   // Code keeps its own spacing: taken out first, put back at the end.
   const blocks: string[] = [];
   body = putting(body, ['pre'], ({ inner }) => {
