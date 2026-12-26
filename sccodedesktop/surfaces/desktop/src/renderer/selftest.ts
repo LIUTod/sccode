@@ -9,6 +9,7 @@ import { bridge } from './bridge.ts';
 import { t } from './i18n.ts';
 import { setPrefs } from './prefs.ts';
 import { AREA_WALKS } from './selftest/index.ts';
+import { dealt } from './selftest/parts.ts';
 import { pause, present, until, running, show, press, box, typeIn, setField, keyIn, slashPick, chat, atEnd, clearOfInput, approveAll, sizeTo, toolButtons, walking } from './selftest/kit.ts';
 import { actions, BENCH, getState } from './store.ts';
 
@@ -27,10 +28,11 @@ export async function run(): Promise<void> {
   };
   const only = bridge.selftestAreas;
   // One of several parts that are walked at the same time, each on a computer of its own: the first has what is walked
-  // here, the areas are shared out among the others.
+  // here, and fewer of the areas.
   const [, part, parts] = (/^part:(\d+)\/(\d+)$/.exec(only[0] ?? '') ?? []).map(Number);
   const areas = Object.keys(AREA_WALKS).filter((name) => !['memory', 'first', 'theme', 'year', 'pace', 'aligned'].includes(name));
-  const wanted = part === undefined || parts === undefined ? only : areas.filter((_, at) => at % (parts - 1) === part - 2);
+  const its = part === undefined || parts === undefined ? undefined : (dealt(areas, parts)[part - 1] ?? []);
+  const wanted = its ?? only;
 
   try {
     // The same window on every computer, also one whose screen is lower.
@@ -320,7 +322,7 @@ export async function run(): Promise<void> {
     await step('fn-fork', [['forked', () => forked], ['fork-carries', () => (getState().sessions[getState().active]?.carried?.length ?? 0) === 1 && present('.msg.person') && !present('.msg.person .acts :is([aria-haspopup], [data-act="fork"])')]]);
 
     // Each area's own part.
-    for (const name of part === 1 ? [] : areas) await through(name);
+    for (const name of its ?? areas) await through(name);
 
     // A new tab, from its button.
     document.querySelector<HTMLButtonElement>('.tab-add')?.click();

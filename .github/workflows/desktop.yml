@@ -20,13 +20,13 @@ concurrency:
 jobs:
   # Computers with macOS are few: a job that none was found for in fifteen minutes is ended by the service, and that time
   # cannot be made longer. A job held back here has not asked for one yet, so its time has not begun: two at once, the
-  # long ones first. Part 1 is short; the areas are shared out among the others.
+  # long ones first. The parts of the walk take about the same time (`src/renderer/selftest/parts.ts`).
   macos:
     uses: ./.github/workflows/desktop-system.yml
     with:
       os: macos-latest
       at-once: 2
-      work: '["part:2/3", "part:3/3", "check", "packed", "part:1/3"]'
+      work: '["part:1/3", "part:2/3", "part:3/3", "check", "packed"]'
   windows:
     uses: ./.github/workflows/desktop-system.yml
     with:
