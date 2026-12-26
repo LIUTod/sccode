@@ -1251,6 +1251,29 @@ describe('how long an answer may be', () => {
     }
   });
 
+  it('over the tokens of a minute, which pass: waited for, with the length known or found kept', async () => {
+    const often = () => new APIProviderRateLimitError('Rate limit reached for m in organization o on tokens per min (TPM): Limit 200000, Used 190000, Requested 67000. Please try again in 17.1s.');
+    waits.length = 0;
+    const known = counted([often(), fine, fine]);
+    expect(await ask(known.provider, openLength(64_000), 2)).toMatchObject([{ finish: 'end' }, { finish: 'end' }]);
+    expect(known.asked).toEqual([64_000, 64_000, 64_000]);
+    const found = counted([cutAt(8192), refused('max_tokens: 65536 > 64000'), fine, often(), fine, fine]);
+    expect(await ask(found.provider, openLength(8192), 4)).toMatchObject([{ finish: 'cut' }, { finish: 'end' }, { finish: 'end' }, { finish: 'end' }]);
+    expect(found.asked).toEqual([8192, 65_536, 64_000, 64_000, 64_000, 64_000]);
+    expect(waits).toHaveLength(2);
+  });
+
+  it('over the tokens of a minute by itself, or said in a refusal that no wait is for: at once with less', async () => {
+    waits.length = 0;
+    const alone = counted([cutAt(8192), new APIProviderRateLimitError('Rate limit reached for m on tokens per min (TPM): Limit 30,000, Used 0, Requested 65,636.'), fine, fine]);
+    expect(await ask(alone.provider, openLength(8192), 3)).toMatchObject([{ finish: 'cut' }, { finish: 'end' }, { finish: 'end' }]);
+    expect(alone.asked).toEqual([8192, 65_536, 8192, 8192]);
+    const flat = counted([refused('当前请求 token 超过 TPM 限制'), fine]);
+    expect(await ask(flat.provider, openLength(64_000), 1)).toMatchObject([{ finish: 'end' }]);
+    expect(flat.asked).toEqual([64_000, undefined]);
+    expect(waits).toEqual([]);
+  });
+
   it('two questions at the same time, both refused: what was known stays', () => {
     const length = openLength(8192);
     length.cut(8192);

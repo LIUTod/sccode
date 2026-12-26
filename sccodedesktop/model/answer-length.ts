@@ -68,7 +68,7 @@ export function openLength(known?: number, window?: number, own?: number): Lengt
         said = undefined;
         return true;
       }
-      if (refused <= LEAST || ofTheMinute(words)) return false;
+      if (refused <= LEAST) return false;
       said = Math.max(LEAST, (ofTheModel(words) ? namedIn(words, refused) : undefined) ?? Math.floor(refused / 2));
       return ofTheModel(words) || before === 0;
     },
@@ -83,7 +83,7 @@ export function ownLength(own: number): Length {
     cut: () => {},
     refused(asked, words, before) {
       const refused = asked ?? own;
-      if (refused <= LEAST || ofTheMinute(words)) return false;
+      if (refused <= LEAST) return false;
       less = namedIn(words, refused) ?? Math.max(LEAST, Math.floor(refused / 2));
       return before === 0;
     },
@@ -101,5 +101,10 @@ const ABOUT_LENGTH = new RegExp(`${MAX_TOKENS.source}|tokens per min|\\bTPM\\b|r
 export const refusesLength = (words: string): boolean => ABOUT_LENGTH.test(words);
 /** Whether it is over how long the model answers, not over what may be spent. */
 const ofTheModel = (words: string): boolean => MAX_TOKENS.test(words) && !OF_TIME_OR_ACCOUNT.test(words.toLowerCase());
-/** Whether it is over what was asked for in the last minute, which passes by itself: not where this one question is too large for any. */
-const ofTheMinute = (words: string): boolean => /tokens per min|\bTPM\b/i.test(words) && !/too large/i.test(words);
+/** Whether a refusal is over the tokens of the last minute, which passes by itself: not where this one question is more than a minute has. */
+export function passesByItself(words: string): boolean {
+  if (!/tokens per min|\bTPM\b/i.test(words) || /too large/i.test(words)) return false;
+  const said = (name: RegExp): number => Number(name.exec(words)?.[1]?.replaceAll(',', ''));
+  // Where either is not said, it is no number, and none is more than the other.
+  return !(said(/\brequested:? ?(\d[\d,]*)/i) > said(/\blimit(?: of|:)? ?(\d[\d,]*)/i));
+}

@@ -7,7 +7,7 @@ import { bothUsed, type AskedBefore, type ContextCall, type Message as Said, typ
 import { AGENT } from '@sccode/home/identity';
 import type { Answer, Cost, Failure, Model, ModelLive, ProposedCall, Request } from '@sccode/kernel';
 
-import { openLength, ownLength, refusesLength, type Length } from './answer-length.ts';
+import { openLength, ownLength, passesByItself, refusesLength, type Length } from './answer-length.ts';
 import { addressFor } from './catalog.ts';
 import { composing } from './composing.ts';
 import { noneRefused, openDepth, type Depth, type Refused } from './depth.ts';
@@ -251,7 +251,9 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
             continue;
           }
           // Refused for the length asked for, or too long only together with it: the same question with another or none, at once.
-          if (first === undefined && error instanceof APIStatusError && (kind === 'too-large' ? asked !== undefined : refusesLength(reason) && length.refused(asked, reason, lengthsRefused))) {
+          // Not for the tokens of a minute gone: that is waited for below, and says nothing of the length.
+          const passes = passesByItself(reason) && worthAsking(error, kind, opened !== undefined);
+          if (first === undefined && error instanceof APIStatusError && !passes && (kind === 'too-large' ? asked !== undefined : refusesLength(reason) && length.refused(asked, reason, lengthsRefused))) {
             lengthsRefused += 1;
             asked = kind === 'too-large' ? undefined : length.ask(request);
             continue;
