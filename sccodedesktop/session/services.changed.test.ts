@@ -1,6 +1,7 @@
 /** An outside service whose settings the person changes while a call to it is out: what it has in hand is finished, what comes next finds the new settings. */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,9 +18,10 @@ import { until } from './testing.ts';
 
 const made: string[] = [];
 const open: SessionServices[] = [];
-afterAll(() => {
+afterAll(async () => {
   for (const services of open) services.close();
-  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  // Not in one go: what is closed ends meanwhile, and until then has its folder on Windows.
+  for (const dir of made) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 const FAKE = fileURLToPath(new URL('../hands/mcp-server.mjs', import.meta.url));
 vi.setConfig({ testTimeout: 30_000 });

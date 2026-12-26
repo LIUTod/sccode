@@ -273,6 +273,7 @@ describe('the service itself', () => {
     const root = folder();
     const [home, project] = [join(root, 'h'), join(root, 'p')];
     mkdirSync(project);
+    writeFileSync(join(project, 'tell.cjs'), "require('node:fs').writeFileSync('told', String(process.env.NODE_COMPILE_CACHE));");
     const over = startApart(home, [process.execPath, '--disable-warning=ExperimentalWarning', MAIN], { PATH: process.env['PATH'], HOME: root, SCCODE_HOME: home, SCREAM_CODE_HOME: join(root, 'none'), SCCODE_FAKE_MODEL: '1' });
     const heard: Record<string, unknown>[] = [];
     const link = await reachService(servicePlace(home).socket, () => undefined, (message) => heard.push(message as Record<string, unknown>), () => undefined, { waitMs: START_MS });
@@ -283,7 +284,8 @@ describe('the service itself', () => {
     };
     try {
       const { terminal } = await ask(1, { kind: 'terminal-open', project, session: 's' }) as { terminal: { id: string } };
-      await ask(2, { kind: 'terminal-write', terminal: terminal.id, data: `'${process.execPath}' -e 'require("node:fs").writeFileSync("told", String(process.env.NODE_COMPILE_CACHE))'\r` });
+      // Of a program in quotes PowerShell says the words, and runs it only when told to.
+      await ask(2, { kind: 'terminal-write', terminal: terminal.id, data: `${process.platform === 'win32' ? '& ' : ''}'${process.execPath}' tell.cjs\r` });
       await expect.poll(() => existsSync(join(project, 'told')) && readFileSync(join(project, 'told'), 'utf8'), { timeout: 15_000 }).toBe('undefined');
       await ask(3, { kind: 'terminal-close', terminal: terminal.id });
     } finally {
