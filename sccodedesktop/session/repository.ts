@@ -333,6 +333,34 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     readonly staged: readonly string[];
     readonly partly: readonly string[];
   }
+  /** Where the branch checked out stands, moved from `from` (to `to`; undefined: before its first commit): in one step, and only while it still stands there. */
+  const stepTo = (place: Place, to: string | undefined, from: string, act: Act): Promise<Ran> =>
+    git(place.root, to === undefined ? ['update-ref', '-d', 'HEAD', from] : ['update-ref', '-m', `reset: moving to ${to}`, 'HEAD', to, from], { act });
+  const headOf = async (place: Place): Promise<string | undefined> => {
+    const head = await ask(place.root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+    return head.code === 0 ? words(head) : undefined;
+  };
+  interface Made {
+    readonly commit: string;
+    /** What it is made on; none under the first. */
+    readonly on: string | undefined;
+  }
+  /**
+   * The commit an act from here made, among those there are since: a terminal may have made others meanwhile. It holds
+   * what the index of the act does, with what hooks changed in it. `failed`: git said that it made none, so one is it only with its words too.
+   */
+  const madeFrom = async (place: Place, index: Readonly<Record<string, string>>, message: string, failed: boolean): Promise<Made | undefined> => {
+    const [tree, since] = await Promise.all([ask(place.root, ['write-tree'], index), ask(place.root, ['log', '-z', '--format=%H %T %P%n%B', ...(place.head === undefined ? ['HEAD'] : [`${place.head}..HEAD`]), '--'])]);
+    if (since.code !== 0) return undefined;
+    const squeezed = (text: string): string => text.replace(/\s+/g, ' ').trim();
+    const all = listed(since.out).map((one) => {
+      const end = one.indexOf('\n');
+      const [commit = '', its = '', on] = one.slice(0, end).split(' ');
+      return { commit, tree: its, on: on === '' ? undefined : on, said: squeezed(one.slice(end)) };
+    });
+    // Another program may write a commit anew that was just made (a hook after it): then it is the last there is.
+    return all.find((one) => one.tree === words(tree) && (!failed || one.said === squeezed(message))) ?? (failed ? undefined : all[0]);
+  };
   /** What git says of the index: the files of the project with something staged, and the conflicts anywhere. */
   const statusOf = async (place: Place): Promise<Status> => {
     const [conflicts, staged, partly]: [string[], string[], string[]] = [[], [], []];
@@ -375,6 +403,11 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     const from = remotes.includes(itsRemote) && itsRef !== '' && its !== '' ? { remote: itsRemote, branch: itsRef.replace(/^refs\/heads\//, ''), ref: its } : out;
     return { out, from, its };
   };
+  /** The branch follows that one of the remote's from now on, as the person's settings have it done; where git keeps nothing of that one here, by its name alone. */
+  const following = async (place: Place, own: string, remote: string, branch: string): Promise<void> => {
+    if ((await git(place.root, ['branch', `--set-upstream-to=${remote}/${branch}`, own])).code === 0) return;
+    for (const [name, value] of [['remote', remote], ['merge', `refs/heads/${branch}`]] as const) await git(place.root, ['config', `branch.${own}.${name}`, value]);
+  };
   const heardAt = (place: Place): number | undefined => {
     // Written by every fetch; one that failed leaves it empty.
     const found = statSync(join(place.folder, 'FETCH_HEAD'), { throwIfNoEntry: false });
@@ -416,7 +449,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
   /** Of files on the disk, those the person took out of the repository to keep for themselves: gone from their own index, and ignored now. */
   const takenOut = async (place: Place, paths: readonly string[]): Promise<string[]> => {
     if (place.head === undefined || paths.length === 0) return [];
-    const staged = new Set(listed((await ask(place.root, ['diff', '--cached', '--name-only', '-z', '--diff-filter=D', '--no-renames', '--ignore-submodules=all', '--no-ext-diff', '--relative', 'HEAD', '--'])).out));
+    const staged = new Set(listed((await ask(place.root, ['diff', '--cached', '--name-only', '-z', '--diff-filter=D', '--no-renames', '--ignore-submodules=all', '--no-ext-diff', '--relative', place.head, '--'])).out));
     const input = paths.filter((path) => staged.has(path)).join('\0');
     return input === '' ? [] : listed((await git(place.root, ['check-ignore', '-z', '--stdin'], { settings: LOOK, env: LOOK_ENV, input, timeout: LOOK_MS })).out);
   };
@@ -446,7 +479,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
         const { atime, mtime } = statSync(own);
         utimesSync(file, atime, mtime);
       }
-      if (base === 'head') await must(place, place.head === undefined ? ['read-tree', '--empty'] : ['read-tree', '--reset', 'HEAD'], how);
+      if (base === 'head') await must(place, place.head === undefined ? ['read-tree', '--empty'] : ['read-tree', '--reset', place.head], how);
       const whole = files.filter((one) => one.staged !== true).flatMap((one) => [one.path, ...(one.from === undefined ? [] : [one.from])]);
       // What is neither on the disk nor in the index any more, as a file the other side of a merge took away, is a name `add` refuses.
       const at = new Map(whole.map((path) => [path, foundAt(join(place.root, path))]));
@@ -624,10 +657,12 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
             // A merge says that the other side is in it, whatever it changed; of anything else nothing is left.
             if (merging && doing !== 'merge' && (await ask(place.root, ['diff', '--cached', '--quiet', '--ignore-submodules=all', '--no-ext-diff'], index)).code === 0) return { ok: false, said: '', why: 'nothing' };
             const ran = await git(place.root, ['commit', '-F', '-'], { env: index, act, input: message });
-            const now = await ask(place.root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
-            const commit = now.code === 0 ? words(now) : undefined;
-            if (ran.code !== 0 && (commit === undefined || commit === place.head)) return { ok: false, said: ran.said, why: 'git' };
-            madeHere.set(place.folder, commit!);
+            const own = await madeFrom(place, index, message, ran.code !== 0);
+            if (own === undefined) return { ok: false, said: ran.said, why: (await headOf(place)) === place.head ? 'git' : 'moved' };
+            const { commit } = own;
+            // On one made meanwhile, of which it has nothing: it would take that one's changes back without a word.
+            if (own.on !== place.head && (await stepTo(place, own.on, commit, act)).code === 0) return { ok: false, said: '', why: 'moved' };
+            madeHere.set(place.folder, commit);
             // These files are as committed now, in the person's own index too; what else they staged stays.
             const paths = files.flatMap((one) => [one.path, ...(one.from === undefined ? [] : [one.from])]).join('\0');
             for (let tried = 0; tried < 5 && paths !== ''; tried += 1) {
@@ -635,7 +670,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
               if (reset.code === 0 || !existsSync(join(place.folder, 'index.lock'))) break;
               await new Promise((next) => setTimeout(next, 200));
             }
-            return { ok: true, said: ran.said, commit: commit!, subject: words(await ask(place.root, ['log', '-1', '--format=%s', commit!])) };
+            return { ok: true, said: ran.said, commit, subject: words(await ask(place.root, ['log', '-1', '--format=%s', commit])) };
           });
         } catch (error) {
           return failed(error);
@@ -649,9 +684,9 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
         if (place.head !== commit || madeHere.get(place.folder) !== commit || (await isMerge(place, commit))) return { ok: false, said: '', why: 'moved' };
         if (await isPushed(place, commit)) return { ok: false, said: '', why: 'pushed' };
         const message = words(await ask(place.root, ['log', '-1', '--format=%B', commit]));
-        const first = (await ask(place.root, ['rev-parse', '--verify', '--quiet', `${commit}^`])).code !== 0;
-        const ran = await git(place.root, first ? ['update-ref', '-d', 'HEAD', commit] : ['reset', '--soft', `${commit}^`], { act });
-        if (ran.code !== 0) return { ok: false, said: ran.said, why: 'git' };
+        const on = await ask(place.root, ['rev-parse', '--verify', '--quiet', `${commit}^`]);
+        const ran = await stepTo(place, on.code === 0 ? words(on) : undefined, commit, act);
+        if (ran.code !== 0) return { ok: false, said: ran.said, why: (await headOf(place)) === commit ? 'git' : 'moved' };
         madeHere.delete(place.folder);
         return { ok: true, said: ran.said, message };
       });
@@ -664,7 +699,9 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
       return alone(place, async (act) => {
         const { branch: own } = await statusOf(place);
         if (own === undefined || place.head !== commit) return { ok: false, said: '', why: 'moved' };
-        const ran = await git(place.root, ['push', ...(follow === true ? ['--set-upstream'] : []), remote, `refs/heads/${own}:refs/heads/${branch}`], { act });
+        // The commit by its own name: the branch may have another by now.
+        const ran = await git(place.root, ['push', remote, `${commit}:refs/heads/${branch}`], { act });
+        if (ran.code === 0 && follow === true) await following(place, own, remote, branch);
         const offered = /https?:\/\/\S+/.exec(ran.said.split('\n').filter((line) => line.startsWith('remote:')).join('\n'))?.[0];
         if (ran.code === 0) return { ok: true, said: ran.said, ...(offered === undefined ? {} : { offered }) };
         return { ok: false, said: ran.said, why: /\[rejected\]|non-fast-forward|fetch first/.test(ran.said) ? 'behind' : 'git' };
