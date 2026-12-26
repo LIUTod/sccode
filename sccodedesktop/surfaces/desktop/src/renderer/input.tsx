@@ -9,7 +9,7 @@
  * one they are kept by are told who by the place (`Others`: the foot of the workbench, `benchbar.ts`).
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Attachment } from '@sccode/session/protocol';
 
@@ -600,6 +600,8 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
   const settings = useStore((state) => state.settings);
   const sendKeys = useSendKeys();
   const talking = useTalk(id)?.open === true;
+  /** The open list's: there may be another input beside this one. */
+  const listed = useId();
   /** The words opened over the window, and where the caret was. */
   const [large, setLarge] = useState<{ readonly text: string; readonly caret: number } | undefined>();
   useEffect(() => setLarge(undefined), [id]);
@@ -669,9 +671,9 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
         </div>
       )}
       {menu === undefined ? null : (
-        <FnMenu id="fn-list" items={items} view={view} over={menu.from === 'all'} whom={to?.whom} at={chosen} onPick={(item) => choose(item, view?.kind === 'words' ? view.words : view?.kind === 'unknown' && item.id !== 'as-text' ? (typedCommand(value)?.words?.trim() ?? '') : '')} onHover={(at) => setMenu({ ...menu, at })} />
+        <FnMenu id={listed} items={items} view={view} over={menu.from === 'all'} whom={to?.whom} at={chosen} onPick={(item) => choose(item, view?.kind === 'words' ? view.words : view?.kind === 'unknown' && item.id !== 'as-text' ? (typedCommand(value)?.words?.trim() ?? '') : '')} onHover={(at) => setMenu({ ...menu, at })} />
       )}
-      {menu !== undefined || naming.list === undefined || !naming.open ? null : <MentionList id="fn-list" list={naming.list} />}
+      {menu !== undefined || naming.list === undefined || !naming.open ? null : <MentionList id={listed} list={naming.list} />}
       <div className="words" hidden={onCard}>
       {chip === undefined ? null : (
         <span className="chip-fn" title={chip.kind === 'skill' ? t('使用技能 {name}', { name: chip.name }) : undefined}>
@@ -688,8 +690,8 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
         ref={input}
         rows={1}
         aria-label={t('输入')}
-        aria-controls={menu === undefined && !naming.open ? undefined : 'fn-list'}
-        aria-activedescendant={naming.open && naming.list !== undefined ? `fn-list-${String(naming.list.at)}` : chosen < 0 ? undefined : `fn-list-${String(chosen)}`}
+        aria-controls={menu === undefined && !naming.open ? undefined : listed}
+        aria-activedescendant={naming.open && naming.list !== undefined ? `${listed}-${String(naming.list.at)}` : chosen < 0 ? undefined : `${listed}-${String(chosen)}`}
         disabled={!ready}
         className={(menu?.from === 'slash' && view?.kind !== 'unknown') || naming.alone ? 'command' : commanding ? 'own-command' : hint === '' ? undefined : 'hinted'}
         placeholder={hint.replaceAll(/[[\]]/g, '')}
