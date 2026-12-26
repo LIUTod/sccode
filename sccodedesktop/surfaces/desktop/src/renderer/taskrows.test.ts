@@ -77,7 +77,7 @@ describe('the goals, as tasks', () => {
   it('those not done, at work first; how each stands, and what can be done about it', () => {
     const rows = goalRows(
       [one('a', { text: '清掉告警', state: 'paused', why: 'the person stopped it' }), one('b', { text: '修好登录', state: 'active' }), one('c', undefined), one('d', { text: '写文档', state: 'done' }), one('e', { text: '迁移', state: 'blocked', why: '旧版还要支持吗？' }), one('f', { text: '旧的', state: 'paused' }, { archived: '2026-12-01T00:00:00.000Z' })],
-      { b: { turn: { n: 3, by: 'app', since: '2026-12-23T01:00:00.000Z' }, goal: { text: '修好登录', state: 'active', budget: { turns: 10 }, used: { turns: 3, minutes: 4, tokens: 42_000 } } } },
+      { b: { turn: { n: 3, by: 'app', since: '2026-12-23T01:00:00.000Z' }, goal: { text: '修好登录', state: 'active', budget: { turns: 10 }, used: { turns: 3, minutes: 4, tokens: 42_000 }, worked: 60 } } },
     );
     expect(rows).toEqual([
       { session: 'b', dot: 'running', text: '修好登录', facts: ['进行中', '第 3/10 轮', '4.2 万 token', 'shop'], act: 'pause' },

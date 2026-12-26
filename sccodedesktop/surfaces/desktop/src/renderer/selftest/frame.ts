@@ -34,7 +34,7 @@ const fits = (selector: string): boolean => all(selector).every((one) => one.get
 
 export const walk: AreaWalk = {
   titles: {
-    'frame-bench': '工作台：項目和它的會話，沒有工具行，沒有輸入框', 'frame-bench-axis': '和會話頁的輸入框同寬同軸', 'frame-bench-row': '沒有工具行', 'frame-bench-lined': '沒有差一點點沒對上的', 'frame-bench-wide': '寬窗口', 'frame-bench-columns': '有等人的或在做的是三欄，沒有就兩欄、不超過 1000 寬；沒有空著的一欄', 'frame-bench-input': '沒有輸入框，也不留它的位置', 'frame-bench-project': '第一個項目展開著，寫著分支，有「新会话」',
+    'frame-bench': '工作台：項目和它的會話，沒有工具行，沒有輸入框', 'frame-bench-axis': '台子和下面的盒子左右邊在一條線上', 'frame-bench-row': '沒有工具行', 'frame-bench-lined': '沒有差一點點沒對上的', 'frame-bench-wide': '寬窗口', 'frame-bench-columns': '三欄，沒有空著的一欄', 'frame-bench-input': '沒有輸入框，也不留它的位置', 'frame-bench-project': '第一個項目展開著，寫著分支，有「新会话」',
     'frame-session': '新會話：六個工具，占位字寫明 / 和 @', 'frame-tools': '改动、回退点、成员、浏览器、终端、文件，順序照圖紙', 'frame-hint-keys': '兩個鍵帽', 'frame-input-edge': '輸入框的邊畫在它的底上面，沒有被蓋住', 'frame-gutter': '標籤和工具從同一條線開始',
     'frame-mode': '權限：三行，每行一句後果', 'frame-mode-rows': '三行，選中的一行有勾', 'frame-mode-line': '每句一行寫完', 'frame-mode-word': '按鈕寫「权限 默认」', 'frame-mode-left': '和輸入框左邊對齊',
     'frame-model': '模型：提供方、思考強度、從目錄添加', 'frame-model-rows': '每個模型寫著提供方', 'frame-model-right': '和輸入框右邊對齊', 'frame-model-add': '最後一行是從目錄添加模型',
@@ -47,7 +47,7 @@ export const walk: AreaWalk = {
     'frame-name-least': '60 個字的模型名字，480 寬', 'name-end': '從中間縮短，結尾完整，指著它有全名', 'frame-name-whole': '同一個名字，1200 寬', 'name-whole': '名字完整，別的字也都在', 'name-fits': '480 到 1200 寬，中文和英文，都沒有超出輸入框，別的字先讓', 'frame-name-short': '換回短的名字', 'name-words': '「权限」「思考」都回來',
     'frame-readings': '一輪之後：工具行右端是上下文的液面和百分比', 'frame-context': '只有液面和百分比，輸入框旁不再寫一次', 'frame-never-faint': '回退點、瀏覽器、終端、文件不變淡',
     'frame-notices': '頁頂的提示：完成的一閃而過，沒做成的留著', 'notice-done': '完成：綠點加一句', 'notice-failed': '沒做成：哪件事、為什麼，詳情是原話', 'notice-whole': '程序自己的原因已說全，沒有英文的詳情', 'frame-missed': '錯過的定時任務合成一條', 'notice-closed': '錯誤關掉後不再出現', 'missed-one': '一條裡三項，各有原因',
-    'frame-bench-rest': '別的會話在寫、以及什麼都沒發生時的工作台', 'bench-rest-behind': '別的會話出字時，工作台一處都沒有重畫', 'bench-rest-still': '閒著兩秒：沒有改動，沒有排版，腳本不到 40 毫秒', 'frame-narrow': '520 寬：按鈕欄收成一顆，六個工具圖標在上字在下', 'frame-narrow-fits': '工具都在窗口裡', 'frame-narrow-rail': '按鈕欄收起', 'frame-narrow-row': '那一顆和標籤、「+」在一條中線上', 'frame-least': '400 寬：六個工具和上下文的液面都在', 'frame-least-english': '同樣寬，英文，淺色',
+    'frame-bench-rest': '別的會話在寫、以及什麼都沒發生時的工作台', 'bench-rest-behind': '別的會話出字時，工作台只有它的時間在走', 'bench-rest-still': '閒著兩秒：沒有改動，沒有排版，腳本不到 40 毫秒', 'frame-narrow': '520 寬：按鈕欄收成一顆，六個工具圖標在上字在下', 'frame-narrow-fits': '工具都在窗口裡', 'frame-narrow-rail': '按鈕欄收起', 'frame-narrow-row': '那一顆和標籤、「+」在一條中線上', 'frame-least': '400 寬：六個工具和上下文的液面都在', 'frame-least-english': '同樣寬，英文，淺色',
     'frame-narrow-menu': '點開是全局菜單', 'frame-narrow-rows': '六項，設置前有一條線', 'frame-narrow-shut': '菜單收起之後', 'frame-narrow-closed': 'Esc 收起菜單',
   },
   async run({ step }) {
@@ -55,14 +55,14 @@ export const walk: AreaWalk = {
     actions.activate(BENCH);
     await until(() => present('.bench') && all('.b-proj').some((one) => (one.textContent ?? '').includes('main')), 5000);
     await step('frame-bench', [
-      ['frame-bench-axis', () => edges('.bench') !== '' && edges('.bench') === edges('.capsule')],
+      ['frame-bench-axis', () => edges('.st-box') !== '' && edges('.st-box') === edges('.b-below') && edges('.st-box') === edges('.b-box')],
       ['frame-bench-row', () => !present('.tools')],
       ['frame-bench-input', () => getComputedStyle(document.querySelector('.composer')!).visibility === 'hidden' && getComputedStyle(document.querySelector('.overview')!).paddingBottom === '32px'],
       ['frame-bench-project', () => all('.b-name')[0]?.getAttribute('aria-expanded') === 'true' && present('.b-proj [data-act="new"]') && all('.b-proj').some((one) => (one.textContent ?? '').includes('main'))],
-      ['frame-bench-lined', () => aligned('.bench')],
+      ['frame-bench-lined', () => aligned('.bench', ['“token”'])],
     ]);
     await sizeTo(1440, 900);
-    await step('frame-bench-wide', [['frame-bench-columns', () => ((its) => new Set(its.map((one) => Math.round(one.left))).size === (present('[data-sec="waiting"], [data-sec="work"]') ? 3 : 2) && its.every((one) => one.width >= 256) && (present('[data-sec="waiting"], [data-sec="work"]') || (document.querySelector('.bench')?.getBoundingClientRect().width ?? 0) <= 1000))(all('.bench .sec').map((one) => one.getBoundingClientRect()))], ['frame-bench-lined', () => aligned('.bench')]]);
+    await step('frame-bench-wide', [['frame-bench-columns', () => ((its) => new Set(its.map((one) => Math.round(one.left))).size === 3 && its.every((one) => one.width >= 256))(all('.bench .sec').map((one) => one.getBoundingClientRect()))], ['frame-bench-lined', () => aligned('.bench', ['“token”'])]]);
     await sizeTo(...was);
 
     await actions.newSession(bridge.selftestProject);
@@ -249,7 +249,7 @@ export const walk: AreaWalk = {
     await until(running, 5000);
     const behind = getState().active;
     actions.activate(BENCH);
-    await until(() => present('[data-sec="work"]'), 8000);
+    await until(() => present(`.st-card[data-node="${behind}"][data-state="busy"], .st-box[data-of="${behind}"][data-state="running"]`), 8000);
     await pause(1500);
     const writing = await costOf('.bench', 2000);
     const wrote = getState().sessions[behind]?.running === true;
@@ -261,7 +261,7 @@ export const walk: AreaWalk = {
     const resting = await costOf('.bench', 2000);
     void keepNumbers('bench', { writing, resting });
     await step('frame-bench-rest', [
-      ['bench-rest-behind', () => wrote && writing.changes === 0 && writing.layouts <= 2],
+      ['bench-rest-behind', () => wrote && writing.changes <= 3 && writing.layouts <= 3],
       ['bench-rest-still', () => resting.changes === 0 && resting.layouts <= 2 && resting.script <= 40],
     ]);
     actions.activate(behind);

@@ -34,7 +34,7 @@ export const walk: AreaWalk = {
     'open-file-refused': '項目外的、沒有的文件，和不認得的編輯器，都不打開',
     'sessions-open-change': '改動窗口：在編輯器裡打開',
     'open-change-line': '帶著正在看的那一處的行號',
-    'sessions-bench': '工作台：等人的、在做的、項目，右邊是最近結束的', 'bench-stands': '項目名字旁邊是它最急的一個狀態', 'bench-in-line': '沒有差一點點沒對上的', 'sessions-bench-wide': '寬窗口：要做的、項目、結束的和接下來的，各一欄', 'bench-three': '三欄，頂上對齊，之間有空', 'sessions-bench-wide-en': '寬窗口，淺色，英文', 'sessions-bench-en': '1000 寬，淺色，英文',
+    'sessions-bench': '工作台：等人的、在做的各一張卡，下面是項目、今天、最近結束的', 'bench-stands': '項目名字旁邊是它最急的一個狀態', 'bench-in-line': '沒有差一點點沒對上的', 'sessions-bench-wide': '寬窗口：項目、今天、結束的和接下來的，各一欄', 'bench-three': '三欄，頂上對齊，之間有空', 'sessions-bench-wide-en': '寬窗口，淺色，英文', 'sessions-bench-en': '1000 寬，淺色，英文',
     'bench-waiting': '等人的幾件都在：批准、沒獲准的、受阻的目標',
     'bench-doing': '在做的說出待辦幾分之幾、正在做哪一步',
     'bench-ended': '最近結束：失敗的原因、錯過的，最多五行', 'bench-projects': '每個項目一行，只展開一個，最多四個會話',
@@ -47,7 +47,7 @@ export const walk: AreaWalk = {
     'sessions-bench-read': '全部標為已讀',
     'bench-read': '錯過的收起，沒獲准的仍在待處理',
     'sessions-bench-held': '指著的時候列表不動，做完的留在原處',
-    'bench-held': '完成的那一行還在原來的位置',
+    'bench-held': '完成的那一張還在原來的位置',
     'sessions-at-turn': '從工作台打開：停在那一輪',
     'at-turn': '會話停在沒獲准的那一輪，那一行亮一下',
     'at-turn-settled': '去看過之後，它不再是待處理',
@@ -275,32 +275,33 @@ export const walk: AreaWalk = {
     await refreshReport(new Date(Date.now() - 14 * 3_600_000).toISOString());
     actions.activate(BENCH);
     closeSmallWindow();
-    await until(() => present('[data-sec="ended"]') && present('[data-sec="work"] .dot.running'), 8000);
-    await until(() => /1\/4/.test(words('[data-sec="work"]')) && /sleep 12/.test(words('[data-sec="work"]')), 5000);
+    const works = `.st-card[data-node="${slow}"]`;
+    await until(() => present('[data-sec="ended"]') && present(`${works} .dot.running`), 8000);
+    await until(() => /1\/4/.test(words(works)) && /sleep 12/.test(words(works)), 5000);
     await step('sessions-bench', [
       ['alongside-opens', () => went && own],
       // Other areas may have left some of their own here: these are looked for by what they are.
-      ['bench-waiting', () => waits('发布 0.4.0', 'waiting') && waits('同步文档', 'hold') && waits('把所有构建告警清掉', 'hold')],
-      ['bench-doing', () => /1\/4/.test(words('[data-sec="work"]')) && /sleep 12/.test(words('[data-sec="work"]'))],
+      ['bench-waiting', () => waits('发布 0.4.0') && waits('同步文档') && waits('把所有构建告警清掉')],
+      ['bench-doing', () => /1\/4/.test(words(works)) && /sleep 12/.test(words(works))],
       ['bench-ended', () => present('[data-sec="ended"] .dot.missed') && /403/.test(words('[data-sec="ended"]')) && all('[data-sec="ended"] li').length <= 5],
       ['bench-projects', () => all('.b-proj').length >= 2 && all('.b-in').length === 1 && all('.b-in > li[data-of]').length <= 4],
       ['bench-seen', () => getState().summaries.some((one) => one.id === watched && one.last?.state === 'done') && !bench.get().report.some((one) => one.id === watched)],
       ['bench-next', () => soonest().length >= 3 && all('[data-sec="next"] li .grow > span:first-child').map((one) => one.textContent).join('\n') === soonest().join('\n') && soonest().includes('夜间测试')],
-      ['bench-once', () => ((of) => of('ended').length > 0 && ((once) => new Set(once).size === once.length)([...of('work'), ...of('ended'), ...of('projects')]) && of('projects').every((one) => !of('waiting').includes(one)))((sec: string) => all(`[data-sec="${sec}"] li[data-of]`).map((one) => one.dataset['of']!))],
-      ['bench-count', () => words('.rail-btn.home .count') === String(all('[data-sec="waiting"] li').length)],
+      ['bench-once', () => ((of) => of('ended').length > 0 && ((once) => new Set(once).size === once.length)([...all('.st-card[data-node]').map((one) => one.dataset['node']!), ...of('ended'), ...of('projects')]))((sec: string) => all(`[data-sec="${sec}"] li[data-of]`).map((one) => one.dataset['of']!))],
+      ['bench-count', () => words('.rail-btn.home .count') === String(all('.st-card[data-state="waiting"]').length)],
       ['bench-stands', () => document.querySelector(`.b-proj:has(li[data-of="${watched}"]) .b-name .dot, .b-proj .b-name .dot.waiting`) !== null],
-      ['bench-in-line', () => aligned('.bench')],
+      ['bench-in-line', () => aligned('.bench', ['“token”'])],
     ]);
     // Wide: what is to be done, the projects, and what was and comes, each in a column of its own.
     const size = [window.innerWidth, window.innerHeight] as const;
-    const tops = (): readonly DOMRect[] => ['waiting', 'projects', 'ended'].flatMap((name) => all(`.bench [data-sec="${name}"]`)).map((one) => one.getBoundingClientRect());
+    const tops = (): readonly DOMRect[] => ['projects', 'today', 'ended'].flatMap((name) => all(`.bench [data-sec="${name}"]`)).map((one) => one.getBoundingClientRect());
     const across = (): boolean => tops().length === 3 && new Set(tops().map((one) => one.top)).size === 1 && tops().every((one, n) => n === 0 || one.left >= tops()[n - 1]!.right + 24);
     await sizeTo(1440, 900);
-    await step('sessions-bench-wide', [['bench-three', across], ['bench-in-line', () => aligned('.bench')]]);
+    await step('sessions-bench-wide', [['bench-three', across], ['bench-in-line', () => aligned('.bench', ['“token”'])]]);
     setPrefs({ theme: 'light', language: 'en' });
-    await step('sessions-bench-wide-en', [['bench-three', across], ['bench-in-line', () => aligned('.bench')]]);
+    await step('sessions-bench-wide-en', [['bench-three', across], ['bench-in-line', () => aligned('.bench', ['“token”'])]]);
     await sizeTo(...size);
-    await step('sessions-bench-en', [['bench-in-line', () => aligned('.bench')]]);
+    await step('sessions-bench-en', [['bench-in-line', () => aligned('.bench', ['“token”'])]]);
     setPrefs({ theme: 'dark', language: 'zh' });
     // Every word is drawn anew.
     await pause(300);
@@ -327,14 +328,13 @@ export const walk: AreaWalk = {
     const { report, missed } = bench.get();
     click('[data-act="away-read"]');
     await until(() => !present('[data-act="away-read"]'), 3000);
-    await step('sessions-bench-read', [['bench-read', () => !present('[data-act="away-read"]') && !present('[data-sec="ended"] .dot.missed') && waits('同步文档', 'hold')]]);
+    await step('sessions-bench-read', [['bench-read', () => !present('[data-act="away-read"]') && !present('[data-sec="ended"] .dot.missed') && waits('同步文档')]]);
     bench.set({ report, missed });
-    const list = document.querySelector('[data-sec="work"] .b-sheet');
-    list?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
-    await until(() => present('[data-sec="work"] li.gone'), 25_000);
-    await step('sessions-bench-held', [['bench-held', () => all('[data-sec="work"] li')[0]?.classList.contains('gone') === true]]);
-    list?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
-    all('[data-sec="waiting"] .b-ask').find((one) => one.textContent?.includes('同步文档'))?.querySelector<HTMLElement>('[data-act="open"]')?.click();
+    const stood = (): string => all('.st-nodes > .st-card').map((one) => one.dataset['node']).join();
+    const places = stood();
+    await until(() => present(`${works}[data-slim]`), 25_000);
+    await step('sessions-bench-held', [['bench-held', () => stood() === places && present(`${works}[data-slim]`)]]);
+    all('.st-card[data-state="waiting"]').find((one) => one.textContent?.includes('同步文档'))?.querySelector<HTMLElement>('[data-act="open"]')?.click();
     const there = await until(() => present('.msg[data-turn].arrived'), 5000);
     await pause(200);
     await step('sessions-at-turn', [['at-turn', () => there], ['at-turn-settled', () => !bench.get().owed.some((one) => one.session === getState().active)]]);
@@ -472,8 +472,8 @@ async function opening(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
   await pause(400);
 }
 
-/** A row of what waits: its name and its dot. */
-const waits = (title: string, dot: string): boolean => all('[data-sec="waiting"] li').some((one) => (one.textContent ?? '').includes(title) && one.querySelector(`.dot.${dot}`) !== null);
+/** A card of what waits, by its name. */
+const waits = (title: string): boolean => all('.st-card[data-state="waiting"]').some((one) => (one.textContent ?? '').includes(title) && one.querySelector('.dot.waiting') !== null);
 /** The names of the four schedules that run next, the soonest first. */
 const soonest = (): string[] =>
   bench
@@ -1075,16 +1075,16 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   await back();
   const shares = async (by: string, name: string): Promise<boolean> => {
     radio('用量分布', name);
-    return until(() => all(`[data-by="${by}"] li`).length >= 2 && all('[data-by]').length === 1, 3000);
+    return until(() => all(`.is-usage [data-by="${by}"] li`).length >= 2 && all('.is-usage .use-shares').length === 1, 3000);
   };
   const models = await shares('model', '模型');
   const projects = await shares('project', '项目');
-  await step('sessions-usage-by', [['usage-shares', () => models && projects && all('[data-by="project"] li').length >= 3 && all('[data-by="project"] .pct').every((one) => /%$/.test(one.textContent ?? ''))]]);
+  await step('sessions-usage-by', [['usage-shares', () => models && projects && all('.is-usage [data-by="project"] li').length >= 3 && all('.is-usage [data-by="project"] .pct').every((one) => /%$/.test(one.textContent ?? ''))]]);
   const sessions = await shares('session', '会话');
   click('.is-usage .part-more > button');
   await until(() => present('.use-made'), 2000);
   document.querySelector('.use-made')?.scrollIntoView({ block: 'end' });
-  await step('sessions-usage-made', [['usage-sessions', () => sessions && all('[data-by="session"] button.split').length >= 3], ['usage-made', () => all('.use-made li').length >= 3 && /缓存占读取量的 \d+%/.test(words('.is-usage .part-more > button'))]]);
+  await step('sessions-usage-made', [['usage-sessions', () => sessions && all('.is-usage [data-by="session"] button.split').length >= 3], ['usage-made', () => all('.use-made li').length >= 3 && /缓存占读取量的 \d+%/.test(words('.is-usage .part-more > button'))]]);
   click('.split.rest');
   await until(() => all('[data-by="session"] li').length > 7, 2000);
   await step('sessions-usage-rest', [['usage-rest', () => all('[data-by="session"] button.split:not(.rest)').length > 5 && !present('.split.rest') && words('[data-by="session"] li:last-child').startsWith('后台工作')]]);

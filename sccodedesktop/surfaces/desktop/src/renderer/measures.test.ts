@@ -20,7 +20,7 @@ function declarations(css: string): { readonly on: string; readonly name: string
 }
 
 const SPACES = new Set([0, 1, 2, 6, 10]);
-const LETTERS = /^(?:1[1-4]px|17px|inherit|0|1em|0\.\d+em|calc\(.*\)|var\(--(?:say|code|term-size)\b.*\))$/;
+const LETTERS = /^(?:1[1-4]px|17px|inherit|0|1em|0\.\d+em|calc\(.*\)|var\(--(?:say|code|term-size|figure)\b.*\))$/;
 const CORNERS = /^(?:var\(--r-[a-z]+\)|inherit|0|50%|calc\(.*\)|\s)+(?:\/.*)?$/;
 const MOVED = /(?:^|,)\s*(?:all|width|height|min-height|max-height|margin[a-z-]*|padding[a-z-]*|top|left|right|bottom|inset)\s/;
 

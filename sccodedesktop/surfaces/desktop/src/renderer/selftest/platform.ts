@@ -101,7 +101,8 @@ async function small({ step }: Walk, command: string, question: string, long: st
   await picture('dark-en');
   await step('small-looks', [['small-english', () => english.split('|').length === 3 && !/[\u4e00-\u9fff]/.test(english)], ['small-fits', fits]]);
   setPrefs({ language: 'zh' });
-  await pause(200);
+  // Its keys were just drawn anew: a press within half a second of that is not one for them.
+  await pause(700);
 
   // Answered where they stand: each says so and stays while the pointer is in the window.
   its('.s-win')?.dispatchEvent(new (smallPage() as Window & typeof globalThis).PointerEvent('pointerover', { bubbles: true }));
@@ -142,6 +143,7 @@ async function small({ step }: Walk, command: string, question: string, long: st
   const emptied = (its('.s-begin > input') as HTMLInputElement).value === '';
   await picture('begun');
   const asks = await until(() => row(made)?.querySelector('[data-act="yes"]') !== undefined && row(made)?.querySelector('[data-act="yes"]') !== null, 8000);
+  await pause(600);
   act(made, 'yes');
   const ran = asks && (await until(() => getState().sessions[made]?.running === false, 15_000));
   await step('small-begun', [

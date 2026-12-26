@@ -9,6 +9,7 @@ import { step } from '@sccode/session/words';
 import { askedWords, cardsOf, type Card } from './answering.ts';
 import { projectOf } from './belongs.ts';
 import { endedWell, endWord } from './endwords.ts';
+import { folderName } from './foldername.ts';
 import { GOAL_STATES, goalPill, goalWhy } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
 import { keyOf } from './keyed.ts';
@@ -24,7 +25,6 @@ export type Report = ReportAnswer['report'];
 export type Missed = NonNullable<ReportAnswer['missed']>;
 export type Doings = Extract<Response, { doing: unknown }>['doing'];
 
-const folderName = (path: string): string => path.split(/[\\/]/).filter((part) => part !== '').at(-1) ?? path;
 const firstLine = (text: string): string => text.trim().split('\n')[0] ?? '';
 
 /** Something that waits for the person: where it is, and what it is about. */
@@ -171,6 +171,26 @@ export function atWork(doing: Doings, summaries: readonly SessionSummary[], ques
     // Those that began first stay first: a row does not move because another began.
     .sort((a, b) => ((a.since ?? '~') < (b.since ?? '~') ? -1 : (a.since ?? '~') > (b.since ?? '~') ? 1 : a.key < b.key ? -1 : 1));
 }
+
+/** Tokens a turn under way has used, its members' in it. */
+export const usedIn = (its: Doings[string]): number => (its.used === undefined ? 0 : its.used.read + its.used.cached + its.used.written) + Object.values(its.members?.used ?? {}).reduce((sum, one) => sum + one, 0);
+/** What today came to so far, as told and with what was used since. */
+export const usedToday = ({ day, grown, usage }: { readonly day?: { readonly total: { readonly tokens: number } } | undefined; readonly grown: Grown; readonly usage?: { readonly days: readonly { readonly tokens: number }[] } | undefined }): number => (day === undefined ? (usage?.days.at(-1)?.tokens ?? 0) : day.total.tokens + grownBy(grown));
+
+/** By session and turn: what it had used when the day's use was told, and what it has used by now. */
+export type Grown = Readonly<Record<string, { readonly from: number; readonly to: number }>>;
+/** `counted`: all of it is in the day's use as it was just told. One that is over stays, until that is told again. */
+export function grownWith(had: Grown, doing: Doings, counted = false): Grown {
+  const now: Record<string, { from: number; to: number }> = { ...had };
+  for (const [session, its] of Object.entries(doing)) {
+    if (its.turn === undefined) continue;
+    const key = `${session} ${String(its.turn.n)}`;
+    const used = usedIn(its);
+    now[key] = { from: counted ? used : (had[key]?.from ?? 0), to: Math.max(used, had[key]?.to ?? 0) };
+  }
+  return now;
+}
+export const grownBy = (grown: Grown): number => Object.values(grown).reduce((sum, { from, to }) => sum + to - from, 0);
 
 /** A session that moved while the person was away, or a scheduled time that passed without a run. */
 export interface AwayRow {

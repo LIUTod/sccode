@@ -1,23 +1,27 @@
 /**
- * The workbench: the first thing seen, and where work is set going again. What waits for the person is answered here
- * (`askrow.tsx`), what is at work can be stopped here, and each project opens to its sessions, its changes and a new
- * session: beside these in a wide window, under them in another. In the last column what has ended, what runs next, what
- * is suggested, and in the first days something to begin with.
+ * The workbench: the first thing seen, and where work is set going again. Above, the stage: every session that goes on,
+ * whoever began it, a card each (`stageall.tsx`), and in one of them what goes on there, the others over it, a press away
+ * (`stage.tsx`); with one alone that is seen at once. What waits for the person is answered there. Below,
+ * the projects, each open to its sessions, its changes and a new session, with what is suggested; what today used; what
+ * has ended and what runs next. In the first days something to begin with.
  * Each session stands once. Nothing is written here: words go to a session, whose page says which project it is in. It
  * changes as things happen, and nothing moves under the pointer. Only what the host says: no zeros, and no place held for
  * what there is none of. Before the first task, the three steps to begin (`welcome.tsx`).
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ComputerView, SessionSummary } from '@sccode/session/protocol';
-import { longWords } from '@sccode/session/words';
 
-import { AskRow } from './askrow.tsx';
+import { pointed } from './askrow.tsx';
 import { bench, coming, markRead, taskName, useUnread, useWaiting } from './bench.ts';
-import { apart, atWork, awayRows, endedRows, glance, projectRows, type AwayRow, type ProjectRow, type WaitingRow, type WorkRow } from './benchrows.ts';
+import { Row } from './benchlist.tsx';
+import { apart, atWork, awayRows, endedRows, glance, projectRows, WAITING_DOTS, WAITING_TAGS, type AwayRow, type ProjectRow } from './benchrows.ts';
 import { projectOf } from './belongs.ts';
+import { Switch } from './controls.tsx';
+import { endedWell, endWord } from './endwords.ts';
 import { everyWords } from './every.ts';
+import { folderName } from './foldername.ts';
 import { useGitStates } from './gitstates.ts';
 import { askingOf, folderNames, folderPieces, projectsStand } from './historyrows.ts';
 import { t } from './i18n.ts';
@@ -28,19 +32,22 @@ import { Examples } from './newpage.tsx';
 import { GrowthOffers } from './offers.tsx';
 import { toggleSmallWindow } from './panels.tsx';
 import { setView } from './review.ts';
-import { Ring } from './ring.tsx';
 import { openSettings } from './settings/nav.ts';
-import { getPrefs } from './prefs.ts';
-import { useInside, useMinute, useSeconds, useStill, type Held } from './still.ts';
+import { Stage } from './stage.tsx';
+import { StageAll } from './stageall.tsx';
+import { Clock } from './stageparts.tsx';
+import { stoodOn, viewOf, type Going, type View } from './stagerows.ts';
+import { useInside, useMinute, useStill, type Held } from './still.ts';
 import { actions, useStore } from './store.ts';
 import { called } from './tabwords.ts';
 import { openTasks } from './taskview.ts';
+import { Today } from './today.tsx';
 import { Welcome, useFirstRun } from './welcome.tsx';
-import { between, soon, stamp } from './when.ts';
+import { soon, stamp } from './when.ts';
 import { openSessions } from './sessionsview.ts';
 import { tilde } from './windows/projects.tsx';
 
-export const folderName = (path: string): string => path.split(/[\\/]/).filter((part) => part !== '').at(-1) ?? path;
+export { folderName };
 
 /** What a session changed, in its own window beside it. */
 async function showChanges(session: string, turn?: number): Promise<void> {
@@ -58,110 +65,6 @@ export async function reviewChanges(project: string): Promise<void> {
 export async function openFolder(): Promise<void> {
   const path = await actions.addProject();
   if (path !== undefined) await actions.newSession(path);
-}
-
-/** Of the groups below: also drawn in the small window of the system's bar (`small.tsx`), which `leave`s for what opens in this one. */
-type Leaves = { readonly leave?: (() => void) | undefined };
-
-/** One row: a dot, what it is and a line about it, all of it the button that opens it; at its end what is said, or done, there. `about`: told on pointing at it. `after`: the dot stands after the name, where not every row has one: the names stay in line. */
-export function Row({ of, dot, after = false, label, title, why, about = why, end, act, open, gone = false }: { /** The session it is of. */ readonly of?: string | undefined; readonly dot?: string | undefined; readonly after?: boolean; readonly label?: string | undefined; readonly title: string; readonly why?: string | undefined; readonly about?: string | undefined; readonly end?: ReactNode; readonly act?: ReactNode; readonly open: () => void; readonly gone?: boolean }) {
-  const state = dot === undefined ? null : <i className={`dot ${dot}`} role={label === undefined ? undefined : 'img'} aria-label={label} />;
-  return (
-    <li className={gone ? 'gone' : undefined} data-of={of}>
-      <button type="button" className="bench-row" title={about === undefined ? title : `${title}\n${about}`} onClick={open}>
-        {after ? null : state}
-        <span className="grow">
-          <span>
-            {after ? <span className="ell">{title}</span> : title}
-            {after ? state : null}
-          </span>
-          {why === undefined ? null : <span className="why">{why}</span>}
-        </span>
-        {end === undefined ? null : <span className="time">{end}</span>}
-      </button>
-      {act}
-    </li>
-  );
-}
-
-export function Waiting({ held, leave }: { readonly held: Held<WaitingRow> } & Leaves) {
-  const summaries = useStore((state) => state.summaries);
-  if (held.rows.length === 0) return null;
-  const left = held.rows.filter((row) => !held.gone(row)).length;
-  return (
-    <section className="sec" data-sec="waiting">
-      <h3>
-        <span>
-          {t('待处理')}
-          {left > 0 ? <b className="count wait">{left}</b> : null}
-        </span>
-      </h3>
-      <ul className="b-sheet">
-        {held.rows.map((row) => {
-          const its = summaries.find((one) => one.id === row.session);
-          return <AskRow key={row.key} leave={leave} row={row} gone={held.gone(row)} project={its?.project ?? ''} where={its === undefined ? undefined : folderName(projectOf(its))} />;
-        })}
-      </ul>
-    </section>
-  );
-}
-
-/** `page`: the other window it is drawn in, where each second counts. */
-export function AtWork({ held, page, leave }: { readonly held: Held<WorkRow>; readonly page?: Window } & Leaves) {
-  const counts = held.rows.some((row) => row.since !== undefined);
-  const minute = useMinute(counts && page === undefined);
-  const second = useSeconds(counts && page !== undefined, page);
-  const long = (since: string): string => (page === undefined ? between(Math.max(0, minute.getTime() - Date.parse(since))) : longWords(second.getTime() - Date.parse(since), getPrefs().language));
-  const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
-  if (held.rows.length === 0) return null;
-  const stop = (session: string, since: string): void => {
-    setStopping((had) => new Set([...had, session + since]));
-    // Not told: the button is there again.
-    void actions.stop(session).then((told) => !told && setStopping((had) => new Set([...had].filter((one) => one !== session + since))));
-  };
-  return (
-    <section className="sec" data-sec="work">
-      <h3>{t('进行中')}</h3>
-      <ul className="b-sheet">
-        {held.rows.map((row) => {
-          const gone = held.gone(row);
-          const { since } = row;
-          return (
-            <Row
-              key={row.key}
-              of={row.session}
-              dot={gone ? 'ok' : row.waits === true ? 'hold' : 'running'}
-              label={gone ? t('已结束') : row.waits === true ? t('等待中') : t('运行中')}
-              title={row.title}
-              why={(page === undefined ? [...row.facts, row.where] : [row.where, ...row.facts]).filter((fact) => fact !== undefined).join(' · ')}
-              gone={gone}
-              end={
-                gone ? (
-                  t('已结束')
-                ) : (
-                  <>
-                    {row.share === undefined ? null : <Ring share={row.share} />}
-                    {since === undefined ? null : long(since)}
-                  </>
-                )
-              }
-              act={
-                gone || since === undefined ? null : (
-                  <button type="button" className="icon" data-act="stop" disabled={stopping.has(row.session + since)} aria-label={t('停止 {name}', { name: row.title })} title={t('停止')} onClick={() => stop(row.session, since)}>
-                    <Icon name="stop" />
-                  </button>
-                )
-              }
-              open={() => {
-                leave?.();
-                void actions.open(row.session);
-              }}
-            />
-          );
-        })}
-      </ul>
-    </section>
-  );
 }
 
 /** So many projects, those pinned first, then the latest; the others are in the projects' window. */
@@ -310,12 +213,29 @@ function Ended({ rows, told }: { readonly rows: readonly AwayRow[]; /** Some of 
   );
 }
 
-/** The next few scheduled runs, the soonest first. */
+/** So many of the runs to come. */
+const COMING = 4;
+/** Paused here, with the time it would have run: it keeps its place, to be set going again, until the workbench is left. */
+const paused = live<Readonly<Record<string, string | undefined>>>({});
+
+/** The next few scheduled runs, the soonest first, each with its switch. */
 function Next() {
   const schedules = bench.use((now) => now.schedules);
+  const all = bench.use((now) => now.together.paused !== undefined);
+  const here = paused.use((now) => now);
   const next = coming(schedules);
   const now = useMinute(next.length > 0);
+  const [busy, setBusy] = useState<string | undefined>();
+  useEffect(() => () => paused.set((had) => Object.fromEntries(Object.keys(had).map((id) => [id, undefined]))), []);
   if (schedules.length === 0) return null;
+  const rows = [...next, ...schedules.flatMap((one) => (one.next === undefined && one.paused !== undefined && here[one.id] !== undefined ? [{ ...one, next: here[one.id]! }] : []))].sort((a, b) => (a.next < b.next ? -1 : 1)).slice(0, COMING);
+  const set = async (one: (typeof rows)[number], on: boolean): Promise<void> => {
+    setBusy(one.id);
+    if (!on) paused.set({ [one.id]: one.next });
+    const answer = await actions.ask({ kind: 'save-schedule', schedule: one.id, set: { paused: !on } });
+    actions.fail(on ? t('未能启用定时任务') : t('未能停用定时任务'), 'error' in answer ? answer.error : undefined);
+    setBusy(undefined);
+  };
   return (
     <section className="sec" data-sec="next">
       <h3>
@@ -324,13 +244,24 @@ function Next() {
           {t('全部')}
         </button>
       </h3>
-      {next.length === 0 ? (
-        <p>{t('定时任务均已暂停。')}</p>
+      {rows.length === 0 ? (
+        <p>{all ? t('全部定时任务已暂停') : t('定时任务均已停用')}</p>
       ) : (
         <ul className="rows">
-          {next.slice(0, 4).map((one) => {
+          {rows.map((one) => {
             const { at, left } = soon(one.next, now);
-            return <Row key={one.id} title={taskName(one)} why={`${at} · ${left}`} about={`${everyWords(one.every)} · ${folderName(one.project)}`} open={() => openTasks({ page: 'one', id: one.id })} />;
+            const on = one.paused === undefined;
+            return (
+              <Row
+                key={one.id}
+                gone={!on}
+                title={taskName(one)}
+                why={on ? `${at} · ${left}` : t('已停用')}
+                about={`${everyWords(one.every)} · ${folderName(one.project)}`}
+                act={all ? undefined : <Switch label={t('按时运行 {name}', { name: taskName(one) })} on={on} disabled={busy === one.id} onChange={(to) => void set(one, to)} />}
+                open={() => openTasks({ page: 'one', id: one.id })}
+              />
+            );
           })}
         </ul>
       )}
@@ -370,9 +301,50 @@ function Begin() {
   );
 }
 
-/** What is to be done and where, in their order: in a wide window the projects have a column of their own. */
-const GROUPS = ['waiting', 'work', 'projects'] as const;
-type Group = { readonly key: (typeof GROUPS)[number] };
+/** One of the others on the stage, while it shows one of them. */
+interface Other {
+  readonly session: string;
+  readonly title: string;
+  readonly dot: string;
+  readonly word: string;
+  readonly about?: string | undefined;
+  readonly since?: string | undefined;
+}
+
+/** So many stand over the stage; the rest behind their number, until it is pressed. */
+const OTHERS = 4;
+function Others({ rows, look }: { readonly rows: readonly Other[]; readonly look: (session: string) => void }) {
+  const [all, setAll] = useState(false);
+  if (rows.length === 0) return null;
+  // One that waits for the person is never behind the number.
+  const waits = rows.filter((row) => row.dot.startsWith('waiting'));
+  const first = new Set([...waits, ...rows.filter((row) => !waits.includes(row)).slice(0, Math.max(0, OTHERS - waits.length))]);
+  const more = rows.length - first.size;
+  const shown = all || more === 0 ? rows : rows.filter((row) => first.has(row));
+  return (
+    <ul className="b-others" aria-label={t('其他会话')}>
+      {shown.map(({ session, title, dot, word, about, since }) => (
+        <li key={session} data-of={session} data-waits={dot.startsWith('waiting') ? '' : undefined}>
+          <button type="button" title={[title, about ?? word].join('\n')} onClick={() => look(session)}>
+            <i className={`dot ${dot}`} aria-hidden="true" />
+            <span className="ell">{title}</span>
+            <small>{dot === 'running' && since !== undefined ? <Clock since={since} /> : word}</small>
+          </button>
+        </li>
+      ))}
+      {more === 0 ? null : (
+        <li>
+          <button type="button" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? t('收起') : `+${String(more)}`}
+          </button>
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/** The sessions on the stage, and the one of them the person looks into. */
+const staged = live<{ readonly stood: readonly string[]; readonly into?: string | undefined }>({ stood: [] });
 
 /** The projects there are: those pinned first, then those worked in last. */
 export function usePaths(most = PROJECTS): readonly string[] {
@@ -388,10 +360,10 @@ export function usePaths(most = PROJECTS): readonly string[] {
 }
 
 function Bench() {
-  // Nothing moves in a column the pointer or the keyboard is in: rows keep their places, a group that comes is last.
-  const { inside, on } = useInside();
-  const beside = useInside();
-  const waiting = useStill(useWaiting(), inside);
+  // Nothing moves in a place the pointer or the keyboard is in: rows keep theirs, and the stage its session.
+  const above = useInside();
+  const below = useInside();
+  const waiting = useWaiting();
   const doing = bench.use((now) => now.doing);
   const summaries = useStore((state) => state.summaries);
   const questions = useStore((state) => state.questions);
@@ -399,39 +371,109 @@ function Bench() {
   const missed = bench.use((now) => now.missed);
   const been = bench.use((now) => now.been);
   const unread = useUnread();
-  const going = useMemo(() => atWork(doing, summaries, questions), [doing, summaries, questions]);
-  const work = useStill(useMemo(() => apart(going, waiting.rows), [going, waiting.rows]), inside);
+  const work = useMemo(() => atWork(doing, summaries, questions), [doing, summaries, questions]);
   const away = useMemo(() => awayRows(report, missed, summaries), [report, missed, summaries]);
-  const over = useMemo(() => glance(apart(endedRows(away, summaries, unread, been), waiting.rows, work.rows), ENDED), [away, summaries, unread, been, waiting.rows, work.rows]);
-  const ended = useStill(over, beside.inside).rows.slice(0, ENDED);
+  const all = useMemo(() => endedRows(away, summaries, unread, been), [away, summaries, unread, been]);
+
+  const going: readonly Going[] = [...new Set([...waiting, ...work].map(({ session }) => session))].map((session) => ({ session, since: doing[session]?.turn?.since ?? doing[session]?.behind?.began }));
+  // Opened again, the workbench begins with what goes on now; while it is open, one that has ended keeps its place.
+  const had = staged.use((now) => now);
+  const opened = useRef(false);
+  const goes = (id: string | undefined): id is string => going.some((one) => one.session === id);
+  // An archived one that still works, or asks, is there as long as it does.
+  const known = (id: string): boolean => summaries.some((one) => one.id === id && (one.archived === undefined || goes(id)));
+  const stood = stoodOn(opened.current ? had.stood : [], going, known);
+  const into = opened.current || goes(had.into) ? had.into : undefined;
+  const latest = summaries.reduce<SessionSummary | undefined>((found, one) => (one.last === undefined || one.archived !== undefined || (found !== undefined && found.last!.at > one.last.at) ? found : one), undefined);
+  const ended = [...all.filter((row) => row.fresh === true), ...all].flatMap((row) => row.session ?? []);
+  const was = useRef<View | undefined>(undefined);
+  const view = viewOf({ into, stood, ended: latest === undefined ? ended : [...ended, latest.id], was: was.current, held: above.inside, known });
+  useEffect(() => {
+    opened.current = true;
+    if (into === undefined) was.current = view;
+    if (stood !== had.stood || into !== had.into) staged.set({ stood, into });
+  });
+  const look = useCallback((session: string | undefined): void => {
+    // Back to all of them, also with the pointer still in the place.
+    if (session === undefined) was.current = 'all';
+    staged.set({ into: session });
+  }, []);
+  const on = view === undefined || view === 'all' ? undefined : view.session;
+  // What had the keys may go with the press: they go to the card of the session looked at before, else to the name at the top.
+  const place = useRef<HTMLDivElement>(null);
+  const keys = useRef<Element | null>(null);
+  const before = useRef(on);
+  // Read before each drawing too: a window behind others is told of no focus.
+  if (place.current?.contains(document.activeElement) === true) keys.current = document.activeElement;
+  useEffect(() => {
+    const had = keys.current;
+    if (had !== null && !had.isConnected) {
+      keys.current = null;
+      if (document.activeElement === document.body) (place.current?.querySelector<HTMLElement>(`.st-card[data-node="${before.current ?? ''}"] .st-name`) ?? place.current?.querySelector<HTMLElement>('.st-what > button, .st-card button.st-name'))?.focus({ preventScroll: true });
+    }
+    before.current = on;
+  });
+
+  const stands = useMemo(() => [...new Set([...stood, ...(on === undefined ? [] : [on])])].map((session) => ({ session })), [stood, on]);
+  const others = on === undefined ? [] : stood.flatMap((session): Other[] => {
+    if (session === on) return [];
+    const [asks, runs, summary] = [waiting.find((row) => row.session === session), work.find((row) => row.session === session), summaries.find((one) => one.id === session)];
+    const title = called(summary);
+    if (asks !== undefined) return [{ session, title, dot: WAITING_DOTS[asks.kind], word: t(WAITING_TAGS[asks.kind]), about: asks.why }];
+    if (runs !== undefined) return [{ session, title, dot: runs.waits === true ? 'hold' : 'running', word: runs.waits === true ? t('等待中') : t('运行中'), about: [...runs.facts, runs.where].filter((one) => one !== undefined).join(' · '), since: runs.since ?? doing[session]?.behind?.began }];
+    const end = summary?.last;
+    return [{ session, title, dot: end === undefined || end.state === 'running' ? 'unread' : endedWell(end) ? 'ok' : end.state === 'failed' || end.state === 'lost' ? 'bad' : 'unread', word: end === undefined || end.state === 'running' ? t('已结束') : endWord(end) }];
+  });
+  const over = useMemo(() => glance(apart(all, waiting, work, stands), ENDED), [all, waiting, work, stands]);
+  const rows = useStill(over, below.inside).rows.slice(0, ENDED);
   const paths = usePaths();
-  const placed = useMemo(() => new Set([...waiting.rows, ...work.rows, ...over].flatMap((row) => row.session ?? [])), [waiting.rows, work.rows, over]);
-  const projects = useStill(useMemo(() => projectRows(paths, summaries, placed, LATEST), [paths, summaries, placed]), inside);
-  const [some, busy] = [waiting.rows.length > 0, work.rows.length > 0];
-  const groups = useStill(useMemo((): readonly Group[] => GROUPS.filter((key) => key === 'projects' || (key === 'waiting' ? some : busy)).map((key) => ({ key })), [some, busy]), inside);
-  // A wide window has a column for what is to be done: it comes and goes while nobody is in any of them.
-  const column = useRef(false);
-  if (!inside && !beside.inside) column.current = some || busy;
-  const kept = summaries.filter((one: SessionSummary) => one.archived === undefined).length;
+  const placed = useMemo(() => new Set([...waiting, ...work, ...over, ...stands].flatMap((row) => row.session ?? [])), [waiting, work, over, stands]);
+  const projects = useStill(useMemo(() => projectRows(paths, summaries, placed, LATEST), [paths, summaries, placed]), below.inside);
+  const its = useMemo(() => waiting.filter((row) => row.session === on), [waiting, on]);
+  const begun = summaries.filter((one) => one.archived === undefined).length;
+  const heading = its.length > 0 ? t('待处理') : on === undefined ? (going.length > 0 ? t('进行中') : t('已结束')) : goes(on) ? t('进行中') : t('已结束');
   return (
     <div className="bench">
-      <div className="bench-grid" data-doing={column.current || undefined}>
-        <div className="b-doing" {...on}>
-          {/* One that comes while somebody is in here stands after the others until they have gone. Its place is told by `order`: an element that is moved loses the focus in it. */}
-          {GROUPS.map((key) => {
-            const order = groups.rows.findIndex((one) => one.key === key);
-            return order < 0 ? null : (
-              <div key={key} data-group={key} style={{ order }}>
-                {key === 'waiting' ? <Waiting held={waiting} /> : key === 'work' ? <AtWork held={work} /> : <Projects held={projects} />}
-              </div>
-            );
-          })}
+      {view === undefined ? null : (
+        <div
+          className="b-above"
+          ref={place}
+          {...above.on}
+          onFocus={(event) => {
+            keys.current = event.target;
+            above.on.onFocus(event);
+          }}
+          onBlur={(event) => {
+            keys.current = null;
+            above.on.onBlur(event);
+          }}
+          onPointerMove={pointed}
+        >
+          <div className="b-over">
+            {on === undefined || stood.length < 2 ? null : (
+              <button type="button" className="btn quiet small b-back" data-act="all" onClick={() => look(undefined)}>
+                <Icon name="left" />
+                {t('全部会话')}
+              </button>
+            )}
+            <h3>{heading}</h3>
+            <Others rows={others} look={look} />
+          </div>
+          {on === undefined ? <StageAll sessions={stood} waiting={waiting} look={look} /> : <Stage key={on} session={on} rows={its} />}
         </div>
-        <div className="stack" {...beside.on}>
-          <Ended rows={ended} told={away.some((row) => row.session === undefined || row.turn! > (been[row.session] ?? 0))} />
-          <Next />
+      )}
+      <div className="b-below" {...below.on}>
+        <div className="b-box">
+          <Projects held={projects} />
           <GrowthOffers />
-          {kept < BEGUN ? <Begin /> : null}
+          {begun < BEGUN ? <Begin /> : null}
+        </div>
+        <div className="b-box">
+          <Today />
+        </div>
+        <div className="b-box">
+          <Ended rows={rows} told={away.some((row) => row.session === undefined || row.turn! > (been[row.session] ?? 0))} />
+          <Next />
         </div>
       </div>
       <Lacking />

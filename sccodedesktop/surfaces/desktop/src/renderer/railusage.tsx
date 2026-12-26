@@ -7,6 +7,7 @@
 import { useState } from 'react';
 
 import { bench } from './bench.ts';
+import { usedToday } from './benchrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { tokens } from './meters.ts';
@@ -31,7 +32,8 @@ export function RailUsage({ on, focus, onFocus }: { readonly on: boolean; readon
   const running = bench.use((now) => reached && atWork(now.doing).running > 0);
   const [at, setAt] = useState<number | undefined>();
   const last = days.length - 1;
-  const today = tokens(days[last]?.tokens ?? 0);
+  // The number beside it on the workbench is the same.
+  const today = bench.use((now) => tokens(usedToday(now)));
   const inks = inksOf(days);
   const day = at === undefined ? undefined : days[at];
   const point = (event: React.PointerEvent): void => {
@@ -64,7 +66,7 @@ export function RailUsage({ on, focus, onFocus }: { readonly on: boolean; readon
             <small>{t('今天')}</small>
             {day === undefined ? null : (
               <span className="use-tip" aria-hidden="true" style={{ top: `${String(12 + Math.floor(at! / 3) * 16)}px` }}>
-                <span>{day.tokens === 0 ? t('没有用量') : t('{n} token', { n: tokens(day.tokens) })}</span>
+                <span>{day.tokens === 0 ? t('没有用量') : t('{n} token', { n: at === last ? today : tokens(day.tokens) })}</span>
                 <small>{`${at === last ? t('今天') : day.day.slice(5)} ${weekdayOf(new Date(`${day.day}T12:00`))}`}</small>
               </span>
             )}

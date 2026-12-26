@@ -1,0 +1,209 @@
+/**
+ * The workbench's stage with several sessions on it: all that go on at once, whoever began them, a card each on one tree,
+ * with what each is at, how far it is and what it has used, and what waits for the person answered in it. A light runs to
+ * the card in which a step really begins. One that begins comes beside the others, which keep their places; one that is
+ * over narrows to what it came to. A card opens on what goes on in that session (`stage.tsx`).
+ */
+
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+
+import { AskBody } from './askrow.tsx';
+import type { WaitingRow } from './benchrows.ts';
+import { BrandMark } from './brand.tsx';
+import { t } from './i18n.ts';
+import { Icon } from './icons.tsx';
+import { useWidth } from './review.ts';
+import { At, Clock, OVER, Steps, useAtWork, useLines } from './stageparts.tsx';
+import { asksLeave, cardOf, inkOf, shareOf, SLIM_SESSION, wayOf, type SessionCard } from './stagerows.ts';
+import { actions, useStore } from './store.ts';
+import { counted, Wheel } from './wheel.tsx';
+
+/** What one session says on its card, as it changes; told on to the stage, which sums them up. */
+function useCard(session: string, rows: readonly WaitingRow[]): SessionCard {
+  return cardOf({ session, ...useAtWork(session), rows });
+}
+
+interface CardProps {
+  readonly session: string;
+  readonly rows: readonly WaitingRow[];
+  readonly at: boolean;
+  readonly point: (session: string | undefined) => void;
+  readonly most: number;
+  readonly look: (session: string) => void;
+  readonly tell: (card: SessionCard) => void;
+}
+const One = memo(function One({ session, rows, at, point, most, look, tell }: CardProps) {
+  const card = useCard(session, rows);
+  const { title, where, state, dot, word, slim, steps, ask, fact, share, since, before, over, at: stood, stops, said, files } = card;
+  const project = useStore((all) => all.summaries.find((one) => one.id === session)?.project ?? '');
+  useEffect(() => tell(card));
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => setStopping(false), [state, since]);
+  const clock = stood !== undefined ? <At at={stood} /> : since === undefined ? null : <Clock since={since} over={over} before={before} />;
+  const line = (first: string | undefined) => (
+    <>
+      {first}
+      {first === undefined || clock === null ? null : ' · '}
+      {clock}
+    </>
+  );
+  const tile = <span className={slim && dot === 'ok' ? 'st-tile done' : 'st-tile'}>{slim && dot === 'ok' ? <Icon name="check" /> : <i className={`dot ${dot}`} role="img" aria-label={word} />}</span>;
+  const name = (sub: ReturnType<typeof line>) => (
+    <button type="button" className="st-name" data-act="look" title={title} onClick={() => look(session)}>
+      <b className="ell">{title}</b>
+      <small className="ell">{sub}</small>
+    </button>
+  );
+  const member = ask?.card?.questions[0].member;
+  return (
+    <article
+      className="st-card"
+      data-node={session}
+      data-kind="session"
+      data-leave={asksLeave(ask) ? '' : undefined}
+      data-state={ask !== undefined ? 'waiting' : slim ? 'over' : state === 'later' ? 'idle' : 'busy'}
+      data-slim={slim ? '' : undefined}
+      data-at={at ? '' : undefined}
+      onPointerEnter={() => point(session)}
+      onPointerLeave={() => point(undefined)}
+      // Pressed anywhere but on a key or in what is asked, it opens as its name does.
+      onClick={(event) => (event.target as Element).closest('button, .st-asked') === null && look(session)}
+    >
+      <i className="st-glow" aria-hidden="true" />
+      {slim ? (
+        <div className="st-slim" key="slim">
+          {tile}
+          {name(line(word))}
+          <span className="st-said" title={said}>
+            {said}
+          </span>
+          <small className="num st-of">{[...(card.tokens === 0 ? [] : [t('{n} token', { n: counted(card.tokens) })]), ...(files === 0 ? [] : [t('{n} 个文件', { n: files })])].join(' · ')}</small>
+        </div>
+      ) : (
+        <div className="st-full" key="full">
+          <header>
+            {tile}
+            {name(line(member === undefined ? where : t('成员 {name}', { name: member })))}
+            {!stops ? null : (
+              <button
+                type="button"
+                className="icon"
+                data-act="stop"
+                disabled={stopping}
+                aria-label={t('停止 {name}', { name: title })}
+                title={t('停止')}
+                onClick={() => {
+                  setStopping(true);
+                  void actions.stop(session).then((told) => told || setStopping(false));
+                }}
+              >
+                <Icon name="stop" />
+              </button>
+            )}
+          </header>
+          {ask !== undefined ? <AskBody key={ask.key} row={ask} project={project} stage /> : steps.length === 0 ? <p className="st-word">{word === t('运行中') ? t('正在生成回复') : word}</p> : <Steps steps={steps} live project={project} most={most} />}
+          <footer>
+            {share === undefined ? null : (
+              <span className="st-share" aria-hidden="true">
+                <i style={{ transform: `scaleX(${String(share)})` }} />
+              </span>
+            )}
+            <span className="num ell">{fact}</span>
+            {card.tokens === 0 ? null : <Wheel n={card.tokens} />}
+          </footer>
+        </div>
+      )}
+    </article>
+  );
+});
+
+const NONE: readonly WaitingRow[] = [];
+/** `sessions`: those on it, in their places. `waiting`: all that waits for the person. */
+export function StageAll({ sessions, waiting, look }: { readonly sessions: readonly string[]; readonly waiting: readonly WaitingRow[]; readonly look: (session: string) => void }) {
+  const [measure, width] = useWidth();
+  const root = useRef<HTMLDivElement>(null);
+  const [at, point] = useState<string | undefined>();
+  // Each card knows its own session, and is drawn alone when that changes; what they come to together is told here.
+  const [told, setTold] = useState<Readonly<Record<string, SessionCard>>>({});
+  const tell = useCallback((card: SessionCard) => setTold((had) => (JSON.stringify(had[card.key]) === JSON.stringify(card) ? had : { ...had, [card.key]: card })), []);
+  const cards = sessions.flatMap((session) => told[session] ?? []);
+  const asked = useRef(new Map<string, readonly WaitingRow[]>());
+  const rowsOf = (session: string): readonly WaitingRow[] => {
+    const rows = waiting.filter((row) => row.session === session);
+    const had = asked.current.get(session) ?? NONE;
+    if (rows.length === had.length && rows.every((row, n) => row === had[n])) return had;
+    asked.current.set(session, rows);
+    return rows;
+  };
+  const way = wayOf(width, sessions.map((session) => shareOf(told[session] ?? { slim: false }, SLIM_SESSION)));
+  const many = way === 'down' && sessions.length > 4;
+  useLines(root, cards.map((card) => ({ node: card.key, sign: card.slim ? OVER : card.sign })));
+
+  const count = (which: (card: SessionCard) => boolean): number => cards.filter(which).length;
+  const counts = [
+    [t('运行中'), count((one) => one.state === 'running' || (one.state === 'later' && one.dot === 'running'))],
+    [t('待处理'), count((one) => one.state === 'waiting')],
+    [t('等待中'), count((one) => one.state === 'later' && one.dot !== 'running')],
+    [t('已结束'), count((one) => one.slim)],
+  ] as const;
+  const total = cards.reduce((sum, one) => sum + one.tokens, 0);
+  const projects = new Set(cards.flatMap((one) => one.where ?? [])).size;
+  return (
+    <section className="st-box" data-sec="stage" data-of="all" aria-label={t('全部会话')} ref={measure}>
+      <div className="st-in" data-all="" data-way={way} data-many={many ? '' : undefined} data-at={at === undefined ? undefined : ''} ref={root}>
+        <canvas aria-hidden="true" />
+        <div className="st-top">
+          <div className="st-what">
+            <b className="num">{t('{n} 个会话', { n: sessions.length })}</b>
+            <small className="ell num" role="status">
+              {counts.flatMap(([name, n]) => (n === 0 ? [] : [`${name} ${String(n)}`])).join(' · ')}
+            </small>
+          </div>
+          <div className="st-lead">
+            <i className="st-glow" aria-hidden="true" />
+            <span className="st-tile">
+              <BrandMark className="st-brand" />
+            </span>
+            <span className="st-name">
+              <b>sccode</b>
+              <small className="ell num">{t('{n} 个项目', { n: projects })}</small>
+            </span>
+          </div>
+          <div className="st-sum">
+            {total === 0 ? null : (
+              <>
+                <small>{t('合计 token')}</small>
+                <Wheel n={total} className="big" />
+              </>
+            )}
+          </div>
+        </div>
+        <div className="st-nodes">
+          {sessions.map((session) => (
+            <One key={session} session={session} rows={rowsOf(session)} at={at === session} point={point} most={many ? 1 : 3} look={look} tell={tell} />
+          ))}
+        </div>
+        {total === 0 ? null : (
+          <div className="st-meter">
+            <div className="st-bar">
+              {cards.map((card, n) =>
+                card.tokens === 0 ? null : (
+                  <i
+                    key={card.key}
+                    className="st-part"
+                    data-part={card.key}
+                    data-at={at === card.key ? '' : undefined}
+                    title={`${card.title} · ${t('{n} token', { n: counted(card.tokens) })}`}
+                    style={{ flexGrow: card.tokens / total, '--ink': `${String(inkOf(n, cards.length))}%` } as CSSProperties}
+                    onPointerEnter={() => point(card.key)}
+                    onPointerLeave={() => point(undefined)}
+                  />
+                ),
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -63,7 +63,7 @@ describe('what waits for the person', () => {
 describe('what is at work', () => {
   it('its goal, list, step, members and commands in one line, in that order', () => {
     const rows = atWork(
-      { a: { turn: { n: 3, by: 'app', since: '2026-12-23T01:00:00.000Z' }, step: { tool: 'shell', args: { command: 'pnpm build' } }, todo: { done: 2, all: 5, now: '补测试' }, goal: { text: 'g', state: 'active', budget: { turns: 10 }, used: { turns: 3, minutes: 1, tokens: 9 } }, members: { working: 2, all: 3 }, jobs: 1 }, b: { turn: { n: 1, by: 'person', since: '2026-12-23T00:59:00.000Z' } }, c: { jobs: 2 } },
+      { a: { turn: { n: 3, by: 'app', since: '2026-12-23T01:00:00.000Z' }, step: { tool: 'shell', args: { command: 'pnpm build' } }, todo: { done: 2, all: 5, now: '补测试' }, goal: { text: 'g', state: 'active', budget: { turns: 10 }, used: { turns: 3, minutes: 1, tokens: 9 }, worked: 60 }, members: { working: 2, all: 3 }, jobs: 1 }, b: { turn: { n: 1, by: 'person', since: '2026-12-23T00:59:00.000Z' } }, c: { jobs: 2 } },
       [summary('a'), summary('b'), summary('c')],
     );
     expect(rows.map((row) => [row.session, row.since, row.facts, row.where])).toEqual([
@@ -82,7 +82,7 @@ describe('what is at work', () => {
     expect(awayRows(entries as never, [], [summary('a', { running: true }), summary('b')]).map((row) => row.session)).toEqual(['b']);
   });
   it('a goal waiting for the model service says until when', () => {
-    const [row] = atWork({ a: { goal: { text: 'g', state: 'paused', budget: { turns: 10 }, used: { turns: 3, minutes: 1, tokens: 9 }, resumeAt: new Date(2026, 11, 23, 14, 35).toISOString() } } }, [summary('a')]);
+    const [row] = atWork({ a: { goal: { text: 'g', state: 'paused', budget: { turns: 10 }, used: { turns: 3, minutes: 1, tokens: 9 }, worked: 60, resumeAt: new Date(2026, 11, 23, 14, 35).toISOString() } } }, [summary('a')]);
     expect(row!.facts).toEqual(['目标 · 3/10 轮', '等待模型服务，14:35 重试']);
     expect(row!.waits).toBe(true);
   });

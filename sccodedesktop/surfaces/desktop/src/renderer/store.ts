@@ -363,7 +363,8 @@ export const setStay = (on: boolean): void => client.stay(on);
 let reached = 0;
 async function connected(): Promise<void> {
   const now = (reached += 1);
-  set({ connected: true, hostDown: false });
+  // Members as they stood before the service was gone may be at work no more: those of a session with a tab are asked for as it is read (`load`), the others where they are shown.
+  set({ connected: true, hostDown: false, members: Object.fromEntries(Object.entries(state.members).filter(([id]) => state.sessions[id] !== undefined)) });
   setStay(getPrefs().stay);
   await Promise.all([refreshSummaries(), refreshProjects(), refreshSettings().then(handOverModel), refreshQuestions()]);
   for (const listener of whenConnected) listener();

@@ -25,7 +25,8 @@ import { useInside, useMinute, useStill } from './still.ts';
 import { actions, BENCH, getState, modelIn, useStore } from './store.ts';
 import { openTasks } from './taskview.ts';
 import { soon } from './when.ts';
-import { AtWork, Row, usePaths, Waiting } from './workbench.tsx';
+import { AtWork, Row, Waiting } from './benchlist.tsx';
+import { usePaths } from './workbench.tsx';
 
 /** What is written there and not sent: still there when it is opened again. */
 const draft = live<{ readonly text: string; readonly project?: string }>({ text: '' });

@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 
 import type { Response, UsageView } from '@sccode/session/protocol';
 
-import { hoursLate, lookedBack, missedWhy, owedAfter, seenTo, waitingRows, type Been, type Doings, type Look, type Missed, type Owed, type Report, type WaitingRow } from './benchrows.ts';
+import { grownWith, hoursLate, lookedBack, missedWhy, owedAfter, seenTo, waitingRows, type Been, type Doings, type Grown, type Look, type Missed, type Owed, type Report, type WaitingRow } from './benchrows.ts';
 import { cutOff, failure } from './client.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
@@ -38,6 +38,10 @@ export const bench = live<{
   /** What holds for all of them: paused, the tokens their runs may spend in a day and spent today. */
   readonly together: Together;
   readonly usage?: UsageView | undefined;
+  /** Of today alone: what the tokens went to. */
+  readonly day?: UsageView | undefined;
+  /** What was used since `day` was told, by turn: what each had used by then, and by now (`grownIn`). */
+  readonly grown: Grown;
   /** Since when the person was away, and what happened then. */
   readonly since?: string | undefined;
   readonly report: Report;
@@ -48,7 +52,7 @@ export const bench = live<{
   readonly been: Been;
   /** What was refused while they were away, until they have been to it (`benchrows.ts`). */
   readonly owed: readonly Owed[];
-}>({ doing: {}, known: false, schedules: [], together: { spent: 0 }, report: [], missed: [], told: false, been: {}, owed: owedBefore });
+}>({ doing: {}, known: false, schedules: [], together: { spent: 0 }, report: [], missed: [], told: false, been: {}, owed: owedBefore, grown: {} });
 
 const owe = (owed: readonly Owed[]): Partial<ReturnType<typeof bench.get>> => {
   try {
@@ -147,8 +151,10 @@ export async function refreshSchedules(): Promise<void> {
   bench.set({ ...(cutOff(answer) ? {} : { unread: failure(answer) }), ...('schedules' in answer ? { schedules: answer.schedules } : {}), ...('together' in all ? { together: all.together } : {}) });
 }
 async function refreshUsage(): Promise<void> {
-  const answer = await actions.ask({ kind: 'usage', span: 30 });
+  const [answer, day] = await Promise.all([actions.ask({ kind: 'usage', span: 30 }), actions.ask({ kind: 'usage', span: 1 })]);
   if ('usage' in answer) bench.set({ usage: answer.usage });
+  // All that was used until now is in it: from here on what comes is counted beside it.
+  if ('usage' in day) bench.set((now) => ({ day: day.usage, grown: grownWith({}, now.doing, true) }));
   window.clearTimeout(midnight);
   const now = new Date();
   midnight = window.setTimeout(() => void refreshUsage(), new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime() + 1000);
@@ -185,7 +191,8 @@ const sayNotRun = (schedule: string, why: string, due: string | undefined): void
 onNotice((notice) => {
   if (notice.notice === 'doing') {
     const { [notice.session]: _was, ...rest } = bench.get().doing;
-    bench.set({ doing: notice.doing === null ? rest : { ...rest, [notice.session]: notice.doing } });
+    const doing = notice.doing === null ? rest : { ...rest, [notice.session]: notice.doing };
+    bench.set((now) => ({ doing, grown: grownWith(now.grown, doing) }));
   } else if (notice.notice === 'schedules-changed' || notice.notice === 'scheduled') {
     void refreshSchedules();
     if (left !== undefined) reportSoon();

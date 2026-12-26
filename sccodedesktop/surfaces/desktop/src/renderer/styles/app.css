@@ -46,6 +46,8 @@
   /* The input stands on a page as white as it is, all the time: deeper than what floats for a moment, and seen at its sides. */
   --input-shadow: 0 1px 3px rgba(18, 26, 44, 0.08), 0 8px 28px -4px rgba(18, 26, 44, 0.2);
   /* 時長三檔：按下和懸停、打開和關上、從一處滑到另一處；一條減速曲線，不回彈 */
+  /* The one number of the workbench that is read from across the room. */
+  --figure: 32px;
   --t-press: 100ms;
   --t-open: 160ms;
   --t-slide: 200ms;

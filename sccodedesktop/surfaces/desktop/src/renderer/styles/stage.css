@@ -1,0 +1,235 @@
+/* The workbench's stage (`stage.tsx`): the agent at the head, a line to each card, the tokens under them. Its heights are
+   set, so nothing under it moves as steps come; its cards change their width, and the lines follow (`stagelines.ts`). */
+
+.st-box, .td-sum, .td-mean, .td-rows { white-space: normal; }
+:is(.st-box, .td-sum, .td-mean, .td-rows) .num { font-family: inherit; }
+.st-box { --row: 30px; min-width: 0; border-radius: var(--r-float); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); }
+.st-in { position: relative; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); }
+/* Its inks: the line, the light, one that waits. */
+.st-in > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--fg); text-decoration-color: var(--accent); outline-color: var(--wait-fill, var(--wait)); }
+.st-top { display: grid; grid-template-columns: minmax(0, 1fr) 264px minmax(0, 1fr); gap: 16px; align-items: center; margin-bottom: 44px; }
+
+.st-what { min-width: 0; display: grid; justify-items: start; padding-left: 4px; }
+.st-what > b { font-size: 17px; font-weight: 600; line-height: 24px; }
+.st-what > button { max-width: 100%; padding: 0; border: 0; border-radius: var(--r-hair); background: none; color: var(--fg); font-size: 17px; font-weight: 600; line-height: 24px; text-align: left; }
+.st-what > button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.st-what > button:active { transform: none; }
+.st-what > small, .st-name > small { max-width: 100%; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
+.st-lead { position: relative; z-index: 1; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; height: 52px; padding: 0 12px; border-radius: var(--r-well); background: var(--mat-pop); box-shadow: inset 0 0 0 1px var(--edge), 0 4px 12px -6px var(--shadow); }
+.st-tile { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-row); background: var(--sunk); color: var(--fg-2); }
+.st-tile.done { color: var(--ok); }
+.st-name { min-width: 0; display: grid; justify-items: start; padding: 0; border: 0; border-radius: var(--r-hair); background: none; color: var(--fg); text-align: left; }
+.st-name > b { max-width: 100%; font-size: 14px; font-weight: 600; line-height: 20px; }
+button.st-name:hover > b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+button.st-name:active { transform: none; }
+
+.st-sum { justify-self: end; display: flex; align-items: baseline; gap: 12px; padding-right: 4px; }
+.st-sum > small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+
+/* A number whose figures turn (`wheel.tsx`): each a column of ten, moved to its own. */
+.wheel { position: relative; display: inline-block; font-size: 13px; line-height: 20px; white-space: pre; font-variant-numeric: tabular-nums; }
+.wheel.big { font-size: var(--figure); font-weight: 600; line-height: 40px; letter-spacing: -0.02em; }
+.wheels { display: flex; }
+.wheels > i { flex: none; width: 1ch; height: 1lh; overflow: hidden; font-style: normal; -webkit-mask: linear-gradient(transparent, #000 16%, #000 84%, transparent); mask: linear-gradient(transparent, #000 16%, #000 84%, transparent); }
+.wheels > i::before { content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9"; display: block; white-space: pre; transform: translateY(calc(var(--n) * -1lh)); transition: transform 620ms var(--ease-out); }
+.wheels > span::before { content: attr(data-said); }
+.wheel.big .wheels > span { font-size: 0.5em; font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+.wheel.big .wheels > span[data-point] { font-size: 1em; font-weight: 600; color: inherit; }
+
+/* The cards */
+.st-nodes { display: flex; justify-content: center; gap: 12px; height: 204px; }
+/* As high as one session's, which has its facts and keys under the bar: nothing below moves as the second begins. */
+.st-in[data-all]:not([data-way="down"]) .st-nodes { height: 244px; }
+.st-card { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; max-width: 480px; overflow: hidden; border-radius: var(--r-well); background: var(--mat-pop); box-shadow: inset 0 0 0 1px var(--edge); transition: flex-grow 560ms var(--ease-out); animation: st-in var(--t-slide) linear; }
+@keyframes st-in { from { opacity: 0; } }
+.st-card[data-slim] { flex-grow: 0.46; }
+.st-card[data-kind="result"] { flex-grow: 2.1; max-width: 720px; }
+.st-card[data-leave] { flex-grow: 1.5; max-width: 720px; }
+.st-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow var(--t-press) linear; }
+.st-card[data-at]::after { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 32%, transparent); }
+.st-card[data-state="waiting"]::after { box-shadow: inset 0 0 0 1.5px var(--wait-fill, var(--wait)); }
+/* A light has come to it. */
+.st-glow { position: absolute; inset: 0; border-radius: inherit; opacity: 0; pointer-events: none; background: radial-gradient(180px 72px at var(--gx, 50%) var(--gy, 0), color-mix(in srgb, var(--accent) 12%, transparent), transparent); }
+.st-glow::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: radial-gradient(170px 90px at var(--gx, 50%) var(--gy, 0), var(--accent), transparent); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+
+.st-full { height: 100%; display: grid; grid-template: 52px minmax(0, 1fr) 40px / minmax(0, 1fr); padding: 6px 12px; animation: st-in var(--t-slide) linear; }
+.st-full > header { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; }
+/* What it used, and in its place the key that stops it, while it is pointed at. */
+.st-end { display: grid; justify-items: end; align-items: center; }
+.st-end > * { grid-area: 1 / 1; transition: opacity var(--t-press) linear; }
+.st-end > .icon { margin-right: -6px; color: var(--fg-3); opacity: 0; }
+.st-end > .icon:hover { color: var(--fg); }
+.st-card:hover .st-end > .icon, .st-end > .icon:focus-visible { opacity: 1; }
+.st-card:hover .st-end:has(> .icon) > .wheel, .st-end:has(> .icon:focus-visible) > .wheel { opacity: 0; }
+.st-full > footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: baseline; gap: 8px; border-top: 1px solid var(--edge); font-size: 12px; color: var(--fg-3); }
+
+.st-steps { list-style: none; align-self: center; height: calc(3 * var(--row)); margin: 0 0 0 calc(28px / 2); padding: 0; overflow: hidden; }
+.st-steps > li { position: relative; display: flex; align-items: baseline; gap: 8px; height: var(--row); line-height: var(--row); padding-left: 24px; font-size: 13px; color: var(--fg-3); }
+.st-steps > li::before, .st-steps > li:not(:last-child)::after { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 15px; border: solid color-mix(in srgb, var(--fg) 20%, transparent); border-width: 0 0 1px 1px; border-radius: 0 0 0 var(--r-row); }
+.st-steps > li:not(:last-child)::after { width: 0; height: 100%; border-width: 0 0 0 1px; border-radius: 0; }
+.st-steps svg { flex: none; align-self: center; width: 14px; height: 14px; }
+.st-steps span { flex: none; }
+.st-steps em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/var(--row) var(--mono); }
+.st-steps > li:last-child, .st-steps > li:last-child em { color: var(--fg); }
+.st-steps > li[data-state="running"] span { color: var(--accent); }
+.st-steps > li[data-state="failed"] svg { color: var(--bad); }
+
+/* What waits: the thing itself, all of it within reach, and its answers under it. */
+.st-asked { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px; overflow-y: auto; overscroll-behavior: contain; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.st-asked > p { margin: 0; }
+.st-full > .st-asked .cmd { min-height: 56px; }
+.st-full > .st-asked .warn { padding-block: 6px; }
+.st-full > .st-keys { flex-wrap: nowrap; }
+.st-full > .st-keys > .btn { flex: 0 1 auto; min-width: 0; }
+
+/* One that is over: what it came to */
+.st-slim { height: 100%; display: grid; grid-template: 28px auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; padding: 12px; animation: st-in var(--t-slide) linear 120ms backwards; }
+.st-said { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; align-self: start; font-size: 12px; line-height: 17px; color: var(--fg-2); overflow-wrap: anywhere; }
+.st-of { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.st-result { height: 100%; display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; padding: 12px 16px; animation: st-in var(--t-slide) linear 120ms backwards; }
+.st-result > small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.st-result > small.bad { color: var(--bad); }
+.st-result > p { margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.st-result > p:has(+ .st-acts) { -webkit-line-clamp: 5; }
+.st-result > ul { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.st-result li { display: flex; gap: 8px; font: 12px/20px var(--mono); }
+.st-result li > .ell { flex: 1; direction: rtl; text-align: left; }
+.st-result li > .ell::before { content: "\200E"; }
+.st-acts { grid-row: -2; display: flex; flex-wrap: wrap; gap: 8px; }
+.st-more { justify-self: center; margin-top: 8px; }
+
+/* The tokens of the turn, and where the budget ends */
+.st-meter { position: relative; margin-top: 16px; }
+.st-meter[data-budget] { padding-top: 20px; }
+.st-bar { position: relative; height: 8px; display: flex; gap: 2px; overflow: hidden; border-radius: var(--r-pill); background: var(--sunk); }
+.st-bar > :is(i, s) { flex: 0 0 0px; height: 100%; }
+.st-bar > i { min-width: 2px; border-radius: var(--r-hair); background: color-mix(in srgb, var(--fg) var(--ink), transparent); transition: flex-grow 620ms var(--ease-out), background var(--t-press) linear, opacity var(--t-press) linear; }
+.st-bar > i:is([data-at], [data-new]) { background: var(--accent); }
+.st-in[data-at] .st-bar:has(> [data-at]) > .st-part:not([data-at]) { opacity: 0.5; }
+.st-mark { --x: calc(var(--at) * 100%); position: absolute; top: 0; bottom: -4px; left: var(--x); width: 20px; margin-left: -10px; padding: 0; border: 0; background: none; cursor: ew-resize; touch-action: none; }
+.st-mark:active:not(:disabled) { transform: none; }
+.st-mark::before { content: ""; position: absolute; left: 9px; top: 20px; bottom: 0; width: 2px; border-radius: var(--r-hair); background: var(--fg); transition: box-shadow var(--t-press) linear; }
+.st-mark:is(:hover, [data-held])::before { box-shadow: 0 0 0 3px var(--hover-strong); }
+.st-mark:focus-visible { outline-offset: 0; border-radius: var(--r-chip); }
+/* Its words stay in the bar's width: at its end they stand before the mark. */
+.st-mark > span { position: absolute; top: 0; left: 10px; transform: translateX(calc(var(--at) * -100%)); font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.st-meter[data-spent] .st-mark > span { color: var(--bad); }
+.st-meter[data-spent] .st-mark::before { background: var(--bad); }
+.st-foot { display: flex; align-items: center; gap: 16px; min-height: 28px; margin-top: 12px; padding-left: 4px; font-size: 12px; color: var(--fg-3); }
+.st-facts { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.st-facts b { font-weight: 500; color: var(--fg-2); }
+.st-foot > .st-acts { flex: none; }
+
+/* All the sessions at once (`stageall.tsx`). A name has the whole width of its card; what it used stands at the foot. */
+.st-brand { width: 16px; height: 16px; }
+.st-card[data-kind="session"]:hover .st-name > b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.st-card[data-kind="session"][data-slim] { flex-grow: 0.7; }
+.st-card[data-kind="session"] header > .icon { margin-right: -6px; color: var(--fg-3); opacity: 0; transition: opacity var(--t-press) linear; }
+.st-card[data-kind="session"]:is(:hover, :focus-within) header > .icon { opacity: 1; }
+.st-card[data-kind="session"] .st-full > footer { position: relative; }
+.st-full > footer > .wheel { grid-column: 2; color: var(--fg); }
+.st-share { position: absolute; left: 0; right: 0; top: -1px; height: 1px; overflow: hidden; }
+.st-share > i { display: block; height: 100%; background: var(--fg-2); transform-origin: 0 0; transition: transform 620ms var(--ease-out); }
+.st-word { align-self: center; margin: 0; font-size: 13px; color: var(--fg-3); }
+
+/* No room side by side: the same tree, turned on its side. */
+.st-in[data-way="down"] .st-top { grid-template-columns: 264px minmax(0, 1fr) auto; margin-bottom: 20px; }
+.st-in[data-way="down"] .st-lead { grid-area: 1 / 1; }
+.st-in[data-way="down"] .st-what { grid-area: 1 / 2; }
+.st-in[data-way="down"] .st-nodes { flex-direction: column; justify-content: start; gap: 8px; height: auto; min-height: 104px; padding-left: 52px; }
+.st-in[data-way="down"] .st-card { flex: none; max-width: none; height: 104px; }
+.st-in[data-way="down"] .st-card[data-slim], .st-in[data-way="down"][data-many] .st-card:not([data-kind="result"], [data-state="waiting"]) { height: 48px; }
+.st-in[data-way="down"] .st-card[data-state="waiting"] { height: 168px; }
+.st-in[data-way="down"] .st-card[data-kind="result"] { height: 204px; }
+.st-in[data-way="down"] .st-card:not([data-state="waiting"]) > .st-full { grid-template: 100% / 200px minmax(0, 1fr) 108px; gap: 16px; padding: 0 12px; }
+.st-in[data-way="down"] .st-card:not([data-state="waiting"]) > .st-full > header { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.st-in[data-way="down"] .st-steps { margin: 0; }
+.st-in[data-way="down"] .st-steps > li { padding-left: 0; }
+.st-in[data-way="down"] .st-steps > li::before, .st-in[data-way="down"] .st-steps > li::after { display: none; }
+.st-in[data-way="down"][data-many] .st-steps { height: var(--row); }
+.st-in[data-way="down"] .st-full > footer { border: 0; }
+.st-in[data-way="down"] .st-slim { grid-template: 100% / 28px 200px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 0 12px; }
+.st-in[data-way="down"] .st-said { -webkit-line-clamp: 1; align-self: center; }
+
+/* Of all the sessions each line has the same columns: its name, what it is at, how far it is, what it used. */
+.st-in[data-all][data-way="down"] { --side: 264px; --foot: 208px; }
+.st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full { grid-template: 100% / var(--side) minmax(0, 1fr) var(--foot); align-items: center; gap: 16px; padding: 0 12px; }
+.st-in[data-all][data-way="down"] .st-steps { height: auto; max-height: calc(3 * var(--row)); }
+.st-in[data-all][data-way="down"] .st-share { top: auto; bottom: -6px; height: 2px; border-radius: var(--r-hair); background: var(--sunk); }
+.st-in[data-all][data-way="down"] .st-slim { grid-template: 100% / 28px calc(var(--side) - 32px) minmax(0, 1fr) var(--foot); }
+.st-in[data-all][data-way="down"] .st-of { text-align: right; }
+.st-in[data-all][data-way="down"] .st-card[data-state="waiting"] { height: auto; min-height: 80px; }
+/* What is asked stands in the column of the steps, its answers after it. */
+.st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: minmax(0, auto) / var(--side) minmax(0, 1fr) auto var(--foot); align-content: center; padding: 12px; }
+.st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-asked { max-height: 160px; }
+
+@container app (max-width: 1179px) {
+  .st-in[data-all][data-way="down"] { --side: 200px; --foot: 156px; }
+  /* The answers under what is asked. */
+  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: minmax(0, auto) auto / var(--side) minmax(0, 1fr) var(--foot); gap: 8px 16px; }
+  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > :is(header, footer) { grid-row: 1 / 3; }
+  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > header { grid-column: 1; }
+  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > footer { grid-column: 3; }
+  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-keys { grid-area: 2 / 2; }
+  .st-in:not([data-way="down"]) .st-top { grid-template-columns: minmax(0, 1fr) auto; row-gap: 12px; }
+  .st-in:not([data-way="down"]) .st-lead { grid-area: 2 / 1 / 3 / -1; width: 264px; justify-self: center; }
+}
+@container app (max-width: 639px) {
+  .st-in { padding: 12px; }
+  .st-in[data-way="down"] .st-top { grid-template-columns: minmax(0, 1fr) auto; row-gap: 12px; }
+  .st-in[data-way="down"] .st-what { grid-area: 1 / 1; }
+  .st-in[data-way="down"] .st-lead { grid-area: 2 / 1 / 3 / -1; }
+  .st-in[data-way="down"] .st-nodes { padding-left: 40px; }
+  .st-in[data-way="down"] .st-card:not([data-slim], [data-state="waiting"], [data-kind="result"]) { height: 148px; }
+  .st-in[data-way="down"][data-many] .st-card:not([data-slim], [data-state="waiting"], [data-kind="result"]) { height: 84px; }
+  .st-in[data-way="down"] .st-card:not([data-state="waiting"]) > .st-full { grid-template: 48px minmax(0, 1fr) / minmax(0, 1fr); gap: 0; padding: 0 12px; }
+  .st-in[data-way="down"] .st-full > footer { display: none; }
+  .st-in[data-way="down"] .st-slim { grid-template: 100% / 28px minmax(0, 1fr) auto; }
+  .st-in[data-way="down"] .st-slim > .st-said { display: none; }
+  .st-box { --figure: 24px; }
+  /* Of all of them: the name and what it used on one line, how far it is under that; then what it is at. */
+  .st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full { grid-template: 48px minmax(0, 1fr) / minmax(0, 1fr) auto; gap: 0 12px; padding: 0 12px 6px; }
+  .st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full > header { grid-area: 1 / 1; }
+  .st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full > footer { grid-area: 1 / 2; display: grid; grid-template-columns: auto; gap: 0; justify-items: end; line-height: 16px; }
+  .st-in[data-all][data-way="down"] .st-full > footer > .wheel { grid-area: 1 / 1; }
+  .st-in[data-all][data-way="down"] .st-share { display: none; }
+  .st-in[data-all][data-way="down"] .st-full > :is(.st-steps, .st-word) { grid-area: 2 / 1 / 3 / -1; }
+  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: 48px minmax(0, auto) auto / minmax(0, 1fr) auto; gap: 0 12px; padding: 4px 12px 12px; }
+  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-asked { grid-area: 2 / 1 / 3 / -1; margin: 4px 0 8px; }
+  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-keys { grid-area: 3 / 1 / 4 / -1; flex-wrap: wrap; }
+  .st-in[data-all][data-way="down"] .st-slim { grid-template: 100% / 28px minmax(0, 1fr) auto; }
+}
+:root[data-still] :is(.wheels > i::before, .st-card, .st-bar > i, .st-share > i) { transition: none; }
+:root[data-still] :is(.st-card, .st-full, .st-slim, .st-result) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .wheels > i::before, .st-card, .st-bar > i, .st-share > i { transition: none; }
+  .st-card, .st-full, .st-slim, .st-result { animation: none; }
+}
+@media (forced-colors: active) {
+  .st-box, .st-card, .st-lead { border: 1px solid CanvasText; }
+  .st-bar > i { background: CanvasText; forced-color-adjust: none; }
+}
+
+/* ---------- What today used (`today.tsx`) ---------- */
+.td-sum { display: flex; align-items: baseline; gap: 6px; padding: 0 8px; }
+.td-sum > small { font-size: 12px; color: var(--fg-3); }
+.td-sum > .td-pace { margin-left: auto; }
+.td-mean { position: relative; margin: 0 8px; }
+.td-mean[data-mean] { padding-top: 20px; }
+.td-mean > .st-bar { height: 12px; }
+.td-mean > s { position: absolute; top: 0; bottom: -4px; left: calc(var(--at) * 100%); width: 2px; margin-left: -1px; text-decoration: none; }
+.td-mean > s::before { content: ""; position: absolute; inset: 18px 0 0; border-radius: var(--r-hair); background: var(--fg-3); }
+.td-mean > s > span { position: absolute; top: 0; left: 1px; transform: translateX(calc(var(--at) * -100%)); font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--fg-3); }
+.td-models { list-style: none; margin: 0; padding: 4px 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; line-height: 16px; color: var(--fg-2); }
+.td-models > li { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.td-models i { flex: none; width: 7px; height: 7px; border-radius: var(--r-hair); background: color-mix(in srgb, var(--fg) var(--ink), transparent); }
+.td-by { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 12px 8px 0; border-top: 1px solid var(--edge); }
+.td-by > h4 { margin: 0; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.td-rows { list-style: none; margin: 0; padding: 0; }
+.td-rows > li > * { width: 100%; height: 32px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: none; color: var(--fg); font-size: 13px; text-align: left; }
+.td-rows > li > button:hover { background: var(--hover); }
+.td-rows > li > button:active { transform: none; }
+.td-rows .num { justify-self: end; font-size: 12px; color: var(--fg-3); }
+.td-bar { height: 4px; overflow: hidden; border-radius: var(--r-pill); background: var(--sunk); }
+.td-bar > i { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--fg) 62%, transparent); }

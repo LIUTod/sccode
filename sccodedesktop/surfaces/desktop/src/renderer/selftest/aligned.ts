@@ -235,6 +235,9 @@ export const aligned = (within?: string, but: readonly string[] = []): boolean =
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
 const SECTIONS = ['general', 'look', 'models', 'permissions', 'memory', 'data', 'about', 'keys', 'computer', 'connect'] as const;
 
+/** The title bar's name begins no column: how near the page's words come to it goes with the window's width. */
+const OF_ITS_OWN = ['left: “sccode”'];
+
 /** Every page and window as it is, measured: walked when it is asked for by name. */
 export const walk: AreaWalk = {
   titles: { 'aligned-all': '沒有差一點點沒對上的' },
@@ -242,7 +245,7 @@ export const walk: AreaWalk = {
     const was = [window.innerWidth, window.innerHeight] as const;
     for (const language of ['zh', 'en'] as const) {
       setPrefs({ language });
-      const seen = (name: string, within: string): Promise<void> => step(`aligned-${name}-${language}`, [['aligned-all', () => aligned(within)]]);
+      const seen = (name: string, within: string): Promise<void> => step(`aligned-${name}-${language}`, [['aligned-all', () => aligned(within, OF_ITS_OWN)]]);
       await sizeTo(1200, 860);
       actions.activate(BENCH);
       await until(() => present('.bench'), 5000);
