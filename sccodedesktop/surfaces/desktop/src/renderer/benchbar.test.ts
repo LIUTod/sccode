@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { openHost, type Request, type Response } from '@sccode/session';
-import { createElement, type ReactElement } from 'react';
+import { createElement, useMemo, useRef, type ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { atLeast } from '../../../../limits.ts';
 import { posixShell, until } from '../../../../session/testing.ts';
-import { openPage, type PageElement } from './pagekit.ts';
+import { openPage, PageElement } from './pagekit.ts';
 import type { Fn } from './slash.ts';
 import { answers, attach, eachAlone, heard, kept, type Asked } from './storekit.ts';
 
@@ -323,7 +323,8 @@ async function drawn(summaries: readonly object[], { models = ['main'], tabs = [
   // React asks whether the page tells of input and of writing with an input method by itself; else it reads the keys as that.
   Object.assign(document, { oninput: null });
   Object.assign(window, { CompositionEvent: class {}, addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, (heard.get(type) ?? new Set()).add(listener)) });
-  const { act } = await import('react');
+  const react = await import('react');
+  const act = react.act as <T>(does: () => Promise<T>) => Promise<T>;
   const { createRoot } = await import('react-dom/client');
   const store = await import('./store.ts');
   const inputs = await import('./inputs.ts');
@@ -357,12 +358,14 @@ async function drawn(summaries: readonly object[], { models = ['main'], tabs = [
     await settled();
   };
   /** Heard by the page as React hears it: the way down, which it asked for second, then the way up, unless it was stopped. */
-  const happens = async (type: string, target: PageElement, more: object = {}): Promise<{ readonly defaultPrevented: boolean }> => {
+  const hears = (type: string, target: PageElement, more: object = {}): { readonly defaultPrevented: boolean } => {
     let stopped = false;
     const event = { type, target, bubbles: true, isComposing: false, defaultPrevented: false, timeStamp: performance.now(), preventDefault: () => void (event.defaultPrevented = true), stopPropagation: () => void (stopped = true), ...more };
-    await act(async () => {
-      for (const hears of [...(root.listeners.get(type) ?? [])].reverse()) if (!stopped) hears(event);
-    });
+    for (const listener of [...(root.listeners.get(type) ?? [])].reverse()) if (!stopped) listener(event);
+    return event;
+  };
+  const happens = async (...what: Parameters<typeof hears>): Promise<ReturnType<typeof hears>> => {
+    const event = await act(async () => hears(...what));
     await settled();
     return event;
   };
@@ -372,10 +375,11 @@ async function drawn(summaries: readonly object[], { models = ['main'], tabs = [
     await happens('input', field);
     await happens('keydown', field, { key: 'Enter', keyCode: 13 });
   };
+  const tells = (notice: object): Promise<void> => act(async () => port.give(notice));
   /** The service tells of what was set in the record of a session. */
-  const fact = (session: string, what: string, to: unknown): Promise<void> => act(async () => port.give({ notice: 'fact', session, line: { line: 9, at: '2026-12-26T02:00:00.000Z', kind: 'set', what, to, by: 'person' } }));
+  const fact = (session: string, what: string, to: unknown): Promise<void> => tells({ notice: 'fact', session, line: { line: 9, at: '2026-12-26T02:00:00.000Z', kind: 'set', what, to, by: 'person' } });
   const told = (kind: string): Asked[] => asked.filter((one) => one.kind === kind);
-  return { ...store, ...inputs, ...bar, staged, draw, settled, press, happens, type, fact, told, $ };
+  return { ...store, ...inputs, ...bar, staged, draw, act, settled, press, hears, happens, type, tells, fact, told, $ };
 }
 /** Drawing loads the whole input. */
 const LONG = atLeast(20_000);
@@ -576,5 +580,70 @@ describe('the arrow in an empty input brings back what was said', () => {
     await all.type('go on');
     expect(all.told('send')).toHaveLength(2);
     expect(await up(all)).toBe('go on');
+  }, LONG);
+});
+
+describe('only the sessions of one kind are looked at on the stage, and the one that has the keys is not of it any more', () => {
+  const waits = { goal: { text: 'pass', state: 'blocked' } };
+  /** `a`, `b` and `d` wait for the person, `c` is over; those that wait are looked at. */
+  const sifted = async () => {
+    const all = await drawn(['a', 'b', 'c', 'd'].map((id) => summary(id, { last: { n: 1, by: 'person', state: 'done', at: '2026-12-26T01:00:00.000Z' }, ...(id === 'c' ? {} : waits) })));
+    const { StageAll } = await import('./stageall.tsx');
+    const { useSaying } = await import('./stagesay.tsx');
+    const { waitingRows } = await import('./benchrows.ts');
+    const Stage = () => {
+      const summaries = all.useStore((state) => state.summaries);
+      const waiting = useMemo(() => waitingRows({ questions: [], summaries, owed: [] }), [summaries]);
+      const root = useRef<HTMLDivElement>(null);
+      const saying = useSaying(root);
+      return createElement('div', { ref: root }, createElement(StageAll, { sessions: ['a', 'b', 'c', 'd'], waiting, look: () => undefined, saying }));
+    };
+    /** What has the keys: its class, and the session of its card. An element that is not shown does not take them. */
+    let keys: PageElement | undefined;
+    vi.spyOn(PageElement.prototype, 'focus').mockImplementation(function (this: PageElement) {
+      if (this.closest('[hidden]') !== null) return;
+      keys = this;
+      all.hears('focusin', this);
+    });
+    const at = (): string => `${keys?.closest('.st-card')?.dataset['node'] ?? ''} ${keys?.getAttribute('class') ?? keys?.tagName ?? ''}`;
+    await all.draw(createElement(Stage));
+    const focus = (its: string): Promise<void> => all.act(async () => all.$(its)!.focus());
+    const name = (id: string): string => `[data-node="${id}"] .st-name`;
+    const goesOn = (id: string): Promise<void> => all.tells({ notice: 'listed', session: id, summary: summary(id, { running: true }) });
+    return { ...all, at, focus, name, goesOn };
+  };
+  const shown = ({ $ }: Awaited<ReturnType<typeof sifted>>): string[] => ['a', 'b', 'c', 'd'].filter((id) => !$(`[data-node="${id}"]`)!.hasAttribute('hidden'));
+
+  it('the next one that is seen has them, after the last the one before; none left, all are seen', async () => {
+    const all = await sifted();
+    await all.press('[data-kind="waiting"]');
+    expect(shown(all)).toEqual(['a', 'b', 'd']);
+    await all.focus(all.name('b'));
+    await all.goesOn('b');
+    expect([shown(all), all.at()]).toEqual([['a', 'd'], 'd st-name']);
+    await all.goesOn('d');
+    expect([shown(all), all.at()]).toEqual([['a'], 'a st-name']);
+    await all.goesOn('a');
+    expect(shown(all)).toEqual(['a', 'b', 'c', 'd']);
+  }, LONG);
+
+  it('also as the writing on a card of another kind ends', async () => {
+    const all = await sifted();
+    await all.press('[data-act="write"][data-of="c"]');
+    await all.press('[data-kind="waiting"]');
+    expect(shown(all)).toEqual(['a', 'b', 'c', 'd']);
+    await all.focus('textarea');
+    await all.press('[data-act="leave"]');
+    expect([shown(all), all.at()]).toEqual([['a', 'b', 'd'], 'd st-name']);
+  }, LONG);
+
+  it('keys that are elsewhere stay there', async () => {
+    const all = await sifted();
+    await all.press('[data-kind="waiting"]');
+    await all.focus(all.name('b'));
+    await all.happens('focusout', all.$(all.name('b'))!);
+    await all.focus('[data-kind="waiting"]');
+    await all.goesOn('b');
+    expect(all.at()).toBe(' BUTTON');
   }, LONG);
 });

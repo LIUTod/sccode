@@ -92,7 +92,7 @@ export const titles: AreaWalk['titles'] = {
   'say-over': '給已結束的會話', 'over-goes': '它又開始運行',
   'say-row': '一行一個時：在那一行寫，帶圖和文件', 'row-with': '圖和文件都在輸入裡', 'say-light': '淺色、英文', 'say-1000': '1000 寬', 'say-520': '520 寬', 'stage-wall': '有壁紙',
   'dense-low': '一行 36 高，等批准的高一些', 'dense-all': '十六個一屏放得下（等批准的命令長，多出的不算）', 'dense-beside': '說的話和在做的並排，不壓着', 'say-dense': '在密的一行裡寫', 'stage-16-light': '淺色、英文', 'stage-16-1000': '1000 寬', 'stage-16-520': '520 寬', 'say-dense-520': '在密的一行裡寫着，窗口變到 520 寬',
-  'say-sift': '寫着的時候只看另一類', 'sift-stays': '寫着的那一行留着，字也在', 'stage-sift': '按上面的計數：只看那一類', 'sift-only': '只有已結束的，數目對', 'sift-head': '按頂部的框', 'sift-back': '全部回來，焦點在等批准的那張', 'sift-none': '那一類沒有了', 'sift-frees': '自己回到全部',
+  'say-sift': '寫着的時候只看另一類', 'sift-stays': '寫着的那一行留着，字也在', 'stage-sift': '按上面的計數：只看那一類', 'sift-only': '只有已結束的，數目對', 'sift-keys': '收起寫字的那張不在其中，焦點到下一張看得見的', 'sift-head': '按頂部的框', 'sift-back': '全部回來，焦點在等批准的那張', 'sift-none': '那一類沒有了', 'sift-frees': '自己回到全部', 'sift-gone': '只看運行中的，焦點所在的那張結束了', 'sift-on': '焦點到下一張看得見的，沒有落空',
   'say-goal': '目標：預算在下面一行', 'goal-line': '預算那一行在輸入裡',
 };
 
@@ -408,7 +408,13 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   press('Escape');
   await until(() => field() === null, 2000);
   const over = lines().length;
-  await step('stage-sift', [['sift-only', () => over > 0 && lines().every((its) => its.dataset['state'] === 'over') && document.querySelector('.st-sifts [data-kind="over"]')?.getAttribute('aria-pressed') === 'true' && words('.st-sifts [data-kind="over"]').endsWith(` ${String(over)}`)], ['all-in-line', () => aligned('.b-above')]]);
+  /** The keys are on a card that is seen, not on this one. */
+  const keysOn = (not: string): boolean => {
+    const at = document.activeElement?.closest<HTMLElement>('.st-card');
+    return at != null && at.dataset['node'] !== not && present(card(at.dataset['node']!));
+  };
+  const keysThere = keysOn(more[0]!);
+  await step('stage-sift', [['sift-keys', () => keysThere], ['sift-only', () => over > 0 && lines().every((its) => its.dataset['state'] === 'over') && document.querySelector('.st-sifts [data-kind="over"]')?.getAttribute('aria-pressed') === 'true' && words('.st-sifts [data-kind="over"]').endsWith(` ${String(over)}`)], ['all-in-line', () => aligned('.b-above')]]);
   click('.st-lead > button');
   await pause(200);
   await step('sift-head', [['sift-back', () => lines().length === 16 && (document.activeElement?.closest<HTMLElement>('.st-card')?.dataset['state'] ?? '') === 'waiting' && !present('.st-sifts [aria-pressed="true"]')]]);
@@ -418,6 +424,16 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   const single = lines().length === 1;
   click('.st-card[data-state="waiting"] .b-acts .btn');
   await step('sift-none', [['sift-frees', () => single && lines().length > 1]]);
+  click('.st-sifts [data-kind="busy"]');
+  await pause(300);
+  const ends = lines()[0]!.dataset['node']!;
+  document.querySelector<HTMLElement>(`${card(ends)} .st-name`)?.focus();
+  await actions.stop(ends);
+  const out = await until(() => !present(card(ends)), 8000);
+  await pause(300);
+  await step('sift-gone', [['sift-on', () => out && keysOn(ends)]]);
+  click('.st-sifts [aria-pressed="true"]');
+  await pause(200);
   setPrefs({ theme: 'light', language: 'en' });
   await pause(500);
   await step('stage-16-light', [['dense-low', low], ['dense-beside', beside], ['say-keys', keysApart]]);

@@ -6,7 +6,7 @@
  * one that is over narrows to what it came to. A card opens on what goes on in that session (`stage.tsx`).
  */
 
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 
 import { AskBody } from './askrow.tsx';
@@ -200,6 +200,17 @@ export function StageAll({ sessions, waiting, look, saying }: { readonly session
     card?.scrollIntoView({ block: 'nearest' });
     card?.querySelector<HTMLElement>('.st-name')?.focus({ preventScroll: true });
   };
+  /** The card that has the keys. Not of those looked at any more, it leaves them to the next that is, or to the count that is pressed. */
+  const held = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (held.current === undefined) return;
+    const all = [...root.current!.querySelectorAll<HTMLElement>('.st-card')];
+    const at = all.findIndex((one) => one.dataset['node'] === held.current);
+    if (at < 0 || !all[at]!.hasAttribute('hidden')) return;
+    const next = [...all.slice(at), ...all.slice(0, at).reverse()].find((one) => !one.hasAttribute('hidden'));
+    next?.scrollIntoView({ block: 'nearest' });
+    (next?.querySelector<HTMLElement>('.st-name') ?? root.current!.querySelector<HTMLElement>('.st-sifts [aria-pressed="true"]'))?.focus({ preventScroll: true });
+  });
   useLines(root, cards.map((card) => ({ node: card.key, sign: card.slim ? OVER : card.sign })));
 
   const counts = KINDS.map(([kind, name]) => ({ kind, name: t(name), n: cards.filter((card) => kindOf(card) === kind).length })).filter(({ n }) => n > 0);
@@ -247,7 +258,7 @@ export function StageAll({ sessions, waiting, look, saying }: { readonly session
             )}
           </div>
         </div>
-        <div className="st-nodes" data-writes={saying.on !== undefined && sessions.includes(saying.on) ? '' : undefined}>
+        <div className="st-nodes" data-writes={saying.on !== undefined && sessions.includes(saying.on) ? '' : undefined} onFocus={(event) => (held.current = event.target.closest<HTMLElement>('.st-card')?.dataset['node'])} onBlur={() => (held.current = undefined)}>
           {sessions.map((session) => (
             <One key={session} session={session} rows={rowsOf(session)} at={at === session} named={head?.kind === 'busy' && head.session === session} point={point} most={many ? 1 : 3} look={look} tell={tell} writes={saying.on === session} saying={saying} out={isOut(session)} />
           ))}
