@@ -31,7 +31,7 @@ export const words: Readonly<Record<string, string>> = {
   合并两边的修改: 'Merge both',
   两处修改没有重叠: 'The two changes do not overlap',
   '两处修改没有重叠，合并后仍需保存': 'The two changes do not overlap; the result still has to be saved',
-  用我的修改覆盖: 'Overwrite with mine',
+  覆盖磁盘上的版本: 'Overwrite the version on disk',
   使用磁盘上的版本: 'Use the version on disk',
   重新创建: 'Recreate',
   查看差异: 'Compare',

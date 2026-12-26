@@ -157,7 +157,7 @@ export function CopyChoice({ id, repository }: { readonly id: string; readonly r
     <div className="copy-choice" data-on={copy !== undefined} aria-busy={doing !== undefined}>
       {repository !== true && copy === undefined ? null : (
         <Segmented
-          label={t('在哪里修改')}
+          label={t('修改位置')}
           options={[
             { value: 'project', name: t('项目文件夹') },
             { value: 'copy', name: t('独立副本|one') },

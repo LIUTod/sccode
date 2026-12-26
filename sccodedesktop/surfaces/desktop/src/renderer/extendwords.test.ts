@@ -35,7 +35,7 @@ describe('an outside service in a line', () => {
   it('an address that cannot be reached is said in the window’s words, not in the network’s', () => {
     expect(whyWords({ kind: 'unreachable', detail: 'Client network socket disconnected before secure TLS connection was established' }, 'failed')).toBe('无法连接：连接在建立前中断。检查地址和网络。');
     expect(whyWords({ kind: 'unreachable', detail: 'getaddrinfo ENOTFOUND docs.invalid' }, 'failed')).toBe('无法连接：网络未连接，或地址不存在。检查地址和网络。');
-    expect(whyWords({ kind: 'unreachable', detail: 'self-signed certificate in certificate chain' }, 'sign-in')).toBe('无法连接登录服务：无法验证对方的证书。检查网络后重试。');
+    expect(whyWords({ kind: 'unreachable', detail: 'self-signed certificate in certificate chain' }, 'sign-in')).toBe('无法连接登录服务：无法验证服务器的证书。检查网络后重试。');
     expect(refusedWords({ kind: 'unreachable', detail: 'connect ECONNREFUSED 127.0.0.1:9' })).toBe('无法连接：连接被拒绝。检查地址和网络。');
     expect(refusedWords({ kind: 'unreachable', detail: 'https://example.com/a.zip answered 404' })).toBe('无法连接：地址返回 404。检查地址和网络。');
     expect(refusedWords({ kind: 'unreachable', detail: 'something else' })).toContain('something else');

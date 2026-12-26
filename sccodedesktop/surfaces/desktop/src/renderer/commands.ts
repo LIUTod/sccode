@@ -117,7 +117,7 @@ export function runCommand(item: Fn, words: string, input: Input): void {
     case 'stop':
       return void actions.stop();
     case 'init':
-      return input.send(t('在项目里写一份 AGENTS.md：这个项目做什么、目录怎么分、怎么构建和测试、代码的约定。先看代码再写；已经有的就核对并更新。'));
+      return input.send(t('在项目中编写 AGENTS.md，内容包括项目用途、目录结构、构建和测试方法、代码约定。先阅读代码；已有该文件时，核对并更新。'));
     case 'model':
     case 'thinking':
       return value === undefined ? actions.setPop('model') : void actions.choose(id, value);

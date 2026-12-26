@@ -27,7 +27,7 @@ export const words: Readonly<Record<string, string>> = {
   '无法连接登录服务：{why}。检查网络后重试。': 'Cannot reach the sign-in server: {why}. Check the network, then retry.',
   '登录未完成：{why}。': 'Sign-in not completed: {why}.',
   '连接在建立前中断': 'the connection was cut off before it was made',
-  '无法验证对方的证书': 'the certificate cannot be verified',
+  '无法验证服务器的证书': 'the server’s certificate cannot be verified',
   '地址返回 {status}': 'the address answered {status}',
   '使用前需要登录。': 'Sign in before using it.',
   '找不到命令 {command}。安装该命令，或填写完整路径。': 'Command {command} not found. Install it, or give its full path.',

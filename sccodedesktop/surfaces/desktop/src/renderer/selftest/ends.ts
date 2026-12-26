@@ -101,7 +101,7 @@ export const walk: AreaWalk = {
     await until(() => (row()?.textContent ?? '').includes('未执行下一步'), 10_000);
     await step('ends-task', [
       ['ends-task-row', () => (row()?.textContent ?? '').includes('未执行下一步') && row()?.dataset['stand'] === 'needs'],
-      ['ends-task-day', () => /：1 次未做完$/.test(row()?.querySelector('.days')?.getAttribute('aria-label') ?? '')],
+      ['ends-task-day', () => /：1 次未完成$/.test(row()?.querySelector('.days')?.getAttribute('aria-label') ?? '')],
     ]);
     closeSmallWindow();
     await actions.ask({ kind: 'remove-schedule', schedule: saved.schedule.id });

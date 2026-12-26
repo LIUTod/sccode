@@ -114,7 +114,7 @@ export const walk: AreaWalk = {
     'compare-shown': '兩個版本都看得見',
     'compare-no-both': '重疊時不提供合併',
     'compare-disk': '磁盤上的沒有被覆蓋',
-    'edit-mine': '選「用我的修改覆盖」：寫的是我的',
+    'edit-mine': '選「覆盖磁盘上的版本」：寫的是我的',
     'mine-disk': '磁盤上是我的版本',
     'edit-gone': '改着的文件被刪了：可以重新創建或放棄',
     'gone-said': '寫明已刪除',

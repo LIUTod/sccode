@@ -126,7 +126,7 @@ function Projects({ id, project }: { readonly id: string; readonly project: stri
       <div
         className="n-list"
         role="radiogroup"
-        aria-label={t('在哪个项目中工作')}
+        aria-label={t('工作项目')}
         ref={list}
         onKeyDown={(event) => {
           const its = [...(list.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];

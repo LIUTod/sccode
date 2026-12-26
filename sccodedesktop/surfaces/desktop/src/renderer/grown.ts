@@ -58,7 +58,7 @@ export function grownLine(message: string): string {
   if ((found = match(/^seed trial ended: the new seed stays \((.*?)\): (.*)$/)) !== null) return t('工作方式试用结束，已保留（{why}）：{change}', { why: found[1]!, change: found[2]! });
   if ((found = match(/^the person ended the seed trial, the old seed is back: (.*)$/)) !== null) return t('工作方式试用已手动结束，已恢复原版本：{change}', { change: found[1]! });
   if ((found = match(/^seed trial ended: the old seed is back \((.*?)\): (.*)$/)) !== null) return t('工作方式试用结束，已恢复原版本（{why}）：{change}', { why: found[1]!, change: found[2]! });
-  if ((found = match(/^brought in from scream-code: (\d+) notes, (\d+) skills$/)) !== null) return t('从旧 SC 导入 {notes} 条笔记、{skills} 个技能', { notes: Number(found[1]!), skills: Number(found[2]!) });
+  if ((found = match(/^brought in from scream-code: (\d+) notes, (\d+) skills$/)) !== null) return t('从 scream-code 导入 {notes} 条笔记、{skills} 个技能', { notes: Number(found[1]!), skills: Number(found[2]!) });
   return first;
 }
 

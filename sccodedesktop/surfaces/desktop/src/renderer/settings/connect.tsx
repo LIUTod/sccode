@@ -736,8 +736,8 @@ function Services({ start, onQuery, onWay }: { readonly start?: string; readonly
       ) : (
         <>
           {used.length === 0 ? null : (
-            <section className="service-group usual" aria-label={t('最近用过')}>
-              <h5>{t('最近用过')}</h5>
+            <section className="service-group usual" aria-label={t('最近使用')}>
+              <h5>{t('最近使用')}</h5>
               <div>{used.map((provider) => row(provider, [], true))}</div>
             </section>
           )}

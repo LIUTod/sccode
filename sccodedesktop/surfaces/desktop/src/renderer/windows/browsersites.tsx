@@ -67,7 +67,7 @@ export function Sites({ session, onBack, onClose }: { readonly session: string; 
         <div key={site} className={`site${asked?.site === site ? ' asked' : ''}`} data-site={site}>
           <span className="t">
             <span title={site}>{site}</span>
-            <small>{[cookies === 0 ? undefined : t('{n} 个 Cookie', { n: cookies }), bytes === 0 ? undefined : sizeOf(bytes), opened === undefined ? undefined : Date.now() - Date.parse(opened) < 60_000 ? t('刚刚打开过') : t('{time}前打开过', { time: ago(opened) })].filter((part) => part !== undefined).join(' · ')}</small>
+            <small>{[cookies === 0 ? undefined : t('{n} 个 Cookie', { n: cookies }), bytes === 0 ? undefined : sizeOf(bytes), opened === undefined ? undefined : Date.now() - Date.parse(opened) < 60_000 ? t('刚刚打开') : t('{time}前打开', { time: ago(opened) })].filter((part) => part !== undefined).join(' · ')}</small>
           </span>
           <button type="button" className="btn quiet small" aria-label={t('清除 {site} 的数据', { site })} disabled={busy !== undefined} onClick={(event) => setAsked({ site, at: event.currentTarget })}>
             {busy === site ? t('正在清除…') : t('清除')}

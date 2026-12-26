@@ -361,7 +361,7 @@ export const words: Readonly<Record<string, string>> = {
   '未能加载模型目录。检查网络或代理，也可手动填写服务地址。': 'Could not load the model catalog. Check the network or proxy, or enter the service address manually.',
   '模型目录中没有「{query}」，可手动填写服务地址。': '“{query}” is not in the model catalog. The service address can be entered manually.',
   '手动填写': 'Manual',
-  '最近用过': 'Recently used',
+  '最近使用': 'Recently used',
   '常用': 'Common',
   // sponsor.tsx
   赞助商: 'Sponsor',

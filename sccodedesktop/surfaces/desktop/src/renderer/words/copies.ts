@@ -2,7 +2,7 @@
 
 export const words: Readonly<Record<string, string>> = {
   // copies.tsx: on a new session's page
-  在哪里修改: 'Where changes are made',
+  修改位置: 'Where changes are made',
   项目文件夹: 'Project folder',
   '独立副本|one': 'Separate copy',
   '修改|file': 'Modified',

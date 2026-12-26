@@ -160,6 +160,6 @@ export const words: Readonly<Record<string, string>> = {
   '已复制上一条回复': 'Last reply copied',
   当前: 'Current',
   已打开: 'Open',
-  '在项目里写一份 AGENTS.md：这个项目做什么、目录怎么分、怎么构建和测试、代码的约定。先看代码再写；已经有的就核对并更新。':
-    'Write an AGENTS.md in the project: what it does, how its folders are laid out, how to build and test it, the conventions of its code. Look at the code first; where there is one already, check it and bring it up to date.',
+  '在项目中编写 AGENTS.md，内容包括项目用途、目录结构、构建和测试方法、代码约定。先阅读代码；已有该文件时，核对并更新。':
+    'Write an AGENTS.md in the project covering its purpose, folder structure, how to build and test it, and its code conventions. Read the code first; if the file already exists, check and update it.',
 };

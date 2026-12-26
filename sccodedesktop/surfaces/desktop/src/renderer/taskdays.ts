@@ -49,7 +49,7 @@ export function countWords(days: readonly Day[]): string {
   return [
     ...said(running, t('{n} 次运行中', { n: running })),
     ...said(done, t('{n} 次已完成', { n: done })),
-    ...said(left, t('{n} 次未做完', { n: left })),
+    ...said(left, t('{n} 次未完成', { n: left })),
     ...said(failed, t('{n} 次失败', { n: failed })),
     ...said(lost, t('{n} 次中断', { n: lost })),
     ...said(budget, t('{n} 次预算用完', { n: budget })),

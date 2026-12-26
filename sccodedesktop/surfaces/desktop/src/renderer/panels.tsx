@@ -220,7 +220,7 @@ export function SmallWindow() {
 export function Suspend({ tool, onPress }: { readonly tool: Tool; readonly onPress: () => void }) {
   if (!useWaits(tool)) return null;
   return (
-    <button type="button" className="icon" data-act="suspend" aria-label={t('后台挂起')} title={t('后台挂起，收到窗口最右侧')} onClick={onPress}>
+    <button type="button" className="icon" data-act="suspend" aria-label={t('后台挂起')} title={t('后台挂起，收起至窗口最右侧')} onClick={onPress}>
       <Icon name="suspend" />
     </button>
   );

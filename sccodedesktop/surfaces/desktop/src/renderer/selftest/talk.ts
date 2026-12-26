@@ -382,7 +382,7 @@ async function goalAside(step: Walk['step']): Promise<void> {
   // Words the window has of its own, sent from there, go alone.
   await list('写项目说明');
   await until(() => running() && words('.msg.person .bubble').some((one) => one.includes('AGENTS.md')), 5000);
-  await step('talk-goal-sent-alone', [['talk-goal-whole', () => stands() === was], ['talk-goal-own-sent', () => words('.msg.person .bubble').at(-1)?.startsWith('在项目里写一份 AGENTS.md') === true && all('.msg.person').at(-1)?.textContent?.includes('server.log') !== true]]);
+  await step('talk-goal-sent-alone', [['talk-goal-whole', () => stands() === was], ['talk-goal-own-sent', () => words('.msg.person .bubble').at(-1)?.startsWith('在项目中编写 AGENTS.md') === true && all('.msg.person').at(-1)?.textContent?.includes('server.log') !== true]]);
   await until(() => (approveAll(), !running()), 30_000);
   await clear();
 }

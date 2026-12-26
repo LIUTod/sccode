@@ -204,7 +204,7 @@ export const words: Readonly<Record<string, string>> = {
   '约 {n}': 'about {n}',
   查看发送给模型的原文: 'View the exact text sent to the model',
   发送给模型的原文: 'Exact text sent to the model',
-  '对话内容见会话；以下是 sccode 附加给模型的提示': 'The conversation is in the session; below are the notes sccode adds for the model',
+  '对话内容见会话；以下是 sccode 附加给模型的提示': 'The conversation is in the session; below are the messages sccode adds for the model',
   简洁: 'Basic',
   详细: 'Detailed',
 };

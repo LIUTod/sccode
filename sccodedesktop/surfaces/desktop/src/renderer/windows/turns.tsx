@@ -207,7 +207,7 @@ export function Turns({ session }: { readonly session: SessionState }) {
       return (
         <div className={`turns-now${cut < turns.length ? ' moved' : ''}`}>
           <span className="turns-way">
-            <button ref={knob} type="button" className="turns-knob" role="slider" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={turns.length} aria-valuenow={cut} aria-valuetext={cut === turns.length ? t('现在') : stay} aria-label={t('回到哪里')} title={t('向上拖动，或按 ↑，选择回到哪里')} onKeyDown={onKey} onPointerDown={onDown} onFocus={() => (kept.current = true)} onBlur={() => (kept.current = document.activeElement === knob.current)} />
+            <button ref={knob} type="button" className="turns-knob" role="slider" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={turns.length} aria-valuenow={cut} aria-valuetext={cut === turns.length ? t('现在') : stay} aria-label={t('回退位置')} title={t('向上拖动，或按 ↑，选择回退位置')} onKeyDown={onKey} onPointerDown={onDown} onFocus={() => (kept.current = true)} onBlur={() => (kept.current = document.activeElement === knob.current)} />
           </span>
           <span className="n" />
           <b>{cut === turns.length ? t('现在') : t('回到这里')}</b>

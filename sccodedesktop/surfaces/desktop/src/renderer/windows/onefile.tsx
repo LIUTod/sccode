@@ -306,7 +306,7 @@ export function Clash({ gone, state, compared, busy, atOnce = false, onCompare, 
         )}
         {!gone && state?.theirs === undefined ? null : (
           <button type="button" className={`btn small ${gone ? 'primary' : 'quiet'}`} data-act="mine" disabled={busy} onClick={onMine}>
-            {gone ? t('重新创建') : t('用我的修改覆盖')}
+            {gone ? t('重新创建') : t('覆盖磁盘上的版本')}
           </button>
         )}
         <button type="button" className="btn quiet small" data-act="theirs" disabled={busy} onClick={onTheirs}>

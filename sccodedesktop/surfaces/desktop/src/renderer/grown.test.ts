@@ -11,7 +11,7 @@ describe('the change history, as the person reads it', () => {
     expect(grownLine('changes found after turn 3 of session 20261217T063759Z-5525')).toBe('第 3 轮后技能或笔记有变更');
     expect(grownLine('seed on trial: shorter answers')).toBe('试用新的工作方式：shorter answers');
     expect(grownLine('seed trial ended: the old seed is back (2 of 5 turns undone): shorter answers')).toBe('工作方式试用结束，已恢复原版本（2 of 5 turns undone）：shorter answers');
-    expect(grownLine('brought in from scream-code: 4 notes, 2 skills')).toBe('从旧 SC 导入 4 条笔记、2 个技能');
+    expect(grownLine('brought in from scream-code: 4 notes, 2 skills')).toBe('从 scream-code 导入 4 条笔记、2 个技能');
     expect(grownLine('the person took back: remember (fact): uses pnpm')).toBe('已撤销：新增事实：uses pnpm');
     expect(grownLine('notes tidied: 1 moved, 2 merged, 0 retired')).toBe('整理笔记：合并 2 条，移动 1 条');
     expect(grownLine('notes tidied: 0 moved, 0 merged, 1 retired')).toBe('整理笔记：停用 1 条');
@@ -47,8 +47,8 @@ describe('the change history, as the person reads it', () => {
     expect(grownLine('seed on trial: shorter answers')).toBe('Trial of a new working style: shorter answers');
     expect(grownLine('seed trial ended: the person changed the seed')).toBe('Working style trial ended: the manually edited version is kept');
     expect(grownLine('seed trial ended: the old seed is back (2 of 5 turns undone): shorter answers')).toBe('Working style trial ended; the previous version is restored (2 of 5 turns undone): shorter answers');
-    expect(grownLine('brought in from scream-code: 4 notes, 2 skills')).toBe('Imported from the earlier SC app: 4 notes, 2 skills');
-    expect(grownLine('brought in from scream-code: 1 notes, 1 skills')).toBe('Imported from the earlier SC app: 1 note, 1 skill');
+    expect(grownLine('brought in from scream-code: 4 notes, 2 skills')).toBe('Imported from scream-code: 4 notes, 2 skills');
+    expect(grownLine('brought in from scream-code: 1 notes, 1 skills')).toBe('Imported from scream-code: 1 note, 1 skill');
     expect(grownLine('the person took back: remember (fact): uses pnpm')).toBe('Undone: Added a fact: uses pnpm');
     expect(grownLine('something new\nwith more')).toBe('something new');
   });

@@ -27,7 +27,7 @@ const REACH: readonly (readonly [RegExp, string])[] = [
   [/ENOTFOUND|EAI_AGAIN|could not resolve host/i, phrase('网络未连接，或地址不存在')],
   [/ECONNRESET|EPIPE|socket hang up|socket disconnected|other side closed|connection (?:was )?reset/i, phrase('连接在建立前中断')],
   [/ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|timed? ?out/i, phrase('连接超时')],
-  [/certificate|self[- ]signed|\bCERT_|\bSSL\b/i, phrase('无法验证对方的证书')],
+  [/certificate|self[- ]signed|\bCERT_|\bSSL\b/i, phrase('无法验证服务器的证书')],
   [/ answered (\d{3})$/, phrase('地址返回 {status}')],
 ];
 export function reachWords(detail: string): string {
