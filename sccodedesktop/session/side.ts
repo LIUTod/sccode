@@ -51,17 +51,22 @@ export interface AsideGround {
   readonly search: Search;
   readonly meant?: RecallSetup['meant'];
   readonly lines: () => readonly Line[];
+  /** What sccode is (`about.ts`), where the conversation has it: all of the library that answers here. */
+  readonly about?: Hand;
 }
 
 /** Said to the model with the first question: where it is asked and what it can do there. */
 export const ASIDE =
-  'Asked aside, beside the conversation above: that conversation stands as it is, and its work goes on if it is running. Here you can only read; what would change something, ask the person or reach a service is refused. ' +
+  'Asked aside, beside the conversation above: that conversation stands as it is, and its work goes on if it is running. Here you can only read; what would change something, ask the person or reach a service is refused. Of the library only `sccode call about` answers, as the whole command. ' +
   'Neither the question nor the answer enters that conversation. The person reads the answer on a small card over the input.';
 /** The result of a call that was running in the conversation when the question was asked. */
 export const STILL_RUNNING = 'Still running: no result yet.';
 /** Said once the person makes a session of it: the limits were the side question's. */
 export const ASIDE_KEPT = 'The person made a session of its own of this: it goes on as any session does, and what you may do is as they set it here.';
 
+/** A command that is only a call of the library, and the arguments of one that asks what sccode is. */
+const OF_LIBRARY = /^\s*sccode(?=\s|$)/;
+const ABOUT = /^\s*sccode\s+call\s+about(?:\s+'([\s\S]*)')?\s*$/;
 /** Seconds a command of a side question may take. */
 const TIMEOUT_S = 60;
 
@@ -162,10 +167,24 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
   const run: Hand = {
     ...shell,
     async run(raw, ctx) {
+      const written = String((raw as { command?: unknown }).command ?? '');
+      if (OF_LIBRARY.test(written)) {
+        const asks = ABOUT.exec(written);
+        const answer = asks === null || ground.about === undefined ? undefined : told(asks[1]);
+        return answer === undefined || ground.about === undefined ? { ok: false, text: 'Not run: beside a conversation only `sccode call about` answers, with {"topic":"…"} in single quotes for one topic, as the whole command.' } : ground.about.run(answer, ctx);
+      }
       if (!ground.confinement.working) return { ok: false, text: 'Not run: commands cannot be kept from writing on this computer, so a side question runs none. Files can be read with read.' };
       const { command, cwd, timeout } = raw as { command?: unknown; cwd?: unknown; timeout?: unknown };
       return shell.run({ command, cwd, timeout: Math.min(typeof timeout === 'number' ? timeout : TIMEOUT_S, TIMEOUT_S) }, ctx);
     },
+  };
+  /** Its arguments; undefined when they cannot be read. */
+  const told = (json = '{}'): unknown => {
+    try {
+      return JSON.parse(json) as unknown;
+    } catch {
+      return undefined;
+    }
   };
   const able = new Map<string, Hand>([run, read, recall].map((hand) => [hand.name, hand]));
   const refuse = (tool: ToolDeclaration): Hand => ({

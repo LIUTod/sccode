@@ -122,6 +122,21 @@ describe('the side question', () => {
     expect(notices.some((one) => one.notice === 'question')).toBe(false);
   });
 
+  it('says what sccode can do, also where commands cannot be kept from writing; nothing else of the library answers', async () => {
+    for (const confinement of [notShutIn, shutIn]) {
+      const calls = ['sccode call about', "sccode call about '{\"topic\":\"memory\"}'", "sccode call about '{\"topic\":'", "sccode call schedule.add '{\"task\":\"x\"}'", 'sccode list'].map((command) => ({ tool: 'shell', args: { command } }));
+      const { askAside, answered, lines, notices } = await setup(() => said('x'), (n) => (n === 1 ? said('', calls) : said('This.')), confinement);
+      const aside = await askAside('Where are my notes?');
+      await answered(aside);
+      const results = lines(aside).flatMap((line) => (line.kind === 'result' ? [line] : [])).sort((one, other) => one.call.localeCompare(other.call));
+      expect(results.map((line) => line.ok)).toEqual([true, true, false, false, false]);
+      expect(results[0]!.text).toContain('- memory: ');
+      expect(results[1]!.text).toContain('「笔记 / Notes」');
+      for (const line of results.slice(2)) expect(line.text).toMatch(/^Not run: .*sccode call about/);
+      expect(notices.some((one) => one.notice === 'question')).toBe(false);
+    }
+  });
+
   it('where commands can be kept from writing, it runs them to read; what reaches out is still refused', async () => {
     const { askAside, answered, lines } = await setup(() => said('x'), (n) => (n === 1 ? said('', [{ tool: 'shell', args: { command: 'echo looked' } }, { tool: 'shell', args: { command: 'git push' } }]) : said('Looked.')), shutIn);
     const aside = await askAside('What is there?');

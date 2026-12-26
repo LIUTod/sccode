@@ -2333,6 +2333,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         shell: shellPath,
         search,
         ...(setup.meant === undefined ? {} : { meant: setup.meant }),
+        ...((about) => (about === undefined ? {} : { about }))(libraryHands.find((hand) => hand.name === 'about')),
         lines: () => writer.lines(),
         ...env,
       };
