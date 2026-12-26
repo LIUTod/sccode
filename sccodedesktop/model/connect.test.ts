@@ -1324,11 +1324,77 @@ describe('how long an answer of Claude may be: its protocol has a length with ev
     expect(lengths(sent)).toEqual([64_000, 8192, 8192]);
   });
 
+  it('refused for what may be asked in a minute: it is waited for, and the length stays', async () => {
+    waits.length = 0;
+    const often = () => json(429, { type: 'error', error: { type: 'rate_limit_error', message: 'This request would exceed your organization\'s rate limit of 30,000 input tokens per minute. Please reduce the prompt length or the maximum tokens requested, or try again later.' } }, { 'retry-after': '7' });
+    const sent = network([often(), sse(anthropicEvents('end_turn')), often(), sse(anthropicEvents('end_turn')), sse(anthropicEvents('end_turn'))]);
+    for (let i = 0; i < 3; i += 1) expect(await askClaude('https://minute.example')).toMatchObject({ finish: 'end' });
+    expect(lengths(sent)).toEqual([128_000, 128_000, 128_000, 128_000, 128_000]);
+    expect(waits).toEqual([7000, 7000]);
+  });
+
   it('that names none: with half of it, once a question', async () => {
     const no = refusal('max_tokens is too large');
     const sent = network([no, no, sse(anthropicEvents('end_turn'))]);
     expect(await askClaude('https://unnamed.example')).toMatchObject({ failure: 'refused', message: expect.stringContaining('too large') as unknown });
     expect(await askClaude('https://unnamed.example')).toMatchObject({ finish: 'end' });
     expect(lengths(sent)).toEqual([128_000, 64_000, 32_000]);
+  });
+});
+
+describe('how long an answer of another model may be, over the protocol that has a length with every question', () => {
+  const refusal = (message: string) => json(400, { type: 'error', error: { type: 'invalid_request_error', message } });
+  const lengths = (sent: readonly Sent[]): unknown[] => sent.map(({ body }) => body['max_tokens']);
+  const askIt = (baseUrl: string, more: Partial<Connection> = {}) => ask({ protocol: 'anthropic', model: 'm', baseUrl, key: 'k', ...more });
+
+  it('nothing known of it, and refused as too long: with the number the refusal names, which is kept', async () => {
+    const sent = network([refusal('max_tokens: 32000 > 8192, which is the maximum allowed number of output tokens'), sse(anthropicEvents('end_turn'))]);
+    expect(await askIt('https://small.example')).toMatchObject({ finish: 'end' });
+    expect(await askIt('https://small.example')).toMatchObject({ finish: 'end' });
+    expect(lengths(sent)).toEqual([32_000, 8192, 8192]);
+  });
+
+  it('that names none: half as much each time, at once', async () => {
+    const no = refusal('max_tokens is too large');
+    const sent = network([no, no, sse(anthropicEvents('end_turn'))]);
+    expect(await askIt('https://halves.example')).toMatchObject({ finish: 'end' });
+    expect(await askIt('https://halves.example')).toMatchObject({ finish: 'end' });
+    expect(lengths(sent)).toEqual([32_000, 16_000, 8000, 8000]);
+  });
+
+  it('known to give more than its service does: the same, and one that takes none of them is told of', async () => {
+    const sent = network([refusal('max_tokens: 64000 > 8192, which is the maximum allowed number of output tokens'), sse(anthropicEvents('end_turn'))]);
+    expect(await askIt('https://less.example', { output: 64_000 })).toMatchObject({ finish: 'end' });
+    expect(await askIt('https://less.example', { output: 64_000 })).toMatchObject({ finish: 'end' });
+    expect(lengths(sent)).toEqual([64_000, 8192, 8192]);
+    const never = network([refusal('max_tokens is too large')]);
+    expect(await askIt('https://never.example')).toMatchObject({ failure: 'refused', message: expect.stringContaining('too large') as unknown });
+    expect(lengths(never)).toEqual([32_000, 16_000, 8000, 4096]);
+  });
+
+  it('with little room left in the window: little is asked for, not the length that goes unasked; too long together with what is asked: it comes to an end', async () => {
+    const over = refusal('max_tokens: 32000 > 8192, which is the maximum allowed number of output tokens');
+    const long = 'x'.repeat(116_000);
+    const model = (baseUrl: string) => connect({ protocol: 'anthropic', model: 'm', baseUrl, key: 'k', output: 8192, window: 40_000 }, instant).model;
+    const sent = network([sse(anthropicEvents('end_turn'))]);
+    expect(await model('https://room.example').ask(request([{ role: 'user', who: 'person', parts: [{ type: 'text', text: long }], source }]), new AbortController().signal, () => {})).toMatchObject({ finish: 'end' });
+    expect(lengths(sent)).toEqual([4096]);
+    const together = network([refusal('input length and `max_tokens` exceed context limit: 38000 + 8192 > 40000'), over]);
+    expect(await model('https://together.example').ask(request(), new AbortController().signal, () => {})).toMatchObject({ failure: expect.any(String) as unknown });
+    expect(lengths(together)).toEqual([8192, 32_000]);
+  });
+
+  it('an answer cut at what goes unasked: the next asks for more', async () => {
+    const sent = network([sse(anthropicEvents('max_tokens')), sse(anthropicEvents('end_turn'))]);
+    expect(await askIt('https://more.example')).toMatchObject({ finish: 'cut' });
+    expect(await askIt('https://more.example')).toMatchObject({ finish: 'end' });
+    expect(lengths(sent)).toEqual([32_000, 65_536]);
+  });
+
+  it('known, and refused once for what may be asked in a minute: the length stays', async () => {
+    const sent = network([json(429, { type: 'error', error: { type: 'rate_limit_error', message: 'Rate limit reached: 30000 tokens per minute' } }), sse(anthropicEvents('end_turn'))]);
+    expect(await askIt('https://known.example', { output: 8192 })).toMatchObject({ finish: 'end' });
+    expect(await askIt('https://known.example', { output: 8192 })).toMatchObject({ finish: 'end' });
+    expect(lengths(sent)).toEqual([8192, 8192, 8192]);
   });
 });

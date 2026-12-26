@@ -110,7 +110,7 @@ const lengths = new Map<string, Length>();
 function lengthOf(connection: Connection, window: number | undefined): Length {
   const { protocol, baseUrl, model, output } = connection;
   const name = JSON.stringify([protocol, baseUrl, model, output, window]);
-  const had = lengths.get(name) ?? (claudes(connection) ? ownLength(resolveDefaultMaxTokens(model, output)) : openLength(output, window));
+  const had = lengths.get(name) ?? (claudes(connection) ? ownLength(resolveDefaultMaxTokens(model, output)) : openLength(output, window, protocol === 'anthropic' ? resolveDefaultMaxTokens(model) : undefined));
   lengths.set(name, had);
   return had;
 }

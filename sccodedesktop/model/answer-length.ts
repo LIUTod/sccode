@@ -33,8 +33,11 @@ function sizeOf(request: Request): number {
   return Math.ceil(Buffer.byteLength(request.system + (request.here ?? '') + JSON.stringify(request.tools) + JSON.stringify(request.messages)) / 3) + pictures * PICTURE_TOKENS;
 }
 
-/** `known`: the longest answer the model writes, as its settings or the catalogue say; `window`: all it can hold. */
-export function openLength(known?: number, window?: number): Length {
+/**
+ * `known`: the longest answer the model writes, as its settings or the catalogue say; `window`: all it can hold; `own`: the
+ * length that goes with a question when nothing is said, over a protocol that has one with each.
+ */
+export function openLength(known?: number, window?: number, own?: number): Length {
   let said = known === undefined ? undefined : Math.min(known, MOST);
   /** More than was known, asked for once an answer was cut: less each time the service refuses it, and none once it refuses all of it. */
   let more: number | 'untried' | 'refused' = 'untried';
@@ -43,21 +46,31 @@ export function openLength(known?: number, window?: number): Length {
       const most = typeof more === 'number' ? more : said;
       if (most === undefined) return undefined;
       const n = window === undefined ? most : Math.min(most, window - sizeOf(request) - MARGIN);
-      return n < LEAST && n < most ? undefined : n;
+      return n < LEAST && n < most ? (own === undefined ? undefined : Math.min(most, LEAST)) : n;
     },
     cut(asked) {
       // Cut at less than was known because the window had no room for it: nothing to learn from.
       if (more === 'untried' && asked === said && (said ?? 0) < MOST) more = MOST;
     },
-    refused(asked, words) {
-      if (asked === undefined) return false;
-      if (more === 'untried' || asked <= (said ?? 0)) said = undefined;
-      else if (typeof more === 'number') {
+    refused(asked, words, before) {
+      // Nothing was said, though there is a length to say: what is known did not fit together with the question.
+      if (asked === undefined && said !== undefined) return false;
+      const refused = asked ?? own;
+      if (refused === undefined) return false;
+      const least = said ?? own;
+      if (more !== 'untried' && refused > (least ?? 0)) {
         // With nothing known there is nothing to come down to: half could be less than the service gives unasked.
-        const less = ofTheModel(words) ? (namedIn(words, asked) ?? (said === undefined ? 0 : Math.floor(asked / 2))) : 0;
-        more = less > (said ?? 0) ? Math.min(more, less) : 'refused';
+        const less = ofTheModel(words) ? (namedIn(words, refused) ?? (least === undefined ? 0 : Math.floor(refused / 2))) : 0;
+        if (typeof more === 'number') more = less > (least ?? 0) ? Math.min(more, less) : 'refused';
+        return true;
       }
-      return true;
+      if (own === undefined) {
+        said = undefined;
+        return true;
+      }
+      if (refused <= LEAST || ofTheMinute(words)) return false;
+      said = Math.max(LEAST, (ofTheModel(words) ? namedIn(words, refused) : undefined) ?? Math.floor(refused / 2));
+      return ofTheModel(words) || before === 0;
     },
   };
 }
@@ -70,7 +83,7 @@ export function ownLength(own: number): Length {
     cut: () => {},
     refused(asked, words, before) {
       const refused = asked ?? own;
-      if (refused <= LEAST) return false;
+      if (refused <= LEAST || ofTheMinute(words)) return false;
       less = namedIn(words, refused) ?? Math.max(LEAST, Math.floor(refused / 2));
       return before === 0;
     },
@@ -88,3 +101,5 @@ const ABOUT_LENGTH = new RegExp(`${MAX_TOKENS.source}|tokens per min|\\bTPM\\b|r
 export const refusesLength = (words: string): boolean => ABOUT_LENGTH.test(words);
 /** Whether it is over how long the model answers, not over what may be spent. */
 const ofTheModel = (words: string): boolean => MAX_TOKENS.test(words) && !OF_TIME_OR_ACCOUNT.test(words.toLowerCase());
+/** Whether it is over what was asked for in the last minute, which passes by itself: not where this one question is too large for any. */
+const ofTheMinute = (words: string): boolean => /tokens per min|\bTPM\b/i.test(words) && !/too large/i.test(words);
