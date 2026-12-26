@@ -17,6 +17,9 @@ import { fits, plain, seen } from './sight.ts';
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const words = (selector: string): string => all(selector).map((one) => one.textContent ?? '').join('\n');
 
+/** Words that begin no column of the workbench: the unit after its number, and the daily average, which stands over its mark. */
+const PLACED = ['“token”', '“日均 ', '“Daily average '];
+
 export const walk: AreaWalk = {
   titles: {
     'sessions-alongside': '輸入框上方：同一項目裡另一個會話正在運行',
@@ -290,18 +293,18 @@ export const walk: AreaWalk = {
       ['bench-once', () => ((of) => of('ended').length > 0 && ((once) => new Set(once).size === once.length)([...all('.st-card[data-node]').map((one) => one.dataset['node']!), ...of('ended'), ...of('projects')]))((sec: string) => all(`[data-sec="${sec}"] li[data-of]`).map((one) => one.dataset['of']!))],
       ['bench-count', () => words('.rail-btn.home .count') === String(all('.st-card[data-state="waiting"]').length)],
       ['bench-stands', () => document.querySelector(`.b-proj:has(li[data-of="${watched}"]) .b-name .dot, .b-proj .b-name .dot.waiting`) !== null],
-      ['bench-in-line', () => aligned('.bench', ['“token”'])],
+      ['bench-in-line', () => aligned('.bench', PLACED)],
     ]);
     // Wide: what is to be done, the projects, and what was and comes, each in a column of its own.
     const size = [window.innerWidth, window.innerHeight] as const;
     const tops = (): readonly DOMRect[] => ['projects', 'today', 'ended'].flatMap((name) => all(`.bench [data-sec="${name}"]`)).map((one) => one.getBoundingClientRect());
     const across = (): boolean => tops().length === 3 && new Set(tops().map((one) => one.top)).size === 1 && tops().every((one, n) => n === 0 || one.left >= tops()[n - 1]!.right + 24);
     await sizeTo(1440, 900);
-    await step('sessions-bench-wide', [['bench-three', across], ['bench-in-line', () => aligned('.bench', ['“token”'])]]);
+    await step('sessions-bench-wide', [['bench-three', across], ['bench-in-line', () => aligned('.bench', PLACED)]]);
     setPrefs({ theme: 'light', language: 'en' });
-    await step('sessions-bench-wide-en', [['bench-three', across], ['bench-in-line', () => aligned('.bench', ['“token”'])]]);
+    await step('sessions-bench-wide-en', [['bench-three', across], ['bench-in-line', () => aligned('.bench', PLACED)]]);
     await sizeTo(...size);
-    await step('sessions-bench-en', [['bench-in-line', () => aligned('.bench', ['“token”'])]]);
+    await step('sessions-bench-en', [['bench-in-line', () => aligned('.bench', PLACED)]]);
     setPrefs({ theme: 'dark', language: 'zh' });
     // Every word is drawn anew.
     await pause(300);
