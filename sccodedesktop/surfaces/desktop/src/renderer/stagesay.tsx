@@ -111,8 +111,8 @@ export function Say({ session, asks, leave, back }: { readonly session: string; 
 
 /** A drag is over once nothing is heard of it for so long. */
 const GONE_MS = 600;
-/** Files let go over a session on the stage go into what is written to it there (`open`); a folder is named in the words. `over`: they are held over it. */
-export function useDropped(session: string, open: (session: string) => void): { readonly over: boolean; readonly on: Pick<DOMAttributes<HTMLElement>, 'onDragEnter' | 'onDragOver' | 'onDragLeave' | 'onDrop'> } {
+/** Files let go over a session on the stage, or over the foot, go into what is written there (`open`); a folder is named in the words, by its place in `project`. `over`: they are held over it. */
+export function useDropped(session: string, open: (session: string) => void, project = (): string => getState().summaries.find((one) => one.id === session)?.project ?? ''): { readonly over: boolean; readonly on: Pick<DOMAttributes<HTMLElement>, 'onDragEnter' | 'onDragOver' | 'onDragLeave' | 'onDrop'> } {
   const [over, setOver] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -141,9 +141,8 @@ export function useDropped(session: string, open: (session: string) => void): { 
         event.preventDefault();
         const { files, folders } = broughtBy(event.dataTransfer);
         open(session);
-        const project = getState().summaries.find((one) => one.id === session)?.project ?? '';
         for (const place of folders) {
-          const its = ofFolder(place, project);
+          const its = ofFolder(place, project());
           giveBack(session, { text: `${its.text} `, mentions: [its] }, { gap: ' ' });
         }
         if (files.length > 0) void pendingOf(files).then((more) => addFiles(session, more));

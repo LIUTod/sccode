@@ -7,6 +7,7 @@ import { changeConnections, settingsOf } from '../settings/models.tsx';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
 import { pause, press, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
+import { drag, drawnFile } from './talk.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const words = (selector: string): string => all(selector).map((one) => one.textContent ?? '').join('\n');
@@ -39,6 +40,7 @@ export const walk: AreaWalk = {
     'foot-draft': '寫到一半去看別的，再回來', 'draft-kept': '字和選好的會話都在', 'draft-line': '按 Esc 收起：那一行寫着草稿的開頭', 'draft-back': '再按開還是那些字',
     'foot-again': '選一個已經結束、不在台上的會話', 'again-stage': '發了以後它回到台上',
     'foot-gone': '卡片上發給模型已移除的會話', 'gone-says': '寫明是哪個會話、為什麼，沒有看不見的單子打開', 'gone-kept': '字還在卡片上',
+    'foot-held': '圖片拖到底部的輸入上', 'held-says': '這個輸入有邊，不說新建會話', 'foot-dropped': '鬆開，收起後再往那一行放一張', 'dropped-first': '放進這個輸入', 'dropped-line': '那一行打開，兩張都在', 'dropped-here': '還在工作台，沒有多出會話',
     'foot-light': '淺色、英文', 'foot-520': '520 寬', 'foot-inside': '沒有字伸出輸入', 'bar-whole': '整個在窗口裡', 'bar-one-line': '空着時不需要滾動', 'all-in-line': '該在一條線上的都在一條線上',
   },
   async run({ step }) {
@@ -224,6 +226,28 @@ export const walk: AreaWalk = {
     await until(() => onCard() === null, 2000);
     actions.closeProblem();
     await changeConnections({ remove: other });
+
+    const [shot, next] = [await drawnFile('配置页.png', 900, 600, '#3d6fd6', '#101a30'), await drawnFile('说明页.png', 600, 900, '#d6803d', '#301a10')];
+    const [had, pictures] = [getState().tabs.length, (): number => all('.bar .with-rail [role="listitem"]').length];
+    if (field() === null) click('.bar-call');
+    await until(() => field() !== null, 2000);
+    drag('dragover', [shot], field()!);
+    await pause(150);
+    await step('foot-held', [['held-says', () => present('.bench-bar[data-to]') && !present('.drop-veil')]]);
+    drag('drop', [shot], field()!);
+    const first = await until(() => pictures() === 1, 4000);
+    field()?.focus();
+    press('Escape');
+    await until(() => present('.bar-call'), 2000);
+    drag('dragover', [next], document.querySelector('.bar-call')!);
+    drag('drop', [next], document.querySelector('.bar-call')!);
+    const second = await until(() => pictures() === 2, 4000);
+    await step('foot-dropped', [['dropped-first', () => first], ['dropped-line', () => second && field() !== null], ['dropped-here', () => getState().active === BENCH && getState().tabs.length === had], ['foot-inside', inside]]);
+    field()?.focus();
+    for (let n = 0; n < 2; n += 1) {
+      press('Backspace');
+      await pause(60);
+    }
 
     setPrefs({ theme: 'light', language: 'en' });
     await pause(500);

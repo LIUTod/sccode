@@ -20,7 +20,8 @@ import { letGo } from './attach.tsx';
 import type { MentionRow } from './mention.ts';
 import { MentionList } from './mentions.tsx';
 import { OUT, reducedMotion } from './motion.ts';
-import { getState, useStore } from './store.ts';
+import { useDropped } from './stagesay.tsx';
+import { getState, useStore, type State } from './store.ts';
 import { called } from './tabwords.ts';
 
 const FLY_MS = 460;
@@ -75,6 +76,11 @@ function Rest() {
 /** As many of the sessions as are named; the others are a number, and marked on their cards. */
 const NAMED = 2;
 const NO_ROWS: readonly MentionRow[] = [];
+/** The project these are in, where it is one. */
+const sharedBy = (its: State['summaries']): string => {
+  const projects = new Set(its.map(projectOf));
+  return projects.size === 1 ? [...projects][0]! : '';
+};
 
 function Open() {
   const { ids, who, lacks, lit, fn } = foot.use((now) => now);
@@ -87,8 +93,7 @@ function Open() {
   useEffect(() => {
     if (listed && its.length < ids.length) stillThere(its.map((one) => one.id));
   }, [listed, its, ids]);
-  const projects = new Set(its.map(projectOf));
-  const project = projects.size === 1 ? [...projects][0]! : '';
+  const project = sharedBy(its);
   const running = its.length > 0 && its.every((one) => one.running);
   const now = useInput({ id: FOOT, project, home: project, running, turns: true, member: false, to: othersOf(ids, fly) });
   const { input, ready, something, noGoalYet, goal, chip, commanding } = now;
@@ -231,6 +236,12 @@ export function BenchBar() {
     window.addEventListener('keydown', typed);
     return () => window.removeEventListener('keydown', typed);
   }, [any, on]);
+  // Files go to what is written here, as on a card; a line still, it opens as when it is pressed.
+  const dropped = useDropped(FOOT, () => foot.get().on || raise(true), () => sharedBy(getState().summaries.filter((one) => foot.get().ids.includes(one.id))));
   if (!any) return null;
-  return <div className="bench-bar">{on ? <Open /> : <Rest />}</div>;
+  return (
+    <div className="bench-bar" data-to={dropped.over ? '' : undefined} {...dropped.on}>
+      {on ? <Open /> : <Rest />}
+    </div>
+  );
 }

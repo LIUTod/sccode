@@ -355,8 +355,18 @@ async function drawn(summaries: readonly object[], { models = ['main'], tabs = [
     await act(async () => $(selector)!.click());
     await settled();
   };
+  /** Heard by the page as React hears it: the way down, which it asked for second, then the way up, unless it was stopped. */
+  const happens = async (type: string, target: PageElement, more: object = {}): Promise<{ readonly defaultPrevented: boolean }> => {
+    let stopped = false;
+    const event = { type, target, bubbles: true, isComposing: false, defaultPrevented: false, timeStamp: performance.now(), preventDefault: () => void (event.defaultPrevented = true), stopPropagation: () => void (stopped = true), ...more };
+    await act(async () => {
+      for (const hears of [...(root.listeners.get(type) ?? [])].reverse()) if (!stopped) hears(event);
+    });
+    await settled();
+    return event;
+  };
   const told = (kind: string): Asked[] => asked.filter((one) => one.kind === kind);
-  return { ...store, ...inputs, ...bar, staged, root, act, port, draw, settled, press, told, $ };
+  return { ...store, ...inputs, ...bar, staged, draw, settled, press, happens, told, $ };
 }
 /** Drawing loads the whole input. */
 const LONG = atLeast(20_000);
@@ -373,5 +383,36 @@ describe('a session whose model was removed from the settings', () => {
     const { problem, pop, active } = getState();
     expect({ what: problem?.what, why: problem?.why, pop, active }).toEqual({ what: 'the a：消息未发送', why: '模型「main」已移除', pop: undefined, active: BENCH });
     expect(draftOf('a').text).toBe('go on');
+  }, LONG);
+});
+
+describe('files let go over the foot', () => {
+  const brought = async (all: Awaited<ReturnType<typeof drawn>>, where: string) => {
+    const { bridge } = await import('./bridge.ts');
+    vi.spyOn(bridge, 'pathOf').mockImplementation((file) => (file as unknown as { readonly place: string }).place);
+    const files = [{ name: 'notes.txt', place: '/desk/notes.txt', size: 3 }, { name: 'src', place: '/work/shop/src' }];
+    const items = files.map(({ name }) => ({ kind: 'file', webkitGetAsEntry: () => ({ isDirectory: name === 'src' }) }));
+    return all.happens('drop', all.$(where)!, { dataTransfer: { types: ['Files'], files, items } });
+  };
+
+  it('go into what is written there, a folder by its name in the words; no session begins with them', async () => {
+    const all = await drawn([summary('a')]);
+    all.raise();
+    all.add('a');
+    all.keepDraft(all.FOOT, { text: 'see' });
+    await all.draw();
+    expect((await brought(all, 'textarea')).defaultPrevented).toBe(true);
+    expect(all.filesOf(all.FOOT).map((one) => one.name)).toEqual(['notes.txt']);
+    expect(all.draftOf(all.FOOT).text).toBe('see @src/ ');
+    expect([all.getState().active, all.getState().tabs]).toEqual([all.BENCH, []]);
+  }, LONG);
+
+  it('a line still, it opens with them', async () => {
+    const all = await drawn([summary('a')]);
+    await all.draw();
+    await brought(all, '.bar-call');
+    expect(all.foot.get()).toMatchObject({ on: true, who: true, ids: [] });
+    expect(all.filesOf(all.FOOT).map((one) => one.name)).toEqual(['notes.txt']);
+    expect(all.$('textarea')).not.toBeNull();
   }, LONG);
 });
