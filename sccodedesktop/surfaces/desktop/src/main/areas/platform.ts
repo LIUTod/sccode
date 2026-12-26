@@ -106,7 +106,8 @@ export function platform(kit: MainKit): void {
   };
   /** The person's choice (`tray`; on unless turned off): on macOS the icon in the menu bar, elsewhere whether closing leaves the app in the tray. */
   const look = (): void => {
-    if (!real || leaving) return;
+    // Before the window there are no settings to go by, and making the icon would hold it up.
+    if (!real || leaving || kit.window() === undefined) return;
     if (trays && kit.prefs()['tray'] !== false) icon.show(standing, language);
     else icon.hide();
     showBadge(standing, language, kit.window());
@@ -166,6 +167,8 @@ export function platform(kit: MainKit): void {
     window.once('ready-to-show', () => {
       updating?.drawn();
       updating?.front();
+      // Once the window is up.
+      setImmediate(look);
     });
     window.on('focus', () => updating?.front());
     // Windows tells every window that a setting of its own changed; that the taskbar's shade did, it says in no other way.
@@ -224,7 +227,8 @@ export function platform(kit: MainKit): void {
       const memory = (): Record<string, number> => Object.fromEntries(app.getAppMetrics().map(({ pid, type, memory: { workingSetSize } }) => [`the ${type} process ${String(pid)}`, workingSetSize / 1024]));
       whileInFront(watchStrain({ log, who: 'the main process', running, memory, round: Infinity }), app as never, powerMonitor as never, () => BrowserWindow.getFocusedWindow() !== null);
     }
-    if (linux) trays = await traysShown(ran);
+    if (!linux) return;
+    trays = await traysShown(ran);
     look();
   });
 

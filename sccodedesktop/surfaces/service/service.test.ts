@@ -2,6 +2,7 @@
 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -545,6 +546,52 @@ describe('the service', () => {
     );
     expect(started).toBeDefined();
     link.close();
+  });
+
+  it('reaching it: as soon as it listens, however long that takes it', async () => {
+    const at = home().home;
+    mkdirSync(at, { recursive: true });
+    const { socket } = servicePlace(at);
+    for (const slow of [215, 430, 1310]) {
+      const server = createServer();
+      let listens = 0;
+      let starts = 0;
+      const link = await reachService(
+        socket,
+        () => {
+          starts += 1;
+          setTimeout(() => server.listen(socket, () => (listens = performance.now())), slow);
+        },
+        () => undefined,
+        () => undefined,
+      );
+      const after = performance.now() - listens;
+      link.close();
+      await new Promise((done) => server.close(done));
+      expect(starts).toBe(1);
+      expect(after).toBeLessThan(40);
+    }
+  });
+
+  it('reaching it: one that ends before it listens is waited for no longer than is said', async () => {
+    const at = home().home;
+    mkdirSync(at, { recursive: true });
+    const began = performance.now();
+    await expect(reachService(servicePlace(at).socket, () => undefined, () => undefined, () => undefined, { waitMs: 300 })).rejects.toThrow();
+    expect(performance.now() - began).toBeGreaterThanOrEqual(300);
+  });
+
+  it('reaching it from two windows at once: both are at the one service there is', async () => {
+    const { home: at } = home();
+    const refused: unknown[] = [];
+    const start = (): void => void startService({ home: at, host: { scheduleEveryMs: 0 }, graceMs: 60_000 }).then((service) => services.push(service), (error: unknown) => refused.push(error));
+    const { socket, lock } = servicePlace(at);
+    const before = services.length;
+    const links = await Promise.all([0, 1].map(() => reachService(socket, start, () => undefined, () => undefined, { held: () => existsSync(lock) })));
+    await until(() => refused.length === 1);
+    expect(services.length - before).toBe(1);
+    expect(refused[0]).toBeInstanceOf(AlreadyRunning);
+    for (const link of links) link.close();
   });
 
   it('reaching it while one that leaves still has its place: another is started once the place is free', async () => {

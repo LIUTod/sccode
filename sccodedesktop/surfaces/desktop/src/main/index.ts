@@ -512,8 +512,9 @@ void app.whenReady().then(async () => {
   // A new version fetched earlier is put in place now, and opens in this one's stead (`platform/updates/updater.ts`).
   if (!hidden && takesItsName()) return;
   if (await beforeWindow()) return;
-  win = createWindow();
+  // Making the window holds this process for a while: what starts beside it is asked for first.
   startHost();
+  win = createWindow();
   // Nothing waits for it, and nothing here depends on it: tried again at the next start.
   if (app.isPackaged && selftest === undefined) void endFormerService(formerPlace()).catch(() => undefined);
 });

@@ -35,6 +35,9 @@ export function connectService(socket: string, take: (message: unknown) => void,
   });
 }
 
+/** Between two tries (ms): what is asked of the system for one is next to nothing, and the window waits for it. */
+const AGAIN_MS = 10;
+
 /**
  * Connects; when nothing listens, calls `start` and tries again for up to `waitMs`. `held`: whether a service still has
  * its place. One that is leaving listens no more and has its place for a while yet, and one started then ends at once:
@@ -60,7 +63,7 @@ export async function reachService(socket: string, start: () => void, take: (mes
         until = Date.now() + waitMs;
       }
       if (Date.now() > until) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
     }
   }
 }
