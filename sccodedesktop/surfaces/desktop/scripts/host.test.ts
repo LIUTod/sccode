@@ -32,6 +32,7 @@ const source = (files: Readonly<Record<string, string>>): string => {
   return folder;
 };
 const out = (): string => join(root, `out${String((made += 1))}`);
+/** What a program says, all of it: its output may still be on its way when it has ended. */
 const run = (file: string, env: NodeJS.ProcessEnv = {}): Promise<string> =>
   new Promise((done, failed) => {
     const child = spawn(process.execPath, [file], { env: { ...process.env, ...env } });
@@ -39,7 +40,7 @@ const run = (file: string, env: NodeJS.ProcessEnv = {}): Promise<string> =>
     child.stdout.on('data', (piece) => (said += String(piece)));
     child.stderr.on('data', (piece) => (said += String(piece)));
     child.on('error', failed);
-    child.on('exit', () => done(said));
+    child.on('close', (code, signal) => (code === 0 ? done(said) : failed(new Error(`the program ended (${signal ?? `exit code ${String(code)}`}) and said: ${said}`))));
   });
 
 describe('the relay and the service, bundled', () => {

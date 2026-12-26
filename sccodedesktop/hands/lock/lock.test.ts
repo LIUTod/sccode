@@ -873,7 +873,7 @@ describe('shutting commands in', () => {
         const child = spawn(program!, rest, { cwd: project });
         let out = '';
         child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
-        child.once('exit', () => said(out.trim()));
+        child.once('close', () => said(out.trim()));
       });
     };
     try {
@@ -933,7 +933,7 @@ describe('shutting commands in', () => {
         const child = spawn(argv[0]!, argv.slice(1), { cwd: project });
         let out = '';
         child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
-        child.once('exit', () => said(out.trim()));
+        child.once('close', () => said(out.trim()));
       });
     };
     try {
