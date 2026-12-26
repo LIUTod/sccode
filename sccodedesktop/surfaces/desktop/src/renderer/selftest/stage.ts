@@ -74,6 +74,7 @@ export const walk: AreaWalk = {
     'stage-head-steps': '沒有等批准的：寫最新開始的一步', 'head-named': '寫著的那個會話，只有它的線亮著', 'head-calm': '幾步連著開始，每句至少停 1.6 秒', 'head-moves': '一步一步跟著換',
     'stage-few': '並排，其中一個已結束', 'few-level': '標題、說的話、最下面的一步、底行，各在同一條線', 'few-files': '每個文件名都寫得完整',
     'stage-thin': '並排，卡片窄', 'thin-folders': '先收起文件夾，文件名完整', 'thin-times': '只留正在做的用時',
+    'stage-asks': '並排，有一張等批准', 'asks-whole': '命令和後果整個看得見，不用滾動，每張一起長高',
     'stage-head-over': '全部結束', 'head-over': '寫「全部结束」和最長的用時，沒有可去的卡片',
     'stage-all': '工作台：幾個會話同時在做，一個一張卡', 'all-there': '在做的、等批准的、後台命令、目標、有成員的都在，一個不少', 'all-order': '先開始的在前', 'all-count': '左邊的數字和卡對得上', 'all-heads': '每張卡：名字、項目和時間、最近的步驟',
     'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的就在卡裡回答，命令看得完整', 'all-level': '並排時每張一樣高，標題、步驟、底行都在同一條線', 'all-inside': '沒有一個字伸出卡外', 'all-lines': '線畫到了每一張', 'lines-back': '繪圖中斷時畫布不顯示，恢復後線重新畫上', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的', 'all-fonts': '換成別的系統的字體高度，也沒有', 'all-measured': '只給讀屏的字不算在內',
@@ -286,6 +287,23 @@ export const walk: AreaWalk = {
       ['few-level', level],
       ['all-inside', inside],
     ]);
+    // One more asks for leave, in more lines than the cards had room for.
+    setPrefs({ language: 'en' });
+    await sizeTo(1440, 900);
+    const leave = await begin('stage: asks 发布预览版', 'ask');
+    actions.activate(BENCH);
+    await until(() => present(`${card(leave)} [data-act="yes"]`), 8000);
+    const asked = (): HTMLElement[] => all(`${card(leave)} :is(.st-asked, .st-asked .cmd)`);
+    for (let width = 1400; width > 700 && flat() && (asked()[1]?.scrollHeight ?? 0) < 70; width -= 40) await sizeTo(width, 900);
+    await pause(700);
+    await step('stage-asks', [
+      ['beside-flat', flat],
+      ['asks-whole', () => asked().length === 2 && asked()[1]!.scrollHeight >= 70 && asked().every((one) => one.scrollHeight <= one.clientHeight + 1)],
+      ['beside-level', () => same(boxes('.st-full > footer').map((one) => one.top)) && same(boxes('.st-card').map((one) => one.height))],
+      ['all-inside', inside],
+      ['all-in-line', () => aligned('.b-above')],
+    ]);
+    setPrefs({ language: 'zh' });
     await sizeTo(1440, 900);
     // All of them end, what goes on of other areas too, and a goal that waits for the person.
     for (const one of getState().summaries.filter((its) => its.goal !== undefined)) await actions.goalState('ended', one.id);
