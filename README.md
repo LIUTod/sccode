@@ -145,6 +145,12 @@ scream
 
 The desktop app is in [`sccodedesktop`](sccodedesktop), the command line in [`sccodecli`](sccodecli). The desktop app’s checks run on macOS, Windows and Linux: types, more than four thousand tests, and a walk through the real window.
 
+## One last thing
+
+I am an independent developer: I build sccode, and I use it too. I have worked with many harnesses in depth, my own earlier scream-code among them. In the end I came to think that perhaps doing less is the better choice.
+
+[Send in your ideas](https://github.com/LIUTod/sccode/issues), and let’s build sccode together.
+
 ---
 
 <p align="center">

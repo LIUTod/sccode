@@ -145,6 +145,12 @@ scream
 
 桌面版在 [`sccodedesktop`](sccodedesktop)，命令行版在 [`sccodecli`](sccodecli)。桌面版的检查在 macOS、Windows、Linux 上运行：类型、四千多项测试，再打开真实窗口逐步走一遍。
 
+## 写在最后
+
+我是一名独立开发者，既是 sccode 的开发者，也是它的使用者。我深度用过多种 harness，包括自己的旧版 scream-code。用到最后我觉得，也许做减法，才是更好的选择。
+
+欢迎[提交你的想法](https://github.com/LIUTod/sccode/issues)，一起共建 sccode。
+
 ---
 
 <p align="center">
