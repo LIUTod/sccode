@@ -13,7 +13,7 @@ import { bwrapArguments, findConfinement, seatbeltProfile, type Confinement } fr
 import { lockOf, type Action, type Ask, type Asking, type Mode } from './lock.ts';
 import { servicePlace } from '@sccode/home/place';
 import type { Rule } from '@sccode/home/store';
-import { CACHES, entries, looking, placesFor, readable, readOnly, real, unlocked, writeVerdict, type Places } from './places.ts';
+import { CACHES, entries, inside, looking, placesFor, readable, readOnly, real, unlocked, writeVerdict, type Places } from './places.ts';
 
 const made: string[] = [];
 afterAll(() => {
@@ -748,6 +748,26 @@ describe('shutting commands in', () => {
     expect(bwrapArguments(table, true, runtime)).toEqual(args.filter((one) => one !== '--die-with-parent'));
   });
 
+  it('bwrap: nothing covers what was mounted before it, whatever is opened, and none of that is missing: devices, processes, walls, keys, the service', () => {
+    const root = folder('bwrap');
+    const home = join(root, 'home');
+    mkdirSync(join(home, 'skills'), { recursive: true });
+    for (const name of ['keys.json', 'service.sock']) writeFileSync(join(home, name), '');
+    const table: Places = { writable: [root, join(home, 'skills')], scratch: [], walls: [home], fixed: [], unreadable: [join(home, 'keys.json')], closed: [join(home, 'service.sock')] };
+    const mounts = (places: Places): string[] => bwrapArguments(places, false, '').join(' ').split(/ (?=--)/).filter((one) => !/^--(?:unshare|die|$)/.test(one));
+    const usual = mounts(table);
+    expect(usual).toHaveLength(8);
+    const all = mounts(unlocked(table, 'linux'));
+    const opened = mounts({ ...table, opened: ['/dev', '/proc', dirname(root)] });
+    expect([usual[0], all[0], opened[0]]).toEqual(['--ro-bind / /', '--bind / /', '--ro-bind / /']);
+    for (const [name, its] of Object.entries({ usual, all, opened })) {
+      expect([name, its]).toEqual([name, expect.arrayContaining(usual.slice(1))]);
+      const paths = its.map((one) => one.split(' ').at(-1)!);
+      for (const [at, path] of paths.entries()) expect([name, path, paths.slice(0, at).filter((before) => inside(before, path))]).toEqual([name, path, []]);
+    }
+    expect(opened).toContain(`--bind ${dirname(root)} ${dirname(root)}`);
+  });
+
   const here = findConfinement();
 
   it(`on this machine it was tried, and says what it found (${here.kind}: ${here.working ? 'working' : (here.why ?? '')})`, () => {
@@ -777,6 +797,25 @@ describe('shutting commands in', () => {
       expect(tried()).toMatchObject({ needs: 'profile' });
     } finally {
       process.env['PATH'] = path;
+    }
+  });
+
+  it.skipIf(!here.working || here.kind !== 'bwrap')('under Linux what runs without the lock has devices that work and no process but its own; the keys stay hidden and the home closed', () => {
+    const { home, user, places: table } = world();
+    writeFileSync(join(home, 'keys.json'), '{"key":"secret"}');
+    const shared = join('/dev/shm', `sccode-lock-test-${String(process.pid)}`);
+    const sh = (command: string) => {
+      const argv = here.wrap(['/bin/sh', '-c', command], unlocked(table));
+      const { status, stdout, stderr } = spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8' });
+      return { status, stdout, stderr };
+    };
+    try {
+      expect(sh('echo x > /dev/null && cat /dev/null && head -c 4 /dev/urandom | wc -c && git --version')).toEqual({ status: 0, stdout: expect.stringMatching(/^4\ngit version /) as unknown, stderr: '' });
+      expect(sh(`cat "${home}/keys.json" "/proc/${String(process.pid)}/root${home}/keys.json"; ls -d /proc/${String(process.pid)}`).stdout).toBe('');
+      sh(`echo x > "${home}/seed.md"; echo x > "${user}/e"; echo x > ${shared}`);
+      expect([existsSync(join(home, 'seed.md')), existsSync(join(user, 'e')), existsSync(shared)]).toEqual([false, true, existsSync('/dev/shm')]);
+    } finally {
+      rmSync(shared, { force: true });
     }
   });
 

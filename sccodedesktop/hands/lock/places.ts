@@ -234,9 +234,12 @@ export function looking(places: Places, hidden: readonly string[] = []): Places 
   return { ...readOnly(places), unreadable: [...places.unreadable, ...hidden], offline: true };
 }
 
-/** What everything is under: one root, and on Windows one for each drive, and for each network folder the table has something in. */
+/**
+ * What everything is under: one root, and on Windows one for each drive, and for each network folder the table has something in.
+ * On Linux the memory programs share is named besides: what is shut in there has a `/dev` of its own.
+ */
 function roots(places: Places, platform: NodeJS.Platform): string[] {
-  if (platform !== 'win32') return ['/'];
+  if (platform !== 'win32') return platform === 'linux' ? ['/', '/dev/shm'] : ['/'];
   const drives = Array.from({ length: 26 }, (_, letter) => `${String.fromCharCode(65 + letter)}:\\`);
   const network = [...places.writable, ...places.walls].map((path) => win32.parse(path).root).filter((root) => root.startsWith('\\\\'));
   return [...drives, ...new Set(network)];

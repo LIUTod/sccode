@@ -84,8 +84,10 @@ export function seatbeltProfile(places: Places): string {
 }
 
 /**
- * The bwrap arguments: the whole system read-only; the table's entries that exist, least specific first, bound
- * writable or read-only, so the most specific one wins (a later mount covers an earlier one); the keys and
+ * The bwrap arguments: the whole system read-only, devices and a list of processes of its own, and the table's entries
+ * that exist, bound writable or read-only: least specific first, so the most specific one wins (a later mount covers an
+ * earlier one, and all that is mounted in it), and one for each place, the later named (for `/dev` and `/proc` these
+ * own ones: the system's, bound, has no device that can be opened, and lists the processes outside); then the keys and
  * the service's socket covered by an empty file, a hidden folder by an empty one (what is covered cannot be renamed
  * either, but a folder it is in can). Its own process and IPC namespaces, and the per-user runtime folder (the session bus, systemd's user
  * socket) hidden, so nothing is handed to a process outside.
@@ -95,13 +97,17 @@ export function seatbeltProfile(places: Places): string {
  * being asked to end; ended (SIGKILL), it takes all of them with it, those that left the group too.
  */
 export function bwrapArguments(places: Places, leaves = false, runtime = process.env['XDG_RUNTIME_DIR']): string[] {
-  return [
-    '--ro-bind', '/', '/',
-    '--dev', '/dev',
-    '--proc', '/proc',
+  const mounts: (readonly [string, ...string[]])[] = [
+    ['--ro-bind', '/', '/'],
     ...entries(places)
       .filter((entry) => existsSync(entry.path))
-      .flatMap((entry) => [entry.kind === 'wall' || entry.kind === 'kept' ? '--ro-bind' : '--bind', entry.path, entry.path]),
+      .map((entry) => [entry.kind === 'wall' || entry.kind === 'kept' ? '--ro-bind' : '--bind', entry.path, entry.path] as const),
+    ['--dev', '/dev'],
+    ['--proc', '/proc'],
+  ];
+  const at = (mount: readonly string[]): string => mount.at(-1)!;
+  return [
+    ...[...new Map(mounts.map((mount) => [at(mount), mount])).values()].sort((a, b) => at(a).length - at(b).length).flat(),
     ...places.unreadable.filter((path) => existsSync(path)).flatMap((path) => (statSync(path).isDirectory() ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path])),
     ...places.closed.filter((path) => existsSync(path)).flatMap((path) => ['--ro-bind', '/dev/null', path]),
     ...(runtime !== undefined && runtime !== '' && existsSync(runtime) ? ['--tmpfs', runtime] : []),
