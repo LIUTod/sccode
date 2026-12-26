@@ -20,6 +20,20 @@ import { APP_SEED, openSession } from './session.ts';
 import { pastSession, posixShell } from './testing.ts';
 import { beginTrial, judgeTrial, SEED_CHARACTERS, seedHand, takeBackTrial, takenBackByLuck, TRIAL_TURNS, trialNow, trialOf, trialProgress } from './trial.ts';
 
+/** What the next readings of the records wait for once they are read, in their order: long records take as long as this. */
+const reading = vi.hoisted(() => ({ waits: [] as Promise<void>[] }));
+vi.mock('./turns.ts', async (original) => {
+  const its = await original<typeof import('./turns.ts')>();
+  return {
+    ...its,
+    readTurns: async (home: Parameters<typeof its.readTurns>[0]) => {
+      const wait = reading.waits.shift();
+      await its.readTurns(home);
+      await wait;
+    },
+  };
+});
+
 // Every change is several git processes: on a computer at work, more than the usual five seconds.
 vi.setConfig({ testTimeout: atLeast(30_000) });
 
@@ -178,6 +192,50 @@ describe('two at the same moment, and what cannot be written', () => {
     const [ended, found] = await history.log();
     expect([ended!.message, ended!.files]).toEqual(['the person ended the seed trial, the old seed is back: say it in verse', expect.arrayContaining(['seed.md'])]);
     expect([found!.message, found!.files]).toEqual(['changes found after turn 1 of session s', ['notes/person.md']]);
+  });
+
+  /** Judged while the records take long to read; `go`: they are read. */
+  const judgedSlowly = (home: ReturnType<typeof openHome>, history: History, now: () => Date) => {
+    let go!: () => void;
+    reading.waits.push(new Promise((done) => (go = done)));
+    return { judged: judgeTrial(home, history, now), go };
+  };
+  const verdicts = (home: ReturnType<typeof openHome>) => readGrowth(home).flatMap((line) => (line.kind === 'verdict' ? [{ to: line.to, by: line.by }] : []));
+
+  it('turns of two sessions end at once under a seed that does worse: it is taken back once, by the ruler, and one taken back does not stop the drafting', async () => {
+    const { home, history, now, hand } = setup();
+    record(home, 'before', Date.UTC(2026, 11, 17, 6), TRIAL_TURNS, () => 'done');
+    await hand.run({ text: 'Answer in verse.', why: 'say it in verse' }, ctx);
+    record(home, 'after', Date.parse(trialOf(home)!.started) + 1000, 5, () => 'stopped');
+    const { judged, go } = judgedSlowly(home, history, now);
+    expect(await judgeTrial(home, history, now)).toMatchObject({ kind: 'reverted' });
+    go();
+    expect(await judged).toEqual({ kind: 'none' });
+    expect(readFileSync(home.seed, 'utf8')).toBe('Old seed.\n');
+    expect(verdicts(home)).toEqual([{ to: 'back', by: 'ruler' }]);
+    expect(growthNow(home)).toMatchObject({ drafting: 'going', back: 1 });
+  });
+
+  it('the person changed the seed, and turns of two sessions end at once: that is noted once', async () => {
+    const { home, history, now, hand } = setup();
+    await hand.run({ text: 'Answer in verse.', why: 'say it in verse' }, ctx);
+    writeFileSync(home.seed, 'Mine.\n');
+    const ends = await Promise.all([judgeTrial(home, history, now), judgeTrial(home, history, now)]);
+    expect(ends.map(({ kind }) => kind).sort()).toEqual(['none', 'person']);
+    expect(verdicts(home)).toEqual([{ to: 'person', by: 'person' }]);
+  });
+
+  it('taken back by the person as a turn ends, and the next one begun: that one is on trial, and is not judged as the one before', async () => {
+    const { home, history, now, hand } = setup();
+    await hand.run({ text: 'Answer in verse.', why: 'say it in verse' }, ctx);
+    const { judged, go } = judgedSlowly(home, history, now);
+    expect(await takeBackTrial(home, history, now)).toBe(true);
+    await hand.run({ text: 'Answer in one line.', why: 'say it more briefly' }, ctx);
+    go();
+    expect(await judged).toEqual({ kind: 'running', turns: 0 });
+    expect(trialOf(home)).toMatchObject({ why: 'say it more briefly' });
+    expect(readFileSync(home.seed, 'utf8')).toBe('Answer in one line.\n');
+    expect(verdicts(home)).toEqual([{ to: 'back', by: 'person' }]);
   });
 
   it('the seed cannot be written as the old one is to come back: still on trial, and it comes back once it can', async () => {

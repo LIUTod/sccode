@@ -366,9 +366,11 @@ function over(home: Home, trial: Trial, back: boolean): boolean {
 
 /** Judges the trial, if there is one and it can be judged by now; ends it, and keeps why. `found`: as `noticeSeed` (`grow.ts`) has it. */
 export async function judgeTrial(home: Home, history?: History, now: () => Date = () => new Date(), found?: FoundAfter): Promise<Verdict> {
+  if (trialOf(home) === undefined) return { kind: 'none' };
+  await readTurns(home);
+  // As it is now: it may have ended while they were read, and another begun.
   const trial = trialOf(home);
   if (trial === undefined) return { kind: 'none' };
-  await readTurns(home);
   const line = { kind: 'verdict' as const, at: now().toISOString(), ...(trial.id === undefined ? {} : { trial: trial.id }) };
   const seed = seedNow(home);
   if (seedHash(seed) !== trial.seed) {
