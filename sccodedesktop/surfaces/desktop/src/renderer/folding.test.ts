@@ -423,11 +423,13 @@ describe('finding words that colours, bold or a link run through', () => {
     const { openFind, closeFind } = await import('./findbar.tsx');
     const read = async (): Promise<void> => (await settled(), await settled(), settled());
     const count = (): string => place.querySelector('.cnt')!.textContent;
+    /** What it says at once, before what is drawn for it is read. */
+    const first = async (words: string): Promise<string> => (await act(async () => void closeFind(session)), await act(async () => openFind(session, words)), count());
     return {
       place,
       count,
-      /** `soon`: what it says at once, before what is drawn for it is read. */
-      find: async (words: string, soon: (count: string) => void = () => {}): Promise<string> => (await act(async () => void closeFind(session)), await act(async () => openFind(session, words)), soon(count()), await read(), count()),
+      first,
+      find: async (words: string, soon: (count: string) => void = () => {}): Promise<string> => (soon(await first(words)), await read(), count()),
       next: async (): Promise<string> => (await press(place.querySelectorAll('.findbar .icon').find((one) => one.getAttribute('aria-label') === '下一处')!), await read(), count()),
     };
   };
@@ -507,6 +509,24 @@ describe('finding words that colours, bold or a link run through', () => {
     for (const one of facts(...begins(2))) await tell({ notice: 'fact', line: one });
     await tell({ notice: 'live', live: { kind: 'delta', part: { type: 'text', text: 'There are **two** curlews' } } });
     expect(await find('two curlews')).toBe('1/1');
+    page.root.removeChild(place);
+  });
+
+  it('counts steps, not how many they were, how long they took or how they went, nor what a button does', async () => {
+    const { addComments } = await import('./comments.ts');
+    const comments = Array.from({ length: 6 }, (_, at) => ({ path: 'x.ts', side: 'new' as const, from: at + 1, to: at + 1, code: 'a', words: `an egret ${String(at)}` }));
+    const PARTS = [{ type: 'text', text: addComments('see these', comments) }, { type: 'text', name: 'pasted', text: 'a long text' }, { type: 'file', path: '/work/teal.txt', name: 'teal.txt', bytes: 1000 }];
+    const thinks = (text: string, more: string): object[] => [{ kind: 'model', in: 1, out: 1, finish: 'calls', thinkMs: 3000 }, { kind: 'said', who: 'agent', parts: [{ type: 'think', text }, { type: 'text', text: more }] }];
+    const { place, first } = await finding('s',
+      { kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'said', who: 'person', parts: PARTS }, ...thinks('hm', 'Looking.'), ...does('a', 'b', 'c'), ...thinks('hm', 'Then.'), ...does('bad-d', 'e'), ...says('done 1'), ends(1),
+      ...begins(2), { kind: 'said', who: 'person', text: 'and that', typedAt: new Date(Date.UTC(2026, 0, 1)).toISOString() }, ...does('f'), ...thinks('hm', 'done 2'), ends(2),
+      ...begins(3), ...['api', 'web'].flatMap((name) => [{ kind: 'call', id: name, tool: 'member', args: { name, task: 'Look at the wigeon' } }, { kind: 'result', call: name, ok: true, text: 'Member over.', ms: 5000 }]), ...says('done 3'), ends(3),
+      ...Array.from({ length: 24 }, (_, at) => [...begins(at + 4), ...says('Other words.\n\n'.repeat(30)), ends(at + 4)]).flat());
+    for (const drawn of [false, true]) {
+      if (drawn) await first('Look at the wigeon');
+      expect(place.querySelector('.crew') !== null).toBe(drawn);
+      for (const [words, n] of [['已读取', 0], ['步', 0], ['秒', 0], ['已完成', 0], ['已思考', 0], ['补充', 0], ['粘贴', 0], ['还有', 0], ['x.ts', 0], ['teal.txt', 1], ['egret', 6], ['读取', 6]] as const) expect([drawn, words, Number((await first(words)).split('/')[1] ?? 0)]).toEqual([drawn, words, n]);
+    }
     page.root.removeChild(place);
   });
 });

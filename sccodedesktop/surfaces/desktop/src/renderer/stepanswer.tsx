@@ -16,7 +16,7 @@ import { approvedOnce } from './stepview.ts';
 /** With its reason after it, which gives way first where there is little room and is whole on pointing at it. */
 const Refusal = ({ said, words, title }: { readonly said: string; readonly words: string | undefined; readonly title: string | undefined }) => (
   <span className="step-no" title={title}>
-    <span>{said}</span>
+    <span data-told="">{said}</span>
     {words === undefined ? null : <span className="step-why">· {words}</span>}
   </span>
 );

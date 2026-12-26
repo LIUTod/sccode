@@ -9,7 +9,10 @@ import { occurrences } from './occurrences.ts';
 
 const TEXT = 3;
 /** Not words of the entry, or on its way out. */
-const ASIDE = '.acts, .selbar, .code-head, .unfold, .note-back, .step-fold.closes';
+const GONE = '.acts, .selbar, .code-head, .unfold, .note-back, .step-fold.closes';
+/** What the window says of them: how many steps they were, how long they took and how they went, what a button does. */
+const OF_THEM = '.stretch-did, .course-facts, .course-tip, .step-word, .step-time, .step-counts, .step-yes, .crew-head, .branch-meta, .own-meta, .thought-head, .turn-light, .turn-clock, .link, .said-words .tag, .chip small, .notes-sent .sub, .notes-sent .at, .brought-tool[data-more] span, [data-told]';
+const ASIDE = `${GONE}, ${OF_THEM}`;
 
 /** Where words run on from one element into the next: what was said, and code, whose colours are elements too. Anywhere else each text stands by itself. */
 const SAID = '.md, .said-words';

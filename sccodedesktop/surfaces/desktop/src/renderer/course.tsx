@@ -173,7 +173,7 @@ const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { rea
             <Icon name="right" className="chev" />
           </span>
           <span className="step-what">
-            <span className="object said" data-brief={brief ? '' : undefined}>
+            <span className="object said" data-brief={brief ? '' : undefined} data-told={brief ? undefined : ''}>
               {line === '' ? t('已思考') : line}
             </span>
           </span>

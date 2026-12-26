@@ -134,7 +134,7 @@ function Before({ name, text }: { readonly name: string; readonly text: string }
   const [open, setOpen] = useKept(name, false);
   return (
     <>
-      <span>{t('更早内容的摘要')}</span>
+      <span data-told="">{t('更早内容的摘要')}</span>
       <button type="button" className="link" aria-expanded={open} ref={open ? undefined : holding(() => drawnWords(text))} onClick={() => setOpen(!open)}>
         {open ? t('收起') : t('查看')}
       </button>

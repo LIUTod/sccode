@@ -49,8 +49,9 @@ import { KeptPictures } from './pictures.tsx';
 import { usePlace } from './place.ts';
 import { getPrefs, usePrefs } from './prefs.ts';
 import { lastCallsIn } from './meanwhile.ts';
-import { sentWith } from './pointing.ts';
+import { elementSaid, sentWith } from './pointing.ts';
 import { AnswerActs, ElementSaid, PasteSaid, QuoteSaid, SelectionBar } from './quote.tsx';
+import { handedName } from './requestnow.ts';
 import { lookAtUndo } from './review.ts';
 import { pagesShown } from './shown.ts';
 import { ShownPages } from './shownpages.tsx';
@@ -110,12 +111,19 @@ const wordsOf = (text: string): string => {
   const said = readComments(text);
   return said === undefined ? text : [said.typed, ...said.comments.map((comment) => comment.words)].join('\n');
 };
+type Sent = Extract<Item, { kind: 'words' }>['parts'];
+const nameOf = ({ name, path }: Extract<Sent[number], { type: 'file' }>): string => name ?? path.split(/[\\/]/).at(-1)!;
+/** What a message is found by: its words, and what was sent with them, by name. */
+function messageOf(text: string, parts: Sent): string {
+  const { elements, pasted } = sentWith(parts);
+  return [wordsOf(text), ...elements.map((one) => elementSaid(one.name)), ...pasted.flatMap((one) => handedName(one.name) ?? []), ...parts.flatMap((part) => (part.type === 'file' ? [nameOf(part)] : []))].join('\n');
+}
 
 /** A long message shows its beginning: so many lines, or characters of one that has few lines. */
 const FOLD_LINES = 12;
 const FOLD_CHARACTERS = 800;
 
-function PersonWords({ text, turn, tag, at, parts, session, project, still }: { readonly text: string; readonly turn: Pick<TurnView, 'n' | 'after'>; readonly tag?: string; readonly at: string | undefined; readonly still?: boolean; readonly parts: Extract<Item, { kind: 'words' }>['parts']; readonly session: string; readonly project: string }) {
+function PersonWords({ text, turn, tag, at, parts, session, project, still }: { readonly text: string; readonly turn: Pick<TurnView, 'n' | 'after'>; readonly tag?: string; readonly at: string | undefined; readonly still?: boolean; readonly parts: Sent; readonly session: string; readonly project: string }) {
   const files = parts.flatMap((part) => (part.type === 'file' ? [part] : []));
   // What an `@` in the words stands for went beside them, by its name (`mention.ts`): the words show it.
   const mentions = parts.flatMap((part): Mention[] => (part.type === 'text' && part.name?.startsWith('@') === true ? [{ text: part.name, kind: 'session', about: { name: part.name, text: part.text } }] : []));
@@ -155,7 +163,7 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still }: { 
             {files.map((part, n) => (
               <span key={n} className="chip sent" title={isCopy(part.path) ? part.name : part.path}>
                 <Icon name="doc" />
-                <span>{part.name ?? part.path.split(/[\\/]/).at(-1)}</span>
+                <span>{nameOf(part)}</span>
                 {part.bytes === undefined ? null : <small>{sizeOf(part.bytes)}</small>}
               </span>
             ))}
@@ -300,7 +308,7 @@ function Handoff({ item, name }: { readonly item: Extract<Item, { kind: 'handoff
   if (item.by === 'app') return <>{t('上下文已满，已省略较早内容（完整记录保留）')}</>;
   return (
     <>
-      <span>{item.why === 'asked' ? t('已压缩上下文') : item.why === 'full' ? t('上下文接近上限，已压缩，继续执行') : t('已压缩上下文，继续执行')}</span>
+      <span data-told="">{item.why === 'asked' ? t('已压缩上下文') : item.why === 'full' ? t('上下文接近上限，已压缩，继续执行') : t('已压缩上下文，继续执行')}</span>
       <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? t('收起交接摘要') : t('查看交接摘要')}
       </button>
@@ -446,7 +454,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   let latest: { readonly at: number; readonly piece: Extract<Piece, { kind: 'steps' }> } | undefined;
   const thoughtRow = (of: Thinking, goes = false): Entry => {
     const body = <Answer session={session} name={of.key} said={{ thought: of.text, text: '', ms: of.ms }} goes={goes} />;
-    // Found where it is opened.
+    // What is thought, or handed over, is found where it is opened.
     return { key: of.key, kind: 'agent', said: false, guess: LINE_HEIGHT, find: () => '', body, part: { kind: 'thought', key: of.key, body }, ...(goes ? { goes: { thinking: of } } : {}) };
   };
   /** The last row of thinking, and which it is: while nothing is shown under it, what is thought next goes into it. */
@@ -488,7 +496,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
       if (handoffFrom(turn.items, at) !== undefined) continue;
       const text = textOf(item);
       if (item.who === 'person' || item.who === 'lead') {
-        entries.push({ key, kind: 'person', said: true, guess: Math.min(guessOf(text), 320) + 40, find: () => wordsOf(text), body: <PersonWords text={text} turn={turn} project={project} at={item.typedAt ?? item.at} parts={item.parts} session={session} {...(still ? { still: true } : {})} {...(item.typedAt !== undefined ? { tag: t('补充|tag') } : item.who === 'lead' ? { tag: t('主会话') } : {})} /> });
+        entries.push({ key, kind: 'person', said: true, guess: Math.min(guessOf(text), 320) + 40, find: () => messageOf(text, item.parts), body: <PersonWords text={text} turn={turn} project={project} at={item.typedAt ?? item.at} parts={item.parts} session={session} {...(still ? { still: true } : {})} {...(item.typedAt !== undefined ? { tag: t('补充|tag') } : item.who === 'lead' ? { tag: t('主会话') } : {})} /> });
       } else if (item.who === 'agent') {
         const pieces = saidIn(item, text);
         const { thought, ms } = pieces[0]!;
@@ -513,7 +521,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
         if (line !== undefined) note(key, line, typeof line === 'string' ? () => line : undefined);
       }
     } else if (item.kind === 'handoff') {
-      note(key, <Handoff item={item} name={`${session}:${key}`} />);
+      note(key, <Handoff item={item} name={`${session}:${key}`} />, item.by === 'app' ? undefined : () => '');
     } else if (item.kind === 'crowded') {
       note(key, crowdedWords(item));
     }
@@ -649,7 +657,7 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
     if (joins) return [];
     const text = textOf({ parts });
     const tag = who === 'lead' ? t('主会话') : undefined;
-    return [{ key: `${GOING}${at}`, kind: 'person', said: true, guess: Math.min(guessOf(text), 320) + 40, find: () => wordsOf(text), body: <PersonWords text={text} turn={{ n: 0, after: 0 }} project={session.project} at={at} parts={parts} session={session.id} still {...(tag === undefined ? {} : { tag })} /> }];
+    return [{ key: `${GOING}${at}`, kind: 'person', said: true, guess: Math.min(guessOf(text), 320) + 40, find: () => messageOf(text, parts), body: <PersonWords text={text} turn={{ n: 0, after: 0 }} project={session.project} at={at} parts={parts} session={session.id} still {...(tag === undefined ? {} : { tag })} /> }];
   });
   const next = last?.state === 'running';
   if (!next) entries.push(...spoken);

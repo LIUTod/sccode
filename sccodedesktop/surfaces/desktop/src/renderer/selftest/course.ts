@@ -454,6 +454,23 @@ async function far(walk: Walk): Promise<void> {
     ['colour-seen', () => seen('.codeblock')],
   ]);
   closeFind(LONG);
+  // Said twice in the same answers, and at the foot of each turn drawn, where it is no hit.
+  openFind(LONG, 'token');
+  await until(() => count() !== counts.at(-1) && seen('.codeblock'), 5000);
+  const feet = [...document.querySelectorAll('.foot')].some((foot) => foot.textContent.includes('token'));
+  const on = [count()];
+  for (let n = 0; n < 5; n += 1) {
+    keyOn(document.querySelector('.findbar input'), 'Enter');
+    await until(() => count() !== on.at(-1), 2000);
+    await pause(150);
+    on.push(count());
+  }
+  const first = Number(on[0]!.split('/')[0]);
+  await walk.step('course-foot-find', [
+    ['foot-says', () => feet],
+    ['foot-none', () => on.every((one, n) => one === `${String(((first - 1 + n) % 266) + 1)}/266`) || (console.warn(`course: ${on.join(' ')}`), false)],
+  ]);
+  closeFind(LONG);
   // Gone to from a search, in a turn that is not drawn: the same words, marked as one.
   const place = 300;
   const there = rows(place).length > 0;

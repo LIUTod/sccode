@@ -510,8 +510,8 @@ function ThoughtRow({ session, thinking }: { readonly session: string; readonly 
             <Icon name="right" className="chev" />
           </span>
           <span className="step-what">
-            <span className="step-verb">{t('已思考')}</span>
-            <span className="object said">{lastThought(thinking.text)}</span>
+            <span className="step-verb" data-told="">{t('已思考')}</span>
+            <span className="object said" data-brief="">{lastThought(thinking.text)}</span>
           </span>
           {seconds === undefined ? null : <span className="step-time">{t('{n} 秒', { n: seconds })}</span>}
         </button>

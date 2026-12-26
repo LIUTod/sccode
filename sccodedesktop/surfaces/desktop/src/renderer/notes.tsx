@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Comment } from './comments.ts';
 import { namesIn } from './changed.ts';
+import { holding } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { keep, keptAt } from './kept.ts';
@@ -145,7 +146,7 @@ export function CommentsSent({ session, comments }: { readonly session: Of; read
         ))}
       </ul>
       {comments.length > FEW ? (
-        <button type="button" className="link" onClick={() => setAll(!all)}>
+        <button type="button" className="link" ref={all ? undefined : holding(() => comments.slice(FEW).map((comment) => comment.words).join('\n'))} onClick={() => setAll(!all)}>
           {all ? t('收起') : t('还有 {n} 个', { n: comments.length - FEW })}
         </button>
       ) : null}

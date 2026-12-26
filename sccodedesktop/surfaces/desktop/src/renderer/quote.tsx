@@ -276,7 +276,7 @@ export function PasteSaid({ name, text }: { readonly name: string; readonly text
   const handed = handedName(name);
   return (
     <>
-      <button type="button" className="chip paste-said" title={t('查看')} onClick={() => setOpen(true)}>
+      <button type="button" className="chip paste-said" data-told={handed === undefined ? '' : undefined} title={t('查看')} onClick={() => setOpen(true)}>
         <Icon name="doc" />
         {handed ?? t('粘贴的文字 · {n} 行', { n: linesOf(text) })}
       </button>
