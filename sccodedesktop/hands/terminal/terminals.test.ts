@@ -1,3 +1,4 @@
+import { pbkdf2 } from 'node:crypto';
 import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { getPriority, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -324,6 +325,23 @@ describe('terminals kept beside the sessions', () => {
     expect(Math.max(...next.sizes())).toBe(0);
     said.mockRestore();
   });
+
+  it.skipIf(windows)('nor what was already handed to the system when the terminal closed, and is written late', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { person, root } = world();
+    const one = person();
+    one.type('trap "" HUP; stty raw -echo; echo READY; sleep 3 & sleep 0.5; kill -9 $$\r');
+    expect(await shows(one, '\nREADY')).toBe('until');
+    one.type('x'.repeat(200_000));
+    // Everything that writes for this process is busy for longer than the shell lives.
+    const busy = Array.from({ length: 16 }, () => new Promise((done) => pbkdf2('x', 'y', 1_500_000, 64, 'sha512', done)));
+    expect(await one.settled({ until: () => false, maxMs: 8000 })).toBe('ended');
+    const next = nextFiles(root);
+    await Promise.all(busy);
+    await new Promise((done) => setTimeout(done, 200));
+    expect(Math.max(...next.sizes())).toBe(0);
+    said.mockRestore();
+  }, 30_000);
 
   it('a shell that ends stays to be read, with how it ended', async () => {
     const { person, table, project } = world();

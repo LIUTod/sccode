@@ -11,7 +11,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { chmodSync, existsSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, statSync, write } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
@@ -136,23 +136,53 @@ function pty(): typeof import('node-pty') {
   return found;
 }
 
+/** What the library has of a terminal it writes to, on macOS and Linux. */
+interface Written {
+  readonly _fd: number;
+  readonly _writeQueue: { readonly buffer: Buffer; offset: number }[];
+  write: (data: string) => void;
+  _processWriteQueue: () => void;
+}
+
 /**
  * On macOS and Linux the library writes to a terminal by the number of its open file, and goes on with what is still
  * queued when the terminal is gone: the rest of a paste nobody had read then goes into the file the system gave that
- * number to next. Here nothing is written once the file is about to be closed, whoever closes it. Returns: what ends
- * the writing now. On Windows the terminal is written to through a pipe of its own, which ends with it.
+ * number to next. Here nothing is written once the file is about to be closed, whoever closes it, and what the system
+ * was already asked to write has come back before it is. Returns: what ends the writing now. On Windows the terminal is
+ * written to through a pipe of its own, which ends with it.
  */
 function writtenWhileOpen(terminal: IPty): () => void {
-  const { _socket: socket, _writeStream: stream } = terminal as unknown as { readonly _socket: { destroy: (error?: Error) => unknown }; readonly _writeStream?: { write: (data: string) => void; readonly _writeQueue: unknown[] } };
+  const { _socket: socket, _writeStream: stream } = terminal as unknown as { readonly _socket: { destroy: (error?: Error) => unknown }; readonly _writeStream?: Written };
   if (stream === undefined) return () => undefined;
+  const queue = stream._writeQueue;
+  /** One is with the system, which may take its time; what waits for it to come back. */
+  let [away, back]: [boolean, (() => void) | undefined] = [false, undefined];
+  const next = (): void => {
+    const task = queue[0];
+    if (task === undefined) return;
+    away = true;
+    write(stream._fd, task.buffer, task.offset, null, null, (error, written) => {
+      away = false;
+      if (back !== undefined) return back();
+      // Nothing reads it now: again in a moment.
+      if (error?.code === 'EAGAIN') return void setImmediate(next);
+      if (error !== null) return void (queue.length = 0);
+      task.offset += written;
+      if (task.offset >= task.buffer.byteLength) queue.shift();
+      next();
+    });
+  };
+  stream._processWriteQueue = next;
   const stop = (): void => {
     stream.write = () => undefined;
-    stream._writeQueue.length = 0;
+    queue.length = 0;
   };
   const close = socket.destroy.bind(socket);
   socket.destroy = (error) => {
     stop();
-    return close(error);
+    if (!away) return close(error);
+    back = () => void close(error);
+    return socket;
   };
   return stop;
 }
