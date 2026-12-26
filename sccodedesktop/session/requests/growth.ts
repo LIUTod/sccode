@@ -19,7 +19,7 @@ import { habitsIn, sameTask } from '../habits.ts';
 import { holdsKey } from '../notes.ts';
 import { APP_SEED } from '../session.ts';
 import { beginTrial, changeLine, judgeTrial, seedHash, seedNow, takeBackTrial, trialOf } from '../trial.ts';
-import { personTurns } from '../turns.ts';
+import { personTurns, readTurns } from '../turns.ts';
 import { noteSpent } from '../usage.ts';
 import type { HostArea, HostParts } from './kit.ts';
 
@@ -196,6 +196,7 @@ export function growth(parts: GrowthParts): HostArea<Requests, Answers> {
           if (growthNow(home).drafting === 'going') await begin(made);
           else refuse(made.evidence, 'the person paused drafting before it went on trial', made.draft.tokens, false);
         }
+        await readTurns(home);
         await judgeSkills(home, history, now);
         await judgeTrial(home, history, now);
         offer();

@@ -26,7 +26,7 @@ import { brokenSince, clearlyWorse, LEAST_USES, MOST_OTHERS, noLongerWorks } fro
 import { programSaid, standingTurns } from './undo.ts';
 import { dayIn } from './clock.ts';
 import { holdsKey } from './notes.ts';
-import { against, countOf, judged, personTurns, skillsRan, skillsWritten, type Ran, type Wrote } from './turns.ts';
+import { against, countOf, judged, personTurns, readTurns, skillsRan, skillsWritten, type Ran, type Wrote } from './turns.ts';
 
 /** The words what a turn's calls wrote in the home is kept with. */
 export const writtenIn = (turn: number | string, session: string): string => `changes made in turn ${String(turn)} of session ${session}`;
@@ -79,6 +79,7 @@ function agents(versions: readonly Version[], at: number, wrote: readonly Wrote[
 async function ownSkills(home: Home, history: History | undefined): Promise<Own[]> {
   const here = readdirSync(home.skills, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(join(home.skills, entry.name, 'SKILL.md')));
   if (here.length === 0) return [];
+  await readTurns(home);
   const wrote = skillsWritten(home);
   const kept = await history?.versions();
   const lines = readGrowth(home);
@@ -191,6 +192,7 @@ async function noticeChanged(home: Home, history: History | undefined, now: () =
   const { aside } = growthNow(home);
   if (aside.size === 0) return;
   const versions = await history?.versions();
+  await readTurns(home);
   const wrote = skillsWritten(home);
   for (const [skill, line] of aside) {
     const last = versions?.get(`skills/${skill}`)?.[0];

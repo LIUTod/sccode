@@ -3,15 +3,16 @@
  * with which words, and which skills it used. What the seed, the skills and the habits are judged by.
  *
  * Reading every record each time would cost more with every week of use: what a record gave is kept in memory for as
- * long as the file has not grown. Corrections come from the notes, which change by themselves, so they are put on
- * after.
+ * long as the file has not grown. The first time, and after a long session's turn, it is still much: whoever may wait
+ * has them read a little at a time first (`readTurns`). Corrections come from the notes, which change by themselves, so
+ * they are put on after.
  */
 
-import { existsSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { basename } from 'node:path';
 
 import { belongsTo, type Line } from '@sccode/home/format';
-import { listSessions, localZone, readRecord, sessionFolder, type Against, type Home, type TurnCount } from '@sccode/home/store';
+import { listSessions, localZone, readRecord, readRecordInParts, sessionFolder, type Against, type Home, type TurnCount } from '@sccode/home/store';
 import { correctedTurns, notesIn, type Note } from '@sccode/ruler/memory';
 import { badly, badThings, outcomes, type Outcome } from '@sccode/ruler/outcomes';
 import { skillTouches } from '@sccode/ruler/skills';
@@ -89,14 +90,21 @@ function toldBy(lines: readonly Line[], id: string, marker: string): Told {
 }
 
 const kept = new Map<string, { readonly mark: string; readonly told: Told }>();
+const NOTHING: Told = { turns: [], wrote: new Map(), ran: [], last: '' };
+
+/** A record as it stands: another mark, and it has grown. Undefined: there is none. */
+function markOf(records: string): string | undefined {
+  const stat = statSync(records, { throwIfNoEntry: false });
+  return stat === undefined ? undefined : `${String(stat.size)} ${String(stat.mtimeMs)}`;
+}
+const markerOf = (home: Home): string => `${basename(home.root)}/skills/`;
 
 /** What a session's record gives; `until`: as it stood then. */
 function told(home: Home, id: string, until?: string): Told {
   const folder = sessionFolder(home, id);
-  const marker = `${basename(home.root)}/skills/`;
-  if (!existsSync(folder.records)) return { turns: [], wrote: new Map(), ran: [], last: '' };
-  const { size, mtimeMs } = statSync(folder.records);
-  const mark = `${String(size)} ${String(mtimeMs)}`;
+  const marker = markerOf(home);
+  const mark = markOf(folder.records);
+  if (mark === undefined) return NOTHING;
   let known = kept.get(folder.records);
   if (known?.mark !== mark) {
     known = { mark, told: toldBy(readRecord(folder).lines, id, marker) };
@@ -104,6 +112,32 @@ function told(home: Home, id: string, until?: string): Told {
   }
   if (until === undefined || known.told.last < until) return known.told;
   return toldBy(readRecord(folder).lines.filter((line) => line.at < until), id, marker);
+}
+
+/** How long reading works before it lets other work through: less than a frame. */
+const SLICE_MS = 10;
+const reading = new Map<string, Promise<void>>();
+
+/** Reads what the records gained since they were last read, a little at a time: what is asked for below is then there at once. */
+export function readTurns(home: Home): Promise<void> {
+  const under = reading.get(home.sessions);
+  if (under !== undefined) return under;
+  const now = (async () => {
+    let since = performance.now();
+    const rest = async (): Promise<void> => {
+      if (performance.now() - since < SLICE_MS) return;
+      await new Promise((done) => setImmediate(done));
+      since = performance.now();
+    };
+    for (const id of listSessions(home)) {
+      const folder = sessionFolder(home, id);
+      const mark = markOf(folder.records);
+      if (mark !== undefined && kept.get(folder.records)?.mark !== mark) kept.set(folder.records, { mark, told: toldBy((await readRecordInParts(folder, rest)).lines, id, markerOf(home)) });
+      await rest();
+    }
+  })().finally(() => reading.delete(home.sessions));
+  reading.set(home.sessions, now);
+  return now;
 }
 
 /** The person's turns, in the order they began. `until`: as the records and the notes stood then. */

@@ -1,7 +1,7 @@
 /** The home on disk: folders, records appended one writer at a time, mended after a crash, model settings. */
 
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,7 +12,7 @@ import { openHome } from './home.ts';
 import { BadSettings } from './json.ts';
 import { readModels } from './models.ts';
 import { startedAt } from './holder.ts';
-import { Busy, lastTurn, listSessions, mend, openWriter, readRecord, sessionFolder, sessionId } from './records.ts';
+import { Busy, lastTurn, listSessions, mend, openWriter, readRecord, readRecordInParts, sessionFolder, sessionId } from './records.ts';
 
 const made: string[] = [];
 afterAll(() => {
@@ -201,6 +201,24 @@ process.exit(0);`;
     writer.close();
     const read = readRecord(folder);
     expect([read.lines.map((line) => line.line), read.broken, read.torn]).toEqual([[0, 2], [1], false]);
+  });
+
+  it('read a part at a time a record is what it is read whole, wherever a part ends; other work goes on after each', async () => {
+    const home = openHome(join(root(), '.sccode'), '');
+    const folder = sessionFolder(home, 's');
+    mkdirSync(folder.dir, { recursive: true });
+    const whole = [session('s'), { kind: 'later', at: at(1) }, { kind: 'said', at: at(1), who: 'person', text: '修一下登录 é 👍' }, 'not json', '', { kind: 'said', at: at(2), who: 'agent', text: 'x'.repeat(90) }].map((one) => (typeof one === 'string' ? one : JSON.stringify(one)));
+    for (const text of ['', `${whole.join('\n')}\n`, `${whole.join('\n')}\n{"kind":"sa`, `${whole.join('\n')}\n\n\n`, whole.join('\n')]) {
+      writeFileSync(folder.records, text);
+      for (let part = 1; part < Buffer.byteLength(text) + 2; part += 1) {
+        let rests = 0;
+        const read = await readRecordInParts(folder, () => Promise.resolve(void (rests += 1)), part);
+        expect(read).toEqual(readRecord(folder));
+        expect(rests).toBeGreaterThanOrEqual(Math.min(text.length, part === 1 ? 5 : 1));
+      }
+    }
+    rmSync(folder.records);
+    expect(await readRecordInParts(folder, () => Promise.resolve())).toEqual(readRecord(folder));
   });
 
   it('a line cut short by a full disk stays one broken line: the next is whole, and the numbers stay those on disk', () => {

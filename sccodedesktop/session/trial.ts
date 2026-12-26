@@ -30,7 +30,7 @@ import { readNotes } from '@sccode/ruler/memory';
 
 import { FLOOR } from './floor.ts';
 import { holdsKey, saidByThem } from './notes.ts';
-import { against, countOf, judged, marksOf, ofTheirOwn, personTurns, timesIn, type PersonTurn, type TurnMark } from './turns.ts';
+import { against, countOf, judged, marksOf, ofTheirOwn, personTurns, readTurns, timesIn, type PersonTurn, type TurnMark } from './turns.ts';
 
 /**
  * Turns under the new seed before it is judged, and before it, to compare them with. More would tell a little better,
@@ -368,6 +368,7 @@ function over(home: Home, trial: Trial, back: boolean): boolean {
 export async function judgeTrial(home: Home, history?: History, now: () => Date = () => new Date(), found?: FoundAfter): Promise<Verdict> {
   const trial = trialOf(home);
   if (trial === undefined) return { kind: 'none' };
+  await readTurns(home);
   const line = { kind: 'verdict' as const, at: now().toISOString(), ...(trial.id === undefined ? {} : { trial: trial.id }) };
   const seed = seedNow(home);
   if (seedHash(seed) !== trial.seed) {

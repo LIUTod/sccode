@@ -17,7 +17,7 @@ import { skillsOnTrial, turnIn, type SkillTrial } from './aside.ts';
 import { RETIRED } from './notes.ts';
 import { describeEvery } from './schedule.ts';
 import { rowsIn, seedNow, TRIAL_TURNS, trialNow, type TrialNow } from './trial.ts';
-import { judged, personTurns, turnOf, type TurnMark } from './turns.ts';
+import { judged, personTurns, readTurns, turnOf, type TurnMark } from './turns.ts';
 
 /** What the person said, and where. */
 export interface Words {
@@ -252,6 +252,7 @@ export function openOffers(home: Home): OfferLine[] {
 
 export async function growthView(setup: GrowSetup, drafting: boolean): Promise<GrowthView> {
   const { home } = setup;
+  await readTurns(home);
   const skills = await skillsView(home, setup.history);
   const lines = readGrowth(home);
   const state = growthNow(home);

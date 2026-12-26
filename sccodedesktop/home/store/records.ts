@@ -52,6 +52,30 @@ export function readRecord(folder: SessionFolder): ReadRecord {
   return { ...readLines(bytes.toString('utf8')), size: bytes.length };
 }
 
+/** So much of a record is read in a few milliseconds. */
+const PART = 1 << 20;
+
+/** As `readRecord`, `part` bytes at a time and to the end of a line, `rest` waited for after each. */
+export async function readRecordInParts(folder: SessionFolder, rest: () => Promise<void>, part = PART): Promise<ReadRecord> {
+  const bytes = existsSync(folder.records) ? readFileSync(folder.records) : Buffer.alloc(0);
+  const lines: Line[] = [];
+  const unknown: number[] = [];
+  const broken: number[] = [];
+  let torn = false;
+  for (let from = 0, first = 0; from < bytes.length; ) {
+    const end = bytes.indexOf(0x0a, from + part - 1) + 1 || bytes.length;
+    const read = readLines(bytes.toString('utf8', from, end));
+    for (const line of read.lines) lines.push(first === 0 ? line : { ...line, line: line.line + first });
+    for (const line of read.unknown) unknown.push(line + first);
+    for (const line of read.broken) broken.push(line + first);
+    torn = read.torn;
+    first += read.lines.length + read.unknown.length + read.broken.length;
+    from = end;
+    await rest();
+  }
+  return { lines, torn, unknown, broken, size: bytes.length };
+}
+
 /** How a session's last turn stands: its number, who began it, what it carries on, and how it ended (unset while open). */
 export interface LastTurn {
   readonly n: number;
