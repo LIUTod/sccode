@@ -1,6 +1,6 @@
 /** For the browser's tests: whether a browser runs here, a session's pages with a lock of their own, and local servers. */
 
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readlinkSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -187,6 +187,26 @@ export async function browserWorks(): Promise<boolean> {
 
 /** The number of the element a page's text shows as `<role> "<name>"`. */
 export const ref = (text: string | undefined, element: string): string => new RegExp(`\\[(e\\d+) ${element.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).exec(text ?? '')?.[1] ?? `none: ${element}`;
+
+/**
+ * Looks from here on whether the browser of a profile runs, for what is said when a check fails: one that is slow and
+ * one that died both answer nothing. Its number is in a link the browser keeps in its folder; Windows has none.
+ */
+export function standing(profile: string): () => string {
+  const from = Date.now();
+  let [first, last] = [-1, -1];
+  const look = (): void => {
+    try {
+      process.kill(Number(/-(\d+)$/.exec(readlinkSync(join(profile, 'SingletonLock')))?.[1]), 0);
+      last = Date.now() - from;
+      if (first < 0) first = last;
+    } catch {
+      // Not there: not yet, or no more.
+    }
+  };
+  setInterval(look, 200).unref();
+  return () => (process.platform === 'win32' ? 'whether its browser ran is not known here' : first < 0 ? `its browser was never there in ${String(Date.now() - from)} ms` : `its browser was there from ${String(first)} to ${String(last)} ms of ${String(Date.now() - from)}`);
+}
 
 export const until = async (holds: () => boolean, ms = 5000): Promise<boolean> => {
   for (const end = Date.now() + ms; !holds(); await new Promise((done) => setTimeout(done, 20))) if (Date.now() > end) return false;

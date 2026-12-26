@@ -36,8 +36,8 @@ describe.skipIf(!works)('the browser', () => {
   it('a page as text in order, what can be acted on numbered; typing, a click and a link, as a person would', async () => {
     const { address, call } = shop();
     const page = await call('open', { url: address });
-    expect(page).toMatchObject({ ok: true });
     const text = page.text ?? '';
+    expect(page.ok, text).toBe(true);
     expect(text.startsWith('Page 1: file://')).toBe(true);
     expect(text).toContain('# Search the shop');
     expect(text).toContain('Find anything. 中文也可以。');

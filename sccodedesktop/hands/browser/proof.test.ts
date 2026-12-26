@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { ShownPage } from '@sccode/home/format';
 
-import { answered, browserWorks, cleanUp, ref, until, world } from './testing.ts';
+import { answered, browserWorks, cleanUp, ref, standing, until, world } from './testing.ts';
 
 const works = await browserWorks();
 afterEach(cleanUp, 30_000);
@@ -87,7 +87,7 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     expect((await its.call('open', { url: 'https://shop.example/list', page: 1 })).text).toContain('Three lamps');
   }, 60_000);
 
-  it('that takes the person long: the call ends with the fact, and the agent is told and woken when it goes on; no one there is said too', async () => {
+  it('that takes the person long: the call ends with the fact, and the agent is told and woken when it goes on', async () => {
     const who = person();
     const told: [string, boolean][] = [];
     const its = world({ person: who.person, patience: 3000, tell: (words, wake) => told.push([words, wake]) });
@@ -100,10 +100,14 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     expect(await until(() => told.length === 1, 8000)).toBe(true);
     expect(told[0]).toEqual([expect.stringMatching(/^Page 1 asked for proof that a person is there, and goes on now, after \d+ s\. It is at https:\/\/shop\.example\/list$/), true]);
     expect(who.over[0]).toBe(true);
+  }, 60_000);
 
+  it('where no one is there to give it, that is said', async () => {
     const alone = world({ person: () => Promise.resolve(undefined) });
+    const stood = standing(alone.profile);
     await answered(alone, { 'shop.example/': CHECK });
-    expect((await alone.call('open', { url: 'https://shop.example/', page: 1 })).text).toContain('Page 1 asks for proof that a person is there; no one is there to give it now.');
+    const { text } = await alone.call('open', { url: 'https://shop.example/', page: 1 });
+    expect(text, stood()).toContain('Page 1 asks for proof that a person is there; no one is there to give it now.');
   }, 60_000);
 
   it('is no question any more once the turn is stopped; passed over after the call has ended, the agent is told and not woken', async () => {

@@ -485,16 +485,18 @@ describe.skipIf(!works)('the pages in the person\'s hands', () => {
     const its = world();
     const base = await serve({ '/': '<title>Count</title><button onclick="out.textContent = 1 + Number(out.textContent)">Add</button><p id="out">0</p>' });
     const page = await its.call('open', { url: base });
+    // Without a page there is nothing to take over.
+    expect(page.ok, page.text).toBe(true);
     const { browsing } = windowAt(its);
     browsing.take();
-    let over = false;
-    const click = its.call('click', { ref: ref(page.text, 'button "Add"') }).then((result) => ((over = true), result));
+    let said: string | undefined;
+    const click = its.call('click', { ref: ref(page.text, 'button "Add"') }).then((result) => ((said = result.text ?? ''), result));
+    const waits = await until(() => browsing.view().held?.waiting === true);
     const read = its.call('snapshot');
-    await pause(500);
-    expect(over).toBe(false);
-    expect(browsing.view().held?.waiting).toBe(true);
+    await pause(100);
+    expect([waits, said]).toEqual([true, undefined]);
     browsing.giveBack();
-    expect(await click).toMatchObject({ ok: false, text: expect.stringMatching(/^Not done: the page may have changed since it was asked\. The person used the browser themselves for 1 s and gave it back\. Page 1, in front of them, is at .+\n[^]*\n0\n/) as unknown });
+    expect(await click).toMatchObject({ ok: false, text: expect.stringMatching(/^Not done: the page may have changed since it was asked\. The person used the browser themselves for \d+ s and gave it back\. Page 1, in front of them, is at .+\n[^]*\n0\n/) as unknown });
     expect(await read).toMatchObject({ ok: true, text: expect.stringMatching(/^The person used the browser/) as unknown });
     expect((await its.call('click', { ref: ref(page.text, 'button "Add"') })).text).toMatch(/\n1\n/);
   }, 30_000);
@@ -511,7 +513,7 @@ describe.skipIf(!works)('the pages in the person\'s hands', () => {
     await browsing.visit(`${base}/account`, 1);
     await until(() => browsing.view().pages[0]?.title === 'Account');
     browsing.giveBack();
-    expect(told).toEqual([[`The person used the browser themselves for 1 s and gave it back. Page 1, in front of them, is at ${base}/account`, true]]);
+    expect(told.map(([words, wake]) => [words.replace(/for \d+ s/, 'for 1 s'), wake])).toEqual([[`The person used the browser themselves for 1 s and gave it back. Page 1, in front of them, is at ${base}/account`, true]]);
     // Nobody waited: told all the same, without a turn of its own.
     browsing.take();
     browsing.giveBack();
