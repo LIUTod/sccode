@@ -172,3 +172,18 @@ describe('a list with blank lines in it', () => {
     expect(await shown('- 甲\n\n正文\n\n    npm i')).toBe('<ul>\n<li>甲</li>\n</ul><p>正文</p><pre><code>npm i</code></pre>');
   });
 });
+
+describe('HTML in an answer', () => {
+  it('breaks a line, in a cell of a table too', async () => {
+    expect(await line('第一行<br>第二行<br />第三行')).toBe('第一行<br></br>\n第二行<br></br>\n第三行');
+    expect(await shown('| 甲 |\n|---|\n| 一<br>**二** |')).toContain('<td>一<br></br>\n<strong>二</strong></td>');
+  });
+  it('that is for no reader is left out', async () => {
+    expect(await line('前<!-- 注释 -->后')).toBe('前后');
+    expect(await shown('前\n\n<!-- 注释\n二 -->\n\n<br>\n\n后')).toBe('<p>前</p><p>后</p>');
+  });
+  it('is the words it is otherwise, and in code', async () => {
+    expect(await line('按 <kbd>Ctrl</kbd>，H<sub>2</sub>O，`<br>` 与 `<!-- a -->`')).toBe('按 <kbd>Ctrl</kbd>，H<sub>2</sub>O，<code><br></code> 与 <code><!-- a --></code>');
+    expect(await shown('<div>\n一<br>二\n</div>')).toBe('<div>\n一<br>二\n</div>');
+  });
+});

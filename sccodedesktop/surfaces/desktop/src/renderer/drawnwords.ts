@@ -11,7 +11,7 @@ import remarkMath from 'remark-math';
 
 import { soleFence } from './blocks.ts';
 import { lately } from './bytext.ts';
-import { remarkAddresses, remarkBold, remarkFormulas } from './dialect.ts';
+import { remarkAddresses, remarkBold, remarkBreaks, remarkFormulas } from './dialect.ts';
 import { t } from './i18n.ts';
 import { mathOf, remarkAlerts, type AlertKind } from './md.ts';
 import { plainWords } from './plainwords.ts';
@@ -20,7 +20,7 @@ import { blockStates } from './stream.ts';
 import { partsOf, remarkMarks, remarkNumbers, type Part } from './wordparts.ts';
 
 /** How the model's words are read, here and where they are drawn (`markdown.tsx`). Two tildes strike out; one stands before a number or a path. */
-export const PLUGINS: NonNullable<Options['remarkPlugins']> = [[remarkGfm, { singleTilde: false }], remarkAddresses, remarkMath, remarkFormulas, remarkBold, remarkAlerts, remarkMarks, remarkNumbers];
+export const PLUGINS: NonNullable<Options['remarkPlugins']> = [[remarkGfm, { singleTilde: false }], remarkAddresses, remarkMath, remarkFormulas, remarkBold, remarkBreaks, remarkAlerts, remarkMarks, remarkNumbers];
 
 /** The word over an alert. */
 export const ALERT_WORDS: Readonly<Record<AlertKind, () => string>> = { note: () => t('注意'), tip: () => t('提示'), important: () => t('重要'), warning: () => t('警告'), caution: () => t('危险') };

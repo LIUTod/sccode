@@ -56,7 +56,7 @@ const ANSWERS: Readonly<Record<string, string>> = {
   'pictures': 'See ![the plan](docs/plan.png) and ![](https://img.example.com/a.png) and [![badge](https://img.example.com/b.svg)](https://example.com).',
   'notes': 'Said[^1] twice[^b], not[^none].\n\n[^1]: The first `note`.\n[^b]: The **other**.',
   'what stands folded': 'Before\n\n<details><summary>More <b>of</b> it</summary>\n\nInside **bold** `code`\n\n- a\n- b\n\n</details>\n\nAfter',
-  'marks of the page itself': 'Press <kbd>Ctrl</kbd> or <br> here\n\n<div>\nraw **words**\n</div>\n\n<br>\n\n<br>',
+  'marks of the page itself': 'Press <kbd>Ctrl</kbd> or <br> here<!-- not this -->\n\n<div>\nraw **words**\n</div>\n\n<br>\n\n<!-- nor this -->\n\n| a |\n|---|\n| one<br/>**two** |',
   'addresses': 'At https://example.com/a_b_c and www.example.com, or me@example.com. <https://example.com/x>',
   'rules between': 'one\n\n---\n\ntwo\n\n***\n\nthree',
 };
@@ -90,7 +90,7 @@ describe('the words of an answer that is not drawn', () => {
     }
     return found.slice(0, 8);
   };
-  const MARKS = ['word', '令牌', ' ', ' ', ' ', '\n', '\n\n', '**', '**', '*', '_', '__', '`', '`', '``', '~~', '~', '# ', '- ', '1. ', '> ', '* ', '    ', '.', '，', '"', ')', '(', '[', ']', '](a.ts)', '|', '\\', '&lt;', '<b>', '<', '&', '---', '+', '=', 'a_b', '$', '!', '  \n', ':', '//', '@', '10', '#', 'www.a.com', '[^1]', '\t'];
+  const MARKS = ['word', '令牌', ' ', ' ', ' ', '\n', '\n\n', '**', '**', '*', '_', '__', '`', '`', '``', '~~', '~', '# ', '- ', '1. ', '> ', '* ', '    ', '.', '，', '"', ')', '(', '[', ']', '](a.ts)', '|', '\\', '&lt;', '<b>', '<br>', '<!-- a -->', '<', '&', '---', '+', '=', 'a_b', '$', '!', '  \n', ':', '//', '@', '10', '#', 'www.a.com', '[^1]', '\t'];
 
   it('are those on the page whatever marks come together', async () => {
     const { some, one } = chance(7);

@@ -205,3 +205,27 @@ export function remarkBold(this: Parser): void {
   };
   extensionsOf(this).push({ text: { ['*'.charCodeAt(0)]: stars } });
 }
+
+/** What holds lines of its own, and not words that run on. */
+const LINES: ReadonlySet<string> = new Set(['root', 'blockquote', 'listItem']);
+
+/**
+ * `<br>` breaks the line: in a cell of a table there is no other way to. What is written for no reader (`<!-- -->`) is
+ * left out. Any other HTML stays the words it is.
+ */
+export function remarkBreaks(): (tree: unknown) => void {
+  const visit = (node: Node): void => {
+    if (node.children === undefined) return;
+    node.children = node.children.flatMap((child): Node[] => {
+      if (child.type !== 'html' || child.value === undefined) {
+        visit(child);
+        return [child];
+      }
+      const value = child.value.replace(/<!--[\s\S]*?-->/g, '');
+      const breaks = value.replace(/<br\s*\/?>/gi, '').trim() === '';
+      if (value.trim() === '' || (breaks && LINES.has(node.type))) return [];
+      return [breaks ? { type: 'break' } : { ...child, value }];
+    });
+  };
+  return (tree) => visit(tree as Node);
+}
