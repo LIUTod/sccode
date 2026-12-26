@@ -347,7 +347,10 @@ export async function changes({ app, made, note }) {
   await marked(app, '.tree-row');
   frames(note, `scrollbar over ${FILES.toLocaleString('en')} files`, await app.during(() => drag(app, '[data-measured]', 0, 1, 5)));
   await app.click('.fs-find input');
+  // From the first letter until names stand there, not only until the next frame.
+  await app.ev(`(() => { const box = document.querySelector('.fs-find input'); box.addEventListener('keydown', () => { const from = performance.now(); const look = () => (document.querySelector('.fs-tree .tree-row .dim') === null ? requestAnimationFrame(look) : (window.namesThere = performance.now() - from)); requestAnimationFrame(look); }, { once: true }); })()`);
   await searched(app, note, 'find a file', 'entry-049');
+  note('find a file: first names there, ms', Math.round(await app.ev('window.namesThere')));
 }
 
 /** A command that prints without end, typing meanwhile, and its end by Ctrl+C. */

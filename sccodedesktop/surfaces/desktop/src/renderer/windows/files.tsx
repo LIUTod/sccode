@@ -14,9 +14,9 @@ import { Icon } from '../icons.tsx';
 import { useKept } from '../kept.ts';
 import { keptIn, shortName, type KeptFile } from '../keptfiles.ts';
 import { LongList, type RowProps } from '../longlist.tsx';
-import { filesFor, knownOf, type Known } from '../mention.ts';
+import { filesFor, type Known } from '../mention.ts';
 import { useSource, Viewer } from '../pictures.tsx';
-import { fileKey, openKey, partKey, useFolders } from '../projectfiles.ts';
+import { askNames, fileKey, namesIn, openKey, partKey, useFolders } from '../projectfiles.ts';
 import { above, marksOf, rowsOf, type Mark, type Row } from '../projecttree.ts';
 import { nameIn, useWhole, useWidth } from '../review.ts';
 import { transcriptOf } from '../steady.ts';
@@ -76,25 +76,28 @@ function ProjectFiles({ session }: { readonly session: SessionState }) {
   const unsaved = useMemo(() => new Set(unsavedPaths.split('\n').flatMap((path) => (path === '' ? [] : [path, ...above(path)]))), [unsavedPaths]);
   const [query, setQuery] = useState('');
   const wanted = useDeferredValue(query.trim());
-  const [index, setIndex] = useState<Known | undefined>();
+  const [asked, setAsked] = useState<Known | undefined>();
+  const index = asked ?? namesIn(project);
   const finding = wanted !== '';
   useEffect(() => {
     if (!finding) return;
     let live = true;
-    void bridge.call('changes.index', project).then((found) => live && found !== undefined && setIndex(knownOf(found as Parameters<typeof knownOf>[0])), () => undefined);
+    void askNames(project).then((found) => live && found !== undefined && setAsked(found));
     return () => {
       live = false;
     };
   }, [finding, project]);
 
-  const rows = useMemo((): readonly Row[] => {
-    if (!finding) return rowsOf(known, open, marks);
-    if (index === undefined) return [];
+  // The tree by itself: what is being found leaves its rows, tens of thousands in one folder, as they are.
+  const treeRows = useMemo((): readonly Row[] => rowsOf(known, open, marks), [known, open, marks]);
+  const foundRows = useMemo((): readonly Row[] => {
+    if (!finding || index === undefined) return [];
     return filesFor(index, wanted, 200).map(({ path, folder }): Row => {
       const mark = marks.get(path);
       return { kind: folder ? 'folder' : 'file', path, name: path.slice(path.lastIndexOf('/') + 1), depth: 0, open: false, ...(mark === undefined ? {} : { mark }) } as Row;
     });
-  }, [finding, wanted, index, known, open, marks]);
+  }, [finding, wanted, index, marks]);
+  const rows = finding ? foundRows : treeRows;
   /** Where the keys are, when that is not the file shown. */
   const [stop, setStop] = useState<string | undefined>();
   const at = rows.findIndex((row) => row.path === (stop ?? picked));
@@ -146,6 +149,8 @@ function ProjectFiles({ session }: { readonly session: SessionState }) {
           placeholder={t('按名称查找文件')}
           value={query}
           spellCheck={false}
+          // The names are on their way before the first letter is typed.
+          onFocus={() => void askNames(project)}
           onChange={(event) => (setQuery(event.target.value), setStop(undefined))}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && query !== '') {

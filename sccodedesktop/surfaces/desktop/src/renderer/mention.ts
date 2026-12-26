@@ -109,9 +109,13 @@ export function takenBack(text: string, caret: number, mentions: readonly Mentio
 export interface Known {
   readonly paths: readonly string[];
   readonly low: readonly string[];
+  /** Where in each its own name begins. */
+  readonly names: Uint32Array;
   readonly folders: readonly { readonly path: string; readonly low: string; readonly files: number }[];
   /** When a file was last touched, in milliseconds. */
   readonly recent: ReadonlyMap<string, number>;
+  /** The same for each by its place, 0 where that is not known: asked of every file with every key. */
+  readonly touched: Float64Array;
 }
 
 export function knownOf(index: { readonly paths: string; readonly recent: readonly (readonly [string, number])[] }): Known {
@@ -126,7 +130,16 @@ export function knownOf(index: { readonly paths: string; readonly recent: readon
   for (const path of paths) count(own, path, 1);
   const folders = new Map<string, number>();
   for (const [path, n] of own) for (let at = path.length; at > 0; at = path.lastIndexOf('/', at - 1)) count(folders, path, n, at);
-  return { paths, low: paths.map((path) => path.toLowerCase()), folders: [...folders].map(([path, files]) => ({ path, low: path.toLowerCase(), files })), recent: new Map(index.recent) };
+  const low = paths.map((path) => path.toLowerCase());
+  const recent = new Map(index.recent);
+  return {
+    paths,
+    low,
+    names: Uint32Array.from(low, (path) => path.lastIndexOf('/') + 1),
+    folders: [...folders].map(([path, files]) => ({ path, low: path.toLowerCase(), files })),
+    recent,
+    touched: recent.size === 0 ? new Float64Array(paths.length) : Float64Array.from(paths, (path) => recent.get(path) ?? 0),
+  };
 }
 
 /** Whether the letters come in this order, however far apart. */
@@ -140,13 +153,12 @@ const inOrder = (text: string, letters: string): boolean => {
 };
 
 /** How well a path answers, 0 the best: by its own name first, then by where it is. */
-function rankOf(path: string, wanted: string): number | undefined {
+function rankOf(path: string, wanted: string, name = path.lastIndexOf('/') + 1): number | undefined {
+  if (path.startsWith(wanted, name)) return path.length === name + wanted.length ? 0 : 1;
   const at = path.indexOf(wanted);
   // Most paths do not hold it: nothing more is asked of them, for this is done to every file with every key.
   if (at < 0) return wanted.length > 1 && inOrder(path, wanted) ? 7 : undefined;
-  const name = path.lastIndexOf('/') + 1;
   const inName = path.indexOf(wanted, name);
-  if (inName === name) return path.length === name + wanted.length ? 0 : 1;
   if (at === 0) return path.length === wanted.length ? 0 : 2;
   if (inName > name) return /[^\p{L}\p{N}]/u.test(path[inName - 1]!) ? 3 : 4;
   return path.includes(`/${wanted}`) ? 5 : 6;
@@ -162,10 +174,15 @@ interface Ranked {
 const better = (a: Ranked, b: Ranked): number => a.rank - b.rank || (b.touched ?? 0) - (a.touched ?? 0) || a.path.length - b.path.length || (a.path < b.path ? -1 : 1);
 
 /** The best so many, in order; the others are held against the last of these and left: with one letter typed, every file answers. */
-function best(most: number): { add(one: Ranked): void; readonly all: readonly Ranked[] } {
+function best(most: number): { add(one: Ranked): void; /** Whether one like this is among them so far. */ takes(rank: number, touched: number, path: string): boolean; readonly all: readonly Ranked[] } {
   const all: Ranked[] = [];
   return {
     all,
+    takes(rank, touched, path) {
+      const last = all[most - 1];
+      if (last === undefined) return all.length < most;
+      return (rank - last.rank || (last.touched ?? 0) - touched || path.length - last.path.length || (path < last.path ? -1 : 1)) < 0;
+    },
     add(one) {
       if (all.length >= most && (most === 0 || better(one, all[most - 1]!) > 0)) return;
       let [low, high] = [0, all.length];
@@ -188,6 +205,31 @@ export interface Found {
   readonly touched?: number | undefined;
 }
 
+/**
+ * The files that answered to what was typed so far, by their places, for each beginning of it: with a letter more only
+ * those are looked through again, for whatever holds the longer words holds the shorter; with one less they are known.
+ */
+const answered = new WeakMap<Known, Map<string, readonly number[]>>();
+/** Longer than this, nothing is saved by keeping it. */
+const KEPT = 32;
+function filesWith(known: Known, wanted: string, see: (at: number, rank: number) => void): void {
+  const kept = answered.get(known) ?? new Map<string, readonly number[]>();
+  answered.set(known, kept);
+  for (const other of kept.keys()) if (!wanted.startsWith(other) && !other.startsWith(wanted)) kept.delete(other);
+  let from: readonly number[] | undefined;
+  for (let n = wanted.length; n > 0 && from === undefined; n -= 1) from = kept.get(wanted.slice(0, n));
+  const found: number[] = [];
+  const look = (at: number): void => {
+    const rank = rankOf(known.low[at]!, wanted, known.names[at]);
+    if (rank === undefined) return;
+    found.push(at);
+    see(at, rank);
+  };
+  if (from === undefined) for (let at = 0; at < known.low.length; at += 1) look(at);
+  else for (const at of from) look(at);
+  if (wanted.length <= KEPT) kept.set(wanted, found);
+}
+
 /** The files and folders that answer to it, the best first; with nothing typed, those touched last. */
 export function filesFor(known: Known, query: string, most: number): Found[] {
   const wanted = query.toLowerCase().replaceAll('\\', '/').replace(/^\.?\//, '');
@@ -199,9 +241,9 @@ export function filesFor(known: Known, query: string, most: number): Found[] {
   const asFolder = wanted.endsWith('/');
   const bare = asFolder ? wanted.slice(0, -1) : wanted;
   const found = best(most);
-  known.low.forEach((low, at) => {
-    const rank = rankOf(low, wanted);
-    if (rank !== undefined) found.add({ path: known.paths[at]!, touched: known.recent.get(known.paths[at]!), rank });
+  filesWith(known, wanted, (at, rank) => {
+    const path = known.paths[at]!;
+    if (found.takes(rank, known.touched[at]!, path)) found.add({ path, touched: known.recent.get(path), rank });
   });
   for (const folder of known.folders) {
     const rank = rankOf(folder.low, bare);

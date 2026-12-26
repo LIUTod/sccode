@@ -74,4 +74,27 @@ describe('the files that answer to a name', () => {
     expect(filesFor(many, 'module1999', 20)).toHaveLength(20);
     expect(performance.now() - began).toBeLessThan(400);
   });
+
+  it('typed letter by letter, taken back and typed otherwise, the answers are those of the words alone', () => {
+    const names = ['list', 'item', 'auth', 'session', 'token-refresh', 'Übersicht', '列表'];
+    const folders = ['', 'src/', 'src/routes/', 'packages/list/src/', 'docs/item-list/'];
+    const all = Array.from({ length: 3000 }, (_, i) => `${folders[i % 5]!}${names[i % 7]!}${i % 3 === 0 ? '' : String(i % 211)}/${names[(i * 5) % 7]!}${i % 4 === 0 ? '' : `-${String(i)}`}.${i % 2 === 0 ? 'ts' : 'md'}`);
+    const index = { paths: [...new Set(all)].join('\0'), recent: all.filter((_, i) => i % 97 === 0).map((path, i) => [path, 1000 - i] as const) };
+    const one = knownOf(index);
+    // As they are typed one after another: longer, shorter, another beginning, a folder, a slash, letters far apart.
+    const typed = ['l', 'li', 'lis', 'list', 'list-', 'list', 'lis', 'l', 'i', 'it', 'itm', 'itms', 'src/', 'src', 'src/l', 'src/list1', 'S', 'SE', 'se', 'srctok', 'srctokr', 'srcto', '列', '列表', './s', './sr', 'zzz', 'zz', 'ü', 'l'];
+    for (const words of typed) for (const most of [12, 200]) expect([words, filesFor(one, words, most)]).toEqual([words, filesFor(knownOf(index), words, most)]);
+  });
+
+  it('with a letter more, only what answered before is looked through', () => {
+    const paths = Array.from({ length: 50_000 }, (_, i) => `packages/p${String(i % 300)}/src/${i % 500 === 0 ? 'session' : 'module'}${String(i)}.ts`);
+    const read = knownOf({ paths: paths.join('\0'), recent: [] });
+    let looked = 0;
+    const known = { ...read, low: new Proxy(read.low, { get: (of, key, its) => ((looked += typeof key === 'string' && /^\d+$/.test(key) ? 1 : 0), Reflect.get(of, key, its) as unknown) }) };
+    filesFor(known, 'sess', 12);
+    expect(looked).toBe(50_000);
+    looked = 0;
+    expect(filesFor(known, 'session1', 12)).toHaveLength(12);
+    expect(looked).toBeLessThan(1000);
+  });
 });

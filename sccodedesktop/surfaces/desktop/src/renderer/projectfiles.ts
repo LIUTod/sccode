@@ -11,7 +11,7 @@ import { bridge } from './bridge.ts';
 import { giveBack } from './inputs.ts';
 import { keep, keptAt } from './kept.ts';
 import { live } from './live.ts';
-import { named } from './mention.ts';
+import { knownOf, named, type Known } from './mention.ts';
 import { above, entriesIn, sameEntries, type Entry } from './projecttree.ts';
 import { openTool, useAsking } from './review.ts';
 import type { SessionState } from './store.ts';
@@ -52,6 +52,24 @@ export function useFolders({ project, lines }: Of, open: ReadonlySet<string>): (
     if (project !== '' && missing.length > 0) void read(missing);
   }, [project, open]);
   return useMemo(() => (folder) => folders.get(`${project}\n${folder}`), [project, drawn]);
+}
+
+// ---------- every name in it, for finding one
+
+type Index = Parameters<typeof knownOf>[0];
+const names = new Map<string, { readonly paths: string; readonly known: Known }>();
+/** Every file of a project as last read: there at once, while it is asked for again. */
+export const namesIn = (project: string): Known | undefined => names.get(project)?.known;
+/** Every file of a project as it is now; none where that cannot be said. The same as before, it is the same object: nothing of it is made ready again. */
+export async function askNames(project: string): Promise<Known | undefined> {
+  const index = (await bridge.call('changes.index', project).catch(() => undefined)) as Index | undefined;
+  if (index === undefined) return undefined;
+  const had = names.get(project);
+  // The times are told in the order they were read in, which is another every time.
+  if (had?.paths === index.paths && had.known.recent.size === index.recent.length && index.recent.every(([path, at]) => had.known.recent.get(path) === at)) return had.known;
+  const known = knownOf(index);
+  names.set(project, { paths: index.paths, known });
+  return known;
 }
 
 interface Found {

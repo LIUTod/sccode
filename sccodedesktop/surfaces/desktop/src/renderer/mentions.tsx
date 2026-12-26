@@ -9,13 +9,13 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { NoteEntry } from '@sccode/session/protocol';
 
 import { projectOf } from './belongs.ts';
-import { bridge } from './bridge.ts';
 import { NOTE_NAMES } from './grown.ts';
 import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { draftOf, keepDraft, useDraft } from './inputs.ts';
-import { cut, filesFor, knownOf, named, namingAt, partsOf, put, standing, takenBack, without, type Known, type Mention, type MentionRow, type Naming } from './mention.ts';
+import { cut, filesFor, named, namingAt, partsOf, put, standing, takenBack, without, type Known, type Mention, type MentionRow, type Naming } from './mention.ts';
+import { askNames, namesIn } from './projectfiles.ts';
 import { actions, BENCH, getState } from './store.ts';
 import { Told } from './told.tsx';
 import { between, dayAndTime } from './when.ts';
@@ -23,8 +23,7 @@ import { between, dayAndTime } from './when.ts';
 const NONE: readonly Mention[] = [];
 const ICONS: Readonly<Record<Mention['kind'], IconName>> = { file: 'doc', folder: 'folder', session: 'clock', note: 'book' };
 
-/** What was known of a project the last time a list was open: shown at once, then again as it stands now. */
-const files = new Map<string, Known>();
+/** What was noted the last time a list was open: shown at once, then again as it stands now; the files too (`namesIn`). */
 const noted = new Map<string, readonly NoteEntry[]>();
 interface Around {
   readonly known: Known | undefined;
@@ -118,16 +117,11 @@ export function useMentions({ session, project, choosing, input, write, off }: {
   useEffect(() => {
     if (!open || (choosing !== undefined && project === '')) return;
     let live = true;
-    setAround({ known: files.get(project), notes: noted.get(project) ?? [] });
+    setAround({ known: namesIn(project), notes: noted.get(project) ?? [] });
     if (project !== '')
-      void bridge.call('changes.index', project).then(
-        (index) => {
-          if (index === undefined) return;
-          files.set(project, knownOf(index as Parameters<typeof knownOf>[0]));
-          if (live) setAround((now) => ({ ...now, known: files.get(project) }));
-        },
-        () => undefined,
-      );
+      void askNames(project).then((known) => {
+        if (live && known !== undefined) setAround((now) => (now.known === known ? now : { ...now, known }));
+      });
     void actions.ask({ kind: 'notes', ...(project === '' ? {} : { project }) }).then((answer) => {
       if (!('notes' in answer)) return;
       // What was noted last is what is meant most often.
