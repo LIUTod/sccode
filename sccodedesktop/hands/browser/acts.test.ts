@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { ActView, BrowserView } from './browsing.ts';
+import { VIEW } from './page.ts';
 import { answered, browserWorks, cleanUp, ref, until, world, type Answer, type World } from './testing.ts';
 
 const works = await browserWorks();
@@ -75,12 +76,13 @@ describe.skipIf(!works)('an act on a page, as it is told', () => {
     await its.call('drag', { ref: n('button "Card"'), right: 300, down: -100 });
     await over(views);
     const way = acts().slice(from).filter((act) => act.n !== acts()[from - 1]!.n);
-    expect(way[0]).toMatchObject({ x: 160, y: 420, box: { x: 100, y: 400, width: 120, height: 40 } });
+    // Brought to the middle of what is in view first.
+    expect(way[0]).toMatchObject({ x: 160, y: VIEW.height / 2, box: { x: 100, y: VIEW.height / 2 - 20, width: 120, height: 40 } });
     const held = way.filter((act) => act.down);
     expect(held.length).toBeGreaterThan(2);
     expect(held.every((act) => act.presses === 1)).toBe(true);
     for (const [at, act] of held.entries()) if (at > 0) expect(act.x).toBeGreaterThanOrEqual(held[at - 1]!.x);
-    expect(way.at(-1)).toMatchObject({ x: 460, y: 320, presses: 1, down: false, now: false });
+    expect(way.at(-1)).toMatchObject({ x: 460, y: VIEW.height / 2 - 100, presses: 1, down: false, now: false });
   }, 60_000);
 
   it('typing, choosing, keys, files and the wheel have their places too; the place of a list is all of it', async () => {

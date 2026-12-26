@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { BrowserView, BrowsingEvent, Look } from './browsing.ts';
-import type { Page } from './page.ts';
+import { VIEW, type Page } from './page.ts';
 import { answered, browserWorks, cleanUp, ref, serve, until, world, type World } from './testing.ts';
 
 const works = await browserWorks();
@@ -175,7 +175,7 @@ describe.skipIf(!works)('its picture', () => {
     expect(piled).toBeLessThanOrEqual(3);
     await pause(600);
     expect(pictures.length).toBe(piled);
-    expect(sizeOf(pictures[0]!.jpeg)).toEqual({ width: 640, height: 450 });
+    expect(sizeOf(pictures[0]!.jpeg)).toEqual({ width: 640, height: (640 * VIEW.height) / VIEW.width });
     browsing.drawn(pictures.at(-1)!.frame);
     expect(await until(() => pictures.length > piled)).toBe(true);
 
