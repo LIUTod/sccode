@@ -67,7 +67,10 @@ const keysApart = (): boolean =>
       const at = range.getBoundingClientRect();
       const its = part.getBoundingClientRect();
       const [left, right] = [Math.max(at.left, its.left), Math.min(at.right, its.right - Number.parseFloat(getComputedStyle(part).paddingRight))];
-      const clear = right <= left || right <= sign.left + 0.5 || left >= sign.right - 0.5 || at.bottom <= sign.top + 0.5 || at.top >= sign.bottom - 0.5;
+      // A step that comes is moved up from under the edge of its list, which cuts it off.
+      const list = part.closest('.st-steps')?.getBoundingClientRect() ?? at;
+      const [top, bottom] = [Math.max(at.top, list.top), Math.min(at.bottom, list.bottom)];
+      const clear = right <= left || bottom <= top || right <= sign.left + 0.5 || left >= sign.right - 0.5 || bottom <= sign.top + 0.5 || top >= sign.bottom - 0.5;
       if (!clear) console.warn(`under the key: “${part.textContent ?? ''}” ${String(Math.round(right))} from ${String(Math.round(sign.left))}`);
       return clear;
     });
