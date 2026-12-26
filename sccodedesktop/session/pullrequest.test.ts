@@ -10,7 +10,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { real } from '@sccode/hands';
 
 import { pageFor, pullRequests, siteOf } from './pullrequest.ts';
-import { repositories } from './repository.ts';
+import { repositories, type StandInFor } from './repository.ts';
 import { gitFolders, programOf, slashes } from './testing.ts';
 
 const made: string[] = [];
@@ -18,7 +18,7 @@ afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-function setup(tool?: { readonly signedIn: boolean; readonly fails?: string }) {
+function setup(tool?: { readonly signedIn: boolean; readonly fails?: string }, ssh?: StandInFor) {
   const root = real(mkdtempSync(join(tmpdir(), 'sccode-request-')));
   made.push(root);
   const bin = join(root, 'bin');
@@ -52,7 +52,7 @@ function setup(tool?: { readonly signedIn: boolean; readonly fails?: string }) {
   git('remote', 'add', 'origin', 'https://github.example.com/team/app.git');
   git('push', '-q', '-u', 'origin', 'main');
   git('switch', '-qc', 'fix/超时');
-  const repository = repositories({ env: async () => env });
+  const repository = repositories({ env: async () => env, ...(ssh === undefined ? {} : { tools: { ssh } }) });
   const asked = (): string => (existsSync(join(root, 'asked')) ? readFileSync(join(root, 'asked'), 'utf8') : '');
   return { root, project, git, commit, asked, body: () => readFileSync(join(root, 'body'), 'utf8'), requests: pullRequests(repository) };
 }
@@ -63,6 +63,12 @@ describe('where a repository lives, from its address', () => {
     expect(siteOf('ssh://git@code.example.com:2222/team/sub/app.git')).toEqual({ host: 'code.example.com', path: 'team/sub/app' });
     expect(siteOf('https://person:secret@gitlab.example.com/team/app/')).toEqual({ host: 'gitlab.example.com', path: 'team/app' });
     for (const none of ['/srv/app.git', '../app.git', 'C:\\work\\app', 'file:///srv/app.git']) expect(siteOf(none)).toBeUndefined();
+  });
+
+  it('the name a host has for ssh alone is not where its pages are', () => {
+    expect(siteOf('ssh://git@ssh.github.com:443/team/app.git')).toEqual({ host: 'github.com', path: 'team/app' });
+    expect(siteOf('ssh://git@altssh.gitlab.com:443/team/app.git')).toEqual({ host: 'gitlab.com', path: 'team/app' });
+    expect(siteOf('git@altssh.bitbucket.org:team/app.git')).toEqual({ host: 'bitbucket.org', path: 'team/app' });
   });
 
   it('the page each kind of host has for one, filled in', () => {
@@ -114,6 +120,30 @@ describe('a request to merge', () => {
     expect(await requests.look(project, 'origin')).toMatchObject({ by: 'page' });
     expect(await requests.open(project, { remote: 'origin', base: 'main', branch: 'fix/超时', title: 'One', body: '' })).toMatchObject({ ok: true, by: 'page', url: expect.stringContaining('https://github.example.com/team/app/compare/main...') as unknown });
     expect(asked()).not.toContain('pr create');
+  });
+
+  it('a remote by a name of the person’s own ssh settings: the host those lead to', async () => {
+    const asked: string[] = [];
+    const leads: Readonly<Record<string, string>> = { 'GitHub-Work': 'github.com', 'github.com-home': 'ssh.github.com', forge: 'forge' };
+    const { project, git, requests } = setup(undefined, async (args) => {
+      asked.push(args.join(' '));
+      const host = leads[args[1] ?? ''];
+      return host === undefined ? { code: 255 } : { code: 0, out: `host ${args[1]!}\r\nuser git\r\nhostname ${host}\r\nport 22\r\n` };
+    });
+    const hostOf = async (address: string): Promise<string | undefined> => {
+      git('remote', 'set-url', 'origin', address);
+      return (await requests.look(project, 'origin')).host;
+    };
+    expect(await hostOf('git@GitHub-Work:team/app.git')).toBe('github.com');
+    expect(await hostOf('ssh://git@github.com-home/team/app.git')).toBe('github.com');
+    expect(await requests.open(project, { remote: 'origin', base: 'main', branch: 'fix', title: 'One', body: '' })).toMatchObject({ by: 'page', url: 'https://github.com/team/app/compare/main...fix?expand=1&title=One' });
+    // Named in no settings, or ssh is not there: as it is written.
+    expect(await hostOf('forge:team/app.git')).toBe('forge');
+    expect(await hostOf('git@elsewhere:team/app.git')).toBe('elsewhere');
+    expect(asked).toEqual(['-G GitHub-Work', '-G github.com-home', '-G github.com-home', '-G forge', '-G elsewhere']);
+    // A whole name is the host's own, as is one that is not reached by ssh; one that begins with a dash would be read as a setting.
+    expect([await hostOf('git@code.example.com:team/app.git'), await hostOf('https://forge/team/app.git'), await hostOf('git@-oProxyCommand=x:team/app.git')]).toEqual(['code.example.com', 'forge', '-oproxycommand=x']);
+    expect(asked).toHaveLength(5);
   });
 
   it('a remote that is a folder has no pages', async () => {

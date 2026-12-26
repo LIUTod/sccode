@@ -84,6 +84,10 @@ const kindOf = (site: Site): Kind | undefined => KINDS.find(({ at }) => at.test(
 /** The command line tool there is for this host, by its name. */
 export const toolOf = (site: Site): string | undefined => kindOf(site)?.tool?.name;
 
+/** The names some hosts have for ssh alone, where its usual port is shut: there are no pages at those. */
+const FOR_SSH: ReadonlyMap<string, string> = new Map([['ssh.github.com', 'github.com'], ['altssh.gitlab.com', 'gitlab.com'], ['altssh.bitbucket.org', 'bitbucket.org']]);
+const hostNamed = (host: string): string => FOR_SSH.get(host.toLowerCase()) ?? host.toLowerCase();
+
 /** The host and the repository there that a remote's address names; undefined when it is on no host. */
 export function siteOf(address: string): Site | undefined {
   // `git@host:team/app.git`: a letter alone before the colon is a disk.
@@ -91,7 +95,7 @@ export function siteOf(address: string): Site | undefined {
   const long = /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^:/]+)(?::\d+)?\/(.+)$/.exec(address);
   const [, host, path] = long ?? short ?? [];
   if (host === undefined || path === undefined) return undefined;
-  return { host: host.toLowerCase(), path: path.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '') };
+  return { host: hostNamed(host), path: path.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '') };
 }
 
 /** An address longer than this is refused by some browsers and hosts. */
@@ -110,6 +114,9 @@ export function pageFor(site: Site, what: What, offered?: string): string | unde
 
 const lines = (ran: Ran): string[] => ran.out.toString('utf8').split('\n').map((line) => line.trim()).filter((line) => line !== '');
 const LOOK_MS = 15_000;
+const SSH_MS = 5_000;
+/** An address reached by ssh, at a name that is no host's: one word, or an end no name on the web has (`github.com-work`). */
+const OWN_NAME = /^(?:ssh:\/\/|(?!\w+:\/\/))(?:[^@/\\]+@)?([a-z\d][\w-]*|[a-z\d][\w.-]*\.(?!xn--)\w+[-_][\w-]*)[:/]/i;
 
 /** What looks at a project's remotes: its folder, git asked without running what the repository names, and where a remote is. */
 export function remotesOf(repository: Pick<Repositories, 'run'>): { placeOf(project: string): string; git(root: string, args: readonly string[]): Promise<Ran>; siteFor(root: string, remote: string): Promise<Site | undefined> } {
@@ -120,8 +127,17 @@ export function remotesOf(repository: Pick<Repositories, 'run'>): { placeOf(proj
       if (!isAbsolute(project)) throw new Error(`${project} is not a project folder`);
       return real(project);
     },
-    // The address as it is written, not as the person's settings turn it: those name how to reach the host, not the host.
-    siteFor: async (root, remote) => siteOf(lines(await git(root, ['config', '--get', `remote.${remote}.pushurl`]))[0] ?? lines(await git(root, ['config', '--get', `remote.${remote}.url`]))[0] ?? ''),
+    // The address as it is written, not as git's settings turn it: those name how to reach the host, not the host.
+    async siteFor(root, remote) {
+      const address = lines(await git(root, ['config', '--get', `remote.${remote}.pushurl`]))[0] ?? lines(await git(root, ['config', '--get', `remote.${remote}.url`]))[0] ?? '';
+      const site = siteOf(address);
+      const own = OWN_NAME.exec(address)?.[1];
+      if (site === undefined || own === undefined) return site;
+      // A name given in the person's settings for ssh (one for each account, mostly): ssh says where it leads, and connects to nothing.
+      const ran = await repository.run(homedir(), 'ssh', ['-G', own], { timeout: SSH_MS });
+      const host = lines(ran).map((line) => /^hostname ([\w.-]+)$/.exec(line)?.[1]).find((found) => found !== undefined);
+      return ran.code !== 0 || host === undefined ? site : { ...site, host: hostNamed(host) };
+    },
   };
 }
 
