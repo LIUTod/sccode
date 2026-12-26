@@ -14,6 +14,8 @@ import { pause, present, until, running, show, press, box, typeIn, setField, key
 import { actions, BENCH, getState } from './store.ts';
 
 export async function run(): Promise<void> {
+  // Nothing is walked: a start is measured from outside (`scripts/starts.mjs`).
+  if (bridge.selftestAreas[0] === 'none') return;
   // Steps and checks are named by ids; what they mean, in words, is in `selftest.mjs`, which makes the report.
   const titles = Object.assign({}, ...Object.values(AREA_WALKS).map((area) => area.titles)) as Record<string, string>;
   const { walk, steps } = walking(titles);
