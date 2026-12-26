@@ -1,6 +1,6 @@
 /** Outside services: a real server process over stdio, or HTTP, its tools as library entries, under the lock. */
 
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -597,6 +597,27 @@ describe('finding a command, on any system', () => {
     expect(commandPath('package.json', { PATH: `.${delimiter}` }, '/', 'linux')).toBeUndefined();
     expect(commandPath('npx', { Path: dir, PATHEXT: '.EXE;.CMD' }, '/', 'win32')).toBe(join(dir, 'npx.CMD'));
     expect(throughCmd('C:\\Program Files\\nodejs\\npx.cmd', ['-y', 'a b', 'x&calc', 'say "hi"'])).toEqual(['/d', '/s', '/c', '"C:\\Program^ Files\\nodejs\\npx.cmd ^"-y^" ^"a^ b^" ^"x^&calc^" ^"say^ \\^"hi\\^"^""']);
+  });
+
+  // On Windows itself such a name is not made by a test: here it is a link whose end may not be looked at, which `stat` and `readlink` answer the same way.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a program of the Windows store, by the name kept for it; not one that only leads to the store', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sccode-mcp-'));
+    made.push(dir);
+    const [apps, shut, later] = ['WindowsApps', 'Packages', 'later'].map((name) => join(dir, name)) as [string, string, string];
+    for (const folder of [apps, shut, later]) mkdirSync(folder);
+    symlinkSync(join(shut, 'python3.13.exe'), join(apps, 'py.exe'));
+    symlinkSync(join(shut, 'AppInstallerPythonRedirector.exe'), join(apps, 'python.exe'));
+    symlinkSync(join(dir, 'gone.exe'), join(apps, 'gone.exe'));
+    const find = (command: string, platform: string, ...path: string[]): string | undefined => commandPath(command, { Path: path.join(delimiter), PATHEXT: '.exe' }, '/', platform);
+    chmodSync(shut, 0o000);
+    try {
+      expect(find('py', 'win32', apps)).toBe(join(apps, 'py.exe'));
+      expect([find('python', 'win32', apps), find('gone', 'win32', apps), find('py.exe', 'linux', apps)]).toEqual([undefined, undefined, undefined]);
+      writeFileSync(join(later, 'python.exe'), '');
+      expect(find('python', 'win32', apps, later)).toBe(join(later, 'python.exe'));
+    } finally {
+      chmodSync(shut, 0o700);
+    }
   });
 
   it('of a process’s last words, the line that says most', () => {

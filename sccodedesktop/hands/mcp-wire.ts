@@ -6,7 +6,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readlinkSync, statSync } from 'node:fs';
 import { delimiter, extname, isAbsolute, join, resolve } from 'node:path';
 
 import { AGENT } from '@sccode/home/identity';
@@ -142,6 +142,12 @@ export function commandPath(command: string, env: Environment, cwd: string, plat
   const isFile = (path: string): boolean => {
     try {
       return statSync(path).isFile();
+    } catch (error) {
+      if (platform !== 'win32' || (error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    }
+    // The name Windows keeps for a program of its store starts it, and cannot be looked at. `python` has one also where there is no Python: it leads to the store.
+    try {
+      return !/[\\/]AppInstallerPythonRedirector\.exe$/i.test(readlinkSync(path));
     } catch {
       return false;
     }
