@@ -1060,8 +1060,11 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   const gone = await back();
   await step('sessions-usage-day-back', [['usage-day-back', () => gone && !present('.use-bars .seen') && all('.is-usage .part h4').at(-1)?.textContent === '近 30 天']]);
   document.querySelector<HTMLElement>('.use-bars')!.focus();
-  for (let n = 0; n < 4; n += 1) {
-    press('ArrowLeft');
+  // A pointer that happens to rest on the chart may take the day over: the keys go on from there.
+  const days = all('.use-bars > span');
+  for (let n = 0; n < 60 && !bar().matches('.on'); n += 1) {
+    const at = days.findIndex((day) => day.matches('.on'));
+    press(at >= 0 && at < days.indexOf(bar()) ? 'ArrowRight' : 'ArrowLeft');
     await pause(50);
   }
   press('Enter');

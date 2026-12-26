@@ -3,6 +3,7 @@ import { setPrefs } from '../prefs.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { openSessions } from '../sessionsview.ts';
 import { actions, getState } from '../store.ts';
+import { limit } from './card.ts';
 import { pause, present, press, setField, sizeTo, until, type AreaWalk } from './kit.ts';
 import { keepNumbers, watchFrames } from './smooth.ts';
 
@@ -131,7 +132,7 @@ export const walk: AreaWalk = {
       const whole = performance.now() - began;
       const seen = frames();
       await keepNumbers('import', { first: Math.round(first), whole: Math.round(whole), ...seen });
-      await step('import-long', [['import-long-first', () => first < 300], ['import-long-smooth', () => seen.long.max < 50], ['import-long-few', () => all('.col .msg').length < 80]]);
+      await step('import-long', [['import-long-first', () => first < 300], limit('import-long-smooth', `最長的一段 ${String(Math.round(seen.long.max))} 毫秒`, () => seen.long.max < 50), ['import-long-few', () => all('.col .msg').length < 80]]);
       chat.scrollTop = chat.scrollHeight;
       await until(() => text('[data-entry="i:end"]').includes('以上为导入的对话'), 5000);
       const last = /第 2400 处/.test(text('.col'));

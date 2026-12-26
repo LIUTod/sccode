@@ -352,7 +352,7 @@ describe.skipIf(!works)('a page that goes on to another while someone looks', ()
     const base = await serve({ '/': COUNTS('One'), '/two': COUNTS('Two', 100) });
     const { browsing, pictures } = windowAt(its, { size: { width: 500, height: 400, scale: 2 } });
     await browsing.visit(base);
-    const blind: number[] = [];
+    const blind: string[] = [];
     for (let n = 0; n < 24; n += 1) {
       const there = n % 2 === 0 ? 'Two' : 'One';
       // It moves, and is drawn finely once it rests: the next page comes about then.
@@ -364,7 +364,8 @@ describe.skipIf(!works)('a page that goes on to another while someone looks', ()
       await browsing.visit(`${base}${n % 2 === 0 ? '/two' : ''}`, 1);
       await until(() => browsing.view().pages[0]?.title === there);
       if (!(await seen(its, pictures))) {
-        blind.push(n);
+        // Whether the press never came to the page, or its picture not to the window.
+        blind.push(`${String(n)}: the page counts ${String(await browsing.page(1)!.run('document.getElementById("n").textContent'))}`);
         browsing.look('window', undefined);
         browsing.look('window', { width: 500, height: 400, scale: 2 });
       }
