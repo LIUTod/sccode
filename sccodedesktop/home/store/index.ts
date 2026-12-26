@@ -15,7 +15,7 @@ export { holderGone, nameThisProcess, startedAt, thisProcess, type Holder } from
 export { guardIn, letGo, takeLock } from './lock.ts';
 export { Busy, lastTurn, listSessions, mend, openWriter, readRecord, sessionFolder, sessionId, type LastTurn, type ReadRecord, type SessionFolder, type Writer, type WriterIo } from './records.ts';
 export { writeSecret } from './secret.ts';
-export { renameOver, renameOverSoon } from './over.ts';
+export { removeHeld, renameOver, renameOverSoon } from './over.ts';
 export { keepPrograms, knownPrograms, movePrograms } from './programs.ts';
 export { addRule, readRules, removeRule, type Rule, type RuleKind } from './rules.ts';
 export { openSearch, snippetOf, type Alike, type SaidBy, type Search, type SearchFound, type SearchHit, type SearchOptions, type SessionLine } from './search.ts';

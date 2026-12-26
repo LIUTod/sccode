@@ -38,12 +38,13 @@ export interface Goal {
   readonly before?: 'careful';
 }
 
-/** A goal set while a turn runs: it begins when that ends, in the place of the one there is. `held`: paused before it began. */
+/** A goal set while a turn runs: it begins when that ends, in the place of the one there is. `held`: paused before it began; `why`: by what, where it was not by a word on the goal itself. */
 export interface NextGoal {
   readonly text: string;
   readonly budget: GoalBudget;
   readonly auto?: boolean;
   readonly held?: true;
+  readonly why?: string;
   /** Set from the conversation, by the model. */
   readonly asked?: true;
 }

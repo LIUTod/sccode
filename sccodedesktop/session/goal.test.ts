@@ -588,6 +588,36 @@ describe('the person stops, or takes back', () => {
     }
   });
 
+  it('stopped, and then set going again, or another set, before the turn has ended: what was said last holds', async () => {
+    for (const [then, text] of [[(session: Session) => session.goalState('active'), 'First.'], [(session: Session) => session.setGoal('Second.', { turns: 2 }), 'Second.']] as const) {
+      let session!: Session;
+      ({ session } = setup([() => (session.stop(), then(session), said('Yes.')), () => said('On.'), () => said('On.')]));
+      session.setGoal('First.', { turns: 2 });
+      await settled(() => session.goal()?.state === 'out' && !session.running);
+      expect([session.goal()?.text, goalNews(session).length]).toEqual([text, text === 'First.' ? 2 : 3]);
+    }
+  });
+
+  it('the turn stopped after the model said the goal is done: it is done', async () => {
+    let session!: Session;
+    ({ session } = setup([() => said('', [library('goal.done', { summary: 'All there.' })]), () => (session.stop(), said('Done.'))]));
+    session.setGoal('Finish it.', { turns: 5 });
+    await settled(() => session.goal()?.state !== 'active' && !session.running);
+    expect(goals(session).at(-1)).toMatchObject({ state: 'done', why: 'All there.' });
+  });
+
+  it('a turn of the person\'s stopped while the goal waits on the model service: it does not go on when the time comes', async () => {
+    let session!: Session;
+    const made = setup([() => ({ failure: 'other', message: 'rate limited', transient: true, cost: {} }), () => (session.stop(), said('Yes.')), () => said('Going on.')], { waitBeforeRetry: () => 400 });
+    ({ session } = made);
+    session.setGoal('Finish it.', { turns: 5 });
+    await settled(() => !session.running && session.goal()?.resumeAt !== undefined);
+    await session.send('Look around.');
+    expect(session.goal()).toMatchObject({ state: 'paused', why: 'the person stopped it' });
+    await new Promise((wait) => setTimeout(wait, 700));
+    expect(made.requests).toHaveLength(2);
+  });
+
   it('the turn a goal was set in is undone while it runs: there is no goal', async () => {
     let session!: Session;
     let undone: Promise<unknown> | undefined;

@@ -36,6 +36,7 @@ import { looksByItself, meant } from './meant.ts';
 import { copyAt, lastNote } from './copies.ts';
 import { knowFolder } from './moved.ts';
 import { programsOf } from './programs.ts';
+import { goalFileIn, goalSaidIn } from './nextgoal.ts';
 import { setAside } from './notes.ts';
 import { foldersTo, projectNotesFile } from './prompt.ts';
 import { repositories, type RepositoriesSetup } from './repository.ts';
@@ -848,9 +849,16 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       }
       const turn = lastTurn(folder);
       if (turn === undefined) continue;
-      const cut = turn.ended === undefined || turn.ended === 'lost';
+      // What was said of the goal in the turn sccode stopped in, and the record does not have, is how it stands.
+      const said = existsSync(goalFileIn(folder.dir)) ? goalSaidIn(goalFileIn(folder.dir), readRecord(folder).lines) : undefined;
+      const goal = said?.goal ?? { state: turn.goal, resumeAt: turn.goalResumeAt };
+      const goes = said?.next === undefined ? goal.state === 'active' : said.next.held !== true;
+      const waits = said?.next === undefined && goal.state === 'paused' && goal.resumeAt !== undefined;
+      // A turn cut off that began while a goal was worked on is not gone on with once the goal is not to go on.
+      const over = turn.goalThen === 'active' && (goal.state !== 'active' || said?.next?.held === true);
+      const cut = (turn.ended === undefined || turn.ended === 'lost') && !over;
       // A goal waiting on the model service: opened, it waits on to its time (or goes on now, the time past).
-      if (!cut && turn.goal === 'paused' && turn.goalResumeAt !== undefined) {
+      if (!cut && waits) {
         try {
           openOne(id, undefined, true).left = true;
           carried.push(id);
@@ -870,8 +878,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
         }
         continue;
       }
-      // A goal being worked on, stopped between its turns (a restart, not a crash): it goes on with its next turn.
-      if (!cut && turn.goal === 'active') {
+      // A goal being worked on, stopped between its turns (a restart, not a crash): it goes on with its next turn; so does one that is to follow.
+      if (!cut && goes) {
         try {
           const entry = openOne(id, undefined, true);
           entry.left = true;
@@ -884,7 +892,19 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       }
       // Only a turn no one watched, cut off (still open, or mended as lost), and not itself carrying one on: a turn
       // the program stopped in twice is not tried a third time; the person's turns are theirs to pick up.
-      if (!cut || (turn.by !== 'schedule' && turn.by !== 'app') || turn.continues !== undefined) continue;
+      if (!cut || (turn.by !== 'schedule' && turn.by !== 'app') || turn.continues !== undefined) {
+        // Nothing goes on, by what was said of the goal: the record says so too once it has been opened.
+        if (said !== undefined && !goes && !waits) {
+          try {
+            const entry = openOne(id, undefined, true);
+            entry.left = true;
+            void leaves(entry);
+          } catch {
+            // Cannot be opened now: it is in the file until it can.
+          }
+        }
+        continue;
+      }
       if (turn.by === 'schedule' && allowance.held()) continue;
       try {
         const entry = openOne(id, undefined, true);

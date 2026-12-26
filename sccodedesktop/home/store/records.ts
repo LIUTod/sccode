@@ -62,6 +62,8 @@ export interface LastTurn {
   readonly stopped: string;
   /** How the session's goal stood, when the end of the record set one (`active`, `paused`, …). */
   readonly goal?: string;
+  /** How it stood as the turn began. */
+  readonly goalThen?: string;
   /** When a goal paused on the model service goes on by itself. */
   readonly goalResumeAt?: string;
   /** When the turn, cut off by the model service, goes on by itself: the person set it to (`set resume`). */
@@ -93,7 +95,7 @@ export function lastTurn(folder: SessionFolder, tail = 1 << 20): LastTurn | unde
 }
 
 function lastTurnIn(text: string): LastTurn | undefined {
-  let found: { n: number; by: TurnBy; continues?: number; ended?: TurnReason } | undefined;
+  let found: { n: number; by: TurnBy; goalThen?: string; continues?: number; ended?: TurnReason } | undefined;
   let stopped = '';
   let goal: string | undefined;
   let goalResumeAt: string | undefined;
@@ -111,7 +113,7 @@ function lastTurnIn(text: string): LastTurn | undefined {
       resumeAt = typeof value?.at === 'string' ? value.at : undefined;
     }
     if (!mends(line) && line.at > stopped) stopped = line.at;
-    if (line.kind === 'turn-start') found = { n: line.n, by: line.by, ...(line.continues === undefined ? {} : { continues: line.continues }) };
+    if (line.kind === 'turn-start') found = { n: line.n, by: line.by, ...(goal === undefined ? {} : { goalThen: goal }), ...(line.continues === undefined ? {} : { continues: line.continues }) };
     else if (line.kind === 'turn-end' && found !== undefined && line.n === found.n) found.ended = line.reason;
   }
   return found === undefined ? undefined : { ...found, stopped, ...(goal === undefined ? {} : { goal }), ...(goalResumeAt === undefined ? {} : { goalResumeAt }), ...(resumeAt === undefined ? {} : { resumeAt }) };

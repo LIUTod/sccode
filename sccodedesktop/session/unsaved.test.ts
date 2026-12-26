@@ -525,7 +525,7 @@ describe('a goal set in a turn that breaks at its record', () => {
     expect(session.goal()).toMatchObject({ text: 'Second.', state: 'paused', why: `the last turn failed: ${FULL}` });
     // Nowhere else until the record has it.
     const waits = join(session.folder.dir, 'next-goal.json');
-    expect(JSON.parse(readFileSync(waits, 'utf8'))).toMatchObject({ text: 'Second.' });
+    expect(JSON.parse(readFileSync(waits, 'utf8'))).toMatchObject({ goal: { text: 'Second.', state: 'paused' }, by: 'person' });
     disk.full = () => false;
     session.goalState('active');
     await until(() => session.goal()?.state === 'out' && !session.running);

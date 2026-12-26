@@ -43,7 +43,7 @@ import { sidesSpentSince, type AsideGround } from './side.ts';
 import { todoHand } from './todo.ts';
 import { give, put } from './give.ts';
 import { noticeSeed } from './grow.ts';
-import { keepNextGoal, nextGoalIn } from './nextgoal.ts';
+import { goalFileIn, goalSaidIn, keepGoalSaid } from './nextgoal.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
 import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal } from './goal.ts';
 import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, sectionsOf, systemText, type Section } from './prompt.ts';
@@ -574,7 +574,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const at = handing.findIndex((one) => one.text === line.text);
       if (at >= 0) handing.splice(at, 1);
     }
-    if (line.kind === 'set' && line.what === 'goal' && goalSoon === undefined) keepNextGoal(goalFile, undefined);
+    // It is told the last that was said, so nothing is left to tell.
+    if (line.kind === 'set' && line.what === 'goal') keepGoalSaid(goalFile, {}, line.line);
     // A member's result: from now on its spending is read from its record.
     emit({ kind: 'fact', line });
     written(line);
@@ -632,30 +633,58 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   }
   /** The goal (`goal.ts`), if any; one set while a turn runs, begun when it ends; the model's word on it, written then. */
   let goal: Goal | undefined = goalOf(settings['goal']);
-  const goalFile = join(folder.dir, 'next-goal.json');
-  let goalSoon: NextGoal | undefined = memberOf === undefined ? nextGoalIn(goalFile) : undefined;
-  const nextGoal = (next: NextGoal | undefined): void => {
-    if (next === goalSoon) return;
+  const goalFile = goalFileIn(folder.dir);
+  /** Said of them in a turn sccode stopped in (`nextgoal.ts`). */
+  const goalSaid = memberOf === undefined ? goalSaidIn(goalFile, writer.lines()) : undefined;
+  let goalSoon: NextGoal | undefined = goalSaid?.next;
+  /** What the record does not have of the two is in the file, both at once. */
+  const keepGoal = (): void => {
+    const owes = unwritten.find((one) => one.what === 'goal');
+    keepGoalSaid(goalFile, { ...(owes === undefined ? {} : { goal: owes.to as Goal, by: owes.by }), ...(goalSoon === undefined ? {} : { next: goalSoon }) }, writer.lines().at(-1)!.line);
+  };
+  const nextGoal = (next: NextGoal): void => {
     goalSoon = next;
-    // Begun, and the record not to be written now: it stays in the file until it is there (`taken`).
-    if (next !== undefined || !unwritten.some((one) => one.what === 'goal')) keepNextGoal(goalFile, next);
-    emit({ kind: 'goal-next', ...(next === undefined ? {} : { goal: next }) });
+    keepGoal();
+    emit({ kind: 'goal-next', goal: next });
+  };
+  /** No other is to follow any more. `also`: what is said of the one there is at the same time; the file has both at once. */
+  const noNext = (also: () => void): void => {
+    const was = goalSoon;
+    goalSoon = undefined;
+    also();
+    if (was === undefined) return;
+    keepGoal();
+    emit({ kind: 'goal-next' });
   };
   let verdict: { state: 'done' | 'blocked'; why: string } | undefined;
   /** Settings changed while a turn ran: written when it ends (`set` lives between turns). And those the record could not take. */
   const unwritten: { what: string; to: unknown; by: 'person' | 'app' }[] = [];
   const set = (what: string, to: unknown, by: 'person' | 'app' = 'person'): void => {
-    if (running !== undefined) return void unwritten.push({ what, to, by });
+    // Of a goal the record is told the last that was said, and that once.
+    const before = what === 'goal' ? unwritten.findIndex((one) => one.what === 'goal') : -1;
+    if (before >= 0) unwritten.splice(before, 1);
+    const owe = (): void => {
+      unwritten.push({ what, to, by });
+      if (what === 'goal') keepGoal();
+    };
+    if (running !== undefined || (what === 'goal' && goalSoon !== undefined)) return owe();
     try {
       write({ kind: 'set', what, to, by });
     } catch {
       // It holds all the same, and is written when it can be.
-      unwritten.push({ what, to, by });
+      owe();
       missing(refused);
     }
   };
   const writeSettings = (): void => {
-    for (; unwritten.length > 0; unwritten.shift()) write({ kind: 'set', ...unwritten[0]! });
+    for (let at = 0; at < unwritten.length; ) {
+      // A goal another is to take the place of is not told of any more: the other is, as it does.
+      if (unwritten[at]!.what === 'goal' && goalSoon !== undefined) at += 1;
+      else {
+        write({ kind: 'set', ...unwritten[at]! });
+        unwritten.splice(at, 1);
+      }
+    }
   };
 
   const confinement = setup.confinement ?? findConfinement();
@@ -1714,17 +1743,19 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (works === true && mode === next.before) changeMode('ask', 'app');
     else if (worked === true && works !== true && mode === 'ask') changeMode(was!.before!, 'app');
   };
-  /** The goal from here on; `why`: it waits for the person, for that. */
-  const startGoal = ({ text, budget, auto = false, held }: NextGoal, why?: string): void => {
+  /** The goal from here on; `broke`: it waits for the person, for that. */
+  const startGoal = ({ text, budget, auto = false, held, why }: NextGoal, broke?: string): void => {
     // Said of the one before it.
     verdict = undefined;
     // In place of one being worked on in its own mode: the person's own is the one before that.
     const own = goal?.state === 'active' ? (goal.before ?? mode) : mode;
-    setGoalTo({ text, budget, state: held === true || why !== undefined ? 'paused' : 'active', from: writer.lines().at(-1)!.line, ...(held === true || why === undefined ? {} : { why }), ...(auto && own === 'careful' ? { before: own } : {}) }, 'person');
-    nextGoal(undefined);
+    const because = held === true ? why : broke;
+    const next: Goal = { text, budget, state: held === true || broke !== undefined ? 'paused' : 'active', from: writer.lines().at(-1)!.line, ...(because === undefined ? {} : { why: because }), ...(auto && own === 'careful' ? { before: own } : {}) };
+    noNext(() => setGoalTo(next, 'person'));
   };
-  /** By a stop or an undo: a goal that would go on by itself, now or when its time comes, does not. */
+  /** By a stop or an undo, from that moment on: a goal that would go on by itself, now or when its time comes, does not; nor does one that is to follow. */
   const holdGoal = (): void => {
+    if (goalSoon !== undefined && goalSoon.held !== true) nextGoal({ ...goalSoon, held: true, why: STOPPED });
     if (!goesByItself(goal)) return;
     clearTimeout(wake);
     const { resumeAt: _at, waits: _waits, ...rest } = goal;
@@ -1747,20 +1778,20 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     void begin(goalNews(goal, use), 'app', 'app');
   };
   /**
-   * After a turn: a goal set during it begins; the model's word on the goal is written; a turn the person stopped
-   * pauses it, and so does one that failed or that the session's own budget ended (else the next would end at once).
-   * Gives whether a turn of the goal is to begin.
+   * After a turn: a goal set during it begins; the model's word on the goal is written; a turn that failed pauses it, and
+   * so does one that the session's own budget ended (else the next would end at once). What the person said of it, by a
+   * stop too, has held since they did (`goalState`, `holdGoal`). Gives whether a turn of the goal is to begin.
    */
   const afterTurn = (end: TurnEnd): boolean => {
     // Said of the goal of this turn: one set in its place, or set going again later, is not what it is about.
     const its = verdict;
     verdict = undefined;
     if (goalSoon !== undefined) {
-      // The person stopped the turn it was to follow: it is there, and waits for them, as words set for later do.
-      startGoal(goalSoon, end.reason === 'stopped' && !cutByClosing ? STOPPED : undefined);
+      startGoal(goalSoon);
       return goal?.state === 'active';
     }
-    if (goal === undefined || goal.state !== 'active') return false;
+    // The turn stopped after the model said so: it is said all the same.
+    if (goal === undefined || (goal.state !== 'active' && (its === undefined || goal.why !== STOPPED))) return false;
     // Reached again: the waits start over.
     if (end.reason !== 'failed' && (goal.waits ?? 0) > 0) {
       const { waits: _waits, ...rest } = goal;
@@ -1772,8 +1803,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
     // sccode closed in the middle of it: still being worked on, and taken up when it is opened again.
     if (end.reason === 'stopped' && cutByClosing) return false;
-    if (end.reason === 'stopped') holdGoal();
-    else if (end.reason === 'failed' && lastFailure?.transient === true) {
+    if (end.reason === 'failed' && lastFailure?.transient === true) {
       // Out of reach for now: it waits, longer each time, and goes on by itself; after MOST_WAITS, it waits for the person.
       const waits = goal.waits ?? 0;
       if (waits >= MOST_WAITS) {
@@ -2363,10 +2393,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       haltInside();
       pressed = running !== undefined;
       // Between its turns there is no turn to stop, but what goes on is the goal.
-      if (running === undefined) {
-        holdGoal();
-        session.goOnLater(false);
-      }
+      holdGoal();
+      if (running === undefined) session.goOnLater(false);
       // Members spend from this session's purse: a stop stops them too.
       crew?.stop();
     },
@@ -2457,19 +2485,20 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     goalState(state, because) {
       // The turn it waited for is over: sccode stopped in it.
       if (goalSoon !== undefined && running === undefined) startGoal(goalSoon);
-      if (goalSoon !== undefined) {
-        // Not begun yet, it is the one meant; ended, neither it nor the one it was to take the place of goes on.
-        const { held: _held, ...next } = goalSoon;
-        nextGoal(state === 'ended' ? undefined : state === 'paused' ? { ...next, held: true } : next);
-        if (state !== 'ended') return;
+      if (goalSoon !== undefined && state !== 'ended') {
+        // Not begun yet, it is the one meant.
+        const { held: _held, why: _why, ...next } = goalSoon;
+        nextGoal(state === 'paused' ? { ...next, held: true } : next);
+        return;
       }
-      if (goal === undefined) return;
-      if (state !== goal.state || goal.resumeAt !== undefined) {
+      // Ended, neither the one to follow goes on nor the one it was to take the place of.
+      noNext(() => {
+        if (goal === undefined || (state === goal.state && goal.resumeAt === undefined)) return;
         // The person's word: any waiting on the model service is over, and its count starts again.
         clearTimeout(wake);
         const { why: _why, resumeAt: _at, waits: _waits, ...rest } = goal;
         setGoalTo({ ...rest, state, ...(because === undefined ? {} : { why: because }) }, because === undefined ? 'person' : 'app');
-      }
+      });
       if (state === 'active') goalTurn();
     },
     restGoal(rests) {
@@ -2521,8 +2550,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (turn !== undefined) controller?.abort();
       haltInside();
       // Nothing is to begin by itself on what is taken back: not a goal, nor one asked for in the turn at work.
-      if (goalSoon?.asked === true) nextGoal(undefined);
-      holdGoal();
+      if (goalSoon?.asked === true) noNext(holdGoal);
+      else holdGoal();
       const before = undoing;
       let done!: () => void;
       undoing = new Promise<void>((resolve) => (done = resolve));
@@ -2638,6 +2667,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (told !== undefined && !writer.lines().some((line) => line.kind === 'said' && line.who === 'app' && line.text?.includes(`Background job ${job.id} `) === true)) news.push({ text: told, wake: false, call: job.id });
   }
   for (const one of crew?.untold() ?? []) news.push({ ...one, wake: false });
+  // What was said of the goal in the turn sccode stopped in holds. One that is to follow and go on begins once that turn has been gone on with, or is not to be (`Host.carryOn`).
+  if (goalSaid?.goal !== undefined) setGoalTo(goalSaid.goal, goalSaid.by ?? 'person');
+  if (goalSoon?.held === true) startGoal(goalSoon);
   shell.jobs.onEnd((job, told) => {
     try {
       endInside(job.id);
