@@ -1,5 +1,6 @@
 import { bridge } from '../bridge.ts';
 import { showPart } from '../extending.ts';
+import { growth } from '../growth.ts';
 import { showMemory } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { openSettings } from '../settings/nav.ts';
@@ -137,6 +138,7 @@ export const walk: AreaWalk = {
     'growth-english-line': '每步都有英文',
     'growth-english-ways': '英文：工作方式',
     'growth-said-opens': '點原話：打開那個會話，停在說那句話的地方',
+    'growth-said-there': '那句原話在變更記錄裡',
     'growth-session-open': '會話打開了',
   },
   async run({ step, failed }) {
@@ -285,17 +287,22 @@ export const walk: AreaWalk = {
     await until(() => !present('.panel'), 3000);
 
     // The line of steps.
+    // As it is told anew: until then the list last looked at stands there, as far back as that one was opened.
     const line = async (): Promise<void> => {
+      const last = growth.get().steps;
       showMemory('grown');
-      await until(() => present('.g-step'), 8000);
+      await until(() => growth.get().steps !== last && steps().length > 0 && steps().length === growth.get().steps?.length, 8000);
+    };
+    /** Further back until it is there, however much was changed since. */
+    const backTo = async (there: () => boolean): Promise<void> => {
+      for (let most = 10; most > 0 && !there() && buttonIn('.panel', '更早的变更') !== undefined; most -= 1) {
+        const shown = steps().length;
+        buttonIn('.panel', '更早的变更')?.click();
+        await until(() => steps().length > shown, 5000);
+      }
     };
     await line();
-    // To its beginning, however much was changed since.
-    for (let most = 10; most > 0 && buttonIn('.panel', '更早的变更') !== undefined; most -= 1) {
-      const there = steps().length;
-      buttonIn('.panel', '更早的变更')?.click();
-      await until(() => steps().length > there, 5000);
-    }
+    await backTo(() => false);
     await step('growth-line', [
       ['growth-line-kinds', () => ['seed', 'skill', 'note', 'tidy', 'aside', 'schedule', 'began'].every((kind) => stepOf(kind) !== undefined)],
       ['growth-line-kept', () => stepOf('seed', '试用后保留 · 撤销、停止、更正占比 10% → 3%') !== undefined],
@@ -487,11 +494,13 @@ export const walk: AreaWalk = {
     // The person's words open where they were said.
     await line();
     const saidIn = (): HTMLButtonElement | null | undefined => stepOf('note', '回答时先说结论')?.querySelector<HTMLButtonElement>('.g-said');
-    await until(() => saidIn() != null, 8000);
+    await backTo(() => saidIn() != null);
+    const found = saidIn() != null;
+    if (!found) console.warn(`growth: the words to press are in none of the ${String(steps().length)} changes, the last of which is: ${steps().at(-1)?.textContent ?? 'none'}`);
     saidIn()?.click();
-    const opened = await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined, 8000);
+    const opened = found && (await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined, 8000));
     press('Escape');
-    await step('growth-said-opens', [['growth-session-open', () => opened]]);
+    await step('growth-said-opens', [['growth-said-there', () => found], ['growth-session-open', () => opened]]);
     await actions.newSession(getState().projects[0] ?? '');
   },
 };
