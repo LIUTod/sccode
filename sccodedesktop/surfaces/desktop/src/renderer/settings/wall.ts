@@ -184,7 +184,7 @@ async function copied(plain: Plain, back: Backing): Promise<boolean> {
   const sharp = Math.ceil(window.innerWidth * window.devicePixelRatio);
   const { canvas } = treated(plain.image, back, Math.min(plain.image.naturalWidth, back.blur >= SOFT_FROM ? SOFT : Math.max(sharp, SOFT)), false);
   const drawn = await createImageBitmap(canvas);
-  const blob = await offPage('drawn', { drawn }, [drawn]);
+  const blob = await offPage('drawn', { drawn, type: 'image/jpeg' }, [drawn]);
   if (blob === undefined) return false;
   const url = URL.createObjectURL(blob);
   await picture(url);

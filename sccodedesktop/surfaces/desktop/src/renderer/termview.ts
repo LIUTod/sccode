@@ -12,6 +12,7 @@ import type { ITheme, Terminal } from '@xterm/xterm';
 
 import { bridge } from './bridge.ts';
 import type { TerminalEngine } from './engines/terminal.ts';
+import { copiedAnew } from './picturecopy.ts';
 import { openPage } from './saved.ts';
 import { cleanPaste, keyFor, typedByHand, wheelGoes, type TermKey } from './termkeys.ts';
 import type { Follow, Told } from './terminals.ts';
@@ -293,7 +294,9 @@ export class TermView {
     if (typeof text === 'string') this.put(text);
   }
   async copy(): Promise<void> {
-    if (this.term.hasSelection()) await bridge.call('terminal.copy', this.term.getSelection());
+    if (!this.term.hasSelection()) return;
+    copiedAnew();
+    await bridge.call('terminal.copy', this.term.getSelection());
   }
   focus(): void {
     this.term.focus();

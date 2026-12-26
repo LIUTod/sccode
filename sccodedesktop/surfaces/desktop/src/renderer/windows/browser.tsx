@@ -18,6 +18,7 @@ import { Icon } from '../icons.tsx';
 import { useLate } from '../late.ts';
 import { keyInput, modifiersOf, ownKey, placed, type Own } from '../pagehands.ts';
 import { chooseEngine, deed, drawn, ENGINES, failureOf, input, nameOf, onPicture, pages, remember, useBrowser, visit, watch, type BrowserView, type PageView, type StepView } from '../pages.ts';
+import { copiedAnew } from '../picturecopy.ts';
 import { causeOf } from '../problems.ts';
 import { showConversation } from '../panels.tsx';
 import { openPage, showPlace } from '../saved.ts';
@@ -682,7 +683,9 @@ function Stage({ page, view, session, own, onRoom, onOwn, onPicked }: { readonly
   const composing = useRef(false);
   const copy = async (what: 'copy' | 'cut'): Promise<void> => {
     const { text } = await send({ what });
-    if (text !== undefined && text !== '') await bridge.call('browser.copy', text);
+    if (text === undefined || text === '') return;
+    copiedAnew();
+    await bridge.call('browser.copy', text);
   };
   const down = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (composing.current || event.nativeEvent.isComposing) return;

@@ -12,6 +12,7 @@ import { drawing } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { DIAGRAM_TALL, diagramKind, diagramView, diagramWidth, standaloneSvg, type DiagramKind } from './md.ts';
+import { offPage } from './offpage.ts';
 import { putPicture } from './picturecopy.ts';
 import { saveText } from './saved.ts';
 
@@ -81,15 +82,27 @@ function alone(drawing: Drawing, at: HTMLElement): string {
 }
 
 /** Puts the drawing on the clipboard as a picture. Gives whether it is there. */
-async function copyPicture(drawing: Drawing, at: HTMLElement): Promise<boolean> {
+function copyPicture(drawing: Drawing, at: HTMLElement): Promise<boolean> {
   const picture = new Image();
   picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(alone(drawing, at))}`;
-  await picture.decode();
-  const made = (width: number, height: number): Promise<Blob | null> => {
+  const there = picture.decode();
+  // The file is made in the page's worker: here it would be made in an idle moment, which a busy page has seconds later.
+  const made = async (width: number, height: number, over: AbortSignal): Promise<Blob | null> => {
+    await there;
     const canvas = document.createElement('canvas');
     [canvas.width, canvas.height] = [width, height];
     canvas.getContext('2d')?.drawImage(picture, 0, 0, width, height);
-    return new Promise((done) => canvas.toBlob(done, 'image/png'));
+    try {
+      // Twice at one size: a worker that breaks has taken the drawing with it, and from then on the work is done here.
+      for (let turn = 0; turn < 2; turn += 1) {
+        const drawn = await createImageBitmap(canvas);
+        const file = await offPage('drawn', { drawn, type: 'image/png' }, [drawn], over);
+        if (file !== undefined) return file;
+      }
+    } catch {
+      // Not drawn at that size, or not waited for any more.
+    }
+    return null;
   };
   return putPicture(drawing.width, drawing.height, made, (blob) => navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]));
 }

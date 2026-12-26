@@ -80,8 +80,11 @@ async function documents({ step }: Walk): Promise<void> {
 
   show('.md .diagram');
   await step('answer-diagram', [['answer-diagram-drawn', () => present('.md .diagram-art svg')], ['answer-diagram-bad', () => present('.md .diagram .dstate.bad') && present('.md .diagram .line.bad')]]);
-  one<HTMLButtonElement>('.md .diagram .code-head .icon[aria-label="放大"]')?.click();
-  await until(() => present('.diagram-view'), 3000);
+  const enlarge = async (): Promise<void> => {
+    one<HTMLButtonElement>('.md .diagram .code-head .icon[aria-label="放大"]')?.click();
+    await until(() => present('.diagram-view'), 3000);
+  };
+  await enlarge();
   await step('answer-viewer', [['answer-viewer-reached', () => whole('.diagram-view') && clearOfSystem('.diagram-view-head > span')], ['answer-viewer-fits', () => { const [art, canvas] = [one('.diagram-view-art')?.getBoundingClientRect(), one('.diagram-view-canvas')?.getBoundingClientRect()]; return art !== undefined && canvas !== undefined && art.top >= canvas.top && art.bottom <= canvas.bottom; }]]);
   const canvas = one('.diagram-view-canvas');
   const middle = canvas?.getBoundingClientRect() ?? new DOMRect();
@@ -107,6 +110,9 @@ async function documents({ step }: Walk): Promise<void> {
   one<HTMLButtonElement>('[data-act="export-svg"]')?.click();
   const exported = await until(() => (one('.notices')?.textContent ?? '').includes('已导出到'), 5000);
   const clipboard = ownClipboard();
+  // A page that draws without rest has no idle moment, and only in one does its own thread make a file of a canvas.
+  const onPage = HTMLCanvasElement.prototype.toBlob;
+  HTMLCanvasElement.prototype.toBlob = () => undefined;
   const copies = (): string => one('[data-act="copy-picture"]')?.textContent ?? '';
   const asked = performance.now();
   one<HTMLButtonElement>('[data-act="copy-picture"]')?.click();
@@ -114,13 +120,29 @@ async function documents({ step }: Walk): Promise<void> {
   const taken = [copies(), ...clipboard.copied];
   console.warn(`answer: the diagram as a picture: ${copies()} after ${(performance.now() - asked).toFixed(0)} ms`);
   await until(() => copies() === '复制为图片', 3000);
+  // Words copied while the picture is still made stay; the large view closed at once, the picture comes all the same.
+  one<HTMLButtonElement>('[data-act="copy-picture"]')?.click();
+  one<HTMLButtonElement>('.codeblock:has(.of-diff) .code-head .icon')?.click();
+  await until(() => copies() === '未能复制', 5000);
+  const stayed = clipboard.copied.length === 2 && typeof clipboard.copied[1] === 'string' && copies() === '未能复制';
+  one<HTMLButtonElement>('[data-act="copy-picture"]')?.click();
+  press('Escape');
+  await until(() => !present('.diagram-view') && clipboard.copied.length > 2, 5000);
+  const came = clipboard.copied[2] instanceof Blob && !present('.diagram-view');
+  await enlarge();
+  const anew = copies() === '复制为图片';
   clipboard.takes = false;
+  const again = performance.now();
   one<HTMLButtonElement>('[data-act="copy-picture"]')?.click();
   await until(() => copies() === '未能复制', 5000);
+  console.warn(`answer: the same, refused: ${copies()} after ${(performance.now() - again).toFixed(0)} ms`);
+  HTMLCanvasElement.prototype.toBlob = onPage;
   await step('answer-viewer-copied', [
     ['answer-exported', () => exported],
     ['answer-picture-there', () => taken[0] === '已复制' && taken[1] instanceof Blob && taken[1].type === 'image/png' && taken[1].size > 1000],
-    ['answer-picture-refused', () => copies() === '未能复制' && clipboard.copied.length === 1],
+    ['answer-picture-refused', () => copies() === '未能复制' && clipboard.copied.length === 3],
+    ['answer-picture-last', () => stayed],
+    ['answer-picture-closed', () => came && anew],
   ]);
   one<HTMLButtonElement>('.diagram-view-head .text')?.click();
   await step('answer-viewer-source', [['answer-source', () => (one('.diagram-view-source')?.textContent ?? '').startsWith('flowchart TD')]]);
@@ -376,7 +398,7 @@ export const walk: AreaWalk = {
     'answer-code': '代碼塊：語言和文件名；diff 只有複製；折疊的內容打開', 'answer-fade-gone': '滾到頭不再漸隱', 'answer-diff-named': 'diff 寫著文件名，沒有換行按鈕', 'answer-details-open': '折疊的內容跨幾塊也在裡面',
     'answer-diagram': '流程圖：畫出來的和畫不出來的', 'answer-diagram-drawn': '畫出來了', 'answer-diagram-bad': '寫明原因，標出那一行',
     'answer-viewer': '流程圖鋪滿窗口：先適合窗口', 'answer-viewer-reached': '標題和按鈕不被系統的按鈕壓住，點得到', 'answer-viewer-fits': '整張在畫布裡', 'answer-viewer-moved': '滾輪縮放、拖動平移', 'answer-wheel-zooms': '滾輪放大', 'answer-wheel-point': '指著的那一點不動', 'answer-drag-moves': '拖多少走多少',
-    'answer-viewer-copied': '複製為圖片：剪貼板收下了一次，拒絕了一次', 'answer-picture-there': '收下時寫著已複製，那裡是一張圖片', 'answer-picture-refused': '拒絕時寫著未能複製',
+    'answer-viewer-copied': '複製為圖片：剪貼板收下了一次，拒絕了一次', 'answer-picture-there': '頁面一直忙着也收得下：寫著已複製，那裡是一張圖片', 'answer-picture-refused': '拒絕時寫著未能複製', 'answer-picture-last': '圖片還在做時又複製了文字：剪貼板裡留著文字', 'answer-picture-closed': '按下後馬上關掉大圖：圖片照樣收到，再打開時按鈕是原來的字',
     'answer-copy-refused': '代碼的複製按鈕：剪貼板拒絕', 'answer-copy-said': '按鈕那裡寫著未能複製', 'answer-copy-taken': '代碼的複製按鈕：剪貼板收下', 'answer-copy-there': '寫著已複製，內容在剪貼板裡',
     'answer-exported': '導出 SVG 之後寫著導出到哪裡',
     'answer-link': '點一個不是網頁的鏈接：寫明沒打開', 'answer-link-said': '寫著原因和地址', 'answer-link-quiet': '點網頁的鏈接，什麼都不寫', 'answer-link-narrow': '沒打開的鏈接：380 寬、淺色、英文',

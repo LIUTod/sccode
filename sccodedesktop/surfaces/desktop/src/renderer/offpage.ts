@@ -17,7 +17,7 @@ export interface OffWork {
   /** A picture of the person's, as a wallpaper is kept. */
   wallpaper: { readonly ask: { readonly picture: Blob }; readonly given: WallpaperMade };
   /** What the page has drawn, as a file; undefined when it cannot be made one. */
-  drawn: { readonly ask: { readonly drawn: ImageBitmap }; readonly given: Blob | undefined };
+  drawn: { readonly ask: { readonly drawn: ImageBitmap; readonly type: 'image/png' | 'image/jpeg' }; readonly given: Blob | undefined };
   /** A picture too large for the model services, smaller; undefined when it cannot be drawn. */
   lighter: { readonly ask: { readonly picture: Blob; readonly size: { readonly width: number; readonly height: number }; readonly heaviest: number }; readonly given: Blob | undefined };
 }
@@ -53,13 +53,16 @@ function start(): Worker | null {
   }
 }
 
-/** `moved`: what of it goes over for good, not copied: a picture that is copied is read back from the graphics card first, and holds the page up. */
-export function offPage<K extends OffKind>(kind: K, ask: OffWork[K]['ask'], moved: readonly Transferable[] = []): Promise<OffWork[K]['given']> {
+/** `over`: it is not waited for any more, and what comes of it is let go. `moved`: what of it goes over for good, not copied: a picture that is copied is read back from the graphics card first, and holds the page up. */
+export function offPage<K extends OffKind>(kind: K, ask: OffWork[K]['ask'], moved: readonly Transferable[] = [], over?: AbortSignal): Promise<OffWork[K]['given']> {
   worker ??= worker === null ? null : start();
   if (worker === null) return Promise.resolve().then(() => here(kind, ask) as OffWork[K]['given']);
   const id = (asked += 1);
-  return new Promise((done) => {
+  return new Promise((done, stop) => {
     waiting.set(id, { done: done as (given: unknown) => void, kind, ask });
+    over?.addEventListener('abort', () => {
+      if (waiting.delete(id)) stop(over.reason);
+    });
     worker!.postMessage({ id, kind, ask }, [...moved]);
   });
 }

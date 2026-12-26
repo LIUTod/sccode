@@ -1,5 +1,5 @@
 /**
- * Pictures of the person's drawn at another size, and made files again. It is work for the page's worker (`offpage.ts`):
+ * Pictures of the person's drawn at another size, and what the page has drawn, made files. It is work for the page's worker (`offpage.ts`):
  * on its own thread a page makes a file of a canvas only in its idle moments, which a busy one has seconds later.
  */
 
@@ -31,9 +31,9 @@ function fileOf(from: ImageBitmap, width: number, height: number, how: { readonl
 }
 
 /** What the page has drawn, as a file; undefined when it cannot be made one. */
-export async function fileOfDrawn(drawn: ImageBitmap): Promise<Blob | undefined> {
+export async function fileOfDrawn(drawn: ImageBitmap, type: 'image/png' | 'image/jpeg'): Promise<Blob | undefined> {
   try {
-    return await fileOf(drawn, drawn.width, drawn.height, { type: 'image/jpeg', quality: 0.94 });
+    return await fileOf(drawn, drawn.width, drawn.height, type === 'image/png' ? { type } : { type, quality: 0.94 });
   } catch {
     return undefined;
   } finally {

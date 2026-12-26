@@ -13,19 +13,51 @@ export const pictureSize = (width: number, height: number, scale: number): reado
   return [side(width), side(height)];
 };
 
-/** Makes it and puts it there. `made`: the picture at that size, null when the page gives none. Gives whether it is there now. */
-export async function putPicture(width: number, height: number, made: (width: number, height: number) => Promise<Blob | null>, put: (picture: Blob) => Promise<void>): Promise<boolean> {
-  let scale = pictureScale(width, height);
-  for (let turn = 0; turn <= HALVINGS; turn += 1, scale /= 2) {
-    const picture = await made(...pictureSize(width, height, scale));
-    if (picture === null) continue;
-    try {
-      await put(picture);
-      return true;
-    } catch (error) {
-      // Refused to this page: a smaller one would be too.
-      if (error instanceof Error && error.name === 'NotAllowedError') return false;
+/** So long it is waited for; then it is said that it is not there, and it does not come any more. */
+export const MOST_MS = 10_000;
+
+let latest = 0;
+/** Something is put on the clipboard now. What is copied last is what stays there: a picture still being made does not take its place. */
+export const copiedAnew = (): void => void (latest += 1);
+
+/**
+ * Makes it and puts it there. `made`: the picture at that size, null when the page gives none; `over`: it is not waited
+ * for any more. Gives whether it is there now.
+ */
+export async function putPicture(width: number, height: number, made: (width: number, height: number, over: AbortSignal) => Promise<Blob | null>, put: (picture: Blob) => Promise<void>, most = MOST_MS): Promise<boolean> {
+  copiedAnew();
+  const [mine, over] = [latest, new AbortController()];
+  const wanted = (): boolean => mine === latest && !over.signal.aborted;
+  const making = async (): Promise<boolean> => {
+    let scale = pictureScale(width, height);
+    for (let turn = 0; turn <= HALVINGS && wanted(); turn += 1, scale /= 2) {
+      const picture = await made(...pictureSize(width, height, scale), over.signal);
+      if (picture === null) continue;
+      if (!wanted()) return false;
+      try {
+        await put(picture);
+        return true;
+      } catch (error) {
+        // Refused to this page: a smaller one would be too.
+        if (error instanceof Error && error.name === 'NotAllowedError') return false;
+      }
     }
+    return false;
+  };
+  // What the person copies by the keys meanwhile.
+  const page = typeof document === 'undefined' ? undefined : document;
+  for (const how of ['copy', 'cut'] as const) page?.addEventListener(how, copiedAnew, true);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((done) => {
+    timer = setTimeout(() => {
+      over.abort();
+      done(false);
+    }, most);
+  });
+  try {
+    return await Promise.race([making(), late]);
+  } finally {
+    clearTimeout(timer);
+    for (const how of ['copy', 'cut'] as const) page?.removeEventListener(how, copiedAnew, true);
   }
-  return false;
 }

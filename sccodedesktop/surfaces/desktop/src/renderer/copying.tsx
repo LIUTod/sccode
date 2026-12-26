@@ -1,12 +1,14 @@
 /** Putting text on the clipboard, and what a key that copies says of it: that it is there, or that it is not. */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
+import { copiedAnew } from './picturecopy.ts';
 
 /** Puts text on the clipboard; the page's own way when the clipboard interface refuses or is not there. Gives whether it is there now. */
 export async function copyText(text: string): Promise<boolean> {
+  copiedAnew();
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -41,7 +43,13 @@ export function useCopied(): { readonly how: Copied | undefined; readonly take: 
     const timer = setTimeout(() => setLast(undefined), SAID_MS[last.how]);
     return () => clearTimeout(timer);
   }, [last]);
-  const take = useCallback((asked: Promise<boolean>): void => void asked.catch(() => false).then((done) => setLast({ how: done ? 'copied' : 'failed' })), []);
+  const asks = useRef(0);
+  const take = useCallback((asked: Promise<boolean>): void => {
+    const mine = (asks.current += 1);
+    void asked.catch(() => false).then((done) => {
+      if (mine === asks.current) setLast({ how: done ? 'copied' : 'failed' });
+    });
+  }, []);
   return { how: last?.how, take };
 }
 

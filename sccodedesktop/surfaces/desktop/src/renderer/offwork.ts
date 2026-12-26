@@ -12,7 +12,7 @@ const WORK: { readonly [K in OffKind]: (ask: OffWork[K]['ask']) => Given<K> } = 
   colour: ({ text, language }) => colouredLines(text, language)?.join('\n'),
   diff: ({ before, after }) => lineDiff(before, after),
   wallpaper: ({ picture }) => wallpaperOf(picture),
-  drawn: ({ drawn }) => fileOfDrawn(drawn),
+  drawn: ({ drawn, type }) => fileOfDrawn(drawn, type),
   lighter: ({ picture, size, heaviest }) => lighter(picture, size, heaviest),
 };
 

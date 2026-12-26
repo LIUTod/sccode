@@ -88,15 +88,20 @@ describe('the page’s worker', () => {
     expect(await answered(3)).toBeUndefined();
   });
 
-  it('makes a file of what the page has drawn, and lets go of the drawing; undefined when it cannot', async () => {
+  it('makes a file of what the page has drawn, of the kind asked for, and lets go of the drawing; undefined when it cannot', async () => {
     const close = vi.fn();
-    ask({ id: 1, kind: 'drawn', ask: { drawn: { width: 960, height: 600, close } } });
+    ask({ id: 1, kind: 'drawn', ask: { drawn: { width: 960, height: 600, close }, type: 'image/jpeg' } });
     expect(await answered(1)).toMatchObject({ type: 'image/jpeg' });
-    expect(drawn).toEqual([{ width: 960, height: 600, type: 'image/jpeg' }]);
+    ask({ id: 2, kind: 'drawn', ask: { drawn: { width: 960, height: 600, close }, type: 'image/png' } });
+    expect(await answered(2)).toMatchObject({ type: 'image/png' });
+    expect(drawn).toEqual([
+      { width: 960, height: 600, type: 'image/jpeg' },
+      { width: 960, height: 600, type: 'image/png' },
+    ]);
     weighs = () => -1;
-    ask({ id: 2, kind: 'drawn', ask: { drawn: { width: 960, height: 600, close } } });
-    expect(await answered(2)).toBeUndefined();
-    expect(close).toHaveBeenCalledTimes(2);
+    ask({ id: 3, kind: 'drawn', ask: { drawn: { width: 960, height: 600, close }, type: 'image/png' } });
+    expect(await answered(3)).toBeUndefined();
+    expect(close).toHaveBeenCalledTimes(3);
   });
 
   it('stands a photograph up as the file says', async () => {
