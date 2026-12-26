@@ -2,6 +2,7 @@
 
 import { bench } from '../bench.ts';
 import { bridge } from '../bridge.ts';
+import { reducedMotion } from '../motion.ts';
 import { MIDDLE } from '../openingfilm.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
@@ -93,7 +94,16 @@ async function opens(step: Walk['step']): Promise<void> {
     return words !== undefined && skip !== undefined && [words, skip].every((one) => one.left >= 0 && one.right <= window.innerWidth && one.bottom <= window.innerHeight) && words.bottom <= skip.top;
   };
   const says = (words: string): Promise<boolean> => until(() => text('.o-words').includes(words) && $('.o-words')!.style.opacity === '1', 20_000);
-  const free = (): boolean => !present('.opening') && !app.inert && getComputedStyle($('.w-mark')!).visibility === 'visible' && !getPrefs().opening;
+  const free = (): boolean => !present('.opening') && !app.inert && $('.w-mark') !== null && getComputedStyle($('.w-mark')!).visibility === 'visible' && !getPrefs().opening;
+  // A computer that asks for less movement, as those of the CI do, does not show it. The walk then asks otherwise, to look at it there too.
+  if (reducedMotion()) {
+    const less = await until(free, 10_000);
+    await step('first-opening-less', [['first-opening-still', () => less]]);
+    await bridge.call('side.test-still', 'moves');
+    await until(() => !reducedMotion(), 3000);
+    setPrefs({ opening: true });
+    await until(() => present('.opening'), 3000);
+  }
   // It goes on while a picture is taken: what is asked of a moment is looked at in that moment.
   const there = present('.opening');
   const [sheet, scale] = [$<HTMLCanvasElement>('.opening canvas'), window.devicePixelRatio];
@@ -160,7 +170,7 @@ export const walk: AreaWalk = {
   titles: {
     'first-opening': '第一次打開：開屏動畫鋪滿窗口，圓環收成標誌', 'first-opening-there': '從第一幀就在', 'first-opening-under': '底下的界面已經就緒，按不到；標誌的位置空著', 'first-opening-inside': '字和「跳过」都在窗口裡，不重疊', 'first-opening-skip': '「跳过」看得見',
     'first-opened': '動畫自己放完', 'first-opened-mark': '最後的標誌和界面上的標誌位置、大小相差不到 1 像素', 'first-opened-free': '界面可以用，看過的記下了', 'first-opening-narrow': '480 寬、淺色、英文', 'first-opening-stays': '系統的快捷鍵和按住不放的鍵不會結束它',
-    'first-opening-ended': '動畫結束後的界面', 'first-opening-key': '按任意鍵結束', 'first-opening-button': '按「跳过」結束', 'first-opening-still': '減少動態效果時不放', 'first-opening-slow': '一幀要 150 毫秒的電腦上不會拖長', 'first-opening-stuck': '系統不再繪製時，不會一直蓋住界面',
+    'first-opening-less': '電腦要求減少動態：直接是界面', 'first-opening-ended': '動畫結束後的界面', 'first-opening-key': '按任意鍵結束', 'first-opening-button': '按「跳过」結束', 'first-opening-still': '減少動態效果時不放', 'first-opening-slow': '一幀要 150 毫秒的電腦上不會拖長', 'first-opening-stuck': '系統不再繪製時，不會一直蓋住界面',
     'first-bench-pressed': '用鍵盤按「全部标为已读」，按鈕隨即不在了，之後又錯過一個任務', 'first-bench-read': '按鈕不在了', 'first-bench-next': '新的那個出現了，讀過的那個不在了',
     'first-open': '第一次打開：左邊說明、三步和語言，右邊就是第一步', 'first-few': '四家常用的，加上更多服務、本機模型、手動填寫；寫著誰收費', 'first-in-sight': '不用滾動就看到全部七行', 'first-language': '簡體中文和 English 在這一頁上，不用進設置',
     'first-more': '更多服務：全部服務商和搜索', 'first-services': '服務商列表在頁面上，搜索框在：沒有網絡，用的是隨應用帶的目錄', 'first-usual': '常用的幾家在最上面，兩列，一眼看完', 'first-more-focus': '光標在搜索框裡，返回回到那幾家',
@@ -181,7 +191,7 @@ export const walk: AreaWalk = {
     'first-new-filled': '點它：填進輸入框', 'first-new-goal': '底下的按鈕：設定目標', 'first-goal-form': '在輸入框裡寫，下面一行是預算', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話',
   },
   async run({ step }) {
-    await opens(step);
+    await opens(step).finally(() => bridge.call('side.test-still', false));
     await until(() => present('.welcome [data-service]'), 10_000);
     const more = async (): Promise<void> => {
       $('.w-sheet [data-way="services"]')?.click();

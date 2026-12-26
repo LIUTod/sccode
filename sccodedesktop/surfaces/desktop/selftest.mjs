@@ -8,6 +8,7 @@
 // SCCODE_SELFTEST_HIDE=1 draw the window off screen
 // SCCODE_SELFTEST_SCALE=2 as on a screen of two points for each of the window's (off screen it is one)
 // SCCODE_SELFTEST_BARS=1 scroll bars that take up room, as with a mouse and on Windows and Linux (macOS: for this one start)
+// SCCODE_SELFTEST_LESS=1 as on a computer that asks for less movement, as those of the CI do
 // SCCODE_SELFTEST_APP=<path> an app already packed (scripts/package.mjs --dir) instead of the sources: the .app, the
 // program, or the AppImage
 // SCCODE_SELFTEST_NO_SANDBOX=1 start Electron without its sandbox (where the sandbox cannot run)
@@ -33,7 +34,7 @@ const packed = process.env.SCCODE_SELFTEST_APP === undefined ? undefined : resol
 if (packed === undefined && spawnSync(process.execPath, [join(here, 'build.mjs')], { stdio: 'inherit' }).status !== 0) process.exit(1);
 const env = { ...process.env, ...exampleEnv, SCCODE_SELFTEST: out, SCCODE_SELFTEST_PROJECT: project };
 // Without a graphics card the program that draws ends now and then under Linux and Windows; the third time, there the sixth, the browser would end with it.
-const args = [...(process.platform !== 'darwin' ? ['--disable-gpu-process-crash-limit'] : []), ...(packed === undefined ? ['.'] : []), ...(process.env.SCCODE_SELFTEST_SCALE === undefined ? [] : [`--force-device-scale-factor=${process.env.SCCODE_SELFTEST_SCALE}`]), ...(process.env.SCCODE_SELFTEST_BARS === '1' && process.platform === 'darwin' ? ['-AppleShowScrollBars', 'Always'] : []), ...(process.env.SCCODE_SELFTEST_NO_SANDBOX === '1' ? ['--no-sandbox', '--disable-gpu-sandbox'] : [])];
+const args = [...(process.platform !== 'darwin' ? ['--disable-gpu-process-crash-limit'] : []), ...(packed === undefined ? ['.'] : []), ...(process.env.SCCODE_SELFTEST_SCALE === undefined ? [] : [`--force-device-scale-factor=${process.env.SCCODE_SELFTEST_SCALE}`]), ...(process.env.SCCODE_SELFTEST_LESS === '1' ? ['--force-prefers-reduced-motion'] : []), ...(process.env.SCCODE_SELFTEST_BARS === '1' && process.platform === 'darwin' ? ['-AppleShowScrollBars', 'Always'] : []), ...(process.env.SCCODE_SELFTEST_NO_SANDBOX === '1' ? ['--no-sandbox', '--disable-gpu-sandbox'] : [])];
 const electron = packed === undefined ? createRequire(import.meta.url)('electron') : packed.endsWith('.app') ? join(packed, 'Contents/MacOS', basename(packed, '.app')) : packed;
 // The theme: the app is opened on a system turned dark, where that may be done.
 const system = areas === 'theme' ? await systemTheme() : undefined;
