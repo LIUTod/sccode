@@ -179,30 +179,6 @@ export const walk: AreaWalk = {
     press('Backspace');
     await until(() => !present('.bar .goal-line'), 2000);
 
-    write('写到一半的话');
-    actions.activate(steps);
-    await until(() => !present('.bench-bar'), 3000);
-    actions.activate(BENCH);
-    await until(() => field() !== null, 3000);
-    const kept = field()?.value === '写到一半的话' && chosen().join() === more;
-    press('Escape');
-    await until(() => present('.bar-call'), 2000);
-    await step('foot-draft', [['draft-kept', () => kept], ['draft-line', () => /写到一半的话/.test(words('.bar-call')) && getState().sessions[steps]?.running === true]]);
-    click('.bar-call');
-    await until(() => field() !== null, 2000);
-    const back = field()?.value === '写到一半的话' && chosen().join() === more;
-    write('');
-    press('Backspace');
-    write('@核对三处说明');
-    await until(() => rows().length >= 1, 3000);
-    const recent = /最近结束/.test(words('.bar .fn-group')) && !present(card(over));
-    await step('foot-again', [['draft-back', () => back], ['typed-rows', () => recent]]);
-    press('Enter');
-    await until(() => chosen().join() === over, 2000);
-    write('stage: steps 再核对一次');
-    press('Enter');
-    const again = await until(() => present(card(over)), 8000);
-
     // Two more connections, so that one is not chosen by itself when the session's own is taken away.
     const { settings } = getState();
     const [own, gone, other] = [settings!.default!, 'foot-gone', 'foot-other'];
@@ -227,13 +203,39 @@ export const walk: AreaWalk = {
     actions.closeProblem();
     await changeConnections({ remove: other });
 
+    write('写到一半的话');
+    actions.activate(steps);
+    await until(() => !present('.bench-bar'), 3000);
+    actions.activate(BENCH);
+    await until(() => field() !== null, 3000);
+    const kept = field()?.value === '写到一半的话' && chosen().join() === more;
+    press('Escape');
+    await until(() => present('.bar-call'), 2000);
+    await step('foot-draft', [['draft-kept', () => kept], ['draft-line', () => /写到一半的话/.test(words('.bar-call')) && getState().sessions[steps]?.running === true]]);
+    click('.bar-call');
+    await until(() => field() !== null, 2000);
+    const back = field()?.value === '写到一半的话' && chosen().join() === more;
+    write('');
+    press('Backspace');
+    write('@核对三处说明');
+    await until(() => rows().length >= 1, 3000);
+    const recent = /最近结束/.test(words('.bar .fn-group')) && !present(card(over));
+    await step('foot-again', [['draft-back', () => back], ['typed-rows', () => recent]]);
+    press('Enter');
+    await until(() => chosen().join() === over, 2000);
+    write('stage: steps 再核对一次');
+    press('Enter');
+    const again = await until(() => present(card(over)), 8000);
+
     const [shot, next] = [await drawnFile('配置页.png', 900, 600, '#3d6fd6', '#101a30'), await drawnFile('说明页.png', 600, 900, '#d6803d', '#301a10')];
     const [had, pictures] = [getState().tabs.length, (): number => all('.bar .with-rail [role="listitem"]').length];
     if (field() === null) click('.bar-call');
     await until(() => field() !== null, 2000);
     drag('dragover', [shot], field()!);
     await pause(150);
-    await step('foot-held', [['held-says', () => present('.bench-bar[data-to]') && !present('.drop-veil')]]);
+    const held = present('.bench-bar[data-to]') && !present('.drop-veil');
+    drag('dragover', [shot], field()!);
+    await step('foot-held', [['held-says', () => held]]);
     drag('drop', [shot], field()!);
     const first = await until(() => pictures() === 1, 4000);
     field()?.focus();
