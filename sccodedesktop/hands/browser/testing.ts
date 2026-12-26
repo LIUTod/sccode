@@ -69,7 +69,7 @@ export function world(more: Partial<BrowserSetup> & { readonly mode?: Mode; read
   const browser = browserHands(setup);
   opened.push(browser);
   const calling = (hands: BrowserHands) => (name: string, args: unknown = {}, signal: AbortSignal = new AbortController().signal): Promise<HandResult> => {
-    const ctx: HandContext = { signal, call: 'c1.1.1', gate: (decision) => gates.push(decision), live: () => {} };
+    const ctx: HandContext = { signal, call: 'c1.1.1', gate: (decision) => void gates.push(decision), live: () => {} };
     return hands.hands.find((one) => one.name === `browser.${name}`)!.run(args, ctx);
   };
   return {

@@ -61,7 +61,9 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
       throw error;
     }
   };
-  const end = (reason: TurnReason, extra: { by?: 'person' | 'app'; left?: TurnLeft; error?: string; failure?: FailureKind } = {}): TurnEnd => {
+  const end = async (reason: TurnReason, extra: { by?: 'person' | 'app'; left?: TurnLeft; error?: string; failure?: FailureKind } = {}): Promise<TurnEnd> => {
+    // What it did is safe before it is said to be over.
+    if (reason !== 'failed' && world.sure !== undefined) await world.sure().catch((error: unknown) => ([reason, extra] = ['failed', { error: message(error) }]));
     for (const id of pending) record({ kind: 'result', call: id, ok: false, text: NOT_RUN_ENDED });
     // Words typed before the person stopped, that no question reached: theirs, so in the record, not lost.
     if (reason === 'stopped') heard();
@@ -86,21 +88,27 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
       record({ kind: 'said', who, ...(text === undefined ? {} : { text }), ...(parts === undefined ? {} : { parts: [...parts] }) });
     }
     for (;;) {
-      if (signal.aborted) return end('stopped', { by: 'person' });
-      if (!world.person.canSpend()) return end('budget');
+      if (signal.aborted) return await end('stopped', { by: 'person' });
+      if (!world.person.canSpend()) return await end('budget');
       heard();
       await world.makeRoom('soon');
-      if (signal.aborted) return end('stopped', { by: 'person' });
+      if (signal.aborted) return await end('stopped', { by: 'person' });
       // Making room asks the model too, and may take the last of what may be spent.
-      if (!world.person.canSpend()) return end('budget');
+      if (!world.person.canSpend()) return await end('budget');
       // Said while room was made, which may take as long as an answer: with this question too.
       heard();
 
       let outcome: Answer | Failure;
       try {
-        outcome = await world.model.ask(world.context(), signal, (event) => world.live(event));
+        const request = world.context();
+        await world.sure?.();
+        // Stopped meanwhile: not asked.
+        signal.throwIfAborted();
+        outcome = await world.model.ask(request, signal, (event) => world.live(event));
       } catch (error) {
-        if (signal.aborted) return end('stopped', { by: 'person' });
+        // The record's failure, not the model's: nothing was asked.
+        if (error instanceof Unsure) throw error;
+        if (signal.aborted) return await end('stopped', { by: 'person' });
         outcome = { failure: 'other', message: message(error) };
       }
 
@@ -112,7 +120,7 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
           continue;
         }
         if (outcome.said !== undefined && outcome.said.length > 0) record({ kind: 'said', who: 'agent', parts: [...outcome.said], stopped: true });
-        return end('failed', { error: outcome.message, ...(outcome.kind === undefined ? {} : { failure: outcome.kind }) });
+        return await end('failed', { error: outcome.message, ...(outcome.kind === undefined ? {} : { failure: outcome.kind }) });
       }
 
       const answer = outcome;
@@ -122,7 +130,7 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
       record({ kind: 'model', ...answer.cost, finish: answer.finish });
       if (answer.said.length > 0) record({ kind: 'said', who: 'agent', parts: [...answer.said], ...(stopped ? { stopped: true } : answer.finish === 'heard' ? { heard: true } : {}) });
       // Stopped while writing: calls not complete by then were never a request.
-      if (stopped) return end('stopped', { by: 'person' });
+      if (stopped) return await end('stopped', { by: 'person' });
       // Nor where it was broken off for the person's words: what it says so far stands, and they follow it.
       if (answer.finish === 'heard') continue;
 
@@ -136,8 +144,8 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
         if (cut) left = 'cut';
         else if (no !== undefined && (left === undefined || no.left !== 'empty')) left = no.left;
         const told = cut ? cutWords(answer) : no?.told;
-        if (told === undefined) return end('done');
-        if (idle >= (cut ? CUTS : NO_ENDS)) return left === 'cut' ? end('cut') : end('done', { left: left! });
+        if (told === undefined) return await end('done');
+        if (idle >= (cut ? CUTS : NO_ENDS)) return await (left === 'cut' ? end('cut') : end('done', { left: left! }));
         idle += 1;
         record({ kind: 'said', who: 'app', text: told });
         continue;
@@ -149,13 +157,13 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
       });
       for (const { proposed: _proposed, at: _at, ...call } of step) record(call);
       await runStep(step, answer.finish === 'cut', world, record);
-      if (signal.aborted) return end('stopped', { by: 'person' });
+      if (signal.aborted) return await end('stopped', { by: 'person' });
       // Cut off again and again before a call was whole: nothing comes of asking on.
       const some = answer.finish !== 'cut' || step.some((call) => call.argsText === undefined);
       left = some ? undefined : 'cut';
       if (some) idle = 0;
       else if (idle < CUTS) idle += 1;
-      else return end('cut');
+      else return await end('cut');
     }
   } catch (error) {
     // Not the model's failure and not a hand's (those become facts): the world broke. Still a well-formed record.
@@ -188,9 +196,13 @@ async function runStep(step: readonly (CallFact & { readonly proposed: ProposedC
           : `Not run: the arguments are not valid JSON: ${call.argsText.slice(0, 200)}`,
       });
     }
-    let gated = false;
-    /** The lock's decision could not be written: that is the world breaking, not the hand failing. */
+    let gated: Promise<void> | undefined;
+    /** The lock's decision could not be written, or not be made sure of: that is the world breaking, not the hand failing. */
     let broke: { readonly by: unknown } | undefined;
+    const breaks = (error: unknown): never => {
+      broke = { by: error };
+      throw error;
+    };
     const started = Date.now();
     let outcome: HandResult;
     try {
@@ -198,14 +210,16 @@ async function runStep(step: readonly (CallFact & { readonly proposed: ProposedC
         signal,
         call: call.id,
         gate: (decision) => {
-          if (gated) return;
-          gated = true;
+          if (gated !== undefined) return gated;
+          gated = Promise.resolve();
           try {
             record({ kind: 'gate', call: call.id, ...decision });
           } catch (error) {
-            broke = { by: error };
-            throw error;
+            breaks(error);
           }
+          // Nothing is done on a no.
+          if (decision.allow && world.sure !== undefined) gated = world.sure().catch(breaks);
+          return gated;
         },
         live: (text) => world.live({ kind: 'progress', call: call.id, text }),
       });

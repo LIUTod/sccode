@@ -180,7 +180,7 @@ export interface GoalSetup {
   readonly verdict: (state: 'done' | 'blocked', why: string) => void;
 }
 
-const recordGate = (ctx: HandContext, decision: Decision): void =>
+const recordGate = async (ctx: HandContext, decision: Decision): Promise<void> =>
   ctx.gate({ allow: decision.allow, by: decision.by, ...(decision.rule === undefined ? {} : { rule: decision.rule }), ...(decision.note === undefined ? {} : { note: decision.note }) });
 
 const describe = (budget: GoalBudget): string =>
@@ -216,7 +216,7 @@ export function goalHands(setup: GoalSetup): Hand[] {
       if (bad !== undefined) return { ok: false, text: `No goal set: ${bad}.` };
       const decision = await setup.lock.check({ kind: 'unattended', what: `a goal in ${setup.project}, worked on until it is done or ${describe(budget)} are used: ${args.goal.trim()}` }, ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'No goal set: stopped.' };
-      recordGate(ctx, decision);
+      await recordGate(ctx, decision);
       if (!decision.allow) return { ok: false, text: `No goal set. ${decision.note ?? 'The lock said no.'}` };
       setup.set(args.goal.trim(), budget);
       return { ok: true, text: `Goal set (${describe(budget)}): it begins when this turn ends.` };

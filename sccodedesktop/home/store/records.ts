@@ -4,7 +4,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { closeSync, existsSync, fdatasyncSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fdatasync, fdatasyncSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 
@@ -142,7 +142,19 @@ export interface Writer {
    * says what was done already, as the end of a turn, is there, and there is nothing to keep from being done.
    */
   append(fact: Fact): Line;
-  /** Lets go of the session. */
+  /**
+   * The same without waiting for the disk: the line is in the file when this returns, so no end of this program takes
+   * it away, and on the disk once `sure` says so, or shortly after by itself. Throws when it could not be written.
+   */
+  add(fact: Fact): Line;
+  /**
+   * Resolves once every line written so far is on the disk; lines written close together go there at once, and none of
+   * it is waited for on this thread. Rejects (`Unsure`) when that failed for one of `mine`, from number `from` on.
+   */
+  sure(from?: number, mine?: (line: Line) => boolean): Promise<void>;
+  /** The number the next line gets. */
+  readonly next: number;
+  /** Makes sure of what is there and lets go of the session. */
   close(): void;
 }
 
@@ -157,10 +169,39 @@ export class Busy extends Error {
   }
 }
 
-/** How a writer puts bytes on disk, and makes sure they are there; given only by tests, to fill the disk. */
+/**
+ * How a writer puts bytes on disk, and makes sure they are there, on this thread (`sync`) or beside it (`flush`, by
+ * `sync` when only that is given); given only by tests, to fill the disk or to cut its power.
+ */
 export interface WriterIo {
   readonly write?: (fd: number, bytes: Buffer, from: number, length: number) => number;
   readonly sync?: (fd: number) => void;
+  readonly flush?: (fd: number) => Promise<void>;
+}
+
+const flushed = (fd: number): Promise<void> => new Promise((done, failed) => fdatasync(fd, (error) => (error === null ? done() : failed(error))));
+
+/** How long a line nothing waits for stays without being made sure of (ms). */
+const SOON_MS = 20;
+
+/**
+ * How many records are made sure of at a time. Node does it on four threads that also look up files and names: one is
+ * left for those, or they would wait for the disk with it.
+ */
+const FLUSHES = 3;
+let flushing = 0;
+const queue: (() => void)[] = [];
+/** Does this once it is its turn. */
+async function inTurn(act: () => Promise<void>): Promise<void> {
+  if (flushing < FLUSHES) flushing += 1;
+  else await new Promise<void>((go) => queue.push(go));
+  try {
+    await act();
+  } finally {
+    const next = queue.shift();
+    if (next === undefined) flushing -= 1;
+    else next();
+  }
 }
 
 /**
@@ -173,6 +214,7 @@ export interface WriterIo {
 export function openWriter(home: Home, id: string, first?: Fact, io: WriterIo = {}, had?: ReadRecord): Writer {
   const put = io.write ?? ((fd: number, bytes: Buffer, from: number, length: number): number => writeSync(fd, bytes, from, length));
   const sync = io.sync ?? fdatasyncSync;
+  const flush = io.flush ?? (io.sync === undefined ? flushed : async (fd: number): Promise<void> => sync(fd));
   const folder = sessionFolder(home, id);
   mkdirSync(folder.files, { recursive: true });
   const me = thisProcess();
@@ -182,7 +224,7 @@ export function openWriter(home: Home, id: string, first?: Fact, io: WriterIo = 
   let fd: number | undefined;
   try {
     fd = openSync(folder.records, 'a+');
-    return writerOf(folder, token, fd, { put, sync }, first, had);
+    return writerOf(folder, token, fd, { put, sync, flush }, first, had);
   } catch (error) {
     // Not opened: let go of, or this program would hold the session against itself until it ends.
     if (fd !== undefined) closeSync(fd);
@@ -191,8 +233,15 @@ export function openWriter(home: Home, id: string, first?: Fact, io: WriterIo = 
   }
 }
 
+/** What the disk is asked through: `WriterIo`, whole. */
+interface Io {
+  readonly put: NonNullable<WriterIo['write']>;
+  readonly sync: NonNullable<WriterIo['sync']>;
+  readonly flush: NonNullable<WriterIo['flush']>;
+}
+
 /** The writer of a record that is open and locked, with what a crash left in it mended. */
-function writerOf(folder: SessionFolder, token: string, fd: number, { put, sync }: { readonly put: NonNullable<WriterIo['write']>; readonly sync: NonNullable<WriterIo['sync']> }, first: Fact | undefined, had: ReadRecord | undefined): Writer {
+function writerOf(folder: SessionFolder, token: string, fd: number, { put, sync, flush }: Io, first: Fact | undefined, had: ReadRecord | undefined): Writer {
   // A last line cut short by a crash would swallow the next one: end it, so it stays one broken line.
   const size = fstatSync(fd).size;
   if (size > 0) {
@@ -207,51 +256,142 @@ function writerOf(folder: SessionFolder, token: string, fd: number, { put, sync 
   /** Part of the last line went in before a write failed: the next begins on a new line, so that one stays one broken line. */
   let cut = false;
 
+  /** The first line that is in the file and not made sure of, and since when. */
+  let loose: { readonly from: number; readonly since: number } | undefined;
+  /** Those that making sure of failed for. */
+  const doubtful: { readonly from: number; readonly to: number; readonly why: string }[] = [];
+  /** Making sure of lines now, and the one that comes after it: that takes all that is loose by then. Neither rejects. */
+  let going: Promise<void> | undefined;
+  let coming: Promise<void> | undefined;
+  /** Its own handle: on Windows a write waits as long as its handle is being flushed. */
+  let beside: number | undefined;
+  let soon: NodeJS.Timeout | undefined;
+  const reason = (error: unknown): string => `the record could not be written (${error instanceof Error ? error.message : String(error)})`;
+
+  /** Makes sure of what is loose, once what is being made sure of now is done. What is written in the same moment goes with it. */
+  const settle = async (): Promise<void> => {
+    await going;
+    await new Promise(setImmediate);
+    going = inTurn(async () => {
+      coming = undefined;
+      if (loose === undefined || !open) return;
+      const [{ from }, to] = [loose, next - 1];
+      loose = undefined;
+      try {
+        const its = besideNow();
+        if (its === undefined) sync(fd);
+        else await flush(its);
+      } catch (error) {
+        doubtful.push({ from, to, why: reason(error) });
+      }
+    }).finally(() => {
+      going = undefined;
+      if (!open) letGoBeside();
+    });
+    await going;
+  };
+  /** Undefined where it cannot be opened (too many files open, the record moved away): the first handle serves then. */
+  const besideNow = (): number | undefined => {
+    try {
+      return (beside ??= openSync(folder.records, 'r+'));
+    } catch {
+      return undefined;
+    }
+  };
+  const letGoBeside = (): void => {
+    if (beside !== undefined) closeSync(beside);
+    beside = undefined;
+  };
+  /** What nothing waits for is made sure of all the same, a moment after it was written. */
+  const look = (): void => {
+    soon = undefined;
+    if (loose === undefined || coming !== undefined) return;
+    const left = loose.since + SOON_MS - performance.now();
+    if (left > 0) later(left);
+    else void (coming = settle());
+  };
+  const later = (ms: number): void => {
+    soon = setTimeout(look, Math.ceil(ms));
+    soon.unref();
+  };
+
+  /** Puts a line in the file; `now`: and on the disk, on this thread. */
+  const enter = (fact: Fact, now: boolean): Line => {
+    if (!open) throw new Error('this session is closed');
+    const without = lost(folder.lock, token);
+    if (without === 'taken') throw new Error('this session was taken over by another sccode: nothing more is written here');
+    if (without !== undefined) throw new Error(`the record could not be written (${without.why})`);
+    const bytes = Buffer.from(`${cut ? '\n' : ''}${writeLine(fact)}`);
+    let done = 0;
+    try {
+      // A write may take only part of what it is given: on until it is all in.
+      while (done < bytes.length) done += put(fd, bytes, done, bytes.length - done);
+    } catch (error) {
+      const own = done - (cut ? 1 : 0);
+      if (own > 0) {
+        // Part of it is in: read as a broken line, which has a number of its own; the next line begins anew.
+        cut = true;
+        next += 1;
+      } else if (done > 0) {
+        // Only the newline that ends the earlier broken line went in.
+        cut = false;
+      }
+      throw new Error(reason(error));
+    }
+    cut = false;
+    const line = { ...fact, line: next } as Line;
+    next += 1;
+    lines.push(line);
+    if (!now) {
+      loose ??= { from: line.line, since: performance.now() };
+      if (soon === undefined) later(SOON_MS);
+      return line;
+    }
+    try {
+      sync(fd);
+      // The whole file is.
+      loose = undefined;
+    } catch (error) {
+      // All of it went in, and only making sure it is on disk failed: it is in the file, so it is a line.
+      const why = reason(error);
+      doubtful.push({ from: loose?.from ?? line.line, to: line.line, why });
+      loose = undefined;
+      if (GOES_ON.has(fact.kind)) throw new Unsure(why, line);
+    }
+    return line;
+  };
+
   const writer: Writer = {
     folder,
     lines: () => lines,
-    append(fact) {
-      if (!open) throw new Error('this session is closed');
-      const without = lost(folder.lock, token);
-      if (without === 'taken') throw new Error('this session was taken over by another sccode: nothing more is written here');
-      if (without !== undefined) throw new Error(`the record could not be written (${without.why})`);
-      const bytes = Buffer.from(`${cut ? '\n' : ''}${writeLine(fact)}`);
-      let done = 0;
-      try {
-        // A write may take only part of what it is given: on until it is all in.
-        while (done < bytes.length) done += put(fd, bytes, done, bytes.length - done);
-        sync(fd);
-      } catch (error) {
-        const why = `the record could not be written (${error instanceof Error ? error.message : String(error)})`;
-        const own = done - (cut ? 1 : 0);
-        if (done === bytes.length) {
-          // All of it went in, and only making sure it is on disk failed: it is in the file, so it is a line.
-          cut = false;
-          const line = { ...fact, line: next } as Line;
-          lines.push(line);
-          next += 1;
-          if (!GOES_ON.has(fact.kind)) return line;
-          throw new Unsure(why, line);
-        } else if (own > 0) {
-          // Part of it is in: read as a broken line, which has a number of its own; the next line begins anew.
-          cut = true;
-          next += 1;
-        } else if (done > 0) {
-          // Only the newline that ends the earlier broken line went in.
-          cut = false;
-        }
-        throw new Error(why);
+    append: (fact) => enter(fact, true),
+    add: (fact) => enter(fact, false),
+    get next() {
+      return next;
+    },
+    async sure(from = 0, mine = () => true) {
+      const to = next - 1;
+      // Lines written after it began are not in the one under way.
+      await (loose === undefined ? (coming ?? going) : (coming ??= settle()));
+      for (const { from: first, to: last, why } of doubtful) {
+        const bad = lines.findLast((line) => line.line >= Math.max(from, first) && line.line <= Math.min(to, last) && mine(line));
+        if (bad !== undefined) throw new Unsure(why, bad);
       }
-      cut = false;
-      const line = { ...fact, line: next } as Line;
-      next += 1;
-      lines.push(line);
-      return line;
     },
     close() {
       if (!open) return;
       open = false;
+      clearTimeout(soon);
+      try {
+        // What is under way beside this is made sure of here as well: the next writer may begin at once.
+        if (loose !== undefined || going !== undefined) sync(fd);
+      } catch (error) {
+        // They are in the file; who waits for them is told.
+        doubtful.push({ from: loose?.from ?? next, to: next - 1, why: reason(error) });
+      }
+      loose = undefined;
       closeSync(fd);
+      if (going === undefined) letGoBeside();
       letGo(folder.lock, token);
     },
   };

@@ -376,7 +376,7 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
       async run(args, ctx): Promise<ServiceResult> {
         const decision: Decision = readsOnly ? { allow: true, by: 'rule', rule: 'reads' } : await setup.lock.check({ kind: 'service', server: setup.ruleName ?? name, tool: tool.name, what: `${name}: ${tool.name} ${firstOf(JSON.stringify(args), 300)}`, ...(looks ? { looks } : {}) }, ctx.signal);
         if (ctx.signal.aborted) return { ok: false, text: 'Not called: stopped.' };
-        ctx.gate({ allow: decision.allow, by: decision.by, ...(decision.rule === undefined ? {} : { rule: decision.rule }), ...(decision.note === undefined ? {} : { note: decision.note }) });
+        await ctx.gate({ allow: decision.allow, by: decision.by, ...(decision.rule === undefined ? {} : { rule: decision.rule }), ...(decision.note === undefined ? {} : { note: decision.note }) });
         if (!decision.allow) return { ok: false, text: `Not called. ${decision.note ?? 'The lock said no.'}` };
         const call = (): Promise<unknown> => ask('tools/call', { name: tool.name, arguments: args ?? {} }, ctx.signal);
         let result: { content?: readonly Content[]; structuredContent?: unknown; isError?: boolean };

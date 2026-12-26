@@ -31,7 +31,7 @@ const root = (): string => {
 };
 function context() {
   const gates: unknown[] = [];
-  const ctx: HandContext = { signal: new AbortController().signal, call: 'c1.1.1', gate: (decision) => gates.push(decision), live: () => {} };
+  const ctx: HandContext = { signal: new AbortController().signal, call: 'c1.1.1', gate: (decision) => void gates.push(decision), live: () => {} };
   return { ctx, gates };
 }
 

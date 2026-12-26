@@ -307,7 +307,7 @@ export function pythonHand(setup: PythonSetup): PythonHand {
 
       const decision = await setup.lock.check({ kind: 'run', command: code, unconfined: false }, ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'Not run: stopped.' };
-      ctx.gate(toGate(decision));
+      await ctx.gate(toGate(decision));
       if (!decision.allow) return { ok: false, text: `Not run. ${decision.note ?? 'The lock said no.'}` };
       // Closed since it began (turned read-only while the person was asked, say): the decision was for before.
       if (closes !== seen) return { ok: false, text: `Not run: ${closedFor}.` };

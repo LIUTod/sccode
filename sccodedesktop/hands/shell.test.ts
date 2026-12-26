@@ -66,7 +66,7 @@ function setup(options: { mode?: Mode; answer?: boolean; linger?: number; confin
 function context(call = 'c1.1', signal = new AbortController().signal) {
   const gates: unknown[] = [];
   const live: string[] = [];
-  const ctx: HandContext = { signal, call, gate: (decision) => gates.push(decision), live: (text) => live.push(text) };
+  const ctx: HandContext = { signal, call, gate: (decision) => void gates.push(decision), live: (text) => live.push(text) };
   return { ctx, gates, live };
 }
 

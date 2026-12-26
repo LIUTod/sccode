@@ -55,7 +55,7 @@ function setup(options: { mode?: Mode; ask?: Ask; confinement?: Confinement; aft
 
 function context(signal = new AbortController().signal) {
   const gates: unknown[] = [];
-  const ctx: HandContext = { signal, call: 'c1.1', gate: (decision) => gates.push(decision), live: () => {} };
+  const ctx: HandContext = { signal, call: 'c1.1', gate: (decision) => void gates.push(decision), live: () => {} };
   return { ctx, gates };
 }
 const kept = (files: string, path: string | undefined): string => readFileSync(join(files, '..', path!), 'utf8');

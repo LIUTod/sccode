@@ -205,7 +205,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
         if (!its.allow) break;
         within = its.within;
       }
-      ctx.gate(toGate(decision));
+      await ctx.gate(toGate(decision));
       if (!decision.allow) return { ok: false, text: `Not run. ${decision.note ?? 'The lock said no.'}` };
 
       const line = commandLine(shell, command, library !== undefined && process.platform === 'win32');

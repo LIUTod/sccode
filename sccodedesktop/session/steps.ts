@@ -10,7 +10,7 @@
  */
 
 import type { LetGo } from '@sccode/hands';
-import type { Hand, HandResult } from '@sccode/kernel';
+import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
 /** What a stopped step's result ends with. A fact: who stopped it, and that the turn was not stopped. */
 export const STEP_STOPPED = '(The person stopped this step; the turn goes on.)';
@@ -109,8 +109,17 @@ export function openSteps(move: (call: string) => boolean, letGo: (call: string)
         });
         if (!inside) awaited.add(ctx.call);
         look();
+        /** Stopped while its decision was being made sure of: it has not begun, and does not. */
+        const notBegun = new Error('stopped');
+        const gate: HandContext['gate'] = async (decision) => {
+          await ctx.gate(decision);
+          if (decision.allow && own.signal.aborted) throw notBegun;
+        };
         try {
-          const result = await hand.run(args, { ...ctx, signal: own.signal });
+          const result = await hand.run(args, { ...ctx, gate, signal: own.signal }).catch((error: unknown): HandResult => {
+            if (error === notBegun) return { ok: false, text: 'Not run: stopped.' };
+            throw error;
+          });
           // Stopped with its turn after all, or not by the person: the result stands as it is.
           if (!byPerson || ctx.signal.aborted) return result;
           const told = result.text === undefined || result.text === '' ? STEP_STOPPED : `${result.text}\n${STEP_STOPPED}`;

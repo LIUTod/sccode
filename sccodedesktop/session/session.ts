@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { belongsTo, rebuild, Unsure, type Context, type Fact, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
+import { belongsTo, IN_TURN, rebuild, Unsure, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
@@ -415,6 +415,9 @@ export { HANDOFF, HANDOFF_ASKED };
 
 type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> : never) : never;
 
+/** The facts a turn writes itself. */
+const OF_TURN: ReadonlySet<Kind> = new Set<Kind>([...IN_TURN, 'turn-start', 'turn-end', 'snapshot', 'made']);
+
 const declaration = (hand: Hand): ToolDeclaration => ({ name: hand.name, description: hand.description, parameters: hand.parameters });
 const tokensOf = (line: { readonly in?: number; readonly out?: number; readonly cacheRead?: number; readonly cacheWrite?: number; readonly before?: object }): number => (line.in ?? 0) + (line.out ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0) + (line.before === undefined ? 0 : tokensOf(line.before));
 const quietly = async (work: Promise<unknown>): Promise<void> => {
@@ -424,6 +427,12 @@ const quietly = async (work: Promise<unknown>): Promise<void> => {
     // What follows a turn (snapshots, history, the seed's trial) never keeps the session from going on.
   }
 };
+/** The library call a line is of; undefined for any other line. */
+const insideCall = (line: Line): string | undefined => {
+  const call = line.kind === 'call' ? line.id : line.kind === 'gate' || line.kind === 'result' ? line.call : undefined;
+  return call !== undefined && call.split('.').length > 2 ? call : undefined;
+};
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 /** What its lead calls the member whose record begins with this line. */
 const nameOf = (head: Line | undefined): string | undefined => (head?.kind === 'session' ? head.parent?.name : undefined);
 /** The background commands of one session that still run. */
@@ -432,6 +441,8 @@ const stillRunning = (session: string, jobs: readonly JobView[], member?: string
 const sameTool = (a: ToolDeclaration, b: ToolDeclaration): boolean => JSON.stringify(a) === JSON.stringify(b);
 /** The model's hands not in the library: code is what runs shell and python; seed changes the model itself; todo is what it shows the person. */
 const NOT_FROM_CODE: ReadonlySet<string> = new Set(['shell', 'python', 'seed', 'todo']);
+/** The hands that touch nothing before their decision is in the record. For any other, the call itself is made sure of first. */
+const DECIDES_FIRST: ReadonlySet<string> = new Set(['shell', 'python', 'read', 'write', 'edit']);
 /** The hands that change files. */
 const WRITES: ReadonlySet<string> = new Set(['shell', 'python', 'write', 'edit']);
 
@@ -560,12 +571,32 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     // A fact made a moment ago may come after facts written since: the record's clock never goes back.
     const at = fact.at < last ? last : fact.at;
     try {
-      return taken(writer.append(at === fact.at ? fact : ({ ...fact, at } as Fact)));
+      const its = at === fact.at ? fact : ({ ...fact, at } as Fact);
+      return taken(ofTurn(its) ? writer.add(its) : writer.append(its));
     } catch (error) {
-      refused = error instanceof Error ? error.message : String(error);
-      refusals.add(refused);
+      refuse(error);
       // A line like the others.
       if (error instanceof Unsure) taken(error.line);
+      throw error;
+    }
+  };
+  const refuse = (error: unknown): void => {
+    refused = messageOf(error);
+    refusals.add(refused);
+  };
+  /**
+   * What a turn writes itself is made sure of before anything is done on it (`sure`), many lines at once. Words said to
+   * it, and what a person set or did, are on the disk as they are written: they are not kept anywhere else then.
+   */
+  const ofTurn = (fact: Fact): boolean => OF_TURN.has(fact.kind) && (fact.kind !== 'said' || fact.who === 'agent' || fact.who === 'app');
+  /** From which line on the turn at work has not been told whether the disk has what it wrote. */
+  let untold = 0;
+  /** Resolves once the disk has all that is written. Rejects when that failed for something of the turn at work it was not told of; a library call (`call`) hears of its own alone. */
+  const sure = async (call?: string): Promise<void> => {
+    try {
+      await writer.sure(call === undefined ? untold : 0, (line) => insideCall(line) === call);
+    } catch (error) {
+      refuse(error);
       throw error;
     }
   };
@@ -872,6 +903,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let askNow: (() => void) | undefined;
   /** Asks the model; a wait before it is asked again can be ended by the person meanwhile. */
   const askNamed = async (named: Model, request: Request, signal: AbortSignal, live: (event: ModelLive) => void): Promise<Answer | Failure> => {
+    await sure();
+    if (signal.aborted) return { said: [], calls: [], cost: {}, finish: 'stopped' };
     try {
       return await named.ask(request, signal, (event) => {
         if (event.kind !== 'retry') askNow = undefined;
@@ -1086,9 +1119,13 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     async run(raw, ctx) {
       const args = fitted(hand, raw);
       const wrong = badArguments(hand, args, true);
-      return wrong === undefined ? writing(hand, args, ctx) : { ok: false, text: `Not run: ${wrong}.` };
+      if (wrong !== undefined) return { ok: false, text: `Not run: ${wrong}.` };
+      const unsure = DECIDES_FIRST.has(hand.name) ? undefined : await sure().then(() => undefined, notRun);
+      if (unsure !== undefined) return { ok: false, text: unsure };
+      return ctx.signal.aborted ? { ok: false, text: 'Not run: stopped.' } : writing(hand, args, ctx);
     },
   });
+  const notRun = (error: unknown): string => `Not run: ${messageOf(error)}`;
   /**
    * What a call writes in the home's skills is kept as it ends, as the turn's own: whose a version is, is known then, and
    * what was there before is never gone without a trace. A call that names no skills is not looked at.
@@ -1219,17 +1256,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const k = (nested.get(parent) ?? 0) + 1;
       nested.set(parent, k);
       const call = `${parent}.${String(k)}`;
-      const notRun = (error: unknown): string => `Not run: ${error instanceof Error ? error.message : String(error)}`;
-      try {
-        write({ kind: 'call', id: call, tool: name, args: given, parent });
-      } catch (error) {
-        // In the record all the same: the command it came from may only end after it.
-        if (error instanceof Unsure) noted({ kind: 'result', call, ok: false, text: notRun(error), ms: 0 });
-        throw error;
-      }
-      let gated = false;
-      /** The decision could not be written: it is not made. */
+      write({ kind: 'call', id: call, tool: name, args: given, parent });
+      let gated: Promise<void> | undefined;
+      /** The decision could not be written, or not be made sure of: it is not made. */
       let broke = false;
+      const breaks = (error: unknown): never => {
+        broke = true;
+        throw error;
+      };
       // Arguments that do not fit are answered with how it is called: a guess costs a step, not a search.
       const args = fitted(declaration(hand), given);
       const wrong = badArguments(declaration(hand), args);
@@ -1246,32 +1280,38 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       let end!: () => void;
       const ended = new Promise<HandResult>((done) => (end = () => done({ ok: false, text: ENDED_INSIDE })));
       inside.set(call, { stop, end, started });
-      const ran = insideOf.run(parent, () => steps.under(hand, true).run(args, {
+      const ran = insideOf.run(parent, async () => {
+        if (!DECIDES_FIRST.has(name)) await sure(call).catch(breaks);
+        if (stop.signal.aborted) return { ok: false, text: 'Not run: stopped.' };
+        return steps.under(hand, true).run(args, {
           signal: stop.signal,
           call,
           gate: (decision) => {
-            if (gated || !inside.has(call)) return;
-            gated = true;
+            if (gated !== undefined || !inside.has(call)) return gated;
+            gated = Promise.resolve();
             try {
               write({ kind: 'gate', call, ...decision });
             } catch (error) {
-              broke = true;
-              throw error;
+              breaks(error);
             }
+            if (decision.allow) gated = sure(call).catch(breaks);
+            return gated;
           },
           live: (text) => {
             if (!inside.has(call)) return;
             live(text);
             emit({ kind: 'live', event: { kind: 'progress', call, text } });
           },
-        }))
-        .catch((error: unknown): HandResult => ({ ok: false, text: broke ? notRun(error) : `The tool failed: ${error instanceof Error ? error.message : String(error)}` }));
+        });
+      }).catch((error: unknown): HandResult => ({ ok: false, text: broke ? notRun(error) : `The tool failed: ${messageOf(error)}` }));
       const result = await Promise.race([ran, ended]);
       halting.removeEventListener('abort', stopWithAll);
       if (!inside.delete(call)) return result;
       noted({ kind: 'result', call, ...recorded(result), ms: Date.now() - started });
       const shown = result.parts?.flatMap((part) => (part.type === 'image' ? [part] : [])) ?? [];
       if (shown.length > 0 && !goesOn(parent) && writer.lines().some((one) => one.kind === 'call' && one.id === parent && one.tool === 'shell')) pictures.set(parent, [...(pictures.get(parent) ?? []), ...shown]);
+      // The script goes on from it; unsure or not, it is what the call came to.
+      await sure(call).catch(() => undefined);
       return forScript(withRest(parent, name, result));
     },
     // The command and its channel live in the home, which no command may write (`hands/library.ts`).
@@ -1998,6 +2038,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       await handoff(signal, live, asked ? 'asked' : never ? 'full' : why, words);
     },
     record: (fact) => void record(fact),
+    async sure() {
+      const { next } = writer;
+      await sure().finally(() => (untold = Math.max(untold, next)));
+    },
     live: (event) => emit({ kind: 'live', event }),
     person: {
       signal,
@@ -2078,7 +2122,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       seat = its;
       try {
         await its?.take();
-        return await work();
+        const end = await work();
+        // Told as over once its end is on the disk; where that is not sure, it ended as it says there all the same.
+        await sure().catch(() => undefined);
+        return end;
       } finally {
         its?.leave();
         seat = undefined;
@@ -2098,6 +2145,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       // The library's channel is open before the first command can want it.
       await opening;
       settle();
+      // What is unsure of before is not this turn's.
+      untold = writer.next;
       const rebuilt = rebuildNow();
       // After every turn of its own, and after the one it was forked from: the calls of both are in one conversation,
       // and a model service refuses two calls with one id (`c<turn>.<k>`).

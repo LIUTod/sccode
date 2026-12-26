@@ -51,7 +51,7 @@ function setup(options: { mode?: () => Mode; answer?: boolean; python?: string; 
 function context(signal = new AbortController().signal) {
   const gates: unknown[] = [];
   const live: string[] = [];
-  const ctx: HandContext = { signal, call: 'c1.1', gate: (decision) => gates.push(decision), live: (text) => live.push(text) };
+  const ctx: HandContext = { signal, call: 'c1.1', gate: (decision) => void gates.push(decision), live: (text) => live.push(text) };
   return { ctx, gates, live };
 }
 const text = (result: HandResult): string => result.text ?? '';

@@ -228,7 +228,7 @@ export function seedHand(setup: SeedHandSetup): Hand {
       if (cannot !== undefined) return not(cannot);
       const mine = personLines(home);
       const decision = await setup.lock.check({ kind: 'seed', path: home.seed, theirs: changes.some((line) => line.take !== undefined && mine.includes(line.take)), proposed: () => ({ before, after: asWritten(before, text) }) }, ctx.signal);
-      ctx.gate(toGate(decision));
+      await ctx.gate(toGate(decision));
       if (!decision.allow) return { ok: false, text: `Not changed: ${decision.note ?? 'The lock said no.'}` };
       if (seedNow(home) !== before) return not(CHANGED_MEANWHILE);
       const turn = Number(/^c(\d+)\./.exec(ctx.call)?.[1]);

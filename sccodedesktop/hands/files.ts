@@ -188,7 +188,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
   const gate = async (action: Parameters<Lock['check']>[0], ctx: HandContext): Promise<Decision | 'stopped'> => {
     const decision = await setup.lock.check(action, ctx.signal);
     if (ctx.signal.aborted) return 'stopped';
-    ctx.gate(toGate(decision));
+    await ctx.gate(toGate(decision));
     return decision;
   };
 

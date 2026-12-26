@@ -90,7 +90,7 @@ export function dropHand(setup: Pick<MemorySetup, 'home' | 'project' | 'history'
       if (found.length === 0) return { ok: false, text: 'Not dropped: no note told in this project says this word for word; recall shows them as they stand.' };
       const text = readNote(found[0]!.row)?.text ?? found[0]!.row.replace(/^[-*] /, '');
       const decision = await setup.lock.check({ kind: 'note', text, theirs }, ctx.signal);
-      ctx.gate(toGate(decision));
+      await ctx.gate(toGate(decision));
       if (!decision.allow) return { ok: false, text: `Not dropped: ${decision.note ?? 'The lock said no.'}` };
       await setup.ready?.(ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'Not dropped: stopped before it began.' };

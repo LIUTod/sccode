@@ -114,8 +114,8 @@ export interface HandContext {
   readonly signal: AbortSignal;
   /** This call's id, `c<turn>.<k>`. */
   readonly call: string;
-  /** The lock's decision for this call. A hand records it at most once, before it acts. */
-  gate(decision: Pick<GateFact, 'allow' | 'by'> & Partial<Pick<GateFact, 'rule' | 'note' | 'words' | 'kept' | 'about'>>): void;
+  /** The lock's decision for this call. A hand records it at most once, and waits for it before it acts: the decision is safe by then (`World.sure`). */
+  gate(decision: Pick<GateFact, 'allow' | 'by'> & Partial<Pick<GateFact, 'rule' | 'note' | 'words' | 'kept' | 'about'>>): Promise<void> | void;
   /** Progress for people watching; not recorded. */
   live(progress: string): void;
 }
@@ -179,6 +179,12 @@ export interface World {
    * The end of a turn that is there is not thrown for: it ended as that says.
    */
   record(fact: import('@sccode/home/format').Fact): void;
+  /**
+   * Resolves once every fact recorded so far would outlast a power cut: waited for before a hand acts, before the model
+   * is asked, and before the turn ends by itself. Rejects with `Unsure`, which ends the turn as one that could not be
+   * written does. Absent where `record` returns only then.
+   */
+  sure?(): Promise<void>;
   /** For people watching; never recorded. */
   live(event: Live): void;
   readonly person: PersonsHand;

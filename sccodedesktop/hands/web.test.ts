@@ -22,7 +22,7 @@ const files = (): string => {
 };
 function context(signal = new AbortController().signal) {
   const gates: unknown[] = [];
-  const ctx: HandContext = { signal, call: 'c1.1.1', gate: (decision) => gates.push(decision), live: () => {} };
+  const ctx: HandContext = { signal, call: 'c1.1.1', gate: (decision) => void gates.push(decision), live: () => {} };
   return { ctx, gates };
 }
 const page = (body: string | Uint8Array, type = 'text/html; charset=utf-8', status = 200): typeof fetch => (async () => new Response(body, { status, headers: { 'content-type': type } })) as typeof fetch;

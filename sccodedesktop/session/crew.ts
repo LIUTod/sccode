@@ -489,6 +489,8 @@ export function openCrew(setup: CrewSetup): Crew {
         members().set(id, member);
         listen(member, session);
       }
+      // Nothing to ask; the record says from here on that it began (`home/store/records.ts`).
+      await ctx.gate({ allow: true, by: 'rule', rule: 'own-member' });
       while (member.leaving !== undefined) await member.leaving;
       // Stopped meanwhile: work given now would go on after the stop.
       if (ctx.signal.aborted) return { ok: false, text: 'Not given: stopped.', session: member.id };
@@ -496,8 +498,6 @@ export function openCrew(setup: CrewSetup): Crew {
       const was = session.running;
       member.task = task;
       member.given = ctx.call;
-      // Nothing to ask; the record says from here on that it began (`home/store/records.ts`).
-      ctx.gate({ allow: true, by: 'rule', rule: 'own-member' });
 
       if (args['wait'] === false) {
         // Not waited for: it stays open until this session closes, so what it left running goes on.

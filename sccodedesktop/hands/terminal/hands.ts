@@ -232,7 +232,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     return undefined;
   };
   const refused = (what: string, decision: Decision): HandResult => ({ ok: false, text: `${what}. ${decision.note ?? 'The lock said no.'}` });
-  const reads = (ctx: HandContext): void => ctx.gate({ allow: true, by: 'rule', rule: 'reads' });
+  const reads = async (ctx: HandContext): Promise<void> => ctx.gate({ allow: true, by: 'rule', rule: 'reads' });
 
   /** Whether lines entered now are commands: the shell stands at its prompt, or what runs in it is a shell itself. */
   const atPrompt = (one: Terminal): boolean => !one.busy || (!one.screen.full && (one.front ?? '').split(/\s+/).some((word) => SHELLS.has(shellName(word))));
@@ -282,7 +282,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
         : // Stopping what it started itself is no more than closing it.
           await lock.check({ kind: 'type', what, ...(prompt || stops ? {} : { program: one.front ?? one.view().name }), ...(line === undefined ? {} : { line: line.command, also: line.also, unconfined, shell }) }, ctx.signal);
     if (ctx.signal.aborted) return { ok: false, text: 'Not typed: stopped.' };
-    ctx.gate(toGate(decision));
+    await ctx.gate(toGate(decision));
     if (!decision.allow) return refused('Not typed', decision);
     if (line !== undefined) leaves(one, line.command);
     // The person may have been asked, and typed in it themselves meanwhile.
@@ -365,7 +365,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     parameters: object({}),
     concurrent: true,
     async run(_raw, ctx) {
-      reads(ctx);
+      await reads(ctx);
       const all = terminals.list(setup.project);
       return { ok: true, text: all.length === 0 ? 'No terminals are open in this project.' : all.map(facts).join('\n') };
     },
@@ -379,7 +379,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     async run(raw, ctx) {
       const one = find(raw);
       if ('ok' in one) return one;
-      reads(ctx);
+      await reads(ctx);
       return using(one, 'reading', async () => {
         // What was written before this moment is on it.
         await new Promise<void>((done) => one.screen.write('', done));
@@ -418,7 +418,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       if (typeof timeout === 'number' && timeout > MOST_WAIT_S) return { ok: false, text: `Not waited: timeout is in seconds, ${String(MOST_WAIT_S)} at most.` };
       const within = typeof timeout === 'number' && Number.isFinite(timeout) ? timeout : WAIT_S;
       if (until === 'quiet' && typeof quiet === 'number' && quiet > within) return { ok: false, text: `Not waited: quiet is in seconds, and ${String(quiet)} of them do not pass within the timeout of ${String(within)}.` };
-      reads(ctx);
+      await reads(ctx);
       const most = (typeof timeout === 'number' && Number.isFinite(timeout) ? Math.max(0.1, Math.min(MOST_WAIT_S, timeout)) : WAIT_S) * 1000;
       const silence = (typeof quiet === 'number' && Number.isFinite(quiet) ? Math.max(0.1, quiet) : 2) * 1000;
       const seen = (): boolean => {
@@ -488,7 +488,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
         const decision = await asks(step);
         if (ctx.signal.aborted) return { ok: false, text: 'Not opened: stopped.' };
         if (!decision.allow) {
-          ctx.gate(toGate(decision));
+          await ctx.gate(toGate(decision));
           return refused('Not opened', decision);
         }
         if (step.kind === 'run') {
@@ -497,7 +497,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
           agreed = unconfined && decision.by === 'person' && decision.note?.startsWith('open a terminal without the lock') === true;
         }
       }
-      ctx.gate(toGate(decided!));
+      await ctx.gate(toGate(decided!));
       madeFor(opens);
       const { confinement } = lock;
       let one: Terminal;
@@ -600,7 +600,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     async run(raw, ctx) {
       const one = find(raw);
       if ('ok' in one) return one;
-      reads(ctx);
+      await reads(ctx);
       terminals.tell({ kind: 'show', terminal: one, session: setup.session });
       return { ok: true, text: `Terminal ${String(one.n)} comes to the front of the terminal window beside the conversation, once the person is not typing in another.` };
     },
@@ -619,7 +619,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
         if ('ok' in mine) return mine;
       }
       // Ending what this session itself started: nothing to ask, whatever the mode.
-      ctx.gate({ allow: true, by: 'rule', rule: 'own-terminal' });
+      await ctx.gate({ allow: true, by: 'rule', rule: 'own-terminal' });
       const front = one.front;
       await terminals.close(one.id, 'agent');
       return { ok: true, text: `Closed terminal ${String(one.n)}${front === undefined ? '' : `, and ended ${front.split('\n')[0]!}`}.` };

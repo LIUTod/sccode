@@ -72,19 +72,20 @@ describe('members', () => {
     );
     expect(await session.send('Look at the project.')).toEqual({ reason: 'done' });
     expect(most).toBe(2);
-    const results = session.lines().filter((line) => line.kind === 'result');
-    expect(results.map((line) => (line.kind === 'result' ? [line.call, line.ok, line.text?.split('\n\n')[1]] : []))).toEqual([
+    // They end at the same moment: either may be written first.
+    const results = session.lines().flatMap((line) => (line.kind === 'result' ? [line] : [])).sort((a, b) => a.call.localeCompare(b.call));
+    expect(results.map((line) => [line.call, line.ok, line.text?.split('\n\n')[1]])).toEqual([
       ['c1.1', true, 'Answer to: Count the files in src.'],
       ['c1.2', true, 'Answer to: Read the README.'],
     ]);
-    const memberId = results[0]?.kind === 'result' ? results[0].session! : '';
+    const memberId = results[0]!.session!;
     const record = readRecord(sessionFolder(home, memberId)).lines;
     expect(record[0]).toMatchObject({ kind: 'session', parent: { session: session.id, call: 'c1.1' } });
     expect(record.find((line) => line.kind === 'turn-start')).toMatchObject({ by: 'lead' });
     expect(record.find((line) => line.kind === 'said')).toMatchObject({ who: 'lead', text: 'Count the files in src.' });
     expect(check(record).broken).toEqual([]);
     // A member knows it is one, and has the same hands but no members of its own and no seed to change.
-    const memberAsk = asked.find(isMember)!;
+    const memberAsk = asked.find((request) => isMember(request) && taskOf(request) === 'Count the files in src.')!;
     expect(memberAsk.here).toContain('You are a member named m1: the lead agent gave you the task');
     expect(memberAsk.tools.map((tool) => tool.name)).toEqual(['shell', 'python', 'read', 'write', 'edit', 'ask', 'remember', 'recall']);
     expect(asked.find((request) => !isMember(request))!.tools.map((tool) => tool.name)).toContain('member');

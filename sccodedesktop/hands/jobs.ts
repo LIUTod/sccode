@@ -409,7 +409,7 @@ export function jobHands(jobs: Jobs): Hand[] {
       const id = (raw as { id?: unknown }).id;
       if (typeof id !== 'string' || id === '') return { ok: false, text: 'Give the job id.' };
       // Ending what this session itself started: nothing to ask.
-      ctx.gate({ allow: true, by: 'rule', rule: 'own-job' });
+      await ctx.gate({ allow: true, by: 'rule', rule: 'own-job' });
       const done = jobs.stop(id, 'by you');
       return done === 'stopping' ? { ok: true, text: `Stopping job ${id}; you are told when it has ended.` } : done === 'ended' ? { ok: true, text: `Job ${id} had already ended.` } : { ok: false, text: `There is no job ${id} in this session.` };
     },

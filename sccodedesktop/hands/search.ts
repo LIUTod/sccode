@@ -252,7 +252,7 @@ export function webSearchHand(setup: SearchSetup): SearchHand {
 
   const allowed = async (url: string, ctx: HandContext): Promise<string | undefined> => {
     const decision = await setup.lock.check({ kind: 'fetch', url }, ctx.signal);
-    ctx.gate(toGate(decision));
+    await ctx.gate(toGate(decision));
     return decision.allow ? undefined : `Not searched. ${decision.note ?? 'The lock said no.'}`;
   };
 

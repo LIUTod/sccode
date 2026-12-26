@@ -277,7 +277,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
   /** Acting on a page goes through the lock (read-only refuses it, careful asks); reading needs nothing. */
   const allowAct = async (what: string, ctx: HandContext, on?: string): Promise<HandResult | undefined> => {
     const decision = await lock.check({ kind: 'browse', what }, ctx.signal);
-    ctx.gate({ ...toGate(decision), ...(on === undefined || on === '' ? {} : { about: on }) });
+    await ctx.gate({ ...toGate(decision), ...(on === undefined || on === '' ? {} : { about: on }) });
     return decision.allow ? undefined : refused(`Not done. ${decision.note ?? 'The lock said no.'}`);
   };
   const allowAddress = async (address: string, ctx: HandContext): Promise<HandResult | undefined> => {
@@ -289,20 +289,20 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
     }
     if (url.protocol === 'file:') {
       const decision = await lock.check({ kind: 'read', path: fileURLToPath(url) }, ctx.signal);
-      ctx.gate(toGate(decision));
+      await ctx.gate(toGate(decision));
       return decision.allow ? undefined : refused(`Not opened. ${decision.note ?? 'The lock said no.'}`);
     }
     if (url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'data:') {
       // Reaching the network, as a page an address holds can too: careful asks; the other modes read.
       const decision = await lock.check({ kind: 'fetch', url: url.href }, ctx.signal);
-      ctx.gate(toGate(decision));
+      await ctx.gate(toGate(decision));
       return decision.allow ? undefined : refused(`Not opened. ${decision.note ?? 'The lock said no.'}`);
     }
     if (url.href === 'about:blank') {
-      ctx.gate({ allow: true, by: 'rule', rule: 'reads' });
+      await ctx.gate({ allow: true, by: 'rule', rule: 'reads' });
       return undefined;
     }
-    ctx.gate({ allow: false, by: 'rule', rule: 'address', note: `${url.protocol} addresses are not opened` });
+    await ctx.gate({ allow: false, by: 'rule', rule: 'address', note: `${url.protocol} addresses are not opened` });
     return refused(`Not opened: only http, https, file, data and about:blank addresses are opened, not ${url.protocol}.`);
   };
   /** A new page; undefined when the call is stopped before the browser has given one, which is closed again when it comes. */
@@ -315,7 +315,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
     if (its === undefined) opening.then((late) => browsing.close(late.number)).catch(() => undefined);
     return its;
   };
-  const reads = (ctx: HandContext): void => ctx.gate({ allow: true, by: 'rule', rule: 'reads' });
+  const reads = async (ctx: HandContext): Promise<void> => ctx.gate({ allow: true, by: 'rule', rule: 'reads' });
 
   /** The pages are the person's while they have them: a call waits for its turn, and is turned away after a while. */
   const turn = async (ctx: HandContext): Promise<{ readonly after?: Held } | HandResult> => {
@@ -401,7 +401,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
 
   /** Reading a page: its turn, then what is read. Nothing on it changes. */
   const look = async (raw: unknown, ctx: HandContext, what: StepKind, reading: (page: Page, args: Record<string, unknown>, first: string | undefined) => Promise<HandResult>): Promise<HandResult> => {
-    reads(ctx);
+    await reads(ctx);
     const args = (raw ?? {}) as Record<string, unknown>;
     const mine = await turn(ctx);
     if ('ok' in mine) return mine;
@@ -597,7 +597,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
       parameters: object({}),
       concurrent: false,
       async run(_raw, ctx) {
-        reads(ctx);
+        await reads(ctx);
         const mine = await turn(ctx);
         if ('ok' in mine) return mine;
         const all = browsing.pagesOf(agent);
@@ -622,7 +622,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
       parameters: object({ page }),
       concurrent: false,
       async run(raw, ctx) {
-        reads(ctx);
+        await reads(ctx);
         const its = pageFor((raw as { page?: unknown }).page);
         if (typeof its === 'string') return refused(its);
         const end = browsing.step(agent, 'show', { page: its.number });
@@ -644,7 +644,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
       parameters: object({ page: { type: 'number', description: 'The page, by its number.' } }, ['page']),
       concurrent: false,
       async run(raw, ctx) {
-        reads(ctx);
+        await reads(ctx);
         const mine = await turn(ctx);
         if ('ok' in mine) return mine;
         const its = pageFor((raw as { page?: unknown }).page ?? 'none');
@@ -713,7 +713,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
         if ((until === 'text' || until === 'address') && finds === undefined) return refused(until === 'text' ? 'Give the text to wait for.' : 'Give what the address has in it (text).');
         if (until === 'gone' && finds === undefined && its === undefined) return refused('Give what is to go: a text, or a thing\'s number (ref).');
         if (until === 'element' && its === undefined && (typeof selector !== 'string' || selector === '')) return refused('Give the thing to wait for: its number (ref), or a selector.');
-        reads(ctx);
+        await reads(ctx);
         const mine = await turn(ctx);
         if ('ok' in mine) return mine;
         if (until === 'download') {
@@ -981,9 +981,9 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
           if (!['http:', 'https:', 'data:', 'blob:'].includes(protocol)) return refused(`Not saved: only http, https, data and blob addresses are, not ${protocol}.`);
           if (protocol === 'http:' || protocol === 'https:') {
             const decision = await lock.check({ kind: 'fetch', url: href }, ctx.signal);
-            ctx.gate(toGate(decision));
+            await ctx.gate(toGate(decision));
             if (!decision.allow) return refused(`Not saved. ${decision.note ?? 'The lock said no.'}`);
-          } else reads(ctx);
+          } else await reads(ctx);
           browsing.works(agent, its);
           const shown = href.length > 200 ? `${href.slice(0, 200)}…` : href;
           const end = browsing.step(agent, 'save', { page: its.number, name: shown, ...(typeof which === 'string' ? { ref: which } : {}) });
@@ -1034,7 +1034,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
         for (const path of paths) {
           const decision = await lock.check({ kind: 'read', path }, ctx.signal);
           if (!decision.allow) {
-            ctx.gate(toGate(decision));
+            await ctx.gate(toGate(decision));
             return refused(`Not given. ${decision.note ?? 'The lock said no.'}`);
           }
           if (!existsSync(path) || !statSync(path).isFile()) return refused(`Not given: there is no file ${path}.`);

@@ -225,10 +225,10 @@ export function webFetchHand(setup: WebSetup): Hand {
         return { ok: false, text: 'Give an http or https address.' };
       }
       if (address.protocol !== 'http:' && address.protocol !== 'https:') return { ok: false, text: `Only http and https addresses: ${address.protocol} is not one.` };
-      if (setup.lock === undefined) ctx.gate({ allow: true, by: 'rule', rule: 'reads' });
+      if (setup.lock === undefined) await ctx.gate({ allow: true, by: 'rule', rule: 'reads' });
       else {
         const decision = await setup.lock.check({ kind: 'fetch', url: address.href }, ctx.signal);
-        ctx.gate(toGate(decision));
+        await ctx.gate(toGate(decision));
         if (!decision.allow) return { ok: false, text: `Not fetched. ${decision.note ?? 'The lock said no.'}` };
       }
       const timeout = AbortSignal.timeout(TIMEOUT_MS);

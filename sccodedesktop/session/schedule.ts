@@ -54,7 +54,7 @@ export interface ScheduleSetup {
   readonly timeZone?: string;
 }
 
-const recordGate = (ctx: HandContext, decision: Decision): void =>
+const recordGate = async (ctx: HandContext, decision: Decision): Promise<void> =>
   ctx.gate({ allow: decision.allow, by: decision.by, ...(decision.rule === undefined ? {} : { rule: decision.rule }), ...(decision.note === undefined ? {} : { note: decision.note }) });
 
 /** A moment in local time, to the minute: `2026-12-17 10:00`. */
@@ -130,7 +130,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       const when = describeEvery(every);
       const decision = await setup.lock.check({ kind: 'unattended', what: `${when} in ${setup.project}, each run spending at most ${String(budget)} tokens: ${args.task.trim()}` }, ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'Not scheduled: stopped.' };
-      recordGate(ctx, decision);
+      await recordGate(ctx, decision);
       if (!decision.allow) return { ok: false, text: `Not scheduled. ${decision.note ?? 'The lock said no.'}` };
       const schedule = addSchedule(setup.home, { project: setup.project, task: args.task.trim(), every, budget, timeZone: zone }, setup.now());
       const first = next(every, setup.now(), zone, new Date(schedule.created));
@@ -179,9 +179,9 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       if ((task !== undefined && task !== had.task) || every !== undefined || is.budget > had.budget || (paused === false && had.paused !== undefined)) {
         const decision = await setup.lock.check({ kind: 'unattended', what: `${describeEvery(is.every)} in ${setup.project}, ${spending}: ${is.task} (${had.id}, until now ${had.paused === undefined ? '' : 'paused, '}${describeEvery(had.every)}, at most ${String(had.budget)} tokens: ${had.task})` }, ctx.signal);
         if (ctx.signal.aborted) return not('stopped.');
-        recordGate(ctx, decision);
+        await recordGate(ctx, decision);
         if (!decision.allow) return { ok: false, text: `Not changed. ${decision.note ?? 'The lock said no.'}` };
-      } else ctx.gate({ allow: true, by: 'rule', rule: 'removes' });
+      } else await ctx.gate({ allow: true, by: 'rule', rule: 'removes' });
       const now = setup.now();
       const changed = changeSchedule(setup.home, had.id, { ...(task === undefined ? {} : { task }), ...(name === undefined ? {} : { name: name === '' ? null : name }), ...(every === undefined ? {} : { every, timeZone: zone }), ...(budget === undefined ? {} : { budget }), ...(paused === undefined ? {} : { paused }) }, now);
       if (changed === undefined) return { ok: false, text: `There is no schedule ${had.id}.` };
@@ -228,7 +228,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       // Another project's work is the person's to take away, not this session's.
       if (found.project !== setup.project) return { ok: false, text: `Not removed: ${id} runs in ${found.project}, not in this project; the person can take it away.` };
       // Less work running unwatched: nothing to ask.
-      ctx.gate({ allow: true, by: 'rule', rule: 'removes' });
+      await ctx.gate({ allow: true, by: 'rule', rule: 'removes' });
       // What it was is said, so it can be set up again: from the conversation, by either of the two.
       return removeSchedule(setup.home, id) ? { ok: true, text: `Removed ${id}: ${describeEvery(found.every)}, each run spending at most ${String(found.budget)} tokens: ${found.task}` } : { ok: false, text: `There is no schedule ${id}.` };
     },

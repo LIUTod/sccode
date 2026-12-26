@@ -40,16 +40,20 @@ interface Disk {
   full: (fact: Fact) => boolean;
   unsure: (fact: Fact) => boolean;
 }
-const on = (disk: Disk): Required<WriterIo> => {
-  let put: Fact | undefined;
+const on = (disk: Disk): WriterIo => {
+  /** Those that went in since it was last made sure of: it is asked of each, once. */
+  let since: Fact[] = [];
   return {
     write(fd, bytes, from, length) {
-      put = JSON.parse(bytes.toString('utf8')) as Fact;
+      const put = JSON.parse(bytes.toString('utf8')) as Fact;
       if (disk.full(put)) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+      since.push(put);
       return writeSync(fd, bytes, from, length);
     },
     sync() {
-      if (put !== undefined && disk.unsure(put)) throw Object.assign(new Error('EIO: i/o error, fdatasync'), { code: 'EIO' });
+      const its = since;
+      since = [];
+      if (its.filter(disk.unsure).length > 0) throw Object.assign(new Error('EIO: i/o error, fdatasync'), { code: 'EIO' });
     },
   };
 };
@@ -204,15 +208,15 @@ describe('a record that cannot be written', () => {
     expect(check(session.lines()).broken).toEqual([]);
   });
 
-  it('a call that is in the file, though making sure of it failed: not run, and told as that; the record closes it', async () => {
+  it('a call that is in the file, though making sure of it failed: nothing of its step is run, and each is told as that', async () => {
     for (const which of ['c1.1', 'c1.2']) {
       const { session, model, disk, project } = setup([() => said('', [{ tool: 'shell', args: { command: 'touch one' } }, { tool: 'shell', args: { command: 'touch two' } }]), () => said('Went on.')]);
       disk.unsure = (fact) => fact.kind === 'call' && fact.id === which;
       expect(await session.send('go')).toEqual({ reason: 'failed', error: UNSURE });
       expect(check(session.lines()).broken).toEqual([]);
       const calls = session.lines().flatMap((line) => (line.kind === 'call' ? [line.id] : []));
-      expect(calls).toEqual(which === 'c1.1' ? ['c1.1'] : ['c1.1', 'c1.2']);
-      expect(session.lines().flatMap((line) => (line.kind === 'result' ? [[line.call, line.ok, line.text]] : []))).toEqual(calls.map((call) => [call, false, 'Not run: the turn ended first.']));
+      expect(calls).toEqual(['c1.1', 'c1.2']);
+      expect(session.lines().flatMap((line) => (line.kind === 'result' ? [[line.call, line.ok, line.text]] : []))).toEqual(calls.map((call) => [call, false, `Not run: ${UNSURE}`]));
       expect([existsSync(join(project, 'one')), existsSync(join(project, 'two'))]).toEqual([false, false]);
       expect(session.unsaved()).toBeUndefined();
       expect(await session.again()).toEqual({ reason: 'done' });
@@ -935,8 +939,15 @@ describe('lines refused and unsure, mixed', () => {
   const mixed = (order: readonly string[]): Disk => {
     let count = -1;
     const next = (fact: Fact): string | undefined => (fact.kind === 'session' || fact.kind === 'set' ? undefined : order[Math.min((count += 1), order.length - 1)]);
-    let now: string | undefined;
-    return { full: (fact) => (now = next(fact)) === 'refused', unsure: () => now === 'unsure' };
+    const verdicts = new Map<string, string | undefined>();
+    return {
+      full(fact) {
+        const its = next(fact);
+        verdicts.set(JSON.stringify(fact), its);
+        return its === 'refused';
+      },
+      unsure: (fact) => verdicts.get(JSON.stringify(fact)) === 'unsure',
+    };
   };
   const calm = (disk: Disk, unsure: boolean): void => void Object.assign(disk, { full: () => false, unsure: () => unsure });
   /** What is wrong: the record is whole, and knows what became of all that was done. */
