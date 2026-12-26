@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { openHost, type Request, type Response } from '@sccode/session';
-import { createElement } from 'react';
+import { createElement, type ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { atLeast } from '../../../../limits.ts';
@@ -346,8 +346,9 @@ async function drawn(summaries: readonly object[], { models = ['main'], tabs = [
     await opened;
   }
   store.actions.activate(store.BENCH);
-  const draw = async (card?: string): Promise<void> => {
-    await act(async () => createRoot(root as never).render(card === undefined ? createElement(BenchBar) : createElement(Say, { session: card, asks: undefined, leave: () => undefined, back: () => undefined })));
+  const page = createRoot(root as never);
+  const draw = async (what?: string | ReactElement): Promise<void> => {
+    await act(async () => page.render(what === undefined ? createElement(BenchBar) : typeof what !== 'string' ? what : createElement(Say, { session: what, asks: undefined, leave: () => undefined, back: () => undefined })));
     await settled();
   };
   const $ = (selector: string): PageElement | null => root.querySelector(selector);
@@ -534,5 +535,46 @@ describe('the foot, a line again', () => {
     keepDraft(FOOT, draft);
     await draw();
     expect($('.bar-call')!.textContent).toBe(says);
+  }, LONG);
+});
+
+describe('the arrow in an empty input brings back what was said', () => {
+  const up = async (all: Awaited<ReturnType<typeof drawn>>): Promise<unknown> => {
+    const field = Object.assign(all.$('textarea')!, { selectionStart: 0, selectionEnd: 0, setSelectionRange: () => undefined });
+    await all.happens('keydown', field, { key: 'ArrowUp' });
+    return all.$('textarea')!['value'];
+  };
+  const copy = { project: '/copies/a', belongs: '/work/shop' };
+
+  it.each([
+    ['the project itself', {}],
+    ['a copy of it', copy],
+  ])('on the card of a session that works in %s', async (_, where) => {
+    const all = await drawn([summary('a', where)]);
+    await all.draw('a');
+    await all.type('go on');
+    expect(all.told('send')).toHaveLength(1);
+    expect(await up(all)).toBe('go on');
+  }, LONG);
+
+  it('what was said on the card of one in a copy, in its conversation too', async () => {
+    const all = await drawn([summary('a', copy)], { tabs: ['a'], said: { open: { lines: [{ line: 0, at: '2026-12-26T01:00:00.000Z', kind: 'session', project: copy.project, copy: { of: copy.belongs } }], running: false, mode: 'careful', model: 'main (m-main)', window: 1000 } } });
+    await all.draw('a');
+    await all.type('go on');
+    const { InputWords, useInput, usePlace } = await import('./input.tsx');
+    const Conversation = () => createElement(InputWords, { now: useInput(usePlace('a')), says: '', blind: false });
+    await all.draw(createElement(Conversation));
+    expect(await up(all)).toBe('go on');
+  }, LONG);
+
+  it('at the foot, what went to several of different projects', async () => {
+    const all = await drawn([summary('a'), summary('b', { project: '/work/docs' })]);
+    all.raise();
+    all.add('a');
+    all.add('b');
+    await all.draw();
+    await all.type('go on');
+    expect(all.told('send')).toHaveLength(2);
+    expect(await up(all)).toBe('go on');
   }, LONG);
 });

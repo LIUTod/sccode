@@ -16,7 +16,7 @@ import { KeptPictures } from './pictures.tsx';
 import { answerOfKey } from './pieces.ts';
 import { handedName } from './requestnow.ts';
 import { elementSaid, placeSaid, type ElementSent } from './pointing.ts';
-import { getState } from './store.ts';
+import { getState, projectIn } from './store.ts';
 
 const linesOf = (text: string): number => text.replace(/\n$/, '').split('\n').length;
 
@@ -26,7 +26,7 @@ function Taking({ words, turn, session, aside, onDone }: { readonly words: () =>
   const quote = (askAside: boolean): void => {
     // A question goes with what stood in the input before a goal that is being changed.
     if (askAside) {
-      leaveGoal(session, getState().sessions[session]?.project ?? '');
+      leaveGoal(session, projectIn(getState(), session) ?? '');
       keepDraft(session, { chip: { kind: 'aside', name: '' } });
     }
     addQuote(session, { text: words(), turn });

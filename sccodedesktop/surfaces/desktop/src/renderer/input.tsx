@@ -19,7 +19,6 @@ import { asides, useTalk } from './asides.ts';
 import { broughtBy, chosenOf, goingOf, isOfWords, letGo, pendingOf, Rail, type Pending } from './attach.tsx';
 import { bridge } from './bridge.ts';
 import { listsNow, runCommand, type Input } from './commands.ts';
-import { projectOf } from './belongs.ts';
 import { addComments } from './comments.ts';
 import { showEnd } from './conversation.tsx';
 import { taken as wordsTaken } from './enlarged.tsx';
@@ -42,7 +41,7 @@ import { PasteChip, QuoteIn, TextView } from './quote.tsx';
 import { commentsOf, setComments, useComments } from './review.ts';
 import { takePage } from './shownpages.tsx';
 import { chipWords, commandNamed, commandsOf, completed, menuFor, plusOf, typedCommand, type Chip, type Fn, type Lists, type Menu, type Skill } from './slash.ts';
-import { actions, BENCH, getState, useStore, type Line } from './store.ts';
+import { actions, BENCH, getState, projectIn, useStore, type Line } from './store.ts';
 import { runOwn } from './work.ts';
 
 /** The last thing done in the window was a step with Tab: what it reached shows that it has the keys. */
@@ -69,6 +68,9 @@ async function skillsNow(project: string): Promise<readonly Skill[]> {
 
 /** What the person said in a session, oldest first, as they typed it. */
 const saidBefore = (lines: readonly Line[]): string[] => lines.flatMap((line) => (line.kind === 'command' ? [`!${line.command}`] : line.kind === 'said' && line.who === 'person' ? [line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' && part.name === undefined ? [part.text] : [])).join('\n')] : []));
+
+/** What is said is kept and looked for by the project a session belongs to, also of one that works in a copy of it. */
+const saidUnder = (session: string): string => projectIn(getState(), session) ?? '';
 
 /** The empty input's words with their keys drawn as keys; the input itself says the same to a screen reader. */
 function Hint({ text }: { readonly text: string }) {
@@ -114,7 +116,7 @@ export interface Others extends Choosing {
 export interface Place {
   /** The session that is told; its draft and files are kept by the same name, so another place for it goes on where this one stopped. */
   readonly id: string;
-  /** Its project: whose files `@` names, and what was said in it before. */
+  /** The folder it works in: whose files `@` names. */
   readonly project: string;
   /** Whose skills are listed: the session's project; where there is no session none, so only the person's own. */
   readonly home: string;
@@ -148,8 +150,9 @@ export const useSendKeys = (): { readonly enter: string; readonly keys: string }
 export type InputNow = ReturnType<typeof useInput>;
 
 export function useInput({ id, project, home, running, turns, member, waiting, cards = [], folded = false, to }: Place) {
-  /** The one session the words go to; undefined: nobody is chosen, or several are. */
-  const goes = to === undefined ? id : to.ids.length === 1 ? to.ids[0] : undefined;
+  /** The sessions the words go to; `goes`: the one, undefined when nobody is chosen, or several are. */
+  const those = to?.ids ?? [id];
+  const goes = those.length === 1 ? those[0] : undefined;
   const settings = useStore((state) => state.settings);
   const ready = settings !== undefined && settings.problem === undefined;
   const card = folded ? undefined : waiting;
@@ -192,7 +195,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   /** A goal being changed is left, saved or not: what stood in the input before its words stands there again. */
   const leave = (): void => {
     if (goal?.stood === undefined) return;
-    leaveGoal(id, project);
+    leaveGoal(id, saidUnder(goes ?? id));
     show();
   };
   /** Puts a goal to be changed (`written`) over what stands in the input of a session. */
@@ -345,7 +348,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   const naming = useMentions({ session: id, project, choosing: to?.given === true ? undefined : to, input, write, off: menu !== undefined || !ready || commanding });
   const [recalled, setRecalled] = useState<{ readonly texts: readonly string[]; readonly at: number } | undefined>();
   const recall = (by: 1 | -1): boolean => {
-    const texts = recalled?.texts ?? (by > 0 ? earlier(saidIn(project), goes ?? '', saidBefore(getState().sessions[goes ?? '']?.lines ?? NO_LINES)) : []);
+    const texts = recalled?.texts ?? (by > 0 ? earlier([...new Set(those.map(saidUnder))].flatMap(saidIn), goes ?? '', saidBefore(getState().sessions[goes ?? '']?.lines ?? NO_LINES)) : []);
     const at = (recalled?.at ?? -1) + by;
     if (at >= texts.length) return recalled !== undefined;
     write(texts[at] ?? '');
@@ -355,9 +358,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
 
   /** What was typed, for ↑ to bring back: in each session it goes to. */
   const note = (text: string): void => {
-    if (to === undefined) return noteSaid(project, { session: id, text });
-    const { summaries } = getState();
-    for (const session of to.ids) noteSaid(projectOf(summaries.find((one) => one.id === session) ?? { project }), { session, text });
+    for (const session of those) noteSaid(saidUnder(session), { session, text });
   };
 
   /** Sends words with all that goes with them; `later`: after the turn at work. */
