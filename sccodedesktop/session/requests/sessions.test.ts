@@ -6,7 +6,7 @@ import { basename, join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { keepSession, noteRun, noteRunEnds, openHome, readRuns, sessionFolder } from '@sccode/home/store';
+import { keepSession, noteRun, noteRunEnds, openHome, readRuns, sessionFolder, settleShelf } from '@sccode/home/store';
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Model, Request as ModelRequest } from '@sccode/kernel';
 
@@ -250,6 +250,13 @@ it('a session with a model at hand is named, and its earlier ones looked for, by
   expect(asked).toEqual(['here', 'here', 'here']);
 });
 
+/** Its folder is not where it was. On Windows one that another program looks through right then is moved a little later, as the service does when it starts. */
+const movedAside = (home: ReturnType<typeof openHome>, id: string): Promise<boolean> =>
+  until(() => {
+    if (process.platform === 'win32') settleShelf(home);
+    return !existsSync(sessionFolder(home, id).dir);
+  }, process.platform === 'win32' ? 25_000 : 0);
+
 describe('a session deleted', () => {
   it('is not found by what was said in it, and is again once it is back; its side questions go with it', async () => {
     const { ask, begin, notices, home } = await setup(() => said('The login times out.'));
@@ -280,7 +287,7 @@ describe('a session deleted', () => {
     expect(await ask({ kind: 'delete-session', session: id })).toMatchObject({ ok: true, removed: true });
     expect(await list()).toEqual([]);
     expect(await finds()).toEqual([]);
-    expect(existsSync(sessionFolder(home, id).dir)).toBe(false);
+    expect(await movedAside(home, id)).toBe(true);
     expect(existsSync(join(home.root, 'trash', member, 'records.jsonl'))).toBe(true);
     const gone = await ask<{ deleted: unknown[] }>({ kind: 'deleted-sessions' });
     expect(gone).toMatchObject({ deleted: [{ id, title: 'split it', deleted: expect.any(String) as unknown, until: expect.any(String) as unknown }] });
@@ -300,7 +307,7 @@ describe('a session deleted', () => {
     const id = await begin('the first');
     const { aside } = await ask<{ aside: string }>({ kind: 'aside', session: id, text: 'by the way' });
     expect(await ask({ kind: 'delete-session', session: id })).toMatchObject({ removed: true });
-    expect(existsSync(sessionFolder(home, id).dir)).toBe(false);
+    expect(await movedAside(home, id)).toBe(true);
     const record = readFileSync(join(home.root, 'trash', id, 'sides', aside, 'records.jsonl'), 'utf8');
     expect(record).toContain('"reason":"stopped"');
     expect(await ask({ kind: 'aside-stop', aside })).toMatchObject({ ok: false });

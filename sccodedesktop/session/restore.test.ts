@@ -128,14 +128,19 @@ describe('an undo, before it is done', () => {
   it('while a turn runs: what it has done so far is in it, and it says the turn will be stopped', async () => {
     let go!: () => void;
     const held = new Promise<Answer>((then) => (go = () => then(done)));
-    const { session, told } = setup([run('echo 1 > a.txt'), () => held]);
-    const turn = session.send('one');
-    while (!session.lines().some((line) => line.kind === 'result')) await new Promise((wait) => setTimeout(wait, 20));
-    const plan = await session.planUndo(0);
-    expect(plan.running).toBe(true);
-    expect(told(plan)).toEqual(['a.txt: remove, turn 1, a command']);
-    go();
-    await turn;
+    const { session, told } = setup([done, run('echo 1 > a.txt'), () => held]);
+    // A session's first picture of the files is waited for only shortly: on a busy computer that turn has none.
+    await session.send('one');
+    const turn = session.send('two');
+    try {
+      while (!session.lines().some((line) => line.kind === 'result')) await new Promise((wait) => setTimeout(wait, 20));
+      const plan = await session.planUndo(1);
+      expect(plan.running).toBe(true);
+      expect(told(plan)).toEqual(['a.txt: remove, turn 2, a command']);
+    } finally {
+      go();
+      await turn;
+    }
   });
 
   it('without snapshots: only what the hands recorded, and it says so', async () => {
