@@ -314,7 +314,7 @@ async function goalAside(step: Walk['step']): Promise<void> {
   const fill = async (): Promise<string> => {
     await clear();
     typeIn('half a sentence');
-    all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '引用')?.click();
+    all<HTMLButtonElement>(':is(.answer-acts, .line-acts) button').find((one) => one.textContent === '引用')?.click();
     const pasted = new DataTransfer();
     pasted.setData('text/plain', Array.from({ length: 30 }, (_, n) => `line ${String(n + 1)} of the log`).join('\n'));
     box()?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: pasted, bubbles: true, cancelable: true }));
@@ -384,7 +384,7 @@ async function goalAside(step: Walk['step']): Promise<void> {
   const reopened = await same(was);
   // Asked beside the conversation about an answer: the goal is left as it is, and what was there is there, with the quote.
   await edit();
-  all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '顺便问')?.click();
+  all<HTMLButtonElement>(':is(.answer-acts, .line-acts) button').find((one) => one.textContent === '顺便问')?.click();
   const asides = await until(() => box()?.value === 'half a sentence' && beside().length === 4 && document.querySelector('.chip-fn')?.textContent === '顺便问', 1500);
   cross();
   // Another thing chosen from the whole list: until then the goal is still being changed, and after it what was there is there.
@@ -480,7 +480,7 @@ async function goalElsewhere(step: Walk['step']): Promise<void> {
   await clear();
 
   // A message to be said differently, with a quote; then the goal is saved.
-  all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '引用')?.click();
+  all<HTMLButtonElement>(':is(.answer-acts, .line-acts) button').find((one) => one.textContent === '引用')?.click();
   await until(() => beside().length === 1, 2000);
   typeIn('and the tests too');
   await pause(100);
@@ -535,7 +535,7 @@ async function goalElsewhere(step: Walk['step']): Promise<void> {
   await pause(300);
   const unsent = alone();
   Object.assign(actions, { send });
-  all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '引用')?.click();
+  all<HTMLButtonElement>(':is(.answer-acts, .line-acts) button').find((one) => one.textContent === '引用')?.click();
   await pause(300);
   const unquoted = alone();
   cross();
@@ -571,7 +571,7 @@ async function goalElsewhere(step: Walk['step']): Promise<void> {
     ['talk-goal-to-remember', () => list('记住…')],
     ['talk-goal-to-aside', () => list('顺便问')],
     ['talk-goal-to-run', () => list('运行命令')],
-    ['talk-goal-to-quote', () => all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '顺便问')?.click()],
+    ['talk-goal-to-quote', () => all<HTMLButtonElement>(':is(.answer-acts, .line-acts) button').find((one) => one.textContent === '顺便问')?.click()],
   ];
   const again: boolean[] = [];
   for (const [, leave] of ways) {

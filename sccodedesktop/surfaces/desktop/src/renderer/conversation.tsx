@@ -211,7 +211,8 @@ function Thought({ session, thinking: { key, text, ms } }: { readonly session: s
  * came), it follows the words of the session as they stream, and nothing else is drawn for them. In the record, what can
  * be done with it is under it: `turn` it belongs to, `aside` whether it can be asked about on the side. A very long one is
  * several of these, a piece in each (`pieces.ts`): `from` and `to` say which of the words streaming are this one's, `more`
- * that others follow, `whole` all of the words, for the last piece in the record.
+ * that others follow, `whole` all of the words, for the last piece in the record; `ends`: its turn ends with it, and
+ * what can be done with it is in the line that says so (`ending.tsx`).
  */
 interface AnswerProps {
   readonly session: string;
@@ -222,15 +223,16 @@ interface AnswerProps {
   readonly to?: number | undefined;
   readonly more?: boolean;
   readonly whole?: string | undefined;
+  readonly ends?: boolean;
 }
-const Answer = memo(function Answer({ session, said, turn, aside = false, from = 0, to, more = false, whole }: AnswerProps) {
+const Answer = memo(function Answer({ session, said, turn, aside = false, from = 0, to, more = false, whole, ends = false }: AnswerProps) {
   const liveText = useStore((state) => (said === undefined ? (state.sessions[session]?.live ?? '').slice(from, to) : ''));
   const broken = useStore((state) => said === undefined && state.sessions[session]?.broken === true);
   const text = said?.text ?? (to === undefined ? liveText : liveText.trimEnd());
   return (
     <div className={broken ? 'reply broken' : 'reply'}>
       {text === '' ? null : <AgentWords text={text} streaming={said === undefined && to === undefined} />}
-      {said === undefined || text === '' || more ? null : <AnswerActs text={whole ?? text} turn={turn} session={session} aside={aside} />}
+      {said === undefined || text === '' || more || ends ? null : <AnswerActs text={whole ?? text} turn={turn} session={session} aside={aside} />}
     </div>
   );
 });
@@ -461,6 +463,8 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
       entries.push({ key, kind: 'asked', said: true, guess: 24 + calls.length * 52, find: () => askedText(calls), body: <Asked calls={calls} live={live} session={session} /> });
     }
   };
+  // The answer the turn ends with, where its line comes under it.
+  const ending = prefix === '' && !live && turn.state !== 'failed' ? endsWith(turn.items) : undefined;
   let drawn = -1;
   for (const [at, item] of turn.items.entries()) {
     if (at <= drawn) continue;
@@ -485,7 +489,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
         if (pieces.length === 1 && text.trim() === '') continue;
         for (const [n, said] of pieces.entries()) {
           const more = n < pieces.length - 1;
-          const body = <Answer session={session} said={said} turn={prefix === '' ? turn.n : undefined} aside={!member} more={more} whole={pieces.length > 1 && !more ? text : undefined} />;
+          const body = <Answer session={session} said={said} turn={prefix === '' ? turn.n : undefined} aside={!member} more={more} whole={pieces.length > 1 && !more ? text : undefined} ends={at === ending?.at} />;
           entries.push({ key: pieceKey(key, n), kind: 'agent', said: !more, on: n > 0, guess: guessOf(said.text), find: () => said.text, body, part: { kind: 'words', key: pieceKey(key, n), text: said.text, body, on: n > 0, at: item.at } });
         }
       } else {
@@ -534,9 +538,17 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   if (turn.state === 'failed') entries.push({ key: end, kind: 'ended', said: false, guess: last ? 130 : NOTE_HEIGHT, find: () => turn.error ?? '', body: <FailureCard turn={turn} last={last && !still} /> });
   // A turn of its own that only set the working memory aside says so already.
   // Nothing was asked of the model (the program only noted something, as when a side question became a session): no end to say.
-  else if (turn.state !== 'done' || turn.items.some((item) => item.kind !== 'handoff' && !(item.kind === 'words' && item.who === 'app'))) entries.push({ key: end, kind: 'ended', said: false, guess: NOTE_HEIGHT, body: <Foot turn={turn} last={last && !still} said={whole} /> });
+  else if (turn.state !== 'done' || turn.items.some((item) => item.kind !== 'handoff' && !(item.kind === 'words' && item.who === 'app'))) entries.push({ key: end, kind: 'ended', said: false, guess: NOTE_HEIGHT, body: <Foot turn={turn} last={last && !still} said={whole} answer={ending === undefined ? undefined : { text: ending.text, turn: turn.n, session, aside: !member }} /> });
   sayUntil(Infinity);
   return entries;
+}
+
+/** The answer a turn ends with: which of its things that is, and its words. None where something was done after the last words. */
+function endsWith(items: readonly Item[]): { readonly at: number; readonly text: string } | undefined {
+  const at = items.findLastIndex((one) => one.kind !== 'words' || one.who !== 'app');
+  const one = items[at];
+  const text = one?.kind === 'words' && one.who === 'agent' && handoffFrom(items, at) === undefined ? textOf(one) : '';
+  return text.trim() === '' ? undefined : { at, text };
 }
 
 /** What is noted of a step stands under the line its step is folded into. */

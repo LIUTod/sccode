@@ -35,26 +35,41 @@ function Taking({ words, turn, session, aside, onDone }: { readonly words: () =>
   };
   return (
     <>
-      <button type="button" onClick={() => quote(false)}>
+      <button type="button" data-act="quote" title={t('引用|words')} onClick={() => quote(false)}>
         <Icon name="quote" />
-        {t('引用|words')}
+        <span>{t('引用|words')}</span>
       </button>
       {aside ? (
-        <button type="button" onClick={() => quote(true)}>
+        <button type="button" data-act="aside" title={t('顺便问')} onClick={() => quote(true)}>
           <Icon name="aside" />
-          {t('顺便问')}
+          <span>{t('顺便问')}</span>
         </button>
       ) : null}
-      <button type="button" onClick={() => take(copyText(words()))}>
+      <button type="button" data-act="copy" title={t('复制')} onClick={() => take(copyText(words()))}>
         <Icon name={copiedIcon(how)} />
-        {copiedWords(how, t('复制'))}
+        <span>{copiedWords(how, t('复制'))}</span>
       </button>
     </>
   );
 }
 
-/** Under an answer while the pointer or the focus is on it. */
-export function AnswerActs({ text, turn, session, aside }: { readonly text: string; readonly turn: number | undefined; readonly session: string; readonly aside: boolean }) {
+/** The words of an answer, and what they are of. */
+export interface AnswerSaid {
+  readonly text: string;
+  readonly turn: number | undefined;
+  readonly session: string;
+  readonly aside: boolean;
+}
+/** The same in the line at the foot of a turn, for the answer that ends it: beside when it was and its tokens (`ending.tsx`). */
+export function AnswerLineActs({ text, turn, session, aside }: AnswerSaid) {
+  return usePassing() ? null : (
+    <span className="line-acts" role="toolbar" aria-label={t('回复的操作')}>
+      <Taking words={() => text} turn={turn} session={session} aside={aside} />
+    </span>
+  );
+}
+/** Under an answer with no such line under it (more was done after it, or the turn failed) while the pointer or the focus is on it. */
+export function AnswerActs({ text, turn, session, aside }: AnswerSaid) {
   return usePassing() ? null : (
     <div className="selbar answer-acts" role="toolbar" aria-label={t('回复的操作')}>
       <Taking words={() => text} turn={turn} session={session} aside={aside} />

@@ -22,6 +22,7 @@ import { Icon } from './icons.tsx';
 import { useKept } from './kept.ts';
 import { copiedIcon, copiedWords, copyText, useCopied } from './copying.tsx';
 import { tokens } from './meters.ts';
+import { AnswerLineActs, type AnswerSaid } from './quote.tsx';
 import { toggleSmallWindow } from './panels.tsx';
 import { getPrefs } from './prefs.ts';
 import { whyOf } from './problems.ts';
@@ -56,12 +57,14 @@ interface FootProps {
   readonly last: boolean;
   /** How long it took and its steps are said already, over its last words (`course.tsx`): only what is shown under the pointer is left. */
   readonly said?: boolean;
+  /** The words that end it: what can be done with them is in this line, not over it. */
+  readonly answer?: AnswerSaid | undefined;
 }
 
 /** Whether the person can have the last turn go on: it was cut off, and no goal goes on by itself. */
 const useCanGoOn = (session: string, turn: TurnView, last: boolean): boolean => useStore((state) => last && cutOff(turn) !== undefined && !goesByItself(goalIn(state.sessions[session]?.lines ?? [])));
 
-export const Foot = memo(function Foot({ turn, last, said: told = false }: FootProps) {
+export const Foot = memo(function Foot({ turn, last, said: told = false, answer }: FootProps) {
   const session = useStore((state) => state.active);
   const goes = useCanGoOn(session, turn, last);
   const took = turn.ended === undefined ? undefined : tookWords(Date.parse(turn.ended) - Date.parse(turn.started), getPrefs().language);
@@ -83,7 +86,7 @@ export const Foot = memo(function Foot({ turn, last, said: told = false }: FootP
         ) : null}
       </div>
       <span className="more">
-        {said === '' ? null : <CopyWords text={() => said} label={t('将本轮回复复制为 Markdown')} />}
+        {answer !== undefined ? <AnswerLineActs {...answer} /> : said === '' ? null : <CopyWords text={() => said} label={t('将本轮回复复制为 Markdown')} />}
         <time dateTime={turn.ended}>{clock(turn.ended)}</time>
         {turn.tokens > 0 ? <span title={t('本轮所有请求的输入和输出，含缓存')}>{tokens(turn.tokens)} token</span> : null}
       </span>
