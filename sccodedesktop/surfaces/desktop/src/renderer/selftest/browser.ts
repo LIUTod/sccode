@@ -339,11 +339,26 @@ async function pointing({ step }: Walk): Promise<void> {
     ['brow-pick-again', () => size() === 'button 160 × 44' && lies()],
   ]);
   const [x, y] = at(...over);
+  /** What the window heard of the press, and when: one that never became a click looks the same as an element that is read for long. */
+  const heard: string[] = [];
+  const pressed = performance.now();
+  const since = (): string => `${String(Math.round(performance.now() - pressed))} ms`;
+  const hear = (event: Event): void => void heard.push(`${event.type} at ${since()}${(event.target as Element).closest('.bpick') === null ? ' beside it' : ''}`);
+  for (const type of ['mousedown', 'mouseup', 'click']) window.addEventListener(type, hear, true);
   await mouse('mouseDown', x, y, 1);
   await mouse('mouseUp', x, y, 1);
-  await until(() => present('.with-element'), 5000);
+  const soon = await until(() => present('.with-element'), 5000);
+  for (const type of ['mousedown', 'mouseup', 'click']) window.removeEventListener(type, hear, true);
+  if (!soon) {
+    // Read for so long is not lost: waited for, so that this alone is said to fail.
+    const reads = present('.bpick.taking');
+    if (reads) await until(() => !present('.bpick.taking'), 20_000);
+    console.warn(`brow-picked: ${heard.join(', ') || 'no press was heard'}; after 5 s ${reads ? 'it was still read' : 'nothing was read'}; ${present('.with-element') ? 'there' : 'not there'} at ${since()}`);
+  }
   await pause(300);
   await step('brow-picked', [
+    ['brow-picked-heard', () => heard.some((one) => one.startsWith('click') && !one.endsWith('beside it'))],
+    ['brow-picked-soon', () => soon],
     ['brow-picked-piece', () => words('.with-element .t span') === '按钮「立即购买」' && words('.with-element small') === '160 × 44 · 商品.html'],
     ['brow-picked-picture', () => (document.querySelector<HTMLImageElement>('.with-element img')?.naturalWidth ?? 0) > 160],
     ['brow-picked-unpressed', () => front()?.title === '示例商品'],
@@ -720,6 +735,8 @@ export const walk: AreaWalk = {
     'brow-pick-left': 'Esc 退出選取，小窗還在',
     'brow-pick-again': '再次開啟照樣選取',
     'brow-picked': '點擊後成為輸入框裡的一件附件（淺色）',
+    'brow-picked-heard': '那一下成了一次點擊',
+    'brow-picked-soon': '五秒內讀完，到了輸入框',
     'brow-picked-piece': '寫著是什麼、多大、來自哪頁',
     'brow-picked-picture': '有它的小圖',
     'brow-picked-unpressed': '頁面沒有收到這次點擊',
