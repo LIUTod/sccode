@@ -9,11 +9,12 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { real } from '@sccode/hands';
 
+import { atLeast } from '../limits.ts';
 import { stampOf } from './fileside.ts';
 import { repositories, type Chosen } from './repository.ts';
 
 // Each starts git dozens of times: beside the rest of the suite that takes a while.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 const made: string[] = [];
 afterAll(() => {

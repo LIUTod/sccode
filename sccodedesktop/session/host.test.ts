@@ -13,6 +13,7 @@ import { layOver } from '@sccode/hands/shell';
 import type { Answer, Failure, Model, Request as ModelRequest } from '@sccode/kernel';
 import { useSystemProxy } from '@sccode/model/proxy';
 
+import { atLeast } from '../limits.ts';
 import { LIVE_CHARACTERS, openHost, type Host } from './host.ts';
 import { maskOf } from './keys.ts';
 import type { Notice, Request, Response } from './protocol.ts';
@@ -70,7 +71,7 @@ describe('a window found to be smaller than it is said to be', () => {
     const told = notices.find((notice) => notice.notice === 'model');
     expect(told).toMatchObject({ session, name: 'main', model: 'main (m)' });
     expect((told as { window?: number }).window).toBeLessThan(80_000);
-  }, LONG_MS);
+  });
 });
 
 describe('a goal set while a turn runs', () => {
@@ -90,7 +91,7 @@ describe('a goal set while a turn runs', () => {
     expect(await ask({ kind: 'open', session })).not.toHaveProperty('goalNext');
     answer(said('Hello.'));
     await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
-  }, LONG_MS);
+  });
 });
 
 describe('model settings', () => {
@@ -1223,7 +1224,7 @@ describe('carrying on after the program stopped', () => {
     await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
     await closed(session);
     await expect.poll(async () => await ask({ kind: 'mode', session, mode: 'trust' }), { timeout: 10_000 }).toMatchObject({ ok: false, error: `session ${session} is not open` });
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('opened again before that, it stays open', async () => {
     const { ask, project, notices } = setup([said('', [{ tool: 'shell', args: { command: 'sleep 1.5', background: true } }]), said('Started.')]);
@@ -1265,7 +1266,7 @@ describe('carrying on after the program stopped', () => {
       expect(goal).toMatchObject({ state: 'paused' });
       expect(goal).not.toHaveProperty('resumeAt');
     }
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a goal that waits for the turn at work does not begin in a session archived or deleted meanwhile', async () => {
     for (const away of [{ kind: 'keep-session', archived: true }, { kind: 'delete-session', stop: true }]) {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
+import { atLeast } from '../../limits.ts';
 import { real } from '../lock/places.ts';
 import { folderPrinted, posixShell, printFolder, takeAway } from '../testing.ts';
 import { Screen } from './screen.ts';
@@ -67,7 +68,7 @@ describe('terminals kept beside the sessions', () => {
     expect(await one.settled({ quietMs: 500, maxMs: 8000 })).toBe('quiet');
     one.type('echo e""nded\r');
     expect(await shows(one, 'ended')).toBe('until');
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('a terminal of the person runs as their own programs do: not behind them, as commands of the agent are', async () => {
     const { person } = world();
@@ -164,7 +165,7 @@ describe('terminals kept beside the sessions', () => {
       writeFileSync(join(root, 'seen'), '');
       expect(await shows(one, 'built')).toBe('until');
       expect(await one.settled({ until: () => !one.busy, maxMs: 8000 })).toBe('until');
-    }, 30_000);
+    }, atLeast(30_000));
 
     it('an answer that comes after the program ended does not stand for what was asked since', async () => {
       const { person, root } = world();
@@ -183,7 +184,7 @@ describe('terminals kept beside the sessions', () => {
       await new Promise((done) => setTimeout(done, 300));
       expect(asked()).toBeGreaterThanOrEqual(2);
       expect(one.view().busy).toBe(false);
-    }, 30_000);
+    }, atLeast(30_000));
   });
 
   it('the agent’s own shell says which command ran, how it ended, and where it is', async () => {
@@ -351,7 +352,7 @@ describe('terminals kept beside the sessions', () => {
     await new Promise((done) => setTimeout(done, 200));
     expect(Math.max(...next.sizes())).toBe(0);
     said.mockRestore();
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a shell that ends stays to be read, with how it ended', async () => {
     const { person, table, project } = world();

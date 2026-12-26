@@ -24,7 +24,7 @@ afterAll(async () => {
   for (const host of hosts) await host.close();
   await cleanUp();
   for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
-}, 30_000);
+});
 
 const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
 

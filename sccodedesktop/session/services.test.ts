@@ -12,6 +12,7 @@ import { changeService, openHome, readSignIn, writeSignIn } from '@sccode/home/s
 import { signIn, type Action, type Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { serve } from '../hands/oauth-server.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { posixShell } from './testing.ts';
@@ -66,7 +67,7 @@ const results = (session: Session): string[] => session.lines().flatMap((line) =
 const nested = (session: Session): Line[] => session.lines().filter((line) => line.kind === 'call' && line.parent !== undefined);
 
 // Real processes and commands, several to a test.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 describe('a service the person connected', () => {
   it('is reached from code: listed with its arguments, called, recorded, its data there for a script', async () => {

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { atLeast } from '../../../../../../limits.ts';
 import { runnable, swapCommand } from './install.ts';
 import { makeKeys, signed, type Channel, type Manifest } from './manifest.ts';
 import { Updater, type UpdaterSetup, type UpdateState } from './updater.ts';
@@ -429,5 +430,5 @@ describe('updates', () => {
     // The person asks for it all the same.
     await later.updater.check();
     expect([later.updater.now.phase, later.updater.now.trouble, later.updater.now.version]).toEqual(['ready', undefined, '0.3.0']);
-  }, 40_000);
+  }, atLeast(40_000));
 });

@@ -10,7 +10,7 @@ import { VIEW } from './page.ts';
 import { answered, browserWorks, cleanUp, ref, until, world, type Answer, type World } from './testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 const SHOP = `<title>Shop</title><style>*{margin:0;box-sizing:border-box}body{height:3000px}.at{position:absolute;width:120px;height:40px}</style>
 <button class="at" style="left:200px;top:300px" onclick="document.title = 'bought'">Buy</button>

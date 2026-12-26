@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { real } from '@sccode/hands';
 import { openHome } from '@sccode/home/store';
 
+import { atLeast } from '../limits.ts';
 import { copies, copyAt } from './copies.ts';
 import { passingOver } from './gitlook.ts';
 import { pullRequests } from './pullrequest.ts';
@@ -18,7 +19,7 @@ import { openSnapshots } from './snapshot.ts';
 import { trapped } from './testing.ts';
 
 // Each starts git dozens of times: beside the rest of the suite that takes a while.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 const made: string[] = [];
 const before = { ...process.env };

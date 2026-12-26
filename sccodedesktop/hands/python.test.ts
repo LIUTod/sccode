@@ -9,6 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import type { HandContext, HandResult } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import type { Confinement } from './lock/confine.ts';
 import { lockOf, type Mode } from './lock/lock.ts';
 import { placesFor, readOnly, real, type Places } from './lock/places.ts';
@@ -171,7 +172,7 @@ describe.skipIf(python === undefined)('python', () => {
       expect(await hand.run({ code: 'before' }, context().ctx)).toEqual({ ok: true, text: '7' });
     }
     expect(hand.close()).toBeUndefined();
-  }, 30_000);
+  }, atLeast(30_000));
 
   it.skipIf(process.platform === 'win32').each(['this system’s own way', 'win32'] as const)('an interrupt that came just as the code began to wait, so that nothing woke it, still stops it (%s)', async (way) => {
     const { hand } = setup({ grace: 2000, ...(way === 'win32' ? { platform: way } : {}) });

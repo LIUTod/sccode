@@ -10,6 +10,7 @@ import { openHome } from '@sccode/home/store';
 import { real, type Confinement } from '@sccode/hands';
 import type { Answer, Model } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { changesIn, MOST_FILES } from './changes.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { sideOf } from './fileside.ts';
@@ -118,7 +119,7 @@ describe('what a turn changed', () => {
     expect(one!.files).toHaveLength(MOST_FILES);
     // On Windows whatever guards the computer looks into each file as it is made and as it is first read: two thousand
     // take a busy one most of a minute, whoever makes them.
-  }, process.platform === 'win32' ? 120_000 : 30_000);
+  }, atLeast(process.platform === 'win32' ? 120_000 : 30_000));
 });
 
 describe('the session from its first moment to now', () => {

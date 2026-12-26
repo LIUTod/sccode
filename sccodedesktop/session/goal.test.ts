@@ -11,6 +11,7 @@ import type { Line } from '@sccode/home/format';
 import { openHome, sessionFolder } from '@sccode/home/store';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { goalNews as goalNewsOf, goalTurnOf, used, type Goal } from './goal.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { counting } from './tokens.ts';
@@ -101,7 +102,7 @@ describe('a goal', () => {
     expect(used(goal, lines, () => 0)).toMatchObject({ turns: 2, minutes: 6 });
   });
 
-  it('waits for what asked to wake it when it ends, instead of a turn after another meanwhile', { timeout: 30_000 }, async () => {
+  it('waits for what asked to wake it when it ends, instead of a turn after another meanwhile', { timeout: atLeast(30_000) }, async () => {
     const { session } = setup([
       () => said('', [call('shell', { command: 'sleep 2; echo built', background: true, wake: true })]),
       () => said('Waiting for the build.'),
@@ -114,7 +115,7 @@ describe('a goal', () => {
     expect(session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' ? [line.text!.split('\n')[0]] : []))).toEqual(['The goal the person set: Build it.', expect.stringMatching(/^Background job \S+ ended/)]);
   });
 
-  it('undone while it waits: paused, as when a turn of it is stopped; nothing begins until the person says so', { timeout: 30_000 }, async () => {
+  it('undone while it waits: paused, as when a turn of it is stopped; nothing begins until the person says so', { timeout: atLeast(30_000) }, async () => {
     const { session, requests } = setup([() => said('', [call('shell', { command: 'sleep 30', background: true, wake: true })]), () => said('Waiting for it.')], { goalWaits: 700 });
     session.setGoal('Build it.', { turns: 9 });
     await settled(() => !session.running && requests.length === 2);
@@ -126,7 +127,7 @@ describe('a goal', () => {
     await settled(() => requests.length > 2);
   });
 
-  it('waits for a command let go of because the person spoke: the next turn begins when it ends, or after a while; not at once', { timeout: 30_000 }, async () => {
+  it('waits for a command let go of because the person spoke: the next turn begins when it ends, or after a while; not at once', { timeout: atLeast(30_000) }, async () => {
     const spokenOver = async (more: Partial<SessionSetup> = {}): Promise<ReturnType<typeof setup>> => {
       const made = setup([() => said('', [call('shell', { command: 'while [ ! -e go ]; do sleep 0.05; done; echo built' })]), () => said('In the shop.'), () => said('', [library('goal.done', { summary: 'Built.' })]), () => said('Done.')], { letGoMs: 200, ...more });
       made.session.setGoal('Build it.', { turns: 9 });
@@ -149,7 +150,7 @@ describe('a goal', () => {
     expect(goalNews(server.session)).toHaveLength(2);
   });
 
-  it('does not wait for one that did not ask, a server left running say; nor for ever for one that did', { timeout: 30_000 }, async () => {
+  it('does not wait for one that did not ask, a server left running say; nor for ever for one that did', { timeout: atLeast(30_000) }, async () => {
     const beside = setup([() => said('', [call('shell', { command: 'sleep 5', background: true })]), () => said('It runs.'), () => said('', [library('goal.done', { summary: 'Up.' })]), () => said('Done.')]).session;
     beside.setGoal('Have it running.', { turns: 9 });
     await expect.poll(() => beside.goal()?.state, { timeout: LONG_MS }).toBe('done');

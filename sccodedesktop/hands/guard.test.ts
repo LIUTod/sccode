@@ -59,5 +59,5 @@ describe.skipIf(process.platform === 'win32')('commands of a killed sccode', () 
     expect(await soon(() => !alive(asleep), 1500)).toBe(true);
     // Asked first, ended two seconds later.
     expect(await soon(() => !alive(deaf), 5000)).toBe(true);
-  }, 15_000);
+  });
 });

@@ -12,13 +12,14 @@ import { openHome } from '@sccode/home/store';
 import { hashOf, real, type Asking, type Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { changesIn } from './changes.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { openSnapshots, type Snapshots } from './snapshot.ts';
 import { patient, posixShell } from './testing.ts';
 
 // Each turn starts git for every folder: beside the rest of the suite that takes a while.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 const made: string[] = [];
 const open: Session[] = [];

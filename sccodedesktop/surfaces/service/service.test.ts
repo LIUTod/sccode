@@ -10,6 +10,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { startedAt, type HostSetup, type Notice, type Response } from '@sccode/session';
 
+import { atLeast } from '../../limits.ts';
 import { connectService, reachService, type ServiceLink } from './client.ts';
 import { keepAwake, type Awake } from './awake.ts';
 import { AlreadyRunning, leftBehind, servicePlace, startService, type Service } from './service.ts';
@@ -383,7 +384,7 @@ describe('the service', () => {
     expect(await run(false, leave)).toEqual([]);
     expect(await run(true, { service: 'leave' })).toEqual([]);
     expect(await run(true, leave, true)).toEqual([]);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a question left with no face: after the grace the person counts as away, the turn goes on, and it leaves', async () => {
     const { home: at, project } = home();
@@ -663,7 +664,7 @@ describe('the computer kept awake', () => {
   });
 
   // Two are started, and the call that starts one comes back a second and a half later: more than three are gone with that alone.
-  it('for a background command whose end is waited for; not for one left running, such as a server', { timeout: 30_000 }, async () => {
+  it('for a background command whose end is waited for; not for one left running, such as a server', { timeout: atLeast(30_000) }, async () => {
     let n = 0;
     const starts: Ask = async (request) => {
       n += 1;

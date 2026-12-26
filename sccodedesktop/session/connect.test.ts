@@ -11,6 +11,7 @@ import { addRule, joinLine, openHome, readServices, readSignIn } from '@sccode/h
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Model } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { serve } from '../hands/oauth-server.ts';
 import { openConnections, type ServiceList, type ServiceTested, type ServiceView } from './connect.ts';
 import { openHost, type Host } from './host.ts';
@@ -18,7 +19,7 @@ import type { Notice, Request, Response } from './protocol.ts';
 import { LONG_MS, posixShell, until as came } from './testing.ts';
 
 const FAKE = fileURLToPath(new URL('../hands/mcp-server.mjs', import.meta.url));
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 const made: string[] = [];
 const hosts: Host[] = [];
@@ -53,7 +54,7 @@ function setup(ask: Model['ask'] = async () => said('Done.')) {
   const one = async (name: string, of?: string): Promise<ServiceView> => (await list(of)).services.find((service) => service.name === name)!;
   const fake = (env: Readonly<Record<string, string | null>> = {}) => ({ command: process.execPath, args: `"${FAKE}"`, env: { FAKE_TOOLS: 'few', FAKE_NOTES: dir, ...env } });
   const until = async (is: () => boolean | Promise<boolean>): Promise<void> => {
-    if (!(await came(is, LONG_MS))) throw new Error('it did not come to be');
+    await came(is, LONG_MS);
   };
   return { dir, project, home: host.home, notices, answer, list, one, fake, until, again: async () => (await host.close(), (host = begin())) };
 }

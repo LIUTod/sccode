@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { browserWorks, cleanUp, ref, until, world, type World } from './testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 const FORM = `<!doctype html><title>Form</title><style>*{margin:0}button,input,select{position:absolute;width:120px;height:40px}</style>
 <button style="left:10px;top:10px">Buy</button><input style="left:10px;top:100px" aria-label="Mail">

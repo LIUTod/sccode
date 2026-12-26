@@ -5,10 +5,11 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { atLeast } from '../../limits.ts';
 import { answered, browserWorks, cleanUp, ref, world, type Answer } from './testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 const html = (body: string, after = 0): Answer => ({ body: `<!doctype html><meta charset="utf-8">${body}`, after });
 const json = (value: unknown, after: number): Answer => ({ type: 'application/json', body: JSON.stringify(value), after });
@@ -39,7 +40,7 @@ describe.skipIf(!works)('a page whose content comes later', () => {
     expect(text).toContain('Page 1: https://shop.example/search');
     expect(text).toContain('- Steel kettle 117\n- Glass kettle 240');
     expect(text).not.toContain('has not come yet');
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a click that fetches comes back with what it fetched, without the rest of the page; one that does nothing says so', async () => {
     const its = world();
@@ -57,7 +58,7 @@ describe.skipIf(!works)('a page whose content comes later', () => {
     expect(again.text).toMatch(/\nNothing on it has changed since it was last read \(browser\.snapshot has all of it, [\d,]+ characters\)\.$/);
     // Asked for, all of it is there.
     expect((await its.call('snapshot')).text).toContain('Category 1"');
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('the next page of a site comes without the menus of the one before it', async () => {
     const its = world();
@@ -67,7 +68,7 @@ describe.skipIf(!works)('a page whose content comes later', () => {
     expect(text).toMatch(/\nWithout what it has in common with the page read before it \(browser\.snapshot has all of it, [\d,]+ characters\):\n/);
     expect(text).toMatch(/\n# Second\n820 g\n/);
     expect(text).not.toContain('Category 1"');
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('what never comes is waited for once and said; the next thing done does not wait for it', async () => {
     const its = world();
@@ -85,7 +86,7 @@ describe.skipIf(!works)('a page whose content comes later', () => {
     expect(click.text).toContain('button "Bought"');
     expect(click.text).not.toContain('has not come yet');
     expect(then).toBeLessThan(2500);
-  }, 40_000);
+  }, atLeast(40_000));
 
   it('a page that keeps asking for news, and one of nothing but scripts, are not waited for long', async () => {
     const its = world();
@@ -100,13 +101,13 @@ describe.skipIf(!works)('a page whose content comes later', () => {
     const [blank, then] = await timed(its.call('open', { url: 'https://news.example/blank', page: 1 }));
     expect(blank.text).toContain('(nothing to read on it)');
     expect(then).toBeLessThan(5000);
-  }, 40_000);
+  }, atLeast(40_000));
 
   it('a page that says it goes on is not the one that is read', async () => {
     const its = world();
     await answered(its, { 'shop.example/': '<title>Moved</title><meta http-equiv="refresh" content="1;url=/new"><h1>The shop has moved, and you are taken there in a moment.</h1>', 'shop.example/new': '<title>New</title><h1>The new shop</h1>' });
     expect((await its.call('open', { url: 'https://shop.example/', page: 1 })).text).toContain('# The new shop');
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('waiting for it to be still takes no longer than it is', async () => {
     const its = world();
@@ -116,5 +117,5 @@ describe.skipIf(!works)('a page whose content comes later', () => {
     expect(still.text).toMatch(/^Nothing changed on it for 1 s\./);
     expect(still.text).toContain('20');
     expect(took).toBeLessThan(4500);
-  }, 30_000);
+  }, atLeast(30_000));
 });

@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { connectService, servicePlace } from '@sccode/service/client';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { atLeast } from '../../../limits.ts';
+
 interface Asked {
   readonly out: string;
   readonly platform?: string;
@@ -91,7 +93,7 @@ describe('the relay and the service, bundled', () => {
     link!.send({ service: 'leave' });
     await gone;
     expect(existsSync(lock)).toBe(false);
-  }, 40_000);
+  }, atLeast(40_000));
 
   it('what goes out has nothing that only checks need, no names of functions and no comments; its maps are elsewhere', async () => {
     const [folder, maps] = [out(), out()];
@@ -111,7 +113,7 @@ describe('the relay and the service, bundled', () => {
     const line = lines.findIndex((one) => one.includes('there is no session'));
     const said = where(`Error: x\n    at a (file:///Applications/sccode.app/Contents/Resources/service/service.mjs:${String(line + 1)}:${String(lines[line]!.indexOf('there is no session') + 1)})`, maps);
     expect(said).toMatch(/\(session\/[\w/.]+\.ts:\d+:\d+\)/);
-  }, 40_000);
+  }, atLeast(40_000));
 
   it('the same code has the same stamp; other code another', async () => {
     const folder = source({ 'one.ts': "export const said: string = 'one';\nconsole.log(said);", 'two.ts': "console.log('two');" });

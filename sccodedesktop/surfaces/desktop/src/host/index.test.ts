@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path';
 import { SERVICE_FELL, servicePlace } from '@sccode/service/client';
 import { afterAll, expect, it } from 'vitest';
 
+import { atLeast } from '../../../../limits.ts';
+
 const root = mkdtempSync(join(tmpdir(), 'sccode-relay-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -81,7 +83,7 @@ it('what the system says of its proxy goes from the main process to the service,
     // The newer one lives on by itself: asked to leave.
     connect(socket).on('error', () => undefined).end('{"service":"leave"}\n');
   }
-}, 30_000);
+}, atLeast(30_000));
 
 it('one at work that is to make way is told how the newer one is started', async () => {
   const home = join(root, 'busy');
@@ -100,7 +102,7 @@ it('one at work that is to make way is told how the newer one is started', async
     child.kill();
     old.kill();
   }
-}, 30_000);
+}, atLeast(30_000));
 
 it('a service that falls is told of, also when it took the place of an older one', async () => {
   const home = join(root, 'home');
@@ -120,4 +122,4 @@ it('a service that falls is told of, also when it took the place of an older one
     child.kill();
     old.kill();
   }
-}, 30_000);
+}, atLeast(30_000));

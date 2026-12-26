@@ -9,6 +9,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { HandContext } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { findConfinement, type Confinement } from './lock/confine.ts';
 import { lockOf, type Mode } from './lock/lock.ts';
 import { placesFor, readOnly, real, writeVerdict, type Places } from './lock/places.ts';
@@ -17,9 +18,6 @@ import { hashOf } from './keep.ts';
 import { KEEP_FILE_BYTES, KEEP_HEAD, KEEP_TAIL } from './output.ts';
 import { commandLine, defaultShell, LEAVES, shellHand } from './shell.ts';
 import { folderPrinted, posixShell, printFolder, takeAway } from './testing.ts';
-
-// Each starts several shells and waits for what they left; on Windows one takes a few hundred ms to start.
-vi.setConfig({ testTimeout: 15_000 });
 
 const made: string[] = [];
 afterAll(() => takeAway(made));
@@ -154,7 +152,7 @@ describe('long output', () => {
     expect(result.text).toContain(`the output was cut at ${String(KEEP_FILE_BYTES / (1024 * 1024))} MiB: the part before the cut is kept in ${join(files, result.file!.slice('files/'.length))}`);
     expect(readdirSync(files)).toEqual([result.file!.slice('files/'.length)]);
     expect(statSync(join(files, result.file!.slice('files/'.length))).size).toBe(KEEP_FILE_BYTES);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('short output stays inline, with no file', async () => {
     const { hand, files } = setup();
@@ -216,7 +214,7 @@ describe.skipIf(!here.working)('shut in by this computer\'s lock, what a command
     expect(hand.jobs.stop('c1.1', 'by the person')).toBe('stopping');
     await ended(project);
     await vi.waitFor(() => expect(hand.jobs.running()).toBe(0), { timeout: NOTICED_MS });
-  }, 30_000);
+  }, atLeast(30_000));
 
   it.each([
     ['the call is stopped', {}],
@@ -240,7 +238,7 @@ describe.skipIf(!here.working)('shut in by this computer\'s lock, what a command
     hand.close();
     await ended(project);
     expect(await goesOn(project, 'job')).toBe(false);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('is ended when sccode is killed', async () => {
     const root = real(mkdtempSync(join(tmpdir(), 'sccode-shell-')));
@@ -260,7 +258,7 @@ setInterval(() => {}, 1000);`], { stdio: ['ignore', 'pipe', 'inherit'] });
     expect(await both(project)).toEqual([true, true]);
     played.kill('SIGKILL');
     await ended(project);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it.skipIf(here.kind !== 'bwrap')('under Linux one that left the command\'s group is found, and ended, too', async () => {
     const { hand, project } = setup({ linger: 100, confinement: here });
@@ -270,7 +268,7 @@ setInterval(() => {}, 1000);`], { stdio: ['ignore', 'pipe', 'inherit'] });
     hand.jobs.stop('c1.1', 'by the person');
     await vi.waitFor(() => expect(hand.jobs.running()).toBe(0), { timeout: 8_000 });
     expect(await goesOn(project, 'apart')).toBe(false);
-  }, 30_000);
+  }, atLeast(30_000));
 });
 
 describe('what is printed in the computer’s older encoding', () => {
@@ -353,7 +351,7 @@ describe('ending what is left', () => {
     expect(hand.jobs.running()).toBe(1);
     await vi.waitFor(() => expect(hand.jobs.running()).toBe(0), { timeout: NOTICED_MS });
     expect(hand.jobs.news('c1.1')).toMatch(/^Background job c1\.1 \(left running by a command that had exited\) ended after \d+ s: sleep \d > /);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a background command whose shell has ended: told of at once, and what it left stays until that has ended', async () => {
     const { hand } = setup();
@@ -367,7 +365,7 @@ describe('ending what is left', () => {
     await vi.waitFor(() => expect(hand.jobs.running()).toBe(0), { timeout: NOTICED_MS });
     expect(news).toHaveLength(2);
     expect(news[1]).toMatch(/^false Background job c1\.1 \(left running by a command that had exited\) ended after /);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a background command given a time is stopped then, with what it started; one that ends before is not', async () => {
     const { hand } = setup();
@@ -380,7 +378,7 @@ describe('ending what is left', () => {
     expect(news).toHaveLength(3);
     expect(news.filter((words) => words.includes('job c1.1'))).toEqual([expect.stringMatching(/^Background job c1\.1 was stopped \(it ran past its time\) after \d s: echo up; sleep 30\n/)]);
     expect(news.filter((words) => words.includes('job c1.2'))).toEqual([expect.stringMatching(/^Background job c1\.2 ended with exit code 0 after /), expect.stringMatching(/^Background job c1\.2 \(left running by a command that had exited\) ended after /)]);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('closing ends a command running now; its result says why, and what it would have done later is not done', async () => {
     const { hand, project } = setup();

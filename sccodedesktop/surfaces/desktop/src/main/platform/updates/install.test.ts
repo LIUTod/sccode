@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { atLeast } from '../../../../../../limits.ts';
 import { installerCommand, placeOf, swapCommand, unpack } from './install.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'sccode-install-'));
@@ -56,7 +57,7 @@ const lines = (path: string): string[] => (existsSync(path) ? readFileSync(path,
 const gone = (): number => spawnSync('/bin/sh', ['-c', 'exit 0']).pid;
 
 // The system looks at a new program before its first start, which takes a moment here: times are generous.
-describe.runIf(unix)('changing the old one for the new one', { timeout: 30_000 }, () => {
+describe.runIf(unix)('changing the old one for the new one', { timeout: atLeast(30_000) }, () => {
   it('the new one is in place, was opened, said it started, and the old one is gone', () => {
     const at = folder();
     const [app, fresh, mark, ran] = [join(at, 'sccode.AppImage'), join(at, 'down', 'new'), join(at, 'started'), join(at, 'ran')];
@@ -105,7 +106,7 @@ describe.runIf(unix)('changing the old one for the new one', { timeout: 30_000 }
   });
 });
 
-describe.runIf(process.platform === 'darwin')('the bundle out of the zip', { timeout: 30_000 }, () => {
+describe.runIf(process.platform === 'darwin')('the bundle out of the zip', { timeout: atLeast(30_000) }, () => {
   /** A bundle as small as one can be, signed for no one, zipped as a release is. */
   const zipped = (version: string, id = 'com.scream.desktop', after?: (app: string) => void): { readonly at: string; readonly zip: string } => {
     const at = folder();

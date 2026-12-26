@@ -11,6 +11,7 @@ import { check } from '@sccode/home/format';
 import { openHome } from '@sccode/home/store';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { openSnapshots, type Snapshots } from './snapshot.ts';
 import { LONG_MS, posixShell } from './testing.ts';
@@ -83,7 +84,7 @@ describe('a snapshot that is slow', () => {
     expect(placeOf(session, 'snapshot')).toBeLessThan(session.lines().findLastIndex((line) => line.kind === 'result'));
     expect(await session.undo(0)).toMatchObject({ restored: [at], kept: [] });
     expect(now()).toBe('before\n');
-  }, LONG_MS * 2);
+  }, atLeast(LONG_MS * 2));
 
   it('reading goes on meanwhile, and an answer without a hand ends the turn once it is there', async () => {
     const { session, let: go, asked } = setup([calls({ tool: 'read', args: { path: 'a.txt' } })]);

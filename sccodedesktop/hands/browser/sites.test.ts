@@ -6,7 +6,7 @@ import { Cdp } from './cdp.ts';
 import { answered, browserWorks, cleanUp, serve, world } from './testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 describe.skipIf(!works)('what sites keep', () => {
   it('each site that keeps something, the latest first, with how much; clearing one leaves the others, and closes its pages alone', async () => {

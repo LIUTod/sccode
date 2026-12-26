@@ -12,6 +12,7 @@ import { changeService, openHome, writeSignIn } from '@sccode/home/store';
 import type { Decision, Lock } from '@sccode/hands';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { APP_SEED } from './session.ts';
 import { openServices, type ServiceNow, type SessionServices, type ServicesSetup } from './services.ts';
 import { until } from './testing.ts';
@@ -24,7 +25,7 @@ afterAll(async () => {
   for (const dir of made) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 const FAKE = fileURLToPath(new URL('../hands/mcp-server.mjs', import.meta.url));
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 const never = new AbortController().signal;
 const context = (): HandContext => ({ signal: never, call: 'c1.1.1', gate: () => {}, live: () => {} });

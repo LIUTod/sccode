@@ -11,6 +11,7 @@ import { openHome, readSchedules } from '@sccode/home/store';
 import { real, type Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { APP_SEED, ENDED_INSIDE, openSession, type Session, type SessionSetup } from './session.ts';
 import { LONG_MS, posixShell, until } from './testing.ts';
 
@@ -75,7 +76,7 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-describe('while a question of a call stands before the person', { timeout: 2 * LONG_MS }, () => {
+describe('while a question of a call stands before the person', { timeout: atLeast(2 * LONG_MS) }, () => {
   const slowYes = { ask: () => after(2500).then(() => true) };
 
   it('the clock of the command it runs inside stands still, whoever set the time', async () => {
@@ -103,7 +104,7 @@ describe('while a question of a call stands before the person', { timeout: 2 * L
   });
 });
 
-describe('a library call inside a command that goes on in the background', { timeout: 2 * LONG_MS }, () => {
+describe('a library call inside a command that goes on in the background', { timeout: atLeast(2 * LONG_MS) }, () => {
   it('goes on with it past the call\'s result and the turn\'s end; what it comes to is in its output, and the model is told of the end', async () => {
     const { session, requests } = setup([() => shell({ command: FETCH }), () => said('It goes on.'), () => said('Read.')], { defaultTimeout: 2 });
     await session.send('read it');

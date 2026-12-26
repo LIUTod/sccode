@@ -6,12 +6,13 @@ import { pathToFileURL } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { atLeast } from '../../limits.ts';
 import type { BrowserView, BrowsingEvent, Look } from './browsing.ts';
 import { VIEW, type Page } from './page.ts';
 import { answered, browserWorks, cleanUp, ref, serve, until, world, type World } from './testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 afterEach(() => void vi.restoreAllMocks());
 
 /** What a window is told, kept; it draws each picture at once unless told not to. */
@@ -72,7 +73,7 @@ describe.skipIf(!works)('which page is in front', () => {
     }
     expect(await until(() => its.browser.browsing.front === 2, 6000)).toBe(true);
     expect((await its.call('show')).text).toMatch(/^Page 2 is in front\./);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a page the person keeps is not left; they see which one was asked for, and letting go brings it', async () => {
     const its = world();
@@ -86,7 +87,7 @@ describe.skipIf(!works)('which page is in front', () => {
     browsing.pin(false);
     expect(await until(() => browsing.front === 2, 6000)).toBe(true);
     expect(browsing.view().asked).toBeUndefined();
-  }, 30_000);
+  }, atLeast(30_000));
 });
 
 describe.skipIf(!works)('a page nobody looks at', () => {
@@ -124,7 +125,7 @@ describe.skipIf(!works)('a page nobody looks at', () => {
     browsing.close(4);
     await pause(300);
     expect(await Promise.all([1, 2, 3].map(drawn))).toEqual([0, 0, 0]);
-  }, 30_000);
+  }, atLeast(30_000));
 });
 
 describe.skipIf(!works)('a page opened by a page', () => {
@@ -145,7 +146,7 @@ describe.skipIf(!works)('a page opened by a page', () => {
     await its.call('snapshot', { page: 1 });
     expect(browsing.front).toBe(2);
     expect(await until(() => browsing.front === 1, 6000)).toBe(true);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('is in front at once where the person opened it, with the pages in their hands and with that page kept', async () => {
     const its = world();
@@ -160,7 +161,7 @@ describe.skipIf(!works)('a page opened by a page', () => {
     browsing.pin(true);
     press(browsing.inHand(1)!);
     expect(await until(() => browsing.front === 3, 1500)).toBe(true);
-  }, 30_000);
+  }, atLeast(30_000));
 });
 
 describe.skipIf(!works)('its picture', () => {
@@ -185,7 +186,7 @@ describe.skipIf(!works)('its picture', () => {
     browsing.drawn(pictures.at(-1)!.frame);
     await pause(1000);
     expect(pictures.length).toBe(seen);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a new name that changes nothing drawn is known all the same, once the page goes on from its question', async () => {
     const its = world();
@@ -199,7 +200,7 @@ describe.skipIf(!works)('its picture', () => {
     expect(await until(() => page.dialog !== undefined)).toBe(true);
     await page.answer(true);
     expect(await until(() => browsing.view().pages[0]?.title === 'Went on')).toBe(true);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('at most a dozen a second while the agent works; the page that comes to the front is the one shown', async () => {
     const its = world();
@@ -220,7 +221,7 @@ describe.skipIf(!works)('its picture', () => {
     const still = pictures.length;
     await pause(1500);
     expect(pictures.length).toBe(still);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('what stands there once a page has stopped moving is its last state, however many were dropped on the way', async () => {
     const its = world();
@@ -237,7 +238,7 @@ describe.skipIf(!works)('its picture', () => {
     const still = pictures.length;
     await pause(1000);
     expect(pictures.length).toBe(still);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a page that does not move costs next to nothing while it is looked at', async () => {
     const its = world();
@@ -256,7 +257,7 @@ describe.skipIf(!works)('its picture', () => {
     }
     console.info(`the browser, its page still and looked at: ${(share * 100).toFixed(2)}% of a core`);
     expect(share).toBeLessThan(0.05);
-  }, 45_000);
+  }, atLeast(45_000));
 });
 
 /** Where the page took each press; every press changes something on it, so a picture of it is being taken much of the time. */
@@ -294,7 +295,7 @@ describe.skipIf(!works)('a page of the person\'s own, on a screen of two points 
     rested = pictures.length;
     await pause(1500);
     expect(pictures.slice(rested).filter((picture) => sizeOf(picture.jpeg).width !== 1000)).toHaveLength(0);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('goes on to another page while its picture is being taken, and stands there at its own size', async () => {
     const its = world();
@@ -316,7 +317,7 @@ describe.skipIf(!works)('a page of the person\'s own, on a screen of two points 
       if (JSON.stringify(at) !== '["150,100"]') wrong.push([n, at]);
     }
     expect(wrong).toEqual([]);
-  }, 40_000);
+  }, atLeast(40_000));
 });
 
 /** The page writes how many presses it took; its picture comes after each while it is being shown. */
@@ -499,7 +500,7 @@ describe.skipIf(!works)('the pages in the person\'s hands', () => {
     expect(read.text).toContain('Tainan');
     await until(() => views.at(-1)?.held === undefined);
     for (const word of ['王小明', 'hunter2', '貼上']) expect(JSON.stringify([read, views])).not.toContain(word);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('copying and cutting ask the page first; what cannot be had is not taken away', async () => {
     const its = world();
@@ -574,7 +575,7 @@ describe.skipIf(!works)('the pages in the person\'s hands', () => {
     expect(await click).toMatchObject({ ok: false, text: expect.stringMatching(/^Not done: the page may have changed since it was asked\. The person used the browser themselves for \d+ s and gave it back\. Page 1, in front of them, is at .+\n[^]*\n0\n/) as unknown });
     expect(await read).toMatchObject({ ok: true, text: expect.stringMatching(/^The person used the browser/) as unknown });
     expect((await its.call('click', { ref: ref(page.text, 'button "Add"') })).text).toMatch(/\n1\n/);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('kept longer, it is turned away with the fact, and the agent is told and woken when they give it back', async () => {
     const told: [string, boolean][] = [];
@@ -593,7 +594,7 @@ describe.skipIf(!works)('the pages in the person\'s hands', () => {
     browsing.take();
     browsing.giveBack();
     expect(told[1]?.[1]).toBe(false);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a stopped call stops waiting; a notice that came meanwhile is theirs to read, and closed when they give it back', async () => {
     const its = world();
@@ -613,7 +614,7 @@ describe.skipIf(!works)('the pages in the person\'s hands', () => {
     browsing.giveBack();
     expect(await until(() => browsing.view().pages[0]?.dialog === undefined)).toBe(true);
     expect((await its.call('snapshot')).ok).toBe(true);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a page of theirs that fails stays, to be tried again; what they open is told apart from the agent\'s', async () => {
     const its = world();
@@ -625,7 +626,7 @@ describe.skipIf(!works)('the pages in the person\'s hands', () => {
     await expect(browsing.visit('two words')).rejects.toThrow('not an address');
     browsing.dismiss(1);
     expect(browsing.view().pages).toEqual([]);
-  }, 30_000);
+  }, atLeast(30_000));
 });
 
 describe.skipIf(!works)('a page of the person\'s own', () => {
@@ -641,7 +642,7 @@ describe.skipIf(!works)('a page of the person\'s own', () => {
     expect(browsing.view().pages[0]!.size).toEqual({ width: 700, height: 500 });
     await its.call('snapshot', { page: 1 });
     expect(browsing.view().pages[0]!.size).toEqual({ width: 1280, height: 720 });
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('is used without taking the pages over; an agent\'s is not, while it works there', async () => {
     const its = world();
@@ -658,7 +659,7 @@ describe.skipIf(!works)('a page of the person\'s own', () => {
     expect(browsing.inHand(2)).toBeUndefined();
     browsing.take();
     expect(browsing.inHand(2)?.number).toBe(2);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('what an agent asks of it comes after the person\'s hands, and it is told that they were there', async () => {
     const its = world({ patience: 1200 });
@@ -673,7 +674,7 @@ describe.skipIf(!works)('a page of the person\'s own', () => {
     const from = Date.now();
     await its.call('click', { page: 1, ref: ref(read.text, 'go') });
     expect(Date.now() - from).toBeGreaterThan(1000);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('words that are no address are looked for where the window says; a file\'s name and a number are words', async () => {
     const its = world();
@@ -687,7 +688,7 @@ describe.skipIf(!works)('a page of the person\'s own', () => {
     await browsing.visit(`${base.replace('http://', '')}/look`, 1, search);
     expect(await until(() => browsing.view().pages[0]!.url === `${base}/look`)).toBe(true);
     await expect(browsing.visit('  ', undefined, search)).rejects.toThrow('not an address');
-  }, 30_000);
+  }, atLeast(30_000));
 });
 
 describe.skipIf(!works)('what the person does to an agent\'s page without taking it over', () => {
@@ -704,7 +705,7 @@ describe.skipIf(!works)('what the person does to an agent\'s page without taking
     await its.call('open', { url: base });
     browsing.dismissAgents();
     expect((await its.call('pages')).text).toBe('The person closed page 1.\nThe person closed page 2.\nNo page is open.');
-  }, 30_000);
+  }, atLeast(30_000));
 });
 
 describe.skipIf(!works)('signed in', () => {
@@ -730,5 +731,5 @@ describe.skipIf(!works)('signed in', () => {
     expect(readdirSync(again.profile)).toEqual([]);
     expect((await again.call('open', { url: base })).text).toContain('The pages (1) are gone: the person cleared the browser’s sign-ins and data.');
     expect(seen).toEqual(['', 'who=me', '']);
-  }, 30_000);
+  }, atLeast(30_000));
 });

@@ -6,6 +6,7 @@ import { join, posix, win32 } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { atLeast } from '../../../../limits.ts';
 import { findOpeners, launchOf, start, type Computer, type Opener } from './openwith.ts';
 
 const made: string[] = [];
@@ -123,7 +124,7 @@ describe.skipIf(process.platform === 'win32')('starting one', () => {
     await expect(start({ command: join(folder, 'none'), args: [] })).rejects.toThrow(/ENOENT/);
     // Waited for longer than a person would be kept: on a busy computer the program itself may need seconds to start.
     await expect(start({ command: program('broken', 'echo "no display" >&2; exit 3'), args: [] }, 20_000)).rejects.toThrow(process.platform === 'darwin' ? 'no display' : 'ended with 3');
-  }, 30_000);
+  }, atLeast(30_000));
   it('one that goes on running can go on writing: nothing it holds is closed under it', async () => {
     const kept = join(folder, 'kept');
     // On macOS what is started hands over and ends; elsewhere it is the editor itself.

@@ -158,7 +158,7 @@ warning: Old.`);
 });
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 describe.skipIf(!works)('the errors of a page in the browser', () => {
   it('a page of the project that stays blank: said when it is opened, and why, in every mode', async () => {

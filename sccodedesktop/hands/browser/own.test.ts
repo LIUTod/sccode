@@ -10,7 +10,7 @@ import { fenced } from '../fence.ts';
 import { answered, browserWorks, cleanUp, ref, world } from './testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 describe.skipIf(!works)('a page of the person\'s own computer', () => {
   it('whose words are those of a check is a page like any other: opened, read and acted on', async () => {

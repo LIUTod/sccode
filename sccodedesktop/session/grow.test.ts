@@ -11,12 +11,13 @@ import type { Fact } from '@sccode/home/format';
 import { growthNow, keepGrowth, openHistory, openHome, readGrowth, type Home } from '@sccode/home/store';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { draftSeed, FRESH_NOTES, MOST_CHANGED, noticeSeed, toDraft, type Evidence } from './grow.ts';
 import { pastSession } from './testing.ts';
 import { beginTrial, judgeTrial, TRIAL_TURNS, trialOf } from './trial.ts';
 
 // Every change is several git processes: on a computer at work, more than the usual five seconds.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 const made: string[] = [];
 afterAll(() => {

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { next } from '@sccode/home/store';
 
+import { atLeast } from '../limits.ts';
 import { habitsIn, type Ask } from './habits.ts';
 
 const zone = 'Asia/Shanghai';
@@ -98,5 +99,5 @@ describe('not habits', () => {
     }
     // Eight tasks in each of a hundred made-up months.
     expect(offered / (weeks * tasks.length)).toBeLessThan(0.01);
-  }, 30_000);
+  }, atLeast(30_000));
 });

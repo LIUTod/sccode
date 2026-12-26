@@ -7,7 +7,7 @@ import type { ShownPage } from '@sccode/home/format';
 import { answered, browserWorks, cleanUp, ref, standing, until, world } from './testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 /** A check as a search service puts it before its results: the box ticked by a person's own hand lets the browser on. */
 const CHECK = `<title>One moment</title><h1>shop.example</h1><p>Verify you are human by completing the action below.</p><button onclick="location.href = '/list'">Verify</button>`;

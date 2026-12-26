@@ -353,14 +353,16 @@ describe('a record that cannot be written', () => {
   });
 
   it('news that was to begin a turn is told with the next that does', async () => {
-    const { session, model, disk } = setup([() => said('', [{ tool: 'shell', args: { command: 'sleep 0.6; echo ready', background: true, wake: true } }]), () => said('Waiting.'), () => said('Seen.')]);
+    // It ends only once the disk is full: one that ends within a second is still told of in the turn that began it.
+    const { session, model, disk, project } = setup([() => said('', [{ tool: 'shell', args: { command: 'while [ ! -e go ]; do sleep 0.05; done; echo ready', background: true, wake: true } }]), () => said('Waiting.'), () => said('Seen.')]);
     session.setMode('trust');
     await session.send('go');
     disk.full = () => true;
-    await until(() => session.unsaved() !== undefined);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => session.unsaved() !== undefined && !session.running);
     disk.full = () => false;
     await session.send('well?');
-    expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain('Background job c1.1');
+    expect(JSON.stringify(model.requests.at(-1)!.messages).match(/Background job c1\.1 /g)).toHaveLength(1);
   });
 
   it('news that came while a turn ran, refused as it was handed over, is told once the turn is gone on from', async () => {
@@ -439,7 +441,7 @@ describe('a record that cannot be written', () => {
     void session.send('and this', picture('b'));
     session.sayLater('', picture('c'));
     await going;
-    await until(() => session.running === undefined && session.later().length === 0);
+    await until(() => !session.running && session.later().length === 0);
     expect(session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'person' ? (line.parts ?? []).filter((part) => part.type === 'image').map((part) => part.path) : []))).toEqual(['files/a.png', 'files/b.png', 'files/b.png', 'files/c.png']);
     expect(existsSync(join(session.folder.dir, 'later.json'))).toBe(false);
   });

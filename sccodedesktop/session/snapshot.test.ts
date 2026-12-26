@@ -30,6 +30,7 @@ import { openHome } from '@sccode/home/store';
 import { real, type Asking, type Confinement } from '@sccode/hands';
 import type { Answer, Model } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { openSnapshots, type Snapshots } from './snapshot.ts';
 import { patient, posixShell } from './testing.ts';
@@ -303,7 +304,7 @@ describe('git is started as seldom as can be: on Windows that is what a snapshot
       expect([name, (await store.glance())?.tree]).toEqual([name, taken!.tree]);
     }
     // Some hundred programs, one after another.
-  }, process.platform === 'win32' ? 60_000 : 20_000);
+  }, atLeast(20_000));
 
   it('closed, no git is left at work in the folders', async () => {
     const { project, store } = world();

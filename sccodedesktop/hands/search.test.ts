@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { HandContext, HandResult } from '@sccode/kernel';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
+import { atLeast } from '../limits.ts';
 import { browserOn } from './browser.ts';
 import type { Action, Lock } from './lock/lock.ts';
 import { ENGINES, fits, plainHeadings, resultsIn, webSearchHand, type EngineSpec, type SearchHand, type SearchSetup } from './search.ts';
@@ -119,7 +120,7 @@ describe.skipIf(found === undefined)('in the browser', () => {
     expect(text).toContain('One: 3 results for "tray of the app".');
     expect(text).toContain('1. Tray of the app\n   https://tray.example/0\n   2026-01-01 — The tray is said here.\n2. Menu of the app\n   https://menu.example/1\n   2026-01-02 — The menu is said here.');
     expect(text).not.toMatch(/Bought|More about/);
-  }, 40_000);
+  }, atLeast(40_000));
 
   it('passes over one that asks for a person, one without results and one about something else', async () => {
     const other = LIST.replace(/Tray|Menu|Icon/g, 'Rain').replace(/tray|menu|icon/g, 'rain').replaceAll('of the app', 'today');
@@ -127,12 +128,12 @@ describe.skipIf(found === undefined)('in the browser', () => {
     const { text } = await search('tray menu icon');
     expect(text!.split('\n').slice(0, 3)).toEqual(['Asks asks for proof that a person is there.', 'Other: results with none of the words in most of them.', 'Has: 3 results for "tray menu icon".']);
     expect(asked).toHaveLength(3);
-  }, 40_000);
+  }, atLeast(40_000));
 
   it('stops at once', async () => {
     const stop = new AbortController();
     const { search } = setup({ engines: [engine('Empty', '<p>Nothing was found.</p>')] });
     setTimeout(() => stop.abort(), 1500);
     expect(await search('tray', stop.signal)).toEqual({ ok: false, text: 'Not searched: stopped.' });
-  }, 40_000);
+  }, atLeast(40_000));
 });

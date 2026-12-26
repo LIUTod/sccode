@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { atLeast } from '../../limits.ts';
 import { lockOf } from '../lock/lock.ts';
 import { placesFor, real } from '../lock/places.ts';
 import { Browsing } from './browsing.ts';
@@ -108,7 +109,7 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     // Then it goes as it does when its last page has closed.
     vi.advanceTimersByTime(40_000);
     expect(its.ending).toBe(true);
-  }, 20_000);
+  }, atLeast(20_000));
 
   // On Windows what looks for viruses has a file just written open; here, nothing may be taken from the folder it is in.
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('one that came whole is there, also when it cannot be taken away from where the browser put it', async () => {
@@ -123,7 +124,7 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     chmodSync(stage, 0o755);
     expect(told).toMatch(/^Downloaded "big\.zip" \(5 bytes\): /);
     expect(readFileSync(told!.split(': ').at(-1)!, 'utf8')).toBe('whole');
-  }, 20_000);
+  }, atLeast(20_000));
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('one left from before that cannot be taken away yet keeps the browser from nothing', async () => {
     const { profile, browsing, agent } = standIn();
@@ -134,7 +135,7 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     const opened = await browsing.open(agent).then(() => 'open', (error: Error) => error.message);
     chmodSync(left, 0o755);
     expect(opened).toBe('open');
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('and is given up with the session it was for', async () => {
     const { browsing, agent, chrome, says } = standIn();
@@ -143,7 +144,7 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     await says('Browser.downloadWillBegin', { frameId: page.target, guid: 'g1', url: 'https://a.example/big.zip', suggestedFilename: 'big.zip' });
     await browsing.end();
     expect(its.ending).toBe(true);
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('a download the browser went away in the middle of has failed, and is said once', async () => {
     const { browsing, agent, chrome, says } = standIn();
@@ -154,7 +155,7 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     expect(await browsing.downloads(agent, 200)).toEqual(['The download of "big.zip" did not finish.']);
     expect(await browsing.downloads(agent, 200)).toEqual([]);
     expect(browsing.view().downloads).toMatchObject([{ name: 'big.zip', state: 'failed' }]);
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('a session closed while its page is on the way leaves no page open', async () => {
     const { browsing, agent, chrome } = standIn();
@@ -162,19 +163,19 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     await browsing.end();
     await opening;
     expect((await chrome()).used).toBe(false);
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('a browser that goes while a page is on the way is said, not waited for', async () => {
     const { browsing, agent } = standIn({ dies: 'opening' });
     await expect(Promise.race([browsing.open(agent), new Promise((done) => setTimeout(done, 15_000, 'still waiting'))])).rejects.toThrow('the browser ended (exit code 3)');
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('a browser that does not answer is ended and said, and the next page has a new one', async () => {
     const { root, browsing, agent } = standIn({ dies: 'silent' });
     await expect(Promise.race([browsing.open(agent), new Promise((done) => setTimeout(done, 15_000, 'still waiting'))])).rejects.toThrow('the browser did not answer within 1.5 s and was ended');
     writeFileSync(join(root, 'browser'), STAND_IN.replaceAll('DIES', "''"), { mode: 0o755 });
     expect((await browsing.open(agent)).number).toBe(1);
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('the computer\'s clock set back holds nothing up: the page in front, its picture, the person\'s hands', async () => {
     const { browsing, agent } = standIn();
@@ -207,7 +208,7 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     expect(browsing.view().held?.since).toBe(new Date().toISOString());
     vi.advanceTimersByTime(2000);
     expect(browsing.heldFor()).toBe(2);
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('a file is kept under a name every disk takes, its ending with it', async () => {
     const { files, browsing, agent } = standIn();

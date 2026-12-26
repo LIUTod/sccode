@@ -13,7 +13,6 @@ import { lockOf } from './lock/lock.ts';
 import { placesFor, real } from './lock/places.ts';
 import { takeAway } from './testing.ts';
 
-vi.setConfig({ testTimeout: 15_000 });
 const made: string[] = [];
 afterAll(() => takeAway(made));
 

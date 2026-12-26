@@ -10,7 +10,7 @@ import { strokeOf } from './keys.ts';
 import { browserWorks, cleanUp, ref, serve, world } from './testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 describe.skipIf(!works)('waiting', () => {
   it('for a text, as the page is read: it comes, it goes, or the time runs out and the page is given as it is', async () => {

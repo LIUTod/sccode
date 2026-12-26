@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { HandContext } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { openLibrary, ownFolder, type Library } from './library.ts';
 import type { Confinement } from './lock/confine.ts';
 import { lockOf } from './lock/lock.ts';
@@ -21,7 +22,7 @@ import { defaultShell, shellHand } from './shell.ts';
 import { posixShell, takeAway } from './testing.ts';
 
 // Each command is a shell and a Node of its own, several of them in most tests.
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: atLeast(20_000) });
 
 const root = real(mkdtempSync(join(tmpdir(), 'sccode-library-test-')));
 const project = join(root, 'project');

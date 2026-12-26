@@ -6,11 +6,12 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
+import { atLeast } from '../../limits.ts';
 import { openHistory } from './history.ts';
 import { openHome } from './home.ts';
 
 // Every change is several git processes: on a computer at work, more than the usual five seconds.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 const made: string[] = [];
 afterAll(() => {

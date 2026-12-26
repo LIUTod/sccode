@@ -1,6 +1,7 @@
 import { transcript } from '@sccode/session/transcript';
 import { describe, expect, it } from 'vitest';
 
+import { atLeast } from '../../../../limits.ts';
 import { transcriptOf } from './steady.ts';
 import type { Line } from './store.ts';
 
@@ -101,7 +102,7 @@ describe('the record, read once a line', () => {
         }
       }
     }
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a line in a long record reads only the turn it is in', () => {
     let reads = 0;

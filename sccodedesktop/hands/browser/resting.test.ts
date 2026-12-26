@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { atLeast } from '../../limits.ts';
 import { Resting, restingOn } from './resting.ts';
 import { answered, browserWorks, cleanUp, ref, until, world } from './testing.ts';
 
@@ -37,7 +38,7 @@ describe('which pages at rest are let go of', () => {
 });
 
 describe.skipIf(!works)('a page let go of', () => {
-  afterEach(cleanUp, 30_000);
+  afterEach(cleanUp);
   const LONG = (name: string, more = ''): string => `<title>${name}</title><body style="height:5000px"><h1>${name}</h1><a href="/two">Two</a><input aria-label="Name">${more}<script>began = Math.random()</script>`;
   const setup = async () => {
     const its = world();
@@ -67,7 +68,7 @@ describe.skipIf(!works)('a page let go of', () => {
     expect(await page.move(1)).toBe(false);
     expect(await page.move(-1)).toBe(true);
     expect(await until(() => page.title === 'One')).toBe(true);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('is seen again when the person goes to it', async () => {
     const { its, browsing, page } = await setup();
@@ -79,7 +80,7 @@ describe.skipIf(!works)('a page let go of', () => {
     browsing.look('window', { width: 640, height: 450 });
     expect(await until(() => pictures.length > 0)).toBe(true);
     expect(await page.run('document.title')).toBe('One');
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('stays when something would be lost: words put in, a page to go forward to, one that asks not to be left', async () => {
     const { its, page, began } = await setup();
@@ -101,5 +102,5 @@ describe.skipIf(!works)('a page let go of', () => {
     expect(await page.letGo()).toBe(false);
     expect(page.dialog).toBeUndefined();
     expect([await began(), page.url]).toEqual([there, 'https://site.test/stay']);
-  }, 30_000);
+  }, atLeast(30_000));
 });

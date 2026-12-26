@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 
 import { describe, expect, it } from 'vitest';
 
+import { atLeast } from '../limits.ts';
 import { FREE_CHARACTERS, paced } from './pace.ts';
 
 /** Prints so many MiB as fast as it can, and how much of it came, with how much of the time the thread was at it. */
@@ -29,7 +30,7 @@ describe('the pace a program’s words are read at', () => {
     const { bytes, busy } = await printed(48, work);
     expect(bytes).toBe(48 * 1024 * 1024);
     expect(busy).toBeLessThan(0.5);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('one that prints no more than a build does is never made to wait', async () => {
     const held: boolean[] = [];

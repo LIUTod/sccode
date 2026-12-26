@@ -15,7 +15,7 @@ import { judgeSkills, putBack, putBackVersion, skillsOnTrial, writtenIn } from '
 import { layersFor } from './prompt.ts';
 import { openSession, type Session, type SessionSetup } from './session.ts';
 import { findSkills, usable } from './skills.ts';
-import { LONG_MS, pastSession, posixShell } from './testing.ts';
+import { pastSession, posixShell } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -305,7 +305,7 @@ describe('at work', () => {
     await s.turn(...w.write('echo mended\n'), w.run);
     expect(inUse(w.home)).toEqual(['tidy']);
     expect(s.asked.at(-1)!.messages.map((message) => JSON.stringify(message.parts)).join()).toContain('- tidy: Tidies.');
-  }, LONG_MS);
+  });
 
   it('one that works stays, however long; one failing once and mended does too', async () => {
     const w = work();
@@ -317,7 +317,7 @@ describe('at work', () => {
     await s.turn(w.run);
     expect(readGrowth(w.home)).toEqual([]);
     expect(inUse(w.home)).toEqual(['tidy']);
-  }, LONG_MS);
+  });
 
   it('a changed one falls back to how it was, whatever wrote the change; the model is told how to see what was taken back', async () => {
     const w = work();
@@ -337,7 +337,7 @@ describe('at work', () => {
     expect(s.its.lines().findLast((one) => one.kind === 'result')).toMatchObject({ ok: true, text: 'no-such-program' });
     // Told of once, though it stays so.
     expect(s.heard().match(/is back as it was/g)).toHaveLength(1);
-  }, LONG_MS);
+  });
 
   it('the person\'s own is never touched, nor counted; one of the agent\'s they edited while a turn ran is theirs', async () => {
     const w = work();
@@ -368,7 +368,7 @@ describe('at work', () => {
       'changes made in turn 5 of session s',
       'changes found before turn 1 of session s',
     ]);
-  }, LONG_MS);
+  });
 
   it('paused by the person: nothing is judged; set going again, it is', async () => {
     const w = work();
@@ -381,7 +381,7 @@ describe('at work', () => {
     keepGrowth(w.home, { kind: 'going', at: '2026-12-02T09:00:00.000Z' });
     await s.turn();
     expect(inUse(w.home)).toEqual([]);
-  }, LONG_MS);
+  });
 
   it('two sessions at once: their turns are counted together, and it is set aside once', async () => {
     const w = work();
@@ -394,7 +394,7 @@ describe('at work', () => {
     expect(new Set((asides(w.home)[0]!.against ?? []).map((one) => one.session)).size).toBe(2);
     // Each is told, as each had it.
     for (const one of [a, b]) expect(one.heard()).toContain('Your skill "tidy" was set aside');
-  }, LONG_MS);
+  });
 
   it('closed in the middle and opened again: the count goes on, from the records', async () => {
     const w = work();
@@ -408,7 +408,7 @@ describe('at work', () => {
     expect(inUse(w.home)).toEqual([]);
     await again.turn();
     expect(again.heard()).toContain('was set aside');
-  }, LONG_MS);
+  });
 
   it('removed by the agent: the history has it, and the person puts it back whole', async () => {
     const w = work();
@@ -421,5 +421,5 @@ describe('at work', () => {
     await putBackVersion(w.home, w.history(), 'tidy', was!.id, now);
     expect(w.script()).toBe('echo fine\n');
     expect(inUse(w.home)).toEqual(['tidy']);
-  }, LONG_MS);
+  });
 });

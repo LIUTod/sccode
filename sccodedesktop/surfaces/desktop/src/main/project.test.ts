@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { atLeast } from '../../../../limits.ts';
 import { gitStateIn } from './git.ts';
 import { projectFiles, runsWhenOpened } from './project.ts';
 
@@ -66,7 +67,7 @@ describe('the tree', () => {
     git(project, 'add', '-A');
     const found = await files.list(project, 'many', false);
     expect([found.length, found[0]?.name, found.at(-1)?.name]).toEqual([6000, '0.txt', '5999.txt']);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it('a project that is not a repository: its .gitignore holds all the same', async () => {
     const { project, files } = setup({ '.gitignore': 'dist/\n', 'dist/x.js': '', 'a.ts': '' }, false);

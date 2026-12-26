@@ -3,6 +3,7 @@
 import { createElement } from 'react';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
+import { atLeast } from '../../../../limits.ts';
 import { openPage, type Page, type PageElement } from './pagekit.ts';
 import { answers, attach, heard } from './storekit.ts';
 
@@ -36,4 +37,4 @@ it('words given back to two sessions in one moment are both seen: in the one in 
   expect(box()).toBe('for a');
   await act(async () => void actions.open('b'));
   expect(box()).toBe('for b');
-}, 20_000);
+}, atLeast(20_000));

@@ -4,13 +4,14 @@ import { readFileSync } from 'node:fs';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { atLeast } from '../../limits.ts';
 import { browserOn } from '../browser.ts';
 import { versionOf } from './find.ts';
 import { identityOf, windowsVersion } from './identity.ts';
 import { answered, browserWorks, cleanUp, world } from './testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 describe('the browser\'s name, version and system', () => {
   const windows = { platform: 'win32', arch: 'x64', version: '19.0.0' };
@@ -85,5 +86,5 @@ describe.skipIf(!works)('what a site is told', () => {
     await browsing.page(1)!.run("document.querySelector('a').click()");
     await expect.poll(() => browsing.page(2)?.title, { timeout: 5000 }).toBe('New');
     expect(JSON.parse((await browsing.page(2)!.run(ASKS)) as string)).toEqual(told);
-  }, 30_000);
+  }, atLeast(30_000));
 });

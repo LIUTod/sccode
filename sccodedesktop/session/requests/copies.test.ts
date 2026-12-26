@@ -10,13 +10,14 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { real, type Confinement } from '@sccode/hands';
 import type { Answer, Model, Request as ModelRequest } from '@sccode/kernel';
 
+import { atLeast } from '../../limits.ts';
 import { openHost, type Host } from '../host.ts';
 import type { Notice, Request, SessionSummary } from '../protocol.ts';
 import { LONG_MS, posixShell, until as came } from '../testing.ts';
 import type { CopyDone, CopyView } from './copies.ts';
 
 // Each starts git dozens of times: beside the rest of the suite that takes a while.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 const made: string[] = [];
 const hosts: Host[] = [];

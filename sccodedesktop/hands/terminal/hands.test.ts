@@ -6,6 +6,7 @@ import type { HandResult } from '@sccode/kernel';
 import type { Rule } from '@sccode/home/store';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
+import { atLeast } from '../../limits.ts';
 import { findConfinement, type Confinement } from '../lock/confine.ts';
 import { lockOf, type Mode } from '../lock/lock.ts';
 import { placesFor, real, writeVerdict, type Places } from '../lock/places.ts';
@@ -494,7 +495,7 @@ describe('the agent’s terminals', () => {
       expect(asked.splice(0)).toEqual([`reaches beyond this computer: ${line}`]);
       await call('press', { terminal: 1, key: 'Ctrl+U' });
     }
-  }, 20_000);
+  }, atLeast(20_000));
 
   it.each(SHELLS_HERE)('what is entered is judged as the shell takes it, its prompt and the pieces it came in left out: %s', async (shell) => {
     const { call, asked } = world('ask', { say: false, shell });
@@ -523,7 +524,7 @@ describe('the agent’s terminals', () => {
     await call('press', { terminal: 1, key: 'Backspace' });
     expect((await call('press', { terminal: 1, key: 'Enter' })).ok).toBe(false);
     expect(last()).toBe('reaches beyond this computer: git push');
-  }, 30_000);
+  }, atLeast(30_000));
 
   it.each(SHELLS_HERE)('history, completion and the keys that change a line bring no question of their own: %s', async (shell) => {
     const { call, asked, project } = world('ask', { say: false, shell });
@@ -547,7 +548,7 @@ describe('the agent’s terminals', () => {
     expect((await call('type', { terminal: 1, text: 'echo 你好 "a  b"' })).ok).toBe(true);
     expect((await call('press', { terminal: 1, key: 'Enter' })).text).toMatch(/^你好 a {2}b$/m);
     expect(asked).toEqual([]);
-  }, 30_000);
+  }, atLeast(30_000));
 
   it.skipIf(windows || !existsSync('/bin/dash'))('a line that does not show what was typed is asked about, with what is known of it', async () => {
     const { call, asked } = world('ask', { say: false, shell: '/bin/dash' });
@@ -560,7 +561,7 @@ describe('the agent’s terminals', () => {
     await call('type', { terminal: 1, text: 'git push' });
     expect(await call('press', { terminal: 1, key: 'Enter' })).toMatchObject({ ok: false });
     expect(asked).toEqual(['reaches beyond this computer: git push']);
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('every way to enter a line counts as entering it', async () => {
     const { call, asked, terminals } = world('ask', { say: false });
@@ -656,7 +657,7 @@ describe('the agent’s terminals', () => {
     shell.enter = (data) => (went.push(performance.now()), enter(data));
     await call('type', { terminal: 2, text: 'echo here', enter: true });
     expect(went[1]! - went[0]!).toBeLessThan(180);
-  }, 20_000);
+  }, atLeast(20_000));
 
   it('text with control characters is not typed; an unknown key is no key', async () => {
     const { call } = world();

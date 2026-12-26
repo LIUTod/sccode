@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { atLeast } from '../../../../../limits.ts';
 import { asPapers, behind, contrast, coversFor, coverFor, extremesOf, mix, laidOut, partsOf, READABLE, rgbOf, saturated, type Placed, type Region, type Rgb, type Theme } from './legible.ts';
 import { THEMES } from './themes.ts';
 
@@ -30,7 +31,7 @@ describe('words over a picture', () => {
     const pixels = picture(SIZE.width, SIZE.height, paint);
     const measured = extremesOf(pixels, SIZE.width, SIZE.height);
     for (const dark of [false, true]) {
-      it(`${name}, ${dark ? 'dark' : 'light'}: every ink has 4.5 : 1 on every point behind it`, { timeout: 30_000 }, () => {
+      it(`${name}, ${dark ? 'dark' : 'light'}: every ink has 4.5 : 1 on every point behind it`, { timeout: atLeast(30_000) }, () => {
         const theme: Theme = THEMES[dark ? 'dark' : 'light'];
         for (const width of [480, 1000, 1600]) {
           for (const fit of ['cover', 'contain', 'tile', 'centre'] as const) {

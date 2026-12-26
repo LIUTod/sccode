@@ -10,6 +10,7 @@ import type { Fact, Line } from '@sccode/home/format';
 import { openHistory, openHome, readGrowth, readSchedules, removeSchedule, setSkill, type Home } from '@sccode/home/store';
 import type { Answer, Model, Request as ModelRequest } from '@sccode/kernel';
 
+import { atLeast } from '../../limits.ts';
 import type { GrowthStep, GrowthView } from '../grown.ts';
 import { openHost } from '../host.ts';
 import { setAside } from '../notes.ts';
@@ -22,7 +23,7 @@ import { growth, type Requests } from './growth.ts';
 import type { HostParts } from './kit.ts';
 
 // Every change is several git processes: on a computer at work, more than the usual five seconds.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 const made: string[] = [];
 afterAll(() => {

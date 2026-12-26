@@ -10,7 +10,7 @@ import type { Page } from './page.ts';
 import { answered, browserWorks, cleanUp, world, type Answer } from './testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 /** The width and height a PNG says it has. */
 const sizeOf = (base64: string): readonly [number, number] => {

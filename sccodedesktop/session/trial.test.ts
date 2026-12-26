@@ -11,6 +11,7 @@ import { lockOf, placesFor, type Answered, type Asking, type Mode } from '@sccod
 import { growthNow, keepGrowth, openHistory, openHome, openWriter, readGrowth, type History } from '@sccode/home/store';
 import type { HandContext, Model } from '@sccode/kernel';
 
+import { atLeast } from '../limits.ts';
 import { askedAbout } from './asking.ts';
 import { FLOOR } from './floor.ts';
 import { noticeSeed } from './grow.ts';
@@ -20,7 +21,7 @@ import { pastSession, posixShell } from './testing.ts';
 import { beginTrial, judgeTrial, SEED_CHARACTERS, seedHand, takeBackTrial, takenBackByLuck, TRIAL_TURNS, trialNow, trialOf, trialProgress } from './trial.ts';
 
 // Every change is several git processes: on a computer at work, more than the usual five seconds.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: atLeast(30_000) });
 
 const made: string[] = [];
 afterAll(() => {

@@ -12,7 +12,7 @@ import { chromeFor } from './browser/chrome.ts';
 import { browserWorks, cleanUp, ref, serve, world } from './browser/testing.ts';
 
 const works = await browserWorks();
-afterEach(cleanUp, 30_000);
+afterEach(cleanUp);
 
 const PAGE = `<!doctype html><html><head><title>Shop search</title></head><body>
 <h1>Search the shop</h1>
