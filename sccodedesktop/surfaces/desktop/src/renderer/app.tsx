@@ -51,9 +51,9 @@ import { actions, BENCH, getState, modelIn, questionsIn, useStore, type Line, ty
 import { middleCloses } from './tabbed.tsx';
 import { TabCard, useStands } from './tabcard.tsx';
 import { isReopen, railKeys, type RailKey } from './tabkeys.ts';
-import { KEYS as TAB_KEYS, TabMenu } from './tabmenu.tsx';
+import { GroupMenu, KEYS as TAB_KEYS, TabMenu } from './tabmenu.tsx';
 import { RAIL_USAGE, RailUsage, useUsed } from './railusage.tsx';
-import { headed, heads } from './tabgroups.ts';
+import { crowded, headed, heads } from './tabgroups.ts';
 import { useTabName, useTabs } from './tabnames.ts';
 import { TabSwitch } from './tabswitch.tsx';
 import { useTerminals } from './terminals.ts';
@@ -96,6 +96,7 @@ function SessionTab({ id, project, named, on, stop }: { readonly id: string; rea
   const dot = stands !== undefined && (unread || !['bad', 'hold'].includes(stands.dot)) ? stands.dot : undefined;
   /** What tells it from others of its name; not where the project's name before the tabs says it already. */
   const apart = named && byProject === true ? undefined : beside;
+  const closes = middleCloses(() => actions.close(id));
   return (
     <div
       ref={tab}
@@ -106,9 +107,18 @@ function SessionTab({ id, project, named, on, stop }: { readonly id: string; rea
       aria-description={[project === '' ? undefined : folderName(project), stands?.label].filter((part) => part !== undefined).join(' · ')}
       data-session={id}
       className={`tab${on ? ' on' : ''}${apart === undefined || summary !== undefined ? '' : ' twin'}`}
+      // As the button goes down, wherever it is let go; a finger may be about to turn the row, and is waited for.
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse' && event.button === 0 && !(event.ctrlKey && bridge.platform === 'darwin') && !(event.target as Element).closest('.x, input')) actions.activate(id);
+      }}
       onClick={() => actions.activate(id)}
       onPointerEnter={() => actions.ready(id)}
-      {...middleCloses(() => actions.close(id))}
+      onAuxClick={closes.onAuxClick}
+      onMouseDown={(event) => {
+        closes.onMouseDown(event);
+        // The focus stays with the input, not on the tab.
+        if (!(event.target as Element).closest('input')) event.preventDefault();
+      }}
     >
       {dot === undefined ? null : <i className={`dot ${dot}`} />}
       {summary !== undefined ? (
@@ -153,6 +163,8 @@ function Waits({ id, side }: { readonly id: string; readonly side: 'before' | 'a
 
 /** As far as the row of tabs slides, in pixels: about as long as the lens takes. */
 const SLIDES = 400;
+/** What stands around a project's name in the row, in pixels: its icon, the pill's ends, the gaps beside it. */
+const GROUP = 44;
 /** What fades at an end of the row, in pixels: a dot in there is out of sight. */
 const FADES = 24;
 
@@ -169,7 +181,7 @@ function Tabs() {
   const known = useTabs();
   const projects = useMemo(() => new Map(known.map((one) => [one.id, one.project])), [known]);
   const firsts = useMemo(() => heads(tabs, (id) => projects.get(id) || undefined), [tabs, projects]);
-  const names = useMemo(() => folderParts([...firsts.values()], true), [firsts]);
+  const called = useMemo(() => folderParts([...firsts.values()], true), [firsts]);
   /** Those that wait for the person, but the one in front. */
   const waiting = useStore((state) => state.tabs.filter((id) => id !== state.active && questionsIn(state, id).length > 0).join('\n'));
   const waits = useRef(waiting);
@@ -186,6 +198,8 @@ function Tabs() {
   const each = useRef<ResizeObserver>(undefined);
   /** The menu of one tab, or (no tab) of the button for a new session. */
   const [menu, setMenu] = useState<{ readonly id: string | undefined; readonly at: At } | undefined>();
+  /** The menu of a project whose name stands in the row. */
+  const [group, setGroup] = useState<{ readonly project: string; readonly at: HTMLElement } | undefined>();
 
   /** Which ends have more beyond them, for the fades; and the nearest tab there that waits, those after first. */
   const ends = (): void => {
@@ -206,8 +220,16 @@ function Tabs() {
     const next = right !== undefined ? ({ id: right.id, side: 'after' } as const) : left !== undefined ? ({ id: left.id, side: 'before' } as const) : undefined;
     setHidden((was) => (was?.id === next?.id && was?.side === next?.side ? was : next));
   };
+  /** The projects' names, or where they leave the tabs too little, their icons alone. */
+  const names = (box: HTMLElement): void => {
+    const [end, adds] = [box.parentElement!.querySelector<HTMLElement>(':scope > .rest')!, [...box.parentElement!.querySelectorAll<HTMLElement>(':scope > .tab-add')]];
+    const room = end.offsetLeft + end.offsetWidth - box.offsetLeft - adds.reduce((sum, one) => sum + one.offsetWidth, 0);
+    const [its, words] = [box.querySelectorAll('.tab').length, [...box.querySelectorAll<HTMLElement>('.tab-project > span')]];
+    box.toggleAttribute('data-tight', crowded(room, its, words.map((one) => one.offsetWidth + GROUP)));
+  };
   const show = (slide: boolean): void => {
     const box = list.current;
+    if (box !== null) names(box);
     const from = box?.scrollLeft ?? 0;
     const on = box?.querySelector('.tab.on');
     // The first of its project's: the project's name before it too, where both have room.
@@ -223,6 +245,7 @@ function Tabs() {
   // The lens slides under the tab in front; the first time, and when the window changes size, it is simply there.
   const place = (slide: boolean): void => {
     const shape = lens.current;
+    if (list.current !== null) names(list.current);
     const on = list.current?.querySelector<HTMLElement>('.tab.on') ?? null;
     // The workbench in front: no tab is, and the lens is away. Left where it stood it would hold the row open as far as there.
     if (shape !== null && on === null) {
@@ -255,6 +278,8 @@ function Tabs() {
       place(false);
     });
     observer.observe(box);
+    // With room left over the row does not grow, and the names may have their place again.
+    observer.observe(box.parentElement!);
     // A tab gets wider or narrower by itself (its name, what tells it from another): the one in front stays in sight, and the lens goes with it at once.
     const sizes = new ResizeObserver(() => {
       if (!turned.current && !slides.current) show(false);
@@ -321,7 +346,12 @@ function Tabs() {
         role="tablist"
         onKeyDown={keys}
         onContextMenu={(event) => {
-          const id = (event.target as Element).closest<HTMLElement>('.tab')?.dataset['session'];
+          const on = (event.target as Element).closest<HTMLElement>('.tab, .tab-project');
+          const [id, project] = [on?.dataset['session'], on?.dataset['project']];
+          if (on !== null && project !== undefined) {
+            event.preventDefault();
+            setGroup({ project, at: on });
+          }
           if (id === undefined) return;
           event.preventDefault();
           setMenu({ id, at: { x: event.clientX, y: event.clientY } });
@@ -334,13 +364,27 @@ function Tabs() {
           return (
             <Fragment key={id}>
               {first === undefined ? null : (
-                // Said of each tab by its own description.
-                <span className="tab-project" aria-hidden="true" title={first}>
-                  <small>
-                    <b>{names.get(first)![0]}</b>
-                    {names.get(first)![1] === undefined ? null : <i>{` — ${names.get(first)![1]!}`}</i>}
-                  </small>
-                </span>
+                <button
+                  type="button"
+                  className={`tab-project on-line${group?.project === first ? ' open' : ''}`}
+                  data-project={first}
+                  // The row has one Tab stop; each tab says its project by its own description.
+                  tabIndex={-1}
+                  aria-haspopup="menu"
+                  aria-expanded={group?.project === first}
+                  aria-label={t('{name}：项目菜单', { name: folderName(first) })}
+                  title={first}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={(event) => setGroup(group?.project === first ? undefined : { project: first, at: event.currentTarget })}
+                >
+                  <Icon name="folder" />
+                  <span>
+                    <small>
+                      <b>{called.get(first)![0]}</b>
+                      {called.get(first)![1] === undefined ? null : <i>{` — ${called.get(first)![1]!}`}</i>}
+                    </small>
+                  </span>
+                </button>
               )}
               <SessionTab id={id} project={project} named={headed(firsts, project)} on={active === id} stop={active === BENCH ? at === 0 : active === id} />
             </Fragment>
@@ -352,10 +396,12 @@ function Tabs() {
       <button type="button" className="tab-add" aria-label={t('新建会话')} title={t('新建会话')} onClick={() => void actions.newSession()} onContextMenu={(event) => (event.preventDefault(), setMenu({ id: undefined, at: event.currentTarget }))}>
         <Icon name="plus" />
       </button>
-      <button type="button" className="tab-add more" data-act="new-ways" aria-haspopup="menu" aria-expanded={menu !== undefined && menu.id === undefined} aria-label={t('新建会话的方式')} title={t('选择项目，或从其他平台导入')} onClick={(event) => setMenu(menu === undefined ? { id: undefined, at: event.currentTarget } : undefined)}>
+      <button type="button" className="tab-add more" data-act="new-ways" aria-haspopup="menu" aria-expanded={menu !== undefined && menu.id === undefined} aria-label={t('新建会话的方式')} title={t('选择项目，或从其他平台导入')} onClick={(event) => setMenu(menu !== undefined && menu.id === undefined ? undefined : { id: undefined, at: event.currentTarget })}>
         <Icon name="down" />
       </button>
-      {menu === undefined ? null : <TabMenu id={menu.id} at={menu.at} onClose={() => setMenu(undefined)} />}
+      {/* One opened from another that is open takes its place: the other's closing, heard of later, is not its own. */}
+      {menu === undefined ? null : <TabMenu key={menu.id ?? ''} id={menu.id} at={menu.at} onClose={() => setMenu((now) => (now === menu ? undefined : now))} />}
+      {group === undefined ? null : <GroupMenu key={group.project} project={group.project} at={group.at} tabs={tabs.filter((id) => projects.get(id) === group.project)} onClose={() => setGroup((now) => (now === group ? undefined : now))} />}
       <span className="rest" />
       {own ? null : <Where />}
     </nav>

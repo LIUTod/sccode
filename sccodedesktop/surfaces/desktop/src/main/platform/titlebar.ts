@@ -38,7 +38,8 @@ export const lights = (zoom: number): { x: number; y: number } => ({ x: 16, y: M
 
 export function frame(asked: FrameAsked): Partial<BrowserWindowConstructorOptions> {
   const ground = { backgroundColor: GROUND[shade(asked.dark)] };
-  if (asked.platform === 'darwin') return { titleBarStyle: 'hiddenInset', trafficLightPosition: lights(asked.zoom), ...ground };
+  // The press that brings the window to the front counts for what is under it, as it does on the other systems.
+  if (asked.platform === 'darwin') return { titleBarStyle: 'hiddenInset', trafficLightPosition: lights(asked.zoom), acceptFirstMouse: true, ...ground };
   return ownsBar(asked) ? { titleBarStyle: 'hidden', titleBarOverlay: overlay(asked), ...ground } : ground;
 }
 

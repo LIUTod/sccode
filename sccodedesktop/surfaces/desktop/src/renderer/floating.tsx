@@ -44,13 +44,14 @@ const windowOf = (at: At): Room | undefined => {
 export function Floating({ at, onClose, className, role, label, first, onKeyDown, inside = false, begin = role === 'dialog', beside = false, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const back = useRef<Element | null>(document.activeElement);
+  // Again when it is about something else: a press on the next row's button closes it over this one, and opens it over that.
   useLayoutEffect(() => {
     const element = box.current;
     if (element === null) return;
     const its = inside ? windowOf(at) : undefined;
     // Narrower than it is wide: as wide as the window lets it.
     if (its !== undefined) element.style.maxWidth = `${String(its.right - its.left - 16)}px`;
-    element.showPopover();
+    if (!element.matches(':popover-open')) element.showPopover();
     const put = (): void => {
       const { offsetWidth: width, offsetHeight: height } = element;
       // A window lower than the question itself holds none of it: then the page does.
@@ -78,7 +79,7 @@ export function Floating({ at, onClose, className, role, label, first, onKeyDown
       const now = document.activeElement;
       if (back.current instanceof HTMLElement && back.current.isConnected && (now === document.body || now === null || element.contains(now))) back.current.focus({ preventScroll: true });
     };
-  }, []);
+  }, [at instanceof Element ? at : `${String(at.x)} ${String(at.y)}`]);
   return (
     <div
       ref={box}
@@ -86,7 +87,8 @@ export function Floating({ at, onClose, className, role, label, first, onKeyDown
       className={`floating ${className}`}
       role={role}
       aria-label={label}
-      onToggle={(event) => event.newState === 'closed' && onClose()}
+      // Heard of a moment later, when it may be open again.
+      onToggle={(event) => event.newState === 'closed' && !event.currentTarget.matches(':popover-open') && onClose()}
       onContextMenu={(event) => event.preventDefault()}
       onBlur={(event) => {
         // To what it is about: pressing that closes it by itself.

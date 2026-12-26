@@ -9,6 +9,7 @@ import { Menu, type At, type MenuItem } from './floating.tsx';
 import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { back } from './lasttabs.ts';
+import { useFolderWays } from './openin.tsx';
 import { remove } from './removing.tsx';
 import { tabRenamed } from './renaming.tsx';
 import { awayItems, renameItem } from './sessionitems.ts';
@@ -73,4 +74,19 @@ export function TabMenu({ id, at, onClose }: { readonly id: string | undefined; 
               ]),
         ];
   return <Menu at={at} label={id === undefined ? t('会话|tabs') : title} items={items} onClose={onClose} />;
+}
+
+/** What a press on a project's name before its tabs offers. `tabs`: those after it. */
+export function GroupMenu({ project, tabs, at, onClose }: { readonly project: string; readonly tabs: readonly string[]; readonly at: At; readonly onClose: () => void }) {
+  const { waysOf } = useFolderWays();
+  const name = folderNames([project]).get(project)!;
+  const items: (MenuItem | null)[] = [
+    { id: 'new', icon: 'plus', name: t('在 {name} 新建会话', { name }), hint: project, run: () => void actions.newSession(project) },
+    { id: 'sessions', icon: 'list', name: t('查看此项目的会话'), run: () => openSessions({ project }) },
+    null,
+    ...waysOf(project),
+    null,
+    { id: 'close', icon: 'x', name: t('关闭此项目的标签'), note: String(tabs.length), run: () => actions.close(...tabs) },
+  ];
+  return <Menu label={name} at={at} items={items} begin onClose={onClose} />;
 }

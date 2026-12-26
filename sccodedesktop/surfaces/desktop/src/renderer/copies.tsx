@@ -483,7 +483,7 @@ export function CopyList() {
           </li>
         ))}
       </ul>
-      {open === undefined || chosen === undefined ? null : <CopyBox key={open.project} project={open.project} at={open.at} sessions={chosen.sessions} onClose={() => setOpen(undefined)} />}
+      {open === undefined || chosen === undefined ? null : <CopyBox key={open.project} project={open.project} at={open.at} sessions={chosen.sessions} onClose={() => setOpen((now) => (now === open ? undefined : now))} />}
     </Part>
   );
 }

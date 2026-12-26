@@ -6,6 +6,7 @@ import { folderParts } from '../historyrows.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { keep } from '../sessionacts.ts';
+import { openSessions } from '../sessionsview.ts';
 import { openSettings } from '../settings/nav.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned, inOtherFonts } from './aligned.ts';
@@ -44,6 +45,151 @@ const inLine = (): boolean => {
   return ['.titlebar', '.tabs', '.tools'].map((part) => aligned(part, pills)).every(Boolean);
 };
 
+/** With the mouse itself, as a person does it. */
+const mouse = (kind: 'mouseMove' | 'mouseDown' | 'mouseUp', x: number, y: number): Promise<unknown> => bridge.call('browser.selftest-mouse', kind, x, y);
+/** To and fro between two sessions, one press each, anywhere on the tab, let go on it or beside it: the first press counts every time, and the words go into the input at once. */
+async function pressed(step: Walk['step'], one: string, other: string): Promise<void> {
+  const [missed, late]: [number[], number[]] = [[], []];
+  let [typed, wanted] = [true, ''];
+  // The press itself comes right after its pointer's: the session is in front by then.
+  const goes = (): void => void (getState().active !== wanted && late.push(late.length));
+  window.addEventListener('mousedown', goes, true);
+  for (let n = 0; n < 24; n += 1) {
+    const id = n % 2 === 0 ? one : other;
+    const at = tabOf(id)!.getBoundingClientRect();
+    const [x, y] = [at.left + 6 + ((n * 37) % (at.width - 50)), at.top + 1 + ((n * 11) % (at.height - 2))];
+    await mouse('mouseMove', x, y);
+    wanted = id;
+    await mouse('mouseDown', x, y);
+    await mouse('mouseUp', x, n % 4 < 2 ? y : y + 60);
+    await pause(30);
+    if (getState().active !== id) missed.push(n);
+    typed &&= document.activeElement === box();
+  }
+  if (missed.length > 0) console.warn(`tabs: of 24 presses these did not switch: ${missed.join(' ')}`);
+  window.removeEventListener('mousedown', goes, true);
+  await step('tabs-pressed', [['tabs-once', () => missed.length === 0], ['tabs-at-once', () => late.length === 0], ['tabs-types', () => typed]]);
+}
+/** The folder's name before its tabs is seen to be one, and a press on it does something. */
+async function folder(step: Walk['step'], project: string): Promise<void> {
+  const name = (): HTMLElement | undefined => all('.tab-project').at(-1);
+  const at = name()!.getBoundingClientRect();
+  const front = getState().active;
+  await mouse('mouseMove', at.left + at.width / 2, at.top + at.height / 2);
+  for (const kind of ['mouseDown', 'mouseUp'] as const) await mouse(kind, at.left + at.width / 2, at.top + at.height / 2);
+  const opened = await until(() => present('.floating.menu'), 1500);
+  const items = all('.floating.menu [role="menuitem"]').map((one) => one.dataset['item'] ?? '');
+  // Where the window is dragged by a press never reaches the page.
+  const reached = [...all('.tab-list'), ...all('.tab-list > :is(.tab, .tab-project)')].every((one) => getComputedStyle(one).getPropertyValue('-webkit-app-region') === 'no-drag');
+  const looks = getComputedStyle(name()!, '::before');
+  const apart = name()!.querySelector('svg') !== null && looks.backgroundColor !== 'rgba(0, 0, 0, 0)' && Number.parseFloat(looks.borderRadius) > 8;
+  const middle = (one: Element): number => ((its) => (its.top + its.bottom) / 2)(one.getBoundingClientRect());
+  const [glyph, words] = [name()!.querySelector('svg')!, name()!.querySelector('small')!];
+  const centred = [glyph, words].every((one) => Math.abs(middle(one) - middle(name()!)) <= 1) && Math.abs(middle(words) - middle(document.querySelector('.tab .name')!)) <= 1;
+  await step('tabs-folder', [['tabs-folder-centred', () => centred], ['tabs-folder-apart', () => apart], ['tabs-folder-opens', () => opened && ['new', 'sessions', 'folder', 'close'].every((one) => items.includes(one)) && getState().active === front], ['tabs-reached', () => reached], ['tabs-in-line', inLine]]);
+  document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await until(() => !present('.floating.menu'), 1500);
+  // Four more of it: no room for the names, and the tabs keep theirs.
+  const more = getState().summaries.filter((one) => one.archived === undefined && projectOf(one) === project && !getState().tabs.includes(one.id)).slice(0, 3).map((one) => one.id);
+  for (const id of more) await actions.open(id);
+  const small = (): boolean => all('.tab-project').every((one) => one.offsetWidth <= 32 && Math.abs(one.querySelector('svg')!.getBoundingClientRect().top * 2 + 13 - one.getBoundingClientRect().top * 2 - 34) <= 2 && one.querySelector('svg') !== null && (one.getAttribute('aria-label') ?? '') !== '');
+  await until(small, 1500);
+  await step('tabs-folder-small', [['tabs-folder-icon', small]]);
+  actions.close(...more);
+  actions.activate(front);
+  await until(() => !small(), 1500);
+}
+
+/** Each button at the top that opens something: one press opens it, the next closes it; and with it open, a press beside them closes it too. */
+async function top(step: Walk['step']): Promise<void> {
+  const press = async (x: number, y: number): Promise<void> => {
+    for (const kind of ['mouseMove', 'mouseDown', 'mouseUp'] as const) await mouse(kind, x, y);
+  };
+  const open = (): boolean => document.querySelector('[popover="auto"]:popover-open') !== null;
+  const moves = (): boolean => all('.titlebar, .tabs').some((one) => getComputedStyle(one).getPropertyValue('-webkit-app-region') === 'drag');
+  const [wrong, seen]: [string[], string[]] = [[], []];
+  for (const one of all('.titlebar button, .tab-add.more, .tab-project').filter((each) => each.checkVisibility() && each.getClientRects().length > 0)) {
+    const box = one.getBoundingClientRect();
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+    const name = one.dataset['tool'] ?? one.dataset['act'] ?? one.dataset['project'] ?? one.className;
+    seen.push(name);
+    await press(x, y);
+    if (!(await until(open, 1500))) wrong.push(`${name}: not opened by one press`);
+    if (moves()) wrong.push(`${name}: the bar still moves the window over what is open`);
+    await press(x, y);
+    await pause(250);
+    if (open()) wrong.push(`${name}: not closed by the next press`);
+    await press(x, y);
+    await until(open, 1500);
+    await press(document.querySelector('.brand')!.getBoundingClientRect().right + 12, 20);
+    await pause(250);
+    if (open()) wrong.push(`${name}: not closed by a press on the bar`);
+  }
+  // From one that is open straight to the next: still one press each.
+  const its = [...all('.tab-project'), ...all('.tab-add.more'), ...all('.titlebar [data-tool="projects"]'), ...all('.tab-project')];
+  for (const [n, one] of its.entries()) {
+    const box = one.getBoundingClientRect();
+    await press(box.left + box.width / 2, box.top + box.height / 2);
+    await pause(250);
+    if (one.getAttribute('aria-expanded') !== 'true' || !open()) wrong.push(`${one.dataset['project'] ?? one.className}: not opened while another was open (${String(n)})`);
+  }
+  document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await pause(250);
+  for (const one of wrong) console.warn(`top: ${one}`);
+  await step('tabs-top', [['tabs-top-once', () => wrong.length === 0 && seen.length >= 4], ['tabs-top-moves', moves]]);
+}
+
+/** The sessions' rows share one menu: from that of one row straight to the next row's, by its button and by a right press, one press each. */
+async function rows(step: Walk['step']): Promise<void> {
+  await sizeTo(1100, 1000);
+  openSessions();
+  await until(() => all('.hist-row').length > 3, 5000);
+  await pause(400);
+  const wrong: string[] = [];
+  const its = all('.hist-row').filter((one) => one.querySelector('.more') !== null);
+  const spot = (row: HTMLElement, right: boolean): readonly [number, number] => {
+    const [box, at] = [row.getBoundingClientRect(), row.querySelector('.more')!.getBoundingClientRect()];
+    return [right ? box.left + 60 : at.left + at.width / 2, at.top + at.height / 2];
+  };
+  /** Nothing lies over where it is pressed: not the menu that is open. */
+  const bare = (row: HTMLElement, right: boolean): boolean => row.contains(document.elementFromPoint(...spot(row, right)));
+  let pairs = 0;
+  const menu = (): HTMLElement | null => document.querySelector<HTMLElement>('.floating.menu:popover-open');
+  const press = async (row: HTMLElement, right: boolean): Promise<void> => {
+    const [x, y] = spot(row, right);
+    await mouse('mouseMove', x, y);
+    for (const kind of ['mouseDown', 'mouseUp'] as const) await bridge.call('browser.selftest-mouse', kind, x, y, 1, right);
+    await pause(300);
+  };
+  const heardOf: string[] = [];
+  const note = (event: Event): void => void heardOf.push(`${event.type}${event instanceof ToggleEvent ? `:${event.newState}` : ''}@${(event.target as Element).className.toString().slice(0, 14)}`);
+  for (const kind of ['pointerdown', 'pointerup', 'contextmenu', 'click', 'toggle']) window.addEventListener(kind, note, true);
+  for (const right of [false, true])
+    for (const from of its.filter((one) => bare(one, right)).slice(0, 6)) {
+      await press(from, right);
+      const to = its.find((one) => one !== from && bare(one, right));
+      if (to === undefined) {
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await until(() => menu() === null, 1500);
+        continue;
+      }
+      pairs += 1;
+      const first = menu()?.getAttribute('aria-label') ?? 'none';
+      heardOf.length = 0;
+      await press(to, right);
+      const now = menu();
+      if (now === null || !to.textContent!.includes(now.getAttribute('aria-label')!)) wrong.push(`${right ? 'right' : 'button'}: ${first} then ${now?.getAttribute('aria-label') ?? 'none'} for ${to.textContent!.slice(0, 10)}: ${heardOf.join(' ')}`);
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      if (!(await until(() => menu() === null, 1500))) wrong.push('Escape did not close it');
+      await pause(100);
+    }
+  for (const kind of ['pointerdown', 'pointerup', 'contextmenu', 'click', 'toggle']) window.removeEventListener(kind, note, true);
+  for (const one of wrong) console.warn(`rows: ${one}`);
+  await step('tabs-rows', [['tabs-rows-once', () => pairs >= 4 && wrong.length === 0]]);
+  closeSmallWindow();
+  await sizeTo();
+}
+
 /** Tabs of one project stand together, its name before them; and one that waits, out of sight, is one press away. */
 async function together(step: Walk['step'], plus: () => void): Promise<void> {
   // None that waits: the one that does is begun here.
@@ -61,6 +207,11 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
   await actions.open(a[1]!);
   const placed = `[${names.get(web)!}] ${w[0]!} ${w[1]!} [${names.get(api)!}] ${a[0]!} ${a[1]!}`;
   await step('tabs-together', [['tabs-by-project', () => grew && row() === placed], ['tabs-in-line', inLine]]);
+  await pressed(step, w[0]!, a[0]!);
+  await folder(step, api);
+  await top(step);
+  await rows(step);
+  await actions.open(a[1]!);
   // The keys go by what is seen; a new one comes to the end of its own, and none of the others goes anywhere.
   heard('keydown', '4', { metaKey: mac, ctrlKey: !mac });
   const third = getState().active === a[0]!;
@@ -145,7 +296,11 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
 
 export const walk: AreaWalk = {
   titles: {
-    'tabs-together': '兩個項目各開兩個標籤：同一個項目的站在一起，前面寫著名字', 'tabs-by-project': '項目的名字、它的標籤，一組接一組', 'tabs-in-line': '標題欄、標籤、工具行：沒有差一點點沒對上的', 'tabs-fonts': '兩個同名的標籤；再換成別的系統的字體高度量一遍', 'tabs-twins': '名字旁邊寫著時間，標題欄寫著沒提交的改動', 'tabs-beside-whole': '時間沒有被切掉，名字也看得見', 'tabs-together-keys': '⌘1–9 和左右鍵照看得見的順序；新的一個到自己那一組的末尾', 'tabs-keys-seen': '⌘4 是第三個標籤，左鍵到它左邊那個', 'tabs-joins': '新會話在自己項目那一組的末尾，別的不動', 'tabs-same-place': '關掉再打開，還在原來的位置', 'tabs-together-en': '淺色、英文，1000 寬',
+    'tabs-together': '兩個項目各開兩個標籤：同一個項目的站在一起，前面寫著名字', 'tabs-by-project': '項目的名字、它的標籤，一組接一組', 'tabs-in-line': '標題欄、標籤、工具行：沒有差一點點沒對上的',
+    'tabs-pressed': '用鼠標在兩個會話之間來回點 24 次，每次只按一下', 'tabs-once': '每一下都切過去，鬆開時滑出標籤也算', 'tabs-at-once': '按下就切，不等鬆開', 'tabs-types': '切過去就能打字',
+    'tabs-rows': '會話窗口：從一行的菜單直接點另一行的', 'tabs-rows-once': '點「更多」和右鍵都一樣，每次一下就換過去',
+    'tabs-top': '標題欄和標籤行的每個按鈕：用鼠標按一下打開，再按一下收起，按旁邊也收起', 'tabs-top-once': '沒有哪一個要按兩下', 'tabs-top-moves': '都收起後，標題欄照樣拖動窗口',
+    'tabs-folder': '標籤前面的文件夾名：帶圖標和底色，點它打開菜單', 'tabs-folder-apart': '有圖標、有底色，和會話標題不是一個樣子', 'tabs-folder-centred': '圖標和字在底色的正中，和會話標題在一條線上', 'tabs-folder-opens': '在這裡新建、查看它的會話、打開文件夾、關閉它的標籤；前面的會話沒有換', 'tabs-reached': '這一行沒有哪一塊是拖動窗口的', 'tabs-folder-small': '標籤多了', 'tabs-folder-icon': '文件夾名只留圖標，讀屏仍有名字', 'tabs-fonts': '兩個同名的標籤；再換成別的系統的字體高度量一遍', 'tabs-twins': '名字旁邊寫著時間，標題欄寫著沒提交的改動', 'tabs-beside-whole': '時間沒有被切掉，名字也看得見', 'tabs-together-keys': '⌘1–9 和左右鍵照看得見的順序；新的一個到自己那一組的末尾', 'tabs-keys-seen': '⌘4 是第三個標籤，左鍵到它左邊那個', 'tabs-joins': '新會話在自己項目那一組的末尾，別的不動', 'tabs-same-place': '關掉再打開，還在原來的位置', 'tabs-together-en': '淺色、英文，1000 寬',
     'tabs-one-project': '只剩一個項目的標籤', 'tabs-no-name': '不寫項目的名字', 'tabs-waits-left': '等我處理的標籤翻到看不見的地方：行末出現它的點和箭頭', 'tabs-waits-there': '是那個會話，箭頭朝著它在的一邊，讀屏有它的名字', 'tabs-waits-right': '在另一頭看不見時，箭頭朝另一邊', 'tabs-waits-went': '按一下就到了那個標籤，「+」沒有挪位置', 'tabs-waits-after': '是同一個會話，箭頭朝右', 'tabs-front-whole': '行末有記號，窗口再變窄：在前面的標籤還是完整的', 'tabs-front-in-sight': '一個接一個很快地換過去，最後一個整個看得見', 'tabs-row-closed': '在工作台上，右邊的標籤都關掉了', 'tabs-row-there': '剩下的兩個整個看得見，行末的記號收起', 'tabs-waits-seen': '翻到它看得見的地方', 'tabs-waits-in-sight': '行末的收起，在前面的標籤沒有換',
     'tabs-closed': '關掉三個標籤：命令鍵、中鍵、標籤的叉',
     'tabs-shut': '三個都不在，會話還在',

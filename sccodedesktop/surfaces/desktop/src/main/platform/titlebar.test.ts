@@ -10,6 +10,8 @@ const asked = { dark: true, zoom: 1, systemBar: false } as const;
 describe('the window’s frame on each system (prototype 1.9)', () => {
   it('macOS: its three buttons on the app’s bar, in the middle of it at every size', () => {
     expect(frame({ ...asked, platform: 'darwin' })).toMatchObject({ titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 13 }, backgroundColor: '#1c1e25' });
+    // The press that brings the window to the front is a press on what is under it too.
+    expect(frame({ ...asked, platform: 'darwin' })).toMatchObject({ acceptFirstMouse: true });
     expect(lights(1.25)).toEqual({ x: 16, y: 18 });
     // The option is Linux's: elsewhere it changes nothing.
     expect(ownsBar({ platform: 'darwin', systemBar: true })).toBe(true);

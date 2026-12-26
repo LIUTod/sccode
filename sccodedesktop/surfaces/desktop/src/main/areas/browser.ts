@@ -16,14 +16,14 @@ export function browser(kit: MainKit): void {
     kit.answer('browser.selftest-copied', () => copied);
     kit.answer('browser.selftest-site', () => process.env['SCCODE_SELFTEST_SITE'] ?? '');
     // The mouse as the system gives it, through the whole of the window; moved with its button `held`, what took it at the press keeps it.
-    kit.answer('browser.selftest-mouse', (type, x, y, more) => {
+    kit.answer('browser.selftest-mouse', (type, x, y, more, right) => {
       const contents = kit.window()?.webContents;
       if (contents === undefined) return;
       const at = { x: Math.round(Number(x)), y: Math.round(Number(y)) };
       if (type === 'wheel') contents.sendInputEvent({ type: 'mouseWheel', ...at, deltaX: 0, deltaY: Number(more), canScroll: true });
       // `more`: with the button held, as while something is dragged.
       else if (type === 'mouseMove') contents.sendInputEvent(more === undefined ? { type, ...at } : { type, ...at, button: 'left', modifiers: ['leftbuttondown'] });
-      else if (type === 'mouseDown' || type === 'mouseUp') contents.sendInputEvent({ type, ...at, button: 'left', clickCount: Number(more ?? 1) });
+      else if (type === 'mouseDown' || type === 'mouseUp') contents.sendInputEvent({ type, ...at, button: right === true ? 'right' : 'left', clickCount: Number(more ?? 1) });
     });
   }
 }

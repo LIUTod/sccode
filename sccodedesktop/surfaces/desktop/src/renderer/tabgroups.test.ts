@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { grouped, headed, heads, placedIn } from './tabgroups.ts';
+import { crowded, grouped, headed, heads, placedIn } from './tabgroups.ts';
 import { tabNames } from './tabwords.ts';
 
 /** `a1` is of project `a`; `?` of none known. */
@@ -45,6 +45,12 @@ describe('tabs of one project stand together', () => {
     expect([...heads(row('a1 a2 b1 ?1 c1'), of)]).toEqual([['a1', 'a'], ['b1', 'b'], ['c1', 'c']]);
     expect([...heads(row('a1 a2 ?1'), of)]).toEqual([]);
     expect([...heads(row('?1 a1 b1'), of)]).toEqual([['a1', 'a'], ['b1', 'b']]);
+  });
+
+  it('the names give way where they leave the tabs too little, and not where no name stands', () => {
+    expect(crowded(800, 4, [90, 90])).toBe(false);
+    expect(crowded(760, 4, [90, 90])).toBe(true);
+    expect(crowded(100, 4, [])).toBe(false);
   });
 
   it('of three called the same, the two after their project’s name say no more; the one without a project says that it has none', () => {

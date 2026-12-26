@@ -16,7 +16,9 @@ html[data-platform="darwin"][data-full], html[data-bar="system"] { --sys-start: 
 html[data-platform="win32"] .titlebar, html[data-platform="linux"] .titlebar { height: var(--sys-height); padding-left: calc(var(--sys-start) + 16px); padding-right: var(--sys-end); }
 /* What stands over the whole window (`.modal`, `.picture-view`, `.diagram-view`, `.text-view`) is over the bar too, and
    the system's buttons stay over it: its first row begins and ends beside them, or what it holds begins below them.
-   Where the bar is, a press moves the window unless what is over it says otherwise (`-webkit-app-region`). */
+   Where the bar is, a press moves the window unless what is over it says otherwise (`-webkit-app-region`). While a menu
+   is open the bar moves nothing: such a press never reaches the page, and the menu would stay. */
+html:has([popover="auto"]:popover-open, .rail-pop) :is(.titlebar, .tabs) { -webkit-app-region: no-drag; }
 /* Linux: the desktop's own font, and the names its Chinese fonts are installed by, so an English window's Chinese does
    not come out in another language's shapes. */
 html[data-platform="linux"] { --font: system-ui, "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif; }
