@@ -13,7 +13,7 @@ import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { Part } from '../sections.tsx';
 import { useMinute } from '../still.ts';
-import { actions, getState, useStore } from '../store.ts';
+import { actions, useStore } from '../store.ts';
 import { drafts, keepDraft } from '../taskdrafts.ts';
 import { daysOf, dayWords } from '../taskdays.ts';
 import { isOver, parted, runWords, type Run, type Stand } from '../taskrows.ts';

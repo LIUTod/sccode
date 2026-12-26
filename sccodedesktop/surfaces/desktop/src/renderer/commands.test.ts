@@ -33,7 +33,7 @@ describe('the models a command chooses from', () => {
     const connection = { protocol: 'openai', hasKey: true, service: 'Example' };
     const models = { 'Large 4.1 Flash 1214': { ...connection, model: 'large-flash' }, 'small-2026': { ...connection, model: 'small-2026' } };
     await answers(attach(), { said: { settings: { settings: { default: 'Large 4.1 Flash 1214', models } } } });
-    expect(listsNow({ modes: [], goal: false }).models).toEqual([
+    expect(listsNow('s1', { modes: [], goal: false }).models).toEqual([
       { value: 'Large 4.1 Flash 1214', name: 'Large 4.1 Flash 1214', hint: `Example · ${usual} · large-flash`, also: ['large-flash'] },
       { value: 'small-2026', name: 'small-2026', hint: 'Example', also: ['small-2026'] },
     ]);

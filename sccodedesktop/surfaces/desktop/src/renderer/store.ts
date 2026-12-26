@@ -846,9 +846,9 @@ export const actions = {
     return problem === undefined;
   },
 
-  /** No model to ask here (`modelIn`): the choice is opened. */
-  lacksModel(): boolean {
-    const { gone } = modelIn(state, state.active);
+  /** No model to ask in a session (`modelIn`): the choice is opened. */
+  lacksModel(session = state.active): boolean {
+    const { gone } = modelIn(state, session);
     if (gone) set({ pop: 'model' });
     return gone;
   },

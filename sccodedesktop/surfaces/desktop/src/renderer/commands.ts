@@ -24,6 +24,8 @@ import { aboutModel } from './settings/whose.ts';
 import { actions, getState, modelIn, type Mode, type SessionState, type Tool } from './store.ts';
 
 export interface Input {
+  /** The session it writes to. */
+  readonly session: string;
   /** A mark at the head of the input; the words typed after it are the command's. */
   mark(chip: Chip): void;
   /** A goal begun in the input, or the one there is changed, with these words. */
@@ -63,7 +65,8 @@ export const forSession = ({ id, group, of }: Fn): boolean => group !== 'look' &
 
 /** Does what a row stands for, with the words typed after it. */
 export function runCommand(item: Fn, words: string, input: Input): void {
-  const { active, sessions } = getState();
+  const { sessions } = getState();
+  const { session: active } = input;
   const id = item.of?.id ?? item.id;
   const value = item.of?.value;
   const tool = WINDOWS[id];
@@ -76,7 +79,7 @@ export function runCommand(item: Fn, words: string, input: Input): void {
   }
   switch (id) {
     case 'goal':
-      return value === undefined ? input.goal(words) : void actions.goalState(value === 'pause' ? 'paused' : value === 'resume' ? 'active' : 'ended');
+      return value === undefined ? input.goal(words) : void actions.goalState(value === 'pause' ? 'paused' : value === 'resume' ? 'active' : 'ended', active);
     case 'aside':
       // The mark stays: what is written next follows the question, until it is taken away or the card closed.
       input.mark({ kind: 'aside', name: '' });
@@ -97,7 +100,7 @@ export function runCommand(item: Fn, words: string, input: Input): void {
     case 'find':
       return openFind(active, words);
     case 'compact':
-      return void actions.compact(words);
+      return void actions.compact(words, active);
     case 'fork':
       return void actions.fork();
     case 'new':
@@ -115,7 +118,7 @@ export function runCommand(item: Fn, words: string, input: Input): void {
     case 'export':
       return void exportOne(active, getState().summaries.find((one) => one.id === active)?.title ?? '');
     case 'stop':
-      return void actions.stop();
+      return void actions.stop(active);
     case 'init':
       return input.send(t('在项目中编写 AGENTS.md，内容包括项目用途、目录结构、构建和测试方法、代码约定。先阅读代码；已有该文件时，核对并更新。'));
     case 'model':
@@ -130,9 +133,9 @@ export function runCommand(item: Fn, words: string, input: Input): void {
   }
 }
 
-/** What the commands' words are chosen from now. */
-export function listsNow(names: { readonly modes: readonly { readonly value: Mode; readonly name: string }[]; readonly goal: boolean }): Lists {
-  const { settings, summaries, active, tabs, sessions } = getState();
+/** What the commands' words are chosen from now, for a session. */
+export function listsNow(active: string, names: { readonly modes: readonly { readonly value: Mode; readonly name: string }[]; readonly goal: boolean }): Lists {
+  const { settings, summaries, tabs, sessions } = getState();
   const { name: model } = modelIn(getState(), active);
   // This project's first, then the others', each the latest first.
   const project = sessions[active] === undefined ? undefined : projectOf(sessions[active]);

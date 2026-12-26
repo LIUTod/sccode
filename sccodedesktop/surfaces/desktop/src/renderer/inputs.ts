@@ -1,9 +1,10 @@
 /**
- * What the input keeps: a draft for each session, which outlasts a change of tab and a restart; the
+ * What the input keeps: a draft for each session, which outlasts a change of tab and a restart; its files; the
  * words said before, for ↑ in an empty input; a long paste as one piece beside the words; quoted parts of an answer;
- * and what Enter means when something waits for the person. The rules are here; the input (`composer.tsx`) draws them.
+ * and what Enter means when something waits for the person. The rules are here; the input (`input.tsx`) draws them.
  */
 
+import type { Pending } from './attach.tsx';
 import { changedIn, putBack } from './goaldraft.ts';
 import { live } from './live.ts';
 import type { Mention } from './mention.ts';
@@ -201,24 +202,28 @@ export function setDraft(id: string, draft: Draft): void {
   timer ??= setTimeout(flush, 400);
 }
 export const keepDraft = (id: string, change: Partial<Draft>): void => setDraft(id, { ...draftOf(id), ...change });
-const took = new Map<string, string>();
+
+/** Pictures and files that go with the next words, by session: they live as long as the window. */
+const files = live<Readonly<Record<string, readonly Pending[] | undefined>>>({});
+const NO_FILES: readonly Pending[] = [];
+export const filesOf = (id: string): readonly Pending[] => files.get()[id] ?? NO_FILES;
+export const useFiles = (id: string): readonly Pending[] => files.use((all) => all[id] ?? NO_FILES);
+export const setFiles = (id: string, its: readonly Pending[]): void => files.set({ [id]: its.length === 0 ? undefined : its });
+/** After those that are there; one of the same place on disk goes once. */
+export const addFiles = (id: string, more: readonly Pending[]): void => setFiles(id, [...filesOf(id), ...more.filter((item) => !filesOf(id).some((one) => one.key === item.key))]);
+
 /** What was typed and added in one session is another's from here on: the one opened in its place. */
 export function takeOver(from: string, to: string): void {
   keepDraft(to, draftOf(from));
   setDraft(from, NO_DRAFT);
-  took.set(to, from);
-}
-/** Whose files to begin with, once. */
-export function tookFrom(id: string): string | undefined {
-  const from = took.get(id);
-  took.delete(id);
-  return from;
+  addFiles(to, filesOf(from));
+  setFiles(from, NO_FILES);
 }
 /** The sessions into whose input something came from elsewhere that it has not shown yet; `stays`: the caret is left where the person writes. */
 const came = live<Readonly<Record<string, { readonly stays: boolean } | undefined>>>({});
 export const useCame = (id: string): { readonly stays: boolean } | undefined => came.use((all) => all[id]);
 export const cameIsShown = (id: string): void => came.set({ [id]: undefined });
-/** The one way into a session's input for what is not typed there: a change to its message (`inMessage`), which the input then shows (`composer.tsx`). `files`: the keys of files that come with it. */
+/** The one way into a session's input for what is not typed there: a change to its message (`inMessage`), which the input then shows (`input.tsx`). `files`: the keys of files that come with it. */
 export function intoInput(id: string, change: (message: Draft) => Draft, { files, stays = false }: { readonly files?: readonly string[]; readonly stays?: boolean } = {}): void {
   setDraft(id, inMessage(draftOf(id), change, files));
   came.set({ [id]: { stays } });

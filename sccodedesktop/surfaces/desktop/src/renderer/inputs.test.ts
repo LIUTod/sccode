@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Pending } from './attach.tsx';
 import { NEW_GOAL } from './goaldraft.ts';
-import { backIn, drafted, draftOf, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, handedOver, isLong, lasting, leaveGoal, pasteNames, pressOf, saidIn, saidMore, setDraft, splitQuotes, withQuotes, type Draft, type Said } from './inputs.ts';
+import { addFiles, backIn, drafted, draftOf, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, filesOf, handedOver, isLong, lasting, leaveGoal, pasteNames, pressOf, saidIn, saidMore, setDraft, setFiles, splitQuotes, takeOver, withQuotes, type Draft, type Said } from './inputs.ts';
 
 describe('drafts', () => {
   it('one a session; an empty one is not kept; the oldest go when there are too many', () => {
@@ -16,6 +17,24 @@ describe('drafts', () => {
     const long = drafted({}, 'a', { text: '', pastes: [{ key: '1', text: 'x'.repeat(DRAFT_CHARACTERS + 1) }] });
     expect(Object.keys(long)).toEqual(['a']);
     expect(lasting({ ...long, b: { text: 'short' } })).toEqual({ b: { text: 'short' } });
+  });
+});
+
+describe('files that go with the next words', () => {
+  const file = (key: string): Pending => ({ key, name: key, attachment: { path: key } });
+  const names = (id: string): readonly string[] => filesOf(id).map((one) => one.key);
+  it('are kept by session, each once, and go with the draft to the session opened in its place', () => {
+    addFiles('a', [file('/p/one.png')]);
+    addFiles('a', [file('/p/one.png'), file('/p/two.pdf')]);
+    addFiles('b', [file('/p/three.md')]);
+    expect([names('a'), names('b'), names('c')]).toEqual([['/p/one.png', '/p/two.pdf'], ['/p/three.md'], []]);
+    // The same none at all each time: nothing is drawn again for it.
+    expect(filesOf('c')).toBe(filesOf('d'));
+    setDraft('a', { text: 'look at these' });
+    takeOver('a', 'c');
+    expect([names('a'), names('c'), draftOf('a').text, draftOf('c').text]).toEqual([[], ['/p/one.png', '/p/two.pdf'], '', 'look at these']);
+    setFiles('c', []);
+    expect(filesOf('c')).toBe(filesOf('d'));
   });
 });
 
