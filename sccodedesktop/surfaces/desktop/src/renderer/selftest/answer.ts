@@ -20,6 +20,26 @@ const seen = (element: Element | null): boolean => {
 };
 const cellsRight = (table: number): string => [...(all('.md .table-box table')[table]?.querySelectorAll('th') ?? [])].map((cell) => (getComputedStyle(cell).textAlign === 'right' ? 'r' : 'l')).join('');
 
+/** Lists whose last words stand further in, and one that ends with code. */
+const LISTS = [
+  '<ul><li>1<ul><li>2</li></ul></li></ul>',
+  '<ol><li><p>1</p><ul><li><p>2</p></li></ul></li></ol>',
+  '<ol><li><p>1</p><div class="codeblock"><pre><code>2</code></pre></div></li></ol>',
+];
+/** How much higher each is while its words still come: the mark after the last of them takes no line of its own. */
+const higherWhileComing = (): number[] =>
+  LISTS.map((html) => {
+    const message = document.createElement('div');
+    message.className = 'msg agent';
+    message.innerHTML = `<div class="md streaming">${html}</div>`;
+    document.querySelector('.msg.agent')?.after(message);
+    const coming = message.offsetHeight;
+    message.firstElementChild?.classList.remove('streaming');
+    const came = message.offsetHeight;
+    message.remove();
+    return came === 0 ? Number.NaN : coming - came;
+  });
+
 async function documents({ step }: Walk): Promise<void> {
   say('回答：文档');
   await ended();
@@ -28,6 +48,7 @@ async function documents({ step }: Walk): Promise<void> {
   await step('answer-words', [
     ['answer-marks', () => all('.note-mark').map((mark) => mark.textContent).join() === '1,2'],
     ['answer-numbers-right', () => cellsRight(0) === 'lrrl'],
+    ['answer-lists-still', () => higherWhileComing().join() === '0,0,0'],
     ['answer-wide-fades', () => all('.md .table-box').map((table) => table.classList.contains('more')).join() === 'false,true'],
   ]);
   one('.note-mark button')?.click();

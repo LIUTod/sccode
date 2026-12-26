@@ -444,8 +444,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* A narrow column: the two least used are their icons, each with what it does as its title. */
 @container app (max-width: 619px) { .acts > .least > span { display: none; } }
 .msg.agent { align-self: stretch; color: var(--fg); }
-/* 流的時候：光標跟在最後一段字的末尾（代碼塊自己在長，不加） */
-.msg.agent .md.streaming > :is(p, h1, h2, h3, h4):last-child::after, .msg.agent .md.streaming > :is(ul, ol):last-child > li:last-child:not(:has(> p:last-child))::after, .msg.agent .md.streaming > :is(ul, ol):last-child > li:last-child > p:last-child::after { content: ""; display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px; border-radius: var(--r-hair); background: var(--accent); animation: pulse 1s steps(2) infinite; }
+/* 流的時候：光標跟在最後一段字的末尾，列表裡跟著最裡面還在寫的那一項，不自己佔一行（代碼塊自己在長，不加） */
+.msg.agent .md.streaming > :is(p, h1, h2, h3, h4):last-child::after, .msg.agent .md.streaming > :is(ul, ol):last-child :is(li, li > p):last-child:not(.streaming :not(:last-child) *, :has(> :is(div, p, ul, ol, blockquote):last-child))::after { content: ""; display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px; border-radius: var(--r-hair); background: var(--accent); animation: pulse 1s steps(2) infinite; }
 .msg.note { font-size: 12px; color: var(--fg-3); text-align: center; display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
 /* The handoff that now stands for what came before: under its line, on asking, read like the model's words but quieter. */
 .msg.note .handoff-note { flex-basis: 100%; max-width: 640px; max-height: 320px; overflow: auto; margin-top: 8px; padding: 12px 16px; border-radius: var(--r-well); background: var(--sunk); color: var(--fg-2); font-size: 13px; text-align: left; overscroll-behavior: contain; }
@@ -1143,7 +1143,7 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dot.running, .dot.waiting::after, .tool .live, .wave i, .msg.agent .md.streaming > :is(p, h1, h2, h3, h4):last-child::after, .msg.agent .md.streaming > :is(ul, ol):last-child > li:last-child:not(:has(> p:last-child))::after, .msg.agent .md.streaming > :is(ul, ol):last-child > li:last-child > p:last-child::after, .picture-view, .diagram-view, .to-latest, .msg.enter, .swap, .pop, .banner { animation: none; }
+  .dot.running, .dot.waiting::after, .tool .live, .wave i, .msg.agent .md.streaming > :is(p, h1, h2, h3, h4):last-child::after, .msg.agent .md.streaming > :is(ul, ol):last-child :is(li, li > p):last-child:not(.streaming :not(:last-child) *, :has(> :is(div, p, ul, ol, blockquote):last-child))::after, .picture-view, .diagram-view, .to-latest, .msg.enter, .swap, .pop, .banner { animation: none; }
   .spin { animation: spin-late 1ms linear 150ms backwards; }
   .wave i { transform: scaleY(0.6); }
   .lens, .segmented .thumb, .notch-carrier, .switch::after { transition: none; }
