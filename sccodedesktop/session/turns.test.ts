@@ -41,8 +41,8 @@ function record(home: Home, n: number, turns: number, printed: number): string {
   writeFileSync(folder.records, text);
   return id;
 }
-/** How often anything else had its turn while `work` went on. */
-async function between(work: () => Promise<unknown>): Promise<number> {
+/** Whether anything else had its turn while `work` went on, and at least every 40 ms on the whole: a quick computer is done in fewer steps. */
+async function between(work: () => Promise<unknown>): Promise<{ readonly times: number; readonly often: boolean }> {
   let times = 0;
   let over = false;
   const next = (): void => {
@@ -51,26 +51,27 @@ async function between(work: () => Promise<unknown>): Promise<number> {
     setImmediate(next);
   };
   setImmediate(next);
+  const since = performance.now();
   await work();
   over = true;
-  return times;
+  return { times, often: times > 1 && times > (performance.now() - since) / 40 };
 }
 
 describe('the turns of every record', () => {
   it('read a little at a time: other work goes on between, also within one long record', async () => {
     const many = room();
     for (let n = 1; n <= 40; n += 1) record(many, n, 40, 9000);
-    expect(await between(() => readTurns(many))).toBeGreaterThan(4);
+    expect(await between(() => readTurns(many))).toMatchObject({ often: true });
     const long = room();
     record(long, 1, 2000, 9000);
-    expect(await between(() => readTurns(long))).toBeGreaterThan(4);
+    expect(await between(() => readTurns(long))).toMatchObject({ often: true });
   });
 
   it('what a face is told of how it grows is made so too', async () => {
     const home = room();
     for (let n = 1; n <= 40; n += 1) record(home, n, 40, 9000);
     let view: Awaited<ReturnType<typeof growthView>> | undefined;
-    expect(await between(async () => (view = await growthView({ home, now: () => new Date(at(9999)), zone: 'UTC' }, false)))).toBeGreaterThan(4);
+    expect(await between(async () => (view = await growthView({ home, now: () => new Date(at(9999)), zone: 'UTC' }, false)))).toMatchObject({ often: true });
     expect(view?.drafting.turns).toBeGreaterThan(0);
   });
 
