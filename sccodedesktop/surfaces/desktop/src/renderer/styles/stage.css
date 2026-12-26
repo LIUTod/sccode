@@ -80,8 +80,10 @@ button.st-name:active { transform: none; }
 .st-asked > p { margin: 0; }
 .st-full > .st-asked .cmd { min-height: 56px; }
 .st-full > .st-asked .warn { padding-block: 6px; }
-.st-full > .st-keys { flex-wrap: nowrap; }
-.st-full > .st-keys > .btn { flex: 0 1 auto; min-width: 0; }
+.st-full > .st-keys > .btn { max-width: 100%; }
+/* Its answers take the lines they need; the bottom row stays level with the other cards'. */
+.st-card[data-state="waiting"] > .st-full { grid-template-rows: 52px minmax(0, 1fr) auto; grid-auto-rows: 40px; }
+.st-card[data-state="waiting"] > .st-full > .st-keys { padding-block: 6px; }
 
 /* One that is over: what it came to */
 .st-slim { height: 100%; display: grid; grid-template: 28px auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; padding: 12px; animation: st-in var(--t-slide) linear 120ms backwards; }
@@ -163,6 +165,7 @@ button.st-name:active { transform: none; }
 /* What is asked stands in the column of the steps, its answers after it. */
 .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: minmax(0, auto) / var(--side) minmax(0, 1fr) auto var(--foot); align-content: center; padding: 12px; }
 .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-asked { max-height: 160px; }
+.st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-keys { padding-block: 0; }
 
 @container app (max-width: 1179px) {
   .st-in[data-all][data-way="down"] { --side: 200px; --foot: 156px; }

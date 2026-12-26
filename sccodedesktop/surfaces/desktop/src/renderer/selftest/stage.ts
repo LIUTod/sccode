@@ -41,6 +41,7 @@ export const walk: AreaWalk = {
     'stage-over': '一個做完了', 'over-stays': '它還在原來的位置，寫着做成了什麼', 'over-others': '其他的沒有動位置',
     'stage-light': '淺色、英文', 'stage-1000': '1000 寬：一行一個，列對齊', 'rows-columns': '名字、步驟、進度、token 各在一條線', 'stage-520': '520 寬', 'stage-wide': '1440 寬',
     'stage-answer': '在卡裡批准或拒絕', 'answer-under': '鍵自己挪到指針下面時按到的，不算', 'answer-there': '按了之後那張卡不再等', 'stage-still': '減少動態：沒有東西自己動，數字照樣更新', 'still-counts': '數字還在變',
+    'stage-beside': '並排時等回答的卡', 'beside-flat': '這時候是並排的', 'beside-level': '底行都在同一條線，等回答的也是', 'beside-words': '每個選項的字都看得完整',
     'stage-none': '都結束了', 'none-last': '最近的那一個還在，寫着結果',
   },
   async run({ step }) {
@@ -178,6 +179,20 @@ export const walk: AreaWalk = {
     // One after the other they are stopped; the workbench opened again begins with what goes on.
     for (const one of [goal, crew, steps]) await actions.stop(one);
     await until(() => [goal, crew, steps].every((one) => getState().sessions[one]?.running !== true), 10_000);
+    // Few enough to stand beside each other, one of them with answers to choose from.
+    const which = await begin('stage: which 导出订单', 'ask');
+    await until(() => getState().questions.some((one) => one.session === which), 8000);
+    actions.activate(BENCH);
+    await until(() => present(`${card(which)} [data-act="option"]`), 8000);
+    await pause(900);
+    await step('stage-beside', [
+      ['beside-flat', flat],
+      ['beside-level', () => boxes('.st-full > footer').length >= 2 && same(boxes('.st-full > footer').map((one) => one.top)) && same(boxes('.st-full > footer').map((one) => one.bottom))],
+      ['beside-words', () => all(`${card(which)} .st-keys .ell`).length === 3 && all(`${card(which)} .st-keys .ell`).every((one) => one.scrollWidth <= one.clientWidth)],
+      ['all-inside', inside],
+      ['all-in-line', () => aligned('.b-above')],
+    ]);
+    await actions.stop(which);
     await sizeTo(...was);
     actions.activate(steps);
     await pause(200);
