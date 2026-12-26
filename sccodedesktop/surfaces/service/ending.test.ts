@@ -9,10 +9,11 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { connectService, servicePlace } from './client.ts';
+import { connectService, reachService, servicePlace } from './client.ts';
 import { hearErrors, reasonOf } from './ending.ts';
 import { dropOldLogs, logLine } from './log.ts';
-import { startApart } from './start.ts';
+import { compiledIn, dropOldCompiled, startApart } from './start.ts';
+import { placesFor, writeVerdict } from '../../hands/lock/places.ts';
 
 const made: string[] = [];
 const running: ChildProcess[] = [];
@@ -119,11 +120,11 @@ describe('the log', () => {
 });
 
 describe('started apart', () => {
+  const logsIn = (home: string): string[] => readdirSync(join(home, 'derived')).filter((name) => name.endsWith('.log'));
   const ran = async (script: string): Promise<string> => {
     const home = folder();
     await startApart(home, [process.execPath, '-e', script]);
-    const [name] = readdirSync(join(home, 'derived'));
-    return readFileSync(join(home, 'derived', name!), 'utf8');
+    return readFileSync(join(home, 'derived', logsIn(home)[0]!), 'utf8');
   };
 
   it('how it ended is in its log, when it did not leave: the system’s word for it, and what the runtime printed', async () => {
@@ -137,7 +138,43 @@ describe('started apart', () => {
   it('a program that is not there', async () => {
     const home = folder();
     await startApart(home, [join(home, 'none')]);
-    expect(readFileSync(join(home, 'derived', readdirSync(join(home, 'derived'))[0]!), 'utf8')).toMatch(/ the service could not be started: Error: spawn .*none ENOENT/);
+    expect(readFileSync(join(home, 'derived', logsIn(home)[0]!), 'utf8')).toMatch(/ the service could not be started: Error: spawn .*none ENOENT/);
+  });
+});
+
+describe('what the runtime compiled of the service', () => {
+  const told = async (env: NodeJS.ProcessEnv): Promise<{ readonly home: string; readonly place: string }> => {
+    const home = folder();
+    const out = join(home, 'told');
+    await startApart(home, [process.execPath, '-e', `require('node:fs').writeFileSync(${JSON.stringify(out)}, String(process.env.NODE_COMPILE_CACHE))`], env);
+    return { home, place: readFileSync(out, 'utf8') };
+  };
+
+  it('is kept in the home, where nothing that is shut in may write, whatever the environment names', async () => {
+    const elsewhere = folder();
+    for (const env of [process.env, { ...process.env, NODE_COMPILE_CACHE: elsewhere }]) {
+      const { home, place } = await told(env);
+      expect(place).toBe(compiledIn(home));
+      expect(writeVerdict(join(place, 'x.cache'), placesFor({ project: folder(), home, user: folder() }))).toBe('wall');
+    }
+  });
+
+  it('from an AppImage it is not kept: the files are in another place at every start', async () => {
+    expect((await told({ ...process.env, APPIMAGE: '/opt/sccode.AppImage', NODE_COMPILE_CACHE: folder() })).place).toBe('undefined');
+  });
+
+  it('that of another runtime goes; the one in use stays, and so does everything else', () => {
+    const home = folder();
+    const compiled = compiledIn(home);
+    for (const name of ['v24-now', 'v23-before']) mkdirSync(join(compiled, name), { recursive: true });
+    writeFileSync(join(home, 'derived', 'other'), '');
+    dropOldCompiled(home, undefined);
+    expect(readdirSync(compiled).sort()).toEqual(['v23-before', 'v24-now']);
+    dropOldCompiled(home, join(folder(), 'v1'));
+    expect(readdirSync(compiled).sort()).toEqual(['v23-before', 'v24-now']);
+    dropOldCompiled(home, join(compiled, 'v24-now'));
+    expect(readdirSync(compiled)).toEqual(['v24-now']);
+    expect(readdirSync(join(home, 'derived')).sort()).toEqual(['compiled', 'other']);
   });
 });
 
@@ -230,5 +267,31 @@ describe('the service itself', () => {
     expect(await ask('mode', { session, mode: 'trust' })).toMatchObject({ ok: true });
     await ask('send', { session, text: '继续' });
     await until(() => heard.some((one) => one['notice'] === 'fact' && (one['line'] as { kind: string }).kind === 'result'));
+  });
+
+  it('what the runtime compiled of it is there for the next start, and is no matter of what it runs', { timeout: 90_000 }, async () => {
+    const root = folder();
+    const [home, project] = [join(root, 'h'), join(root, 'p')];
+    mkdirSync(project);
+    const over = startApart(home, [process.execPath, '--disable-warning=ExperimentalWarning', MAIN], { PATH: process.env['PATH'], HOME: root, SCCODE_HOME: home, SCREAM_CODE_HOME: join(root, 'none'), SCCODE_FAKE_MODEL: '1' });
+    const heard: Record<string, unknown>[] = [];
+    const link = await reachService(servicePlace(home).socket, () => undefined, (message) => heard.push(message as Record<string, unknown>), () => undefined, { waitMs: START_MS });
+    const ask = async (id: number, request: Record<string, unknown>): Promise<Record<string, unknown>> => {
+      link.send({ ...request, id });
+      await expect.poll(() => heard.some((one) => one['id'] === id), { timeout: 15_000 }).toBe(true);
+      return heard.find((one) => one['id'] === id)!;
+    };
+    try {
+      const { terminal } = await ask(1, { kind: 'terminal-open', project, session: 's' }) as { terminal: { id: string } };
+      await ask(2, { kind: 'terminal-write', terminal: terminal.id, data: `'${process.execPath}' -e 'require("node:fs").writeFileSync("told", String(process.env.NODE_COMPILE_CACHE))'\r` });
+      await expect.poll(() => existsSync(join(project, 'told')) && readFileSync(join(project, 'told'), 'utf8'), { timeout: 15_000 }).toBe('undefined');
+      await ask(3, { kind: 'terminal-close', terminal: terminal.id });
+    } finally {
+      link.send({ service: 'leave' });
+      await over;
+    }
+    const [runtime, ...others] = readdirSync(compiledIn(home));
+    expect(others).toEqual([]);
+    expect(readdirSync(join(compiledIn(home), runtime!)).length).toBeGreaterThan(100);
   });
 });

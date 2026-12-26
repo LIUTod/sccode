@@ -6,13 +6,35 @@
  */
 
 import { spawn } from 'node:child_process';
-import { closeSync } from 'node:fs';
+import { closeSync, readdirSync, rmSync } from 'node:fs';
+import { getCompileCacheDir } from 'node:module';
+import { basename, dirname, join } from 'node:path';
 
 import { reasonOf } from './ending.ts';
 import { logLine, openLog } from './log.ts';
 
 /** The relay's exit code when the service it was connected to ended without meaning to: the window tells the person. */
 export const SERVICE_FELL = 3;
+
+/**
+ * Where the runtime keeps what it compiled of the service's code, for the next start. The service runs what it finds
+ * there: so it is in the home, where nothing that is shut in may write, and never among the caches tools keep, which are
+ * open to every command. The service takes the name out of its environment (`main.ts`): it is no matter of what it runs.
+ */
+export const compiledIn = (home: string): string => join(home, 'derived', 'compiled');
+
+/** What another version of the runtime compiled of the service: never used again. `inUse`: the folder of the one that runs. */
+export function dropOldCompiled(home: string, inUse = getCompileCacheDir()): void {
+  if (inUse === undefined || dirname(inUse) !== compiledIn(home)) return;
+  for (const name of readdirSync(dirname(inUse))) {
+    if (name === basename(inUse)) continue;
+    try {
+      rmSync(join(dirname(inUse), name), { recursive: true, force: true });
+    } catch {
+      // Left.
+    }
+  }
+}
 
 /** Gives back when it has ended, and that is written; a process that leaves before that hears nothing. */
 export function startApart(home: string, command: readonly string[], env: NodeJS.ProcessEnv = process.env): Promise<void> {
@@ -24,7 +46,9 @@ export function startApart(home: string, command: readonly string[], env: NodeJS
       over();
     };
     try {
-      const child = spawn(program, args, { env: { ...env, ELECTRON_RUN_AS_NODE: '1' }, detached: true, stdio: ['ignore', 'ignore', log ?? 'ignore'], windowsHide: true });
+      // An AppImage's files are in another place at every start: what is kept of them would never be found, and pile up.
+      const compiled = env['APPIMAGE'] === undefined ? compiledIn(home) : undefined;
+      const child = spawn(program, args, { env: { ...env, ELECTRON_RUN_AS_NODE: '1', NODE_COMPILE_CACHE: compiled }, detached: true, stdio: ['ignore', 'ignore', log ?? 'ignore'], windowsHide: true });
       child.once('error', failed);
       child.once('exit', (code, signal) => {
         if (code !== 0) logLine(home, `the service (process ${String(child.pid)}) ended ${signal === null ? `with exit code ${String(code)}` : `by ${signal}`}`);

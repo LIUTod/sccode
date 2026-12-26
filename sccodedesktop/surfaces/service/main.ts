@@ -16,12 +16,14 @@ import { hearErrors, reasonOf } from './ending.ts';
 import { withoutImage } from './image.ts';
 import { dropOldLogs, logLine } from './log.ts';
 import { AlreadyRunning, startService, type Service } from './service.ts';
-import { startApart } from './start.ts';
+import { dropOldCompiled, startApart } from './start.ts';
 
 /** False in a build that goes out (`surfaces/desktop/scripts/host.mjs`): what only checks need is not in it. From the sources: true. */
 declare const CHECKS: boolean;
 
 keepDebuggerShut();
+// Read by the runtime as it began: where it keeps what it compiled of this program (`start.ts`), and of no other.
+delete process.env['NODE_COMPILE_CACHE'];
 const home = process.env['SCCODE_HOME'] ?? join(homedir(), '.sccode');
 mkdirSync(join(home, 'derived'), { recursive: true });
 const log = (line: string): void => logLine(home, line);
@@ -52,6 +54,7 @@ const network = followSystem({ kept: join(home, 'derived', 'proxy.json'), said: 
 // Read by now when it is first needed: their shell may take a second to start.
 void personsEnvironment();
 dropOldLogs(home);
+dropOldCompiled(home);
 
 /**
  * The person's own folder, where their instructions and skills for every agent are. `SCCODE_PERSON` names another; with
