@@ -248,6 +248,22 @@ process.exit(0);`;
     empty.close();
   });
 
+  it('how the goal stands is found however long ago it was set, as the last turn began and since', () => {
+    const home = openHome(root(), 'seed');
+    const writer = openWriter(home, 's11', session('s11'));
+    const goal = (state: string, n: number): Fact => ({ kind: 'set', what: 'goal', to: { text: 'x'.repeat(300), budget: { turns: 9 }, state, from: 0 }, by: 'person', at: at(n) });
+    const words = (n: number): Fact => ({ kind: 'said', at: at(n), who: 'agent', parts: [{ type: 'text', text: 'Written {"kind":"set","what":"goal"} in it. '.repeat(20) }] });
+    writer.append(goal('done', 1));
+    writer.append(goal('active', 1));
+    for (let i = 2; i < 10; i += 1) writer.append(words(i));
+    writer.append({ kind: 'turn-start', at: at(10), n: 1, after: 0, by: 'app' });
+    expect(lastTurn(writer.folder, 400)).toEqual({ n: 1, by: 'app', goalThen: 'active', stopped: at(10), goal: 'active' });
+    writer.append({ kind: 'turn-end', at: at(11), n: 1, reason: 'lost', by: 'app' });
+    writer.append(goal('paused', 12));
+    expect(lastTurn(writer.folder, 1000)).toMatchObject({ goalThen: 'active', goal: 'paused' });
+    writer.close();
+  });
+
   it('a line that is in the file though making sure of it failed: told as that where something is done on it, and there once', () => {
     const home = openHome(root(), 'seed');
     let sure = true;

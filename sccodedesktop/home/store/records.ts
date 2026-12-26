@@ -73,7 +73,8 @@ export interface LastTurn {
 /**
  * How a session's last turn stands, read from the end of its record only (`tail` bytes, and further back as long as
  * the beginning of the turn is not among them), so that what a crash left can be looked for across sessions without
- * reading each record whole.
+ * reading each record whole. A goal may have been set long before that turn: the line that did is looked for in the
+ * bytes before these.
  */
 export function lastTurn(folder: SessionFolder, tail = 1 << 20): LastTurn | undefined {
   if (!existsSync(folder.records)) return undefined;
@@ -84,14 +85,25 @@ export function lastTurn(folder: SessionFolder, tail = 1 << 20): LastTurn | unde
       const from = Math.max(0, size - length);
       const bytes = Buffer.alloc(size - from);
       readSync(fd, bytes, 0, bytes.length, from);
-      const text = bytes.toString('utf8');
       // Begun partway into a line: that line is left out.
-      const found = lastTurnIn(from > 0 ? text.slice(text.indexOf('\n') + 1) : text);
-      if (found !== undefined || from === 0) return found;
+      const begins = from > 0 ? bytes.indexOf('\n') + 1 : 0;
+      const text = bytes.toString('utf8', begins);
+      const found = lastTurnIn(text);
+      if (found === undefined && from > 0) continue;
+      const set = found === undefined || found.goalThen !== undefined ? undefined : goalSetBefore(fd, from + begins);
+      return set === undefined ? found : lastTurnIn(`${set}\n${text}`);
     }
   } finally {
     closeSync(fd);
   }
+}
+
+/** The last line that sets a goal, in what is before this byte of a record. Within another line's words the quotes looked for are written otherwise. */
+function goalSetBefore(fd: number, end: number): string | undefined {
+  const bytes = Buffer.allocUnsafe(end);
+  const read = bytes.subarray(0, readSync(fd, bytes, 0, end, 0));
+  const at = read.lastIndexOf('{"kind":"set","what":"goal"');
+  return at < 0 ? undefined : read.toString('utf8', at, read.indexOf('\n', at));
 }
 
 function lastTurnIn(text: string): LastTurn | undefined {
