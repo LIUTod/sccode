@@ -156,8 +156,8 @@ export function readableText(html: string, base: string): string {
   html = html.replaceAll('\u0000', '');
   const title = decode(innerOf(html, 'title')?.trim() ?? '');
   let body = upTo(html, '-->', (text) => text.replace(/<!--[\s\S]*?-->/g, ''));
-  // The main part, when the page says which it is.
-  body = innerOf(body, 'main') ?? innerOf(body, 'article') ?? body;
+  // The main part, when the page says which it is: several articles are each a part of it.
+  body = innerOf(body, 'main') ?? (body.match(/<article(?=[\s/>])/gi)?.length === 1 ? innerOf(body, 'article') : undefined) ?? body;
   body = putting(body, ['script', 'style', 'noscript', 'svg', 'template', 'iframe', 'head', 'nav', 'footer'], () => '');
   // A form may hold the whole page: only what is filled in or pressed is no text of it.
   body = putting(body, ['form'], ({ inner }) => `\n${putting(inner, ['select', 'textarea', 'button'], () => '')}\n`);

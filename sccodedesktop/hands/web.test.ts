@@ -79,6 +79,14 @@ describe('a page as text', () => {
 <h1>关于放假的通知</h1><p>各部门：<br>假期为三天。</p><select><option>选择年份</option><option>2025</option></select><textarea>留言</textarea><button>提交</button></form><p>联系电话：010</p></body>`;
     expect(readableText(its, 'https://x.example/')).toBe('# 通知公告\n\n# 关于放假的通知\n\n各部门：\n假期为三天。\n\n联系电话：010');
   });
+
+  it('an article is the main part when there is one; of several, or one in another, none is left out', () => {
+    const read = (body: string): string => readableText(`<body><div>Side</div>${body}</body>`, 'https://x.example/');
+    expect(read('<article><p>Alone</p></article>')).toBe('Alone');
+    expect(read('<article><p>How?</p></article><article><p>So.</p></article>')).toBe('Side\n\nHow?\n\nSo.');
+    expect(read('<article><p>Post</p><article><p>Reply</p></article><p>End</p></article>')).toBe('Side\n\nPost\n\nReply\n\nEnd');
+    expect(read('<main><article><p>One</p></article><article><p>Two</p></article></main>')).toBe('One\n\nTwo');
+  });
 });
 
 describe('web.fetch', () => {
