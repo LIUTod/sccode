@@ -1,7 +1,13 @@
 /** The foot of the workbench, against a service that answers when the test says so: who the words go to, and what is left where. */
 
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { openHost, type Request, type Response } from '@sccode/session';
 import { describe, expect, it, vi } from 'vitest';
 
+import { posixShell, until } from '../../../../session/testing.ts';
 import type { Fn } from './slash.ts';
 import { answers, attach, eachAlone, kept, type Asked } from './storekit.ts';
 
@@ -235,5 +241,74 @@ describe('words written on a session\'s own card', () => {
     const some = ['stop', 'goal', 'compact', 'find', 'settings', 'mode'].map((id) => fn(id));
     expect(ids(its.lists(some, ''))).toEqual(['goal', 'compact', 'mode']);
     expect(ids(its.adds(['mention', 'aside', 'compact', 'goal'].map((id) => fn(id))))).toEqual(['mention', 'goal']);
+  });
+});
+
+describe('a session that is over, with the service itself', () => {
+  it('another model chosen for it at the foot is the one its next words are asked of', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sccode-benchbar-'));
+    mkdirSync(join(root, 'project'));
+    /** Which model answered, each time. */
+    const of: string[] = [];
+    /** The models its record says were chosen. */
+    const chosen: unknown[] = [];
+    let turns = 0;
+    let tell: (message: unknown) => void = () => undefined;
+    const host = openHost(
+      {
+        home: join(root, '.sccode'),
+        confinement: { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] },
+        shell: posixShell,
+        env: process.env,
+        scheduleEveryMs: 0,
+        connect: (_name, { model }) => ({ model: { ask: () => (of.push(model), Promise.resolve({ said: [{ type: 'text' as const, text: 'Done.' }], calls: [], cost: {}, finish: 'end' as const })) } }),
+      },
+      (notice) => {
+        if (notice.notice === 'turn' && !notice.running) turns += 1;
+        if (notice.notice === 'fact' && notice.line.kind === 'set' && notice.line.what === 'model') chosen.push(notice.line.to);
+        tell(notice);
+      },
+    );
+    let id = 1_000_000;
+    const ask = (request: object): Promise<Response> => host.handle({ ...request, id: (id += 1) } as Request);
+    try {
+      await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'openai', model: 'm' }, other: { protocol: 'openai', model: 'o' } } }, keys: { main: 'k', other: 'k' } });
+      const { session } = (await ask({ kind: 'open', project: join(root, 'project') })) as Extract<Response, { lines: unknown }>;
+      await ask({ kind: 'send', session, text: 'Tidy it.' });
+      await until(() => turns === 1);
+      const closed = async (): Promise<boolean> => ((await ask({ kind: 'stop', session })) as { error?: string }).error === `session ${session} is not open`;
+      await ask({ kind: 'close', session });
+      expect(await until(closed)).toBe(true);
+
+      const store = await import('./store.ts');
+      vi.stubGlobal('document', { hasFocus: () => true, addEventListener: () => undefined });
+      vi.doMock('./panels.tsx', () => ({ toggleSmallWindow: () => undefined }));
+      const { foot, othersOf, raise, add } = await import('./benchbar.ts');
+      const port = attach();
+      /** What it is told besides requests, such as whether to stay, is the service's own. */
+      const pass = (message: Asked): void => void (typeof message.id === 'number' && host.handle(message as unknown as Request).then((answer) => port.give(answer)));
+      tell = (notice) => port.give(notice);
+      for (const message of port.asked.splice(0)) pass(message);
+      port.postMessage = pass;
+      expect(await until(() => store.getState().summaries.some((one) => one.id === session) && store.getState().settings !== undefined)).toBe(true);
+
+      raise();
+      add(session);
+      // It is looked at as it is chosen, and closed again.
+      expect(await until(closed)).toBe(true);
+      const others = () => othersOf(foot.get().ids, () => {});
+      expect(others().does({ id: 'model', group: 'session', name: 'model', hint: '', icon: 'x', how: 'run', of: { id: 'model', value: 'other' } } as unknown as Fn, '')).toBe(true);
+      expect(await until(() => chosen.at(-1) === 'other (o)' || store.getState().problem !== undefined)).toBe(true);
+      expect(store.getState().problem).toBeUndefined();
+      expect(await until(closed)).toBe(true);
+
+      expect(await others().say('And the tests.', [], { later: false, draft: { text: 'And the tests.' }, files: [] })).toBe(true);
+      expect(await until(() => turns === 2)).toBe(true);
+      expect(of).toEqual(['m', 'o']);
+      expect(store.getState().tabs).toEqual([]);
+    } finally {
+      await host.close();
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
   });
 });

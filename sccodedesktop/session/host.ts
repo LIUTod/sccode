@@ -718,11 +718,13 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       await entry?.session.close();
     });
 
-  const known = (id: string): Session => {
+  /** One that is open. Of one that is not it is said so, in words a window knows (`askOf` in its store): it opens the session, and asks again. */
+  const entryOf = (id: string): Entry => {
     const entry = open.get(id);
     if (entry === undefined) throw new Error(`session ${id} is not open`);
-    return entry.session;
+    return entry;
   };
+  const known = (id: string): Session => entryOf(id).session;
 
   const saveSettings = (request: Extract<Request, { kind: 'save-settings' }>): void => {
     const names = Object.keys(request.models.models);
@@ -1159,8 +1161,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             const first = open.get(request.session)?.session.lines()[0] ?? begunAs(request.session);
             // Moved, or on a drive that is not there: at work, it would make the folder anew where it was.
             if (first?.kind === 'session' && !existsSync(first.project)) throw new Error(first.copy === undefined ? `the project folder is not there: ${first.project}` : 'the copy of the project this session worked in was taken away');
-            const session = known(request.session);
-            const { name } = open.get(request.session)!;
+            const { session, name } = entryOf(request.session);
             if (gone.has(name)) throw new Error(notThere(name));
             const parts = (request.attachments ?? []).map((attachment) => attach(session.folder.files, attachment));
             void session.send(request.text, parts.length === 0 ? undefined : parts);
@@ -1191,7 +1192,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             const chosen = settings.models[request.name];
             if (chosen === undefined) throw new Error(`there is no model "${request.name}"; there are: ${Object.keys(settings.models).join(', ')}`);
             // A thinking chosen for this session goes with it to the other model.
-            const entry = open.get(request.session)!;
+            const entry = entryOf(request.session);
             const made = makeWith(request.name, chosen, entry.thinking);
             const { session, thinking } = entry;
             const change = session.changeModel(made.model, labelOf(request.name, chosen, entry.thinking), made.window, settings.models[entry.name] === undefined);
@@ -1218,8 +1219,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             return { id, ok: true, window: session.window(), waits: true };
           }
           case 'thinking': {
-            const entry = open.get(request.session);
-            if (entry === undefined) throw new Error(`session ${request.session} is not open`);
+            const entry = entryOf(request.session);
             const settings = homeModels(home);
             const chosen = settings.models[entry.name];
             if (chosen === undefined) throw new Error(`the model "${entry.name}" is no longer in the settings`);

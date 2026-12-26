@@ -822,6 +822,77 @@ describe('a session through the host', () => {
   });
 });
 
+/** What names a session, as a window asks it. */
+type Named = Request extends infer R ? (R extends { readonly kind: infer K; readonly session: string } ? K : never) : never;
+/** What each has besides, of those that need the session open; the others go by its record, or open it. */
+const NEEDS_OPEN: Readonly<Record<Named, object | 'no'>> = {
+  // From the workbench, for one with no tab (`askOf` in the window's store).
+  send: { text: 'x' },
+  goal: { state: 'paused' },
+  compact: {},
+  model: { name: 'other' },
+  thinking: { level: 'high' },
+  mode: { mode: 'ask' },
+  budget: { tokens: 1000 },
+  'run-command': { command: 'true' },
+  'stop-command': { command: 'p1' },
+  'stop-step': { call: 'c1.1' },
+  'background-step': { call: 'c1.1' },
+  'stop-job': { job: 'c1.1' },
+  'retry-now': {},
+  'retry-turn': {},
+  'continue-turn': {},
+  // From its own page.
+  stop: {},
+  undo: { to: 0 },
+  members: {},
+  later: {},
+  unsay: { at: '2026-12-27T00:00:00.000Z' },
+  'hear-now': {},
+  aside: { text: 'x' },
+  folders: {},
+  composition: {},
+  told: {},
+  changed: {},
+  sides: { path: 'a.txt' },
+  'undo-plan': { to: 0 },
+  'take-back': { what: {} },
+  'save-file': { path: 'a.txt', text: 'x' },
+  close: 'no',
+  record: 'no',
+  export: 'no',
+  fork: 'no',
+  kept: 'no',
+  output: 'no',
+  went: 'no',
+  'import-read': 'no',
+  'keep-session': 'no',
+  'delete-session': 'no',
+  'restore-session': 'no',
+  'terminal-open': 'no',
+  'terminal-front': 'no',
+  browser: 'no',
+  'browser-sites': 'no',
+  'browser-watch': 'no',
+  'browser-drawn': 'no',
+  'browser-do': 'no',
+  'browser-input': 'no',
+  'browser-point': 'no',
+};
+
+describe('a session that was put away, asked for something by its name', () => {
+  it('says that it is not open, whatever is asked: by these words a window opens it and asks again', async () => {
+    const { ask, project } = setup([]);
+    await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'openai', model: 'm' }, other: { protocol: 'openai', model: 'o' } } }, keys: { main: 'k', other: 'k' } });
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'close', session });
+    const needs = Object.entries(NEEDS_OPEN).flatMap(([kind, more]) => (more === 'no' ? [] : [{ kind, ...(more as object) }]));
+    const said: Record<string, unknown> = {};
+    for (const one of needs) said[one.kind] = ((await ask({ ...one, session })) as { error?: string }).error;
+    expect(said).toEqual(Object.fromEntries(needs.map(({ kind }) => [kind, `session ${session} is not open`])));
+  });
+});
+
 describe('a session put away and opened again at once', () => {
   it('opens once the first is wholly closed: its record is written by one at a time', async () => {
     const { ask, project } = setup([said('done')]);
