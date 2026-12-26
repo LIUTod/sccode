@@ -228,6 +228,34 @@ describe('the services a project’s file names', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('a name code cannot write: told by what it is called, reached by that, and two that would be called the same are both there', async () => {
+    const few = { command: process.execPath, args: [FAKE], env: { FAKE_TOOLS: 'few' } };
+    const { begin, project, requests, asked, home } = setup([
+      'sccode list mcp.docs_v2_mcp | head -1',
+      `sccode call mcp.docs_v2_mcp.create_issue '{"title":"a"}'`,
+      `sccode call mcp._____2.create_issue '{"title":"b"}'`,
+      'sccode list | grep -c "^mcp.*create_issue"',
+    ]);
+    names(project, { 'docs.v2.mcp': few, 订单服务: few, 客户资料: few });
+    const session = begin();
+    await session.send('Work.');
+    expect(requests[0]!.here).toContain('names outside services (docs_v2_mcp for docs.v2.mcp, ____ for 订单服务, _____2 for 客户资料), reached as mcp.<service>.<tool>');
+    const [listed, first, second, count] = results(session);
+    expect(listed).toMatch(/^mcp\.docs_v2_mcp\.list_issues /);
+    expect(first).toContain('created: a');
+    expect(second).toContain('created: b');
+    expect(count).toBe('3');
+    // Asked, and a rule kept, by the name in the file.
+    expect(asked.map(({ action }) => (action.kind === 'service' ? action.what : action.kind))).toEqual(['services', 'docs.v2.mcp: create_issue {"title":"a"}', '客户资料: create_issue {"title":"b"}']);
+    // The person's own of the same name stays theirs; one that is only called the same does not take a project's place.
+    changeService(home, '客户资料', { ...few, env: { ...few.env, OWN: '1' } });
+    changeService(home, 'docs_v2_mcp', few);
+    const again = begin();
+    await again.send('Work.');
+    expect(requests.at(-1)!.system).toContain('connected (____ for 客户资料, docs_v2_mcp)');
+    expect(requests.at(-1)!.here).toContain('names too: docs_v2_mcp_2 for docs.v2.mcp, _____2 for 订单服务.');
+  });
+
   it('a rule for one of a project’s services does not reach another project’s of the same name', async () => {
     const { project, begin, asked } = setup(['sccode call mcp.tracker.create_issue \'{"title":"a"}\'']);
     names(project, { tracker: { command: process.execPath, args: [FAKE], env: { FAKE_TOOLS: 'few' } } });

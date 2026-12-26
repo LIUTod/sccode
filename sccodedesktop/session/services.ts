@@ -102,16 +102,24 @@ export function openServices(setup: ServicesSetup): SessionServices {
   /** Every service there is now, turned on, by the name code calls it; the person's before a project's of that name. */
   const all = (): { readonly known: ReadonlyMap<string, Known>; readonly problem?: string } => {
     const known = new Map<string, Known>();
+    /** Two names may be written the same: each has its own. */
+    const add = (one: Known): void => {
+      const base = safe(one.name);
+      let key = base;
+      for (let more = 2; known.has(key); more += 1) key = `${base}_${String(more)}`;
+      known.set(key, one);
+    };
     let problem: string | undefined;
     try {
       const own = readServices(home);
-      for (const [name, settings] of Object.entries(own.services)) if (settings.off !== true) known.set(safe(name), { name, settings });
+      for (const [name, settings] of Object.entries(own.services)) if (settings.off !== true) add({ name, settings });
       for (const [name, why] of Object.entries(own.problems)) problem = `${problem === undefined ? '' : `${problem}; `}${name}: ${why}`;
     } catch (error) {
       problem = (error as Error).message;
     }
     const theirs = project();
-    if (theirs !== undefined) for (const [name, settings] of Object.entries(theirs.services)) if (settings.off !== true && !known.has(safe(name))) known.set(safe(name), { name, settings, of: theirs });
+    const own = new Set([...known.values()].map((one) => one.name));
+    if (theirs !== undefined) for (const [name, settings] of Object.entries(theirs.services)) if (settings.off !== true && !own.has(name)) add({ name, settings, of: theirs });
     return { known, ...(problem === undefined ? {} : { problem }) };
   };
 
@@ -140,14 +148,13 @@ export function openServices(setup: ServicesSetup): SessionServices {
   };
 
   /** The one connection to a service in this session, begun anew when its settings changed. */
-  const connected = async (one: Known): Promise<Server | string> => {
-    const key = safe(one.name);
+  const connected = async (key: string, one: Known): Promise<Server | string> => {
     const env = setup.env ?? (await personsEnvironment());
     const { settings, missing } = expandService(one.settings, env);
     if (missing.length > 0) return `${one.name} needs ${missing.join(', ')}, which ${missing.length === 1 ? 'is' : 'are'} not set in the environment`;
     // One the person signed in to, or out of, is begun anew: what it said before no longer holds.
     const signedIn = 'url' in settings ? readSignIn(home, settings.url) : undefined;
-    const mark = JSON.stringify([settings, one.of?.path, signedIn?.at]);
+    const mark = JSON.stringify([one.name, settings, one.of?.path, signedIn?.at]);
     const had = servers.get(key);
     if (had?.mark === mark) return had.server;
     had?.server.close();
@@ -158,6 +165,7 @@ export function openServices(setup: ServicesSetup): SessionServices {
       files: setup.files,
       env,
       confine: setup.confine,
+      called: key,
       ...(one.of === undefined ? {} : { ruleName: projectServiceName(one.name, one.of.path) }),
       ...(setup.waitMs === undefined ? {} : { waitMs: setup.waitMs }),
       ...(setup.fetch === undefined ? {} : { fetch: setup.fetch }),
@@ -184,12 +192,13 @@ export function openServices(setup: ServicesSetup): SessionServices {
   return {
     told() {
       const { known } = all();
-      const own = [...known.values()].filter((one) => one.of === undefined).map((one) => one.name);
-      const theirs = [...known.values()].filter((one) => one.of !== undefined);
-      const names = theirs.map((one) => one.name).join(', ');
+      const called = ([key, { name }]: readonly [string, Known]): string => (key === name ? name : `${key} for ${name}`);
+      const own = [...known].filter(([, one]) => one.of === undefined).map(called);
+      const theirs = [...known].filter(([, one]) => one.of !== undefined);
+      const names = theirs.map(called).join(', ');
       const how = "`sccode list mcp.<service>` shows one's tools with their arguments; a call's `data` (in Python, or with --json) is what the service gave, parsed";
       const reached = (which: string): string => `mcp.<service>.<tool>: the tools of the outside services ${which}. ${how}`;
-      const said = theirs.length === 0 ? 'yes' : approvalOf(home, theirs[0]!.of!);
+      const said = theirs.length === 0 ? 'yes' : approvalOf(home, theirs[0]![1].of!);
       return {
         ...(own.length === 0 ? {} : { own: reached(`connected (${own.join(', ')})`) }),
         ...(theirs.length === 0
@@ -222,7 +231,7 @@ export function openServices(setup: ServicesSetup): SessionServices {
               if (may !== true) return [line(`mcp.${key}.*`, may)];
             } else if (said !== 'yes') return [line(`mcp.${key}.*`, said === 'no' ? "from this project's .mcp.json; the person said no to it" : "from this project's .mcp.json; not started until the person says yes, asked when it is first used")];
           }
-          const server = await connected(one);
+          const server = await connected(key, one);
           if (typeof server === 'string') return [line(`mcp.${key}.*`, `not there: ${server}`)];
           const tools = await server.tools(beginning === undefined ? Math.min(LIST_MS, setup.waitMs ?? LIST_MS) : undefined);
           const why = tools.length > 0 ? undefined : server.why();
@@ -242,7 +251,7 @@ export function openServices(setup: ServicesSetup): SessionServices {
         const may = await allowed(signal);
         if (may !== true) return may;
       }
-      const server = await connected(one);
+      const server = await connected(key, one);
       if (typeof server === 'string') return server;
       const tools = await server.tools();
       const found = tools.find((hand) => hand.name === name);

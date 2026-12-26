@@ -51,6 +51,8 @@ export interface McpSetup {
   readonly fetch?: typeof fetch;
   /** The key of a service signed in to. */
   readonly auth?: Auth;
+  /** What code calls it; its name by default, as far as code can write it. */
+  readonly called?: string;
   /** What the lock and the person's rules call it, when not by its name (a project's own service). */
   readonly ruleName?: string;
   /** Hears when its state changes. */
@@ -340,7 +342,7 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
     const readsOnly = tool.annotations?.readOnlyHint === true;
     const looks = !readsOnly && looksByName(name, tool);
     return {
-      name: `mcp.${safe(name)}.${safe(tool.name)}`,
+      name: `mcp.${setup.called ?? safe(name)}.${safe(tool.name)}`,
       description: `${(tool.description ?? tool.name).replace(/\s+/g, ' ').trim()}${readsOnly || looks ? '' : ' (may change things beyond this computer: needs the person\'s yes)'}`,
       parameters: schemaOf(tool),
       concurrent: readsOnly,
