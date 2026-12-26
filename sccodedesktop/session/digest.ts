@@ -9,7 +9,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { join } from 'node:path';
 
 import { paidFor, type Fact, type ModelFact, type SessionFact, type TurnBy, type TurnLeft, type TurnReason } from '@sccode/home/format';
-import { renameOver } from '@sccode/home/store';
+import { readShelf, renameOver } from '@sccode/home/store';
 import type { Home } from '@sccode/home/store';
 
 import { stoodIn } from './standin.ts';
@@ -62,7 +62,7 @@ export interface Digest {
   readonly folders?: { readonly at: string; readonly paths: readonly string[] };
   /** By the person's day: turns begun, and what each model (its name in the settings) spent. */
   readonly days: Readonly<Record<string, { readonly turns: number; readonly by: Readonly<Record<string, Spent>> }>>;
-  /** Deleted by the person: moved aside for now. */
+  /** Deleted by the person: moved aside, or about to be, where a program still holds a file in its folder. */
   readonly aside?: true;
 }
 
@@ -226,9 +226,19 @@ export function openDigests(home: Home, zone: string): Digests {
     return found;
   };
 
-  /** Brings one up to date with its file; undefined when there is none. */
-  const catchUp = (map: Map<string, Entry>, id: string, aside: boolean): Entry | undefined => {
-    const path = join(aside ? trash : home.sessions, id, 'records.jsonl');
+  /** Those the person deleted, wherever their folders are by now. */
+  const deleted = (): ((id: string) => boolean) => {
+    try {
+      const { sessions } = readShelf(home);
+      return (id) => sessions[id]?.deleted !== undefined;
+    } catch {
+      return () => false;
+    }
+  };
+
+  /** Brings one up to date with its file, which is among the `moved` ones or not; undefined when there is none. */
+  const catchUp = (map: Map<string, Entry>, id: string, moved: boolean, aside: boolean): Entry | undefined => {
+    const path = join(moved ? trash : home.sessions, id, 'records.jsonl');
     let stat: { size: number; mtimeMs: number };
     try {
       stat = statSync(path);
@@ -291,17 +301,19 @@ export function openDigests(home: Home, zone: string): Digests {
       return [];
     }
   };
-  function* sweeping(map: Map<string, Entry>): Generator<void> {
+  /** `shelf.is`: read once for all that is swept in one go. */
+  function* sweeping(map: Map<string, Entry>, shelf: { is: (id: string) => boolean }): Generator<void> {
     const there = new Set<string>();
-    for (const [folder, aside] of [[home.sessions, false], [trash, true]] as const) {
+    for (const [folder, moved] of [[home.sessions, false], [trash, true]] as const) {
       for (const id of names(folder)) {
-        if (catchUp(map, id, aside) !== undefined) there.add(id);
+        const aside = moved || shelf.is(id);
+        if (catchUp(map, id, moved, aside) !== undefined) there.add(id);
         // Its side questions keep their records inside its folder: each a digest of its own, the session's like a member's.
         const sides = join(folder, id, SIDES);
         if (existsSync(sides)) {
           for (const side of names(sides)) {
             const inside = join(id, SIDES, side);
-            const entry = catchUp(map, inside, aside);
+            const entry = catchUp(map, inside, moved, aside);
             if (entry === undefined) continue;
             entry.digest.lead = { session: id, name: side };
             entry.digest.side = true;
@@ -323,21 +335,23 @@ export function openDigests(home: Home, zone: string): Digests {
   return {
     of(id) {
       const map = loaded();
-      return (catchUp(map, id, false) ?? catchUp(map, id, true))?.digest;
+      return (catchUp(map, id, false, deleted()(id)) ?? catchUp(map, id, true, true))?.digest;
     },
     all() {
       const map = loaded();
-      for (const _ of sweeping(map));
+      for (const _ of sweeping(map, { is: deleted() }));
       return [...map.values()].map((entry) => entry.digest).sort((a, b) => (a.id < b.id ? -1 : 1));
     },
     sweep() {
       going ??= (async () => {
-        const work = sweeping(loaded());
+        const shelf = { is: deleted() };
+        const work = sweeping(loaded(), shelf);
         let since = performance.now();
         while (work.next().done !== true) {
           if (performance.now() - since < SLICE_MS) continue;
           await new Promise((done) => setImmediate(done));
           since = performance.now();
+          shelf.is = deleted();
         }
       })().finally(() => (going = undefined));
       return going;

@@ -332,6 +332,29 @@ describe('a session deleted', () => {
     expect(await ask({ kind: 'delete-session', session: first })).toMatchObject({ removed: true });
   });
 
+  it('one that was at work leaves the list and stays out of it: what its stopping changed is told after it is gone', async () => {
+    const wait = held();
+    const { ask, list, project, notices, home } = await setup((request, signal) => wait.answering(request, signal));
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: 'hold on' });
+    await until(() => notices.some((notice) => notice.notice === 'turn' && notice.running));
+    // Its folder cannot be moved aside just now, as on Windows while a program that was stopped still holds a file in it.
+    writeFileSync(join(home.root, 'trash'), '');
+    const before = notices.length;
+    expect(await ask({ kind: 'delete-session', session, stop: true })).toMatchObject({ removed: true });
+    const after = notices.length;
+    // What changed is told together, a few times a second: long enough for the next of them.
+    await until(() => notices.slice(after).some((notice) => notice.notice === 'listed' && notice.session === session), 1500).catch(() => undefined);
+    const told = notices.slice(before).flatMap((notice) => (notice.notice === 'listed' && notice.session === session ? [notice.summary] : []));
+    expect(told.length).toBeGreaterThan(0);
+    expect(told.at(-1)).toBeUndefined();
+    expect(existsSync(sessionFolder(home, session).dir)).toBe(true);
+    expect(await list()).toEqual([]);
+    // Back, it is told of as any other.
+    expect(await ask({ kind: 'restore-session', session })).toMatchObject({ summary: { id: session } });
+    wait.letGo();
+  });
+
   it('one at work, when the person said to stop it: its turn is over by their hand, and it is back as it stopped', async () => {
     const wait = held();
     const { ask, begin, project, notices } = await setup((request, signal) => (JSON.stringify(request.messages).includes('hold on') ? wait.answering(request, signal) : said('Done.')));
