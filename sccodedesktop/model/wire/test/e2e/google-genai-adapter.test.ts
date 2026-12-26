@@ -182,7 +182,9 @@ describe('e2e: Google GenAI adapter bridge', () => {
         {
           type: 'function',
           id: 'notify_call-1',
-          name: 'notify', arguments: '{"ok":true}',
+          name: 'notify',
+          arguments: '{"ok":true}',
+          given: 'call-1',
         } satisfies ToolCall,
       ]);
 

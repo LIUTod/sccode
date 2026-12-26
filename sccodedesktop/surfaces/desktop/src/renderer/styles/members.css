@@ -72,6 +72,8 @@
 .mc-told, .mc-note { font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .mc-told { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; padding: 6px 8px; border-radius: var(--r-row); background: var(--sunk); color: var(--fg-2); white-space: pre-wrap; user-select: text; }
 .mc-note { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--fg-3); }
+/* Its words begin where those of the steps do. */
+.mc-record .mc-note .spin { margin: 0 1px; }
 .mc > .mc-note { margin: 0; padding: 8px 12px; }
 .mc > .mb-tell { padding: 8px 12px 12px; }
 .mc-over { position: sticky; z-index: 2; right: 0; flex: 0 0 280px; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--mat-sheet); box-shadow: inset 1px 0 0 var(--edge); }
