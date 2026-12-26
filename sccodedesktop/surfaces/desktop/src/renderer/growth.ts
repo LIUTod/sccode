@@ -28,6 +28,7 @@ interface GrowthState {
 export const growth = live<GrowthState>({ view: undefined, steps: undefined, more: false });
 
 const PAGE = 40;
+/** How many of the latest changes are asked for. */
 let shown = PAGE;
 /** Views of each kind on screen: only what is looked at is fetched again. */
 const looking = { view: 0, steps: 0 };
@@ -38,10 +39,28 @@ async function fetchView(): Promise<void> {
   const answer = await actions.ask({ kind: 'growth' });
   growth.set({ view: 'growth' in answer ? said(answer.growth) : null });
 }
+/**
+ * Not every change is a step (one that takes another back is not), and an answer can come after one that was asked for
+ * later: where fewer steps come than stand there, it is asked further back, so that the list never becomes shorter.
+ */
 async function fetchSteps(): Promise<void> {
-  const answer = await actions.ask({ kind: 'growth-steps', limit: shown });
-  if ('steps' in answer) growth.set({ steps: answer.steps, more: answer.more, problem: answer.problem });
-  else growth.set({ steps: [], more: false, problem: failure(answer) });
+  for (;;) {
+    const limit = shown;
+    const answer = await actions.ask({ kind: 'growth-steps', limit });
+    // Closed meanwhile: it begins with the latest again.
+    if (limit > shown) return;
+    if (!('steps' in answer)) return growth.set({ steps: [], more: false, problem: failure(answer) });
+    const short = (growth.get().steps?.length ?? 0) - answer.steps.length;
+    if (!answer.more || short <= 0) return growth.set({ steps: answer.steps, more: answer.more, problem: answer.problem });
+    shown = Math.max(shown, limit + short);
+  }
+}
+/** Nobody looks at the steps any more: opened anew, the list begins with the latest. One drawn elsewhere in the window at once stays. */
+function onlyLatest(): void {
+  const { steps } = growth.get();
+  if (looking.steps > 0) return;
+  shown = PAGE;
+  if (steps !== undefined && steps.length > PAGE) growth.set({ steps: steps.slice(0, PAGE), more: true });
 }
 const fetchAll = (): Promise<unknown> => Promise.all([looking.view > 0 ? fetchView() : undefined, looking.steps > 0 ? fetchSteps() : undefined]);
 
@@ -58,9 +77,11 @@ export function useGrowth(what: 'view' | 'steps', connected: boolean): void {
   useEffect(() => {
     if (!connected) return;
     looking[what] += 1;
-    if (what === 'steps') shown = PAGE;
     void (what === 'view' ? fetchView() : fetchSteps());
-    return () => void (looking[what] -= 1);
+    return () => {
+      looking[what] -= 1;
+      if (what === 'steps') queueMicrotask(onlyLatest);
+    };
   }, [what, connected]);
 }
 
