@@ -31,6 +31,14 @@ const view = (): BrowserView | undefined => pages.get().views[getState().active]
 const front = (): PageView | undefined => view()?.pages.find((page) => page.page === view()?.front);
 const titleIs = (what: string): boolean => front()?.title === what;
 const titled = (what: string | RegExp, ms = 8000): Promise<boolean> => until(() => (typeof what === 'string' ? front()?.title === what : what.test(front()?.title ?? '')), ms);
+/** What the person does comes to the page, however late: how fast it does is what `latency` measures. */
+async function reached(what: string, title: string): Promise<boolean> {
+  const from = performance.now();
+  const there = await titled(title, 20_000);
+  const ms = performance.now() - from;
+  if (ms > 1000) console.warn(`browser: ${what} ${there ? 'came to' : 'never came to'} the page, ${ms.toFixed(0)} ms`);
+  return there;
+}
 const drawn = (): boolean => present('.bstage canvas.there');
 /** A place on the page, on the window's own measure. */
 const at = (x: number, y: number): [number, number] => {
@@ -899,7 +907,7 @@ export const walk: AreaWalk = {
     if (!opened) return failed('brow-open', 'brow-there');
     await mouse('mouseMove', ...at(200, 150));
     for (let n = 0; n < 3; n += 1) await mouse('wheel', ...at(200, 150), -120);
-    const scrolled = await titled('订单（已滚动）', 3000);
+    const scrolled = await reached('the wheel', '订单（已滚动）');
 
     // Its address typed over: the same page goes on to another.
     await key('L', mac ? 'meta' : 'control');
@@ -912,13 +920,13 @@ export const walk: AreaWalk = {
     await pause(300);
     await pressAt(120, 100);
     await type('hello');
-    const typed = await titled('文字：hello', 3000);
+    const typed = await reached('five keys', '文字：hello');
     const took = await latency('abcdefghij');
     const median = took[Math.floor(took.length / 2)] ?? Infinity;
     console.warn(`browser: ${String(took.length)} keys; picture after median ${median.toFixed(1)}, slowest ${(took.at(-1) ?? 0).toFixed(1)} ms`);
     await key('A', mac ? 'meta' : 'control');
     await type('sample');
-    const erased = await titled('文字：sample', 3000);
+    const erased = await reached('words over others', '文字：sample');
     await pressAt(294, 210, 2);
     await key('C', mac ? 'meta' : 'control');
     let copied = '';

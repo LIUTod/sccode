@@ -305,14 +305,19 @@ async function browser({ step }: Walk): Promise<void> {
 
     setPrefs({ theme: 'light', language: 'en' });
     await until(() => matchMedia('(prefers-color-scheme: light)').matches, 3000);
+    const acted = view()?.act?.n ?? 0;
+    const done = (acts: number): Promise<boolean> => until(() => (view()?.act?.n ?? 0) >= acted + acts && view()?.act?.now === false, 15_000);
     void actions.send('在预订页面点击「清空」，然后点击「确认预订」');
+    // Each act waits for a yes, and the input is over the window until it has it: looked at once the act is done.
+    await done(1);
     await until(lined, 15_000);
-    await pause(600);
+    await pause(300);
     await step('en-page-light', [['en-fills', () => fills()], ['en-apart', apart]]);
     await sizeTo(480, 720);
     await until(() => document.querySelector('.line-foot .turn-words') !== null, 5000);
     /** What the line says has room: a word of it, not a letter. */
     const said = document.querySelector('.line-foot .turn-words')?.getBoundingClientRect().width ?? 0;
+    await done(2);
     await step('en-page-narrow', [['en-fills', () => fills()], ['en-apart', apart], ['en-says', () => said >= 80 || (console.warn(`enlarged: ${String(Math.round(said))} for the words at 480`), false)]]);
     await until(() => !running(), 30_000);
     await sizeTo(1440, 900);

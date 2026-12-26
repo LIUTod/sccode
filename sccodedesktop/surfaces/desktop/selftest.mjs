@@ -105,6 +105,8 @@ const met = Date.parse(/^(\S+) a face connected/m.exec(log)?.[1] ?? '') - begun;
 console.log(`start: ${results.drawn === undefined ? '' : `window drawn in ${Math.round(results.drawn - begun)} ms, `}service reached in ${met} ms`);
 console.log(`self-test: ${checks.length - bad.length}/${checks.length} passed; report ${join(out, 'report.html')}`);
 for (const step of results.steps) for (const check of step.checks) if (!check.ok) console.log(`  failed: ${step.name} · ${WORDS[check.what] ?? check.what}`);
+// Beside a check that is red for its time: whether the service stood still then, and whether it was at work or had no time given.
+for (const [, at, held] of log.matchAll(/^(\S+) (the service answered nothing for .*)$/gm)) console.log(`${at} ${held}`);
 if (results.ended !== true) console.log(`  the window ended before the walk did, after ${results.steps.at(-1)?.name}`);
 // The service starts once, and once more after the step that makes it fail: any other end is a fault of its own.
 const starts = log.match(/ started \(process \d+\)$/gm)?.length ?? 0;
