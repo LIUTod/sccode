@@ -178,7 +178,7 @@ export async function beginTrial(setup: SeedSetup, text: string, begun: Pick<Tri
     if (meanwhile !== undefined) return meanwhile;
     // The old one is kept before the new one is in use: at no moment is there a change that cannot come back.
     const partial = `${trialFile(home)}.${String(process.pid)}.partial`;
-    writeFileSync(partial, `${JSON.stringify(trial, null, 2)}\n`);
+    writeFileSync(partial, `${JSON.stringify(trial, null, 2)}\n`, { flush: true });
     renameOver(partial, trialFile(home));
     try {
       writeFileSync(home.seed, next);

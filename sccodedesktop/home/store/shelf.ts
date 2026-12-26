@@ -78,7 +78,7 @@ export function readShelf(home: Home): Shelf {
 
 function write(home: Home, shelf: Shelf): void {
   const partial = `${file(home)}.${String(process.pid)}.partial`;
-  writeFileSync(partial, `${JSON.stringify(shelf, null, 2)}\n`);
+  writeFileSync(partial, `${JSON.stringify(shelf, null, 2)}\n`, { flush: true });
   renameOver(partial, file(home));
   last.delete(file(home));
 }

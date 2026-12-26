@@ -56,7 +56,7 @@ export function openLater(file: string, changed: () => void): Later {
     try {
       if (all.length === 0) rmSync(file, { force: true });
       else {
-        writeFileSync(`${file}.partial`, `${JSON.stringify(all, null, 2)}\n`);
+        writeFileSync(`${file}.partial`, `${JSON.stringify(all, null, 2)}\n`, { flush: true });
         renameOver(`${file}.partial`, file);
       }
     } catch {

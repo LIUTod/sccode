@@ -65,7 +65,7 @@ function ruleIn(entry: unknown, where: string): Rule {
 
 function writeRules(home: Home, rules: readonly Rule[]): void {
   const partial = `${file(home)}.${String(process.pid)}.partial`;
-  writeFileSync(partial, `${JSON.stringify({ rules }, null, 2)}\n`);
+  writeFileSync(partial, `${JSON.stringify({ rules }, null, 2)}\n`, { flush: true });
   renameOver(partial, file(home));
 }
 

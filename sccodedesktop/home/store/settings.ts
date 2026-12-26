@@ -62,7 +62,7 @@ export function changeSettings(home: Home, change: HomeSettings): HomeSettings {
   const next: Record<string, unknown> = { ...readSettings(home) };
   for (const [section, fields] of Object.entries(change)) next[section] = { ...(object(next[section]) ? next[section] : {}), ...(fields as object) };
   const partial = `${file(home)}.${String(process.pid)}.partial`;
-  writeFileSync(partial, `${JSON.stringify(next, null, 2)}\n`);
+  writeFileSync(partial, `${JSON.stringify(next, null, 2)}\n`, { flush: true });
   renameOver(partial, file(home));
   return next;
 }

@@ -125,7 +125,7 @@ export function readServices(home: Home): Services {
 
 function write(path: string, value: unknown): void {
   const partial = `${path}.${String(process.pid)}.partial`;
-  writeFileSync(partial, `${JSON.stringify(value, null, 2)}\n`);
+  writeFileSync(partial, `${JSON.stringify(value, null, 2)}\n`, { flush: true });
   renameOver(partial, path);
 }
 

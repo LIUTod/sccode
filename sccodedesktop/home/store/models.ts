@@ -119,7 +119,7 @@ export function changeModels(home: Home, change: (settings: RawModels, keys: Rec
   // The keys first: a name in the settings never waits for its key.
   writeSecret(home.keys, keys);
   const partial = `${home.models}.${String(process.pid)}.partial`;
-  writeFileSync(partial, `${JSON.stringify(settings, null, 2)}\n`);
+  writeFileSync(partial, `${JSON.stringify(settings, null, 2)}\n`, { flush: true });
   renameOver(partial, home.models);
 }
 

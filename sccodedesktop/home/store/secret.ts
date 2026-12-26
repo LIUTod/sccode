@@ -9,7 +9,7 @@ import { chmodSync, closeSync, existsSync, fsyncSync, ftruncateSync, openSync, w
 
 export function writeSecret(path: string, value: unknown): void {
   const bytes = Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
-  if (!existsSync(path)) return writeFileSync(path, bytes, { mode: 0o600 });
+  if (!existsSync(path)) return writeFileSync(path, bytes, { mode: 0o600, flush: true });
   chmodSync(path, 0o600);
   const file = openSync(path, 'r+');
   try {

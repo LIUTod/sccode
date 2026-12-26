@@ -407,7 +407,7 @@ export function readSchedules(home: Home): Schedule[] {
 
 function writeSchedules(home: Home, schedules: readonly Schedule[]): void {
   const partial = `${file(home)}.${String(process.pid)}.partial`;
-  writeFileSync(partial, `${JSON.stringify(schedules, null, 2)}\n`);
+  writeFileSync(partial, `${JSON.stringify(schedules, null, 2)}\n`, { flush: true });
   renameOver(partial, file(home));
 }
 

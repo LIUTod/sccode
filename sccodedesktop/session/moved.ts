@@ -73,6 +73,6 @@ export function knowFolder(home: Home, project: string, history?: History): void
   folders[project] = { is, ...(was.length === 0 ? {} : { was }) };
   mkdirSync(dirname(file(home)), { recursive: true });
   const partial = `${file(home)}.${String(process.pid)}.partial`;
-  writeFileSync(partial, `${JSON.stringify(folders, null, 2)}\n`);
+  writeFileSync(partial, `${JSON.stringify(folders, null, 2)}\n`, { flush: true });
   renameOver(partial, file(home));
 }

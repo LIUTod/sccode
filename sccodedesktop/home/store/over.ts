@@ -5,6 +5,10 @@
  * file just written, the system's own index, a server that reads again what changed. Mostly they let go of it in a
  * moment, so there it is tried again for a little. On the other systems it is done, or refused for good, at once.
  * Taking a file away is refused in the same way.
+ *
+ * The name may be on the disk before the words are: where the power went then, the file is there and empty. What a person
+ * set, or said and is still waiting, is written with `flush: true` first; what can be made again is not, as it takes some
+ * milliseconds each time.
  */
 
 import { renameSync, rmSync } from 'node:fs';

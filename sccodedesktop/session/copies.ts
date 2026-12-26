@@ -144,7 +144,7 @@ export function copiesIn(home: Home): Copy[] {
 }
 function note(home: Home, copy: Copy): void {
   const file = join(placeOf(home), copy.id, NOTE);
-  writeFileSync(`${file}.partial`, `${JSON.stringify(copy, null, 2)}\n`);
+  writeFileSync(`${file}.partial`, `${JSON.stringify(copy, null, 2)}\n`, { flush: true });
   renameOver(`${file}.partial`, file);
 }
 
