@@ -8,7 +8,7 @@
  * repository above it.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { inside } from '@sccode/home/within';
@@ -16,7 +16,7 @@ import { inside } from '@sccode/home/within';
 export interface Repository {
   /** What git writes when something is committed there. */
   readonly writable: readonly string[];
-  /** In those, what names programs git runs: its settings and its hooks. */
+  /** In those, what names programs git runs: its settings and its hooks, and what says that they are read from elsewhere (`commondir`). */
   readonly kept: readonly string[];
 }
 
@@ -28,7 +28,7 @@ const firstLine = (file: string): string | undefined => {
     return undefined;
   }
 };
-const whole = (folder: string): Repository => ({ writable: [folder], kept: ['config', 'config.worktree', 'hooks'].map((name) => join(folder, name)) });
+const whole = (folder: string): Repository => ({ writable: [folder], kept: ['config', 'config.worktree', 'hooks', 'commondir'].map((name) => join(folder, name)) });
 
 /** What a file named `.git` in `top` leads to, when that is so. */
 function ledTo(top: string, file: string, real: (path: string) => string): Repository | undefined {
@@ -40,7 +40,12 @@ function ledTo(top: string, file: string, real: (path: string) => string): Repos
     const common = real(resolve(folder, shared));
     const back = firstLine(join(folder, 'gitdir'));
     const its = dirname(folder) === join(common, 'worktrees') && back !== undefined && real(resolve(folder, back)) === real(file) && isRepository(common);
-    return its ? { writable: [folder, ...['objects', 'refs', 'logs'].map((name) => join(common, name))], kept: [join(folder, 'config.worktree'), join(common, 'config'), join(common, 'hooks')] } : undefined;
+    if (!its) return undefined;
+    // Deleting a branch or a tag, and ending a cherry-pick, make files in the shared folder itself. Not the settings of
+    // any checkout, nor the submodules of the first one: this one has its own.
+    const { writable, kept } = whole(common);
+    const checkouts = readdirSync(join(common, 'worktrees')).flatMap((name) => ['config.worktree', 'commondir'].map((one) => join(common, 'worktrees', name, one)));
+    return { writable, kept: [...kept, join(common, 'modules'), ...checkouts] };
   }
   const over = folder.split(/[\\/]\.git[\\/]modules[\\/]/)[0]!;
   return over !== folder && inside(top, over) && isRepository(folder) ? whole(folder) : undefined;

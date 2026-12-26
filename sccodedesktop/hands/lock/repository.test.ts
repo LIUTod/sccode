@@ -1,13 +1,13 @@
 /** The repository a project is in, where git keeps it outside the project: what may be written there, and what may not. */
 
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { bwrapArguments, seatbeltProfile } from './confine.ts';
+import { bwrapArguments, findConfinement, seatbeltProfile } from './confine.ts';
 import { placesFor, readOnly, real, unlocked, writeVerdict, type Places } from './places.ts';
 
 const made: string[] = [];
@@ -57,15 +57,50 @@ describe('a project whose repository lies outside it', () => {
     expect(args).toContain(`--ro-bind ${join(top, '.git', 'config')} ${join(top, '.git', 'config')}`);
   });
 
-  it('a checkout beside another: its own folder and what is shared, not the other checkouts\'', () => {
+  it('a checkout beside another: the repository they share as one that lies above a project; what names programs, or says where that is read, in no checkout\'s', () => {
     const { root, top, table } = world();
     const beside = join(root, 'person', 'beside');
     git(top, 'worktree', 'add', '--quiet', beside, '-b', 'other');
     git(top, 'worktree', 'add', '--quiet', join(root, 'person', 'third'), '-b', 'third');
     const places = table(beside);
     const verdict = (path: string): string => writeVerdict(join(top, path), places);
-    for (const path of ['.git/worktrees/beside/index.lock', '.git/worktrees/beside/HEAD', '.git/objects/aa/bb', '.git/refs/heads/other', '.git/logs/refs/heads/other']) expect([path, verdict(path)]).toEqual([path, 'writable']);
-    for (const path of ['.git/worktrees/third/HEAD', '.git/config', '.git/hooks/x', '.git/HEAD', '.git/index', 'app/src/a.ts']) expect([path, verdict(path)]).toEqual([path, 'outside']);
+    for (const path of ['.git/worktrees/beside/index.lock', '.git/worktrees/beside/HEAD', '.git/objects/aa/bb', '.git/refs/heads/other', '.git/logs/refs/heads/other', '.git/packed-refs', '.git/packed-refs.lock', '.git/shallow.lock', '.git/gc.pid']) expect([path, verdict(path)]).toEqual([path, 'writable']);
+    for (const path of ['.git/config', '.git/config.worktree', '.git/hooks/x', '.git/commondir', '.git/modules/part/config', ...['beside', 'third'].flatMap((name) => [`.git/worktrees/${name}/config.worktree`, `.git/worktrees/${name}/commondir`]), 'app/src/a.ts']) expect([path, verdict(path)]).toEqual([path, 'outside']);
+    expect(writeVerdict(join(top, '.git', 'packed-refs.lock'), readOnly(places))).not.toBe('writable');
+  });
+
+  const here = findConfinement();
+  it.skipIf(!here.working)('git shut in to a checkout deletes branches and tags and ends a cherry-pick; the settings and hooks it reads stay as they were', () => {
+    const { user, top, table } = world();
+    const beside = join(user, 'beside');
+    git(top, 'worktree', 'add', '--quiet', beside, '-b', 'other');
+    git(top, 'worktree', 'add', '--quiet', join(user, 'third'), '-b', 'third');
+    writeFileSync(join(user, 'third', 'b.ts'), 'y');
+    git(join(user, 'third'), 'add', '-A');
+    git(join(user, 'third'), 'commit', '--quiet', '-m', 'two');
+    git(top, 'branch', 'old');
+    git(top, 'tag', 'v1');
+    git(top, 'pack-refs', '--all');
+    const settings = readFileSync(join(top, '.git', 'config'), 'utf8');
+    const places = table(beside);
+    const sh = (command: string): { readonly status: number | null; readonly said: string } => {
+      const argv = here.wrap(['/bin/sh', '-c', command], places);
+      const { status, stdout, stderr } = spawnSync(argv[0]!, argv.slice(1), { cwd: beside, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' } });
+      return { status, said: stdout + stderr };
+    };
+    for (const command of ['git branch -D old', 'git tag -d v1', 'git cherry-pick third', 'git merge third']) expect([command, sh(command)]).toMatchObject([command, { status: 0 }]);
+    expect(git(top, 'for-each-ref', '--format=%(refname)')).not.toMatch(/old|v1/);
+    expect(git(beside, 'log', '--format=%s').split('\n')).toContain('two');
+    expect(existsSync(join(top, '.git', 'worktrees', 'beside', 'CHERRY_PICK_HEAD'))).toBe(false);
+    const elsewhere = join(top, '.git', 'worktrees', 'third', 'commondir');
+    const was = readFileSync(elsewhere, 'utf8');
+    sh(`echo x >> "${top}/.git/config"; echo x > "${top}/.git/hooks/post-commit"; echo "${beside}" > "${elsewhere}"; echo x > "${beside}/its"; mv "${beside}/its" "${top}/.git/config"`);
+    expect([readFileSync(join(top, '.git', 'config'), 'utf8'), existsSync(join(top, '.git', 'hooks', 'post-commit')), readFileSync(elsewhere, 'utf8')]).toEqual([settings, false, was]);
+    // What is not there yet can be kept from being made on the Mac alone (`confine.ts`).
+    if (here.kind === 'seatbelt') {
+      sh(`echo "${beside}" > "${top}/.git/commondir"; echo x > "${top}/.git/worktrees/third/config.worktree"`);
+      expect([existsSync(join(top, '.git', 'commondir')), existsSync(join(top, '.git', 'worktrees', 'third', 'config.worktree'))]).toEqual([false, false]);
+    }
   });
 
   it('a submodule: its own repository, in the one above it', () => {
