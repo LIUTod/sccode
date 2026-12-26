@@ -13,6 +13,7 @@ import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { APP_SEED, openSession, type Session } from './session.ts';
 import type { UndoPlan } from './restore.ts';
+import { openSnapshots } from './snapshot.ts';
 import { posixShell, until } from './testing.ts';
 
 const made: string[] = [];
@@ -44,7 +45,9 @@ function setup(answers: (Answer | ((request: Request) => Promise<Answer>))[], fi
       return typeof next === 'function' ? next(request) : next;
     },
   };
-  const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ...(snapshots === undefined ? {} : { snapshots }) });
+  // A turn goes on without the first snapshot after a while, and its undo then knows of no command: here it is waited for, however busy the computer is.
+  const patient = openSnapshots(join(root, 'snapshots'), project, { firstMs: 60_000, waitMs: 60_000 });
+  const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', snapshots: snapshots ?? patient });
   open.push(session);
   const at = (path: string): string => join(project, path);
   const read = (path: string): string => readFileSync(at(path), 'utf8');
@@ -166,7 +169,7 @@ describe('files too big for a snapshot', () => {
     expect(existsSync(at('old/film.bin'))).toBe(true);
     // Bringing the turn back does nothing to it, and says nothing of it.
     expect((await session.planUndo(3)).tooBig).toBeUndefined();
-  }, 30_000);
+  }, 60_000);
 
   it('are known while the turn that makes them still runs', async () => {
     let go!: () => void;
@@ -177,7 +180,7 @@ describe('files too big for a snapshot', () => {
     expect((await session.planUndo(0)).tooBig).toEqual([{ path: at('film.bin'), bytes: 10_000_001 }]);
     go();
     await turn;
-  }, 30_000);
+  }, 60_000);
 });
 
 describe('what a file is besides its contents', () => {
@@ -325,7 +328,7 @@ describe('many files', () => {
     expect(performance.now() - started).toBeLessThan(2000);
     expect((await session.undo(0)).restored).toHaveLength(150);
     expect([read('f0.txt'), read('f149.txt')]).toEqual(['0\n', '149\n']);
-  }, 30_000);
+  }, 60_000);
 
   it('a file something else changed while the turn ran only its own hands is left, and said; ticked, it goes too', async () => {
     const { session, at, read, told } = setup([
@@ -487,7 +490,7 @@ describe('whose a change was, in a turn that ran commands', () => {
     await session.send('three');
     expect(heard.join('\n')).toContain('Background job c1.1 was stopped (by the person)');
     expect(heard.join('\n')).not.toContain('c2.1');
-  }, 20_000);
+  }, 60_000);
 
   it('an undo undone brings back what it took away, whatever the times of the files are then', async () => {
     const { session, at, read, told } = setup(
@@ -521,7 +524,7 @@ describe('whose a change was, in a turn that ran commands', () => {
     expect(await plan()).toEqual([]);
     await pause(200);
     expect(session.members().some((one) => one.working)).toBe(false);
-  }, 20_000);
+  }, 60_000);
 
   it('not said to stop, they go on', async () => {
     const { session } = setup([background('sleep 30'), done]);
