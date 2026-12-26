@@ -426,6 +426,61 @@ describe.skipIf(!works)('the pages in the person\'s hands', () => {
     for (const word of ['王小明', 'hunter2', '貼上']) expect(JSON.stringify([read, views])).not.toContain(word);
   }, 30_000);
 
+  it('copying and cutting ask the page first; what cannot be had is not taken away', async () => {
+    const its = world();
+    await answered(its, {
+      'edit.test/': `<title>Edit</title><style>*{margin:0}body>*{position:absolute;left:0;width:300px;height:40px}</style>
+<textarea id="plain" style="top:0">abcdef</textarea><div id="drawn" tabindex="0" style="top:50px"></div><p id="shown" style="top:100px">words to read</p>
+<iframe src="http://frame.test/" style="top:150px;height:60px"></iframe>
+<script>
+  // The second draws its own words, and answers for them; the one frame says what is in it.
+  var words = 'drawn here', heard = [], inside = 'nothing yet';
+  for (const type of ['copy', 'cut', 'keydown']) addEventListener(type, (event) => heard.push(event.key ?? type), true);
+  for (const type of ['copy', 'cut']) drawn.addEventListener(type, (event) => { event.clipboardData.setData('text/plain', words); if (type === 'cut') words = ''; event.preventDefault(); });
+  shown.addEventListener('copy', (event) => event.preventDefault());
+  addEventListener('message', (event) => { inside = event.data; });
+</script>`,
+      'frame.test/': `<style>*{margin:0}</style><textarea id="t">of another site</textarea><script>t.oninput = () => parent.postMessage(t.value, '*')</script>`,
+    });
+    await its.call('open', { url: 'http://edit.test/', page: 1 });
+    const { browsing } = windowAt(its);
+    browsing.take();
+    const page = browsing.inHand(1)!;
+    const press = (y: number, count = 1): void => {
+      page.mouse({ type: 'down', x: 20, y, button: 'left', buttons: 1, count });
+      page.mouse({ type: 'up', x: 20, y, button: 'left', count });
+    };
+    const all = (): void => page.key({ type: 'down', key: 'a', code: 'KeyA', keyCode: 65, modifiers: 4, commands: ['selectAll'] });
+    const heard = async (): Promise<unknown> => page.run('heard.splice(0)');
+    press(10);
+    await page.selected();
+    await page.run('plain.setSelectionRange(0, 0)');
+    // Nothing is selected: nothing is cut.
+    expect([await page.cut(), await page.run('plain.value')]).toEqual(['', 'abcdef']);
+    all();
+    expect(await page.selected()).toBe('abcdef');
+    const cut = page.cut();
+    page.insert('Z');
+    expect([await cut, await page.selected(), await page.run('plain.value')]).toEqual(['abcdef', '', 'Z']);
+    press(60);
+    await page.selected();
+    await heard();
+    expect([await page.selected(), await page.run('words'), await page.cut(), await page.run('words'), await heard()]).toEqual(['drawn here', 'drawn here', 'drawn here', '', ['copy', 'cut']]);
+    // Words that stand in no field: copied, also where the page would rather have them left, and nothing is pressed on the page for them.
+    press(110, 1);
+    press(110, 2);
+    expect(await page.selected()).toMatch(/^words\s?$/);
+    await heard();
+    expect([await page.cut(), await heard()]).toEqual([expect.stringMatching(/^words/), ['cut']]);
+    // A frame of another site runs apart: the press is there a moment after.
+    press(160);
+    const marked = (): Promise<string> => (all(), page.selected());
+    for (const last = Date.now() + 8000; (await marked()) !== 'of another site' && Date.now() < last; ) await pause(50);
+    expect(await page.cut()).toBe('of another site');
+    for (const last = Date.now() + 8000; (await page.run('inside')) !== '' && Date.now() < last; ) await pause(50);
+    expect([await page.run('inside'), await page.run(`heard.includes('Delete')`)]).toEqual(['', false]);
+  }, 60_000);
+
   it('what the agent asks for waits; given back in time, a click is not done but the page is shown, and a reading goes on', async () => {
     const its = world();
     const base = await serve({ '/': '<title>Count</title><button onclick="out.textContent = 1 + Number(out.textContent)">Add</button><p id="out">0</p>' });

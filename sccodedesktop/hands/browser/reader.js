@@ -844,21 +844,33 @@
       const option = select?.options[at];
       if (option !== undefined && !option.disabled) chooseIn(select, option);
     },
-    /** What the person selected, for their clipboard; nothing from a password. */
-    selected() {
+    /**
+     * What the person copies, or cuts (`cuts`), for their clipboard: asked of the page first, as by any browser, for an
+     * editor that draws its own words selects nothing here. `left`: the page leaves it to the browser to take the words
+     * away. Nothing from a password; undefined where a frame that cannot be looked into has the keys, or another has.
+     */
+    selected(cuts) {
+      if (window !== window.top && !document.hasFocus()) return undefined;
       let of = window;
       let at = focused();
       while (at?.tagName === 'IFRAME') {
         try {
-          if (at.contentDocument === null) break;
+          if (at.contentDocument === null) return undefined;
           of = at.contentWindow;
           at = at.contentDocument.activeElement;
         } catch {
-          break;
+          return undefined;
         }
       }
-      if (at !== null && at !== undefined && typeof at.selectionStart === 'number' && at.type !== 'password') return at.value.slice(at.selectionStart, at.selectionEnd);
-      return at?.type === 'password' ? '' : of.getSelection()?.toString() ?? '';
+      if (at?.type === 'password') return { text: '' };
+      const field = at?.matches?.('input,textarea') === true || at?.isContentEditable === true;
+      const words = typeof at?.selectionStart === 'number' ? at.value.slice(at.selectionStart, at.selectionEnd) : of.getSelection()?.toString() ?? '';
+      const clip = new DataTransfer();
+      const body = of.document.body;
+      const place = at != null && at !== body ? at : (of.getSelection()?.anchorNode?.parentElement ?? body);
+      const left = place?.dispatchEvent(new ClipboardEvent(cuts ? 'cut' : 'copy', { clipboardData: clip, bubbles: true, cancelable: true, composed: true })) ?? true;
+      const text = (left ? '' : clip.getData('text/plain')) || words;
+      return { text, ...(cuts && left && field && words !== '' ? { left } : {}) };
     },
     /** Hands the page the person's paste, as their clipboard would; true when the page left it to the browser. */
     pasted(text) {

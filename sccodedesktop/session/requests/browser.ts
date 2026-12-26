@@ -38,8 +38,8 @@ export type BrowserInput =
   | { readonly what: 'key'; readonly type: 'down' | 'up'; readonly key: string; readonly code: string; readonly keyCode: number; readonly text?: string; readonly modifiers?: number; readonly repeat?: boolean; readonly commands?: readonly string[] }
   /** Text put in as one (what an input method made), or being composed. */
   | { readonly what: 'text' | 'compose' | 'paste'; readonly text: string }
-  /** What is selected, for the clipboard; empty in a password's field. */
-  | { readonly what: 'copy' }
+  /** What is selected, for the clipboard; empty in a password's field. Cut, it is gone from the page. */
+  | { readonly what: 'copy' | 'cut' }
   /** One of the choices of the select under the last press. */
   | { readonly what: 'option'; readonly option: number };
 
@@ -136,7 +136,7 @@ export function browser(parts: HostParts): HostArea<Requests, Answers> {
     const page = browsing.inHand(number, !(given.what === 'mouse' && (given.type === 'move' || given.type === 'up')) && !(given.what === 'key' && given.type === 'up'));
     if (page === undefined) {
       // One an agent is at work on: a press or a key takes the pages over, and is itself not the page's.
-      if ((given.what === 'mouse' && given.type === 'down') || (given.what === 'key' && given.type === 'down' && given.key !== 'Shift' && given.key !== 'Meta' && given.key !== 'Control' && given.key !== 'Alt') || given.what === 'text' || given.what === 'paste') {
+      if ((given.what === 'mouse' && given.type === 'down') || (given.what === 'key' && given.type === 'down' && given.key !== 'Shift' && given.key !== 'Meta' && given.key !== 'Control' && given.key !== 'Alt') || given.what === 'text' || given.what === 'paste' || given.what === 'cut') {
         browsing.take();
         if (given.what === 'mouse') swallowed.add(browsing);
       }
@@ -171,6 +171,8 @@ export function browser(parts: HostParts): HostArea<Requests, Answers> {
       case 'paste':
         await page.paste(given.text);
         return {};
+      case 'cut':
+        return { text: await page.cut() };
       case 'option':
         await page.choose(given.option);
         return {};

@@ -641,8 +641,8 @@ function Stage({ page, view, session, own, onRoom, onOwn, onPicked }: { readonly
   }, [session, page.page, page.size.width]);
 
   const composing = useRef(false);
-  const copy = async (): Promise<void> => {
-    const { text } = await send({ what: 'copy' });
+  const copy = async (what: 'copy' | 'cut'): Promise<void> => {
+    const { text } = await send({ what });
     if (text !== undefined && text !== '') await bridge.call('browser.copy', text);
   };
   const down = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -653,9 +653,7 @@ function Stage({ page, view, session, own, onRoom, onOwn, onPicked }: { readonly
     if (mine === 'copy' || mine === 'cut') {
       event.preventDefault();
       event.stopPropagation();
-      void copy().then(() => {
-        if (mine === 'cut') void send({ what: 'key', type: 'down', key: 'Delete', code: 'Delete', keyCode: 46 });
-      });
+      void copy(mine);
       return;
     }
     if (mine !== undefined) return;

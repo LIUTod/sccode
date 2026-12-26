@@ -1464,7 +1464,27 @@ export class Page {
   }
   async selected(): Promise<string> {
     await this.#after();
-    return this.#ask(this.target, 'sccode.selected()', 3000).then(String, () => '');
+    return (await this.#picked(false)).text;
+  }
+  /** What is cut is taken away before anything they do next, and only once it is known. */
+  async cut(): Promise<string> {
+    const before = this.#after();
+    let text = '';
+    this.#order = before.then(async () => {
+      const its = await this.#picked(true);
+      text = its.text;
+      if (its.left === true) this.#taken = this.#cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 }, this.#session).catch(() => {});
+    });
+    await this.#after();
+    return text;
+  }
+  /** From the frame that has the keys: the page's own, or one of another site, which only it can tell of. */
+  async #picked(cuts: boolean): Promise<{ readonly text: string; readonly left?: true }> {
+    for (const frame of [this.target, ...[...this.#worlds.keys()].filter((one) => one !== this.target)]) {
+      const its = (await this.#ask(frame, `sccode.selected(${String(cuts)})`, 3000).catch(() => undefined)) as { text: string; left?: true } | undefined;
+      if (its !== undefined) return its;
+    }
+    return { text: '' };
   }
   async cursor(x: number, y: number): Promise<string> {
     const at = (await this.#ask(this.target, `sccode.at(${String(x)}, ${String(y)})`, 2000).catch(() => undefined)) as { cursor: string } | undefined;
