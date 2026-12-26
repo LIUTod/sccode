@@ -11,6 +11,7 @@ import { deed, onPicture, pages, visit, type BrowserView, type PageView } from '
 import { setPrefs } from '../prefs.ts';
 import { actions, getState, questionsIn } from '../store.ts';
 import { approveAll, comesBack, keyIn, pause, present, press, running, setField, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
+import { standstill, type Span } from './standstill.ts';
 
 const mac = bridge.platform === 'darwin';
 const key = async (code: string, ...held: string[]): Promise<void> => {
@@ -550,7 +551,7 @@ async function pointer({ step }: Walk): Promise<void> {
 
   // The same as it runs: how far the glide and the ring are from the press on the page, which says when that was.
   const took: string[] = [];
-  let latest = 0;
+  let latest = { ms: 0, says: '' };
   for (const [from, to, on] of [['清空', '确认预订', buy], ['确认预订', '清空', clear]] as const) {
     n = counted();
     await ask(`点击「${from}」，然后点击「${to}」`);
@@ -563,7 +564,18 @@ async function pointer({ step }: Walk): Promise<void> {
     let rang = 0;
     let drew = 0;
     const over = onPicture(() => void (drew ||= Date.now()));
+    // A computer that has no time for the window draws nothing for a while, and that is not the ring's; the page's own long tasks are.
+    const [gaps, tasks]: [Span[], Span[]] = [[], []];
+    const noted = (entries: PerformanceEntryList): void => {
+      for (const { startTime, duration } of entries) tasks.push([startTime, startTime + duration]);
+    };
+    const tells = new PerformanceObserver((list) => noted(list.getEntries()));
+    tells.observe({ entryTypes: ['longtask'] });
+    let last = performance.now();
     await seen(() => {
+      const now = performance.now();
+      if (rang === 0) gaps.push([last, now]);
+      last = now;
       if (near === 0 && Math.hypot(tip().x - on[0], tip().y - on[1]) < 12) near = Date.now();
       const its = rings()[0];
       if (rang === 0 && its !== undefined && Number(its.currentTime) >= Number(its.effect?.getTiming().delay ?? 0)) rang = Date.now();
@@ -571,9 +583,13 @@ async function pointer({ step }: Walk): Promise<void> {
     }, 2000);
     await pause(500);
     over();
+    noted(tells.takeRecords());
+    tells.disconnect();
+    const still = standstill(gaps, tasks);
     const pressed = Number(/按下 (\d+)/.exec(front()?.title ?? '')?.[1] ?? 0);
-    latest = Math.max(latest, rang - pressed);
-    took.push(`place told ${String(told - pressed)}, pointer there ${String(near - pressed)}, ring ${String(rang - pressed)}, next picture ${String(drew - pressed)}`);
+    const says = `ring ${String(rang - pressed)}, of that nothing drawn: ${still.own.toFixed(0)} the page at work, ${still.others.toFixed(0)} the page at rest`;
+    if (rang - pressed - still.others >= latest.ms) latest = { ms: rang - pressed - still.others, says };
+    took.push(`place told ${String(told - pressed)}, pointer there ${String(near - pressed)}, ${says}, next picture ${String(drew - pressed)}`);
   }
   console.warn(`browser: ms from the press on the page: ${took.join('; ')}`);
 
@@ -584,7 +600,7 @@ async function pointer({ step }: Walk): Promise<void> {
   const typing = { box: outlines(65, 245, 320, 40), label: label() };
   await until(() => view()?.act?.now === false, 5000);
   await pictured('brow-hand-type', held(), [
-    ['brow-hand-ring-when', () => latest < 400],
+    [latest.ms < 400 ? 'brow-hand-ring-when' : `圓圈在頁面真正被按下後 400 毫秒內開始（${latest.says}）`, () => latest.ms < 400],
     ['brow-hand-field', () => typing.box && typing.label === '输入'],
     ['brow-hand-secret', () => !JSON.stringify(view()).includes('not-a-real-one') && !words('.browser').includes('not-a-real-one')],
   ]);
@@ -760,7 +776,7 @@ export const walk: AreaWalk = {
     'brow-glide-short': '滑動不超過 260 毫秒',
     'brow-glide-way': '一路往目標去，停在目標上', 'brow-glide-said': '文字一直在畫面裡，不隨指針飛過去',
     'brow-hand-type': '在隱藏文字的輸入框裡輸入',
-    'brow-hand-ring-when': '圓圈在頁面真正被按下後 400 毫秒內開始',
+    'brow-hand-ring-when': '圓圈在頁面真正被按下後 400 毫秒內開始；頁面閒着而電腦沒給時間的不算',
     'brow-hand-field': '指針和輪廓在輸入框上，寫著：輸入',
     'brow-hand-secret': '密碼不在窗口知道的任何內容裡',
     'brow-hand-scroll': '滾動一個列表', 'brow-hand-list': '輪廓是整個列表，寫著：滾動',
