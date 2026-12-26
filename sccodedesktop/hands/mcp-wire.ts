@@ -121,7 +121,8 @@ function exchange(send: (message: Record<string, unknown>) => void, told: (metho
         else told(message.method);
         return;
       }
-      const entry = typeof message.id === 'number' ? waiting.get(message.id) : undefined;
+      // Some servers give the number back as text.
+      const entry = waiting.get(Number(message.id));
       if (message.error !== undefined) entry?.fail(new Error(message.error.message ?? 'the server answered with an error'));
       else entry?.done(message.result);
     },
@@ -389,7 +390,7 @@ export function overHttp(settings: HttpSettings): Wire {
           // The answer as soon as it is there: some servers leave the stream open after it.
           for await (const { data } of eventsOf(response.body)) {
             const message = messageOf(data);
-            if (message?.id === id && message.method === undefined) return answered(message);
+            if (message !== undefined && Number(message.id) === id && message.method === undefined) return answered(message);
             if (message?.method !== undefined && message.id !== undefined) tell(reply(message));
           }
           return answered(undefined);
@@ -397,7 +398,7 @@ export function overHttp(settings: HttpSettings): Wire {
         const text = await textOf(response);
         const messages = [messageOf(text) as Message | readonly Message[] | undefined].flat();
         if (messages[0] === undefined) throw new Trouble('not-mcp', `what answers there does not speak MCP (${kind === '' ? 'no kind given' : kind.split(';')[0]!})`);
-        return answered(messages.find((message) => message?.id === id));
+        return answered(messages.find((message) => Number(message?.id) === id));
       } catch (error) {
         if (stopped()) {
           // Withdrawn: the server is told.

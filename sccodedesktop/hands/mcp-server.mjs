@@ -2,6 +2,7 @@
 // and the ways one goes wrong. No network, nothing kept.
 // FAKE_DELAY=<ms> answers the handshake late FAKE_BROKEN=<words> ends at once, saying them on stderr
 // FAKE_BROKEN_HEX=<bytes> the same, in bytes that need not be UTF-8
+// FAKE_IDS=text gives a request's id back as text
 // FAKE_TOOLS=few three plain tools only FAKE_NOTES=<folder> where it writes what it was told to stop
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,7 +18,7 @@ if (env.FAKE_BROKEN) {
   process.exit(1);
 }
 const notes = env.FAKE_NOTES ?? process.cwd();
-const out = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+const out = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message, ...(env.FAKE_IDS === 'text' && typeof message.id === 'number' ? { id: String(message.id) } : {}) })}\n`);
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]).toString('base64');
 const reads = { readOnlyHint: true };
 const text = (words) => ({ content: [{ type: 'text', text: words }] });

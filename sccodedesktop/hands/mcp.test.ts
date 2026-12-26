@@ -148,6 +148,15 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 });`],
 });
 
+describe('a service that gives the ids of requests back as text', () => {
+  it('is answered to like any other', async () => {
+    const { server, tool } = setup('ask', false, { startMs: 10_000 }, { FAKE_IDS: 'text' });
+    expect((await server.tools()).length).toBeGreaterThan(5);
+    expect(server.state()).toBe('connected');
+    expect(await (await tool('look')).run({ q: 'cats' }, context().ctx)).toEqual({ ok: true, text: from('saw cats') });
+  });
+});
+
 describe('a service whose list of tools is not as usual', () => {
   it('told that its tools changed, and then not given them: those it had stay', async () => {
     const { server, tool } = setup('ask', false, {}, {}, written('out(asked === 1 ? { id, result: { tools: look } } : { id, error: { code: 1, message: "not now" } })', 'out({ method: "notifications/tools/list_changed" })'));
@@ -221,7 +230,7 @@ describe('a service that is slow, or dies', () => {
 });
 
 /** A stand-in for the network: answers as a server speaking MCP over HTTP would, and keeps what it was sent. */
-function remote(more: { readonly open?: boolean; readonly forget?: () => boolean; readonly status?: (headers: Record<string, string>) => Response | undefined } = {}) {
+function remote(more: { readonly open?: boolean; readonly textIds?: true; readonly forget?: () => boolean; readonly status?: (headers: Record<string, string>) => Response | undefined } = {}) {
   const sent: { method: string; headers: Record<string, string>; body: Record<string, unknown> | undefined }[] = [];
   let session = 6;
   const fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
@@ -233,14 +242,15 @@ function remote(more: { readonly open?: boolean; readonly forget?: () => boolean
     if (init?.method === 'DELETE') return new Response(null, { status: 200 });
     const message = body as { id?: number; method: string; params?: { name?: string; arguments?: { q?: string } } };
     if (message.id === undefined) return new Response(null, { status: 202 });
+    const id = more.textIds === true ? String(message.id) : message.id;
     if (message.method === 'initialize') {
       session += 1;
-      return Response.json({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'far', version: '1' } } }, { headers: { 'mcp-session-id': `session-${String(session)}` } });
+      return Response.json({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'far', version: '1' } } }, { headers: { 'mcp-session-id': `session-${String(session)}` } });
     }
     if (more.forget?.() === true) return new Response('unknown session', { status: 404 });
     if (message.method === 'tools/list') {
       // Answered as an event stream, with a notification before the answer; `open`: the stream is left open after it.
-      const stream = `event: message\ndata: {"jsonrpc":"2.0","method":"notifications/message","params":{}}\n\nevent: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'look', description: 'Look something up.', annotations: { readOnlyHint: true } }] } })}\n\n`;
+      const stream = `event: message\ndata: {"jsonrpc":"2.0","method":"notifications/message","params":{}}\n\nevent: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result: { tools: [{ name: 'look', description: 'Look something up.', annotations: { readOnlyHint: true } }] } })}\n\n`;
       const bytes = new TextEncoder().encode(stream);
       const given = new ReadableStream({
         start(controller) {
@@ -251,7 +261,7 @@ function remote(more: { readonly open?: boolean; readonly forget?: () => boolean
       });
       return new Response(given, { headers: { 'content-type': 'text/event-stream' } });
     }
-    return Response.json({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: `saw ${message.params?.arguments?.q ?? ''}` }] } });
+    return Response.json({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: `saw ${message.params?.arguments?.q ?? ''}` }] } });
   }) as typeof globalThis.fetch;
   return { sent, fetch };
 }
@@ -270,6 +280,13 @@ describe('a remote outside service', () => {
     // The version the server answered with is the one spoken from then on.
     expect(sent.slice(1).every((one) => one.headers['mcp-session-id'] === 'session-7' && one.headers['mcp-protocol-version'] === '2025-03-26')).toBe(true);
     expect(sent[0]!.headers['accept']).toBe('application/json, text/event-stream');
+  });
+
+  it('one that gives the ids of requests back as text is answered to, as JSON or as an event stream', async () => {
+    const { server } = far(remote({ textIds: true }).fetch, { startMs: 10_000 });
+    const tools = await server.tools();
+    expect(tools.map((tool) => tool.name)).toEqual(['mcp.fake.look']);
+    expect(await tools[0]!.run({ q: 'weather' }, context().ctx)).toEqual({ ok: true, text: from('saw weather') });
   });
 
   it('a stream left open after the answer does not hold it back', async () => {
