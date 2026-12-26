@@ -82,8 +82,8 @@ export async function run(): Promise<void> {
       ['rule-said', () => present('.capsule .ask .rule code')],
       ['card-covers-nothing', clearOfInput],
     ]);
-    // 本会话批准: the same command does not ask again in this session. Not the one after it, which is a rule for every session.
-    document.querySelector<HTMLButtonElement>('.capsule .ask .row [aria-label="本会话批准"]')?.click();
+    // 本会话批准: the same command does not ask again in this session. The first of the two that are kept; the other is a rule for every session.
+    document.querySelector<HTMLButtonElement>('.capsule .ask .row .btn.keep')?.click();
     // It thinks after its step: the line of the steps moves, counts seconds, shows the last thing thought.
     const thinking = await until(() => (document.querySelector('.turn-line[data-as="thinking"] .object')?.textContent ?? '') !== '', 10_000);
     await step('thinking', [['thinking-shown', () => thinking], ['thinking-last-line', () => thinking]]);
@@ -96,10 +96,16 @@ export async function run(): Promise<void> {
     ]);
     const landed = await until(() => (approveAll(), !running()), 60_000);
     await pause(1500);
+    // Of a turn of one step, what was thought is in the line of that step.
+    const itsLine = document.querySelector<HTMLButtonElement>('.msg.work .stretch-line');
+    itsLine?.click();
+    const kept = await until(() => present('.msg.work .stretch.open .thinks'), 3000);
+    itsLine?.click();
+    await until(() => !present('.msg.work .stretch.open'), 3000);
     show('.msg.agent .md h2');
     await step('answer', [
       ['turn-ended', () => landed],
-      ['thought-kept', () => present('.thought .secs')],
+      ['thought-kept', () => kept],
       ['task-boxes', () => present('.md .task-mark.done') && !present('.md input')],
       ['warning-alert', () => present('.md .alert-warning')],
       ['table-box', () => present('.md .table-box .scroll table')],
