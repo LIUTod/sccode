@@ -6,10 +6,10 @@ import { pathToFileURL } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { atLeast } from '../../limits.ts';
+import { atLeast, patience } from '../../limits.ts';
 import type { BrowserView, BrowsingEvent, Look } from './browsing.ts';
 import { VIEW, type Page } from './page.ts';
-import { answered, browserWorks, cleanUp, ref, serve, until, world, type World } from './testing.ts';
+import { answered, browserWorks, cleanUp, comes, ref, serve, until, world, type World } from './testing.ts';
 
 const works = await browserWorks();
 afterEach(cleanUp);
@@ -71,7 +71,7 @@ describe.skipIf(!works)('which page is in front', () => {
       expect(front).toBe(1);
       expect(shown.text).toMatch(/^Page 2 comes to the front in about [1-4] s: page 1 was just used\. No window shows it here\.$/);
     }
-    expect(await until(() => its.browser.browsing.front === 2, 6000)).toBe(true);
+    expect(await until(() => its.browser.browsing.front === 2, patience(25_000, 6000))).toBe(true);
     expect((await its.call('show')).text).toMatch(/^Page 2 is in front\./);
   }, atLeast(30_000));
 
@@ -85,7 +85,7 @@ describe.skipIf(!works)('which page is in front', () => {
     expect((await its.call('show', { page: 2 })).text).toBe('The person keeps page 1 in front; they see that you ask for page 2.');
     expect(browsing.view()).toMatchObject({ front: 1, pinned: true, asked: 2 });
     browsing.pin(false);
-    expect(await until(() => browsing.front === 2, 6000)).toBe(true);
+    expect(await until(() => browsing.front === 2, patience(25_000, 6000))).toBe(true);
     expect(browsing.view().asked).toBeUndefined();
   }, atLeast(30_000));
 });
@@ -145,7 +145,7 @@ describe.skipIf(!works)('a page opened by a page', () => {
     expect(browsing.front).toBe(2);
     await its.call('snapshot', { page: 1 });
     expect(browsing.front).toBe(2);
-    expect(await until(() => browsing.front === 1, 6000)).toBe(true);
+    expect(await until(() => browsing.front === 1, patience(25_000, 6000))).toBe(true);
   }, atLeast(30_000));
 
   it('is in front at once where the person opened it, with the pages in their hands and with that page kept', async () => {
@@ -155,6 +155,7 @@ describe.skipIf(!works)('a page opened by a page', () => {
     const { browsing } = windowAt(its, { size: { width: 1280, height: 720 } });
     browsing.take();
     press(browsing.inHand(1)!);
+    // How soon it comes is what is checked here, so no longer is given on any computer.
     expect(await until(() => browsing.front === 2, 1500)).toBe(true);
     expect(browsing.held).toBe(true);
     browsing.choose(1);
@@ -343,7 +344,7 @@ describe.skipIf(!works)('a page drawn finely', () => {
     const hand = browsing.inHand(1)!;
     hand.mouse({ type: 'down', x: 60, y: 60, button: 'left', buttons: 1, count: 1 });
     hand.mouse({ type: 'up', x: 60, y: 60, button: 'left', count: 1 });
-    expect(await until(() => shown().length > 0), `asked for finely ${String(fine.mock.calls.length)} times, the page counts ${String(await page.run('document.getElementById("n").textContent'))}`).toBe(true);
+    expect(await comes(() => shown().length > 0), `asked for finely ${String(fine.mock.calls.length)} times, the page counts ${String(await page.run('document.getElementById("n").textContent'))}`).toBe(true);
   }, 60_000);
 
   it('one shown already is not shown again, nor an older one after it, nor one of a page that is left or not looked at', async () => {
@@ -388,7 +389,8 @@ describe.skipIf(!works)('a page that goes on to another while someone looks', ()
     await pause(500);
     const before = pictures.length;
     press(its);
-    return until(() => pictures.length > before);
+    // Asked up to two dozen times in one test, which has to end in time to say when none came.
+    return comes(() => pictures.length > before, 5000);
   };
 
   it('looked at in the moment its first page comes, it is seen', async () => {
@@ -567,7 +569,7 @@ describe.skipIf(!works)('the pages in the person\'s hands', () => {
     browsing.take();
     let said: string | undefined;
     const click = its.call('click', { ref: ref(page.text, 'button "Add"') }).then((result) => ((said = result.text ?? ''), result));
-    const waits = await until(() => browsing.view().held?.waiting === true);
+    const waits = await comes(() => browsing.view().held?.waiting === true);
     const read = its.call('snapshot');
     await pause(100);
     expect([waits, said]).toEqual([true, undefined]);
@@ -636,7 +638,7 @@ describe.skipIf(!works)('a page of the person\'s own', () => {
     const { browsing, pictures } = windowAt(its, { size: { width: 520, height: 640, scale: 2 } });
     await browsing.visit(base);
     expect(browsing.view().pages[0]!.size).toEqual({ width: 520, height: 640 });
-    expect(await until(() => pictures.length > 0 && sizeOf(pictures.at(-1)!.jpeg).width === 1040, 5000)).toBe(true);
+    expect(await until(() => pictures.length > 0 && sizeOf(pictures.at(-1)!.jpeg).width === 1040)).toBe(true);
     expect(await browsing.page(1)!.run('innerWidth + "x" + innerHeight + "@" + devicePixelRatio')).toBe('520x640@2');
     browsing.look('window', { width: 700, height: 500, scale: 1 });
     expect(browsing.view().pages[0]!.size).toEqual({ width: 700, height: 500 });
@@ -653,7 +655,7 @@ describe.skipIf(!works)('a page of the person\'s own', () => {
     const page = browsing.inHand(1)!;
     page.mouse({ type: 'down', x: 50, y: 50, button: 'left', buttons: 1 });
     page.mouse({ type: 'up', x: 50, y: 50, button: 'left' });
-    expect(await until(() => page.title === 'pressed', 5000)).toBe(true);
+    expect(await until(() => page.title === 'pressed')).toBe(true);
     expect(browsing.held).toBe(false);
     await its.call('open', { url: `${base}/its` });
     expect(browsing.inHand(2)).toBeUndefined();

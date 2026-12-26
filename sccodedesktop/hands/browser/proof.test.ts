@@ -4,10 +4,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { ShownPage } from '@sccode/home/format';
 
+import { patience } from '../../limits.ts';
 import { answered, browserWorks, cleanUp, ref, standing, until, world } from './testing.ts';
 
 const works = await browserWorks();
 afterEach(cleanUp);
+
+/** The page is given time to go on by itself before the person is asked. */
+const ASKED_MS = patience(25_000, 12_000);
 
 /** A check as a search service puts it before its results: the box ticked by a person's own hand lets the browser on. */
 const CHECK = `<title>One moment</title><h1>shop.example</h1><p>Verify you are human by completing the action below.</p><button onclick="location.href = '/list'">Verify</button>`;
@@ -39,14 +43,14 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     await answered(its, { 'shop.example/': CHECK, 'shop.example/list': LIST });
     const { browsing } = its.browser;
     const opened = its.call('open', { url: 'https://shop.example/', page: 1 });
-    expect(await until(() => who.asked.length === 1, 12_000)).toBe(true);
+    expect(await until(() => who.asked.length === 1, ASKED_MS)).toBe(true);
     expect(who.asked[0]).toEqual({ page: 1, url: 'https://shop.example/', title: 'One moment' });
     expect(browsing.view().pages[0]).toMatchObject({ page: 1, proof: true });
     browsing.take();
     expect(browsing.view().held).toMatchObject({ waiting: true });
     // By the person's own hand.
     await browsing.page(1)!.run("document.querySelector('button').click()", 5000);
-    expect(await until(() => browsing.page(1)!.title === 'Results', 8000)).toBe(true);
+    expect(await until(() => browsing.page(1)!.title === 'Results', patience(25_000, 8000))).toBe(true);
     await new Promise((done) => setTimeout(done, 1200));
     // Nothing is read while they have it.
     expect(who.over[0]).toBe(false);
@@ -72,7 +76,7 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     const its = world({ person: who.person });
     await answered(its, { 'shop.example/': CHECK, 'shop.example/list': LIST });
     const opened = its.call('open', { url: 'https://shop.example/', page: 1 });
-    expect(await until(() => who.asked.length === 1, 12_000)).toBe(true);
+    expect(await until(() => who.asked.length === 1, ASKED_MS)).toBe(true);
     who.pass!();
     const { text } = await opened;
     expect(text).toContain('Page 1 asks for proof that a person is there; the person passed over it. Nothing is done on the page while it asks.');
@@ -97,7 +101,7 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     expect(text).toContain('Page 1 asks for proof that a person is there. The person is told in their window and has not given it yet; you are told when it goes on.');
     expect([who.over[0], told]).toEqual([false, []]);
     await browsing.page(1)!.run("document.querySelector('button').click()", 5000);
-    expect(await until(() => told.length === 1, 8000)).toBe(true);
+    expect(await until(() => told.length === 1, patience(25_000, 8000))).toBe(true);
     expect(told[0]).toEqual([expect.stringMatching(/^Page 1 asked for proof that a person is there, and goes on now, after \d+ s\. It is at https:\/\/shop\.example\/list$/), true]);
     expect(who.over[0]).toBe(true);
   }, 60_000);
@@ -118,10 +122,10 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     const { browsing } = its.browser;
     const turn = new AbortController();
     const opened = its.call('open', { url: 'https://shop.example/', page: 1 }, turn.signal);
-    expect(await until(() => who.asked.length === 1, 12_000)).toBe(true);
+    expect(await until(() => who.asked.length === 1, ASKED_MS)).toBe(true);
     turn.abort();
     await opened;
-    expect(await until(() => who.over[0] === true, 3000)).toBe(true);
+    expect(await until(() => who.over[0] === true)).toBe(true);
 
     // Read, it is as it stands. Something tried on it, it is put to them again: one question, whatever is tried meanwhile.
     expect((await its.call('snapshot', { page: 1 })).text).toContain('Page 1 asks for proof that a person is there.');
@@ -132,7 +136,7 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     await its.call('press', { key: 'Enter' });
     expect(who.asked).toHaveLength(2);
     who.pass!();
-    expect(await until(() => told.length > 0, 5000)).toBe(true);
+    expect(await until(() => told.length > 0)).toBe(true);
     expect(told.every(([words, wake]) => words.includes('the person passed over it') && !wake)).toBe(true);
     // The site loads its check anew by itself: the same address, passed over already.
     await browsing.page(1)!.run('location.reload()', 5000);
@@ -151,7 +155,7 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     expect((await its.call('type', { ref: ref(text, 'textbox "Name"'), text: 'demo' })).ok).toBe(true);
     const box = ref(text, 'checkbox "I am a person"');
     const ticked = its.call('click', { ref: box });
-    expect(await until(() => who.asked.length === 1, 12_000)).toBe(true);
+    expect(await until(() => who.asked.length === 1, ASKED_MS)).toBe(true);
     browsing.take();
     await browsing.page(1)!.run("document.querySelector('[type=checkbox]').checked = true", 5000);
     browsing.giveBack();
@@ -162,7 +166,7 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     // Nor by a key, once it has the focus.
     await browsing.page(1)!.run("document.querySelector('[type=checkbox]').focus()", 5000);
     const pressed = its.call('press', { key: 'Space' });
-    expect(await until(() => who.asked.length === 2, 12_000)).toBe(true);
+    expect(await until(() => who.asked.length === 2, ASKED_MS)).toBe(true);
     who.pass!();
     expect((await pressed).text).toContain('What has the focus on page 1 is a check that a person is there, and is left to them; they passed over it.');
     expect(await browsing.page(1)!.run("document.querySelector('[type=checkbox]').checked", 5000)).toBe(true);

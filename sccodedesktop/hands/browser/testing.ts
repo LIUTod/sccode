@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 import type { HandContext, HandResult } from '@sccode/kernel';
 
+import { patience } from '../../limits.ts';
 import { browserHands, findBrowser, type BrowserHands, type BrowserSetup } from '../browser.ts';
 import { lockOf, type Action, type Mode } from '../lock/lock.ts';
 import { placesFor, real } from '../lock/places.ts';
@@ -208,7 +209,9 @@ export function standing(profile: string): () => string {
   return () => (process.platform === 'win32' ? 'whether its browser ran is not known here' : first < 0 ? `its browser was never there in ${String(Date.now() - from)} ms` : `its browser was there from ${String(first)} to ${String(last)} ms of ${String(Date.now() - from)}`);
 }
 
-export const until = async (holds: () => boolean, ms = 5000): Promise<boolean> => {
+export { until } from '../../limits.ts';
+/** Whether it comes to be: for what may not, where the check says itself what that means. All else is waited for with `until`. */
+export const comes = async (holds: () => boolean, ms = patience(25_000, 5000)): Promise<boolean> => {
   for (const end = Date.now() + ms; !holds(); await new Promise((done) => setTimeout(done, 20))) if (Date.now() > end) return false;
   return true;
 };

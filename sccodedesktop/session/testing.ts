@@ -16,25 +16,10 @@ import type { Snapshots } from './snapshot.ts';
 /** `sh`, whatever the person's own shell is; on Windows the one sccode itself finds there (the bash that comes with git). */
 export const posixShell = defaultShell(process.platform, { ...process.env, SHELL: '/bin/sh' });
 
+export { until } from '../limits.ts';
+
 /** How long at most something may take that needs several turns, or a program that starts and ends. */
 export const LONG_MS = patience(25_000, 10_000);
-
-/**
- * Waits for something to be so. It never comes to be: the check fails here, and says what was waited for; what is expected
- * next would only say what was not. By the clock, not by how often it looked: a timer of 10 ms takes 16 on Windows.
- */
-export async function until(is: () => boolean | Promise<boolean>, ms = patience(25_000, 4000)): Promise<true> {
-  for (const end = Date.now() + ms; ; ) {
-    if (await is()) return true;
-    if (Date.now() >= end) {
-      const never = new Error(`waited ${String(ms)} ms for what never came to be: ${String(is).replace(/\s+/g, ' ')}`);
-      // Told of where it was waited, not here.
-      Error.captureStackTrace(never, until);
-      throw never;
-    }
-    await new Promise((wait) => setTimeout(wait, 10));
-  }
-}
 
 /**
  * A session that was: written down in one go when it is closed. What a session at work writes is on the disk line by

@@ -13,7 +13,7 @@ import type { Answer, Model, Request as ModelRequest } from '@sccode/kernel';
 
 import { browserWorks, cleanUp } from '../../hands/browser/testing.ts';
 import { openHost, type Host } from '../host.ts';
-import { posixShell } from '../testing.ts';
+import { posixShell, until as cameToBe } from '../testing.ts';
 import type { Answers } from './browser.ts';
 import type { Asked, Request, Response } from '../protocol.ts';
 
@@ -55,17 +55,14 @@ async function setup(files: Readonly<Record<string, string>>, answer: (request: 
   const view = async (): Promise<BrowserView> => (await ask<{ browser: BrowserView }>({ kind: 'browser', session })).browser;
   const open = async (name: string): Promise<void> => {
     await ask({ kind: 'browser-do', session, deed: { what: 'open', address: pathToFileURL(join(project, name)).href } });
-    for (let n = 0; n < 200 && (await view()).pages.at(-1)?.state !== 'ready'; n += 1) await new Promise((wait) => setTimeout(wait, 25));
+    await until(async () => (await view()).pages.at(-1)?.state === 'ready');
   };
   const lines = async (): Promise<readonly Line[]> => (await ask<{ lines: readonly Line[] }>({ kind: 'open', session })).lines;
   return { ask, session, project, view, open, lines, questions, settled };
 }
 const said = (text: string): Answer => ({ said: [{ type: 'text', text }], calls: [], cost: { in: 1, out: 1 }, finish: 'end' });
-/** Until it is so, or long after: a browser starts in a second, and in twenty on a computer with much else to do. */
-const until = async (when: () => boolean | Promise<boolean>): Promise<void> => {
-  const last = Date.now() + 45_000;
-  while (!(await when()) && Date.now() < last) await new Promise((wait) => setTimeout(wait, 25));
-};
+/** A browser starts in a second, and in twenty on a computer with much else to do. */
+const until = (is: () => boolean | Promise<boolean>): Promise<true> => cameToBe(is, 45_000);
 
 describe.skipIf(!works)('pointing at a page, through the protocol', () => {
   it('what is there; taken, it goes with the words as facts and a picture; the page is not taken over and hears nothing', async () => {
