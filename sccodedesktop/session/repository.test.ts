@@ -371,7 +371,7 @@ describe('a pull', () => {
     execFileSync('git', ['clone', '-q', join(its.root, 'remote.git'), other], { env: its.env });
     const theirs = (subject: string, changes: Readonly<Record<string, string | undefined>>): string => {
       const at = (...args: string[]): string => execFileSync('git', args, { cwd: other, env: its.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd();
-      for (const [path, content] of Object.entries(changes)) content === undefined ? rmSync(join(other, path)) : writeFileSync(join(other, path), content);
+      for (const [path, content] of Object.entries(changes)) content === undefined ? rmSync(join(other, path)) : (mkdirSync(join(other, path, '..'), { recursive: true }), writeFileSync(join(other, path), content));
       at('add', '-Af');
       at('commit', '-qm', subject);
       at('push', '-q');
@@ -394,6 +394,15 @@ describe('a pull', () => {
     expect(await acts.pull(project, tip)).toMatchObject({ ok: true, commit: tip });
     expect([has('a.txt'), has('new.txt'), git('rev-parse', 'HEAD'), git('status', '--porcelain')]).toEqual(['A\n', 'n\n', tip, '']);
     expect(await acts.look(project)).toMatchObject({ behind: 0, pull: { count: 0 } });
+  });
+
+  it('a folder of files comes where a file was', async () => {
+    const { project, git, has, theirs, acts } = shared({ 'a.txt': 'a\n', docs: 'one file\n' });
+    theirs('One', { docs: undefined });
+    const tip = theirs('Two', { 'docs/one.txt': '1\n' });
+    await acts.fetch(project);
+    expect(await acts.pull(project, tip)).toMatchObject({ ok: true, commit: tip });
+    expect([has('docs/one.txt'), git('status', '--porcelain')]).toEqual(['1\n', '']);
   });
 
   it('what was listed and no more, also when more has been heard of since', async () => {

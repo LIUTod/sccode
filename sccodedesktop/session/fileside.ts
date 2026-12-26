@@ -1,6 +1,6 @@
 /** A file's contents as a face shows them: what is text and in which encoding, what is a picture, what is too long. */
 
-import { lstatSync } from 'node:fs';
+import { lstatSync, type Stats } from 'node:fs';
 import { extname } from 'node:path';
 
 import { textIn } from '@sccode/hands/encoding';
@@ -36,8 +36,18 @@ export function sideOf(bytes: Buffer, path: string): FileSide {
   return read === undefined ? size : { ...size, text: read.text, ...(read.encoding === 'utf-8' ? {} : { encoding: read.encoding }) };
 }
 
+/** What is at a path, a link as itself; undefined when nothing is, also where a file stands in place of a folder on the way to it. */
+export function foundAt(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return undefined;
+    throw error;
+  }
+}
+
 /** Which state of a file this is: another once it was written since, or is gone. */
 export function stampOf(path: string): string {
-  const found = lstatSync(path, { throwIfNoEntry: false });
+  const found = foundAt(path);
   return found === undefined ? 'gone' : `${String(found.mtimeMs)}-${String(found.size)}-${found.mode.toString(8)}`;
 }

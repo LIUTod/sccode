@@ -189,6 +189,15 @@ describe('what is not committed', () => {
     ]);
   });
 
+  it('a folder of files with a file in its place: each of them is gone, and the file is new', async () => {
+    const { project, put, files } = setup({ 'docs/one.txt': '1\n', 'docs/two.txt': '2\n' });
+    git(project, 'add', '-A');
+    git(project, 'commit', '-qm', 'start');
+    rmSync(join(project, 'docs'), { recursive: true });
+    put('docs', 'one file\n');
+    expect((await files.head(project))?.files.map(({ path, before, after, stamp }) => [path, before !== undefined, after !== undefined, stamp === 'gone'])).toEqual([['docs', false, true, false], ['docs/one.txt', true, false, true], ['docs/two.txt', true, false, true]]);
+  });
+
   it('the two sides: the commit\'s and the one on disk', async () => {
     const { project, files } = where;
     expect(await files.headSides(project, 'a.txt')).toMatchObject({ before: { text: 'one\ntwo\n' }, after: { text: 'one\nTWO\nthree\n' } });

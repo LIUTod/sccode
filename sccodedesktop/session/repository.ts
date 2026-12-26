@@ -14,13 +14,13 @@
  */
 
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { killGroup, personsEnvironment, printedText, real, rewritten, type Environment } from '@sccode/hands';
 
-import { stampOf } from './fileside.ts';
+import { foundAt, stampOf } from './fileside.ts';
 import { gitProgram, LOOK, LOOK_ENV, NOT_FROM_HERE, oneAtATime, oneThread, passingOver, programAt, type Over } from './gitlook.ts';
 import type { Unknown } from './programs.ts';
 import { replaced, type Stretch } from './stretch.ts';
@@ -213,7 +213,7 @@ const plain = (written: string): string => {
   return text.length <= SAID ? text : `…${text.slice(-SAID)}`;
 };
 const words = (ran: Ran): string => ran.out.toString('utf8').trim();
-const isFile = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false })?.isFile() === true;
+const isFile = (path: string): boolean => foundAt(path)?.isFile() === true;
 /** Whether git's marks of a conflict are in the file. One too long to read is taken to have them. */
 const isMarked = (path: string): boolean => {
   if (!isFile(path)) return false;
@@ -408,7 +408,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     ]);
     const theirs = new Set(touched);
     const top = topOf(place);
-    const there = fresh.filter((path) => lstatSync(join(top, path), { throwIfNoEntry: false })?.isDirectory() === false);
+    const there = fresh.filter((path) => foundAt(join(top, path))?.isDirectory() === false);
     const known = there.length === 0 ? new Set<string>() : new Set(listed((await ask(top, ['ls-files', '-z'])).out));
     return [...new Set([...[...changed, ...staged].filter((path) => theirs.has(path)), ...(forward ? [] : staged), ...there.filter((path) => !known.has(path))])].sort();
   };
