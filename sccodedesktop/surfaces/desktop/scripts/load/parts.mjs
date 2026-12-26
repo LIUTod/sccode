@@ -77,13 +77,20 @@ async function typing(app, note, name) {
   await app.key('Backspace', { keyCode: 8 });
 }
 
+/** The page a new session begins from: the workbench has no input of its own. */
+async function begin(app) {
+  await app.click('.tab-add');
+  await app.until("document.querySelector('.new-page')");
+  await sleep(300);
+}
+
 /** Words said in the session in front, by the keyboard. */
 async function say(app, words) {
   await app.click(input);
   await app.link('Input.insertText', { text: words });
   await app.enter();
 }
-const ended = (app, ms) => app.until("!document.querySelector('.msg.note.live') && !document.querySelector('.tab.on .dot.running')", ms);
+const ended = (app, ms) => app.until("!document.querySelector('.chat .turn-line') && !document.querySelector('.tab.on .dot.running')", ms);
 
 /** A session of 3,000 turns with long outputs: opened, gone through, found in, and an answer streaming into it. */
 export async function turns({ app, made, note }) {
@@ -120,7 +127,7 @@ export async function turns({ app, made, note }) {
   await app.until("document.querySelector('.find-bar input, .findbar input')");
   await searched(app, note, 'find in it', '第 1234 处');
   await app.escape();
-  await opened(app, note, 'its turns', () => app.click('.tools [data-tool="turns"]'), text('.turns .turn-row', `第 ${TURNS} 轮`));
+  await opened(app, note, 'its turns', () => app.click('.tools [data-tool="turns"]'), `document.querySelector('.panel')?.textContent.includes('继续第 ${TURNS} 处')`);
   await app.escape();
   await sleep(400);
 
@@ -128,7 +135,7 @@ export async function turns({ app, made, note }) {
   await app.click('.to-latest').catch(() => undefined);
   await sleep(600);
   await say(app, 'load: answer 5');
-  await app.until("document.querySelector('.msg.note.live')");
+  await app.until("document.querySelector('.chat .turn-line')");
   await app.click(input);
   await app.ev(tell);
   const streaming = await app.during(async () => {
@@ -142,7 +149,7 @@ export async function turns({ app, made, note }) {
   await ended(app, 60_000);
   // A step each time words this short are over: what each line of the record costs in a session this long.
   await say(app, 'load: work 12');
-  await app.until("document.querySelector('.msg.note.live')");
+  await app.until("document.querySelector('.chat .turn-line')");
   const steps = await app.during(() => ended(app, 60_000));
   frames(note, 'steps into it', steps);
   note('steps into it: thread at work, %', steps.busy);
@@ -151,10 +158,9 @@ export async function turns({ app, made, note }) {
 /** One answer of 200 KB: streaming, read further up meanwhile, landing in the record, opened again. */
 export async function answer({ app, made, note }) {
   await app.reload(keeps(made.project, []));
-  await app.click('.rail [data-rail="bench"]');
-  await sleep(1500);
+  await begin(app);
   await say(app, 'load: answer 200 4000');
-  await app.until("document.querySelectorAll('.msg.agent').length > 0");
+  await app.until("document.querySelector('.chat .turn-line') && document.querySelectorAll('.msg.agent').length > 0");
   frames(note, 'stream 200 KB, its end in view', await app.during(() => sleep(12_000)));
   await app.scroll('.chat', 2500, 4000);
   await sleep(400);
@@ -178,13 +184,13 @@ export async function answer({ app, made, note }) {
   const { answer: id } = made.hard;
   await app.click('.rail [data-rail="bench"]');
   await app.until(text('.bench-row', '一条很长'));
-  await opened(app, note, 'open 200 KB', () => app.click(text('.bench-row', '一条很长')), shown('末行：长回答'));
+  await opened(app, note, 'open 200 KB', () => app.click(text('.bench-row', '一条很长')), `document.querySelector('.tab.on')?.dataset.session === '${id}' && document.querySelectorAll('.chat .msg.agent .md > *').length > 5`);
   const there = [];
   const switched = await app.during(async () => {
     for (let n = 0; n < 5; n += 1) {
       await app.click('.rail [data-rail="bench"]');
       await sleep(250);
-      there.push(await app.timed(() => app.click(tab(id)), shown('末行：长回答')));
+      there.push(await app.timed(() => app.click(tab(id)), `document.querySelector('.tab.on')?.dataset.session === '${id}' && ${shown('刷新令牌')}`));
       await sleep(250);
     }
   });
@@ -199,11 +205,9 @@ export async function six({ app, made, note }) {
   await app.reload(keeps(made.project, []));
   const ids = [];
   for (let n = 1; n <= 6; n += 1) {
-    await app.click('.rail [data-rail="bench"]');
-    await app.until("document.querySelector('.bench')");
-    await sleep(250);
+    await begin(app);
     await say(app, 'load: lead 3');
-    await app.until(`document.querySelectorAll('.tab-list .tab[data-session]').length >= ${String(n)} && document.querySelector('.msg.note.live')`);
+    await app.until(`document.querySelectorAll('.tab-list .tab[data-session]').length >= ${String(n)} && document.querySelector('.chat .turn-line')`);
     ids.push(await app.ev("document.querySelector('.tab.on').dataset.session"));
   }
   await sleep(2000);
@@ -273,9 +277,9 @@ export async function many({ app, made, note }) {
   await close();
   await sleep(500);
 
-  await opened(app, note, 'usage', () => app.click('.bench-used'), "document.querySelector('.use-days, .usage')");
+  await opened(app, note, 'usage', () => app.click('.rail [data-tool="usage"]'), "document.querySelector('.use-days, .usage')");
   await close();
-  await opened(app, note, 'projects', () => app.click('[data-tool="projects"]'), "document.querySelector('.panel')?.textContent.includes('project-07')");
+  await opened(app, note, 'projects', () => app.click('.link[data-tool="projects"]'), "document.querySelector('.panel')?.textContent.includes('project-03')");
   await close();
 
   const all = [];
@@ -290,7 +294,7 @@ export async function many({ app, made, note }) {
   await typing(app, note, '60 tabs');
   // An answer in one of them, with all of these there.
   await say(app, 'load: answer 3');
-  await app.until("document.querySelector('.msg.note.live')");
+  await app.until("document.querySelector('.chat .turn-line')");
   const streaming = await app.during(() => sleep(5000));
   frames(note, 'stream with 60 tabs', streaming);
   note('stream with 60 tabs: thread at work, %', streaming.busy);
@@ -301,6 +305,7 @@ export async function changes({ app, made, note }) {
   muchChanged(made);
   await app.reload(keeps(made.project, []));
   await sleep(1000);
+  await begin(app);
   await say(app, 'load: turn 1');
   await app.until(shown('已处理第 1 处'));
   await ended(app);
@@ -344,6 +349,7 @@ export async function changes({ app, made, note }) {
 export async function terminal({ app, made, note }) {
   await app.reload(keeps(made.project, []));
   await sleep(1000);
+  await begin(app);
   await say(app, 'load: turn 1');
   await app.until(shown('已处理第 1 处'));
   await ended(app);
@@ -407,11 +413,10 @@ export async function aging({ app, made, note, opens = 200, turns: many = 400 })
   const then = await memory();
   told(`${String(opens)} sessions opened and closed`, then);
 
-  await app.click('.rail [data-rail="bench"]');
-  await sleep(300);
+  await begin(app);
   const turn = async (n) => {
     await say(app, `load: turn ${String(n)}`);
-    await app.until(`document.querySelector('.chat')?.textContent.includes('已处理第 ${String(n)} 处') && !document.querySelector('.msg.note.live')`);
+    await app.until(`document.querySelector('.chat')?.textContent.includes('已处理第 ${String(n)} 处') && !document.querySelector('.chat .turn-line')`);
   };
   for (let n = 1; n <= many; n += 1) await turn(n);
   told(`${String(many)} turns`, await memory());

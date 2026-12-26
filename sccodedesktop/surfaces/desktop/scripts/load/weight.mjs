@@ -33,13 +33,13 @@ async function say(app, words) {
   await app.link('Input.insertText', { text: words });
   await app.enter();
 }
-const begun = (app) => app.until("document.querySelector('.msg.note.live')");
-const ended = (app, ms = 60_000) => app.until("!document.querySelector('.msg.note.live') && !document.querySelector('.tab.on .dot.running')", ms);
+const begun = (app) => app.until("document.querySelector('.chat .turn-line')");
+const ended = (app, ms = 60_000) => app.until("!document.querySelector('.chat .turn-line') && !document.querySelector('.tab.on .dot.running')", ms);
 async function fresh(app) {
   const had = await app.ev("document.querySelectorAll('.tab-list .tab[data-session]').length");
-  await app.click('.rail [data-rail="bench"]');
-  await app.until("document.querySelector('.bench')");
-  await sleep(250);
+  await app.click('.tab-add');
+  await app.until("document.querySelector('.new-page')");
+  await sleep(300);
   await say(app, 'load: turn 1');
   await app.until(`document.querySelectorAll('.tab-list .tab[data-session]').length > ${String(had)}`);
   await app.until("document.querySelector('.chat')?.textContent.includes('已处理第 1 处')");
@@ -59,9 +59,9 @@ const PRINT = "yes 'src/auth/session.ts: warning, a line printed over and over 0
 
 async function open(app, id, words) {
   await app.key('k', { code: 'KeyK', keyCode: 75, modifiers: process.platform === 'darwin' ? 4 : 2 });
-  await app.until("document.querySelector('.find input')");
+  await app.until("document.querySelector('.ses-find input')");
   await app.link('Input.insertText', { text: words });
-  await app.until(`document.querySelector('.find .hit')?.textContent.includes(${JSON.stringify(words)})`);
+  await app.until(`document.querySelector('.ses .hist-row')?.textContent.includes(${JSON.stringify(words)})`);
   await app.enter();
   await app.until(`document.querySelector('.tab.on')?.dataset.session === '${id}' && document.querySelectorAll('.chat .msg').length > 0`);
   await app.escape();
@@ -185,7 +185,7 @@ export async function crew({ app, made, note }) {
   await stands(app, note, 'the same, the window hidden', { settle: 4000, seconds: 8 });
   await app.visible(true);
   await app.click(input);
-  for (let n = 0; n < 4 && (await app.ev("document.querySelector('.msg.note.live') !== null")); n += 1) {
+  for (let n = 0; n < 4 && (await app.ev("document.querySelector('.chat .turn-line') !== null")); n += 1) {
     await app.escape();
     await sleep(400);
   }
