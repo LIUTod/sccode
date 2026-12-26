@@ -134,6 +134,8 @@ export const terminals = {
   },
   async open(session: string, project: string, size?: { readonly cols: number; readonly rows: number }, cwd?: string): Promise<TerminalView | undefined> {
     const { shell } = terms.get().kept;
+    // A window just opened has not read which there are: without it the chosen one would be left out.
+    if (shell !== undefined) await terminals.shells();
     const known = shell !== undefined && terms.get().shells.some((one) => one.path === shell);
     const answer = await told({ kind: 'terminal-open', session, project, ...(known ? { shell } : {}), ...(cwd === undefined ? {} : { cwd }), ...size });
     return answer !== undefined && 'terminal' in answer ? answer.terminal : undefined;
