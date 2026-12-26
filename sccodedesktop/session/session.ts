@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { belongsTo, IN_TURN, rebuild, Unsure, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
+import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
@@ -21,8 +21,8 @@ import { aboutHand } from './about.ts';
 import { asideNews, judgeSkills, noticeSkills, writtenIn } from './aside.ts';
 import { places, Seat, type Places } from './atonce.ts';
 import { edgesOf } from './changes.ts';
-import { byHandNews, editing, keptChange, standingTurns, type Edit, type EditDone } from './byhand.ts';
-import { chainOf } from './undo.ts';
+import { byHandNews, editing, keptChange, type Edit, type EditDone } from './byhand.ts';
+import { chainOf, standingTurns } from './undo.ts';
 import { compositionOf, toldIn, type Composition, type Told } from './composition.ts';
 import { openCrew, type MemberNow, type MemberOf, type MemberView } from './crew.ts';
 import { canWaitUntil, cutOff, goesOnAt, goOnNews, notWritten } from './cutoff.ts';
@@ -55,6 +55,7 @@ import { openSnapshots, shared, takenIn, type Snapshots, type Taken } from './sn
 import { repositories, type Run } from './repository.ts';
 import { notCommitted, writtenHere } from './standby.ts';
 import { patience, turnsTo, type StandIn } from './standin.ts';
+import { forSpeaker, modelOf } from './speaker.ts';
 import { openSteps, type Steps } from './steps.ts';
 import { putBackNews, takingBack, type TakeBack, type TakenBack } from './takeback.ts';
 import { messageTokens, requestTokens, roughTokens } from './tokens.ts';
@@ -427,6 +428,23 @@ const quietly = async (work: Promise<unknown>): Promise<void> => {
     // What follows a turn (snapshots, history, the seed's trial) never keeps the session from going on.
   }
 };
+/** Each of a list as `make` gives it: of one that goes on from the last it was given, only what is new is made. */
+const onwards = <A, B>(make: (one: A) => B): ((list: readonly A[]) => readonly B[]) => {
+  let [was, its]: [readonly A[], readonly B[]] = [[], []];
+  return (list) => {
+    let same = 0;
+    while (same < was.length && was[same] === list[same]) same += 1;
+    if (same < was.length || same < list.length) [was, its] = [list, [...its.slice(0, same), ...list.slice(same).map((one) => make(one))]];
+    return its;
+  };
+};
+/** What the questions of a record took: after each, all of them so far. */
+const spending = along<{ readonly line: number; readonly sum: number }[]>(
+  () => [],
+  (all, line) => {
+    if (line.kind === 'model') all.push({ line: line.line, sum: (all.at(-1)?.sum ?? 0) + tokensOf(line) });
+  },
+);
 /** The library call a line is of; undefined for any other line. */
 const insideCall = (line: Line): string | undefined => {
   const call = line.kind === 'call' ? line.id : line.kind === 'gate' || line.kind === 'result' ? line.call : undefined;
@@ -445,9 +463,6 @@ const NOT_FROM_CODE: ReadonlySet<string> = new Set(['shell', 'python', 'seed', '
 const DECIDES_FIRST: ReadonlySet<string> = new Set(['shell', 'python', 'read', 'write', 'edit']);
 /** The hands that change files. */
 const WRITES: ReadonlySet<string> = new Set(['shell', 'python', 'write', 'edit']);
-
-/** Which model a `set model` names, without the thinking level it may add: `<connection> (<model>)`. */
-const modelOf = (label: unknown): string | undefined => (typeof label === 'string' ? label.replace(/ thinking=\S+$/, '') : undefined);
 
 /** `had`: its record, when it was read just before. Not in the setup, which stays as long as the session does. */
 export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
@@ -625,13 +640,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const write = (draft: Draft): Line => record({ ...draft, at: now().toISOString() } as Fact);
   const own = () => ({ lines: writer.lines(), torn: false, unknown: [], broken: [] });
   /** The context as the record gives it; a fork's goes on into the session it came from. */
-  const rebuildNow = (): Context => {
-    const { length } = writer.lines();
-    // It is only added to: read again when there is more of it.
-    if (standing?.length !== length) standing = { length, context: rebuild(own(), (other) => (existsSync(sessionFolder(setup.home, other).records) ? readRecord(sessionFolder(setup.home, other)) : undefined)) };
-    return standing.context;
-  };
-  let standing: { readonly length: number; readonly context: Context } | undefined;
+  const standing = rebuilding((other) => (existsSync(sessionFolder(setup.home, other).records) ? readRecord(sessionFolder(setup.home, other)) : undefined));
+  const rebuildNow = (): Context => standing(writer.lines());
 
   const settings = rebuildNow().settings;
   const kept = settings['permission'] as Mode | undefined;
@@ -937,7 +947,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * `messages`: the conversation as the one answering by then is to see it. `beside`: what the record says of a
    * question that is not the work's own.
    */
-  const askModel = async (request: Request, signal: AbortSignal, live: (event: ModelLive) => void, messages = (): readonly Message[] => rebuildFor().messages.map(located), beside: { readonly handoff?: true } = {}): Promise<Answer | Failure> => {
+  const askModel = async (request: Request, signal: AbortSignal, live: (event: ModelLive) => void, messages = messagesNow, beside: { readonly handoff?: true } = {}): Promise<Answer | Failure> => {
     const other = relieved === undefined ? setup.standIn?.() : undefined;
     if (other === undefined || other.label === speaking) {
       const outcome = await askNamed(model, request, signal, live);
@@ -1472,56 +1482,30 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
 
   /** Paths in `files/` as this computer finds them: a record keeps them relative to its session (a fork's carry its parent's). */
   const located = (message: Message): Message => {
+    const kept = (part: Part): part is Part & { readonly path: string } => (part.type === 'image' || part.type === 'file') && part.path.startsWith('files/');
+    if (!message.parts.some(kept)) return message;
     const dir = message.source.session === id || message.source.session === '' ? folder.dir : sessionFolder(setup.home, message.source.session).dir;
-    const locate = (part: Part): Part => ((part.type === 'image' || part.type === 'file') && part.path.startsWith('files/') ? { ...part, path: join(dir, part.path) } : part);
-    return { ...message, parts: message.parts.map(locate) } as Message;
+    return { ...message, parts: message.parts.map((part) => (kept(part) ? { ...part, path: join(dir, part.path) } : part)) } as Message;
   };
 
-  /**
-   * The record as the model answering now is to see it: another model's thinking taken out
-   * (its `opaque` is that service's signature, which no other accepts), and empty words with it; words left with
-   * nothing are left out. Who said what is on each line (`model`), or for older lines, the `set model` before them.
-   * So with the id a service gave a call (`given`): the `model` line of the answer the call came in says whose it is.
-   * `writing`: a handoff is being written from this line on, and what was said of it is in what is sent.
-   */
-  const forSpeaker = (lines: readonly Line[], to = speaking, writing = Infinity): Line[] => {
-    let before: string | undefined;
-    let answered: string | undefined;
-    const out: Line[] = [];
-    const said = (line: Line): Line => {
-      if (line.kind !== 'said' || line.handoff !== true || line.line < writing) return line;
-      const { handoff: _handoff, ...rest } = line;
-      return rest;
-    };
-    for (const line of lines) {
-      if (line.kind === 'set' && line.what === 'model') before = modelOf(line.to);
-      if (line.kind === 'model') answered = line.standIn?.by ?? line.asked ?? before;
-      if (line.kind === 'call' && line.given !== undefined && answered !== to) {
-        const { given: _given, ...rest } = line;
-        out.push(rest);
-        continue;
-      }
-      if (line.kind !== 'said' || line.who !== 'agent' || line.parts === undefined) {
-        out.push(said(line));
-        continue;
-      }
-      const by = line.model ?? before;
-      const other = to !== undefined && by !== undefined && by !== to;
-      const parts = line.parts.filter((part) => !(part.type === 'text' && part.text === '') && !(other && part.type === 'think'));
-      if (parts.length === line.parts.length) out.push(said(line));
-      else if (parts.length > 0) out.push(said({ ...line, parts }));
-    }
-    return out;
+  const readFor = (read: Read, to: string | undefined, writing?: number): Read => {
+    const each = forSpeaker(to, writing)();
+    return { ...read, lines: read.lines.flatMap((line) => each(line) ?? []) };
   };
   /** The context as a record gives it, for the model answering now or another: this session's, or one that goes on from it. */
-  const rebuildFor = (read: Read = own(), to = speaking, writing?: number) =>
-    rebuild({ ...read, lines: forSpeaker(read.lines, to, writing) }, (other) => {
-      if (other === id) return { ...own(), lines: forSpeaker(writer.lines(), to) };
-      const at = sessionFolder(setup.home, other);
-      if (!existsSync(at.records)) return undefined;
-      const read = readRecord(at);
-      return { ...read, lines: forSpeaker(read.lines, to) };
-    });
+  const rebuildFor = (read: Read = own(), to = speaking, writing?: number): Context => rebuild(readFor(read, to, writing), before(to));
+  /** What a record goes on from, as that model is to see it. */
+  const before = (to: string | undefined) => (other: string): Read | undefined => {
+    if (other === id) return readFor(own(), to);
+    const at = sessionFolder(setup.home, other);
+    return existsSync(at.records) ? readFor(readRecord(at), to) : undefined;
+  };
+  /** The conversation as the model answering now is sent it, before every question: gone on with from the last, begun anew for another model. */
+  let sent: { readonly to: string | undefined; readonly context: (lines: readonly Line[]) => Context; readonly messages: (from: readonly Message[]) => readonly Message[] } | undefined;
+  const messagesNow = (): readonly Message[] => {
+    if (sent === undefined || sent.to !== speaking) sent = { to: speaking, context: rebuilding(before(speaking), forSpeaker(speaking)), messages: onwards(located) };
+    return sent.messages(sent.context(writer.lines()).messages);
+  };
 
   /**
    * What the model was told as this stretch began: from the first question after the session
@@ -1569,7 +1553,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
     if (starts) toldNow(sections, writer.lines().length);
     if (full || first || rebuilt.system !== system || rebuilt.here !== here || added.length > 0 || removed.length > 0) rebuilt = rebuildNow();
-    return { system: rebuilt.system, here: rebuilt.here, tools: rebuilt.tools, messages: rebuildFor().messages.map(located) };
+    return { system: rebuilt.system, here: rebuilt.here, tools: rebuilt.tools, messages: messagesNow() };
   };
 
   /**
@@ -1605,10 +1589,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * in it): what the service last counted, and what was written since; where it counted nothing, the whole request by
    * its length.
    */
+  const sizes = onwards(messageTokens);
   const estimate = (): number => {
     const context = rebuildNow();
     const { messages, counted } = context;
-    return counted === undefined ? requestTokens(context) : Math.ceil(messages.slice(counted.upTo).reduce((sum, message) => sum + messageTokens(message), counted.tokens));
+    return counted === undefined ? requestTokens(context, sizes(messages).reduce((sum, size) => sum + size, 0)) : Math.ceil(messages.slice(counted.upTo).reduce((sum, message) => sum + messageTokens(message), counted.tokens));
   };
 
   /** No handoff came of the last request for one: the next is made when the conversation takes so many tokens. A service that answers that it does not fit is not waited for. */
@@ -1714,9 +1699,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
 
   /** When line `from` was written; empty: before the first. */
-  const momentOf = (from: number): string => writer.lines().findLast((line) => line.line <= from)?.at ?? '';
+  const momentOf = (from: number): string => writer.lines()[upTo(writer.lines(), from) - 1]?.at ?? '';
   /** Tokens this session's own questions spent after line `from`. */
-  const ownSince = (from: number): number => writer.lines().reduce((total, line) => (line.line > from && line.kind === 'model' ? total + tokensOf(line) : total), 0);
+  const ownSince = (from: number): number => {
+    const its = spending(writer.lines());
+    return (its.at(-1)?.sum ?? 0) - (its[upTo(its, from) - 1]?.sum ?? 0);
+  };
   /** What its members and the side questions asked of it spent from that moment on. */
   const besideSince = (from: number): number => (crew?.spentSince(momentOf(from)) ?? 0) + sidesSpentSince(setup.home, id, momentOf(from));
   /** Tokens spent since the budget was set, side questions counted in: the person's purse, not a goal's. */

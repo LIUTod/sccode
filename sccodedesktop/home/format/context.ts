@@ -68,6 +68,9 @@ interface Walk {
   readonly nested: readonly string[];
   readonly settings: Record<string, unknown>;
   readonly current: number;
+  /** Every turn begun, and the one that has no end yet. */
+  readonly turns: ReadonlyMap<number, Turn>;
+  readonly open?: number;
 }
 
 /** The turns of a record, the lines outside turns, and the turn it stands at. */
@@ -78,12 +81,12 @@ function walkOf(read: Read, upTo: number | undefined, problems: string[], before
   const turns = new Map<number, Turn>();
   const prelude: Line[] = [];
   const settings: Record<string, unknown> = {};
-  let open: Turn | undefined;
+  let open: (Turn & { readonly n: number }) | undefined;
   let current = 0;
   for (const line of lines) {
     switch (line.kind) {
       case 'turn-start': {
-        open = { after: line.after, lines: [line] };
+        open = { n: line.n, after: line.after, lines: [line] };
         if (turns.has(line.n)) problems.push(`turn ${String(line.n)} started twice (line ${String(line.line)})`);
         turns.set(line.n, open);
         current = line.n;
@@ -117,12 +120,13 @@ function walkOf(read: Read, upTo: number | undefined, problems: string[], before
       break;
     }
     seen.add(n);
-    chain.unshift(n);
+    chain.push(n);
     n = turn.after;
   }
+  chain.reverse();
   // A fork with a line takes the turn it forked in only up to that line (the step that forked it is not part of it).
   const items = [...prelude, ...chain.flatMap((n) => (turns.get(n)?.lines ?? []).filter((line) => before === undefined || n !== upTo || line.line < before))];
-  return { id, items, nested: lines.flatMap((line) => (line.kind === 'call' && line.parent !== undefined ? [line.id] : [])), settings, current };
+  return { id, items, nested: lines.flatMap((line) => (line.kind === 'call' && line.parent !== undefined ? [line.id] : [])), settings, current, turns, ...(open === undefined ? {} : { open: open.n }) };
 }
 
 const partsOf = (line: { readonly text?: string; readonly parts?: readonly Part[]; readonly file?: string }): Part[] => {
@@ -131,65 +135,61 @@ const partsOf = (line: { readonly text?: string; readonly parts?: readonly Part[
   return parts;
 };
 
-/**
- * The context at the turn the record stands at (or, for a fork's parent, after turn `upTo`). `load` reads the
- * session a fork came from; without it, a fork's context starts at the fork.
- */
-export function rebuild(read: Read, load?: Loader, upTo?: number): Context {
-  const problems: string[] = [];
-  const walks: Walk[] = [];
-  // A fork continues its parent's chain: walk up through `from` and read the oldest first.
-  let read_: Read | undefined = read;
-  let at = upTo;
-  let before: number | undefined;
-  const visited = new Set<string>();
-  while (read_ !== undefined) {
-    const walk = walkOf(read_, at, problems, before);
-    walks.unshift(walk);
-    const head = read_.lines[0];
-    const from = head?.kind === 'session' ? head.from : null;
-    if (from === null || !('session' in from)) break;
-    if (visited.has(from.session) || load === undefined) {
-      if (load !== undefined) problems.push(`session ${from.session} forks from itself`);
-      break;
-    }
-    visited.add(walk.id);
-    read_ = load(from.session);
-    if (read_ === undefined) problems.push(`session ${from.session}, which this one forked from, could not be read`);
-    at = from.turn;
-    before = from.line;
-  }
+/** The conversation as it is read, line by line. */
+interface Reading {
+  /** Calls made from inside another: recorded, never sent; their gates and results are skipped too. */
+  readonly nested: Set<string>;
+  readonly settings: Record<string, unknown>;
+  /** Whether a result of this call was read as the model's own: it was not known to be of a nested one. */
+  answered(call: string): boolean;
+  /** Whether this line is something of the conversation: not so of a gate, a snapshot, or what a script called. */
+  tells(line: Line): boolean;
+  take(session: string, line: Line): void;
+  /** The context as it stands, `current` the turn it stands at. What is read after this changes nothing in it. */
+  now(current: number, before: readonly string[]): Context;
+}
 
+function reading(): Reading {
   let system = '';
   let here = '';
   let tools: ToolDeclaration[] = [];
   let messages: Message[] = [];
   let forgot: Source | undefined;
-  let counted: { tokens: number; upTo: number } | undefined;
+  let counted: { readonly tokens: number; readonly upTo: number } | undefined;
+  const problems: string[] = [];
   const settings: Record<string, unknown> = {};
-  /** Nested calls (made from inside another call): recorded, never sent; their gates and results are skipped too. */
-  const nested = new Set(walks.flatMap((walk) => walk.nested));
+  const nested = new Set<string>();
+  const answered = new Set<string>();
   /** The model's message of the step being read, while its calls wait for their results. */
   let step: { message: Extract<Message, { role: 'assistant' }>; results: Map<string, Extract<Message, { role: 'tool' }>> } | undefined;
 
   /** The step's results go right after its calls, in the calls' order (section 2.3); a missing one is marked lost. */
-  const closeStep = (): void => {
+  const endStep = (to: Message[], wrong: string[]): void => {
     if (step === undefined) return;
     for (const call of step.message.calls) {
       const result = step.results.get(call.id);
-      if (result !== undefined) messages.push(result);
+      if (result !== undefined) to.push(result);
       else {
-        messages.push({ role: 'tool', call: call.id, ok: false, parts: [{ type: 'text', text: LOST_RESULT }], source: step.message.source });
-        problems.push(`call ${call.id} has no result`);
+        to.push({ role: 'tool', call: call.id, ok: false, parts: [{ type: 'text', text: LOST_RESULT }], source: step.message.source });
+        wrong.push(`call ${call.id} has no result`);
       }
     }
+  };
+  const closeStep = (): void => {
+    endStep(messages, problems);
     step = undefined;
   };
 
-  for (const walk of walks) {
-    Object.assign(settings, walk.settings);
-    for (const line of walk.items) {
-      const source = { session: walk.id, line: line.line };
+  return {
+    nested,
+    settings,
+    answered: (call) => answered.has(call),
+    tells(line) {
+      if (line.kind === 'call') return line.parent === undefined;
+      return line.kind === 'result' ? !nested.has(line.call) : line.kind === 'shown' || line.kind === 'model' || line.kind === 'said' || line.kind === 'forgot';
+    },
+    take(session, line) {
+      const source = { session, line: line.line };
       switch (line.kind) {
         case 'shown':
           if (line.system !== undefined) system = line.system;
@@ -235,6 +235,7 @@ export function rebuild(read: Read, load?: Loader, upTo?: number): Context {
         }
         case 'result': {
           if (nested.has(line.call)) break;
+          answered.add(line.call);
           const result = { role: 'tool' as const, call: line.call, ok: line.ok, parts: partsOf(line), source };
           if (step?.message.calls.some((call) => call.id === line.call) === true) step.results.set(line.call, result);
           else problems.push(`result for ${line.call} (line ${String(line.line)}) has no call in this step`);
@@ -243,7 +244,7 @@ export function rebuild(read: Read, load?: Loader, upTo?: number): Context {
         case 'forgot': {
           closeStep();
           // A forgot in a session this one forked from applies too: the parent's context had it at the fork.
-          const kept = messages.filter((message) => message.source.session === walk.id && message.source.line >= line.keep_from);
+          const kept = messages.filter((message) => message.source.session === session && message.source.line >= line.keep_from);
           // A result kept without its call cannot be sent: the tail starts after it.
           const calls = new Set(kept.flatMap((message) => (message.role === 'assistant' ? message.calls.map((call) => call.id) : [])));
           const whole = kept.filter((message) => message.role !== 'tool' || calls.has(message.call));
@@ -258,11 +259,120 @@ export function rebuild(read: Read, load?: Loader, upTo?: number): Context {
           // gate, turn-start, turn-end: structure, not context.
           break;
       }
+    },
+    now(current, before) {
+      const [all, wrong] = [[...messages], [...before, ...problems]];
+      // The step stays open: its results may still come.
+      endStep(all, wrong);
+      // The answer it counted is the message after.
+      const its = counted !== undefined && all[counted.upTo]?.role === 'assistant' ? { ...counted, upTo: counted.upTo + 1 } : counted;
+      return { system, here, tools, messages: all, current, ...(forgot === undefined ? {} : { forgot }), ...(its === undefined ? {} : { counted: its }), settings: { ...settings }, problems: wrong };
+    },
+  };
+}
+
+/** A record read from its beginning, with those it goes on from; `last`: its own walk, `problems`: what was wrong with the turns. */
+function readAll(read: Read, load: Loader | undefined, upTo: number | undefined): { readonly its: Reading; readonly last: Walk; readonly problems: readonly string[] } {
+  const problems: string[] = [];
+  const walks: Walk[] = [];
+  // A fork continues its parent's chain: walk up through `from` and read the oldest first.
+  let read_: Read | undefined = read;
+  let at = upTo;
+  let before: number | undefined;
+  const visited = new Set<string>();
+  while (read_ !== undefined) {
+    const walk = walkOf(read_, at, problems, before);
+    walks.unshift(walk);
+    const head = read_.lines[0];
+    const from = head?.kind === 'session' ? head.from : null;
+    if (from === null || !('session' in from)) break;
+    if (visited.has(from.session) || load === undefined) {
+      if (load !== undefined) problems.push(`session ${from.session} forks from itself`);
+      break;
     }
+    visited.add(walk.id);
+    read_ = load(from.session);
+    if (read_ === undefined) problems.push(`session ${from.session}, which this one forked from, could not be read`);
+    at = from.turn;
+    before = from.line;
   }
-  closeStep();
-  // The answer it counted is the message after.
-  if (messages[counted?.upTo ?? Infinity]?.role === 'assistant') counted!.upTo += 1;
-  const current = walks.at(-1)?.current ?? 0;
-  return { system, here, tools, messages, current, ...(forgot === undefined ? {} : { forgot }), ...(counted === undefined ? {} : { counted }), settings, problems };
+  const its = reading();
+  for (const walk of walks) for (const call of walk.nested) its.nested.add(call);
+  for (const walk of walks) {
+    Object.assign(its.settings, walk.settings);
+    for (const line of walk.items) its.take(walk.id, line);
+  }
+  return { its, last: walks.at(-1)!, problems };
+}
+
+/**
+ * The context at the turn the record stands at (or, for a fork's parent, after turn `upTo`). `load` reads the
+ * session a fork came from; without it, a fork's context starts at the fork.
+ */
+export function rebuild(read: Read, load?: Loader, upTo?: number): Context {
+  const { its, last, problems } = readAll(read, load, upTo);
+  return its.now(last.current, problems);
+}
+
+/**
+ * The same for a record at work, asked for before every question: each time it goes on from what it had read, and gives
+ * what `rebuild` gives. Read from its beginning again where a line changes what came before it: an undo, a turn that
+ * goes on from another than the last, words written outside any turn; and all along when its turns do not hold together.
+ * `as`: how a line is to be read, undefined for not at all; begun anew with every reading from the beginning.
+ */
+export function rebuilding(load?: Loader, as: () => (line: Line) => Line | undefined = () => (line) => line): (lines: readonly Line[]) => Context {
+  let had: { readonly lines: readonly Line[]; read: number; readonly each: (line: Line) => Line | undefined; readonly its: Reading; readonly id: string; readonly turns: Set<number>; open: number | undefined; current: number; readonly problems: readonly string[]; context: Context } | undefined;
+
+  /** Reads one more line; false where it cannot be gone on from. */
+  const goOn = (one: NonNullable<typeof had>, line: Line): boolean => {
+    switch (line.kind) {
+      case 'session':
+        return true;
+      case 'undo':
+        return false;
+      case 'set':
+        one.its.settings[line.what] = line.to;
+        return true;
+      case 'turn-start':
+        if (line.after !== one.current || line.n === 0 || one.turns.has(line.n)) return false;
+        one.turns.add(line.n);
+        one.open = one.current = line.n;
+        return true;
+      case 'turn-end':
+        one.open = undefined;
+        return true;
+      default:
+        if (line.kind === 'call' && line.parent !== undefined) {
+          if (one.its.answered(line.id)) return false;
+          one.its.nested.add(line.id);
+        }
+        if (!one.its.tells(line)) return true;
+        // Outside a turn it comes before all of them; in one that was gone back from, it is not in the conversation.
+        if (one.open === undefined || one.open !== one.current) return false;
+        one.its.take(one.id, line);
+        return true;
+    }
+  };
+
+  return (lines) => {
+    if (had !== undefined && had.lines === lines && had.read === lines.length) return had.context;
+    if (had !== undefined && had.lines === lines && had.read > 0 && had.read < lines.length && had.problems.length === 0) {
+      const one = had;
+      const whole = (): boolean => {
+        for (; one.read < lines.length; one.read += 1) {
+          const line = one.each(lines[one.read]!);
+          if (line !== undefined && !goOn(one, line)) return false;
+        }
+        return true;
+      };
+      if (whole()) {
+        one.context = one.its.now(one.current, one.problems);
+        return one.context;
+      }
+    }
+    const each = as();
+    const { its, last, problems } = readAll({ lines: lines.flatMap((line) => each(line) ?? []), torn: false, unknown: [], broken: [] }, load, undefined);
+    had = { lines, read: lines.length, each, its, id: last.id, turns: new Set(last.turns.keys()), open: last.open, current: last.current, problems, context: its.now(last.current, problems) };
+    return had.context;
+  };
 }

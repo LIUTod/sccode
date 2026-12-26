@@ -13,16 +13,16 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
-import type { Line, SessionFact } from '@sccode/home/format';
+import { along, type Line, type SessionFact } from '@sccode/home/format';
 import { linksIn, linkText, nestedOf, passingBy, renameOver, STAGED, type Home } from '@sccode/home/store';
 import { inside, real } from '@sccode/hands';
 
-import { standingTurns } from './byhand.ts';
 import { foundAt } from './fileside.ts';
 import { LOOK, LOOK_ENV, oneAtATime, oneThread, passingOver } from './gitlook.ts';
 import { onlyHere, REMADE, unlinked, type OnlyHere } from './onlyhere.ts';
 import type { Unknown } from './programs.ts';
 import type { Ran, Run } from './repository.ts';
+import { lastTold } from './undo.ts';
 
 export interface Copy {
   readonly id: string;
@@ -168,23 +168,19 @@ export interface CopyNote {
   /** Where the copy was, for a session that never worked in it. */
   readonly folder?: string;
 }
-export const lastNote = (lines: readonly Line[]): CopyNote | undefined => {
-  const last = lines.findLast((line) => line.kind === 'set' && line.what === 'copy');
-  return last?.kind === 'set' ? (last.to as CopyNote) : undefined;
-};
+const notesIn = along<{ last?: { readonly line: number; readonly note: CopyNote } }>(
+  () => ({}),
+  (seen, line) => {
+    if (line.kind === 'set' && line.what === 'copy') seen.last = { line: line.line, note: line.to as CopyNote };
+  },
+);
+export const lastNote = (lines: readonly Line[]): CopyNote | undefined => notesIn(lines).last?.note;
 const NEWS = 'The project\'s copy: ';
 /** What the model is told of it before its next question, once. */
 export function copyNews(lines: readonly Line[], project: string): string | undefined {
-  const at = lines.findLastIndex((line) => line.kind === 'set' && line.what === 'copy');
-  if (at < 0) return undefined;
-  const branch = standingTurns(lines);
-  let turn = 0;
-  for (const line of lines) {
-    if (line.kind === 'turn-start') turn = line.n;
-    else if (line.kind === 'undo') turn = line.to;
-    else if (line.kind === 'said' && line.who === 'app' && line.line > lines[at]!.line && branch.has(turn) && line.text?.includes(NEWS) === true) return undefined;
-  }
-  const { state, branch: name, files, lost, folder } = lastNote(lines)!;
+  const { last } = notesIn(lines);
+  if (last === undefined || (lastTold(lines, NEWS) ?? -1) > last.line) return undefined;
+  const { state, branch: name, files, lost, folder } = last.note;
   const over = [
     ...(files === undefined ? [] : [`the person brought its changes to the project, not committed (${String(files)} ${files === 1 ? 'file' : 'files'})`]),
     ...(name === undefined ? [] : [`the person made its work the branch ${name} of the project`]),

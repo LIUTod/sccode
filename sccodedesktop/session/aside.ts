@@ -23,7 +23,7 @@ import type { Line } from '@sccode/home/format';
 import { growthNow, keepGrowth, localZone, readGrowth, type Against, type AsideLine, type History, type Home, type TurnCount, type Version } from '@sccode/home/store';
 import { brokenSince, clearlyWorse, LEAST_USES, MOST_OTHERS, noLongerWorks } from '@sccode/ruler/skills';
 
-import { standingTurns } from './byhand.ts';
+import { programSaid, standingTurns } from './undo.ts';
 import { dayIn } from './clock.ts';
 import { holdsKey } from './notes.ts';
 import { against, countOf, judged, personTurns, skillsRan, skillsWritten, type Ran, type Wrote } from './turns.ts';
@@ -247,13 +247,7 @@ export function asideNews(home: Home, lines: readonly Line[]): string | undefine
   if (aside.size === 0) return undefined;
   const began = lines[0]?.at ?? '';
   const branch = standingTurns(lines);
-  let turn = 0;
-  const told: string[] = [];
-  for (const line of lines) {
-    if (line.kind === 'turn-start') turn = line.n;
-    else if (line.kind === 'undo') turn = line.to;
-    else if (line.kind === 'said' && line.who === 'app' && branch.has(turn)) told.push(line.text ?? '');
-  }
+  const told = programSaid(lines).said.flatMap((one) => (branch.has(one.turn) ? [one.text] : []));
   const news = [...aside.values()].flatMap((line) => {
     if (line.at <= began) return [];
     const at = `${line.at.slice(0, 16).replace('T', ' ')} UTC`;

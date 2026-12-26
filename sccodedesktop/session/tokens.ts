@@ -22,8 +22,8 @@ export function messageTokens(message: Message): number {
   return size;
 }
 
-/** A whole request, near enough: what the model is told, its tools, the conversation. */
-export const requestTokens = ({ system, here = '', tools, messages }: Pick<Context, 'system' | 'tools' | 'messages'> & { readonly here?: string }): number => Math.ceil(roughTokens(system) + roughTokens(here) + roughTokens(JSON.stringify(tools)) + messages.reduce((sum, message) => sum + messageTokens(message), 0));
+/** A whole request, near enough: what the model is told, its tools, the conversation (`talk`, where it is known). */
+export const requestTokens = ({ system, here = '', tools, messages }: Pick<Context, 'system' | 'tools' | 'messages'> & { readonly here?: string }, talk = messages.reduce((sum, message) => sum + messageTokens(message), 0)): number => Math.ceil(roughTokens(system) + roughTokens(here) + roughTokens(JSON.stringify(tools)) + talk);
 
 const unsaid = (cost: Cost): boolean => cost.in === undefined && cost.out === undefined && cost.cacheRead === undefined && cost.cacheWrite === undefined;
 

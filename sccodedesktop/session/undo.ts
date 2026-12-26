@@ -8,7 +8,7 @@
  * record, and cannot be put back.
  */
 
-import type { Change, Line, RestoreFact } from '@sccode/home/format';
+import { along, type Change, type Line, type RestoreFact } from '@sccode/home/format';
 
 export interface Step {
   readonly path: string;
@@ -18,22 +18,56 @@ export interface Step {
   readonly now?: string;
 }
 
-/** The turns from `n` back to the start, along `after`. */
-export function chainOf(lines: readonly Line[], n: number): number[] {
-  const after = new Map<number, number>();
-  for (const line of lines) if (line.kind === 'turn-start') after.set(line.n, line.after);
-  const chain: number[] = [];
-  for (let at: number | undefined = n; at !== undefined && at !== 0; at = after.get(at)) {
-    if (chain.includes(at)) break;
-    chain.push(at);
-  }
+/** Which turn each goes on from, where the record stands, and the turns on that branch once they were asked for. */
+interface Tree {
+  readonly after: Map<number, number>;
+  stands: number;
+  on: Set<number> | undefined;
+}
+const treeOf = along<Tree>(
+  () => ({ after: new Map(), stands: 0, on: undefined }),
+  (tree, line) => {
+    if (line.kind === 'turn-start') {
+      // The next of the branch it stands on is that branch and one more.
+      if (line.after === tree.stands && !tree.after.has(line.n) && tree.on?.has(line.n) === false) tree.on.add(line.n);
+      else tree.on = undefined;
+      tree.after.set(line.n, line.after);
+      tree.stands = line.n;
+    } else if (line.kind === 'undo') [tree.stands, tree.on] = [line.to, undefined];
+  },
+);
+
+/** The turns from `n` back to the start, along `after`: which each goes on from. */
+export function backFrom(after: ReadonlyMap<number, number>, n: number): Set<number> {
+  const chain = new Set<number>();
+  for (let at: number | undefined = n; at !== undefined && at !== 0 && !chain.has(at); at = after.get(at)) chain.add(at);
   return chain;
 }
+/** The turns from `n` back to the start. */
+export const chainOf = (lines: readonly Line[], n: number): number[] => [...backFrom(treeOf(lines).after, n)];
 
 /** The turn a record stands at: the last one begun, or where the last undo went back to. */
-export function standsAt(lines: readonly Line[]): number {
-  const last = lines.findLast((line) => line.kind === 'turn-start' || line.kind === 'undo');
-  return last?.kind === 'turn-start' ? last.n : last?.kind === 'undo' ? last.to : 0;
+export const standsAt = (lines: readonly Line[]): number => treeOf(lines).stands;
+
+/** The turns the conversation stands on, 0 (before any) with them. As the record is now: not to be kept. */
+export function standingTurns(lines: readonly Line[]): ReadonlySet<number> {
+  const tree = treeOf(lines);
+  return (tree.on ??= new Set([0, ...backFrom(tree.after, tree.stands)]));
+}
+
+/** What the program itself said in a record, each with the turn it stands in. */
+export const programSaid = along<{ turn: number; readonly said: { readonly turn: number; readonly line: number; readonly text: string }[] }>(
+  () => ({ turn: 0, said: [] }),
+  (seen, line) => {
+    if (line.kind === 'turn-start') seen.turn = line.n;
+    else if (line.kind === 'undo') seen.turn = line.to;
+    else if (line.kind === 'said' && line.who === 'app') seen.said.push({ turn: seen.turn, line: line.line, text: line.text ?? '' });
+  },
+);
+/** The last line on which the program told the model something with these words in it, on the branch the record stands on. */
+export function lastTold(lines: readonly Line[], words: string): number | undefined {
+  const here = standingTurns(lines);
+  return programSaid(lines).said.findLast((one) => here.has(one.turn) && one.text.includes(words))?.line;
 }
 
 /** Every change the file hands recorded, with the turn it was made in, in the order made. */
@@ -51,22 +85,25 @@ export function recordedChanges(lines: readonly Line[]): { readonly turn: number
 
 /** The turns an undo from `from` to `to` passes through: back along this branch, then forward along the other. */
 export function turnsBetween(lines: readonly Line[], from: number, to: number): number[] {
-  const here = chainOf(lines, from);
-  const there = chainOf(lines, to);
-  return [...here.filter((turn) => !there.includes(turn)), ...there.filter((turn) => !here.includes(turn))];
+  const { after } = treeOf(lines);
+  const [here, there] = [backFrom(after, from), backFrom(after, to)];
+  return [...[...here].filter((turn) => !there.has(turn)), ...[...there].filter((turn) => !here.has(turn))];
 }
 
+const restoresIn = along<{ turn: number; readonly found: { readonly turn: number; readonly line: RestoreFact & { readonly line: number } }[] }>(
+  () => ({ turn: 0, found: [] }),
+  (seen, line) => {
+    if (line.kind === 'turn-start') seen.turn = line.n;
+    else if (line.kind === 'undo') seen.turn = line.to;
+    else if (line.kind === 'restore') seen.found.push({ turn: seen.turn, line });
+  },
+);
 /** Files the person put back (`takeback.ts`), on the branch the record stands on, in the order made. */
-export function restoresOn(lines: readonly Line[], stands: number = standsAt(lines)): (RestoreFact & { readonly line: number })[] {
-  const here = new Set([0, ...chainOf(lines, stands)]);
-  let at = 0;
-  const found: (RestoreFact & { readonly line: number })[] = [];
-  for (const line of lines) {
-    if (line.kind === 'turn-start') at = line.n;
-    else if (line.kind === 'undo') at = line.to;
-    else if (line.kind === 'restore' && here.has(at)) found.push(line);
-  }
-  return found;
+export function restoresOn(lines: readonly Line[], stands?: number): (RestoreFact & { readonly line: number })[] {
+  const { found } = restoresIn(lines);
+  if (found.length === 0) return [];
+  const here = stands === undefined ? standingTurns(lines) : new Set([0, ...chainOf(lines, stands)]);
+  return found.flatMap(({ turn, line }) => (here.has(turn) ? [line] : []));
 }
 
 /** What several of them came to, each file once; one that was put back and then again as it was is not among them. */

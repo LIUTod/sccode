@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import type { Change, Line } from '@sccode/home/format';
+import { along, type Change, type Line } from '@sccode/home/format';
 import { holderOf } from '@sccode/home/within';
 import { hashOf, identities, inside, keep, oneAtATime, readable, readRegular, real, writeVerdict } from '@sccode/hands';
 
@@ -19,6 +19,7 @@ import { putInPlace, type Restoring } from './restore.ts';
 import { textIn } from '@sccode/hands/encoding';
 import { editable, written } from './textbytes.ts';
 import { toEdit } from './textfile.ts';
+import { lastTold } from './undo.ts';
 
 export interface Edit {
   /** The file's own path, or from the project. */
@@ -94,18 +95,18 @@ interface ByHand {
   readonly inside: boolean;
   readonly change: Change;
 }
-function editsOf(lines: readonly Line[]): ByHand[] {
-  const found: ByHand[] = [];
-  let turn = 0;
-  let open = false;
-  for (const line of lines) {
-    if (line.kind === 'turn-start') [turn, open] = [line.n, true];
-    else if (line.kind === 'turn-end') open = false;
-    else if (line.kind === 'undo') turn = line.to;
-    else if (line.kind === 'edit') for (const change of line.changed) found.push({ line: line.line, turn, inside: open, change });
-  }
-  return found;
-}
+const editsIn = along<{ turn: number; open: boolean; readonly found: ByHand[]; readonly undone: { readonly line: number; readonly restored: readonly string[] }[] }>(
+  () => ({ turn: 0, open: false, found: [], undone: [] }),
+  (seen, line) => {
+    if (line.kind === 'turn-start') [seen.turn, seen.open] = [line.n, true];
+    else if (line.kind === 'turn-end') seen.open = false;
+    else if (line.kind === 'undo') {
+      seen.turn = line.to;
+      if (line.restored !== undefined) seen.undone.push({ line: line.line, restored: line.restored });
+    } else if (line.kind === 'edit') for (const change of line.changed) seen.found.push({ line: line.line, turn: seen.turn, inside: seen.open, change });
+  },
+);
+const editsOf = (lines: readonly Line[]): readonly ByHand[] => editsIn(lines).found;
 /** Each file once: as it was before the person first changed it, and as they last left it; one that came back to what it was is not among them. */
 function joined(edits: readonly ByHand[]): Change[] {
   const files = new Map<string, Change>();
@@ -137,42 +138,16 @@ const MOST_PLACES = 6;
 
 /** What the model is told before its next question, once: the files the person changed since it was last told, and at which lines. */
 export function byHandNews(lines: readonly Line[], folder: string): string | undefined {
-  const last = lines.findLastIndex((line) => line.kind === 'edit');
-  if (last < 0) return undefined;
+  const { found, undone } = editsIn(lines);
+  if (found.length === 0) return undefined;
   // Told on this branch: what was said in turns undone since, the model does not have.
-  let [told, turn] = [-1, 0];
-  const branch = standingTurns(lines);
-  for (const line of lines) {
-    if (line.kind === 'turn-start') turn = line.n;
-    else if (line.kind === 'undo') turn = line.to;
-    else if (line.kind === 'said' && line.who === 'app' && branch.has(turn) && line.text?.includes(NEWS) === true) told = line.line;
-  }
-  if (told > lines[last]!.line) return undefined;
-  const fresh = editsOf(lines).filter(
-    (edit) =>
-      edit.line > told &&
-      // An undo put it back since: it does not hold what they wrote.
-      !lines.some((line) => line.kind === 'undo' && line.line > edit.line && line.restored?.includes(edit.change.path) === true),
-  );
+  const told = lastTold(lines, NEWS) ?? -1;
+  // An undo put it back since: it does not hold what they wrote.
+  const fresh = found.filter((edit) => edit.line > told && !undone.some((undo) => undo.line > edit.line && undo.restored.includes(edit.change.path)));
   const files = joined(fresh);
   if (files.length === 0) return undefined;
   const said = files.slice(0, MOST_TOLD).map((change) => `${change.path}${placesOf(change, folder)}`);
   return `${NEWS}${said.join(', ')}${files.length > MOST_TOLD ? `, and ${String(files.length - MOST_TOLD)} more` : ''}.`;
-}
-
-/** The turns the conversation stands on. */
-export function standingTurns(lines: readonly Line[]): ReadonlySet<number> {
-  const after = new Map<number, number>();
-  let stands = 0;
-  for (const line of lines) {
-    if (line.kind === 'turn-start') {
-      after.set(line.n, line.after);
-      stands = line.n;
-    } else if (line.kind === 'undo') stands = line.to;
-  }
-  const on = new Set([0]);
-  for (let at: number | undefined = stands; at !== undefined && !on.has(at); at = after.get(at)) on.add(at);
-  return on;
 }
 
 function placesOf({ before, after }: Change, folder: string): string {

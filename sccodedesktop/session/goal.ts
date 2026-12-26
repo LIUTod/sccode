@@ -4,11 +4,11 @@
  * `goal.blocked`); the program only keeps to the budget, and pauses when the person stops a turn or a turn fails.
  */
 
-import { mends, tokensOf, type Line } from '@sccode/home/format';
+import { mends, tokensOf, upTo, type Line } from '@sccode/home/format';
 import type { Decision, Lock } from '@sccode/hands';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
-import { chainOf, standsAt } from './undo.ts';
+import { standingTurns } from './undo.ts';
 
 /** At least one of them. Minutes count the time turns of the goal ran, not the time between them nor what a model service was out of reach. */
 export interface GoalBudget {
@@ -110,8 +110,8 @@ export function used(goal: Goal, lines: readonly Line[], beside: (from: string, 
   let turn: { readonly n: number; readonly at: string; its: boolean } | undefined;
   /** When it was last at work: a turn cut off by a crash was over then, not when its record was mended. */
   let seen = '';
-  for (const line of lines) {
-    if (line.line <= goal.from) continue;
+  for (let i = upTo(lines, goal.from); i < lines.length; i += 1) {
+    const line = lines[i]!;
     if (!mends(line)) seen = line.at;
     if (line.kind === 'set' && line.what === 'goal') {
       works = goalOf(line.to)?.state === 'active';
@@ -139,7 +139,7 @@ export function used(goal: Goal, lines: readonly Line[], beside: (from: string, 
   }
   if (turn?.its === true && now !== undefined) ms += Math.max(0, now - Date.parse(turn.at));
   if (since !== undefined) tokens += beside(since);
-  const stand = new Set(chainOf(lines, standsAt(lines)));
+  const stand = standingTurns(lines);
   const there = turns.filter(({ n }) => stand.has(n));
   const first = there.findIndex(({ own }) => own);
   const its = first < 0 ? [] : there.slice(first).map(({ n }) => n);

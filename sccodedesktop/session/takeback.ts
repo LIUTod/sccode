@@ -22,7 +22,7 @@ import { gitProgram, linkText, LOOK, LOOK_ENV } from './gitlook.ts';
 import { OTHER_CASE, otherAt, putInPlace, relinked, removed, rootsOf, type KeptReason, type Restoring } from './restore.ts';
 import { exec, link } from './snapshot.ts';
 import { replaced, type Stretch } from './stretch.ts';
-import { restoresOn, standsAt, together, turnsBetween } from './undo.ts';
+import { lastTold, restoresOn, standsAt, together, turnsBetween } from './undo.ts';
 
 export type { Stretch } from './stretch.ts';
 
@@ -222,15 +222,10 @@ const MOST_TOLD = 20;
 
 /** What the model is told before its next question, once: the files put back since it was last told. */
 export function putBackNews(lines: readonly Line[]): string | undefined {
-  const here = new Set([0, ...turnsBetween(lines, standsAt(lines), 0)]);
-  let at = 0;
-  let told = 0;
-  for (const line of lines) {
-    if (line.kind === 'turn-start') at = line.n;
-    else if (line.kind === 'undo') at = line.to;
-    else if (line.kind === 'said' && line.who === 'app' && here.has(at) && line.text?.includes(NEWS) === true) told = line.line;
-  }
-  const files = together(restoresOn(lines).filter((restore) => restore.line > told));
+  const restores = restoresOn(lines);
+  if (restores.length === 0) return undefined;
+  const told = lastTold(lines, NEWS) ?? 0;
+  const files = together(restores.filter((restore) => restore.line > told));
   if (files.length === 0) return undefined;
   const said = files.slice(0, MOST_TOLD).map((file) => `${file.path}${file.after === undefined ? ' (removed)' : file.part ? ' (part of it)' : ''}`);
   return `${NEWS}${said.join(', ')}${files.length > MOST_TOLD ? `, and ${String(files.length - MOST_TOLD)} more` : ''}.`;

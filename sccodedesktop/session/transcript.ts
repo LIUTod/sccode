@@ -13,7 +13,7 @@ import { mends, tokensOf, type Change, type FailureKind, type Line, type Part, t
 import { isCutWords } from '@sccode/kernel';
 
 import { HANDOFF_SMALLER, handoffRequest } from './handoff.ts';
-import { restoresOn, together } from './undo.ts';
+import { backFrom, restoresOn, together } from './undo.ts';
 
 export { tokensOf };
 
@@ -128,11 +128,7 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 export const partsOf = (line: { readonly text?: string; readonly parts?: readonly Part[] }): Part[] => (line.parts !== undefined ? [...line.parts] : line.text !== undefined ? [{ type: 'text', text: line.text }] : []);
 
 /** The turns from `n` back to the start, along `after`, oldest first. */
-function chainOf(after: ReadonlyMap<number, number>, n: number): number[] {
-  const chain: number[] = [];
-  for (let at: number | undefined = n; at !== undefined && at !== 0 && !chain.includes(at); at = after.get(at)) chain.unshift(at);
-  return chain;
-}
+const chainOf = (after: ReadonlyMap<number, number>, n: number): number[] => [...backFrom(after, n)].reverse();
 
 /**
  * `standsAt`: the turn to read the conversation as standing at, instead of where the record stands now: a fork's
@@ -285,7 +281,8 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
         // The turns it left out: on the branch it stood on, after the turn it went back to.
         const there = chainOf(after, line.to);
         const here = chainOf(after, standing);
-        undos.push({ afterTurn: 0, from: standing, to: line.to, left: here.filter((n) => !there.includes(n)), returned: there.filter((n) => !here.includes(n)), restored: line.restored ?? [], kept: line.kept ?? [], line: line.line });
+        const [was, left] = [new Set(there), new Set(here)];
+        undos.push({ afterTurn: 0, from: standing, to: line.to, left: here.filter((n) => !was.has(n)), returned: there.filter((n) => !left.has(n)), restored: line.restored ?? [], kept: line.kept ?? [], line: line.line });
         standing = line.to;
         break;
       }
@@ -299,7 +296,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
   const shown = chainOf(after, current);
   const startLine = new Map<number, number>();
   for (const line of lines) if (line.kind === 'turn-start') startLine.set(line.n, line.line);
-  const before = (line: number): number => shown.filter((n) => (startLine.get(n) ?? Infinity) < line).at(-1) ?? 0;
+  const before = (line: number): number => shown.findLast((n) => (startLine.get(n) ?? Infinity) < line) ?? 0;
   for (const undo of undos) undo.afterTurn = before(undo.line);
   // Those made one after another, with no turn or undo between them, are one.
   const breaks = lines.flatMap((line) => (line.kind === 'turn-start' || line.kind === 'undo' ? [line.line] : []));

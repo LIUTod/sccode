@@ -4,9 +4,9 @@
  * once while it still runs; one told of only in turns undone since is told again. Pure.
  */
 
-import type { CommandEndFact, Line } from '@sccode/home/format';
+import { along, type CommandEndFact, type Line } from '@sccode/home/format';
 
-import { standsAt, turnsBetween } from './undo.ts';
+import { chainOf, standingTurns } from './undo.ts';
 
 export interface OwnCommand {
   readonly id: string;
@@ -41,13 +41,21 @@ export function takeCommand(seen: Commands, line: Line): void {
   }
 }
 
+/** The commands of a record, and the lines the model was told of some on, each with the turn it stands in. */
+const commandsIn = along<{ readonly seen: Commands; readonly told: { readonly turn: number; readonly line: number; readonly ids: readonly string[] }[] }>(
+  () => ({ seen: noCommands(), told: [] }),
+  ({ seen, told }, line) => {
+    takeCommand(seen, line);
+    if (line.kind === 'said' && line.commands !== undefined) told.push({ turn: seen.turn, line: line.line, ids: line.commands });
+  },
+);
+
 /** The person's commands on the branch the record stands on, in the order begun. */
-export function commandsOn(lines: readonly Line[], stands: number = standsAt(lines)): OwnCommand[] {
-  const seen = noCommands();
-  for (const line of lines) takeCommand(seen, line);
-  if (seen.found.size === 0) return [];
-  const here = new Set([0, ...turnsBetween(lines, stands, 0)]);
-  return [...seen.found.values()].filter((one) => here.has(one.turn));
+export function commandsOn(lines: readonly Line[], stands?: number): OwnCommand[] {
+  const { found } = commandsIn(lines).seen;
+  if (found.size === 0) return [];
+  const here = stands === undefined ? standingTurns(lines) : new Set([0, ...chainOf(lines, stands)]);
+  return [...found.values()].filter((one) => here.has(one.turn));
 }
 
 /** The most that is told of them before one question, in characters: about what one long output of the model's own command brings. */
@@ -64,15 +72,10 @@ const secondsOf = (ms: number): string => `${(ms / 1000).toFixed(ms < 9950 ? 1 :
 export function commandNews(lines: readonly Line[], printed: (id: string) => string = () => '', now: number = Date.now()): { readonly text: string; readonly commands: readonly string[] } | undefined {
   const own = commandsOn(lines);
   if (own.length === 0) return undefined;
-  const here = new Set([0, ...turnsBetween(lines, standsAt(lines), 0)]);
+  const here = standingTurns(lines);
   /** The last line each was told of on, in a turn of this branch. */
   const told = new Map<string, number>();
-  let at = 0;
-  for (const line of lines) {
-    if (line.kind === 'turn-start') at = line.n;
-    else if (line.kind === 'undo') at = line.to;
-    else if (line.kind === 'said' && line.commands !== undefined && here.has(at)) for (const id of line.commands) told.set(id, line.line);
-  }
+  for (const { turn, line, ids } of commandsIn(lines).told) if (here.has(turn)) for (const id of ids) told.set(id, line);
   const news = own.filter((one) => (told.get(one.id) ?? -1) < (one.end?.line ?? one.line));
   if (news.length === 0) return undefined;
   let room = MOST_TOLD;
