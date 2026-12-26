@@ -9,7 +9,8 @@
 import { connect } from 'node:net';
 import { StringDecoder } from 'node:string_decoder';
 
-const argv = process.argv.slice(2);
+// From PowerShell its arguments come in the environment, as they were written (`shell.ts`).
+const argv = process.env.SCCODE_ARGV?.split('\x1f') ?? process.argv.slice(2);
 const json = argv.includes('--json');
 const [command, name, given] = argv.filter((arg) => arg !== '--json');
 

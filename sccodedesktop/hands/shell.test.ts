@@ -529,6 +529,8 @@ describe('how each shell is asked', () => {
     expect(asked).toMatch(/^try \{.*\[Console\]::OutputEncoding.*\} catch \{\}\nGet-Content 说明\.txt$/);
     // A line of its own: what PowerShell says of a place in the command is right but for the line's number.
     expect(asked.split('\n')).toHaveLength(2);
+    const calls = commandLine('powershell.exe', 'sccode list', true).argv.at(-1)!;
+    expect(calls).toMatch(/^try \{.*\} catch \{\}; function sccode \{.*\}\nsccode list$/);
     for (const first of ['using namespace System.IO\n[File]::Exists("a")', 'param($a = 1) $a', '  # note\nusing module x', '[CmdletBinding()] param()']) expect(commandLine('pwsh', first).argv.at(-1)).toBe(first);
   });
 

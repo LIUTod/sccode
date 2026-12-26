@@ -83,6 +83,24 @@ export function defaultShell(platform: string = process.platform, env: Readonly<
  */
 const IN_UTF8 = 'try { [Console]::OutputEncoding = $OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}';
 /**
+ * PowerShell 5.1 gives a program its arguments without the quotes in them, and cmd.exe, which reads `sccode.cmd`, takes
+ * an `&`, a `%` and the end of a line in them for its own. `sccode` is given JSON, so there it is this function: it
+ * hands the arguments over whole in the environment (`sccode.mjs`), and what is piped to it as it comes; one that
+ * failed is a failure to PowerShell too.
+ */
+const SCCODE = [
+  'function sccode {',
+  '[CmdletBinding(PositionalBinding = $false)]',
+  'param([Parameter(ValueFromRemainingArguments = $true)] $Given, [Parameter(ValueFromPipeline = $true)] $Piped)',
+  'begin { $all = @() }',
+  'process { if ($MyInvocation.ExpectingInput) { $all += $Piped } }',
+  'end {',
+  '$env:SCCODE_ARGV = @($Given) -join [char]31;',
+  'try { if ($MyInvocation.ExpectingInput) { $all | & sccode.cmd } else { & sccode.cmd } } finally { $env:SCCODE_ARGV = $null };',
+  "if ($LASTEXITCODE -ne 0) { $ErrorActionPreference = 'SilentlyContinue'; $PSCmdlet.WriteError((New-Object System.Management.Automation.ErrorRecord (New-Object System.Exception 'not done'), 'sccode', 'NotSpecified', $null)) }",
+  '} }',
+].join(' ');
+/**
  * A command that may leave something running: an `&` at a word's edge that is no `&&`, `|&`, `>&` or `&>`. Asked before a program is started
  * to look, so one too many (an `&` in quotes) costs a moment; one missed would run on unseen.
  */
@@ -93,10 +111,11 @@ const MUST_BE_FIRST = /^(?:\s|#[^\n]*\n)*(?:using\s|param\s*\(|\[CmdletBinding\b
 /**
  * How a shell is asked to run one command. zsh is asked to take two things as other shells do: a word that begins with
  * `=` (`echo ====`) and a pattern that matches nothing (`--include=*.ts`) stand as written, instead of ending the command.
+ * `calls`: `sccode` is in reach, as the `sccode.cmd` it is on Windows.
  */
-export function commandLine(shell: string, command: string): { argv: string[]; verbatim: boolean } {
+export function commandLine(shell: string, command: string, calls = false): { argv: string[]; verbatim: boolean } {
   if (/(?:^|[\\/])cmd(?:\.exe)?$/i.test(shell)) return { argv: [shell, '/d', '/s', '/c', `"${command}"`], verbatim: true };
-  if (/(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i.test(shell)) return { argv: [shell, '-NoProfile', '-Command', MUST_BE_FIRST.test(command) ? command : `${IN_UTF8}\n${command}`], verbatim: false };
+  if (/(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i.test(shell)) return { argv: [shell, '-NoProfile', '-Command', MUST_BE_FIRST.test(command) ? command : `${IN_UTF8}${calls ? `; ${SCCODE}` : ''}\n${command}`], verbatim: false };
   if (/(?:^|\/)zsh$/.test(shell)) return { argv: [shell, '-o', 'NO_EQUALS', '-o', 'NO_NOMATCH', '-c', command], verbatim: false };
   return { argv: [shell, '-c', command], verbatim: false };
 }
@@ -189,7 +208,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
       ctx.gate(toGate(decision));
       if (!decision.allow) return { ok: false, text: `Not run. ${decision.note ?? 'The lock said no.'}` };
 
-      const line = commandLine(shell, command);
+      const line = commandLine(shell, command, library !== undefined && process.platform === 'win32');
       const table = within ?? setup.lock.places;
       if (opens.length > 0) madeFor(opens);
       const argv = setup.lock.confinement.wrap(line.argv, table, true);

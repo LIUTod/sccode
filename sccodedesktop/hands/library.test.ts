@@ -17,7 +17,7 @@ import { lockOf } from './lock/lock.ts';
 import { placesFor, real, unlocked, writeVerdict } from './lock/places.ts';
 import { findPython } from './findpython.ts';
 import { pythonHand } from './python.ts';
-import { shellHand } from './shell.ts';
+import { defaultShell, shellHand } from './shell.ts';
 import { posixShell, takeAway } from './testing.ts';
 
 // Each command is a shell and a Node of its own, several of them in most tests.
@@ -67,6 +67,38 @@ const lock = lockOf({ places: placesFor({ project, home }), confinement, mode: (
 const context = (call: string): HandContext => ({ signal: new AbortController().signal, call, gate: () => {}, live: () => {} });
 const shell = () => shellHand({ lock, project, files: join(root, 'files'), shell: posixShell, env: process.env, library });
 
+/** What a shell, or a program that reads a line of arguments, could take for its own. */
+const WRITTEN = 'a "quoted" word, 中文, 100% & more | <b> ^ \\ \'single\' $HOME `x`\nand a second line';
+
+describe.skipIf(process.platform !== 'win32')('sccode, from the PowerShell Windows brings', () => {
+  const free = lockOf({ places: placesFor({ project, home }), confinement, mode: () => 'trust', ask: async () => true });
+  const powershell = () => shellHand({ lock: free, project, files: join(root, 'files'), shell: defaultShell('win32', process.env, () => false), env: process.env, library });
+  const quoted = (text: string): string => `'${text.replaceAll("'", "''")}'`;
+  const said = async (command: string, call: string) => {
+    const { ok, text } = await powershell().run({ command }, context(call));
+    return { ok, text: text?.replaceAll('\r\n', '\n') };
+  };
+
+  it('JSON arrives as it was written, in one line or in several', async () => {
+    const given = { text: WRITTEN, more: [1, { 'a b': '"' }] };
+    for (const [n, json] of [JSON.stringify(given), JSON.stringify(given, null, 2)].entries()) {
+      asked.length = 0;
+      expect(await said(`sccode call echo ${quoted(json)}`, `c7.${String(n)}`)).toEqual({ ok: true, text: WRITTEN });
+      expect(asked).toEqual([{ parent: `c7.${String(n)}`, name: 'echo', args: given }]);
+    }
+  }, 60_000);
+
+  it('so does what is piped to it; what it answers goes on to the next', async () => {
+    expect(await said(`${quoted(JSON.stringify({ text: WRITTEN }))} | sccode call echo -`, 'c8.1')).toEqual({ ok: true, text: WRITTEN });
+    expect(await said(`(sccode call echo ${quoted(JSON.stringify({ text: WRITTEN }))} --json | ConvertFrom-Json).text`, 'c8.2')).toEqual({ ok: true, text: WRITTEN });
+  }, 60_000);
+
+  it('one that fails ends the command so', async () => {
+    expect(await said('sccode call broken', 'c9.1')).toEqual({ ok: false, text: 'it did not work\n(exit code 1)' });
+    expect(await said('sccode call broken; "exit=$LASTEXITCODE"', 'c9.2')).toEqual({ ok: true, text: 'it did not work\nexit=1' });
+  }, 60_000);
+});
+
 describe('sccode, from a command', () => {
   it('lists what there is, and calls one: the session hears which call it came from', async () => {
     const hand = shell();
@@ -85,6 +117,12 @@ describe('sccode, from a command', () => {
     expect((await hand.run({ command: `sccode call web.search '{"q":"x"}' 2>&1 >/dev/null` }, context('c3.1'))).text).toBe('searching… ');
     expect((await hand.run({ command: `echo '{"q":"dogs"}' | sccode call web.search - 2>/dev/null` }, context('c3.2'))).text).toBe('found dogs');
     expect((await hand.run({ command: `sccode call web.search '{"q":"j"}' --json 2>/dev/null` }, context('c3.3'))).text).toBe('{"ok":true,"text":"found j"}');
+  });
+
+  it('arguments that come in the environment are taken from there, as they were written', async () => {
+    const env = { ...process.env, SCCODE_ARGV: ['call', 'echo', JSON.stringify({ text: WRITTEN }, null, 2)].join('\x1f') };
+    const hand = shellHand({ lock, project, files: join(root, 'files'), shell: posixShell, env, library });
+    expect(await hand.run({ command: 'sccode' }, context('c3.4'))).toEqual({ ok: true, text: WRITTEN });
   });
 
   it('exit codes: 0 done, 1 not done, 2 could not ask, with the reason', async () => {
