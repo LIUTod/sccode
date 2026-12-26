@@ -97,6 +97,18 @@ describe('what can be done to the step that runs', () => {
     expect(asked('stop-step')).toEqual([]);
   });
 
+  it('a turn given up while the model is asked again is the one of this line, whichever session is in front', async () => {
+    const { actions, getState } = await import('./store.ts');
+    const other = actions.open('b');
+    await answers(port, { said: { open: { session: 'b', lines: [{ line: 0, at: new Date().toISOString(), kind: 'session', project: '/work' }], running: false, mode: 'careful', model: 'main (m)', window: 1000 } } });
+    await act(async () => other);
+    expect(getState().active).toBe('b');
+    await give({ notice: 'live', live: { kind: 'retry', attempt: 1, inMs: 60_000, reason: 'overloaded' } });
+    await pass(400);
+    await press($('.turn-acts [data-act="give-up"]')!);
+    expect(asked('stop')).toMatchObject([{ session: 'a' }]);
+  });
+
   it('goes with the line as the turn ends', async () => {
     await recorded({ kind: 'said', who: 'agent', text: 'Done.' }, { kind: 'turn-end', n: 1, reason: 'done' });
     await give({ notice: 'turn', running: false });
