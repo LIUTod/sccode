@@ -50,7 +50,8 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
     shape.style.transform = `translateX(${String(to.left)}px) scaleX(1)`;
     placed.current = to;
   };
-  useLayoutEffect(() => put(placed.current === undefined || reducedMotion()));
+  // Only when another is chosen or they read otherwise: to ask where one stands lays the page out, and what stands around it may be drawn many times a second.
+  useLayoutEffect(() => put(placed.current === undefined || reducedMotion()), [at, options.map(({ name, count }) => `${name} ${String(count)}`).join('\n')]);
   // The window or the panel takes another width, or shows it for the first time: the thumb goes along at once.
   useLayoutEffect(() => {
     const watch = new ResizeObserver(() => put(true));
