@@ -440,7 +440,15 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
       }
       if (base === 'head') await must(place, place.head === undefined ? ['read-tree', '--empty'] : ['read-tree', '--reset', 'HEAD'], how);
       const whole = files.filter((one) => one.staged !== true).flatMap((one) => [one.path, ...(one.from === undefined ? [] : [one.from])]);
-      if (whole.length > 0) await must(place, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...how, input: whole.join('\0') });
+      // What is neither on the disk nor in the index any more, as a file the other side of a merge took away, is a name `add` refuses.
+      const at = new Map(whole.map((path) => [path, foundAt(join(place.root, path))]));
+      const gone = whole.filter((path) => at.get(path) === undefined);
+      if (gone.length > 0) await must(place, ['update-index', '-z', '--force-remove', '--stdin'], { ...how, input: gone.join('\0') });
+      // A file goes in by its name also where the repository ignores it; of a folder that took a file's place, nothing ignored does.
+      for (const folder of [true, false]) {
+        const there = whole.filter((path) => at.get(path)?.isDirectory() === folder);
+        if (there.length > 0) await must(place, ['add', '-A', ...(folder ? [] : ['-f']), '--pathspec-from-file=-', '--pathspec-file-nul'], { ...how, input: there.join('\0') });
+      }
       const entries: string[] = [];
       const entryOf = async (path: string, env: Readonly<Record<string, string>>): Promise<string | undefined> => listed((await ask(place.root, ['ls-files', '-s', '-z', '--full-name', '--', path], { ...env, GIT_LITERAL_PATHSPECS: '1' })).out)[0];
       for (const one of files) {

@@ -124,6 +124,31 @@ describe('a commit of what was chosen', () => {
     expect(git('show', 'HEAD:a.txt')).toBe('A');
   });
 
+  it('one the repository ignores, staged all the same; but nothing of an ignored folder that stands where a file was', async () => {
+    const { project, git, put, pick, acts } = setup({ '.gitignore': 'dist\n*.log\n', 'a.txt': 'a\n' });
+    writeFileSync(join(project, 'dist'), 'a file\n');
+    git('add', '-f', 'dist');
+    git('commit', '-qm', 'dist');
+    rmSync(join(project, 'dist'));
+    put('dist/bundle.js', 'built\n');
+    put('kept.log', 'kept\n');
+    put('other.log', 'not staged\n');
+    git('add', '-f', 'kept.log');
+    put('a.txt', 'A\n');
+    expect(await acts.commit(project, [pick('a.txt'), pick('dist'), pick('kept.log')], 'All')).toMatchObject({ ok: true });
+    expect(git('show', '--name-status', '--format=', 'HEAD').split('\n')).toEqual(['M\ta.txt', 'D\tdist', 'A\tkept.log']);
+    expect(git('status', '--porcelain')).toBe('');
+  });
+
+  it('a folder of files with a file in its place', async () => {
+    const { project, git, put, pick, acts } = setup({ 'a.txt': 'a\n', 'docs/one.txt': '1\n', 'docs/two.txt': '2\n' });
+    rmSync(join(project, 'docs'), { recursive: true });
+    put('docs', 'one file\n');
+    expect(await acts.commit(project, [pick('docs/one.txt'), pick('docs/two.txt'), pick('docs')], 'One')).toMatchObject({ ok: true });
+    expect(git('show', '--name-status', '--no-renames', '--format=', 'HEAD').split('\n')).toEqual(['A\tdocs', 'D\tdocs/one.txt', 'D\tdocs/two.txt']);
+    expect(git('status', '--porcelain')).toBe('');
+  });
+
   it('a file that changed after it was listed: nothing is committed, and it is said which', async () => {
     const { project, git, put, pick, acts } = setup({ 'a.txt': 'a\n', 'b.txt': 'b\n' });
     put('a.txt', 'A\n');
@@ -240,6 +265,28 @@ describe('a merge under way', () => {
     expect([git('show', 'HEAD:a.txt'), git('show', 'HEAD:b.txt'), git('status', '--porcelain')]).toEqual(['both', 'more', '']);
     // A merge taken apart would lose that it was one.
     expect((await acts.look(project))!.last).not.toHaveProperty('undo');
+  });
+
+  it('with files the other side took away or gave another name: drafted from and committed whole', async () => {
+    const { project, git, put, pick, acts } = setup({ 'a.txt': 'a\n', 'gone.txt': 'g\n', 'old.txt': lines(30), 'mine.txt': 'm\n' });
+    git('switch', '-qc', 'other');
+    put('a.txt', 'theirs\n');
+    git('rm', '-q', 'gone.txt');
+    git('mv', 'old.txt', 'new.txt');
+    git('commit', '-qam', 'other');
+    git('switch', '-q', 'main');
+    put('a.txt', 'ours\n');
+    git('commit', '-qam', 'ours');
+    expect(() => git('merge', 'other')).toThrow();
+    put('a.txt', 'both\n');
+    expect(await acts.resolve(project, 'a.txt')).toMatchObject({ ok: true });
+    // One taken away here as well, and not staged.
+    rmSync(join(project, 'mine.txt'));
+    const chosen = [pick('a.txt'), pick('gone.txt'), pick('new.txt', { from: 'old.txt' }), pick('mine.txt')];
+    expect((await acts.about(project, chosen)).changes).toMatch(/\+both[\s\S]*deleted file/);
+    expect(await acts.commit(project, chosen, 'Merge')).toMatchObject({ ok: true });
+    expect(git('ls-tree', '-r', '--name-only', 'HEAD').split('\n')).toEqual(['a.txt', 'new.txt']);
+    expect([git('log', '-1', '--format=%P').split(' ').length, git('status', '--porcelain')]).toEqual([2, '']);
   });
 
   it('settled as it was on this side, it has no change left and is committed all the same', async () => {
