@@ -343,9 +343,9 @@ function costOf(stream: StreamedMessage | undefined, ms: number, firstMs: number
 const FILLED = 16_000;
 
 /**
- * A finished stream as the kernel's answer or failure, by how the service said it ended. The two that are worth
- * repeating (no finish reason at all; the service's own failure) are thrown as retryable errors, so they take the same
- * path as a broken connection. An answer with no words and no calls stands as what it is: cut, withheld, or empty. `tools`: the names of those it was asked with.
+ * A finished stream as the kernel's answer or failure, by how the service said it ended. Those that are worth
+ * repeating (no finish reason at all; the service's own failure; a call it could not read, which the model may write well
+ * another time) are thrown as retryable errors, so they take the same path as a broken connection. An answer with no words and no calls stands as what it is: cut, withheld, or empty. `tools`: the names of those it was asked with.
  */
 function outcomeOf(result: GenerateResult, cost: Cost, tools: readonly string[]): Answer | Failure {
   const came = result.message.content.map(fromContent).filter((part): part is Part => part !== undefined);
@@ -384,7 +384,7 @@ function outcomeOf(result: GenerateResult, cost: Cost, tools: readonly string[])
     case 'overflow':
       return { failure: 'full', kind: 'too-large', message: `The context window ran out while the model wrote (finish reason "${raw}").`, cost };
     case 'malformed_call':
-      return { failure: 'other', kind: 'service', message: `The model wrote a tool call the service could not read (finish reason "${raw}").`, cost };
+      throw new APIFinishReasonError(`The model wrote a tool call the service could not read (finish reason "${raw}").`, raw);
     case 'other':
       // A reason no table here knows: the ones that mean a failure are mapped above, so this is taken as the end of an
       // answer, not a failure (a service with a reason of its own for a normal end would otherwise fail every answer).

@@ -818,11 +818,15 @@ describe('how the answer ended', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('a call the service could not read: "other", saying so, not retried', async () => {
-    const sent = network([sse([{ data: { candidates: [{ content: { role: 'model', parts: [] }, finishReason: 'MALFORMED_FUNCTION_CALL' }], usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 3 } } }])]);
-    const failure = await ask({ protocol: 'google-genai', model: 'm', key: 'k' });
-    expect(failure).toMatchObject({ failure: 'other', message: expect.stringMatching(/call/i), cost: { in: 50, out: 3 } });
-    expect(sent).toHaveLength(1);
+  it('a call the service could not read: asked again, and "other", saying so, when it never can', async () => {
+    const unread = sse([{ data: { candidates: [{ content: { role: 'model', parts: [] }, finishReason: 'MALFORMED_FUNCTION_CALL' }], usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 3 } } }]);
+    const fine = sse([{ data: { candidates: [{ content: { role: 'model', parts: [{ text: 'Done.' }] }, finishReason: 'STOP' }] } }]);
+    const once = network([unread, fine]);
+    expect(await ask({ protocol: 'google-genai', model: 'm', key: 'k' })).toMatchObject({ finish: 'end', said: [{ type: 'text', text: 'Done.' }] });
+    expect(once).toHaveLength(2);
+    const never = network([unread]);
+    expect(await ask({ protocol: 'google-genai', model: 'm', key: 'k' })).toMatchObject({ failure: 'other', kind: 'service', transient: true, message: expect.stringMatching(/call the service could not read/) as unknown, cost: { in: 50, out: 3 } });
+    expect(never).toHaveLength(3);
   });
 
   it('a finish reason this layer does not know is taken as the end of the answer, not retried: the failing ones are all named', async () => {
