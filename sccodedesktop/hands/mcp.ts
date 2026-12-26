@@ -3,10 +3,10 @@
  * it is reached at, each of its tools an entry of the library (`mcp.<service>.<tool>`), reached from code through the
  * `sccode` command — never a longer list of tools in front of the model. How it is spoken to is in `mcp-wire.ts`.
  *
- * The lock holds here too. A tool its server says only reads is allowed by rule; one that says so only by its name
- * (`looksByName`) in ask mode too; any other may change things beyond this computer, so it needs the person's yes
- * (trust lets it, read-only does not). A process is shut in like any
- * command (`confine`), unless the person set it `unconfined`: some need to write their own folders.
+ * The lock holds here too, and the person's rules for every tool. One its server says only reads is allowed; one that
+ * says so only by its name (`looksByName`) in ask mode too; any other may change things beyond this computer, so it
+ * needs the person's yes (trust lets it, read-only does not). A process is shut in like any command (`confine`), unless
+ * the person set it `unconfined`: some need to write their own folders.
  *
  * It never holds a turn: starting is waited for a moment and goes on meanwhile; a call has a limit; a service that
  * ended is started again when it is next called, and a call that only read is done again once by itself.
@@ -374,7 +374,7 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
       parameters: schemaOf(tool),
       concurrent: readsOnly,
       async run(args, ctx): Promise<ServiceResult> {
-        const decision: Decision = readsOnly ? { allow: true, by: 'rule', rule: 'reads' } : await setup.lock.check({ kind: 'service', server: setup.ruleName ?? name, tool: tool.name, what: `${name}: ${tool.name} ${firstOf(JSON.stringify(args), 300)}`, ...(looks ? { looks } : {}) }, ctx.signal);
+        const decision: Decision = await setup.lock.check({ kind: 'service', server: setup.ruleName ?? name, tool: tool.name, what: `${name}: ${tool.name} ${firstOf(JSON.stringify(args), 300)}`, ...(readsOnly ? { reads: readsOnly } : looks ? { looks } : {}) }, ctx.signal);
         if (ctx.signal.aborted) return { ok: false, text: 'Not called: stopped.' };
         await ctx.gate({ allow: decision.allow, by: decision.by, ...(decision.rule === undefined ? {} : { rule: decision.rule }), ...(decision.note === undefined ? {} : { note: decision.note }) });
         if (!decision.allow) return { ok: false, text: `Not called. ${decision.note ?? 'The lock said no.'}` };

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-import type { Hand, HandContext } from '@sccode/kernel';
+import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
 import type { Confinement } from './lock/confine.ts';
 import { lockOf, type Mode } from './lock/lock.ts';
@@ -88,6 +88,21 @@ describe('an outside service', () => {
     expect((await (await reading.tool('post')).run({}, context().ctx)).text).toBe('Not called. Read-only: nothing leaves this computer now.');
     const trusting = setup('trust', undefined);
     expect((await (await trusting.tool('post')).run({}, context().ctx)).ok).toBe(true);
+  });
+
+  it('a rule that refuses the service, or one tool of it, holds for those that only read too; nothing is sent', async () => {
+    const refusing = async (tool: string, rule: string): Promise<{ readonly result: HandResult; readonly gates: unknown[] }> => {
+      const dir = mkdtempSync(join(tmpdir(), 'sccode-mcp-'));
+      made.push(dir);
+      const lock = lockOf({ places: placesFor({ project: dir, home: join(dir, 'home') }), confinement: asIs, mode: () => 'trust', ask: async () => true, rules: () => [{ deny: 'service', tool: rule }] });
+      const { ctx, gates } = context();
+      return { result: await (await setup('trust', true, { lock }).tool(tool)).run({ q: 'cats' }, ctx), gates };
+    };
+    for (const rule of ['fake', 'fake.look']) {
+      const note = `the person's rule: never the outside service ${rule}`;
+      expect(await refusing('look', rule)).toEqual({ result: { ok: false, text: `Not called. ${note}` }, gates: [{ allow: false, by: 'rule', rule: 'yours', note }] });
+    }
+    expect(await refusing('look', 'fake.post')).toEqual({ result: { ok: true, text: from('saw cats') }, gates: [{ allow: true, by: 'rule', rule: 'reads' }] });
   });
 
   it('a tool that says nothing of it but only reads by its name', () => {

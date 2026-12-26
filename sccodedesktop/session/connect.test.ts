@@ -82,6 +82,9 @@ describe('the services the person connects', () => {
     expect(await one('tracker')).toMatchObject({ state: 'ready', tools, at: expect.any(String) as unknown });
     await again();
     expect(await one('tracker')).toMatchObject({ state: 'ready', tools });
+    // One that only reads needs no yes, and is refused like any other.
+    addRule(home, { deny: 'service', tool: 'tracker.list_issues' });
+    expect((await one('tracker'))!.tools!.map((tool) => tool.may)).toEqual(['never', 'free', 'allowed']);
   });
 
   it('changed: a key not named stays, one given anew counts, one given as null goes; what was known of it goes too', async () => {

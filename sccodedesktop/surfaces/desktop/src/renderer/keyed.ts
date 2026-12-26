@@ -31,6 +31,7 @@ const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ["start the outside services this project's .mcp.json names, changed since the person said yes: ", 'services-changed'],
   ["start the outside services this project's .mcp.json names: ", 'services'],
   ['use an outside service, which may change things beyond this computer: ', 'service'],
+  ['use an outside service: ', 'service'],
 ];
 
 /** What is to be done, and to what. */

@@ -610,6 +610,24 @@ describe('the lock\'s decisions', () => {
     expect(await lock('read-only', true).lock.check(service(true), signal)).toMatchObject({ allow: false, rule: 'read-only' });
   });
 
+  it('a tool its service says only reads: let through in every mode and nobody asked, but for what a rule of theirs refuses, or while their rules cannot be read', async () => {
+    const service = (tool: string): Action => ({ kind: 'service', what: `tracker: ${tool} {}`, server: 'tracker', tool, reads: true });
+    const never = 'the person\'s rule: never the outside service tracker';
+    for (const mode of ['careful', 'ask', 'trust', 'read-only'] as const) {
+      const free = lock(mode, false);
+      expect([mode, await free.lock.check(service('list'), signal), free.asked]).toEqual([mode, { allow: true, by: 'rule', rule: 'reads' }, []]);
+      const whole = lock(mode, true, working, [{ deny: 'service', tool: 'tracker' }]);
+      expect([mode, await whole.lock.check(service('list'), signal), whole.asked]).toEqual([mode, { allow: false, by: 'rule', rule: 'yours', note: never }, []]);
+      const one = lock(mode, true, working, [{ deny: 'service', tool: 'tracker.list' }]);
+      expect([mode, await one.lock.check(service('list'), signal)]).toEqual([mode, { allow: false, by: 'rule', rule: 'yours', note: `${never}.list` }]);
+      expect([mode, await one.lock.check(service('get'), signal), one.asked]).toEqual([mode, { allow: true, by: 'rule', rule: 'reads' }, []]);
+      const asked: Asking[] = [];
+      const unread = lockOf({ places: world().places, confinement: working, mode: () => mode, ask: async (question) => (asked.push(question), false), unread: () => 'rules.json: not JSON' });
+      expect([mode, await unread.check(service('list'), signal)]).toEqual([mode, expect.objectContaining({ allow: false, by: 'person' })]);
+      expect(asked).toEqual([{ action: service('list'), why: 'use an outside service: tracker: list {}', unread: 'rules.json: not JSON' }]);
+    }
+  });
+
   it('the mode changed while the person is asked: what waits is decided again, and asked only where it still has to be', async () => {
     const { places, project } = world();
     mkdirSync(join(project, 'data'));
@@ -980,6 +998,7 @@ describe('what waits for how things were to be kept', () => {
     const asked = actions(path).map((action) => its.check(action, signal).then(() => void over.push(action.kind)));
     await its.check({ kind: 'read', path }, signal);
     await its.check({ kind: 'fetch', url: 'https://example.com/' }, signal);
+    await its.check({ kind: 'service', what: 'x', reads: true }, signal);
     expect(over).toEqual([]);
     let1();
     await Promise.all(asked);

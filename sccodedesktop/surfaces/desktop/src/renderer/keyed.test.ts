@@ -49,7 +49,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
       { kind: 'write', path: join(project, 'a.ts') }, { kind: 'write', path: join(project, '.env') }, { kind: 'write', path: join(homedir(), '.zshrc') }, { kind: 'write', path: homedir(), folder: true },
       { kind: 'read', path: join(project, 'a.ts') }, { kind: 'read', path: join(project, '.env') },
       { kind: 'note', text: 'a', theirs: true }, { kind: 'seed', path: join(home, 'seed.md'), theirs: true },
-      { kind: 'unattended', what: 'a' }, { kind: 'service', what: 'a.b' }, { kind: 'services', what: 'a', changed: false }, { kind: 'services', what: 'a', changed: true },
+      { kind: 'unattended', what: 'a' }, { kind: 'service', what: 'a.b' }, { kind: 'service', what: 'a.b', reads: true }, { kind: 'services', what: 'a', changed: false }, { kind: 'services', what: 'a', changed: true },
       { kind: 'browse', what: 'a' }, { kind: 'type', what: 'a', program: 'a' }, { kind: 'type', what: 'a' }, { kind: 'fetch', url: 'https://a.example/' },
     ];
     const asked: string[] = [];

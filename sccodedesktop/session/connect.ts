@@ -225,8 +225,8 @@ export function openConnections(setup: ConnectSetup): Connections {
   const toolsOf = (offers: readonly Offer[], name: string, theirs: ProjectServices | undefined, all: readonly Rule[]): ServiceTool[] => {
     const server = theirs === undefined ? name : projectServiceName(name, theirs.path);
     return offers.map((offer) => {
-      const effect = offer.readsOnly ? undefined : ruling(all, { kind: 'service', what: '', server, tool: offer.name })?.effect;
-      return { name: offer.name, description: offer.description, may: offer.readsOnly ? 'free' : effect === 'allow' ? 'allowed' : effect === 'deny' ? 'never' : 'asks' };
+      const effect = ruling(all, { kind: 'service', what: '', server, tool: offer.name })?.effect;
+      return { name: offer.name, description: offer.description, may: effect === 'deny' ? 'never' : offer.readsOnly ? 'free' : effect === 'allow' ? 'allowed' : 'asks' };
     });
   };
 

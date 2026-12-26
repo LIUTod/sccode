@@ -20,6 +20,8 @@
  * and no rule answers.
  * - What a command does that cannot be taken back (`danger.ts`), run by itself or entered in a terminal: the person is
  * asked each time, in careful and in ask mode; none of their rules answers for them, and no yes becomes one.
+ * - An outside service's tool that the service says only reads: yes, by rule, whatever the mode, but for what their rules
+ * refuse.
  * - Where the file of the person's rules cannot be read, what they said is never done is not known: every step a rule
  * can speak of asks, whatever the mode, and no yes becomes a rule. It is as it was once the file can be read again.
  *
@@ -74,8 +76,8 @@ export type Action =
   | { readonly kind: 'seed'; readonly path: string; readonly theirs: boolean; readonly proposed?: () => Proposed | undefined }
   /** Setting up work that will run when no one is watching (a schedule). */
   | { readonly kind: 'unattended'; readonly what: string }
-  /** An outside service's tool that may change things beyond this computer; which service and tool, for the person's rules. `looks`: by its name it only reads there. */
-  | { readonly kind: 'service'; readonly what: string; readonly server?: string; readonly tool?: string; readonly looks?: true }
+  /** An outside service's tool that may change things beyond this computer; which service and tool, for the person's rules. `reads`: the service says it only reads there; `looks`: only its name does. */
+  | { readonly kind: 'service'; readonly what: string; readonly server?: string; readonly tool?: string; readonly reads?: true; readonly looks?: true }
   /** Starting the outside services a project's own file names: what each would run or reach; `changed`: a yes was for what the file said before. */
   | { readonly kind: 'services'; readonly what: string; readonly changed: boolean }
   /** Acting on a web page in the browser (a click, a key, typing, a script): read-only does not; otherwise the model's judgment and the floor decide. */
@@ -183,10 +185,11 @@ const RULED: Readonly<Partial<Record<Action['kind'], (action: Action) => string>
   fetch: (action) => `reach the network: ${(action as Extract<Action, { kind: 'fetch' }>).url}`,
   write: (action) => `write: ${(action as Extract<Action, { kind: 'write' }>).path}`,
   type: (action) => `type into a program: ${(action as Extract<Action, { kind: 'type' }>).what}`,
+  service: (action) => `use an outside service: ${(action as Extract<Action, { kind: 'service' }>).what}`,
 };
 
-/** What only looks: a file read, an address read. */
-const LOOKS: ReadonlySet<Action['kind']> = new Set<Action['kind']>(['read', 'fetch']);
+/** What only looks: a file read, an address read, an outside service's tool that only reads. */
+const onlyLooks = (action: Action): boolean => action.kind === 'read' || action.kind === 'fetch' || (action.kind === 'service' && action.reads === true);
 
 /** What cannot be taken back, in words for the model and the record. */
 const DANGER_WORDS: Readonly<Record<Danger['kind'], string>> = {
@@ -324,6 +327,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         return key(action, `${action.folder === true ? 'write in a folder outside the project' : 'write outside the project'}: ${action.path}`, signal, unlocked(places));
       }
       case 'service':
+        if (action.reads === true) return { allow: true, by: 'rule', rule: 'reads' };
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing leaves this computer now.' };
         if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust' };
         if (mode === 'ask' && action.looks === true) return { allow: true, by: 'rule', rule: 'reads' };
@@ -418,7 +422,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     },
     confinement,
     async check(asked, signal, again) {
-      if (!LOOKS.has(asked.kind)) {
+      if (!onlyLooks(asked)) {
         await setup.ready?.(signal);
         if (signal.aborted) return { allow: false, by: 'rule', rule: 'stopped', note: 'Stopped before it began.' };
       }
