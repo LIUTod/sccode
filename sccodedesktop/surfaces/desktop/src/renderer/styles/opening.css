@@ -1,0 +1,10 @@
+/* The opening, over the whole window (`opening.tsx`): the window's own ground, so that the system's buttons stand on the
+   same colour; everything that moves in it is set by the film's clock. */
+
+.opening { position: fixed; inset: 0; z-index: 200; overflow: hidden; outline: none; cursor: default; user-select: none; }
+.opening[data-leaving] { opacity: 0; pointer-events: none; transition: opacity var(--t-slide) linear; }
+.o-ground { position: absolute; inset: 0; background: var(--solid-window); }
+.opening canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Under the rings: their middle is 58 above the window's, their edge 212 from it. */
+.o-words { position: absolute; left: 24px; right: 24px; top: calc(50% + 218px * var(--film, 1)); margin: 0; text-align: center; font-size: calc(max(15px, 24px * var(--film, 1))); line-height: 1.5; font-weight: 600; color: var(--fg); text-wrap: balance; }
+.o-skip { position: absolute; right: 16px; bottom: 16px; }

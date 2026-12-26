@@ -18,6 +18,8 @@ describe('the settings as kept', () => {
   });
   it('the first steps are there until they are left, and then stay away', () => {
     expect([readPrefs({}).guide, readPrefs({ guide: false }).guide]).toEqual([true, false]);
+    // Only the main process says that it is to be shown.
+    expect([readPrefs({}).opening, readPrefs({ opening: true }).opening]).toEqual([false, true]);
   });
   it('the one switch for notifications, kept before there were three, holds for each until it is set', () => {
     expect(readPrefs({ notify: false })).toMatchObject({ tellKey: false, tellAnswer: false, tellDone: false });

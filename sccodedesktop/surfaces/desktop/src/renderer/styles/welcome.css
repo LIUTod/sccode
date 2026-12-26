@@ -10,6 +10,8 @@
 /* Its arc begins where the words do: the drawing has room of its own on the left and above */
 .w-mark { width: 40px; height: 40px; margin: -4px 0 12px -6px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .w-mark circle { fill: currentColor; stroke: none; }
+/* While the opening is over the page, its place is kept free: the opening's mark comes to stand there (`opening.tsx`). */
+:root[data-opening] .w-mark { visibility: hidden; }
 .w-side h2 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; text-wrap: balance; }
 .w-lead { margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--fg-3); text-wrap: pretty; }
 .w-steps { list-style: none; width: calc(100% + 16px); margin: 24px -8px 0; padding: 0; display: grid; }

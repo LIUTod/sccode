@@ -1,6 +1,10 @@
 /** English of the phrases of one area: the first run. */
 
 export const words: Readonly<Record<string, string>> = {
+  当模型越来越强大: 'As models grow more powerful',
+  也许我们更该解开枷锁: 'perhaps it is time to undo the shackles',
+  'sccode 会努力成为那把钥匙': 'sccode will strive to be that key',
+  欢迎与我们共同创造: 'You are welcome to create with us',
   工作项目: 'Project to work in',
   新建会话的方式: 'More ways to start a session',
   '选择项目，或从其他平台导入': 'Choose a project, or import from another app',

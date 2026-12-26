@@ -9,6 +9,7 @@ import { followFocus } from './focusback.ts';
 import { followFrame } from './frame.ts';
 import { leaveToMethod } from './keys.ts';
 import { keepInStep } from './marks.ts';
+import { Opening } from './opening.tsx';
 import { toggleSmallWindow } from './panels.tsx';
 import { usePref } from './prefs.ts';
 import { hangWall } from './settings/wall.ts';
@@ -33,7 +34,12 @@ hangWall();
  */
 function Root() {
   const language = usePref('language');
-  return <App key={language} />;
+  return (
+    <>
+      <App key={language} />
+      <Opening />
+    </>
+  );
 }
 
 createRoot(document.getElementById('root')!).render(

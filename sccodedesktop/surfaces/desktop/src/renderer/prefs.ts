@@ -61,6 +61,8 @@ export interface Prefs {
   readonly railUsage: boolean;
   /** Until something was asked for the first time, what there is to begin with is shown (`welcome.tsx`, `newpage.tsx`); left, it stays away. */
   readonly guide: boolean;
+  /** The opening is still to be shown (`opening.tsx`): said by the main process the first time the app is opened, false once it was seen or skipped. */
+  readonly opening: boolean;
   /** The icon in the system's bar: how many wait, beside it or on it; what its small window has besides those (`small.tsx`). */
   readonly trayCount: boolean;
   readonly trayWork: boolean;
@@ -93,7 +95,7 @@ export const MOST_SATURATION = 1.5;
 export const NO_BACKING: Backing = { kind: 'none', id: '', x: 0.5, y: 0.5, zoom: 1, fit: 'cover', through: 0.9, veil: 0.1, dim: 0, blur: 0, saturation: 1 };
 const DEFAULTS: Prefs = {
   theme: 'system', accent: 'blue', zoom: 1, language: 'zh', tellKey: true, tellAnswer: true, tellDone: true,
-  textSize: 14, codeSize: 13, density: 'normal', still: false, send: 'enter', readings: 'few', railUsage: true, guide: true, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,
+  textSize: 14, codeSize: 13, density: 'normal', still: false, send: 'enter', readings: 'few', railUsage: true, guide: true, opening: false, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,
   backApart: false, backLight: NO_BACKING, backDark: NO_BACKING, pictures: [],
 };
 
@@ -143,6 +145,7 @@ export function readPrefs(kept: Record<string, unknown>): Prefs {
     readings: one(kept['readings'], ['few', 'all'] as const, DEFAULTS.readings),
     railUsage: flag(kept['railUsage'], DEFAULTS.railUsage),
     guide: flag(kept['guide'], DEFAULTS.guide),
+    opening: flag(kept['opening'], DEFAULTS.opening),
     trayCount: flag(kept['trayCount'], DEFAULTS.trayCount),
     trayWork: flag(kept['trayWork'], DEFAULTS.trayWork),
     trayNext: flag(kept['trayNext'], DEFAULTS.trayNext),

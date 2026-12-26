@@ -253,9 +253,11 @@ async function askOfStuck(window: BrowserWindow, gone: AbortSignal): Promise<boo
 }
 
 function createWindow(): BrowserWindow {
+  // Nothing of this window's own is on the computer yet: the opening is shown (`renderer/opening.tsx`), also in the walk through a first start.
+  const opening = !existsSync(prefsFile()) && !existsSync(placeFile()) && shot === undefined && (selftest === undefined || process.env['SCCODE_SELFTEST_AREAS'] === 'first');
   kept = readPrefs();
   // The self-test reads the words it looks for: in Chinese, whatever the computer's language.
-  prefs = { language: selftest === undefined ? languageOf(app.getPreferredSystemLanguages()) : 'zh', ...kept };
+  prefs = { language: selftest === undefined ? languageOf(app.getPreferredSystemLanguages()) : 'zh', opening, ...kept };
   applyPrefs(undefined);
   const asked = frameAsked();
   const about = { version: app.isPackaged ? app.getVersion() : '', home: HOME, person: homedir() };
