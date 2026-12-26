@@ -3,7 +3,7 @@
 // FAKE_DELAY=<ms> answers the handshake late FAKE_BROKEN=<words> ends at once, saying them on stderr
 // FAKE_BROKEN_HEX=<bytes> the same, in bytes that need not be UTF-8
 // FAKE_IDS=text gives a request's id back as text
-// FAKE_TOOLS=few three plain tools only FAKE_NOTES=<folder> where it writes what it was told to stop
+// FAKE_TOOLS=alike two whose names have no letter in them that code writes FAKE_TOOLS=few three plain tools only FAKE_NOTES=<folder> where it writes what it was told to stop
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -28,6 +28,10 @@ const FEW = [
   { name: 'list_issues', description: '列出议题', inputSchema: { type: 'object', properties: { state: { type: 'string', enum: ['open', 'closed'] }, limit: { type: 'integer' } } }, annotations: reads },
   { name: 'get_issue', description: '读取一个议题', inputSchema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] }, annotations: reads },
   { name: 'create_issue', description: '新建议题', inputSchema: { type: 'object', properties: { title: { type: 'string' }, labels: { type: 'array', items: { type: 'string' } } }, required: ['title'] } },
+];
+const ALIKE = [
+  { name: '查询天气', description: '按城市查。', inputSchema: { type: 'object' }, annotations: reads },
+  { name: '查询航班', inputSchema: { type: 'object' }, annotations: reads },
 ];
 const FIRST = [{ name: 'look', description: 'Look something up.', inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, annotations: reads }];
 const REST = [
@@ -55,6 +59,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     out({ id: initializing, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1' } } });
   } else if (message.method === 'tools/list') {
     if (env.FAKE_TOOLS === 'few') answer({ tools: FEW });
+    else if (env.FAKE_TOOLS === 'alike') answer({ tools: ALIKE });
     else answer(message.params.cursor === undefined ? { tools: FIRST, nextCursor: 'page2' } : { tools: REST });
   } else if (message.method === 'tools/call') {
     const { name, arguments: args } = message.params;
@@ -64,6 +69,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       case 'post':
       case 'create_issue':
         return answer(text(name === 'post' ? 'posted' : `created: ${args.title}`));
+      case '查询天气':
+      case '查询航班':
+        return answer(text(`did ${name}`));
       case 'pid':
         return answer(text(String(process.pid)));
       case 'snap':

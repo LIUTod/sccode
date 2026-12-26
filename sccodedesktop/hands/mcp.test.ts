@@ -158,6 +158,14 @@ describe('a service that gives the ids of requests back as text', () => {
 });
 
 describe('a service whose list of tools is not as usual', () => {
+  it('two tools that code would call the same: each has its own name, and says which it is', async () => {
+    const { server } = setup('ask', false, {}, { FAKE_TOOLS: 'alike' });
+    const tools = await server.tools();
+    expect(tools.map(({ name, description }) => [name, description])).toEqual([['mcp.fake.____', '查询天气: 按城市查。'], ['mcp.fake._____2', '查询航班']]);
+    expect(await tools[1]!.run({}, context().ctx)).toEqual({ ok: true, text: from('did 查询航班') });
+    expect(server.offers().map(({ name }) => name)).toEqual(['查询天气', '查询航班']);
+  });
+
   it('told that its tools changed, and then not given them: those it had stay', async () => {
     const { server, tool } = setup('ask', false, {}, {}, written('out(asked === 1 ? { id, result: { tools: look } } : { id, error: { code: 1, message: "not now" } })', 'out({ method: "notifications/tools/list_changed" })'));
     expect((await (await tool('look')).run({}, context().ctx)).text).toBe(from('asked 1'));

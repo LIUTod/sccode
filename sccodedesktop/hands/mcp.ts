@@ -113,7 +113,13 @@ export const WAIT_MS = 25_000;
 const AGAIN_MS = 30_000;
 /** A program nobody has asked for this long is ended, as each session has its own of every service; it is started again when it is next called. */
 export const REST_MS = 30 * 60_000;
-const safe = (name: string): string => name.replace(/[^A-Za-z0-9_-]/g, '_');
+/** `name` as code can write it; where another has that already (`taken`), with a number after it. */
+export function callable(name: string, taken?: { has(name: string): boolean }): string {
+  const base = name.replace(/[^A-Za-z0-9_-]/g, '_');
+  let called = base;
+  for (let more = 2; taken?.has(called) === true; more += 1) called = `${base}_${String(more)}`;
+  return called;
+}
 
 /** What a tool's name begins with when it only reads; and what says, anywhere in it, that it does more. */
 const READS = /^(?:get|list|search|find|read|fetch|describe|show|view|lookup|count)$/;
@@ -252,7 +258,12 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
       cursor = next ?? undefined;
     }
     offered = tools.map((tool) => ({ name: tool.name, description: (tool.description ?? '').replace(/\s+/g, ' ').trim(), readsOnly: tool.annotations?.readOnlyHint === true }));
-    return tools.map(handFor);
+    const taken = new Set<string>();
+    return tools.map((tool) => {
+      const called = callable(tool.name, taken);
+      taken.add(called);
+      return handFor(tool, called);
+    });
   };
 
   const begin = (): Life => {
@@ -338,12 +349,14 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
       });
   };
 
-  const handFor = (tool: Tool): Hand => {
+  const handFor = (tool: Tool, called: string): Hand => {
+    // Called by another name than its own, it says its own first.
+    const what = [...(called === tool.name || tool.description === undefined ? [] : [tool.name]), tool.description ?? tool.name].join(': ');
     const readsOnly = tool.annotations?.readOnlyHint === true;
     const looks = !readsOnly && looksByName(name, tool);
     return {
-      name: `mcp.${setup.called ?? safe(name)}.${safe(tool.name)}`,
-      description: `${(tool.description ?? tool.name).replace(/\s+/g, ' ').trim()}${readsOnly || looks ? '' : ' (may change things beyond this computer: needs the person\'s yes)'}`,
+      name: `mcp.${setup.called ?? callable(name)}.${called}`,
+      description: `${what.replace(/\s+/g, ' ').trim()}${readsOnly || looks ? '' : ' (may change things beyond this computer: needs the person\'s yes)'}`,
       parameters: schemaOf(tool),
       concurrent: readsOnly,
       async run(args, ctx): Promise<ServiceResult> {
