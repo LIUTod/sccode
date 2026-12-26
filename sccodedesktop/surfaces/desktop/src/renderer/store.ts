@@ -24,6 +24,7 @@ import { bridge } from './bridge.ts';
 import { keyOf } from './keyed.ts';
 import { docks, folded, openAt, putAt, putDown, standsAt, takenFrom, waits, wide, type Side } from './dock.ts';
 import { back, closed, lately, type Closed } from './lasttabs.ts';
+import { arrived, openInParts } from './opening.ts';
 import { getPrefs, onKept } from './prefs.ts';
 import { connectClient, cutOff, failure, type Asking } from './client.ts';
 import { failureWords } from './failures.ts';
@@ -524,10 +525,17 @@ function load(id: string): Promise<string | undefined> {
 const loading = new Map<string, Promise<string | undefined>>();
 async function read(id: string): Promise<string | undefined> {
   const from = reached;
-  const answer = await ask({ kind: 'open', session: id });
+  const answer = await openInParts(id, ask, () => state.tabs.includes(id));
   // The service went away before it answered, and is back.
   if (!('lines' in answer) && from !== reached) return read(id);
   loading.delete(id);
+  try {
+    return await take(id, answer);
+  } finally {
+    arrived(id);
+  }
+}
+async function take(id: string, answer: Response): Promise<string | undefined> {
   // Its tab was closed meanwhile: nothing of it is kept, so that it is read again when it is opened again.
   if (!state.tabs.includes(id)) return undefined;
   if (!('lines' in answer)) {

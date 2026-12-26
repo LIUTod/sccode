@@ -178,6 +178,8 @@ const REQUESTS = [
   'presence',
   'projects',
   'questions',
+  // A long session's record a part at a time, while its last turns are shown already (`opening.ts`).
+  'record',
   'remove-schedule',
   'report',
   'repository',

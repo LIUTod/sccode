@@ -56,6 +56,9 @@ function tell(session: string, turns: number): void {
   }
 }
 
+/** Whether something of this is said, or to be said, in the conversation opened next. */
+export const newsOf = (id: string): boolean => noted.get().fresh.length > 0 || noted.get().shown[id] !== undefined;
+
 /** How many turns were begun. */
 const begunIn = scanned(() => ({ n: 0 }), (seen, line) => void (line.kind === 'turn-start' && (seen.n += 1)));
 

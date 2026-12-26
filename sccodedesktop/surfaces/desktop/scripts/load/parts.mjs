@@ -99,7 +99,13 @@ export async function turns({ app, made, note }) {
   await app.reload(keeps(made.project, []));
   await app.until(text('.bench-row', '三千轮'));
   await sleep(1000);
-  await opened(app, note, 'open 3,000 turns', () => app.click(text('.bench-row', '三千轮')), shown(last));
+  // Its end is there first, and all of it a little later (`opening.ts`).
+  let all;
+  await opened(app, note, 'open 3,000 turns', async () => {
+    await app.click(text('.bench-row', '三千轮'));
+    all = app.timed(async () => {}, "document.querySelector('.chat .col:not([inert]) [data-entry]') !== null");
+  }, shown(last));
+  note('open 3,000 turns: all of it, ms', await all);
   const there = [];
   await app.click('.rail [data-rail="bench"]');
   await sleep(300);
@@ -119,7 +125,6 @@ export async function turns({ app, made, note }) {
     await app.scroll('.chat', 30_000, 6000);
     await app.scroll('.chat', -15_000, 12_000);
   }));
-  let all;
   frames(note, 'scrollbar over all of it', await app.during(async () => (all = await drag(app, '.chat', 1, 0, 8))));
   note('scrollbar over all of it: frames with empty room, %', Math.round((all.empty / all.frames) * 1000) / 10);
 

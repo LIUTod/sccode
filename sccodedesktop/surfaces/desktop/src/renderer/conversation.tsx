@@ -40,8 +40,9 @@ import { keptAt, useKept } from './kept.ts';
 import { Markdown } from './markdown.tsx';
 import { OUT, reducedMotion } from './motion.ts';
 import { NewPage } from './newpage.tsx';
-import { Noted } from './noted.tsx';
+import { newsOf, Noted } from './noted.tsx';
 import { CommentsSent } from './notes.tsx';
+import { ahead, whileRead, type Ahead } from './opening.ts';
 import { commandsIn } from './ownrun.ts';
 import { OwnRun, wordsOfRun } from './ownruns.tsx';
 import { Passing, RESTS_MS, usePassing } from './passing.ts';
@@ -574,12 +575,16 @@ interface Shown extends Pick<SessionState, 'id' | 'project' | 'running' | 'membe
   readonly begun: boolean;
 }
 
+/** Around the turns of its own, but for the last. */
+const aroundOf = ({ id, project, member }: Shown): Around => ({ session: id, project, prefix: '', still: member !== undefined, member: member !== undefined, last: false, stands: undefined });
+
 /** Nothing of a turn is there to say it at: it could not begin, or what is missing was no turn's. */
 const nowhere = (unsaved: string): TurnView => ({ n: 0, after: 0, by: 'person', state: 'failed', error: unsaved, started: '', items: [], steps: 0, tokens: 0, changed: [] });
 
 /** Of the rows of words on their way into the record. */
 const GOING = 'going:';
 const NONE_SPOKEN: Shown['spoken'] = [];
+const NO_LINES: readonly Line[] = [];
 
 /** `speaking`: words of the model's are streaming, and where the pieces of them after the first begin; `asking`: a key waits for the person. */
 function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType<typeof transcript>['undos'], restores: ReturnType<typeof transcript>['restores'], speaking: readonly number[] | undefined, asking: boolean, stands: ReadonlyMap<number, Stands>): Entry[] {
@@ -620,7 +625,7 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   const asides = asidesOf(session);
   // Before the first turn.
   entries.push(...(asides.get(0) ?? []).map(asideRow));
-  const around: Around = { session: session.id, project: session.project, prefix: '', still: session.member !== undefined, member: session.member !== undefined, last: false, stands: undefined };
+  const around = aroundOf(session);
   const given = givenBy(around);
   for (const [n, turn] of turns.entries()) {
     const at = entries.length;
@@ -738,9 +743,89 @@ const Row = memo(function Row({ entry, tail, fresh, came, watch }: { readonly en
   );
 });
 
+/** Where a view stands: the row at its top, and how far under it that begins. */
+function standOf(box: HTMLElement, following: boolean): Stand {
+  const top = box.getBoundingClientRect().top;
+  const first = [...box.querySelectorAll<HTMLElement>('[data-entry]')].find((one) => one.getBoundingClientRect().bottom > top);
+  return { following, key: first?.dataset['entry'], offset: first === undefined ? 0 : first.getBoundingClientRect().top - top };
+}
+
+/** A session by its record alone, with nothing under way in it. */
+const resting = (id: string, project: string, lines: readonly Line[]): Shown => ({ id, project, running: false, begun: false, member: undefined, carried: undefined, lines, spoken: NONE_SPOKEN, unsaved: undefined, model: '' });
+// The rows of a turn are kept with it: made as its record comes, there are none left to make when all of it is there.
+whileRead((id, project, lines) => {
+  const session = resting(id, project, lines);
+  const around = aroundOf(session);
+  const [given, changed, asides] = [givenBy(around), turnsThatChanged(lines, false), asidesOf(session)];
+  for (const turn of transcriptOf(lines).turns) if (!made.has(turn)) rowsOfTurn(turn, around, given, changed.get(turn.n), asides.get(turn.n));
+});
+
+const unwatched = (): (() => void) => () => undefined;
+/**
+ * The end of a long conversation whose record is on its way (`opening.ts`): its last turns, just where they stand in the
+ * whole that takes their place. It can be scrolled, and the whole goes on from there; nothing in it can be pressed yet.
+ */
+function Ending({ id, project, lines }: { readonly id: string } & Ahead) {
+  const chat = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const its = useMemo(() => ({ session: id, project }), [id, project]);
+  const { density } = usePrefs();
+  const entries = useMemo(() => {
+    const { turns, undos, restores } = transcriptOf(lines);
+    const all = entriesOf(resting(id, project, lines), turns, undos, restores, undefined, false, NONE_STAND);
+    return all.slice(spanAtEnd(new Rows(all.length, GAPS[density], (at) => all[at]!.guess), window.innerHeight).from);
+  }, [id, project, lines, density]);
+  useLayoutEffect(() => {
+    const [box, content] = [chat.current, column.current];
+    if (box === null || content === null) return;
+    const toEnd = (): void => {
+      if (following.current) box.scrollTop = box.scrollHeight;
+    };
+    toEnd();
+    const heights = measuredIn(id);
+    for (const row of content.querySelectorAll<HTMLElement>('[data-entry]')) if (row.offsetHeight > 0) heights.set(row.dataset['entry']!, row.offsetHeight);
+    const watching = new ResizeObserver(toEnd);
+    watching.observe(content);
+    watching.observe(box);
+    const stand = (): Stand => standOf(box, following.current);
+    inView.set(id, stand);
+    return () => {
+      watching.disconnect();
+      inView.delete(id);
+      left.set(id, stand());
+    };
+  }, [id, entries]);
+  return (
+    <WordsOf.Provider value={its}>
+      <div
+        className="chat"
+        ref={chat}
+        style={{ overflowAnchor: 'none' }}
+        onScroll={({ currentTarget: box }) => void (following.current = box.scrollHeight - box.scrollTop - box.clientHeight <= 1)}
+      >
+        <div className="col" ref={column} inert>
+          {entries.map((entry) => (
+            <Row key={entry.key} entry={entry} tail={false} fresh={false} came={false} watch={unwatched} />
+          ))}
+        </div>
+      </div>
+    </WordsOf.Provider>
+  );
+}
+
 export function Conversation({ id }: { readonly id: string }) {
+  const there = useStore((state) => state.sessions[id] !== undefined);
+  const coming = ahead.use(({ sessions }) => sessions[id]);
+  // Gone to a place in it, or back to where it was left: that is not its end.
+  const elsewhere = useStore((state) => state.place?.session === id) || left.get(id)?.following === false;
+  if (there) return <Whole id={id} />;
+  return coming === undefined || elsewhere || newsOf(id) ? <div className="chat" /> : <Ending id={id} {...coming} />;
+}
+
+function Whole({ id }: { readonly id: string }) {
   // Only what the rows are made of: words streaming in are followed by the row they are in (`Answer`), nothing else.
-  const lines = useStore((state) => state.sessions[id]?.lines);
+  const lines = useStore((state) => state.sessions[id]?.lines ?? NO_LINES);
   const project = useStore((state) => state.sessions[id]?.project ?? '');
   const its = useMemo(() => ({ session: id, project }), [id, project]);
   const running = useStore((state) => state.sessions[id]?.running === true);
@@ -796,7 +881,6 @@ export function Conversation({ id }: { readonly id: string }) {
   const stands = unfolded.get(id) ?? NONE_STAND;
 
   const entries = useMemo(() => {
-    if (lines === undefined) return [];
     const { turns: read, undos, restores } = transcriptOf(lines);
     const turns = turnsNow(read, running, unsaved);
     const now = turns.at(-1);
@@ -919,11 +1003,7 @@ export function Conversation({ id }: { readonly id: string }) {
     if (row === undefined) box.scrollTop = box.scrollHeight;
     else box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - (offset ?? (parseFloat(getComputedStyle(box).getPropertyValue('--tools-h')) || 0) + 14);
     seenAt(box);
-    const stand = (): Stand => {
-      const top = box.getBoundingClientRect().top;
-      const first = [...box.querySelectorAll<HTMLElement>('[data-entry]')].find((one) => one.getBoundingClientRect().bottom > top);
-      return { following: following.current, key: first?.dataset['entry'], offset: first === undefined ? 0 : first.getBoundingClientRect().top - top };
-    };
+    const stand = (): Stand => standOf(box, following.current);
     inView.set(id, stand);
     return () => {
       inView.delete(id);
@@ -1004,7 +1084,7 @@ export function Conversation({ id }: { readonly id: string }) {
       stood.current = undefined;
     }
     const its = unfolded.get(id);
-    if (box === null || lines === undefined || its === undefined) return;
+    if (box === null || its === undefined) return;
     const { turns: read, undos, restores } = transcriptOf(lines);
     const turns = turnsNow(read, running, unsaved);
     const last = turns.at(-1);
@@ -1070,8 +1150,6 @@ export function Conversation({ id }: { readonly id: string }) {
     seenAt(box);
   });
   usePlace({ place, chat, entries, drawn: drawn.current, draw, arrived: (atEnd) => ((following.current = atEnd), chat.current !== null && seenAt(chat.current), setAway(!atEnd), atEnd && setUnseen(false)) });
-
-  if (lines === undefined) return <div className="chat" />;
 
   return (
     <WordsOf.Provider value={its}>

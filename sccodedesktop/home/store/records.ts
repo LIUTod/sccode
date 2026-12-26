@@ -55,25 +55,70 @@ export function readRecord(folder: SessionFolder): ReadRecord {
 /** So much of a record is read in a few milliseconds. */
 const PART = 1 << 20;
 
-/** As `readRecord`, `part` bytes at a time and to the end of a line, `rest` waited for after each. */
+/** A record as it is on disk now, read `part` bytes at a time and to the end of a line. */
+export class RecordInParts {
+  readonly #bytes: Buffer;
+  readonly #part: number;
+  readonly #lines: Line[] = [];
+  readonly #unknown: number[] = [];
+  readonly #broken: number[] = [];
+  #torn = false;
+  #from = 0;
+  #count = 0;
+
+  constructor(folder: SessionFolder, part = PART) {
+    this.#bytes = existsSync(folder.records) ? readFileSync(folder.records) : Buffer.alloc(0);
+    this.#part = part;
+  }
+
+  /** Whether there is more of it to read. */
+  get more(): boolean {
+    return this.#from < this.#bytes.length;
+  }
+
+  /** Whether a record of `size` is this one: it only ever grows. */
+  whole(size: number): boolean {
+    return size === this.#bytes.length;
+  }
+
+  /** The lines of the next part. */
+  next(): readonly Line[] {
+    const end = this.#bytes.indexOf(0x0a, this.#from + this.#part - 1) + 1 || this.#bytes.length;
+    const read = readLines(this.#bytes.toString('utf8', this.#from, end));
+    const lines = numbered(read.lines, this.#count);
+    for (const line of lines) this.#lines.push(line);
+    for (const line of read.unknown) this.#unknown.push(line + this.#count);
+    for (const line of read.broken) this.#broken.push(line + this.#count);
+    this.#torn = read.torn;
+    this.#count += read.lines.length + read.unknown.length + read.broken.length;
+    this.#from = end;
+    return lines;
+  }
+
+  /** What was read so far: the whole of it once there is no more. */
+  read(): ReadRecord {
+    return { lines: this.#lines, torn: this.#torn, unknown: this.#unknown, broken: this.#broken, size: this.#from };
+  }
+
+  /** The lines that begin in its last `bytes`, each with its number; read for themselves. */
+  end(bytes: number): readonly Line[] {
+    const start = this.#bytes.length - bytes;
+    const from = start <= 0 ? 0 : this.#bytes.indexOf(0x0a, start - 1) + 1 || this.#bytes.length;
+    let before = 0;
+    for (let at = this.#bytes.indexOf(0x0a); at >= 0 && at < from; at = this.#bytes.indexOf(0x0a, at + 1)) before += 1;
+    return numbered(readLines(this.#bytes.toString('utf8', from)).lines, before);
+  }
+}
+const numbered = (lines: readonly Line[], first: number): readonly Line[] => (first === 0 ? lines : lines.map((line) => ({ ...line, line: line.line + first })));
+
+/** As `readRecord`, `rest` waited for after each part. */
 export async function readRecordInParts(folder: SessionFolder, rest: () => Promise<void>, part = PART): Promise<ReadRecord> {
-  const bytes = existsSync(folder.records) ? readFileSync(folder.records) : Buffer.alloc(0);
-  const lines: Line[] = [];
-  const unknown: number[] = [];
-  const broken: number[] = [];
-  let torn = false;
-  for (let from = 0, first = 0; from < bytes.length; ) {
-    const end = bytes.indexOf(0x0a, from + part - 1) + 1 || bytes.length;
-    const read = readLines(bytes.toString('utf8', from, end));
-    for (const line of read.lines) lines.push(first === 0 ? line : { ...line, line: line.line + first });
-    for (const line of read.unknown) unknown.push(line + first);
-    for (const line of read.broken) broken.push(line + first);
-    torn = read.torn;
-    first += read.lines.length + read.unknown.length + read.broken.length;
-    from = end;
+  const reading = new RecordInParts(folder, part);
+  while (reading.more) {
+    reading.next();
     await rest();
   }
-  return { lines, torn, unknown, broken, size: bytes.length };
+  return reading.read();
 }
 
 /** How a session's last turn stands: its number, who began it, what it carries on, and how it ended (unset while open). */

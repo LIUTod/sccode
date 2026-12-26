@@ -212,7 +212,12 @@ export type Request =
   /** An area's request (`requests/`). */
   | ({ readonly id: number } & AreaRequest)
   | { readonly id: number; readonly kind: 'sessions' }
-  | { readonly id: number; readonly kind: 'open'; readonly session?: string; readonly project?: string }
+  /**
+   * `inParts`: one with a long record may be answered by a `glance` of its end; its record is then asked for a part at a
+   * time (`record`), and it is opened with `had`, the lines the window has: the answer has those after them.
+   */
+  | { readonly id: number; readonly kind: 'open'; readonly session?: string; readonly project?: string; readonly inParts?: true; readonly had?: number }
+  | { readonly id: number; readonly kind: 'record'; readonly session: string; readonly part: number }
   | { readonly id: number; readonly kind: 'send'; readonly session: string; readonly text: string; readonly attachments?: readonly Attachment[] }
   | { readonly id: number; readonly kind: 'stop'; readonly session: string }
   /** The members a session gave tasks (`crew.ts`); told again as a notice when one of them changes. */
@@ -305,7 +310,11 @@ export type Response =
    * read as standing at `turn`. `folders`: those it works in beside its project, when there are any (`folders.ts`).
    * `spoken`: what was said to it and is not in its record yet. `unsaved`: why its record could not be written, when something is missing in it. `goalNext`: a goal set while the turn runs, which begins when that ends. `live`: of an answer under way, the words so far; what follows is told as it comes.
    */
-  | { readonly id: number; readonly ok: true; readonly session: string; readonly lines: readonly Line[]; readonly running: boolean; readonly mode: Mode; readonly model: string; readonly window: number; readonly thinking?: Thinking; readonly carried?: readonly Carried[]; readonly folders?: readonly FolderNow[]; readonly member?: { readonly lead: string; readonly name: string }; readonly spoken?: readonly Spoken[]; readonly unsaved?: string; readonly goalNext?: NextGoal; readonly live?: WordsSoFar }
+  | { readonly id: number; readonly ok: true; readonly session: string; readonly lines: readonly Line[]; /** Of so many before them: the window has those (`open`). */ readonly had?: number; readonly running: boolean; readonly mode: Mode; readonly model: string; readonly window: number; readonly thinking?: Thinking; readonly carried?: readonly Carried[]; readonly folders?: readonly FolderNow[]; readonly member?: { readonly lead: string; readonly name: string }; readonly spoken?: readonly Spoken[]; readonly unsaved?: string; readonly goalNext?: NextGoal; readonly live?: WordsSoFar }
+  /** Of a session with a long record: the turns at its end, by their lines (`opening.ts`). */
+  | { readonly id: number; readonly ok: true; readonly glance: { readonly project: string; readonly lines: readonly Line[] } }
+  /** A part of a record; whether others follow. */
+  | { readonly id: number; readonly ok: true; readonly part: readonly Line[]; readonly more: boolean }
   /** Another model chosen: its context window. */
   /** The window of the model in use. `waits`: the conversation is too long for the one chosen; the one in use writes a handoff first, and a `model` notice says what came of it. */
   | { readonly id: number; readonly ok: true; readonly window: number; readonly waits?: true }

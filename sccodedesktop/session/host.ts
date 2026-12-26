@@ -38,6 +38,7 @@ import { knowFolder } from './moved.ts';
 import { programsOf } from './programs.ts';
 import { goalFileIn, goalSaidIn } from './nextgoal.ts';
 import { setAside } from './notes.ts';
+import { LONG, Openings } from './opening.ts';
 import { foldersTo, projectNotesFile } from './prompt.ts';
 import { repositories, type RepositoriesSetup } from './repository.ts';
 import { findSkills, usable } from './skills.ts';
@@ -338,6 +339,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
 
   /** What each record comes to, kept, so lists and sums do not read them again (`digest.ts`). */
   const digests = openDigests(home, setup.timeZone ?? localZone());
+  /** Records a window is reading, to open their sessions after it. */
+  const openings = new Openings();
   /** The first line of a session's record, open or not: where it works, and whose it is. */
   const begunAs = (id: string): SessionFact | undefined => {
     const { records } = sessionFolder(home, id);
@@ -566,7 +569,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       if (!existsSync(sessionFolder(home, id).records)) throw new Error(`there is no session ${id}`);
     }
     // Read once for both: a long record takes as long to read as everything else here.
-    const read = id === undefined ? undefined : readRecord(sessionFolder(home, id));
+    const read = id === undefined ? undefined : (openings.take(sessionFolder(home, id)) ?? readRecord(sessionFolder(home, id)));
     const had = read?.lines ?? [];
     const where = project ?? had.find((line) => line.kind === 'session');
     const projectPath = typeof where === 'string' ? where : where?.kind === 'session' ? where.project : undefined;
@@ -1124,15 +1127,26 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
               shown.add(request.session!);
               return { id, ok: true, session: request.session!, lines: its.lines, running: its.working, mode: lead.session.mode(), model: its.model ?? lead.model, window: lead.session.window(), ...(lead.session.folders().length === 0 ? {} : { folders: lead.session.folders() }), ...(its.spoken === undefined ? {} : { spoken: its.spoken }), ...(its.unsaved === undefined ? {} : { unsaved: its.unsaved }), ...soFar(request.session!), member: of };
             }
+            if (request.inParts === true && request.session !== undefined) {
+              const folder = sessionFolder(home, request.session);
+              if ((statSync(folder.records, { throwIfNoEntry: false })?.size ?? 0) >= LONG) return { id, ok: true, glance: { project: begunAs(request.session)?.project ?? '', lines: openings.glance(folder) } };
+            }
             // A new one begins with the folders last said in its project: what other sessions were told since is read first.
             if (request.session === undefined) await digests.sweep();
             // One begun where no folder is could take no words.
             if (request.session === undefined && request.project !== undefined && !existsSync(request.project)) throw new Error(`the project folder is not there: ${request.project}`);
             const { session, model, thinking } = openOne(request.session, request.project);
-            const lines = session.lines();
-            const carried = carriedOf(lines);
+            const all = session.lines();
+            const carried = carriedOf(all);
+            const its = request.had === undefined || request.had > all.length ? { lines: all } : { lines: all.slice(request.had), had: request.had };
             const beside = session.folders();
-            return { id, ok: true, session: session.id, lines, running: session.running, mode: session.mode(), model, window: session.window(), ...(thinking === undefined ? {} : { thinking }), ...(carried.length === 0 ? {} : { carried }), ...(beside.length === 0 ? {} : { folders: beside }), ...(session.spoken().length === 0 ? {} : { spoken: session.spoken() }), ...(session.unsaved() === undefined ? {} : { unsaved: session.unsaved()! }), ...(session.goalNext() === undefined ? {} : { goalNext: session.goalNext()! }), ...soFar(session.id) };
+            return { id, ok: true, session: session.id, ...its, running: session.running, mode: session.mode(), model, window: session.window(), ...(thinking === undefined ? {} : { thinking }), ...(carried.length === 0 ? {} : { carried }), ...(beside.length === 0 ? {} : { folders: beside }), ...(session.spoken().length === 0 ? {} : { spoken: session.spoken() }), ...(session.unsaved() === undefined ? {} : { unsaved: session.unsaved()! }), ...(session.goalNext() === undefined ? {} : { goalNext: session.goalNext()! }), ...soFar(session.id) };
+          }
+          case 'record': {
+            const folder = sessionFolder(home, request.session);
+            if (!existsSync(folder.records)) throw new Error(`there is no session ${request.session}`);
+            const { lines, more } = openings.part(folder, request.part);
+            return { id, ok: true, part: lines, more };
           }
           case 'send': {
             const of = open.has(request.session) ? undefined : leadOf(request.session);
