@@ -36,7 +36,8 @@ export const walk: AreaWalk = {
     'ends-went-on': '按「继续」：新的一輪從那裡做下去',
     'ends-answered': '有了回答，那個按鍵沒了',
     'ends-member': '成員停在同樣的地方：派給它的那一行寫著',
-    'ends-member-row': '寫著未執行下一步，展開後不是綠點',
+    'ends-member-row': '寫著未執行下一步',
+    'ends-member-card': '展開後也寫著，不是綠點',
     'ends-branch': '兩個成員，其中一個停在那裡：它的分支上寫著',
     'ends-branch-only': '只有它寫著未執行下一步，另一個是已完成',
     'ends-list': '会话列表裡那一行',
@@ -68,11 +69,16 @@ export const walk: AreaWalk = {
     await pause(300);
     await step('ends-went-on', [['ends-answered', () => words('.msg.agent .md').includes('日志中没有错误') && !present(GOES) && !words('.foot').includes('未执行')]]);
     await ask('成员未完');
-    const given = all('.step-row').findLast((row) => (row.textContent ?? '').includes('派给成员'));
-    given?.querySelector<HTMLElement>('.stretch-line')?.click();
+    const given = (): HTMLElement | undefined => all('.step-row').findLast((row) => (row.textContent ?? '').includes('派给成员'));
+    // The turn's own line stays a moment after it ended; the row of its step comes in its place.
+    await until(() => given() !== undefined, 5000);
+    given()?.querySelector<HTMLElement>('.stretch-line')?.click();
     await until(() => present('.member-card'), 3000);
     await pause(300);
-    await step('ends-member', [['ends-member-row', () => (given?.textContent ?? '').includes('未执行下一步') && words('.member-card').includes('未执行下一步') && !present('.member-card .dot.ok')]]);
+    await step('ends-member', [
+      ['ends-member-row', () => (given()?.textContent ?? '').includes('未执行下一步')],
+      ['ends-member-card', () => words('.member-card').includes('未执行下一步') && !present('.member-card .dot.ok')],
+    ]);
     await ask('成员未完，两个');
     const branches = (): string[] => all('.crew .branch-meta').map((one) => one.textContent ?? '');
     await step('ends-branch', [['ends-branch-only', () => branches().length === 2 && branches()[0]!.includes('未执行下一步') && !branches()[1]!.includes('未执行') && all('.crew .branch-line > .slot .dot.ok').length <= 1]]);
