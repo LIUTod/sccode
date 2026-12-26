@@ -303,7 +303,7 @@ function modelOf(label: string): { readonly model: string; readonly thinking: Th
 async function changeGoal(session: string, change: Omit<Extract<Request, { kind: 'goal' }>, 'id' | 'kind' | 'session'>): Promise<boolean> {
   const answer = await askOf({ kind: 'goal', session, ...change });
   if ('goal' in answer) patchSession(session, { mode: answer.mode });
-  fail(t('未能更改目标'), failure(answer));
+  fail(inSession(t('未能更改目标'), session), failure(answer));
   return 'goal' in answer;
 }
 
@@ -345,6 +345,12 @@ const fail = (what: string, error: string | undefined, note?: string): void => {
 
 onKept((why) => fail(t('设置未保存'), why, t('重新打开 sccode 后恢复为之前的设置。')));
 onDraftsKept((why) => fail(t('草稿未能保存'), why, t('输入的内容仍在，重新打开 sccode 后不再保留。')));
+
+/** What could not be done, with the name of the session it was for where that is not the one in front. */
+const inSession = (what: string, session: string): string => {
+  const title = session === state.active ? undefined : state.summaries.find((one) => one.id === session)?.title;
+  return title === undefined || title === '' ? what : t('{name}：{what}', { name: title, what });
+};
 
 const remember = (project: string): void => set({ projects: [project, ...state.projects.filter((known) => known !== project)] });
 
@@ -843,7 +849,7 @@ export const actions = {
       return timesSaid({ ...now, lines: had === undefined ? now.lines.filter((line) => line.at >= since) : now.lines }, text) > timesSaid(had, text);
     };
     const problem = cutOff(answer) && (await arrived()) ? undefined : failure(answer);
-    fail(t('消息未发送'), problem);
+    fail(inSession(t('消息未发送'), id), problem);
     return problem === undefined;
   },
 
@@ -858,7 +864,7 @@ export const actions = {
   async stop(session = state.active): Promise<boolean> {
     if (session === BENCH) return false;
     const problem = failure(await ask({ kind: 'stop', session }));
-    fail(t('未能停止'), problem);
+    fail(inSession(t('未能停止'), session), problem);
     return problem === undefined;
   },
 
@@ -954,12 +960,12 @@ export const actions = {
     }
     const answer =
       pick === 'model'
-        ? await ask({ kind: 'model', session, name: value ?? '' })
+        ? await askOf({ kind: 'model', session, name: value ?? '' })
         : pick === 'thinking'
-          ? await ask({ kind: 'thinking', session, level: value as Thinking | null })
-          : await ask({ kind: 'mode', session, mode: value as Mode });
+          ? await askOf({ kind: 'thinking', session, level: value as Thinking | null })
+          : await askOf({ kind: 'mode', session, mode: value as Mode });
     const problem = failure(answer);
-    if (problem !== undefined) return fail(pick === 'model' ? t('未能切换模型') : pick === 'thinking' ? t('未能更改思考强度') : t('未能更改权限'), problem);
+    if (problem !== undefined) return fail(inSession(pick === 'model' ? t('未能切换模型') : pick === 'thinking' ? t('未能更改思考强度') : t('未能更改权限'), session), problem);
     const model = state.settings?.models[value ?? ''];
     if ('waits' in answer) return say(t('当前对话超过 {model} 上下文的 {n}%：先由当前模型生成交接摘要，再切换', { model: value ?? '', n: HANDOFF * 100 }));
     patchSession(session, pick === 'model' ? { model: `${value ?? ''} (${model?.model ?? ''})`, ...('window' in answer ? { window: answer.window } : {}) } : pick === 'thinking' ? { thinking: (value ?? undefined) as Thinking | undefined } : { mode: value as Mode });

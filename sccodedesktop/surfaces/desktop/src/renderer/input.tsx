@@ -5,7 +5,8 @@
  *
  * `useInput(usePlace(session))` holds the rules, `InputWords` draws what was said before, quotes, files, long pastes, the
  * open list, the words and the goal's budget, one under the other, and `AddKey` the key for files and functions. What
- * else stands beside them is the place's own, and its key to send calls `send`.
+ * else stands beside them is the place's own, and its key to send calls `send`. Words that go to other sessions than the
+ * one they are kept by are told who by the place (`Others`: the foot of the workbench, `benchbar.ts`).
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ import { asides, useTalk } from './asides.ts';
 import { broughtBy, chosenOf, goingOf, isOfWords, letGo, pendingOf, Rail, type Pending } from './attach.tsx';
 import { bridge } from './bridge.ts';
 import { listsNow, runCommand, type Input } from './commands.ts';
+import { projectOf } from './belongs.ts';
 import { addComments } from './comments.ts';
 import { showEnd } from './conversation.tsx';
 import { FnMenu } from './fnmenu.tsx';
@@ -28,7 +30,7 @@ import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { addFiles, cameIsShown, draftOf, earlier, enterMeans, filesOf, giveBack, isLong, keepDraft, leaveGoal, noteSaid, pasteNames, pressOf, saidIn, setDraft, setFiles, useCame, useDraft, useFiles, withQuotes, type Draft, type Paste, type Quote } from './inputs.ts';
 import { named } from './mention.ts';
-import { MentionList, MentionMarks, useMentions } from './mentions.tsx';
+import { MentionList, MentionMarks, useMentions, type Choosing } from './mentions.tsx';
 import { MODES, TIERS } from './modes.ts';
 import { CommentsChip } from './notes.tsx';
 import { typedOwn } from './ownrun.ts';
@@ -37,7 +39,7 @@ import { sayLater } from './queued.ts';
 import { PasteChip, QuoteIn, TextView } from './quote.tsx';
 import { commentsOf, setComments, useComments } from './review.ts';
 import { takePage } from './shownpages.tsx';
-import { chipWords, commandNamed, commandsOf, completed, menuFor, plusOf, typedCommand, type Chip, type Fn, type Menu, type Skill } from './slash.ts';
+import { chipWords, commandNamed, commandsOf, completed, menuFor, plusOf, typedCommand, type Chip, type Fn, type Lists, type Menu, type Skill } from './slash.ts';
 import { actions, BENCH, getState, useStore, type Line } from './store.ts';
 import { runOwn } from './work.ts';
 
@@ -78,6 +80,30 @@ function Hint({ text }: { readonly text: string }) {
 /** `slash`: by what is typed; `all`: everything a slash alone lists, over words that stay. */
 type Open = { readonly from: 'slash' | 'all' | 'plus' | 'skills'; readonly at: number };
 
+/**
+ * The sessions the words go to, where they are kept by another name than that of the one they go to: as many as were
+ * chosen for them, none to begin with. What each function does for them is theirs to say; the rest is as in any input.
+ */
+export interface Others extends Choosing {
+  /** They cannot go as they are, which is said: nobody is chosen, or several for what takes one (`one`: its name). */
+  refuses(one?: string): boolean;
+  /** To each of them. False: those that did not take them are the ones chosen now, and the words come back here. `kept`: they stand in the inputs of those, as other words are written here by then. */
+  say(text: string, attachments: readonly Attachment[], how: { readonly later: boolean; readonly draft: Draft; readonly files: readonly Pending[] }): Promise<boolean | 'kept'>;
+  /** Which functions are listed for what is typed of a name, and which of the `+` menu's. */
+  lists(all: readonly Fn[], typed: string): readonly Fn[];
+  adds(all: readonly Fn[]): readonly Fn[];
+  /** What their words are chosen from. */
+  readonly values: Lists;
+  /** A function chosen, done for them; false: it goes on in the input. */
+  does(item: Fn, words: string): boolean;
+  /** The name of a function that takes one session at a time. */
+  alone(item: Fn): string | undefined;
+  /** One chosen before anybody was, done now that somebody is; false: there is none. */
+  first(): boolean;
+  /** For whom what is chosen in the list is. */
+  readonly whom: string;
+}
+
 /** Where words are written: `usePlace` says it of a session. */
 export interface Place {
   /** The session that is told; its draft and files are kept by the same name, so another place for it goes on where this one stopped. */
@@ -95,6 +121,7 @@ export interface Place {
   readonly waiting?: Card | undefined;
   readonly cards?: readonly Card[];
   readonly folded?: boolean;
+  readonly to?: Others;
 }
 
 export function usePlace(id: string): Place {
@@ -114,7 +141,9 @@ export const useSendKeys = (): { readonly enter: string; readonly keys: string }
 
 export type InputNow = ReturnType<typeof useInput>;
 
-export function useInput({ id, project, home, running, turns, member, waiting, cards = [], folded = false }: Place) {
+export function useInput({ id, project, home, running, turns, member, waiting, cards = [], folded = false, to }: Place) {
+  /** The one session the words go to; undefined: nobody is chosen, or several are. */
+  const goes = to === undefined ? id : to.ids.length === 1 ? to.ids[0] : undefined;
   const settings = useStore((state) => state.settings);
   const ready = settings !== undefined && settings.problem === undefined;
   const card = folded ? undefined : waiting;
@@ -190,17 +219,24 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
       live = false;
     };
   }, [menuOpen, home]);
-  const has = { session: id !== BENCH && !member, turns: turns && !member, open: id !== BENCH, running };
-  const lists = (): ReturnType<typeof listsNow> =>
-    listsNow(id, { modes: TIERS.map((one) => ({ value: one, name: MODES[one].name })), goal: ['active', 'paused', 'blocked'].includes(goalNow(getState().sessions[id])?.state ?? '') });
+  const has = { session: id !== BENCH && !member, turns: turns && !member, open: id !== BENCH, running: running || to !== undefined };
+  const lists = (): Lists =>
+    to?.values ?? listsNow(id, { modes: TIERS.map((one) => ({ value: one, name: MODES[one].name })), goal: ['active', 'paused', 'blocked'].includes(goalNow(getState().sessions[id])?.state ?? '') });
   /** What a text is as a command now; undefined: it is not one. */
   const viewOf = (text: string, known: readonly Skill[] = skills): Menu | undefined => {
     const command = typedCommand(text);
-    return command === undefined ? undefined : menuFor(command, commandsOf(known, has), lists());
+    if (command === undefined) return undefined;
+    const all = commandsOf(known, has);
+    return menuFor(command, to === undefined ? all : to.lists(all, command.name), lists());
   };
-  const view = useMemo(() => (menu?.from === 'slash' ? viewOf(value) : menu?.from === 'all' ? viewOf('/') : undefined), [menu?.from, value, skills, id, settings, turns, running]);
-  const items: readonly Fn[] = menu === undefined ? [] : menu.from === 'slash' || menu.from === 'all' ? (view?.items ?? []) : menu.from === 'plus' ? plusOf(skills.length, has) : commandsOf(skills, has).filter((item) => item.group === 'skills');
-  const chosen = menu === undefined ? -1 : Math.min(menu.at, items.length - 1);
+  const view = useMemo(() => (menu?.from === 'slash' ? viewOf(value) : menu?.from === 'all' ? viewOf('/') : undefined), [menu?.from, value, skills, id, settings, turns, running, to?.ids]);
+  const items: readonly Fn[] = menu === undefined ? [] : menu.from === 'slash' || menu.from === 'all' ? (view?.items ?? []) : menu.from === 'plus' ? (to?.adds(plusOf(skills.length, has)) ?? plusOf(skills.length, has)) : commandsOf(skills, has).filter((item) => item.group === 'skills');
+  /** The row `by` from `at` that can be chosen now; where none can, the one there. */
+  const free = (at: number, by: number): number => {
+    const next = items.map((_, n) => (at + n * by + items.length * items.length) % items.length).find((one) => items[one]?.off !== true);
+    return next ?? at;
+  };
+  const chosen = menu === undefined ? -1 : menu.at < 0 || items.length === 0 ? Math.min(menu.at, items.length - 1) : free(Math.min(menu.at, items.length - 1), 1);
 
   const comments = useComments(id).length;
   /** Comments on changes that go with the next words: none with a goal that is changed. */
@@ -300,15 +336,22 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   useEffect(() => setWriting(asked !== undefined && (input.current?.value.trim() ?? '') !== ''), [asked]);
 
   // ↑ in an empty input brings back what was said before; Escape puts the empty input back.
-  const naming = useMentions({ session: id, project, input, write, off: menu !== undefined || !ready || commanding });
+  const naming = useMentions({ session: id, project, choosing: to, input, write, off: menu !== undefined || !ready || commanding });
   const [recalled, setRecalled] = useState<{ readonly texts: readonly string[]; readonly at: number } | undefined>();
   const recall = (by: 1 | -1): boolean => {
-    const texts = recalled?.texts ?? (by > 0 ? earlier(saidIn(project), id, saidBefore(getState().sessions[id]?.lines ?? NO_LINES)) : []);
+    const texts = recalled?.texts ?? (by > 0 ? earlier(saidIn(project), goes ?? '', saidBefore(getState().sessions[goes ?? '']?.lines ?? NO_LINES)) : []);
     const at = (recalled?.at ?? -1) + by;
     if (at >= texts.length) return recalled !== undefined;
     write(texts[at] ?? '');
     setRecalled(at < 0 ? undefined : { texts, at });
     return true;
+  };
+
+  /** What was typed, for ↑ to bring back: in each session it goes to. */
+  const note = (text: string): void => {
+    if (to === undefined) return noteSaid(project, { session: id, text });
+    const { summaries } = getState();
+    for (const session of to.ids) noteSaid(projectOf(summaries.find((one) => one.id === session) ?? { project }), { session, text });
   };
 
   /** Sends words with all that goes with them; `later`: after the turn at work. */
@@ -327,7 +370,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     }
     const comments = commentsOf(id);
     const said = addComments(quoted, comments);
-    if ((said === '' && pasted.length + beside.length + pending.length === 0) || !ready || actions.lacksModel(id)) return;
+    if ((said === '' && pasted.length + beside.length + pending.length === 0) || !ready || to?.refuses() === true || actions.lacksModel(id)) return;
     const from = id;
     const was = draftOf(from);
     const files = pending;
@@ -336,13 +379,14 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     keepDraft(from, { chip: undefined, quotes: undefined, pastes: undefined });
     if (comments.length > 0) setComments(from, []);
     // Said while a turn works, they wait over the input: the conversation stays where it is read.
-    if (!running) showEnd(from);
+    if (!running && to === undefined) showEnd(from);
     const given: Attachment[] = [...pasted, ...beside];
     // Words alone go at once; a large picture just added may still be being drawn smaller.
     const going = files.length === 0 ? undefined : goingOf(files);
-    const go = (attachments: readonly Attachment[]): Promise<boolean> => (later && running ? sayLater(from, said, attachments) : actions.send(said, attachments, from));
+    const go = (attachments: readonly Attachment[]): Promise<boolean | 'kept'> => (to !== undefined ? to.say(said, attachments, { later, draft: was, files }) : later && running ? sayLater(from, said, attachments) : actions.send(said, attachments, from));
     const unread = (error: unknown): boolean => (actions.fail(t('消息未发送'), error instanceof Error ? error.message : String(error)), false);
     void (going === undefined ? go(given) : going.then((ready) => go([...given, ...ready]), unread)).then((taken) => {
+      if (taken === 'kept') return;
       if (taken) return letGo(files);
       // Not taken: the words and all that went with them are the person's still, beside what they have written since.
       giveBack(from, was, { files: files.map((one) => one.key), stays: true });
@@ -352,12 +396,13 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   };
   /** Runs a command of the person's own; what else is in the input stays there. Not run: it is theirs to change. */
   const runTyped = (text: string, command: string): void => {
+    if (to?.refuses(t('运行命令')) === true || goes === undefined) return;
     const from = id;
-    noteSaid(project, { session: from, text });
+    note(text);
     setRecalled(undefined);
     write('');
-    showEnd(from);
-    void runOwn(command, from).then((ran) => {
+    if (to === undefined) showEnd(from);
+    void runOwn(command, goes).then((ran) => {
       if (!ran && putBack(draftOf(from)).text === '') giveBack(from, { text }, { stays: true });
     });
   };
@@ -365,14 +410,14 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   const setGoal = (words: string, draft: GoalDraft): void => {
     const text = [withQuotes(quotes, words), ...pastes.map((one) => one.text), ...naming.beside(words).map((one) => `${one.name}: ${one.text}`)].filter((one) => one !== '').join('\n\n');
     const { budget, why } = budgetOf(draft);
-    if (text === '' || why !== undefined) return;
+    if (text === '' || why !== undefined || to?.refuses(t('目标')) === true || goes === undefined) return;
     const from = id;
     const was = draftOf(from);
     if (draft.stood === undefined) {
       write('');
       keepDraft(from, { chip: undefined, quotes: undefined, pastes: undefined });
     } else leave();
-    void actions.setGoal(text, budget, goalAuto(from, draft), from).then((taken) => {
+    void actions.setGoal(text, budget, goalAuto(goes, draft), goes).then((taken) => {
       if (taken) return;
       if (draft.stood !== undefined) return putOver(was, from);
       const now = putBack(draftOf(from));
@@ -381,6 +426,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   };
   /** What is in the input, sent. */
   const send = (later = false): void => {
+    if (to?.first() === true) return;
     const words = input.current?.value.trim() ?? '';
     const own = ownIn(input.current?.value ?? '');
     if (own !== undefined) return runTyped(words, own);
@@ -390,8 +436,8 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     if (goal !== undefined && (noGoalYet || actions.lacksModel(id))) return;
     // Remember and schedule need the words; a skill may go on its own.
     if (chip !== undefined && chip.kind !== 'skill' && words === '' && quotes.length === 0 && pastes.length === 0 && noted === 0) return;
-    if (actions.lacksModel(id)) return;
-    if (words !== '') noteSaid(project, { session: id, text: words });
+    if (to?.refuses(chip?.kind === 'remember' ? t('记住') : chip?.kind === 'schedule' ? t('定时') : chip?.kind === 'goal' ? t('目标') : undefined) === true || actions.lacksModel(id)) return;
+    if (words !== '') note(words);
     setRecalled(undefined);
     if (goal !== undefined) return setGoal(words, goal);
     sendWords(chip === undefined ? words : chipWords(chip, words), later);
@@ -413,13 +459,13 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   };
   const wordsIn = (): boolean => (input.current?.value ?? '').trim() !== '';
   const hands: Input = {
-    session: id,
+    session: goes ?? BENCH,
     mark: (next) => (leave(), setChip(next)),
     goal(words) {
       // It is being changed already.
       if (goal?.stood !== undefined && words === '') return;
       leave();
-      const had = goalNow(getState().sessions[id]);
+      const had = goalNow(getState().sessions[goes ?? '']);
       // After one that is done, other words are another goal.
       const has = had?.state === 'done' && words !== '' ? undefined : had;
       // A goal that is there is changed, in place of what stands in the input, which is kept for after.
@@ -430,6 +476,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     send(text) {
       if (goal?.stood === undefined && !wordsIn()) return sendWords(text);
       // What is typed is for something else: they go alone.
+      if (to !== undefined) return void (to.refuses() || to.say(text, [], { later: false, draft: { text }, files: [] }));
       if (!running) showEnd(id);
       void actions.send(text, [], id);
     },
@@ -454,11 +501,12 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   };
   /** What a row of the menu does, with the words typed after its command; `typed`: what is in the input is that command, not words of the person's that begin with a slash. */
   const choose = (item: Fn, words = '', typed = menu?.from === 'slash'): void => {
+    if (item.off === true) return;
     const text = input.current?.value ?? '';
     setMenu(undefined);
     // The command was only to find the row; words given to it can be brought back with ↑.
     if (typed) {
-      if (/\s\S/.test(text)) noteSaid(project, { session: id, text: text.trim() });
+      if (/\s\S/.test(text)) note(text.trim());
       write('');
     }
     if (item.id === 'attach') return pickFiles();
@@ -474,10 +522,28 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
       return;
     }
     if (item.id === 'all') hands.list();
-    else if (item.id === 'as-text') sendWords(text.trim());
+    else if (item.id === 'as-text') {
+      if (to?.refuses() === true) write(text);
+      else sendWords(text.trim());
+    } else if (to !== undefined) forThem(item, words, to);
     else runCommand(item, words, hands);
     // What opens something of its own has the focus there.
     if (!['find', 'model', 'thinking', 'mode'].includes(item.of === undefined ? item.id : '')) input.current?.focus();
+  };
+  /** The same, for the sessions the words go to. */
+  const forThem = (item: Fn, words: string, to: Others): void => {
+    // Their models, levels and permissions are chosen in the same list: there is no key here that opens them.
+    if (item.of === undefined && item.command !== undefined && item.list !== undefined && item.list !== 'goal') {
+      const whole = `/${item.command} `;
+      write(whole);
+      setValue(whole);
+      return setMenu({ from: 'slash', at: -1 });
+    }
+    if (to.does(item, words)) return;
+    // Words given with it do not go before there is someone they can go to: they are written after its mark.
+    if (words === '' || item.id === 'goal' || !to.refuses(to.alone(item))) return runCommand(item, words, hands);
+    runCommand(item, '', hands);
+    write(item.id === 'run' ? `!${words}` : words);
   };
   /** Enter on what is typed as a command; false: it is not one. */
   const enterCommand = (text: string): boolean => {
@@ -525,12 +591,12 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     return true;
   };
 
-  return { id, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, noGoalYet, files, add, remove, menu, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, writing, setWriting, besideWords, something, onCard, tall, grow, look, write, byKeys, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, hands, choose, enterCommand };
+  return { id, goes, to, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, noGoalYet, files, add, remove, menu, free, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, writing, setWriting, besideWords, something, onCard, tall, grow, look, write, byKeys, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, hands, choose, enterCommand };
 }
 
-/** `says`: what the empty input says when words to the agent are all it takes; `blind`: the model they go to is known to take no pictures. */
-export function InputWords({ now, says, blind }: { readonly now: InputNow; readonly says: string; readonly blind: boolean }) {
-  const { id, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, files, add, remove, menu, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, writing, setWriting, besideWords, onCard, tall, grow, look, write, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, choose, enterCommand } = now;
+/** `says`: what the empty input says when words to the agent are all it takes; `blind`: the model they go to is known to take no pictures, or the names of the sessions of which that is known. */
+export function InputWords({ now, says, blind }: { readonly now: InputNow; readonly says: string; readonly blind: boolean | readonly string[] }) {
+  const { id, goes, to, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, files, add, remove, menu, free, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, writing, setWriting, besideWords, onCard, tall, grow, look, write, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, choose, enterCommand } = now;
   const settings = useStore((state) => state.settings);
   const sendKeys = useSendKeys();
   const talking = useTalk(id)?.open === true;
@@ -603,7 +669,7 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
         </div>
       )}
       {menu === undefined ? null : (
-        <FnMenu id="fn-list" items={items} view={view} over={menu.from === 'all'} at={chosen} onPick={(item) => choose(item, view?.kind === 'words' ? view.words : view?.kind === 'unknown' && item.id !== 'as-text' ? (typedCommand(value)?.words?.trim() ?? '') : '')} onHover={(at) => setMenu({ ...menu, at })} />
+        <FnMenu id="fn-list" items={items} view={view} over={menu.from === 'all'} whom={to?.whom} at={chosen} onPick={(item) => choose(item, view?.kind === 'words' ? view.words : view?.kind === 'unknown' && item.id !== 'as-text' ? (typedCommand(value)?.words?.trim() ?? '') : '')} onHover={(at) => setMenu({ ...menu, at })} />
       )}
       {menu !== undefined || naming.list === undefined || !naming.open ? null : <MentionList id="fn-list" list={naming.list} />}
       <div className="words" hidden={onCard}>
@@ -677,7 +743,7 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
             const move = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
             if (move !== 0 && items.length > 0 && view?.kind !== 'words') {
               event.preventDefault();
-              setMenu({ ...menu, at: chosen < 0 ? (move > 0 ? 0 : items.length - 1) : (chosen + move + items.length) % items.length });
+              setMenu({ ...menu, at: free(chosen < 0 ? (move > 0 ? 0 : items.length - 1) : (chosen + move + items.length) % items.length, move) });
               return;
             }
             if (event.key === 'Tab' && !event.shiftKey) {
@@ -804,7 +870,7 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
           onClose={() => setLarge(undefined)}
         />
       )}
-      {goal === undefined ? null : <GoalLine session={id} draft={goal} onChange={(change) => setChip({ kind: 'goal', name: '', goal: { ...(draftOf(id).chip?.goal ?? goal), ...change } })} onEnter={() => send()} onLeave={goal.stood === undefined ? undefined : dropChip} />}
+      {goal === undefined ? null : <GoalLine session={goes ?? id} draft={goal} onChange={(change) => setChip({ kind: 'goal', name: '', goal: { ...(draftOf(id).chip?.goal ?? goal), ...change } })} onEnter={() => send()} onLeave={goal.stood === undefined ? undefined : dropChip} />}
     </>
   );
 }

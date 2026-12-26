@@ -131,10 +131,10 @@ export function letGo(items: readonly Pending[]): void {
 /** Shown as itself, not as a card with its name. */
 const isPicture = (item: Pending): boolean => item.preview !== undefined && item.element === undefined;
 
-/** What waits to go, over the words, the pictures first; `blind`: the model it goes to is known to take no pictures. */
-export function Rail({ items, blind, onRemove }: { readonly items: readonly Pending[]; readonly blind: boolean; readonly onRemove: (key: string) => void }) {
+/** What waits to go, over the words, the pictures first; `blind`: the model it goes to is known to take no pictures, or the names of those of several sessions of which that is known. */
+export function Rail({ items, blind, onRemove }: { readonly items: readonly Pending[]; readonly blind: boolean | readonly string[]; readonly onRemove: (key: string) => void }) {
   if (items.length === 0) return null;
-  const unseen = blind && items.some((item) => item.preview !== undefined);
+  const unseen = (typeof blind === 'boolean' ? blind : blind.length > 0) && items.some((item) => item.preview !== undefined);
   const large = unseen ? [] : items.filter((item) => item.shrinks === true);
   return (
     <>
@@ -169,7 +169,7 @@ export function Rail({ items, blind, onRemove }: { readonly items: readonly Pend
           );
         })}
       </div>
-      {unseen ? <p className="shrink-note unseen">{t('当前模型不支持读取图片，发送时以文件名和路径代替')}</p> : null}
+      {unseen ? <p className="shrink-note unseen">{typeof blind === 'boolean' ? t('当前模型不支持读取图片，发送时以文件名和路径代替') : t('{names} 的模型不支持读取图片，发送时以文件名和路径代替', { names: blind.map((name) => t('「{name}」', { name })).join('') })}</p> : null}
       {large.length === 0 ? null : <p className="shrink-note">{large.length === 1 ? t('{name} 较大，发送时将缩小', { name: large[0]!.name }) : t('{n} 张图片较大，发送时将缩小', { n: large.length })}</p>}
     </>
   );

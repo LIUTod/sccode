@@ -5,7 +5,7 @@
 
 /** Seconds an area took on one computer. Only how they compare counts; one that is not here is taken for a middling one. */
 const TAKES: Readonly<Record<string, number>> = {
-  work: 206, line: 167, settings: 165, sessions: 159, schedules: 154, changes: 137, spine: 119, course: 117, talk: 116, browser: 86, growth: 79, panels: 79, still: 75, enlarged: 60, extend: 67, side: 67, answer: 65, edit: 62, unsaved: 54, looks: 52, frame: 49, platform: 49, terminal: 47, tabs: 47, stage: 42, queue: 40, budget: 31, asking: 31, owncommands: 30, ends: 25, calls: 24, crew: 22, turns: 21, members: 17, import: 13, folders: 12, allowed: 11, choosing: 11, finished: 11, switching: 10, pressed: 9, heard: 8,
+  work: 206, line: 167, settings: 165, sessions: 159, schedules: 154, changes: 137, spine: 119, course: 117, talk: 116, browser: 86, growth: 79, panels: 79, still: 75, enlarged: 60, extend: 67, side: 67, answer: 65, edit: 62, unsaved: 54, looks: 52, frame: 49, platform: 49, terminal: 47, tabs: 47, stage: 42, foot: 42, queue: 40, budget: 31, asking: 31, owncommands: 30, ends: 25, calls: 24, crew: 22, turns: 21, members: 17, import: 13, folders: 12, allowed: 11, choosing: 11, finished: 11, switching: 10, pressed: 9, heard: 8,
 };
 const MIDDLING = 40;
 /** What only the first part walks: the window as a whole, and the areas in a start of their own. */

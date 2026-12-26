@@ -1,8 +1,8 @@
 /* The workbench: over the stage (`stage.css`) the others that go on, under it the projects, today, what has ended and comes next. At the end, the small window of the system's bar, whose rows are the same. */
 
-/* It has no input: what makes room for one makes none here. The element stays, so its height goes on being measured and
-   nothing is laid out again when a session comes to the front. */
-.page-main.home { --composer-h: 0px; --over-h: 10px; }
+/* The conversation's input is not in sight here: what makes room for one makes it for the workbench's own (`benchbar.css`).
+   The element stays, so its height goes on being measured and nothing is laid out again when a session comes to the front. */
+.page-main.home { --composer-h: 56px; --over-h: 10px; }
 .page-main.home > .composer { visibility: hidden; }
 
 .overview > .bench { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }

@@ -9,6 +9,7 @@
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { AskBody } from './askrow.tsx';
+import { foot } from './benchbar.ts';
 import type { WaitingRow } from './benchrows.ts';
 import { BrandMark } from './brand.tsx';
 import { t } from './i18n.ts';
@@ -41,6 +42,8 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
   const { title, where, state, dot, word, slim, steps, person, ask, fact, share, since, before, over, at: stood, stops, said, files } = card;
   const project = useStore((all) => all.summaries.find((one) => one.id === session)?.project ?? '');
   useEffect(() => tell(card));
+  /** Words written at the foot go here. */
+  const to = foot.use((now) => now.on && now.ids.includes(session));
   const [stopping, setStopping] = useState(false);
   useEffect(() => setStopping(false), [state, since]);
   const clock = stood !== undefined ? <At at={stood} /> : since === undefined ? null : <Clock since={since} over={over} before={before} />;
@@ -69,6 +72,7 @@ const One = memo(function One({ session, rows, at, named, point, most, look, tel
       data-slim={slim ? '' : undefined}
       data-at={at ? '' : undefined}
       data-named={named ? '' : undefined}
+      data-to={to ? '' : undefined}
       onPointerEnter={() => point(session)}
       onPointerLeave={() => point(undefined)}
       // Pressed anywhere but on a key or in what is asked, it opens as its name does.

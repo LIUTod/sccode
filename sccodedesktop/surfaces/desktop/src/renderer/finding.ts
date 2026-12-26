@@ -11,9 +11,9 @@ import { actions } from './store.ts';
 
 // ---------- a function chosen there is done where it is done from the menu: the input
 
-const listening = new Set<(item: Fn) => void>();
-export const runFunction = (item: Fn): void => listening.forEach((listener) => listener(item));
-export const onFunction = (listener: (item: Fn) => void): (() => void) => {
+const listening = new Set<(item: Fn, words: string) => void>();
+export const runFunction = (item: Fn, words = ''): void => listening.forEach((listener) => listener(item, words));
+export const onFunction = (listener: (item: Fn, words: string) => void): (() => void) => {
   listening.add(listener);
   return () => void listening.delete(listener);
 };

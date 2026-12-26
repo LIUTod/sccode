@@ -34,7 +34,7 @@ const fits = (selector: string): boolean => all(selector).every((one) => one.get
 
 export const walk: AreaWalk = {
   titles: {
-    'frame-bench': '工作台：項目和它的會話，沒有工具行，沒有輸入框', 'frame-bench-axis': '台子和下面的盒子左右邊在一條線上', 'frame-bench-row': '沒有工具行', 'frame-bench-lined': '沒有差一點點沒對上的', 'frame-bench-wide': '寬窗口', 'frame-bench-columns': '三欄，沒有空著的一欄', 'frame-bench-input': '沒有輸入框，也不留它的位置', 'frame-bench-project': '第一個項目展開著，寫著分支，有「新会话」',
+    'frame-bench': '工作台：項目和它的會話，沒有工具行，底部一行', 'frame-bench-axis': '台子和下面的盒子左右邊在一條線上', 'frame-bench-row': '沒有工具行', 'frame-bench-lined': '沒有差一點點沒對上的', 'frame-bench-wide': '寬窗口', 'frame-bench-columns': '三欄，沒有空著的一欄', 'frame-bench-input': '會話的輸入框收著，只留底部那一行的位置', 'frame-bench-project': '第一個項目展開著，寫著分支，有「新会话」',
     'frame-session': '新會話：六個工具，占位字寫明 / 和 @', 'frame-tools': '改动、回退点、成员、浏览器、终端、文件，順序照圖紙', 'frame-hint-keys': '兩個鍵帽', 'frame-input-edge': '輸入框的邊畫在它的底上面，沒有被蓋住', 'frame-gutter': '標籤和工具從同一條線開始',
     'frame-mode': '權限：三行，每行一句後果', 'frame-mode-rows': '三行，選中的一行有勾', 'frame-mode-line': '每句一行寫完', 'frame-mode-word': '按鈕寫「权限 默认」', 'frame-mode-left': '和輸入框左邊對齊',
     'frame-model': '模型：提供方、思考強度、從目錄添加', 'frame-model-rows': '每個模型寫著提供方', 'frame-model-right': '和輸入框右邊對齊', 'frame-model-add': '最後一行是從目錄添加模型',
@@ -57,7 +57,7 @@ export const walk: AreaWalk = {
     await step('frame-bench', [
       ['frame-bench-axis', () => edges('.st-box') !== '' && edges('.st-box') === edges('.b-below') && edges('.st-box') === edges('.b-box')],
       ['frame-bench-row', () => !present('.tools')],
-      ['frame-bench-input', () => getComputedStyle(document.querySelector('.composer')!).visibility === 'hidden' && getComputedStyle(document.querySelector('.overview')!).paddingBottom === '32px'],
+      ['frame-bench-input', () => getComputedStyle(document.querySelector('.composer')!).visibility === 'hidden' && getComputedStyle(document.querySelector('.overview')!).paddingBottom === '88px' && document.querySelector('.bench-bar') !== null],
       ['frame-bench-project', () => all('.b-name')[0]?.getAttribute('aria-expanded') === 'true' && present('.b-proj [data-act="new"]') && all('.b-proj').some((one) => (one.textContent ?? '').includes('main'))],
       ['frame-bench-lined', () => aligned('.bench', ['“token”'])],
     ]);

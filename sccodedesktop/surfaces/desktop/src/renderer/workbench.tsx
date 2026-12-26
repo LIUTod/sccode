@@ -4,8 +4,8 @@
  * (`stage.tsx`); with one alone that is seen at once. What waits for the person is answered there. Below,
  * the projects, each open to its sessions, its changes and a new session, with what is suggested; what today used; what
  * has ended and what runs next. In the first days something to begin with.
- * Each session stands once. Nothing is written here: words go to a session, whose page says which project it is in. It
- * changes as things happen, and nothing moves under the pointer. Only what the host says: no zeros, and no place held for
+ * Each session stands once. At the foot words are written for one of them or for several (`benchbar.tsx`), without going
+ * there. It changes as things happen, and nothing moves under the pointer. Only what the host says: no zeros, and no place held for
  * what there is none of. Before the first task, the three steps to begin (`welcome.tsx`).
  */
 
@@ -14,6 +14,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComputerView, SessionSummary } from '@sccode/session/protocol';
 
 import { pointed } from './askrow.tsx';
+import { BenchBar } from './benchbar.tsx';
+import { aim, chosenBy } from './benchbar.ts';
 import { bench, coming, markRead, taskName, useUnread, useWaiting } from './bench.ts';
 import { Row } from './benchlist.tsx';
 import { apart, atWork, awayRows, endedRows, glance, projectRows, WAITING_DOTS, WAITING_TAGS, type AwayRow, type ProjectRow } from './benchrows.ts';
@@ -33,6 +35,7 @@ import { GrowthOffers } from './offers.tsx';
 import { toggleSmallWindow } from './panels.tsx';
 import { setView } from './review.ts';
 import { openSettings } from './settings/nav.ts';
+import { staged } from './staged.ts';
 import { Stage } from './stage.tsx';
 import { StageAll } from './stageall.tsx';
 import { Clock } from './stageparts.tsx';
@@ -343,9 +346,6 @@ function Others({ rows, look }: { readonly rows: readonly Other[]; readonly look
   );
 }
 
-/** The sessions on the stage, and the one of them the person looks into. */
-const staged = live<{ readonly stood: readonly string[]; readonly into?: string | undefined }>({ stood: [] });
-
 /** The projects there are: those pinned first, then those worked in last. */
 export function usePaths(most = PROJECTS): readonly string[] {
   const views = useStore((state) => state.projectViews);
@@ -388,17 +388,17 @@ function Bench() {
   const ended = [...all.filter((row) => row.fresh === true), ...all].flatMap((row) => row.session ?? []);
   const was = useRef<View | undefined>(undefined);
   const view = viewOf({ into, stood, ended: latest === undefined ? ended : [...ended, latest.id], was: was.current, held: above.inside, known });
+  const on = view === undefined || view === 'all' ? undefined : view.session;
   useEffect(() => {
     opened.current = true;
     if (into === undefined) was.current = view;
-    if (stood !== had.stood || into !== had.into) staged.set({ stood, into });
+    if (stood !== had.stood || into !== had.into || on !== had.on) staged.set({ stood, into, on });
   });
   const look = useCallback((session: string | undefined): void => {
     // Back to all of them, also with the pointer still in the place.
     if (session === undefined) was.current = 'all';
     staged.set({ into: session });
   }, []);
-  const on = view === undefined || view === 'all' ? undefined : view.session;
   // What had the keys may go with the press: they go to the card of the session looked at before, else to the name at the top.
   const place = useRef<HTMLDivElement>(null);
   const keys = useRef<Element | null>(null);
@@ -448,6 +448,14 @@ function Bench() {
             above.on.onBlur(event);
           }}
           onPointerMove={pointed}
+          // While words are written at the foot, a card pressed is one more session they go to, and they keep the keys.
+          onMouseDownCapture={(event) => chosenBy(event.target) !== undefined && event.preventDefault()}
+          onClickCapture={(event) => {
+            const chosen = chosenBy(event.target);
+            if (chosen === undefined) return;
+            event.stopPropagation();
+            aim(chosen);
+          }}
         >
           <div className="b-over">
             {on === undefined || stood.length < 2 ? null : (
@@ -494,8 +502,11 @@ export function Workbench() {
     );
   if (first !== undefined) return <Welcome {...first} />;
   return (
-    <div className="overview">
-      <Bench />
-    </div>
+    <>
+      <div className="overview">
+        <Bench />
+      </div>
+      <BenchBar />
+    </>
   );
 }

@@ -127,10 +127,10 @@ export function Composer() {
   choosing.current = choose;
   useEffect(
     () =>
-      onFunction((item) => {
+      onFunction((item, words) => {
         // On the workbench there is no input: what is written or run goes to a new session.
-        if (getState().active !== BENCH || !forSession(item)) return choosing.current(item, '', false);
-        void actions.newSession().then((id) => id !== undefined && choosing.current(item, '', false));
+        if (getState().active !== BENCH || !forSession(item)) return choosing.current(item, words, false);
+        void actions.newSession().then((id) => id !== undefined && choosing.current(item, words, false));
       }),
     [],
   );

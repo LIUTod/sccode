@@ -42,6 +42,8 @@ export interface Fn {
   readonly list?: FnList;
   /** For a value of a list: the command it is a value of, and what is given to it. */
   readonly of?: { readonly id: string; readonly value: string };
+  /** Listed, and not to be chosen now; its hint says why. */
+  readonly off?: true;
 }
 
 /** What there is around the input: what a command needs to be offered. */

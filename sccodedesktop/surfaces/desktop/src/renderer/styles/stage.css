@@ -72,6 +72,8 @@ button.st-name:active { transform: none; }
 .st-card[data-leave] { flex-grow: 1.5; max-width: 720px; }
 .st-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow var(--t-press) linear; }
 .st-card[data-at]::after { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 32%, transparent); }
+/* What is written at the foot goes to this one (`benchbar.ts`). */
+.st-card[data-to]::after { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .st-card[data-state="waiting"]::after { box-shadow: inset 0 0 0 1.5px var(--wait-fill, var(--wait)); }
 /* A light has come to it. */
 .st-glow { position: absolute; inset: 0; border-radius: inherit; opacity: 0; pointer-events: none; background: radial-gradient(180px 72px at var(--gx, 50%) var(--gy, 0), color-mix(in srgb, var(--accent) 12%, transparent), transparent); }

@@ -21,6 +21,9 @@
 .fn-said { margin: 0; padding: 12px 16px 0; font-size: 13px; color: var(--fg-2); overflow-wrap: anywhere; }
 /* 按下 Enter 會怎樣，跟著選中的那一條；在右端，換了字別的不動 */
 .fn-enter { margin-left: auto; }
+/* Whom it is for, where the words go to sessions chosen for them (`benchbar.ts`). */
+.fn-whom { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-whom + .fn-enter { margin-left: 0; }
 
 /* 窄的時候一條兩行：說明在名字下面，命令仍在右端 */
 @container dock (max-width: 559px) {

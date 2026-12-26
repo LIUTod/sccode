@@ -15,7 +15,7 @@ import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { draftOf, keepDraft, useDraft } from './inputs.ts';
-import { cut, filesFor, knownOf, named, namingAt, partsOf, put, standing, takenBack, type Known, type Mention, type MentionRow, type Naming } from './mention.ts';
+import { cut, filesFor, knownOf, named, namingAt, partsOf, put, standing, takenBack, without, type Known, type Mention, type MentionRow, type Naming } from './mention.ts';
 import { actions, BENCH, getState } from './store.ts';
 import { Told } from './told.tsx';
 import { between, dayAndTime } from './when.ts';
@@ -31,8 +31,17 @@ interface Around {
   readonly notes: readonly NoteEntry[];
 }
 
+/** Where the words go to other sessions (`benchbar.ts`), `@` chooses those: the ones offered for what is typed, and one of them taken. */
+export interface Choosing {
+  readonly ids: readonly string[];
+  rows(query: string): readonly MentionRow[];
+  add(id: string): void;
+}
+
 /** The rows for what is typed: files first, then sessions, then notes; each group a few. */
-function rowsFor(query: string, project: string, session: string, around: Around): MentionRow[] {
+function rowsFor(query: string, project: string, session: string, around: Around, choosing: Choosing | undefined): MentionRow[] {
+  // Before a session is chosen there is no project whose files could be meant.
+  if (choosing !== undefined && project === '') return [...choosing.rows(query)];
   const wanted = query.toLowerCase();
   const now = Date.now();
   const inProject = (around.known === undefined ? [] : filesFor(around.known, query, query === '' ? 6 : 12)).map(({ path, folder, files: inside, touched }): MentionRow => {
@@ -50,7 +59,7 @@ function rowsFor(query: string, project: string, session: string, around: Around
   const own = at === undefined ? project : projectOf(at);
   const summaries = getState().summaries.filter((one) => one.id !== session && one.title !== '' && one.archived === undefined);
   const names = folderNames(summaries.map(projectOf));
-  const sessions = summaries
+  const sessions = choosing !== undefined ? choosing.rows(query) : summaries
     .filter((one) => (wanted === '' ? projectOf(one) === own : one.title.toLowerCase().includes(wanted)))
     .sort((a, b) => Number(projectOf(b) === own) - Number(projectOf(a) === own) || (a.updated < b.updated ? 1 : -1))
     .slice(0, query === '' ? 3 : 5)
@@ -98,7 +107,7 @@ export interface Mentions {
 }
 
 /** `write` puts words in the input as if typed; `off`: something else has the input (a command, a card). */
-export function useMentions({ session, project, input, write, off }: { readonly session: string; readonly project: string; readonly input: RefObject<HTMLTextAreaElement | null>; readonly write: (text: string) => void; readonly off: boolean }): Mentions {
+export function useMentions({ session, project, choosing, input, write, off }: { readonly session: string; readonly choosing?: Choosing | undefined; readonly project: string; readonly input: RefObject<HTMLTextAreaElement | null>; readonly write: (text: string) => void; readonly off: boolean }): Mentions {
   const [naming, setNaming] = useState<Naming | undefined>();
   const [at, setAt] = useState(0);
   const [around, setAround] = useState<Around>({ known: undefined, notes: [] });
@@ -107,7 +116,7 @@ export function useMentions({ session, project, input, write, off }: { readonly 
   const open = naming !== undefined && !off;
   useEffect(() => setNaming(undefined), [session]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || (choosing !== undefined && project === '')) return;
     let live = true;
     setAround({ known: files.get(project), notes: noted.get(project) ?? [] });
     if (project !== '')
@@ -130,13 +139,22 @@ export function useMentions({ session, project, input, write, off }: { readonly 
     };
   }, [open, project]);
   const query = naming?.query ?? '';
-  const rows = useMemo(() => (open ? rowsFor(query, project, session === BENCH ? '' : session, around) : []), [open, query, project, session, around]);
+  const rows = useMemo(() => (open ? rowsFor(query, project, session === BENCH ? '' : session, around, choosing) : []), [open, query, project, session, around, choosing?.ids]);
   const chosen = Math.min(at, rows.length - 1);
 
   const pick = (row: MentionRow): void => {
     const box = input.current;
     if (box === null || naming === undefined) return;
     const caret = naming.from + 1 + naming.query.length;
+    if (row.to !== undefined) {
+      // It is no word of what is written.
+      const left = without(box.value, naming, caret);
+      write(left.text);
+      box.setSelectionRange(left.caret, left.caret);
+      setNaming(undefined);
+      choosing?.add(row.key);
+      return box.focus();
+    }
     const next = put(box.value, naming, caret, row.mention);
     const had = draftOf(session).mentions ?? NONE;
     write(next.text);
@@ -198,7 +216,7 @@ export function MentionList({ id, list }: { readonly id: string; readonly list: 
     box.current?.querySelector('.fn-item.on')?.scrollIntoView({ block: 'nearest' });
   }, [list.at]);
   const { rows } = list;
-  const group = (row: MentionRow | undefined): string | undefined => (row === undefined ? undefined : row.kind === 'folder' ? 'file' : row.kind);
+  const group = (row: MentionRow | undefined): string | undefined => (row === undefined ? undefined : (row.to?.under ?? (row.kind === 'folder' ? 'file' : row.kind)));
   const names: Readonly<Record<string, string>> = { file: list.project === '' ? t('文件') : `${t('文件')} · ${list.project.split(/[\\/]/).at(-1) ?? ''}`, session: t('会话'), note: t('笔记') };
   return (
     <div className="fn mention">
@@ -206,12 +224,12 @@ export function MentionList({ id, list }: { readonly id: string; readonly list: 
         {rows.length === 0 ? <div className="fn-none">{t('输入文件名、会话标题或笔记内容')}</div> : null}
         {rows.flatMap((row, at) => [
           group(row) === group(rows[at - 1]) ? null : (
-            <div key={`g-${row.kind}`} className="fn-group" role="presentation">
-              {names[group(row)!]}
+            <div key={`g-${group(row)!}`} className="fn-group" role="presentation">
+              {row.to?.under ?? names[group(row)!]}
             </div>
           ),
           <button key={row.key} id={`${id}-${String(at)}`} type="button" role="option" aria-selected={at === list.at} className={at === list.at ? 'fn-item on' : 'fn-item'} tabIndex={-1} onMouseDown={(event) => event.preventDefault()} onMouseMove={() => at !== list.at && list.hover(at)} onClick={() => list.pick(row)}>
-            <Icon name={ICONS[row.kind]} />
+            {row.to === undefined ? <Icon name={ICONS[row.kind]} /> : <i className={`dot ${row.to.dot}`} aria-hidden="true" />}
             <span className="t">
               <span>{row.kind === 'note' ? <Told text={row.name} /> : row.name}</span>
               <small className={row.kind === 'file' || row.kind === 'folder' ? 'from-path' : undefined}>{row.where}</small>

@@ -23,6 +23,8 @@ export interface MentionRow {
   /** At its end: when it was touched. */
   readonly when?: string | undefined;
   readonly mention: Mention;
+  /** Where it is not something to name but a session to write to (`benchbar.ts`): the heading it stands under, and how that session stands, as its dot. */
+  readonly to?: { readonly under: string; readonly dot: string };
 }
 
 /** The name being typed: where its `@` stands, and what follows it up to the caret. */
@@ -52,6 +54,12 @@ export function put(text: string, naming: Naming, caret: number, mention: Mentio
   const gap = /^\s/.test(rest) ? '' : ' ';
   const head = `${text.slice(0, naming.from)}${mention.text}${gap}`;
   return { text: head + rest, caret: gap === '' ? head.length + 1 : head.length };
+}
+
+/** The words without the name being typed: what it was typed for is not in them. */
+export function without(text: string, naming: Naming, caret: number): { readonly text: string; readonly caret: number } {
+  const head = text.slice(0, naming.from);
+  return { text: head + text.slice(caret).replace(/^\s/, /(^|\s)$/.test(head) ? '' : '$&'), caret: head.length };
 }
 
 /** A name with a space in it stands in quotation marks, so where it ends is plain. */

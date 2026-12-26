@@ -1,5 +1,6 @@
 /** The English of each area's own phrases (`i18n.ts` has the rest). One file an area, so areas do not cross. */
 
+import { words as benchbar } from './benchbar.ts';
 import { words as calls } from './calls.ts';
 import { words as memory } from './memory.ts';
 import { words as growth } from './growth.ts';
@@ -29,4 +30,4 @@ import { words as usage } from './usage.ts';
 import { words as welcome } from './welcome.ts';
 import { words as tools } from './tools.ts';
 
-export const AREA_WORDS: Readonly<Record<string, string>> = { ...calls, ...memory, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...tasks, ...looks, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...goal, ...talk, ...work, ...notices, ...platform, ...usage, ...welcome, ...importing, ...tools, ...frame };
+export const AREA_WORDS: Readonly<Record<string, string>> = { ...benchbar, ...calls, ...memory, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...tasks, ...looks, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...goal, ...talk, ...work, ...notices, ...platform, ...usage, ...welcome, ...importing, ...tools, ...frame };
