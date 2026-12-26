@@ -53,6 +53,12 @@ const watch = setInterval(() => Date.now() - newest() > STILL && child.kill(), 5
 await new Promise((done) => child.on('exit', done));
 clearInterval(watch);
 await system?.back();
+// Its service stays while something runs, and a walk ends with some that does: a card nobody answers, a command without an end.
+try {
+  process.kill(JSON.parse(readFileSync(join(home, 'service.lock'), 'utf8')).pid);
+} catch {
+  // It has left: the lock goes with it.
+}
 
 const WORDS = {
   bench: '工作台：窗口打開，連上後台服務', 'new-session': '新會話：空的，輸入框在底部', streaming: '正在回答：字到了就排好版', answer: '回答落定：標題、列表、任務勾選、提示塊、表格',
