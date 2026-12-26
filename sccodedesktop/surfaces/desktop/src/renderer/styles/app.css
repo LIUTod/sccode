@@ -273,6 +273,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .tab-project { position: relative; isolation: isolate; flex: none; display: flex; gap: 6px; height: 34px; margin: 0 4px; padding: 0 8px; border: 0; background: transparent; color: var(--fg-2); font: inherit; font-size: 13px; line-height: 34px; white-space: nowrap; user-select: none; transition: color var(--t-press) linear; }
 .tab-project::before { content: ""; position: absolute; z-index: -1; inset: 5px 0; border-radius: var(--r-pill); background: var(--hover-strong); }
 .tab-project:hover, .tab-project.open { color: var(--fg); }
+/* Over a wallpaper its ground takes from the greys what the frame's paper leaves them: the name has the full ink there. */
+:root[data-wall] .tab-project { color: var(--fg); }
+:root[data-wall] .tab-project:is(:hover, .open)::before { background: linear-gradient(var(--hover), var(--hover)) var(--hover-strong); }
 .tab-project > svg { flex: none; width: 13px; height: 13px; }
 .tab-project > span { width: max-content; max-width: 142px; }
 .tab-project small { display: inline-flex; max-width: 100%; font-size: 12px; line-height: 16px; }
