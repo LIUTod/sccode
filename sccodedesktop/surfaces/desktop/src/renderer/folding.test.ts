@@ -498,6 +498,17 @@ describe('finding words that colours, bold or a link run through', () => {
     page.root.removeChild(place);
   });
 
+  it('finds what the service returned of a turn that failed, drawn or not, and closed; not the words it is told in', async () => {
+    const failed = (n: number): object[] => [...begins(n), { ...(ends(n, 'failed') as object), error: 'HTTP 429: too many (sora)', failure: 'rate' }];
+    const { place, first, next } = await finding('w', ...failed(1), ...Array.from({ length: 22 }, (_, at) => [...begins(at + 2), ...says('Other words.\n\n'.repeat(30)), ends(at + 2)]).flat(), ...failed(24));
+    const card = place.querySelector('.failure')!;
+    const [text, own] = [card.textContent, [card.querySelector('b')!.textContent, card.querySelector('.btn')!.textContent]];
+    for (const words of ['失败', ...own]) expect([words, text.includes(words), await first(words)]).toEqual([words, true, '无结果']);
+    expect((await first('sora')).split('/')[1]).toBe('2');
+    for (let n = 0; n < 3; n += 1) expect((await next()).split('/')[1]).toBe('2');
+    page.root.removeChild(place);
+  });
+
   it('finds the task a run was given, words on their way and those that stream', async () => {
     const tell = (notice: object): Promise<void> => act(async () => void port.give({ session: 'r', ...notice }));
     const { place, find } = await finding('r', { kind: 'turn-start', n: 1, after: 0, by: 'schedule' }, { kind: 'said', who: 'app', text: 'A scheduled task (daily). No one is watching this run. Count the plovers' }, ...says('Other words.\n\n'.repeat(400)), ends(1));

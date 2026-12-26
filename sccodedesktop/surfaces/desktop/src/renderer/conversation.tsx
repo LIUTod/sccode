@@ -93,7 +93,7 @@ interface Entry {
   readonly of?: number | undefined;
   /** The last steps of a turn under way, or what was thought with none after it: in the turn's line, until words come. */
   readonly goes?: Goes;
-  /** What finding in the session looks through (`findbar.tsx`), and in what is drawn of it; none in a row that only tells of the conversation: how a turn ended, what was changed, set aside or gone back to. */
+  /** What finding in the session looks through (`findbar.tsx`), and in what is drawn of it; none in a row that only tells of the conversation: how a turn ended (but for what the service returned), what was changed, set aside or gone back to. */
   readonly find?: (() => string) | undefined;
   /** What it is of the way to a turn's last words, which is one line once the turn is over (`course.ts`). */
   readonly part?: CoursePart<ReactNode>;
@@ -556,7 +556,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
     });
   }
   const end = `end${String(turn.n)}`;
-  if (turn.state === 'failed') entries.push({ key: end, kind: 'ended', said: false, guess: last ? 130 : NOTE_HEIGHT, body: <FailureCard turn={turn} last={last && !still} /> });
+  if (turn.state === 'failed') entries.push({ key: end, kind: 'ended', said: false, guess: last ? 130 : NOTE_HEIGHT, find: () => turn.error ?? '', body: <FailureCard turn={turn} last={last && !still} /> });
   // A turn of its own that only set the working memory aside says so already.
   // Nothing was asked of the model (the program only noted something, as when a side question became a session): no end to say.
   else if (turn.state !== 'done' || turn.items.some((item) => item.kind !== 'handoff' && !(item.kind === 'words' && item.who === 'app'))) entries.push({ key: end, kind: 'ended', said: false, guess: NOTE_HEIGHT, body: <Foot turn={turn} last={last && !still} said={whole} /> });

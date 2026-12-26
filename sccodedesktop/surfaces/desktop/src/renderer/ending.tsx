@@ -15,6 +15,7 @@ import { clock } from './clock.ts';
 import { dayLimitIn } from './appwords.ts';
 import { endedWell } from './endwords.ts';
 import { failureWords, type Remedy } from './failures.ts';
+import { holding } from './find.ts';
 import { goalIn } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -147,10 +148,10 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
     return (
       <div className="foot told">
         <div className="foot-line">
-          <span>{turnLine({ ...turn, steps }, getPrefs().language)}</span>
-          <span>{t(title)}</span>
+          <span data-told="">{turnLine({ ...turn, steps }, getPrefs().language)}</span>
+          <span data-told="">{t(title)}</span>
           {turn.error === undefined ? null : (
-            <button type="button" className="link quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <button type="button" className="link quiet" aria-expanded={open} ref={open ? undefined : holding(() => turn.error!)} onClick={() => setOpen(!open)}>
               <Icon name="right" className={open ? 'chev open' : 'chev'} />
               {record ? t('错误信息') : t('服务返回的内容')}
             </button>
@@ -165,12 +166,12 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
   const canWait = until !== undefined && Date.parse(until) > Date.now() ? until : undefined;
   return (
     <section className="failure" role="alert" aria-label={t(title)}>
-      <header>
+      <header data-told="">
         <span className="slot"><i className="dot bad" /></span>
         <b>{t(title)}</b>
         <span className="when">{[t('失败'), ...(took === undefined ? [] : [took])].join(' · ')}</span>
       </header>
-      <p>
+      <p data-told="">
         {why === undefined ? null : t('原因：{why}。', { why })}
         {t(what).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{model}</code>, part]))}
         {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? t('自 {time} 起未能连接。', { time: clock(turn.since) }) : null}
@@ -178,7 +179,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
         {turn.changed.length === 0 && !record ? t('本轮未修改文件。') : null}
       </p>
       {turn.error === undefined ? null : <Raw text={turn.error} name={`${session}:${turn.started}`} />}
-      <div className="row start">
+      <div className="row start" data-told="">
         {goes ? <GoOnButton look="button" /> : null}
         {goesAt !== undefined ? (
           <button type="button" className="btn quiet small" data-act="continue-not" onClick={() => void continueTurn(session, false)}>
