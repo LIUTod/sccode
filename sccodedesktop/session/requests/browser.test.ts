@@ -194,7 +194,7 @@ describe.skipIf(!works)('a page that asks for proof that a person is there', () 
     const { ask, session, view, questions, settled } = its;
     await ask({ kind: 'send', session, text: 'Look up the lamps.' });
     await until(() => questions.length > 0);
-    expect(questions).toEqual([{ notice: 'question', question: expect.any(Number) as unknown, session, kind: 'page', text: 'One moment', page: { page: 1, url: expect.stringMatching(/\/check\.html$/) as unknown, title: 'One moment' } }]);
+    expect(questions).toEqual([{ notice: 'question', question: expect.any(Number) as unknown, session, at: expect.any(String) as unknown, kind: 'page', text: 'One moment', page: { page: 1, url: expect.stringMatching(/\/check\.html$/) as unknown, title: 'One moment' } }]);
     expect((await view()).pages[0]!.proof).toBe(true);
     // Taken, done by the person's own hand, given back.
     await ask({ kind: 'browser-do', session, deed: { what: 'take' } });
