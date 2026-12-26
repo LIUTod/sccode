@@ -58,9 +58,10 @@ const sayInside = (): boolean => {
   );
 };
 /** The keys of all the cards stand where their card is, over no words. */
-const keysApart = (): boolean =>
+export const keysApart = (): boolean =>
   all('.st-card > .st-write').every((one) => {
-    const sign = one.querySelector('svg')!.getBoundingClientRect();
+    // Pointed at it shows its words: in a row all of it has its own place; side by side what is under them gives way.
+    const sign = (one.closest('.st-in[data-way="down"]') === null ? one.querySelector('svg')! : one).getBoundingClientRect();
     return [...one.parentElement!.querySelectorAll('.wheel, .st-of, .st-got, .st-told > *, .btn, em')].every((part) => {
       const range = document.createRange();
       range.selectNodeContents(part);

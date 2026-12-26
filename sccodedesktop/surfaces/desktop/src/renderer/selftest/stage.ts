@@ -79,7 +79,7 @@ export const walk: AreaWalk = {
     'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的就在卡裡回答，命令看得完整', 'all-level': '並排時每張一樣高，標題、步驟、底行都在同一條線', 'all-inside': '沒有一個字伸出卡外', 'all-lines': '線畫到了每一張', 'lines-back': '繪圖中斷時畫布不顯示，恢復後線重新畫上', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的', 'all-fonts': '換成別的系統的字體高度，也沒有', 'all-measured': '只給讀屏的字不算在內',
     'stage-look': '按一張卡：看它裡面', 'look-its': '裡面是那個會話', 'look-others': '其他的在上面，等批准的標出來', 'look-back': '按「全部会话」回到全部', 'look-stays': '別的會話開始了新一步，看着的不變', 'stage-keys': '用鍵盤進出一個會話', 'keys-in': '進去以後焦點在裡面，不落在空處', 'keys-back': '回來以後焦點在原來那張卡', 'stage-archived': '還在做的時候歸檔', 'archived-there': '做完之前一直在台上',
     'stage-over': '一個做完了', 'over-stays': '它還在原來的位置，寫着做成了什麼', 'over-others': '其他的沒有動位置',
-    'stage-light': '淺色、英文', 'stage-1000': '1000 寬：一行一個，列對齊', 'rows-columns': '名字、步驟、進度、token 各在一條線', 'stage-520': '520 寬', 'stage-wide': '1440 寬',
+    'stage-light': '淺色、英文', 'light-asked': '要批准的命令和它的後果整個看得見', 'light-keys': '「发送指令」不壓着別的字', 'stage-1000': '1000 寬：一行一個，列對齊', 'rows-columns': '名字、步驟、進度、token 各在一條線', 'stage-520': '520 寬', 'stage-wide': '1440 寬',
     'stage-answer': '在卡裡批准或拒絕', 'answer-under': '鍵自己挪到指針下面時按到的，不算', 'answer-there': '按了之後那張卡不再等', 'stage-still': '減少動態：沒有東西自己動，數字照樣更新', 'still-counts': '數字還在變',
     'stage-beside': '並排時等回答的卡', 'beside-flat': '這時候是並排的', 'beside-level': '底行都在同一條線，等回答的也是', 'beside-words': '每個選項的字都看得完整', 'beside-lists': '下面的列表：每行的字和標題同一條左邊，開關和標題右邊的鍵同一條右邊',
     'stage-within': '看其中一個', 'within-in': '進去了', 'within-row': '上面那一行和剛才一樣高，標題沒有挪', 'within-keys': '「全部会话」和其他會話的鍵同一條上邊',
@@ -187,7 +187,7 @@ export const walk: AreaWalk = {
 
     setPrefs({ theme: 'light', language: 'en' });
     await pause(400);
-    await step('stage-light', [['look-back', () => back], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
+    await step('stage-light', [['look-back', () => back], ['all-inside', inside], ['light-asked', () => all('.st-asked').length > 0 && all('.st-asked').every((one) => one.scrollHeight <= one.clientHeight + 1)], ['light-keys', saying.keysApart], ['all-in-line', () => aligned('.b-above')]]);
     setPrefs({ theme: 'dark', language: 'zh' });
     const columns = (): boolean => {
       const full = '.st-card:not([data-slim]) >';

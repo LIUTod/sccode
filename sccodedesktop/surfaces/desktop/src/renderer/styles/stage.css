@@ -215,6 +215,10 @@ button.st-name:active { transform: none; }
 
 /* Of all the sessions each line has the same columns: its name, what it is at, how far it is, what it used. */
 .st-in[data-all][data-way="down"] { --side: 264px; --key: 84px; --foot: 208px; }
+:root:lang(en) .st-in[data-all][data-way="down"] { --key: 128px; }
+/* What is asked needs the room more than the words of a key. */
+:root:lang(en) .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] { --key: 28px; }
+:root:lang(en) .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-write > span { display: none; }
 .st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full { grid-template: 100% / var(--side) minmax(0, 1fr) var(--key) var(--foot); align-items: center; gap: 16px; padding: 0 12px; }
 .st-in[data-all][data-way="down"] .st-full > footer { grid-column: -2; }
 .st-in[data-all][data-way="down"] .st-steps { --row: 22px; height: auto; max-height: calc(3 * var(--row)); }
@@ -253,7 +257,7 @@ button.st-name:active { transform: none; }
   .st-in[data-dense] .st-share { bottom: -4px; }
 }
 @container app (max-width: 1179px) {
-  .st-in[data-all][data-way="down"] { --side: 200px; --key: 28px; --foot: 156px; }
+  .st-in[data-all][data-way="down"], :root:lang(en) .st-in[data-all][data-way="down"] { --side: 200px; --key: 28px; --foot: 156px; }
   /* The answers under what is asked. */
   .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: minmax(0, auto) auto / var(--side) minmax(0, 1fr) var(--key) var(--foot); gap: 8px 16px; }
   .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > :is(header, footer) { grid-row: 1 / 3; }
