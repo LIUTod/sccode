@@ -59,7 +59,7 @@ export type Requests =
   | { readonly kind: 'retry-now'; readonly session: string }
   /** What a session's context is made of, by kind; without an answer before the first question to the model. */
   | { readonly kind: 'composition'; readonly session: string }
-  /** What the model is given besides the conversation, word for word: the person may read all of it. */
+  /** What the model is told before the conversation, for the files of instructions in it (`toldfiles.ts`); a window does not show it. */
   | { readonly kind: 'told'; readonly session: string }
   /**
    * A piece of a long output a session kept (`files/<hash>.txt`), or of a job's: the last one, or the one that ends at

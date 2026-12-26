@@ -1,14 +1,12 @@
 /**
  * What the model has before it: how full its window is, as a level that rises from the left and moves while a turn
- * runs; the five kinds it is made of, each to be read as it is sent; and, where there is room, how full it stood after
- * each turn.
+ * runs; the five kinds it is made of; and, where there is room, how full it stood after each turn.
  */
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { Composition, Told } from '@sccode/session/requests/work';
 
-import { CopyButton } from '../copying.tsx';
 import { phrase, t } from '../i18n.ts';
 import { Level } from '../level.tsx';
 import { courseOf, HANDOFF, keptCourse, metersOf, nearly, percent, sharesOf, tokens, type Stood } from '../meters.ts';
@@ -37,13 +35,11 @@ function useComposition(session: SessionState): Composition | undefined {
 type Kind = 'system' | 'tools' | 'talk' | 'known' | 'files';
 const KINDS: Readonly<Record<Kind, string>> = { system: phrase('系统说明'), tools: phrase('工具'), talk: phrase('对话'), known: phrase('笔记和技能'), files: phrase('附件') };
 const ORDER: readonly Kind[] = ['system', 'tools', 'talk', 'known', 'files'];
-/** The kinds whose words can be read here; of what was attached there are only the files themselves. */
-const READ: ReadonlySet<Kind> = new Set(['system', 'tools', 'talk', 'known']);
 /** A part for each kind, always the same five. */
 const partsOf = (made: Composition, used: number): readonly { readonly id: Kind; readonly tokens: number; readonly share: number }[] => sharesOf(ORDER.map((id) => made[id]), used).map((part, at) => ({ ...part, id: ORDER[at]! }));
 const shareSaid = (share: number): string => (share > 0 && share < 0.005 ? '<1' : String(Math.round(share * 100)));
 
-/** What the model is told beside what was said, asked again after each answer of the model's. */
+/** What the model is told before the conversation, asked again after each answer of the model's: which files of instructions are in it. */
 function useTold(session: SessionState): Told | undefined {
   const [told, setTold] = useState<Told | undefined>();
   const last = useMemo(() => lastAsked(session.lines), [session.lines]);
@@ -55,25 +51,6 @@ function useTold(session: SessionState): Told | undefined {
     };
   }, [session.id, last]);
   return told;
-}
-
-/** What the model is given of one kind, as it is given: nothing goes to it that the person cannot read. */
-function Given({ told, kind, id, named = false }: { readonly told: Told | undefined; readonly kind: Kind; readonly id: string; /** It stands away from its row: it says what it is of. */ readonly named?: boolean }) {
-  const text = told === undefined ? undefined : kind === 'system' ? [told.system, told.here].filter((one) => one !== '').join('\n\n') : kind === 'tools' ? told.tools.map(({ name, description, parameters }) => `${name}\n${description}\n${JSON.stringify(parameters)}`).join('\n\n') : kind === 'known' ? told.known : told.words.join('\n\n');
-  return (
-    <div className="ctx-given" id={id}>
-      <p>
-        {named ? <b>{t(KINDS[kind])}</b> : null}
-        <span>{kind === 'talk' ? t('对话内容见会话；以下是 sccode 附加给模型的提示') : t('发送给模型的原文')}</span>
-        {text === undefined || text === '' ? null : <CopyButton text={() => text} label={t('复制')} />}
-      </p>
-      {text === undefined ? null : (
-        <pre tabIndex={0} aria-label={t('发送给模型的原文')}>
-          {text === '' ? t('无') : text}
-        </pre>
-      )}
-    </div>
-  );
 }
 
 /** The turns the model still has word for word: since the last handoff, with the steps kept beside it. */
@@ -112,7 +89,15 @@ const Course = memo(function Course({ session, course }: { readonly session: str
   const count = course.length;
   // It is its end that is asked about, where not all of it fits.
   useLayoutEffect(() => void (box.current !== null && (box.current.scrollLeft = box.current.scrollWidth)), [count]);
-  if (count < 2) return null;
+  if (count === 0)
+    return (
+      <section className="ctx-course" aria-label={t('每轮之后的占用')}>
+        <header className="part-head">
+          <h4>{t('每轮之后的占用')}</h4>
+        </header>
+        <p>{t('第一轮结束后显示')}</p>
+      </section>
+    );
   const front = Math.min(at ?? count - 1, count - 1);
   const { n, share } = course[front]!;
   // Numbers where they do not touch: every one, every fifth, tenth …
@@ -128,22 +113,24 @@ const Course = memo(function Course({ session, course }: { readonly session: str
         <h4>{t('每轮之后的占用')}</h4>
         <span className="num">{stood(n, share)}</span>
       </header>
-      <small aria-hidden="true">{percent(HANDOFF)}%</small>
-      <ol
-        ref={box}
-        className={count > 24 ? 'many' : undefined}
-        onPointerLeave={() => setAt(undefined)}
-        onKeyDown={(event) => {
-          const next = { ArrowLeft: front - 1, ArrowRight: front + 1, Home: 0, End: count - 1 }[event.key];
-          if (next === undefined) return;
-          event.preventDefault();
-          to(next);
-        }}
-      >
-        {course.map((one, index) => (
-          <CourseTurn key={one.n} session={session} one={one} at={index} label={one.n % every === 0 || (every > 1 && one.n === 1)} front={index === front} last={index === count - 1} onAt={setAt} />
-        ))}
-      </ol>
+      <div className="ctx-plot">
+        <small aria-hidden="true">{percent(HANDOFF)}%</small>
+        <ol
+          ref={box}
+          className={count > 24 ? 'many' : undefined}
+          onPointerLeave={() => setAt(undefined)}
+          onKeyDown={(event) => {
+            const next = { ArrowLeft: front - 1, ArrowRight: front + 1, Home: 0, End: count - 1 }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            to(next);
+          }}
+        >
+          {course.map((one, index) => (
+            <CourseTurn key={one.n} session={session} one={one} at={index} label={one.n % every === 0 || (every > 1 && one.n === 1)} front={index === front} last={index === count - 1} onAt={setAt} />
+          ))}
+        </ol>
+      </div>
     </section>
   );
 });
@@ -155,7 +142,7 @@ function CourseOf({ session: { id, lines, window } }: { readonly session: Sessio
   return <Course session={id} course={course} />;
 }
 
-/** The whole of it; `wide`: beside its kinds there is room for the course of the turns, and for what is read. */
+/** The whole of it; `wide`: beside its kinds there is room for the course of the turns. */
 export function Context({ session, wide, under }: { readonly session: SessionState; readonly wide: boolean; /** Stands under it, in its column. */ readonly under: ReactNode }) {
   const { used, window: size, setAside, missed, estimated } = useMemo(() => metersOf(session.lines, session.window), [session.lines, session.window]).context;
   const made = useComposition(session);
@@ -167,11 +154,8 @@ export function Context({ session, wide, under }: { readonly session: SessionSta
   const share = (near ?? used) / size;
   const warn = share >= HANDOFF;
   const [pointed, setPointed] = useState<Kind | undefined>();
-  const [reads, setReads] = useState<Kind | undefined>();
-  const read = wide ? (reads ?? 'system') : reads;
   // Working, not waiting for the person.
   const flows = useStore((state) => session.running && !state.questions.some((question) => question.session === session.id));
-  const pick = (kind: Kind): void => void (READ.has(kind) && setReads(reads === kind && !wide ? undefined : kind));
   const notes: Readonly<Record<Kind, string>> | undefined =
     made === undefined
       ? undefined
@@ -203,37 +187,23 @@ export function Context({ session, wide, under }: { readonly session: SessionSta
             flows={flows}
             warn={warn}
             mark={{ at: HANDOFF, said: !warn ? t('达到 {n}% 时自动压缩', { n: HANDOFF * 100 }) : missed === true ? t('已过 {n}%，上次未能压缩，稍后自动重试', { n: HANDOFF * 100 }) : t('已过 {n}%，下一次请求前压缩', { n: HANDOFF * 100 }) }}
-            hot={pointed ?? reads}
+            hot={pointed}
             onPoint={parts === undefined ? undefined : setPointed}
-            onPick={parts === undefined ? undefined : pick}
           />
           {parts === undefined || notes === undefined ? null : (
             <ul className="ctx-kinds" aria-label={t('上下文的构成')}>
               {parts.map((part) => {
-                const row = (
-                  <>
-                    <span className="nm">
-                      <i className={`sw of-${part.id}`} aria-hidden="true" />
-                      {t(KINDS[part.id])}
-                    </span>
-                    <small>{notes[part.id]}</small>
-                    <span className="num">{part.tokens === 0 ? '0' : nearly(part.tokens, true)}</span>
-                  </>
-                );
-                const seen = { 'data-share': shareSaid(part.share), title: `${said(part)}\n${t('服务商只提供总量，各类按长度估算')}`, onPointerEnter: () => setPointed(part.id), onPointerLeave: () => setPointed(undefined) };
                 return (
                   <li key={part.id} className={pointed === part.id ? 'pointed' : undefined}>
-                    {READ.has(part.id) ? (
-                      <button type="button" {...seen} className="ctx-kind" data-part={part.id} aria-expanded={read === part.id} aria-controls={`ctx-${part.id}`} title={`${seen.title}\n${t('查看发送给模型的原文')}`} onClick={() => pick(part.id)}>
-                        {row}
-                      </button>
-                    ) : (
-                      <div {...seen} className="ctx-kind">
-                        {row}
-                      </div>
-                    )}
+                    <div className="ctx-kind" data-part={part.id} data-share={shareSaid(part.share)} title={`${said(part)}\n${t('服务商只提供总量，各类按长度估算')}`} onPointerEnter={() => setPointed(part.id)} onPointerLeave={() => setPointed(undefined)}>
+                      <span className="nm">
+                        <i className={`sw of-${part.id}`} aria-hidden="true" />
+                        {t(KINDS[part.id])}
+                      </span>
+                      <small>{notes[part.id]}</small>
+                      <span className="num">{part.tokens === 0 ? '0' : nearly(part.tokens, true)}</span>
+                    </div>
                     {part.id === 'system' && told !== undefined ? <Instructed session={session} told={told} /> : null}
-                    {!wide && read === part.id ? <Given told={told} kind={part.id} id={`ctx-${part.id}`} /> : null}
                   </li>
                 );
               })}
@@ -245,7 +215,6 @@ export function Context({ session, wide, under }: { readonly session: SessionSta
       {!wide ? null : (
         <div className="budget-side">
           <CourseOf session={session} />
-          {read === undefined || made === undefined ? null : <Given key={read} told={told} kind={read} id={`ctx-${read}`} named />}
         </div>
       )}
     </>

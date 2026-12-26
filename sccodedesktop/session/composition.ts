@@ -5,7 +5,7 @@
  * count and says they are near. Pure: from the context as the record gives it.
  */
 
-import type { Context, Part, ToolDeclaration } from '@sccode/home/format';
+import type { Context, Part } from '@sccode/home/format';
 
 import { PICTURE_TOKENS } from './tokens.ts';
 
@@ -41,33 +41,13 @@ function underHere(here: string, heading: (typeof HERE)[number]): string {
 }
 const items = (texts: readonly string[]): number => texts.reduce((sum, text) => sum + (text.match(/^- /gm)?.length ?? 0), 0);
 
-/**
- * What the model is given besides the conversation as the person sees it, word for word: nothing else goes to it.
- * `known` is in `system` and `here` too; `words` are the program's own in the conversation, in their order.
- */
-export interface Told {
-  readonly system: string;
-  readonly here: string;
-  readonly tools: readonly ToolDeclaration[];
-  readonly known: string;
-  readonly words: readonly string[];
-}
+/** What the model is told before the conversation. */
+export type Told = Pick<Context, 'system' | 'here'>;
 
 const knownIn = ({ system, here }: Pick<Context, 'system' | 'here'>): { readonly notes: readonly string[]; readonly skills: readonly string[] } => ({
   notes: [under(system, '# What you know'), underHere(here, '# What you know about this project')],
   skills: [under(system, '# Skills'), underHere(here, '# Skills of this project')],
 });
-
-export function toldIn(context: Pick<Context, 'system' | 'here' | 'tools' | 'messages'>): Told {
-  const { notes, skills } = knownIn(context);
-  return {
-    system: context.system,
-    here: context.here,
-    tools: context.tools,
-    known: [...notes, ...skills].map((text) => text.trim()).filter((text) => text !== '').join('\n\n'),
-    words: context.messages.flatMap((message) => (message.role === 'user' && message.who === 'app' ? [message.parts.flatMap((part) => (part.type === 'text' && part.name === undefined ? [part.text] : [])).join('\n')] : [])).filter((text) => text !== ''),
-  };
-}
 
 export function compositionOf(context: Pick<Context, 'system' | 'here' | 'tools' | 'messages'>, rough: (text: string) => number): Composition {
   const { notes, skills } = knownIn(context);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Message } from '@sccode/home/format';
 
-import { compositionOf, toldIn } from './composition.ts';
+import { compositionOf } from './composition.ts';
 import { PICTURE_TOKENS } from './tokens.ts';
 
 const source = { session: 's', line: 0 };
@@ -38,24 +38,5 @@ describe('what the context is made of', () => {
     expect(made.files).toBe(PICTURE_TOKENS + 'long paste'.length);
     expect(made.count).toEqual({ tools: 1, notes: 0, skills: 0, files: 2 });
     expect(made.tools).toBeGreaterThan(20);
-  });
-});
-
-describe('what the model is told, word for word', () => {
-  it('the system text, what comes before the conversation, the tools, and the words of the program', () => {
-    const here = '# What you know about this project\n\n- uses pnpm\n\n# This project\n\n- The project: /p';
-    const tools = [{ name: 'read', description: 'Reads.', parameters: { type: 'object' } }];
-    const messages: Message[] = [
-      { role: 'user', who: 'person', parts: [{ type: 'text', text: 'hello' }], source },
-      { role: 'user', who: 'app', parts: [{ type: 'text', text: 'Budget: 10 of 100 tokens left.' }], source },
-      { role: 'user', who: 'lead', parts: [{ type: 'text', text: 'a task' }], source },
-    ];
-    expect(toldIn({ system, here, tools, messages })).toEqual({
-      system,
-      here,
-      tools,
-      known: '# What you know\n\n## About the person\n\n- one\n- two\n\n# What you know about this project\n\n- uses pnpm\n\n# Skills\n\nA skill is a folder.\n- docs: writes documents',
-      words: ['Budget: 10 of 100 tokens left.'],
-    });
   });
 });

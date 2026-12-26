@@ -202,9 +202,7 @@ export const words: Readonly<Record<string, string>> = {
   '合计超过 {most} 个字符，未读取：{paths}': 'More than {most} characters in all; not read: {paths}',
   '服务商只提供总量，各类按长度估算': 'The provider gives only the total; each kind is estimated from its length',
   '约 {n}': 'about {n}',
-  查看发送给模型的原文: 'View the exact text sent to the model',
-  发送给模型的原文: 'Exact text sent to the model',
-  '对话内容见会话；以下是 sccode 附加给模型的提示': 'The conversation is in the session; below are the messages sccode adds for the model',
+  第一轮结束后显示: 'Shown after the first turn',
   简洁: 'Basic',
   详细: 'Detailed',
 };

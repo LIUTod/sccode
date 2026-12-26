@@ -23,7 +23,7 @@ import { places, Seat, type Places } from './atonce.ts';
 import { edgesOf } from './changes.ts';
 import { byHandNews, editing, keptChange, type Edit, type EditDone } from './byhand.ts';
 import { chainOf, standingTurns } from './undo.ts';
-import { compositionOf, toldIn, type Composition, type Told } from './composition.ts';
+import { compositionOf, type Composition, type Told } from './composition.ts';
 import { openCrew, type MemberNow, type MemberOf, type MemberView } from './crew.ts';
 import { canWaitUntil, cutOff, goesOnAt, goOnNews, notWritten } from './cutoff.ts';
 import { doorsOf, kindOf, within } from './doors.ts';
@@ -2337,8 +2337,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       return context.system === '' && context.messages.length === 0 ? undefined : compositionOf(context, roughTokens);
     },
     told: () => {
-      const context = rebuildFor();
-      return context.system === '' && context.messages.length === 0 ? undefined : toldIn(context);
+      const { system, here, messages } = rebuildFor();
+      return system === '' && messages.length === 0 ? undefined : { system, here };
     },
     spent: () => {
       const from = budget?.from ?? -1;

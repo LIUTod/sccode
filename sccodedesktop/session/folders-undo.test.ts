@@ -13,7 +13,6 @@ import { hashOf, real, type Asking, type Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { changesIn } from './changes.ts';
-import { toldIn } from './composition.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { openSnapshots, type Snapshots } from './snapshot.ts';
 import { patient, posixShell } from './testing.ts';
@@ -213,7 +212,7 @@ describe('an undo with folders beside the project', () => {
 
 it('instructions below a folder beside the project are named to the agent once it has been looked at', async () => {
   const given: string[] = [];
-  const say = (request: Request): Answer => (given.push(toldIn({ here: '', ...request }).words.join('\n')), done);
+  const say = (request: Request): Answer => (given.push(request.messages.flatMap((one) => (one.role === 'user' && one.who === 'app' ? one.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])) : [])).join('\n')), done);
   const { session, at, put } = setup([say, say, say], { 'api/jobs/AGENTS.md': 'x' }, patient);
   await session.send('one');
   await session.addFolder(at('api'));

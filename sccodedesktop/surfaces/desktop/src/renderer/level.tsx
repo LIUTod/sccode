@@ -22,8 +22,8 @@ export interface LevelPart<T extends string> {
   readonly share: number;
 }
 
-/** `mark`: a place on the way that means something, and what. `hot`: the kind pointed at or read, the others stand back. */
-export function Level<T extends string>({ label, parts, flows, warn, mark, hot, onPoint, onPick }: {
+/** `mark`: a place on the way that means something, and what. `hot`: the kind pointed at, the others stand back. */
+export function Level<T extends string>({ label, parts, flows, warn, mark, hot, onPoint }: {
   readonly label: string;
   readonly parts: readonly LevelPart<T>[];
   readonly flows: boolean;
@@ -31,7 +31,6 @@ export function Level<T extends string>({ label, parts, flows, warn, mark, hot, 
   readonly mark: { readonly at: number; readonly said: string };
   readonly hot?: T | undefined;
   readonly onPoint?: ((id: T | undefined) => void) | undefined;
-  readonly onPick?: ((id: T) => void) | undefined;
 }) {
   const last = parts.findLastIndex((part) => part.share > 0);
   const ends = parts.map((_, at) => parts.slice(0, at + 1).reduce((sum, part) => sum + part.share, 0));
@@ -41,7 +40,7 @@ export function Level<T extends string>({ label, parts, flows, warn, mark, hot, 
         {/* The first lies on top: each reaches from the left edge to where it ends. */}
         {parts
           .map((part, at) => (
-            <i key={part.id} className={`of-${part.id}${at === last ? ' edge' : ''}${hot !== undefined && hot !== part.id ? ' back' : ''}`} style={set('--end', Math.min(1, ends[at]!))} title={part.said} onPointerEnter={() => onPoint?.(part.id)} onClick={() => onPick?.(part.id)}>
+            <i key={part.id} className={`of-${part.id}${at === last ? ' edge' : ''}${hot !== undefined && hot !== part.id ? ' back' : ''}`} style={set('--end', Math.min(1, ends[at]!))} title={part.said} onPointerEnter={() => onPoint?.(part.id)}>
               {at === last ? (
                 <>
                   <b />

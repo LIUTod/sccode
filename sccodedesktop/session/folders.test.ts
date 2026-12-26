@@ -12,7 +12,6 @@ import { holderOf } from '@sccode/home/within';
 import { real, type Asking, type Confinement, type Places } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
-import { toldIn } from './composition.ts';
 import { cannotAdd, together, type Ground } from './folders.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { posixShell } from './testing.ts';
@@ -279,10 +278,10 @@ describe('a session with folders beside its project', () => {
     const docs = at('person', 'docs');
     writeFileSync(join(api, 'AGENTS.md'), 'Api: run make.');
     writeFileSync(join(docs, 'guide.md'), '');
-    const told = (n: number) => toldIn({ here: '', ...requests[n]! });
-    const words = (n: number): string => told(n).words.join('\n');
+    /** What the program itself said in the conversation. */
+    const words = (n: number): string => requests[n]!.messages.flatMap((one) => (one.role === 'user' && one.who === 'app' ? one.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])) : [])).join('\n');
     await session.send('one');
-    expect(told(0).here).not.toContain('Beside the project');
+    expect(requests[0]!.here).not.toContain('Beside the project');
     await session.addFolder(api);
     await session.send('two');
     expect(words(1)).toContain(`- Beside the project: ${api} (not a git repository). This session works in it as in the project.`);
@@ -300,7 +299,7 @@ describe('a session with folders beside its project', () => {
     // One that begins with them.
     requests.length = 0;
     await start({ folders: [api] }).send('go');
-    const { here, system } = told(0);
+    const { here, system } = requests[0]!;
     expect(here).toContain(`# Instructions for agents (${join(api, 'AGENTS.md')})\n\nApi: run make.`);
     expect(here).toContain(`- The project: ${project} (not a git repository).\n- Beside the project: ${api} (not a git repository).`);
     expect(system).not.toContain(api);

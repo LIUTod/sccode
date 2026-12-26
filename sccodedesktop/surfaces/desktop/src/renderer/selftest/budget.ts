@@ -56,11 +56,11 @@ export const walk: AreaWalk = {
     'budget-flows': '一輪正在進行：工具行的小液面和窗裡的液面都在動', 'level-moves': '小的兩層在轉，大的前沿兩道波在走', 'level-less': '電腦要求減少動態：沒有動畫', 'level-one-place': '小液面在百分比前面，尺寸沒有變',
     'budget-rests': '這一輪結束：都停住', 'level-stands': '工具行和窗裡沒有任何動畫在跑', 'budget-whole': '小窗裡不用滾動就是全部', 'budget-columns': '五類的名字、說明、數字各在一條線上，下面三行也是；整個小窗沒有差一點點的', 'budget-sums': '五類加起來是全部',
     'budget-points': '指著一類：別的退後，那一行亮起', 'points-back': '另外四類退後',
-    'budget-reads': '按下「工具」：原文在那一行下面', 'reads-one': '一次只展開一類',
+    'budget-kinds': '五類都只有名字、說明和數字', 'kinds-kept': '給模型的說明不在窗裡，也沒有能按開它的地方',
     'budget-limit': '「设上限」：在原處打開，字已在框裡', 'limit-focus': '光標在框裡', 'limit-wrong': '填的不是數：寫明要填什麼',
     'budget-limited': '設好以後：寫已用多少、上限多少', 'limited-said': '寫明上限 20 萬', 'limited-tools': '工具行多出預算',
     'budget-unlimited': '取消上限', 'unlimited-said': '寫著未設上限',
-    'budget-turns': '鋪滿：左邊同小窗，右邊一輪一根', 'turns-each': '每一輪一根，末尾一根是現在', 'turns-reads': '旁邊是模型收到的原文', 'course-held': '放不下的在自己的框裡橫着滾，標題和 80% 還在右端', 'turns-keys': '左鍵走到前一輪，寫出那一輪之後的佔用',
+    'budget-turns': '鋪滿：左邊同小窗，右邊一輪一根', 'turns-each': '每一輪一根，末尾一根是現在', 'turns-tall': '圖和左邊差不多高，那條線在八成的地方', 'course-held': '放不下的在自己的框裡橫着滾，標題和 80% 還在右端', 'turns-keys': '左鍵走到前一輪，寫出那一輪之後的佔用',
     'budget-turn-gone': '按下一根：回到對話裡的那一輪', 'gone-there': '對話裡是那一輪',
     'budget-handed': '壓縮以後：液面落下，寫明是估的', 'handed-falls': '對話那一行比壓縮前少', 'handed-near': '寫「约」和「下一次请求后更新」',
     'budget-handed-turns': '鋪滿時標出交接的地方', 'handed-mark': '那一輪前面一道虛線，寫「交接」',
@@ -99,10 +99,10 @@ export const walk: AreaWalk = {
     await pause(200);
     await step('budget-points', [['points-back', () => all('.level-box > i.back').length === 4 && present('.ctx-kinds li.pointed [data-part="talk"]')]]);
     document.querySelector('.ctx-kind[data-part="talk"]')?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' }));
-    click('.ctx-kind[data-part="tools"]');
-    await until(() => words('#ctx-tools pre') !== '', 5000);
-    await step('budget-reads', [['reads-one', () => all('.ctx-given').length === 1 && words('#ctx-tools pre').startsWith('shell\n')]]);
-    click('.ctx-kind[data-part="tools"]');
+    const kept = (): boolean => all('.panel pre, .ctx-kinds button.ctx-kind').length === 0 && !words('.panel').includes('The person decides');
+    all('.ctx-kind').forEach((one) => one.click());
+    await pause(200);
+    await step('budget-kinds', [['kinds-kept', kept]]);
 
     click('[data-act="budget-edit"]');
     await until(() => present('#budget-more'), 3000);
@@ -123,7 +123,7 @@ export const walk: AreaWalk = {
 
     for (const n of [2, 3, 4]) await turn(`load: turn ${String(n)}`);
     click('.panel [data-act="full"]');
-    await until(() => present('.budget.wide .ctx-course') && words('.budget-side pre') !== '', 5000);
+    await until(() => present('.budget.wide .ctx-course button'), 5000);
     const bars = (): HTMLElement[] => all('.ctx-course button');
     bars().at(-1)?.focus();
     press('ArrowLeft');
@@ -134,13 +134,17 @@ export const walk: AreaWalk = {
       const list = document.querySelector<HTMLElement>('.ctx-course ol')!;
       list.style.gridAutoColumns = '300px';
       const over = list.scrollWidth > list.clientWidth;
-      const ends = ['.ctx-course .num', '.ctx-course > small', '.budget-side .ctx-given'].map((one) => Math.round(document.querySelector(one)!.getBoundingClientRect().right));
+      const ends = ['.ctx-course .num', '.ctx-plot > small', '.ctx-plot'].map((one) => Math.round(document.querySelector(one)!.getBoundingClientRect().right));
       list.style.gridAutoColumns = '';
       return over && new Set(ends).size === 1;
     };
     await step('budget-turns', [
       ['turns-each', () => bars().length === 5 && bars().at(-1)?.getAttribute('aria-current') === 'true' && bars().every((one) => (one.querySelector('i')?.getBoundingClientRect().height ?? 0) > 1)],
-      ['turns-reads', () => words('.budget-side pre').includes('The person decides.')],
+      ['kinds-kept', kept],
+      ['turns-tall', () => {
+        const [plot, bar, mark] = ['.ctx-plot', '.ctx-course button > span', '.ctx-plot > small'].map((one) => document.querySelector(one)!.getBoundingClientRect());
+        return plot!.height > 300 && plot!.bottom <= window.innerHeight && Math.abs(bar!.bottom - bar!.height * 0.8 - mark!.bottom) < 4;
+      }],
       ['turns-keys', () => walked && /^第 4 轮之后 \d+%$/.test(before)],
       ['course-held', held],
       ['budget-columns', columnsStand],
