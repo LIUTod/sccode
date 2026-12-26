@@ -62,7 +62,7 @@ interface Row extends Fn {
 
 const ROWS: readonly Row[] = [
   { id: 'goal', group: 'session', needs: 'session', command: 'goal', name: phrase('目标'), sound: 'mubiao mb', hint: phrase('设定任务和预算，逐轮执行直至完成'), how: 'type', icon: 'flag', takes: { what: phrase('要完成的任务') }, list: 'goal' },
-  { id: 'aside', group: 'session', needs: 'session', command: 'btw', also: ['side', 'aside', 'ask'], name: phrase('顺便问一句'), sound: 'shunbianwenyiju sbwyj sbw', hint: phrase('不进入对话，运行中也可提问；回答显示在输入框上方'), how: 'type', icon: 'aside', takes: { what: phrase('问题'), need: true } },
+  { id: 'aside', group: 'session', needs: 'session', command: 'btw', also: ['side', 'aside', 'ask'], name: phrase('顺便问'), sound: 'shunbianwen sbw', hint: phrase('不进入对话，运行中也可提问；回答显示在输入框上方'), how: 'type', icon: 'aside', takes: { what: phrase('问题'), need: true } },
   { id: 'find', group: 'session', needs: 'open', command: 'find', also: ['search', 'grep'], name: phrase('查找本会话'), sound: 'chazhaobenhuihua czbhh cz', hint: phrase('在当前会话中查找文字，逐处跳转'), how: 'now', icon: 'search', takes: { what: phrase('要查找的文字') } },
   { id: 'compact', group: 'session', needs: 'turns', command: 'compact', also: ['summarize', 'compress'], name: phrase('压缩上下文'), sound: 'yasuoshangxiawen ysxsw yssxw ys', hint: phrase('用交接摘要代替此前的内容；完整记录保留'), how: 'now', icon: 'compress', takes: { what: phrase('要保留的内容') } },
   { id: 'run', group: 'session', needs: 'any', command: 'sh', also: ['bash', 'shell', 'exec', 'cmd'], name: phrase('运行命令'), sound: 'yunxingmingling yxml yx', hint: phrase('在项目文件夹中运行，不经过模型'), how: 'type', icon: 'terminal', side: '!', takes: { what: phrase('命令'), need: true } },
@@ -98,7 +98,7 @@ const ROWS: readonly Row[] = [
   { id: 'computer', group: 'look', needs: 'any', command: 'doctor', also: ['status', 'env'], name: phrase('本机环境'), sound: 'benjihuanjing bjhj', hint: phrase('沙箱、git、Python 和代理是否可用'), how: 'open', icon: 'monitor' },
   { id: 'settings', group: 'look', needs: 'any', command: 'settings', also: ['config', 'preferences'], name: phrase('设置'), sound: 'shezhi sz', hint: phrase('外观、语言、通知、权限'), how: 'open', icon: 'sliders' },
   { id: 'keys', group: 'look', needs: 'any', command: 'shortcuts', also: ['keyboard', 'hotkeys', 'keybindings'], name: phrase('快捷键'), sound: 'kuaijiejian kjj', hint: phrase('全部快捷键，包括排队发送和停止'), how: 'open', icon: 'keyboard' },
-  { id: 'help', group: 'look', needs: 'any', command: 'help', also: ['?', 'commands'], name: phrase('命令列表'), sound: 'minglingliebiao mllb', hint: phrase('列出可用的命令'), how: 'open', icon: 'question' },
+  { id: 'help', group: 'look', needs: 'any', command: 'help', also: ['?', 'commands'], name: phrase('功能列表'), sound: 'gongnengliebiao gnlb minglingliebiao mllb', hint: phrase('列出可用的功能'), how: 'open', icon: 'question' },
 ];
 
 const GROUP_ORDER: readonly FnGroup[] = ['session', 'skills', 'agent', 'choose', 'look'];
@@ -241,7 +241,7 @@ export type Menu =
   /** No command is called that: the nearest one, and sending it as text. Nothing is chosen until the person does. */
   | { readonly kind: 'unknown'; readonly name: string; readonly items: readonly Fn[] };
 
-const AS_TEXT: Fn = { id: 'as-text', group: 'add', name: phrase('作为文字发送'), hint: phrase('交给 Agent，不作为命令'), how: 'now', icon: 'send' };
+const AS_TEXT: Fn = { id: 'as-text', group: 'add', name: phrase('作为文字发送'), hint: phrase('交给 Agent，不执行功能'), how: 'now', icon: 'send' };
 
 function valuesOf(command: Fn, values: readonly Value[], typed: string): Fn[] {
   const wanted = typed.trim().toLowerCase();

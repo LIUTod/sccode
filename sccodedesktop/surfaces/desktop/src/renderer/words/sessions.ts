@@ -128,7 +128,6 @@ export const words: Readonly<Record<string, string>> = {
   '当前一轮': 'the current turn',
   '{n} 个运行中的轮次': '{n} running {n|turn|turns}',
   '{n} 个目标': '{n} {n|goal|goals}',
-  '{n} 个后台命令': '{n} background {n|command|commands}',
   '已设定的自动继续': 'the scheduled continuation',
   正在运行的命令: 'the running command',
   置顶: 'Pinned',

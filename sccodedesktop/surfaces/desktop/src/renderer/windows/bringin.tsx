@@ -44,7 +44,7 @@ const COUNTS: Readonly<Record<Kind, string>> = {
 };
 /** What is to be known of a kind before it is brought in. */
 const ABOUT: Readonly<Partial<Record<Kind, string>>> = {
-  connections: phrase('密钥直接写入本机的密钥文件，不会显示'),
+  connections: phrase('密钥直接写入 sccode 在本机的密钥文件，不会显示'),
   services: phrase('密钥直接写入本机的服务配置，不会显示'),
   skills: phrase('仅复制文件，不运行其中的脚本'),
   schedules: phrase('导入后为停用状态，需手动启用'),

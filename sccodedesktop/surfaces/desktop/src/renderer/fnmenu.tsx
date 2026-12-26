@@ -96,11 +96,11 @@ export function FnMenu({ id, items, view, over, at, onPick, onHover }: { readonl
     );
   });
   const inHand = items[at];
-  const none = view?.kind === 'values' ? t('没有匹配的选项') : t('没有匹配的命令');
+  const none = view?.kind === 'values' ? t('没有匹配的选项') : t('没有匹配的功能');
   return (
     <div className={`fn ${view === undefined ? 'short' : 'lines'}`}>
-      {view?.kind === 'unknown' ? <p className="fn-said">{t('没有命令 /{name}', { name: view.name })}</p> : null}
-      <div className="fn-list" id={id} role="listbox" aria-label={t('命令')} ref={list}>
+      {view?.kind === 'unknown' ? <p className="fn-said">{t('没有 /{name} 功能', { name: view.name })}</p> : null}
+      <div className="fn-list" id={id} role="listbox" aria-label={t('功能')} ref={list}>
         {items.length === 0 ? <div className="fn-none">{none}</div> : rows}
         {items.length > MOST ? <div className="fn-none">{t('还有 {n} 项，继续输入以筛选', { n: items.length - MOST })}</div> : null}
       </div>

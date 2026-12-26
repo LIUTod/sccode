@@ -43,7 +43,7 @@ function Trial({ trial }: { readonly trial: TrialView }) {
           <small>{t('{when} 起', { when: amid(dayAndTime(trial.at)) })}</small>
         </p>
         <button type="button" className="btn quiet small" data-act="end-trial" disabled={busy !== undefined} onClick={() => void endTrial()}>
-          {busy === 'trial' ? t('正在恢复…') : t('撤回这次修改')}
+          {busy === 'trial' ? t('正在恢复…') : t('立即恢复原样')}
         </button>
       </header>
       <div className="g-what">

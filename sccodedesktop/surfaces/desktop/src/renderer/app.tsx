@@ -678,7 +678,7 @@ function Tools() {
       )}
       {active === BENCH ? null : <Meters id={active} open={open === 'budget'} tools={[...buttons.map((tool) => (tool === 'gap' ? tool : tool.id)), jobs > 0 && !member].join()} />}
       {jobs === 0 || member ? null : (
-        <button type="button" data-tool="jobs" className={`tool jobs${open === 'jobs' || docked === 'jobs' ? ' on' : ''}${running === 0 ? ' idle' : ''}`} aria-pressed={open === 'jobs' || docked === 'jobs'} title={t('后台命令：{n} 个运行中', { n: running })} aria-label={t('后台命令：{n} 个运行中', { n: running })} onClick={() => toggleSmallWindow('jobs')}>
+        <button type="button" data-tool="jobs" className={`tool jobs${open === 'jobs' || docked === 'jobs' ? ' on' : ''}${running === 0 ? ' idle' : ''}`} aria-pressed={open === 'jobs' || docked === 'jobs'} title={t('后台命令：{n} 条运行中', { n: running })} aria-label={t('后台命令：{n} 条运行中', { n: running })} onClick={() => toggleSmallWindow('jobs')}>
           <Icon name="background" />
           {running === 0 ? null : <b>{running}</b>}
         </button>

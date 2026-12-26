@@ -325,7 +325,7 @@ export function stopsWords(which: readonly { readonly id: string }[], doing: Doi
     turns === 0 ? undefined : which.length === 1 ? t('当前一轮') : t('{n} 个运行中的轮次', { n: turns }),
     goals === 0 ? undefined : which.length === 1 ? t('目标') : t('{n} 个目标', { n: goals }),
     members === 0 ? undefined : t('{n} 个成员', { n: members }),
-    jobs === 0 ? undefined : t('{n} 个后台命令', { n: jobs }),
+    jobs === 0 ? undefined : t('{n} 条后台命令', { n: jobs }),
     later === 0 ? undefined : t('已设定的自动继续'),
   ].filter((part) => part !== undefined).join(t('、'));
 }

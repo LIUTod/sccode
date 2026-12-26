@@ -103,7 +103,7 @@ function Column({ session, member, asking, onAway }: { readonly session: Session
         <span className="slot">
           <i className={`dot ${dot}`} />
         </span>
-        <button type="button" className="mb-name" data-act="view" title={t('在标签页中打开')} onClick={() => void actions.open(member.session)}>
+        <button type="button" className="mb-name" data-act="view" title={t('在标签中打开')} onClick={() => void actions.open(member.session)}>
           {member.name}
         </button>
         <span className="mb-end">

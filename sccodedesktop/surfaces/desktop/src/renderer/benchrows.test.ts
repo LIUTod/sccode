@@ -230,7 +230,7 @@ describe('what stops when sessions are deleted', () => {
     expect(stopsWords([{ id: 'a' }], doing({}))).toBeUndefined();
   });
   it('one: its turn, its members, its background commands; several: added up', () => {
-    expect(stopsWords([{ id: 'a' }], doing({ a: { turn: {}, members: { working: 2 }, jobs: 1 }, b: { jobs: 9 } }))).toBe('当前一轮、2 个成员、1 个后台命令');
-    expect(stopsWords([{ id: 'a' }, { id: 'b' }, { id: 'c' }], doing({ a: { turn: {}, jobs: 1 }, b: { turn: {}, goal: {}, jobs: 2 } }))).toBe('2 个运行中的轮次、1 个目标、3 个后台命令');
+    expect(stopsWords([{ id: 'a' }], doing({ a: { turn: {}, members: { working: 2 }, jobs: 1 }, b: { jobs: 9 } }))).toBe('当前一轮、2 个成员、1 条后台命令');
+    expect(stopsWords([{ id: 'a' }, { id: 'b' }, { id: 'c' }], doing({ a: { turn: {}, jobs: 1 }, b: { turn: {}, goal: {}, jobs: 2 } }))).toBe('2 个运行中的轮次、1 个目标、3 条后台命令');
   });
 });

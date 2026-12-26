@@ -520,7 +520,7 @@ async function goalElsewhere(step: Walk['step']): Promise<void> {
     ['talk-goal-erased', () => (box()?.setSelectionRange(0, 0), keyIn('Backspace'))],
     ['talk-goal-escaped', () => keyIn('Escape')],
     ['talk-goal-to-remember', () => list('记住…')],
-    ['talk-goal-to-aside', () => list('顺便问一句')],
+    ['talk-goal-to-aside', () => list('顺便问')],
     ['talk-goal-to-run', () => list('运行命令')],
     ['talk-goal-to-quote', () => all<HTMLButtonElement>('.answer-acts button').find((one) => one.textContent === '顺便问')?.click()],
   ];
@@ -732,7 +732,7 @@ export const walk: AreaWalk = {
     'talk-goal-listed': '改的時候從「全部功能」選「定时」：原來的都在', 'talk-goal-sent-alone': '從「全部功能」選「写项目说明」', 'talk-goal-own-sent': '發出去的只有那一句',
     'talk-goal-taken-back': '改目標時，用鼠標把排著的一條撤回', 'talk-goal-its-own': '輸入框裡還是只有目標的話', 'talk-goal-where': '寫明放到了哪裡', 'talk-goal-back-left': '放下不改', 'talk-goal-with': '原來的話後面接著放回的話，帶的東西都在',
     'talk-goal-rewrite': '改目標時，用鼠標把說過的一條改寫', 'talk-goal-rewrite-saved': '然後保存目標', 'talk-goal-others': '改目標時從別處來的其他幾種，放下後都在', 'talk-goal-question': '沒答完的問題裡寫的字', 'talk-goal-unsent': '沒送出去的話', 'talk-goal-quoted': '引用的一段回答',
-    'talk-goal-again-up': '目標改了一半就離開：按 ↑ 找得回改過的話', 'talk-goal-crossed': '按標記的「×」', 'talk-goal-to-remember': '選「记住」', 'talk-goal-to-aside': '選「顺便问一句」', 'talk-goal-to-run': '選「运行命令」', 'talk-goal-to-quote': '對一段回答「顺便问」', 'talk-goal-same': '改的時候再選「目标」：還是改到一半的樣子',
+    'talk-goal-again-up': '目標改了一半就離開：按 ↑ 找得回改過的話', 'talk-goal-crossed': '按標記的「×」', 'talk-goal-to-remember': '選「记住」', 'talk-goal-to-aside': '選「顺便问」', 'talk-goal-to-run': '選「运行命令」', 'talk-goal-to-quote': '對一段回答「顺便问」', 'talk-goal-same': '改的時候再選「目标」：還是改到一半的樣子',
     'talk-slash-words': '以斜線開頭的一句話，從「+」裡選了別的：話還在', 'talk-slash-compact': '全部功能裡選「压缩上下文」', 'talk-slash-remember': '全部功能裡選「记住」', 'talk-slash-files': '選「图片或文件」',
     'talk-plus': '「+」的菜單', 'talk-plus-wide': '寬 340', 'talk-plus-mention': '第二項是引用文件或會話',
     'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-read': '提示有自己的實底，底下的字不透上來', 'talk-drop-gone': '鬆開後那一層沒了',

@@ -39,4 +39,4 @@ export function modeNote(mode: Mode, shutIn: boolean): string {
 export const modeShort = (mode: Mode, shutIn: boolean): string => (!shutIn && mode === 'ask' ? t('项目内直接执行；对外操作、无法撤销时请求批准') : t(MODES[mode].short));
 
 /** What is said where a key is given. */
-export const keyNote = (shutIn: boolean): string => (shutIn ? t('密钥只保存在本机，保存后仅显示掩码，Agent 无法读取。') : t('密钥只保存在本机，保存后仅显示掩码。本机没有沙箱：命令可读取密钥文件。'));
+export const keyNote = (shutIn: boolean): string => (shutIn ? t('密钥只保存在本机，保存后仅显示掩码，Agent 无法读取。') : t('密钥只保存在本机，保存后仅显示掩码。本机没有沙箱：命令可读取 sccode 的密钥文件。'));

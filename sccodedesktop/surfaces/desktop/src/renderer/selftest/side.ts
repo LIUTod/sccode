@@ -57,7 +57,7 @@ export const walk: AreaWalk = {
     'side-commands-enter': '往下一條：底部寫明按 Enter 會怎樣', 'side-enter-said': '查找是立即執行', 'side-commands-english': '英文、淺色',
     'side-command-words': '/compact 後面寫要留下的內容', 'side-words-row': '只剩這一條命令', 'side-words-said': '寫明接的是甚麼',
     'side-command-values': '/think 後面：可選的值', 'side-values': '列出每一檔',
-    'side-command-unknown': '打錯的命令：最接近的幾個，或當文字發送', 'side-unknown-said': '寫明沒有這條命令', 'side-unknown-nearest': '第一個是最接近的', 'side-path-is-text': '以斜杠開頭的路徑不是命令',
+    'side-command-unknown': '打錯的命令：最接近的幾個，或當文字發送', 'side-unknown-said': '寫明沒有這項功能', 'side-unknown-nearest': '第一個是最接近的', 'side-path-is-text': '以斜杠開頭的路徑不是命令',
     'side-select': '選中回答裡的一段：引用、順便問', 'side-selbar': '浮出一條操作',
     'side-input': '引用、長文字在輸入框裡，各是一塊', 'side-quote-in': '引用在輸入框裡', 'side-paste-chip': '長文字收成一個標記',
     'side-paste-open': '點開長文字：可以看和改', 'side-paste-words': '全文都在',

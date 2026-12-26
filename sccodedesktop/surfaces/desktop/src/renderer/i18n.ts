@@ -398,7 +398,7 @@ export const EN: Readonly<Record<string, string>> = {
   '较多思考；响应较慢，用量较多。': 'More thinking; slower replies, more tokens.',
   '全局菜单': 'Menu',
   '全局菜单，{n} 项待处理': 'Menu, {n} pending',
-  '后台命令：{n} 个运行中': 'Background commands: {n} running',
+  '后台命令：{n} 条运行中': 'Background commands: {n} running',
   // composer.tsx, mentions.tsx: the empty input's words, keys in brackets; naming something with @
   '输入任务，[/] 功能，[@] 文件': 'Describe a task, [/] for commands, [@] for files',
   '正在准备': 'Preparing',
