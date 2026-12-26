@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { lockOf } from '@sccode/hands';
 import { bytesOf } from '@sccode/hands/encoding';
 import { openHome } from '@sccode/home/store';
 
@@ -172,7 +173,7 @@ describe('the system text', () => {
       '- Commands are not shut in on this computer (sandbox_apply: Operation not permitted): nothing but the rules stops a command from writing anywhere.',
     );
     expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode: 'read-only' } } })).toContain('The mode is 「只读 / Read-only」');
-    expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode: 'careful' } } })).toContain('The mode is 「默认 / Default」: every change, command and action on a page waits for the person\'s yes');
+    expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode: 'careful' } } })).toContain('The mode is 「默认 / Default」: every change, command, action on a page and address on the network waits for the person\'s yes');
     expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode: 'trust' } } })).toContain('The mode is 「完全放行 / Full access」');
     // Commands that only look go ahead only where they are shut in; files with keys are asked about in every mode but trust.
     const line = (mode: 'careful' | 'ask' | 'trust' | 'read-only', confined = true): string => told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined, mode } } });
@@ -181,6 +182,19 @@ describe('the system text', () => {
     // What cannot be taken back is asked about where anything is asked: not in read-only, not in trust.
     const once = (mode: 'careful' | 'ask' | 'trust' | 'read-only'): boolean => /no rule answers for/i.test(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode } } }));
     expect([once('careful'), once('ask'), once('trust'), once('read-only')]).toEqual([true, true, false, false]);
+  });
+
+  it('what is said of reading a page in each mode is what the lock does', async () => {
+    const reads = async (mode: 'careful' | 'read-only'): Promise<{ readonly allow: boolean; readonly asked: number }> => {
+      let asked = 0;
+      const lock = lockOf({ places: { writable: [], scratch: [], walls: [], fixed: [], unreadable: [], closed: [] }, confinement: { kind: 'none', working: true, wrap: (argv) => [...argv] }, mode: () => mode, ask: async () => ((asked += 1), { yes: true }) });
+      return { allow: (await lock.check({ kind: 'fetch', url: 'https://docs.example.com/' }, new AbortController().signal)).allow, asked };
+    };
+    const line = (mode: 'careful' | 'read-only'): string => told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode } } });
+    expect(await reads('read-only')).toEqual({ allow: true, asked: 0 });
+    expect(line('read-only')).toContain('nothing is changed beyond this computer; pages can be searched for and read.');
+    expect((await reads('careful')).asked).toBe(1);
+    expect(line('careful')).toContain('address on the network waits');
   });
 });
 

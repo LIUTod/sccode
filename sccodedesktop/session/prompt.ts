@@ -127,9 +127,9 @@ function project(s: Surroundings): string {
   const keys = 'A file that holds keys (.env, a private key) is opened only with their yes; a search passes over it.';
   const its = (mode: Mode): string => `The mode is 「${MODE_NAMES[mode]}」`;
   const MODES: Readonly<Record<Mode, string>> = {
-    'read-only': `${its('read-only')}: the project and caches are not written, and nothing leaves this computer. ${keys}`,
+    'read-only': `${its('read-only')}: the project and caches are not written, and nothing is changed beyond this computer; pages can be searched for and read. ${keys}`,
     trust: `${its('trust')}: what would need the person's yes runs without asking them (sccode's home stays closed).`,
-    careful: `${its('careful')}: every change, command and action on a page waits for the person's yes, unless one of their rules answers; reading does not${s.lock.confined ? ', nor do commands that only look (ls, rg, git status)' : ''}. No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
+    careful: `${its('careful')}: every change, command, action on a page and address on the network waits for the person's yes, unless one of their rules answers; reading files does not${s.lock.confined ? ', nor do commands that only look (ls, rg, git status)' : ''}. No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
     ask: `${its('ask')}: the person is asked each time about a command that cannot be taken back ${lost}; no rule answers for it. ${keys}`,
   };
   lines.push(`- ${MODES[s.lock.mode]}`);

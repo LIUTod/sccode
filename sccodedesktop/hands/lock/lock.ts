@@ -308,7 +308,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
           return { allow: true, by: 'rule', rule: 'reads' };
         case 'write': {
           const verdict = writeVerdict(action.path, places);
-          if (verdict === 'wall') return { allow: false, by: 'protected', note: 'No tool writes here: sccode\'s home keeps the record, the notes and seed (they change only through their own hands) and the way to the model services.' };
+          if (verdict === 'wall') return { allow: false, by: 'protected', note: 'No tool writes here: in sccode\'s home remember adds a note and seed changes the seed; all else there (other notes, settings, models, the record) only the person changes, in the window (`sccode call about` says where).' };
           if (verdict === 'scratch') return { allow: true, by: 'rule', rule: 'scratch', within: mode === 'read-only' ? readOnly(places) : places };
           if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
           if (verdict === 'writable') {
