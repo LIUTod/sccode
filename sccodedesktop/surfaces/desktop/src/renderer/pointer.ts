@@ -37,6 +37,8 @@ export interface Shown {
   /** How long it glides to its place, and since when. */
   readonly glide: number;
   readonly since: number;
+  /** Its place has changed while it was held down: from then on it goes with what it drags. A click is held down too, for a moment, and may be told only then. */
+  readonly drags: boolean;
   /** The last press: where it was, and how long after it was told the ring begins. */
   readonly ring?: { readonly key: string; readonly x: number; readonly y: number; readonly after: number };
   /** When its act was over. */
@@ -63,13 +65,14 @@ export function follow(was: Shown | undefined, told: Told, now: number): Shown |
     if (!act.now && was === undefined) return undefined;
     const glide = alive === undefined ? 0 : glideFor(Math.hypot(act.x - alive.act.x, act.y - alive.act.y) * scale);
     const way = { glide, since: now };
-    return { act, step, size, life: alive?.life ?? act.n, ...way, ...(act.presses === 0 ? {} : { ring: ringOf(act, way, now) }), ...(act.now ? {} : { over: now }), rests: false };
+    return { act, step, size, life: alive?.life ?? act.n, ...way, ...(act.presses === 0 ? {} : { ring: ringOf(act, way, now) }), ...(act.now ? {} : { over: now }), drags: false, rests: false };
   }
   if (was === undefined || alive === undefined) return was;
   if (act === undefined || size.width !== was.size.width || size.height !== was.size.height) return { ...was, going: now };
   const over = act.now ? undefined : (was.over ?? now);
   const { over: _over, ...rest } = was;
-  const next: Shown = { ...rest, act, step: step ?? was.step, ...(act.presses > was.act.presses ? { ring: ringOf(act, was, now) } : {}), ...(over === undefined ? {} : { over }), rests: over !== undefined && now >= over + SEEN_MS };
+  const drags = was.drags || (act.down && (act.x !== was.act.x || act.y !== was.act.y));
+  const next: Shown = { ...rest, act, step: step ?? was.step, drags, ...(act.presses > was.act.presses ? { ring: ringOf(act, was, now) } : {}), ...(over === undefined ? {} : { over }), rests: over !== undefined && now >= over + SEEN_MS };
   return next.rests && (!busy || now >= over! + RESTS_MS) ? { ...next, going: now } : next;
 }
 

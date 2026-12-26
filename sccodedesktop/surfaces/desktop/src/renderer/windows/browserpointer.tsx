@@ -46,7 +46,7 @@ export function AgentPointer({ page, view, session, at, hidden }: {
   return (
     <div
       key={shown.life}
-      className={`bhand${shown.going !== undefined ? ' going' : shown.rests ? ' rests' : ''}${down ? ' down' : ''}`}
+      className={`bhand${shown.going !== undefined ? ' going' : shown.rests ? ' rests' : ''}${down ? ' down' : ''}${shown.drags ? ' drags' : ''}`}
       style={{ left: at.left, width: at.width, height: at.height, '--glide': `${String(shown.glide)}ms` } as React.CSSProperties}
       aria-hidden="true"
     >

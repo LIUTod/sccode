@@ -50,6 +50,19 @@ describe('where an agent\'s pointer is', () => {
     expect(after([0, told(act())])!.ring).toBeUndefined();
   });
 
+  it('goes with what it drags once its place changes while it is held; to the next act it glides, also when that is pressed by the time it is told', () => {
+    const pressed = after([0, told(act())], [1000, told(act({ n: 2, x: 700, presses: 1, down: true }))]);
+    expect(pressed).toMatchObject({ glide: glideFor(300), drags: false });
+    expect(follow(pressed, told(act({ n: 2, x: 700, presses: 1 })), 1050)).toMatchObject({ drags: false });
+    const drawn = follow(pressed, told(act({ n: 2, x: 720, presses: 1, down: true })), 1050);
+    expect(drawn).toMatchObject({ drags: true });
+    // Its last place may be told with the button let go of.
+    expect(follow(drawn, told(act({ n: 2, x: 740, presses: 1 })), 1100)).toMatchObject({ act: { x: 740 }, drags: true });
+    expect(follow(drawn, told(act({ n: 3, x: 100, presses: 1, down: true })), 1200)).toMatchObject({ drags: false });
+    // Moved without being held, as when what it is on is scrolled.
+    expect(follow(after([0, told(act())]), told(act({ x: 300 })), 100)).toMatchObject({ drags: false });
+  });
+
   it('its act over, it is seen for a moment, rests while the agent goes on, and goes; without the agent it goes at once after that moment', () => {
     const over = after([0, told(act())], [300, told(act({ now: false }))]);
     expect(over).toMatchObject({ over: 300, rests: false });

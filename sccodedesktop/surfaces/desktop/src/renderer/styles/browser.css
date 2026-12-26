@@ -47,8 +47,8 @@
 .bhand.going { opacity: 0; transition: opacity var(--t-open) linear; }
 .bhand .across, .bhand .along { position: absolute; inset: 0; transition: transform var(--glide) var(--ease-out); }
 .bhand .along { transition-timing-function: cubic-bezier(0.4, 0.8, 0.4, 1); }
-/* Held down, it goes with what it drags: told a few times a frame, each place is only joined to the next. */
-.bhand.down .across, .bhand.down .along { transition: transform var(--t-press) linear; }
+/* It goes with what it drags: told a few times a frame, each place is only joined to the next. */
+.bhand.drags .across, .bhand.drags .along { transition: transform var(--t-press) linear; }
 .bhand svg { position: absolute; left: -2px; top: -2px; width: 20px; height: 20px; overflow: visible; transform-origin: 2px 2px; transition: transform var(--t-press) var(--ease-out), opacity var(--t-slide) linear; }
 .bhand path { fill: var(--accent); stroke: var(--on-fg); stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; }
 .bhand.down svg { transform: scale(0.86); }
