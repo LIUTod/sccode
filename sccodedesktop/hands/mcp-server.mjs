@@ -3,7 +3,8 @@
 // FAKE_DELAY=<ms> answers the handshake late FAKE_BROKEN=<words> ends at once, saying them on stderr
 // FAKE_BROKEN_HEX=<bytes> the same, in bytes that need not be UTF-8
 // FAKE_IDS=text gives a request's id back as text
-// FAKE_TOOLS=alike two whose names have no letter in them that code writes FAKE_TOOLS=few three plain tools only FAKE_NOTES=<folder> where it writes what it was told to stop
+// FAKE_TOOLS=alike two whose names have no letter in them that code writes FAKE_TOOLS=few three plain tools only
+// FAKE_TOOLS=hold one that answers once there is a file `go` in the notes' folder FAKE_NOTES=<folder> where it writes what it was told to stop
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -33,6 +34,10 @@ const ALIKE = [
   { name: '查询天气', description: '按城市查。', inputSchema: { type: 'object' }, annotations: reads },
   { name: '查询航班', inputSchema: { type: 'object' }, annotations: reads },
 ];
+const HOLD = [
+  { name: 'hold', description: 'Answers once it is let.', inputSchema: { type: 'object' } },
+  { name: 'pid', description: 'Which process it is.', annotations: reads },
+];
 const FIRST = [{ name: 'look', description: 'Look something up.', inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, annotations: reads }];
 const REST = [
   { name: 'post', description: 'Post a message.', inputSchema: { type: 'object' } },
@@ -60,6 +65,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   } else if (message.method === 'tools/list') {
     if (env.FAKE_TOOLS === 'few') answer({ tools: FEW });
     else if (env.FAKE_TOOLS === 'alike') answer({ tools: ALIKE });
+    else if (env.FAKE_TOOLS === 'hold') answer({ tools: HOLD });
     else answer(message.params.cursor === undefined ? { tools: FIRST, nextCursor: 'page2' } : { tools: REST });
   } else if (message.method === 'tools/call') {
     const { name, arguments: args } = message.params;
@@ -74,6 +80,15 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         return answer(text(`did ${name}`));
       case 'pid':
         return answer(text(String(process.pid)));
+      case 'hold': {
+        appendFileSync(join(notes, 'held.txt'), `${process.pid}\n`);
+        const look = setInterval(() => {
+          if (!existsSync(join(notes, 'go'))) return;
+          clearInterval(look);
+          answer(text(`held by ${process.pid}`));
+        }, 10);
+        return;
+      }
       case 'snap':
         return answer({ content: [{ type: 'text', text: 'here' }, { type: 'image', data: PNG, mimeType: 'image/png' }] });
       case 'data':

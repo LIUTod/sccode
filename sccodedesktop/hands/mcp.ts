@@ -86,6 +86,8 @@ export interface Server {
   why(): Why | undefined;
   /** One that failed may be tried again now (it was changed, or signed in to). */
   again(): void;
+  /** Its settings are others now: it takes nothing new, and is closed once what it has in hand is over (a call has its time, `callMs`). */
+  retire(over: () => void): void;
   close(): void;
 }
 
@@ -199,6 +201,8 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
   let failed: number | undefined;
   let offered: readonly Offer[] = [];
   let closed = false;
+  /** It is to end once nothing is under way, and who is told then. */
+  let retired: (() => void) | undefined;
   /** Requests under way, and what ends it when no more come. */
   let asking = 0;
   let resting: ReturnType<typeof setTimeout> | undefined;
@@ -315,9 +319,17 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
     return mine;
   };
 
-  /** The life it has, or a new one; none while it is closed, or failed a moment ago. */
+  const close = (): void => {
+    closed = true;
+    clearTimeout(resting);
+    const mine = life;
+    life = undefined;
+    mine?.wire?.close();
+    retired?.();
+  };
+  /** The life it has, or a new one; none while it is closed or on its way out, or failed a moment ago. */
   const alive = (): Life | undefined => {
-    if (life !== undefined || closed) return life;
+    if (life !== undefined || closed || retired !== undefined) return life;
     if (failed !== undefined && performance.now() - failed < AGAIN_MS) return undefined;
     life = begin();
     changed();
@@ -333,6 +345,7 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
   const ask = async (method: string, params: Record<string, unknown>, signal: AbortSignal): Promise<unknown> => {
     const mine = alive();
     if (mine !== undefined) await within(mine.ready, waitMs, signal);
+    if (retired !== undefined) throw new Trouble('starting', `the settings of ${name} were changed meanwhile. Called again, it is reached as they are now.`);
     if (mine?.connected !== true) throw new Trouble('starting', why()?.text ?? `${name} is not there`);
     asking += 1;
     clearTimeout(resting);
@@ -345,7 +358,8 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
       })
       .finally(() => {
         asking -= 1;
-        rest();
+        if (retired === undefined) rest();
+        else if (asking === 0) close();
       });
   };
 
@@ -423,12 +437,10 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
       trouble = undefined;
       failed = undefined;
     },
-    close() {
-      closed = true;
-      clearTimeout(resting);
-      const mine = life;
-      life = undefined;
-      mine?.wire?.close();
+    retire(over) {
+      retired = over;
+      if (asking === 0) close();
     },
+    close,
   };
 }

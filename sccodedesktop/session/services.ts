@@ -27,8 +27,9 @@ export interface ServicesSetup {
   readonly now: () => Date;
   readonly env?: Environment;
   readonly fetch?: typeof fetch;
-  /** How long one caller waits for a service to start. */
+  /** How long one caller waits for a service to start, and for an answer. */
   readonly waitMs?: number;
+  readonly callMs?: number;
   /** Hears when one of them changes its state. */
   readonly changed?: (now: ServiceNow) => void;
 }
@@ -105,6 +106,20 @@ export function openServices(setup: ServicesSetup): SessionServices {
   const { home, lock } = setup;
   /** Those started here, with the settings each was started with. */
   const servers = new Map<string, { readonly mark: string; readonly server: Server; readonly project: boolean }>();
+  /** Those whose settings are others now, or that are turned off, finishing what they have in hand. */
+  const leaving = new Set<Server>();
+  /** Those another is there for, or is begun for when it is next wanted: who was waiting for one to start turns to that. */
+  const replaced = new WeakSet<Server>();
+  const retire = (server: Server): void => {
+    replaced.add(server);
+    leaving.add(server);
+    server.retire(() => leaving.delete(server));
+  };
+  /** At once, whatever they have in hand. */
+  const closeAll = (): void => {
+    for (const server of [...leaving, ...[...servers.values()].map((one) => one.server)]) server.close();
+    servers.clear();
+  };
   let asking: Promise<true | string> | undefined;
 
   const project = (): ProjectServices | undefined => projectServices(setup.folders(), home);
@@ -146,7 +161,7 @@ export function openServices(setup: ServicesSetup): SessionServices {
     }
   };
 
-  /** The one connection to a service in this session, begun anew when its settings changed. */
+  /** The one connection to a service in this session, begun anew when its settings changed: the one before finishes what it has in hand. */
   const connected = async (key: string, one: Known): Promise<Server | string> => {
     const env = setup.env ?? (await personsEnvironment());
     const { settings, missing } = expandService(one.settings, env);
@@ -156,7 +171,7 @@ export function openServices(setup: ServicesSetup): SessionServices {
     const mark = JSON.stringify([one.name, settings, one.of?.path, signedIn?.at]);
     const had = servers.get(key);
     if (had?.mark === mark) return had.server;
-    had?.server.close();
+    if (had !== undefined) retire(had.server);
     const auth = 'url' in settings ? keysOf(home, settings.url, setup.fetch) : undefined;
     const server: Server = connectServer(one.name, settings, {
       lock,
@@ -167,9 +182,11 @@ export function openServices(setup: ServicesSetup): SessionServices {
       called: key,
       ...(one.of === undefined ? {} : { ruleName: projectServiceName(one.name, one.of.path) }),
       ...(setup.waitMs === undefined ? {} : { waitMs: setup.waitMs }),
+      ...(setup.callMs === undefined ? {} : { callMs: setup.callMs }),
       ...(setup.fetch === undefined ? {} : { fetch: setup.fetch }),
       ...(auth === undefined ? {} : { auth }),
-      changed: () => setup.changed?.(view(one, server)),
+      // One that is leaving is not what is told of the service.
+      changed: () => (servers.get(key)?.server === server ? setup.changed?.(view(one, server)) : undefined),
     });
     servers.set(key, { mark, server, project: one.of !== undefined });
     return server;
@@ -178,12 +195,12 @@ export function openServices(setup: ServicesSetup): SessionServices {
     const why = server.why();
     return { name: one.name, project: one.of !== undefined, state: server.state(), ...(why === undefined ? {} : { why }), offers: server.offers() };
   };
-  /** Those no longer in the settings, or turned off, are ended. */
+  /** Those no longer in the settings, or turned off, take nothing new, and are ended. */
   const tidy = (known: ReadonlyMap<string, Known>): void => {
     for (const [key, { server }] of servers) {
       if (known.has(key)) continue;
       servers.delete(key);
-      server.close();
+      retire(server);
     }
   };
   const line = (name: string, description: string): ToolDeclaration => ({ name, description, parameters: { type: 'object' } });
@@ -221,23 +238,24 @@ export function openServices(setup: ServicesSetup): SessionServices {
       const { known, problem } = all();
       tidy(known);
       const chosen = [...known].filter(([key]) => wanted === undefined || key === wanted || (tool === undefined && key.startsWith(wanted)));
-      const found = await Promise.all(
-        chosen.map(async ([key, one]): Promise<ToolDeclaration[]> => {
-          if (one.of !== undefined) {
-            const said = approvalOf(home, one.of);
-            if (key === wanted && said !== 'yes') {
-              const may = await allowed(signal);
-              if (may !== true) return [line(`mcp.${key}.*`, may)];
-            } else if (said !== 'yes') return [line(`mcp.${key}.*`, said === 'no' ? "from this project's .mcp.json; the person said no to it" : "from this project's .mcp.json; not started until the person says yes, asked when it is first used")];
-          }
-          const server = await connected(key, one);
-          if (typeof server === 'string') return [line(`mcp.${key}.*`, `not there: ${server}`)];
-          const tools = await server.tools(beginning === undefined ? Math.min(LIST_MS, setup.waitMs ?? LIST_MS) : undefined);
-          const why = tools.length > 0 ? undefined : server.why();
-          if (why !== undefined) return [line(`mcp.${key}.*`, why.kind === 'starting' ? why.text : `not there: ${why.text}`)];
-          return tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        }),
-      );
+      const its = async (key: string, one: Known | undefined): Promise<ToolDeclaration[]> => {
+        if (one === undefined) return [];
+        if (one.of !== undefined) {
+          const said = approvalOf(home, one.of);
+          if (key === wanted && said !== 'yes') {
+            const may = await allowed(signal);
+            if (may !== true) return [line(`mcp.${key}.*`, may)];
+          } else if (said !== 'yes') return [line(`mcp.${key}.*`, said === 'no' ? "from this project's .mcp.json; the person said no to it" : "from this project's .mcp.json; not started until the person says yes, asked when it is first used")];
+        }
+        const server = await connected(key, one);
+        if (typeof server === 'string') return [line(`mcp.${key}.*`, `not there: ${server}`)];
+        const tools = await server.tools(beginning === undefined ? Math.min(LIST_MS, setup.waitMs ?? LIST_MS) : undefined);
+        if (replaced.has(server)) return its(key, all().known.get(key));
+        const why = tools.length > 0 ? undefined : server.why();
+        if (why !== undefined) return [line(`mcp.${key}.*`, why.kind === 'starting' ? why.text : `not there: ${why.text}`)];
+        return tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
+      };
+      const found = await Promise.all(chosen.map(([key, one]) => its(key, one)));
       return [...found.flat().filter((entry) => beginning === undefined || entry.name.startsWith(beginning) || entry.name.endsWith('.*')), ...(problem === undefined || beginning !== undefined ? [] : [line('mcp.*', `some of the person's outside services cannot be used: ${problem}`)])];
     },
     async find(name, signal) {
@@ -253,6 +271,7 @@ export function openServices(setup: ServicesSetup): SessionServices {
       const server = await connected(key, one);
       if (typeof server === 'string') return server;
       const tools = await server.tools();
+      if (replaced.has(server)) return this.find(name, signal);
       const found = tools.find((hand) => hand.name === name);
       if (found !== undefined) return found;
       const why = server.why();
@@ -261,15 +280,12 @@ export function openServices(setup: ServicesSetup): SessionServices {
     },
     now: () => [...servers.values()].map(({ server, project: theirs }) => ({ ...view({ name: server.name }, server), project: theirs })),
     restart() {
-      for (const { server } of servers.values()) server.close();
-      servers.clear();
+      for (const { server } of servers.values()) replaced.add(server);
+      closeAll();
     },
     close() {
       // Over when this returns, on Windows too: sccode itself may be about to end, and a program there holds the project's folder.
-      endTogether(() => {
-        for (const { server } of servers.values()) server.close();
-      });
-      servers.clear();
+      endTogether(closeAll);
     },
   };
 }
