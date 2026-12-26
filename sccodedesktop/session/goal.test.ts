@@ -583,7 +583,8 @@ describe('the person stops, or takes back', () => {
       expect([session.goalNext(), turnsBy(session), session.later().map((one) => one.text)]).toEqual([undefined, ['person'], ['And the docs?']]);
       expect(session.goal()).toMatchObject({ text: 'Tidy up.', state: 'paused', why: 'the person stopped it' });
       session.goalState('active');
-      await settled(() => turnsBy(session).length === 2);
+      // The words set for later follow it, by the time it is looked at maybe already.
+      await settled(() => turnsBy(session)[1] === 'app');
     }
   });
 

@@ -111,8 +111,9 @@ function pieces(root: Element): Piece[] {
 /** Begins at its left because of what stands there, not because its middle or its end was placed, nor, in a row that is turned sideways, where those before it end. */
 function placedByStart(one: Element): boolean {
   for (let [at, n] = [one as Element | null, 0]; at !== null && n < 4; [at, n] = [at.parentElement, n + 1]) {
-    const { textAlign, justifyContent, justifySelf, marginLeft, display, alignItems, flexDirection } = getComputedStyle(at);
+    const { textAlign, justifyContent, justifyItems, justifySelf, marginLeft, display, alignItems, flexDirection } = getComputedStyle(at);
     if (textAlign === 'center' || textAlign === 'right' || textAlign === 'end' || /center|end/.test(justifySelf)) return false;
+    if (display.includes('grid') && /center|end/.test(justifyItems)) return false;
     if (display.includes('flex') && (flexDirection.startsWith('column') ? alignItems === 'center' : /center|end/.test(justifyContent))) return false;
     if (at.previousElementSibling !== null && at.parentElement !== null) {
       const row = getComputedStyle(at.parentElement);
