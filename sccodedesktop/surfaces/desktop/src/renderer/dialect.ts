@@ -39,9 +39,12 @@ interface Node {
   children?: Node[];
 }
 
+/** What the plugins have added to the parser. */
+const extensionsOf = (parser: Parser): Extension[] => ((parser.data() as { micromarkExtensions?: Extension[] }).micromarkExtensions ??= []);
+
 /** Reads what goes by these names in a line otherwise: `make` is given how the plugins before read it. */
 function instead(parser: Parser, names: readonly string[], make: (its: Construct) => Construct): void {
-  for (const { text = {} } of (parser.data() as { readonly micromarkExtensions?: readonly Extension[] }).micromarkExtensions ?? [])
+  for (const { text = {} } of extensionsOf(parser))
     for (const [code, all] of Object.entries(text)) text[code] = [all].flat().map((its: Construct) => (names.includes(its.name ?? '') ? make(its) : its));
 }
 
@@ -56,18 +59,20 @@ const MARK = /[\u2014\u2018-\u201f\u2026\u3001\u3002\u3008-\u3011\u3014-\u301f\u
 /** An address that is no further than its host, and ends in a Latin letter or a number. */
 const HOST = /^(?:https?:\/\/)?[^/?#]*[a-z\d]$/i;
 
-/**
- * Whether an address written as itself ends before this character: at a mark of the sentence, and in its host at a
- * letter of it. Further on such letters may be the address's own (`/wiki/人工智能`).
- */
-const endsBefore = (one: string, address: string): boolean => one > '\u007f' && (MARK.test(one) || (LETTER.test(one) && HOST.test(address)));
-
 /** An address without the marks of the sentence at its end; a bracket stays that closes one within it. */
 function trimmed(address: string): string {
   let its = address;
   while (/[!"'*,.:;?\]_~]$/.test(its) || (its.endsWith(')') && its.split(')').length > its.split('(').length)) its = its.slice(0, -1);
   return its;
 }
+
+/**
+ * Whether an address written as itself ends before this character: at a mark of the sentence, and at a letter of it in
+ * its host or after what closes something around it (`**http://localhost:5173**查看`). Elsewhere such letters may be
+ * the address's own (`/wiki/人工智能`).
+ */
+const endsBefore = (one: string, address: string): boolean =>
+  one > '\u007f' && (MARK.test(one) || (LETTER.test(one) && (HOST.test(address) || (/[!"'),;*\]]$/.test(address) && trimmed(address) !== address))));
 
 /** What the plugin that finds addresses calls them. */
 const ADDRESSES: Readonly<Record<string, string>> = { protocolAutolink: 'literalAutolinkHttp', wwwAutolink: 'literalAutolinkWww' };

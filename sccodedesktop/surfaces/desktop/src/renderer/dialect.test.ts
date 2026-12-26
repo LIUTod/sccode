@@ -69,6 +69,11 @@ describe('an address written as itself', () => {
     '在https://example.com上': `在${to('https://example.com')}上`,
     '在 www.example.com上': `在 ${to('http://www.example.com', 'www.example.com')}上`,
   });
+  each('ends with what closes around it', {
+    '访问**http://localhost:5173**查看': `访问<strong>${to('http://localhost:5173')}</strong>查看`,
+    '(见 https://example.com/a)然后': `(见 ${to('https://example.com/a')})然后`,
+    '打开"https://example.com/a"看,再开https://example.com/b,然后': `打开"${to('https://example.com/a')}"看,再开${to('https://example.com/b')},然后`,
+  });
   each('ends there too without its scheme, and in brackets', {
     '官网：www.example.com，电话见下': `官网：${to('http://www.example.com', 'www.example.com')}，电话见下`,
     '见 www.example.com/a，好': `见 ${to('http://www.example.com/a', 'www.example.com/a')}，好`,
@@ -77,6 +82,7 @@ describe('an address written as itself', () => {
   each('is whole where it has such letters itself', {
     'https://zh.wikipedia.org/wiki/人工智能 与': `${to('https://zh.wikipedia.org/wiki/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD', 'https://zh.wikipedia.org/wiki/人工智能')} 与`,
     'https://zh.wikipedia.org/wiki/C语言，好': `${to('https://zh.wikipedia.org/wiki/C%E8%AF%AD%E8%A8%80', 'https://zh.wikipedia.org/wiki/C语言')}，好`,
+    'https://zh.wikipedia.org/wiki/苹果_(公司)官网 与': `${to('https://zh.wikipedia.org/wiki/%E8%8B%B9%E6%9E%9C_(%E5%85%AC%E5%8F%B8)%E5%AE%98%E7%BD%91', 'https://zh.wikipedia.org/wiki/苹果_(公司)官网')} 与`,
     'https://www.例子.com/a 与': `${to('https://www.%E4%BE%8B%E5%AD%90.com/a', 'https://www.例子.com/a')} 与`,
   });
   each('stays as it was otherwise', {
