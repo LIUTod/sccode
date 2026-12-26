@@ -413,6 +413,14 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     return [...new Set([...[...changed, ...staged].filter((path) => theirs.has(path)), ...(forward ? [] : staged), ...there.filter((path) => !known.has(path))])].sort();
   };
 
+  /** Of files on the disk, those the person took out of the repository to keep for themselves: gone from their own index, and ignored now. */
+  const takenOut = async (place: Place, paths: readonly string[]): Promise<string[]> => {
+    if (place.head === undefined || paths.length === 0) return [];
+    const staged = new Set(listed((await ask(place.root, ['diff', '--cached', '--name-only', '-z', '--diff-filter=D', '--no-renames', '--ignore-submodules=all', '--no-ext-diff', '--relative', 'HEAD', '--'])).out));
+    const input = paths.filter((path) => staged.has(path)).join('\0');
+    return input === '' ? [] : listed((await git(place.root, ['check-ignore', '-z', '--stdin'], { settings: LOOK, env: LOOK_ENV, input, timeout: LOOK_MS })).out);
+  };
+
   const refused = (said: string): Error => Object.assign(new Error(said), { said });
   /** One step of an act that must go well for the next. */
   const must = async (place: Place, args: readonly string[], more: Running): Promise<Ran> => {
@@ -442,6 +450,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
       const whole = files.filter((one) => one.staged !== true).flatMap((one) => [one.path, ...(one.from === undefined ? [] : [one.from])]);
       // What is neither on the disk nor in the index any more, as a file the other side of a merge took away, is a name `add` refuses.
       const at = new Map(whole.map((path) => [path, foundAt(join(place.root, path))]));
+      for (const path of await takenOut(place, whole.filter((one) => at.get(one) !== undefined))) at.delete(path);
       const gone = whole.filter((path) => at.get(path) === undefined);
       if (gone.length > 0) await must(place, ['update-index', '-z', '--force-remove', '--stdin'], { ...how, input: gone.join('\0') });
       // A file goes in by its name also where the repository ignores it; of a folder that took a file's place, nothing ignored does.

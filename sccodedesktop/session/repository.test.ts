@@ -140,6 +140,16 @@ describe('a commit of what was chosen', () => {
     expect(git('status', '--porcelain')).toBe('');
   });
 
+  it('one taken out of the repository and ignored from now on is out of it, and stays on the disk as it is', async () => {
+    const { project, git, put, pick, has, acts } = setup({ 'keys.env': 'KEY=1\n', 'a.txt': 'a\n' });
+    git('rm', '-q', '--cached', 'keys.env');
+    put('.gitignore', 'keys.env\n');
+    put('keys.env', 'KEY=2\n');
+    expect(await acts.commit(project, [pick('.gitignore'), pick('keys.env')], 'Out')).toMatchObject({ ok: true });
+    expect(git('show', '--name-status', '--format=', 'HEAD').split('\n')).toEqual(['A\t.gitignore', 'D\tkeys.env']);
+    expect([has('keys.env'), git('ls-files').split('\n'), git('status', '--porcelain')]).toEqual(['KEY=2\n', ['.gitignore', 'a.txt'], '']);
+  });
+
   it('a folder of files with a file in its place', async () => {
     const { project, git, put, pick, acts } = setup({ 'a.txt': 'a\n', 'docs/one.txt': '1\n', 'docs/two.txt': '2\n' });
     rmSync(join(project, 'docs'), { recursive: true });
