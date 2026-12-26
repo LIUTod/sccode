@@ -481,6 +481,34 @@ describe('finding words that colours, bold or a link run through', () => {
     for (const [words, n] of [['heron', 4], ['crane', 5], ['heroncrane', 0], ['heron crane', 0], ['读取crane', 0], ['tscrane', 0], ['tsconst', 0], ['First heron', 1], ['const heron = 1', 1]] as const) expect([words, (await find(words)).split('/')[1] ?? '0']).toEqual([words, String(n)]);
     page.root.removeChild(place);
   });
+
+  it('counts what was said and done, and not how a turn ended or what is noted beside it, drawn or not', async () => {
+    const TURNS = 24;
+    const noted = (at: number): object[] => (at === 20 ? [{ kind: 'set', what: 'model', to: 'other (o)', by: 'person' }, { kind: 'restore', by: 'person', changed: [{ path: '/work/x.ts', before: 'files/a', after: 'files/b' }] }] : []);
+    const { place, find, next } = await finding('q', ...Array.from({ length: TURNS }, (_, at) => [...begins(at + 1), ...says(`${'Other words.\n\n'.repeat(30)}${at % 8 === 0 ? 'The token.' : 'The end.'}`), ends(at + 1), ...noted(at)]).flat());
+    expect(place.textContent).toContain('2 token');
+    let soon = '';
+    let at = Number((await find('token', (one) => (soon = one))).split('/')[0]);
+    expect(soon.split('/')[1]).toBe('3');
+    for (let n = 0; n < 7; n += 1) expect(await next()).toBe(`${String((at = (at % 3) + 1))}/3`);
+    await find('question 21');
+    for (const words of ['已切换模型', '已还原', '复制']) expect([words, place.querySelectorAll('.note, .ended').some((one) => one.textContent.includes(words)), await find(words)]).toEqual([words, true, '无结果']);
+    page.root.removeChild(place);
+  });
+
+  it('finds the task a run was given, words on their way and those that stream', async () => {
+    const tell = (notice: object): Promise<void> => act(async () => void port.give({ session: 'r', ...notice }));
+    const { place, find } = await finding('r', { kind: 'turn-start', n: 1, after: 0, by: 'schedule' }, { kind: 'said', who: 'app', text: 'A scheduled task (daily). No one is watching this run. Count the plovers' }, ...says('Other words.\n\n'.repeat(400)), ends(1));
+    let soon = '';
+    expect([await find('plovers', (one) => (soon = one)), soon]).toEqual(['1/1', '1/1']);
+    await tell({ notice: 'spoken', spoken: [{ parts: [{ type: 'text', text: 'Now the dunlins' }], who: 'person', at: '1' }] });
+    expect(await find('the dunlins')).toBe('1/1');
+    await tell({ notice: 'turn', running: true });
+    for (const one of facts(...begins(2))) await tell({ notice: 'fact', line: one });
+    await tell({ notice: 'live', live: { kind: 'delta', part: { type: 'text', text: 'There are **two** curlews' } } });
+    expect(await find('two curlews')).toBe('1/1');
+    page.root.removeChild(place);
+  });
 });
 
 describe('words a session is opened at', () => {

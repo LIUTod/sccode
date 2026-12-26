@@ -123,7 +123,8 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
     known.clear();
     const read = (row: HTMLElement): void => {
       const key = row.dataset['entry']!;
-      if (wanted === '') known.delete(key);
+      // A row that says nothing to be found by is none when it is drawn either.
+      if (wanted === '' || row.dataset['finds'] === undefined) known.delete(key);
       else known.set(key, readIn(row, wanted));
     };
     for (const row of box.querySelectorAll<HTMLElement>('[data-entry]')) read(row);

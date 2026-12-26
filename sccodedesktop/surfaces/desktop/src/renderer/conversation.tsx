@@ -92,7 +92,7 @@ interface Entry {
   readonly of?: number | undefined;
   /** The last steps of a turn under way, or what was thought with none after it: in the turn's line, until words come. */
   readonly goes?: Goes;
-  /** What finding in the session looks through (`findbar.tsx`). */
+  /** What finding in the session looks through (`findbar.tsx`), and in what is drawn of it; none in a row that only tells of the conversation: how a turn ended, what was changed, set aside or gone back to. */
   readonly find?: (() => string) | undefined;
   /** What it is of the way to a turn's last words, which is one line once the turn is over (`course.ts`). */
   readonly part?: CoursePart<ReactNode>;
@@ -423,7 +423,7 @@ function asidesOf({ lines, id: session, project, model, running }: Shown): Reado
 /** `changed`: what it changed, by the record; nothing for a turn carried from another session. `asides`: what is said of the model since it began. */
 function turnEntries(turn: TurnView, { session, project, prefix, still, member, last, asking, stands }: Around, changed: TurnThatChanged | undefined, asides: readonly Aside[]): Entry[] {
   const entries: Entry[] = [];
-  const note = (key: string, body: ReactNode): void => void entries.push({ key, kind: 'note', said: false, guess: NOTE_HEIGHT, body });
+  const note = (key: string, body: ReactNode, find?: Entry['find']): void => void entries.push({ key, kind: 'note', said: false, guess: NOTE_HEIGHT, body, find });
   const live = turn.state === 'running';
   const answers = answerKeys(turn.n, turn.items);
   const keys = turn.items.map((item, at) => `${prefix}${answers[at] ?? `${String(turn.n)}:${String(item.line)}`}`);
@@ -446,7 +446,8 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   let latest: { readonly at: number; readonly piece: Extract<Piece, { kind: 'steps' }> } | undefined;
   const thoughtRow = (of: Thinking, goes = false): Entry => {
     const body = <Answer session={session} name={of.key} said={{ thought: of.text, text: '', ms: of.ms }} goes={goes} />;
-    return { key: of.key, kind: 'agent', said: false, guess: LINE_HEIGHT, body, part: { kind: 'thought', key: of.key, body }, ...(goes ? { goes: { thinking: of } } : {}) };
+    // Found where it is opened.
+    return { key: of.key, kind: 'agent', said: false, guess: LINE_HEIGHT, find: () => '', body, part: { kind: 'thought', key: of.key, body }, ...(goes ? { goes: { thinking: of } } : {}) };
   };
   /** The last row of thinking, and which it is: while nothing is shown under it, what is thought next goes into it. */
   let thinking: { readonly at: number; readonly of: Thinking } | undefined;
@@ -509,7 +510,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
         const line = earlier !== undefined && earlier.length > 0 ? <Found earlier={earlier} /> : appWords(text);
         const begun = goalBegun(text);
         if (begun !== undefined) entries.push({ key: `${key}${GOAL}`, kind: 'person', said: true, guess: Math.min(guessOf(begun), 320) + 40, find: () => begun, body: <PersonWords text={begun} turn={turn} project={project} at={item.at} parts={[]} session={session} tag={t('目标')} /> });
-        if (line !== undefined) note(key, line);
+        if (line !== undefined) note(key, line, typeof line === 'string' ? () => line : undefined);
       }
     } else if (item.kind === 'handoff') {
       note(key, <Handoff item={item} name={`${session}:${key}`} />);
@@ -648,7 +649,7 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
     if (joins) return [];
     const text = textOf({ parts });
     const tag = who === 'lead' ? t('主会话') : undefined;
-    return [{ key: `${GOING}${at}`, kind: 'person', said: true, guess: Math.min(guessOf(text), 320) + 40, body: <PersonWords text={text} turn={{ n: 0, after: 0 }} project={session.project} at={at} parts={parts} session={session.id} still {...(tag === undefined ? {} : { tag })} /> }];
+    return [{ key: `${GOING}${at}`, kind: 'person', said: true, guess: Math.min(guessOf(text), 320) + 40, find: () => wordsOf(text), body: <PersonWords text={text} turn={{ n: 0, after: 0 }} project={session.project} at={at} parts={parts} session={session.id} still {...(tag === undefined ? {} : { tag })} /> }];
   });
   const next = last?.state === 'running';
   if (!next) entries.push(...spoken);
@@ -663,7 +664,7 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
       const bare = entries[goes]?.goes?.thinking !== undefined;
       for (const [n, from] of [0, ...speaking].entries()) {
         const to = speaking[n];
-        entries.push({ key: pieceKey(key, n), kind: 'agent', said: to === undefined, on: n > 0, guess: to === undefined ? 40 : (to - from) * PIECE_HEIGHT, body: <Answer session={session.id} name={key} from={from} to={to} {...(n === 0 && bare ? { bare } : {})} /> });
+        entries.push({ key: pieceKey(key, n), kind: 'agent', said: to === undefined, on: n > 0, guess: to === undefined ? 40 : (to - from) * PIECE_HEIGHT, find: () => (getState().sessions[session.id]?.live ?? '').slice(from, to), body: <Answer session={session.id} name={key} from={from} to={to} {...(n === 0 && bare ? { bare } : {})} /> });
       }
     }
     const work = runs ? last.items.findLast((item) => item.kind === 'work') : undefined;
@@ -679,7 +680,7 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
       body: <TurnLine session={session.id} project={session.project} runs={runs} sent={!next && spoken.length > 0} handoff={handoff} asking={asking} goes={inLine?.goes} thoughtKey={key} latest={latest} />,
       turn: inLine?.turn,
       of: inLine?.of,
-      ...(steps === undefined ? {} : { find: () => workWords(steps.calls, session.project) }),
+      find: () => (steps === undefined ? '' : workWords(steps.calls, session.project)),
     });
   } else {
     if (next) entries.push(...spoken);
@@ -752,7 +753,7 @@ const Row = memo(function Row({ entry, tail, fresh, came, watch }: { readonly en
   const row = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => (row.current === null ? undefined : watch(row.current, entry.key)), [entry.key, watch]);
   return (
-    <div ref={row} data-entry={entry.key} data-turn={entry.turn} data-of={entry.of} className={`msg ${entry.kind}${entry.on === true ? ' goes-on' : ''}${tail ? ' tail' : ''}${enter ? ' enter' : ''}`}>
+    <div ref={row} data-entry={entry.key} data-finds={entry.find === undefined ? undefined : ''} data-turn={entry.turn} data-of={entry.of} className={`msg ${entry.kind}${entry.on === true ? ' goes-on' : ''}${tail ? ' tail' : ''}${enter ? ' enter' : ''}`}>
       <Came value={inView}>{entry.body}</Came>
     </div>
   );
