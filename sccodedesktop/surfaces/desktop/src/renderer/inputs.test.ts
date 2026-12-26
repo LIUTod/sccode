@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Pending } from './attach.tsx';
 import { NEW_GOAL } from './goaldraft.ts';
-import { addFiles, backIn, drafted, draftOf, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, filesOf, handedOver, isLong, lasting, leaveGoal, pasteNames, pressOf, saidIn, saidMore, setDraft, setFiles, splitQuotes, takeOver, withQuotes, type Draft, type Said } from './inputs.ts';
+import { addFiles, backIn, drafted, draftOf, DRAFT_CHARACTERS, DRAFTS, earlier, enterMeans, filesOf, handedOver, isLong, lasting, leaveGoal, onDraftsKept, pasteNames, pressOf, saidIn, saidMore, setDraft, setFiles, splitQuotes, takeOver, withQuotes, type Draft, type Said } from './inputs.ts';
 
 describe('drafts', () => {
   it('one a session; an empty one is not kept; the oldest go when there are too many', () => {
@@ -17,6 +17,39 @@ describe('drafts', () => {
     const long = drafted({}, 'a', { text: '', pastes: [{ key: '1', text: 'x'.repeat(DRAFT_CHARACTERS + 1) }] });
     expect(Object.keys(long)).toEqual(['a']);
     expect(lasting({ ...long, b: { text: 'short' } })).toEqual({ b: { text: 'short' } });
+  });
+});
+
+describe('a draft that cannot be written down', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => (vi.useRealTimers(), vi.unstubAllGlobals()));
+  it('stays in the window, and is said once until one is kept again', () => {
+    let full = true;
+    const kept: string[] = [];
+    vi.stubGlobal('localStorage', {
+      setItem: (_key: string, value: string) => {
+        if (full) throw new DOMException("Failed to execute 'setItem' on 'Storage': Setting the value of 'sccode.drafts' exceeded the quota.", 'QuotaExceededError');
+        kept.push(value);
+      },
+    });
+    const told: (string | undefined)[] = [];
+    onDraftsKept((why) => void told.push(why));
+    const type = (text: string): void => (setDraft('a', { text }), void vi.advanceTimersByTime(400));
+    type('half');
+    type('half a');
+    type('half a sentence');
+    expect(told).toEqual([expect.stringContaining('exceeded the quota')]);
+    expect(draftOf('a').text).toBe('half a sentence');
+    full = false;
+    type('half a sentence, kept');
+    type('half a sentence, kept again');
+    expect(told.slice(1)).toEqual([undefined]);
+    expect(kept.at(-1)).toContain('half a sentence, kept again');
+    // Full another time, it is said another time.
+    full = true;
+    type('more');
+    expect(told).toHaveLength(3);
+    setDraft('a', { text: '' });
   });
 });
 

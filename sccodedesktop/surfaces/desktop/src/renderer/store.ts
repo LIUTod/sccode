@@ -17,7 +17,7 @@ import { transcript } from '@sccode/session/transcript';
 import { leftLine } from '@sccode/session/words';
 
 import { isArmed, letGoOf, together } from './answering.ts';
-import { giveBack, takeOver, typedIn } from './inputs.ts';
+import { giveBack, onDraftsKept, takeOver, typedIn } from './inputs.ts';
 import { projectOf } from './belongs.ts';
 import { KEY_WHAT } from './approving.ts';
 import { bridge } from './bridge.ts';
@@ -344,6 +344,7 @@ const fail = (what: string, error: string | undefined, note?: string): void => {
 };
 
 onKept((why) => fail(t('设置未保存'), why, t('重新打开 sccode 后恢复为之前的设置。')));
+onDraftsKept((why) => fail(t('草稿未能保存'), why, t('输入的内容仍在，重新打开 sccode 后不再保留。')));
 
 const remember = (project: string): void => set({ projects: [project, ...state.projects.filter((known) => known !== project)] });
 

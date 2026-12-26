@@ -168,11 +168,13 @@ const read = <T>(key: string, none: T): T => {
     return none;
   }
 };
-const write = (key: string, value: unknown): void => {
+/** Why it could not be written; undefined: it was. */
+const write = (key: string, value: unknown): string | undefined => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Storage full or not there: the draft lives as long as the window.
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
   }
 };
 const DRAFTS_KEY = 'sccode.drafts';
@@ -182,10 +184,17 @@ const PROJECTS = 20;
 
 const drafts = live<{ readonly all: Readonly<Record<string, Draft>> }>({ all: read<Record<string, Draft>>(DRAFTS_KEY, {}) });
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** Told once why drafts cannot be written down, and once that they are again: till then they live as long as the window. */
+let tellKept: (why: string | undefined) => void = () => {};
+export const onDraftsKept = (tell: typeof tellKept): void => void (tellKept = tell);
+let unkept = false;
 const flush = (): void => {
   clearTimeout(timer);
   timer = undefined;
-  write(DRAFTS_KEY, lasting(drafts.get().all));
+  const why = write(DRAFTS_KEY, lasting(drafts.get().all));
+  if (unkept === (why !== undefined)) return;
+  unkept = why !== undefined;
+  tellKept(why);
 };
 if (typeof window !== 'undefined') window.addEventListener('beforeunload', () => timer !== undefined && flush());
 

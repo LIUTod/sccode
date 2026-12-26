@@ -49,6 +49,8 @@ export const words: Readonly<Record<string, string>> = {
   未能清除缓存: 'Could not clear the caches',
   设置未保存: 'The settings were not saved',
   '重新打开 sccode 后恢复为之前的设置。': 'The earlier settings are back when sccode is opened again.',
+  草稿未能保存: 'The draft could not be saved',
+  '输入的内容仍在，重新打开 sccode 后不再保留。': 'What you typed is still there; it is not kept once sccode is opened again.',
 
   // Why
   '另一个 sccode 正在使用此会话': 'another sccode is using this session',
@@ -74,6 +76,7 @@ export const words: Readonly<Record<string, string>> = {
   该输出已不存在: 'the output no longer exists',
   没有访问权限: 'access denied',
   磁盘空间不足: 'the disk is full',
+  存储空间已满: 'the storage is full',
   磁盘配额已用完: 'the disk quota is used up',
   磁盘读写出错: 'the disk could not be read or written',
   该位置为只读: 'the location is read-only',

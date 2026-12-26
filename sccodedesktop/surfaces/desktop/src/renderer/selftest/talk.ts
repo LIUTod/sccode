@@ -77,6 +77,55 @@ const pressed = async (one: Element | null | undefined): Promise<void> => {
   for (const kind of ['mouseMove', 'mouseDown', 'mouseUp'] as const) await bridge.call('browser.selftest-mouse', kind, at.left + at.width / 2, at.top + at.height / 2);
 };
 
+/** The page's storage full while words are typed: they stay in the input, which is said once; room again, the notice goes and the draft is written down. */
+async function draftUnkept({ step }: Walk): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+  const filler = 'sccode.selftest-full';
+  const fill = (): void => {
+    let [text, more] = ['', 1 << 23];
+    while (more >= 64) {
+      try {
+        localStorage.setItem(filler, text + 'x'.repeat(more));
+        text += 'x'.repeat(more);
+      } catch {
+        more /= 2;
+      }
+    }
+  };
+  const kept = (): string => localStorage.getItem('sccode.drafts') ?? '';
+  const said = (): string => document.querySelector('.banner.card')?.textContent ?? '';
+  const long = `${'把超时改为可配置，默认 5 秒。'.repeat(12)}第一段`;
+  fill();
+  typeIn(long);
+  const told = await until(() => said() !== '', 3000);
+  await step('talk-unkept', [['talk-unkept-said', () => told && said().includes('草稿未能保存：存储空间已满') && said().includes('重新打开 sccode 后不再保留')], ['talk-unkept-there', () => box()?.value === long && !kept().includes('第一段')]]);
+  // Closed, it does not come up again with what is typed next.
+  actions.closeProblem();
+  typeIn(`${long}，第二段`);
+  await pause(900);
+  const once = said() === '';
+  localStorage.removeItem(filler);
+  typeIn(`${long}，第三段`);
+  const written = await until(() => kept().includes('第三段'), 3000);
+  await step('talk-kept-again', [['talk-unkept-once', () => once], ['talk-kept-written', () => written && said() === '']]);
+  // Full another time, it is said another time, and goes by itself.
+  await sizeTo(380, 760);
+  setPrefs({ theme: 'light', language: 'en' });
+  fill();
+  typeIn(`${long}${long}`);
+  const more = await until(() => said() !== '', 3000);
+  await pause(400);
+  await step('talk-unkept-narrow', [['talk-unkept-more', () => more && /^[^\u4e00-\u9fff]+$/.test(said())], ['talk-unkept-fits', () => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.banner.card')!.scrollWidth <= document.querySelector('.banner.card')!.clientWidth]]);
+  localStorage.removeItem(filler);
+  typeIn(`${long}，第四段`);
+  const gone = await until(() => kept().includes('第四段') && said() === '', 3000);
+  setPrefs({ theme: 'dark', language: 'zh' });
+  await sizeTo();
+  await step('talk-unkept-over', [['talk-unkept-gone', () => gone]]);
+  typeIn('');
+}
+
 /** A goal written in the input, where the person is asked each time: the line under it says what comes of that, and offers 自动 for this goal alone. */
 async function goalAlone({ step }: Walk): Promise<void> {
   await actions.newSession(bridge.selftestProject);
@@ -719,6 +768,7 @@ const fits = (): boolean => document.documentElement.scrollWidth <= innerWidth &
 export const walk: AreaWalk = {
   titles: {
     'talk-goal-english': '寫目標：英文、淺色、480 寬', 'talk-goal-even': '三項的數離各自的字一樣遠', 'talk-goal-fits': '那一行整個在輸入框裡', 'talk-goal-narrow': '寫目標：380 寬', 'talk-in-line': '沒有差一點對齊的',
+    'talk-unkept': '頁面的存儲滿了，草稿存不下：說一次', 'talk-unkept-said': '寫明原因和後果', 'talk-unkept-there': '字還在輸入框裡', 'talk-unkept-narrow': '再滿一次：再說一次；窄窗口、淺色、英文', 'talk-unkept-more': '又說了，是英文', 'talk-unkept-fits': '沒有切掉', 'talk-unkept-over': '又有地方了', 'talk-unkept-gone': '提示自己消失', 'talk-kept-again': '又有地方了：存下最後寫的', 'talk-unkept-once': '關掉之後再打字，不再出現', 'talk-kept-written': '存下了',
     'talk-goal-form': '打 `/goal …`：在輸入框裡寫，下面一行是預算', 'talk-goal-mark': '有「目标」的標記，字在輸入框裡', 'talk-goal-asks': '會話是「默认」時：寫明會暫停，開關關著', 'talk-goal-ten': '默認十輪：十格、數字十', 'talk-goal-under': '那一行和標記的左邊對齊', 'talk-goal-squares': '按一格就是幾輪', 'talk-goal-five': '五格、數字五', 'talk-goal-none': '一項預算都沒有', 'talk-goal-says': '那一行寫明，發送鍵按不了', 'talk-goal-auto': '開關打開：說明換成停止後恢復', 'talk-goal-kept': '換個會話再回來，寫的都在',
     'talk-goal-bare': '只打 /goal，再按退格', 'talk-goal-empty': '輸入框寫著要什麼，還不能發送', 'talk-goal-taken': '標記和那一行都沒有了', 'talk-goal-alone': '在做的時候：權限旁邊寫著「仅本目标」', 'talk-goal-only': '自动，只給這個目標', 'talk-goal-apart': '和權限、和牌子都不擠著', 'talk-goal-held': '小窗裡按「暂停」', 'talk-goal-rests': '停下了，權限恢復「默认」', 'talk-goal-goes-on': '按「继续」', 'talk-goal-again': '又在做，權限又是「自动」', 'talk-goal-ended': '打 /goal end', 'talk-goal-no-pill': '牌子和小窗都沒有了',
     'talk-goal-window': '做完一輪：小窗裡有各輪，對話裡有目標的話', 'talk-goal-said': '目標的話是人說的一個氣泡', 'talk-goal-rounds': '一輪一行，一輪一格', 'talk-goal-window-narrow': '開著時窗口變窄', 'talk-goal-in': '小窗整個在窗口裡', 'talk-goal-change': '編輯：在輸入框裡改', 'talk-goal-its': '目標的話和預算', 'talk-goal-left': '放下不改', 'talk-goal-back-words': '原來寫了一半的話回來了', 'talk-goal-asked': '有待批准時寫目標', 'talk-goal-both': '卡片和預算那一行都在', 'talk-goal-kept-apart': '回車是設定目標', 'talk-goal-soon': '有一輪在跑時設的目標：牌子馬上在，小窗說什麼時候開始', 'talk-goal-when': '「本轮结束后开始」，字是剛設的那句', 'talk-goal-not-begun': '開始之前結束它', 'talk-goal-none-ran': '這一輪完了，沒有目標的一輪跟著開始', 'talk-goal-not-no': '那一項仍在等批准，沒有被當成拒絕理由', 'talk-goal-on': '開關開著',
@@ -860,6 +910,7 @@ export const walk: AreaWalk = {
     await until(() => getState().active === active, 3000);
     typeIn('');
     await input(walk);
+    await draftUnkept(walk);
     await goalAlone(walk);
   },
 };

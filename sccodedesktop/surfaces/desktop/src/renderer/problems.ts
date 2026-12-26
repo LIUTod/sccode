@@ -90,6 +90,8 @@ const KNOWN: readonly Known[] = [
   [/^UNTIL is a date like (\S+) or (\S+)$/, (found) => t('{name} 的值是日期，例如 {day} 或 {time}', { name: 'UNTIL', day: found[1]!, time: found[2]! }), 'whole'],
   [/\bE(?:ACCES|PERM)\b/, () => t('没有访问权限')],
   [/\bENOSPC\b/, () => t('磁盘空间不足')],
+  // What the page itself keeps has a limit of its own.
+  [/\bexceeded the quota\b/, () => t('存储空间已满'), 'whole'],
   // Node has no name for a quota that is used up, only the system's number: 69 on macOS, 122 on Linux.
   [/\bEDQUOT\b|\bUnknown system error -(?:69|122)\b/, () => t('磁盘配额已用完')],
   [/\bEIO\b/, () => t('磁盘读写出错')],

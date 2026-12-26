@@ -94,3 +94,25 @@ it('scheduled tasks that cannot be read are not told as none', async () => {
     Reflect.deleteProperty(globalThis, 'document');
   }
 });
+
+it('a draft that could not be written down is said; the next that is takes it back', async () => {
+  const { getState, actions } = await over({});
+  const { setDraft } = await import('./inputs.ts');
+  const kept = localStorage.setItem.bind(localStorage);
+  const pause = (): Promise<void> => new Promise((done) => setTimeout(done, 420));
+  localStorage.setItem = () => {
+    throw new DOMException("Failed to execute 'setItem' on 'Storage': Setting the value of 'sccode.drafts' exceeded the quota.", 'QuotaExceededError');
+  };
+  setDraft('s1', { text: 'half' });
+  await pause();
+  expect(getState().problem).toMatchObject({ what: '草稿未能保存', why: '存储空间已满', raw: [], note: '输入的内容仍在，重新打开 sccode 后不再保留。' });
+  // Closed by the person, it does not come up again with each key.
+  actions.closeProblem();
+  setDraft('s1', { text: 'half a' });
+  await pause();
+  expect(getState().problem).toBeUndefined();
+  localStorage.setItem = kept;
+  setDraft('s1', { text: 'half a sentence' });
+  await pause();
+  expect(JSON.parse(localStorage.getItem('sccode.drafts') ?? '{}')).toEqual({ s1: { text: 'half a sentence' } });
+});
