@@ -510,6 +510,9 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   for (let one = asides[said]; one?.during === true; one = asides[(said += 1)]) entries.push(asideRow(one));
   const { entries: its, whole } = lined ? { entries: [...entries], whole: endedWell(turn) && work.calls.length > 1 && work.calls.length === stepsTold(turn) } : withCourses(turn, entries, { session, project });
   entries.splice(0, entries.length, ...its);
+  // The turn's line has said nothing yet of how it ended (`Conversation`), and stands right under the last words: what
+  // the turn changed comes once that is put in place, not before it.
+  if (stands === 'ends') return entries;
   const shown = pagesShown(turn.items);
   if (changed?.over === true || shown.length > 0) {
     entries.push({
@@ -520,8 +523,6 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
       body: changed?.over === true ? <TurnCard id={session} project={project} turn={turn.n} after={turn.after} changed={changed} still={member} shown={shown} /> : <ShownPages session={session} project={project} shown={shown} />,
     });
   }
-  // The turn's line has said nothing yet of how it ended (`Conversation`).
-  if (stands === 'ends') return entries;
   if (stands === 'stays') {
     const [key, first] = [lineName(turn.n), work.calls[0]];
     const ms = turn.ended === undefined ? undefined : Date.parse(turn.ended) - Date.parse(turn.started);

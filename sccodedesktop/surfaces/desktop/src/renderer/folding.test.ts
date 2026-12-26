@@ -235,6 +235,33 @@ describe('the way from the line of a turn to the question that waits', () => {
   });
 });
 
+describe('the files a turn changed', () => {
+  it('come as its line is put in place, not between its last words and the line that still stands under them', async () => {
+    const place = await beside('files', {}, ...begins(1), ...says('answer 1'), ends(1));
+    const tell = (notice: object): Promise<void> => act(async () => void port.give({ session: 'files', ...notice }));
+    const its = async (...some: readonly object[]): Promise<void> => {
+      for (const one of facts(...some)) await tell({ notice: 'fact', line: one });
+    };
+    const taken = (edge: string, tree: string): object => ({ kind: 'snapshot', turn: 2, edge, tree });
+    const kinds = (): readonly string[] => place.querySelectorAll('[data-entry]').map((row) => (row.getAttribute('class') ?? '').replace('msg ', '').replace(/ (?:tail|enter)/g, '')).slice(-6);
+    await its(taken('start', 'a'));
+    await tell({ notice: 'turn', running: true });
+    await its(...begins(2), ...says('Looking.'), ...does('m', 'n'), ...says('answer 2'));
+    await settled();
+    await its(ends(2));
+    const running = kinds();
+    expect(running.slice(-3)).toEqual(['agent', 'agent', 'work live']);
+    // The project as it is now is kept, however long after the last word that is.
+    await its(taken('end', 'b'));
+    expect(kinds()).toEqual(running);
+    await tell({ notice: 'turn', running: false });
+    expect(kinds()).toEqual(running);
+    await settled();
+    expect(kinds().slice(-4)).toEqual(['agent', 'changes', 'work course-row', 'ended']);
+    page.root.removeChild(place);
+  });
+});
+
 describe('a session whose tab was closed', () => {
   it('is back at the line that holds the row it was left at, where that is folded by now', async () => {
     const [{ createRoot }, { actions, getState }, { Conversation }] = [await import('react-dom/client'), await import('./store.ts'), await import('./conversation.tsx')];

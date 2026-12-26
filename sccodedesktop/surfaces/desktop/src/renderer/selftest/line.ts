@@ -110,8 +110,8 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
   ]);
 }
 
-/** What of the turn under way stands in the conversation: how tall it is, how much was said in it, how many lines tell of its steps. */
-function shape(): { readonly high: number; readonly said: number; readonly bars: number } | undefined {
+/** What of the turn under way stands in the conversation: how tall it is, how much was said in it, how many lines tell of its steps, which rows it has, and each of them in words. */
+function shape(): { readonly high: number; readonly said: number; readonly bars: number; readonly keys: string; readonly rows: string } | undefined {
   const rows = [...document.querySelectorAll<HTMLElement>('.chat .msg')];
   const from = rows.findLastIndex((one) => one.classList.contains('person'));
   const last = rows.at(-1);
@@ -123,12 +123,15 @@ function shape(): { readonly high: number; readonly said: number; readonly bars:
     // Words that begin count from the frame their place is there, before the first letter.
     said: words.reduce((sum, one) => sum + 1 + (one.querySelector('.md')?.textContent ?? '').length, 0),
     bars: its.reduce((sum, one) => sum + [...one.querySelectorAll('.stretch, .thought')].filter((bar) => bar.parentElement!.closest('.stretch, .thought') === null).length, 0),
+    keys: its.map((one) => one.dataset['entry']).join(' '),
+    rows: rows.slice(from).map((one) => `${one.className.replace('msg ', '')} ${String(one.offsetTop - rows[from]!.offsetTop)}+${String(one.offsetHeight)} "${(one.textContent ?? '').slice(0, 24)}"`).join(' | '),
   };
 }
 
 /**
  * A turn of some commands, short steps and words between them, watched in every frame: how often what stands in the
- * conversation got taller or shorter with no word more said, and how many lines told of its steps at once.
+ * conversation got taller or shorter with no word more said, and how many lines told of its steps at once. Once it is
+ * over its line goes before its last words and what it changed comes, together: its rows are others once, not twice.
  */
 async function steady(walk: Walk): Promise<void> {
   await actions.newSession(bridge.selftestProject);
@@ -138,24 +141,36 @@ async function steady(walk: Walk): Promise<void> {
   await until(running, 5000);
   await until(() => !running(), 20_000);
   await pause(400);
+  const ends = (): number => getState().sessions[getState().active]!.lines.filter((one) => one.kind === 'turn-end').length;
+  const before = ends();
   await actions.send('步骤：一次检查');
   await until(() => line() !== null, 5000);
   await pause(400);
-  let [jumps, bars, last, watching] = [0, 0, -Infinity, true];
+  let [jumps, puts, bars, last, watching] = [0, 0, 0, -Infinity, true];
+  /** When the turn was last seen under way; and each jump as it was: when, from what to what. */
+  let ran = performance.now();
+  const told: string[] = [];
+  const begun = performance.now();
   let was = shape();
   const watch = (): void => {
     if (!watching) return;
     const now = shape();
     if (now !== undefined && was !== undefined) {
-      if (now.high !== was.high && now.said === was.said) {
+      const put = ends() > before && now.keys !== was.keys;
+      if (put) puts += 1;
+      const jumped = !put && now.high !== was.high && now.said === was.said;
+      if (jumped) {
         // What opens or shuts over some frames is one.
         if (performance.now() - last > 120) jumps += 1;
         last = performance.now();
       }
+      if (put || jumped)
+        told.push(`${String(Math.round(performance.now() - begun))} ms, ${String(was.high)} to ${String(now.high)}: ${was.rows} >> ${now.rows}`);
       bars = Math.max(bars, now.bars);
     }
     was = now;
-    if (running()) requestAnimationFrame(watch);
+    if (running()) ran = performance.now();
+    if (performance.now() - ran < 1500) requestAnimationFrame(watch);
     else watching = false;
   };
   watch();
@@ -172,9 +187,9 @@ async function steady(walk: Walk): Promise<void> {
   await pause(2200);
   await bridge.selftestShot('line-steady-last');
   await until(() => !watching, 30_000);
-  await pause(900);
   await walk.step('line-steady', [
-    ['line-no-jump', () => jumps === 0 || (console.warn(`line: jumped ${String(jumps)} times`), false)],
+    ['line-no-jump', () => jumps === 0 || (console.warn(`line: jumped ${String(jumps)} times; ${told.join('; ')}`), false)],
+    ['line-put-once', () => puts === 1 || (console.warn(`line: ${String(puts)} times other rows once it was over; ${told.join('; ')}`), false)],
     ['line-one-bar', () => bars === 1 || (console.warn(`line: ${String(bars)} lines at once`), false)],
   ]);
 }
@@ -273,7 +288,7 @@ export const walk: AreaWalk = {
   titles: {
     'line-dark': '工作的那一行：一輪走完', 'line-light-en': '淺色、英文、寬 480', 'line-light': '淺色', 'line-wall': '壁紙上', 'line-wall-light': '壁紙上，淺色', 'line-narrow': '寬 400',
     'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '在屏幕上只站過一個位置', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
-    'line-steady': '幾個命令、一步失敗、中間說兩次話的一輪，每一幀都看', 'line-no-jump': '沒有多出話來時，對話的高度一次也沒變', 'line-one-bar': '講步驟的行同時只有一條',
+    'line-steady': '幾個命令、一步失敗、中間說兩次話的一輪，每一幀都看', 'line-no-jump': '沒有多出話來時，對話的高度一次也沒變', 'line-put-once': '結束後那一行挪到最後的話前面、改了的文件出現，是同一次', 'line-one-bar': '講步驟的行同時只有一條',
     'words-wheel': '字正快速出來時，真的滾輪往上滾一小格', 'wheel-let-go': '一小格就停止跟隨，畫面在往上', 'wheel-at-once': '從滾動那一刻起，畫面沒有再往下過一幀', 'wheel-stays': '回答繼續寫，讀的那一段不動', 'wheel-follows': '回到最末尾後又跟著走',
   },
   async run(walk) {

@@ -314,7 +314,10 @@ const wentUp = (): boolean => {
 /** A turn that ran in view and was not folded: its line stands after its last words, where it was while it ran. */
 const stoodAtEnd = (turn: number): boolean => / agent( changes)? course end$/.test(kinds(turn));
 
-/** A turn that runs in view: nothing is folded while it does; at its end all but its last words is, and they do not move. */
+/**
+ * A turn that runs in view: nothing is folded while it does; at its end all but its last words is, and those make room
+ * once, for the files it changed, as these come under them.
+ */
 async function ran(walk: Walk): Promise<void> {
   await actions.newSession(bridge.selftestProject);
   await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
@@ -327,7 +330,7 @@ async function ran(walk: Walk): Promise<void> {
   await until(running, 5000);
   let early = 0;
   /** Where the answer ended in each frame after the turn was, how far the view still had to go then, and whether it was folded. */
-  const places: { readonly bottom: number; readonly behind: number; readonly folded: boolean }[] = [];
+  const places: { readonly bottom: number; readonly behind: number; readonly folded: boolean; readonly when: number }[] = [];
   let going = true;
   const drawn = new MessageChannel();
   const next = (): void => void requestAnimationFrame(() => drawn.port2.postMessage(0));
@@ -336,7 +339,7 @@ async function ran(walk: Walk): Promise<void> {
     if (running()) early += courses(2).length;
     const last = rows(2).findLast((row) => row.classList.contains('agent'));
     const box = chat();
-    if (!running() && last !== undefined && box !== null) places.push({ bottom: last.getBoundingClientRect().bottom, behind: box.scrollHeight - box.clientHeight - box.scrollTop, folded: courses(2).length > 0 });
+    if (!running() && last !== undefined && box !== null) places.push({ bottom: last.getBoundingClientRect().bottom, behind: box.scrollHeight - box.clientHeight - box.scrollTop, folded: courses(2).length > 0, when: performance.now() });
     next();
   };
   next();
@@ -348,13 +351,19 @@ async function ran(walk: Walk): Promise<void> {
   await walk.step('course-ran', [
     ['ran-not-before', () => early === 0],
     ['ran-folded', () => kinds(2) === 'person course agent changes end' || (console.warn(`course: ${kinds(2)}`), false)],
-    // The view comes the last of its way to the end first, the answer with it and never back; then the steps are folded, and the answer stands.
+    // The view comes the last of its way to the end first, the answer with it and never back. Then the steps are folded and
+    // what the turn changed comes under the answer, in one: that goes up by the height of it, over some frames, and stands.
     ['ran-stands', () => {
       const at = places.findIndex((one) => one.folded);
-      const rests = places.slice(Math.max(0, at - 1)).map((one) => one.bottom);
-      const ends = places.map((one) => one.bottom - one.behind);
+      const [before, after] = [places.slice(0, Math.max(0, at)), places.slice(Math.max(0, at))];
+      const ends = before.map((one) => one.bottom - one.behind);
+      const card = rows(2).find((one) => one.classList.contains('changes'));
+      const next = card?.nextElementSibling;
+      const room = card === undefined || !(next instanceof HTMLElement) ? 0 : next.offsetTop - card.offsetTop;
+      const went = (before.at(-1)?.bottom ?? NaN) - (after.at(-1)?.bottom ?? NaN);
       const up = places.every((one, n) => n === 0 || one.bottom <= places[n - 1]!.bottom + 1);
-      return (at > 0 && places[at - 1]!.behind <= 1 && Math.max(...rests) - Math.min(...rests) <= 1 && Math.max(...ends) - Math.min(...ends) <= 1 && up) || (console.warn(`course: folded in frame ${String(at)}; the answer ended at ${places.map((one) => `${String(Math.round(one.bottom))}${one.behind > 1 ? ` (${String(Math.round(one.behind))} to go)` : ''}`).filter((one, n, every) => one !== every[n - 1]).join(', ')}`), false);
+      const rests = after.filter((one) => one.when - after[0]!.when > 400).map((one) => one.bottom);
+      return (at > 0 && before.at(-1)!.behind <= 1 && Math.max(...ends) - Math.min(...ends) <= 1 && up && Math.abs(went - room) <= 1 && Math.max(...rests) - Math.min(...rests) <= 1) || (console.warn(`course: folded in frame ${String(at)}, ${String(Math.round(room))} came under the answer; it ended at ${places.map((one) => `${String(Math.round(one.bottom))}${one.behind > 1 ? ` (${String(Math.round(one.behind))} to go)` : ''}`).filter((one, n, all) => one !== all[n - 1]).join(', ')}`), false);
     }],
     ['ran-end', () => atEnd()],
     ['ran-wide', () => { const [well, card] = [courses(2)[0], all('.changes-card', rows(2).find((one) => one.classList.contains('changes')) ?? null)[0]].map((one) => one?.getBoundingClientRect()); return well !== undefined && card !== undefined && Math.abs(well.left - card.left) < 0.6 && Math.abs(well.right - card.right) < 0.6; }],
@@ -548,7 +557,7 @@ export const walk: AreaWalk = {
     'course-stopped': '被停止的一輪：最後說的話和之後的步驟留著', 'stopped-rows': '最後的話沒有收進去', 'stopped-end': '結尾寫著已停止',
     'course-find': '查找收起來的內容：打開有這個詞的那一段', 'find-opens': '只打開了一段', 'find-marks': '詞被標出來了',
     'course-place': '從搜索結果過來', 'place-opens': '有這個詞的一段開著', 'place-marks': '詞被標出來了',
-    'course-ran': '在眼前跑完的一輪', 'ran-not-before': '跑的時候沒有收', 'ran-folded': '結束後收成一行', 'ran-stands': '回答沒有動過', 'ran-end': '仍在最末尾', 'ran-wide': '和下面的改動卡左右對齊',
+    'course-ran': '在眼前跑完的一輪', 'ran-not-before': '跑的時候沒有收', 'ran-folded': '結束後收成一行', 'ran-stands': '收之前回答不動；改了的文件出現時只往上讓一次，正好是它的高度', 'ran-end': '仍在最末尾', 'ran-wide': '和下面的改動卡左右對齊',
     'course-code-find': '查找落在收起的長代碼裡', 'code-opens': '那段代碼展開了', 'code-seen': '詞在看得見的地方', 'code-only': '只打開了它在的那一行',
     'course-back': '往上讀到一半，關了標籤再打開', 'course-back-light': '往上讀到一半，關了標籤再打開：淺色', 'back-stood': '關之前說過的話還各是各的', 'back-there': '回到收著剛才讀的那段話的那一行，在工具欄下面',
     'course-huge': '一輪一千六百步', 'huge-cells': '格子不超過 160 個，失敗的都在', 'huge-facts': '寫著 1600 步', 'course-huge-open': '展開它：四百行', 'huge-soon': '一秒內展開',
