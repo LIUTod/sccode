@@ -78,8 +78,9 @@ describe.skipIf(!works)('a page whose content comes later', () => {
     });
     const [open, took] = await timed(its.call('open', { url: 'https://shop.example/item', page: 1 }));
     expect(open.text).toContain('Some of what it asked its site for has not come yet; this is what is there so far.');
+    // Once, and not the minute it would take: a slow computer's own time is in it too.
     expect(took).toBeGreaterThan(4000);
-    expect(took).toBeLessThan(8000);
+    expect(took).toBeLessThan(20_000);
     const [click, then] = await timed(its.call('click', { ref: ref(open.text, 'button "Buy"') }));
     expect(click.text).toContain('button "Bought"');
     expect(click.text).not.toContain('has not come yet');

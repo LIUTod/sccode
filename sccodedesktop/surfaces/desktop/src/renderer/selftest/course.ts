@@ -454,7 +454,9 @@ async function far(walk: Walk): Promise<void> {
     ['colour-seen', () => seen('.codeblock')],
   ]);
   closeFind(LONG);
-  // Said twice in the same answers, and at the foot of each turn drawn, where it is no hit.
+  // Said twice in the same answers and as often as it is in one that came since, and at the foot of each turn drawn, where it is no hit.
+  const answers = getState().sessions[LONG]!.lines.flatMap((one) => (one.kind === 'said' && one.who === 'agent' ? (one.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])) : [])).join('\n');
+  const times = answers.split('token').length - 1;
   openFind(LONG, 'token');
   await until(() => count() !== counts.at(-1) && seen('.codeblock'), 5000);
   const feet = [...document.querySelectorAll('.foot')].some((foot) => foot.textContent.includes('token'));
@@ -468,7 +470,7 @@ async function far(walk: Walk): Promise<void> {
   const first = Number(on[0]!.split('/')[0]);
   await walk.step('course-foot-find', [
     ['foot-says', () => feet],
-    ['foot-none', () => on.every((one, n) => one === `${String(((first - 1 + n) % 266) + 1)}/266`) || (console.warn(`course: ${on.join(' ')}`), false)],
+    ['foot-none', () => times >= 266 && on.every((one, n) => one === `${String(((first - 1 + n) % times) + 1)}/${String(times)}`) || (console.warn(`course: ${on.join(' ')}`), false)],
   ]);
   closeFind(LONG);
   // Gone to from a search, in a turn that is not drawn: the same words, marked as one.

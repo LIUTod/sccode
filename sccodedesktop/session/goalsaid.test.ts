@@ -90,8 +90,8 @@ async function begun(deaf = false) {
     /** The same, from what is on the disk at this moment, as a crash leaves it. */
     crash: () => {
       const home = join(root, `home-${String((homes += 1))}`);
-      // Not the stores git may be writing into just now: no goal is in them.
-      cpSync(at.home, home, { recursive: true, filter: (path) => !/^history|[\\/]snapshots$/.test(relative(at.home, path)) });
+      // Not the stores that something may be writing into just now: no goal is in them.
+      cpSync(at.home, home, { recursive: true, filter: (path) => !/^(history|derived)$|[\\/]snapshots$/.test(relative(at.home, path)) });
       rmSync(sessionFolder(openHome(home, ''), session).lock, { recursive: true, force: true });
       return again(home, at.host.close());
     },

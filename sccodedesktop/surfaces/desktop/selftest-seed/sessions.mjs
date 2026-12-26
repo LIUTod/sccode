@@ -70,8 +70,8 @@ export default function seed({ home, project: given }) {
       });
     }
   }
-  // One day far above the others.
-  session({ at: now - 12 * DAY, turns: [900_000, 700_000, 400_000].map((tokens, n) => ({ said: n === 0 ? '把全部接口改为流式返回' : '继续下一组接口', answer: '这一组改完了，测试全过。', tokens })) });
+  // One day far above the others: in its morning, for near midnight its turns would be two days'.
+  session({ at: new Date(now - 12 * DAY).setHours(9, 0, 0, 0), turns: [900_000, 700_000, 400_000].map((tokens, n) => ({ said: n === 0 ? '把全部接口改为流式返回' : '继续下一组接口', answer: '这一组改完了，测试全过。', tokens })) });
   // What sccode asked a model on its own, in no session's record.
   mkdirSync(join(home, 'derived'), { recursive: true });
   const dayOf = (at) => ((day) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`)(new Date(at));
