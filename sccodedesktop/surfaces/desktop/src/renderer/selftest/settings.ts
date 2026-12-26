@@ -10,7 +10,7 @@ import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, setSettings } from '../store.ts';
 import { aligned } from './aligned.ts';
 import { limit } from './card.ts';
-import { approveAll, pause, present, press, running, setField, until, type AreaWalk } from './kit.ts';
+import { approveAll, comesBack, pause, present, press, running, setField, until, type AreaWalk } from './kit.ts';
 import { keepNumbers, watchFrames, type Frames } from './smooth.ts';
 import { besideFrames, knowFastest, type Fair } from './yardstick.ts';
 
@@ -200,7 +200,7 @@ export const walk: AreaWalk = {
     'set-sponsor': '添加模型：todapi 在最上面', 'set-sponsor-said': '寫明是贊助商', 'set-sponsor-drawn': '標誌畫出來了，不從網上取', 'set-sponsor-form': '點接入：地址已填好', 'set-sponsor-filled': '服務地址是 https://todapi.work/v1', 'set-sponsor-focus': '光標在密鑰框', 'set-sponsor-key-page': '有獲取密鑰的鏈接', 'set-sponsor-listed': '貼上密鑰，模型自己列出來', 'set-sponsor-models': '四個模型',
     'set-first': '還沒有模型：直接是服務商列表', 'set-first-search': '搜索框在，光標在裡面', 'set-first-removed': '移除以後可以撤銷', 'set-first-one-list': '首次引導裡的同一份列表讓開', 'set-service': '選了一個服務商：光標在密鑰框，最新的模型已選好', 'set-service-ready': '光標在密鑰框，選好了模型',
     'set-bad-key': '密鑰不對：一句話說明該做什麼', 'set-bad-key-said': '寫明密鑰無效', 'set-connected': '第一個模型接好了', 'set-key-gone': '密鑰不再出現在頁面上，只有掩碼',
-    'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-one-name': '膠囊、菜單和設置裡是同一個名稱', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
+    'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'menu-levels-back': '繪圖中斷時點陣不顯示，恢復後重新畫上', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-one-name': '膠囊、菜單和設置裡是同一個名稱', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
     'set-more': '同一家再接模型：沿用已存的密鑰，一次勾兩個，不重貼', 'set-more-ready': '沒有密鑰框，寫著掩碼；接過的標「已接入」不能再選，最新的一個已勾上，光標在它上面', 'set-more-done': '三個模型共用一把密鑰，各自測過', 'set-more-key': '選「使用另一个密钥」才有密鑰框，光標在裡面', 'set-more-kept': '兩個都接上，三個共用一把密鑰', 'set-key-page': '常用服務商：密鑰框右上角有「获取密钥」', 'set-key-page-there': '有直達鏈接；沒有核實過的服務沒有', 'set-here': '本機模型：查找後列出', 'set-here-found': '找到一個服務、兩個模型',
     'set-late': '地址改對以後，舊地址的測試才超時', 'set-late-kept': '仍寫著連接正常，舊的回答不算', 'set-late-line': '「由服务决定」和「默认思考强度」在一條線上',
     'set-first-left': '第一個模型還在測試，已改填另一個', 'set-first-typed': '正在填的表單留在前面，填的都在', 'set-left': '測試時離開「添加模型」', 'set-left-kept': '存下了，人留在原來的頁', 'set-left-said': '頂上說已接入', 'set-left-shown': '「查看模型」帶到列表', 'set-left-failed': '離開以後才知道連不上', 'set-left-not-kept': '沒有存，頂上寫著未能接入',
@@ -650,7 +650,8 @@ export const walk: AreaWalk = {
     click('.capsule .pick.model');
     await until(() => present('.pop.model .depth-field[role="slider"]'), 3000);
     await pause(500);
-    await step('menu-levels', [['menu-levels-six', () => all('.pop.model .depth-names span').length === 6 && text('.pop.model .depth-names .on') === '最高'], ['menu-levels-pill', () => text('.capsule .pick.model').includes('最高')], ['menu-one-name', () => nameOf('large-2026') !== 'large-2026' && [text('.capsule .pick.model .name'), text('.pop.model [aria-checked="true"] .t > span')].every((one) => one === nameOf('large-2026'))], ['menu-levels-under', () => {
+    const levelsBack = await comesBack('.pop.model .depth-field canvas');
+    await step('menu-levels', [['menu-levels-back', () => levelsBack], ['menu-levels-six', () => all('.pop.model .depth-names span').length === 6 && text('.pop.model .depth-names .on') === '最高'], ['menu-levels-pill', () => text('.capsule .pick.model').includes('最高')], ['menu-one-name', () => nameOf('large-2026') !== 'large-2026' && [text('.capsule .pick.model .name'), text('.pop.model [aria-checked="true"] .t > span')].every((one) => one === nameOf('large-2026'))], ['menu-levels-under', () => {
       const [edge, field, name] = ['.depth-edge', '.depth-field', '.depth-names .on'].map((one) => document.querySelector(`.pop.model ${one}`)) as [Element, Element, Element];
       const box = name.getBoundingClientRect();
       return Math.abs(new DOMMatrix(getComputedStyle(edge).transform).e + field.getBoundingClientRect().left - (box.left + box.width / 2)) < 1;

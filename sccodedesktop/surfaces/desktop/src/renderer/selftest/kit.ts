@@ -40,6 +40,29 @@ export async function until(what: () => boolean, ms = 20_000): Promise<boolean> 
   return true;
 }
 
+/** Whether anything is to be seen on a canvas. */
+export function drawnOn(canvas: HTMLCanvasElement | null): boolean {
+  const pen = Object.assign(document.createElement('canvas'), { width: 200, height: 100 }).getContext('2d', { willReadFrequently: true });
+  if (canvas === null || canvas.width === 0 || pen === null) return false;
+  pen.drawImage(canvas, 0, 0, 200, 100);
+  const parts = pen.getImageData(0, 0, 200, 100).data;
+  for (let at = 0; at < parts.length; at += 4) if (parts[at + 3]! > 0 && parts[at]! + parts[at + 1]! + parts[at + 2]! > 0) return true;
+  return false;
+}
+
+/** The page is told that a canvas's drawing is lost, and then that it can be drawn on again: whether it was out of sight between, and is drawn after. */
+export async function comesBack(selector: string): Promise<boolean> {
+  const canvas = document.querySelector<HTMLCanvasElement>(selector);
+  if (canvas === null || !(await until(() => drawnOn(canvas), 3000))) return false;
+  canvas.dispatchEvent(new Event('contextlost'));
+  const away = getComputedStyle(canvas).visibility === 'hidden';
+  // Its size set, nothing is on it any more.
+  canvas.width = Number(canvas.width);
+  const empty = !drawnOn(canvas);
+  canvas.dispatchEvent(new Event('contextrestored'));
+  return (await until(() => drawnOn(canvas), 300)) && away && empty && getComputedStyle(canvas).visibility === 'visible';
+}
+
 export const running = (): boolean => getState().active !== BENCH && getState().sessions[getState().active]?.running === true;
 
 /** The window's own size, as a person dragging its edge changes it: what follows the window's width follows. */

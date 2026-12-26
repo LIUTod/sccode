@@ -10,7 +10,7 @@ import { reducedMotion } from '../motion.ts';
 import { deed, onPicture, pages, visit, type BrowserView, type PageView } from '../pages.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, getState, questionsIn } from '../store.ts';
-import { approveAll, keyIn, pause, present, press, running, setField, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
+import { approveAll, comesBack, keyIn, pause, present, press, running, setField, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 
 const mac = bridge.platform === 'darwin';
 const key = async (code: string, ...held: string[]): Promise<void> => {
@@ -598,6 +598,7 @@ async function pointer({ step }: Walk): Promise<void> {
   click('.panel [data-act="dock"]');
   await until(() => present('.side-dock .bstage canvas.there'), 5000);
   await pause(500);
+  const pictureBack = await comesBack('.side-dock .bstage canvas.there');
   n = counted();
   await ask('点击「清空」');
   await acting(n);
@@ -606,6 +607,7 @@ async function pointer({ step }: Walk): Promise<void> {
   await pictured('brow-hand-dock', held(), [
     ['brow-hand-let', () => let_],
     ['brow-hand-docked', () => docked.on],
+    ['brow-hand-back', () => pictureBack],
     ['brow-hand-in', () => docked.said],
   ]);
   const wide = document.querySelector('.bstage canvas')!.getBoundingClientRect().width;
@@ -746,7 +748,7 @@ export const walk: AreaWalk = {
     'brow-hand-secret': '密碼不在窗口知道的任何內容裡',
     'brow-hand-scroll': '滾動一個列表', 'brow-hand-list': '輪廓是整個列表，寫著：滾動',
     'brow-hand-drag': '拖動', 'brow-hand-held': '按住時指針跟著走，不回頭',
-    'brow-hand-dock': '停靠在側邊（淺色）', 'brow-hand-let': '拖動結束時停在放開的地方', 'brow-hand-docked': '位置和輪廓仍然對', 'brow-hand-in': '文字沒有超出畫面',
+    'brow-hand-dock': '停靠在側邊（淺色）', 'brow-hand-let': '拖動結束時停在放開的地方', 'brow-hand-docked': '位置和輪廓仍然對', 'brow-hand-back': '繪圖中斷時畫面不顯示，恢復後重新畫上', 'brow-hand-in': '文字沒有超出畫面',
     'brow-hand-resized': '窗口變窄', 'brow-hand-follows': '指針立刻在新的位置，沒有滑動',
     'brow-hand-still': '要求減少動態效果時（鋪滿）', 'brow-hand-at-once': '直接在目標上，不滑動', 'brow-hand-fades': '圓圈只淡出，不變大',
     'brow-hand-elsewhere': '操作時換到另一頁', 'brow-hand-not-here': '另一頁上沒有指針',

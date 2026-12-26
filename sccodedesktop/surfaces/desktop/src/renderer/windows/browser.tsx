@@ -11,6 +11,7 @@ import { hostOf, partsOf } from '../address.ts';
 import { bridge } from '../bridge.ts';
 import { Segmented } from '../controls.tsx';
 import { doingOf } from '../doing.ts';
+import { drawnAgain } from '../drawnagain.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { useLate } from '../late.ts';
@@ -540,8 +541,13 @@ function Stage({ page, view, session, own, onRoom, onOwn, onPicked }: { readonly
     if (had !== undefined) draw(had);
     setThere(had !== undefined);
     setChoices(undefined);
+    // A page that stands still sends no other.
+    const lasts = drawnAgain(canvas.current!, () => {
+      const last = lately.get(key);
+      if (last !== undefined) draw(last);
+    });
     let latest = 0;
-    return onPicture((picture) => {
+    const ends = onPicture((picture) => {
       if (picture.session !== session || picture.page !== page.page) return false;
       void createImageBitmap(new Blob([bytesOf(picture.jpeg)], { type: 'image/jpeg' })).then(
         (bitmap) => {
@@ -557,6 +563,7 @@ function Stage({ page, view, session, own, onRoom, onOwn, onPicked }: { readonly
       );
       return true;
     });
+    return () => (ends(), lasts());
   }, [key, session, page.page]);
 
   // ---------- the person's hands

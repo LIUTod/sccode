@@ -5,6 +5,7 @@
  * one that is not seen, or where less movement is asked for, has its lines and no light.
  */
 
+import { drawnAgain } from './drawnagain.ts';
 import { reducedMotion } from './motion.ts';
 
 type Point = readonly [x: number, y: number];
@@ -206,6 +207,7 @@ export function stageLines(stage: HTMLElement): Lines {
   looks.observe(document.documentElement, { attributes: true });
   const dark = matchMedia('(prefers-color-scheme: dark)');
   dark.addEventListener('change', draw);
+  const lasts = drawnAgain(canvas, draw);
   draw();
   return {
     draw,
@@ -222,6 +224,7 @@ export function stageLines(stage: HTMLElement): Lines {
       cards.disconnect();
       looks.disconnect();
       dark.removeEventListener('change', draw);
+      lasts();
     },
   };
 }

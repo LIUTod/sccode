@@ -5,7 +5,7 @@ import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned, inOtherFonts, onlySeen } from './aligned.ts';
-import { clearOfSystem, pause, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
+import { clearOfSystem, comesBack, drawnOn, pause, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const words = (selector: string): string => all(selector).map((one) => one.textContent ?? '').join('\n');
@@ -44,20 +44,13 @@ const inside = (): boolean =>
       return at.width === 0 || (at.left >= its.left - 0.5 && at.right <= its.right + 0.5 && at.top >= its.top - 0.5 && at.bottom <= its.bottom + 0.5);
     });
   });
-/** The lines are drawn: a small copy of them is not empty. */
-const lit = (): boolean => {
-  const drawn = document.querySelector<HTMLCanvasElement>('.st-in > canvas');
-  const copy = Object.assign(document.createElement('canvas'), { width: 200, height: 100 });
-  const pen = copy.getContext('2d', { willReadFrequently: true });
-  if (drawn === null || drawn.width === 0 || pen === null) return false;
-  pen.drawImage(drawn, 0, 0, 200, 100);
-  return pen.getImageData(0, 0, 200, 100).data.some((one, n) => n % 4 === 3 && one > 0);
-};
+/** The lines are drawn; where the system's drawing process ends now and then, a moment later. */
+const lit = (): Promise<boolean> => until(() => drawnOn(document.querySelector<HTMLCanvasElement>('.st-in > canvas')), 3000);
 
 export const walk: AreaWalk = {
   titles: {
     'stage-all': '工作台：幾個會話同時在做，一個一張卡', 'all-there': '在做的、等批准的、後台命令、目標、有成員的都在，一個不少', 'all-order': '先開始的在前', 'all-count': '左邊的數字和卡對得上', 'all-heads': '每張卡：名字、項目和時間、最近的步驟',
-    'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的就在卡裡回答，命令看得完整', 'all-level': '並排時每張一樣高，標題、步驟、底行都在同一條線', 'all-inside': '沒有一個字伸出卡外', 'all-lines': '線畫到了每一張', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的', 'all-fonts': '換成別的系統的字體高度，也沒有', 'all-measured': '只給讀屏的字不算在內',
+    'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的就在卡裡回答，命令看得完整', 'all-level': '並排時每張一樣高，標題、步驟、底行都在同一條線', 'all-inside': '沒有一個字伸出卡外', 'all-lines': '線畫到了每一張', 'lines-back': '繪圖中斷時畫布不顯示，恢復後線重新畫上', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的', 'all-fonts': '換成別的系統的字體高度，也沒有', 'all-measured': '只給讀屏的字不算在內',
     'stage-look': '按一張卡：看它裡面', 'look-its': '裡面是那個會話', 'look-others': '其他的在上面，等批准的標出來', 'look-back': '按「全部会话」回到全部', 'look-stays': '別的會話開始了新一步，看着的不變', 'stage-keys': '用鍵盤進出一個會話', 'keys-in': '進去以後焦點在裡面，不落在空處', 'keys-back': '回來以後焦點在原來那張卡', 'stage-archived': '還在做的時候歸檔', 'archived-there': '做完之前一直在台上',
     'stage-over': '一個做完了', 'over-stays': '它還在原來的位置，寫着做成了什麼', 'over-others': '其他的沒有動位置',
     'stage-light': '淺色、英文', 'stage-1000': '1000 寬：一行一個，列對齊', 'rows-columns': '名字、步驟、進度、token 各在一條線', 'stage-520': '520 寬', 'stage-wide': '1440 寬',
@@ -97,6 +90,8 @@ export const walk: AreaWalk = {
     await pause(900);
     const places = (): string[] => all('.st-nodes > .st-card').map((one) => one.dataset['node'] ?? '');
     const flat = (): boolean => document.querySelector<HTMLElement>('.st-in')?.dataset['way'] !== 'down';
+    const linesBack = await comesBack('.st-in > canvas');
+    const lines = await lit();
     await step('stage-all', [
       ['all-there', () => mine.every((one) => present(card(one)))],
       ['all-order', () => places().indexOf(steps) < places().indexOf(crew) && places().indexOf(crew) < places().indexOf(asks)],
@@ -107,7 +102,8 @@ export const walk: AreaWalk = {
       ['all-asks', () => present(`${card(asks)} .b-acts .btn`) && words(card(asks)).includes('--no-git-checks')],
       ['all-level', () => !flat() || (same(boxes('.st-card').map((one) => one.top)) && same(boxes('.st-card').map((one) => one.height)) && same(boxes('.st-card .st-name > b').map((one) => one.top)) && same(boxes('.st-card footer').map((one) => one.top)))],
       ['all-inside', inside],
-      ['all-lines', lit],
+      ['all-lines', () => lines],
+      ['lines-back', () => linesBack],
       ['all-whole', () => whole('.b-above') && clearOfSystem('.b-over')],
       ['all-in-line', () => aligned('.b-above')],
     ]);
@@ -159,7 +155,8 @@ export const walk: AreaWalk = {
     for (const [name, width, height] of [['stage-1000', 1000, 860], ['stage-520', 520, 800]] as const) {
       await sizeTo(width, height);
       await pause(400);
-      await step(name, [['rows-columns', columns], ['all-inside', inside], ['all-lines', lit], ['all-whole', () => whole('.b-above')], ['all-in-line', () => aligned('.b-above')]]);
+      const there = await lit();
+      await step(name, [['rows-columns', columns], ['all-inside', inside], ['all-lines', () => there], ['all-whole', () => whole('.b-above')], ['all-in-line', () => aligned('.b-above')]]);
     }
     await sizeTo(1440, 900);
 
