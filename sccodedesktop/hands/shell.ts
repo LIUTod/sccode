@@ -192,7 +192,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
       const line = commandLine(shell, command);
       const table = within ?? setup.lock.places;
       if (opens.length > 0) madeFor(opens);
-      const argv = setup.lock.confinement.wrap(line.argv, table);
+      const argv = setup.lock.confinement.wrap(line.argv, table, true);
       /** What of its output says that the lock refused it; nothing does where nothing shuts it in. */
       const refused = unconfined || !setup.lock.confinement.working ? undefined : (text: string) => refusedSaid(text, table);
       const base = withItsTools(shell, setup.env ?? (await personsEnvironment(shell)));

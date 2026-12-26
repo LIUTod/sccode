@@ -26,8 +26,11 @@ export interface Confinement {
   readonly why?: string;
   /** What it would take on Linux: bwrap installed, or, it being there, an AppArmor profile that lets it: the system lets no other program make a user namespace of use. */
   readonly needs?: 'bwrap' | 'profile';
-  /** The command line that runs `argv` shut in to `places`; `argv` itself when nothing shuts it in. */
-  wrap(argv: readonly string[], places: Places): string[];
+  /**
+   * The command line that runs `argv` shut in to `places`; `argv` itself when nothing shuts it in. With `leaves`, what
+   * `argv` leaves running goes on once it has ended, until whoever started it ends its group (`ending.ts`, `guard.ts`).
+   */
+  wrap(argv: readonly string[], places: Places, leaves?: boolean): string[];
 }
 
 /** A string as Seatbelt's profile language writes it. */
@@ -86,8 +89,12 @@ export function seatbeltProfile(places: Places): string {
  * the service's socket covered by an empty file, a hidden folder by an empty one (what is covered cannot be renamed
  * either, but a folder it is in can). Its own process and IPC namespaces, and the per-user runtime folder (the session bus, systemd's user
  * socket) hidden, so nothing is handed to a process outside.
+ *
+ * All of it ends with bwrap, unless what a command leaves running is to go on (`leaves`). The first process of the
+ * namespace, bwrap's own, then stays in the command's process group until the last one has ended. It takes no notice of
+ * being asked to end; ended (SIGKILL), it takes all of them with it, those that left the group too.
  */
-export function bwrapArguments(places: Places, runtime = process.env['XDG_RUNTIME_DIR']): string[] {
+export function bwrapArguments(places: Places, leaves = false, runtime = process.env['XDG_RUNTIME_DIR']): string[] {
   return [
     '--ro-bind', '/', '/',
     '--dev', '/dev',
@@ -101,14 +108,14 @@ export function bwrapArguments(places: Places, runtime = process.env['XDG_RUNTIM
     ...(places.offline === true ? ['--unshare-net'] : []),
     '--unshare-pid',
     '--unshare-ipc',
-    '--die-with-parent',
+    ...(leaves ? [] : ['--die-with-parent']),
     '--',
   ];
 }
 
 const backends = {
   seatbelt: (argv: readonly string[], places: Places): string[] => ['/usr/bin/sandbox-exec', '-p', seatbeltProfile(places), ...argv],
-  bwrap: (argv: readonly string[], places: Places): string[] => ['bwrap', ...bwrapArguments(places), ...argv],
+  bwrap: (argv: readonly string[], places: Places, leaves?: boolean): string[] => ['bwrap', ...bwrapArguments(places, leaves), ...argv],
 };
 
 const none = (why: string, needs?: Confinement['needs']): Confinement => ({ kind: 'none', working: false, why, ...(needs === undefined ? {} : { needs }), wrap: (argv) => [...argv] });

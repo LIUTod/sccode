@@ -1,6 +1,6 @@
 /** `shell`: real commands in a new shell each call, under the lock's decision, with the output as it was. */
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { HandContext } from '@sccode/kernel';
 
-import type { Confinement } from './lock/confine.ts';
+import { findConfinement, type Confinement } from './lock/confine.ts';
 import { lockOf, type Mode } from './lock/lock.ts';
 import { placesFor, readOnly, real, writeVerdict, type Places } from './lock/places.ts';
 import { olderHere } from './encoding.ts';
@@ -31,19 +31,21 @@ const windows = process.platform === 'win32';
 const NOTICED_MS = windows ? 20_000 : 5_000;
 
 /** A project, a session's files folder, and a shell hand whose lock records the table each command was shut in to. */
-function setup(options: { mode?: Mode; answer?: boolean; linger?: number } = {}) {
+function setup(options: { mode?: Mode; answer?: boolean; linger?: number; confinement?: Confinement } = {}) {
   const root = real(mkdtempSync(join(tmpdir(), 'sccode-shell-')));
   made.push(root);
   const project = join(root, 'project');
   const files = join(root, 'files');
   mkdirSync(project);
   const tables: Places[] = [];
+  const leaving: (boolean | undefined)[] = [];
   const confinement: Confinement = {
     kind: 'none',
     working: true,
-    wrap: (argv, places) => {
+    wrap: (argv, places, leaves) => {
       tables.push(places);
-      return [...argv];
+      leaving.push(leaves);
+      return options.confinement?.wrap(argv, places, leaves) ?? [...argv];
     },
   };
   const asked: string[] = [];
@@ -58,7 +60,7 @@ function setup(options: { mode?: Mode; answer?: boolean; linger?: number } = {})
     },
   });
   const hand = shellHand({ lock, project, files, shell: posixShell, env: process.env, linger: options.linger ?? 300 });
-  return { root, project, files, hand, tables, asked, places };
+  return { root, project, files, hand, tables, leaving, asked, places };
 }
 
 function context(call = 'c1.1', signal = new AbortController().signal) {
@@ -189,6 +191,86 @@ describe('ending a command', () => {
     const quiet = await hand.run({ command: 'echo up; sleep 3 > /dev/null 2>&1 &' }, context('c1.2').ctx);
     expect(quiet).toEqual({ ok: true, text: 'up\n(the shell exited; something it started is still running, and what it prints from now on is not collected)' });
   });
+});
+
+const here = findConfinement();
+describe.skipIf(!here.working)('shut in by this computer\'s lock, what a command leaves running', () => {
+  /** One asked to end ends, and one is deaf to that. Seen by what they write: under Linux their numbers are their own. */
+  const LEFT = `(while sleep 0.1; do echo x >> plain; done) > /dev/null 2>&1 &
+(trap '' TERM; while :; do echo x >> deaf; sleep 0.1; done) > /dev/null 2>&1 &`;
+  const written = (project: string, name: string): number => (existsSync(join(project, name)) ? statSync(join(project, name)).size : 0);
+  const goesOn = async (project: string, name: string): Promise<boolean> => {
+    const before = written(project, name);
+    await new Promise((wait) => setTimeout(wait, 500));
+    return written(project, name) > before;
+  };
+  const both = async (project: string): Promise<boolean[]> => Promise.all(['plain', 'deaf'].map((name) => goesOn(project, name)));
+  /** Asked first; ended two seconds later. */
+  const ended = (project: string): Promise<void> => vi.waitFor(async () => expect(await both(project)).toEqual([false, false]), { timeout: 8_000 });
+
+  it('runs on once the call is back, among the background jobs, until it is stopped', async () => {
+    const { hand, project } = setup({ linger: 100, confinement: here });
+    expect((await hand.run({ command: LEFT }, context().ctx)).text).toContain('still running');
+    expect(await both(project)).toEqual([true, true]);
+    expect(hand.jobs.list()).toMatchObject([{ id: 'c1.1', moved: 'left' }]);
+    expect(hand.jobs.stop('c1.1', 'by the person')).toBe('stopping');
+    await ended(project);
+    await vi.waitFor(() => expect(hand.jobs.running()).toBe(0), { timeout: NOTICED_MS });
+  }, 30_000);
+
+  it.each([
+    ['the call is stopped', {}],
+    ['it runs past its time', { timeout: 2 }],
+  ])('is ended with the command when %s', async (_how, more) => {
+    const { hand, project } = setup({ linger: 100, confinement: here });
+    const stop = new AbortController();
+    const runs = hand.run({ command: `${LEFT}\nsleep 30`, ...more }, context('c1.1', stop.signal).ctx);
+    await vi.waitFor(() => expect([written(project, 'plain') > 0, written(project, 'deaf') > 0]).toEqual([true, true]), { timeout: 5_000 });
+    if (!('timeout' in more)) stop.abort();
+    expect((await runs).ok).toBe(false);
+    await ended(project);
+    expect(hand.jobs.running()).toBe(0);
+  }, 30_000);
+
+  it('is ended when the session closes, and so is a background command', async () => {
+    const { hand, project } = setup({ linger: 100, confinement: here });
+    await hand.run({ command: LEFT }, context('c1.1').ctx);
+    await hand.run({ command: 'while :; do echo x >> job; sleep 0.1; done', background: true }, context('c1.2').ctx);
+    expect([...(await both(project)), await goesOn(project, 'job')]).toEqual([true, true, true]);
+    hand.close();
+    await ended(project);
+    expect(await goesOn(project, 'job')).toBe(false);
+  }, 30_000);
+
+  it('is ended when sccode is killed', async () => {
+    const root = real(mkdtempSync(join(tmpdir(), 'sccode-shell-')));
+    made.push(root);
+    const project = join(root, 'project');
+    mkdirSync(project);
+    const module = (path: string): string => JSON.stringify(new URL(path, import.meta.url).href);
+    const played = spawn(process.execPath, ['--input-type=module', '-e', `
+const [{ findConfinement }, { lockOf }, { placesFor }, { shellHand }] = await Promise.all([import(${module('./lock/confine.ts')}), import(${module('./lock/lock.ts')}), import(${module('./lock/places.ts')}), import(${module('./shell.ts')})]);
+const [project, files, home] = ${JSON.stringify([project, join(root, 'files'), join(root, 'home')])};
+const lock = lockOf({ places: placesFor({ project, home }), confinement: findConfinement(), mode: () => 'ask', ask: async () => undefined });
+const hand = shellHand({ lock, project, files, shell: '/bin/sh', env: process.env, linger: 100 });
+await hand.run({ command: ${JSON.stringify(LEFT)} }, { signal: new AbortController().signal, call: 'c1.1', gate: () => {}, live: () => {} });
+console.log('left');
+setInterval(() => {}, 1000);`], { stdio: ['ignore', 'pipe', 'inherit'] });
+    await new Promise((done) => played.stdout.once('data', done));
+    expect(await both(project)).toEqual([true, true]);
+    played.kill('SIGKILL');
+    await ended(project);
+  }, 30_000);
+
+  it.skipIf(here.kind !== 'bwrap')('under Linux one that left the command\'s group is found, and ended, too', async () => {
+    const { hand, project } = setup({ linger: 100, confinement: here });
+    await hand.run({ command: `setsid sh -c 'while :; do echo x >> apart; sleep 0.1; done' > /dev/null 2>&1 &` }, context().ctx);
+    expect(await goesOn(project, 'apart')).toBe(true);
+    expect(hand.jobs.running()).toBe(1);
+    hand.jobs.stop('c1.1', 'by the person');
+    await vi.waitFor(() => expect(hand.jobs.running()).toBe(0), { timeout: 8_000 });
+    expect(await goesOn(project, 'apart')).toBe(false);
+  }, 30_000);
 });
 
 describe('what is printed in the computer’s older encoding', () => {
@@ -410,6 +492,8 @@ describe('under the lock', () => {
     const usual = setup();
     await usual.hand.run({ command: 'true' }, context().ctx);
     expect(usual.tables).toEqual([usual.places]);
+    // What it leaves running is not to end with it.
+    expect(usual.leaving).toEqual([true]);
     const reading = setup({ mode: 'read-only' });
     await reading.hand.run({ command: 'true' }, context().ctx);
     expect(reading.tables).toEqual([readOnly(reading.places)]);

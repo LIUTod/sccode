@@ -739,10 +739,13 @@ describe('shutting commands in', () => {
     writeFileSync(join(home, 'keys.json'), '{}');
     writeFileSync(join(home, 'service.sock'), '');
     const runtime = folder('runtime');
-    const args = bwrapArguments({ writable: [root, skills, '/does/not/exist'], scratch: [], walls: [home], fixed: [], unreadable: [join(home, 'keys.json'), join(home, 'browser')], closed: [join(home, 'service.sock'), join(home, 'not-there.sock')] }, runtime);
+    const table: Places = { writable: [root, skills, '/does/not/exist'], scratch: [], walls: [home], fixed: [], unreadable: [join(home, 'keys.json'), join(home, 'browser')], closed: [join(home, 'service.sock'), join(home, 'not-there.sock')] };
+    const args = bwrapArguments(table, false, runtime);
     expect(args.join(' ')).toBe(
       `--ro-bind / / --dev /dev --proc /proc --bind ${root} ${root} --ro-bind ${home} ${home} --bind ${skills} ${skills} --ro-bind /dev/null ${join(home, 'keys.json')} --tmpfs ${join(home, 'browser')} --ro-bind /dev/null ${join(home, 'service.sock')} --tmpfs ${runtime} --unshare-pid --unshare-ipc --die-with-parent --`,
     );
+    // What a command leaves running goes on after it.
+    expect(bwrapArguments(table, true, runtime)).toEqual(args.filter((one) => one !== '--die-with-parent'));
   });
 
   const here = findConfinement();
