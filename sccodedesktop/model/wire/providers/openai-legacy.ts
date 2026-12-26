@@ -395,6 +395,8 @@ export class OpenAILegacyStreamedMessage implements StreamedMessage {
 
     try {
       for await (const chunk of response) {
+        // Some gateways send a piece with nothing in it.
+        if ((chunk as typeof chunk | null) === null) continue;
         if (chunk.id) {
           this._id = chunk.id;
         }

@@ -796,6 +796,13 @@ describe('how the answer ended', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('a piece with nothing in it (`null`) in a stream is passed over', async () => {
+    const delta = (content: string, finish_reason: string | null = null) => ({ data: { id: 'c1', choices: [{ index: 0, delta: { content }, finish_reason }] } });
+    const sent = network([sse([{ data: null }, delta('It '), { data: null }, delta('works.'), delta('', 'stop'), { data: null }, '[DONE]'])]);
+    expect(await ask({ protocol: 'openai', model: 'm', key: 'k' })).toMatchObject({ finish: 'end', said: [{ type: 'text', text: 'It works.' }] });
+    expect(sent).toHaveLength(1);
+  });
+
   it('a content-safety finish ("sensitive") is "refused"', async () => {
     const sent = network([chat('par', 'sensitive')]);
     expect(await ask({ protocol: 'openai', model: 'm', key: 'k' })).toMatchObject({ failure: 'refused', cost: { in: 100, out: 20 } });
