@@ -599,6 +599,28 @@ async function input({ step }: Walk): Promise<void> {
   row('运行命令');
   await pause(200);
   await step('talk-run-of-words', [['talk-words-run', () => box()?.value === '!ls out' && !present('.fn') && present('.recall.own-typed')]]);
+  // Words that begin with a slash are words, whatever is chosen over them.
+  const sentence = '/login 页面报错，帮我看看';
+  const across = async (choose: () => unknown): Promise<boolean> => {
+    typeIn(sentence);
+    await pause(200);
+    await choose();
+    await pause(300);
+    const [is, chip] = [box()?.value === sentence, document.querySelector<HTMLButtonElement>('.chip-fn button')];
+    chip?.click();
+    await pause(50);
+    typeIn('');
+    await pause(50);
+    return is;
+  };
+  const compact = await across(() => list('压缩上下文'));
+  const remember = await across(() => list('记住…'));
+  const attached = await across(async () => {
+    document.querySelector<HTMLButtonElement>('.capsule .round.add')?.click();
+    await until(() => present('.fn.short'), 3000);
+    row('图片或文件');
+  });
+  await step('talk-slash-words', [['talk-slash-compact', () => compact], ['talk-slash-remember', () => remember], ['talk-slash-files', () => attached]]);
   typeIn('');
   const files = [await drawnFile('报错截图.png', 640, 420, '#3a4a66', '#1d2433'), await drawnFile('设计稿.png', 2600, 1800, '#e8e2d6', '#b9c4d6'), new File(['x'.repeat(86_000)], 'server.log', { type: 'text/plain' }), new File(['x'.repeat(1_200_000)], '接口说明.pdf', { type: 'application/pdf' })];
   // A drag goes on saying it is there, as the system does while the pointer is over the window.
@@ -695,6 +717,7 @@ export const walk: AreaWalk = {
     'talk-goal-taken-back': '改目標時，用鼠標把排著的一條撤回', 'talk-goal-its-own': '輸入框裡還是只有目標的話', 'talk-goal-where': '寫明放到了哪裡', 'talk-goal-back-left': '放下不改', 'talk-goal-with': '原來的話後面接著放回的話，帶的東西都在',
     'talk-goal-rewrite': '改目標時，用鼠標把說過的一條改寫', 'talk-goal-rewrite-saved': '然後保存目標', 'talk-goal-others': '改目標時從別處來的其他幾種，放下後都在', 'talk-goal-question': '沒答完的問題裡寫的字', 'talk-goal-unsent': '沒送出去的話', 'talk-goal-quoted': '引用的一段回答',
     'talk-goal-again-up': '目標改了一半就離開：按 ↑ 找得回改過的話', 'talk-goal-crossed': '按標記的「×」', 'talk-goal-to-remember': '選「记住」', 'talk-goal-to-aside': '選「顺便问一句」', 'talk-goal-to-run': '選「运行命令」', 'talk-goal-to-quote': '對一段回答「顺便问」', 'talk-goal-same': '改的時候再選「目标」：還是改到一半的樣子',
+    'talk-slash-words': '以斜線開頭的一句話，從「+」裡選了別的：話還在', 'talk-slash-compact': '全部功能裡選「压缩上下文」', 'talk-slash-remember': '全部功能裡選「记住」', 'talk-slash-files': '選「图片或文件」',
     'talk-plus': '「+」的菜單', 'talk-plus-wide': '寬 340', 'talk-plus-mention': '第二項是引用文件或會話',
     'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-read': '提示有自己的實底，底下的字不透上來', 'talk-drop-gone': '鬆開後那一層沒了',
     'talk-attached': '附件：圖片 56 方的縮略圖，文件是寫明類型和大小的卡片，大圖寫明會縮小', 'talk-attached-four': '兩張圖、兩張卡', 'talk-attached-sizes': '類型和大小', 'talk-attached-large': '寫明哪一張較大',

@@ -531,12 +531,12 @@ export function Composer() {
       setMenu({ from: 'slash', at: 0 });
     },
   };
-  /** What a row of the menu does, with the words typed after its command. */
-  const choose = (item: Fn, words = ''): void => {
+  /** What a row of the menu does, with the words typed after its command; `typed`: what is in the input is that command, not words of the person's that begin with a slash. */
+  const choose = (item: Fn, words = '', typed = menu?.from === 'slash'): void => {
     const text = input.current?.value ?? '';
     setMenu(undefined);
     // The command was only to find the row; words given to it can be brought back with ↑.
-    if (typedCommand(text) !== undefined) {
+    if (typed) {
       if (/\s\S/.test(text)) noteSaid(project, { session: active, text: text.trim() });
       write('');
     }
@@ -568,8 +568,8 @@ export function Composer() {
         setSkills(known);
         now = viewOf(text, known);
         if (input.current?.value !== text) return;
-        if (now?.kind === 'words') choose(now.items[0], now.words);
-        else if (now?.kind === 'commands' && commandNamed(now.items, now.query) !== undefined) choose(now.items[0]!);
+        if (now?.kind === 'words') choose(now.items[0], now.words, true);
+        else if (now?.kind === 'commands' && commandNamed(now.items, now.query) !== undefined) choose(now.items[0]!, '', true);
       });
       setValue(text);
       setMenu({ from: 'slash', at: -1 });
@@ -578,8 +578,8 @@ export function Composer() {
     const at = menu?.from === 'slash' ? chosen : now.kind === 'unknown' || (now.kind === 'values' && now.query === '') ? -1 : 0;
     const item = now.items[at];
     if (now.kind === 'values') {
-      if (item !== undefined) choose(item);
-      else if (now.query === '') choose(now.command);
+      if (item !== undefined) choose(item, '', true);
+      else if (now.query === '') choose(now.command, '', true);
       else {
         // Nothing it can be is called that: the menu says so. Closed on it with Escape, it is text.
         if (menu?.from !== 'slash' && closedOn.current === text) return false;
@@ -591,7 +591,7 @@ export function Composer() {
     if (now.kind === 'unknown') {
       // Closed on it with Escape: it is text. Else the first Enter shows what there is, and the next one chooses.
       if (menu?.from !== 'slash' && closedOn.current === text) return false;
-      if (item !== undefined) choose(item, item.id === 'as-text' ? '' : (typedCommand(text)?.words?.trim() ?? ''));
+      if (item !== undefined) choose(item, item.id === 'as-text' ? '' : (typedCommand(text)?.words?.trim() ?? ''), true);
       else {
         setValue(text);
         setMenu({ from: 'slash', at: 0 });
@@ -600,7 +600,7 @@ export function Composer() {
     }
     // Without the menu only a whole name is a command: `/x` closed on is text.
     if (menu?.from !== 'slash' && now.kind === 'commands' && commandNamed(now.items, now.query) === undefined) return false;
-    if (item !== undefined) choose(item, now.kind === 'words' ? now.words : '');
+    if (item !== undefined) choose(item, now.kind === 'words' ? now.words : '', true);
     return true;
   };
   // Chosen in the search over everything: done here as from the menu.
@@ -610,8 +610,8 @@ export function Composer() {
     () =>
       onFunction((item) => {
         // On the workbench there is no input: what is written or run goes to a new session.
-        if (getState().active !== BENCH || !forSession(item)) return choosing.current(item);
-        void actions.newSession().then((id) => id !== undefined && choosing.current(item));
+        if (getState().active !== BENCH || !forSession(item)) return choosing.current(item, '', false);
+        void actions.newSession().then((id) => id !== undefined && choosing.current(item, '', false));
       }),
     [],
   );

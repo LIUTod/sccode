@@ -437,6 +437,8 @@ ipcMain.handle('sccode:pick-folder', async () => {
   return picked.canceled ? undefined : picked.filePaths[0];
 });
 ipcMain.handle('sccode:pick-files', async () => {
+  // The self-test chooses none: no window of the system comes up for it.
+  if (selftest !== undefined) return [];
   const options = { title: prefs['language'] === 'en' ? 'Choose files to send' : '选择要发送的文件', properties: ['openFile' as const, 'multiSelections' as const] };
   const picked = win === undefined ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(win, options);
   return picked.canceled ? [] : picked.filePaths;
