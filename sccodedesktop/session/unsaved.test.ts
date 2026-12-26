@@ -330,12 +330,13 @@ describe('a record that cannot be written', () => {
     const full = (fact: Fact): boolean => (fact.kind === 'said' && fact.who === 'agent') || fact.kind === 'turn-end';
     disk.full = full;
     await session.send('go');
-    // A setting holds from when it is made, and is written once it can be.
+    // A setting holds from when it is made, and is written once it can be, as it was said last.
     session.setMode('trust');
     expect([session.mode(), kinds(session.lines()).includes('turn-end failed')]).toEqual(['trust', false]);
     disk.full = () => false;
     session.setMode('careful');
-    expect(kinds(session.lines()).slice(-3)).toEqual(['turn-end failed', 'set', 'set']);
+    expect(kinds(session.lines()).slice(-2)).toEqual(['turn-end failed', 'set']);
+    expect(session.lines().at(-1)).toMatchObject({ to: 'careful' });
     expect(session.unsaved()).toBeUndefined();
     disk.full = full;
     await session.send('again');
@@ -468,6 +469,25 @@ describe('a record that cannot be written', () => {
     expect(its.told.findLastIndex((event) => event.kind === 'unsaved')).toBeLessThan(its.told.findLastIndex((event) => event.kind === 'turn'));
     expect(session.lines().filter((line) => line.kind === 'command-end')).toMatchObject([{ ok: true, text: expect.stringContaining('made') as unknown }]);
     expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('a setting refused while a turn runs holds and is written when it has ended, once, as it was said last', async () => {
+    const its = setup([
+      () => {
+        its.disk.full = (fact) => fact.kind === 'set';
+        its.session.setMode('trust');
+        its.session.setBudget(500);
+        expect(its.session.unsaved()).toBe(FULL);
+        its.disk.full = () => false;
+        its.session.setMode('read-only');
+        return said('', [{ tool: 'write', args: { path: 'a.txt', content: 'one' } }]);
+      },
+      () => said('Done.'),
+    ]);
+    expect(await its.session.send('go')).toEqual({ reason: 'done' });
+    expect(existsSync(join(its.project, 'a.txt'))).toBe(false);
+    expect(its.session.lines().flatMap((line) => (line.kind === 'set' ? [`${line.what} ${line.what === 'budget' ? '' : String(line.to)}`] : line.kind === 'turn-end' ? ['turn-end'] : []))).toEqual(['permission read-only', 'turn-end', 'budget ']);
+    expect(its.session.unsaved()).toBeUndefined();
   });
 
   it('what of others could not be written while a turn ran is not what the turn failed of: a goal is told that the model failed', async () => {

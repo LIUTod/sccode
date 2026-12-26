@@ -350,7 +350,7 @@ describe('reading lines', () => {
 });
 
 describe('what check holds the record to', () => {
-  it('settings and undos only between turns; a turn goes on from where the record stands; a library call ends before its call', () => {
+  it('undos only between turns, settings in one too; a turn goes on from where the record stands; a library call ends before its call', () => {
     const lines = record(
       session('s'),
       { kind: 'turn-start', n: 1, after: 0, by: 'person' },
@@ -366,7 +366,6 @@ describe('what check holds the record to', () => {
       { kind: 'turn-end', n: 2, reason: 'done' },
     ).lines;
     expect(check(lines).broken).toEqual([
-      'line 2: a set inside turn 1',
       'line 5: call c1.1 has its result while c1.1.1, called inside it, still runs',
       'line 7: an undo inside turn 1',
       'line 10: turn 2 continues from turn 1, but the record stands at turn 0',

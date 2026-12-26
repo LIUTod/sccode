@@ -273,7 +273,7 @@ describe('the person\'s hand', () => {
     expect(session.spent()).toEqual({ all: 25, beside: 0 });
   });
 
-  it('modes: read-only now refuses writing the project, tells the model, and is recorded between turns', async () => {
+  it('modes: read-only now refuses writing the project, tells the model, and is in the record', async () => {
     const { session, model, project } = setup([() => said('', [call('write', { path: 'a.txt', content: 'x' })]), () => said('Could not.')]);
     session.setMode('read-only');
     await session.send('write a file');
@@ -364,7 +364,7 @@ describe('the person\'s hand', () => {
     expect(toB).not.toContain('signed-by-a');
   });
 
-  it('a mode changed while a turn runs applies at once, and is written when the turn ends', async () => {
+  it('a mode changed while a turn runs applies at once, and is written at once', async () => {
     let session: Session | undefined;
     const steps: Step[] = [
       () => {
@@ -376,7 +376,8 @@ describe('the person\'s hand', () => {
     ({ session } = setup(steps));
     await session.send('write');
     expect(session.lines().find((line) => line.kind === 'result')).toMatchObject({ ok: false, text: 'Not written. Read-only: nothing is written now.' });
-    expect(kinds(session.lines()).slice(-3)).toEqual(['turn-end done', 'snapshot', 'set permission']);
+    // Before the answer that was on its way.
+    expect(kinds(session.lines()).filter((kind) => /^(set|call$|turn)/.test(kind)).slice(0, 3)).toEqual(['turn-start', 'set permission', 'call']);
     sound(session);
   });
 

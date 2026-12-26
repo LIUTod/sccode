@@ -68,9 +68,6 @@ export function check(lines: readonly Line[]): Checked {
       case 'restore':
         if (open !== undefined) broken.push(`${at(line)}: a restore inside turn ${String(open)}`);
         break;
-      case 'set':
-        if (open !== undefined) broken.push(`${at(line)}: a set inside turn ${String(open)}`);
-        break;
       case 'snapshot':
         // The one from before a turn is taken while the model is asked: nothing is touched until it is there.
         if (open !== undefined && !(line.edge === 'start' && line.turn === open)) broken.push(`${at(line)}: a snapshot inside turn ${String(open)}`);

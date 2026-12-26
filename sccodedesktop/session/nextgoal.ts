@@ -1,5 +1,5 @@
 /**
- * What was said of a goal and is not in the record yet (`goal.ts`). The record holds what is set only between turns:
+ * What was said of a goal and is not in the record yet (`goal.ts`). The record is told of a goal only between turns:
  * said while a turn runs, it is in a file of the session's folder from that moment until the record has it, as the words
  * for after the turn are (`later.ts`), and holds where sccode stopped in that turn. When the turn has ended the record
  * is told once, the last that was said.

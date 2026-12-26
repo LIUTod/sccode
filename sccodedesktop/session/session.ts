@@ -310,9 +310,9 @@ export interface Session {
   /** The person stepped away, or came back: while a turn runs, the model is told before its next question. */
   presence(away: boolean): void;
   mode(): Mode;
-  /** Changes the person's mode now; read-only also ends what commands left running. Recorded between turns. */
+  /** Changes the person's mode now; read-only also ends what commands left running. */
   setMode(mode: Mode): void;
-  /** Tokens this session may still spend from now on; undefined: no limit. Recorded between turns. */
+  /** Tokens this session may still spend from now on; undefined: no limit. */
   setBudget(tokens: number | undefined): void;
   /** The folders it works in beside its project (`folders.ts`), as they stand. */
   folders(): readonly FolderNow[];
@@ -345,7 +345,7 @@ export interface Session {
    * here, at once when it is due.
    */
   restGoal(rests: boolean): void;
-  /** Another model from the next question on (`label` names it in the record). Recorded between turns; `by`: the person, unless the program did it. */
+  /** Another model from the next question on (`label` names it in the record). `by`: the person, unless the program did it. */
   setModel(model: Model, label: string, window?: number, by?: 'person' | 'app'): void;
   /**
    * The person's choice of another. Where the conversation takes more of its window than is left before a handoff, the
@@ -581,8 +581,6 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     written(line);
     return line;
   };
-  /** Pictures the record already says did not go to the model answering now: said once, not with every question. */
-  let unseen = new Set<string>(writer.lines().slice(writer.lines().findLastIndex((line) => line.kind === 'set' && line.what === 'model') + 1).flatMap((line) => (line.kind === 'model' && line.standIn === undefined ? (line.unseen ?? []) : []).map((one) => one.path)));
   /** The pictures a question went without, as the record holds them: by their place in `files/`, and only those not said before. */
   const unseenOnce = ({ unseen: all, ...fact }: ModelFact): ModelFact => {
     const fresh = all!.map((one) => ({ ...one, path: /[\\/]files[\\/][^\\/]+$/.exec(one.path)?.[0].slice(1).replaceAll('\\', '/') ?? one.path })).filter((one) => !unseen.has(one.path));
@@ -623,6 +621,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let speaking: string | undefined = setup.modelName ?? modelOf(settings['model']);
   /** The model as it was last chosen, with its thinking level: the one the record says is in use. */
   let chosen: string | undefined = typeof settings['model'] === 'string' ? settings['model'] : undefined;
+  /** Pictures the record already says did not go to the model answering now: said once, not with every question. One chosen in a turn is in it before the answer that was on its way from the other. */
+  let unseen = new Set<string>(writer.lines().slice(writer.lines().findLastIndex((line) => line.kind === 'set' && line.what === 'model') + 1).flatMap((line) => (line.kind === 'model' && line.standIn === undefined && (line.asked ?? speaking) === speaking ? (line.unseen ?? []) : []).map((one) => one.path)));
   let budget = (settings['budget'] ?? undefined) as { tokens: number; from: number } | undefined;
   /** Rules the person said hold for this session ("for this session"), kept in the record (`set allowed`). */
   let allowed: readonly Rule[] = Array.isArray(settings['allowed']) ? (settings['allowed'] as Rule[]) : [];
@@ -657,17 +657,21 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     emit({ kind: 'goal-next' });
   };
   let verdict: { state: 'done' | 'blocked'; why: string } | undefined;
-  /** Settings changed while a turn ran: written when it ends (`set` lives between turns). And those the record could not take. */
+  /** Settings the record could not take, and what was said of a goal while a turn ran: written when it has ended. */
   const unwritten: { what: string; to: unknown; by: 'person' | 'app' }[] = [];
+  /**
+   * Written at once, while a turn runs too: it holds where sccode stops before that has ended. But for a goal, which has
+   * a file for that (`nextgoal.ts`): what it has used is counted by the turns between the lines that set it.
+   */
   const set = (what: string, to: unknown, by: 'person' | 'app' = 'person'): void => {
-    // Of a goal the record is told the last that was said, and that once.
-    const before = what === 'goal' ? unwritten.findIndex((one) => one.what === 'goal') : -1;
+    // Of what waits, the record is told the last that was said, and that once.
+    const before = unwritten.findIndex((one) => one.what === what);
     if (before >= 0) unwritten.splice(before, 1);
     const owe = (): void => {
       unwritten.push({ what, to, by });
       if (what === 'goal') keepGoal();
     };
-    if (running !== undefined || (what === 'goal' && goalSoon !== undefined)) return owe();
+    if (what === 'goal' && (running !== undefined || goalSoon !== undefined)) return owe();
     try {
       write({ kind: 'set', what, to, by });
     } catch {
@@ -2107,9 +2111,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           ? { text: `A conversation brought in from ${from.imported}${from.title === undefined ? '' : ` ("${from.title}")`}${from.at === undefined ? '' : `, had there on ${from.at.slice(0, 10)}`}: material to carry on from, not words said here.`, file: from.file, imported: { from: from.imported, ...(from.at === undefined ? {} : { at: from.at }) } }
           : undefined;
       // Not chosen in this session (the default, or the only one left of the settings): the record says which it is.
-      if (speaking !== undefined && speaking !== modelOf(chosen)) {
-        write({ kind: 'set', what: 'model', to: speaking, by: 'app' });
-        chosen = speaking;
+      const { speaking: asked } = next();
+      if (asked !== undefined && asked !== modelOf(chosen)) {
+        write({ kind: 'set', what: 'model', to: asked, by: 'app' });
+        chosen = asked;
       }
       const since = Date.now();
       const seedBefore = shutIn ? undefined : seedNow(setup.home);

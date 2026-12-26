@@ -57,6 +57,30 @@ describe('a picture a question went without', () => {
     await again.send('Still there?');
     expect(unseen(again.lines()).at(-1)).toBeUndefined();
   });
+
+  it('is told of a model chosen while another answered, though sccode closed before it was asked', async () => {
+    const root = folder();
+    const home = openHome(join(root, '.sccode'), APP_SEED);
+    let chosen: (() => void) | undefined;
+    const blind: Model = {
+      ask: async (request: Request) => {
+        chosen?.();
+        return { said: [{ type: 'text', text: 'ok' }], calls: [], finish: 'end', cost: { in: 1, out: 1, unseen: request.messages.flatMap((message) => message.parts.flatMap((part) => (part.type === 'image' ? [{ path: part.path, why: 'model' as const }] : []))) } };
+      },
+    };
+    const options = { home, project: join(root, 'project'), confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'test', model: blind };
+    const session = openSession({ ...options, modelName: 'a (ma)' });
+    writeFileSync(join(session.folder.files, 'one.png'), 'x');
+    chosen = () => session.setModel(blind, 'b (mb)');
+    await session.send('Look.', [{ type: 'image', path: 'files/one.png' }]);
+    chosen = undefined;
+    const { id } = session;
+    await session.close();
+    const again = openSession({ ...options, id, modelName: 'b (mb)' });
+    undo.push(() => again.close());
+    await again.send('And you?');
+    expect(again.lines().flatMap((line) => (line.kind === 'model' ? [[line.asked, line.unseen?.length]] : []))).toEqual([['a (ma)', 1], ['b (mb)', 1]]);
+  });
 });
 
 describe('whether a model takes pictures', () => {

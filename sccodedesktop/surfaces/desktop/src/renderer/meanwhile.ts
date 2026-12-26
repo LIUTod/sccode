@@ -26,7 +26,7 @@ export interface Meanwhile {
   readonly timed?: number;
 }
 
-/** Lines that say nothing of what the model is at: the person's own commands, and what is written beside a turn and after it. */
+/** Lines that say nothing of what the model is at: the person's own commands and what they set, and what is written beside a turn and after it. */
 const BESIDE: ReadonlySet<Line['kind']> = new Set(['command', 'command-end', 'set', 'snapshot', 'made']);
 const lastOf = (lines: readonly Line[] | undefined): Line | undefined => lines?.findLast((line) => !BESIDE.has(line.kind));
 
@@ -36,8 +36,8 @@ export function answeredIn(lines: readonly Line[] | undefined): boolean {
   return last?.kind === 'said' && last.who === 'agent';
 }
 
-/** When the question that is waited on went out, on the record's clock: with the last line that is not the person's own command, nor the snapshot from before the turn, which is written once it is taken. None is out once it is answered or the turn is over, though the turn's last snapshot is still being taken. */
-export const askedAt = (lines: readonly Line[] | undefined): string | undefined => (answeredIn(lines) || lastOf(lines)?.kind === 'turn-end' ? undefined : lines?.findLast((line) => line.kind !== 'command' && line.kind !== 'command-end' && !(line.kind === 'snapshot' && line.edge === 'start'))?.at);
+/** When the question that is waited on went out, on the record's clock: with the last line that says something of it. None is out once it is answered or the turn is over, though the turn's last snapshot is still being taken. */
+export const askedAt = (lines: readonly Line[] | undefined): string | undefined => (answeredIn(lines) || lastOf(lines)?.kind === 'turn-end' ? undefined : lastOf(lines)?.at);
 
 /** What is known of it at a moment. */
 export interface Known {

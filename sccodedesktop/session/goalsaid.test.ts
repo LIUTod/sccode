@@ -1,4 +1,4 @@
-/** What the person says of a goal while a turn runs holds from that moment on, also where sccode stops before the turn has ended. */
+/** What the person says of a goal, and what they set, while a turn runs holds from that moment on, also where sccode stops before the turn has ended. */
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,25 +29,29 @@ const pause = (ms: number): Promise<void> => new Promise((wait) => setTimeout(wa
 
 /** sccode on this home, with a model answered for by hand. `deaf`: it does not notice that it is stopped. */
 function running(home: string, deaf: boolean) {
-  let asked = 0;
-  let answer: ((text: string) => void) | undefined;
-  const ask = (_request: unknown, signal: AbortSignal): Promise<Answer> =>
+  /** The models asked, by name and how hard they think, in order. */
+  const asked: string[] = [];
+  let question: number | undefined;
+  let answer: ((one: Answer) => void) | undefined;
+  const ask = (model: string, signal: AbortSignal): Promise<Answer> =>
     new Promise((done) => {
-      asked += 1;
+      asked.push(model);
       const its = (one: Answer): void => {
         if (answer === mine) answer = undefined;
         done(one);
       };
-      const mine = (text: string): void => its(said(text));
+      const mine = its;
       answer = mine;
       if (!deaf) signal.addEventListener('abort', () => its({ ...said(''), finish: 'stopped' }), { once: true });
     });
   const host = openHost(
-    { home, confinement: { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] }, connect: () => ({ model: { ask } }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 },
-    () => {},
+    { home, confinement: { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] }, connect: (name, { thinking }) => ({ model: { ask: (_request, signal) => ask([name, ...(thinking === undefined ? [] : [thinking])].join(' '), signal) } }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 },
+    (notice) => {
+      if (notice.notice === 'question') question = notice.question;
+    },
   );
   hosts.push(host);
-  return { host, home, asked: () => asked, waits: () => answer !== undefined, answer: () => answer?.('Yes.') };
+  return { host, home, models: asked, asked: () => asked.length, waits: () => answer !== undefined, answer: (one = said('Yes.')) => answer?.(one), question: () => question };
 }
 
 /** A session with nothing said in it yet, and what is done with it from here on: by whichever sccode has it. */
@@ -56,6 +60,7 @@ async function begun(deaf = false) {
   made.push(root);
   const project = join(root, 'project');
   mkdirSync(project);
+  mkdirSync(join(root, 'beside'));
   let at = running(join(root, 'home-0'), deaf);
   let homes = 1;
   const ask = async (request: Record<string, unknown>): Promise<Record<string, unknown>> => {
@@ -63,7 +68,7 @@ async function begun(deaf = false) {
     expect(answer).toMatchObject({ ok: true });
     return answer;
   };
-  await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+  await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' }, other: { protocol: 'anthropic', model: 'o' } } } });
   const session = (await ask({ kind: 'open', project }))['session'] as string;
   const folder = () => sessionFolder(at.host.home, session);
   const lines = (): readonly Line[] => readRecord(folder()).lines;
@@ -80,7 +85,10 @@ async function begun(deaf = false) {
     takeBack: async () => void (await at.host.handle({ id: 1, kind: 'undo', session, to: 0 })),
     asked: () => at.asked(),
     waits: () => at.waits(),
-    answer: () => at.answer(),
+    answer: (one?: Answer) => at.answer(one),
+    models: () => at.models,
+    question: () => at.question(),
+    beside: join(root, 'beside'),
     file: () => join(folder().dir, 'next-goal.json'),
     lines,
     sets: (): readonly Goal[] => lines().flatMap((line) => (line.kind === 'set' && line.what === 'goal' ? [line.to as Goal] : [])),
@@ -236,5 +244,105 @@ describe('said of a goal in a turn sccode stops in', () => {
       if (carried !== undefined && last?.state !== 'active') expect([carried, runs, where]).toEqual([[], false, where]);
     }
     expect(check(its.lines()).broken).toEqual([]);
+  });
+});
+
+describe('set in a turn sccode stops in', () => {
+  type Its = Awaited<ReturnType<typeof begun>>;
+  /** What is set first, a goal at work in its first turn, what is set in that, and sccode gone and there again: it goes on with the goal. */
+  const after = async (first: (its: Its) => Promise<unknown>, set: (its: Its) => Promise<unknown>): Promise<Its> => {
+    const its = await begun(true);
+    await first(its);
+    await its.ask({ ...goal('First.') });
+    await until(its.waits);
+    await set(its);
+    expect(await its.crash()).toEqual([its.session]);
+    await until(its.waits);
+    expect(check(its.lines()).broken).toEqual([]);
+    return its;
+  };
+  const nothing = async (): Promise<void> => {};
+
+  it.each([
+    ['narrower', 'ask', ['read-only']],
+    ['wider', 'careful', ['trust']],
+    ['wider, then narrower', 'ask', ['trust', 'careful', 'read-only']],
+    ['narrower, then wider', 'trust', ['read-only', 'ask']],
+  ])('the permission, %s: as it was said last', async (_, was, sets) => {
+    const mode = async (its: Its, ...to: readonly string[]): Promise<void> => {
+      for (const one of to) await its.ask({ kind: 'mode', mode: one });
+    };
+    const its = await after((one) => mode(one, was), (one) => mode(one, ...sets));
+    expect(await its.seen()).toMatchObject({ mode: sets.at(-1), running: true });
+  });
+
+  it('the model, and how hard it thinks: the next question is put to it', async () => {
+    const its = await after(nothing, async ({ ask }) => {
+      await ask({ kind: 'model', name: 'other' });
+      await ask({ kind: 'thinking', level: 'high' });
+    });
+    expect(its.models()).toEqual(['other high']);
+  });
+
+  it('the model, chosen as a turn begins: it is asked, and is the one of the session', async () => {
+    const its = await begun(true);
+    await its.ask({ kind: 'model', name: 'main' });
+    await its.ask({ kind: 'send', text: 'Look around.' });
+    // Nothing of the turn is in the record yet.
+    expect(its.turns()).toBe(0);
+    await its.ask({ kind: 'model', name: 'other' });
+    await until(its.waits);
+    expect(its.models()).toEqual(['other']);
+    await its.crash();
+    await its.seen();
+    await its.ask({ kind: 'send', text: 'And now.' });
+    await until(its.waits);
+    expect(its.models()).toEqual(['other']);
+  });
+
+  const folders = async ({ ask }: Its): Promise<readonly string[]> => ((await ask({ kind: 'folders' }))['folders'] as { path: string }[]).map(({ path }) => path);
+  const add = (its: Its): Promise<unknown> => its.ask({ kind: 'folders', add: its.beside });
+
+  it('a folder beside the project: worked in', async () => {
+    expect(await folders(await after(nothing, add))).toHaveLength(1);
+  });
+
+  it('a folder beside the project, taken away: not worked in any more', async () => {
+    expect(await folders(await after(add, async (its) => its.ask({ kind: 'folders', remove: (await folders(its))[0] })))).toEqual([]);
+  });
+
+  it('what it may spend: the turn gone on with ends by it', async () => {
+    const its = await after(nothing, ({ ask }) => ask({ kind: 'budget', tokens: 5 }));
+    its.answer();
+    await until(() => its.sets().at(-1)?.state === 'paused');
+    expect(its.sets().at(-1)).toMatchObject({ why: 'the session\'s budget is spent' });
+  });
+
+  const rules = async ({ ask, session }: Its): Promise<readonly unknown[]> => ((await ask({ kind: 'session-rules' }))['allowed'] as { session: string; rules: readonly unknown[] }[]).find((one) => one.session === session)?.rules ?? [];
+  /** The step at work asks for a command, and the person lets it, for this session. */
+  const allow = async (its: Its): Promise<void> => {
+    its.answer({ said: [], calls: [{ tool: 'shell', args: { command: 'git push' } }], cost: { in: 1, out: 1 }, finish: 'calls' });
+    await until(() => its.question() !== undefined);
+    await its.ask({ kind: 'answer', question: its.question(), value: true, remember: 'session' });
+  };
+
+  it('allowed for this session: not asked again', async () => {
+    expect(await rules(await after(nothing, allow))).toHaveLength(1);
+  });
+
+  it('allowed for this session, and taken back: asked again', async () => {
+    const its = await after(
+      async (one) => {
+        await one.ask({ kind: 'send', text: 'Look around.' });
+        await until(one.waits);
+        await allow(one);
+        await until(one.waits);
+        one.answer();
+        await until(() => one.lines().some((line) => line.kind === 'turn-end'));
+        expect(await rules(one)).toHaveLength(1);
+      },
+      async (one) => one.ask({ kind: 'session-rules', remove: (await rules(one))[0] }),
+    );
+    expect(await rules(its)).toEqual([]);
   });
 });

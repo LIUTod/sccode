@@ -33,8 +33,8 @@ describe('between two steps', () => {
     expect(now(record(...TURN, ...STEP), { writing, written: true }, thinks)).toMatchObject({ as: 'writing', object: 'a.ts', more: '3 行' });
   });
 
-  it('the wait is counted from the last line that a question goes out after, the own commands of the person left out', () => {
-    const lines = record(...TURN, ...STEP, { kind: 'command', id: 'o1', command: 'ls' });
+  it('the wait is counted from the last line that a question goes out after, the own commands of the person and what they set left out', () => {
+    const lines = record(...TURN, ...STEP, { kind: 'command', id: 'o1', command: 'ls' }, { kind: 'set', what: 'permission', to: 'read-only', by: 'person' });
     expect(askedAt(lines)).toBe(lines[5]!.at);
     expect(now(lines)).toMatchObject({ as: 'waiting' });
   });

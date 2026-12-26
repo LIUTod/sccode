@@ -160,7 +160,7 @@ describe('a session with folders beside its project', () => {
     expect(gates(session)).toEqual(['false person', 'true writable', 'false person']);
     expect(asked.map((one) => one.why)).toEqual([`write outside the project: ${a}`, `write outside the project: ${a}`]);
     expect(readFileSync(a, 'utf8')).toBe('x\n');
-    // Said by the person, and written between turns.
+    // Said by the person.
     expect(session.lines().flatMap((line) => (line.kind === 'set' ? [[line.what, line.to, line.by]] : []))).toEqual([['folders', [api], 'person'], ['folders', [], 'person']]);
     expect(check(session.lines()).broken).toEqual([]);
   });
