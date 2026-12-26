@@ -1,6 +1,8 @@
 /** The person beside the agent's pages: which one is in front, its picture, taking the pages over and giving them back. */
 
-import { readdirSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -319,6 +321,61 @@ describe.skipIf(!works)('a page of the person\'s own, on a screen of two points 
 
 /** The page writes how many presses it took; its picture comes after each while it is being shown. */
 const COUNTS = (title: string, height = 2000): string => `<title>${title}</title><style>body{margin:0;height:${String(height)}px}</style><p id="n" style="position:fixed;left:0;top:0">0</p><script>let n = 0; addEventListener("mousedown", () => { n += 1; document.querySelector("#n").textContent = n; });</script>`;
+describe.skipIf(!works)('a page drawn finely', () => {
+  /** A page at rest, looked at on a screen of two points for each of its own; whatever changes on it, no finer picture of it is had. */
+  const atRest = async () => {
+    const its = world();
+    writeFileSync(join(its.project, 'one.html'), `<!doctype html><meta charset="utf-8">${COUNTS('One')}`);
+    const url = pathToFileURL(join(its.project, 'one.html')).href;
+    const looked = windowAt(its, { size: { width: 500, height: 400, scale: 2 } });
+    await looked.browsing.visit(url);
+    await until(() => looked.browsing.view().pages[0]?.title === 'One' && looked.pictures.length > 0);
+    await pause(1000);
+    const page = looked.browsing.page(1)!;
+    const fine = vi.spyOn(page, 'fine').mockResolvedValue(undefined);
+    const from = looked.pictures.length;
+    return { ...looked, url, page, fine, shown: () => looked.pictures.slice(from).map(({ jpeg }) => jpeg) };
+  };
+
+  it('a change by itself is seen as it came where no finer picture of it can be had', async () => {
+    const { browsing, page, shown, fine } = await atRest();
+    const hand = browsing.inHand(1)!;
+    hand.mouse({ type: 'down', x: 60, y: 60, button: 'left', buttons: 1, count: 1 });
+    hand.mouse({ type: 'up', x: 60, y: 60, button: 'left', count: 1 });
+    expect(await until(() => shown().length > 0), `asked for finely ${String(fine.mock.calls.length)} times, the page counts ${String(await page.run('document.getElementById("n").textContent'))}`).toBe(true);
+  }, 60_000);
+
+  it('one shown already is not shown again, nor an older one after it, nor one of a page that is left or not looked at', async () => {
+    const { browsing, url, page, shown, fine } = await atRest();
+    const came = (jpeg: string): void => browsing.picture(page, jpeg, () => {});
+    // The second comes at once after the first: a page in motion, whose pictures are shown as they come.
+    came('first');
+    came('second');
+    await until(() => fine.mock.calls.length > 1);
+    await pause(100);
+    expect(shown()).toEqual(['second']);
+
+    let none = (): void => {};
+    fine.mockImplementation(() => new Promise((done) => (none = () => done(undefined))));
+    came('not looked at');
+    browsing.look('window', undefined);
+    none();
+    await pause(100);
+    expect(shown()).not.toContain('not looked at');
+
+    browsing.look('window', { width: 500, height: 400, scale: 2 });
+    await pause(500);
+    came('left');
+    const late = none;
+    const { document } = page;
+    await browsing.visit(url, 1);
+    await until(() => page.document > document);
+    late();
+    await pause(100);
+    expect(shown()).not.toContain('left');
+  }, 60_000);
+});
+
 describe.skipIf(!works)('a page that goes on to another while someone looks', () => {
   const press = (its: World): void => {
     const page = its.browser.browsing.inHand(1)!;
@@ -352,9 +409,26 @@ describe.skipIf(!works)('a page that goes on to another while someone looks', ()
     const base = await serve({ '/': COUNTS('One'), '/two': COUNTS('Two', 100) });
     const { browsing, pictures } = windowAt(its, { size: { width: 500, height: 400, scale: 2 } });
     await browsing.visit(base);
+    // What came of it, and when: a plain picture from the browser, a fine one asked for.
+    let told: string[] = [];
+    let from = 0;
+    const tell = (what: string): void => void told.push(`${String(Math.round(performance.now() - from))} ms ${what}`);
+    const page = browsing.page(1)!;
+    const [picture, fine] = [browsing.picture.bind(browsing), page.fine.bind(page)];
+    vi.spyOn(browsing, 'picture').mockImplementation((...given) => {
+      tell('plain');
+      picture(...given);
+    });
+    vi.spyOn(page, 'fine').mockImplementation(async () => {
+      tell('fine asked for');
+      const jpeg = await fine();
+      tell(jpeg === undefined ? 'no fine one' : 'fine');
+      return jpeg;
+    });
     const blind: string[] = [];
     for (let n = 0; n < 24; n += 1) {
       const there = n % 2 === 0 ? 'Two' : 'One';
+      [told, from] = [[], performance.now()];
       // It moves, and is drawn finely once it rests: the next page comes about then.
       for (let k = 0; k < 3; k += 1) {
         browsing.inHand(1)!.mouse({ type: 'wheel', x: 200, y: 200, dx: 0, dy: 120 });
@@ -363,9 +437,10 @@ describe.skipIf(!works)('a page that goes on to another while someone looks', ()
       await pause(200 + (n % 8) * 40);
       await browsing.visit(`${base}${n % 2 === 0 ? '/two' : ''}`, 1);
       await until(() => browsing.view().pages[0]?.title === there);
+      tell('there; pressed 500 ms later');
       if (!(await seen(its, pictures))) {
-        // Whether the press never came to the page, or its picture not to the window.
-        blind.push(`${String(n)}: the page counts ${String(await browsing.page(1)!.run('document.getElementById("n").textContent'))}`);
+        // Whether the press never came to the page, its picture not from the browser, or not to the window.
+        blind.push(`${String(n)}: the page counts ${String(await page.run('document.getElementById("n").textContent'))}; ${told.join(', ')}`);
         browsing.look('window', undefined);
         browsing.look('window', { width: 500, height: 400, scale: 2 });
       }

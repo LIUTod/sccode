@@ -615,7 +615,7 @@ export class Browsing implements Owner, Keeper {
     if (this.#naming === undefined) this.#nameSoon();
     if (page.layout.scale > 1) {
       if (last === undefined || at - last.at > ALONE_MS) {
-        void this.#fine(page, at);
+        void this.#fine(page, at, jpeg);
         return void setTimeout(drawn, PACE_MS.held).unref();
       }
       clearTimeout(this.#resting);
@@ -642,9 +642,13 @@ export class Browsing implements Owner, Keeper {
     }, NAME_MS);
     this.#naming.unref();
   }
-  /** A page drawn finely, as the person's own are: when it has stopped moving, or only one thing on it changed. */
-  async #fine(page: Page, since: number): Promise<void> {
-    const jpeg = await page.fine();
+  /**
+   * A page drawn finely, as the person's own are: when it has stopped moving, or only one thing on it changed. That one
+   * change is not shown before (`held`, its plain picture): should no fine one be had, the plain one is.
+   */
+  async #fine(page: Page, since: number, held?: string): Promise<void> {
+    const of = page.document;
+    const jpeg = (await page.fine()) ?? (page.document === of ? held : undefined);
     // It moves meanwhile: its own pictures are newer, and the fine one comes when it rests.
     if (jpeg === undefined || !this.#seen().has(page.number) || (this.#plain.get(page.number)?.at ?? 0) > since) return this.#again(page, since);
     this.#frame += 1;
