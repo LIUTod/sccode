@@ -80,6 +80,28 @@ interface Light {
   told: boolean;
 }
 
+/** One line: the card at its end, and its points; none to a card with no room to stand in. */
+interface Line {
+  readonly node: string;
+  readonly card: HTMLElement;
+  readonly points: readonly Point[] | undefined;
+}
+/** Where all of it stands. */
+interface Places {
+  readonly lead: HTMLElement;
+  readonly way: Way;
+  readonly width: number;
+  readonly height: number;
+  readonly lines: readonly Line[];
+}
+interface Inks {
+  readonly line: string;
+  readonly accent: string;
+  readonly wait: string;
+}
+/** By how they are drawn: one that is over, at work, said at the head, pointed at, waiting. */
+const kindOf = ({ dataset: { state, at, named, slim } }: HTMLElement): number => (state === 'waiting' ? 4 : at !== undefined ? 3 : named !== undefined ? 2 : slim === undefined ? 1 : 0);
+
 /** `stage` holds the canvas, the agent (`.st-lead`) and the cards (`[data-node]`); `data-way` says how they stand. */
 export function stageLines(stage: HTMLElement): Lines {
   const canvas = stage.querySelector('canvas')!;
@@ -89,6 +111,13 @@ export function stageLines(stage: HTMLElement): Lines {
   let lights: Light[] = [];
   let frame = 0;
   let first = true;
+  /** Asked of the page as the drawing begins, and again only when something there has moved or another look was chosen: to ask lays the page out in the middle of a frame. */
+  let places: Places | undefined;
+  let inks: Inks | undefined;
+  /** The lines as last drawn, and of which kinds they were: the same strokes until a card's kind is another, or a line grows. */
+  let strokes: { readonly of: Places; readonly kinds: string; readonly paths: readonly (Path2D | undefined)[] } | undefined;
+  /** The moment the last frame was drawn for. */
+  let last = 0;
 
   const boxOf = (element: Element, own: DOMRect): Box => {
     const { left, top, width, height } = element.getBoundingClientRect();
@@ -102,58 +131,75 @@ export function stageLines(stage: HTMLElement): Lines {
     glow.animate([{ opacity: 0 }, { opacity: 1, offset: 0.18 }, { opacity: 0 }], { duration: 1100, easing: 'ease-out' });
   };
 
-  const paint = (now: number): void => {
-    frame = 0;
+  const placesNow = (): Places | undefined => {
     const lead = stage.querySelector<HTMLElement>('.st-lead');
-    if (!stage.isConnected || lead === null) return;
-    const still = reducedMotion();
-    const own = stage.getBoundingClientRect();
-    const scale = Math.min(3, stage.ownerDocument.defaultView?.devicePixelRatio ?? 1);
-    const [w, h] = [Math.round(own.width * scale), Math.round(own.height * scale)];
-    if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
-    pen.setTransform(scale, 0, 0, scale, 0, 0);
-    pen.clearRect(0, 0, own.width, own.height);
-    pen.lineCap = 'round';
-    pen.lineJoin = 'round';
+    if (!stage.isConnected || lead === null) return undefined;
     const way: Way = stage.dataset['way'] === 'down' ? 'down' : 'across';
-    const inks = getComputedStyle(canvas);
+    const own = stage.getBoundingClientRect();
     const from = boxOf(lead, own);
-    const ways = new Map<string, readonly Point[]>();
-    /** By how they are drawn: one that is over, at work, said at the head, pointed at, waiting. Each in one stroke: where lines share a way it is no darker. */
-    const strokes: (Path2D | undefined)[] = [];
-    let moves = false;
-    for (const card of stage.querySelectorAll<HTMLElement>('[data-node]')) {
-      const node = card.dataset['node']!;
+    const lines = [...stage.querySelectorAll<HTMLElement>('[data-node]')].map((card): Line => {
       const its = boxOf(card, own);
-      let part = grown.get(node) ?? (first || still ? 1 : 0);
-      if (part < 1) {
-        part = still || part > 0.99 ? 1 : part + (1 - part) * 0.16;
-        moves ||= part < 1;
-      }
-      grown.set(node, part);
-      if (its.w < 24 || its.h < 12) continue;
-      const points = lineTo(way, from, its);
-      ways.set(node, points);
-      const upTo = Math.floor((points.length - 1) * part);
-      if (upTo < 1) continue;
-      const { state, at, named, slim } = card.dataset;
-      const kind = state === 'waiting' ? 4 : at !== undefined ? 3 : named !== undefined ? 2 : slim === undefined ? 1 : 0;
-      const path = (strokes[kind] ??= new Path2D());
+      return { node: card.dataset['node']!, card, points: its.w < 24 || its.h < 12 ? undefined : lineTo(way, from, its) };
+    });
+    for (const node of grown.keys()) if (!lines.some((one) => one.node === node)) grown.delete(node);
+    return { lead, way, width: own.width, height: own.height, lines };
+  };
+  const inksNow = (): Inks => {
+    const { color, textDecorationColor, outlineColor } = getComputedStyle(canvas);
+    return { line: color, accent: textDecorationColor, wait: outlineColor };
+  };
+  /** Each kind in one stroke: where lines share a way it is no darker. */
+  const strokesNow = (of: Places): NonNullable<typeof strokes> => {
+    const kinds = of.lines.map(({ card }) => kindOf(card));
+    const same = kinds.join('');
+    if (strokes?.of === of && strokes.kinds === same) return strokes;
+    const paths: (Path2D | undefined)[] = [];
+    for (const [n, { node, points }] of of.lines.entries()) {
+      const upTo = points === undefined ? 0 : Math.floor((points.length - 1) * (grown.get(node) ?? 1));
+      if (points === undefined || upTo < 1) continue;
+      const path = (paths[kinds[n]!] ??= new Path2D());
       path.moveTo(...points[0]!);
       for (let i = 1; i <= upTo; i += 1) path.lineTo(...points[i]!);
     }
+    return { of, kinds: same, paths };
+  };
+
+  /** Draws all of it as it is at a moment; says whether anything still moves. `grows`: a frame has passed. */
+  const drawAt = (now: number, grows: boolean): boolean => {
+    places ??= placesNow();
+    if (places === undefined) return false;
+    inks ??= inksNow();
+    const { lead, way, width, height } = places;
+    const { line, accent, wait } = inks;
+    const still = reducedMotion();
+    const scale = Math.min(3, stage.ownerDocument.defaultView?.devicePixelRatio ?? 1);
+    const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
+    if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+    pen.setTransform(scale, 0, 0, scale, 0, 0);
+    pen.clearRect(0, 0, width, height);
+    pen.lineCap = 'round';
+    pen.lineJoin = 'round';
+    let moves = false;
+    for (const { node } of places.lines) {
+      const had = grown.get(node);
+      let part = had ?? (first || still ? 1 : 0);
+      if (part < 1 && grows) part = still || part > 0.99 ? 1 : part + (1 - part) * 0.16;
+      moves ||= part < 1;
+      if (part !== had) strokes = undefined;
+      grown.set(node, part);
+    }
     first = false;
-    for (const node of grown.keys()) if (!ways.has(node) && stage.querySelector(`[data-node="${CSS.escape(node)}"]`) === null) grown.delete(node);
-    strokes.forEach((path, kind) => {
+    strokes = strokesNow(places);
+    strokes.paths.forEach((path, kind) => {
       if (path === undefined) return;
-      pen.strokeStyle = [inks.color, inks.color, inks.textDecorationColor, inks.color, inks.outlineColor][kind]!;
+      pen.strokeStyle = [line, line, accent, line, wait][kind]!;
       pen.globalAlpha = [0.16, 0.26, 0.55, 0.6, 1][kind]!;
       pen.lineWidth = kind > 1 ? 1.5 : 1;
       pen.stroke(path);
     });
-    const accent = inks.textDecorationColor;
+    const ways = new Map(places.lines.map((one) => [one.node, one]));
     lights = lights.filter((light) => {
-      const its = ways.get(light.node);
+      const its = ways.get(light.node)?.points;
       const t = (now - light.from) / ON_WAY_MS;
       if (its === undefined || t >= 1.35) return false;
       if (t < 0) return true;
@@ -182,32 +228,59 @@ export function stageLines(stage: HTMLElement): Lines {
       pen.fill();
       if (t >= 0.92 && !light.told) {
         light.told = true;
-        shine(light.back ? lead : stage.querySelector<HTMLElement>(`[data-node="${CSS.escape(light.node)}"]`), way, light.back);
+        shine(light.back ? lead : ways.get(light.node)!.card, way, light.back);
       }
       return true;
     });
     pen.globalAlpha = 1;
-    if (moves || lights.length > 0) draw();
+    return moves || lights.length > 0;
+  };
+  const paint = (now: number): void => {
+    frame = 0;
+    last = now;
+    if (drawAt(now, true)) return void (frame = requestAnimationFrame(paint));
+    // At rest: asked anew when it begins again.
+    places = inks = undefined;
   };
   const draw = (): void => {
     if (frame === 0) frame = requestAnimationFrame(paint);
   };
 
-  // A card that changes its size does so over a few frames, each of them seen here; so is a window that is made wider.
-  const sizes = new ResizeObserver(draw);
+  // A card that changes its size does so over a few frames, each of them seen here; so is a window that is made wider. It
+  // is told once the page is laid out and before it is shown: the lines of that same frame are drawn anew.
+  const moved = (): void => {
+    places = undefined;
+    if (frame === 0) return draw();
+    drawAt(last, false);
+  };
+  const sizes = new ResizeObserver(moved);
+  let watched: readonly Element[] = [];
   const watch = (): void => {
+    const all = [...stage.querySelectorAll('[data-node], .st-lead')];
+    if (all.length === watched.length && all.every((one, at) => one === watched[at])) return;
+    watched = all;
+    places = undefined;
     sizes.disconnect();
-    sizes.observe(stage);
-    for (const card of stage.querySelectorAll('[data-node], .st-lead')) sizes.observe(card);
+    for (const one of [stage, ...all]) sizes.observe(one);
   };
   watch();
+  // What comes and goes in a card is no card: only those are looked at again.
   const cards = new MutationObserver(watch);
   cards.observe(stage, { childList: true, subtree: true });
+  const turned = new MutationObserver(() => {
+    places = undefined;
+    draw();
+  });
+  turned.observe(stage, { attributes: true, attributeFilter: ['data-way'] });
   // Another theme, accent or wallpaper: the inks are others.
-  const looks = new MutationObserver(draw);
+  const look = (): void => {
+    inks = undefined;
+    draw();
+  };
+  const looks = new MutationObserver(look);
   looks.observe(document.documentElement, { attributes: true });
   const dark = matchMedia('(prefers-color-scheme: dark)');
-  dark.addEventListener('change', draw);
+  dark.addEventListener('change', look);
   const lasts = drawnAgain(canvas, draw);
   draw();
   return {
@@ -223,8 +296,9 @@ export function stageLines(stage: HTMLElement): Lines {
       cancelAnimationFrame(frame);
       sizes.disconnect();
       cards.disconnect();
+      turned.disconnect();
       looks.disconnect();
-      dark.removeEventListener('change', draw);
+      dark.removeEventListener('change', look);
       lasts();
     },
   };

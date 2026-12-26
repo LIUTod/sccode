@@ -254,6 +254,23 @@ export async function six({ app, made, note }) {
   frames(note, 'shown again', await app.during(() => sleep(1500)));
 }
 
+/** Twelve sessions at work, two of them with three members, all on the workbench. */
+export async function stage({ app, made, note }) {
+  await app.reload(keeps(made.project, []));
+  for (let n = 1; n <= 12; n += 1) {
+    await begin(app);
+    await say(app, n > 10 ? 'load: lead 3' : 'load: work 400');
+    await app.until(`document.querySelectorAll('.tab-list .tab[data-session]').length >= ${String(n)} && document.querySelector('.chat .turn-line')`);
+  }
+  await app.key('1', { code: 'Digit1', keyCode: 49, ...CMD });
+  await app.until("document.querySelectorAll('.bench .st-card').length >= 12");
+  await sleep(2500);
+  const seen = await app.during(() => sleep(8000));
+  frames(note, 'twelve on the workbench', seen);
+  note('twelve on the workbench: thread at work, %', seen.busy);
+  console.log(`      script ${String(seen.script)}, styles ${String(seen.style)}, laying out ${String(seen.layout)}; laid out ${String(seen.layouts)} times`);
+}
+
 /** Three thousand sessions, sixty tabs, twenty projects. */
 export async function many({ app, made, note }) {
   const tabs = made.few.slice(0, 60);

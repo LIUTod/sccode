@@ -23,7 +23,7 @@ import * as weighed from './load/weight.mjs';
 
 const parts = { ...used, ...weighed };
 const [asked = 'all', times = '3', rate = '1'] = process.argv.slice(2);
-const names = asked === 'all' ? ['turns', 'answer', 'six', 'many', 'changes', 'terminal', 'aging', 'idle', 'tabs', 'kept', 'terminals', 'pages', 'marks', 'crew'] : asked.split(',');
+const names = asked === 'all' ? ['turns', 'answer', 'six', 'stage', 'many', 'changes', 'terminal', 'aging', 'idle', 'tabs', 'kept', 'terminals', 'pages', 'marks', 'crew'] : asked.split(',');
 for (const name of names) if (parts[name] === undefined) throw new Error(`no such part: ${name}`);
 if (process.env.LOAD_BUILT !== '1') execFileSync(process.execPath, [join(desktop, 'build.mjs')], { stdio: 'inherit' });
 
