@@ -1165,6 +1165,60 @@ describe('the service\'s own wait before a retry', () => {
   });
 });
 
+describe('services that take a call\'s id only in nine letters and digits, and give thinking as a block of the content', () => {
+  const said = (text: string): Said => ({ role: 'user', who: 'person', parts: [{ type: 'text', text }], source });
+  const step = (turn: number, k: number): Said[] => [
+    { role: 'assistant', parts: [], calls: [{ id: `c${String(turn)}.${String(k)}`, tool: 'read', args: { path: 'a' } }, { id: `c${String(turn)}.${String(k + 1)}`, tool: 'read', args: { path: 'b' } }], source },
+    { role: 'tool', call: `c${String(turn)}.${String(k)}`, ok: true, parts: [{ type: 'text', text: 'one' }], source },
+    { role: 'tool', call: `c${String(turn)}.${String(k + 1)}`, ok: true, parts: [{ type: 'text', text: 'two' }], source },
+  ];
+  type Wire = { readonly role: string; readonly content?: unknown; readonly tool_call_id?: string; readonly tool_calls?: readonly { readonly id: string }[] };
+  const messagesOf = (sent: Sent): readonly Wire[] => sent.body['messages'] as readonly Wire[];
+  const asks = async (connection: Partial<Connection>, messages: Said[]) => connect({ protocol: 'openai', model: 'devstral-2', baseUrl: 'https://relay.example/v1', key: 'k', ...connection }, instant).model.ask(request(messages), new AbortController().signal, () => {});
+
+  it('every call has one of its own, the same with each question, and its result names it; other models keep the ids they had', async () => {
+    const sent = network([chat('ok', 'stop')]);
+    const first = [said('Go.'), ...step(1, 1), ...step(1, 3)];
+    const later = [...first, said('More.'), ...step(1, 11), ...step(11, 1), ...step(111, 1), ...step(1111, 35), ...step(1111, 1295)];
+    await asks({}, first);
+    await asks({}, later);
+    await asks({ model: 'm', baseUrl: 'https://api.mistral.ai/v1' }, first);
+    await asks({ model: 'm' }, first);
+    const ids = sent.map((one) => messagesOf(one).flatMap((message) => message.tool_calls?.map(({ id }) => id) ?? []));
+    const results = sent.map((one) => messagesOf(one).flatMap((message) => message.tool_call_id ?? []));
+    for (const id of [...ids[0]!, ...ids[1]!, ...ids[2]!]) expect(id).toMatch(/^[a-zA-Z0-9]{9}$/);
+    expect(new Set(ids[1]).size).toBe(14);
+    expect(results).toEqual(ids);
+    expect(ids[1]!.slice(0, 4)).toEqual(ids[0]);
+    expect(ids[2]).toEqual(ids[0]);
+    expect(ids[3]).toEqual(['c1_1', 'c1_2', 'c1_3', 'c1_4']);
+  });
+
+  it('the words of a block are its words, thinking told from text, and go back as they came', async () => {
+    const piece = (content: unknown, more: object = {}) => ({ data: { id: 'c1', choices: [{ index: 0, delta: { role: 'assistant', content, ...more }, finish_reason: null }] } });
+    const thinks = (text: string) => [{ type: 'thinking', thinking: [{ type: 'text', text }] }];
+    const sent = network([
+      sse([
+        piece(''),
+        piece(thinks('Two files ')),
+        piece(thinks('to read.')),
+        piece([{ type: 'text', text: 'I read ' }]),
+        piece('both.', { tool_calls: [{ index: 0, id: 'a1b2c3d4e', function: { name: 'read', arguments: '{"path":"a"}' } }] }),
+        { data: { id: 'c1', choices: [{ index: 0, delta: { content: '' }, finish_reason: 'tool_calls' }] } },
+        '[DONE]',
+      ]),
+      chat('ok', 'stop'),
+    ]);
+    const answer = (await asks({}, [said('Go.')])) as Extract<Awaited<ReturnType<typeof asks>>, { finish: string }>;
+    expect(answer).toMatchObject({ finish: 'calls', calls: [{ tool: 'read', args: { path: 'a' } }] });
+    expect(answer.said.map((part) => [part.type, 'text' in part ? part.text : ''])).toEqual([['think', 'Two files to read.'], ['text', 'I read both.']]);
+    await asks({}, [said('Go.'), { role: 'assistant', parts: answer.said, calls: [{ id: 'c1.1', tool: 'read', args: { path: 'a' } }], source }, { role: 'tool', call: 'c1.1', ok: true, parts: [{ type: 'text', text: 'one' }], source }]);
+    const back = messagesOf(sent[1]!).find((message) => message.role === 'assistant');
+    expect(back?.content).toEqual([{ type: 'thinking', thinking: [{ type: 'text', text: 'Two files to read.' }] }, { type: 'text', text: 'I read both.' }]);
+    expect(Object.keys(back ?? {}).sort()).toEqual(['content', 'role', 'tool_calls']);
+  });
+});
+
 describe('how long an answer may be', () => {
   const cutAt = (out: number): Reply => ({ parts: [{ type: 'think', think: 'Long thought' }], finish: 'truncated', usage: { inputOther: 5, output: out, inputCacheRead: 0, inputCacheCreation: 0 } });
   const fine: Reply = { parts: [{ type: 'text', text: 'ok' }] };

@@ -1,7 +1,7 @@
 /**
  * Thinking in a chat message, where the interface has no place for it: services put it in a field of their own, in a
- * list of details with what they signed or sealed, or in the text between tags. It is told from the text here, and goes
- * back the way it came.
+ * list of details with what they signed or sealed, in the text between tags, or in a block of the content. It is told
+ * from the text here, and goes back the way it came.
  */
 
 import type { StreamedMessagePart, ThinkPart } from '#/message';
@@ -146,4 +146,20 @@ export class TaggedThinking {
     if (words !== '') out.push({ type: 'think', think: words, field: this._tag });
     this._held = this._held.slice(length);
   }
+}
+
+/** What the field of a part says that came as a block of the content, beside the blocks of text. */
+export const BLOCK = 'thinking';
+/** The words of one as a block of the content again. */
+export const asBlock = (words: string): object => ({ type: BLOCK, [BLOCK]: [{ type: 'text', text: words }] });
+
+/** What the content of a message or of a piece of one says: a text, or a list of blocks. */
+export function saidIn(content: unknown, tags: TaggedThinking): StreamedMessagePart[] {
+  if (typeof content === 'string') return content === '' ? [] : tags.take(content);
+  if (!Array.isArray(content)) return [];
+  return (content as readonly ({ readonly type?: unknown; readonly text?: unknown; readonly thinking?: unknown } | null)[]).flatMap((block): StreamedMessagePart[] => {
+    if (block?.type !== BLOCK) return saidIn(textOf(block?.text), tags);
+    const words = Array.isArray(block.thinking) ? (block.thinking as readonly ({ readonly text?: unknown } | null)[]).map((one) => textOf(one?.text)).join('') : textOf(block.thinking);
+    return words === '' ? [] : [{ type: 'think', think: words, field: BLOCK }];
+  });
 }

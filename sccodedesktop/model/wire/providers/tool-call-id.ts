@@ -13,6 +13,15 @@ export function sanitizeToolCallId(id: string, maxLength?: number): string {
   return maxLength === undefined ? sanitized : sanitized.slice(0, maxLength);
 }
 
+/**
+ * A call's id in nine letters and digits, the only ones some services take: the turn and the call of `c<turn>.<k>` in
+ * four places each. No two calls have the same, and a call has the same with every question.
+ */
+export function toolCallIdOfNine(id: string): string {
+  const places = /^c(\d+)\.(\d+)$/.exec(id)?.slice(1).map((n) => Number(n).toString(36).padStart(4, '0'));
+  return places?.every((one) => one.length === 4) === true ? `c${places.join('')}` : sanitizeToolCallId(id, 64);
+}
+
 export function sanitizeOpenAIResponsesCallId(id: string, maxLength?: number): string {
   const [callId] = id.split('|', 1);
   return sanitizeToolCallId(callId ?? id, maxLength);

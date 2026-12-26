@@ -4,6 +4,7 @@ import type { ContentPart, Message, StreamedMessagePart, ToolCall } from '#/mess
 import {
   normalizeToolCallIdsForProvider,
   sanitizeToolCallId,
+  toolCallIdOfNine,
   type ToolCallIdPolicy,
 } from '#/providers/tool-call-id';
 import type {
@@ -41,7 +42,7 @@ import {
   signatureOf,
   type BufferedChatCompletionToolCall,
 } from './chat-completions-stream.ts';
-import { detailsIn, inTags, ReasoningDetails, TaggedThinking, thinkingOf, USUAL_FIELD, withTags } from './chat-reasoning.ts';
+import { asBlock, BLOCK, detailsIn, inTags, ReasoningDetails, saidIn, TaggedThinking, thinkingOf, USUAL_FIELD, withTags } from './chat-reasoning.ts';
 import {
   keepConfiguredHeaders,
   mergeRequestHeaders,
@@ -54,6 +55,9 @@ const OPENAI_CHAT_TOOL_CALL_ID_POLICY: ToolCallIdPolicy = {
   normalize: (id) => sanitizeToolCallId(id, 64),
   maxLength: 64,
 };
+const NINE_LETTERS: ToolCallIdPolicy = { normalize: toolCallIdOfNine };
+/** The family of models that refuses any other id, wherever it is served: by its own address, else by the name a gateway passes on. */
+const takesNineLetters = (baseUrl: string | undefined, model: string): boolean => /mistral\.ai/i.test(baseUrl ?? '') || /stral|xtral/i.test(model);
 
 export interface OpenAILegacyOptions {
   /**
@@ -118,6 +122,8 @@ function convertMessage(
   let cameIn: string | undefined;
   /** What of it stood in the text. */
   let tagged = '';
+  /** What of it was a block of the content. */
+  let block = '';
   let details: unknown[] | undefined;
   const nonThinkParts: ContentPart[] = [];
 
@@ -128,6 +134,10 @@ function convertMessage(
       if (part.think === '' && part.encrypted !== undefined) continue;
       if (inTags(part.field)) {
         tagged += withTags(part.field, part.think);
+        continue;
+      }
+      if (part.field === BLOCK) {
+        block += part.think;
         continue;
       }
       reasoningContent = (reasoningContent ?? '') + part.think;
@@ -185,6 +195,9 @@ function convertMessage(
         .filter((p): p is OpenAIContentPart => p !== null);
     }
   }
+
+  // One block before the rest: the services that have them refuse several.
+  if (block !== '') result.content = [asBlock(block) as OpenAIContentPart, ...(typeof result.content === 'string' ? [{ type: 'text' as const, text: result.content }] : (result.content ?? []))];
 
   if (message.name !== undefined) {
     result.name = message.name;
@@ -354,7 +367,7 @@ export class OpenAILegacyStreamedMessage implements StreamedMessage {
 
     if (message.content) {
       const tags = new TaggedThinking();
-      yield* [...tags.take(message.content), ...tags.rest()];
+      yield* [...saidIn(message.content, tags), ...tags.rest()];
     }
 
     if (message.tool_calls) {
@@ -418,8 +431,7 @@ export class OpenAILegacyStreamedMessage implements StreamedMessage {
         const detailed = details.add(delta, reasoning !== undefined);
         if (detailed !== undefined) yield detailed;
 
-        // text content
-        if (delta.content) yield* tags.take(delta.content);
+        yield* saidIn(delta.content, tags);
 
         // A refusal comes in a field of its own, with no text beside it.
         if (delta.refusal) {
@@ -532,7 +544,7 @@ export class OpenAILegacyChatProvider implements ChatProvider {
     if (systemText) {
       messages.push({ role: 'system', content: systemText });
     }
-    const normalizedHistory = normalizeToolCallIdsForProvider(history, OPENAI_CHAT_TOOL_CALL_ID_POLICY);
+    const normalizedHistory = normalizeToolCallIdsForProvider(history, takesNineLetters(this._baseUrl, this._model) ? NINE_LETTERS : OPENAI_CHAT_TOOL_CALL_ID_POLICY);
     // Only the service that signs is sent the word for a call it did not: others have no place for one.
     const signs = /googleapis\.com/i.test(this._baseUrl ?? '') && signsCalls(this._model);
     for (const msg of mediaAfterResults(normalizedHistory)) {
