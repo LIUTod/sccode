@@ -80,6 +80,9 @@ export function stateOf(summary: SessionSummary, waiting: Asking, unread: Readon
   return { dot: 'unread', label: summary.last === undefined || endedWell(summary.last) ? t('已完成，未读') : [endWord(summary.last), t('未读')].join(t('，')), word: t('未读') };
 }
 
+/** The dot of a session to choose: how it stands, or how it ended (`endedWell`). */
+export const dotOf = (summary: SessionSummary, waiting: Asking): string => stateOf(summary, waiting, new Set())?.dot ?? (endedWell(summary.last ?? {}) ? 'ok' : 'unread');
+
 /** How a run ended, in a word, or what it waits for. */
 export function outcomeOf(summary: SessionSummary, waiting: Asking): string {
   const stands = stateOf(summary, waiting, new Set());

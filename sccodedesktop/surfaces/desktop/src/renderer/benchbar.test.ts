@@ -647,3 +647,21 @@ describe('only the sessions of one kind are looked at on the stage, and the one 
     expect(all.at()).toBe(' BUTTON');
   }, LONG);
 });
+
+describe('how a session that is over stands, where one is chosen', () => {
+  it.each([
+    ['done', undefined, 'ok'],
+    ['done', 'written', 'unread'],
+    ['stopped', undefined, 'unread'],
+    ['cut', undefined, 'unread'],
+    ['budget', undefined, 'unread'],
+    ['failed', undefined, 'bad'],
+  ])('%s (left undone: %s): %s, in the list and before the words', async (state, left, dot) => {
+    const all = await drawn([summary('a', { last: { n: 1, by: 'person', state, at: '2026-12-26T01:00:00.000Z', ...(left === undefined ? {} : { left }) } })]);
+    expect(all.whoRows('', []).map((row) => row.to?.dot)).toEqual([dot]);
+    all.raise();
+    all.add('a');
+    await all.draw();
+    expect(all.$('.bar-one')!.querySelector('i')!.getAttribute('class')).toBe(`dot ${dot}`);
+  }, LONG);
+});

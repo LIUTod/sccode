@@ -11,7 +11,7 @@ import { flushSync } from 'react-dom';
 import { useWaiting } from './bench.ts';
 import { add, drop, dropFn, foot, FOOT, lower, othersOf, raise, says, setOnFn, stillThere, useBlind, whoRows, written } from './benchbar.ts';
 import { projectOf } from './belongs.ts';
-import { askingOf, stateOf } from './historyrows.ts';
+import { askingOf, dotOf } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { AddKey, InputWords, useInput, useSendKeys } from './input.tsx';
@@ -165,7 +165,7 @@ function Open() {
       <div className="bar-to">
         {named.map((one) => (
           <button key={one.id} type="button" className="bar-one" data-of={one.id} aria-label={t('移除 {name}', { name: called(one) })} title={called(one)} onMouseDown={(event) => event.preventDefault()} onClick={() => (drop(one.id), input.current?.focus())}>
-            <i className={`dot ${stateOf(one, asking, NONE)?.dot ?? 'ok'}`} aria-hidden="true" />
+            <i className={`dot ${dotOf(one, asking)}`} aria-hidden="true" />
             <span className="ell">{called(one)}</span>
             <Icon name="x" />
           </button>
@@ -221,7 +221,6 @@ function Open() {
     </div>
   );
 }
-const NONE: ReadonlySet<string> = new Set();
 
 export function BenchBar() {
   const on = foot.use((now) => now.on);

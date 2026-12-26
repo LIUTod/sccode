@@ -13,7 +13,7 @@ import { waitingRows } from './benchrows.ts';
 import { projectOf } from './belongs.ts';
 import { listsNow, runCommand } from './commands.ts';
 import { runFunction } from './finding.ts';
-import { askingOf, folderNames, outcomeOf, stateOf, type Asking } from './historyrows.ts';
+import { askingOf, dotOf, folderNames, outcomeOf, type Asking } from './historyrows.ts';
 import { phrase, t } from './i18n.ts';
 import type { Others } from './input.tsx';
 import { addFiles, filesOf, giveBack, typedIn } from './inputs.ts';
@@ -164,7 +164,7 @@ export function whoRows(query: string, chosen: readonly string[]): MentionRow[] 
     where: place(one),
     when: there.includes(one.id) ? outcomeOf(one, asking) : dayAndTime(one.updated),
     mention: { text: '', kind: 'session' },
-    to: { under, dot: stateOf(one, asking, new Set())?.dot ?? 'ok' },
+    to: { under, dot: dotOf(one, asking) },
   });
   return [
     ...there.flatMap((id) => free.filter((one) => one.id === id)).map((one) => row(one, t('发送给'))),
