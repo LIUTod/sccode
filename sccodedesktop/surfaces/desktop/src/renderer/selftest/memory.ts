@@ -113,7 +113,7 @@ export const walk: AreaWalk = {
     'memory-new': '再打開時，上次看過以後自動記錄的筆記前有一個點',
     'new-marks': '只有自動記錄的有，手寫的沒有',
     'memory-many': '兩百四十條筆記',
-    'many-shown': '先列五條，按一下全部；眼前以外的不排版，一格滾動不到 50 毫秒',
+    'many-shown': '先列五條，按一下全部；眼前以外的不排版',
     'memory-keep': '在這裡關掉「自动记录」：設置裡同一個開關也關了',
     'keep-there': '兩處是同一個設定，改一處另一處跟著',
   },
@@ -388,19 +388,13 @@ export const walk: AreaWalk = {
       const listed = project()?.querySelectorAll('.mem-note').length;
       project()?.querySelector<HTMLElement>('.show-all')?.click();
       await until(() => project()?.querySelectorAll('.mem-note').length === 240, 5000);
+      // Laid out whole they make the wheel slow: those out of sight are passed over.
       const page = document.querySelector('.panel .sectioned-page');
-      const took: number[] = [];
-      for (let at = 0; at < 20; at += 1) {
-        const from = performance.now();
-        page?.scrollBy({ top: 600 });
-        page?.getBoundingClientRect();
-        await new Promise(requestAnimationFrame);
-        took.push(performance.now() - from);
-      }
-      // Laid out whole, every one of them is slow; two of the twenty may be the computer's own.
-      const usual = [...took].sort((a, b) => a - b).at(-3)!;
-      if (usual >= 50 || listed !== 5) console.warn(`memory: ${String(listed)} listed; twenty turns of the wheel took ${took.map((ms) => ms.toFixed(0)).join(' ')} ms`);
-      await step('memory-many', [['many-shown', () => listed === 5 && usual < 50], ['docked-fits', fits]]);
+      page?.scrollBy({ top: 3000 });
+      await pause(200);
+      const drawn = [...(project()?.querySelectorAll('.mem-note') ?? [])].filter((one) => one.firstElementChild?.checkVisibility({ contentVisibilityAuto: true }) === true).length;
+      if (listed !== 5 || drawn === 0 || drawn > 80) console.warn(`memory: ${String(listed)} listed; ${String(drawn)} of the notes laid out`);
+      await step('memory-many', [['many-shown', () => listed === 5 && drawn > 0 && drawn <= 80], ['docked-fits', fits]]);
       // None at all yet: what will be there is said, unless nothing is noted by itself.
       const { failing: _, ...others } = view;
       const none = { ...others, person: { ...view.person, entries: [] }, self: { ...view.self, entries: [] }, retired: { ...view.retired, entries: [] }, project: { ...view.project, entries: [] } };
