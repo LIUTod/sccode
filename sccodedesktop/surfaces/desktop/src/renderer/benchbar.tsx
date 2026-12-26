@@ -15,7 +15,7 @@ import { askingOf, stateOf } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { AddKey, InputWords, useInput, useSendKeys } from './input.tsx';
-import { filesOf, setFiles, useDraft, useFiles } from './inputs.ts';
+import { filesOf, setFiles, useDraft, useFiles, useLeft } from './inputs.ts';
 import { letGo } from './attach.tsx';
 import type { MentionRow } from './mention.ts';
 import { MentionList } from './mentions.tsx';
@@ -55,14 +55,15 @@ const TAKEN = 'input, textarea, select, webview, [contenteditable="true"], [role
 
 /** Nothing is being written: what it is for, or how what was left there begins. */
 function Rest() {
-  const text = useDraft(FOOT, (kept) => kept.text.trim());
+  const left = useLeft(FOOT);
+  const text = useDraft(FOOT, ({ text, quotes = [], pastes = [] }) => [text, ...quotes.map((one) => one.text), ...pastes.map((one) => one.text)].map((one) => one.trim()).find((one) => one !== '')?.slice(0, 200));
   const files = useFiles(FOOT).length;
   return (
     <button type="button" className="bar-call" data-act="write" onClick={() => open(true)}>
-      {text !== '' || files > 0 ? (
+      {left ? (
         <>
           <span className="left-there">{t('草稿')}</span>
-          <span className="ell">{text === '' ? t('{n} 个附件', { n: files }) : text}</span>
+          {text === undefined && files === 0 ? null : <span className="ell">{text ?? t('{n} 个附件', { n: files })}</span>}
         </>
       ) : (
         t('输入 [@] 快速发送指令，[/] 使用功能')

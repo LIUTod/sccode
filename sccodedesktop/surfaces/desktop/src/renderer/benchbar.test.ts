@@ -521,3 +521,18 @@ describe('a goal for a session no tab has read', () => {
     expect([times, all.told('open').length]).toEqual([1, 2]);
   });
 });
+
+describe('the foot, a line again', () => {
+  it.each([
+    ['words', { text: 'half a word' }, '草稿half a word'],
+    ['a long text pasted alone', { text: '', pastes: [{ key: '1', text: 'the whole log\nand more' }] }, '草稿the whole log\nand more'],
+    ['a quote alone', { text: '', quotes: [{ text: 'as was said' }] }, '草稿as was said'],
+    ['a goal begun', { text: '', chip: { kind: 'goal' as const, name: '', goal: { turns: '10', tokens: '', minutes: '', auto: false } } }, '草稿'],
+    ['nothing', { text: '' }, '输入 @ 快速发送指令，/ 使用功能'],
+  ])('says what is left there: %s', async (_, draft, says) => {
+    const { draw, keepDraft, FOOT, $ } = await drawn([summary('a')]);
+    keepDraft(FOOT, draft);
+    await draw();
+    expect($('.bar-call')!.textContent).toBe(says);
+  }, LONG);
+});
