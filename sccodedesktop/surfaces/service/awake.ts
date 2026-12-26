@@ -109,7 +109,8 @@ export function keepAwake(setup: KeeperSetup): Keeper {
     its = undefined;
     if (was === undefined) return;
     was.stdin?.destroy();
-    was.kill();
+    // One that never started has no number: a signal to it would go to the service itself.
+    if (was.pid !== undefined) was.kill();
     log(`the computer may sleep again: ${why}`);
   };
   const hold = (how: Awake): void => {

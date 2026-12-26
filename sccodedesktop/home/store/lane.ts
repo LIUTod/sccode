@@ -19,11 +19,15 @@ export function behind(child: ChildProcess): void {
   }
 }
 
-const kill = (child: ChildProcess): void => void child.kill('SIGKILL');
+/**
+ * Ends a program at once. One that never started has no number: it is not there, or the system has no room for one more.
+ * Until it says so, a signal to it goes to number 0, which is this program itself and all in its group.
+ */
+export const endNow = (child: ChildProcess): void => void (child.pid !== undefined && child.kill('SIGKILL'));
 /** Ends a program with what it started: on Windows the git found on the PATH is mostly a small program in front of git itself (`tools.ts`, `gitAlone`). */
 export function endWhole(child: ChildProcess): void {
-  if (process.platform !== 'win32' || child.pid === undefined || child.exitCode !== null) return kill(child);
-  execFile(win32.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }, () => kill(child));
+  if (process.platform !== 'win32' || child.pid === undefined || child.exitCode !== null) return endNow(child);
+  execFile(win32.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }, () => endNow(child));
 }
 
 /**
@@ -34,7 +38,7 @@ export const oneThread = (folder: string): readonly string[] => (process.platfor
 
 /** The programs at work for one look. `ends`: how one of them is ended. */
 export class Round {
-  constructor(ends: (child: ChildProcess) => void = kill) {
+  constructor(ends: (child: ChildProcess) => void = endNow) {
     this.#ends = ends;
   }
   readonly #ends: (child: ChildProcess) => void;

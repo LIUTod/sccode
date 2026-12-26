@@ -15,7 +15,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { Home } from './home.ts';
-import { behind, restsFor, tookTooLong } from './lane.ts';
+import { behind, endNow, restsFor, tookTooLong } from './lane.ts';
 import { linksIn, nestedOf, passingBy, STAGED } from './nested.ts';
 import { EMPTY_TO_GIT, gitAlone, LONG_PATHS } from './tools.ts';
 
@@ -209,7 +209,7 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
       let late = false;
       const timer = setTimeout(() => {
         late = true;
-        child.kill('SIGKILL');
+        endNow(child);
       }, longestMs);
       child.on('error', (error) => (clearTimeout(timer), done({ code: null, out, err: error.message })));
       child.on('close', (code) => {

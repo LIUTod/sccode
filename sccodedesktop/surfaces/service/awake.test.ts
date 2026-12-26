@@ -41,7 +41,7 @@ function kept(more: Partial<KeeperSetup> = {}) {
     everyMs: 40,
     onMains: async () => ((now.looked += 1), now.mains),
     start: (command, args) => {
-      const child = Object.assign(new EventEmitter(), { stdin: null, unref: () => undefined, kill: () => ((one.alive = false), true) }) as unknown as ChildProcess;
+      const child = Object.assign(new EventEmitter(), { pid: 1000, stdin: null, unref: () => undefined, kill: () => ((one.alive = false), true) }) as unknown as ChildProcess;
       const one = { command, args, alive: true, child };
       started.push(one);
       return child;

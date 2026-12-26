@@ -33,7 +33,7 @@ import type { Environment, Lost } from '@sccode/hands';
 // By itself: the desktop's main process has this file too, and takes in none of the hands.
 import { holdsKeys, keysUnder } from '@sccode/hands/secrets';
 import type { SnapshotFact } from '@sccode/home/format';
-import { behind, EMPTY_TO_GIT, enter, gitAlone, linksIn, linkText, LONG_PATHS, nestedOf, onDisk, oneCase, oneThread, passingBy, restsFor, Round, sameLetters, STAGED, tookTooLong, wasInTime } from '@sccode/home/store';
+import { behind, EMPTY_TO_GIT, endNow, enter, gitAlone, linksIn, linkText, LONG_PATHS, nestedOf, onDisk, oneCase, oneThread, passingBy, restsFor, Round, sameLetters, STAGED, tookTooLong, wasInTime } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 
 import { INSTRUCTION_NAMES, instructedIn } from './instructed.ts';
@@ -408,7 +408,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
       behind(child);
       running.add(child);
       round?.add(child);
-      const timer = round === undefined ? setTimeout(() => child.kill('SIGKILL'), ASKED_MS) : undefined;
+      const timer = round === undefined ? setTimeout(() => endNow(child), ASKED_MS) : undefined;
       child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
       child.stderr.on('data', (chunk: Buffer) => (err += chunk.toString('utf8')));
       child.stdin.on('error', () => {});
@@ -877,7 +877,7 @@ export function openSnapshots(store: string, project: string, { folders = () => 
     async close() {
       closed = true;
       const over = [...running].map((child) => new Promise<void>((done) => child.once('close', () => done())));
-      for (const child of running) child.kill('SIGKILL');
+      for (const child of running) endNow(child);
       if (over.length > 0) await Promise.race([Promise.all(over), new Promise((done) => setTimeout(done, ENDING_MS).unref())]);
     },
     async glance() {
