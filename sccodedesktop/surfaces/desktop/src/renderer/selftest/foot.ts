@@ -26,7 +26,7 @@ const rows = (): string[] => all('.bar .fn-item').map((one) => one.querySelector
 
 export const walk: AreaWalk = {
   titles: {
-    'foot-rest': '工作台底部：一句提示', 'rest-there': '在正中，寫着 @ 和 /', 'rest-clear': '不壓着最後一行內容',
+    'foot-rest': '工作台底部：一句提示', 'rest-there': '在正中，寫着 @ 和 /', 'rest-clear': '不壓着最後一行內容', 'rest-keys': '用鍵盤走到的那一行不停在它後面',
     'foot-typed': '在工作台上直接按 @：長成輸入，列出會話', 'typed-first': '按下的那個字沒有丟', 'typed-rows': '台上的會話在前，寫着狀態', 'typed-keys': '光標在輸入裡',
     'foot-chosen': '選了一個', 'chosen-one': '它在輸入前面，@ 不留在字裡', 'chosen-card': '它的卡片有邊', 'chosen-says': '空着的輸入寫着會怎樣加入',
     'foot-sent': '發出去：不用打開會話', 'sent-there': '那個會話收到了', 'sent-here': '還在工作台，輸入清空，選好的還在', 'sent-tabs': '沒有多開標籤',
@@ -74,8 +74,15 @@ export const walk: AreaWalk = {
     scroller.scrollTop = scroller.scrollHeight;
     await pause(100);
     const clear = Math.max(...all('.b-below > .b-box').map((one) => one.getBoundingClientRect().bottom)) <= call.top;
+    // As the Tab key goes on to it: brought into sight no further than it must be.
     scroller.scrollTop = 0;
-    await step('foot-rest', [['rest-there', () => Math.abs((call.left + call.right) / 2 - (page.left + page.right) / 2) < 1 && /@/.test(words('.bar-call')) && /\//.test(words('.bar-call'))], ['rest-clear', () => clear], ['all-in-line', () => aligned('.bench-bar')]]);
+    const under = all('.b-below button').find((one) => one.getBoundingClientRect().bottom > call.top + 8);
+    under?.focus();
+    await pause(300);
+    const seen = under !== undefined && scroller.scrollTop > 0 && under.getBoundingClientRect().bottom <= call.top;
+    under?.blur();
+    scroller.scrollTop = 0;
+    await step('foot-rest', [['rest-there', () => Math.abs((call.left + call.right) / 2 - (page.left + page.right) / 2) < 1 && /@/.test(words('.bar-call')) && /\//.test(words('.bar-call'))], ['rest-clear', () => clear], ['rest-keys', () => seen], ['all-in-line', () => aligned('.bench-bar')]]);
 
     (document.activeElement as HTMLElement | null)?.blur();
     // The key as the system gives it, so that its letter goes where the keys are by then.

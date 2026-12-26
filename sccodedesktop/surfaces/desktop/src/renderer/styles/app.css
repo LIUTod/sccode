@@ -729,7 +729,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .search:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
 
 /* Groups of rows under a name: the workbench's, a window's */
-.overview { padding: calc(var(--tools-h) + 24px) var(--gutter) calc(var(--composer-h) + 32px); }
+.overview { padding: calc(var(--tools-h) + 24px) var(--gutter) calc(var(--composer-h) + 32px); scroll-padding-block: calc(var(--tools-h) + 16px) calc(var(--composer-h) + 24px); }
 .stack { display: grid; gap: 24px; align-content: start; min-width: 0; }
 .stack:empty { display: none; }
 .sec { display: grid; gap: 8px; align-content: start; min-width: 0; }
