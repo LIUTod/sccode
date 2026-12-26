@@ -1,4 +1,4 @@
-// For the terminals' walk: a full-screen program to be used by the agent and the person, a page of colours, and a program that says which keys reach it.
+// For the terminals' walks: a full-screen program to be used by the agent and the person, a page of colours, a program that says which keys reach it, and one that fills its screen with a frame.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -61,9 +61,37 @@ process.on('SIGINT', () => {
 console.log('waiting for keys');
 `;
 
+const FRAME = `// Fills its screen with a frame, a line of text in each row, and says its size and how often that changed; q ends it.
+const { stdin, stdout } = process;
+let changed = 0;
+const draw = () => {
+  const { columns, rows } = stdout;
+  const row = (text, wide) => '│' + text + ' '.repeat(Math.max(0, columns - 2 - wide)) + '│';
+  const size = ' ' + columns + ' x ' + rows + ', changed ' + changed;
+  const lines = Array.from({ length: Math.max(0, rows - 3) }, (_, n) => {
+    const number = String(n + 1).padStart(3);
+    return row(' ' + number + '  \\x1b[32m✓\\x1b[0m 读取 orders.ts', 22);
+  });
+  stdout.write('\\x1b[H\\x1b[2J' + ['┌' + '─'.repeat(columns - 2) + '┐', row(size, size.length), ...lines, '└' + '─'.repeat(columns - 2) + '┘'].join('\\r\\n'));
+};
+stdin.setRawMode(true);
+stdout.write('\\x1b[?1049h\\x1b[?25l');
+stdout.on('resize', () => {
+  changed += 1;
+  draw();
+});
+draw();
+stdin.on('data', (data) => {
+  if (data.toString() !== 'q') return;
+  stdout.write('\\x1b[?1049l\\x1b[?25h');
+  process.exit(0);
+});
+`;
+
 export default async ({ project }) => {
   mkdirSync(join(project, 'tools'), { recursive: true });
   writeFileSync(join(project, 'tools', 'review.mjs'), REVIEW);
   writeFileSync(join(project, 'tools', 'colours.mjs'), COLOURS);
   writeFileSync(join(project, 'tools', 'keys.mjs'), KEYS);
+  writeFileSync(join(project, 'tools', 'frame.mjs'), FRAME);
 };

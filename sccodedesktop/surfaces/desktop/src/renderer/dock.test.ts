@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { atRight, DOCK_LEAST, DOCK_WIDTH, docks, dockWidth, folded, marksOf, namesFit, openAt, putAt, putDown, roomToDock, speaks, standsAt, takenFrom, waits, type Held } from './dock.ts';
+import { atRight, DOCK_LEAST, DOCK_WIDTH, docks, dockWidth, fillsPage, folded, marksOf, namesFit, openAt, putAt, putDown, roomToDock, speaks, standsAt, takenFrom, waits, type Held } from './dock.ts';
 import type { Tool } from './store.ts';
 
 describe('a small window docked at the right (prototype 1.10)', () => {
@@ -23,6 +23,12 @@ describe('a small window docked at the right (prototype 1.10)', () => {
   it('only what is open in the session and looked at while talking may stand there', () => {
     const tools: Tool[] = ['changes', 'turns', 'members', 'browser', 'terminal', 'files', 'budget', 'jobs', 'memory', 'grown', 'skills', 'tasks', 'usage', 'sessions', 'settings', 'projects'];
     expect(tools.filter(docks)).toEqual(['changes', 'members', 'browser', 'terminal', 'files', 'jobs']);
+  });
+});
+
+describe('a window that has the page to itself', () => {
+  it('is one that is a screen of its own, and only enlarged', () => {
+    expect([undefined, { tool: 'terminal', full: false } as const, { tool: 'terminal', full: true } as const, { tool: 'changes', full: true } as const].map(fillsPage)).toEqual([false, false, true, false]);
   });
 });
 

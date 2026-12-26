@@ -60,6 +60,7 @@
 /* The row: everyone's in one, numbered; it scrolls when there are many, fading out at the side where there is more,
    and adding one stays in reach. */
 .ttabs { display: flex; align-items: center; gap: 2px; padding: 6px 8px 6px 4px; flex: none; box-shadow: 0 1px 0 var(--edge); }
+.ttabs.in-head { flex: 1; min-width: 0; padding: 0; box-shadow: none; }
 .ttab-list { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .ttab-list::-webkit-scrollbar { display: none; }
 .ttab-list.more-before { --before: 28px; }
@@ -86,12 +87,12 @@
 /* Something in it not seen yet: the page or terminal itself, or only what it printed. */
 .fresh { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
 .fresh.printed { background: var(--fg-3); }
-.terminal .dot { width: 6px; height: 6px; }
+:is(.terminal, .ttab) .dot { width: 6px; height: 6px; }
 /* It takes the room of the one that rests, so the name beside it stays; and for the first 150ms it looks like that one:
    a command that is over by then changes nothing in the row. */
-.terminal .dot.running { width: 10px; height: 10px; margin: -2px; border-width: 1.5px; animation: turn 0.8s steps(16) infinite, resting 1ms linear 150ms backwards; }
+:is(.terminal, .ttab) .dot.running { width: 10px; height: 10px; margin: -2px; border-width: 1.5px; animation: turn 0.8s steps(16) infinite, resting 1ms linear 150ms backwards; }
 @keyframes resting { from { transform: scale(0.6); border-color: var(--fg-3); background: var(--fg-3); } }
-.terminal .dot.idle { background: var(--fg-3); }
+:is(.terminal, .ttab) .dot.idle { background: var(--fg-3); }
 /* Closing one: over the end of its tab when the pointer or the keys are on it. */
 .ttab .x { position: absolute; right: 2px; top: 2px; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-chip); color: var(--fg-2); background: color-mix(in srgb, var(--mat-sheet) 86%, var(--fg-3)); opacity: 0; pointer-events: none; transition: opacity var(--t-press) linear; }
 .ttab .x svg { width: 12px; height: 12px; }
@@ -105,6 +106,7 @@
 .telsewhere > svg { width: 14px; height: 14px; flex: none; color: var(--accent); }
 .telsewhere span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .telsewhere .btn { flex: none; height: 24px; padding: 0 10px; border-radius: var(--r-chip); font-size: 12px; }
+.telsewhere.in-foot { flex: 0 1 auto; min-width: 0; height: var(--h-s); margin: 0; padding-right: 2px; }
 .tfacts .reading .dot { background: var(--accent); }
 
 /* One line of facts: whose, shut in or not, what is in front; at the end what the agent does with it now. */
@@ -183,6 +185,10 @@
 .tfoot span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tfoot span + .hand { margin-left: auto; flex: none; }
 
+/* With the page to itself, both are in the line at its foot; the agent's line comes first where there is not room for all. */
+.terminal.fills :is(.tfacts, .tfoot) { flex: 0 1 auto; min-width: 0; min-height: 0; padding: 0; }
+.terminal.fills .fact:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 /* Those that ended with the service: what each was, its folder, and the way to one there again. */
 .tended { flex: none; margin: 4px; padding: 4px 4px 4px 8px; border-radius: var(--r-well); background: var(--sunk); font-size: 12px; color: var(--fg-3); }
 .tended :is(header, li) { display: flex; align-items: center; gap: 12px; min-height: var(--h-s); }
@@ -213,10 +219,16 @@
   .tscreens.two .split-bar { grid-column: 2; grid-row: 1; }
   .tscreens.two .split-bar + .tscreen { grid-column: 2; grid-row: 2; }
 }
+@container terminal (max-width: 1000px) {
+  .terminal.fills .tfoot { display: none; }
+}
+@container terminal (max-width: 640px) {
+  .line-said:not(:empty) ~ .tfacts { display: none; }
+}
 @container terminal (max-width: 420px) {
   .tfoot span + .hand { display: none; }
   .ttab [role="tab"] { max-width: 170px; padding: 0 8px; gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sel-pop, .tfind, .tconfirm, .tmenu, .terminal .dot.running { animation: none; }
+  .sel-pop, .tfind, .tconfirm, .tmenu, :is(.terminal, .ttab) .dot.running { animation: none; }
 }

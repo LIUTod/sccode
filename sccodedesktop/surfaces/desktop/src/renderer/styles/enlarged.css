@@ -1,0 +1,25 @@
+/* A window that has the page to itself (`enlarged.tsx`): 8 round it. The tools, the conversation and the input keep
+   their place and their size behind it. */
+.stage[data-fills] { padding: 8px 0; }
+.stage[data-fills] > .panel { margin: 0 8px; }
+.tools:has(+ .stage[data-fills]), .stage[data-fills] ~ .composer { visibility: hidden; }
+.stage[data-fills]:not([data-say]) ~ .composer:not(:has(.capsule.wait)) .todo-fold { visibility: hidden; }
+.stage[data-fills] ~ .notices { top: 64px; }
+
+/* The input over it, 8 above the line at its foot: asked for, or with something in it that waits for the person. */
+.stage[data-say] ~ .composer, .stage[data-fills] ~ .composer:has(.capsule.wait) { bottom: 44px; z-index: 7; visibility: visible; animation: say-in var(--t-slide) var(--ease-out); }
+@keyframes say-in { from { opacity: 0; transform: translateY(16px); } }
+
+/* One row for its name, its tabs and its keys. */
+.head-row { flex: 1; min-width: 0; display: flex; margin-left: 8px; font-weight: 400; }
+.panel-head:has(> .head-row) > .panel-title { flex: none; }
+
+/* What the agent does, what is known, what can be pressed: as high with a turn under way as without. */
+.line-foot { display: flex; align-items: center; gap: 12px; flex: none; height: 40px; padding: 0 8px 0 12px; font-size: 13px; }
+.line-said { flex: 1 1 0; min-width: 0; margin-left: -8px; }
+.line-said:empty { display: none; }
+.line-keys { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-fills] ~ .composer { animation: none; }
+}

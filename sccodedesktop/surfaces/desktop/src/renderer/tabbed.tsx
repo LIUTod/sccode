@@ -5,6 +5,7 @@
 
 import { useLayoutEffect, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 
+import { useFills } from './enlarged.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 
@@ -28,10 +29,11 @@ export function Follow({ pinned, kept, onPin }: { readonly pinned: boolean; read
   );
 }
 
-/** The agent is at work in another than the one shown. */
+/** The agent is at work in another than the one shown. Where the window has the page to itself it is said at the foot: what is shown stays as large. */
 export function Elsewhere({ children, onGo }: { readonly children: ReactNode; readonly onGo: () => void }) {
+  const fills = useFills();
   return (
-    <div className="telsewhere" role="status">
+    <div className={fills ? 'telsewhere in-foot' : 'telsewhere'} role="status">
       <Icon name="pointer" />
       <span>{children}</span>
       <button type="button" className="btn primary" onClick={onGo}>

@@ -10,7 +10,8 @@ import { createPortal } from 'react-dom';
 import { Caught } from './caught.tsx';
 import { Empty } from './controls.tsx';
 import { extending } from './extending.ts';
-import { atRight, docks, dockWidth, roomToDock, waits, wide } from './dock.ts';
+import { atRight, docks, dockWidth, fillsPage, roomToDock, waits, wide } from './dock.ts';
+import { HeadRow, putAway } from './enlarged.tsx';
 import { Icon } from './icons.tsx';
 import { phrase, t } from './i18n.ts';
 import { Members } from './members.tsx';
@@ -129,8 +130,12 @@ export function SmallWindow() {
   const box = useRef<HTMLElement>(null);
   /** Held at the right edge: let go there, it docks. */
   const [aimed, setAimed] = useState(false);
+  /** The place for the tabs in the head, while the window has the page to itself. */
+  const [row, setRow] = useState<HTMLElement | null>(null);
   if (panel === undefined) return null;
   const large = wide(panel.tool);
+  const fills = fillsPage(panel);
+  const shrink = fills ? t('缩小（Esc）') : t('缩小');
 
   const drag = (event: React.PointerEvent<HTMLElement>): void => {
     const element = box.current;
@@ -186,22 +191,25 @@ export function SmallWindow() {
     <section ref={box} className={`panel ${large ? 'wide' : `at-${corner}`} is-${panel.tool}`} aria-label={t(TITLES[panel.tool])}>
       <header className="panel-head" title={large ? t('双击放大') : t('拖动移动位置，双击放大')} onPointerDown={drag} onDoubleClick={(event) => (event.target as HTMLElement).closest('button') === null && morph(() => actions.toggleFull())}>
         <span className="panel-title">{t(TITLES[panel.tool])}</span>
+        {fills ? <div className="head-row" ref={setRow} /> : null}
         <HeadExtra tool={panel.tool} />
         {docks(panel.tool) ? (
           <button type="button" className="icon" data-act="dock" aria-label={t('侧边打开')} title={t('侧边打开，也可拖动标题栏到窗口右边')} onClick={() => dockSmallWindow()}>
             <Icon name="dock" />
           </button>
         ) : null}
-        <button type="button" className="icon" data-act="full" aria-label={panel.full ? t('缩小') : t('放大')} title={panel.full ? t('缩小') : t('放大')} onClick={() => morph(() => actions.toggleFull())}>
+        <button type="button" className="icon" data-act="full" aria-label={panel.full ? t('缩小') : t('放大')} title={panel.full ? shrink : t('放大')} onClick={() => morph(() => actions.toggleFull())}>
           <Icon name={panel.full ? 'shrink' : 'grow'} />
         </button>
         <Suspend tool={panel.tool} onPress={suspendSmallWindow} />
-        <button type="button" className="icon" data-act="close" aria-label={t('关闭')} title={t('关闭（Esc）')} onClick={() => closeSmallWindow()}>
+        <button type="button" className="icon" data-act="close" aria-label={t('关闭')} title={fills ? t('关闭') : t('关闭（Esc）')} onClick={() => closeSmallWindow()}>
           <Icon name="x" />
         </button>
       </header>
       <div className="panel-body soft-end">
-        <Body panel={panel} />
+        <HeadRow.Provider value={fills ? row : undefined}>
+          <Body panel={panel} />
+        </HeadRow.Provider>
       </div>
       {aimed && page !== null
         ? createPortal(
@@ -275,6 +283,12 @@ function suspendSmallWindow(): void {
 export function closeSmallWindow(): void {
   const open = getState().panels[getState().active];
   if (open !== undefined) morph(() => actions.closePanel(), undefined, open.tool);
+}
+
+/** Escape: one that has the page to itself gives back what stands over it, then the page; any other is closed. */
+export function escapeSmallWindow(): void {
+  if (!fillsPage(getState().panels[getState().active])) closeSmallWindow();
+  else if (!putAway()) morph(() => actions.toggleFull());
 }
 
 /** Narrower than this, a small window covers the conversation whole. */

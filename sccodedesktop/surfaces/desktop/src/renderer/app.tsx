@@ -27,11 +27,12 @@ import { HANDOFF, metersOf, nearly, percent, seconds, tokens } from './meters.ts
 import { useReadingsRoom } from './readingsroom.ts';
 import { useBrowser, type BrowserView } from './pages.ts';
 import { stopsFirst } from './ownrun.ts';
-import { closeSmallWindow, SmallWindow, toggleSmallWindow } from './panels.tsx';
+import { escapeSmallWindow, SmallWindow, toggleSmallWindow } from './panels.tsx';
 import { useNews } from './requests.ts';
 import { Removing } from './removing.tsx';
 import { Renaming, tabRenamed } from './renaming.tsx';
-import { wide } from './dock.ts';
+import { fillsPage, wide } from './dock.ts';
+import { over } from './enlarged.tsx';
 import { Named } from './named.tsx';
 import { SideDock } from './sidedock.tsx';
 import { sessionsKey } from './sessionsview.ts';
@@ -682,10 +683,12 @@ function Tools() {
 function Stage() {
   const active = useStore((state) => state.active);
   const full = useStore((state) => state.panels[state.active]?.full ?? false);
+  const fills = useStore((state) => fillsPage(state.panels[state.active]));
+  const say = over.use((now) => now.shown === 'input') && fills;
   /** On which side the session's small window is: the conversation stands beside it where there is room (`styles/beside.css`). */
   const beside = useStore(({ active, panels, corner }) => (active === BENCH || panels[active] === undefined || panels[active].full || wide(panels[active].tool) ? undefined : corner.endsWith('l') ? 'left' : 'right'));
   return (
-    <main className={`stage${full ? ' full' : ''}`} data-beside={beside}>
+    <main className={`stage${full ? ' full' : ''}`} data-beside={beside} data-fills={fills ? '' : undefined} data-say={say ? '' : undefined}>
       <SmallWindow />
       <Caught key={active} page>{active === BENCH ? <Workbench /> : <Conversation id={active} />}</Caught>
     </main>
@@ -727,7 +730,7 @@ export function App() {
         lastEscape = performance.now();
         if (state.pop !== undefined) actions.setPop(undefined);
         else if (closeFind(state.active) || closeAside(state.active)) event.preventDefault();
-        else if (state.panels[state.active] !== undefined) closeSmallWindow();
+        else if (state.panels[state.active] !== undefined) escapeSmallWindow();
         else if (cardShown() !== undefined) {
           // Something waits in the input: Escape says no to a key, skips a question.
           const card = cardShown()!;

@@ -333,6 +333,8 @@ export const EN: Readonly<Record<string, string>> = {
   命令行: 'Shell',
   代理: 'Proxy',
   缩小: 'Shrink',
+  '缩小（Esc）': 'Shrink (Esc)',
+  发送指令: 'Send instructions',
   放大: 'Enlarge',
   关闭: 'Close',
   '关闭（Esc）': 'Close (Esc)',

@@ -5,9 +5,10 @@
  * the button over the screen gives it back.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { bridge } from '../bridge.ts';
+import { LineFoot, showInput, Tabs, useFills } from '../enlarged.tsx';
 import { engine } from '../engines.ts';
 import type { TerminalEngine } from '../engines/terminal.ts';
 import { PathName } from '../filechange.tsx';
@@ -17,6 +18,7 @@ import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { usePrefs } from '../prefs.ts';
 import { focusInput } from '../inputs.ts';
+import { showConversation } from '../panels.tsx';
 import { getState, useStore } from '../store.ts';
 import { Elsewhere, Follow, middleCloses, More } from '../tabbed.tsx';
 import { selectedLines } from '../termkeys.ts';
@@ -61,6 +63,7 @@ export function TerminalWindow({ session, project }: { readonly session: string;
   const [renaming, setRenaming] = useState<string | undefined>();
   const root = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
+  const fills = useFills();
   const view = useRef<TermView | undefined>(undefined);
   const secondView = useRef<TermView | undefined>(undefined);
   const here = useMemo(() => (named === undefined ? NONE : all.filter((one) => one.project === named)), [all, named]);
@@ -153,8 +156,10 @@ export function TerminalWindow({ session, project }: { readonly session: string;
     setLayer('menu');
   };
 
+  /** Out of the screen: to the input, or to the tab where the input is out of sight. */
+  const leave = (): void => (fills ? row.current?.querySelector<HTMLElement>('.ttab.on [role="tab"]')?.focus() : focusInput());
   const key: ViewSetup['key'] = (pressed) => {
-    if (pressed === 'leave') return focusInput();
+    if (pressed === 'leave') return leave();
     if (typeof pressed === 'object') {
       const one = here[pressed.tab - 1];
       if (one !== undefined) go(one, true);
@@ -190,8 +195,14 @@ export function TerminalWindow({ session, project }: { readonly session: string;
     focusSoon.current = true;
   };
   const ended = <Ended session={session} project={named} onAgain={(one) => void again(one)} />;
+  const facts = shown === undefined ? null : <Facts one={shown} session={session} />;
+  const foot = <Foot one={shown} link={link} />;
+  const other =
+    elsewhere === undefined ? undefined : (
+      <Elsewhere onGo={() => go(elsewhere, false)}>{elsewhere.using === 'typing' ? t('Agent 正在 {n} 号终端输入', { n: elsewhere.n }) : t('Agent 正在使用 {n} 号终端', { n: elsewhere.n })}</Elsewhere>
+    );
   return (
-    <div className="terminal" ref={root} onKeyDown={escape}>
+    <div className={fills ? 'terminal fills' : 'terminal'} ref={root} onKeyDown={escape}>
       {nothing ? (
         <>
           {ended}
@@ -206,18 +217,16 @@ export function TerminalWindow({ session, project }: { readonly session: string;
         </>
       ) : (
         <>
-          <div className="ttabs">
+          <Tabs>
             <Row list={row} terminals={here} session={session} shown={shown?.id} beside={beside?.id} pinned={front?.pinned === true} renaming={renaming} onGo={go} onStep={step} onClose={close} onRename={setRenaming} onNamed={back} />
             <button type="button" className="icon" data-act="new" aria-label={t('新终端')} title={`${t('新终端')} (${KEYS.new})`} onClick={() => void open()}>
               <Icon name="plus" />
             </button>
             <More list={row} count={here.length} title={t('更多')} open={layer === 'menu'} onOpen={() => (layer === 'menu' ? setLayer(undefined) : menu())} />
-          </div>
+          </Tabs>
           {ended}
-          {elsewhere === undefined ? null : (
-            <Elsewhere onGo={() => go(elsewhere, false)}>{elsewhere.using === 'typing' ? t('Agent 正在 {n} 号终端输入', { n: elsewhere.n }) : t('Agent 正在使用 {n} 号终端', { n: elsewhere.n })}</Elsewhere>
-          )}
-          {shown === undefined ? null : <Facts one={shown} session={session} />}
+          {fills ? null : other}
+          {fills ? null : facts}
           <div className={`tscreens${beside === undefined ? '' : ' two'}`}>
             <Screen
               one={shown}
@@ -228,6 +237,7 @@ export function TerminalWindow({ session, project }: { readonly session: string;
               onDone={back}
               onMenu={menu}
               onLink={setLink}
+              onLeave={leave}
               into={into}
               covered={layer === 'menu' || asking !== undefined}
             />
@@ -243,15 +253,17 @@ export function TerminalWindow({ session, project }: { readonly session: string;
                     {t('关闭分屏')}
                   </button>
                 </div>
-                <Screen beside one={beside} session={session} view={secondView} finding={false} onKey={besideKey} onDone={back} onMenu={menu} onLink={setLink} into={into} covered={layer === 'menu'} />
+                <Screen beside one={beside} session={session} view={secondView} finding={false} onKey={besideKey} onDone={back} onMenu={menu} onLink={setLink} onLeave={leave} into={into} covered={layer === 'menu'} />
               </>
             )}
           </div>
-          <Foot one={shown} link={link} />
+          {fills ? null : foot}
           {layer === 'menu' && shown !== undefined ? (
             <Menu
               one={shown}
               at={menuAt}
+              row={row}
+              fills={fills}
               terminals={here}
               session={session}
               pinned={front?.pinned === true}
@@ -267,7 +279,7 @@ export function TerminalWindow({ session, project }: { readonly session: string;
           ) : null}
           {asking === undefined ? null : (
             <Confirm
-              at={root.current?.querySelector(`.ttab[data-n="${String(asking.n)}"]`) ?? root.current!}
+              at={row.current?.querySelector(`.ttab[data-n="${String(asking.n)}"]`) ?? root.current!}
               title={t('关闭 {n} 号终端？', { n: asking.n })}
               text={`${t('前台程序 {program} 仍在运行，关闭终端将结束该程序。', { program: asking.name })}${asking.by === 'agent' ? t('由 Agent 打开的终端，会话关闭时也会结束。') : ''}`}
               yes={t('关闭终端')}
@@ -277,6 +289,16 @@ export function TerminalWindow({ session, project }: { readonly session: string;
           )}
         </>
       )}
+      {fills ? (
+        <LineFoot session={session} onLine={showConversation}>
+          {other ?? (
+            <>
+              {facts}
+              {nothing ? null : foot}
+            </>
+          )}
+        </LineFoot>
+      ) : null}
     </div>
   );
 }
@@ -485,14 +507,16 @@ function Foot({ one, link }: { readonly one: TerminalView | undefined; readonly 
 // ---------- the screen
 
 /** The words selected, handed to the input as a file named by where they are from. */
-function handOn(one: TerminalView, view: TermView | undefined): void {
+function handOn(one: TerminalView, view: TermView | undefined, fills: boolean): void {
   const chosen = view === undefined ? undefined : selectedLines(view.term.getSelection());
   if (view === undefined || chosen === undefined) return;
   hand(`${t('终端 {n} · {name} · {lines} 行', { n: one.n, name: one.name, lines: chosen.lines })}.txt`, `${chosen.text}\n`);
   view.term.clearSelection();
+  // Seen where it went, also where the input is out of sight.
+  if (fills) showInput();
 }
 
-function Screen({ one, session, view, beside = false, finding, covered, onKey, onDone, onMenu, onLink, into }: {
+function Screen({ one, session, view, beside = false, finding, covered, onKey, onDone, onMenu, onLink, onLeave, into }: {
   readonly one: TerminalView | undefined;
   readonly session: string;
   readonly view: { current: TermView | undefined };
@@ -505,9 +529,11 @@ function Screen({ one, session, view, beside = false, finding, covered, onKey, o
   readonly onDone: () => void;
   readonly onMenu: (at: { readonly x: number; readonly y: number }) => void;
   readonly onLink: (over: boolean) => void;
+  readonly onLeave: () => void;
   readonly into: { current: boolean };
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const fills = useFills();
   const size = terms.use((now) => now.kept.size);
   const { theme, accent } = usePrefs();
   const [drawing, setDrawing] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -595,7 +621,7 @@ function Screen({ one, session, view, beside = false, finding, covered, onKey, o
 
   const chosen = selected === undefined || finding || covered ? undefined : selectedLines(selected.text);
   const add = (): void => {
-    if (one !== undefined) handOn(one, view.current);
+    if (one !== undefined) handOn(one, view.current, fills);
   };
   const press = (event: React.MouseEvent): void => {
     event.preventDefault();
@@ -623,8 +649,8 @@ function Screen({ one, session, view, beside = false, finding, covered, onKey, o
           className="btn quiet small handback"
           onClick={() => {
             terminals.giveBack(one.id);
-            // Out of it: the next key would take it over again.
-            focusInput();
+            // The next key in it would take it over again.
+            onLeave();
           }}
         >
           {t('交还给 Agent')}
@@ -715,6 +741,8 @@ function Find({ found, onFind, onDone }: { readonly found: { readonly at: number
 function Menu(props: {
   readonly one: TerminalView;
   readonly at: { readonly x: number; readonly y: number } | undefined;
+  readonly row: RefObject<HTMLDivElement | null>;
+  readonly fills: boolean;
   readonly terminals: readonly TerminalView[];
   readonly session: string;
   readonly pinned: boolean;
@@ -736,7 +764,7 @@ function Menu(props: {
     const element = menu.current;
     if (element === null) return;
     element.showPopover();
-    const button = document.querySelector('.terminal [data-act="more"]')?.getBoundingClientRect();
+    const button = props.row.current?.parentElement?.querySelector('[data-act="more"]')?.getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = element;
     const at = props.at ?? { x: (button?.right ?? 0) - width, y: (button?.bottom ?? 0) + 4 };
     element.style.left = `${String(Math.max(8, Math.min(at.x, window.innerWidth - width - 8)))}px`;
@@ -800,7 +828,7 @@ function Menu(props: {
       )}
       {view?.term.hasSelection() === true ? (
         <>
-          {item(t('加到对话'), () => handOn(one, view))}
+          {item(t('加到对话'), () => handOn(one, view, props.fills))}
           {item(t('复制'), () => void view.copy().then(() => (view.term.clearSelection(), view.focus())), KEYS.copy)}
         </>
       ) : null}
