@@ -66,7 +66,7 @@ export function stepTitle(step: GrowthStep): string {
     case 'note': {
       const [first] = step.notes ?? [];
       if (first === undefined) return t('手动修改笔记');
-      const text = step.message.startsWith('the person forgot') ? t('删除笔记：{note}', { note: first.text }) : step.message.startsWith('the person put a note back') ? t('恢复笔记：{note}', { note: first.text }) : first.text;
+      const text = step.message.startsWith('the person forgot') ? t('删除笔记：{note}', { note: first.text }) : step.message.startsWith('note.drop (') ? t('停用笔记：{note}', { note: first.text }) : step.message.startsWith('the person put a note back') ? t('恢复笔记：{note}', { note: first.text }) : first.text;
       return (step.notes?.length ?? 0) > 1 ? t('{text}，等 {n} 条', { text: open(text), n: step.notes!.length }) : text;
     }
     case 'seed': {

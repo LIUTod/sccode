@@ -8,13 +8,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import type { Line, Note } from '@sccode/home/format';
 import { openHistory, openHome, openSearch, type Home, type Search } from '@sccode/home/store';
-import { real, type Confinement } from '@sccode/hands';
+import { real, type Ask, type Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 import { notesIn, readNotes, repeatedCorrections, sameSentence } from '@sccode/ruler/memory';
 
 import type { Earlier } from './found.ts';
 import { fileState } from './known.ts';
-import { checkNote, holdsKey, keptAlready } from './notes.ts';
+import { checkNote, holdsKey, keptAlready, RETIRED } from './notes.ts';
 import { projectNotesFile } from './prompt.ts';
 import { recallHand } from './recall.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
@@ -42,7 +42,7 @@ function world() {
   return { root, home, project };
 }
 
-function start(home: Home, project: string, answers: Answer[]) {
+function start(home: Home, project: string, answers: Answer[], ask?: Ask) {
   const requests: Request[] = [];
   const model: Model = {
     async ask(request) {
@@ -52,11 +52,83 @@ function start(home: Home, project: string, answers: Answer[]) {
       return next;
     },
   };
-  const opened = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: () => new Date(Date.UTC(2026, 11, 17, 9)) });
+  const opened = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: () => new Date(Date.UTC(2026, 11, 17, 9)), ...(ask === undefined ? {} : { ask }) });
   open.push(opened);
   return { session: opened, requests };
 }
 const results = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'result' ? [line.text ?? ''] : []));
+
+describe('letting a note go', () => {
+  const drop = (note: string, why = 'package.json names pnpm now'): Answer => call('shell', { command: `sccode call note.drop '${JSON.stringify({ note, why })}'` });
+  const rows = (home: Home, file: string): string[] => (existsSync(join(home.notes, file)) ? readFileSync(join(home.notes, file), 'utf8').split('\n').filter((row) => row !== '') : []);
+  const OLD = '- 2026-11-02 · fact · Their projects use yarn. · said "we use yarn everywhere" · from s-old#1';
+  const LATER = '- 2026-12-01 · decision · Releases go out on Fridays. · said "release on Fridays from now on" · from s-old#4';
+  const OWN = '- 2026-11-03 · decision · Never touch the billing folder. · by the person';
+  const RIGHT = '- 2026-11-04 · correction · Tests run with vitest, not jest. · said "no, we run vitest" · from s-old#2';
+  const kept = (home: Home): void => {
+    mkdirSync(home.notes, { recursive: true });
+    writeFileSync(join(home.notes, 'person.md'), `# About me\n\n${OLD}\n${LATER}\n${OWN}\n${RIGHT}\nI live in Taipei\n`);
+  };
+
+  it('one it finds outdated goes at its word: told to no later session, kept among those let go, taken back from the history', async () => {
+    const { home, project } = world();
+    kept(home);
+    const { session, requests } = start(home, project, [drop('Their projects use yarn.'), done('One was outdated; I let it go.'), done('Hello.')]);
+    await session.send('Read through what you know of me');
+    expect(rows(home, 'person.md')).toEqual(['# About me', LATER, OWN, RIGHT, 'I live in Taipei']);
+    expect(rows(home, RETIRED)).toEqual([OLD]);
+    expect(results(session).join('\n')).toContain('Let go: no later session is told it.');
+    // Its own doing is not told it as news.
+    await session.send('hi');
+    expect(JSON.stringify(requests.at(-1)!.messages)).not.toContain('no longer there');
+    const next = start(home, project, [done('Hello.')]);
+    await next.session.send('hello');
+    expect(next.requests[0]!.system).not.toContain('use yarn');
+    const history = openHistory(home);
+    const change = (await history.log()).find((entry) => entry.message.startsWith('note.drop ('));
+    expect(change).toMatchObject({ message: 'note.drop (fact): Their projects use yarn. (package.json names pnpm now)', files: expect.arrayContaining(['notes/person.md']) as unknown });
+    expect(await history.revert(change!.id, 'the person')).toHaveProperty('id');
+    expect(rows(home, 'person.md')).toContain(OLD);
+  });
+
+  it('given whole as it is told, or as it is told with a mark after it; what no note says is not taken for another', async () => {
+    const { home, project } = world();
+    kept(home);
+    const { session } = start(home, project, [drop(OLD), drop(`${LATER} · its file has changed since`), drop('Their projects use'), drop('# About me'), done()]);
+    await session.send('Tidy up');
+    expect(rows(home, RETIRED)).toEqual([OLD, LATER]);
+    expect(rows(home, 'person.md')).toEqual(['# About me', OWN, RIGHT, 'I live in Taipei']);
+    // Each comes twice: as the entry's own result, and as what the command printed.
+    expect(results(session).filter((text) => text.startsWith('Not dropped: no note told in this project says this word for word'))).toHaveLength(4);
+  });
+
+  it('one whose words begin another is left where it is', async () => {
+    const { home, project } = world();
+    mkdirSync(home.notes, { recursive: true });
+    writeFileSync(join(home.notes, 'person.md'), 'Use pnpm\nUse pnpm in the web folder\n');
+    const { session } = start(home, project, [drop('Use pnpm in the web folder'), done()], () => Promise.resolve(true));
+    await session.send('Tidy up');
+    expect(rows(home, 'person.md')).toEqual(['Use pnpm']);
+    expect(rows(home, RETIRED)).toEqual(['Use pnpm in the web folder']);
+  });
+
+  it.each([['ask', false, false], ['ask', true, true], ['careful', true, true], ['trust', false, true], ['read-only', true, false]] as const)('what the person wrote, and a correction of theirs, only with their yes; where they allow everything it is not asked (%s, %s)', async (mode, answer, gone) => {
+    const theirs = [['Never touch the billing folder.', OWN], ['Tests run with vitest, not jest.', RIGHT], ['I live in Taipei', 'I live in Taipei']] as const;
+    const { home, project } = world();
+    kept(home);
+    const asked: string[] = [];
+    const { session } = start(home, project, [...theirs.map(([words]) => drop(words, 'it is over')), done()], (asking) => {
+      asked.push(asking.why);
+      return Promise.resolve(answer);
+    });
+    session.setMode(mode);
+    await session.send('Look through your notes');
+    const about = asked.filter((why) => why.startsWith("let go of a note that is the person's: "));
+    expect(about).toEqual(mode === 'trust' || mode === 'read-only' ? [] : theirs.map(([words]) => `let go of a note that is the person's: ${words}`));
+    const left = rows(home, 'person.md');
+    expect([rows(home, RETIRED).toSorted(), theirs.filter(([, line]) => left.includes(line)).length]).toEqual(gone ? [theirs.map(([, line]) => line).toSorted(), 0] : [[], 3]);
+  });
+});
 
 describe('remember', () => {
   it('a correction quoting the person\'s own words is kept, says where it came from, and every later question has it', async () => {

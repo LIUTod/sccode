@@ -96,6 +96,8 @@ export const words: Readonly<Record<string, string>> = {
   '第 {n} 轮后工作方式有变更': 'Working style changed after turn {n}',
   '工作方式试用结束：第 {n} 轮后发现变更，已采用变更后的版本': 'Working style trial ended: a change was found after turn {n}; the changed version is kept',
   '修改工作方式中手动编写的内容': 'Edit manually written lines of the working style',
+  '停用手动添加的笔记或更正': 'Retire a note you added or a correction',
+  '停用笔记：{note}': 'Retired a note: {note}',
   '删除笔记：{note}': 'Deleted a note: {note}',
   '删除：{line}': 'Deleted: {line}',
   '整理笔记：{done}': 'Notes cleaned up: {done}',

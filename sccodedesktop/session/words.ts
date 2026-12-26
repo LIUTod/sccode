@@ -190,6 +190,7 @@ const ON_PAGE: Readonly<Record<string, Readonly<Record<Language | 'past', (page:
 /** Library entries said whole: their name tells what was done. */
 const WHOLE: Readonly<Record<string, Readonly<Record<Language, string>> & { readonly past: string }>> = {
   about: { zh: '查阅 sccode 的功能说明', en: 'Reading about sccode', past: 'Read about sccode' },
+  'note.drop': { zh: '停用笔记', en: 'Retiring a note', past: 'Retired a note' },
   'schedule.list': { zh: '查看定时任务', en: 'Listing scheduled tasks', past: 'Listed scheduled tasks' },
   'schedule.change': { zh: '更改定时任务', en: 'Changing a scheduled task', past: 'Changed a scheduled task' },
   'schedule.remove': { zh: '删除定时任务', en: 'Deleting a scheduled task', past: 'Deleted a scheduled task' },
@@ -293,8 +294,8 @@ export function step(called: CallView, project: string, language: Language, over
   const past = over && language === 'en';
   const whole = WHOLE[call.tool];
   if (whole !== undefined) {
-    // A goal and the words on how it stands are what the call is about; the others say all in their name.
-    const said = call.tool.startsWith('goal.') ? Object.values((call.args ?? {}) as Record<string, unknown>).find((value) => typeof value === 'string') : undefined;
+    // A goal and the words on how it stands, and a note, are what the call is about; the others say all in their name.
+    const said = call.tool === 'note.drop' ? (call.args as { note?: unknown } | null)?.note : call.tool.startsWith('goal.') ? Object.values((call.args ?? {}) as Record<string, unknown>).find((value) => typeof value === 'string') : undefined;
     return { verb: past ? whole.past : whole[language], object: typeof said === 'string' ? said.split('\n')[0]!.trim() : '' };
   }
   const inOne = IN_TERMINAL[call.tool];

@@ -66,6 +66,8 @@ export type Action =
    */
   | { readonly kind: 'write'; readonly path: string; readonly proposed?: () => Proposed | undefined; readonly folder?: true }
   | { readonly kind: 'read'; readonly path: string }
+  /** Letting go of a note; `theirs`: the person wrote it, or it is a correction of theirs, and they are asked first. */
+  | { readonly kind: 'note'; readonly text: string; readonly theirs: boolean }
   /** Putting a new seed on trial; `theirs`: it takes out or rewords a line the person wrote, and they are asked first. */
   | { readonly kind: 'seed'; readonly path: string; readonly theirs: boolean; readonly proposed?: () => Proposed | undefined }
   /** Setting up work that will run when no one is watching (a schedule). */
@@ -308,7 +310,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
           return { allow: true, by: 'rule', rule: 'reads' };
         case 'write': {
           const verdict = writeVerdict(action.path, places);
-          if (verdict === 'wall') return { allow: false, by: 'protected', note: 'No tool writes here: in sccode\'s home remember adds a note and seed changes the seed; all else there (other notes, settings, models, the record) only the person changes, in the window (`sccode call about` says where).' };
+          if (verdict === 'wall') return { allow: false, by: 'protected', note: 'No tool writes here: in sccode\'s home remember adds a note, note.drop takes one out and seed changes the seed; all else there (settings, models, the record) only the person changes, in the window (`sccode call about` says where).' };
           if (verdict === 'scratch') return { allow: true, by: 'rule', rule: 'scratch', within: mode === 'read-only' ? readOnly(places) : places };
           if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
           if (verdict === 'writable') {
@@ -362,6 +364,9 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         case 'seed':
           if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
           return action.theirs ? key(action, `change lines of your seed that the person wrote: ${action.path}`, signal) : { allow: true, by: 'rule', rule: 'trial' };
+        case 'note':
+          if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
+          return action.theirs && mode !== 'trust' ? key(action, `let go of a note that is the person's: ${action.text}`, signal) : { allow: true, by: 'rule', rule: 'retires' };
         case 'unattended':
           if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is set up to run later.' };
           if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust' };

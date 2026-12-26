@@ -9,7 +9,7 @@ import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { openSessions } from '../sessionsview.ts';
 import { aligned } from './aligned.ts';
-import { pause, present, press, running, setField, until, sizeTo, type AreaWalk } from './kit.ts';
+import { approveAll, pause, present, press, running, setField, until, sizeTo, type AreaWalk } from './kit.ts';
 import { plain } from './sight.ts';
 
 const seen = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)].filter((one) => one.getClientRects().length > 0);
@@ -108,6 +108,11 @@ export const walk: AreaWalk = {
     'kind-only': '留下的都是決定，數量少了',
     'memory-empty': '還沒有筆記',
     'empty-said': '說會記什麼；自動記錄關著時只說暂无笔记',
+    'memory-drop-ask': '做事時發現兩條筆記過時：自己記的直接停用，人手動加的先問',
+    'drop-own': '自己記的那條不用問，已經不在文件裡',
+    'drop-asks': '問的是哪一條、是什麼性質',
+    'memory-dropped': '批准以後',
+    'drop-said': '步驟寫著停用筆記',
     'memory-again': '關了再開',
     'again-there': '還在上次那一頁',
     'memory-new': '再打開時，上次看過以後自動記錄的筆記前有一個點',
@@ -435,5 +440,26 @@ export const walk: AreaWalk = {
     await until(() => present('.mem-list'), 3000);
     press('Escape');
     await until(() => !present('.panel'), 3000);
+
+    // Notes that no longer hold, seen by the agent at work: its own goes at once; one the person wrote waits for them.
+    const held = await inFiles();
+    await actions.send('核对一下笔记还对不对');
+    const card = '.capsule .ask:not(.asking)';
+    await until(() => present(card), 20_000);
+    await pause(500);
+    const kept = await inFiles();
+    const first = held.includes('入口说明见') && !kept.includes('入口说明见') && kept.includes('冒烟测试');
+    await step('memory-drop-ask', [
+      ['drop-own', () => first],
+      ['drop-asks', () => text(card).includes('冒烟测试') && text(card).includes('停用手动添加的笔记或更正')],
+      ['docked-fits', () => document.documentElement.scrollWidth <= innerWidth],
+    ]);
+    approveAll();
+    await until(() => !running(), 20_000);
+    await pause(400);
+    const both = !(await inFiles()).includes('冒烟测试');
+    seen('.chat .course-cell').at(-1)?.click();
+    await pause(500);
+    await step('memory-dropped', [['drop-said', () => both && /停用笔记/.test(text('.chat'))]]);
   },
 };

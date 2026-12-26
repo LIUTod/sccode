@@ -40,13 +40,14 @@ export function grownLine(message: string): string {
   if (first === 'changes found before a seed trial') return t('试用前的手动修改');
   if (first === 'changes found before a seed trial ended') return t('结束试用前的手动修改');
   if (first === 'changes found before the notes were tidied') return t('整理笔记前的手动修改');
-  if (first === 'changes found before the person changed a note' || first === 'changes found before a note was taken out') return t('更改笔记前的手动修改');
+  if (first === 'changes found before the person changed a note' || first === 'changes found before a note was taken out' || first === 'changes found before a note was let go') return t('更改笔记前的手动修改');
   if (first === 'changes found before notes and skills were brought in') return t('导入前的手动修改');
   if (first === 'changes found at the first look') return t('启动时已有的修改');
   if ((found = match(/^notes went along with their project: (.*) to (.*)$/)) !== null) return found[1] === found[2] ? t('项目 {name} 的文件夹已移动，笔记随之移动', { name: found[2]! }) : t('项目 {from} 重命名为 {to}，笔记随之移动', { from: found[1]!, to: found[2]! });
   if (first === 'the home as it began') return t('开始使用|step');
   if (first === 'the person changed the seed') return t('手动修改工作方式');
   if ((found = match(/^the person forgot \(\w+\): (.*)$/)) !== null) return t('删除笔记：{note}', { note: found[1]! });
+  if ((found = match(/^note\.drop \(\w+\): (.*) \(.*\)$/)) !== null) return t('停用笔记：{note}', { note: found[1]! });
   if ((found = match(/^notes tidied: (\d+) moved, (\d+) merged, (\d+) retired$/)) !== null) {
     const [moved, merged, retired] = [Number(found[1]), Number(found[2]), Number(found[3])] as const;
     return t('整理笔记：{done}', { done: tidyCounts({ merged, moved, retired }) });

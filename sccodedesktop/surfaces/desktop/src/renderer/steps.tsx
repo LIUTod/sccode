@@ -10,7 +10,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } 
 
 import type { MemberView } from '@sccode/session/protocol';
 import type { CallView } from '@sccode/session/transcript';
-import { duration, kindOfStep, step, stretch } from '@sccode/session/words';
+import { duration, kindOfStep, meant, step, stretch } from '@sccode/session/words';
 
 import { settled } from './ansi.ts';
 import { hostOf } from './address.ts';
@@ -427,7 +427,7 @@ function Beyond({ session, call }: { readonly session: string; readonly call: Ca
       </button>
     );
   }
-  return kind === 'remember' && call.result?.ok === true ? (
+  return (kind === 'remember' || meant(call).at(-1)!.tool === 'note.drop') && call.result?.ok === true ? (
     <button type="button" className="link beyond" onClick={() => toggleSmallWindow('memory')}>
       {t('查看')}
     </button>

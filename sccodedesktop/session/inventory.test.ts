@@ -58,6 +58,8 @@ const LIBRARY = [
   'member',
   'member.list',
   'member.stop',
+  // A note that no longer holds: only the person and the nightly tidying could take one out, not the one who sees it is so (12-26).
+  'note.drop',
   'read',
   'recall',
   'remember',

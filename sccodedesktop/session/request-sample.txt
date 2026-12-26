@@ -1,5 +1,5 @@
 ######## macOS
-Bytes: 15,136, of them the system text 4,490, the tools 7,799, the project and the session 1,565, the turn 1,186.
+Bytes: 15,239, of them the system text 4,593, the tools 7,799, the project and the session 1,565, the turn 1,186.
 
 ==== the request, besides what follows
 {"model":"made-up","stream":true,"stream_options":{"include_usage":true}}
@@ -42,6 +42,7 @@ You are sccode: an agent working on this person's computer, in their projects, w
   - browser: a real browser, shown to the person as you work in it, with sign-ins of its own that stay. For a page whose scripts must run, for clicking and filling, for a look at a page you made (browser.screenshot gives you its picture). `sccode call browser.open '{"url":"https://…"}'` (or file://…) opens a page, and answers with what is on it and all that can be done there.
   - web.search {query}: Search the web: title, address, a few lines of each result.
   - terminal: a screen and keys, seen by the person too. For a program that asks, a full-screen one, a server to watch. `sccode call terminal.open '{"command":"…"}'` opens one, and answers with its screen and all that can be done there; terminal.list has the person's and yours.
+  - note.drop {note, why}: Take out a note that no longer holds, so that no later session is told it.
   - member.list, member.stop {member}: the members you gave tasks.
   - read, write, edit, ask, remember, recall, member: your own tools, the same from code (gated and recorded the same; what they return goes to the script)
 
@@ -435,7 +436,7 @@ Edited src/cart.js:
      3	}
 
 ######## Linux: what differs
-Bytes: 15,140, of them the system text 4,499, the tools 7,799, the project and the session 1,560, the turn 1,186.
+Bytes: 15,243, of them the system text 4,602, the tools 7,799, the project and the session 1,560, the turn 1,186.
 ---- system
 - - This computer: macOS 26.5 (arm64); commands run in zsh.
 - - sccode's home is /Users/ada/.sccode; nothing there can be written except your skills folder.
@@ -456,7 +457,7 @@ Bytes: 15,140, of them the system text 4,499, the tools 7,799, the project and t
 + - The project: /home/ada/shop, a git repository on branch main.
 
 ######## Windows: what differs
-Bytes: 15,038, of them the system text 4,362, the tools 7,799, the project and the session 1,595, the turn 1,186.
+Bytes: 15,141, of them the system text 4,465, the tools 7,799, the project and the session 1,595, the turn 1,186.
 ---- system
 - - This computer: macOS 26.5 (arm64); commands run in zsh.
 - - Commands are shut in by the system: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, also in the folder a program keeps for itself in the home. writable opens the folders it names, unconfined all but sccode's home; both ask the person.
@@ -488,6 +489,7 @@ Bytes: 12,034, of them the system text 3,369, the tools 5,350, the project and t
 -   - about {topic?}: What sccode can do, what it does by itself, and where in the window, for when the person asks.
 -   - goal.set, goal.done, goal.blocked: a task of this session worked on turn after turn with no one there, until it is done, needs the person, or its budget runs out.
 -   - terminal: a screen and keys, seen by the person too. For a program that asks, a full-screen one, a server to watch. `sccode call terminal.open '{"command":"…"}'` opens one, and answers with its screen and all that can be done there; terminal.list has the person's and yours.
+-   - note.drop {note, why}: Take out a note that no longer holds, so that no later session is told it.
 -   - member.list, member.stop {member}: the members you gave tasks.
 -   - read, write, edit, ask, remember, recall, member: your own tools, the same from code (gated and recorded the same; what they return goes to the script)
 +   - terminal.list: The terminals of this project, the person's and yours: number, name, what runs in it and how it stands.

@@ -265,6 +265,33 @@ export function setAside(home: Home, line: string, today: string): void {
   if (note !== undefined && (note.quote ?? note.files) !== undefined) addNote(join(home.notes, RETIRED), { ...note, deleted: today });
 }
 
+/** Whether a line of the notes is the person's own: written by them, or a correction they gave. */
+const theirs = (row: string): boolean => ((note) => note === undefined || note.by === 'person' || note.kind === 'correction')(readNote(row));
+
+/** The lines of these files that are this note, given whole as it is told or by what it says; `theirs`: one of them is the person's own. */
+export function linesOfNote(files: readonly string[], given: string): { readonly found: readonly { readonly file: string; readonly row: string }[]; readonly theirs: boolean } {
+  const bare = (text: string): string => squash(text).replace(/^[-*] /, '');
+  const asked = bare(given);
+  const found = asked === '' ? [] : files.flatMap((file) =>
+    linesIn(file).flatMap((row) => {
+      const [whole, note] = [bare(row), readNote(row)];
+      // As it is told, something may stand after it: that a file under it has changed since.
+      return whole === '' || row.startsWith('#') || !(whole === asked || asked.startsWith(`${whole} · its file `) || (note !== undefined && squash(note.text) === asked)) ? [] : [{ file, row }];
+    }));
+  return { found, theirs: found.some(({ row }) => theirs(row)) };
+}
+
+/** Lets these lines go: set among those let go first, and only then taken out, so that one is never lost in between. False: one of them is not there any more. */
+export function letGo(home: Home, lines: readonly { readonly file: string; readonly row: string }[]): boolean {
+  if (lines.some(({ file, row }) => !linesIn(file).includes(row))) return false;
+  const retired = join(home.notes, RETIRED);
+  const existing = existsSync(retired) ? readFileSync(retired, 'utf8') : '';
+  mkdirSync(home.notes, { recursive: true });
+  appendFileSync(retired, `${existing === '' || existing.endsWith('\n') ? '' : '\n'}${lines.map(({ row }) => row.trimEnd()).join('\n')}\n`);
+  for (const { file, row } of lines) writeFileSync(file, ((rows) => rows.toSpliced(rows.indexOf(row), 1))(linesIn(file)).join('\n'));
+  return true;
+}
+
 /** Takes a line the person put back off those let go. */
 export function takeOffAside(home: Home, line: string): void {
   const file = join(home.notes, RETIRED);

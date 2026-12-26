@@ -1,14 +1,14 @@
 /**
- * The hand that remembers: a note kept by the agent as it works. What may be kept, and where, is
- * `notes.ts`; what was said is found again by `recall.ts`.
+ * The hands that remember and let go: a note kept by the agent as it works, and one taken out that no longer holds.
+ * What may be kept, and where, is `notes.ts`; what was said is found again by `recall.ts`.
  */
 
-import { NOTE_KINDS, type Line } from '@sccode/home/format';
-import type { History, Home } from '@sccode/home/store';
-import type { Places } from '@sccode/hands';
+import { NOTE_KINDS, readNote, type Line } from '@sccode/home/format';
+import { ownChange, type History, type Home } from '@sccode/home/store';
+import { toGate, type Lock, type Places } from '@sccode/hands';
 import type { Hand, HandResult } from '@sccode/kernel';
 
-import { checkNote, keepNote, NOTE_CHARACTERS, notesFileOf, type About } from './notes.ts';
+import { checkNote, keepNote, letGo, linesOfNote, NOTE_CHARACTERS, notesFileOf, squash, type About } from './notes.ts';
 
 export interface MemorySetup {
   readonly home: Home;
@@ -25,8 +25,13 @@ export interface MemorySetup {
   readonly ready?: (signal: AbortSignal) => Promise<void>;
 }
 
+/** The files of notes a session is told of. */
+const filesOf = ({ home, project }: Pick<MemorySetup, 'home' | 'project'>): string[] => (['person', 'together', 'project'] as const).map((about: About) => notesFileOf(home, about, project));
+
 /** The note a call of `remember` wrote, by what came back; empty when it wrote none. */
 export const notedIn = (result: string): string => (result.startsWith('Noted in ') ? result.slice(result.indexOf('\n') + 1) : '');
+/** The lines a call of `note.drop` took out, by what came back. */
+export const droppedIn = (result: string): string[] => (result.startsWith('Let go: ') ? result.split('\n').slice(1) : []);
 
 export function rememberHand(setup: MemorySetup): Hand {
   return {
@@ -53,10 +58,45 @@ export function rememberHand(setup: MemorySetup): Hand {
       if ('why' in checked) return { ok: false, text: `Not kept: ${checked.why}` };
       const { note } = checked;
       const file = notesFileOf(setup.home, checked.about, setup.project);
-      const kept = keepNote(file, note, (['person', 'together', 'project'] as const).map((about: About) => notesFileOf(setup.home, about, setup.project)));
+      const kept = keepNote(file, note, filesOf(setup));
       if ('already' in kept) return { ok: true, text: `Already noted in ${kept.in}${kept.already.text === note.text ? '.' : `: ${kept.already.text}`}` };
       await setup.history?.keep(`remember (${note.kind}): ${note.text}`);
       return { ok: true, text: `Noted in ${file}:\n${kept.line}` };
+    },
+  };
+}
+
+/**
+ * Lets a note go. Which one no longer holds is the model's to judge: it has the project in front of it. What the person
+ * wrote, or corrected it in, is theirs: they are asked. Nothing is lost by it: the line goes where tidying puts those it
+ * retires, and the history takes the change back.
+ */
+export function dropHand(setup: Pick<MemorySetup, 'home' | 'project' | 'history' | 'ready'> & { readonly lock: Lock }): Hand {
+  return {
+    name: 'note.drop',
+    description: 'Take out a note that no longer holds, so that no later session is told it. The person sees it and can put it back; one they wrote, or a correction of theirs, goes only with their yes.',
+    parameters: {
+      type: 'object',
+      properties: { note: { type: 'string', description: 'What it says, word for word.' }, why: { type: 'string', description: 'What shows that it no longer holds, in a line.' } },
+      required: ['note', 'why'],
+      additionalProperties: false,
+    },
+    concurrent: false,
+    async run(raw, ctx): Promise<HandResult> {
+      const { note, why } = raw as { note?: unknown; why?: unknown };
+      if (typeof note !== 'string' || squash(note) === '') return { ok: false, text: 'Not dropped: give the note.' };
+      if (typeof why !== 'string' || squash(why) === '') return { ok: false, text: 'Not dropped: say why.' };
+      const { found, theirs } = linesOfNote(filesOf(setup), note);
+      if (found.length === 0) return { ok: false, text: 'Not dropped: no note told in this project says this word for word; recall shows them as they stand.' };
+      const text = readNote(found[0]!.row)?.text ?? found[0]!.row.replace(/^[-*] /, '');
+      const decision = await setup.lock.check({ kind: 'note', text, theirs }, ctx.signal);
+      ctx.gate(toGate(decision));
+      if (!decision.allow) return { ok: false, text: `Not dropped: ${decision.note ?? 'The lock said no.'}` };
+      await setup.ready?.(ctx.signal);
+      if (ctx.signal.aborted) return { ok: false, text: 'Not dropped: stopped before it began.' };
+      // What changed by hand and was not kept yet is a change of its own: taking this one back leaves it.
+      const { made } = await ownChange(setup.history, 'changes found before a note was let go', () => letGo(setup.home, found), (went) => (went ? `note.drop (${readNote(found[0]!.row)?.kind ?? 'note'}): ${text} (${squash(why)})` : undefined));
+      return made ? { ok: true, text: `Let go: no later session is told it.\n${found.map(({ row }) => row.trimEnd()).join('\n')}` } : { ok: false, text: 'Not dropped: it was changed meanwhile.' };
     },
   };
 }

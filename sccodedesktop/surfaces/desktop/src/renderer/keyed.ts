@@ -4,12 +4,13 @@
  * stay as the lock wrote them.
  */
 
-export type KeyWhat = 'run' | 'unread' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
+export type KeyWhat = 'run' | 'unread' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
 
 const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ['write outside the project: ', 'write-outside'],
   ['write in a folder outside the project: ', 'write-folder'],
   ['change lines of your seed that the person wrote: ', 'seed'],
+  ["let go of a note that is the person's: ", 'note'],
   ['type into a program: ', 'type'],
   ['reaches beyond this computer: ', 'outward'],
   ['run without the lock: ', 'unconfined'],

@@ -318,7 +318,7 @@ function stepOf(home: Home, shutIn: boolean, change: Change, trial: (change: str
   };
   if (change.takesBack !== undefined) return undefined;
   if (message === 'the home as it began') return { id, at, kind: 'began', by: 'app', message, words: [], files: [] };
-  if (message.startsWith('remember (')) return noteStep('agent');
+  if (message.startsWith('remember (') || message.startsWith('note.drop (')) return noteStep('agent');
   // Kept by itself once a session had gone quiet (`reflect.ts`).
   if (message.startsWith('kept by review (')) return noteStep('app');
   if (message.startsWith('notes tidied: ')) return { id, at, kind: 'tidy', by: 'app', message, words: [], files };

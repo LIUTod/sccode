@@ -150,7 +150,7 @@ export function memory(parts: HostParts): HostArea<Requests, Answers> {
       reviews.heard(session, event);
       if (event.kind === 'fact') {
         const { line } = event;
-        if (line.kind === 'call' && line.tool === 'remember') remembering.add(`${session.id} ${line.id}`);
+        if (line.kind === 'call' && (line.tool === 'remember' || line.tool === 'note.drop')) remembering.add(`${session.id} ${line.id}`);
         else if (line.kind === 'result' && remembering.delete(`${session.id} ${line.call}`) && line.ok) parts.tell({ notice: 'notes' });
       }
       // A turn ended, the session's or one of its members': what was said in it can be found from now on.

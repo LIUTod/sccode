@@ -84,7 +84,7 @@ export const TOPICS: readonly Topic[] = [
     lines: ({ home }) => {
       const { keeps, looks } = settingsOf(home);
       return [
-        'Notes are about the person, about how the two of you work in any project, or about one project; each has its day, its kind, and the person\'s words or the files it rests on. You keep one with remember, at once; the person has you do it with /remember.',
+        'Notes are about the person, about how the two of you work in any project, or about one project; each has its day, its kind, and the person\'s words or the files it rests on. You keep one with remember, at once; the person has you do it with /remember. One that no longer holds you take out with note.drop, as soon as you see it; what the person wrote and their corrections only with their yes. It goes among the retired, and can be put back.',
         `By itself, once a session has been quiet for ${String(QUIET_MS / 60_000)} minutes, sccode has a model look back over it and keeps up to ${String(MOST_DRAFTS)} notes (「自动记录笔记 / Keep notes automatically」 in 「设置 / Settings」). ${keeps}.`,
         'By itself, once a night after 3:00 when the notes changed, sccode has them tidied: a note is moved to the file it belongs in, those that say the same are merged, one that no longer holds is retired. No word is changed; what the person wrote is never merged away or retired, a correction only retired when a later note in their own words takes its place. It can also be begun by hand.',
         `The notes about the person, the two of you and this project are told as a session begins, up to ${count(NOTES_CHARACTERS)} characters, the person's own first. recall finds all the others, those of other projects and the retired, and what was said in earlier sessions.`,

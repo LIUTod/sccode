@@ -35,7 +35,7 @@ import { openLater, type LaterWords } from './later.ts';
 import { openLimits, type Limits } from './limits.ts';
 import { madeIn } from './made.ts';
 import { copyAt, copyFact, copyNews, gitsPlaces, type CopyNote } from './copies.ts';
-import { notedIn, rememberHand } from './memory.ts';
+import { dropHand, droppedIn, notedIn, rememberHand } from './memory.ts';
 import { formerly } from './moved.ts';
 import { recallHand, type RecallSetup } from './recall.ts';
 import { scheduleHands } from './schedule.ts';
@@ -829,6 +829,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const timeZone = setup.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
   const remember = rememberHand({ home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places, ready: untilReady });
+  if (memberOf === undefined) libraryHands.push(dropHand({ home: setup.home, project, history, lock, ready: untilReady }));
   // It opens nothing until it is asked (`home/store/search.ts`).
   const search = setup.search ?? openSearch(setup.home, { now: clock });
   const recall = recallHand({ home: setup.home, project: belongs, session: id, lines: () => writer.lines(), search, ...(setup.meant === undefined ? {} : { meant: setup.meant }) });
@@ -1541,6 +1542,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     for (const line of lines.slice(stretch.checked)) {
       if (line.kind !== 'call' || !done.has(line.id) || !stands(line.id)) continue;
       if (line.tool === 'remember') noted.push(notedIn(done.get(line.id)!));
+      if (line.tool === 'note.drop') noted.push(...droppedIn(done.get(line.id)!));
       if (line.tool === 'seed') own.push('# How you work');
     }
     const now = sectionsNow();
