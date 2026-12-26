@@ -339,6 +339,34 @@ describe.skipIf(!works)('a page drawn finely', () => {
     return { ...looked, url, page, fine, shown: () => looked.pictures.slice(from).map(({ jpeg }) => jpeg) };
   };
 
+  it('a change just as a fine picture is done is seen, with nothing after it', async () => {
+    const { browsing, page, pictures, fine } = await atRest();
+    fine.mockRestore();
+    const own = page.fine.bind(page);
+    let done = (): void => {};
+    vi.spyOn(page, 'fine').mockImplementation(async () => {
+      const jpeg = await own();
+      setTimeout(() => done(), 0);
+      return jpeg;
+    });
+    const press = (): void => {
+      const hand = browsing.inHand(1)!;
+      hand.mouse({ type: 'down', x: 60, y: 60, button: 'left', buttons: 1, count: 1 });
+      hand.mouse({ type: 'up', x: 60, y: 60, button: 'left', count: 1 });
+    };
+    const blind: number[] = [];
+    for (let n = 0; n < 4; n += 1) {
+      const taken = new Promise<void>((over) => (done = over));
+      press();
+      await taken;
+      const before = pictures.length;
+      press();
+      if (!(await comes(() => pictures.length > before, 3000))) blind.push(n);
+      await pause(700);
+    }
+    expect(blind).toEqual([]);
+  }, atLeast(40_000));
+
   it('a change by itself is seen as it came where no finer picture of it can be had', async () => {
     const { browsing, page, shown, fine } = await atRest();
     const hand = browsing.inHand(1)!;

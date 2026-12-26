@@ -50,6 +50,9 @@ const OTHERS_MS = 1500;
 const REST_MS = 7000;
 /** A page with next to nothing on it is about to go on to another, or to be written by its scripts: so long at most. */
 const BARE_MS = 2500;
+/** After a picture was taken, how long one at the page's own size is waited for before the moving ones are begun anew; and how often. */
+const PUT_BACK_MS = 100;
+const PUT_BACK_TRIES = 5;
 
 export interface Dialog {
   readonly kind: 'alert' | 'confirm' | 'prompt' | 'beforeunload';
@@ -449,6 +452,7 @@ export class Page {
         if (this.#blankUntil === this.document) return this.#tell('Page.screencastFrameAck', { sessionId });
         // Drawn larger for a picture being taken (`#take`): not a change of the page's. One at its own size comes once it is put back.
         if (this.#taking !== undefined && metadata.deviceWidth !== this.layout.width) return this.#tell('Page.screencastFrameAck', { sessionId });
+        if (this.#taking === undefined && metadata.deviceWidth === this.layout.width) clearTimeout(this.#putBack);
         this.#keeper.picture(this, data, () => cast === this.#cast && this.#tell('Page.screencastFrameAck', { sessionId }));
         return;
       }
@@ -1068,6 +1072,7 @@ export class Page {
         this.#taking = undefined;
         // Laid out in another size meanwhile: it was put back to the one before.
         if (this.layout !== layout) this.#lay();
+        this.#ownSize();
       }
     });
     this.#shots = taken.catch(() => {});
@@ -1393,6 +1398,23 @@ export class Page {
     } catch {
       return undefined;
     }
+  }
+  #putBack: NodeJS.Timeout | undefined;
+  /**
+   * The browser keeps back the first moving picture after a page changed its size, as it does when it is put back from
+   * the size it was drawn in for a picture (`#take`). What changes on it just then is in that one, and nothing more
+   * comes until the next change. One at its own size says that this is over; while none comes, they are begun anew.
+   */
+  #ownSize(tries = PUT_BACK_TRIES): void {
+    clearTimeout(this.#putBack);
+    if (this.#cast === undefined || tries === 0) return;
+    this.#putBack = setTimeout(() => {
+      // Another is being taken: the same is seen to after that one.
+      if (this.#taking !== undefined || this.gone) return;
+      this.redraw();
+      this.#ownSize(tries - 1);
+    }, PUT_BACK_MS);
+    this.#putBack.unref();
   }
   /** Its picture once more, as it is now. */
   redraw(): void {
