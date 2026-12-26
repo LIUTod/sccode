@@ -98,6 +98,74 @@ describe('the tabs', () => {
     expect(getState().active).toBe(BENCH);
   });
 
+  describe('a long one, opened from elsewhere than its tab', () => {
+    const lines = [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project: '/work' }, { line: 1, at: '2026-01-01T00:00:01Z', kind: 'turn-start' }];
+    const summary = { id: 'long', project: '/work', title: 'long', updated: '2026-01-01T00:00:00Z', running: false, turn: 1 };
+    /** Its last turns first, then parts; `broken`: the parts cannot be read. */
+    const says = (broken = false) => (request: Asked & { readonly inParts?: boolean }): object | undefined =>
+      request.kind === 'sessions' ? { sessions: [summary] }
+      : request.kind === 'questions' ? { questions: [] }
+      : request.kind === 'projects' ? { projects: [] }
+      : request.kind === 'record' ? (broken ? undefined : { part: lines, more: false })
+      : request.kind !== 'open' ? {}
+      : request.inParts === true ? { glance: { project: '/work', lines } }
+      : broken ? undefined
+      : { session: request.session, lines: [], had: 2, running: false, mode: 'careful', model: 'm', window: 1 };
+    const rest = ({ kind }: Asked): boolean => kind === 'record';
+    const begun = async (shows = true) => {
+      vi.stubGlobal('requestAnimationFrame', () => 0);
+      const store = await opened([]);
+      store.onEnd(() => shows);
+      const port = attach();
+      await answers(port, { says: says() });
+      /** Answers until it is over: the rest is asked for once its last turns were drawn. */
+      const finish = async (opening: Promise<unknown>, broken = false): Promise<void> => {
+        let over = false;
+        void opening.finally(() => (over = true));
+        while (!over) await answers(port, { says: says(broken) });
+      };
+      return { ...store, port, finish };
+    };
+
+    it('is in front as its last turns are there, and stays there as all of it comes', async () => {
+      const { actions, finish, getState, port } = await begun();
+      const opening = actions.open('long');
+      await answers(port, { says: says(), held: rest });
+      expect([getState().active, getState().tabs, getState().sessions['long']]).toEqual(['long', ['long'], undefined]);
+      await finish(opening);
+      expect([getState().active, getState().sessions['long']?.lines.length]).toEqual(['long', 2]);
+    });
+    it('gone elsewhere before its last turns came, or after: the page stays where the person went', async () => {
+      const { actions, BENCH, finish, getState, port } = await begun();
+      const first = actions.open('long');
+      actions.activate(BENCH);
+      await answers(port, { says: says(), held: rest });
+      expect(getState().active).toBe(BENCH);
+      const again = actions.open('long');
+      expect(getState().active).toBe('long');
+      actions.activate(BENCH);
+      await finish(Promise.all([first, again]));
+      expect([getState().active, getState().sessions['long']?.lines.length]).toEqual([BENCH, 2]);
+    });
+    it('that cannot be read after all is left again, said once, and keeps no tab', async () => {
+      const { actions, BENCH, finish, getState, port } = await begun();
+      const opening = actions.open('long');
+      await answers(port, { says: says(), held: rest });
+      expect(getState().active).toBe('long');
+      await finish(opening, true);
+      expect([getState().active, getState().tabs]).toEqual([BENCH, []]);
+      expect(getState().problem).toMatchObject({ what: '未能打开会话' });
+    });
+    it('whose end is not what is gone to comes to the front with all of it', async () => {
+      const { actions, BENCH, finish, getState, port } = await begun(false);
+      const opening = actions.open('long');
+      await answers(port, { says: says(), held: rest });
+      expect(getState().active).toBe(BENCH);
+      await finish(opening);
+      expect(getState().active).toBe('long');
+    });
+  });
+
   it('several opened at once: the last asked for ends in front, whichever is read first', async () => {
     const { actions, getState } = await opened([]);
     const port = attach();

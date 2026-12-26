@@ -25,7 +25,7 @@ import { bridge } from './bridge.ts';
 import { keyOf } from './keyed.ts';
 import { docks, folded, openAt, putAt, putDown, standsAt, takenFrom, waits, wide, type Side } from './dock.ts';
 import { back, closed, lately, type Closed } from './lasttabs.ts';
-import { arrived, openInParts } from './opening.ts';
+import { ahead, arrived, openInParts, whenAhead } from './opening.ts';
 import { getPrefs, onKept } from './prefs.ts';
 import { connectClient, cutOff, failure, type Asking } from './client.ts';
 import { failureWords } from './failures.ts';
@@ -693,6 +693,16 @@ const seen = (id: string, tool: Tool): Partial<State> => ({ away: { ...state.awa
 const front = (id: string): Partial<State> => ({ active: id, ...(id === BENCH ? {} : { used: lately(state.used, id) }) });
 /** Where the person asked to go last: a session read since then gets its tab, and the page stays where they are. */
 let going = 0;
+/** Whether the page of a session on its way has its last turns to show (`conversation.tsx`). */
+let endShows = (_id: string): boolean => false;
+export const onEnd = (shows: typeof endShows): void => void (endShows = shows);
+/** Opened and not read yet; in front as soon as there is something of it to be seen, long before all of it is there. */
+let onItsWay: { readonly id: string; readonly asked: number } | undefined;
+const frontAhead = (id: string): void => {
+  if (onItsWay?.id !== id || onItsWay.asked !== going || ahead.get().sessions[id] === undefined || !endShows(id)) return;
+  set({ ...front(id), pop: undefined });
+};
+whenAhead(frontAhead);
 /** Tabs come back one after another, however quickly they are asked for: the last asked for ends in front. */
 let reopening: Promise<void> = Promise.resolve();
 const shut = (id: string, tool: Tool): Partial<State> => (docks(tool) ? { docks: { ...state.docks, [id]: takenFrom(state.docks[id], tool) }, away: { ...state.away, [id]: [...new Set([...(state.away[id] ?? []), tool])] } } : {});
@@ -722,6 +732,8 @@ export const actions = {
     const known = tabOf(state)(id) !== undefined;
     if (!had) set({ tabs: withTab(id) });
     if (state.sessions[id] === undefined) {
+      if (had || known) onItsWay = { id, asked };
+      frontAhead(id);
       const error = await load(id);
       fail(t('未能打开会话'), error);
       if (error !== undefined) return had ? undefined : set({ tabs: state.tabs.filter((tab) => tab !== id) });

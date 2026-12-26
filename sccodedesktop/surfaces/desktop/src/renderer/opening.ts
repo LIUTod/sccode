@@ -25,6 +25,10 @@ export function arrived(session: string): void {
   ahead.set({ sessions });
 }
 
+/** Told of a session as its last turns are there. */
+const coming = new Set<(session: string) => void>();
+export const whenAhead = (listener: (session: string) => void): void => void coming.add(listener);
+
 /** Told of the record as far as it is there, after each part: what is made of it then is not to be made at the end. */
 const reading = new Set<(session: string, project: string, lines: readonly Line[]) => void>();
 export const whileRead = (listener: (session: string, project: string, lines: readonly Line[]) => void): void => void reading.add(listener);
@@ -47,20 +51,21 @@ export async function openInParts(session: string, ask: (request: Asking) => Pro
   const { project, lines: last } = first.glance;
   if (last.length > 0) {
     ahead.set(({ sessions }) => ({ sessions: { ...sessions, [session]: { project, lines: last } } }));
+    for (const listener of coming) listener(session);
     await seen();
   }
   let asked = 0;
   const next = (): Promise<Response> => ask({ kind: 'record', session, part: (asked += 1) - 1 });
-  const coming = Array.from({ length: AT_ONCE }, next);
+  const parts = Array.from({ length: AT_ONCE }, next);
   let lines: readonly Line[] = [];
   for (let more = true; more; ) {
-    const answer = await coming.shift()!;
+    const answer = await parts.shift()!;
     if (!wanted() || !('part' in answer)) return wanted() ? ask({ kind: 'open', session }) : answer;
     lines = [...lines, ...answer.part];
     scanAll(lines);
     for (const listener of reading) listener(session, project, lines);
     more = answer.more;
-    if (more) coming.push(next());
+    if (more) parts.push(next());
   }
   const answer = await ask({ kind: 'open', session, had: lines.length });
   return 'lines' in answer && answer.had === lines.length ? { ...answer, lines: [...lines, ...answer.lines] } : answer;

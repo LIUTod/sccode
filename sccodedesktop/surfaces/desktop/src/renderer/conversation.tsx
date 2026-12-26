@@ -59,7 +59,7 @@ import { ShownPages } from './shownpages.tsx';
 import { MEASURED, Spine } from './spine.tsx';
 import { transcriptOf, turnsNow } from './steady.ts';
 import { Steps, workWords } from './steps.tsx';
-import { actions, getState, modelIn, subscribe, useStore, type Line, type SessionState } from './store.ts';
+import { actions, getState, modelIn, onEnd, subscribe, useStore, type Line, type SessionState } from './store.ts';
 import { seenAs } from './stepview.ts';
 import { joined, runAt, stepsTold, workOf, type Piece, type Thinking } from './stretches.ts';
 import { firstShown, keysOf, nextShown, visibleText } from './stream.ts';
@@ -814,6 +814,8 @@ function Ending({ id, project, lines }: { readonly id: string } & Ahead) {
     </WordsOf.Provider>
   );
 }
+
+onEnd((id) => getState().place?.session !== id && left.get(id)?.following !== false && !newsOf(id));
 
 export function Conversation({ id }: { readonly id: string }) {
   const there = useStore((state) => state.sessions[id] !== undefined);
