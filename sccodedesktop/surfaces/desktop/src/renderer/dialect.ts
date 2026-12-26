@@ -1,0 +1,134 @@
+/**
+ * Where a model's words are read otherwise than the letter of Markdown and of the plugins that draw them: those were
+ * made for words with spaces between, and take a sentence without any into an address. Remark
+ * plugins, each after the one whose reading it changes. No drawing here.
+ */
+
+/** What of the parser (`micromark`) is touched here. */
+type Code = number | null;
+type State = (code: Code) => State | undefined;
+type Point = object;
+interface Context {
+  now(): Point;
+  sliceSerialize(of: { readonly start: Point; readonly end: Point }): string;
+}
+interface Effects {
+  enter(type: string): unknown;
+  exit(type: string): unknown;
+  consume(code: Code): void;
+  /** Goes on with `then` from where it stands now, whether `its` was read or only looked at. */
+  readonly attempt: (its: Construct, then: State, otherwise: State) => State;
+  readonly check: (its: Construct, then: State, otherwise: State) => State;
+}
+interface Construct {
+  readonly name?: string;
+  readonly partial?: true;
+  readonly tokenize: (this: Context, effects: Effects, ok: State, nok: State) => State;
+}
+interface Extension {
+  readonly text?: Record<string, Construct | readonly Construct[]>;
+}
+interface Parser {
+  data(): object;
+}
+interface Node {
+  readonly type: string;
+  value?: string;
+  url?: string;
+  position?: object | undefined;
+  children?: Node[];
+}
+
+/** Reads what goes by these names in a line otherwise: `make` is given how the plugins before read it. */
+function instead(parser: Parser, names: readonly string[], make: (its: Construct) => Construct): void {
+  for (const { text = {} } of (parser.data() as { readonly micromarkExtensions?: readonly Extension[] }).micromarkExtensions ?? [])
+    for (const [code, all] of Object.entries(text)) text[code] = [all].flat().map((its: Construct) => (names.includes(its.name ?? '') ? make(its) : its));
+}
+
+/** A character; a space for the ends of lines and of the words. */
+const characterOf = (code: Code): string => (code === null || code < 0 ? ' ' : String.fromCharCode(code));
+
+/** A letter of a writing that has no spaces between its words. */
+const LETTER = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}]/u;
+
+/** The marks that end or part a sentence there, or stand around words in it. */
+const MARK = /[\u2014\u2018-\u201f\u2026\u3001\u3002\u3008-\u3011\u3014-\u301f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff3d\uff5b-\uff65]/;
+/** An address that is no further than its host, and ends in a Latin letter or a number. */
+const HOST = /^(?:https?:\/\/)?[^/?#]*[a-z\d]$/i;
+
+/**
+ * Whether an address written as itself ends before this character: at a mark of the sentence, and in its host at a
+ * letter of it. Further on such letters may be the address's own (`/wiki/人工智能`).
+ */
+const endsBefore = (one: string, address: string): boolean => one > '\u007f' && (MARK.test(one) || (LETTER.test(one) && HOST.test(address)));
+
+/** An address without the marks of the sentence at its end; a bracket stays that closes one within it. */
+function trimmed(address: string): string {
+  let its = address;
+  while (/[!"'*,.:;?\]_~]$/.test(its) || (its.endsWith(')') && its.split(')').length > its.split('(').length)) its = its.slice(0, -1);
+  return its;
+}
+
+/** What the plugin that finds addresses calls them. */
+const ADDRESSES: Readonly<Record<string, string>> = { protocolAutolink: 'literalAutolinkHttp', wwwAutolink: 'literalAutolinkWww' };
+
+/** An address written as itself ends where the sentence around it goes on without a space; what comes after it is read as any other words. */
+export function remarkAddresses(this: Parser): (tree: unknown) => void {
+  instead(this, Object.keys(ADDRESSES), (its) => ({
+    ...its,
+    tokenize(effects, ok, nok) {
+      let address = '';
+      /** The address up to the sentence; not when it ends by itself, and is read as before. */
+      const upTo: Construct = {
+        partial: true,
+        tokenize: (_, found, whole) => {
+          const on: State = (code) => {
+            const one = characterOf(code);
+            if (/[\s<]/.test(one)) return whole(code);
+            if (endsBefore(one, address)) return found(code);
+            address += one;
+            effects.consume(code);
+            return on;
+          };
+          return (code) => {
+            effects.enter('data');
+            return on(code);
+          };
+        },
+      };
+      const take: State = (code) => {
+        let left = trimmed(address).length;
+        const on: State = (now) => {
+          if (left === 0) {
+            effects.exit(ADDRESSES[its.name!]!);
+            effects.exit('literalAutolink');
+            return ok(now);
+          }
+          left -= 1;
+          effects.consume(now);
+          return on;
+        };
+        effects.enter('literalAutolink');
+        effects.enter(ADDRESSES[its.name!]!);
+        return on(code);
+      };
+      return effects.check(its, effects.check(upTo, take, effects.attempt(its, ok, nok)), nok);
+    },
+  }));
+  // Those the plugin finds only in words that are read already (after a mark, in brackets) have no place in the text.
+  const visit = (node: Node): void => {
+    if (node.children === undefined) return;
+    node.children = node.children.flatMap((child): Node[] => {
+      const said = child.type === 'link' && child.position === undefined ? child.children?.[0]?.value : undefined;
+      let at = 0;
+      while (said !== undefined && at < said.length && !endsBefore(said[at]!, said.slice(0, at))) at += 1;
+      if (said === undefined || at === said.length) {
+        visit(child);
+        return [child];
+      }
+      const its = trimmed(said.slice(0, at));
+      return [{ ...child, url: child.url!.slice(0, child.url!.length - said.length + its.length), children: [{ type: 'text', value: its }] }, { type: 'text', value: said.slice(its.length) }];
+    });
+  };
+  return (tree) => visit(tree as Node);
+}

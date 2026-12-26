@@ -1,0 +1,87 @@
+/** Where a model's words are read otherwise than the letter of Markdown: what the page makes of them, and that the rest stays as it was. */
+
+import { createElement } from 'react';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { openPage, type Page, type PageElement } from './pagekit.ts';
+
+let page: Page;
+/** What the page shows of an answer: its words in the elements that say something of them. */
+let shown: (markdown: string) => Promise<string>;
+
+const PASSED: ReadonlySet<string> = new Set(['div', 'span']);
+const LEFT_OUT: ReadonlySet<string> = new Set(['button', 'svg']);
+function seen(node: PageElement): string {
+  if (node.nodeType === 3) return node.nodeValue!;
+  const [tag, inner] = [node.tagName.toLowerCase(), node.childNodes.map((one) => seen(one as PageElement)).join('')];
+  if (LEFT_OUT.has(tag) || node.classList.contains('code-head')) return '';
+  if (tag === 'a') return `<a ${node.getAttribute('href') ?? ''}>${inner}</a>`;
+  return PASSED.has(tag) ? inner : `<${tag}>${inner}</${tag}>`;
+}
+/** Of one paragraph. */
+const line = async (markdown: string): Promise<string> => (await shown(markdown)).replace(/^<p>(.*)<\/p>$/s, '$1');
+
+beforeAll(async () => {
+  page = openPage();
+  Object.assign(window, { addEventListener: () => {} });
+  const { act } = await import('react');
+  const { createRoot } = await import('react-dom/client');
+  const { Markdown } = await import('./markdown.tsx');
+  shown = async (markdown) => {
+    const place = document.createElement('div') as unknown as PageElement;
+    page.root.appendChild(place);
+    const root = createRoot(place as never);
+    await act(async () => root.render(createElement(Markdown, { text: markdown })));
+    const said = seen(place);
+    await act(async () => root.unmount());
+    page.root.removeChild(place);
+    return said;
+  };
+}, 60_000);
+afterAll(() => vi.unstubAllGlobals());
+
+const each = (what: string, cases: Readonly<Record<string, string>>): void => {
+  for (const [said, drawn] of Object.entries(cases)) it(`${what}: ${said}`, async () => expect(await line(said)).toBe(drawn));
+};
+
+describe('an address written as itself', () => {
+  const to = (address: string, said = address): string => `<a ${address}>${said}</a>`;
+  each('ends where the sentence goes on', {
+    '打开 http://localhost:5173，点登录；然后看': `打开 ${to('http://localhost:5173')}，点登录；然后看`,
+    '请访问https://example.com/a，然后继续。': `请访问${to('https://example.com/a')}，然后继续。`,
+    'https://example.com，然后': `${to('https://example.com')}，然后`,
+    '（见 https://example.com/a?b=c&d=1）。': `（见 ${to('https://example.com/a?b=c&d=1')}）。`,
+    '“https://example.com/a”与《https://example.com/b》': `“${to('https://example.com/a')}”与《${to('https://example.com/b')}》`,
+    'https://example.com/a——然后': `${to('https://example.com/a')}——然后`,
+    'https://example.com/a.），好': `${to('https://example.com/a')}.），好`,
+    '先 https://example.com/a、https://example.com/b。': `先 ${to('https://example.com/a')}、${to('https://example.com/b')}。`,
+  });
+  each('leaves what follows it to be read', {
+    '**https://example.com/a**，或 `b`': `<strong>${to('https://example.com/a')}</strong>，或 <code>b</code>`,
+    'https://example.com/a，**重要**，`npm i`': `${to('https://example.com/a')}，<strong>重要</strong>，<code>npm i</code>`,
+  });
+  each('has no letter of the sentence in its host', {
+    '访问http://localhost:5173查看': `访问${to('http://localhost:5173')}查看`,
+    '在https://example.com上': `在${to('https://example.com')}上`,
+    '在 www.example.com上': `在 ${to('http://www.example.com', 'www.example.com')}上`,
+  });
+  each('ends there too without its scheme, and in brackets', {
+    '官网：www.example.com，电话见下': `官网：${to('http://www.example.com', 'www.example.com')}，电话见下`,
+    '见 www.example.com/a，好': `见 ${to('http://www.example.com/a', 'www.example.com/a')}，好`,
+    '[见 https://example.com/a，好]': `[见 ${to('https://example.com/a')}，好]`,
+  });
+  each('is whole where it has such letters itself', {
+    'https://zh.wikipedia.org/wiki/人工智能 与': `${to('https://zh.wikipedia.org/wiki/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD', 'https://zh.wikipedia.org/wiki/人工智能')} 与`,
+    'https://zh.wikipedia.org/wiki/C语言，好': `${to('https://zh.wikipedia.org/wiki/C%E8%AF%AD%E8%A8%80', 'https://zh.wikipedia.org/wiki/C语言')}，好`,
+    'https://www.例子.com/a 与': `${to('https://www.%E4%BE%8B%E5%AD%90.com/a', 'https://www.例子.com/a')} 与`,
+  });
+  each('stays as it was otherwise', {
+    'see https://example.com/a_(b)?c=d&e=f#g, and': `see ${to('https://example.com/a_(b)?c=d&e=f#g')}, and`,
+    '(https://example.com/a).': `(${to('https://example.com/a')}).`,
+    '<https://example.com/a，b> 与': `${to('https://example.com/a%EF%BC%8Cb', 'https://example.com/a，b')} 与`,
+    '[文档](https://example.com/a_(b)?c=d)，然后': `${to('https://example.com/a_(b)?c=d', '文档')}，然后`,
+    '[文档，全](https://example.com/说明，一)后': `${to('https://example.com/%E8%AF%B4%E6%98%8E%EF%BC%8C%E4%B8%80', '文档，全')}后`,
+    '[https://example.com/a，b](https://example.com/c)': to('https://example.com/c', 'https://example.com/a，b'),
+    '`https://example.com/a，b`': '<code>https://example.com/a，b</code>',
+  });
+});

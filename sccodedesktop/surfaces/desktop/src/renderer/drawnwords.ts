@@ -11,6 +11,7 @@ import remarkMath from 'remark-math';
 
 import { soleFence } from './blocks.ts';
 import { lately } from './bytext.ts';
+import { remarkAddresses } from './dialect.ts';
 import { t } from './i18n.ts';
 import { mathOf, remarkAlerts, type AlertKind } from './md.ts';
 import { plainWords } from './plainwords.ts';
@@ -19,7 +20,7 @@ import { blockStates } from './stream.ts';
 import { partsOf, remarkMarks, remarkNumbers, type Part } from './wordparts.ts';
 
 /** How the model's words are read, here and where they are drawn (`markdown.tsx`). */
-export const PLUGINS = [remarkGfm, remarkMath, remarkAlerts, remarkMarks, remarkNumbers];
+export const PLUGINS = [remarkGfm, remarkAddresses, remarkMath, remarkAlerts, remarkMarks, remarkNumbers];
 
 /** The word over an alert. */
 export const ALERT_WORDS: Readonly<Record<AlertKind, () => string>> = { note: () => t('注意'), tip: () => t('提示'), important: () => t('重要'), warning: () => t('警告'), caution: () => t('危险') };
