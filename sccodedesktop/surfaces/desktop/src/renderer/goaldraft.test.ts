@@ -20,6 +20,10 @@ describe('the budget typed for a goal', () => {
   it('reads each part as a person writes a number', () => {
     for (const part of ['turns', 'tokens', 'minutes'] as const) for (const typed of ['20万', '20 萬', '200k', '200,000']) expect(budgetOf({ ...NEW_GOAL, [part]: typed })).toEqual({ budget: { turns: 10, [part]: 200_000 } });
   });
+  it('takes no million or thousand million for turns and minutes: `30m` may be minutes', () => {
+    for (const part of ['turns', 'minutes'] as const) for (const typed of ['30m', '3 M', '2b']) expect(budgetOf({ ...NEW_GOAL, [part]: typed })).toMatchObject({ why: 'number', unread: [part] });
+    expect(budgetOf({ ...NEW_GOAL, turns: '1k', tokens: '1.5m', minutes: '1万' })).toEqual({ budget: { turns: 1000, tokens: 1_500_000, minutes: 10_000 } });
+  });
   it('names each part that cannot be read, and is no budget with one', () => {
     expect(budgetOf({ ...NEW_GOAL, tokens: '12e' })).toEqual({ budget: { turns: 10 }, why: 'number', unread: ['tokens'] });
     expect(budgetOf({ ...NEW_GOAL, turns: '1e3', minutes: '两小时' })).toMatchObject({ why: 'number', unread: ['turns', 'minutes'] });

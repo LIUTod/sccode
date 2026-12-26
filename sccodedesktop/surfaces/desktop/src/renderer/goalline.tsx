@@ -8,13 +8,12 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 import { Switch } from './controls.tsx';
-import { budgetOf, MOST_SQUARES, type GoalDraft } from './goaldraft.ts';
+import { budgetOf, MOST_SQUARES, partOf, type GoalDraft } from './goaldraft.ts';
 import { goalIn } from './goalview.ts';
 import { sentences, t } from './i18n.ts';
 import { useInputRoom } from './inputroom.ts';
 import { useShutIn } from './shutin.ts';
 import { getState, useStore, type SessionState } from './store.ts';
-import { amountOf } from './taskrows.ts';
 
 /** The session asks for approval each time, or did until the goal at work took it to 自动. */
 const asksEachTime = (session: SessionState | undefined): boolean => {
@@ -27,11 +26,11 @@ export const goalAuto = (id: string, draft: GoalDraft): boolean => draft.auto &&
 /** Its steps: the squares go, then the permission stands on a line of its own. */
 const STEPS = 2;
 
-/** A number as a person types one (`200,000`, `20 万`, `200k`), one up or down with the arrows. `bare`: its unit says what it is; `wrong`: it cannot be read. */
-function Limit({ name, bare, unit, value, wrong, onChange, onKeyDown }: { readonly name: string; readonly bare?: boolean; readonly unit?: string; readonly value: string; readonly wrong: boolean; readonly onChange: (value: string) => void; readonly onKeyDown: (event: KeyboardEvent) => void }) {
+/** A number as a person types one (`200,000`, `20 万`, `200k`), one up or down with the arrows. `part`: which of the budget's; `bare`: its unit says what it is; `wrong`: it cannot be read. */
+function Limit({ part, name, bare, unit, value, wrong, onChange, onKeyDown }: { readonly part: 'turns' | 'tokens' | 'minutes'; readonly name: string; readonly bare?: boolean; readonly unit?: string; readonly value: string; readonly wrong: boolean; readonly onChange: (value: string) => void; readonly onKeyDown: (event: KeyboardEvent) => void }) {
   const step = (event: KeyboardEvent): void => {
     const by = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0;
-    const now = value.trim() === '' ? 0 : amountOf(value);
+    const now = value.trim() === '' ? 0 : partOf(part, value);
     if (by === 0 || now === undefined || now + by < 1 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return onKeyDown(event);
     event.preventDefault();
     onChange(String(now + by));
@@ -109,9 +108,9 @@ export function GoalLine({ session, draft, onChange, onEnter, onLeave }: { reado
       <div className="goal-limits" role="group" aria-label={t('预算')} title={t('至少设定一项预算，任意一项用完即停止；当前一轮结束后开始。')}>
         <span className="goal-most">{t('最多')}</span>
         <Squares count={budget.turns ?? 0} onChange={(turns) => onChange({ turns: String(turns) })} />
-        <Limit name={t('轮数')} bare unit={t('轮|unit', { n: budget.turns ?? 0 })} value={draft.turns} wrong={unread.includes('turns')} onChange={(turns) => onChange({ turns })} onKeyDown={enter} />
-        <Limit name={t('token')} value={draft.tokens} wrong={unread.includes('tokens')} onChange={(tokens) => onChange({ tokens })} onKeyDown={enter} />
-        <Limit name={t('时间')} unit={t('分钟|unit', { n: budget.minutes ?? 0 })} value={draft.minutes} wrong={unread.includes('minutes')} onChange={(minutes) => onChange({ minutes })} onKeyDown={enter} />
+        <Limit part="turns" name={t('轮数')} bare unit={t('轮|unit', { n: budget.turns ?? 0 })} value={draft.turns} wrong={unread.includes('turns')} onChange={(turns) => onChange({ turns })} onKeyDown={enter} />
+        <Limit part="tokens" name={t('token')} value={draft.tokens} wrong={unread.includes('tokens')} onChange={(tokens) => onChange({ tokens })} onKeyDown={enter} />
+        <Limit part="minutes" name={t('时间')} unit={t('分钟|unit', { n: budget.minutes ?? 0 })} value={draft.minutes} wrong={unread.includes('minutes')} onChange={(minutes) => onChange({ minutes })} onKeyDown={enter} />
       </div>
       {state === undefined ? null : (
         <div className="goal-alone" title={careful ? auto : undefined}>

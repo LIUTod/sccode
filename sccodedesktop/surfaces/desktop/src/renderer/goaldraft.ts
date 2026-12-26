@@ -36,10 +36,12 @@ export const putBack = (now: Draft): Draft => now.chip?.goal?.stood?.draft ?? no
 export const changedIn = ({ text, chip }: Draft): string => (chip?.goal?.stood === undefined || text.trim() === chip.goal.stood.text.trim() ? '' : text.trim());
 
 const PARTS = ['turns', 'tokens', 'minutes'] as const;
+/** A part of the budget as typed: turns and minutes take no `m` or `b`, units of tokens (`30m` there may be half an hour). */
+export const partOf = (part: (typeof PARTS)[number], typed: string): number | undefined => (part !== 'tokens' && /[mb]\s*$/i.test(typed) ? undefined : amountOf(typed));
 
 /** The budget as typed, each part read as a person writes a number (`taskrows.ts`); `why`: what keeps it from being one; `unread`: the parts that are no number above zero, which are not in it. */
 export function budgetOf(draft: GoalDraft): { readonly budget: GoalBudget; readonly why?: 'none' | 'number'; readonly unread?: readonly (typeof PARTS)[number][] } {
-  const given = PARTS.filter((part) => draft[part].trim() !== '').map((part) => [part, amountOf(draft[part])] as const);
+  const given = PARTS.filter((part) => draft[part].trim() !== '').map((part) => [part, partOf(part, draft[part])] as const);
   const budget: GoalBudget = Object.fromEntries(given.filter(([, amount]) => amount !== undefined));
   const unread = given.flatMap(([part, amount]) => (amount === undefined ? [part] : []));
   if (unread.length > 0) return { budget, why: 'number', unread };
