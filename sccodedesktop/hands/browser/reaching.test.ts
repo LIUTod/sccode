@@ -50,7 +50,7 @@ describe.skipIf(!works)('waiting', () => {
     expect(found.text).toMatch(/^\.results li is there, after /);
     expect(found.text).toContain('One');
     expect(await call('wait', { until: 'element', selector: '[[' })).toMatchObject({ ok: false, text: '[[ is not a selector.' });
-    expect(await call('wait', { until: 'element' })).toEqual({ ok: false, text: 'Give the thing to wait for: its number (ref), or a selector.' });
+    expect(await call('wait', { until: 'element' })).toEqual({ ok: false, text: 'Give the element to wait for: its number (ref), or a selector.' });
   }, 60_000);
 
   it('for the address, and for the page to be still', async () => {
@@ -163,7 +163,7 @@ describe.skipIf(!works)('the pointer', () => {
     const slid = await call('drag', { ref: knob, right: 120 });
     expect(slid.text).toContain(`Dragged ${knob} 120 right.`);
     expect(slid.text).toContain('moved 120, let go');
-    expect(await call('drag', { ref: knob })).toEqual({ ok: false, text: 'Say where to: another thing\'s number (to), or how far (right, down).' });
+    expect(await call('drag', { ref: knob })).toEqual({ ok: false, text: 'Say where to: another element\'s number (to), or how far (right, down).' });
   }, 60_000);
 
   it('scrolls the page, or what a thing is in, and says where that is then; one at its end says so', async () => {

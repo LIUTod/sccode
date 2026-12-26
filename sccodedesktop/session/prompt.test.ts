@@ -65,7 +65,7 @@ describe('the system text', () => {
     expect(text).not.toContain('# How you work');
     expect(text).not.toContain('# What you know');
     expect(text).toContain('# Where you are\n\n- This computer: macOS 26.5 (arm64); commands run in zsh.\n- Commands run in a system sandbox');
-    expect(text).toContain('# This project\n\n- The project: /work/shop, a git repository on branch main.\n- The mode is 「自动 / Auto」: the person is asked each time about a command that cannot be taken back');
+    expect(text).toContain('# This project\n\n- The project: /work/shop, a git repository on branch main.\n- The mode is 「自动 / Auto」: sccode asks the person each time about a command that cannot be taken back');
     expect(text.endsWith('\n\n# Now\n\n- Today is Thursday, 17 December 2026 (Asia/Shanghai).')).toBe(true);
     expect(text).toContain('- Commands run in a system sandbox');
     expect(text).toContain('# Skills\n\nYou have none yet.');
@@ -115,7 +115,7 @@ describe('the system text', () => {
 
   it('what it knows, under who it is about', () => {
     const text = told({ seed: 'Be brief.', notes: { person: '- 2026-12-16 · fact · prefers tabs', project: '- uses pnpm' }, surroundings });
-    expect(text).toContain('# How you work (your seed, grown with this person)\n\nBe brief.');
+    expect(text).toContain('# How you work (your seed, adjusted over time to this person)\n\nBe brief.');
     expect(text).toContain('# What you know\n\n## About the person\n\n- 2026-12-16 · fact · prefers tabs\n\n# Where you are');
     expect(text).toContain('# What you know about this project\n\n- uses pnpm\n\n# This project');
     expect(text).not.toContain('## About how you work together');
@@ -229,7 +229,7 @@ describe('folders beside the project', () => {
     expect(here()).toBe(`# This project
 
 - The project: /work/shop, a git repository on branch main.
-- The mode is 「自动 / Auto」: the person is asked each time about a command that cannot be taken back (deleting what an undo does not bring back, a force push, a dropped database, publishing); no rule answers for it. A file that holds keys (.env, a private key) is opened only with their yes; a search passes over it.
+- The mode is 「自动 / Auto」: sccode asks the person each time about a command that cannot be taken back (deleting what an undo does not bring back, a force push, a dropped database, publishing); no rule answers for it. A file that holds keys (.env, a private key) is opened only with their yes; a search passes over it.
 
 # Now
 
@@ -350,7 +350,7 @@ describe('reading the home and the project', () => {
     let at = Date.UTC(2026, 11, 17, 9);
     const now = (): Date => new Date((at += 1000));
     const sections = () => sectionsOf(layersFor(home, { ...surroundings, today: now(), project: dir, home: home.root }));
-    const heading = '# How you work (your seed, grown with this person)';
+    const heading = '# How you work (your seed, adjusted over time to this person)';
     const first = sections();
     expect(await beginTrial({ home, now }, 'Be very brief.\n', { by: 'program', began: 'gathered', why: 'w' })).toBeUndefined();
     const tried = sections();

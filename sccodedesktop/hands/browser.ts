@@ -532,7 +532,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
     {
       name: 'browser.open',
       description:
-        'Open an address in a new page of the browser and read it. Pages are numbered; with page, the address is opened in that page instead of a new one. A page comes back as its text in order, with what can be clicked or filled numbered (a number stays with its thing); once it was read, without what stands on it as before. ' +
+        'Open an address in a new page of the browser and read it. Pages are numbered; with page, the address is opened in that page instead of a new one. A page comes back as its text in order, with what can be clicked or filled numbered (a number stays with its element); once it was read, without what stands on it as before. ' +
         'The browser is this computer\'s Chrome, without a window, with sign-ins of its own that stay; requests for location, camera and notifications are answered no.',
       parameters: object({ url: { type: 'string', description: 'The whole address, with https://.' }, page: { type: 'number', description: 'Open it in this page, in place of what is there.' } }, ['url']),
       concurrent: false,
@@ -687,10 +687,10 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
     },
     {
       name: 'browser.wait',
-      description: 'Wait for something on a page: a text, a thing to be there, an address, the page to be still, a download to finish; then read the page. The time running out is no failure: the page comes back as it is.',
+      description: 'Wait for something on a page: a text, an element, an address, no more changes, a download to finish; then read the page. The time running out is no failure: the page comes back as it is.',
       parameters: object(
         {
-          until: { type: 'string', enum: ['text', 'gone', 'element', 'address', 'quiet', 'download'], description: 'text: the page, as it is read, has the text (a button as button "Pay"); gone: it has it no more, or the thing with this number is gone; element: the thing with this number can be used, or something the selector names is seen; address: the page\'s address has the text in it; quiet: loaded, and nothing changed for `quiet` seconds; download: what your pages download has ended.' },
+          until: { type: 'string', enum: ['text', 'gone', 'element', 'address', 'quiet', 'download'], description: 'text: the page, as it is read, has the text (a button as button "Pay"); gone: it has it no more, or the element with this number is gone; element: the element with this number can be used, or one the selector names is visible; address: the page\'s address has the text in it; quiet: loaded, and nothing changed for `quiet` seconds; download: what your pages download has ended.' },
           text: { type: 'string', description: 'What to wait for; between slashes, a regular expression (/passed|failed/).' },
           ref,
           selector: { type: 'string', description: 'A CSS selector, for what has no number yet.' },
@@ -711,8 +711,8 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
         const finds = words === undefined ? undefined : finder(words);
         if (words !== undefined && finds === undefined) return refused(`${words} is not a regular expression.`);
         if ((until === 'text' || until === 'address') && finds === undefined) return refused(until === 'text' ? 'Give the text to wait for.' : 'Give what the address has in it (text).');
-        if (until === 'gone' && finds === undefined && its === undefined) return refused('Give what is to go: a text, or a thing\'s number (ref).');
-        if (until === 'element' && its === undefined && (typeof selector !== 'string' || selector === '')) return refused('Give the thing to wait for: its number (ref), or a selector.');
+        if (until === 'gone' && finds === undefined && its === undefined) return refused('Give what is to go: a text, or an element\'s number (ref).');
+        if (until === 'element' && its === undefined && (typeof selector !== 'string' || selector === '')) return refused('Give the element to wait for: its number (ref), or a selector.');
         await reads(ctx);
         const mine = await turn(ctx);
         if ('ok' in mine) return mine;
@@ -744,12 +744,12 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
     },
     {
       name: 'browser.scroll',
-      description: 'Scroll a page, or what a thing is in, by turning the wheel over it, and read the page once it has settled: a list that loads as it is scrolled has more in it then. The whole page is read wherever it stands; what is in view is what a picture shows.',
+      description: 'Scroll a page, or the container an element is in, with the mouse wheel, and read the page once it has settled: a list that loads as it is scrolled has more in it then. The whole page is read wherever it is scrolled to; a picture shows what is in view.',
       parameters: object({
-        down: { type: 'number', description: 'How far, in the page\'s own points (a page in view is about 720 high); less than 0: up.' },
+        down: { type: 'number', description: 'How far, in CSS pixels (the view is about 720 high); less than 0: up.' },
         right: { type: 'number', description: 'How far across; less than 0: left.' },
         to: { type: 'string', enum: ['top', 'bottom'], description: 'To its beginning or its end, instead.' },
-        ref: { type: 'string', description: 'What this thing is in, instead of the page; without a distance, the thing is brought into view.' },
+        ref: { type: 'string', description: 'Scroll the container of this element instead of the page; without a distance, the element is brought into view.' },
         page,
       }),
       concurrent: false,
@@ -790,7 +790,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
     },
     {
       name: 'browser.click',
-      description: 'Click something on a page by its number (a real mouse click), and read the page once it has settled.',
+      description: 'Click an element on a page by its number (a real mouse click), and read the page once it has settled.',
       parameters: object({ ref, page }, ['ref']),
       concurrent: false,
       async run(raw, ctx) {
@@ -800,7 +800,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
     },
     {
       name: 'browser.hover',
-      description: 'Rest the pointer on something on a page by its number, for what opens under a pointer, and read the page once it has settled. The pointer stays there until something else is done.',
+      description: 'Hover over an element on a page by its number, for what opens on hover, and read the page once it has settled. The pointer stays there until something else is done.',
       parameters: object({ ref, page }, ['ref']),
       concurrent: false,
       async run(raw, ctx) {
@@ -810,8 +810,8 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
     },
     {
       name: 'browser.drag',
-      description: 'Drag something on a page by its number: onto another thing (to), or by a distance (right, down), with the mouse button held; and read the page once it has settled.',
-      parameters: object({ ref, to: { type: 'string', description: 'The number of what it is dragged onto.' }, right: { type: 'number', description: 'How far across, in the page\'s own points; less than 0: left.' }, down: { type: 'number', description: 'How far down; less than 0: up.' }, page }, ['ref']),
+      description: 'Drag an element on a page by its number: onto another element (to), or by a distance (right, down), with the mouse button held; and read the page once it has settled.',
+      parameters: object({ ref, to: { type: 'string', description: 'The number of the element it is dragged onto.' }, right: { type: 'number', description: 'How far across, in CSS pixels; less than 0: left.' }, down: { type: 'number', description: 'How far down; less than 0: up.' }, page }, ['ref']),
       concurrent: false,
       async run(raw, ctx) {
         const { ref: which, to, right: across, down: downward } = raw as Record<string, unknown>;
@@ -819,7 +819,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
         const right = finite(across) ?? 0;
         const down = finite(downward) ?? 0;
         const onto = typeof to === 'string' ? to : undefined;
-        if (onto === undefined && right === 0 && down === 0) return refused('Say where to: another thing\'s number (to), or how far (right, down).');
+        if (onto === undefined && right === 0 && down === 0) return refused('Say where to: another element\'s number (to), or how far (right, down).');
         const where = onto === undefined ? wayOf(right, down) : `onto ${onto}`;
         return act(raw, ctx, 'drag', (about) => ({ ask: `drag ${which} ${called(about)} ${where}`, done: `Dragged ${which} ${where}.` }), async (its, _args, may) => {
           // Where it goes to first: both are in view then, when the page has room for both.
@@ -967,7 +967,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
       concurrent: false,
       async run(raw, ctx) {
         const { ref: which, url: address, page: given } = (raw ?? {}) as Record<string, unknown>;
-        if (typeof which !== 'string' && (typeof address !== 'string' || address === '')) return refused('Say what: a thing\'s number on the page (ref), or an address (url).');
+        if (typeof which !== 'string' && (typeof address !== 'string' || address === '')) return refused('Say what: an element\'s number on the page (ref), or an address (url).');
         const mine = await turn(ctx);
         if ('ok' in mine) return mine;
         const its = pageFor(given);

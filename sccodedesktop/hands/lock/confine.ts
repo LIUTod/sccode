@@ -142,7 +142,7 @@ function onlyProfiled(proc: string): boolean {
 /** Tries the backend for this system once, and says whether it held. */
 export function findConfinement(platform: NodeJS.Platform = process.platform, proc = '/proc'): Confinement {
   const kind = platform === 'darwin' ? 'seatbelt' : platform === 'linux' ? 'bwrap' : undefined;
-  if (kind === undefined) return none(`nothing shuts commands in on ${platform} yet`);
+  if (kind === undefined) return none(`sccode has no sandbox for ${platform === 'win32' ? 'Windows' : platform} yet`);
   if (kind === 'bwrap' && spawnSync('bwrap', ['--version']).status !== 0) return none('bwrap is not installed', 'bwrap');
   const wrap = backends[kind];
   const inside = real(mkdtempSync(join(tmpdir(), 'sccode-lock-in-')));

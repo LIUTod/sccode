@@ -130,7 +130,7 @@ function project(s: Surroundings): string {
     'read-only': `${its('read-only')}: the project and caches are not written, and nothing is changed beyond this computer; pages can be searched for and read. ${keys}`,
     trust: `${its('trust')}: what would need the person's yes runs without asking them (sccode's home stays closed).`,
     careful: `${its('careful')}: every change, command, action on a page and address on the network waits for the person's yes, unless one of their rules answers; reading files does not${s.lock.confined ? ', nor do commands that only look (ls, rg, git status)' : ''}. No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
-    ask: `${its('ask')}: the person is asked each time about a command that cannot be taken back ${lost}; no rule answers for it. ${keys}`,
+    ask: `${its('ask')}: sccode asks the person each time about a command that cannot be taken back ${lost}; no rule answers for it. ${keys}`,
   };
   lines.push(`- ${MODES[s.lock.mode]}`);
   if (s.services !== undefined) lines.push(`- ${s.services}`);
@@ -144,10 +144,11 @@ function where(s: Surroundings): string {
       ? '- Commands run in a system sandbox: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, including a program\'s own folder in the user\'s home. writable opens the folders it names, unconfined all but sccode\'s home; both ask the person.'
       : `- Commands are not sandboxed on this computer (${s.lock.why ?? 'no sandbox'}): only the permission rules limit where a command writes.`,
     ...(s.face === 'window' && s.member === undefined
-      ? ['- The person reads this session in the sccode window, where answers are drawn as Markdown: tables, task lists, alerts (> [!NOTE], > [!TIP], > [!WARNING], > [!CAUTION]), math in $…$ and $$…$$; mermaid code blocks are drawn as diagrams. A question put with ask comes up as a card, its options chosen with one key; one written in an answer is only text.',
+      ? ['- The person reads this session in the sccode window, where answers are drawn as Markdown: tables, task lists, alerts (> [!NOTE], > [!TIP], > [!WARNING], > [!CAUTION]), math in $…$ and $$…$$; mermaid code blocks are drawn as diagrams. A file of the project named in inline code (`src/a.ts:42`) opens at that line when clicked. A question put with ask comes up as a card, its options chosen with one key; one written in an answer is only text.',
           '- The person can open terminals in that window, numbered together with yours (terminal.open). You can read theirs, not type into them; they see yours, and take one over by typing in it.',
           '- Pages you work on in the browser (browser.* from code) are shown to the person as they change, in a window beside the conversation, once they open it. They can take control of them (to sign in, for example) and give it back; your actions on a page wait until then.']
       : []),
+    '- When this conversation nears the model\'s context limit, you are asked for a handoff and the work goes on from it; the record stays whole, and recall finds what was in it.',
     `- sccode's home is ${s.home}; nothing there can be written except your skills folder.`,
   ];
   if (s.models !== undefined && s.models.length > 1) {
@@ -237,7 +238,7 @@ export function sectionsOf(layers: Layers): Section[] {
   const skills = (heading: string, body: string, here?: true): void => add(heading, body, { ...(here === undefined ? {} : { here }), since: (before) => skillsChanged(before.text, `${heading}\n\n${body}`) });
 
   const seed = stripComments(layers.seed);
-  if (seed !== '') add('# How you work (your seed, grown with this person)', seed, { at: s.today.toISOString(), whose: (before) => layers.seeded?.(before.at ?? '') });
+  if (seed !== '') add('# How you work (your seed, adjusted over time to this person)', seed, { at: s.today.toISOString(), whose: (before) => layers.seeded?.(before.at ?? '') });
   known('# What you know', [['person', ABOUT.person], ['self', ABOUT.self]]);
   facts('# Where you are', where(s));
   const own = join(s.home, 'skills');

@@ -126,7 +126,7 @@ describe('a turn', () => {
     const told = model.requests[2]!.messages.find((message) => message.role === 'user' && message.who === 'app')!;
     expect(told).toBeDefined();
     const text = told.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
-    expect(text).toContain('# How you work (your seed, grown with this person)\n\nAnswer in one line.');
+    expect(text).toContain('# How you work (your seed, adjusted over time to this person)\n\nAnswer in one line.');
     // The comment in the app's seed is for the person, never the model.
     expect(text).not.toContain('種子');
   });

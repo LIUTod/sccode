@@ -29,7 +29,7 @@ export const script: Script = (request, kit) => {
   if (told === undefined) return undefined;
   if (kit.step > 0) return kit.say(told.said);
   // The seed as this session was given it (`session/prompt.ts`).
-  const seed = /# How you work \(your seed, grown with this person\)\n\n([\s\S]*?)(?:\n\n# |$)/.exec(request.system)?.[1]?.trim() ?? '';
+  const seed = /# How you work \(your seed, adjusted over time to this person\)\n\n([\s\S]*?)(?:\n\n# |$)/.exec(request.system)?.[1]?.trim() ?? '';
   return kit.wait(200).then(() =>
     kit.call([
       ...(told.line === undefined ? [] : [{ tool: 'seed', args: { text: `${seed}\n${told.line}`.trim(), why: `要求「${told.when}」。` } }]),
