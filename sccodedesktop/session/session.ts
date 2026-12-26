@@ -1770,6 +1770,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** Services whose processes are to be under the table as it is now, once the turn at work is over. */
   let servicesWait = false;
+  /** Those looked at before they are added: one taken away meanwhile is not. */
+  const adding = new Set<{ readonly path: string }>();
   /** Other folders beside the project from here on. A service's process has the table it was started with: begun anew when next wanted. */
   const setFolders = (next: readonly string[]): void => {
     const fewer = added.some((path) => !next.includes(path));
@@ -2574,15 +2576,20 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     async addFolder(path) {
       const why = (): FolderWhy | undefined => cannotAdd(path, { ...ground, folders: added });
       if (why() !== undefined) return why();
+      const mine = { path: real(path) };
+      adding.add(mine);
       // What its repository names now is the person's: nothing has run there for them yet.
-      await quietly(setup.before?.(real(path)) ?? Promise.resolve());
+      await quietly(setup.before?.(mine.path) ?? Promise.resolve());
+      if (!adding.delete(mine)) return undefined;
       const now = why();
       if (now === undefined) setFolders(together(added, real(path)));
       return now;
     },
     removeFolder(path) {
+      const coming = [...adding].filter((one) => one.path === path);
+      for (const one of coming) adding.delete(one);
       const left = added.filter((one) => one !== path);
-      if (left.length === added.length) return false;
+      if (left.length === added.length) return coming.length > 0;
       setFolders(left);
       return true;
     },

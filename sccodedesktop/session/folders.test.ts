@@ -202,6 +202,18 @@ describe('a session with folders beside its project', () => {
     expect(session.folders()).toEqual([]);
   });
 
+  it('taken away while it is still looked at: the last of both holds, and added once more after that it is there', async () => {
+    const { api, session } = setup([]);
+    const added = session.addFolder(api);
+    expect(session.removeFolder(api)).toBe(true);
+    expect(await added).toBeUndefined();
+    expect(session.folders()).toEqual([]);
+    const first = session.addFolder(api);
+    session.removeFolder(api);
+    await Promise.all([first, session.addFolder(api)]);
+    expect(session.folders()).toEqual([{ path: api }]);
+  });
+
   it('opened again it has them; a new one begins with those it is given that can still be, and says so', async () => {
     const { root, home, api, project, session, start } = setup([]);
     await session.addFolder(api);
