@@ -76,7 +76,7 @@ button.st-name:active { transform: none; }
 .st-steps > li[data-state="failed"] svg { color: var(--bad); }
 
 /* What waits: the thing itself, all of it within reach, and its answers under it. */
-.st-asked { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px; overflow-y: auto; overscroll-behavior: contain; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.st-asked { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px; overflow: hidden auto; overscroll-behavior: contain; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .st-asked > p { margin: 0; }
 .st-full > .st-asked .cmd { min-height: 56px; }
 .st-full > .st-asked .warn { padding-block: 6px; }
