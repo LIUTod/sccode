@@ -150,11 +150,11 @@ export async function openApp({ home, data, env, meter }) {
       const at = await ev(`(() => { const box = document.querySelector(${JSON.stringify(find)}).getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; })()`);
       await link('Input.synthesizeScrollGesture', { x: at[0], y: at[1], yDistance: distance, speed, gestureSourceType: 'mouse', preventFling: true });
     },
-    /** How long from a press to the frame with what was asked for. */
+    /** How long from a press to the frame with what was asked for; without `press`: from the one just timed, whose end is still to come. */
     async timed(press, holds, most) {
-      const time = ev(`window.load.when(${JSON.stringify(holds)}, ${String(most ?? 30_000)})`);
-      await sleep(60);
-      await press();
+      const time = ev(`window.load.when(${JSON.stringify(holds)}, ${String(most ?? 30_000)}, ${String(press === undefined)})`);
+      if (press !== undefined) await sleep(60);
+      await press?.();
       const ms = await time;
       if (ms === null) throw new Error(`never came: ${holds}`);
       return ms;

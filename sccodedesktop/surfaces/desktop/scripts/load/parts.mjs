@@ -99,11 +99,25 @@ export async function turns({ app, made, note }) {
   await app.reload(keeps(made.project, []));
   await app.until(text('.bench-row', '三千轮'));
   await sleep(1000);
+  const find = async (words) => {
+    await app.key('k', { code: 'KeyK', keyCode: 75, ...CMD });
+    await app.until("document.querySelector('.ses-find input')");
+    await app.link('Input.insertText', { text: words });
+    await app.until(`document.querySelector('.ses .hist-row')?.textContent.includes(${JSON.stringify(words)})`);
+    await sleep(300);
+  };
+  // What is new among the notes is told in the first one that is opened, which waits for all of it.
+  await find('一轮三百步的会话');
+  await app.enter();
+  await sleep(1500);
+  await app.click('.rail [data-rail="bench"]');
+  await sleep(500);
+  await find('三千轮的会话');
   // Its end is there first, and all of it a little later (`opening.ts`).
   let all;
   await opened(app, note, 'open 3,000 turns', async () => {
-    await app.click(text('.bench-row', '三千轮'));
-    all = app.timed(async () => {}, "document.querySelector('.chat .col:not([inert]) [data-entry]') !== null");
+    await app.enter();
+    all = app.timed(undefined, "document.querySelector('.chat .col:not([inert]) [data-entry]') !== null");
   }, shown(last));
   note('open 3,000 turns: all of it, ms', await all);
   const there = [];

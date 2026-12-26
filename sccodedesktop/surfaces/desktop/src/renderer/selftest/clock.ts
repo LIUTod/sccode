@@ -70,9 +70,9 @@ Object.assign(window, {
   load: {
     frames: () => void (stop = watchFrames()),
     framesSeen: () => stop?.(),
-    /** The time from the next press to the first frame in which `holds` holds. */
-    when: (holds: string, most = 30_000): Promise<number | null> => {
-      clicked = undefined;
+    /** The time from the next press to the first frame in which `holds` holds; `same`: from the press another is already waiting on. */
+    when: (holds: string, most = 30_000, same = false): Promise<number | null> => {
+      if (!same) clicked = undefined;
       const check = new Function(`return (${holds});`) as () => boolean;
       const end = performance.now() + most;
       return new Promise((done) => {
