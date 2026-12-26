@@ -21,7 +21,7 @@ import { asWindows, withItsTools } from '../gitbash.ts';
 import { goesIn } from '../lock/danger.ts';
 import type { Decision, Lock } from '../lock/lock.ts';
 import { foldersNamed, madeFor, refusedSaid } from '../lock/opened.ts';
-import { writeVerdict, type Places } from '../lock/places.ts';
+import { fromHome, writeVerdict, type Places } from '../lock/places.ts';
 import { dialectOf, type Dialect } from '../lock/reading.ts';
 import { firstOf, lastOf } from '../output.ts';
 import { personsEnvironment, type Environment } from '../shell.ts';
@@ -464,7 +464,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       const args = raw as { command?: unknown; cwd?: unknown; name?: unknown; writable?: unknown; unconfined?: unknown };
       const command = typeof args.command === 'string' ? args.command.trim() : '';
       if (CONTROL.test(command)) return { ok: false, text: 'Not opened: the command has control characters in it; keys are pressed with terminal.press.' };
-      const cwd = typeof args.cwd === 'string' ? resolve(setup.project, asWindows(args.cwd)) : setup.project;
+      const cwd = typeof args.cwd === 'string' ? resolve(setup.project, asWindows(fromHome(args.cwd))) : setup.project;
       if (!existsSync(cwd) || !statSync(cwd).isDirectory()) return { ok: false, text: `Not opened: there is no folder ${cwd}.` };
       const unconfined = args.unconfined === true;
       const named = foldersNamed(args.writable, setup.project);

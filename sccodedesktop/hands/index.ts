@@ -16,7 +16,7 @@ export { holdsKeys, keysUnder } from './lock/secrets.ts';
 export { commandsIn, type Command } from './lock/reading.ts';
 export { printedText, rewritten, textIn } from './encoding.ts';
 export { fenced } from './fence.ts';
-export { CACHES, entries, inside, placesFor, readable, readOnly, real, temporary, unlocked, writeVerdict, type Kind, type Places, type Where } from './lock/places.ts';
+export { CACHES, entries, fromHome, inside, placesFor, readable, readOnly, real, temporary, unlocked, writeVerdict, type Kind, type Places, type Where } from './lock/places.ts';
 export { identities, oneAtATime, readRegular, writeReplacing, type Identity, type Opened, type Writing } from './disk.ts';
 export { KEEP_HEAD, KEEP_TAIL, Output, said } from './output.ts';
 export { endOf, jobHands, Jobs, waitedFor, type JobView } from './jobs.ts';

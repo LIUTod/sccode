@@ -24,7 +24,7 @@ import { toGate } from './gate.ts';
 import { asWindows } from './gitbash.ts';
 import { hashOf, keep, type Kept } from './keep.ts';
 import type { Decision, Lock, Proposed } from './lock/lock.ts';
-import { real, writeVerdict } from './lock/places.ts';
+import { fromHome, real, writeVerdict } from './lock/places.ts';
 import { firstOf } from './output.ts';
 
 export interface FilesSetup {
@@ -174,7 +174,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
     const lines = together([...(had?.hash === hash ? (had.lines ?? []) : []), ...read]);
     seen.set(path, lines[0]?.[0] === 1 && lines[0][1] >= of ? { hash } : { hash, lines });
   };
-  const at = (path: string): string => real(resolve(setup.project, asWindows(path)));
+  const at = (path: string): string => real(resolve(setup.project, asWindows(fromHome(path))));
   /** A path of the project as the model may write it: from the project. Another, whole. */
   const inside = (path: string): string => {
     const from = relative(real(setup.project), path);

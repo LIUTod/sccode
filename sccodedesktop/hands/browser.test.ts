@@ -377,6 +377,16 @@ describe.skipIf(!works)('nothing hangs', () => {
   }, 60_000);
 });
 
+it('a file to give that begins with `~` is in the person\'s own folder', async () => {
+  const { call, root } = world();
+  for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, root);
+  try {
+    expect((await call('upload', { files: ['~/photo.png'] })).text).toBe(`Not given: there is no file ${join(root, 'photo.png')}.`);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 describe('an address as a person types it', () => {
   it('whole, or without its beginning; words are not one', () => {
     expect(addressOf('https://example.com/a?b')).toBe('https://example.com/a?b');

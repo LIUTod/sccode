@@ -1,10 +1,10 @@
 /** The host's part of one area: settings, models, the look of the window. */
 
 import { existsSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
+import { fromHome } from '@sccode/hands';
 import { connect, forgetAnswered, withoutKey } from '@sccode/model';
 import { addRule, BadSettings, changeModels, homeModels, readRules, type ModelSettings, type RawModels, type Rule } from '@sccode/home/store';
 
@@ -101,7 +101,7 @@ export function checkedRule(rule: Rule, home: string, again = false): Rule | Rul
   if (kind === 'write') {
     const given = (rule.path ?? '').trim();
     if (given === '') return 'empty';
-    const open = given === '~' || /^~[\\/]/.test(given) ? join(homedir(), given.slice(1)) : given;
+    const open = fromHome(given);
     if (!isAbsolute(open)) return 'not-absolute';
     const path = resolve(open);
     // A rule about writing in sccode's own home would do nothing: the lock refuses that whatever the rules say.

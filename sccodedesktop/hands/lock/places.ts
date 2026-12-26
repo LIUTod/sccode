@@ -197,6 +197,8 @@ export function real(path: string): string {
     }
   }
 }
+/** A path as people write it: `~` at its start is the person's own folder. One of that name in the project is `./~`. */
+export const fromHome = (path: string, user = homedir()): string => (/^~(?:[\\/]|$)/.test(path) ? join(user, path.slice(1)) : path);
 
 export type Kind = 'wall' | 'writable' | 'scratch';
 

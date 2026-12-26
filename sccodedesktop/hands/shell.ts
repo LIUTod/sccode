@@ -22,7 +22,7 @@ import type { Library } from './library.ts';
 import { KEEP_HEAD, lastOf, Output, said } from './output.ts';
 import type { Action, Decision, Lock } from './lock/lock.ts';
 import { foldersNamed, madeFor, refusedSaid } from './lock/opened.ts';
-import { writeVerdict } from './lock/places.ts';
+import { fromHome, writeVerdict } from './lock/places.ts';
 import { dialectOf } from './lock/reading.ts';
 import { paced } from './pace.ts';
 
@@ -156,7 +156,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
       if (typeof args.command !== 'string' || args.command.trim() === '') return { ok: false, text: 'Give the command to run.' };
       const command = args.command;
       const seen = closes;
-      const cwd = typeof args.cwd === 'string' ? resolve(setup.project, asWindows(args.cwd)) : setup.project;
+      const cwd = typeof args.cwd === 'string' ? resolve(setup.project, asWindows(fromHome(args.cwd))) : setup.project;
       if (!existsSync(cwd) || !statSync(cwd).isDirectory()) return { ok: false, text: `There is no folder ${cwd}.` };
       // A timeout the model gave is its decision: the command is stopped then. Without one, past the default it goes on as a job.
       const own = typeof args.timeout === 'number' && Number.isFinite(args.timeout);

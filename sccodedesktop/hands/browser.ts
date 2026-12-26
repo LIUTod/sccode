@@ -26,7 +26,7 @@ import { toGate } from './gate.ts';
 import { addressAsWindows } from './gitbash.ts';
 import { keep } from './keep.ts';
 import type { Lock } from './lock/lock.ts';
-import { real } from './lock/places.ts';
+import { fromHome, real } from './lock/places.ts';
 import { firstOf } from './output.ts';
 
 export { type SiteView } from './browser/sites.ts';
@@ -1029,7 +1029,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
       async run(raw, ctx) {
         const { files } = raw as { files?: unknown };
         if (!Array.isArray(files) || files.length === 0 || files.some((one) => typeof one !== 'string')) return refused('Give the files, by their whole paths.');
-        const paths = (files as string[]).map((one) => real(resolve(one)));
+        const paths = (files as string[]).map((one) => real(resolve(fromHome(one))));
         for (const path of paths) {
           const decision = await lock.check({ kind: 'read', path }, ctx.signal);
           if (!decision.allow) {

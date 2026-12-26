@@ -5,7 +5,7 @@ import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, rea
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 // A system may take less than it is given at once: a disk with a little room left does.
 vi.mock('node:fs', async (original) => {
@@ -59,6 +59,35 @@ function context(signal = new AbortController().signal) {
   return { ctx, gates };
 }
 const kept = (files: string, path: string | undefined): string => readFileSync(join(files, '..', path!), 'utf8');
+
+describe('a path that begins with `~`', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is in the person\'s own folder, to the lock and on the disk: written, read, edited there', async () => {
+    const asked: Asking[] = [];
+    const { read, write, edit, project, user } = setup({ ask: async (question) => (asked.push(question), true) });
+    for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, user);
+    const report = join(user, 'Desktop', 'report.md');
+    expect(await write.run({ path: '~/Desktop/report.md', content: 'one\n' }, context().ctx)).toMatchObject({ ok: true, text: `Created ${report} (1 line).` });
+    expect(readFileSync(report, 'utf8')).toBe('one\n');
+    expect(asked.map(({ action }) => action)).toMatchObject([{ kind: 'write', path: report }]);
+    expect((await read.run({ path: '~/Desktop/report.md' }, context().ctx)).text).toBe('     1\tone');
+    if (process.platform === 'win32') expect((await read.run({ path: '~\\Desktop\\report.md' }, context().ctx)).text).toBe('     1\tone');
+    expect((await read.run({ path: '~' }, context().ctx)).text).toBe(`${user} is a folder with 1 entries:\nDesktop/`);
+    expect(await edit.run({ path: '~/Desktop/report.md', old_string: 'one', new_string: 'two' }, context().ctx)).toMatchObject({ ok: true });
+    expect(readFileSync(report, 'utf8')).toBe('two\n');
+    expect(readdirSync(project)).toEqual([]);
+  });
+
+  it('a folder of the project with that name is reached by `./~`; `~name` is a name like any other', async () => {
+    const { write, project, user } = setup();
+    for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, user);
+    expect((await write.run({ path: './~/a.txt', content: 'x' }, context().ctx)).text).toBe('Created ~/a.txt (1 line).');
+    expect((await write.run({ path: '~li/a.txt', content: 'x' }, context().ctx)).text).toBe('Created ~li/a.txt (1 line).');
+    expect(readdirSync(project).sort()).toEqual(['~', '~li']);
+    expect(readdirSync(user)).toEqual([]);
+  });
+});
 
 describe('read', () => {
   it('text comes back with line numbers, and says which lines when it is not all of it', async () => {

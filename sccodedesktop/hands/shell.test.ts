@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { HandContext } from '@sccode/kernel';
 
@@ -23,6 +23,7 @@ vi.setConfig({ testTimeout: 15_000 });
 
 const made: string[] = [];
 afterAll(() => takeAway(made));
+afterEach(() => vi.unstubAllEnvs());
 
 const node = JSON.stringify(process.execPath);
 const windows = process.platform === 'win32';
@@ -84,6 +85,14 @@ describe('running a command', () => {
     expect(await hand.run({ command: 'echo half; exit 3' }, context().ctx)).toEqual({ ok: false, text: 'half\n(exit code 3)' });
     await hand.run({ command: 'cd /; export LEFT=over' }, context().ctx);
     expect((await hand.run({ command: `${printFolder}; echo "[$LEFT]"` }, context().ctx)).text).toBe(`${folderPrinted(project)}\n[]`);
+  });
+
+  it('a folder that begins with `~` is in the person\'s own', async () => {
+    const { hand, root } = setup();
+    mkdirSync(join(root, 'person', 'notes'), { recursive: true });
+    for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, join(root, 'person'));
+    expect((await hand.run({ command: printFolder, cwd: '~/notes' }, context().ctx)).text).toBe(folderPrinted(join(root, 'person', 'notes')));
+    expect((await hand.run({ command: printFolder, cwd: '~/other' }, context().ctx)).text).toBe(`There is no folder ${join(root, 'person', 'other')}.`);
   });
 
   it('says plainly when there is nothing, or nothing to run', async () => {

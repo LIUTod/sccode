@@ -13,7 +13,7 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { asWindows } from '../gitbash.ts';
-import { inside, real, temporary, writeVerdict, type Places } from './places.ts';
+import { fromHome, inside, real, temporary, writeVerdict, type Places } from './places.ts';
 import { holdsKeys } from './secrets.ts';
 
 /** In the person's folder, those that hold more than one program's things, or the person's own: one in them can be opened, not they. */
@@ -62,7 +62,7 @@ export function foldersNamed(named: unknown, project: string, user = homedir()):
   const folders: string[] = [];
   for (const one of Array.isArray(named) ? named : typeof named === 'string' ? [named] : []) {
     if (typeof one !== 'string' || one.trim() === '') continue;
-    const folder = real(/^~(?:[\\/]|$)/.test(one) ? join(user, one.slice(1)) : resolve(project, asWindows(one)));
+    const folder = real(resolve(project, asWindows(fromHome(one, user))));
     if (statSync(folder, { throwIfNoEntry: false })?.isDirectory() === false) return { not: `writable names folders, and ${folder} is a file.` };
     if (!folders.includes(folder)) folders.push(folder);
   }

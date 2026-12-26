@@ -164,6 +164,19 @@ describe('the agent’s terminals', () => {
     expect((await call('list')).text).toBe('No terminals are open in this project.');
   });
 
+  it('a folder that begins with `~` is in the person\'s own', async () => {
+    const { call, root, terminals, project } = world();
+    mkdirSync(join(root, 'person', 'notes'), { recursive: true });
+    for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, join(root, 'person'));
+    try {
+      expect((await call('open', { cwd: '~/other' })).text).toBe(`Not opened: there is no folder ${join(root, 'person', 'other')}.`);
+      expect(await call('open', { cwd: '~/notes' })).toMatchObject({ ok: true });
+      expect(terminals.list(project).map((one) => real(one.view().cwd))).toEqual([join(root, 'person', 'notes')]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('a full-screen program: read as it is drawn, the line chosen in its menu said, its arrows as it asked for them', async () => {
     const { call } = world();
     const opened = await call('open', { command: `${node} menu.cjs` });
