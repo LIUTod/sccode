@@ -76,6 +76,18 @@ describe('a turn', () => {
     sound(f.facts);
   });
 
+  it('arguments that are not JSON in an answer that was not cut off: said with what was written, and the tool is not run', async () => {
+    const ran: unknown[] = [];
+    const f = fake([() => answer('', [{ tool: 'shell', argsText: "{command: 'ls'}" }, { tool: 'shell', argsText: '' }]), () => answer('Again, then.')], [hand('shell', async (args) => (ran.push(args), { ok: true }))]);
+    await runTurn({ n: 1, after: 0, by: 'person' }, f.world);
+    expect(f.facts.flatMap((fact) => (fact.kind === 'result' ? [[fact.ok, fact.text]] : []))).toEqual([
+      [false, "Not run: the arguments are not valid JSON: {command: 'ls'}"],
+      [false, 'Not run: the arguments are not valid JSON: '],
+    ]);
+    expect(ran).toEqual([]);
+    sound(f.facts);
+  });
+
   it('a name that leads somewhere else: said with the tools there are', async () => {
     const f = fake([() => answer('', [{ tool: 'browser.open', args: {} }]), () => answer('From code, then.')], [hand('shell', async () => ({ ok: true }))]);
     const world: World = { ...f.world, hands: { ...f.world.hands, elsewhere: (name) => (name === 'browser.open' ? 'It is in the library.' : undefined) } };
