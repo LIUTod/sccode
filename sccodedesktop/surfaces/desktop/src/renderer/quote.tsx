@@ -11,6 +11,7 @@ import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { addQuote, focusInput, keepDraft, leaveGoal, type Paste, type Quote } from './inputs.ts';
 import { copiedIcon, copiedWords, copyText, useCopied } from './copying.tsx';
+import { usePassing } from './passing.ts';
 import { KeptPictures } from './pictures.tsx';
 import { answerOfKey } from './pieces.ts';
 import { handedName } from './requestnow.ts';
@@ -54,7 +55,7 @@ function Taking({ words, turn, session, aside, onDone }: { readonly words: () =>
 
 /** Under an answer while the pointer or the focus is on it. */
 export function AnswerActs({ text, turn, session, aside }: { readonly text: string; readonly turn: number | undefined; readonly session: string; readonly aside: boolean }) {
-  return (
+  return usePassing() ? null : (
     <div className="selbar answer-acts" role="toolbar" aria-label={t('回复的操作')}>
       <Taking words={() => text} turn={turn} session={session} aside={aside} />
     </div>

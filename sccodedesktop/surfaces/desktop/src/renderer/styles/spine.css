@@ -4,7 +4,7 @@
    只有一行行接得到指針，旁邊和下面的空處是對話的：滾輪、按下、選字都照舊 */
 .spine { container: spine / inline-size; pointer-events: none; position: absolute; left: 0; top: calc(var(--tools-h) + 2px); bottom: 0; z-index: 3; width: calc((100cqw + var(--strip, 0px) - var(--line)) / 2 - 24px); max-width: 344px; }
 .stage:has(> .panel.wide) > .spine, .stage.full > .spine { display: none; }
-.spine-list { --spine-row: 24px; --spine-when: 32px; height: 100%; padding: 16px 0 24px var(--gutter); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 32px), transparent); }
+.spine-list { --spine-row: 24px; --spine-when: 32px; contain: strict; height: 100%; padding: 16px 0 24px var(--gutter); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 32px), transparent); }
 .spine-list::-webkit-scrollbar { display: none; }
 .spine-row, .spine-when { pointer-events: auto; }
 .spine-row { --ink: 14%; display: grid; grid-template-columns: 17px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 8px 0 12px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--fg-3); font-size: 12px; text-align: left; transition: color var(--t-press) linear, background var(--t-press) linear; }

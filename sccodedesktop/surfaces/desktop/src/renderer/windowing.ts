@@ -73,6 +73,8 @@ export const GAPS = { compact: 8, normal: 16, relaxed: 24 } as const;
 /** How much is drawn beyond the view, in views; and how near its edge the view may come before more is drawn. */
 const AROUND = 1.5;
 const NEAR = 0.5;
+/** Dragged past, this much: the next frame is of other rows altogether. */
+const PASSING = 0.15;
 /** A small view still draws this much around it. */
 const LEAST = 700;
 
@@ -88,12 +90,14 @@ function between(rows: Rows, top: number, bottom: number): Span {
 
 /**
  * The rows to draw for a view at `top`: as they are while they reach far enough around it, else chosen again. None of
- * them in the new ones, the scrollbar was dragged far, and may be again in the next frame: only the nearest, which is
- * half the work for each; the next move from there draws the rest.
+ * them in the new ones, the view was put somewhere else at once: only the nearest; the next move from there draws the
+ * rest. `passing`: it is being dragged on (`passing.ts`), and fewer still are drawn, until it rests.
  */
-export function spanAt(rows: Rows, top: number, view: number, now: Span | undefined): Span {
-  const needed = between(rows, top - around(view, NEAR), top + view + around(view, NEAR));
+export function spanAt(rows: Rows, top: number, view: number, now: Span | undefined, passing = false): Span {
+  const near = around(view, passing ? PASSING : NEAR);
+  const needed = between(rows, top - near, top + view + near);
   if (now !== undefined && now.to <= rows.count && now.from <= needed.from && now.to >= needed.to) return now;
+  if (passing) return needed;
   if (now !== undefined && now.to <= rows.count && (now.to <= needed.from || now.from >= needed.to)) return needed;
   return between(rows, top - around(view, AROUND), top + view + around(view, AROUND));
 }

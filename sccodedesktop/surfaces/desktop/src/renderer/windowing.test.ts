@@ -80,6 +80,20 @@ describe('which rows are drawn', () => {
     expect(on.from).toBeLessThanOrEqual(span.from);
   });
 
+  it('dragged past: hardly more than what is in view, however it moves on, until it rests', () => {
+    const all = rows(3000);
+    let span = spanAt(all, topOf(all, 100), 800, undefined);
+    for (const at of [900, 1700, 1702, 2500]) {
+      const top = topOf(all, at);
+      span = spanAt(all, top, 800, span, true);
+      expect(topOf(all, span.from)).toBeLessThanOrEqual(top);
+      expect(topOf(all, span.to)).toBeGreaterThanOrEqual(top + 800);
+      expect(span.to - span.from).toBeLessThan(8);
+    }
+    const rests = spanAt(all, topOf(all, 2500), 800, span);
+    expect(topOf(all, rests.to)).toBeGreaterThanOrEqual(topOf(all, 2500) + 800 + 1200);
+  });
+
   it('at the end: from the last row back; all of a short conversation; nothing of an empty one', () => {
     const all = rows(3000);
     const span = spanAtEnd(all, 800);

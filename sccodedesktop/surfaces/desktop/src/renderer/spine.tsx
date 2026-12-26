@@ -24,6 +24,9 @@ import type { Rows } from './windowing.ts';
 const LEAST = 4;
 /** Said on the conversation's box when rows of it have been measured. */
 export const MEASURED = 'rows-measured';
+/** While the conversation is scrolled, the turn being read is told no more often than this: each time the list may move on, which costs the frame about as much as the conversation itself. Dragged along, a view and more at a time, nothing is read: seldom, until it rests. */
+const TELLS_MS = 100;
+const FLIES_MS = 600;
 /** Turns of the wheel closer to each other than this are one: what it began to scroll, it goes on with. */
 const ONE_TURN_MS = 150;
 /** So far apart and by so much: a wheel with notches, whose steps glide; a touchpad's are many and small. */
@@ -69,14 +72,25 @@ function useReadNow({ session, begins, rows, chat }: Pick<TurnsProps, 'session' 
   useLayoutEffect(() => {
     const box = chat.current;
     if (box === null) return;
+    let [told, before, due]: [number, number, number | undefined] = [-Infinity, box.scrollTop, undefined];
     const look = (event?: Event): void => {
+      const now = performance.now();
       const { scrollTop: top, clientHeight: view, scrollHeight: tall } = box;
+      const flies = Math.abs(top - before) > view;
+      before = top;
+      window.clearTimeout(due);
+      const rest = told + (flies ? FLIES_MS : TELLS_MS) - now;
+      if (event !== undefined && asked.current === undefined && rest > 0) {
+        due = window.setTimeout(look, Math.min(rest, TELLS_MS));
+        return;
+      }
+      told = now;
       const went = asked.current;
       const its = went === undefined ? undefined : begins.find((one) => one.turn === went.place.turn);
       if (went !== undefined && its !== undefined) {
         // On its way there.
         if (!goneTo(went.place)) return;
-        const rests = restsAt(went.rests, { at: rows.current.topOf(its.row) - top, view, now: performance.now(), measured: event?.type === MEASURED });
+        const rests = restsAt(went.rests, { at: rows.current.topOf(its.row) - top, view, now, measured: event?.type === MEASURED });
         if (rests !== undefined) {
           asked.current = { place: went.place, rests };
           return setHere(went.place.turn);
@@ -89,6 +103,7 @@ function useReadNow({ session, begins, rows, chat }: Pick<TurnsProps, 'session' 
     box.addEventListener('scroll', look, { passive: true });
     box.addEventListener(MEASURED, look);
     return () => {
+      window.clearTimeout(due);
       box.removeEventListener('scroll', look);
       box.removeEventListener(MEASURED, look);
     };

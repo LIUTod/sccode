@@ -44,6 +44,7 @@ import { Noted } from './noted.tsx';
 import { CommentsSent } from './notes.tsx';
 import { commandsIn } from './ownrun.ts';
 import { OwnRun, wordsOfRun } from './ownruns.tsx';
+import { Passing, RESTS_MS, usePassing } from './passing.ts';
 import { cutsOf, growingCuts, pieceKey, piecesAt } from './pieces.ts';
 import { KeptPictures } from './pictures.tsx';
 import { usePlace } from './place.ts';
@@ -135,6 +136,7 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still }: { 
   const lines = rest.split('\n').length;
   const long = lines > FOLD_LINES || rest.length > FOLD_CHARACTERS;
   const [open, setOpen] = useKept(`said:${session}:${String(turn.n)}:${at ?? ''}`, false);
+  const passing = usePassing();
   return (
     <>
       <div className="bubble">
@@ -171,9 +173,9 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still }: { 
         )}
       </div>
       <div className="acts">
-        {at === undefined ? null : <time dateTime={at}>{clock(at)}</time>}
-        {text === '' ? null : <CopyWords text={() => wordsOf(text)} label={t('复制')} icon />}
-        {tag === undefined && still !== true ? (
+        {at === undefined || passing ? null : <time dateTime={at}>{clock(at)}</time>}
+        {text === '' || passing ? null : <CopyWords text={() => wordsOf(text)} label={t('复制')} icon />}
+        {tag === undefined && still !== true && !passing ? (
           <>
             <Rewrite session={{ id: session, project }} after={turn.after} text={text} pasted={pasted} sent={sent} mentions={mentions} />
             <button type="button" className="least" data-act="fork" title={t('在新会话中继续：包含此前的对话，这条消息放入输入框；本会话和文件不变')} onClick={() => void actions.forkBefore(session, turn.after, () => backToInput(getState().active, text, pasted, mentions, turn.after, session, sent))}>
@@ -861,10 +863,13 @@ export function Conversation({ id }: { readonly id: string }) {
     return 0;
   }, [entries]);
 
+  /** The time set for the view to rest, while it is dragged past more than itself at a time. */
+  const passes = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(passes.current), []);
   /** The rows to draw now, from where the view is. */
   const choose = (): Span => {
     const now = drawn.current === undefined || drawn.current.to > entries.length ? undefined : drawn.current;
-    const span = following.current ? spanAtEnd(rows, view.current) : spanAt(rows, lastTop.current, view.current, now);
+    const span = following.current ? spanAtEnd(rows, view.current) : spanAt(rows, lastTop.current, view.current, now, passes.current !== undefined);
     // Rows a selection reaches into stay: it would lose its ends with them.
     const selection = document.getSelection();
     return now !== undefined && selection !== null && !selection.isCollapsed && column.current?.contains(selection.anchorNode) === true ? together(span, now) : span;
@@ -896,7 +901,7 @@ export function Conversation({ id }: { readonly id: string }) {
       // Where a row begins was a guess until now, and with it which turn is being read (`spine.tsx`).
       chat.current?.dispatchEvent(new Event(MEASURED));
       // Shorter than they were taken for, the rows may end within the view.
-      if (!following.current && drawn.current !== undefined && spanAt(standing.current.rows, lastTop.current, view.current, drawn.current) !== drawn.current) redraw((n) => n + 1);
+      if (!following.current && drawn.current !== undefined && spanAt(standing.current.rows, lastTop.current, view.current, drawn.current, passes.current !== undefined) !== drawn.current) redraw((n) => n + 1);
     });
     return { names, sizes };
   });
@@ -1105,6 +1110,10 @@ export function Conversation({ id }: { readonly id: string }) {
         const box = event.currentTarget;
         const now = performance.now() - lifted.current >= LIFTS_MS && stillFollowing(following.current, { before: lastTop.current, top: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, tall: lastTall.current }, shrunk);
         following.current = now;
+        if (!now && Math.abs(box.scrollTop - lastTop.current) > box.clientHeight) {
+          window.clearTimeout(passes.current);
+          passes.current = window.setTimeout(() => ((passes.current = undefined), redraw((n) => n + 1)), RESTS_MS);
+        }
         seenAt(box);
         setAway(!now);
         if (now) setUnseen(false);
@@ -1118,9 +1127,11 @@ export function Conversation({ id }: { readonly id: string }) {
         ) : (
           <>
             {from > 0 ? <div className="undrawn" style={{ height: rooms.above }} /> : null}
-            {entries.slice(from, to).map((entry, at) => (
-              <Row key={entry.key} entry={entry} tail={from + at >= tailFrom} fresh={fresh.has(entry.key)} came={drawnOnce.current && fresh.has(entry.key)} watch={watch} />
-            ))}
+            <Passing value={passes.current !== undefined}>
+              {entries.slice(from, to).map((entry, at) => (
+                <Row key={entry.key} entry={entry} tail={from + at >= tailFrom} fresh={fresh.has(entry.key)} came={drawnOnce.current && fresh.has(entry.key)} watch={watch} />
+              ))}
+            </Passing>
             {to < entries.length ? <div className="undrawn" style={{ height: rooms.below }} /> : null}
             <Noted id={id} />
           </>
