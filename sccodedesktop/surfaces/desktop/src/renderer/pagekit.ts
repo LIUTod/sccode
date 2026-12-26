@@ -302,6 +302,8 @@ export interface Page {
   waiting(): number;
   /** The marks on the words of the page, by name. */
   readonly marks: ReadonlyMap<string, unknown>;
+  /** Its timers go with it: none is left to run where there is no page. */
+  end(): void;
 }
 
 /** Before React is loaded: the page, and an ear for what React draws. */
@@ -309,6 +311,7 @@ export function openPage(): Page {
   const make = (tag: string): PageElement => new PageElement(tag.toUpperCase());
   let frames = new Map<number, (now: number) => void>();
   let asked = 0;
+  const timers = new Set<NodeJS.Timeout>();
   const made = Object.assign(new PageElement('#document'), {
     nodeType: 9,
     compatMode: 'CSS1Compat',
@@ -338,7 +341,11 @@ export function openPage(): Page {
     innerWidth: 1000,
     innerHeight: 760,
     // Those there are when they are asked for: a test's own clock takes their place.
-    ...Object.fromEntries((['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] as const).map((name) => [name, (...given: readonly unknown[]): unknown => Reflect.apply(globalThis[name], globalThis, given)])),
+    ...Object.fromEntries((['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] as const).map((name) => [name, (...given: readonly unknown[]): unknown => {
+      const timer: unknown = Reflect.apply(globalThis[name], globalThis, given);
+      if (name.startsWith('set')) timers.add(timer as NodeJS.Timeout);
+      return timer;
+    }])),
   });
   Object.assign(made, { defaultView: window });
   page = made;
@@ -419,5 +426,6 @@ export function openPage(): Page {
     },
     waiting: () => frames.size,
     marks,
+    end: () => timers.forEach((timer) => clearTimeout(timer)),
   };
 }

@@ -325,7 +325,7 @@ describe.skipIf(!works)('forward, again, and kept', () => {
     expect(await call('save', { url: `file://${join(home, 'keys.json')}` })).toMatchObject({ ok: false, text: 'Not saved: only http, https, data and blob addresses are, not file:.' });
     expect(readable(join(files, 'downloads', 'report.pdf'), placesFor({ project, home }))).toBe(true);
     expect((await call('save', { ref: ref(open.text, 'link "Inline"') })).ok).toBe(true);
-    expect(await call('save', {})).toEqual({ ok: false, text: 'Say what: a thing\'s number on the page (ref), or an address (url).' });
+    expect(await call('save', {})).toEqual({ ok: false, text: 'Say what: an element\'s number on the page (ref), or an address (url).' });
   }, 60_000);
 
   it('careful asks before an address is reached and before the pointer does anything; waiting and scrolling do not ask', async () => {

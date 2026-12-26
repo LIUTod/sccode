@@ -85,6 +85,7 @@ describe.each(VERSIONS)('the window over the service of %s', (version) => {
     await does(() => createRoot(place as never).render(createElement(App)));
   }, 60_000);
   afterAll(() => {
+    page.end();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
