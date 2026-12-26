@@ -139,7 +139,9 @@ export const walk: AreaWalk = {
       openFind(long.id);
       await until(() => present('.findbar input'), 2000);
       setField('.findbar input', 'pay-1234');
-      await until(() => /pay-1234/.test(text('.col')), 4000);
+      const asked = performance.now();
+      await until(() => /pay-1234/.test(text('.col')) && text('.findbar').includes('1/1'), 15_000);
+      await keepNumbers('import-found', { ms: Math.round(performance.now() - asked) });
       await pause(300);
       await step('import-long-end', [['import-long-all', () => last], ['import-long-found', () => /pay-1234/.test(text('.col')) && text('.findbar').includes('1/1')]]);
       press('Escape');
