@@ -4,7 +4,7 @@
  * to a question, or by hand; no hand the agent has writes the home.
  */
 
-import { existsSync, writeFileSync } from 'node:fs';
+import { lstatSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
 import type { Home } from './home.ts';
@@ -55,7 +55,8 @@ export interface RulesNow {
 
 /** The file as it is: all it holds, and each of its entries as a rule, or why it is none. A file that cannot be read throws, saying why. */
 function read(home: Home): { readonly whole: object; readonly entries: readonly { readonly raw: unknown; readonly rule: Rule | string }[] } {
-  if (!existsSync(file(home))) return { whole: {}, entries: [] };
+  // A link that leads nowhere now is a file that cannot be read, not none.
+  if (lstatSync(file(home), { throwIfNoEntry: false }) === undefined) return { whole: {}, entries: [] };
   const whole = readJson(file(home));
   const rules = (whole as { rules?: unknown } | null)?.rules;
   if (!Array.isArray(rules)) throw new BadSettings(`${file(home)} needs "rules": [ … ]`);

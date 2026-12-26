@@ -1,8 +1,20 @@
 /** The person's rules: which of the lock's questions they need not be asked, and which things are never done. */
 
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
+import { afterAll, describe, expect, it } from 'vitest';
+
+import type { Rule } from '@sccode/home/store';
+
+import { real } from './places.ts';
 import { describeRule, offersFor, ruling } from './rules.ts';
+
+const made: string[] = [];
+afterAll(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+});
 
 const offerFor = (...of: Parameters<typeof offersFor>) => {
   const [one, ...more] = offersFor(...of);
@@ -65,6 +77,31 @@ describe('the person\'s rules', () => {
     const rules = [{ allow: 'run', command: 'ssh root@box' }, { allow: 'run', command: 'gh pr create' }] as const;
     expect(ruling(rules, run('ssh root@box reboot'))?.effect).toBe('allow');
     for (const line of ['ssh root@other reboot', 'ssh -o ProxyCommand=x root@box reboot', 'gh pr merge 3', 'ssh root@box a; ssh root@other b']) expect([line, ruling(rules, run(line))]).toEqual([line, undefined]);
+  });
+
+  it('a folder by any name that leads to it: a link, another case where the disk takes that for one, one not there yet', () => {
+    const root = real(mkdtempSync(join(tmpdir(), 'sccode-rules-')));
+    made.push(root);
+    const at = (...path: string[]): string => join(root, ...path);
+    mkdirSync(at('CloudStorage', 'Papers', 'old'), { recursive: true });
+    writeFileSync(at('CloudStorage', 'Papers', 'old', 'a.md'), '');
+    symlinkSync(at('CloudStorage', 'Papers'), at('Papers'), 'junction');
+    /** What rules say of a file there, named as the hands name it. */
+    const said = (rule: Rule, ...path: string[]): string | undefined => ruling([rule], { kind: 'write', path: real(at(...path)) })?.effect;
+    for (const file of ['new.md', 'old/a.md', 'new/folder/b.md']) {
+      expect([file, said({ deny: 'write', path: at('Papers') }, 'CloudStorage', 'Papers', file)]).toEqual([file, 'deny']);
+      expect([file, said({ allow: 'write', path: at('Papers') }, 'Papers', file)]).toEqual([file, 'allow']);
+    }
+    expect(ruling([{ deny: 'read', path: at('Papers', 'old') }], { kind: 'read', path: at('CloudStorage', 'Papers', 'old', 'a.md') })?.effect).toBe('deny');
+    // Not what is beside it.
+    expect(said({ deny: 'write', path: at('Papers', 'old') }, 'Papers', 'older', 'a.md')).toBeUndefined();
+    // Not there yet, under the link.
+    expect(said({ deny: 'write', path: at('Papers', 'private') }, 'CloudStorage', 'Papers', 'private', 'a.md')).toBe('deny');
+
+    const oneCase = process.platform !== 'linux';
+    expect(said({ deny: 'write', path: at('cloudstorage', 'papers') }, 'Papers', 'new.md')).toBe(oneCase ? 'deny' : undefined);
+    expect(said({ allow: 'write', path: at('cloudstorage', 'papers') }, 'Papers', 'new.md')).toBe(oneCase ? 'allow' : undefined);
+    expect(said({ deny: 'write', path: at('Private') }, 'private', 'a.md')).toBe(oneCase ? 'deny' : undefined);
   });
 
   it('writing, by folder; an outside service, by tool or the whole service; work set up for later, as a kind', () => {

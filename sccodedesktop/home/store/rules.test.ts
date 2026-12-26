@@ -1,6 +1,6 @@
 /** The person's rules in the home (`rules.json`): read, added once, taken away; a file that cannot be used says why. */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -84,6 +84,15 @@ describe('the person\'s rules', () => {
       expect(() => removeRule(at, 0)).toThrow(BadSettings);
       expect(readFileSync(path, 'utf8')).toBe(text);
     }
+  });
+
+  it.skipIf(process.platform === 'win32')('a link to a file that is not there now (on a disk not connected, say) is not no rules: it cannot be read, and stays', () => {
+    const at = home();
+    const file = join(at.root, 'rules.json');
+    symlinkSync(join(at.root, 'elsewhere', 'rules.json'), file);
+    expect(rulesNow(at)).toMatchObject({ rules: [], bad: [], problem: expect.stringContaining(file) as string });
+    expect(() => addRule(at, { allow: 'browse' })).toThrow(BadSettings);
+    expect(lstatSync(file).isSymbolicLink()).toBe(true);
   });
 
   it('adding and taking away leave what is not understood where it is, and count only what is', () => {

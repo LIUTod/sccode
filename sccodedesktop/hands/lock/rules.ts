@@ -11,6 +11,7 @@ import type { Rule } from '@sccode/home/store';
 
 import type { Action } from './lock.ts';
 import { isOwn } from './opened.ts';
+import { inside, real } from './places.ts';
 import { commandsIn, plainly, type Command, type Dialect } from './reading.ts';
 import { holding, holdsKeys } from './secrets.ts';
 
@@ -90,7 +91,8 @@ export function onlyCalls(line: string, dialect: Dialect | undefined): boolean {
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const inside = (path: string, folder: string): boolean => {
+/** Whether one path is another, or in it, the two written alike. */
+const isIn = (path: string, folder: string): boolean => {
   const to = relative(folder, path);
   return to === '' || (!to.startsWith('..') && !isAbsolute(to));
 };
@@ -145,12 +147,17 @@ function speaksOf(rule: Rule, action: Action, effect: 'allow' | 'deny'): boolean
       return effect === 'deny' && begins !== '' && (names(action, begins.split(/\s+/)) || new RegExp(`(?:^|[\\s;&|(\`])${escape(begins)}(?:\\s|$|[;&|)\`])`).test(action.command.trim()));
     }
     case 'write':
-    case 'read':
-      if (rule.path === undefined || !inside(action.path, rule.path)) return false;
+    case 'read': {
+      if (rule.path === undefined) return false;
+      // Both as the disk has them: a rule may name a folder by a link to it, or in another case. What is not there yet is
+      // only known as it is written: where the system usually takes two cases for one, what is refused is refused in both.
+      const [path, its] = [real(action.path), real(rule.path)];
+      if (!(effect === 'deny' ? inside(path, its) : isIn(path, its))) return false;
       // Leave for files to be written in a folder is not leave for whatever a command runs to write there.
       if (effect === 'allow' && action.kind === 'write' && action.folder === true && rule.opens !== true) return false;
       // Leave given for a folder is not leave for the keys in it: a file that holds some has only a rule of its own.
-      return effect === 'deny' || relative(rule.path, action.path) === '' || !holding(action.path);
+      return effect === 'deny' || relative(its, path) === '' || !holding(path);
+    }
     case 'service': {
       const tool = rule.tool ?? '';
       return action.server !== undefined && (tool === action.server || tool === `${action.server}.${action.tool ?? ''}`);
