@@ -36,20 +36,27 @@ describe('what the browser complains of', () => {
 
 /** A program that answers over the pipe as a browser does, and says what it is told to say (`Test.say`): for what a real one does only now and then. */
 const STAND_IN = `#!/usr/bin/env node
-const { writeSync } = require('node:fs');
+const { spawn } = require('node:child_process');
+const { writeFileSync, writeSync } = require('node:fs');
 const { Socket } = require('node:net');
 if (process.argv.includes('--version')) { console.log('Browser 1.2.3'); process.exit(0); }
 const say = (message) => writeSync(4, JSON.stringify(message) + '\\0');
+writeFileSync(__filename + '.pid', String(process.pid));
+// What it leaves behind is there before it goes.
+const go = (code) => {
+  if (LEAVES === '') process.exit(code);
+  spawn(process.execPath, ['-e', LEAVES], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, PID_FILE: __filename + '.left' } }).stdout.once('data', () => process.exit(code));
+};
 let held = '';
 let pages = 0;
 const take = ({ id, method, params }) => {
-  if (method === 'Browser.close') process.exit(0);
-  if (method === 'Test.die') process.exit(3);
+  if (method === 'Browser.close') return go(0);
+  if (method === 'Test.die' || (DIES === 'starting' && method === 'Browser.getVersion')) return go(3);
   if (DIES === 'silent') return;
   if (method === 'Test.say') say(params);
   if (method === 'Target.createTarget') {
     pages += 1;
-    if (DIES === 'opening') { say({ id, result: { targetId: 'page' + pages } }); return setTimeout(() => process.exit(3), 50); }
+    if (DIES === 'opening') { say({ id, result: { targetId: 'page' + pages } }); return setTimeout(() => go(3), 50); }
     say({ method: 'Target.attachedToTarget', params: { sessionId: 's' + pages, targetInfo: { targetId: 'page' + pages } } });
     return say({ id, result: { targetId: 'page' + pages } });
   }
@@ -66,6 +73,12 @@ new Socket({ fd: 3 }).setEncoding('utf8').on('data', (text) => {
 }).on('end', () => process.exit(0));
 `;
 
+const program = (dies = '', leaves = ''): string => STAND_IN.replaceAll('DIES', JSON.stringify(dies)).replaceAll('LEAVES', JSON.stringify(leaves));
+/** Says why once the browser itself has gone. */
+const SPEAKS = "process.stdout.write('here'); process.stdin.on('end', () => console.error('[1:2:1223/1.2:FATAL:content/gpu.cc:1] No GPU process is left.')).resume()";
+/** Says nothing, and holds what the browser said it to open. */
+const HOLDS = "require('node:fs').writeFileSync(process.env.PID_FILE, String(process.pid)); process.stdout.write('here'); setTimeout(() => {}, 30_000)";
+
 describe.skipIf(process.platform === 'win32')('the browser and the pages of a session', () => {
   const made: string[] = [];
   const profiles: string[] = [];
@@ -74,12 +87,12 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     for (const profile of profiles.splice(0)) await endChrome(profile);
     for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
   });
-  function standIn({ dies = '' }: { readonly dies?: 'opening' | 'silent' | '' } = {}) {
+  function standIn({ dies = '', leaves = '' }: { readonly dies?: 'starting' | 'opening' | 'silent' | ''; readonly leaves?: string } = {}) {
     const root = real(mkdtempSync(join(tmpdir(), 'sccode-chrome-')));
     made.push(root);
     const [profile, files, project, path] = [join(root, 'home', 'browser'), join(root, 'home', 'files'), join(root, 'project'), join(root, 'browser')];
     for (const dir of [profile, files, project]) mkdirSync(dir, { recursive: true });
-    writeFileSync(path, STAND_IN.replaceAll('DIES', JSON.stringify(dies)), { mode: 0o755 });
+    writeFileSync(path, program(dies, leaves), { mode: 0o755 });
     profiles.push(profile);
     const found = { name: 'Browser', path };
     const browsing = new Browsing({ profile, found, env: {}, ...(dies === 'silent' ? { answers: 1500 } : {}) });
@@ -170,10 +183,44 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     await expect(Promise.race([browsing.open(agent), new Promise((done) => setTimeout(done, 15_000, 'still waiting'))])).rejects.toThrow('the browser ended (exit code 3)');
   }, atLeast(20_000));
 
+  it.each(['starting', 'opening'] as const)('what it said last is told with that, also when it comes once the browser has gone: %s', async (dies) => {
+    const { browsing, agent } = standIn({ dies, leaves: SPEAKS });
+    await expect(browsing.open(agent)).rejects.toThrow('the browser ended (exit code 3): No GPU process is left');
+  }, atLeast(20_000));
+
+  /** What the browser left behind, ended; whether it was still there. */
+  const endLeft = (root: string): boolean => process.kill(Number(readFileSync(join(root, 'browser.left'), 'utf8')), 'SIGKILL');
+
+  it('nothing said, and what it started still holds that open: it is told all the same', async () => {
+    const { root, browsing, agent } = standIn({ dies: 'opening', leaves: HOLDS });
+    const why = await browsing.open(agent).then(() => 'open', (error: Error) => error.message);
+    expect([why, endLeft(root)]).toEqual(['the browser ended (exit code 3)', true]);
+  }, atLeast(20_000));
+
+  it('a page asked for before that is told is opened in a new browser, not in the one that has gone', async () => {
+    const { root, browsing, agent, chrome } = standIn({ leaves: HOLDS });
+    await browsing.open(agent);
+    const pid = (): number => Number(readFileSync(join(root, 'browser.pid'), 'utf8'));
+    const [first, was] = [await chrome(), pid()];
+    first.cdp.tell('Test.die');
+    await vi.waitFor(() => expect(() => process.kill(was, 0)).toThrow(), { timeout: 10_000, interval: 5 });
+    const page = await browsing.open(agent);
+    expect([await chrome() === first, pid() === was, browsing.size]).toEqual([false, false, 1]);
+    expect(page.number).toBe(2);
+    endLeft(root);
+  }, atLeast(20_000));
+
+  it('one ended on purpose is not waited for once it has gone, whatever holds what it said open', async () => {
+    const { root, profile, browsing, agent } = standIn({ leaves: HOLDS });
+    await browsing.open(agent);
+    await endChrome(profile, 'cleared');
+    expect([browsing.size, endLeft(root)]).toEqual([0, true]);
+  }, atLeast(20_000));
+
   it('a browser that does not answer is ended and said, and the next page has a new one', async () => {
     const { root, browsing, agent } = standIn({ dies: 'silent' });
     await expect(Promise.race([browsing.open(agent), new Promise((done) => setTimeout(done, 15_000, 'still waiting'))])).rejects.toThrow('the browser did not answer within 1.5 s and was ended');
-    writeFileSync(join(root, 'browser'), STAND_IN.replaceAll('DIES', "''"), { mode: 0o755 });
+    writeFileSync(join(root, 'browser'), program(), { mode: 0o755 });
     expect((await browsing.open(agent)).number).toBe(1);
   }, atLeast(20_000));
 

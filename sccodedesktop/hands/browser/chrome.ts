@@ -60,6 +60,8 @@ export interface ChromeSetup {
 }
 
 const ANSWERS_MS = 30_000;
+/** How long what it said last is waited for once it has ended: something it started may hold that open for good. */
+const LINGER_MS = 500;
 /** How long the browser stays without a page, so the next one opens at once. */
 const IDLE_MS = 30_000;
 /** What the browser puts aside while downloading, in its own folder. */
@@ -186,6 +188,7 @@ export class Chrome {
     const child = spawn(found.path, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true });
     let said = '';
     child.stderr?.on('data', (chunk: Buffer) => (said = (said + chunk.toString('utf8')).slice(-2000)));
+    const saidAll = new Promise<void>((done) => void child.stderr?.once('close', done));
     const cdp = new Cdp(child.stdio[3] as Writable, child.stdio[4] as Readable);
     let made: Chrome | undefined;
     const limit = setup.answers ?? ANSWERS_MS;
@@ -203,13 +206,23 @@ export class Chrome {
       });
       child.on('exit', (code, signal) => {
         clearTimeout(late);
-        // What the browser itself said when it gave up.
-        const complaint = complaintOf(said);
-        const why = silent ?? (made === undefined ? undefined : made.#silent) ?? `the browser ended (${signal ?? `exit code ${String(code)}`})${complaint === undefined ? '' : `: ${complaint}`}${noSandbox || made !== undefined || complaint?.includes(NO_SANDBOX) === true ? '' : `. ${NO_SANDBOX}`}`;
-        cdp.end(why);
-        running.delete(profile);
-        if (made !== undefined) made.#ended(made.#endedFor ?? why);
-        fail(new Error(why));
+        const over = (): void => {
+          // What the browser itself said when it gave up.
+          const complaint = complaintOf(said);
+          const why = silent ?? (made === undefined ? undefined : made.#silent) ?? `the browser ended (${signal ?? `exit code ${String(code)}`})${complaint === undefined ? '' : `: ${complaint}`}${noSandbox || made !== undefined || complaint?.includes(NO_SANDBOX) === true ? '' : `. ${NO_SANDBOX}`}`;
+          cdp.end(why);
+          running.delete(profile);
+          if (made !== undefined) made.#ended(made.#endedFor ?? why);
+          fail(new Error(why));
+        };
+        // Ended from here: why is known.
+        if (silent !== undefined || (made !== undefined && (made.#silent !== undefined || made.ending))) return over();
+        // Ended by itself: what it said last may still be on its way. Whoever asks for a page meanwhile waits for that too, and has a new one.
+        const told = new Promise<void>((done) => {
+          const long = setTimeout(done, LINGER_MS);
+          void saidAll.then(() => (clearTimeout(long), done()));
+        }).then(over);
+        if (made !== undefined) made.#ending = told;
       });
     });
     gone.catch(() => {});
