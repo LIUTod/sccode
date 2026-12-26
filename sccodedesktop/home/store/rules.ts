@@ -36,30 +36,71 @@ export type Rule = ({ readonly allow: RuleKind; readonly deny?: never } | { read
 
 const file = (home: Home): string => join(home.root, 'rules.json');
 
-/** The rules, in their order; none when there is no file. A file that cannot be used says why. */
-export function readRules(home: Home): Rule[] {
-  if (!existsSync(file(home))) return [];
-  const rules = (readJson(file(home)) as { rules?: unknown } | null)?.rules;
-  if (!Array.isArray(rules)) throw new BadSettings(`${file(home)} needs "rules": [ … ]`);
-  return rules.map((entry, index) => ruleIn(entry, `${file(home)}: rule ${String(index + 1)}`));
+/** An entry of the file that cannot be used: its place there, from 1, and why. */
+export interface BadRule {
+  readonly place: number;
+  readonly why: string;
 }
 
-/** An entry as a rule; throws, saying what is wrong with it and `where`. */
-function ruleIn(entry: unknown, where: string): Rule {
+export interface RulesNow {
+  /** The file. */
+  readonly path: string;
+  /** Those that can be used, in their order. */
+  readonly rules: readonly Rule[];
+  /** The others: they hold back none that can. */
+  readonly bad: readonly BadRule[];
+  /** Why none of the file can be read, naming it: what the person forbids is then not known. */
+  readonly problem?: string;
+}
+
+/** The file as it is: all it holds, and each of its entries as a rule, or why it is none. A file that cannot be read throws, saying why. */
+function read(home: Home): { readonly whole: object; readonly entries: readonly { readonly raw: unknown; readonly rule: Rule | string }[] } {
+  if (!existsSync(file(home))) return { whole: {}, entries: [] };
+  const whole = readJson(file(home));
+  const rules = (whole as { rules?: unknown } | null)?.rules;
+  if (!Array.isArray(rules)) throw new BadSettings(`${file(home)} needs "rules": [ … ]`);
+  return { whole: whole as object, entries: rules.map((raw: unknown) => ({ raw, rule: ruleIn(raw) })) };
+}
+
+/** The rules as they stand, with what of the file cannot be used; none when there is no file. */
+export function rulesNow(home: Home): RulesNow {
+  try {
+    const { entries } = read(home);
+    return {
+      path: file(home),
+      rules: entries.flatMap(({ rule }) => (typeof rule === 'string' ? [] : [rule])),
+      bad: entries.flatMap(({ rule }, at) => (typeof rule === 'string' ? [{ place: at + 1, why: rule }] : [])),
+    };
+  } catch (error) {
+    return { path: file(home), rules: [], bad: [], problem: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** The rules that can be used, in their order; throws when the file cannot be read. */
+export function readRules(home: Home): readonly Rule[] {
+  const now = rulesNow(home);
+  if (now.problem !== undefined) throw new BadSettings(now.problem);
+  return now.rules;
+}
+
+/** An entry as a rule, or what is wrong with it. */
+function ruleIn(entry: unknown): Rule | string {
   const rule = (entry ?? {}) as Record<string, unknown>;
-  if ((rule['allow'] === undefined) === (rule['deny'] === undefined)) throw new BadSettings(`${where} is either allow or deny, not both or neither`);
+  if ((rule['allow'] === undefined) === (rule['deny'] === undefined)) return 'it is either allow or deny, not both or neither';
   const kind = (rule['allow'] ?? rule['deny']) as RuleKind;
-  if (!KINDS.includes(kind)) throw new BadSettings(`${where}: ${String(kind)} is not one of ${KINDS.join(', ')}`);
-  if (kind === 'run' && (typeof rule['command'] !== 'string' || rule['command'].trim() === '')) throw new BadSettings(`${where} needs the command it is about`);
-  if ((kind === 'write' || kind === 'read') && (typeof rule['path'] !== 'string' || !isAbsolute(rule['path']))) throw new BadSettings(`${where} needs the folder it is about, as an absolute path`);
-  if (kind === 'service' && (typeof rule['tool'] !== 'string' || rule['tool'] === '')) throw new BadSettings(`${where} needs the service (or service.tool) it is about`);
-  if (kind === 'fetch' && (typeof rule['host'] !== 'string' || rule['host'] === '')) throw new BadSettings(`${where} needs the site (host) it is about`);
+  if (!KINDS.includes(kind)) return `${String(kind)} is not one of ${KINDS.join(', ')}`;
+  if (kind === 'run' && (typeof rule['command'] !== 'string' || rule['command'].trim() === '')) return 'it needs the command it is about';
+  if (kind === 'type' && rule['command'] !== undefined && typeof rule['command'] !== 'string') return 'its command is not text';
+  if ((kind === 'write' || kind === 'read') && (typeof rule['path'] !== 'string' || !isAbsolute(rule['path']))) return 'it needs the folder it is about, as an absolute path';
+  if (kind === 'service' && (typeof rule['tool'] !== 'string' || rule['tool'] === '')) return 'it needs the service (or service.tool) it is about';
+  if (kind === 'fetch' && (typeof rule['host'] !== 'string' || rule['host'] === '')) return 'it needs the site (host) it is about';
   return rule as unknown as Rule;
 }
 
-function writeRules(home: Home, rules: readonly Rule[]): void {
+/** The file with these entries; all else in it, and the entries that cannot be used, stay as they were written. */
+function writeRules(home: Home, whole: object, rules: readonly unknown[]): void {
   const partial = `${file(home)}.${String(process.pid)}.partial`;
-  writeFileSync(partial, `${JSON.stringify({ rules }, null, 2)}\n`, { flush: true });
+  writeFileSync(partial, `${JSON.stringify({ ...whole, rules }, null, 2)}\n`, { flush: true });
   renameOver(partial, file(home));
 }
 
@@ -67,22 +108,24 @@ function writeRules(home: Home, rules: readonly Rule[]): void {
 const saying = ({ at: _at, session: _session, ...rule }: Rule): string => JSON.stringify(Object.entries(rule).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)));
 const same = (a: Rule, b: Rule): boolean => saying(a) === saying(b);
 
-/** Adds a rule, at the end or in place `at` (one taken away, put back); one saying the same is kept once. Says whether it was added. */
+/** Adds a rule, at the end or in place `at` of those that can be used (one taken away, put back); one saying the same is kept once. Says whether it was added. */
 export function addRule(home: Home, rule: Rule, at?: number): boolean {
-  const rules = readRules(home);
-  // Checked before it is written: one bad rule in the file would make every other unusable.
-  ruleIn(rule, 'the rule');
-  if (rules.some((one) => same(one, rule))) return false;
-  const place = Math.max(0, Math.min(at ?? rules.length, rules.length));
-  writeRules(home, [...rules.slice(0, place), rule, ...rules.slice(place)]);
+  const { whole, entries } = read(home);
+  const wrong = ruleIn(rule);
+  if (typeof wrong === 'string') throw new BadSettings(`the rule cannot be kept: ${wrong}`);
+  if (entries.some((one) => typeof one.rule !== 'string' && same(one.rule, rule))) return false;
+  const usable = entries.flatMap((one, place) => (typeof one.rule === 'string' ? [] : [place]));
+  const place = usable[Math.max(0, at ?? entries.length)] ?? entries.length;
+  writeRules(home, whole, entries.map(({ raw }) => raw).toSpliced(place, 0, rule));
   return true;
 }
 
-/** Takes away the rule in place `index`; gives it, or undefined when there is none there. */
+/** Takes away the rule in place `index` of those that can be used; gives it, or undefined when there is none there. */
 export function removeRule(home: Home, index: number): Rule | undefined {
-  const rules = readRules(home);
-  const gone = rules[index];
+  const { whole, entries } = read(home);
+  const usable = entries.flatMap(({ rule }, place) => (typeof rule === 'string' ? [] : [{ rule, place }]));
+  const gone = usable[index];
   if (gone === undefined) return undefined;
-  writeRules(home, rules.filter((_, at) => at !== index));
-  return gone;
+  writeRules(home, whole, entries.map(({ raw }) => raw).toSpliced(gone.place, 1));
+  return gone.rule;
 }

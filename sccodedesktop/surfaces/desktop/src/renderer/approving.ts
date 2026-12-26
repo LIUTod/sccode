@@ -14,6 +14,7 @@ export type Danger = NonNullable<Question['dangers']>[number];
 export const KEY_WHAT: Readonly<Record<KeyWhat, string>> = {
   run: phrase('运行命令'),
   unread: phrase('运行终端中未完整显示的命令'),
+  read: phrase('读取文件'),
   write: phrase('修改文件'),
   'write-outside': phrase('写入项目外的文件'),
   'write-folder': phrase('写入项目外的文件夹'),

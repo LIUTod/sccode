@@ -14,6 +14,7 @@ import { Icon } from '../icons.tsx';
 import { partsOfRule } from '../keyed.ts';
 import { MODES, TIERS } from '../modes.ts';
 import { causeOf } from '../problems.ts';
+import { badRules } from '../rulefile.ts';
 import { Part } from '../sections.tsx';
 import { RULE_ABOUT, SessionRules } from '../sessionrules.tsx';
 import { modeNote, useShutIn } from '../shutin.ts';
@@ -143,6 +144,7 @@ function AddRule({ onAdded, onClose }: { readonly onAdded: (rules: readonly Rule
 function Rules() {
   const [rules, setRules] = useState<readonly Rule[] | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
+  const [bad, setBad] = useState<string | undefined>();
   const [adding, setAdding] = useState(false);
   const [gone, setGone] = useState<{ readonly rule: Rule; readonly place: number } | undefined>();
   /** Taking one out, or back, did not work. */
@@ -150,9 +152,10 @@ function Rules() {
   const box = usePointed<HTMLDivElement>('rules');
   const take = useCallback((answer: Response): void => {
     if (!answer.ok) return setProblem(answer.error);
-    const given = answer as Extract<Response, { rules: unknown }> & { readonly problem?: string };
+    const given = answer as Extract<Response, { rules: unknown }>;
     setRules(given.rules);
     setProblem(given.problem);
+    setBad(badRules(given));
   }, []);
   useEffect(() => void actions.ask({ kind: 'rules' }).then(take), [take]);
   const removing = useRef(false);
@@ -187,7 +190,8 @@ function Rules() {
   const put = gone === undefined ? undefined : partsOfRule(gone.rule);
   return (
     <div ref={box} data-row="rules" className="set-stack">
-      {problem === undefined ? null : <p className="set-problem">{t('规则文件无法读取：{why}', { why: causeOf(problem) })}</p>}
+      {problem === undefined ? null : <p className="set-problem">{t('规则文件无法读取，每一步都请求批准：{why}', { why: causeOf(problem) })}</p>}
+      {bad === undefined ? null : <p className="set-problem">{t('部分规则未生效：{why}', { why: bad })}</p>}
       {failed === undefined ? null : (
         <p className="set-hint bad" role="alert">
           {failed}

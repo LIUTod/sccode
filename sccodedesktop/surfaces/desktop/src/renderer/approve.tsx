@@ -26,6 +26,7 @@ import { Icon } from './icons.tsx';
 import { focusInput } from './inputs.ts';
 import { keyOf, ruleWords, type KeyWhat, type PageAct } from './keyed.ts';
 import { live } from './live.ts';
+import { causeOf } from './problems.ts';
 import { actions, useStore, type Question } from './store.ts';
 
 /** The keys' words on this system: the command key is ⌘ where it is, Ctrl elsewhere. */
@@ -172,7 +173,7 @@ function CommandSaid({ question, subject, rules }: { readonly question: Question
 }
 
 /** Asked about a file: what is shown is its path, in the project from there. */
-const FILES: ReadonlySet<KeyWhat> = new Set(['write', 'seed', 'read-keys', 'write-keys']);
+const FILES: ReadonlySet<KeyWhat> = new Set(['read', 'write', 'seed', 'read-keys', 'write-keys']);
 /** What a key is for and the thing itself: a file by its place in the project, a service by how it is started. */
 function wanted({ text, change }: Question, project: string): ReturnType<typeof askedFor> {
   const asked = askedFor(text);
@@ -270,6 +271,11 @@ export function KeySaid({ question, project, rules }: { readonly question: Quest
         );
       })}
       {dangers.length > 3 ? <p className="rule">{t('另有 {n} 处无法撤销', { n: dangers.length - 3 })}</p> : null}
+      {question.unread === undefined ? null : (
+        <p className="rule" title={question.unread}>
+          {t('规则文件无法读取，每一步都请求批准：{why}', { why: causeOf(question.unread) })}
+        </p>
+      )}
     </div>
   );
 }

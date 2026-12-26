@@ -10,7 +10,7 @@
 import type { Line, ShownPage, TurnBy, TurnLeft, TurnReason } from '@sccode/home/format';
 import type { Live, TurnEnd } from '@sccode/kernel';
 import type { Mode } from '@sccode/hands';
-import type { Rule } from '@sccode/home/store';
+import type { BadRule, Rule } from '@sccode/home/store';
 
 import type { AskedAbout } from './asking.ts';
 import type { MemberView } from './crew.ts';
@@ -185,6 +185,16 @@ export interface Asked extends AskedAbout {
   readonly member?: string;
 }
 
+/**
+ * What of the file of the person's rules (`path`) cannot be used: the entries that hold nothing, by their place in it
+ * (`bad`); or why none of it can be read (`problem`): then every step is asked about, whatever the mode.
+ */
+export interface RulesWrong {
+  readonly path?: string;
+  readonly bad?: readonly BadRule[];
+  readonly problem?: string;
+}
+
 /** What the person gave: a yes or a no to a key; to a question their answer, or the options they chose where several may be; null: they passed over it. */
 export type GivenAnswer = boolean | string | readonly string[] | null;
 
@@ -315,8 +325,8 @@ export type Response =
   | { readonly id: number; readonly ok: true; readonly markdown: string }
   /** How the notes' tidying went: what was moved, merged, retired, or why none of it was applied; what it cost. */
   | { readonly id: number; readonly ok: true; readonly tidied: TidyOutcome }
-  /** The person's rules, in order; why they cannot be read, when they cannot. */
-  | { readonly id: number; readonly ok: true; readonly rules: readonly Rule[]; readonly problem?: string }
+  /** The person's rules, in order, with what of their file cannot be used. */
+  | ({ readonly id: number; readonly ok: true; readonly rules: readonly Rule[] } & RulesWrong)
   | { readonly id: number; readonly ok: true; readonly grown: { readonly notes: number; readonly skills: number } }
   | { readonly id: number; readonly ok: true; readonly history: readonly { readonly id: string; readonly at: string; readonly message: string; readonly files: readonly string[] }[] }
   | { readonly id: number; readonly ok: true; readonly forked: string }
@@ -347,6 +357,8 @@ export type Notice =
   | { readonly notice: 'goal-next'; readonly session: string; readonly goal?: NextGoal }
   /** Its record could not be written, and `why`: something of it is missing there. Without it, nothing is any more. */
   | { readonly notice: 'unsaved'; readonly session: string; readonly why?: string }
+  /** What of the person's rules cannot be used, found as they were read for a step; nothing named: all of them can again. */
+  | ({ readonly notice: 'rules' } & RulesWrong)
   /** The lock needs a key (`key`), or the agent asks the person something (`answer`). Answered by `answer`. */
   /** `rule`: for a key, the rule a yes "for this session" or "from now on" would become, in words. */
   /** `options`: for an answer, the answers the model offers to choose from (the person may write their own). */

@@ -115,7 +115,7 @@ const open = (steps: readonly CallView[]): boolean => steps.some((one) => one.re
 /** Whose step it is that is asked about; none: it stands in a card of its own. */
 const ASKS: Readonly<Partial<Record<KeyWhat, Reach>>> = {
   run: 'commands', unread: 'commands', type: 'commands', outward: 'commands', unconfined: 'commands', 'unconfined-terminal': 'commands', network: 'commands', 'print-keys': 'commands', home: 'commands',
-  write: 'files', 'write-outside': 'files', 'write-folder': 'files', 'read-keys': 'files', 'write-keys': 'files',
+  read: 'files', write: 'files', 'write-outside': 'files', 'write-folder': 'files', 'read-keys': 'files', 'write-keys': 'files',
   page: 'web',
   service: 'services', services: 'services', 'services-changed': 'services',
 };

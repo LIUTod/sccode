@@ -11,7 +11,7 @@ import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { belongsTo, rebuild, Unsure, type Context, type Fact, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
-import { mend, openHistory, openWriter, readRecord, readRules, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
+import { mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
@@ -95,6 +95,8 @@ export interface SessionSetup {
   readonly goalWaits?: number;
   /** How many members work at once: this computer's by default (`atonce.ts`). */
   readonly places?: Places;
+  /** The file of the person's rules, as it was found each time it is read for a decision. */
+  readonly rulesRead?: (now: RulesNow) => void;
   /** A member's: the rules its lead's person said hold for that session, which hold for its work too. */
   readonly leadRules?: () => readonly Rule[];
   /** The models the person has set up, so a member can be given one (`member`'s `model`): which there are, and making one. */
@@ -696,13 +698,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const confinement = setup.confinement ?? findConfinement();
   /** Commands cannot write the seed and the notes. */
   const shutIn = confinement.working;
-  /** The person's rules from the home, read at each decision; one that cannot be read leaves none (a face says why). */
+  /** Why the file of the person's rules could not be read, when last it was. */
+  let unread: string | undefined;
+  /** The person's rules from the home, read at each decision. */
   const homeRules = (): readonly Rule[] => {
-    try {
-      return readRules(setup.home);
-    } catch {
-      return [];
-    }
+    const now = rulesNow(setup.home);
+    unread = now.problem;
+    setup.rulesRead?.(now);
+    return now.rules;
   };
   /** What a folder beside the project is judged by. */
   const ground = { project, ...(copy === undefined ? {} : { of: copy.of }), home: setup.home.root, person: homedir() };
@@ -736,6 +739,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     turned: () => turning.signal,
     ask: (question, signal) => awaited(setup.ask?.(question, signal)),
     rules: () => [...homeRules(), ...(setup.leadRules?.() ?? []), ...allowed],
+    unread: () => unread,
     get undo() {
       return { project, folders: folders(), lost: (paths: readonly string[]) => lost(paths) };
     },
@@ -2335,6 +2339,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         places: lock.places,
         confinement: lock.confinement,
         rules: homeRules,
+        unread: () => unread,
         shell: shellPath,
         search,
         ...(setup.meant === undefined ? {} : { meant: setup.meant }),

@@ -261,6 +261,7 @@ export const EN: Readonly<Record<string, string>> = {
   读取密钥文件: 'Read a secrets file',
   修改密钥文件: 'Edit a secrets file',
   运行终端中未完整显示的命令: 'Run a command that the terminal does not show in full',
+  读取文件: 'Read a file',
   运行会读取密钥文件的命令: 'Run a command that reads a secrets file',
   '运行涉及 sccode 数据目录的命令': 'Run a command that involves sccode’s data folder',
   以: 'commands starting with ',

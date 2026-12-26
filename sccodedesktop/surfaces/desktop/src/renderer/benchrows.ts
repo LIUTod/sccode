@@ -55,6 +55,7 @@ function keyWords(text: string): string {
     case 'write-outside':
     case 'write-keys':
       return t('请求写入 {what}', { what: firstLine(subject) });
+    case 'read':
     case 'read-keys':
       return t('请求读取 {what}', { what: firstLine(subject) });
     case 'page':

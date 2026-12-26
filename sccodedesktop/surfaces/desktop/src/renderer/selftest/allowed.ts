@@ -31,6 +31,14 @@ export const walk: AreaWalk = {
     'keys-print-said': '寫明是會讀取密鑰文件的命令，標出文件',
     'keys-narrow': '同一張卡片：480 寬、淺色、英文',
     'keys-fits': '沒有東西出界',
+    'unread-card': '規則文件讀不了：「完全放行」下也請求批准，卡上寫明原因；頂上說是哪個文件',
+    'unread-said': '卡片和頂上都寫著 rules.json，沒有「始终」',
+    'unread-page': '設置 → 權限：寫明讀不了和原因',
+    'unread-page-said': '寫著 rules.json 不是有效的 JSON',
+    'bad-page': '一條寫壞、其餘照常：哪一條、為什麼',
+    'bad-page-said': '第 2 條寫著缺什麼，第 1 條還在列表裡',
+    'mended': '改好了：頂上那條沒有了，不再請求批准',
+    'mended-quiet': '沒有提示，也沒有卡片，一輪做完',
     'allowed-none': '全部收回：會話裡一條也沒有了',
     'allowed-gone': '再打開菜單，沒有這一段',
   },
@@ -110,5 +118,45 @@ export const walk: AreaWalk = {
       yes();
       return !running();
     }, 20_000);
+
+    // The rules file with something wrong in it: written by a command of the person's own, as an editor of theirs would.
+    await actions.newSession(bridge.selftestProject);
+    await actions.choose('mode', 'trust');
+    const { active: session } = getState();
+    const memory = await actions.ask({ kind: 'memory' });
+    const file = 'memory' in memory ? memory.memory.seed.path.replace(/seed\.md$/, 'rules.json').replaceAll('\\', '/') : '';
+    const write = async (text: string): Promise<void> => {
+      const done = (): number => (getState().sessions[session]?.lines ?? []).filter((line) => line.kind === 'command-end').length;
+      const before = done();
+      await actions.ask({ kind: 'run-command', session, command: `node -e "require('fs').writeFileSync('${file}', Buffer.from('${btoa(text)}', 'base64'))"` });
+      await until(() => done() > before, 10_000);
+    };
+    const banner = (): string => document.querySelector('.notices')?.textContent ?? '';
+    await write('{ "rules": [');
+    await actions.send('步骤：逐项');
+    await shown('规则文件无法读取');
+    await step('unread-card', [['unread-said', () => card().includes('rules.json') && !card().includes('始终') && banner().includes('规则文件无法读取') && banner().includes('rules.json')]]);
+    await actions.stop();
+    await until(() => !running(), 10_000);
+    openSettings('permissions');
+    await until(() => document.querySelector('[data-row="rules"]')?.textContent?.includes('无法读取') === true, 5000);
+    document.querySelector('[data-row="rules"]')?.scrollIntoView({ block: 'center' });
+    await step('unread-page', [['unread-page-said', () => /规则文件无法读取，每一步都请求批准：rules\.json 不是有效的 JSON/.test(document.querySelector('[data-row="rules"]')?.textContent ?? '')]]);
+    actions.closePanel();
+    await write('{ "rules": [{ "deny": "run", "command": "git push" }, { "allow": "run" }] }');
+    await actions.send('你好');
+    await until(running, 5000);
+    await until(() => !running(), 20_000);
+    openSettings('permissions');
+    await until(() => document.querySelector('[data-row="rules"]')?.textContent?.includes('第 2 条') === true, 5000);
+    document.querySelector('[data-row="rules"]')?.scrollIntoView({ block: 'center' });
+    await step('bad-page', [['bad-page-said', () => /部分规则未生效：rules\.json 第 2 条：缺少 command/.test(document.querySelector('[data-row="rules"]')?.textContent ?? '') && document.querySelector('[data-row="rules"]')?.textContent?.includes('git push') === true]]);
+    actions.closePanel();
+    await write('{ "rules": [] }');
+    let asks = 0;
+    await actions.send('步骤：逐项');
+    await until(running, 5000);
+    await until(() => ((asks += card() === '' ? 0 : 1), !running()), 40_000);
+    await step('mended', [['mended-quiet', () => asks === 0 && !banner().includes('规则')]]);
   },
 };

@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { openHome } from './home.ts';
 import { BadSettings } from './json.ts';
-import { addRule, readRules, removeRule } from './rules.ts';
+import { addRule, readRules, removeRule, rulesNow } from './rules.ts';
 
 const made: string[] = [];
 afterAll(() => {
@@ -52,21 +52,54 @@ describe('the person\'s rules', () => {
     expect(readRules(at).map((rule) => rule.host ?? rule.command)).toEqual(['docs.example.com', 'api.example.com', 'git push']);
   });
 
-  it('what cannot be used says why', () => {
+  it('an entry that cannot be used says why, by its place, and holds back no other', () => {
     const at = home();
-    const bad = (rules: unknown): void => writeFileSync(join(at.root, 'rules.json'), JSON.stringify({ rules }));
-    bad([{ allow: 'run' }]);
-    expect(() => readRules(at)).toThrow(/needs the command/);
-    bad([{ deny: 'read' }]);
-    expect(() => readRules(at)).toThrow(/needs the folder/);
-    bad([{ allow: 'read', path: 'x' }]);
-    expect(() => readRules(at)).toThrow(/needs the folder/);
-    bad([{ allow: 'fly' }]);
-    expect(() => readRules(at)).toThrow(BadSettings);
-    bad([{ allow: 'write', path: 'relative' }]);
-    expect(() => readRules(at)).toThrow(/an absolute path/);
-    bad([{ allow: 'run', deny: 'run', command: 'x' }]);
-    expect(() => readRules(at)).toThrow(/either allow or deny/);
+    const good = { deny: 'run', command: 'git push' };
+    const why = (entry: unknown): string | undefined => {
+      writeFileSync(join(at.root, 'rules.json'), JSON.stringify({ rules: [good, entry, good] }));
+      const { rules, bad } = rulesNow(at);
+      expect(rules).toEqual([good, good]);
+      expect(bad).toHaveLength(1);
+      expect(bad[0]!.place).toBe(2);
+      return bad[0]!.why;
+    };
+    expect(why({ allow: 'run' })).toMatch(/needs the command/);
+    expect(why({ deny: 'type', command: 5 })).toMatch(/command is not text/);
+    expect(why({ deny: 'read' })).toMatch(/needs the folder/);
+    expect(why({ allow: 'read', path: 'x' })).toMatch(/needs the folder/);
+    expect(why({ allow: 'fly' })).toMatch(/fly is not one of/);
+    expect(why({ allow: 'write', path: 'relative' })).toMatch(/an absolute path/);
+    expect(why({ allow: 'run', deny: 'run', command: 'x' })).toMatch(/either allow or deny/);
+    expect(why(null)).toMatch(/either allow or deny/);
+  });
+
+  it('a file none of which can be read says so, and is never written over', () => {
+    const at = home();
+    const path = join(at.root, 'rules.json');
+    for (const text of ['{ "rules": [], }', '', '[]', '{ "rules": {} }']) {
+      writeFileSync(path, text);
+      expect(rulesNow(at)).toMatchObject({ rules: [], bad: [], problem: expect.stringContaining('rules.json') as string });
+      expect(() => readRules(at)).toThrow(BadSettings);
+      expect(() => addRule(at, { deny: 'browse' })).toThrow(BadSettings);
+      expect(() => removeRule(at, 0)).toThrow(BadSettings);
+      expect(readFileSync(path, 'utf8')).toBe(text);
+    }
+  });
+
+  it('adding and taking away leave what is not understood where it is, and count only what is', () => {
+    const at = home();
+    const path = join(at.root, 'rules.json');
+    const [one, two] = [{ allow: 'run', command: 'pnpm test' }, { deny: 'browse' }] as const;
+    const later = { deny: 'computer', app: 'x' };
+    const rules = (): unknown => (JSON.parse(readFileSync(path, 'utf8')) as { rules: unknown }).rules;
+    writeFileSync(path, JSON.stringify({ note: 'mine', rules: [one, later, two] }));
+    expect(removeRule(at, 1)).toEqual(two);
+    expect(rules()).toEqual([one, later]);
+    expect(addRule(at, two, 1)).toBe(true);
+    expect(rules()).toEqual([one, later, two]);
+    expect(addRule(at, { allow: 'browse' }, 0)).toBe(true);
+    expect(readRules(at)).toEqual([{ allow: 'browse' }, one, two]);
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ note: 'mine' });
   });
 
   it('a rule about another site is another rule', () => {

@@ -265,7 +265,9 @@ const NOTICES = ['aside', 'background', 'browser', 'browser-picture', 'doing', '
   // A goal set while a turn runs: seen, and ended or held, before it begins.
   'goal-next', 'growth', 'job', 'jobs', 'later', 'listed', 'live', 'members',
   // What came of a model chosen for a conversation too long for it: its handoff is written after the answer.
-  'model', 'notes', 'question', 'scheduled', 'schedules-changed', 'services', 'settled',
+  'model', 'notes', 'question',
+  // What of the person's rules cannot be used: found while a session works, not only when their page is opened.
+  'rules', 'scheduled', 'schedules-changed', 'services', 'settled',
   // Words said that no turn has in the record yet: a face shows them at once, and the same ones after it was closed.
   'spoken', 'terminal-front', 'terminal-output', 'terminals', 'turn',
   // The record could not be written: something of the session is missing there.

@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { lockOf, type Action, type Mode } from '../../../../hands/lock/lock.ts';
+import { placesFor, real } from '../../../../hands/lock/places.ts';
 import { describeRule, offersFor } from '../../../../hands/lock/rules.ts';
 
+import { KEY_WHAT } from './approving.ts';
 import { intoTerminal, keyOf, pageAct, partsOfRule, ruleWords } from './keyed.ts';
 
 describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
@@ -27,6 +34,41 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
     expect(keyOf("names sccode's own folder, and nothing would stop it there: rm ~/.sccode/seed.md")).toEqual({ what: 'home', subject: 'rm ~/.sccode/seed.md' });
     expect(keyOf('run in a terminal, whose line does not show all that was typed: ls')).toEqual({ what: 'unread', subject: 'ls' });
     expect(keyOf('something the window has no words for')).toEqual({ what: 'other', subject: 'something the window has no words for' });
+  });
+
+  it('whatever the lock asks, the card has words for', async () => {
+    const root = real(mkdtempSync(join(tmpdir(), 'sccode-keyed-')));
+    afterAll(() => rmSync(root, { recursive: true, force: true }));
+    const [project, home] = [join(root, 'project'), join(root, 'home')];
+    for (const dir of [project, home]) mkdirSync(dir);
+    writeFileSync(join(project, '.env'), 'KEY=1');
+    const shell = { cwd: project, dialect: 'posix' as const };
+    const run = (command: string, more: Partial<Extract<Action, { kind: 'run' }>> = {}): Action => ({ kind: 'run', command, unconfined: false, shell, ...more });
+    const ACTIONS: readonly Action[] = [
+      run('ls'), run('npm test'), run('npm test', { unconfined: true }), run('htop', { unconfined: true, begins: true }), run('git push'), run('git push --force'), run('cat .env'), run(`rm ${home}/seed.md`), run('ls', { unread: true, typed: true }),
+      { kind: 'write', path: join(project, 'a.ts') }, { kind: 'write', path: join(project, '.env') }, { kind: 'write', path: join(homedir(), '.zshrc') }, { kind: 'write', path: homedir(), folder: true },
+      { kind: 'read', path: join(project, 'a.ts') }, { kind: 'read', path: join(project, '.env') },
+      { kind: 'note', text: 'a', theirs: true }, { kind: 'seed', path: join(home, 'seed.md'), theirs: true },
+      { kind: 'unattended', what: 'a' }, { kind: 'service', what: 'a.b' }, { kind: 'services', what: 'a', changed: false }, { kind: 'services', what: 'a', changed: true },
+      { kind: 'browse', what: 'a' }, { kind: 'type', what: 'a', program: 'a' }, { kind: 'type', what: 'a' }, { kind: 'fetch', url: 'https://a.example/' },
+    ];
+    const asked: string[] = [];
+    for (const working of [true, false])
+      for (const unread of [undefined, 'rules.json cannot be read'])
+        for (const mode of ['careful', 'ask', 'trust', 'read-only'] as const satisfies readonly Mode[]) {
+          const lock = lockOf({
+            places: { ...placesFor({ project, home }), scratch: [] },
+            confinement: working ? { kind: 'none', working, wrap: (argv) => [...argv] } : { kind: 'none', working, why: 'test', wrap: (argv) => [...argv] },
+            mode: () => mode,
+            ask: async ({ why }) => (asked.push(why), false),
+            unread: () => unread,
+            undo: { project },
+          });
+          for (const action of ACTIONS) await lock.check(action, new AbortController().signal);
+        }
+    expect(asked.filter((why) => keyOf(why).what === 'other')).toEqual([]);
+    // Every thing there are words for is asked somewhere, so none of them is of a lock that was.
+    expect(new Set(asked.map((why) => keyOf(why).what)).size).toBe(Object.keys(KEY_WHAT).length - 1);
   });
 
   it('what is typed into a program: the program, the number of its terminal, the words', () => {

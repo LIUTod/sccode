@@ -6,12 +6,12 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { fromHome } from '@sccode/hands';
 import { connect, forgetAnswered, withoutKey } from '@sccode/model';
-import { addRule, BadSettings, changeModels, homeModels, readRules, type ModelSettings, type RawModels, type Rule } from '@sccode/home/store';
+import { addRule, BadSettings, changeModels, homeModels, rulesNow, type Home, type ModelSettings, type RawModels, type Rule, type RulesNow } from '@sccode/home/store';
 
 import { fetchJson, goodName, localModels, modelsAt, tryModel, type Listed, type Tried } from '../connecting.ts';
 import { cleanKey, sameService, type Reached } from '../keys.ts';
 import { clearCaches, copyHome, roomOf, type Room } from '../housekeeping.ts';
-import type { SettingsView } from '../protocol.ts';
+import type { RulesWrong, SettingsView } from '../protocol.ts';
 import { openLevels } from '../levels.ts';
 import type { Session } from '../session.ts';
 import { connectionOf } from '../start.ts';
@@ -75,7 +75,7 @@ export type Answers =
   | { readonly settings: SettingsView }
   | { readonly tried: Tried }
   | { readonly found: readonly (Listed & { readonly baseUrl?: string })[] }
-  | { readonly rules: readonly Rule[]; readonly whyNot?: RuleWhy }
+  | ({ readonly rules: readonly Rule[]; readonly whyNot?: RuleWhy } & RulesWrong)
   | { readonly allowed: readonly { readonly session: string; readonly rules: readonly Rule[] }[] }
   | { readonly room: readonly Room[]; readonly freed?: number }
   | { readonly copied: string };
@@ -84,6 +84,14 @@ export type Notices = never;
 
 /** The fields a connection is set by; anything else in its entry is the person's own, and kept. */
 const FIELDS: readonly (keyof ConnectionSettings)[] = ['protocol', 'model', 'baseUrl', 'window', 'thinking', 'service', 'output', 'pictures', 'thinks', 'ways'];
+
+/** What of the rules file cannot be used, to be told; nothing when all of it can. */
+export const wrongIn = ({ path, bad, problem }: RulesNow): RulesWrong => (problem !== undefined ? { path, problem } : bad.length > 0 ? { path, bad } : {});
+/** The person's rules as they are answered. */
+export function rulesAnswer(home: Home): { readonly rules: readonly Rule[] } & RulesWrong {
+  const now = rulesNow(home);
+  return { rules: now.rules, ...wrongIn(now) };
+}
 
 /** Commands joined to others: a rule that allows never covers these (`hands/lock/rules.ts`). */
 const CHAINED = /[;&|`\n]|\$\(/;
@@ -276,9 +284,9 @@ export function settings(parts: HostParts): HostArea<Requests, Answers> {
         }
         case 'add-rule': {
           const rule = checkedRule(request.rule, home.root, request.place !== undefined);
-          if (typeof rule === 'string') return { rules: readRules(home), whyNot: rule };
+          if (typeof rule === 'string') return { ...rulesAnswer(home), whyNot: rule };
           const added = addRule(home, rule, request.place);
-          return { rules: readRules(home), ...(added ? {} : { whyNot: 'same' as const }) };
+          return { ...rulesAnswer(home), ...(added ? {} : { whyNot: 'same' as const }) };
         }
         case 'session-rules': {
           // A member works under its lead's.

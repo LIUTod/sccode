@@ -70,6 +70,15 @@ const KNOWN: readonly Known[] = [
   // A file of the home, changed by hand.
   [/^(?:.*[\\/])?([^\\/]+\.json) is not valid JSON\b.*?\(line (\d+) column (\d+)\)/s, (found) => t('{name} 不是有效的 JSON（第 {line} 行第 {column} 列）', { name: found[1]!, line: found[2]!, column: found[3]! })],
   [/^(?:.*[\\/])?([^\\/]+\.json) is not valid JSON\b/, (found) => t('{name} 不是有效的 JSON', { name: found[1]! })],
+  [/^(?:.*[\\/])?([^\\/]+\.json) needs "(\w+)": /, (found) => t('{name} 中没有 {field}', { name: found[1]!, field: found[2]! })],
+  // An entry of the person's rules (`home/store/rules.ts`).
+  [/^it is either allow or deny, not both or neither$/, () => t('须有 {a} 或 {b} 其中一个', { a: 'allow', b: 'deny' }), 'whole'],
+  [/^(\S+) is not one of (run, .+)$/, (found) => t('不支持 {name}，可用：{all}', { name: found[1]!, all: found[2]! }), 'whole'],
+  [/^it needs the command it is about$/, () => t('缺少 {name}', { name: 'command' }), 'whole'],
+  [/^it needs the folder it is about, as an absolute path$/, () => t('{name} 须为完整路径', { name: 'path' }), 'whole'],
+  [/^it needs the service \(or service\.tool\) it is about$/, () => t('缺少 {name}', { name: 'tool' }), 'whole'],
+  [/^it needs the site \(host\) it is about$/, () => t('缺少 {name}', { name: 'host' }), 'whole'],
+  [/^its command is not text$/, () => t('{name} 须为文本', { name: 'command' }), 'whole'],
   // A calendar rule, as it is typed for a task (`home/store/schedules.ts`).
   [/^"(.+)" is not NAME=VALUE$/s, (found) => t('「{part}」不是 NAME=VALUE 格式', { part: found[1]! }), 'whole'],
   [/^(\S+) is not understood here; (.+) are$/, (found) => t('不支持 {name}，可用：{all}', { name: found[1]!, all: found[2]!.replace(' and ', ', ') }), 'whole'],

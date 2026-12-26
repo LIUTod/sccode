@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  approvalOf, approveServices, changeService, expandService, joinLine, pastedServices, projectServices, readRules, readServices, readSignIn, setProjectService, splitLine, writeSignIn,
+  approvalOf, approveServices, changeService, expandService, joinLine, pastedServices, projectServices, readServices, readSignIn, rulesNow, setProjectService, splitLine, writeSignIn,
   type Home, type ProjectServices, type Rule, type Services, type ServiceSettings,
 } from '@sccode/home/store';
 import { connectServer, endTogether, lockOf, personsEnvironment, placesFor, ruling, signIn, SignInTrouble, signOut, START_MS, type Confinement, type Environment, type Offer, type Server, type SignInKind, type TroubleKind } from '@sccode/hands';
@@ -213,13 +213,7 @@ export function openConnections(setup: ConnectSetup): Connections {
       return { services: {}, problems: {} };
     }
   };
-  const rules = (): readonly Rule[] => {
-    try {
-      return readRules(home);
-    } catch {
-      return [];
-    }
-  };
+  const rules = (): readonly Rule[] => rulesNow(home).rules;
   /** One that is kept, by its name; what the window may not have noticed is gone is said so. */
   const found = (name: string, project: string | undefined): { readonly settings: ServiceSettings; readonly theirs?: ProjectServices } => {
     const theirs = ofProject(project);

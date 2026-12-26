@@ -45,6 +45,8 @@ export interface AsideGround {
   readonly places: Places;
   readonly confinement: Confinement;
   readonly rules: () => readonly Rule[];
+  /** Why the person's rules could not be read, when last they were. */
+  readonly unread?: () => string | undefined;
   readonly shell: string;
   readonly env?: Environment;
   /** What recall asks: the index of what was said, and that conversation's record as it stands (what it set aside). */
@@ -160,7 +162,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
   };
   if (ground.label !== undefined) writer.append({ kind: 'set', at: last, what: 'model', to: ground.label, by: 'person' });
 
-  const lock = lockOf({ places: ground.places, confinement: ground.confinement, mode: () => 'read-only', ask: async () => undefined, rules: ground.rules });
+  const lock = lockOf({ places: ground.places, confinement: ground.confinement, mode: () => 'read-only', ask: async () => undefined, rules: ground.rules, ...(ground.unread === undefined ? {} : { unread: ground.unread }) });
   const shell = shellHand({ lock, project: ground.project, files, shell: ground.shell, ...(ground.env === undefined ? {} : { env: ground.env }), defaultTimeout: TIMEOUT_S });
   const { read } = fileHands({ lock, project: ground.project, files });
   const recall = recallHand({ home: ground.home, project: ground.project, session: ground.from.session, lines: ground.lines, search: ground.search, ...(ground.meant === undefined ? {} : { meant: ground.meant }) });

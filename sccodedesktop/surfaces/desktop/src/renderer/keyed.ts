@@ -4,7 +4,7 @@
  * stay as the lock wrote them.
  */
 
-export type KeyWhat = 'run' | 'unread' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
+export type KeyWhat = 'run' | 'unread' | 'read' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
 
 const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ['write outside the project: ', 'write-outside'],
@@ -19,6 +19,7 @@ const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ['cannot be taken back: ', 'run'],
   ['run: ', 'run'],
   ['run in a terminal, whose line does not show all that was typed: ', 'unread'],
+  ['read: ', 'read'],
   ['read a file that holds keys: ', 'read-keys'],
   ['write a file that holds keys: ', 'write-keys'],
   ['print a file that holds keys: ', 'print-keys'],
