@@ -46,7 +46,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
     const run = (command: string, more: Partial<Extract<Action, { kind: 'run' }>> = {}): Action => ({ kind: 'run', command, unconfined: false, shell, ...more });
     const ACTIONS: readonly Action[] = [
       run('ls'), run('npm test'), run('npm test', { unconfined: true }), run('htop', { unconfined: true, begins: true }), run('git push'), run('git push --force'), run('cat .env'), run(`rm ${home}/seed.md`), run('ls', { unread: true, typed: true }),
-      { kind: 'write', path: join(project, 'a.ts') }, { kind: 'write', path: join(project, '.env') }, { kind: 'write', path: join(homedir(), '.zshrc') }, { kind: 'write', path: homedir(), folder: true },
+      { kind: 'write', path: join(project, 'a.ts') }, { kind: 'write', path: join(project, '.env') }, { kind: 'write', path: join(homedir(), '.zshrc') }, { kind: 'write', path: join(root, 'elsewhere'), folder: true },
       { kind: 'read', path: join(project, 'a.ts') }, { kind: 'read', path: join(project, '.env') },
       { kind: 'note', text: 'a', theirs: true }, { kind: 'seed', path: join(home, 'seed.md'), theirs: true },
       { kind: 'unattended', what: 'a' }, { kind: 'service', what: 'a.b' }, { kind: 'service', what: 'a.b', reads: true }, { kind: 'services', what: 'a', changed: false }, { kind: 'services', what: 'a', changed: true },
@@ -68,7 +68,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
         }
     expect(asked.filter((why) => keyOf(why).what === 'other')).toEqual([]);
     // Every thing there are words for is asked somewhere, so none of them is of a lock that was.
-    expect(new Set(asked.map((why) => keyOf(why).what)).size).toBe(Object.keys(KEY_WHAT).length - 1);
+    expect([...new Set(asked.map((why) => keyOf(why).what))].toSorted()).toEqual(Object.keys(KEY_WHAT).filter((what) => what !== 'other').toSorted());
   });
 
   it('what is typed into a program: the program, the number of its terminal, the words', () => {
