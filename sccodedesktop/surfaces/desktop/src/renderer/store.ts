@@ -326,7 +326,8 @@ export const projectIn = (state: State, id: string): string | undefined => tabOf
 
 /** The project a tab stands with, undefined while it is not known. */
 const tabOf = (from: { readonly sessions: State['sessions']; readonly summaries: State['summaries'] }) => (id: string): string | undefined => {
-  const its = from.sessions[id] ?? from.summaries.find((one) => one.id === id);
+  // The workbench is no session: nothing to look for among thousands.
+  const its = from.sessions[id] ?? (id === BENCH ? undefined : from.summaries.find((one) => one.id === id));
   return its === undefined || projectOf(its) === '' ? undefined : projectOf(its);
 };
 /** The tabs with one more, at its project's. */
