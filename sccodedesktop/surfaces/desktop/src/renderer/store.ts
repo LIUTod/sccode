@@ -883,10 +883,11 @@ export const actions = {
     return problem === undefined;
   },
 
-  /** No model to ask in a session (`modelIn`): the choice is opened. */
+  /** No model to ask in a session (`modelIn`): the choice is opened; it belongs to the one in front, so for another it is said, as the service would. */
   lacksModel(session = state.active): boolean {
-    const { gone } = modelIn(state, session);
-    if (gone) set({ pop: 'model' });
+    const { name, gone } = modelIn(state, session);
+    if (gone && session === state.active) set({ pop: 'model' });
+    else if (gone) fail(inSession(t('消息未发送'), session), name === '' ? 'no model is chosen' : `the model "${name}" is no longer in the settings`);
     return gone;
   },
 

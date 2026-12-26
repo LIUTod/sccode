@@ -5,11 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { openHost, type Request, type Response } from '@sccode/session';
+import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { atLeast } from '../../../../limits.ts';
 import { posixShell, until } from '../../../../session/testing.ts';
+import { openPage, type PageElement } from './pagekit.ts';
 import type { Fn } from './slash.ts';
-import { answers, attach, eachAlone, kept, type Asked } from './storekit.ts';
+import { answers, attach, eachAlone, heard, kept, type Asked } from './storekit.ts';
 
 eachAlone();
 
@@ -311,4 +314,64 @@ describe('a session that is over, with the service itself', () => {
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
+});
+
+/** The same drawn by the real components: the writing on the card of a session, or the foot. `models`: those in the settings; `said`: how the service answers. */
+async function drawn(summaries: readonly object[], { models = ['main'], tabs = [], said = {} }: { readonly models?: readonly string[]; readonly tabs?: readonly string[]; readonly said?: Readonly<Record<string, object>> } = {}) {
+  vi.doUnmock('./panels.tsx');
+  const { root } = openPage();
+  // React asks whether the page tells of input by itself; else it reads each key as one.
+  Object.assign(document, { oninput: null });
+  Object.assign(window, { addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, (heard.get(type) ?? new Set()).add(listener)) });
+  const { act } = await import('react');
+  const { createRoot } = await import('react-dom/client');
+  const store = await import('./store.ts');
+  const inputs = await import('./inputs.ts');
+  const { staged } = await import('./staged.ts');
+  const bar = await import('./benchbar.ts');
+  const { Say } = await import('./stagesay.tsx');
+  const { BenchBar } = await import('./benchbar.tsx');
+  const port = attach();
+  const asked: Asked[] = [];
+  const pass = port.postMessage.bind(port);
+  port.postMessage = (message) => (asked.push(message), pass(message));
+  const all = { sessions: { sessions: summaries }, settings: { settings: { default: models[0], models: Object.fromEntries(models.map((name) => [name, { protocol: 'openai', model: `m-${name}`, hasKey: true }])) } }, ...said };
+  /** As the service refuses it (`session/host.ts`). */
+  const wrong = ({ kind }: Asked): string | undefined => (kind === 'send' && !models.includes('main') ? 'the model "main" is no longer in the settings' : undefined);
+  const settled = (): Promise<void> => act(async () => answers(port, { said: all, wrong }));
+  await answers(port, { said: all });
+  for (const id of tabs) {
+    const opened = store.actions.open(id);
+    await answers(port, { said: all });
+    await opened;
+  }
+  store.actions.activate(store.BENCH);
+  const draw = async (card?: string): Promise<void> => {
+    await act(async () => createRoot(root as never).render(card === undefined ? createElement(BenchBar) : createElement(Say, { session: card, asks: undefined, leave: () => undefined, back: () => undefined })));
+    await settled();
+  };
+  const $ = (selector: string): PageElement | null => root.querySelector(selector);
+  const press = async (selector: string): Promise<void> => {
+    await act(async () => $(selector)!.click());
+    await settled();
+  };
+  const told = (kind: string): Asked[] => asked.filter((one) => one.kind === kind);
+  return { ...store, ...inputs, ...bar, staged, root, act, port, draw, settled, press, told, $ };
+}
+/** Drawing loads the whole input. */
+const LONG = atLeast(20_000);
+
+describe('a session whose model was removed from the settings', () => {
+  it.each([
+    ['a tab has read', ['a']],
+    ['no tab has read', []],
+  ])('one that %s: words on its card stay there, and it is said why, by the name of the session', async (_, tabs) => {
+    const { draw, press, keepDraft, draftOf, getState, BENCH } = await drawn([summary('a')], { models: ['other'], tabs });
+    keepDraft('a', { text: 'go on' });
+    await draw('a');
+    await press('.round.go');
+    const { problem, pop, active } = getState();
+    expect({ what: problem?.what, why: problem?.why, pop, active }).toEqual({ what: 'the a：消息未发送', why: '模型「main」已移除', pop: undefined, active: BENCH });
+    expect(draftOf('a').text).toBe('go on');
+  }, LONG);
 });

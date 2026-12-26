@@ -3,6 +3,7 @@
 import { bridge } from '../bridge.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
+import { changeConnections, settingsOf } from '../settings/models.tsx';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
 import { pause, press, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
@@ -12,8 +13,7 @@ const words = (selector: string): string => all(selector).map((one) => one.textC
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
 const card = (session: string): string => `.st-in[data-all] .st-card[data-node="${session}"]`;
 const field = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('.bar .words textarea');
-const write = (text: string): void => {
-  const its = field();
+const write = (text: string, its = field()): void => {
   if (its === null) return;
   its.focus();
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(its, text);
@@ -38,6 +38,7 @@ export const walk: AreaWalk = {
     'foot-goal': '目標：預算在下面一行', 'goal-line': '預算那行在，左右都在框裡',
     'foot-draft': '寫到一半去看別的，再回來', 'draft-kept': '字和選好的會話都在', 'draft-line': '按 Esc 收起：那一行寫着草稿的開頭', 'draft-back': '再按開還是那些字',
     'foot-again': '選一個已經結束、不在台上的會話', 'again-stage': '發了以後它回到台上',
+    'foot-gone': '卡片上發給模型已移除的會話', 'gone-says': '寫明是哪個會話、為什麼，沒有看不見的單子打開', 'gone-kept': '字還在卡片上',
     'foot-light': '淺色、英文', 'foot-520': '520 寬', 'foot-inside': '沒有字伸出輸入', 'bar-whole': '整個在窗口裡', 'bar-one-line': '空着時不需要滾動', 'all-in-line': '該在一條線上的都在一條線上',
   },
   async run({ step }) {
@@ -199,6 +200,30 @@ export const walk: AreaWalk = {
     write('stage: steps 再核对一次');
     press('Enter');
     const again = await until(() => present(card(over)), 8000);
+
+    // Two more connections, so that one is not chosen by itself when the session's own is taken away.
+    const { settings } = getState();
+    const [own, gone, other] = [settings!.default!, 'foot-gone', 'foot-other'];
+    for (const put of [gone, other]) await changeConnections({ put, settings: settingsOf(settings!.models[own]!), add: true });
+    await changeConnections({ default: own });
+    await until(() => getState().settings?.models[other] !== undefined && getState().settings?.default === own, 4000);
+    await actions.choose('model', gone, more);
+    await changeConnections({ remove: gone });
+    await until(() => getState().settings?.models[gone] === undefined, 4000);
+    actions.closeProblem();
+    click(`${card(more)} [data-act="write"]`);
+    const onCard = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('.st-say .words textarea');
+    await until(() => onCard() !== null, 3000);
+    write('stage: steps 继续整理', onCard());
+    press('Enter');
+    await until(() => getState().problem !== undefined, 3000);
+    const { problem, pop } = getState();
+    await step('foot-gone', [['gone-says', () => /^.+：消息未发送$/.test(problem?.what ?? '') && problem?.why === `模型「${gone}」已移除` && pop === undefined], ['gone-kept', () => onCard()?.value === 'stage: steps 继续整理' && getState().active === BENCH]]);
+    write('', onCard());
+    press('Escape');
+    await until(() => onCard() === null, 2000);
+    actions.closeProblem();
+    await changeConnections({ remove: other });
 
     setPrefs({ theme: 'light', language: 'en' });
     await pause(500);
