@@ -3,7 +3,8 @@
  * wide. At the left the projects there are, each with its branch, what is not committed and how its sessions stand; at
  * the right the one chosen: where it lies, its branch, whether the session works in a copy, and its latest sessions to
  * go on with, or tasks to begin with where nothing was asked before. Under it what else there is to begin from. Every
- * part has its room from the first moment: what is known later comes into it, and nothing moves.
+ * part has its room from the first moment: what is known later comes into it, and nothing moves. Before anything was
+ * asked anywhere, one press leaves all of this out (`SkipGuide`): the project, and the input.
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -22,10 +23,12 @@ import { askingOf, folderNames, folderPieces, lineOf, projectsStand, stateOf, wa
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { focusInput, keepDraft } from './inputs.ts';
+import { live } from './live.ts';
 import { MidPath } from './midpath.tsx';
 import { Named } from './named.tsx';
 import { EXAMPLES, kindOf, lastOf, type Example, type FolderKind } from './newpage.ts';
 import { Noted } from './noted.tsx';
+import { setPrefs, usePrefs } from './prefs.ts';
 import { setView } from './review.ts';
 import { openSessions } from './sessionsview.ts';
 import { actions, BENCH, getState, useStore, type SessionState } from './store.ts';
@@ -301,6 +304,29 @@ function Ways({ id, git }: { readonly id: string; readonly git: Git | null | und
   );
 }
 
+/** All there is to ask with is there, and nothing was asked yet, in any session. */
+const useUnasked = (): boolean => useStore((state) => state.listedOnce && state.settings !== undefined && state.settings.problem === undefined && state.summaries.length === 0);
+
+/** Pressed on the workbench: the steps stay there until the session is, and it comes with its input alone. */
+const leaving = live<{ readonly now: boolean }>({ now: false });
+/** Leaves the first steps: to a new session in `project`, or, already in one, to its input alone. */
+export function SkipGuide({ project }: { readonly project?: string }) {
+  const skip = async (): Promise<void> => {
+    // Pressed twice, it is one session.
+    if (leaving.get().now) return;
+    leaving.set({ now: true });
+    const there = project === undefined || (await actions.newSession(project)) !== undefined;
+    if (there) setPrefs({ guide: false });
+    leaving.set({ now: false });
+    if (there) focusInput();
+  };
+  return (
+    <button type="button" className="btn primary n-skip" data-act="skip-guide" onClick={() => void skip()}>
+      {t('跳过引导，开启新会话')}
+    </button>
+  );
+}
+
 export function NewPage({ id }: { readonly id: string }) {
   const session = useStore((state) => state.sessions[id]);
   if (session === undefined) return null;
@@ -310,10 +336,14 @@ function Page({ session }: { readonly session: SessionState }) {
   const { id, project } = session;
   const of = projectOf(session);
   const git = useGitState(project);
+  const { guide } = usePrefs();
+  const unasked = useUnasked();
+  const left = leaving.use((now) => now.now) || !guide;
+  const alone = unasked && left;
   return (
     <div className="new-page">
       <Noted id={id} />
-      {session.member !== undefined ? (
+      {session.member !== undefined || alone ? (
         <MidPath className="n-path" path={tilde(project)} title={project} />
       ) : (
         <div className="n-sheet">
@@ -321,7 +351,8 @@ function Page({ session }: { readonly session: SessionState }) {
           <There session={session} project={of} git={git} />
         </div>
       )}
-      <Ways key={project} id={id} git={git} />
+      {unasked && !left && session.member === undefined ? <SkipGuide /> : null}
+      {alone ? null : <Ways key={project} id={id} git={git} />}
     </div>
   );
 }

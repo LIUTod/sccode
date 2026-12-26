@@ -16,22 +16,24 @@ import { apps, bringing } from './bringing.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { MidPath } from './midpath.tsx';
-import { Examples } from './newpage.tsx';
+import { Examples, SkipGuide } from './newpage.tsx';
 import { Connect } from './settings/connect.tsx';
 import { LanguageSwitch } from './settings/input.tsx';
 import { tries } from './settings/models.tsx';
 import { openSessions } from './sessionsview.ts';
+import { usePrefs } from './prefs.ts';
 import { nav } from './settings/nav.ts';
 import { actions, setSettings, useStore } from './store.ts';
 import { AppMarks } from './windows/appmarks.tsx';
 
-/** What is still missing before the first task: undefined once there is a session. */
+/** What is still missing before the first task: undefined once there is a session, or the steps were left with nothing missing. */
 export function useFirstRun(): { readonly model: boolean; readonly folder: string | undefined } | undefined {
   const connected = useStore((state) => state.connected && state.settings !== undefined && state.listedOnce);
   const model = useStore((state) => state.settings !== undefined && state.settings.problem === undefined);
   const folder = useStore((state) => state.projects[0]);
   const begun = useStore((state) => state.summaries.length > 0);
-  return !connected || (model && begun) ? undefined : { model, folder };
+  const { guide } = usePrefs();
+  return !connected || (model && (begun || (!guide && folder !== undefined))) ? undefined : { model, folder };
 }
 
 const folderName = (path: string): string => path.split(/[\\/]/).filter((part) => part !== '').at(-1) ?? path;
@@ -216,10 +218,7 @@ function Tasks({ project }: { readonly project: string }) {
   return (
     <section className="w-page" aria-label={t('输入第一个任务')}>
       <h4>{t('输入第一个任务')}</h4>
-      <button type="button" className="btn primary w-new" data-act="new" onClick={() => void actions.newSession(project)}>
-        <Icon name="plus" />
-        {t('新建会话')}
-      </button>
+      <SkipGuide project={project} />
       <h5>{t('示例任务')}</h5>
       <Examples project={project} />
       <p className="set-hint">{t('修改文件、运行命令、访问网络前请求批准。可在输入框左下角更改权限。')}</p>

@@ -16,6 +16,9 @@ describe('the settings as kept', () => {
     expect(readPrefs({ railUsage: false }).railUsage).toBe(false);
     expect(readPrefs({ railUsage: 'no' }).railUsage).toBe(true);
   });
+  it('the first steps are there until they are left, and then stay away', () => {
+    expect([readPrefs({}).guide, readPrefs({ guide: false }).guide]).toEqual([true, false]);
+  });
   it('the one switch for notifications, kept before there were three, holds for each until it is set', () => {
     expect(readPrefs({ notify: false })).toMatchObject({ tellKey: false, tellAnswer: false, tellDone: false });
     expect(readPrefs({ notify: false, tellKey: true })).toMatchObject({ tellKey: true, tellAnswer: false });

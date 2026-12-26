@@ -59,6 +59,8 @@ export interface Prefs {
   readonly readings: 'few' | 'all';
   /** The days of tokens in the rail are open (`railusage.tsx`), or folded into their button. */
   readonly railUsage: boolean;
+  /** Until something was asked for the first time, what there is to begin with is shown (`welcome.tsx`, `newpage.tsx`); left, it stays away. */
+  readonly guide: boolean;
   /** The icon in the system's bar: how many wait, beside it or on it; what its small window has besides those (`small.tsx`). */
   readonly trayCount: boolean;
   readonly trayWork: boolean;
@@ -91,7 +93,7 @@ export const MOST_SATURATION = 1.5;
 export const NO_BACKING: Backing = { kind: 'none', id: '', x: 0.5, y: 0.5, zoom: 1, fit: 'cover', through: 0.9, veil: 0.1, dim: 0, blur: 0, saturation: 1 };
 const DEFAULTS: Prefs = {
   theme: 'system', accent: 'blue', zoom: 1, language: 'zh', tellKey: true, tellAnswer: true, tellDone: true,
-  textSize: 14, codeSize: 13, density: 'normal', still: false, send: 'enter', readings: 'few', railUsage: true, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,
+  textSize: 14, codeSize: 13, density: 'normal', still: false, send: 'enter', readings: 'few', railUsage: true, guide: true, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,
   backApart: false, backLight: NO_BACKING, backDark: NO_BACKING, pictures: [],
 };
 
@@ -140,6 +142,7 @@ export function readPrefs(kept: Record<string, unknown>): Prefs {
     send: one(kept['send'], ['enter', 'command'] as const, DEFAULTS.send),
     readings: one(kept['readings'], ['few', 'all'] as const, DEFAULTS.readings),
     railUsage: flag(kept['railUsage'], DEFAULTS.railUsage),
+    guide: flag(kept['guide'], DEFAULTS.guide),
     trayCount: flag(kept['trayCount'], DEFAULTS.trayCount),
     trayWork: flag(kept['trayWork'], DEFAULTS.trayWork),
     trayNext: flag(kept['trayNext'], DEFAULTS.trayNext),

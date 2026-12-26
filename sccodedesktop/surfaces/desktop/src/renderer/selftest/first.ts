@@ -99,6 +99,7 @@ export const walk: AreaWalk = {
     'first-project-menu': '項目在這裡直接選：最近的幾個和打開其他文件夾', 'first-project-listed': '兩個項目都在，一個選中', 'first-empty': '換到空文件夾：示例不同', 'first-empty-tasks': '創建網頁、編寫腳本，沒有「了解项目」', 'first-empty-kept': '輸入的字跟著過來', 'first-empty-still': '選了另一個，項目的順序沒有變', 'first-empty-arrow': '方向鍵從一個項目到下一個', 'first-empty-narrow': '同一頁，英文，淺色，400 寬',
     'first-tasks': '沒說話就回工作台：第三步，示例任務', 'first-step-three': '自己到了第三步', 'first-filled': '點一個示例：填進輸入框，還沒有發出去', 'first-focus': '字在輸入框裡，光標也在', 'first-not-sent': '沒有替人發出',
     'first-back': '回到第一步：可以再接別的模型', 'first-back-there': '第一步打開，後面的沒有丟', 'first-english': '英文',
+    'first-skip': '第三步：最顯眼的是「跳过引导，开启新会话」', 'first-skip-first': '橫跨整塊，是唯一的主按鈕', 'first-skipped': '按了以後：新會話只有輸入框', 'first-skipped-alone': '項目、示例、別的入口都收起，光標在輸入框裡', 'first-skipped-lined': '文件夾和輸入框裡的字從一條線開始', 'first-skipped-new': '是新的會話，連按兩下也只有一個，什麼都沒發出去', 'first-skipped-bench': '再回工作台：引導不再出現', 'first-skip-session': '選好文件夾後的新會話頁上也有同一顆', 'first-skip-under': '在那一塊下面，左右邊對齊', 'first-skip-session-done': '在這裡按：就在這個會話裡收起',
     'first-answer': '發出第一個任務：回答來了', 'first-answered': '有回答', 'first-bench': '之後工作台就是工作台：項目、最近結束和示例任務', 'first-gone': '歡迎頁不再出現', 'first-apps': '本機有別的平台時，左下疊著它們的圖標', 'first-bench-wide': '寬窗口，沒有等人的，也沒有在做的', 'first-bench-columns': '兩欄，不超過 1000 寬，沒有空著的一欄', 'first-bench-lined': '沒有差一點點沒對上的', 'first-bench-held': '在做的停下時，指針在另一欄', 'first-bench-came': '開始做的時候成了三欄', 'first-bench-stood': '指針下面的一欄沒有動', 'first-bench-let-go': '指針離開以後', 'first-bench-keys': '鍵盤在項目裡時，來了一件等人處理的；再用鍵盤走到它的按鈕', 'first-bench-late': '它排在項目後面，項目沒有挪', 'first-bench-kept': '指針從上面經過，焦點還在那顆按鈕上', 'first-bench-keys-gone': '焦點離開以後', 'first-bench-first': '它自己一欄，在最前面', 'first-bench-same': '還是同一行，沒有重新畫一遍', 'first-bench-light': '同一頁，英文，淺色，640 寬', 'first-bench-two': '只有三塊，沒有零，沒有空的分組', 'first-bench-once': '一個會話只在一處',
     'first-new': '再開一個新會話：在哪裡做、有什麼可以開始', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：項目那一行、右邊、底下的按鈕都寫著，分支可以換', 'first-new-latest': '最近的會話有剛才那一個，寫著最後說的話', 'first-new-branches': '從項目這裡換分支', 'first-new-under': '分支的列表長在分支底下，左邊對齊', 'first-new-carried': '有沒提交的改動時，列表底下寫明會帶到目標分支；分支按鈕上不重複寫個數', 'first-new-moved': '新建一個分支並切換過去', 'first-new-moved-said': '右邊、左邊的一行和標題欄都寫著新的分支，沒提交的改動還在', 'first-new-beside': '按「N 处未提交」：改動在小窗裡，這一頁站到它旁邊', 'first-new-listed': '列著沒提交的文件', 'first-new-still': '後知道的出來時，別的都沒有動', 'first-new-short': '窗口矮，這一頁放不下', 'first-new-scrolls': '可以往下滾', 'first-new-lined': '和輸入框同寬，沒有差一點點沒對上的',
     'first-new-filled': '點它：填進輸入框', 'first-new-goal': '底下的按鈕：設定目標', 'first-goal-form': '在輸入框裡寫，下面一行是預算', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話',
@@ -262,8 +263,32 @@ export const walk: AreaWalk = {
     setPrefs({ language: 'zh' });
     $('.w-steps [data-step="3"]')?.click();
     await pause(200);
+    const filled = getState().tabs.at(-1)!;
+    // The steps left: from the workbench, whose third one has the key, and from the page of a new session.
+    const alone = (): boolean => getState().active !== BENCH && !present('.n-sheet, .n-ways, .n-skip') && document.activeElement === box();
+    await step('first-skip', [['first-skip-first', () => ((its) => its !== undefined && its.offsetWidth > 300 && text('.w-page .btn.primary') === '跳过引导，开启新会话')($('.w-page [data-act="skip-guide"]') ?? undefined)], ['first-lined', lined]]);
+    const [tabs, skip] = [getState().tabs.length, $('.w-page [data-act="skip-guide"]')];
+    skip?.click();
+    skip?.click();
+    await until(alone, 4000);
+    await pause(300);
+    const skipped = getState().active;
+    await step('first-skipped', [['first-skipped-alone', alone], ['first-skipped-lined', () => Math.abs(($('.new-page > .n-path')?.getBoundingClientRect().left ?? 0) - (box()?.getBoundingClientRect().left ?? 99) - Number.parseFloat(getComputedStyle(box()!).paddingLeft)) < 0.6], ['first-skipped-new', () => skipped !== filled && getState().summaries.length === 0 && getState().tabs.length === tabs + 1]]);
+    actions.activate(BENCH);
+    await until(() => present('.bench'), 4000);
+    await step('first-skipped-bench', [['first-gone', () => !present('.welcome') && present('.bench')]]);
+    setPrefs({ guide: true });
+    actions.activate(skipped);
+    await until(() => present('.n-skip') && lines().length > 0, 4000);
+    await pause(300);
+    await step('first-skip-session', [['first-skip-under', () => ((key, sheet) => key !== undefined && sheet !== undefined && key.top > sheet.bottom && Math.abs(key.left - sheet.left) < 0.6 && Math.abs(key.right - sheet.right) < 0.6)($('.n-skip')?.getBoundingClientRect(), $('.n-sheet')?.getBoundingClientRect())], ['first-new-lined', page]]);
+    $('.n-skip')?.click();
+    await until(alone, 2000);
+    await step('first-skip-session-done', [['first-skipped-alone', alone]]);
+    setPrefs({ guide: true });
+    actions.close(skipped);
     // What was filled in is in the session it was filled in for.
-    actions.activate(getState().tabs.at(-1)!);
+    actions.activate(filled);
     await until(() => (box()?.value ?? '').length > 5, 3000);
     box()?.focus();
     box()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));

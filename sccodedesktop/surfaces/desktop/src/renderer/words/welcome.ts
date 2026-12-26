@@ -7,6 +7,7 @@ export const words: Readonly<Record<string, string>> = {
   '选择服务商并填写密钥，或使用本机模型': 'Choose a provider and enter its API key, or use a model on this computer',
   '在其中读写文件、运行命令': 'Files are read and written, and commands run, in this folder',
   '输入第一个任务': 'Enter the first task',
+  '跳过引导，开启新会话': 'Skip the guide and start a session',
   '在新会话中输入，或从示例开始': 'In a new session, typed or from an example',
   '旧版已配置 {n} 个模型': '{n} {n|model is|models are} set up in the earlier version',
   '连同密钥导入': 'Import with API keys',
