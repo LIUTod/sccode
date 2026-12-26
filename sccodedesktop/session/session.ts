@@ -296,8 +296,10 @@ export interface Session {
   composition(): Composition | undefined;
   /** What the model is given besides the conversation, word for word (`composition.ts`); undefined before the first question. */
   told(): Told | undefined;
-  /** Tokens spent since the budget was set (ever, without one); `beside`: of those, what is not in its own record, its members' and its side questions'. */
-  spent(): { readonly all: number; readonly beside: number };
+  /** Tokens spent since the budget was set (ever, without one); `beside`: of those, what is not in its own record, its members' and its side questions'; `limit`: the budget. */
+  spent(): { readonly all: number; readonly beside: number; readonly limit?: number };
+  /** Tokens its members spent from a moment on, by the member's session: those that spent any. */
+  membersSpent(at: string): Readonly<Record<string, number>>;
   /** A member's record as it stands and whether it works now; undefined when it is not one of this session's. */
   member(id: string): MemberNow | undefined;
   /** The person speaks to a member: into the turn it is at, or a new one; this session's model is told when it ends. */
@@ -2296,8 +2298,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     spent: () => {
       const from = budget?.from ?? -1;
       const beside = besideSince(from);
-      return { all: ownSince(from) + beside, beside };
+      return { all: ownSince(from) + beside, beside, ...(budget === undefined ? {} : { limit: budget.tokens }) };
     },
+    membersSpent: (at) => crew?.spentBy(at) ?? {},
     member: (one) => crew?.look(one),
     tellMember: (one, text, parts) => crew?.say(one, text, parts),
     unsayMember: (one, at) => crew?.unsay(one, at),

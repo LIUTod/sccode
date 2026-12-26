@@ -556,6 +556,71 @@ describe('what is going on', () => {
     expect(notices.filter((notice) => notice.notice === 'doing').at(-1)).toEqual({ notice: 'doing', session, doing: null });
     expect(await ask({ kind: 'doing' })).toMatchObject({ doing: {} });
   });
+
+  it('its budget and what each member used in this turn, while it runs; and how the turn went once it is over, the files with their lines, after a restart too', async () => {
+    let lead = 0;
+    const wait = held();
+    const { ask, asking, open, host, project, notices } = await setup((request, signal) => {
+      const words = JSON.stringify(request.messages);
+      if (words.includes('look at the tests') && !words.includes('Fix the timeout')) return said('Two of them wait too long.');
+      lead += 1;
+      if (lead === 1) return said('', [{ tool: 'member', args: { name: 'tests', task: 'look at the tests' } }, { tool: 'write', args: { path: 'login.ts', content: 'one\ntwo\n' } }]);
+      return lead === 2 ? wait.answering(request, signal) : said('ok');
+    });
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'mode', session, mode: 'trust' });
+    await ask({ kind: 'budget', session, tokens: 5000 });
+    await ask({ kind: 'send', session, text: 'Fix the timeout' });
+    type Told = Extract<Response, { doing: unknown }>;
+    await until(async () => (await ask<Told>({ kind: 'doing' })).doing[session]?.members?.used !== undefined);
+    const now = (await ask<Told>({ kind: 'doing' })).doing[session]!;
+    const [member] = Object.keys(now.members!.used!);
+    expect(now).toMatchObject({ used: { read: 10, cached: 0, written: 1 }, did: { files: { counts: { write: 1 } } }, members: { all: 1, used: { [member!]: 11 } }, budget: { tokens: 5000, spent: 22 } });
+    // Under way: nothing went yet.
+    expect(await ask({ kind: 'went', session })).not.toHaveProperty('went');
+    wait.letGo();
+    await until(() => notices.some((notice) => notice.notice === 'turn' && notice.session === session && !notice.running));
+    const came = {
+      turn: { n: 1, by: 'person' },
+      state: 'done',
+      did: { files: { counts: { write: 1 } } },
+      used: { read: 20, cached: 0, written: 2 },
+      members: [{ session: member, name: 'tests', task: 'look at the tests', working: false, ended: 'done', tokens: 11, last: 'Two of them wait too long.' }],
+      spent: { [member!]: 11 },
+      files: { count: 1, added: 2, removed: 0, first: [{ path: join(realpathSync(project), 'login.ts'), added: 2 }] },
+      said: 'Done.',
+    };
+    expect(await ask({ kind: 'went', session })).toMatchObject({ went: { ...came, budget: { tokens: 5000, spent: 33 } } });
+    await host.close();
+    const again = asking(open());
+    // Not opened for it.
+    expect(await again({ kind: 'went', session })).toMatchObject({ went: { ...came, files: { ...came.files, known: 'hands' } } });
+    expect(await again({ kind: 'went', session: member })).toMatchObject({ ok: false });
+  });
+});
+
+describe('how the last turn went', () => {
+  it('cut off in the middle and not opened since: what it did until then, and that it can go on', async () => {
+    const wait = held();
+    const { ask, asking, open, host, home, project, notices } = await setup((request, signal) => (request.messages.length > 2 ? wait.answering(request, signal) : said('First I look.', [{ tool: 'write', args: { path: 'a.txt', content: 'x' } }])));
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'mode', session, mode: 'trust' });
+    await ask({ kind: 'send', session, text: 'Write it' });
+    await until(() => existsSync(join(project, 'a.txt')));
+    const record = sessionFolder(home, session).records;
+    await until(() => readFileSync(record, 'utf8').includes('"kind":"result"'));
+    // As the disk has it when the power goes: up to the step's end, and no end of the turn.
+    const until1 = readFileSync(record, 'utf8').split('\n').filter((line) => line !== '');
+    wait.letGo();
+    await until(() => notices.some((notice) => notice.notice === 'turn' && notice.session === session && !notice.running));
+    await host.close();
+    const cut = until1.slice(0, until1.findIndex((line) => line.includes('"kind":"result"')) + 1);
+    writeFileSync(record, `${cut.join('\n')}\n`);
+    const answer = await asking(open())({ kind: 'went', session });
+    expect(answer).toMatchObject({ went: { state: 'lost', cut: true, over: (JSON.parse(cut.at(-1)!) as { at: string }).at, did: { files: { counts: { write: 1 } } }, said: 'First I look.' } });
+    // It was read, and stays as it was.
+    expect(readFileSync(record, 'utf8').trimEnd().split('\n')).toEqual(cut);
+  });
 });
 
 describe('a file of the person\'s that cannot be read', () => {

@@ -254,6 +254,8 @@ const REQUESTS = [
   // Words said to the turn at work, taken back while the model has not read them.
   'unsay',
   'usage',
+  // How the last turn of a session went, for the workbench: open or not (`went.ts`).
+  'went',
   'when-next',
 ];
 /** What the host tells faces (`protocol.ts`, `Notice`). */

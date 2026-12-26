@@ -114,6 +114,8 @@ export interface Crew {
   sessions(): readonly Session[];
   /** Tokens members spent from a moment on (an ISO time; empty: ever), `to` another, both among them. */
   spentSince(at: string, to?: string): number;
+  /** The same, by the member's session: those that spent any. */
+  spentBy(at: string, to?: string): Readonly<Record<string, number>>;
   views(): readonly MemberView[];
   /** Every member's record, with the background commands of those open now. */
   records(): readonly { readonly session: string; readonly lines: readonly Line[]; readonly jobs?: readonly JobView[] }[];
@@ -219,15 +221,69 @@ const atWork = (session: Session): readonly JobView[] => session.jobList().filte
 const waitsFor = (session: Session): boolean => atWork(session).some((job) => job.wake);
 const refused = (text: string): HandResult => ({ ok: false, text: `Not given: ${text}` });
 
+/** The model that answered last, as its record names it. */
+const speaker = (lines: readonly Line[]): string | undefined => {
+  const spoke = lines.findLast((line) => line.kind === 'said' && line.who === 'agent' && line.model !== undefined);
+  return spoke?.kind === 'said' ? spoke.model : undefined;
+};
+/** The files its file tools changed, each once, as a face is to read them. */
+const editedBy = (lines: readonly Line[], shown: (path: string) => string): string[] => [...new Set(lines.flatMap((line) => (line.kind === 'result' ? (line.changed ?? []).map((change) => shown(change.path)) : [])))];
+/** A path as the lead of a project would write it: from the project, when it is inside. */
+const within = (project: string) => (path: string): string => {
+  const between = relative(project, path);
+  return between === '' || between.startsWith('..') || isAbsolute(between) ? path : between.split(sep).join('/');
+};
+
+/** A member as a face shows it, from its record and what is known beside it. */
+function memberView(lines: readonly Line[], its: Pick<MemberView, 'session' | 'name' | 'call' | 'task' | 'working' | 'folder'> & { readonly inLine?: boolean; readonly label?: string; readonly edited: (lines: readonly Line[]) => string[] }): MemberView {
+  const { working } = its;
+  const last = lines.findLast((line) => line.kind === 'turn-end');
+  const turn = lines.slice(Math.max(0, lines.findLastIndex((line) => line.kind === 'turn-start')));
+  const began = turn[0]?.kind === 'turn-start' ? turn[0].at : undefined;
+  const over = working || last === undefined ? undefined : last;
+  const came = over === undefined ? '' : firstLine(wordsOf(turn.findLast((line) => line.kind === 'said' && line.who === 'agent')) || (over.kind === 'turn-end' ? (over.error ?? '') : ''));
+  const model = (speaker(lines) ?? its.label)?.replace(/ \(.*$/, '');
+  return {
+    session: its.session,
+    name: its.name,
+    call: its.call,
+    task: its.task,
+    working,
+    ...(working && its.inLine === true ? { inLine: true as const } : {}),
+    // One that is over and has no end in its record could not be written there.
+    ...(!working && began !== undefined && !turn.some((line) => line.kind === 'turn-end') ? { ended: 'lost' as const } : last?.kind === 'turn-end' ? { ended: last.reason, ...(working || last.left === undefined ? {} : { left: last.left }) } : {}),
+    steps: stepsIn(lines),
+    tokens: lines.reduce((sum, line) => sum + (line.kind === 'model' ? tokensOf(line) : 0), 0),
+    cached: lines.reduce((sum, line) => sum + (line.kind === 'model' ? (line.cacheRead ?? 0) + (line.before?.cacheRead ?? 0) : 0), 0),
+    edited: its.edited(lines),
+    ...(model === undefined ? {} : { model }),
+    ...(its.folder === undefined ? {} : { folder: its.folder }),
+    ...(began === undefined ? {} : { began }),
+    ...(over === undefined ? {} : { over: over.at }),
+    lately: transcript(turn).turns.at(-1)?.items.flatMap((item) => (item.kind === 'work' ? item.calls : [])).slice(-LATELY).map(inBrief) ?? [],
+    ...(came === '' ? {} : { last: came }),
+    ...(over?.kind === 'turn-end' && over.failure !== undefined ? { failure: over.failure } : {}),
+  };
+}
+
+/** The members of a session that is not open, from its record and theirs: none is at work. */
+export function membersIn(project: string, records: readonly { readonly session: string; readonly lines: readonly Line[] }[]): readonly { readonly view: MemberView; readonly lines: readonly Line[] }[] {
+  const shown = within(project);
+  return records.flatMap(({ session, lines }, n) => {
+    const head = lines[0];
+    if (head?.kind !== 'session' || !head.parent) return [];
+    const folder = shown(head.project);
+    const task = wordsOf(lines.findLast((one) => one.kind === 'said' && one.who === 'lead'));
+    return [{ lines, view: memberView(lines, { session, name: head.parent.name ?? `m${String(n + 1)}`, call: head.parent.call, task, working: false, ...(folder === head.project ? {} : { folder }), edited: (its) => editedBy(its, shown) }) }];
+  });
+}
+
 export function openCrew(setup: CrewSetup): Crew {
   const { home, id: lead, project } = setup;
 
-  /** A path as the lead would write it: from its project, when it is inside. */
-  const shown = (path: string): string => {
-    const between = relative(project, path);
-    return between === '' || between.startsWith('..') || isAbsolute(between) ? path : between.split(sep).join('/');
-  };
-  const editedIn = (lines: readonly Line[]): string[] => [...new Set(lines.flatMap((line) => (line.kind === 'result' ? (line.changed ?? []).map((change) => shown(change.path)) : [])))];
+  /** A path as the lead would write it. */
+  const shown = within(project);
+  const editedIn = (lines: readonly Line[]): string[] => editedBy(lines, shown);
 
   const record = (id: string): readonly Line[] => readRecord(sessionFolder(home, id)).lines;
   /** The session a call gave its task to, when the call's result does not say (sccode stopped before it ended). */
@@ -355,10 +411,6 @@ export function openCrew(setup: CrewSetup): Crew {
   };
   const others = (id: string) => (): { name: string; task: string }[] => [...members().values()].flatMap((one) => (one.id !== id && one.session?.running === true ? [{ name: one.name, task: firstLine(one.task).slice(0, 80) }] : []));
 
-  const speaker = (lines: readonly Line[]): string | undefined => {
-    const spoke = lines.findLast((line) => line.kind === 'said' && line.who === 'agent' && line.model !== undefined);
-    return spoke?.kind === 'said' ? spoke.model : undefined;
-  };
   /** Its session, opened again when it is closed: with the model it last worked with, if that is still set up. */
   const awake = (member: Member): Session => {
     if (member.session === undefined) {
@@ -485,36 +537,18 @@ export function openCrew(setup: CrewSetup): Crew {
   const views = (): MemberView[] =>
     [...members().values()].map((member) => {
       if (member.view !== undefined) return member.view;
-      const lines = linesOf(member);
-      const working = member.session?.running === true;
-      const last = lines.findLast((line) => line.kind === 'turn-end');
-      const turn = lines.slice(Math.max(0, lines.findLastIndex((line) => line.kind === 'turn-start')));
-      const began = turn[0]?.kind === 'turn-start' ? turn[0].at : undefined;
-      const over = working || last === undefined ? undefined : last;
-      const came = over === undefined ? '' : firstLine(wordsOf(turn.findLast((line) => line.kind === 'said' && line.who === 'agent')) || (over.kind === 'turn-end' ? (over.error ?? '') : ''));
-      const model = (speaker(lines) ?? member.label)?.replace(/ \(.*$/, '');
       const folder = shown(member.project);
-      const view: MemberView = {
+      const view = memberView(linesOf(member), {
         session: member.id,
         name: member.name,
         call: member.call,
         task: member.task,
-        working,
-        ...(working && member.session?.inLine === true ? { inLine: true as const } : {}),
-        // One that is over and has no end in its record could not be written there.
-        ...(!working && began !== undefined && !turn.some((line) => line.kind === 'turn-end') ? { ended: 'lost' as const } : last?.kind === 'turn-end' ? { ended: last.reason, ...(working || last.left === undefined ? {} : { left: last.left }) } : {}),
-        steps: stepsIn(lines),
-        tokens: lines.reduce((sum, line) => sum + (line.kind === 'model' ? tokensOf(line) : 0), 0),
-        cached: lines.reduce((sum, line) => sum + (line.kind === 'model' ? (line.cacheRead ?? 0) + (line.before?.cacheRead ?? 0) : 0), 0),
-        edited: editedIn(lines),
-        ...(model === undefined ? {} : { model }),
+        working: member.session?.running === true,
+        inLine: member.session?.inLine === true,
+        ...(member.label === undefined ? {} : { label: member.label }),
         ...(folder === member.project && !(setup.folders?.() ?? []).some((one) => inside(real(folder), one)) ? {} : { folder }),
-        ...(began === undefined ? {} : { began }),
-        ...(over === undefined ? {} : { over: over.at }),
-        lately: transcript(turn).turns.at(-1)?.items.flatMap((item) => (item.kind === 'work' ? item.calls : [])).slice(-LATELY).map(inBrief) ?? [],
-        ...(came === '' ? {} : { last: came }),
-        ...(over?.kind === 'turn-end' && over.failure !== undefined ? { failure: over.failure } : {}),
-      };
+        edited: editedIn,
+      });
       if (member.session === undefined) member.view = view;
       return view;
     });
@@ -553,22 +587,26 @@ export function openCrew(setup: CrewSetup): Crew {
     },
   ];
 
+  const spentBy = (at: string, to?: string): Record<string, number> => {
+    const all: Record<string, number> = {};
+    for (const member of members().values()) {
+      let spending = member.session === undefined ? closedSpending.get(member.id) : spendingOf(member.session.lines());
+      if (spending === undefined) {
+        spending = spendingOf(existsSync(join(sessionFolder(home, member.id).records)) ? record(member.id) : []);
+        closedSpending.set(member.id, spending);
+      }
+      const sum = spending.reduce((total, one) => (one.at >= at && (to === undefined || one.at <= to) ? total + one.tokens : total), 0);
+      if (sum > 0) all[member.id] = sum;
+    }
+    return all;
+  };
+
   return {
     hand,
     library,
     sessions: () => (read === undefined ? [] : [...read.values()].flatMap((one) => (one.session === undefined ? [] : [one.session]))),
-    spentSince(at, to) {
-      let total = 0;
-      for (const member of members().values()) {
-        let spending = member.session === undefined ? closedSpending.get(member.id) : spendingOf(member.session.lines());
-        if (spending === undefined) {
-          spending = spendingOf(existsSync(join(sessionFolder(home, member.id).records)) ? record(member.id) : []);
-          closedSpending.set(member.id, spending);
-        }
-        for (const one of spending) if (one.at >= at && (to === undefined || one.at <= to)) total += one.tokens;
-      }
-      return total;
-    },
+    spentSince: (at, to) => Object.values(spentBy(at, to)).reduce((sum, one) => sum + one, 0),
+    spentBy,
     views,
     records: () => [...members().values()].map((member) => ({ session: member.id, lines: linesOf(member), ...(member.session === undefined ? {} : { jobs: member.session.jobList() }) })),
     look(id) {

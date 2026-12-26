@@ -134,7 +134,7 @@ const PAST: Readonly<Record<Verb, string>> = {
 };
 
 const OWN: ReadonlySet<string> = new Set(['read', 'write', 'edit', 'python', 'ask', 'remember', 'recall', 'seed', 'member', 'compact', 'todo']);
-const verbOf = (tool: string): Verb => {
+export const verbOf = (tool: string): Verb => {
   if (OWN.has(tool)) return tool as Verb;
   if (tool === 'shell') return 'run';
   if (tool === 'web.fetch' || tool === 'browser.open') return 'fetch';
@@ -143,6 +143,23 @@ const verbOf = (tool: string): Verb => {
   if (tool.startsWith('browser.')) return 'browse';
   if (tool.startsWith('terminal.')) return tool === 'terminal.open' ? 'terminal' : tool === 'terminal.type' || tool === 'terminal.press' ? 'type' : 'watch';
   return tool.startsWith('mcp.') ? 'service' : 'other';
+};
+
+/** What a step reaches for: files, commands, pages, services others run. The rest (a question, a note, a member) stays with the agent. */
+export type Reach = 'files' | 'commands' | 'web' | 'services';
+const REACHES: Readonly<Partial<Record<Verb, Reach>>> = { read: 'files', write: 'files', edit: 'files', run: 'commands', python: 'commands', terminal: 'commands', type: 'commands', watch: 'commands', fetch: 'web', search: 'web', browse: 'web', service: 'services' };
+export const reachOf = (tool: string): Reach | undefined => REACHES[verbOf(tool)];
+
+/** One kind of step and how often it was done, with what it was done to: "运行 5 条命令", "ran 5 commands". */
+const didOf = (verb: Verb, n: number, language: Language): string => {
+  const { did, unit, units = `${unit}s` } = VERBS[language][verb];
+  return `${did} ${String(n)} ${language === 'zh' || n === 1 ? unit : units}`;
+};
+const PLAIN: ReadonlySet<Verb> = new Set(['read', 'write', 'edit']);
+/** How often each was done, by kind, in the order they first were: "运行 5 条命令 · 打开 1 个终端"; of files alone, which are named beside it, "读取 12 · 修改 1". */
+export const didWords = (counts: Readonly<Partial<Record<Verb, number>>>, language: Language): string => {
+  const kinds = Object.entries(counts) as [Verb, number][];
+  return kinds.map(([verb, n]) => (kinds.every(([one]) => PLAIN.has(one)) ? `${VERBS[language][verb].did} ${String(n)}` : didOf(verb, n, language))).join(' · ');
 };
 
 /** What is done on a page: on which, when it says. */
@@ -316,10 +333,10 @@ export function stretch(made: readonly CallView[], project: string, language: La
   const kinds = [...counts.entries()].slice(0, 3);
   const more = counts.size - kinds.length;
   if (language === 'zh') {
-    const parts = kinds.map(([verb, n]) => `${VERBS.zh[verb].did} ${String(n)} ${VERBS.zh[verb].unit}`);
+    const parts = kinds.map(([verb, n]) => didOf(verb, n, 'zh'));
     return `已${parts.join('、').replace(/、([^、]*)$/, '并$1')}${more > 0 ? ` 等 ${String(did.length)} 步` : ''}${not === '' ? '' : `，${not}`}`;
   }
-  const parts = kinds.map(([verb, n]) => `${VERBS.en[verb].did} ${String(n)} ${n === 1 ? VERBS.en[verb].unit : (VERBS.en[verb].units ?? `${VERBS.en[verb].unit}s`)}`);
+  const parts = kinds.map(([verb, n]) => didOf(verb, n, 'en'));
   const joined = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}` : parts[0]!;
   return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}${more > 0 ? ` (${String(did.length)} steps)` : ''}${not === '' ? '' : `, ${not}`}`;
 }

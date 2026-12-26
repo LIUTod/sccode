@@ -5,12 +5,14 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 
-import { addSchedule, badEvery, bringBack, changeSchedule, changeSettings, holderGone, keepProject, keepSession, lastRuns, latest, localZone, markMissed, moveAside, next, noteRun, noteRunEnds, purge, readRecord, readRuns, readSchedules, sessionFolder, settleShelf, TRASH_DAYS, type Every, type RunEnd, type Schedule, type ScheduleChange, type ScheduleRun } from '@sccode/home/store';
+import { addSchedule, badEvery, bringBack, changeSchedule, changeSettings, holderGone, keepProject, keepSession, lastRuns, latest, localZone, markMissed, mend, moveAside, next, noteRun, noteRunEnds, purge, readRecord, readRuns, readSchedules, sessionFolder, settleShelf, TRASH_DAYS, type Every, type RunEnd, type Schedule, type ScheduleChange, type ScheduleRun } from '@sccode/home/store';
 import type { Line, TurnReason } from '@sccode/home/format';
 import { real } from '@sccode/hands';
 
 import { capped, PAUSED_THEN, type Together } from '../allowance.ts';
+import { changesIn } from '../changes.ts';
 import { dayStart } from '../clock.ts';
+import { membersIn } from '../crew.ts';
 import { type Digest, dayIn } from '../digest.ts';
 import { doingOf, follow, type Doing } from '../doing.ts';
 import { goalGoesOn } from '../goal.ts';
@@ -22,6 +24,7 @@ import { empty, shelfOf, titles } from '../summary.ts';
 import type { Session } from '../session.ts';
 import { askTitle, greets, plainLine } from '../titles.ts';
 import { transcript } from '../transcript.ts';
+import { went, type FilesWent, type TurnWent } from '../went.ts';
 import { noteSpent } from '../usage.ts';
 import type { HostArea, HostParts } from './kit.ts';
 
@@ -82,6 +85,8 @@ export type Requests =
   | { readonly kind: 'keep-project'; readonly project: string; readonly added?: true; readonly pinned?: boolean; readonly removed?: true }
   /** Every session with something under way. */
   | { readonly kind: 'doing' }
+  /** How the last turn of one that is at nothing now went, open or not (`went.ts`). */
+  | { readonly kind: 'went'; readonly session: string }
   /** A schedule made, or (`schedule`) changed: only what is given. */
   | { readonly kind: 'save-schedule'; readonly schedule?: string; readonly set: ScheduleForm }
   /** Run now, whatever its times: they stay as they are. */
@@ -103,6 +108,8 @@ export type Answers =
   /** `project`: the one just kept, by the folder's own name (a link to it is the same project). */
   | { readonly projects: readonly ProjectView[]; readonly project?: string }
   | { readonly doing: Readonly<Record<string, Doing>> }
+  /** None: it had no turn, or one is under way. */
+  | { readonly went?: TurnWent }
   | { readonly schedule: ScheduleView }
   | { readonly together: Together }
   | { readonly ran: string }
@@ -125,6 +132,8 @@ const NEXT_TIMES = 3;
 const RUNS = 10;
 /** The last words of a run are kept so long: a line or two of a list. */
 const SAID = 300;
+/** So many of the files a turn changed are named. */
+const FILES_WENT = 6;
 /** How long the runs' records are read before other work is let through: less than a frame. */
 const SLICE_MS = 10;
 
@@ -374,6 +383,34 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
       parts.tell({ notice: 'scheduled', schedule: schedule.id, error: PAUSED_THEN });
     }
   };
+  /** A record whose turn has no end, of a session that is not open: with the end it is given when it is (`mend`), at the time of its last line. */
+  const closed = (lines: readonly Line[]): readonly Line[] => {
+    const last = lines.at(-1);
+    return last === undefined ? lines : [...lines, ...mend(lines, new Date(last.at)).map((fact, n): Line => ({ ...fact, line: last.line + 1 + n }))];
+  };
+  const lastTurn = async (id: string): Promise<{ readonly went?: TurnWent }> => {
+    own(id);
+    const session = parts.sessions().find((one) => one.id === id);
+    const lines = session?.lines() ?? closed(readRecord(sessionFolder(home, id)).lines);
+    const records = membersOf(id).map((one) => ({ session: one, lines: session?.member(one)?.lines ?? readRecord(sessionFolder(home, one)).lines }));
+    const views = new Map((session?.members() ?? []).map((view) => [view.session, view]));
+    const members = membersIn(parts.summary(id).project, records).map(({ view, lines: its }) => ({ view: views.get(view.session) ?? view, lines: its }));
+    const how = went(lines, members);
+    if (how === undefined) return {};
+    const { all, limit } = session?.spent() ?? { all: 0 };
+    const its: TurnWent = limit === undefined ? how : { ...how, budget: { tokens: limit, spent: all } };
+    const changes = changesIn(session ?? { folder: sessionFolder(home, id), lines: () => lines, snapshots: () => undefined, running: false });
+    const [changed] = await changes.turns([its.turn.n]);
+    if (changed === undefined || changed.count === 0) return { went: its };
+    const files: FilesWent = {
+      count: changed.count,
+      added: changed.added,
+      removed: changed.removed,
+      first: changed.files.slice(0, FILES_WENT).map(({ path, added, removed }) => ({ path, ...(added === undefined ? {} : { added }), ...(removed === undefined ? {} : { removed }) })),
+      ...(changed.why === undefined ? {} : { known: 'hands' as const }),
+    };
+    return { went: { ...its, files } };
+  };
   /** How a run went, from its session's record: the turns of its own, not what the person did there later. */
   const howItWent = (lines: readonly Line[], working: boolean): Went => {
     const { turns } = transcript(lines);
@@ -466,7 +503,7 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
   let purged = '';
   const scheduling = new Set<string>();
   return {
-    kinds: ['keep-session', 'delete-session', 'deleted-sessions', 'restore-session', 'projects', 'keep-project', 'doing', 'save-schedule', 'run-schedule', 'all-schedules', 'schedule-runs', 'when-next'],
+    kinds: ['keep-session', 'delete-session', 'deleted-sessions', 'restore-session', 'projects', 'keep-project', 'doing', 'went', 'save-schedule', 'run-schedule', 'all-schedules', 'schedule-runs', 'when-next'],
     async handle(request) {
       switch (request.kind) {
         case 'keep-session': {
@@ -507,6 +544,8 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
         }
         case 'doing':
           return { doing: Object.fromEntries(parts.sessions().flatMap((session) => ((its) => (its === undefined ? [] : [[session.id, its]]))(doing(session)))) };
+        case 'went':
+          return lastTurn(request.session);
         case 'save-schedule':
           return { schedule: save(request.schedule, request.set) };
         case 'run-schedule':
