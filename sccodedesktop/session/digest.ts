@@ -5,7 +5,7 @@
  * brought up to date from the bytes added since. Delete the file and it is made again.
  */
 
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync, type Stats } from 'node:fs';
 import { join } from 'node:path';
 
 import { paidFor, type Fact, type ModelFact, type SessionFact, type TurnBy, type TurnLeft, type TurnReason } from '@sccode/home/format';
@@ -243,7 +243,7 @@ export function openDigests(home: Home, zone: string): Digests {
    */
   const catchUp = (map: Map<string, Entry>, id: string, moved: boolean, aside: boolean): Entry | undefined => {
     const path = join(moved ? trash : home.sessions, id, 'records.jsonl');
-    let stat: { size: number; mtimeMs: number };
+    let stat: Stats;
     try {
       stat = statSync(path);
     } catch {
@@ -255,6 +255,8 @@ export function openDigests(home: Home, zone: string): Digests {
       else delete entry.digest.aside;
       changed = true;
     }
+    // Something else in its place, which on Windows has no size: not a record with nothing in it.
+    if (!stat.isFile()) return entry;
     if (entry !== undefined && entry.file === stat.size && entry.mtime === stat.mtimeMs) return entry;
     let fd: number;
     try {

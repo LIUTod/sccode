@@ -50,7 +50,7 @@ function setup() {
   const ways = {
     // Where it is not the owner's to read. Windows knows no such mode, and one who may do anything reads it all the same.
     permission: () => (chmodSync(records, 0o000), undo.push(() => chmodSync(records, 0o600))),
-    // What is there cannot be read, on any system.
+    // What is there cannot be read, on any system: no file at all.
     reading: () => (renameSync(records, `${records}.was`), mkdirSync(records)),
   };
   return { project, hosted, ways };
