@@ -36,8 +36,11 @@ export function dropOldCompiled(home: string, inUse = getCompileCacheDir()): voi
   }
 }
 
-/** Gives back when it has ended, and that is written; a process that leaves before that hears nothing. */
-export function startApart(home: string, command: readonly string[], env: NodeJS.ProcessEnv = process.env): Promise<void> {
+/**
+ * Gives back when it has ended, and that is written; a process that leaves before that hears nothing. `image`: what is
+ * started is an AppImage, which the environment no longer says where it was cleaned (`image.ts`).
+ */
+export function startApart(home: string, command: readonly string[], env: NodeJS.ProcessEnv = process.env, image = env['APPIMAGE'] !== undefined): Promise<void> {
   const [program = process.execPath, ...args] = command;
   const log = openLog(home);
   return new Promise((over) => {
@@ -47,7 +50,7 @@ export function startApart(home: string, command: readonly string[], env: NodeJS
     };
     try {
       // An AppImage's files are in another place at every start: what is kept of them would never be found, and pile up.
-      const compiled = env['APPIMAGE'] === undefined ? compiledIn(home) : undefined;
+      const compiled = image ? undefined : compiledIn(home);
       const child = spawn(program, args, { env: { ...env, ELECTRON_RUN_AS_NODE: '1', NODE_COMPILE_CACHE: compiled }, detached: true, stdio: ['ignore', 'ignore', log ?? 'ignore'], windowsHide: true });
       child.once('error', failed);
       child.once('exit', (code, signal) => {

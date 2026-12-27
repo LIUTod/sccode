@@ -11,6 +11,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { connectService, reachService, servicePlace } from './client.ts';
 import { hearErrors, reasonOf } from './ending.ts';
+import { withoutImage } from './image.ts';
 import { dropOldLogs, logLine } from './log.ts';
 import { compiledIn, dropOldCompiled, startApart } from './start.ts';
 import { placesFor, writeVerdict } from '../../hands/lock/places.ts';
@@ -143,10 +144,10 @@ describe('started apart', () => {
 });
 
 describe('what the runtime compiled of the service', () => {
-  const told = async (env: NodeJS.ProcessEnv): Promise<{ readonly home: string; readonly place: string }> => {
+  const told = async (env: NodeJS.ProcessEnv, image?: boolean): Promise<{ readonly home: string; readonly place: string }> => {
     const home = folder();
     const out = join(home, 'told');
-    await startApart(home, [process.execPath, '-e', `require('node:fs').writeFileSync(${JSON.stringify(out)}, String(process.env.NODE_COMPILE_CACHE))`], env);
+    await startApart(home, [process.execPath, '-e', `require('node:fs').writeFileSync(${JSON.stringify(out)}, String(process.env.NODE_COMPILE_CACHE))`], env, image);
     return { home, place: readFileSync(out, 'utf8') };
   };
 
@@ -161,6 +162,8 @@ describe('what the runtime compiled of the service', () => {
 
   it('from an AppImage it is not kept: the files are in another place at every start', async () => {
     expect((await told({ ...process.env, APPIMAGE: '/opt/sccode.AppImage', NODE_COMPILE_CACHE: folder() })).place).toBe('undefined');
+    // Its service starts the next one itself, with an environment that no longer names the image.
+    expect((await told(withoutImage({ ...process.env, APPDIR: '/tmp/.mount_sccode', APPIMAGE: '/opt/sccode.AppImage' }), true)).place).toBe('undefined');
   });
 
   it('that of another runtime goes; the one in use stays, and so does everything else', () => {

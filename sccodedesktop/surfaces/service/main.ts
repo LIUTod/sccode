@@ -43,6 +43,7 @@ hearErrors({
 /** `SCCODE_FAKE_MODEL=1`: tried without a model service (`trying.ts`). */
 const tried = (typeof CHECKS === 'undefined' || CHECKS) && process.env['SCCODE_FAKE_MODEL'] === '1' ? (await import('./trying.ts')).trying : undefined;
 // From an AppImage: its own paths are not for what runs here (`image.ts`).
+const image = process.env['APPIMAGE'] !== undefined;
 const environment = withoutImage(process.env);
 for (const name of Object.keys(process.env)) if (environment[name] === undefined) delete process.env[name];
 Object.assign(process.env, environment);
@@ -63,7 +64,7 @@ dropOldCompiled(home);
 const user = process.env['SCCODE_PERSON'] ?? (tried === undefined ? homedir() : undefined);
 
 try {
-  const started = await startService({ home, stay: process.argv.includes('--stay'), host: { ...(user === undefined ? {} : { user }), face: 'window', ...tried }, awake: keepAwake, network, startNext: (command) => void startApart(home, [...command, '--stay']), log });
+  const started = await startService({ home, stay: process.argv.includes('--stay'), host: { ...(user === undefined ? {} : { user }), face: 'window', ...tried }, awake: keepAwake, network, startNext: (command) => void startApart(home, [...command, '--stay'], process.env, image), log });
   service = started;
   log(`started (process ${String(process.pid)})`);
   const leave = (): void => void started.close();
