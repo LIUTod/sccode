@@ -100,6 +100,8 @@ function play(steps: readonly (readonly [number, Event])[]): { moves: Move[]; st
         to(closed(front, page, open, at), at, 'close', page === front.page);
       }
     }
+    // One that may be left by now, their newer words having let go of it, is left at once.
+    upTo(at);
     states.push({ front, open, at });
   }
   return { moves, states };

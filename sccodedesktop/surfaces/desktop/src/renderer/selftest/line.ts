@@ -224,12 +224,13 @@ async function wheel(walk: Walk): Promise<void> {
   for (let n = 0; n < NOTCHES; n += 1) {
     if (!free()) followed += 1;
     const box = chat()!.getBoundingClientRect();
-    /** What the end was as the wheel was turned: the view is never after it. */
-    const end = chat()!.scrollHeight - chat()!.clientHeight;
+    /** What the end was as the turn of the wheel came: the view is never after it. Until then it follows, however long that takes. */
+    let end = Infinity;
     // From the turn of the wheel on nothing puts the view further down, not by a pixel and not for a frame.
     let last = Infinity;
     const heard = (): void => {
       last = chat()!.scrollTop;
+      end = chat()!.scrollHeight - chat()!.clientHeight;
       const look = (): void => {
         if (last === -Infinity) return;
         if (chat()!.scrollTop > last + 0.5) down += 1;
@@ -243,7 +244,7 @@ async function wheel(walk: Walk): Promise<void> {
     if (await until(free, 500)) letGo += 1;
     // The browser moves the view by a notch over some frames.
     await pause(300);
-    if (chat()!.scrollTop < end + LINE) up += 1;
+    if (end < Infinity && chat()!.scrollTop < end + LINE) up += 1;
     const read = [...document.querySelectorAll<HTMLElement>('.chat .msg.agent .md > *')].find((one) => one.getBoundingClientRect().top > box.top + 40)!;
     const [top, tall] = [read.getBoundingClientRect().top, chat()!.scrollHeight];
     await more(500);

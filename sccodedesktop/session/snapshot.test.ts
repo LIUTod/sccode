@@ -534,7 +534,8 @@ describe('a project with more in it than a snapshot should hold', () => {
     const took = performance.now() - from;
     // It is waited for a second and no longer.
     if ((await held) < 900 || took < 900) expect(paths(project, await store.changes(before, after))).toEqual(['new.txt']);
-  });
+    // On Windows a program has to start first, which a computer that stands still for a while has taken a minute for.
+  }, atLeast(180_000));
 
   it('of too much at once, the biggest are left out until the rest is not', async () => {
     const { root, project } = large({ 'a.ts': 100, 'b/800.bin': 800, 'b/900.bin': 900, 'c/700.bin': 700, 'c/600.bin': 600 });
