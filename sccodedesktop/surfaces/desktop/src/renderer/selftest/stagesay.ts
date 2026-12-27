@@ -127,16 +127,20 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await sizeTo(1440, 900);
   const alone = await begin('stage: steps 核对发布清单');
   // Nor does what was on the stage before: opened again, it begins with what goes on.
-  actions.activate(alone);
-  await until(() => !present('.bench'), 2000);
-  staged.set({ stood: [], into: undefined, open: undefined });
-  // As at the start of the app, too: it stands there before it is told what goes on.
-  const { doing } = bench.get();
-  bench.set({ doing: {} });
-  actions.activate(BENCH);
-  await until(() => present('.bench'), 2000);
-  await pause(100);
-  bench.set((now) => ({ doing: { ...doing, ...now.doing } }));
+  // Begun right before, too: it stands there before it is told of that, within a second. A computer slower than that has another go.
+  for (let went = Infinity, n = 0; went > 800 && n < 5; n += 1) {
+    actions.activate(alone);
+    await until(() => !present('.bench'), 2000);
+    staged.set({ stood: [], into: undefined, open: undefined });
+    const { doing } = bench.get();
+    bench.set({ doing: {} });
+    const opened = performance.now();
+    actions.activate(BENCH);
+    await until(() => present('.bench'), 2000);
+    await pause(100);
+    bench.set((now) => ({ doing: { ...doing, ...now.doing } }));
+    went = performance.now() - opened;
+  }
   closeSmallWindow();
   await until(() => present(`${card(alone)} > .st-open .st-steps li`), 8000);
   await pause(600);
@@ -259,6 +263,9 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await step('stage-3', [['say-keys', keysApart], ['all-in-line', () => aligned('.b-above')]]);
 
   // ---------- in their lines
+  // From the top: a line out of sight is brought into view as it is written in.
+  document.querySelector('.st-box')!.scrollIntoView({ block: 'center' });
+  await pause(300);
   const [high, below] = [boxOf(card(one)).height, boxOf('.b-below').top];
   click(key(one));
   await until(() => field() !== null, 2000);
