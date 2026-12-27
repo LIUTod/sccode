@@ -335,10 +335,10 @@ export const walk: AreaWalk = {
       await until(() => growth.get().steps !== last && steps().length > 0 && steps().length === growth.get().steps?.length, 8000);
     };
     /** Further back until it is there, however much was changed since. */
-    const backTo = async (there: () => boolean): Promise<void> => {
-      for (let most = 10; most > 0 && !there() && buttonIn('.panel', '更早的变更') !== undefined; most -= 1) {
+    const backTo = async (there: () => boolean, older = '更早的变更'): Promise<void> => {
+      for (let most = 10; most > 0 && !there() && buttonIn('.panel', older) !== undefined; most -= 1) {
         const shown = steps().length;
-        buttonIn('.panel', '更早的变更')?.click();
+        buttonIn('.panel', older)?.click();
         await until(() => steps().length > shown, 5000);
       }
     };
@@ -457,6 +457,7 @@ export const walk: AreaWalk = {
 
     // In English, where words are longer.
     await line();
+    await backTo(() => text('.g-line').includes('kept after its trial'), 'Earlier changes');
     await step('growth-english', [['growth-english-line', () => text('.g-line').includes('kept after its trial')]]);
     press('Escape');
     await until(() => !present('.panel'), 3000);
