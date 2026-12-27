@@ -379,7 +379,12 @@ async function drawn(summaries: readonly object[], { models = ['main'], tabs = [
   /** The service tells of what was set in the record of a session. */
   const fact = (session: string, what: string, to: unknown): Promise<void> => tells({ notice: 'fact', session, line: { line: 9, at: '2026-12-26T02:00:00.000Z', kind: 'set', what, to, by: 'person' } });
   const told = (kind: string): Asked[] => asked.filter((one) => one.kind === kind);
-  return { ...store, ...inputs, ...bar, staged, draw, act, settled, press, hears, happens, type, tells, fact, told, $ };
+  /** The service went away and is there again, on a line of its own. */
+  const back = async (): Promise<void> => {
+    const next = attach();
+    for (let round = 0; round < 4; round += 1) await act(async () => answers(next, { said: all, wrong }));
+  };
+  return { ...store, ...inputs, ...bar, staged, draw, act, settled, press, hears, happens, type, tells, fact, told, back, $ };
 }
 /** Drawing loads the whole input. */
 const LONG = atLeast(20_000);
@@ -471,6 +476,20 @@ describe('the list of sessions, open while something is written', () => {
   }, LONG);
 });
 
+describe('a new session asked for on a card', () => {
+  it.each([
+    ['one with a tab', ['a'], '/work'],
+    ['one no tab has read', [], '/work/shop'],
+  ])('of %s: it is in the same project, whichever was used last', async (_, tabs, project) => {
+    const its = (path: string, last: string) => ({ path, there: true, last, sessions: 1 });
+    const { draw, type, told, getState } = await drawn([summary('a'), summary('b', { project: '/work/site', updated: '2026-12-26T02:00:00.000Z' })], { tabs, said: { projects: { projects: [its('/work/site', '2026-12-26T02:00:00.000Z'), its('/work/shop', '2026-12-26T01:00:00.000Z')] } } });
+    await draw('a');
+    expect(getState().projects[0]).toBe('/work/site');
+    await type('/new');
+    expect(told('open').at(-1)).toMatchObject({ project });
+  }, LONG);
+});
+
 describe('a goal for a session no tab has read', () => {
   const goal = (more: object = {}) => ({ text: 'pass the tests', budget: { turns: 4 }, state: 'paused', from: 0, ...more });
   const opens = (mode: string, ...its: readonly object[]) => ({ open: { lines: its.map((to, line) => ({ line, at: '2026-12-26T01:00:00.000Z', kind: 'set', what: 'goal', to, by: 'person' })), running: false, mode, model: 'main (m-main)', window: 1000 } });
@@ -513,6 +532,18 @@ describe('a goal for a session no tab has read', () => {
     await all.draw('a');
     await all.type('/goal');
     expect(all.draftOf('a')).toMatchObject({ text: 'pass the tests', chip: { goal: { turns: '4' } } });
+  }, LONG);
+
+  it.each([
+    ['on its card', 'a'],
+    ['at the foot', undefined],
+  ])('%s, the service having come back meanwhile: it still opens that to be changed', async (_, card) => {
+    const all = await drawn([summary('a')], { said: opens('ask', goal()) });
+    if (card === undefined) await all.act(async () => all.add('a'));
+    await all.draw(card);
+    await all.back();
+    await all.type('/goal');
+    expect(all.draftOf(card ?? all.FOOT)).toMatchObject({ text: 'pass the tests', chip: { goal: { turns: '4' } } });
   }, LONG);
 
   it('chosen again it is asked for again: another program may have written its record', async () => {

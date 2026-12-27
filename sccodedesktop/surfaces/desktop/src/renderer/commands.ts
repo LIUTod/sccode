@@ -21,7 +21,7 @@ import { exportOne } from './sessionacts.ts';
 import { openSettings } from './settings/nav.ts';
 import { chipWords, type Chip, type Fn, type Lists } from './slash.ts';
 import { aboutModel } from './settings/whose.ts';
-import { actions, getState, modelIn, type Mode, type SessionState, type Tool } from './store.ts';
+import { actions, getState, modelIn, projectIn, type Mode, type SessionState, type Tool } from './store.ts';
 
 export interface Input {
   /** The session it writes to. */
@@ -104,7 +104,7 @@ export function runCommand(item: Fn, words: string, input: Input): void {
     case 'fork':
       return void actions.fork();
     case 'new':
-      return void actions.newSession(sessions[active] === undefined ? undefined : projectOf(sessions[active]));
+      return void actions.newSession(projectIn(getState(), active));
     case 'folder':
       return void addFolder(active);
     case 'clear':
@@ -138,7 +138,7 @@ export function listsNow(active: string, names: { readonly modes: readonly { rea
   const { settings, summaries, tabs, sessions } = getState();
   const { name: model } = modelIn(getState(), active);
   // This project's first, then the others', each the latest first.
-  const project = sessions[active] === undefined ? undefined : projectOf(sessions[active]);
+  const project = projectIn(getState(), active);
   const others = summaries.filter((one) => one.id !== active).sort((a, b) => Number(projectOf(b) === project) - Number(projectOf(a) === project) || (a.updated < b.updated ? 1 : -1));
   return {
     ...(names.goal ? { goal: [{ value: 'pause', name: t('暂停') }, { value: 'resume', name: t('继续') }, { value: 'end', name: t('结束'), also: ['stop', 'clear'] }] } : {}),

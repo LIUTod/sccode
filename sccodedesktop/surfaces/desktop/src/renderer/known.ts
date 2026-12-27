@@ -9,7 +9,7 @@ import { actions, getState, modelOf, onConnected, onNotice, useStore, type Mode,
 
 /** Of its lines the last that set its goal. */
 export type Known = Pick<SessionState, 'model' | 'thinking' | 'mode' | 'lines' | 'goalNext'>;
-export const known = live<{ readonly by: Readonly<Record<string, Known | undefined>> }>({ by: {} });
+export const known = live<{ readonly by: Readonly<Record<string, Known | undefined>>; /** How often the service was away since. */ readonly away: number }>({ by: {}, away: 0 });
 const change = (id: string, more: Partial<Known>): void =>
   known.set(({ by }) => {
     const its = by[id];
@@ -34,7 +34,7 @@ onNotice((notice) => {
   else if (what === 'model' && typeof to === 'string') change(notice.session, modelOf(to));
 });
 // What was changed while the service was away was not told.
-onConnected(() => known.set({ by: {} }));
+onConnected(() => known.set(({ away }) => ({ by: {}, away: away + 1 })));
 
 /** Undefined while it is not known. */
 export const knownOf = (id: string): Known | undefined => getState().sessions[id] ?? known.get().by[id];
