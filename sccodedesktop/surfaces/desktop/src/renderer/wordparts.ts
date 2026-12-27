@@ -156,12 +156,20 @@ export function remarkMarks(): (tree: unknown) => void {
 const NUMBER = /^[+\-−~≈<>≤≥]?\s?[$¥€£]?\d[\d,.]*\s?(?:%|‰|°|[A-Za-zµ]{1,4}|\p{Script=Han}{1,2})?$/u;
 const wordsIn = (node: Node): string => node.value ?? (node.children ?? []).map(wordsIn).join('');
 
-/** A remark plugin: a table's column of numbers stands at the right, where the words do not say how it stands. */
-export function remarkNumbers(): (tree: unknown) => void {
+const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uff60]/gu;
+/** Wider than a dozen Chinese characters, about: a sentence, not a name, a number or a time. A letter is somewhat over half as wide. */
+function isLong(words: string): boolean {
+  const wide = words.match(WIDE)?.length ?? 0;
+  return wide + (words.length - wide) * 0.55 > 12;
+}
+
+/** A remark plugin: a table's column of numbers stands at the right, where the words do not say how it stands; a cell with a sentence in it is `long`, and may go on to another line. */
+export function remarkTables(): (tree: unknown) => void {
   const visit = (node: Node): void => {
     if (node.type === 'table') {
       const rows = (node.children ?? []).slice(1);
       const columns = node.children?.[0]?.children?.length ?? 0;
+      for (const row of node.children ?? []) for (const cell of row.children ?? []) if (isLong(wordsIn(cell))) cell.data = { ...cell.data, hProperties: { className: 'long' } };
       node.align = Array.from({ length: columns }, (_, column) => {
         const given = node.align?.[column] ?? null;
         if (given !== null) return given;

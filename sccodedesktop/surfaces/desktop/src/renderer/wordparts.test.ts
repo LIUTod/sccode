@@ -7,10 +7,10 @@ import remarkGfm from 'remark-gfm';
 import { describe, expect, it } from 'vitest';
 
 import { blockStates } from './stream.ts';
-import { partsOf, remarkMarks, remarkNumbers } from './wordparts.ts';
+import { partsOf, remarkMarks, remarkTables } from './wordparts.ts';
 
 const parts = (text: string, streaming = false) => partsOf(blockStates(text, streaming), streaming);
-const html = (text: string): string => renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm, remarkMarks, remarkNumbers], children: text }));
+const html = (text: string): string => renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm, remarkMarks, remarkTables], children: text }));
 
 describe('footnotes over blocks', () => {
   it('the notes leave their place and stand at the end, numbered in the order of the marks', () => {
@@ -75,5 +75,14 @@ describe('columns of numbers', () => {
     expect(table('| /a | 500 | 14:32:11 |\n| /b | 1,200 ms | 14:32:15 |')).toEqual(['', 'right', '']);
     expect(table('| /a | 500 | 1 |\n| /b | 无 | — |')).toEqual(['', '', 'right']);
     expect(table('| /a | 500 | 1 |', '|---|:---|---|')).toEqual(['', 'left', 'right']);
+  });
+});
+
+describe('cells that may go on to another line', () => {
+  const cells = (row: string): (string | undefined)[] => [...html(`| 接口 | 说明 | 其他 |\n|---|---|---|\n| ${row} |`).matchAll(/<td(?: class="(\w+)")?/g)].map((found) => found[1]);
+  it('those with more in them than short words, a number or a time', () => {
+    expect(cells('`/api/login` | 上游变慢时先返回错误，再由客户端重试一次 | 5003 ms')).toEqual([undefined, 'long', undefined]);
+    expect(cells('2026-12-27 14:32:11 | The page keeps waiting for it | 4.12.0 (build 8812)')).toEqual([undefined, 'long', undefined]);
+    expect(cells('**刷新超时**，已由客户端重试 | 上游变慢时先返回错误，再重试 | ')).toEqual([undefined, 'long', undefined]);
   });
 });

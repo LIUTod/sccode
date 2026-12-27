@@ -547,7 +547,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .copied { display: inline-flex; align-items: center; gap: 4px; height: var(--h-s); padding: 0 10px 0 8px; border-radius: var(--r-pill); background: var(--hover); color: var(--fg); font-family: var(--font); font-size: 12px; white-space: nowrap; }
 .copied svg { width: 14px; height: 14px; color: var(--ok); }
 .copied.failed svg { color: var(--bad); }
-/* 表格：沒有外框，行與行之間一條線；外面一層橫向滾動；懸停右上角複製 */
+/* 表格：沒有外框，行與行之間一條線；整句話的格子換行（每行不少於十二個字），短詞、數字和代碼一行；仍放不下才橫向滾動；懸停右上角複製 */
 .md .table-box { position: relative; margin: 0 0 12px; }
 /* 橫向捲動的表格和代碼：哪一邊還有，哪一邊淡出；到頭就是實的 */
 .md .table-box .scroll { overflow-x: auto; }
@@ -559,9 +559,11 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
   animation-timeline: scroll(self inline), scroll(self inline);
   animation-range: calc(100% - 40px) 100%, 0 40px;
 }
-.md .table-box table { display: table; margin: 0; width: max-content; min-width: 100%; }
+.md .table-box table { display: table; margin: 0; width: 100%; }
 .md .table-box th { border-top: 0; font-weight: 500; font-size: 12px; color: var(--fg-3); }
-.md .table-box th, .md .table-box td { padding: 8px 24px 8px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.md .table-box th, .md .table-box td { padding: 8px 24px 8px 0; vertical-align: baseline; white-space: nowrap; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+.md .table-box .long { min-width: calc(12em + 24px); white-space: normal; }
+.md .table-box .long :is(code, .flink) { white-space: nowrap; }
 .md .table-box th:last-child, .md .table-box td:last-child { padding-right: 36px; }
 .md .table-box .table-copy { position: absolute; top: 4px; right: 0; color: var(--fg-3); opacity: 0; transition: opacity var(--t-press) linear; }
 .md .table-box .table-copy:hover { color: var(--fg); }

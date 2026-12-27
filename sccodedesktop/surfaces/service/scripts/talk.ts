@@ -17,6 +17,14 @@ const DOCUMENT = [
   '[^p99]: 上游文档建议客户端超时不低于 P99 的 1.2 倍。\n[^once]: 只重试 `GET` 和 `HEAD`。',
 ].join('\n\n');
 
+/** Tables with whole sentences in them, and tables of short words and numbers alone; Chinese, then English. */
+const TABLES = [
+  '| 接口 | 现在的情况 | 影响 | 处理 |\n|---|---|---|---|\n| `/api/login` | 超时 5 秒；上游变慢时先返回错误，再由客户端重试一次 | 登录页没有反馈，用户会重复点击，日志里出现几条相同的记录 | 两次重试之间间隔 200 ms |\n| `/api/refresh` | 没有设超时，由上游决定等待多久 | 页面一直等待 | 加 5 秒超时，超时后只重试一次；仍然失败就返回 401，由登录页重新登录 |\n| `/api/list` | 正常 | 无 | 不变 |',
+  '| 接口 | 状态 | 用时 | 次数 | 时间 |\n|---|---|---|---|---|\n| `/api/login` | 500 | 5003 ms | 12 | 2026-12-27 14:32:11 |\n| `/api/list` | 200 | 21 ms | 1,204 | 2026-12-27 14:32:15 |',
+  '| Endpoint | What happens now | Effect | Change |\n|---|---|---|---|\n| `/api/login` | Times out after 5 seconds; when the upstream is slow, an error comes first and the client retries once | The sign-in page shows nothing, so people press the button again and the log has several equal lines | Wait 200 ms between retries |\n| `/api/refresh` | No timeout; the upstream decides how long it takes | The page keeps waiting | Time out after 5 seconds and retry once; return 401 when that fails too, and let the sign-in page start again |\n| `/api/list` | Fine | None | None |',
+  '| Endpoint | Status | Time | Count | At |\n|---|---|---|---|---|\n| `/api/login` | 500 | 5003 ms | 12 | 2026-12-27 14:32:11 |\n| `/api/list` | 200 | 21 ms | 1,204 | 2026-12-27 14:32:15 |',
+].join('\n\n');
+
 const PICTURES = [
   '改动后的登录页如下，表单居中，错误提示移到按钮上方。',
   '![登录页](screen.png)',
@@ -43,6 +51,7 @@ const SEVERAL = { tool: 'ask', args: { question: '本次发布包含哪些内容
 
 export const script: Script = (_request, kit) => {
   if (kit.last.includes('回答：文档')) return kit.say(DOCUMENT);
+  if (kit.last.includes('回答：表格')) return kit.say(TABLES);
   if (kit.last.includes('回答：图片')) return kit.say(PICTURES);
   if (kit.last.includes('回答：链接')) return kit.say('接口由平台组维护：[platform@example.com](mailto:platform@example.com)，说明在[这里](https://example.com/api)。');
   if (kit.last.includes('回答：很长'))

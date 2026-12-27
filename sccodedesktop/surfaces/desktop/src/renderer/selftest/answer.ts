@@ -170,6 +170,74 @@ async function documents({ step }: Walk): Promise<void> {
   await sizeTo();
 }
 
+/** How far the columns of the answer's tables went to and fro while its words came: only where they were in sight. */
+function columnsMoving(): () => string {
+  const seen = new Map<number, readonly number[]>();
+  const moved = new Map<number, { px: number; times: number; most: number }>();
+  let on = true;
+  const look = (): void => {
+    if (!on) return;
+    [...(all('.msg.agent').at(-1)?.querySelectorAll('.table-box .scroll') ?? [])].forEach((scroll, table) => {
+      const [from, wide] = [scroll.getBoundingClientRect().left, scroll.clientWidth];
+      const now = [...scroll.querySelectorAll('th')].map((cell) => Math.min(wide, cell.getBoundingClientRect().left - from));
+      const by = (seen.get(table) ?? now).reduce((sum, left, n) => sum + Math.abs((now[n] ?? left) - left), 0);
+      const so = moved.get(table) ?? { px: 0, times: 0, most: 0 };
+      moved.set(table, by > 0.5 ? { px: so.px + by, times: so.times + 1, most: Math.max(so.most, by) } : so);
+      seen.set(table, now);
+    });
+    requestAnimationFrame(look);
+  };
+  look();
+  return () => ((on = false), [...moved.values()].map(({ px, times, most }) => `${px.toFixed(0)} px in ${String(times)}, ${most.toFixed(0)} at most`).join('; '));
+}
+
+/** Tables: sentences go on to the next line before the table is wider than the answer; short words and numbers never do. */
+async function tables({ step }: Walk): Promise<void> {
+  say('回答：表格');
+  const moving = columnsMoving();
+  await ended();
+  console.warn(`answer: columns moved while the tables came: ${moving()}`);
+  // Asked for anew each time: in the other language the answer is drawn anew.
+  const boxes = (): readonly HTMLElement[] => [...(all('.msg.agent').at(-1)?.querySelectorAll<HTMLElement>('.table-box .scroll') ?? [])];
+  const sideways = (): string => boxes().map((scroll) => (scroll.scrollWidth - scroll.clientWidth > 1 ? 'wider' : 'fits')).join();
+  const linesOf = (cell: Element): number => {
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    let [lines, bottom] = [0, -Infinity];
+    for (const at of [...range.getClientRects()].filter(({ width }) => width > 0).sort((a, b) => a.top - b.top)) {
+      if (at.top >= bottom - 2) lines += 1;
+      bottom = Math.max(bottom, at.bottom);
+    }
+    return lines;
+  };
+  const cells = (): readonly Element[] => boxes().flatMap((scroll) => [...scroll.querySelectorAll('th, td')]);
+  /** Those of short words, numbers and code alone. */
+  const short = (): readonly Element[] => cells().filter((cell) => (cell.textContent ?? '').length < 12 || /^[\d\s:,-]+$/.test(cell.textContent ?? ''));
+  const said = (): void => console.warn(`answer: tables at ${String(innerWidth)}: ${boxes().map((scroll) => `${String(scroll.scrollWidth)} of ${String(scroll.clientWidth)} (${[...scroll.querySelectorAll('th')].map((cell) => cell.getBoundingClientRect().width.toFixed(1)).join(' ')})`).join('; ')}`);
+  const see = (n: number): void => boxes()[n]?.scrollIntoView({ block: 'center' });
+  see(0);
+  said();
+  await step('answer-tables', [
+    ['answer-tables-fit', () => sideways() === 'fits,fits,fits,fits'],
+    ['answer-short-whole', () => short().length > 40 && short().every((cell) => linesOf(cell) === 1)],
+  ]);
+  setPrefs({ theme: 'light', language: 'en' });
+  see(2);
+  await step('answer-tables-light', []);
+  await sizeTo(520);
+  said();
+  see(2);
+  await step('answer-tables-narrow', [
+    ['answer-short-whole', () => short().length > 40 && short().every((cell) => linesOf(cell) === 1)],
+    ['answer-sentence-lines', () => { const long = cells().filter((cell) => (cell.textContent ?? '').length > 20); return long.length > 8 && long.every((cell) => cell.clientWidth >= 156); }],
+    ['answer-fits', () => document.documentElement.scrollWidth <= innerWidth],
+  ]);
+  setPrefs({ theme: 'dark', language: 'zh' });
+  see(0);
+  await step('answer-tables-narrow-dark', []);
+  await sizeTo();
+}
+
 /** A link the window opens nowhere: pressed, it says so, with the address to copy. */
 async function links({ step }: Walk): Promise<void> {
   say('回答：链接');
@@ -418,6 +486,7 @@ export const walk: AreaWalk = {
     'answer-question-second': '同一輪再問一次', 'answer-question-nth': '寫著「本轮第 2 个问题」', 'answer-question-kept': '上一問和回答留在對話裡', 'answer-member-asks': '成員請求批准', 'answer-member-named': '寫著是哪個成員',
     'answer-words': '回答：腳註的號、數字列靠右、寬表右邊漸隱', 'answer-marks': '腳註按出現的次序編號', 'answer-numbers-right': '全是數字的列靠右，時間不算', 'answer-wide-fades': '只有寬表漸隱',
     'answer-notes': '點腳註：到末尾的說明', 'answer-note-seen': '說明在眼前，焦點在上面', 'answer-notes-two': '兩條說明在末尾', 'answer-note-back': '點 ↩ 回到正文',
+    'answer-tables': '表格：整句話換行，不橫向滾動；短詞和數字一行', 'answer-tables-fit': '四張都不用橫向滾動', 'answer-short-whole': '短詞、數字和代碼不拆成兩行', 'answer-tables-light': '同一處，淺色、英文', 'answer-tables-narrow': '窗口 520 寬', 'answer-sentence-lines': '整句話的一格不窄於十二個字', 'answer-tables-narrow-dark': '同一處，深色、中文',
     'answer-table-menu': '表格：複製為 Markdown、複製為 CSV、導出 CSV', 'answer-table-three': '三項', 'answer-menu-closed': 'Esc 關掉',
     'answer-code': '代碼塊：語言和文件名；diff 只有複製；折疊的內容打開', 'answer-fade-gone': '滾到頭不再漸隱', 'answer-diff-named': 'diff 寫著文件名，沒有換行按鈕', 'answer-details-open': '折疊的內容跨幾塊也在裡面',
     'answer-diagram': '流程圖：畫出來的和畫不出來的', 'answer-diagram-drawn': '畫出來了', 'answer-diagram-bad': '寫明原因，標出那一行',
@@ -441,6 +510,7 @@ export const walk: AreaWalk = {
     await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
     await actions.choose('mode', 'trust');
     await documents(walk);
+    await tables(walk);
     await links(walk);
     await picturesShown(walk);
     await following(walk);
