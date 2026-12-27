@@ -343,7 +343,7 @@ describe.skipIf(!works)('a page drawn finely', () => {
     const its = world();
     const { browsing } = windowAt(its, { size: { width: 500, height: 400, scale: 2 } });
     // One document that takes its height from its address: while one gives way to the next, the browser refuses a picture.
-    writeFileSync(join(its.project, 'tall.html'), '<!doctype html><title>At rest</title><body style="margin:0"><div style="background:linear-gradient(red,blue)"></div><script>onhashchange = () => { document.querySelector("div").style.height = `${location.hash.slice(1)}px`; document.title = location.hash; };</script>');
+    writeFileSync(join(its.project, 'tall.html'), '<!doctype html><title>At rest</title><style>html { scrollbar-width: none }</style><body style="margin:0"><div style="background:linear-gradient(red,blue)"></div><script>onhashchange = () => { document.querySelector("div").style.height = `${location.hash.slice(1)}px`; document.title = location.hash; };</script>');
     const url = pathToFileURL(join(its.project, 'tall.html')).href;
     await browsing.visit(url);
     await until(() => browsing.view().pages[0]?.title === 'At rest' && browsing.page(1)!.layout.scale === 2);

@@ -75,7 +75,7 @@ describe.skipIf(!works)('the browser', () => {
   it('a whole page larger than a picture may be is drawn from its top as far as that, and it is said how much of it that is', async () => {
     const { project, files, call } = shop();
     const shot = async (body: string): Promise<{ text: string; size: readonly [number, number] }> => {
-      writeFileSync(join(project, 'long.html'), `<!doctype html><title>Long</title><body style="margin:0">${body}`);
+      writeFileSync(join(project, 'long.html'), `<!doctype html><title>Long</title><style>html { scrollbar-width: none }</style><body style="margin:0">${body}`);
       await call('open', { url: pathToFileURL(join(project, 'long.html')).href });
       const { parts = [] } = await call('screenshot', { full: true });
       const image = parts.find((part) => part.type === 'image');

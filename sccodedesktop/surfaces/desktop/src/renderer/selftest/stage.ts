@@ -1,6 +1,7 @@
 /** One area of the self-test: the workbench's stage, with several sessions at work at once. */
 
 import { bridge } from '../bridge.ts';
+import { reducedMotion } from '../motion.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
@@ -178,7 +179,8 @@ export const walk: AreaWalk = {
     };
     const lies = (): number => document.querySelector(`${card(steps)} .st-moves > i`)!.getBoundingClientRect().left;
     const from = [performance.now(), lies()] as const;
-    await pause(1500);
+    // Where the computer asks for less movement they are drawn anew instead, every five seconds.
+    await pause(reducedMotion() ? 6500 : 1500);
     const walked = from[1] - lies();
     const wide = boxes(`${card(steps)} .st-track`)[0]!;
     // The cells are told a moment after the record: between two steps they are the same.
