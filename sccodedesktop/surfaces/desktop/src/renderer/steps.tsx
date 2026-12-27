@@ -179,7 +179,7 @@ function Hits({ call }: { readonly call: CallView }) {
     <ul className="hits">
       {notesFound(call).map((note, at) => (
         <li key={`n${String(at)}`}>
-          <button type="button" title={t('在记忆中查看')} onClick={() => showMemory('notes')}>
+          <button type="button" title={t('在记忆中查看')} onClick={() => showMemory('notes', note.words)}>
             <small>{[t('笔记'), ...(note.kind === undefined ? [] : [NOTE_NAMES[note.kind] === undefined ? note.kind : t(NOTE_NAMES[note.kind]!)]), ...(note.date === undefined ? [] : [note.date])].join(' · ')}</small>
             <span>{note.words}</span>
           </button>

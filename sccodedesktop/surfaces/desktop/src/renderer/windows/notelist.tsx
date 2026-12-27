@@ -1,9 +1,10 @@
 /**
- * Notes in a list, as the memory window shows them: each its words, and under them what sort it is, its day and whose
- * doing it is; opened, what it rests on and what can be done to it. And the form one of the person's own is written in.
+ * Notes in a list, as the memory window shows them: each its words, and in the page's margin beside them what sort it
+ * is, its day, whose doing it is and what it rests on. Pressed, the words are written on where they stand, and the
+ * margin says all there is. And the form one of the person's own is written in.
  */
 
-import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import type { NoteAbout, NoteEntry } from '@sccode/session/protocol';
 
@@ -22,7 +23,7 @@ import { dayName } from '../when.ts';
 const OWN = ['decision', 'fact', 'correction'] as const;
 export const nameOfKind = (kind: string): string => (kind === 'all' ? t('全部种类') : NOTE_NAMES[kind] === undefined ? kind : t(NOTE_NAMES[kind]!));
 /** So many of a list are shown before all of them are asked for. */
-const FEW = 5;
+const FEW = 40;
 
 /** Whose doing a note is, when it is not the agent's own in a conversation. */
 function whose(entry: NoteEntry): string | undefined {
@@ -31,70 +32,45 @@ function whose(entry: NoteEntry): string | undefined {
   return entry.date === undefined ? t('手动添加') : undefined;
 }
 
-/** What it is, when it was noted, whose doing it is; that a file it rests on is not as it was; and the person's words, while it is closed. */
-function Sort({ entry, words }: { readonly entry: NoteEntry; readonly words: boolean }) {
-  const stale = entry.files?.find((file) => file.state !== undefined);
-  const parts = [entry.kind === undefined ? undefined : nameOfKind(entry.kind), entry.date === undefined ? undefined : dayName(`${entry.date}T12:00:00`).name, whose(entry)].filter((part) => part !== undefined);
+/** The margin of a note. `whole`: its files by name and the person's words in full. */
+function Margin({ entry, words, whole }: { readonly entry: NoteEntry; readonly words: readonly string[]; readonly whole: boolean }) {
+  const { kind, date, session, turn, title, files = [], quote, replaced } = entry;
+  const by = whose(entry);
+  const stale = files.find((file) => file.state !== undefined);
+  const name = title === undefined || title === '' ? t('新会话') : title;
+  const from = turn === undefined ? t('来自「{title}」|note', { title: name }) : t('来自「{title}」第 {n} 轮|note', { title: name, n: turn });
   return (
-    <small>
-      {parts.join(' · ')}
-      {stale === undefined ? null : (
-        <span className="mem-stale">
-          {parts.length === 0 ? '' : ' · '}
-          {stale.state === 'gone' ? t('依据的文件已删除') : t('依据的文件已变更')}
-        </span>
-      )}
-      {!words || entry.quote === undefined ? null : (
-        <>
-          {parts.length === 0 && stale === undefined ? '' : ' · '}
-          <Told text={t('「{said}」', { said: entry.quote })} />
-        </>
-      )}
-    </small>
-  );
-}
-
-/** Where it was said, the files and the words it rests on: one line of words, going on under itself. */
-function From({ entry, words }: { readonly entry: NoteEntry; readonly words: readonly string[] }) {
-  const { session, turn, title, files = [], quote, replaced } = entry;
-  const parts: ReactNode[] = replaced === undefined ? [] : [t('由「{note}」取代', { note: replaced.by })];
-  if (session !== undefined) {
-    const name = title === undefined || title === '' ? t('新会话') : title;
-    parts.push(
-      title === undefined ? (
-        t('来自已删除的会话')
-      ) : (
-        <button type="button" className="mem-from" title={t('打开会话')} onClick={() => openWords(session, turn, quote)}>
-          {turn === undefined ? t('来自「{title}」|note', { title: name }) : t('来自「{title}」第 {n} 轮|note', { title: name, n: turn })}
-        </button>
-      ),
-    );
-  }
-  for (const file of files)
-    parts.push(
-      <span className={file.state === undefined ? undefined : 'mem-stale'}>
-        {file.state === 'changed' ? t('依据 {path}（已变更）', { path: file.path }) : file.state === 'gone' ? t('依据 {path}（已删除）', { path: file.path }) : t('依据 {path}', { path: file.path })}
-      </span>,
-    );
-  if (quote !== undefined)
-    parts.push(
-      <>
-        {t('原文|quote')}
-        <q className="mem-said">
+    <div className={whole ? 'mem-side whole' : 'mem-side'}>
+      {kind === undefined ? null : <b>{nameOfKind(kind)}</b>}
+      {date === undefined ? null : <time dateTime={date}>{dayName(`${date}T12:00:00`).name}</time>}
+      {quote === undefined ? null : (
+        <q>
           <Told text={quote} words={words} />
         </q>
-      </>,
-    );
-  if (parts.length === 0) return null;
-  return (
-    <p className="mem-origin">
-      {parts.map((part, at) => (
-        <Fragment key={at}>
-          {at === 0 ? null : '\u00a0· '}
-          {part}
-        </Fragment>
-      ))}
-    </p>
+      )}
+      {replaced === undefined ? null : (
+        <span>
+          <Told text={t('由「{note}」取代', { note: replaced.by })} />
+        </span>
+      )}
+      {whole ? (
+        files.map((file) => (
+          <span key={file.path} className={file.state === undefined ? undefined : 'mem-stale'}>
+            <Told text={file.state === 'changed' ? t('依据 {path}（已变更）', { path: file.path }) : file.state === 'gone' ? t('依据 {path}（已删除）', { path: file.path }) : t('依据 {path}', { path: file.path })} words={words} />
+          </span>
+        ))
+      ) : stale === undefined ? null : (
+        <span className="mem-stale">{stale.state === 'gone' ? t('依据的文件已删除') : t('依据的文件已变更')}</span>
+      )}
+      {by === undefined ? null : <span>{by}</span>}
+      {session === undefined ? null : title === undefined ? (
+        <span>{t('来自已删除的会话')}</span>
+      ) : (
+        <button type="button" className="mem-from" aria-label={from} title={`${t('打开会话')}${t('：')}${from}`} onClick={() => openWords(session, turn, quote)}>
+          <Told text={whole ? from : name} words={words} />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -131,13 +107,14 @@ function Words({ box, label, text, bad, onText, onKeep, onLeave }: {
   );
 }
 
-function Editing({ about, entry, onDone }: { readonly about: NoteAbout; readonly entry: NoteEntry; readonly onDone: (line: string) => void }) {
+/** A note's words written on in place. `onChanged`: whether they are other words than the note's; `onOut`: it is to go. */
+function Editing({ about, entry, onChanged, onDone, onOut }: { readonly about: NoteAbout; readonly entry: NoteEntry; readonly onChanged: (changed: boolean) => void; readonly onDone: (line: string) => void; readonly onOut: () => void }) {
   const [text, setText] = useState(entry.text);
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
-    box.current?.focus();
+    box.current?.focus({ preventScroll: true });
     box.current?.setSelectionRange(entry.text.length, entry.text.length);
   }, []);
   const save = async (): Promise<void> => {
@@ -149,18 +126,21 @@ function Editing({ about, entry, onDone }: { readonly about: NoteAbout; readonly
     if ('problem' in done) setProblem(done.problem);
     else onDone(done.line);
   };
-  const quote = bare(entry.quote ?? '');
-  const rests = quote !== '' ? t('原文「{quote}」和出处保留', { quote: quote.length > 24 ? `${quote.slice(0, 23)}…` : quote }) : (entry.files?.length ?? 0) > 0 ? t('依据的文件保留') : undefined;
+  const rests = bare(entry.quote ?? '') !== '' ? t('原文和出处保留') : (entry.files?.length ?? 0) > 0 ? t('依据的文件保留') : undefined;
   return (
     <div className="mem-edit">
-      <Words box={box} label={t('编辑笔记')} text={text} bad={problem !== undefined} onText={(to) => (setText(to), setProblem(undefined))} onKeep={() => void save()} onLeave={() => onDone(entry.line)} />
-      <div className="mem-foot">
-        {problem === undefined ? <small>{rests}</small> : <small className="bad" role="alert">{causeOf(problem)}</small>}
-        <button type="button" className="btn quiet small" onClick={() => onDone(entry.line)}>
-          {t('取消')}
-        </button>
+      <Words box={box} label={t('编辑笔记')} text={text} bad={problem !== undefined} onText={(to) => (setText(to), setProblem(undefined), onChanged(to.trim() !== entry.text))} onKeep={() => void save()} onLeave={() => onDone(entry.line)} />
+      {problem !== undefined ? <small className="bad" role="alert">{causeOf(problem)}</small> : rests === undefined ? null : <small>{rests}</small>}
+      <div className="mem-keys">
         <button type="button" className="btn primary small" disabled={busy || text.trim() === ''} onClick={() => void save()}>
           {t('保存')}
+        </button>
+        <button type="button" className="btn plain small" onClick={() => onDone(entry.line)}>
+          {t('取消')}
+        </button>
+        <span className="spacer" />
+        <button type="button" className="btn plain small" data-act="out" onClick={onOut}>
+          {t('删除')}
         </button>
       </div>
     </div>
@@ -168,9 +148,9 @@ function Editing({ about, entry, onDone }: { readonly about: NoteAbout; readonly
 }
 
 /** One of the person's own: its words, what it is about and what sort it is. `onDone`: kept, as these words, or left. */
-export function NoteForm({ abouts, onDone }: { readonly abouts: readonly { readonly value: NoteAbout; readonly name: string }[]; readonly onDone: (kept?: { readonly about: NoteAbout; readonly text: string }) => void }) {
+export function NoteForm({ first, abouts, onDone }: { /** Where it applies unless another is chosen. */ readonly first: NoteAbout; readonly abouts: readonly { readonly value: NoteAbout; readonly name: string }[]; readonly onDone: (kept?: { readonly about: NoteAbout; readonly text: string }) => void }) {
   const [text, setText] = useState('');
-  const [about, setAbout] = useState<NoteAbout>('person');
+  const [about, setAbout] = useState<NoteAbout>(first);
   const [kind, setKind] = useState<(typeof OWN)[number]>('decision');
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -217,8 +197,9 @@ type Next = { readonly line: string; readonly act: string } | undefined;
 /** The notes of one section: `rows` in order, `shown` of them those looked for; `fresh`: the lines not seen before. */
 export function NoteList({ section, name, rows, shown, words, fresh }: { readonly section: Section; readonly name: string; readonly rows: readonly NoteRow[]; readonly shown: readonly NoteRow[]; readonly words: readonly string[]; readonly fresh?: ReadonlySet<string> }) {
   const [all, setAll] = useState(false);
-  const [open, setOpen] = useState<string | undefined>();
-  const [editing, setEditing] = useState<string | undefined>();
+  const [editing, setEditing] = useState<ReadonlySet<string>>(new Set());
+  /** Of those being written on, the ones with other words by now: another note pressed does not close them. */
+  const changed = useRef(new Set<string>());
   const list = useRef<HTMLUListElement>(null);
   const next = useRef<Next>(undefined);
   const about = section === 'retired' ? undefined : section;
@@ -231,8 +212,16 @@ export function NoteList({ section, name, rows, shown, words, fresh }: { readonl
     next.current = undefined;
     button.focus({ preventScroll: true });
   });
-  const looking = words.length > 0;
-  const seen = all || looking || shown.length <= FEW + 1 ? shown : shown.slice(0, FEW);
+  const begin = (key: string): void => {
+    // The words were marked with the pointer, to be copied: not pressed.
+    if ((getSelection()?.toString() ?? '') !== '') return;
+    setEditing((now) => new Set([...[...now].filter((one) => changed.current.has(one)), key]));
+  };
+  const leave = (key: string): void => {
+    changed.current.delete(key);
+    setEditing((now) => new Set([...now].filter((one) => one !== key)));
+  };
+  const seen = all || shown.length <= FEW + 1 ? shown : shown.slice(0, FEW);
   return (
     <>
       <ul className="mem-list" ref={list} aria-label={name}>
@@ -250,7 +239,7 @@ export function NoteList({ section, name, rows, shown, words, fresh }: { readonl
                   data-act="back"
                   onClick={() => {
                     if (about === undefined) return;
-                    next.current = { line: entry.line, act: 'out' };
+                    next.current = { line: entry.line, act: 'edit' };
                     void putBack(about, entry, liveAfter(rows, key));
                   }}
                 >
@@ -258,58 +247,39 @@ export function NoteList({ section, name, rows, shown, words, fresh }: { readonl
                 </button>
               </li>
             );
-          if (about !== undefined && editing === key)
-            return (
-              <li key={key} className="mem-note" data-line={entry.line}>
+          const writing = about !== undefined && editing.has(key);
+          const says = (
+            <>
+              {fresh?.has(entry.line) === true ? <i className="mem-new" role="img" aria-label={t('新增')} /> : null}
+              <Told text={entry.text} words={words} />
+            </>
+          );
+          return (
+            <li key={key} className={writing ? 'mem-note open' : 'mem-note'} data-line={entry.line}>
+              {about === undefined ? (
+                <p className="mem-text">{says}</p>
+              ) : writing ? (
                 <Editing
                   about={about}
                   entry={entry}
+                  onChanged={(other) => void (other ? changed.current.add(key) : changed.current.delete(key))}
                   onDone={(line) => {
                     next.current = { line, act: 'edit' };
-                    setEditing(undefined);
-                    // The changed one is another line: it stays open under its new words.
-                    setOpen(line === entry.line ? key : `0 ${line}`);
+                    leave(key);
+                  }}
+                  onOut={() => {
+                    next.current = { line: entry.line, act: 'back' };
+                    leave(key);
+                    void takeOut(about, entry, nextTo(rows, key));
                   }}
                 />
-              </li>
-            );
-          // What was looked for stands in what it rests on: shown, or nothing would say why it is here.
-          const shows = open === key || onlyBeneath(entry, words);
-          return (
-            <li key={key} className={shows ? 'mem-note open' : 'mem-note'} data-line={entry.line}>
-              <button type="button" className="mem-head" aria-expanded={shows} onClick={() => setOpen(open === key ? undefined : key)}>
-                <span className="mem-body">
-                  <span className="mem-text">
-                    {fresh?.has(entry.line) === true ? <i className="mem-new" role="img" aria-label={t('新增')} /> : null}
-                    <Told text={entry.text} words={words} />
-                  </span>
-                  <Sort entry={entry} words={!shows} />
-                </span>
-                <Icon name="right" />
-              </button>
-              {shows ? (
-                <div className="mem-more">
-                  <From entry={entry} words={words} />
-                  {about === undefined ? null : (
-                    <span className="mem-acts">
-                      <button type="button" className="btn quiet small" data-act="edit" onClick={() => setEditing(key)}>
-                        {t('编辑')}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn quiet small"
-                        data-act="out"
-                        onClick={() => {
-                          next.current = { line: entry.line, act: 'back' };
-                          void takeOut(about, entry, nextTo(rows, key));
-                        }}
-                      >
-                        {t('删除')}
-                      </button>
-                    </span>
-                  )}
-                </div>
-              ) : null}
+              ) : (
+                <button type="button" className="mem-say" data-act="edit" title={t('编辑')} onClick={() => begin(key)}>
+                  <span className="mem-text">{says}</span>
+                </button>
+              )}
+              {/* What was looked for stands in what it rests on: shown whole, or nothing would say why it is here. */}
+              <Margin entry={entry} words={words} whole={writing || about === undefined || onlyBeneath(entry, words)} />
             </li>
           );
         })}

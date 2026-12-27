@@ -5,20 +5,29 @@
  * that it is seen where it begins and ends. `More`: what is seldom changed, under one line that says what it is.
  */
 
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 
+import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 
 export interface SectionOf<T extends string> {
   readonly value: T;
   readonly name: string;
-  readonly icon: IconName;
+  readonly icon?: IconName;
   readonly count?: number | undefined;
+  /** Said at its end instead of a number. */
+  readonly said?: string | undefined;
+  /** Something in it was not seen before. */
+  readonly fresh?: boolean;
+  /** The name of the group that begins with it. */
+  readonly cap?: string;
+  /** It stands at the foot of the column, with these lines under it. */
+  readonly low?: readonly string[];
 }
 
 const NO_SECTIONS: readonly never[] = [];
 
-export function Sectioned<T extends string>({ label, options = NO_SECTIONS, value, onChange, top, page, back, name, side, foot, children }: {
+export function Sectioned<T extends string>({ label, options = NO_SECTIONS, value, onChange, top, page, back, name, beside, side, foot, children }: {
   readonly label: string;
   readonly options?: readonly SectionOf<T>[];
   /** None: what is shown belongs to no section (what a search found). */
@@ -30,7 +39,9 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, valu
   /** A page that belongs to a section: the way back to it, with Escape as well. */
   readonly back?: { readonly name: string; readonly run: () => void } | undefined;
   readonly name?: string | undefined;
-  /** Beside the page's name: the one main thing to do there. */
+  /** Right after the page's name: which one of several it is, or what it is, in a few words. */
+  readonly beside?: ReactNode;
+  /** At the end of the name's line: the one main thing to do there. */
   readonly side?: ReactNode;
   /** Under the page, not scrolled with it: what ends a form. */
   readonly foot?: ReactNode;
@@ -83,11 +94,26 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, valu
           }}
         >
           {options.map((one, index) => (
-            <button key={one.value} type="button" role="tab" data-section={one.value} aria-selected={index === at} aria-controls={id} tabIndex={index === Math.max(at, 0) ? 0 : -1} onClick={() => onChange?.(one.value)}>
-              <Icon name={one.icon} />
-              <span className="ell">{one.name}</span>
-              {one.count === undefined || one.count === 0 ? null : <span className="num">{one.count}</span>}
-            </button>
+            <Fragment key={one.value}>
+              {one.cap === undefined ? null : (
+                <span className="sections-cap" role="presentation">
+                  {one.cap}
+                </span>
+              )}
+              <button type="button" role="tab" data-section={one.value} data-low={one.low === undefined ? undefined : ''} aria-selected={index === at} aria-controls={id} tabIndex={index === Math.max(at, 0) ? 0 : -1} onClick={() => onChange?.(one.value)}>
+                {one.icon === undefined ? null : <Icon name={one.icon} />}
+                <span className="ell">{one.name}</span>
+                {one.fresh === true ? <i className="sections-new" role="img" aria-label={t('新增')} /> : null}
+                {one.said !== undefined ? <span className="num">{one.said}</span> : one.count === undefined || one.count === 0 ? null : <span className="num">{one.count}</span>}
+              </button>
+              {one.low === undefined || one.low.length === 0 ? null : (
+                <small className="sections-low" role="presentation">
+                  {one.low.map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </small>
+              )}
+            </Fragment>
           ))}
         </div>
       )}
@@ -102,7 +128,14 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, valu
                   {back.name}
                 </button>
               )}
-              <h3>{name}</h3>
+              {beside === undefined || beside === null ? (
+                <h3>{name}</h3>
+              ) : (
+                <div className="page-title">
+                  <h3>{name}</h3>
+                  {beside}
+                </div>
+              )}
               {side}
             </header>
           )}

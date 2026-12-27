@@ -11,7 +11,7 @@ import { failure } from './client.ts';
 import { refusal } from './grown.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
-import { noteRefusal, tidyWhy, type Gone, type Kind } from './notesrows.ts';
+import { noteRefusal, tidyWhy, type Gone, type Kind, type Section } from './notesrows.ts';
 import { actions, onNotice } from './store.ts';
 
 interface NotesState {
@@ -24,18 +24,22 @@ interface NotesState {
 }
 export const notes = live<NotesState>({ view: undefined, gone: [] });
 
-/** The parts of the memory window. */
-export type MemoryPart = 'notes' | 'ways' | 'grown';
+/** The parts of the memory window; `keep`: how notes are kept and tidied by themselves. */
+export type MemoryPart = 'notes' | 'ways' | 'grown' | 'keep';
 /** Where the person was in the memory window, while the app runs: it opens there again. */
 export const place = live<{
   readonly part: MemoryPart;
+  /** Of the notes, those in front: where they apply, or the ones no longer in use. */
+  readonly section: Section;
   readonly query: string;
   readonly kind: Kind;
-  /** What the last tidying did is shown instead of the notes. */
+  /** What the last tidying did is shown, instead of how it is done. */
   readonly tidied: boolean;
+  /** A note asked for from elsewhere, by its words: the place it is in comes to the front once the notes are here. */
+  readonly wanted?: string | undefined;
   /** Another project than the one in front (`beside`) is looked at. */
   readonly project?: { readonly path: string; readonly beside: string | undefined } | undefined;
-}>({ part: 'notes', query: '', kind: 'all', tidied: false });
+}>({ part: 'notes', section: 'project', query: '', kind: 'all', tidied: false });
 
 /** The project whose notes are shown with those about the person. */
 let project: string | undefined;

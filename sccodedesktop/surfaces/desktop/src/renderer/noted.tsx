@@ -117,7 +117,7 @@ export function Noted({ id }: { readonly id: string }) {
               <Row key={goneKey(note)} note={note} project={project} />
             ))}
           </ul>
-          <button type="button" className="link" onClick={() => showMemory('notes')}>
+          <button type="button" className="link" onClick={() => showMemory('notes', notes[0]?.text)}>
             {t('全部笔记')}
           </button>
         </div>

@@ -1,7 +1,7 @@
 /** The self-test's part of one area: what it knows: notes, finding earlier sessions, keeping by itself (`selftest-seed/memory.mjs`). */
 
 import { bridge } from '../bridge.ts';
-import { notes } from '../notes.ts';
+import { notes, place } from '../notes.ts';
 import { showMemory, toggleSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { openSettings } from '../settings/nav.ts';
@@ -17,17 +17,18 @@ const click = (selector: string): void => seen(selector)[0]?.click();
 const text = (selector: string): string => seen(selector).map((one) => one.textContent ?? '').join('\n');
 const rows = (): HTMLElement[] => seen('.mem-note');
 const rowOf = (words: string): HTMLElement | undefined => rows().find((row) => (row.textContent ?? '').includes(words));
-/** A part of the page, by the words its name begins with. */
-const part = (name: string): HTMLElement | undefined => seen('.panel .part').find((one) => (one.querySelector('h4')?.textContent ?? '').startsWith(name));
-const project = (): HTMLElement | undefined => part('项目');
+/** The page of this project's notes. */
+const project = (): HTMLElement | undefined => seen('.mem-page[data-place="project"]')[0];
+/** Pressed, a note's words are written on, and its margin says all there is. */
 const openNote = async (words: string): Promise<void> => {
-  const head = rowOf(words)?.querySelector<HTMLElement>('.mem-head[aria-expanded="false"]');
-  head?.click();
+  rowOf(words)?.querySelector<HTMLElement>('.mem-say')?.click();
   await pause(120);
 };
-/** Every part shown whole. */
-const all = async (): Promise<void> => {
-  for (const one of seen('.panel .show-all')) one.click();
+const margin = (words: string): string => rowOf(words)?.querySelector('.mem-side')?.textContent ?? '';
+/** One of the column at the left. */
+const go = async (section: string): Promise<void> => {
+  click(`.panel [data-section="${section}"]`);
+  await until(() => document.querySelector(`.panel [data-section="${section}"]`)?.getAttribute('aria-selected') === 'true', 3000);
   await pause(120);
 };
 const key = (selector: string, name: string): void => void seen(selector)[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
@@ -48,15 +49,19 @@ export const walk: AreaWalk = {
     'memory-found': '新會話：找到講同一件事的會話，一行，點開是哪幾個',
     'found-line': '那一行寫著找到幾個',
     'found-open': '點開列出會話、日期、說過的話',
-    'memory-notes': '記憶窗口：三頁在左，筆記分成「項目」「協作」「用戶」，這個項目的在最前，各說明用在哪裡',
-    'notes-pages': '左邊是筆記、工作方式、變更記錄，沒有技能',
-    'notes-parts': '每一塊有名字、條數、用途，項目在最前；人的原話就在筆記下面，不用點開',
+    'memory-notes': '記憶窗口：左邊是筆記用在哪裡（本項目、協作、用戶、已停用）、成長（工作方式、變更記錄）和最下面的記錄和整理；右邊是一處的筆記，出處在頁邊',
+    'notes-pages': '左邊七項，三處筆記和已停用的寫著條數，沒有技能；最下面說自動記錄開著和近 7 天的用量',
+    'notes-parts': '名字旁邊寫著用在哪裡；種類、日子、原話、來自哪個會話在每條的頁邊，不用點開；頁邊的字從一條線開始',
     'notes-there': '最近的在前，手動添加的標出來',
     'notes-first': '第一條筆記離窗口內容的頂部不到 260，說記不成的那一行也算在內',
     'notes-aligned': '一列字從一條線開始，右邊對齊，一行的字同一基線', 'notes-plain': '一眼看得過來',
     'notes-wide': '1440 寬',
-    'notes-few': '多的一塊先列前面幾條，下面一行「顯示全部」',
-    'memory-open': '點開一條：出處、依據的文件、原話，編輯和刪除',
+    'notes-ground': '「未能記錄」那一行是安靜的底色，只有點是橙的',
+    'memory-places': '方向鍵走左邊那一列，到「協作」：只有那一處的筆記',
+    'places-in': '協作和用戶各在一頁，名字旁邊寫著用在哪裡',
+    'memory-retired': '已停用的筆記',
+    'keys-column': '向下、向上、Home、End 都到，焦點跟著',
+    'memory-open': '點一條的字：就地改；頁邊是全部的出處、依據的文件、原話',
     'notes-files': '依據的文件變了、刪了，寫在筆記上',
     'notes-from': '出處是會話的名字和輪數；會話刪了就說刪了',
     'memory-adding': '添加筆記：內容、適用範圍、種類',
@@ -65,19 +70,19 @@ export const walk: AreaWalk = {
     'note-added': '第一行是剛記的，表單收起，焦點在它上面',
     'memory-twice': '同樣的再記一次：說已有，不記',
     'note-twice': '寫著已有相同的筆記',
-    'line-gone': 'Esc 收起表單，焦點回到「添加笔记」，窗口還在',
+    'line-gone': 'Esc 收起表單，焦點回到「添加笔记」，窗口還在', 'form-here': '表單的適用範圍先是眼前這一處',
     'memory-out': '刪除一條：留在原處，可以撤銷',
     'note-gone': '那一行劃掉，焦點在「撤销」',
     'note-back': '撤銷後回到原來的位置',
     'memory-editing': '編輯一條長的：輸入框隨內容變高，原話保留',
-    'note-editing': '輸入框打開，寫明原話和出處保留',
+    'note-editing': '輸入框打開，寫明原話和出處保留', 'edit-kept': '改到一半點另一條：沒有丟，兩條都開著',
     'note-edited': '改了內容，原話還在，標「手动修改」',
-    'memory-upkeep': '記錄與整理：自動記錄、查找以前的會話、上次整理、更正重複率、筆記文件、已停用的筆記',
+    'memory-upkeep': '記錄和整理：自動記錄、查找以前的會話、上次整理、更正重複率、筆記文件',
     'upkeep-lines': '各一行，說明現在怎樣；自動做的兩件，開關就在行尾',
     'upkeep-failing': '記不成時，頁頂寫著從什麼時候起、為什麼，旁邊能換模型；記得成就沒有這一行',
-    'upkeep-retired': '已停用的筆記點開才列出，不能改',
-    'memory-search': '搜索：字標出來，沒有匹配的塊不顯示',
-    'search-marks': '只剩有這個字的，字標亮',
+    'upkeep-retired': '已停用的筆記自成一頁，不能改，頁邊是原話和來自哪個會話',
+    'memory-search': '搜索：每一處的都找，各在自己的名字下面；字標出來',
+    'search-marks': '只剩有這個字的，字標亮；左邊沒有一項選中，輸入框還有焦點', 'search-leaves': '選左邊一項，搜索就清掉',
     'memory-search-none': '搜不到：說沒有，可以清除條件',
     'search-none': '一句話和一個按鈕',
     'memory-tidied': '整理結果：合併、移動、停用，各是哪幾條',
@@ -95,7 +100,7 @@ export const walk: AreaWalk = {
     'memory-back': '換回本項目',
     'memory-stays': '管整個應用的窗口沒有「靠右」',
     'docked-fits': '沒有橫向溢出',
-    'memory-search-open': '記憶窗口開著，搜索裡選一條手寫的筆記', 'search-stays': '窗口還開著',
+    'memory-search-open': '記憶窗口開著，搜索裡選一條手寫的筆記', 'search-stays': '窗口還開著，那一條在眼前，鍵盤在它上面',
     'memory-search-code': '全局搜索找到筆記：反引號裡的字畫成代碼，找的字標出來',
     'search-code': '有代碼樣式和標出的字，不顯示反引號',
     'memory-light': '淺色主題',
@@ -118,7 +123,7 @@ export const walk: AreaWalk = {
     'memory-new': '再打開時，上次看過以後自動記錄的筆記前有一個點',
     'new-marks': '只有自動記錄的有，手寫的沒有',
     'memory-many': '兩百四十條筆記',
-    'many-shown': '先列五條，按一下全部；眼前以外的不排版',
+    'many-shown': '先列四十條，按一下全部；眼前以外的不排版',
     'memory-keep': '在這裡關掉「自动记录」：設置裡同一個開關也關了',
     'keep-there': '兩處是同一個設定，改一處另一處跟著',
   },
@@ -165,38 +170,69 @@ export const walk: AreaWalk = {
     await until(() => (project()?.querySelectorAll('.mem-note').length ?? 0) > 3, 5000);
     const top = (): number => (rows()[0]?.getBoundingClientRect().top ?? 1e6) - (document.querySelector('.panel-body')?.getBoundingClientRect().top ?? 0);
     const inProject = (): HTMLElement[] => [...(project()?.querySelectorAll<HTMLElement>('.mem-note') ?? [])];
+    const quiet = (): boolean => {
+      const strip = seen('.mem-failing')[0];
+      if (strip === undefined) return true;
+      const probe = document.createElement('i');
+      probe.style.background = 'var(--sunk)';
+      strip.append(probe);
+      const same = getComputedStyle(probe).backgroundColor === getComputedStyle(strip).backgroundColor;
+      probe.remove();
+      return same;
+    };
     await step('memory-notes', [
-      ['notes-pages', () => seen('.panel [data-section]').map((one) => one.dataset['section']).join(' ') === 'notes ways grown'],
-      ['notes-parts', () => ['用户', '协作', '项目'].every((name) => part(name)?.querySelector('.part-head > p') != null) && seen('.panel .part')[0] === project() && seen('.panel .mem-origin').length === 0 && /「.+」/.test(text('.panel .mem-body > small'))],
+      ['notes-pages', () => seen('.panel [data-section]').map((one) => one.dataset['section']).join(' ') === 'project self person retired ways grown keep' && ['project', 'self', 'person', 'retired'].every((one) => /\d+$/.test(text(`.panel [data-section="${one}"]`))) && /自动记录已开启近 7 天 \d+ 条 · \d+/.test(text('.sections-low'))],
+      ['notes-parts', () => /仅用于此项目/.test(text('.page-title')) && text('.mem-side q') !== '' && seen('.mem-side').length === rows().length && new Set(seen('.mem-side').map((one) => Math.round(one.getBoundingClientRect().left))).size === 1],
       ['notes-first', () => top() < 260],
+      ['notes-ground', quiet],
       ['notes-aligned', () => aligned('.panel')],
-      ['notes-plain', () => plain('memory, notes')],
-      ['notes-few', () => inProject().length === 5 && /显示全部 \d+ 条/.test(project()?.textContent ?? '')],
+      // Each note is pressed at its words, and where it came from beside them.
+      ['notes-plain', () => plain('memory, notes', 30)],
       ['notes-there', () => (inProject()[0]?.textContent ?? '').includes('冒烟测试') && (inProject()[0]?.textContent ?? '').includes('手动添加')],
     ]);
     await sizeTo(1440, 860);
     await step('notes-wide', [['notes-aligned', () => aligned('.panel')]]);
     await sizeTo();
-    await all();
+    // The column by the keys, and what is in each place.
+    const tab = (): string => (document.activeElement as HTMLElement | null)?.dataset['section'] ?? '';
+    document.querySelector<HTMLElement>('.panel [data-section="project"]')?.focus();
+    const went: string[] = [];
+    for (const name of ['ArrowDown', 'End', 'ArrowDown', 'ArrowUp', 'Home', 'ArrowDown']) {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+      await pause(60);
+      went.push(tab());
+    }
+    await until(() => present('.mem-page[data-place="self"]'), 3000);
+    await step('memory-places', [
+      ['keys-column', () => went.join(' ') === 'self keep project keep project self'],
+      ['places-in', () => rowOf('用中文交流') !== undefined && rowOf('冒烟测试') === undefined && /沟通和协作的约定/.test(text('.page-title')) && text('.page-name h3') === '协作'],
+      ['notes-aligned', () => aligned('.panel')],
+    ]);
+    await go('retired');
+    await step('memory-retired', [['upkeep-retired', () => rows().length > 0 && !present('.mem-list [data-act]') && /测试环境在 10\.0\.0\.12/.test(text('.mem-side')) && /不再提供给 Agent/.test(text('.page-title'))], ['notes-aligned', () => aligned('.panel')]]);
+    await go('project');
     const states = text('.mem-note');
     await openNote('默认每页 20 条');
-    const said = text('.mem-more');
+    const said = margin('默认每页 20 条');
     await openNote('vitest');
-    const rests = text('.mem-more');
+    const rests = margin('vitest');
     await openNote('由运维提供');
-    const gone = text('.mem-more');
+    const gone = margin('由运维提供');
     await openNote('默认每页 20 条');
     rowOf('默认每页 20 条')?.scrollIntoView({ block: 'center' });
     await step('memory-open', [
       ['notes-files', () => /依据的文件已变更/.test(states) && /依据的文件已删除/.test(states) && /依据 README\.md/.test(rests)],
       ['notes-from', () => /「给列表加分页」第 2 轮/.test(said) && /默认每页 20 条就行/.test(said) && (/来自已删除的会话/.test(gone) || /排查内存上涨/.test(gone))],
+      ['notes-aligned', () => aligned('.panel')],
     ]);
+    key('.mem-edit textarea', 'Escape');
+    await until(() => !present('.mem-edit'), 3000);
 
     // The window may not be the system's own in front: asked of the page, not of `:focus`.
     const writing = (): boolean => document.activeElement?.matches('.mem-form textarea') === true;
     click('[data-act="add"]');
     await until(writing, 3000);
-    await step('memory-adding', [['adding-focus', () => writing() && (seen('.mem-form .btn.primary')[0] as HTMLButtonElement | undefined)?.disabled === true && (document.querySelector('.mem-form')?.getBoundingClientRect().top ?? 1e6) < 400]]);
+    await step('memory-adding', [['form-here', () => seen('.mem-form [role="radio"][aria-checked="true"]')[0]?.textContent === '项目'], ['adding-focus', () => writing() && (seen('.mem-form .btn.primary')[0] as HTMLButtonElement | undefined)?.disabled === true && (document.querySelector('.mem-form')?.getBoundingClientRect().top ?? 1e6) < 400]]);
     const inform = (name: string): void => seen('.mem-form [role="radio"]').find((one) => one.textContent === name)?.click();
     const write = async (words: string): Promise<void> => {
       setField('.mem-form textarea', words);
@@ -218,9 +254,8 @@ export const walk: AreaWalk = {
     await pause(60);
     const back = (document.activeElement as HTMLElement | null)?.dataset['act'] === 'add' && present('.panel');
 
-    await all();
     const before = rows().map((row) => row.dataset['line']);
-    if (rowOf('默认每页 20 条')?.querySelector('.mem-more') === null) await openNote('默认每页 20 条');
+    await openNote('默认每页 20 条');
     act('默认每页 20 条', 'out');
     await until(() => seen('.mem-note.gone').length === 1, 8000);
     seen('.mem-note.gone')[0]?.scrollIntoView({ block: 'center' });
@@ -229,38 +264,53 @@ export const walk: AreaWalk = {
     await until(() => seen('.mem-note.gone').length === 0, 8000);
     const after = rows().map((row) => row.dataset['line']);
 
+    // One with other words by now stays as it is when another is pressed; one as it was closes.
     await openNote('Safari 15.4');
-    act('Safari 15.4', 'edit');
+    await until(() => present('.mem-edit textarea'), 3000);
+    const long = seen('.mem-edit textarea')[0] as HTMLTextAreaElement;
+    setField('.mem-edit textarea', `${long.value}。`);
+    await openNote('冒烟测试');
+    const two = seen('.mem-edit textarea').length === 2;
+    await openNote('vitest');
+    const kept2 = two && seen('.mem-edit textarea').length === 2 && long.isConnected && long.value.endsWith('。。');
+    for (const box of seen('.mem-edit textarea')) box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await until(() => !present('.mem-edit'), 3000);
+    await openNote('Safari 15.4');
     await until(() => present('.mem-edit textarea'), 3000);
     seen('.mem-edit')[0]?.scrollIntoView({ block: 'center' });
     await step('memory-editing', [
       ['line-gone', () => back],
       ['note-back', () => before.length > 5 && before.join('\n') === after.join('\n')],
-      ['note-editing', () => /原文「.+」和出处保留/.test(text('.mem-foot')) && (seen('.mem-edit textarea')[0]?.offsetHeight ?? 0) > 50],
+      ['edit-kept', () => kept2],
+      ['note-editing', () => /原文和出处保留/.test(text('.mem-edit')) && (seen('.mem-edit textarea')[0]?.offsetHeight ?? 0) > 50],
     ]);
     setField('.mem-edit textarea', '浏览器最低支持 Safari 16；构建目标写在 `vite.config.ts` 的 `build.target`');
     key('.mem-edit textarea', 'Enter');
     await until(() => !present('.mem-edit') && rowOf('Safari 16') !== undefined, 8000);
     const edited = rowOf('Safari 16')?.textContent ?? '';
 
-    const upkeep = (): string => part('记录和整理')?.textContent ?? '';
-    part('记录和整理')?.querySelector<HTMLElement>('.part-more > button')?.click();
-    await pause(200);
-    part('记录和整理')?.scrollIntoView({ block: 'end' });
+    const upkeep = (): string => text('.mem-upkeep');
+    await go('keep');
+    await until(() => present('.mem-upkeep'), 3000);
     await step('memory-upkeep', [
       ['note-edited', () => edited.includes('手动修改') && edited.includes('改用旧语法的构建目标')],
-      ['upkeep-lines', () => /近 7 天记录 \d+ 条/.test(upkeep()) && /合并 1 条，移动 1 条，停用 1 条/.test(upkeep()) && /\d+%（\d+ \/ \d+）/.test(upkeep()) && [...(part('记录和整理')?.querySelectorAll('.switch') ?? [])].map((one) => `${one.closest('[data-act]')?.getAttribute('data-act') ?? ''} ${one.getAttribute('aria-checked') ?? ''}`).join() === 'keep true,lookBack true'],
+      ['upkeep-lines', () => /近 7 天记录 \d+ 条/.test(upkeep()) && /合并 1 条，移动 1 条，停用 1 条/.test(upkeep()) && /\d+%（\d+ \/ \d+）/.test(upkeep()) && seen('.mem-upkeep .switch').map((one) => `${one.closest('[data-act]')?.getAttribute('data-act') ?? ''} ${one.getAttribute('aria-checked') ?? ''}`).join() === 'keep true,lookBack true'],
       ['notes-aligned', () => aligned('.panel')],
       ['upkeep-failing', () => /从 .+ 起未能记录 · 模型没有回复：连接被拒绝.*更换模型/.test(text('.mem-failing')) === (notes.get().view?.failing !== undefined)],
-      ['upkeep-retired', () => part('记录和整理')?.querySelector('.mem-note') != null && part('记录和整理')?.querySelector('[data-act="edit"]') === null],
     ]);
+    await go('project');
 
     setField('.mem-find .search', 'pnpm');
     await until(() => present('.mem-note mark'), 3000);
-    await step('memory-search', [['search-marks', () => rows().length > 0 && rows().every((row) => row.querySelector('mark') !== null)]]);
+    await step('memory-search', [['search-marks', () => rows().length > 0 && rows().every((row) => row.querySelector('mark') !== null) && !present('.panel [aria-selected="true"]') && seen('.mem-page .part').length > 0]]);
     setField('.mem-find .search', '没有这个词');
     await until(() => present('.page-none'), 3000);
     await step('memory-search-none', [['search-none', () => text('.page-none').includes('没有匹配的笔记') && seen('.page-none button').length === 1 && rows().length === 0]]);
+    await go('self');
+    const left = rowOf('用中文交流') !== undefined && (seen('.mem-find .search')[0] as HTMLInputElement | undefined)?.value === '';
+    await go('project');
+    setField('.mem-find .search', '没有这个词');
+    await until(() => present('.page-none'), 3000);
     click('.page-none button');
     await until(() => rows().length > 3, 3000);
     const every = rows().length;
@@ -268,12 +318,13 @@ export const walk: AreaWalk = {
     await until(() => present('[role="option"]'), 2000);
     seen('[role="option"]').find((one) => one.textContent === '决定')?.click();
     await until(() => rows().length > 0 && rows().length < every, 3000);
-    await step('memory-kind', [['kind-only', () => rows().length < every && rows().every((row) => /决定 · /.test(row.querySelector('small')?.textContent ?? ''))]]);
+    await step('memory-kind', [['search-leaves', () => left], ['kind-only', () => rows().length < every && rows().every((row) => row.querySelector('.mem-side > b')?.textContent === '决定')]]);
     click('.mem-find .choose');
     await until(() => present('[role="option"]'), 2000);
     seen('[role="option"]')[0]?.click();
     await until(() => rows().length === every, 3000);
 
+    await go('keep');
     click('[data-act="tidied"]');
     await until(() => present('.mem-tidied'), 3000);
     await step('memory-tidied', [['tidied-groups', () => ['合并', '移动', '停用', '1 项未通过检查', '测试环境已换地址'].every((words) => text('.mem-tidied').includes(words))]]);
@@ -281,10 +332,10 @@ export const walk: AreaWalk = {
     await until(() => text('.mem-outcome').includes('已撤销'), 8000);
     const undone = text('.mem-outcome').includes('已撤销') && !present('[data-act="tidy-back"]');
     click('.page-name [data-act="back"]');
-    await until(() => present('.mem-list'), 3000);
+    await until(() => present('.mem-upkeep'), 3000);
     const way = (document.activeElement as HTMLElement | null)?.dataset['act'] === 'tidied';
     click('[data-act="tidy"]');
-    await until(() => upkeep().includes('正在整理'), 2000);
+    await until(() => text('[data-act="tidy"]').includes('正在整理'), 2000);
     const waits = seen('[data-act="tidy"]').every((one) => (one as HTMLButtonElement).disabled);
     await until(() => notes.get().busy === undefined, 15_000);
     if (!waits || !upkeep().includes('合并 1 条')) console.warn(`memory: tidying ${waits ? 'waited for' : 'not seen to wait'}, ${String(notes.get().busy)}, then: ${upkeep()}`);
@@ -294,6 +345,7 @@ export const walk: AreaWalk = {
       ['tidying-done', () => waits && upkeep().includes('合并 1 条')],
     ]);
 
+    await go('project');
     // The host's beat comes every half minute.
     await until(() => rowOf('导出的文件名带日期') !== undefined, 45_000);
     await openNote('导出的文件名带日期');
@@ -311,7 +363,7 @@ export const walk: AreaWalk = {
     const found = written() !== undefined;
     written()?.querySelector<HTMLElement>('.title')?.click();
     await pause(500);
-    await step('memory-search-open', [['search-stays', () => found && present('.mem-list')]]);
+    await step('memory-search-open', [['search-stays', () => found && present('.mem-list') && document.activeElement?.closest('.mem-note')?.textContent?.includes('冒烟测试') === true]]);
     // What is looked for stands for a while: nothing of it is left to whoever opens that window next.
     openSessions();
     await until(() => !present('.mem-list'), 3000);
@@ -334,15 +386,15 @@ export const walk: AreaWalk = {
     await sizeTo();
     setPrefs({ theme: 'dark' });
     const choose = async (name: string): Promise<void> => {
-      click('[data-act="which"]');
-      await until(() => present('[role="menu"]'), 3000);
-      seen('[role="menuitem"]').find((one) => one.textContent === name || one.textContent?.startsWith(`${name} · `) === true)?.click();
+      click('.page-title .choose');
+      await until(() => present('[role="option"]'), 3000);
+      seen('[role="option"]').find((one) => one.textContent === name || one.textContent?.startsWith(`${name} · `) === true)?.click();
       await pause(400);
     };
     await choose('docs-site');
     await until(() => project()?.textContent?.includes('暂无笔记') === true, 5000);
     project()?.scrollIntoView({ block: 'center' });
-    await step('memory-other', [['other-empty', () => project()?.textContent?.includes('暂无笔记') === true && project()?.textContent?.includes('docs-site') === true]]);
+    await step('memory-other', [['other-empty', () => project()?.textContent?.includes('暂无笔记') === true && text('.page-name').includes('docs-site')]]);
     await choose('project');
     await until(() => inProject().length > 3, 5000);
     const there = inProject().length > 3;
@@ -379,6 +431,7 @@ export const walk: AreaWalk = {
     await until(() => !present('.panel'), 3000);
     // As if it was last looked at before that session was read through.
     localStorage.setItem('notesLooked', new Date(Date.now() - 60 * 60_000).toISOString());
+    place.set({ section: 'project' });
     showMemory('notes');
     await until(() => present('.mem-new'), 5000);
     const begins = (words: string): number | undefined => rowOf(words)?.querySelector('.mem-text > :not(.mem-new)')?.getBoundingClientRect().left;
@@ -398,8 +451,8 @@ export const walk: AreaWalk = {
       page?.scrollBy({ top: 3000 });
       await pause(200);
       const drawn = [...(project()?.querySelectorAll('.mem-note') ?? [])].filter((one) => one.firstElementChild?.checkVisibility({ contentVisibilityAuto: true }) === true).length;
-      if (listed !== 5 || drawn === 0 || drawn > 80) console.warn(`memory: ${String(listed)} listed; ${String(drawn)} of the notes laid out`);
-      await step('memory-many', [['many-shown', () => listed === 5 && drawn > 0 && drawn <= 80], ['docked-fits', fits]]);
+      if (listed !== 40 || drawn === 0 || drawn > 80) console.warn(`memory: ${String(listed)} listed; ${String(drawn)} of the notes laid out`);
+      await step('memory-many', [['many-shown', () => listed === 40 && drawn > 0 && drawn <= 80], ['docked-fits', fits]]);
       // None at all yet: what will be there is said, unless nothing is noted by itself.
       const { failing: _, ...others } = view;
       const none = { ...others, person: { ...view.person, entries: [] }, self: { ...view.self, entries: [] }, retired: { ...view.retired, entries: [] }, project: { ...view.project, entries: [] } };
@@ -414,6 +467,7 @@ export const walk: AreaWalk = {
     }
 
     // One setting in two places.
+    await go('keep');
     const inWindow = (): string | null | undefined => seen('.panel [data-act="keep"] .switch')[0]?.getAttribute('aria-checked');
     click('.panel [data-act="keep"] .switch');
     await until(() => inWindow() === 'false', 5000);
@@ -422,10 +476,10 @@ export const walk: AreaWalk = {
     const row = (): string | null | undefined => seen('.is-settings [data-row="keep"] .switch')[0]?.getAttribute('aria-checked');
     await until(() => row() === 'false', 5000);
     const too = row() === 'false';
-    await step('memory-keep', [['keep-there', () => off && too && !present('.mem-list')]]);
+    await step('memory-keep', [['keep-there', () => off && too && !present('.mem-upkeep')]]);
     click('.is-settings [data-row="keep"] .switch');
     await until(() => row() === 'true', 5000);
-    showMemory('notes');
+    showMemory('keep');
     if (!(await until(() => inWindow() === 'true', 5000))) failed('memory-keep', 'keep-there');
     // Closed at one page, it opens at that one again.
     click('.panel [data-section="ways"]');
@@ -436,7 +490,7 @@ export const walk: AreaWalk = {
     await until(() => present('.panel .sections'), 3000);
     await pause(200);
     await step('memory-again', [['again-there', () => document.querySelector('.panel [data-section="ways"]')?.getAttribute('aria-selected') === 'true' && present('.g-ways')]]);
-    click('.panel [data-section="notes"]');
+    click('.panel [data-section="project"]');
     await until(() => present('.mem-list'), 3000);
     press('Escape');
     await until(() => !present('.panel'), 3000);

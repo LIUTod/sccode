@@ -23,12 +23,20 @@
 .sections button[aria-selected="true"] { background: var(--hover-strong); color: var(--fg); font-weight: 500; }
 .sections svg { flex: none; align-self: center; width: 16px; height: 16px; color: var(--fg-3); }
 .sections button:is(:hover, [aria-selected="true"]) svg { color: inherit; }
-.sections .num { margin-left: auto; font-family: inherit; font-size: 12px; color: var(--fg-3); font-weight: 400; }
+.sections .num { flex: none; margin-left: auto; font-family: inherit; font-size: 12px; color: var(--fg-3); font-weight: 400; }
+/* Groups of sections, each under its name; at the foot what is about all of them, with how it stands. */
+.sections-cap { flex: none; padding: 12px 8px 4px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.sections-cap:first-child { padding-top: 0; }
+.sections button[data-low] { margin-top: auto; }
+.sections-low { flex: none; display: grid; padding: 0 8px; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.sections-new { flex: none; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .sectioned-main { container: set / inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .sectioned-page { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px 24px; scrollbar-gutter: stable; }
 .sectioned.alone .sectioned-page { padding-inline: 16px; }
 .sectioned-page:focus { outline: none; }
 .page-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: var(--h-m); margin: 0 0 16px; }
+.page-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.page-title > :is(p, span) { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .page-name h3 { margin: 0; font-size: 17px; font-weight: 600; line-height: 24px; overflow-wrap: anywhere; }
 /* The way back stands over the name; what else is beside the name stands at its right. */
 .page-name > [data-act="back"] { grid-column: 1 / -1; justify-self: start; margin-left: -2px; min-height: 24px; color: var(--fg-3); font-weight: 400; }
@@ -58,14 +66,11 @@
 .part-head > p { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .part-body { min-width: 0; padding: 4px 12px; border-radius: var(--r-well); background: var(--sunk); }
 .part-body.bare { padding: 0; background: none; }
-/* Notes stand on the window itself, told apart by space. */
-.is-memory .part-body { padding: 0; background: none; }
-.is-memory :is(.part-body:not(.bare) > * + *, .part-more-body > *) { border-top: 0; }
 /* Between two lines of one part. */
 .part-body:not(.bare) > * + *, .part-more-body > * { border-top: 1px solid var(--edge); }
 /* Lists stand on the window itself, told apart by space; only a group of settings has a quiet ground of its own. */
-:is(.is-tasks, .is-usage, .is-projects) .part-body { padding: 0; background: none; }
-:is(.is-tasks, .is-usage, .is-projects) :is(.part-body > * + *, .part-more-body > *) { border-top: 0; }
+:is(.is-memory, .is-tasks, .is-usage, .is-projects) .part-body { padding: 0; background: none; }
+:is(.is-memory, .is-tasks, .is-usage, .is-projects) :is(.part-body > * + *, .part-more-body > *) { border-top: 0; }
 .part-none { margin: 0; padding: 8px 0; font-size: 13px; color: var(--fg-3); }
 .part-foot { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 
@@ -92,7 +97,8 @@
   .sectioned { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .sections { flex-direction: row; gap: 2px; padding: 8px 12px; overflow: auto hidden; box-shadow: 0 1px 0 var(--edge); }
   .sections button { height: var(--h-s); line-height: var(--h-s); padding: 0 12px; border-radius: var(--r-pill); }
-  .sections svg { display: none; }
+  .sections :is(svg, .sections-cap, .sections-low) { display: none; }
+  .sections button[data-low] { margin: 0; }
   .sectioned.alone { grid-template-rows: minmax(0, 1fr); }
   .sectioned-page { padding: 12px 16px 24px; }
   :is(.page-foot, .page-top) { padding-inline: 16px; }

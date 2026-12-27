@@ -118,7 +118,7 @@ export function foundRows(looked: Looked): (HistoryItem | FoundItem)[] {
     t('笔记'),
     notesFound(files, words)
       .slice(0, 5)
-      .map((one, at): FoundItem => ({ kind: 'found', key: `n:${String(at)}`, icon: 'book', title: one.text, told: true, before: [NOTE_NAMES[one.kind] === undefined ? one.kind : t(NOTE_NAMES[one.kind]!), one.where, one.from === undefined ? undefined : fromWords(one.from)].filter((part) => part !== undefined).join(' · '), meta: one.date.slice(5), run: () => (one.from === undefined ? showMemory('notes') : void actions.openAt(one.from.session, one.from.turn)) })),
+      .map((one, at): FoundItem => ({ kind: 'found', key: `n:${String(at)}`, icon: 'book', title: one.text, told: true, before: [NOTE_NAMES[one.kind] === undefined ? one.kind : t(NOTE_NAMES[one.kind]!), one.where, one.from === undefined ? undefined : fromWords(one.from)].filter((part) => part !== undefined).join(' · '), meta: one.date.slice(5), run: () => (one.from === undefined ? showMemory('notes', one.text.text) : void actions.openAt(one.from.session, one.from.turn)) })),
   );
   group(
     'projects',

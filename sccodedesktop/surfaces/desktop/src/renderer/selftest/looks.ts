@@ -313,9 +313,9 @@ export const walk: AreaWalk = {
 
     // Memory: the notes come soon after the window's head.
     toggleSmallWindow('memory');
-    await until(() => present('.panel [data-section="notes"]'), 5000);
+    await until(() => present('.panel [data-section="project"]'), 5000);
     // It opens where it was left.
-    click('.panel [data-section="notes"]');
+    click('.panel [data-section="project"]');
     await until(() => present('.mem-note'), 5000);
     // Under what is said of notes that could not be kept, where the walk has not gone on to say otherwise.
     const noticeTall = (): number => (present('.mem-failing') ? rect('.mem-failing').height + 16 : 0);

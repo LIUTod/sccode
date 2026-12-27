@@ -253,9 +253,9 @@ export function toggleSmallWindow(tool: Tool, turn?: number): void {
   else morph(change, open === undefined ? tool : undefined, closing ? tool : undefined);
 }
 
-/** Shows the memory window at one of its parts. */
-export function showMemory(part: MemoryPart): void {
-  place.set({ part, tidied: false });
+/** Shows the memory window at one of its parts; `note`: with the note of these words in front. */
+export function showMemory(part: MemoryPart, note?: string): void {
+  place.set({ part, tidied: false, wanted: note });
   const { active, panels } = getState();
   if (panels[active]?.tool === 'memory') return;
   const change = (): void => actions.togglePanel('memory', undefined, roomNow());
