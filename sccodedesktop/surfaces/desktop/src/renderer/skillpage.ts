@@ -28,12 +28,12 @@ export function instructionsOf(start: string, readable: boolean): Instructions {
   return { head: rest.join('\n').trim(), text, cut };
 }
 
-/** The host lists no more than so many; from there on a place in the list says nothing of how many there were. */
+/** A host from before the versions were numbered lists no more than so many; from there on a place in the list says nothing of how many there were. */
 const LISTED = 20;
 /** Which one it is, counted from the first, as the agent counts them; undefined when that is not known. */
 export function numberOf(versions: readonly SkillVersionView[], id: string | undefined): number | undefined {
   const at = versions.findIndex((one) => one.id === id);
-  return at < 0 || versions.length >= LISTED ? undefined : versions.length - at;
+  return at < 0 ? undefined : (versions[at]!.number ?? (versions.length >= LISTED ? undefined : versions.length - at));
 }
 
 /** What it did, and what became of it. */

@@ -4,7 +4,7 @@
  * turned off, written anew.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import type { ServiceList as List, ServiceTool, ServiceView } from '@sccode/session/protocol';
 
@@ -230,7 +230,7 @@ function ServicePage({ service, list, calls }: { readonly service: ServiceView; 
             <Handled of={key} title={trouble?.title ?? title} />
             {trouble === undefined ? null : <Broken of={key} trouble={trouble} words={handOver(service, trouble)} onRetry={() => void testService(service)} />}
             {preset !== undefined && isUp(service) && trouble === undefined ? <Examples of={preset.id} title={title} /> : null}
-            {preset === undefined && isUp(service) ? <Tools service={service} tools={service.tools ?? []} project={list.project?.path} /> : null}
+            {preset === undefined && isUp(service) ? <Tools service={service} tools={service.tools ?? []} /> : null}
             {!written ? null : (
               <Facts
                 rows={
@@ -249,7 +249,7 @@ function ServicePage({ service, list, calls }: { readonly service: ServiceView; 
                 }
               />
             )}
-            {preset !== undefined && isUp(service) ? <Tools service={service} tools={service.tools ?? []} project={undefined} /> : null}
+            {preset !== undefined && isUp(service) ? <Tools service={service} tools={service.tools ?? []} /> : null}
           </>
         )}
       </div>
@@ -289,32 +289,25 @@ function Approval({ project }: { readonly project: NonNullable<List['project']> 
   );
 }
 
-/** Its tools, by whether each is asked about; of one that is kept (`service`), all of them can be let run without asking. `project`: the file it is named in. */
-export function Tools({ tools, service, project }: { readonly tools: readonly ServiceTool[]; readonly service?: ServiceView; readonly project?: string | undefined }) {
+/** Its tools, by whether each is asked about; of one that is kept (`service`), all of them can be let run without asking. */
+export function Tools({ tools, service }: { readonly tools: readonly ServiceTool[]; readonly service?: ServiceView }) {
   const [free, never] = [tools.filter((tool) => tool.may === 'free'), tools.filter((tool) => tool.may === 'never')];
   const asked = tools.filter((tool) => tool.may === 'asks' || tool.may === 'allowed');
   if (tools.length === 0) return null;
   return (
     <div className="ext-two whole">
       <ToolGroup id="free" name={t('只读，自动允许')} tools={free} />
-      <ToolGroup id="asks" name={asked.length > 0 && asked.every((tool) => tool.may === 'allowed') ? t('已允许|tools') : t('需要批准')} tools={asked} side={service === undefined ? null : <Whole service={service} project={project} />} />
+      <ToolGroup id="asks" name={asked.length > 0 && asked.every((tool) => tool.may === 'allowed') ? t('已允许|tools') : t('需要批准')} tools={asked} side={service === undefined ? null : <Whole service={service} />} />
       <ToolGroup id="never" name={t('已禁止（规则）')} tools={never} />
     </div>
   );
 }
 
 /** All the tools of a server run without asking, or are asked about again. */
-function Whole({ service, project }: { readonly service: ServiceView; readonly project: string | undefined }) {
+function Whole({ service }: { readonly service: ServiceView }) {
   const rules = extending.use((now) => now.rules);
-  const [name, setName] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let there = true;
-    void ruleNameOf(service, project).then((now) => (there ? setName(now) : undefined));
-    return () => {
-      there = false;
-    };
-  }, [service.name, service.project, project]);
+  const name = ruleNameOf(service);
   if (rules === undefined || name === undefined) return null;
   const on = wholeAt(rules, name) >= 0;
   const turn = async (): Promise<void> => {

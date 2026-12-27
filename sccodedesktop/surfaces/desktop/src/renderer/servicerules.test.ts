@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { projectServiceName } from '../../../../session/services.ts';
 import { ruleNameOf, wholeAt } from './servicerules.ts';
 
 describe('the rule that lets a whole server run', () => {
-  it('calls it what the lock calls it', async () => {
-    expect(await ruleNameOf({ name: 'tracker' }, '/w/team-app/.mcp.json')).toBe('tracker');
-    for (const path of ['/w/team-app/.mcp.json', '/w/项目 一/.mcp.json']) expect(await ruleNameOf({ name: 'team', project: true }, path)).toBe(projectServiceName('team', path));
-    // As on Windows, whose paths are told apart by either sign.
-    expect(await ruleNameOf({ name: 'team', project: true }, 'C:\\work\\team-app\\.mcp.json')).toMatch(/^team@team-app-[0-9a-f]{4}$/);
+  it('calls it what the host says the lock calls it', () => {
+    expect(ruleNameOf({ name: 'tracker' })).toBe('tracker');
+    expect(ruleNameOf({ name: 'team', project: true, ruled: 'team@team-app-1a2b' })).toBe('team@team-app-1a2b');
+    // A host from before this version says nothing of it: a rule by the name alone would be one for the person's own.
+    expect(ruleNameOf({ name: 'team', project: true })).toBeUndefined();
   });
 
   it('is the one for all of its tools, not one of them, nor one that forbids', () => {

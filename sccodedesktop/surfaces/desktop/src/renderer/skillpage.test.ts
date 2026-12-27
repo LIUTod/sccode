@@ -14,7 +14,14 @@ it('tells what stands before the instructions from the instructions', () => {
   expect(instructionsOf('# A\n\nDo i…', true)).toEqual({ head: '', text: '# A\n\nDo i…', cut: true });
 });
 
-it('counts the versions from the first, and not where some may be missing', () => {
+it('calls a version by the number the host has for it, however many are listed', () => {
+  const listed = versions(20).map((one, at) => ({ ...one, number: 31 - at }));
+  expect(numberOf(listed, 'v20')).toBe(31);
+  expect(numberOf(listed, 'v1')).toBe(12);
+  expect(numberOf(listed, 'gone')).toBeUndefined();
+});
+
+it('counts them from the first where the host has no numbers, and not where some may be missing', () => {
   expect(numberOf(versions(3), 'v3')).toBe(3);
   expect(numberOf(versions(3), 'v1')).toBe(1);
   expect(numberOf(versions(3), 'gone')).toBeUndefined();

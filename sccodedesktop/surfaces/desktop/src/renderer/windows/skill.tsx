@@ -33,7 +33,11 @@ function whose(skill: SkillView): string {
 
 export function SkillPage({ skill, kept }: { readonly skill: SkillView; readonly kept: boolean }) {
   const project = extending.use((now) => now.project);
-  const opened = useAnswer(() => actions.ask({ kind: 'skill-open', path: skill.path, ...(project === undefined ? {} : { project }) }), (answer) => ('skillOpened' in answer ? answer.skillOpened : undefined), `${skill.path} ${skill.version ?? ''}`);
+  const read = useAnswer(() => actions.ask({ kind: 'skill-open', path: skill.path, ...(project === undefined ? {} : { project }) }), (answer) => ('skillOpened' in answer ? answer.skillOpened : undefined), `${skill.path} ${skill.version ?? ''}`);
+  // Changed while it is looked at, what was read before stands until the new one is here.
+  const before = useRef(read);
+  if (read !== null) before.current = read;
+  const opened = before.current;
   const versions = (opened?.versions as readonly SkillVersionView[] | undefined) ?? [];
   const useless = skill.problem !== undefined;
   const on = skill.off === undefined && skill.aside === undefined;

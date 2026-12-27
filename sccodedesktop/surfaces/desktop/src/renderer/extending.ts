@@ -298,7 +298,9 @@ export async function addPreset(preset: PresetView): Promise<void> {
 export async function letWhole(name: string, on: boolean): Promise<void> {
   // By its place, so the rules are read again: another may have come or gone since.
   const now = await actions.ask({ kind: 'rules' });
-  const rules = 'rules' in now ? now.rules : [];
+  // Not read is not the same as none: nothing is known to have changed, so nothing is shown to have.
+  if (!('rules' in now)) return actions.fail(t('更改未生效'), failure(now) ?? t('发生错误'));
+  const { rules } = now;
   const place = wholeAt(rules, name);
   if (on === place >= 0) return void extending.set({ rules });
   const answer = await actions.ask(on ? { kind: 'add-rule', rule: { allow: 'service', tool: name } } : { kind: 'rules', remove: place });

@@ -92,6 +92,8 @@ export const walk: AreaWalk = {
     'growth-skills-former': '寫著恢復到第幾版，可以恢復使用出錯的那一版',
     'growth-skills-version': '點線上的一版：下面是它的時間、誰寫的、人的原話',
     'growth-skills-chosen': '選中的只有一個，有原話，可以恢復此版本',
+    'growth-skills-all': '恢復兩次之後：全部五個版本豎著排',
+    'growth-skills-put': '每恢復一次多一個版本，期間內容一直在，焦點留在線上，線上先列四個，點開是全部',
     'growth-skills-same': '與當前相同的一版不能再恢復',
     'growth-skills-gone': '已移除的技能：點開，寫著誰在什麼時候移除',
     'growth-skills-removed': '被移除的一個在，帶「恢复」',
@@ -296,6 +298,32 @@ export const walk: AreaWalk = {
     shown()?.querySelector<HTMLButtonElement>('.switch')?.click();
     await until(() => !said('rename-photos').startsWith('已自动停用') && !present('.ext-list [data-skill="rename-photos"].off'), 8000);
     await step('growth-skills-back', [['growth-skills-again', () => gone() === null && spelled && switched() === 'true']]);
+    // One put back, twice over: each time that is one more version, and past four all of them are asked for.
+    await pick('price-table');
+    const onLine = (): readonly HTMLElement[] => [...(shown()?.querySelectorAll<HTMLElement>('.ext-versions li button') ?? [])];
+    const versions = (): number => onLine().length;
+    await until(() => versions() === 3, 5000);
+    const putBack = async (n: number): Promise<boolean> => {
+      const last = shown()?.querySelector('.ext-versions li:last-child b')?.textContent;
+      onLine()[n]?.click();
+      await until(() => shown()?.querySelector('.ext-version [data-act="version"]') != null, 3000);
+      const button = shown()?.querySelector<HTMLElement>('.ext-version [data-act="version"]');
+      button?.focus();
+      button?.click();
+      // The line and the instructions stand there all the while.
+      let stood = true;
+      const changed = await until(() => {
+        stood &&= present('.ext-versions') && present('.ext-paper');
+        return ![undefined, last].includes(shown()?.querySelector('.ext-versions li:last-child b')?.textContent);
+      }, 8000);
+      return changed && stood;
+    };
+    const back = await putBack(1);
+    const inLine = document.activeElement?.closest('.ext-versions li') != null;
+    const andAgain = (await putBack(0)) && versions() === 4;
+    shown()?.querySelector<HTMLElement>('[data-act="all"]')?.click();
+    await until(() => versions() === 5, 3000);
+    await step('growth-skills-all', [['growth-skills-put', () => back && inLine && andAgain && present('.ext-versions ol.all') && shown()?.querySelector('.ext-versions li:last-child b')?.textContent === '第 5 版使用中']]);
     press('Escape');
     await until(() => !present('.panel'), 3000);
 
