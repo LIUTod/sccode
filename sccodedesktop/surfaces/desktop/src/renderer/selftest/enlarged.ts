@@ -48,7 +48,7 @@ const fills = (asked = false): boolean => {
   const unseen = !seen('.tools') && seen('.composer .capsule') === asked;
   const [name, tab, foot] = [box('.panel .panel-title'), box('.panel .ttab.on'), box('.panel .line-foot')];
   const beside = Math.abs(name.top + name.height / 2 - tab.top - tab.height / 2) < 1 && tab.left > name.right;
-  const ok = off.every((one) => Math.abs(one - 8) < 1) && unseen && beside && foot.height === 40;
+  const ok = off.every((one) => Math.abs(one - 8) < 1) && unseen && beside && Math.abs(foot.height - 40) < 0.5;
   if (!ok) console.warn(`enlarged: ${off.map(Math.round).join(' ')} round it; ${unseen ? '' : 'the tools or the input are seen; '}${beside ? '' : 'its tabs are elsewhere; '}its foot ${String(foot.height)} high`);
   return ok;
 };

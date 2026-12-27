@@ -60,7 +60,7 @@ export const walk: AreaWalk = {
     'budget-limit': '「设上限」：在原處打開，字已在框裡', 'limit-focus': '光標在框裡', 'limit-wrong': '填的不是數：寫明要填什麼',
     'budget-limited': '設好以後：寫已用多少、上限多少', 'limited-said': '寫明上限 20 萬', 'limited-tools': '工具行多出預算',
     'budget-unlimited': '取消上限', 'unlimited-said': '寫著未設上限',
-    'budget-turns': '鋪滿：左邊同小窗，右邊一輪一根', 'turns-each': '每一輪一根，末尾一根是現在', 'turns-tall': '圖和左邊差不多高，那條線在八成的地方', 'course-held': '放不下的在自己的框裡橫着滾，標題和 80% 還在右端', 'turns-keys': '左鍵走到前一輪，寫出那一輪之後的佔用',
+    'budget-turns': '鋪滿：左邊同小窗，右邊一輪一根', 'turns-each': '每一輪一根，末尾一根是現在', 'turns-tall': '圖和左邊差不多高，那條線在它寫的那個百分比上', 'course-held': '放不下的在自己的框裡橫着滾，標題和 80% 還在右端', 'turns-keys': '左鍵走到前一輪，寫出那一輪之後的佔用',
     'budget-turn-gone': '按下一根：回到對話裡的那一輪', 'gone-there': '對話裡是那一輪',
     'budget-handed': '壓縮以後：液面落下，寫明是估的', 'handed-falls': '對話那一行比壓縮前少', 'handed-near': '寫「约」和「下一次请求后更新」',
     'budget-handed-turns': '鋪滿時標出交接的地方', 'handed-mark': '那一輪前面一道虛線，寫「交接」',
@@ -143,7 +143,8 @@ export const walk: AreaWalk = {
       ['kinds-kept', kept],
       ['turns-tall', () => {
         const [plot, bar, mark] = ['.ctx-plot', '.ctx-course button > span', '.ctx-plot > small'].map((one) => document.querySelector(one)!.getBoundingClientRect());
-        return plot!.height > 300 && plot!.bottom <= window.innerHeight && Math.abs(bar!.bottom - bar!.height * 0.8 - mark!.bottom) < 4;
+        // Where the conversation is set aside goes by the model's window; it is written there.
+        return plot!.height > 300 && plot!.bottom <= window.innerHeight && Math.abs(bar!.bottom - (bar!.height * Number.parseFloat(document.querySelector('.ctx-plot > small')!.textContent!)) / 100 - mark!.bottom) < 4;
       }],
       ['turns-keys', () => walked && /^第 4 轮之后 \d+%$/.test(before)],
       ['course-held', held],

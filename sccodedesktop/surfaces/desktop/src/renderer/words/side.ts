@@ -49,7 +49,7 @@ export const words: Readonly<Record<string, string>> = {
   查看规则: 'View rules',
   // The side question
   顺便问: 'Side question',
-  '不进入对话 · 只读': 'Not in the conversation · read-only',
+  '不进入对话 · 只读': 'Not in conversation · read-only',
   '{n} 问': '{n} {n|question|questions}',
   '读取 {n} 个文件': '{n} {n|file|files} read',
   放入输入框: 'Add to input box',
