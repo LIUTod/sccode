@@ -237,7 +237,9 @@ button.st-name:active { transform: none; }
 
 /* What it is at, or what was said at its end; under that when it did what. */
 .st-mid { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.st-says { min-width: 0; height: 18px; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; white-space: nowrap; color: var(--fg-2); }
+.st-says { min-width: 0; height: 20px; display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 18px; white-space: nowrap; color: var(--fg-2); }
+/* Its words stand on the line of the name beside it, whatever the letters of this computer measure. */
+.st-says::before { content: "\200b"; width: 0; margin-right: -8px; font-size: 14px; font-weight: 600; line-height: 20px; }
 .st-says > b { flex: none; font-weight: 400; }
 .st-says > b[data-how="waits"] { color: var(--wait); }
 .st-says > b[data-how="bad"] { color: var(--bad); }
@@ -290,7 +292,7 @@ button.st-name:active { transform: none; }
 .st-came.none { color: var(--fg-3); }
 .st-list, .st-files { list-style: none; margin: 0; padding: 0; }
 .st-list > li { display: flex; align-items: center; gap: 8px; height: 28px; font-size: 13px; color: var(--fg-2); }
-.st-list > li > :is(svg, i) { flex: none; width: 12px; height: 12px; }
+.st-list > li > :is(svg, i) { flex: none; width: 12px; height: 12px; margin-inline: 1px; }
 .st-list > li > i { border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
 .st-list > li[data-state="done"] { color: var(--fg-3); }
 .st-list > li[data-state="doing"] { color: var(--fg); }
