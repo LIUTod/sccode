@@ -514,7 +514,8 @@ void app.whenReady().then(async () => {
   if (await beforeWindow()) return;
   // Making the window holds this process for a while: what starts beside it is asked for first.
   startHost();
-  win = createWindow();
+  // Opened a second time while an update was looked for, it has its window.
+  if (win === undefined) win = createWindow();
   // Nothing waits for it, and nothing here depends on it: tried again at the next start.
   if (app.isPackaged && selftest === undefined) void endFormerService(formerPlace()).catch(() => undefined);
 });
