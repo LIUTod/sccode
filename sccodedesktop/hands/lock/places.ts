@@ -41,6 +41,8 @@ export interface Places {
   readonly kept?: readonly string[];
   readonly forbidden?: readonly string[];
   readonly opened?: readonly string[];
+  /** Of those opened: may be written in, and not taken away. With a link in the place of one, what that leads to would be opened next time. */
+  readonly stays?: readonly string[];
   readonly walls: readonly string[];
   readonly fixed: readonly string[];
   readonly unreadable: readonly string[];
@@ -228,10 +230,20 @@ export function writeVerdict(path: string, places: Places): Kind | 'outside' {
   return verdict;
 }
 
+/** Whether a path goes through a link that something shut in may have made: one where it may write. The person's own, elsewhere, are followed. */
+function ledOff(path: string, places: Places): boolean {
+  const whole = resolve(path);
+  return [whole, ...above(whole)].some((at) => {
+    const found = lstatSync(at, { throwIfNoEntry: false });
+    return found?.isSymbolicLink() === true && found.uid !== 0 && writeVerdict(dirname(at), places) === 'writable';
+  });
+}
+
 /** The table with `folders` opened to what it is for besides; not one that is a wall, or in one. */
 export function openedTo(places: Places, folders: readonly string[]): Places {
-  const opened = [...new Set(folders.map(real))].filter((path) => writeVerdict(path, places) === 'outside');
-  return opened.length === 0 ? places : { ...places, opened: [...(places.opened ?? []), ...opened] };
+  const all: Places = { ...places, opened: [...(places.opened ?? []), ...folders] };
+  const opened = [...new Set(folders.filter((folder) => !ledOff(folder, all)).map(real))].filter((path) => writeVerdict(path, places) === 'outside');
+  return opened.length === 0 ? places : { ...places, opened: [...(places.opened ?? []), ...opened], stays: [...(places.stays ?? []), ...opened] };
 }
 
 /** The table while read-only: scratch only; the work joins the walls. */

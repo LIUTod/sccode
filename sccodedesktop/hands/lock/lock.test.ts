@@ -1,7 +1,7 @@
 /** The lock: the table, what each mode decides, and the sandbox rules made from it. */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, parse } from 'node:path';
@@ -150,6 +150,22 @@ describe('the table', () => {
     // Nor one that holds the home: it could be renamed, and the home with it.
     expect(openedTo(places, [home, dirname(home)])).toBe(places);
     expect(writeVerdict(join(own, 'a'), readOnly(opened))).toBe('wall');
+  });
+
+  it.skipIf(process.platform === 'win32')('a folder opened by a link: the person\'s own is followed, not one made where something shut in may write', () => {
+    const { places, project, user } = world();
+    const elsewhere = join(user, 'elsewhere');
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, join(user, 'theirs'));
+    symlinkSync(elsewhere, join(project, 'data'));
+    symlinkSync(user, join(project, 'up'));
+    expect(openedTo(places, [join(user, 'theirs')]).opened).toEqual([real(elsewhere)]);
+    expect(openedTo(places, [join(project, 'data'), join(project, 'up', 'elsewhere')])).toBe(places);
+    // Nor in another of those opened at once.
+    const own = join(user, 'its own');
+    mkdirSync(own);
+    symlinkSync(elsewhere, join(own, 'cache'));
+    expect(openedTo(places, [own, join(own, 'cache')]).opened).toEqual([real(own)]);
   });
 });
 
@@ -908,6 +924,15 @@ describe('shutting commands in', () => {
     writeFileSync(join(home, 'browser', 'Default', 'Cookies'), 'secret');
     expect(sh(`cat "${home}/browser/Default/Cookies"; ls "${home}/browser"; ln "${home}/browser/Default/Cookies" "${project}/b" && cat "${project}/b"; cp -R "${home}/browser" "${project}/copy"; cat "${project}/copy/Default/Cookies"`, open).stdout).not.toMatch(/secret|Default/);
     if (existsSync(`${home}-moved`)) renameSync(`${home}-moved`, home);
+  });
+
+  it.skipIf(!here.working)('a folder opened to something is written in, and cannot be taken away for a link to another', () => {
+    const { user, places: table } = world();
+    const [own, elsewhere] = [join(user, 'its own'), join(user, 'elsewhere')];
+    for (const dir of [own, elsewhere]) mkdirSync(dir);
+    const argv = here.wrap(['/bin/sh', '-c', `cd /; mkdir "${own}/a" && echo x > "${own}/a/b" && mv "${own}/a" "${own}/c" && chmod 700 "${own}"; rm -rf "${own}"; mv "${own}" "${own}/../gone"; ln -s "${elsewhere}" "${own}"; echo y > "${own}/d"`], openedTo(table, [own]));
+    spawnSync(argv[0]!, argv.slice(1));
+    expect([lstatSync(own).isDirectory(), existsSync(join(own, 'd')), existsSync(join(elsewhere, 'd')), existsSync(join(user, 'gone'))]).toEqual([true, true, false, false]);
   });
 
   it.skipIf(!here.working || here.offline !== true)('a command that only looks: reads, but writes nothing, reaches no one, and passes over what holds keys', async () => {
