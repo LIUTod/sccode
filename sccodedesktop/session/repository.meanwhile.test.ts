@@ -52,7 +52,8 @@ function setup(does = COMMITS) {
   cpSync(from, root, { recursive: true, preserveTimestamps: true });
   const [project, bin, remote, env] = [join(root, 'project'), join(root, 'bin'), join(root, 'remote.git'), environment(root)];
   const git = (...args: string[]): string => gitIn(root, project, ...args);
-  // Counts how often git was started since `runs` was emptied; before the run named in `when`, the terminal does its part. It is a
+  // Counts how often git was started since `runs` was emptied; before the run named in `when`, the terminal does its part, once: of
+  // two that start at the same time the one that takes `when` away. It is a
   // shell script: where there is no such shell (Windows), git stands there itself.
   if (process.platform !== 'win32') {
     const own = execFileSync('/bin/sh', ['-c', 'command -v git'], { env, encoding: 'utf8' }).trim();
@@ -60,8 +61,8 @@ function setup(does = COMMITS) {
       join(bin, 'git'),
       `#!/bin/sh
 printf x >> '${root}/runs'
-if [ -e '${root}/when' ] && [ "$(wc -c < '${root}/runs')" -eq "$(cat '${root}/when')" ]; then
-  rm '${root}/when'; : > '${root}/came'
+if [ -e '${root}/when' ] && [ "$(wc -c < '${root}/runs')" -eq "$(cat '${root}/when')" ] 2>/dev/null && rm '${root}/when' 2>/dev/null; then
+  : > '${root}/came'
   (unset GIT_INDEX_FILE GIT_LITERAL_PATHSPECS; PATH='${env['PATH']!}'; cd '${project}' && ${does}) </dev/null >/dev/null 2>&1
 fi
 exec '${own}' "$@"

@@ -176,7 +176,7 @@ describe('the person speaks while a step runs', () => {
   });
 
   it('one about to end ends, with its result; one that has its time from the model is still stopped then', async () => {
-    const { session, project } = setup([() => shell({ command: 'echo a; sleep 0.4; echo b' }), () => said('Both.'), () => shell({ command: waiting, timeout: 1 }), () => said('Told.'), () => said('Over.')], { letGoMs: 700 });
+    const { session, project } = setup([() => shell({ command: 'echo a; sleep 0.4; echo b' }), () => said('Both.'), () => shell({ command: waiting, timeout: 4 }), () => said('Told.'), () => said('Over.')], { letGoMs: 700 });
     const heard = printed(session);
     const turn = session.send('Go.');
     await until(() => heard.get('c1.1')?.includes('a') === true);
