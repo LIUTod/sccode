@@ -76,7 +76,8 @@ export const PRESETS: readonly Preset[] = [
     page: 'https://github.com/hi-godot/godot-ai',
     settings: {
       command: 'uvx',
-      args: ['--from', 'godot-ai==4.6.6', 'godot-ai', 'attach', '--disable-telemetry'],
+      // The versions of Python it is made for: uv takes the newest there is, whatever upper bound a package names.
+      args: ['--python', '>=3.11,<3.15', '--from', 'godot-ai==4.6.6', 'godot-ai', 'attach', '--disable-telemetry'],
       // Nothing is told of how it is used, and no newer version of what it is made with is asked for.
       env: { GODOT_AI_DISABLE_TELEMETRY: 'true', FASTMCP_CHECK_FOR_UPDATES: 'off' },
       writes: [...UV_OWN, GODOT_KEEPS[process.platform] ?? '${XDG_CONFIG_HOME:-~/.config}/godot-ai'],
