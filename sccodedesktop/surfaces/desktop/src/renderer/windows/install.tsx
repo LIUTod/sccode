@@ -24,8 +24,9 @@ export function AddSkill() {
   const kept = extending.use((now) => now.skills?.kept !== false);
   const box = useRef<HTMLDivElement>(null);
   const ways = installing === undefined || installing.step === 'address';
+  const failed = installing?.step === 'address' && installing.why !== undefined;
   useEffect(() => {
-    if (ways) box.current?.querySelector('input')?.focus({ preventScroll: true });
+    if (ways) box.current?.querySelector<HTMLElement>(failed ? '[name="link"]' : 'input')?.focus({ preventScroll: true });
   }, [ways]);
   return (
     <div className="ext-one">

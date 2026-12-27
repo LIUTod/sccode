@@ -1,6 +1,6 @@
 /** What the pages of skills and MCP servers are made of: a row of the list, the head of the one that is shown, its facts. */
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { beginWant, extending, type Part } from '../extending.ts';
 import { Confirm, Menu, type MenuItem } from '../floating.tsx';
@@ -96,6 +96,16 @@ export function Head({ tile, name, words, dot, side, items = [], remove }: {
       {menu === undefined ? null : <Menu at={menu} label={t('更多操作')} items={all} onClose={() => setMenu(undefined)} />}
       {asked === undefined || remove === undefined ? null : <Confirm at={asked} title={remove.title} text={remove.text} yes={remove.yes} onYes={remove.run} onClose={() => setAsked(undefined)} />}
     </header>
+  );
+}
+
+/** What was pressed is gone when `shown` changes, or with all of it: the keys go on in this window then. */
+export function useKeysAfter(shown: boolean): void {
+  useEffect(
+    () => () => {
+      if (document.activeElement === document.body) document.querySelector<HTMLElement>('.ext')?.focus({ preventScroll: true });
+    },
+    [shown],
   );
 }
 

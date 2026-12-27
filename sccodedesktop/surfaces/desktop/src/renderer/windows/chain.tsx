@@ -9,6 +9,7 @@ import { Icon } from '../icons.tsx';
 import { openPage } from '../saved.ts';
 import type { Link, Trouble } from '../servicechain.ts';
 import { actions } from '../store.ts';
+import { useKeysAfter } from './extendparts.tsx';
 
 /** `calls`: one of its tools is being called now, so the light goes along the whole of it. */
 export function Chain({ name, links, calls }: { readonly name: string; readonly links: readonly Link[]; readonly calls: boolean }) {
@@ -79,7 +80,9 @@ export const OpenSession = ({ id, plain = false }: { readonly id: string; readon
 export function Broken({ of, trouble, words, onRetry }: { readonly of: string; readonly trouble: Trouble; /** What the agent is told. */ readonly words: string; readonly onRetry?: (() => void) | undefined }) {
   const mending = useMending(of);
   const project = extending.use((now) => now.project);
-  if (mending !== undefined && mending.is !== 'ended') return null;
+  const shown = mending === undefined || mending.is === 'ended';
+  useKeysAfter(shown);
+  if (!shown) return null;
   return (
     <div className="ext-why whole" role="alert">
       <div>

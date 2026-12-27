@@ -5,7 +5,7 @@ import { useDeferredValue, useState, type ReactNode } from 'react';
 import type { SkillGone, SkillView } from '@sccode/session/protocol';
 
 import { Waiting } from '../controls.tsx';
-import { bringVersion, extending, type SkillList as List } from '../extending.ts';
+import { bringVersion, extending, useMending, type SkillList as List } from '../extending.ts';
 import { notKeptWords, skillLine } from '../extendwords.ts';
 import { Said } from '../growthparts.tsx';
 import { t } from '../i18n.ts';
@@ -76,8 +76,9 @@ export function SkillList() {
 }
 
 function SkillRow({ skill, on }: { readonly skill: SkillView; readonly on: boolean }) {
+  const mending = useMending(`skill/${skill.path}`)?.is;
   const off = skill.off !== undefined || skill.aside !== undefined || skill.coveredBy !== undefined;
-  return <Row on={on} off={off} name={skill.name} words={skillLine(skill)} look={skill.problem !== undefined ? 'bad' : acted(skill) ? 'wait' : undefined} tile={<Sheet versions={skill.harm?.former === undefined ? 1 : 2} />} data={{ 'data-skill': skill.name }} onPick={() => extending.set({ open: skill.path, adding: false })} />;
+  return <Row on={on} off={off} name={skill.name} words={mending === 'running' ? t('sccode 正在处理') : mending === 'waits' ? t('sccode 等待批准或回答') : skillLine(skill)} look={mending === 'running' ? 'live' : mending === 'waits' ? 'wait' : skill.problem !== undefined ? 'bad' : acted(skill) ? 'wait' : undefined} tile={<Sheet versions={skill.harm?.former === undefined ? 1 : 2} />} data={{ 'data-skill': skill.name }} onPick={() => extending.set({ open: skill.path, adding: false })} />;
 }
 
 /** What is chosen, at the right. */

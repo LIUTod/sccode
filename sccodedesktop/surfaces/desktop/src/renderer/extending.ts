@@ -328,6 +328,8 @@ export async function beginWant(part: Part): Promise<void> {
   }
 }
 
+/** What a trouble is known by: a project's server by its project too, as two may have one of the same name. */
+export const troubleKey = (service: Pick<ServiceView, 'name' | 'project'>): string => (service.project === true ? `${keyOf(service)} ${extending.get().project ?? ''}` : keyOf(service));
 /** What is wrong with one is given to the agent, in a new session behind the one in front. */
 export async function handOverTo(key: string, words: string, project = projectNow()): Promise<void> {
   const { mending } = extending.get();

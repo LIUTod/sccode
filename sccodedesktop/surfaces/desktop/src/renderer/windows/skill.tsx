@@ -18,7 +18,7 @@ import { harmTitle, instructionsOf, mendWords, numberOf } from '../skillpage.ts'
 import { actions } from '../store.ts';
 import { stamp } from '../when.ts';
 import { Handled, OpenSession } from './chain.tsx';
-import { Facts, Head, Sheet } from './extendparts.tsx';
+import { Facts, Head, Sheet, useKeysAfter } from './extendparts.tsx';
 
 /** Who added one of the home's. */
 const FROM: Readonly<Record<string, string>> = { agent: phrase('Agent 添加'), person: phrase('手动添加'), import: phrase('导入'), installed: phrase('已安装|skill') };
@@ -54,7 +54,7 @@ export function SkillPage({ skill, kept }: { readonly skill: SkillView; readonly
             <Against against={skill.trial!.against} folds />
           </div>
         )}
-        {versions.length < 2 ? null : <Versions key={versions[0]!.id} skill={skill} versions={versions} />}
+        {versions.length < 2 ? null : <Versions skill={skill} versions={versions} />}
         {opened === null ? null : (
           <>
             <Paper skill={skill} start={opened?.start} />
@@ -79,10 +79,12 @@ export function SkillPage({ skill, kept }: { readonly skill: SkillView; readonly
 function Wrong({ skill, versions }: { readonly skill: SkillView; readonly versions: readonly SkillVersionView[] }) {
   const of = `skill/${skill.path}`;
   const mending = useMending(of);
+  const worked = mending !== undefined && mending.is !== 'ended';
+  useKeysAfter(worked);
   const { problem, harm } = skill;
   if (problem === undefined && harm === undefined && skill.aside === undefined) return null;
   const title = problem === undefined ? harmTitle(skill, versions) : t('技能无法使用');
-  if (mending !== undefined && mending.is !== 'ended') return <Handled of={of} title={title} />;
+  if (worked) return <Handled of={of} title={title} />;
   const bad = numberOf(versions, harm?.version);
   const said = harm?.against.findLast((one) => one.said !== undefined)?.said;
   return (
@@ -121,7 +123,8 @@ const FEW = 4;
 /** What it was, one after the other, the latest last; the one that is chosen is told below, and can be had again. */
 function Versions({ skill, versions }: { readonly skill: SkillView; readonly versions: readonly SkillVersionView[] }) {
   const [all, setAll] = useState(false);
-  const [picked, setPicked] = useState(versions[0]!.id);
+  /** None: what it is now. */
+  const [picked, setPicked] = useState<string | undefined>();
   const list = useRef<HTMLOListElement>(null);
   // What was pressed for all of them is gone: the keys go on at the one that is chosen.
   useEffect(() => {
@@ -132,6 +135,12 @@ function Versions({ skill, versions }: { readonly skill: SkillView; readonly ver
   const name = (version: SkillVersionView): string => {
     const n = numberOf(versions, version.id);
     return n === undefined ? stamp(version.at) : t('第 {n} 版', { n });
+  };
+  // It is what it is now from here on, and the button is gone with that: the keys go on at the line's end.
+  const restore = (id: string): void => {
+    setPicked(undefined);
+    list.current?.querySelector<HTMLElement>('li:last-child button')?.focus({ preventScroll: true });
+    void bringVersion(skill, id);
   };
   const broke = (version: SkillVersionView): boolean => version.id === skill.harm?.version;
   return (
@@ -164,7 +173,7 @@ function Versions({ skill, versions }: { readonly skill: SkillView; readonly ver
           {one.words === undefined ? null : <Said words={one.words} />}
         </span>
         {one.now === true ? null : (
-          <button type="button" className="btn quiet small" data-act="version" onClick={() => void bringVersion(skill, one.id)}>
+          <button type="button" className="btn quiet small" data-act="version" onClick={() => restore(one.id)}>
             {t('恢复此版本')}
           </button>
         )}

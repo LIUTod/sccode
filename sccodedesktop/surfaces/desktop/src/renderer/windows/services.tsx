@@ -11,7 +11,7 @@ import type { ServiceList as List, ServiceTool, ServiceView } from '@sccode/sess
 import { bench } from '../bench.ts';
 import { BrandMark } from '../brand.tsx';
 import { Switch, Waiting } from '../controls.tsx';
-import { approveProject, extending, keyOf, letWhole, presetKey, removeService, saveService, signIn, signOut, stopService, testService, turnService, useMending } from '../extending.ts';
+import { approveProject, extending, keyOf, letWhole, presetKey, removeService, saveService, signIn, signOut, stopService, testService, troubleKey, turnService, useMending } from '../extending.ts';
 import { projectProblem, startsOf, whyWords } from '../extendwords.ts';
 import type { MenuItem } from '../floating.tsx';
 import { t } from '../i18n.ts';
@@ -76,7 +76,7 @@ const TONE: Readonly<Partial<Record<Look, 'bad' | 'wait' | 'live'>>> = { bad: 'b
 function ServiceRow({ service, list, on, calls }: { readonly service: ServiceView; readonly list: List; readonly on: boolean; readonly calls: string | undefined }) {
   const key = keyOf(service);
   const preset = presetIn(list, service);
-  const mending = useMending(key)?.is;
+  const mending = useMending(troubleKey(service))?.is;
   const look = mending === 'running' ? 'live' : mending === 'waits' ? 'wait' : lookOf(service, calls);
   const words = mending === 'running' ? t('sccode 正在处理') : mending === 'waits' ? t('sccode 等待批准或回答') : shortLine(service, preset?.program.name, calls);
   return (
@@ -169,7 +169,7 @@ const DOT: Readonly<Record<Look, string | undefined>> = { ok: 'ok', live: 'runni
 function ServicePage({ service, list, calls }: { readonly service: ServiceView; readonly list: List; readonly calls: string | undefined }) {
   const [editing, setEditing] = useState(false);
   const { name, state, keys, command, address, why } = service;
-  const key = keyOf(service);
+  const key = troubleKey(service);
   const mending = useMending(key)?.is;
   const worked = mending === 'running' || mending === 'waits';
   const preset = presetIn(list, service);

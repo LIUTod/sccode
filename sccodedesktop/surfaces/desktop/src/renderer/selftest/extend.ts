@@ -77,6 +77,7 @@ export const walk: AreaWalk = {
     'skill-off': '寫著已停用，宿主也這麼說', 'skill-useless': '壞的那個寫明原因，沒有開關', 'skill-handled': '交給 sccode 時前面的會話沒換，結束後可以打開那個會話，也可以再交一次', 'skill-where': '共用的那個寫著所在的文件夾',
     'skill-on': '再點一次，又在用',
     'extend-skill-add': '添加技能：由 sccode 編寫、鏈接、從本機', 'add-ways': '焦點在第一個輸入框，空著不能開始',
+    'link-focus': '焦點在鏈接的輸入框',
     'drop-here': '拖到這裡由這裡接，不是技能的說明原因，不落到輸入框',
     'form-kinds': '填地址時是請求頭，填命令時是環境變量', 'paste-apart': '兩種方式各在各的',
     'extend-link': '從鏈接安裝：連不上，一句話說怎麼辦',
@@ -171,8 +172,12 @@ export const walk: AreaWalk = {
     await step('extend-skill-broken', [['skill-useless', () => text('.ext-why p').includes('description') && present('.ext-why [data-act="hand-over"]') && !present(`${SHOWN} .switch`)]]);
     // Given to the agent behind the session in front; one that has ended is there to be opened, and it can be given again.
     const here = getState().active;
+    // A press by hand has the focus first.
+    find('.ext-why [data-act="hand-over"]')?.focus();
     click('.ext-why [data-act="hand-over"]');
     const handled = (await until(() => present('.ext-why.calm [data-act="session"]:not(:disabled)'), 8000)) && getState().active === here;
+    // What was pressed is gone: the keys are still in this window.
+    const keysIn = document.activeElement?.closest('.ext') != null && line(skill('page-compare')) === 'sccode 正在处理';
     const ended = await until(() => present('.ext-why [data-act="hand-over"]') && present('.ext-why [data-act="session"]'), 15_000);
     await open(skill('dep-audit'));
     const where = said().includes('~/.agents/skills/dep-audit/');
@@ -180,7 +185,7 @@ export const walk: AreaWalk = {
     click(`${SHOWN} .switch`);
     await until(() => extending.get().skills?.skills.some((each) => each.name === 'dep-audit' && each.off !== undefined) === true && find(`${skill('dep-audit')}.off`) !== null, 5000);
     await pause(400);
-    await step('extend-skill-off', [['skill-off', () => line(skill('dep-audit')).startsWith('已停用')], ['skill-handled', () => handled && ended], ['skill-where', () => where]]);
+    await step('extend-skill-off', [['skill-off', () => line(skill('dep-audit')).startsWith('已停用')], ['skill-handled', () => handled && ended && keysIn], ['skill-where', () => where]]);
     click(`${SHOWN} .switch`);
     const on = await until(() => find(`${skill('dep-audit')}.off`) === null, 5000);
 
@@ -205,6 +210,7 @@ export const walk: AreaWalk = {
     await step('extend-link', [
       ['skill-on', () => on],
       ['drop-here', () => over && refused && !present('.with-rail')],
+      ['link-focus', () => document.activeElement?.getAttribute('name') === 'link'],
       ['link-why', () => text('.ext-from-link p.bad').length > 0 && (find<HTMLInputElement>('.ext-ask [name="link"]')?.value ?? '').endsWith('review.zip')],
     ]);
     setField('.ext-ask [name="link"]', '');
