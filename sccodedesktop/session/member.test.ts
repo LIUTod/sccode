@@ -65,7 +65,8 @@ describe('members', () => {
       async (request) => {
         running += 1;
         most = Math.max(most, running);
-        await new Promise((wait) => setTimeout(wait, 150));
+        // Each until the other has begun: on a slow computer that takes a while.
+        for (let n = 0; most < 2 && n < 400; n += 1) await new Promise((wait) => setTimeout(wait, 25));
         running -= 1;
         return said(`Answer to: ${taskOf(request)}`);
       },
