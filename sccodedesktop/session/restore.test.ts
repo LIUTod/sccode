@@ -511,6 +511,46 @@ describe('whose a change was, in a turn that ran commands', () => {
     expect([read('a.md'), read('new.md')]).toEqual(['whose?\n', 'whose?\n']);
   });
 
+  describe('what the hands wrote, with no command near it', () => {
+    const wrote = (path: string, content: string): Answer => calls(...(path in files ? [{ tool: 'read', args: { path } }] : []), { tool: 'write', args: { path, content } });
+    const files = { 'a.md': 'a\n', 'b.md': 'b\n' };
+    const setOut = () => setup([wrote('a.md', 'a2\n'), wrote('new-a.md', 'n\n'), done, wrote('b.md', 'b2\n'), wrote('new-b.md', 'n\n'), done, wrote('c.md', 'c\n'), done], files);
+
+    it('taken back turn by turn, and brought back at once: all of it is there again', async () => {
+      const { session, at, read, told } = setOut();
+      await session.send('one');
+      await session.send('two');
+      expect((await session.undo(1)).kept).toEqual([]);
+      expect((await session.undo(0)).kept).toEqual([]);
+      expect([read('a.md'), read('b.md'), existsSync(at('new-a.md')), existsSync(at('new-b.md'))]).toEqual(['a\n', 'b\n', false, false]);
+      expect(told(await session.planUndo(2))).toEqual(['a.md: restore, turn 1', 'b.md: restore, turn 2', 'new-a.md: recreate, turn 1', 'new-b.md: recreate, turn 2']);
+      expect((await session.undo(2)).kept).toEqual([]);
+      expect(['a.md', 'b.md', 'new-a.md', 'new-b.md'].map(read)).toEqual(['a2\n', 'b2\n', 'n\n', 'n\n']);
+    });
+
+    it('taken back, another turn after that, and then back to it: it is there again, and what that turn did is not', async () => {
+      const { session, at, read, told } = setOut();
+      await session.send('one');
+      await session.send('two');
+      await session.undo(1);
+      await session.send('three');
+      expect(told(await session.planUndo(2))).toEqual(['b.md: restore, turn 2', 'c.md: remove, turn 3', 'new-b.md: recreate, turn 2']);
+      expect((await session.undo(2)).kept).toEqual([]);
+      expect([read('b.md'), read('new-b.md'), existsSync(at('c.md'))]).toEqual(['b2\n', 'n\n', false]);
+    });
+
+    it('taken back, and written by the person since in the same way it was before: that is theirs, and is left', async () => {
+      const { session, at, read, told } = setOut();
+      await session.send('one');
+      await session.send('two');
+      await session.undo(1);
+      writeFileSync(at('b.md'), 'mine\n');
+      expect(told(await session.planUndo(2))).toEqual(['b.md: restore, turn 2, kept: changed', 'new-b.md: recreate, turn 2']);
+      await session.undo(2);
+      expect(read('b.md')).toBe('mine\n');
+    });
+  });
+
   it('a member\'s background command is among those still running, by its name, and is stopped the same way', async () => {
     // The two are asked at the same time: each answer is for who asks.
     const next = async (request: Request): Promise<Answer> => (request.messages[0]?.role === 'user' && request.messages[0].who === 'lead' && request.messages.length === 1 ? background('sleep 30', true) : done);

@@ -191,8 +191,14 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
     const among = new Set(all.map(({ change }) => change.path));
     const hands = new Set(recordedChanges(lines).filter(({ turn }) => between.includes(turn)).map(({ change }) => change.path));
 
-    // Put back by the person since, alone or in part: as it was left here too.
-    const putBack = new Map(restoresOn(lines).flatMap((restore) => restore.changed.map((change) => [change.path, change.after?.replace(/\+(x|link)$/, '')] as const)));
+    // Put back by the person since, alone or in part: as it was left here too. `from`: how it was before they did, once or several times.
+    const putBack = new Map<string, { readonly after: string | undefined; readonly from: string | undefined }>();
+    for (const { changed: all } of restoresOn(lines))
+      for (const change of all) {
+        const [before, after] = [change.before, change.after].map((ref) => ref?.replace(/\+(x|link)$/, ''));
+        const had = putBack.get(change.path);
+        putBack.set(change.path, { after, from: had !== undefined && had.after === before ? had.from : before });
+      }
 
     // Changed by the person in these turns, or between them: a later turn's change of the same file does not take that away.
     const byHand = byHandSince(lines, back);
@@ -209,11 +215,19 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
     // Put there by the undo that is now undone itself.
     const before = lines.findLast((line) => line.kind === 'turn-start' || line.kind === 'undo');
     const undone = new Set(before?.kind === 'undo' ? before.restored : []);
+    // The same of a turn taken back earlier, when others were since, or another undo: one that is brought again finds each file as that undo left it.
+    const undoneAt = new Map(lines.flatMap((line) => (line.kind === 'undo' ? (line.restored ?? []).map((path) => [path, line.line] as const) : [])));
+    const began = new Map(lines.flatMap((line) => (line.kind === 'turn-start' ? [[line.n, line.line] as const] : [])));
+    const takenBack = (path: string, turns: readonly number[]): boolean => {
+      const at = undoneAt.get(path);
+      return at !== undefined && turns.every((turn) => forward.has(turn) && (began.get(turn) ?? Infinity) < at);
+    };
     let ran: readonly Run[] | undefined;
     const nameOf = async (path: string, like: string | undefined): Promise<string | undefined> => (otherAt(path, among) === undefined && linkOver(path, roots) === undefined ? nameNow(path, like) : undefined);
     const lastBy = async (step: Step, called: readonly string[], turns: readonly number[], restored: boolean): Promise<Whose> => {
       const content = await nameOf(step.path, 'files/');
-      if (called.some((name) => undone.has(name) || wrote.get(name)?.has(content) === true)) return 'ours';
+      const left = restored ? putBack.get(step.path)?.from : content;
+      if (called.some((name) => undone.has(name) || takenBack(name, turns) || wrote.get(name)?.has(left) === true)) return 'ours';
       const window = during(turns);
       // Put back in part by the person since: its time is that of the putting back.
       const written = step.now === undefined || restored ? undefined : writtenIn(step.path, window, step.to !== undefined && blobIn(step.now) === blobIn(step.to));
@@ -245,7 +259,7 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
       let restored = false;
       // Already as it should be, whoever made it so: nothing to do, and nothing to say.
       if (!asLeft && (await nameOf(step.path, step.to ?? step.now)) === step.to) continue;
-      if (!asLeft && putBack.has(step.path)) asLeft = restored = (await nameOf(step.path, 'files/')) === putBack.get(step.path);
+      if (!asLeft && putBack.has(step.path)) asLeft = restored = (await nameOf(step.path, 'files/')) === putBack.get(step.path)?.after;
       if (asLeft && called.some((one) => byHand.has(one))) asLeft = false;
       const turns = all.filter(({ change }) => change.path === step.path).map(({ turn }) => turn);
       const does = step.to === undefined ? 'remove' : step.now === undefined ? 'recreate' : 'restore';

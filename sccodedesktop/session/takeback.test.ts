@@ -288,6 +288,19 @@ describe('what follows from it', () => {
     expect((await session.planUndo(0)).files).toMatchObject([{ kept: 'changed' }]);
   });
 
+  it('the same of a file only the hands wrote, one part put back after another; written by someone else in between, it is asked about', async () => {
+    const lines = (...changed: string[]): string => ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((line, n) => `${changed[n] ?? line}\n`).join('');
+    for (const between of [false, true]) {
+      const { session, at, read } = setup([{ said: [], calls: [{ tool: 'read', args: { path: 'a.txt' } }, { tool: 'write', args: { path: 'a.txt', content: lines('A', '2', '3', '4', 'E', '6', '7', '8', 'I') } }], cost: {}, finish: 'calls' }, done], { 'a.txt': lines() });
+      await session.send('one');
+      await session.takeBack({ path: at('a.txt'), part: { at: 9, now: 'I\n', was: '9\n' } });
+      if (between) writeFileSync(at('a.txt'), lines('A', '2', 'mine', '4', 'E'));
+      await session.takeBack({ path: at('a.txt'), part: { at: 5, now: 'E\n', was: '5\n' } });
+      expect(read('a.txt')).toBe(between ? lines('A', '2', 'mine') : lines('A'));
+      expect((await session.planUndo(0)).files.map(({ does, kept }) => [does, kept])).toEqual([['restore', between ? 'changed' : undefined]]);
+    }
+  });
+
   it('the model is told once, before its next question, in the session opened again too', async () => {
     const { session, again, at, asked } = setup([run('echo 2 > a.txt; echo 2 > b.txt; echo n > n.txt; echo 2 > c.txt'), done, run('true'), done, done], { 'a.txt': '1\n', 'b.txt': 'x\n1\n', 'c.txt': '1\n' });
     await session.send('one');
