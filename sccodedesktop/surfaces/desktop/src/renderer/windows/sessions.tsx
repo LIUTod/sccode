@@ -444,7 +444,7 @@ export function Sessions() {
 
   // ---------- drawn
 
-  const looks = project !== undefined ? t('在 {name} 中搜索', { name: names.get(project) ?? nameOf(project) }) : filter === 'all' ? t('搜索会话、笔记、项目、功能和设置') : t('在「{name}」中搜索', { name: t(FILTERS[filter]) });
+  const looks = project !== undefined ? t('在 {name} 中搜索', { name: names.get(project) ?? nameOf(project) }) : filter === 'all' ? t('搜索会话、Agent 笔记、项目、功能和设置') : t('在「{name}」中搜索', { name: t(FILTERS[filter]) });
   const none = items.length === 0;
   const pending = typed && (answer === undefined || answer.query !== query);
   const rows = useMemo(

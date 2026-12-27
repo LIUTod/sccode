@@ -8,7 +8,7 @@ export const words: Readonly<Record<string, string>> = {
   查找相关会话: 'Finding related sessions',
   起草提交说明: 'Drafting commit messages',
   起草工作方式: 'Drafting the working style',
-  记录笔记: 'Adding notes',
-  整理笔记: 'Cleaning up notes',
+  '记录 Agent 笔记': 'Adding Agent notes',
+  '整理 Agent 笔记': 'Cleaning up Agent notes',
   会话命名: 'Naming sessions',
 };

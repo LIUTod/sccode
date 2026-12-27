@@ -138,7 +138,7 @@ export const walk: AreaWalk = {
     const autoRow = (): HTMLElement | undefined => seen('.auto-list li').find((row) => (row.textContent ?? '').includes('migrations/'));
     // Told in the first session opened since: the one the window began with, or this one.
     for (const id of getState().tabs.toReversed()) if (!(await until(() => present('.new-page .auto-notes'), 1500))) actions.activate(id);
-    await step('memory-told', [['told-line', () => text('.new-page .auto-notes').includes('自动记录了 2 条笔记') && !present('.auto-list')]]);
+    await step('memory-told', [['told-line', () => text('.new-page .auto-notes').includes('自动记录了 2 条 Agent 笔记') && !present('.auto-list')]]);
     click('.auto-notes .link');
     await until(() => autoRow() !== undefined, 2000);
     autoRow()?.querySelector<HTMLElement>('.btn')?.click();
@@ -409,7 +409,7 @@ export const walk: AreaWalk = {
     click('.auto-notes .link');
     await until(() => present('.auto-list'), 2000);
     await step('memory-told-there', [
-      ['told-new', () => text('.auto-notes').includes('自动记录了 1 条笔记') && text('.auto-list').includes('YYYY-MM-DD')],
+      ['told-new', () => text('.auto-notes').includes('自动记录了 1 条 Agent 笔记') && text('.auto-list').includes('YYYY-MM-DD')],
       ['docked-fits', () => document.documentElement.scrollWidth <= window.innerWidth],
     ]);
     await actions.open('mem-memory');
@@ -505,7 +505,7 @@ export const walk: AreaWalk = {
     const first = held.includes('入口说明见') && !kept.includes('入口说明见') && kept.includes('冒烟测试');
     await step('memory-drop-ask', [
       ['drop-own', () => first],
-      ['drop-asks', () => text(card).includes('冒烟测试') && text(card).includes('停用手动添加的笔记或更正')],
+      ['drop-asks', () => text(card).includes('冒烟测试') && text(card).includes('停用手动添加的 Agent 笔记或更正')],
       ['docked-fits', () => document.documentElement.scrollWidth <= innerWidth],
     ]);
     approveAll();
@@ -514,6 +514,6 @@ export const walk: AreaWalk = {
     const both = !(await inFiles()).includes('冒烟测试');
     seen('.chat .course-cell').at(-1)?.click();
     await pause(500);
-    await step('memory-dropped', [['drop-said', () => both && /停用笔记/.test(text('.chat'))]]);
+    await step('memory-dropped', [['drop-said', () => both && /停用 Agent 笔记/.test(text('.chat'))]]);
   },
 };

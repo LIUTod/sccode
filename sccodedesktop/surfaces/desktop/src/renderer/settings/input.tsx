@@ -79,7 +79,7 @@ export function Keys() {
     [
       phrase('窗口'),
       [
-        [[`${COMMAND}K`], phrase('会话|tabs'), phrase('搜索会话、笔记、项目、功能和设置')],
+        [[`${COMMAND}K`], phrase('会话|tabs'), phrase('搜索会话、Agent 笔记、项目、功能和设置')],
         [[`${COMMAND}F`], phrase('查找本会话')],
         [[`${COMMAND},`], phrase('设置')],
         [['Esc'], phrase('关闭菜单或小窗；连按两次，停止当前一轮或运行中的命令')],

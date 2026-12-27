@@ -78,7 +78,7 @@ const ROWS: readonly Row[] = [
   { id: 'export', group: 'session', needs: 'turns', command: 'export', also: ['save'], name: phrase('导出'), sound: 'daochu dc', hint: phrase('将当前对话存为 Markdown'), how: 'now', icon: 'export' },
   { id: 'stop', group: 'session', needs: 'running', command: 'stop', also: ['cancel', 'abort'], name: phrase('停止'), sound: 'tingzhi tz', hint: phrase('停止当前一轮'), how: 'now', icon: 'stop' },
 
-  { id: 'remember', group: 'agent', needs: 'any', command: 'remember', also: ['note', 'memo'], name: phrase('记住…'), sound: 'jizhu jz', hint: phrase('输入要记住的内容，存为笔记并附上原文'), how: 'agent', icon: 'book', takes: { what: phrase('要记住的内容'), need: true } },
+  { id: 'remember', group: 'agent', needs: 'any', command: 'remember', also: ['note', 'memo'], name: phrase('记住…'), sound: 'jizhu jz', hint: phrase('输入要记住的内容，存为 Agent 笔记并附上原文'), how: 'agent', icon: 'book', takes: { what: phrase('要记住的内容'), need: true } },
   { id: 'schedule', group: 'agent', needs: 'any', command: 'schedule', also: ['loop', 'cron', 'every'], name: phrase('定时…'), sound: 'dingshi ds', hint: phrase('输入时间和任务内容，添加为定时任务'), how: 'agent', icon: 'calendar', takes: { what: phrase('时间和任务内容'), need: true } },
   { id: 'init', group: 'agent', needs: 'any', command: 'init', name: phrase('写项目说明'), sound: 'xiexiangmushuoming xxmsm', hint: phrase('在项目中编写 AGENTS.md，每个会话开始时读取'), how: 'agent', icon: 'doc' },
 
@@ -92,7 +92,7 @@ const ROWS: readonly Row[] = [
   { id: 'files', group: 'look', needs: 'open', command: 'files', name: phrase('文件'), sound: 'wenjian wj xiangmuwenjian xmwj shengchengdewenjian scdwj', hint: phrase('项目文件，以及会话生成的图片和长输出'), how: 'open', icon: 'files' },
   { id: 'members', group: 'look', needs: 'session', command: 'agents', also: ['members', 'subagents'], name: phrase('成员'), sound: 'chengyuan cy', hint: phrase('并行运行的成员及其进度'), how: 'open', icon: 'members' },
   { id: 'usage', group: 'look', needs: 'any', command: 'usage', also: ['cost', 'stats', 'tokens'], name: phrase('用量'), sound: 'yongliang yl', hint: phrase('按日期和模型统计的 token'), how: 'open', icon: 'bars' },
-  { id: 'memory', group: 'look', needs: 'any', command: 'memory', also: ['memories', 'notes'], name: phrase('记忆'), sound: 'jiyi jy', hint: phrase('已保存的笔记，可查看、更正和删除'), how: 'open', icon: 'book' },
+  { id: 'memory', group: 'look', needs: 'any', command: 'memory', also: ['memories', 'notes'], name: phrase('记忆'), sound: 'jiyi jy', hint: phrase('已保存的 Agent 笔记，可查看、更正和删除'), how: 'open', icon: 'book' },
   { id: 'skills', group: 'look', needs: 'any', command: 'skills', name: phrase('技能'), sound: 'jineng jn', hint: phrase('已有的技能及其内容'), how: 'open', icon: 'bolt' },
   { id: 'mcp', group: 'look', needs: 'any', command: 'mcp', also: ['services', 'servers', 'connectors', 'plugins'], name: phrase('MCP 服务'), sound: 'mcpfuwu fuwu fw', hint: phrase('已连接的服务及其工具'), how: 'open', icon: 'external' },
   { id: 'tasks', group: 'look', needs: 'any', command: 'tasks', also: ['schedules', 'crons'], name: phrase('定时任务'), sound: 'dingshirenwu dsrw', hint: phrase('已设置的定时任务'), how: 'open', icon: 'calendar' },
@@ -141,7 +141,7 @@ export function plusOf(skills: number, has: Has): Fn[] {
   const often = commandsOf([], has).filter((item) => item.id === 'aside' || item.id === 'goal' || item.id === 'compact').sort((a, b) => ['aside', 'goal', 'compact'].indexOf(a.id) - ['aside', 'goal', 'compact'].indexOf(b.id));
   return [
     { id: 'attach', group: 'add', name: phrase('图片或文件…'), hint: phrase('也可拖入或粘贴截图'), how: 'open', icon: 'image' },
-    { id: 'mention', group: 'add', name: phrase('引用文件或会话'), hint: phrase('项目文件、其他会话、笔记'), how: 'type', side: '@', icon: 'doc' },
+    { id: 'mention', group: 'add', name: phrase('引用文件或会话'), hint: phrase('项目文件、其他会话、Agent 笔记'), how: 'type', side: '@', icon: 'doc' },
     ...(skills === 0 ? [] : [{ id: 'pick-skill', group: 'add', name: phrase('技能'), hint: phrase('使用一个技能'), how: 'open', side: t('{n} 个', { n: skills }), icon: 'bolt' } satisfies Fn]),
     ...often,
     { id: 'all', group: 'add', name: phrase('全部功能'), hint: '', how: 'open', side: '/', icon: 'right' },

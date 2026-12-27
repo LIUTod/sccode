@@ -134,7 +134,7 @@ export function Growing() {
       )}
       {there ? (
         <>
-          <Part name={t('笔记')} foot={t('会话使用本机或局域网内的模型时，由该模型执行，内容不发送到其他服务。')}>
+          <Part name={t('Agent 笔记')} foot={t('会话使用本机或局域网内的模型时，由该模型执行，内容不发送到其他服务。')}>
             <Keep />
             <LookBack />
           </Part>
@@ -144,7 +144,7 @@ export function Growing() {
         </>
       ) : null}
       <Part name={t('已保存的内容')}>
-        <Way act="notes" name={t('查看笔记')} onPress={() => showMemory('notes')} />
+        <Way act="notes" name={t('查看 Agent 笔记')} onPress={() => showMemory('notes')} />
         <Way act="ways" name={t('查看工作方式')} onPress={() => showMemory('ways')} />
         <Way act="grown" name={t('查看变更记录')} onPress={() => showMemory('grown')} />
       </Part>

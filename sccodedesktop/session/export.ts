@@ -20,13 +20,13 @@ const WORDS = {
     untitled: 'Untitled session', project: 'Project', begun: 'Started', id: 'Session', turn: (n: number) => `Turn ${String(n)}`, colon: ': ',
     person: 'User', agent: 'Agent', lead: 'Main session', ran: 'Command run by the user', setAside: 'Handoff summary of earlier content',
     none: 'no result', failed: 'failed', left: (n: number) => `… ${String(n)} lines omitted …`,
-    tools: { shell: 'Run command', python: 'Run Python', read: 'Read', write: 'Write', edit: 'Edit', ask: 'Ask the user', todo: 'Update the to-do list', remember: 'Add a note', recall: 'Search earlier sessions', seed: 'Update the working style', member: 'Assign to a member' } as Readonly<Record<string, string>>,
+    tools: { shell: 'Run command', python: 'Run Python', read: 'Read', write: 'Write', edit: 'Edit', ask: 'Ask the user', todo: 'Update the to-do list', remember: 'Add an Agent note', recall: 'Search earlier sessions', seed: 'Update the working style', member: 'Assign to a member' } as Readonly<Record<string, string>>,
   },
   zh: {
     untitled: '未命名会话', project: '项目', begun: '开始时间', id: '会话编号', turn: (n: number) => `第 ${String(n)} 轮`, colon: '：',
     person: '用户', agent: 'Agent', lead: '主会话', ran: '用户运行的命令', setAside: '较早内容的交接摘要',
     none: '没有结果', failed: '失败', left: (n: number) => `… 省略 ${String(n)} 行 …`,
-    tools: { shell: '运行命令', python: '运行 Python', read: '读取', write: '写入', edit: '修改', ask: '向用户提问', todo: '更新待办', remember: '新增笔记', recall: '查找以前的会话', seed: '更新工作方式', member: '派给成员' } as Readonly<Record<string, string>>,
+    tools: { shell: '运行命令', python: '运行 Python', read: '读取', write: '写入', edit: '修改', ask: '向用户提问', todo: '更新待办', remember: '新增 Agent 笔记', recall: '查找以前的会话', seed: '更新工作方式', member: '派给成员' } as Readonly<Record<string, string>>,
   },
 } as const;
 type Words = (typeof WORDS)[ExportLanguage];

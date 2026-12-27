@@ -33,7 +33,7 @@ function useComposition(session: SessionState): Composition | undefined {
 }
 
 type Kind = 'system' | 'tools' | 'talk' | 'known' | 'files';
-const KINDS: Readonly<Record<Kind, string>> = { system: phrase('系统说明'), tools: phrase('工具'), talk: phrase('对话'), known: phrase('笔记和技能'), files: phrase('附件') };
+const KINDS: Readonly<Record<Kind, string>> = { system: phrase('系统说明'), tools: phrase('工具'), talk: phrase('对话'), known: phrase('Agent 笔记和技能'), files: phrase('附件') };
 const ORDER: readonly Kind[] = ['system', 'tools', 'talk', 'known', 'files'];
 /** A part for each kind, always the same five. */
 const partsOf = (made: Composition, used: number): readonly { readonly id: Kind; readonly tokens: number; readonly share: number }[] => sharesOf(ORDER.map((id) => made[id]), used).map((part, at) => ({ ...part, id: ORDER[at]! }));
@@ -164,7 +164,7 @@ export function Context({ session, wide, under }: { readonly session: SessionSta
           system: t('基础规则、工作方式、所在环境'),
           tools: t('{n} 个工具的说明', { n: made.count.tools }),
           talk: held,
-          known: t('{notes} 条笔记，{skills} 个技能', { notes: made.count.notes, skills: made.count.skills }),
+          known: t('{notes} 条 Agent 笔记，{skills} 个技能', { notes: made.count.notes, skills: made.count.skills }),
           files: made.count.files === 0 ? t('无') : t('{n} 个图片和文件', { n: made.count.files }),
         };
   const said = (part: { readonly id: Kind; readonly tokens: number; readonly share: number }): string => t('{kind}：约 {n} token，占已用量 {percent}%', { kind: t(KINDS[part.id]), n: tokens(part.tokens), percent: shareSaid(part.share) });

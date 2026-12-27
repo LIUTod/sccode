@@ -71,7 +71,7 @@ function Row({ note, project }: { readonly note: NotedNote; readonly project: st
   const change = async (): Promise<void> => {
     setBusy(true);
     const problem = failure(await actions.ask({ kind: gone ? 'note-back' : 'forget', about, line, ...(note.project === undefined ? {} : { project: note.project }) }));
-    actions.fail(gone ? t('未能恢复笔记') : t('未能撤销笔记'), problem === undefined ? undefined : noteRefusal(problem));
+    actions.fail(gone ? t('未能恢复 Agent 笔记') : t('未能撤销 Agent 笔记'), problem === undefined ? undefined : noteRefusal(problem));
     if (problem === undefined) keep(goneKey(note), !gone);
     setBusy(false);
   };
@@ -106,7 +106,7 @@ export function Noted({ id }: { readonly id: string }) {
   const notes = notesOf(shown.reviews);
   return (
     <div className="msg note auto-notes">
-      <span>{t('自动记录了 {n} 条笔记', { n: notes.length })}</span>
+      <span>{t('自动记录了 {n} 条 Agent 笔记', { n: notes.length })}</span>
       <button type="button" className="link" aria-expanded={open} aria-controls={list} onClick={() => setOpen(!open)}>
         {open ? t('收起') : t('查看')}
       </button>
@@ -118,7 +118,7 @@ export function Noted({ id }: { readonly id: string }) {
             ))}
           </ul>
           <button type="button" className="link" onClick={() => showMemory('notes', notes[0]?.text)}>
-            {t('全部笔记')}
+            {t('全部 Agent 笔记')}
           </button>
         </div>
       ) : null}

@@ -123,7 +123,7 @@ describe('a stretch of work', () => {
     expect(stretch([refused], project, 'zh', false)).toBe('1 步未执行');
     expect(stretch([...calls, call('edit', {}), call('ask', {})], project, 'zh', false)).toBe('已读取 3 个文件、运行 2 条命令并修改 1 个文件 等 7 步');
     const twice = (tool: string) => [call(tool, {}), call(tool, {})];
-    expect(stretch([...twice('remember'), ...twice('recall'), ...twice('seed')], project, 'en', false)).toBe('Added 2 notes, ran 2 record searches and updated the working style 2 times');
+    expect(stretch([...twice('remember'), ...twice('recall'), ...twice('seed')], project, 'en', false)).toBe('Added 2 Agent notes, ran 2 record searches and updated the working style 2 times');
   });
 });
 

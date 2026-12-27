@@ -152,7 +152,7 @@ export const words: Readonly<Record<string, string>> = {
   '项目文件，以及会话生成的图片和长输出': 'Project files, and images and long output from the session',
   '并行运行的成员及其进度': 'Members running in parallel and their progress',
   '按日期和模型统计的 token': 'Tokens by day and model',
-  '已保存的笔记，可查看、更正和删除': 'Saved notes: view, correct or delete',
+  '已保存的 Agent 笔记，可查看、更正和删除': 'Saved Agent notes: view, correct or delete',
   '已有的技能及其内容': 'Available skills and their contents',
   '已连接的服务及其工具': 'Connected servers and their tools',
   已设置的定时任务: 'Existing scheduled tasks',

@@ -5,10 +5,10 @@ export const words: Readonly<Record<string, string>> = {
   '打开该会话的第 {n} 轮': 'Open that session at turn {n}',
 
   // What was kept by itself since a session was last opened, told once.
-  '自动记录了 {n} 条笔记': '{n} {n|note|notes} added automatically',
-  '未能撤销笔记': 'Could not undo the note',
+  '自动记录了 {n} 条 Agent 笔记': '{n} Agent {n|note|notes} added automatically',
+  '未能撤销 Agent 笔记': 'Could not undo the Agent note',
   '当前项目': 'This project',
-  '全部笔记': 'All notes',
+  '全部 Agent 笔记': 'All Agent notes',
 
   // The notes: their sections, what each rests on, whose doing it is.
   '其他': 'Other',

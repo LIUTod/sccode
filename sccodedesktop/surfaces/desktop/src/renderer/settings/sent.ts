@@ -7,10 +7,10 @@ import { whereOf } from './whose.ts';
 
 /** What each one gives the model: `session/reflect.ts`, `meant.ts`, `grow.ts`; the background model also names sessions and drafts messages. */
 const WHAT = {
-  keep: phrase('会话中的消息、每条回复的开头、打开过的文件名和已有的笔记'),
+  keep: phrase('会话中的消息、每条回复的开头、打开过的文件名和已有的 Agent 笔记'),
   lookBack: phrase('首条消息，以及以前会话的消息开头和文件名'),
-  grow: phrase('工作方式、笔记中的更正和决定，以及已恢复原样的改动'),
-  backgroundModel: phrase('会话内容、全部笔记和待起草说明的改动'),
+  grow: phrase('工作方式、Agent 笔记中的更正和决定，以及已恢复原样的改动'),
+  backgroundModel: phrase('会话内容、全部 Agent 笔记和待起草说明的改动'),
 } as const;
 export type Sends = keyof typeof WHAT;
 

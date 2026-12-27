@@ -84,7 +84,7 @@ function rowsFor(query: string, project: string, session: string, around: Around
         key: one.line,
         kind: 'note',
         name: one.text,
-        where: [kind === undefined ? t('笔记') : t(kind), ...(one.date === undefined ? [] : [one.date.slice(5)])].join(' · '),
+        where: [kind === undefined ? t('Agent 笔记') : t(kind), ...(one.date === undefined ? [] : [one.date.slice(5)])].join(' · '),
         mention: { text, kind: 'note', about: { name: text, text: `A note (${[one.kind ?? 'written by the person', ...(one.date === undefined ? [] : [one.date])].join(', ')}): ${one.text}${one.quote === undefined ? '' : `\nIts words: "${one.quote}"`}` } },
       };
     });
@@ -211,11 +211,11 @@ export function MentionList({ id, list }: { readonly id: string; readonly list: 
   }, [list.at]);
   const { rows } = list;
   const group = (row: MentionRow | undefined): string | undefined => (row === undefined ? undefined : (row.to?.under ?? (row.kind === 'folder' ? 'file' : row.kind)));
-  const names: Readonly<Record<string, string>> = { file: list.project === '' ? t('文件') : `${t('文件')} · ${list.project.split(/[\\/]/).at(-1) ?? ''}`, session: t('会话'), note: t('笔记') };
+  const names: Readonly<Record<string, string>> = { file: list.project === '' ? t('文件') : `${t('文件')} · ${list.project.split(/[\\/]/).at(-1) ?? ''}`, session: t('会话'), note: t('Agent 笔记') };
   return (
     <div className="fn mention">
       <div className="fn-list" id={id} role="listbox" aria-label={t('引用')} ref={box}>
-        {rows.length === 0 ? <div className="fn-none">{t('输入文件名、会话标题或笔记内容')}</div> : null}
+        {rows.length === 0 ? <div className="fn-none">{t('输入文件名、会话标题或 Agent 笔记内容')}</div> : null}
         {rows.flatMap((row, at) => [
           group(row) === group(rows[at - 1]) ? null : (
             <div key={`g-${group(row)!}`} className="fn-group" role="presentation">

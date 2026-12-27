@@ -27,7 +27,7 @@ const KINDS: Readonly<Record<string, string>> = {
   sessions: phrase('会话记录'),
   undo: phrase('撤销用的快照'),
   copies: phrase('项目的独立副本'),
-  knowledge: phrase('笔记、技能和变更记录'),
+  knowledge: phrase('Agent 笔记、技能和变更记录'),
   browser: phrase('浏览器数据'),
   pictures: phrase('壁纸图片'),
   caches: phrase('缓存'),

@@ -132,7 +132,7 @@ export async function edit(about: NoteAbout, line: string, text: string): Promis
 /** Taken out of the file; it stays in the list, to be put back. `next`: the line under it in the file. */
 export async function takeOut(about: NoteAbout, entry: NoteEntry, next: string | undefined): Promise<boolean> {
   const problem = failure(await actions.ask({ kind: 'forget', ...where(about), line: entry.line }));
-  actions.fail(t('未能删除笔记'), problem === undefined ? undefined : noteRefusal(problem));
+  actions.fail(t('未能删除 Agent 笔记'), problem === undefined ? undefined : noteRefusal(problem));
   await fetchNotes(problem === undefined ? { gone: [...notes.get().gone, { section: about, entry, ...(next === undefined ? {} : { next }) }] } : {});
   return problem === undefined;
 }
@@ -141,7 +141,7 @@ export async function takeOut(about: NoteAbout, entry: NoteEntry, next: string |
 export async function putBack(about: NoteAbout, entry: NoteEntry, before: string | undefined): Promise<boolean> {
   const problem = failure(await actions.ask({ kind: 'note-back', ...where(about), line: entry.line, ...(before === undefined ? {} : { before }) }));
   if (problem !== undefined) {
-    actions.fail(t('未能恢复笔记'), noteRefusal(problem));
+    actions.fail(t('未能恢复 Agent 笔记'), noteRefusal(problem));
     return false;
   }
   await fetchNotes({ gone: notes.get().gone.filter((one) => one.section !== about || one.entry.line !== entry.line) });
@@ -152,7 +152,7 @@ async function doing(what: NonNullable<NotesState['busy']>, act: () => Promise<s
   if (notes.get().busy !== undefined) return;
   notes.set({ busy: what });
   const problem = await act();
-  actions.fail(what === 'tidy' ? t('未能整理笔记') : t('未能撤销整理'), problem);
+  actions.fail(what === 'tidy' ? t('未能整理 Agent 笔记') : t('未能撤销整理'), problem);
   await fetchNotes({ busy: undefined });
 }
 export const tidyNow = (): Promise<void> =>

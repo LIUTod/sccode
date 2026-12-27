@@ -136,7 +136,7 @@ describe('the side question', () => {
       const results = lines(aside).flatMap((line) => (line.kind === 'result' ? [line] : [])).sort((one, other) => one.call.localeCompare(other.call));
       expect(results.map((line) => line.ok)).toEqual([true, true, false, false, false]);
       expect(results[0]!.text).toContain('- memory: ');
-      expect(results[1]!.text).toContain('「笔记 / Notes」');
+      expect(results[1]!.text).toContain('「Agent 笔记 / Agent notes」');
       for (const line of results.slice(2)) expect(line.text).toMatch(/^Not run: .*sccode call about/);
       expect(notices.some((one) => one.notice === 'question')).toBe(false);
     }

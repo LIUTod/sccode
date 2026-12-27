@@ -96,7 +96,7 @@ async function everyday({ step }: Walk): Promise<void> {
   [...document.querySelectorAll<HTMLElement>('.stretch.open .step > .step-row > .step-line')].find((one) => /条结果|results?\b/.test(one.textContent ?? ''))?.click();
   await until(() => present('.stretch.open .hits'), 3000);
   await pause(300);
-  await step('steps-found', [['other-found', () => words('.stretch.open .hits li:first-child small').startsWith('笔记 · 决定 · ') && words('.stretch.open .hits li:first-child span').includes('超时重试在请求级')]]);
+  await step('steps-found', [['other-found', () => words('.stretch.open .hits li:first-child small').startsWith('Agent 笔记 · 决定 · ') && words('.stretch.open .hits li:first-child span').includes('超时重试在请求级')]]);
   others?.click();
   $('.capsule .pick.goal')?.click();
   await until(() => present('.pop.goal [data-act="end"]'), 3000);

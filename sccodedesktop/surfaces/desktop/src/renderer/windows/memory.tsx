@@ -317,7 +317,7 @@ export function Memory() {
   const count = (one: Section): Pick<SectionOf<At>, 'count' | 'fresh'> => ({ count: there?.[one]?.entries.length, fresh: section !== one && !been.has(one) && there?.[one]?.entries.some((entry) => fresh.has(entry.line)) === true });
   const week = there === undefined || there.week.sessions === 0 ? [] : [t('近 7 天 {kept} 条 · {n} token', { kept: there.week.kept, n: tokens(there.week.tokens) })];
   const options: readonly SectionOf<At>[] = [
-    ...PLACES.filter((one) => (one === 'project' ? project !== undefined : one !== 'retired' || (there?.retired.entries.length ?? 0) > 0)).map((one, at) => ({ value: one, name: called(one), ...count(one), ...(at === 0 ? { cap: t('笔记') } : {}) })),
+    ...PLACES.filter((one) => (one === 'project' ? project !== undefined : one !== 'retired' || (there?.retired.entries.length ?? 0) > 0)).map((one, at) => ({ value: one, name: called(one), ...count(one), ...(at === 0 ? { cap: t('Agent 笔记') } : {}) })),
     { value: 'ways', name: t('工作方式'), cap: t('成长'), said: trial ? t('试用中|nav') : undefined },
     { value: 'grown', name: t('变更记录') },
     { value: 'keep', name: t('记录和整理'), low: there === undefined ? [] : [there.keep ? t('自动记录已开启') : t('自动记录已关闭'), ...week] },

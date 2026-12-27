@@ -771,7 +771,7 @@ async function listing(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
 async function searching(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void> {
   const still = places();
   const groups = (): string[] => all(`${LIST} .day`).map((one) => one.firstChild?.textContent ?? '');
-  const order = ['会话', '对话内容', '笔记', '项目', '功能', '设置项'];
+  const order = ['会话', '对话内容', 'Agent 笔记', '项目', '功能', '设置项'];
   setField(FIELD, '分页');
   await until(() => all('.hist-row.two').length >= 1 && !present('.ses-list[aria-busy="true"]'), 5000);
   await pause(300);
@@ -1176,7 +1176,7 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   await looked();
   await step('sessions-usage-day', [
     ['usage-day', () => bar().matches('.seen') && all('.use-bars .seen').length === 1 && /^\d\d-\d\d 周.*\d.* · \d+ 轮$/.test(words('.use-day'))],
-    ['usage-day-went', () => all('[data-by="session"] button.split').length >= 1 && /后台工作.*记录笔记/.test(words('[data-by="session"] li:last-child')) && Math.abs(all('.use-shares .pct').reduce((sum, one) => sum + Number.parseInt(one.textContent ?? '', 10), 0) - 100) <= 2],
+    ['usage-day-went', () => all('[data-by="session"] button.split').length >= 1 && /后台工作.*记录 Agent 笔记/.test(words('[data-by="session"] li:last-child')) && Math.abs(all('.use-shares .pct').reduce((sum, one) => sum + Number.parseInt(one.textContent ?? '', 10), 0) - 100) <= 2],
     ['usage-day-figures', () => line('total') === all30],
     inLine,
   ]);

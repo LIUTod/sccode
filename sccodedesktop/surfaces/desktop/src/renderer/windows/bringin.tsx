@@ -32,7 +32,7 @@ const NAMES: Readonly<Record<Kind, string>> = {
   services: phrase('MCP 服务'),
   skills: phrase('技能'),
   schedules: phrase('定时任务'),
-  grown: phrase('笔记和技能'),
+  grown: phrase('Agent 笔记和技能'),
 };
 /** Said on the app's line: how many it has. */
 const COUNTS: Readonly<Record<Kind, string>> = {
@@ -41,7 +41,7 @@ const COUNTS: Readonly<Record<Kind, string>> = {
   services: phrase('{n} 个 MCP 服务'),
   skills: phrase('{n} 个技能'),
   schedules: phrase('{n} 个定时任务'),
-  grown: phrase('{n} 份笔记和技能'),
+  grown: phrase('{n} 份 Agent 笔记和技能'),
 };
 /** What is to be known of a kind before it is brought in. */
 const ABOUT: Readonly<Partial<Record<Kind, string>>> = {

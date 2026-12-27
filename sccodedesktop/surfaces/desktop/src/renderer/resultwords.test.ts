@@ -41,8 +41,8 @@ describe('what a tool answers in fixed sentences', () => {
     expect(resultWords('Not changed: /p/a.c is written in GBK, and writing it again would change other bytes of it too.')).toBe('未修改：/p/a.c 的编码 GBK 无法原样写回');
     expect(resultWords('Not changed: /p/a.dat is not text in an encoding known here.')).toBe('未修改：/p/a.dat 不是文本，或编码未知');
     expect(resultWords('Not written: /p/a.ts exists (12 lines, 340 bytes), and you have not read it.')).toBe('未写入：/p/a.ts 已存在，写入前需要先读取');
-    expect(resultWords('Noted in person.md:\n- 重试放在请求级')).toBe('已记入笔记\n- 重试放在请求级');
-    expect(resultWords('Let go: no later session is told it.\n- 测试用 jest')).toBe('笔记已停用\n- 测试用 jest');
+    expect(resultWords('Noted in person.md:\n- 重试放在请求级')).toBe('已记入 Agent 笔记\n- 重试放在请求级');
+    expect(resultWords('Let go: no later session is told it.\n- 测试用 jest')).toBe('Agent 笔记已停用\n- 测试用 jest');
     expect(resultWords('Not dropped: no note told in this project says this word for word; recall shows them as they stand.')).toBe('未停用：未找到这条笔记');
     expect(resultWords('There is no model "fast" set up; there are: main.')).toBe('任务未派出：没有设置模型 fast');
     expect(resultWords('Not given: there is no folder /p/ui.')).toBe('任务未派出：未找到文件夹 /p/ui');

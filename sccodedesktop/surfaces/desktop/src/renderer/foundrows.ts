@@ -115,7 +115,7 @@ export function foundRows(looked: Looked): (HistoryItem | FoundItem)[] {
   const files = memory === undefined ? [] : [[memory.person, t('用户')] as const, [memory.self, t('协作')] as const, [memory.project, nameOf(here ?? '')] as const].flatMap(([file, where]) => (file === undefined ? [] : [{ text: file.text, where }]));
   group(
     'notes',
-    t('笔记'),
+    t('Agent 笔记'),
     notesFound(files, words)
       .slice(0, 5)
       .map((one, at): FoundItem => ({ kind: 'found', key: `n:${String(at)}`, icon: 'book', title: one.text, told: true, before: [NOTE_NAMES[one.kind] === undefined ? one.kind : t(NOTE_NAMES[one.kind]!), one.where, one.from === undefined ? undefined : fromWords(one.from)].filter((part) => part !== undefined).join(' · '), meta: one.date.slice(5), run: () => (one.from === undefined ? showMemory('notes', one.text.text) : void actions.openAt(one.from.session, one.from.turn)) })),
