@@ -198,6 +198,21 @@ describe('read now, while the model writes', () => {
     expect(conversation(requests[1]!)).toEqual(['user: Tell me.', 'user: In short.']);
   });
 
+  it('in the moment the record is made sure of, before the model is asked: that question is not waited for', async () => {
+    let press: (() => void) | undefined;
+    const { session, requests } = setup([() => said('Yes.')], { io: { sync: () => {}, flush: async () => (await new Promise((go) => setTimeout(go, 20)), press?.()) } });
+    press = () => {
+      // The question is made, and not asked yet.
+      if (requests.length > 0 || !session.lines().some((line) => line.kind === 'shown')) return;
+      press = undefined;
+      void session.send('In short.');
+      session.hearNow();
+    };
+    expect(await session.send('Tell me.')).toEqual({ reason: 'done' });
+    expect(requests.map(conversation)).toEqual([['user: Tell me.', 'user: In short.']]);
+    expect(session.spoken()).toEqual([]);
+  });
+
   it('pressed twice, or with nothing waiting: the answer to the words is not broken off', async () => {
     const { session, requests } = setup([writing(text('One')), writing(text('Two')), () => said('Never.')]);
     const turn = session.send('Tell me.');

@@ -1893,7 +1893,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let heard: { who: 'person' | 'lead'; text: string; typedAt: string; parts?: readonly Part[]; taken?: true }[] = [];
   /** Said after the turn at work was stopped, while it ends: not that turn's, but what comes next. */
   const afterStop: typeof heard = [];
-  /** Breaks off the answer being written for them, while one is; and whether it was, until the turn has them. */
+  /** Breaks off the question being asked for them, while one is; and whether it was, until the turn has them. */
   let breakOff: AbortController | undefined;
   let hearing = false;
   /**
@@ -1994,8 +1994,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const world = (signal: AbortSignal): World => ({
     model: {
       ask: async (request, signal, live) => {
-        const its = new AbortController();
-        breakOff = its;
+        const its = (breakOff ??= new AbortController());
         waitFor('answer');
         try {
           const outcome = await askModel(request, AbortSignal.any([signal, its.signal]), live);
@@ -2016,7 +2015,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
     context: () => {
       beforeAsking();
-      return context();
+      const asked = context();
+      // What is said from here on is not in this question, which is asked once the record is safe: it may be broken off for that before then too.
+      breakOff = new AbortController();
+      return asked;
     },
     wakes: waking,
     async makeRoom(why) {
@@ -2215,6 +2217,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         for (const [call, { stop }] of inside) if (!loose(call)) stop.abort();
         running = undefined;
         controller = undefined;
+        breakOff = undefined;
         hearing = false;
         waitFor(undefined);
         news.unshift(...handing.splice(0));
