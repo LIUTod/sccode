@@ -128,6 +128,9 @@ export const layOver = (what: typeof over): void => void (over = what);
 /** The person's environment as their own terminal has it (`environment.ts`). */
 export const personsEnvironment = async (shell = defaultShell()): Promise<Environment> => over(await kept.now(() => (process.platform === 'win32' ? fromRegistry() : fromLogin(shell))));
 
+/** A program was not found where the person's environment says to look: read again when it is next asked for, as it may have been installed since. */
+export const programMissed = (): void => kept.missed();
+
 /** For a command just started: it stands to the rest of the computer as `guard.ts` says, and one that found no program of its name has the environment read again. */
 function begun(child: ChildProcess): void {
   guarded(child);

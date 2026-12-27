@@ -80,6 +80,8 @@ export type Action =
   | { readonly kind: 'service'; readonly what: string; readonly server?: string; readonly tool?: string; readonly reads?: true; readonly looks?: true }
   /** Starting the outside services a project's own file names: what each would run or reach; `changed`: a yes was for what the file said before. */
   | { readonly kind: 'services'; readonly what: string; readonly changed: boolean }
+  /** Connecting an outside service, changing one, or taking one away with its keys: `what`, what it runs then (and until now). */
+  | { readonly kind: 'connect'; readonly how: 'adds' | 'changes' | 'removes'; readonly what: string }
   /** Acting on a web page in the browser (a click, a key, typing, a script): read-only does not; otherwise the model's judgment and the floor decide. */
   | { readonly kind: 'browse'; readonly what: string }
   /**
@@ -317,7 +319,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         return { allow: true, by: 'rule', rule: 'reads' };
       case 'write': {
         const verdict = writeVerdict(action.path, places);
-        if (verdict === 'wall') return { allow: false, by: 'protected', note: 'No tool writes here: in sccode\'s home remember adds a note, note.drop takes one out and seed changes the seed; all else there (settings, models, the record) only the person changes, in the window (`sccode call about` says where).' };
+        if (verdict === 'wall') return { allow: false, by: 'protected', note: 'No tool writes here: in sccode\'s home remember adds a note, note.drop takes one out, seed changes the seed and service.add and service.change the outside services; all else there (settings, models, the record) only the person changes, in the window (`sccode call about` says where).' };
         if (verdict === 'scratch') return { allow: true, by: 'rule', rule: 'scratch', within: mode === 'read-only' ? readOnly(places) : places };
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
         if (verdict === 'writable') {
@@ -338,6 +340,10 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         // A repository's commands on this computer: the person's to say, once for what the file holds, trust or not.
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: the outside services a project names are not started now.' };
         return key(action, `start the outside services this project's .mcp.json names${action.changed ? ', changed since the person said yes' : ''}: ${action.what}`, signal);
+      case 'connect':
+        if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: no outside service is connected or changed now.' };
+        if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust' };
+        return key(action, `${action.how === 'adds' ? 'connect an outside service' : action.how === 'changes' ? 'change an outside service' : 'remove an outside service with its keys'}: ${action.what}`, signal);
       case 'browse':
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is done on pages now.' };
         if (mode === 'careful') return key(action, `act on a page: ${action.what}`, signal);

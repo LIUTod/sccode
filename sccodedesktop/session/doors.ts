@@ -10,6 +10,8 @@
 import { lineOf } from '@sccode/hands';
 import type { ToolDeclaration } from '@sccode/home/format';
 
+import { PRESETS } from './presets.ts';
+
 interface Door {
   /** The entries it stands for: without one of them (a member has not all), each entry has its own line. */
   readonly entries: readonly string[];
@@ -32,6 +34,10 @@ const DOORS: Readonly<Record<string, Door>> = {
   schedule: {
     entries: ['schedule.add', 'schedule.change', 'schedule.list', 'schedule.remove'],
     says: 'schedule.add, schedule.change, schedule.list, schedule.remove: tasks run unwatched in this project at set times, hourly to monthly or once.',
+  },
+  service: {
+    entries: ['service.list', 'service.add', 'service.change', 'service.test', 'service.remove'],
+    says: `service.list, service.add, service.change, service.test, service.remove: the outside services (MCP): how each stands and why, connecting and changing them. Presets: ${PRESETS.map((one) => one.title).join(', ')}.`,
   },
   goal: {
     entries: ['goal.set', 'goal.done', 'goal.blocked'],

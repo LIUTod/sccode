@@ -1,6 +1,6 @@
 /**
  * The host's part of one area: skills and outside services. The window lists what there is, sees into each, and
- * changes it as the person says; the agent has no way here. What cannot be done comes back as its kind and the
+ * changes it as the person says; the agent does the same with services by its own entries (`servicehands.ts`). What cannot be done comes back as its kind and the
  * particulars (`refused`), for the window to say in its own words; an unknown path or name is an error.
  */
 
@@ -14,11 +14,11 @@ import { skillsView, turnWords, type AsideView, type SkillTrialView, type Words 
 import { filesOf, Refused, startOf, type Looked, type RefusedKind, type SkillFile, type SkillFrom } from '../install.ts';
 import { foldersTo } from '../prompt.ts';
 import { findSkills, type FoundSkill, type SkillPlace } from '../skills.ts';
-import { openConnections, ServiceRefused, type ServiceEdit, type ServiceList, type ServiceRefusedKind, type ServicesRead, type ServiceTested } from '../connect.ts';
+import { ServiceRefused, type ServiceEdit, type ServiceList, type ServiceRefusedKind, type ServicesRead, type ServiceTested } from '../connect.ts';
 import type { Session } from '../session.ts';
 import type { HostArea, HostParts } from './kit.ts';
 
-export type { ServiceEdit, ServiceKey, ServiceList, ServiceRefusedKind, ServicesRead, ServiceTested, ServiceTool, ServiceView, ServiceWhy } from '../connect.ts';
+export type { PresetView, ServiceEdit, ServiceKey, ServiceList, ServiceRefusedKind, ServicesRead, ServiceTested, ServiceTool, ServiceTried, ServiceView, ServiceWhy } from '../connect.ts';
 export type { Looked, LookedSkill, RefusedKind, SkillFile, SkillFrom } from '../install.ts';
 
 /** A skill as the window shows it. */
@@ -91,6 +91,8 @@ export type Requests =
   | { readonly kind: 'service-paste'; readonly text: string; readonly names: readonly string[]; readonly replace?: boolean }
   /** One as the form has it; `add`: a new one. */
   | { readonly kind: 'service-save'; readonly name: string; readonly service: ServiceEdit; readonly add?: boolean }
+  /** Keeps one known beforehand, as it is recorded. */
+  | { readonly kind: 'service-preset'; readonly preset: string }
   | { readonly kind: 'service-remove'; readonly name: string }
   | { readonly kind: 'service-set'; readonly name: string; readonly on: boolean; readonly project?: string }
   /** Starts it, lists its tools, ends it; with `service`, as the form has it, before it is kept. */
@@ -151,7 +153,7 @@ function cameWith(versions: readonly Version[]): Version | undefined {
 }
 
 /** Where a session works: its record's first line says so. */
-const projectOf = (session: Session): string => {
+export const projectOf = (session: Session): string => {
   const first = session.lines()[0];
   return first?.kind === 'session' ? first.project : '';
 };
@@ -221,15 +223,7 @@ export function extend(parts: HostParts): HostArea<Requests, Answers> {
     };
   };
 
-  const services = openConnections({
-    home,
-    confinement: parts.confinement,
-    now: parts.now,
-    folders: foldersTo,
-    running: () => parts.sessions().map((session) => ({ project: projectOf(session), services: session.services() })),
-    changed: () => parts.tell({ notice: 'services' }),
-    ...(setup.env === undefined ? {} : { env: setup.env }),
-  });
+  const services = parts.connections;
 
   /** Runs what may be refused for a reason the person can act on. */
   const refusing = async (work: () => Promise<Answers>): Promise<Answers> => {
@@ -242,7 +236,7 @@ export function extend(parts: HostParts): HostArea<Requests, Answers> {
   };
 
   return {
-    kinds: ['skills', 'skill-open', 'skill-set', 'skill-remove', 'skill-version', 'skill-look', 'skill-install', 'skill-drop', 'services', 'service-read', 'service-paste', 'service-save', 'service-remove', 'service-set', 'service-test', 'service-stop', 'service-approve', 'service-sign-in', 'service-sign-out'],
+    kinds: ['skills', 'skill-open', 'skill-set', 'skill-remove', 'skill-version', 'skill-look', 'skill-install', 'skill-drop', 'services', 'service-read', 'service-paste', 'service-save', 'service-preset', 'service-remove', 'service-set', 'service-test', 'service-stop', 'service-approve', 'service-sign-in', 'service-sign-out'],
     async handle(request) {
       switch (request.kind) {
         case 'skills':
@@ -292,6 +286,8 @@ export function extend(parts: HostParts): HostArea<Requests, Answers> {
           return refusing(async () => (services.paste(request.text, request.names, request.replace === true), {}));
         case 'service-save':
           return refusing(async () => (services.save(request.name, request.service, request.add === true), {}));
+        case 'service-preset':
+          return refusing(async () => (services.preset(request.preset), {}));
         case 'service-remove':
           await services.remove(request.name);
           return {};

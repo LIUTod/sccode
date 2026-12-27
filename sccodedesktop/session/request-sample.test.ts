@@ -15,7 +15,8 @@ import { openHome } from '@sccode/home/store';
 import { connect, forgetAnswered } from '@sccode/model';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { computerName, projectNotesFile } from './prompt.ts';
+import { openConnections } from './connect.ts';
+import { computerName, foldersTo, projectNotesFile } from './prompt.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 
 const undo: (() => unknown)[] = [];
@@ -94,8 +95,10 @@ async function requestOn(shape: Shape): Promise<Json> {
   });
   const { model, window } = connect({ protocol: 'openai', model: 'made-up', baseUrl: 'https://service.example/v1', key: 'made-up-key', window: 200_000 });
   const models = [{ name: 'main', model: 'made-up', window: 200_000 }, { name: 'small', model: 'made-up-small', window: 64_000 }];
+  const connections = openConnections({ home, confinement: shape.confinement, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: { PATH: '' } });
+  undo.push(() => connections.close());
   session = openSession({
-    home, project, model, window: window ?? 200_000, user: root, confinement: shape.confinement, shell: shape.shell, env: { PATH: '' }, snapshots: false,
+    connections, home, project, model, window: window ?? 200_000, user: root, confinement: shape.confinement, shell: shape.shell, env: { PATH: '' }, snapshots: false,
     now: () => new Date(Date.UTC(2026, 0, 5, 9)), timeZone: 'UTC', app: 'sccode', face: 'window', modelChoices: { list: () => models, make: () => ({ model, label: 'main (made-up)' }) }, ...shape.more,
   });
   undo.push(() => session!.close());

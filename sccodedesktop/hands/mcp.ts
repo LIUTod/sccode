@@ -61,6 +61,8 @@ export interface McpSetup {
   readonly ruleName?: string;
   /** Hears when its state changes. */
   readonly changed?: () => void;
+  /** Hears when its program prints something besides its answers. */
+  readonly printed?: () => void;
 }
 
 /** What a tool is, as its server says. */
@@ -75,6 +77,8 @@ export interface Why {
   readonly kind: TroubleKind;
   readonly text: string;
   readonly detail?: string;
+  /** The last its program printed, where it says more than that. */
+  readonly said?: string;
 }
 
 /** `idle`: not started, or ended and started again when next called. */
@@ -175,10 +179,26 @@ const within = async <T>(work: Promise<T>, ms: number, signal?: AbortSignal): Pr
 
 /** The name of a variable or a header that holds a key. */
 const HOLDS_KEY = /key|token|secret|passw|auth|credential|cookie/i;
-/** `text` without the keys the service was given: a program may print what it was started with. */
-function withoutKeys(settings: ServerSettings): (text: string) => string {
-  const given = 'url' in settings ? Object.values(settings.headers ?? {}).flatMap((one) => [one, one.replace(/^\w+\s+/, '')]) : Object.entries(settings.env ?? {}).flatMap(([name, value]) => (HOLDS_KEY.test(name) ? [value] : []));
-  const keys = [...new Set(given)].filter((one) => one.length >= 6).sort((a, b) => b.length - a.length);
+/** The keys written into one word of a command, or into an address: `--token=…`, `Authorization: Bearer …`, `?api_key=…`, `user:…@`. One word each: what has a space in it may be a command, and is not hidden. */
+function keysInWord(word: string): string[] {
+  const named = /^-*([\w-]+)(?:=|:\s*(?:\w+\s+)?)(\S+)$/.exec(word);
+  const inAddress = [...word.matchAll(/[?&]([\w.-]+)=([^&#\s]+)/g)].flatMap(([, name, value]) => (HOLDS_KEY.test(name!) ? [value!] : []));
+  return [...(named !== null && HOLDS_KEY.test(named[1]!) ? [named[2]!] : []), ...inAddress, ...[...word.matchAll(/:\/\/[^\s/:@]*:([^\s/@]+)@/g)].map((found) => found[1]!)];
+}
+/** Those in a command's arguments: named in the word itself, or by the option before it. */
+const keysInArguments = (args: readonly string[]): string[] => args.flatMap((arg, at) => [...keysInWord(arg), ...(/^-+[\w-]+$/.test(args[at - 1] ?? '') && HOLDS_KEY.test(args[at - 1]!) && !/^-|\s/.test(arg) ? [arg] : [])]);
+/**
+ * Takes the keys a service was given out of a text: a program may print what it was started with. Not the names they
+ * are read by (`${NAME}`), nor where a file with one is. `isKey` tells one by its form, whatever it is named.
+ */
+export function withoutKeys(settings: ServerSettings, isKey: (word: string) => boolean = () => false): (text: string) => string {
+  const words = 'url' in settings ? [settings.url] : (settings.args ?? []);
+  const given =
+    'url' in settings
+      ? [...Object.values(settings.headers ?? {}).flatMap((one) => [one, one.replace(/^\w+\s+/, '')]), ...keysInWord(settings.url)]
+      : [...Object.entries(settings.env ?? {}).flatMap(([name, value]) => (HOLDS_KEY.test(name) ? [value] : [])), ...keysInArguments(words)];
+  const formed = words.filter((word) => !/\s|:\/\//.test(word) && isKey(word));
+  const keys = [...new Set([...given, ...formed])].filter((one) => one.length >= 6 && !one.includes('${') && !/^(?:[~.]*\/|[A-Za-z]:\\)/.test(one)).sort((a, b) => b.length - a.length);
   return (text) => keys.reduce((rest, key) => rest.replaceAll(key, '•••'), text);
 }
 
@@ -257,9 +277,10 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
   };
 
   const whyOf = (error: unknown): Why => {
+    const printedNow = said();
     const message = clean((error as Error).message);
     if (!(error instanceof Trouble)) return { kind: 'failed', text: `${name} could not be reached: ${message}`, detail: message };
-    return { kind: error.kind, text: error.kind === 'ended' ? `${name} ended: ${message}` : error.kind === 'too-long' ? `${name} sent ${message}, and the connection was ended` : `${name} could not be reached: ${message}`, ...(error.detail === undefined ? {} : { detail: clean(error.detail) }) };
+    return { kind: error.kind, text: error.kind === 'ended' ? `${name} ended: ${message}` : error.kind === 'too-long' ? `${name} sent ${message}, and the connection was ended` : `${name} could not be reached: ${message}`, ...(error.detail === undefined ? {} : { detail: clean(error.detail) }), ...(printedNow === '' || printedNow === clean(error.detail ?? '') ? {} : { said: printedNow }) };
   };
 
   const open = async (mine: Life, older = false): Promise<Wire> => {
@@ -284,7 +305,7 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
     // Made before it starts: a folder that is not there cannot be opened to what is shut in (Linux).
     for (const path of writes) mkdirSync(path, { recursive: true });
     const { confine } = setup;
-    return overStdio({ command: settings.command, args: settings.args, env, cwd: settings.cwd === undefined ? setup.cwd : resolve(setup.cwd, settings.cwd), confine: settings.unconfined === true || confine === undefined ? undefined : (argv) => confine(argv, writes) }, ended, told);
+    return overStdio({ command: settings.command, args: settings.args, env, cwd: settings.cwd === undefined ? setup.cwd : resolve(setup.cwd, settings.cwd), confine: settings.unconfined === true || confine === undefined ? undefined : (argv) => confine(argv, writes) }, ended, told, setup.printed);
   };
 
   const listed = async (wire: Wire): Promise<readonly Hand[]> => {

@@ -49,6 +49,8 @@ import { dayIn, openDigests } from './digest.ts';
 import { describeEvery, nameOf, scheduleView } from './schedule.ts';
 import { empty, shelfOf, summaryOf, titles } from './summary.ts';
 import { noteSpent, readSpent, usageOf } from './usage.ts';
+import { openConnections } from './connect.ts';
+import { projectOf } from './requests/extend.ts';
 import { openAreas } from './requests/index.ts';
 import { wrongIn } from './requests/settings.ts';
 import { sidesOf } from './side.ts';
@@ -295,6 +297,16 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   const installer = openInstaller({ home, history, now: () => setup.now?.() ?? new Date(), ...(setup.env === undefined ? {} : { env: setup.env }) });
   /** What was said, in every session of the home: `recall`, a new session and the window's search ask it. */
   const search = openSearch(home, { ...(setup.now === undefined ? {} : { now: setup.now }), titled: (id) => titleOf(id) });
+  /** The outside services, as the window and the sessions both change them. */
+  const connections = openConnections({
+    home,
+    confinement,
+    now: () => setup.now?.() ?? new Date(),
+    folders: foldersTo,
+    running: () => [...open.values()].map(({ session }) => ({ project: projectOf(session), services: session.services() })),
+    changed: () => tell({ notice: 'services' }),
+    ...(setup.env === undefined ? {} : { env: setup.env }),
+  });
   /** The terminals, beside the sessions: they outlast a session's tab and the window, and end with the host. */
   const terminals = new Terminals();
   /** The number of the last question. Starts from the time: a card left from the host before does not answer one of this host's. */
@@ -621,6 +633,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       confinement,
       history,
       search,
+      connections,
       meant: lookFor,
       terminals,
       ...(setup.shell === undefined ? {} : { shell: setup.shell }),
@@ -1019,6 +1032,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     confinement,
     history,
     installer,
+    connections,
     search,
     terminals,
     programs,

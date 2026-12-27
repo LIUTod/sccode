@@ -13,7 +13,7 @@ import { basename, dirname } from 'node:path';
 
 import type { ToolDeclaration } from '@sccode/home/format';
 import { approvalOf, approveServices, expandService, projectServices, readServices, readSignIn, variablesIn, writeSignIn, type Home, type ProjectServices, type Services, type ServiceSettings } from '@sccode/home/store';
-import { callable, connectServer, endTogether, fenced, personsEnvironment, withGrant, type Auth, type Environment, type Lock, type Offer, type Server, type ServerState, type Why } from '@sccode/hands';
+import { callable, connectServer, endTogether, fenced, personsEnvironment, programMissed, withGrant, type Auth, type Environment, type Lock, type Offer, type Server, type ServerState, type Why } from '@sccode/hands';
 import type { Hand } from '@sccode/kernel';
 
 export interface ServicesSetup {
@@ -56,6 +56,8 @@ export interface SessionServices {
   /** The tool called `mcp.<service>.<tool>`; as text, why there is none. */
   find(name: string, signal: AbortSignal): Promise<Hand | string>;
   now(): readonly ServiceNow[];
+  /** What it failed on may be mended: it is tried anew when it is next wanted, without the wait after a failure. */
+  again(name: string): void;
   /** Ends them all; each is started anew when it is next wanted (the lock's table changed). */
   restart(): void;
   close(): void;
@@ -65,21 +67,29 @@ export interface SessionServices {
 const LIST_MS = 8_000;
 
 /**
- * What starting a project's services would do, a line each: the command or the address, the variables it is started
- * with (by name: one can change what a command does), and those it reads of the person's.
+ * What starting a service does, in a line: the command or the address, the variables it is started with (by name: one
+ * can change what a command does), those it reads of the person's, the folders open to it, and whether it is shut in.
+ * `clean` takes keys out of it: not for what the person is to say yes to for the first time, which they see whole.
  */
-export function whatItStarts(project: ProjectServices): string {
-  return Object.entries(project.services)
-    .filter(([, settings]) => settings.off !== true)
-    .map(([name, settings]) => {
-      const what = 'url' in settings ? settings.url : [settings.command, ...(settings.args ?? [])].map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(' ');
-      const reads = variablesIn(settings);
-      const sets = 'command' in settings ? Object.keys(settings.env ?? {}) : [];
-      const more = [...(sets.length === 0 ? [] : [`sets ${sets.join(', ')}`]), ...(reads.length === 0 ? [] : [`reads ${reads.join(', ')} from the environment`])];
-      return `${name}: ${what}${more.length === 0 ? '' : ` (${more.join('; ')})`}`;
-    })
-    .join('\n');
+export function startsIn(name: string, settings: ServiceSettings, clean: (text: string) => string = (text) => text): string {
+  const what = 'url' in settings ? clean(settings.url) : [settings.command, ...(settings.args ?? []).map(clean)].map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(' ');
+  const reads = variablesIn(settings);
+  const given = Object.keys(('command' in settings ? settings.env : settings.headers) ?? {});
+  const more = [
+    ...(given.length === 0 ? [] : [`${'command' in settings ? 'sets' : 'sends'} ${given.join(', ')}`]),
+    ...(reads.length === 0 ? [] : [`reads ${reads.join(', ')} from the environment`]),
+    ...('command' in settings && settings.writes !== undefined ? [`writes in ${settings.writes.join(', ')}`] : []),
+    ...('command' in settings && settings.unconfined === true ? ['runs without the lock'] : []),
+  ];
+  return `${name}: ${what}${more.length === 0 ? '' : ` (${more.join('; ')})`}`;
 }
+
+/** What starting a project's services would do, a line each. */
+export const whatItStarts = (project: ProjectServices): string =>
+  Object.entries(project.services)
+    .filter(([, settings]) => settings.off !== true)
+    .map(([name, settings]) => startsIn(name, settings))
+    .join('\n');
 
 /** What the person's rules call a project's service: its name, and which project's. */
 export const projectServiceName = (name: string, path: string): string => `${name}@${basename(dirname(path))}-${createHash('sha256').update(path).digest('hex').slice(0, 4)}`;
@@ -106,7 +116,7 @@ export function namedInCode(own: Services['services'], theirs: ProjectServices |
 export function openServices(setup: ServicesSetup): SessionServices {
   const { home, lock } = setup;
   /** Those started here, with the settings each was started with. */
-  const servers = new Map<string, { readonly mark: string; readonly server: Server; readonly project: boolean }>();
+  const servers = new Map<string, { readonly mark: string; readonly server: Server; readonly project: boolean; /** Where programs were looked for. */ readonly path: string | undefined }>();
   /** Those whose settings are others now, or that are turned off, finishing what they have in hand. */
   const leaving = new Set<Server>();
   /** Those another is there for, or is begun for when it is next wanted: who was waiting for one to start turns to that. */
@@ -171,7 +181,9 @@ export function openServices(setup: ServicesSetup): SessionServices {
     const signedIn = 'url' in settings ? readSignIn(home, settings.url) : undefined;
     const mark = JSON.stringify([one.name, settings, one.of?.path, signedIn?.at]);
     const had = servers.get(key);
-    if (had?.mark === mark) return had.server;
+    const path = env['PATH'] ?? env['Path'];
+    // One that was not found is looked for again where programs are now: it may have been installed since.
+    if (had?.mark === mark && (had.server.state() !== 'failed' || had.path === path)) return had.server;
     if (had !== undefined) retire(had.server);
     const auth = 'url' in settings ? keysOf(home, settings.url, setup.fetch) : undefined;
     const server: Server = connectServer(one.name, settings, {
@@ -187,9 +199,12 @@ export function openServices(setup: ServicesSetup): SessionServices {
       ...(setup.fetch === undefined ? {} : { fetch: setup.fetch }),
       ...(auth === undefined ? {} : { auth }),
       // One that is leaving is not what is told of the service.
-      changed: () => (servers.get(key)?.server === server ? setup.changed?.(view(one, server)) : undefined),
+      changed: () => {
+        if (server.why()?.kind === 'no-command') programMissed();
+        if (servers.get(key)?.server === server) setup.changed?.(view(one, server));
+      },
     });
-    servers.set(key, { mark, server, project: one.of !== undefined });
+    servers.set(key, { mark, server, project: one.of !== undefined, path });
     return server;
   };
   const view = (one: { readonly name: string; readonly of?: ProjectServices }, server: Server): ServiceNow => {
@@ -282,6 +297,9 @@ export function openServices(setup: ServicesSetup): SessionServices {
       return `${one.name} has no tool ${tool}; it has: ${tools.map((hand) => hand.name.split('.').slice(2).join('.')).join(', ') || 'none'}`;
     },
     now: () => [...servers.values()].map(({ server, project: theirs }) => ({ ...view({ name: server.name }, server), project: theirs })),
+    again(name) {
+      for (const { server } of servers.values()) if (server.name === name) server.again();
+    },
     restart() {
       for (const { server } of servers.values()) replaced.add(server);
       closeAll();

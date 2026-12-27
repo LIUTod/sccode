@@ -62,7 +62,7 @@ function setup(ask: Model['ask'] = async () => said('Done.')) {
 describe('the services the person connects', () => {
   it('added, listed without its keys, tried: its tools, and which of them ask; kept for the next opening', async () => {
     const { answer, one, list, fake, home, again, notices } = setup();
-    expect(await list()).toEqual({ services: [], confined: false });
+    expect(await list()).toMatchObject({ services: [], presets: [{ id: 'blender' }, { id: 'godot' }], confined: false });
     await answer({ kind: 'service-save', name: 'tracker', service: fake({ TOKEN: 'sk-secret', FROM: '${TRACKER_KEY}' }), add: true });
     expect(await one('tracker')).toEqual({
       name: 'tracker',
@@ -131,10 +131,10 @@ describe('the services the person connects', () => {
     const { answer, one, list, fake, home } = setup();
     const why = async (service: Extract<Asking, { kind: 'service-test' }>['service']) => (await answer<{ serviceTested: ServiceTested }>({ kind: 'service-test', name: 'x', ...(service === undefined ? {} : { service }) })).serviceTested.why;
     // Before it is kept at all.
-    expect(await why({ command: 'no-such-command-here', args: '', env: {} })).toEqual({ kind: 'no-command', detail: 'no-such-command-here' });
-    expect(await why(fake({ FAKE_BROKEN: 'Error: TOKEN is required' }))).toEqual({ kind: 'ended', detail: 'Error: TOKEN is required' });
+    expect(await why({ command: 'no-such-command-here', args: '', env: {} })).toEqual({ kind: 'no-command', detail: 'no-such-command-here', words: 'x could not be reached: there is no command no-such-command-here on this computer' });
+    expect(await why(fake({ FAKE_BROKEN: 'Error: TOKEN is required' }))).toEqual({ kind: 'ended', detail: 'Error: TOKEN is required', words: 'x ended: exit code 1 (Error: TOKEN is required)' });
     expect(await why({ url: 'http://127.0.0.1:9/mcp', headers: {} })).toMatchObject({ kind: 'unreachable' });
-    expect(await why(fake({ KEY: '${NOT_SET_ANYWHERE}' }))).toEqual({ kind: 'variables', detail: 'NOT_SET_ANYWHERE' });
+    expect(await why(fake({ KEY: '${NOT_SET_ANYWHERE}' }))).toMatchObject({ kind: 'variables', detail: 'NOT_SET_ANYWHERE' });
     expect((await list()).services).toEqual([]);
 
     await answer({ kind: 'service-save', name: 'x', service: fake({ FAKE_BROKEN: 'Error: TOKEN is required' }), add: true });

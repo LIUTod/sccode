@@ -202,6 +202,11 @@ const WHOLE: Readonly<Record<string, Readonly<Record<Language, string>> & { read
   'goal.done': { zh: '标记目标完成', en: 'Marking the goal as done', past: 'Marked the goal as done' },
   'goal.blocked': { zh: '标记目标受阻', en: 'Marking the goal as blocked', past: 'Marked the goal as blocked' },
   'terminal.list': { zh: '查看终端', en: 'Listing terminals', past: 'Listed terminals' },
+  'service.list': { zh: '查看 MCP 服务', en: 'Listing MCP servers', past: 'Listed MCP servers' },
+  'service.add': { zh: '接入 MCP 服务', en: 'Connecting an MCP server', past: 'Connected an MCP server' },
+  'service.change': { zh: '更改 MCP 服务', en: 'Changing an MCP server', past: 'Changed an MCP server' },
+  'service.test': { zh: '测试 MCP 服务', en: 'Testing an MCP server', past: 'Tested an MCP server' },
+  'service.remove': { zh: '移除 MCP 服务', en: 'Removing an MCP server', past: 'Removed an MCP server' },
 };
 
 /** What is done in a terminal, with the terminal's number: the person sees which one (`{n}` in the tab row). */

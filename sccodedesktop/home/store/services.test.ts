@@ -117,7 +117,7 @@ describe('the services a project’s own file names', () => {
     changeService(at, 'a', { command: 'x' });
     expect(readServices(at).services['a']).toEqual({ command: 'x' });
     const root = folder();
-    writeFileSync(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { a: { command: 'x', writes: ['/two'] } } }));
+    writeFileSync(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { a: { command: 'x', writes: ['/two'], preset: 'blender' } } }));
     expect(projectServices([root])!.services['a']).toEqual({ command: 'x' });
   });
 

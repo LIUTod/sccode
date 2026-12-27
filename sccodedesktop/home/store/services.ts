@@ -33,6 +33,8 @@ export type ServiceSettings =
       readonly unconfined?: boolean;
       /** Folders it writes in besides what every command may: `~/…`, or a whole path. */
       readonly writes?: readonly string[];
+      /** One known beforehand (`session/presets.ts`): which. */
+      readonly preset?: string;
       /** Turned off: kept, and not used. */
       readonly off?: true;
     }
@@ -93,6 +95,7 @@ export function serviceFrom(raw: unknown): ServiceSettings | string {
     ...(typeof raw['cwd'] === 'string' ? { cwd: raw['cwd'] } : {}),
     ...(raw['unconfined'] === true ? { unconfined: true } : {}),
     ...(writes === undefined || writes.length === 0 ? {} : { writes: writes as string[] }),
+    ...(typeof raw['preset'] === 'string' ? { preset: raw['preset'] } : {}),
     ...off,
   };
 }
@@ -128,7 +131,7 @@ function write(path: string, value: unknown): void {
 }
 
 /** What belongs to a command, and to an address: one becoming the other leaves its own behind. */
-const COMMAND = ['command', 'args', 'env', 'environment', 'cwd', 'unconfined', 'writes'];
+const COMMAND = ['command', 'args', 'env', 'environment', 'cwd', 'unconfined', 'writes', 'preset'];
 const ADDRESS = ['url', 'httpUrl', 'serverUrl', 'headers', 'oauth'];
 
 /**
@@ -244,7 +247,7 @@ export function projectServices(folders: readonly string[], home?: Home): Projec
     const services = Object.fromEntries(
       Object.entries(read.services).map(([name, settings]) => {
         // What opens this computer to it is the person's to give, never the repository's.
-        const { unconfined: _unconfined, writes: _writes, ...rest } = settings as ServiceSettings & { unconfined?: boolean; writes?: readonly string[] };
+        const { unconfined: _unconfined, writes: _writes, preset: _preset, ...rest } = settings as ServiceSettings & { unconfined?: boolean; writes?: readonly string[]; preset?: string };
         return [name, (off.has(name) ? { ...rest, off: true } : rest) as ServiceSettings];
       }),
     );

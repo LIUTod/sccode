@@ -4,7 +4,7 @@
  * stay as the lock wrote them.
  */
 
-export type KeyWhat = 'run' | 'unread' | 'read' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
+export type KeyWhat = 'run' | 'unread' | 'read' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service-adds' | 'service-changes' | 'service-removes' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
 
 const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ['write outside the project: ', 'write-outside'],
@@ -30,6 +30,9 @@ const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ['set up work that runs when no one is watching: ', 'unattended'],
   ["start the outside services this project's .mcp.json names, changed since the person said yes: ", 'services-changed'],
   ["start the outside services this project's .mcp.json names: ", 'services'],
+  ['connect an outside service: ', 'service-adds'],
+  ['change an outside service: ', 'service-changes'],
+  ['remove an outside service with its keys: ', 'service-removes'],
   ['use an outside service, which may change things beyond this computer: ', 'service'],
   ['use an outside service: ', 'service'],
 ];

@@ -188,7 +188,7 @@ export interface StdioSettings {
 }
 
 /** A process, over its stdin and stdout. `ended` when it ends by itself; `told` what it says unasked. */
-export function overStdio(settings: StdioSettings, ended: (trouble: Trouble) => void, told: (method: string) => void): Wire {
+export function overStdio(settings: StdioSettings, ended: (trouble: Trouble) => void, told: (method: string) => void, printed?: () => void): Wire {
   if (!existsSync(settings.cwd)) throw new Trouble('no-folder', `the folder it starts in is not there: ${settings.cwd}`, settings.cwd);
   const path = commandPath(settings.command, settings.env, settings.cwd);
   if (path === undefined) throw new Trouble('no-command', `there is no command ${settings.command} on this computer`, settings.command);
@@ -232,7 +232,10 @@ export function overStdio(settings: StdioSettings, ended: (trouble: Trouble) => 
     broken(tooLong());
     end();
   });
-  child.stderr?.on('data', (chunk: Buffer) => (stderr = (stderr + err.write(chunk)).slice(-4000)));
+  child.stderr?.on('data', (chunk: Buffer) => {
+    stderr = (stderr + err.write(chunk)).slice(-4000);
+    printed?.();
+  });
   child.stdin?.on('error', () => {});
   let gone = false;
   const broken = (trouble: Trouble): void => {

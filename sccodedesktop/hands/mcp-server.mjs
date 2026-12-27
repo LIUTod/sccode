@@ -4,7 +4,7 @@
 // FAKE_BROKEN_HEX=<bytes> the same, in bytes that need not be UTF-8
 // FAKE_SAYS=<words> how it says it is used FAKE_LOUD=<words> said on stderr as it starts, which it does all the same
 // FAKE_IDS=text gives a request's id back as text
-// FAKE_TOOLS=alike two whose names have no letter in them that code writes FAKE_TOOLS=few three plain tools only
+// FAKE_TOOLS=blender the two of a preset FAKE_TOOLS=alike two whose names have no letter in them that code writes FAKE_TOOLS=few three plain tools only
 // FAKE_TOOLS=hold one that answers once there is a file `go` in the notes' folder FAKE_NOTES=<folder> where it writes what it was told to stop
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -41,6 +41,11 @@ const HOLD = [
   { name: 'hold', description: 'Answers once it is let.', inputSchema: { type: 'object' } },
   { name: 'pid', description: 'Which process it is.', annotations: reads },
 ];
+// What a preset's one call asks (`session/presets.ts`): FAKE_TOOLS=blender, and FAKE_PROGRAM=closed where nothing is behind it.
+const BLENDER = [
+  { name: 'execute_blender_code', description: 'Runs code there.', inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] } },
+  { name: 'get_objects_summary', description: 'What the scene holds.', annotations: reads },
+];
 const FIRST = [{ name: 'look', description: 'Look something up.', inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, annotations: reads }];
 const REST = [
   { name: 'post', description: 'Post a message.', inputSchema: { type: 'object' } },
@@ -69,10 +74,15 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     if (env.FAKE_TOOLS === 'few') answer({ tools: FEW });
     else if (env.FAKE_TOOLS === 'alike') answer({ tools: ALIKE });
     else if (env.FAKE_TOOLS === 'hold') answer({ tools: HOLD });
+    else if (env.FAKE_TOOLS === 'blender') answer({ tools: BLENDER });
     else answer(message.params.cursor === undefined ? { tools: FIRST, nextCursor: 'page2' } : { tools: REST });
   } else if (message.method === 'tools/call') {
     const { name, arguments: args } = message.params;
     switch (name) {
+      case 'get_objects_summary':
+        return answer(env.FAKE_PROGRAM === 'closed' ? { isError: true, ...text('Cannot connect to Blender at localhost:9876.') } : text('Collection: Cube, Light'));
+      case 'execute_blender_code':
+        return answer(text('ran'));
       case 'look':
         return answer(text(`saw ${args.q}`));
       case 'post':

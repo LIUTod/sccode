@@ -10,6 +10,7 @@ import type { Part } from '@sccode/home/format';
 import type { Model } from '@sccode/kernel';
 
 import type { Allowance } from '../allowance.ts';
+import type { Connections } from '../connect.ts';
 import type { Digests } from '../digest.ts';
 
 import type { HostSetup } from '../host.ts';
@@ -27,6 +28,8 @@ export interface HostParts {
   readonly history: History;
   /** Puts skills in the home, looked at first (`install.ts`): one for all, for what it holds meanwhile is cleared when it opens. */
   readonly installer: Installer;
+  /** The outside services, the person's hand on them and the sessions' (`connect.ts`). */
+  readonly connections: Connections;
   /** What was said, in every session: finding it (`home/store/search.ts`). */
   readonly search: Search;
   /** Every terminal, the person's and the agents' (`hands/terminal/`). */

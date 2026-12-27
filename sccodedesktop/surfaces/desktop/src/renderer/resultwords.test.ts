@@ -55,6 +55,9 @@ describe('what a tool answers in fixed sentences', () => {
 
   it('a reason from the system stands as it came; what is not the program\'s is not touched', () => {
     expect(resultWords('Not opened: EMFILE, too many open files')).toBe('未打开：EMFILE, too many open files');
+    expect(resultWords('Connected as tracker.\ntracker answered in 1.2 s with 3 tools; `sccode list mcp.tracker` has them.')).toBe('已接入 tracker\ntracker 已应答：3 个工具，用时 1.2 秒');
+    expect(resultWords('Changed tracker.\ntracker does not work: tracker ended: exit code 1.\nWhat its program printed last: bye')).toBe('已更改 tracker\ntracker 不可用：tracker ended: exit code 1\nWhat its program printed last: bye');
+    expect(resultWords('Not connected. The lock said no.')).toBe('未接入');
     for (const text of ['Not found: the page you asked for', 'Nothing to commit, working tree clean', 'Error: expected 5000, got 30000', '']) expect(resultWords(text)).toBe(text);
   });
 });

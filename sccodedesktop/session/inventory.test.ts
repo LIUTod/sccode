@@ -14,6 +14,8 @@ import { openHome } from '@sccode/home/store';
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
+import { openConnections } from './connect.ts';
+import { foldersTo } from './prompt.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { posixShell } from './testing.ts';
 
@@ -68,6 +70,12 @@ const LIBRARY = [
   'schedule.change',
   'schedule.list',
   'schedule.remove',
+  // The outside services: what the person can do with one in the window, the agent can too, so that one that fails is seen and mended (12-27).
+  'service.add',
+  'service.change',
+  'service.list',
+  'service.remove',
+  'service.test',
   // A session's own terminals, and the person's to read (`hands/terminal/`).
   'terminal.close',
   'terminal.list',
@@ -205,6 +213,7 @@ const REQUESTS = [
   'send',
   'service-approve',
   'service-paste',
+  'service-preset',
   'service-read',
   'service-remove',
   'service-save',
@@ -315,7 +324,8 @@ describe('the inventory', () => {
         return said('Counted.');
       },
     };
-    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC' });
+    const connections = openConnections({ home, confinement: notShutIn, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: process.env });
+    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', connections });
     open.push(session);
     await session.send('Count what there is.');
 

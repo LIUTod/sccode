@@ -60,6 +60,9 @@ describe('an outside service in a line', () => {
   it('what a project’s file would start, a line each, in the window’s words', () => {
     expect(startsOf('tracker: npx -y tracker-mcp (reads TOKEN, KEY from the environment)\ndocs: https://docs.example/mcp')).toBe('tracker: npx -y tracker-mcp（读取环境变量 TOKEN, KEY）\ndocs: https://docs.example/mcp');
     expect(startsOf('a: x (sets NODE_OPTIONS)\nb: y (sets KEY; reads TOKEN from the environment)')).toBe('a: x（设置环境变量 NODE_OPTIONS）\nb: y（设置环境变量 KEY；读取环境变量 TOKEN）');
+    expect(startsOf('a: x (writes in ~/one, C:\\Program Files (x86)\\y; runs without the lock)\nuntil now off, a: https://a.example (sends Authorization)')).toBe('a: x（可写入 ~/one, C:\\Program Files (x86)\\y；不在沙箱中运行）\n更改前（已停用）：a: https://a.example（发送请求头 Authorization）');
+    // Not of that shape: as it came.
+    expect(startsOf('a: x (sets KEY; and more)')).toBe('a: x (sets KEY; and more)');
   });
 
   it('a long path by its end, an address whole', () => {

@@ -17,6 +17,8 @@ import { openHome } from '@sccode/home/store';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { FLOOR } from './floor.ts';
+import { openConnections } from './connect.ts';
+import { foldersTo } from './prompt.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { posixShell } from './testing.ts';
 
@@ -50,7 +52,7 @@ describe('what every request carries', () => {
         return lead.length === 1 ? said('', [{ tool: 'member', args: { task: 'Nothing to do.' } }]) : said('Done.');
       },
     };
-    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC' });
+    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', connections: openConnections({ home, confinement: notShutIn, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: process.env }) });
     open.push(session);
     await session.send('Go.');
     /** From the line on the `sccode` command to the next section: it grew to a third of the request while only the hands were weighed. */

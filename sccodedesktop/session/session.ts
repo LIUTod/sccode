@@ -39,6 +39,8 @@ import { dropHand, droppedIn, notedIn, rememberHand } from './memory.ts';
 import { formerly } from './moved.ts';
 import { recallHand, type RecallSetup } from './recall.ts';
 import { scheduleHands } from './schedule.ts';
+import type { Connections } from './connect.ts';
+import { serviceHands } from './servicehands.ts';
 import { sidesSpentSince, type AsideGround } from './side.ts';
 import { todoHand } from './todo.ts';
 import { give, put } from './give.ts';
@@ -140,6 +142,8 @@ export interface SessionSetup {
   readonly from?: { readonly session: string; readonly turn: number; readonly line?: number };
   /** A member's: its lead's pages in the browser, among which it opens its own. */
   readonly browsing?: Browsing;
+  /** The outside services as the person's window has them: what it can do with one, the agent can (`servicehands.ts`). */
+  readonly connections?: Connections;
   /**
    * A purse beside its own: a member's is its lead's, a scheduled run's the day's for all of them. Whether anything is
    * left to spend; a sentence instead of false is written into the record, for the model and the person.
@@ -1168,6 +1172,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     ...(setup.serviceWaitMs === undefined ? {} : { waitMs: setup.serviceWaitMs }),
     changed: (service) => emit({ kind: 'service', service }),
   });
+  if (setup.connections !== undefined) libraryHands.push(...serviceHands({ connections: setup.connections, project, lock, again: (name) => services.again(name) }));
   /**
    * The model's own hands, called from code too: the same lock, the same record, without filling its context (a script
    * gives twenty tasks to members and gathers the answers). Not shell and python (code is what runs them), nor

@@ -19,6 +19,7 @@ import { MODE_NAMES } from './prompt.ts';
 import { MOST_DRAFTS } from './reflect.ts';
 import { QUIET_MS } from './reviews.ts';
 import { TRIAL_TURNS, trialOf, WORSE_BY } from './trial.ts';
+import { PRESETS } from './presets.ts';
 
 export interface AboutSetup {
   readonly home: Home;
@@ -174,7 +175,9 @@ export const TOPICS: readonly Topic[] = [
     lines: () => [
       'A skill is a folder with a SKILL.md that says how something is done. They come from sccode\'s home (where you can write some), the project, and .agents/skills and .claude/skills in the person\'s folder. / and its name in the input asks for one.',
       '「技能和 MCP 服务 / Skills and MCP servers」 (/skills): the person installs one from a folder or a link, turns each on or off, and removes it; one turned off is no longer told to you.',
-      'Outside services (/mcp) are the person\'s, and those the project\'s .mcp.json names, once they said yes to them. Their tools are mcp.<service>.<tool> in the library, and one starts when it is first called.',
+      'Outside services (/mcp) are the person\'s, in every project, and those the project\'s .mcp.json names, once they said yes to them. Their tools are mcp.<service>.<tool> in the library, and one starts when it is first called.',
+      'service.list, service.add, service.change, service.test and service.remove do what the person can do in that window: how each service stands and why, what its program printed last, connecting, changing, testing and removing one. What is changed is in force at once, in open sessions too. The person signs in to one, and puts in keys, in the window; you see the names of keys, not the keys.',
+      `Presets, connected with one press or by service.add: ${PRESETS.map((one) => `${one.title} (${one.part.name} by ${one.by})`).join(', ')}. service.list with a preset's name says what it needs and what is on this computer.`,
     ],
   },
   {

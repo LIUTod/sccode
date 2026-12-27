@@ -205,7 +205,7 @@ describe('the services a project’s file names', () => {
     expect(listed).toContain("mcp.tracker.*: from this project's .mcp.json; not started until the person says yes, asked when it is first used");
     expect(asked).toHaveLength(1);
     expect(asked[0]!.action).toMatchObject({ kind: 'services' });
-    expect(asked[0]!.why).toBe(`start the outside services this project's .mcp.json names: tracker: ${process.execPath} ${FAKE} (sets FAKE_NOTES, KEY; reads TRACKER_KEY from the environment)\ndocs: https://docs.example/mcp (reads DOCS from the environment)`);
+    expect(asked[0]!.why).toBe(`start the outside services this project's .mcp.json names: tracker: ${process.execPath} ${FAKE} (sets FAKE_NOTES, KEY; reads TRACKER_KEY from the environment)\ndocs: https://docs.example/mcp (sends Authorization; reads DOCS from the environment)`);
     expect(called).toContain("The person said no to the outside services of this project's .mcp.json");
     expect(existsSync(join(root, 'cancelled.txt'))).toBe(false);
   });

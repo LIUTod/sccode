@@ -141,12 +141,26 @@ export function restOfTools(tools: readonly ServiceTool[]): string {
   return t('另有 {n} 个工具：{kinds}', { n: tools.length, kinds: counted.map(({ may, n }) => t(COUNTED[may], { n })).join(t('，')) });
 }
 
-/** What the lock says a project's file would start (`session/services.ts`, `whatItStarts`). */
+/** What more there is to know of how a service is started (`session/services.ts`, `startsIn`), a part each. */
+const PARTS: readonly (readonly [RegExp, (names: string) => string])[] = [
+  [/^sets (.+)$/, (names) => t('设置环境变量 {names}', { names })],
+  [/^sends (.+)$/, (names) => t('发送请求头 {names}', { names })],
+  [/^reads (.+) from the environment$/, (names) => t('读取环境变量 {names}', { names })],
+  [/^writes in (.+)$/, (names) => t('可写入 {names}', { names })],
+  [/^runs without the lock$/, () => t('不在沙箱中运行')],
+];
+
+/** What the lock says would be started, a line each: of a project's file, or of one connected or changed, and then what it was until now. */
 export const startsOf = (subject: string): string =>
-  subject.replace(/ \((?:sets ([^();]*))?(?:; )?(?:reads ([^();]*) from the environment)?\)$/gm, (whole, sets: string | undefined, reads: string | undefined) => {
-    const said = [...(sets === undefined ? [] : [t('设置环境变量 {names}', { names: sets })]), ...(reads === undefined ? [] : [t('读取环境变量 {names}', { names: reads })])];
-    return said.length === 0 ? whole : t('（{said}）', { said: said.join(t('；')) });
-  });
+  subject
+    .replace(/ \(((?:sets|sends|reads|writes in|runs without) .*)\)$/gm, (whole, parts: string) => {
+      const said = parts.split('; ').map((part) => {
+        const [known, words] = PARTS.find(([like]) => like.test(part)) ?? [];
+        return words?.(known!.exec(part)![1] ?? '');
+      });
+      return said.includes(undefined) ? whole : t('（{said}）', { said: said.join(t('；')) });
+    })
+    .replace(/^until now (off, )?(.*)$/gm, (_whole, off: string | undefined, line: string) => (off === undefined ? t('更改前：{line}', { line }) : t('更改前（已停用）：{line}', { line })));
 
 /** A path by its last folder and name, which say more than how it begins; an address is left whole. */
 export function tail(path: string): string {

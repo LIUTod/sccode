@@ -8,6 +8,11 @@
 
 import { createHash } from 'node:crypto';
 
+/** The words alone, of a text that begins with a frame: for the person, who sees whose they are. */
+export function unfenced(text: string): string {
+  return /^Text from [^\n]*:\n\[(\w{8})\]\n([\s\S]*)\n\[\/\1\]/.exec(text)?.[2] ?? text;
+}
+
 export function fenced(from: string, text: string): string {
   let hash = createHash('sha256').update(text).digest('hex');
   while (text.includes(hash.slice(0, 8))) hash = createHash('sha256').update(hash).digest('hex');

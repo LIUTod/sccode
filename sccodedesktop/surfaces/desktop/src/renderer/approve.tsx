@@ -174,11 +174,13 @@ function CommandSaid({ question, subject, rules }: { readonly question: Question
 
 /** Asked about a file: what is shown is its path, in the project from there. */
 const FILES: ReadonlySet<KeyWhat> = new Set(['read', 'write', 'seed', 'read-keys', 'write-keys']);
+/** Asked about services: what is shown is how each is started. */
+const STARTS: ReadonlySet<KeyWhat> = new Set(['services', 'services-changed', 'service-adds', 'service-changes', 'service-removes']);
 /** What a key is for and the thing itself: a file by its place in the project, a service by how it is started. */
 function wanted({ text, change }: Question, project: string): ReturnType<typeof askedFor> {
   const asked = askedFor(text);
   if (change !== undefined) return { ...asked, subject: within(change.path, project) };
-  if (asked.what === 'services' || asked.what === 'services-changed') return { ...asked, subject: startsOf(asked.subject) };
+  if (STARTS.has(asked.what)) return { ...asked, subject: startsOf(asked.subject) };
   return FILES.has(asked.what) ? { ...asked, subject: within(asked.subject, project) } : asked;
 }
 

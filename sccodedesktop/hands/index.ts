@@ -3,7 +3,8 @@
 export { fileHands, LINE_CHARACTERS, PICTURE_BYTES, READ_BYTES, READ_LINES, READ_TEXT, type FilesSetup } from './files.ts';
 export { hashOf, keep, Keeping, type Kept } from './keep.ts';
 export { openLibrary, type Library, type LibraryHandler } from './library.ts';
-export { CALL_MS, callable, connectServer, START_MS, WAIT_MS, type Auth, type McpSetup, type Offer, type Server, type ServerSettings, type ServerState, type ServiceResult, type TroubleKind, type Why } from './mcp.ts';
+export { CALL_MS, callable, connectServer, START_MS, WAIT_MS, withoutKeys, type Auth, type McpSetup, type Offer, type Server, type ServerSettings, type ServerState, type ServiceResult, type TroubleKind, type Why } from './mcp.ts';
+export { commandPath } from './mcp-wire.ts';
 export { signIn, SignInTrouble, signOut, withGrant, type Grant, type SignInKind } from './oauth.ts';
 export { PAGE_BYTES, PAGE_CHARACTERS, readableText, webFetchHand, type WebSetup } from './web.ts';
 export { webSearchHand, type SearchHand, type SearchSetup } from './search.ts';
@@ -15,7 +16,7 @@ export { type Danger, type DangerKind, type Lost, type LostIn } from './lock/dan
 export { holdsKeys, keysUnder } from './lock/secrets.ts';
 export { commandsIn, type Command } from './lock/reading.ts';
 export { printedText, rewritten, textIn } from './encoding.ts';
-export { fenced } from './fence.ts';
+export { fenced, unfenced } from './fence.ts';
 export { CACHES, entries, fromHome, inside, openedTo, placesFor, readable, readOnly, real, temporary, unlocked, writeVerdict, type Kind, type Places, type Where } from './lock/places.ts';
 export { identities, oneAtATime, readRegular, writeReplacing, type Identity, type Opened, type Writing } from './disk.ts';
 export { KEEP_HEAD, KEEP_TAIL, Output, said } from './output.ts';
@@ -49,5 +50,5 @@ export { MOST_PERSON, Terminals, type Colors, type Terminal, type TerminalEvent,
 export { endAsked, endTogether } from './ending.ts';
 export { findPython, onPath } from './findpython.ts';
 export { pythonHand, type PythonHand, type PythonSetup } from './python.ts';
-export { commandLine, defaultShell, killGroup, personsCommand, personsEnvironment, shellHand, type Environment, type LetGo, type ShellHand, type ShellSetup } from './shell.ts';
+export { commandLine, defaultShell, killGroup, personsCommand, personsEnvironment, programMissed, shellHand, type Environment, type LetGo, type ShellHand, type ShellSetup } from './shell.ts';
 export { badArguments, fitted, lineOf, listed, usageOf } from './usage.ts';
