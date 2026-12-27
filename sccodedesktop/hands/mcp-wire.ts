@@ -178,6 +178,43 @@ export function lastWords(text: string): string {
   return firstOf(lines.findLast((line) => /error|exception|required|missing|not found|cannot|denied|invalid|fatal/i.test(line)) ?? lines.at(-1) ?? '', 300);
 }
 
+/**
+ * A message now and then while a call is out: soon, then ever more rarely, the next only once the last was answered.
+ *
+ * On Windows a program that looks at its stdin stands still while another reads from the same pipe. What a server
+ * starts without giving it a stdin has the server's own, from which our next message is being read: it began only with
+ * that message, and the server's answer, which waited for it, never came.
+ */
+export function nowAndThen(ping: () => Promise<unknown>, first = 500, most = 30_000): { begin(): void; end(): void } {
+  let calls = 0;
+  let out = false;
+  let wait = first;
+  let timer: NodeJS.Timeout | undefined;
+  const later = (): void => {
+    timer = setTimeout(() => {
+      wait = Math.min(2 * wait, most);
+      out = true;
+      const answered = (): void => {
+        out = false;
+        if (calls > 0) later();
+      };
+      void ping().then(answered, answered);
+    }, wait);
+  };
+  return {
+    begin() {
+      calls += 1;
+      wait = first;
+      clearTimeout(timer);
+      if (!out) later();
+    },
+    end() {
+      calls -= 1;
+      if (calls === 0) clearTimeout(timer);
+    },
+  };
+}
+
 export interface StdioSettings {
   readonly command: string;
   readonly args?: readonly string[] | undefined;
@@ -258,8 +295,14 @@ export function overStdio(settings: StdioSettings, ended: (trouble: Trouble) => 
   child.on('close', (code, signal) => over(how(code, signal)));
   // Its last words may still be on their way; something it started may keep them open for ever.
   child.on('exit', (code, signal) => void setTimeout(() => over(how(code, signal)), 200));
+  /** A server that is busy answers a ping with the rest; how long that takes says nothing. */
+  const pings = nowAndThen(() => channel.request('ping', {}, 24 * 60 * 60 * 1000));
   return {
-    request: channel.request,
+    request(method, params, ms, signal) {
+      if (process.platform !== 'win32' || method !== 'tools/call') return channel.request(method, params, ms, signal);
+      pings.begin();
+      return channel.request(method, params, ms, signal).finally(() => pings.end());
+    },
     notify(method, params) {
       if (child.stdin?.writable === true) child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method, ...(params === undefined ? {} : { params }) })}\n`);
     },

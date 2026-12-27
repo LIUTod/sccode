@@ -17,7 +17,7 @@ import { placesFor } from './lock/places.ts';
 import { olderHere } from './encoding.ts';
 import { fenced } from './fence.ts';
 import { connectServer, looksByName, withoutKeys, type McpSetup, type Server, type ServerSettings } from './mcp.ts';
-import { commandPath, lastWords, throughCmd } from './mcp-wire.ts';
+import { commandPath, lastWords, nowAndThen, throughCmd } from './mcp-wire.ts';
 import { takeAway } from './testing.ts';
 
 const made: string[] = [];
@@ -163,6 +163,50 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   else if (method === 'tools/list') { asked += 1; ${list} }
   else if (method === 'tools/call') { ${called}; out({ id, result: { content: [{ type: 'text', text: 'asked ' + asked } ] } }); }
 });`],
+});
+
+describe('a service that starts a program with its own stdin', () => {
+  // On Windows the program stands still until something comes through that pipe.
+  it('has its answer from it, on every system', async () => {
+    const { tool } = setup('ask', false, { callMs: 20_000 });
+    const start = await tool('start');
+    expect(await start.run({}, context().ctx)).toEqual({ ok: true, text: from('started') });
+  });
+
+  it('is sent a message soon and then ever more rarely, never one before the last was answered, and none once no call is out', async () => {
+    vi.useFakeTimers();
+    try {
+      const sent: number[] = [];
+      const began = Date.now();
+      let answered: () => void = () => {};
+      const pings = nowAndThen(() => new Promise<void>((done) => (sent.push(Date.now() - began), (answered = done))), 500, 4000);
+      const pass = async (ms: number, answers = true): Promise<void> => {
+        for (let gone = 0; gone < ms; gone += 100) {
+          await vi.advanceTimersByTimeAsync(100);
+          if (answers) answered();
+        }
+      };
+      pings.begin();
+      await pass(20_000);
+      expect(sent).toEqual([500, 1500, 3500, 7500, 11_500, 15_500, 19_500]);
+      await pass(60_000, false);
+      expect(sent).toHaveLength(8);
+      // Another call begins: soon again, once the one that is out was answered.
+      pings.begin();
+      answered();
+      await pass(600);
+      expect(sent).toHaveLength(9);
+      pings.end();
+      await pass(5000);
+      expect(sent.length).toBeGreaterThan(9);
+      pings.end();
+      const all = sent.length;
+      await pass(60_000);
+      expect(sent).toHaveLength(all);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('a service that gives the ids of requests back as text', () => {

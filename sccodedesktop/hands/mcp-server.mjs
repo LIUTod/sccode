@@ -6,6 +6,7 @@
 // FAKE_IDS=text gives a request's id back as text
 // FAKE_TOOLS=blender the two of a preset FAKE_TOOLS=alike two whose names have no letter in them that code writes FAKE_TOOLS=few three plain tools only
 // FAKE_TOOLS=hold one that answers once there is a file `go` in the notes' folder FAKE_NOTES=<folder> where it writes what it was told to stop
+import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -58,6 +59,7 @@ const REST = [
   { name: 'data', description: 'Two issues, as data.', annotations: reads },
   { name: 'mixed', description: 'Sound, a link and a file.', annotations: reads },
   { name: 'wrong', description: 'Says it went wrong.', annotations: reads },
+  { name: 'start', description: 'What a program says that it starts with its own stdin.', annotations: reads },
 ];
 
 let initializing;
@@ -132,9 +134,16 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         writeFileSync(join(notes, 'died.txt'), 'x');
         process.stderr.write('out of memory\n');
         return process.exit(3);
+      case 'start': {
+        let said = '';
+        const child = spawn(process.execPath, ['-e', "console.log('started')"], { stdio: ['inherit', 'pipe', 'inherit'], windowsHide: true });
+        child.stdout.on('data', (chunk) => (said += chunk));
+        return void child.on('close', () => answer(text(said.trim())));
+      }
       case 'die-post':
         return process.exit(4);
       // 'wait' never answers.
     }
-  } else if (message.method === 'notifications/cancelled') appendFileSync(join(notes, 'cancelled.txt'), `${message.params.requestId} ${message.params.reason}\n`);
+  } else if (message.method === 'ping') answer({});
+  else if (message.method === 'notifications/cancelled') appendFileSync(join(notes, 'cancelled.txt'), `${message.params.requestId} ${message.params.reason}\n`);
 });

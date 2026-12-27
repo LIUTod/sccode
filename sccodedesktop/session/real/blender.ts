@@ -1,6 +1,5 @@
 /** Blender: the add-on brought and installed as `facts` has it, Blender behind the scenes and with its window, and the tools that start it themselves. */
 
-import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -195,41 +194,6 @@ async function tries(stage: Stage, program: string): Promise<void> {
     }
   });
 
-  /**
-   * The service gives the Blender it starts its own stdin. On Windows a program that looks at such a pipe waits for as
-   * long as another reads from it. If that is what keeps it, it goes on as soon as the service is sent anything, and
-   * it does not start either under a program that is no service.
-   */
-  const waitsForStdin = async (): Promise<void> => {
-    const look = calling('mcp.blender.get_blendfile_summary_datablocks_for_cli', { blend_file: file });
-    const other = calling('mcp.blender.search_manual_docs', { query: 'cube', max_results: 1 });
-    const both = await agent.run(`began=$(date +%s); (${look} > looked.txt 2>&1; echo "answered after $(($(date +%s) - began)) s" > when.txt) & sleep 20; ls when.txt; ${other} > other.txt 2>&1; echo "the other after $(($(date +%s) - began)) s"; wait; cat when.txt; head -c 400 looked.txt`);
-    report.saw('Asked, and the service sent another call after 20 s', both.text);
-    if (!both.ok) report.saw('What it said in the end', await inTheEnd(both, 90_000, /^answered after/m));
-    const script = join(work, 'stdin.py');
-    writeFileSync(script, `import os, subprocess, sys, threading, time
-threading.Thread(target=sys.stdin.buffer.readline, daemon=True).start()
-time.sleep(1)
-for name, stdin in (("a stdin of its own", subprocess.DEVNULL), ("the stdin that is being read", None)):
-    began = time.time()
-    try:
-        how = "exit code " + str(subprocess.run([sys.argv[1], "--background", "--version"], stdin=stdin, capture_output=True, timeout=40).returncode)
-    except subprocess.TimeoutExpired:
-        how = "not over"
-    print(name + ": " + how + " after " + str(round(time.time() - began, 1)) + " s", flush=True)
-os._exit(0)
-`);
-    const child = spawn('uv', ['run', '--no-project', 'python', script, program], { cwd: work, env: env as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    let printed = '';
-    let over = false;
-    for (const from of [child.stdout, child.stderr]) from.on('data', (chunk: Buffer) => (printed += chunk.toString('utf8')));
-    child.on('error', (error) => ([printed, over] = [printed + error.message, true]));
-    child.on('exit', () => (over = true));
-    await until(() => over, 120_000);
-    if (!over) ran(['taskkill', '/PID', String(child.pid), '/T', '/F']);
-    report.saw('Blender started by a program whose stdin is read, with', printed);
-  };
-
   await report.step('The tools that start Blender themselves', async () => {
     const look = calling('mcp.blender.get_blendfile_summary_datablocks_for_cli', { blend_file: file });
     const run = python('import bpy\nresult = {"objects": len(bpy.data.objects), "version": bpy.app.version_string}', 'execute_blender_code_for_cli', { blend_file: file });
@@ -248,7 +212,6 @@ os._exit(0)
     if (WINDOWS && !looked.ok) {
       report.saw('Its programs', programsOf(/blender-mcp|blender\.exe/));
       report.saw('What it said in the end', await inTheEnd(looked, 60_000));
-      await waitsForStdin();
     }
     const done = await agent.run(run);
     report.saw('Code run in it', done.text);
