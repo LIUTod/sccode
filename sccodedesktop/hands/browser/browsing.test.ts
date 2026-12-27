@@ -578,9 +578,8 @@ describe.skipIf(!works)('the pages in the person\'s hands', () => {
     expect(await page.selected()).toMatch(/^words\s?$/);
     await heard();
     expect([await page.cut(), await heard()]).toEqual([expect.stringMatching(/^words/), ['cut']]);
-    // A frame of another site runs apart: the press is there a moment after.
-    press(160);
-    const marked = (): Promise<string> => (all(), page.selected());
+    // A frame of another site runs apart: the press is there a moment after, and one that comes just as the frame is put in its place is lost. Pressed again then.
+    const marked = (): Promise<string> => (press(160), all(), page.selected());
     for (const last = Date.now() + 8000; (await marked()) !== 'of another site' && Date.now() < last; ) await pause(50);
     expect(await page.cut()).toBe('of another site');
     for (const last = Date.now() + 8000; (await page.run('inside')) !== '' && Date.now() < last; ) await pause(50);
