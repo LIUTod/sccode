@@ -2,7 +2,8 @@
  * Outside services: those the person connects (`mcp.json`), and those a project's own
  * `.mcp.json` names. Each a command sccode starts and speaks MCP to (shut in like any command, unless the person says
  * `unconfined`), or an address it speaks MCP to over HTTP, with the headers the person gives (a key, say). `mcp.json`
- * is the person's, and nothing the agent runs reads it.
+ * is the person's, and nothing the agent runs reads it. One that keeps something outside the project has the folders it
+ * writes in named (`writes`): those are open to it, and nothing else is.
  *
  * { "servers": { "tracker": { "command": "npx", "args": ["-y", "some-mcp-server"], "env": { "TOKEN": "…" } },
  * "docs": { "url": "https://docs.example/mcp", "headers": { "Authorization": "Bearer …" } } } }
@@ -30,6 +31,8 @@ export type ServiceSettings =
       /** Where it starts, from the project; the project by default. */
       readonly cwd?: string;
       readonly unconfined?: boolean;
+      /** Folders it writes in besides what every command may: `~/…`, or a whole path. */
+      readonly writes?: readonly string[];
       /** Turned off: kept, and not used. */
       readonly off?: true;
     }
@@ -80,6 +83,8 @@ export function serviceFrom(raw: unknown): ServiceSettings | string {
   if (args !== undefined && (!Array.isArray(args) || !args.every(plain))) return 'its arguments are not a list of text';
   const env = raw['env'] ?? raw['environment'];
   if (env !== undefined && (!isMap(env) || !Object.values(env).every(plain))) return 'its variables are not all text';
+  const writes = raw['writes'];
+  if (writes !== undefined && (!Array.isArray(writes) || writes.some((one) => typeof one !== 'string' || one.trim() === ''))) return 'the folders it writes in are not a list of text';
   const all = [...(listed?.slice(1) ?? []), ...((args ?? []) as unknown[]).map(String)];
   return {
     command,
@@ -87,6 +92,7 @@ export function serviceFrom(raw: unknown): ServiceSettings | string {
     ...(env === undefined || Object.keys(env as Raw).length === 0 ? {} : { env: Object.fromEntries(Object.entries(env as Raw).map(([name, value]) => [name, String(value)])) }),
     ...(typeof raw['cwd'] === 'string' ? { cwd: raw['cwd'] } : {}),
     ...(raw['unconfined'] === true ? { unconfined: true } : {}),
+    ...(writes === undefined || writes.length === 0 ? {} : { writes: writes as string[] }),
     ...off,
   };
 }
@@ -122,7 +128,7 @@ function write(path: string, value: unknown): void {
 }
 
 /** What belongs to a command, and to an address: one becoming the other leaves its own behind. */
-const COMMAND = ['command', 'args', 'env', 'environment', 'cwd', 'unconfined'];
+const COMMAND = ['command', 'args', 'env', 'environment', 'cwd', 'unconfined', 'writes'];
 const ADDRESS = ['url', 'httpUrl', 'serverUrl', 'headers', 'oauth'];
 
 /**
@@ -160,7 +166,7 @@ const VARIABLE = /\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
 function eachText(settings: ServiceSettings, change: (text: string) => string): ServiceSettings {
   const all = (map: Readonly<Record<string, string>>): Record<string, string> => Object.fromEntries(Object.entries(map).map(([name, value]) => [name, change(value)]));
   if ('url' in settings) return { ...settings, url: change(settings.url), ...(settings.headers === undefined ? {} : { headers: all(settings.headers) }) };
-  return { ...settings, command: change(settings.command), ...(settings.args === undefined ? {} : { args: settings.args.map(change) }), ...(settings.env === undefined ? {} : { env: all(settings.env) }), ...(settings.cwd === undefined ? {} : { cwd: change(settings.cwd) }) };
+  return { ...settings, command: change(settings.command), ...(settings.args === undefined ? {} : { args: settings.args.map(change) }), ...(settings.env === undefined ? {} : { env: all(settings.env) }), ...(settings.cwd === undefined ? {} : { cwd: change(settings.cwd) }), ...(settings.writes === undefined ? {} : { writes: settings.writes.map(change) }) };
 }
 
 /** The variables of the environment the settings read: `${NAME}`, and `${NAME:-default}`. */
@@ -237,7 +243,8 @@ export function projectServices(folders: readonly string[], home?: Home): Projec
     const off = new Set(home === undefined ? [] : (approvals(home).projects[path]?.off ?? []));
     const services = Object.fromEntries(
       Object.entries(read.services).map(([name, settings]) => {
-        const { unconfined: _unconfined, ...rest } = settings as ServiceSettings & { unconfined?: boolean };
+        // What opens this computer to it is the person's to give, never the repository's.
+        const { unconfined: _unconfined, writes: _writes, ...rest } = settings as ServiceSettings & { unconfined?: boolean; writes?: readonly string[] };
         return [name, (off.has(name) ? { ...rest, off: true } : rest) as ServiceSettings];
       }),
     );

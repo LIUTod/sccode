@@ -13,7 +13,7 @@ import { bwrapArguments, findConfinement, seatbeltProfile, type Confinement } fr
 import { lockOf, type Action, type Ask, type Asking, type Mode } from './lock.ts';
 import { servicePlace } from '@sccode/home/place';
 import type { Rule } from '@sccode/home/store';
-import { CACHES, entries, inside, looking, placesFor, readable, readOnly, real, unlocked, writeVerdict, type Places } from './places.ts';
+import { CACHES, entries, inside, looking, openedTo, placesFor, readable, readOnly, real, unlocked, writeVerdict, type Places } from './places.ts';
 
 const made: string[] = [];
 afterAll(() => {
@@ -138,6 +138,18 @@ describe('the table', () => {
     for (const path of ['browser', 'browser/Default/Cookies', 'browser/Local State']) expect(readable(join(home, path), places), path).toBe(false);
     expect(readable(join(home, 'browser-notes'), places)).toBe(true);
     expect(readable(join(home, 'models.json'), places)).toBe(true);
+  });
+
+  it('folders opened to what one thing runs: those outside, once each; none that is a wall or in one', () => {
+    const { places, project, home, user } = world();
+    const own = join(user, 'its own');
+    const opened = openedTo(places, [own, own, join(project, 'src'), home, join(home, 'keys.json'), join(home, 'sessions', 'x')]);
+    expect(opened.opened).toEqual([real(own)]);
+    expect(writeVerdict(join(own, 'a'), opened)).toBe('writable');
+    expect(writeVerdict(join(own, 'a'), places)).toBe('outside');
+    // Nor one that holds the home: it could be renamed, and the home with it.
+    expect(openedTo(places, [home, dirname(home)])).toBe(places);
+    expect(writeVerdict(join(own, 'a'), readOnly(opened))).toBe('wall');
   });
 });
 

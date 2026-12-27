@@ -111,6 +111,16 @@ describe('outside services', () => {
 });
 
 describe('the services a project’s own file names', () => {
+  it('the folders one writes in besides: kept when they are text, said when they are not; a project cannot open any', () => {
+    const at = home({ servers: { a: { command: 'x', writes: ['~/one', '/two'] }, b: { command: 'x', writes: 'one' }, c: { command: 'x', writes: [] } } });
+    expect(readServices(at)).toEqual({ services: { a: { command: 'x', writes: ['~/one', '/two'] }, c: { command: 'x' } }, problems: { b: 'the folders it writes in are not a list of text' } });
+    changeService(at, 'a', { command: 'x' });
+    expect(readServices(at).services['a']).toEqual({ command: 'x' });
+    const root = folder();
+    writeFileSync(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { a: { command: 'x', writes: ['/two'] } } }));
+    expect(projectServices([root])!.services['a']).toEqual({ command: 'x' });
+  });
+
   it('the nearest .mcp.json from the project up to the repository’s root; never unconfined; its exact content has a mark', () => {
     const root = folder();
     const project = join(root, 'apps', 'web');

@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
+import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 import { withoutWritten } from '@sccode/model/written';
 
@@ -1161,7 +1161,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     folders: () => foldersTo(project),
     files: folder.files,
     lock,
-    confine: (argv) => lock.confinement.wrap(argv, mode === 'read-only' ? readOnly(lock.places) : lock.places),
+    // The folders a service's settings open to it are opened as any folder is: the home's walls stand.
+    confine: (argv, writes) => lock.confinement.wrap(argv, mode === 'read-only' ? readOnly(lock.places) : openedTo(lock.places, writes)),
     now,
     ...env,
     ...(setup.serviceWaitMs === undefined ? {} : { waitMs: setup.serviceWaitMs }),

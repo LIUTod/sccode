@@ -5,14 +5,18 @@
  *
  * The lock holds here too, and the person's rules for every tool. One its server says only reads is allowed; one that
  * says so only by its name (`looksByName`) in ask mode too; any other may change things beyond this computer, so it
- * needs the person's yes (trust lets it, read-only does not). A process is shut in like any command (`confine`), unless
- * the person set it `unconfined`: some need to write their own folders.
+ * needs the person's yes (trust lets it, read-only does not). A process is shut in like any command (`confine`), with
+ * the folders its settings name (`writes`) open to it besides, unless the person set it `unconfined`.
  *
  * It never holds a turn: starting is waited for a moment and goes on meanwhile; a call has a limit; a service that
- * ended is started again when it is next called, and a call that only read is done again once by itself.
+ * ended is started again when it is next called, and a call that only read is done again once by itself. What it says of
+ * how it is used, and what its program printed, are kept for whoever looks: the model, and the person.
  */
 
-import { resolve } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
 import type { Hand, HandResult } from '@sccode/kernel';
 import type { Part } from '@sccode/home/format';
@@ -21,14 +25,14 @@ import { VERSION } from '@sccode/home/identity';
 import { fenced } from './fence.ts';
 import { keep } from './keep.ts';
 import type { Decision, Lock } from './lock/lock.ts';
-import { overEvents, overHttp, overStdio, Trouble, type Auth, type TroubleKind, type Wire } from './mcp-wire.ts';
+import { lastWords, overEvents, overHttp, overStdio, Trouble, type Auth, type TroubleKind, type Wire } from './mcp-wire.ts';
 import { firstOf } from './output.ts';
 import { personsEnvironment, type Environment } from './shell.ts';
 
 export { type Auth, type TroubleKind } from './mcp-wire.ts';
 
 export type ServerSettings =
-  | { readonly command: string; readonly args?: readonly string[]; readonly env?: Readonly<Record<string, string>>; readonly cwd?: string; readonly unconfined?: boolean }
+  | { readonly command: string; readonly args?: readonly string[]; readonly env?: Readonly<Record<string, string>>; readonly cwd?: string; readonly unconfined?: boolean; readonly writes?: readonly string[] }
   | { readonly url: string; readonly headers?: Readonly<Record<string, string>>; /** The older way, over one event stream. */ readonly events?: boolean };
 
 export interface McpSetup {
@@ -45,8 +49,8 @@ export interface McpSetup {
   readonly waitMs?: number;
   /** How long its program stays without a call. */
   readonly restMs?: number;
-  /** Shuts a server process in, as commands are (the lock's table); absent, it starts as it is. */
-  readonly confine?: (argv: readonly string[]) => string[];
+  /** Shuts a server process in, as commands are (the lock's table), with the folders its settings open to it besides; absent, it starts as it is. */
+  readonly confine?: (argv: readonly string[], writes: readonly string[]) => string[];
   /** How HTTP is spoken; the platform's own by default. */
   readonly fetch?: typeof fetch;
   /** The key of a service signed in to. */
@@ -84,6 +88,10 @@ export interface Server {
   offers(): readonly Offer[];
   state(): ServerState;
   why(): Why | undefined;
+  /** How it is used, as it said when it was last connected to. */
+  instructions(): string | undefined;
+  /** The last its program printed besides its answers, now or before it ended; without the keys it was given. */
+  said(): string;
   /** One that failed may be tried again now (it was changed, or signed in to). */
   again(): void;
   /** Its settings are others now: it takes nothing new, and is closed once what it has in hand is over (a call has its time, `callMs`). */
@@ -106,9 +114,17 @@ interface Tool {
 const PROTOCOL = '2025-06-18';
 /** What an address of the older way answers to a request sent straight to it. */
 const OLDER: ReadonlySet<string> = new Set(['400', '404', '405']);
-/** Starting may bring the service from the network first (`npx -y …`). */
-export const START_MS = 120_000;
-export const CALL_MS = 120_000;
+/**
+ * Starting may bring the service from the network first (`npx -y …`, `uvx …`), over a slow line some hundred megabytes:
+ * whoever waits is told how it goes meanwhile (`WAIT_MS`). An address has nothing to bring.
+ */
+export const START_MS = 15 * 60_000;
+const REACH_MS = 120_000;
+/**
+ * Only for a call nobody waits for any more: a picture rendered or a project built takes as long as it takes. A command
+ * that calls one goes on in the background by itself, and can be stopped.
+ */
+export const CALL_MS = 30 * 60_000;
 /** What one caller waits for a start: past it the caller is told, and the start goes on. */
 export const WAIT_MS = 25_000;
 /** One that failed is not tried again for each call of a loop. */
@@ -157,6 +173,18 @@ const within = async <T>(work: Promise<T>, ms: number, signal?: AbortSignal): Pr
   }
 };
 
+/** The name of a variable or a header that holds a key. */
+const HOLDS_KEY = /key|token|secret|passw|auth|credential|cookie/i;
+/** `text` without the keys the service was given: a program may print what it was started with. */
+function withoutKeys(settings: ServerSettings): (text: string) => string {
+  const given = 'url' in settings ? Object.values(settings.headers ?? {}).flatMap((one) => [one, one.replace(/^\w+\s+/, '')]) : Object.entries(settings.env ?? {}).flatMap(([name, value]) => (HOLDS_KEY.test(name) ? [value] : []));
+  const keys = [...new Set(given)].filter((one) => one.length >= 6).sort((a, b) => b.length - a.length);
+  return (text) => keys.reduce((rest, key) => rest.replaceAll(key, '•••'), text);
+}
+
+/** `~/…` as a whole path, from the person's folder. */
+const fromHome = (path: string, env: Environment): string => (/^~(?=[\\/]|$)/.test(path) ? join(env['HOME'] ?? env['USERPROFILE'] ?? homedir(), path.slice(1)) : path);
+
 const EXTENSIONS: Readonly<Record<string, string>> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'audio/wav': '.wav', 'audio/mpeg': '.mp3', 'audio/ogg': '.ogg', 'application/pdf': '.pdf', 'application/json': '.json', 'text/plain': '.txt', 'text/html': '.html', 'text/csv': '.csv' };
 
 interface Content {
@@ -183,7 +211,7 @@ function dataOf(result: { readonly content?: readonly Content[]; readonly struct
 }
 
 export function connectServer(name: string, settings: ServerSettings, setup: McpSetup): Server {
-  const startMs = setup.startMs ?? START_MS;
+  const startMs = setup.startMs ?? ('url' in settings ? REACH_MS : START_MS);
   const callMs = setup.callMs ?? CALL_MS;
   const waitMs = setup.waitMs ?? WAIT_MS;
   const restMs = setup.restMs ?? REST_MS;
@@ -200,6 +228,11 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
   let trouble: Why | undefined;
   let failed: number | undefined;
   let offered: readonly Offer[] = [];
+  let instructions: string | undefined;
+  /** What the life now, or the last one, printed. */
+  let printed: () => string = () => '';
+  const clean = withoutKeys(settings);
+  const said = (): string => clean(stripVTControlCharacters(printed())).trim();
   let closed = false;
   /** It is to end once nothing is under way, and who is told then. */
   let retired: (() => void) | undefined;
@@ -224,9 +257,9 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
   };
 
   const whyOf = (error: unknown): Why => {
-    const { message } = error as Error;
+    const message = clean((error as Error).message);
     if (!(error instanceof Trouble)) return { kind: 'failed', text: `${name} could not be reached: ${message}`, detail: message };
-    return { kind: error.kind, text: error.kind === 'ended' ? `${name} ended: ${message}` : error.kind === 'too-long' ? `${name} sent ${message}, and the connection was ended` : `${name} could not be reached: ${message}`, ...(error.detail === undefined ? {} : { detail: error.detail }) };
+    return { kind: error.kind, text: error.kind === 'ended' ? `${name} ended: ${message}` : error.kind === 'too-long' ? `${name} sent ${message}, and the connection was ended` : `${name} could not be reached: ${message}`, ...(error.detail === undefined ? {} : { detail: clean(error.detail) }) };
   };
 
   const open = async (mine: Life, older = false): Promise<Wire> => {
@@ -247,7 +280,11 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
       return settings.events === true || older ? overEvents(http, startMs, ended, told) : overHttp(http);
     }
     const env = { ...(setup.env ?? (await personsEnvironment())), ...(settings.env ?? {}) };
-    return overStdio({ command: settings.command, args: settings.args, env, cwd: settings.cwd === undefined ? setup.cwd : resolve(setup.cwd, settings.cwd), confine: settings.unconfined === true ? undefined : setup.confine }, ended, told);
+    const writes = (settings.writes ?? []).map((path) => resolve(setup.cwd, fromHome(path, env)));
+    // Made before it starts: a folder that is not there cannot be opened to what is shut in (Linux).
+    for (const path of writes) mkdirSync(path, { recursive: true });
+    const { confine } = setup;
+    return overStdio({ command: settings.command, args: settings.args, env, cwd: settings.cwd === undefined ? setup.cwd : resolve(setup.cwd, settings.cwd), confine: settings.unconfined === true || confine === undefined ? undefined : (argv) => confine(argv, writes) }, ended, told);
   };
 
   const listed = async (wire: Wire): Promise<readonly Hand[]> => {
@@ -278,12 +315,13 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
       try {
         let wire = await open(mine);
         mine.wire = wire;
+        printed = wire.said;
         if (life !== mine) {
           wire.close();
           return undefined;
         }
         const greet = (): Promise<unknown> => wire.request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'sccode', version: VERSION } }, startMs);
-        let hello: { protocolVersion?: unknown } | undefined;
+        let hello: { protocolVersion?: unknown; instructions?: unknown } | undefined;
         try {
           hello = (await greet()) as typeof hello;
         } catch (error) {
@@ -300,6 +338,7 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
           hello = (await greet()) as typeof hello;
         }
         if (typeof hello?.protocolVersion === 'string') wire.agreed(hello.protocolVersion);
+        instructions = typeof hello?.instructions === 'string' && hello.instructions.trim() !== '' ? hello.instructions.trim() : undefined;
         wire.notify('notifications/initialized');
         const hands = await listed(wire);
         mine.connected = true;
@@ -337,8 +376,9 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
   };
 
   const why = (): Why | undefined => {
-    if (life !== undefined && !life.connected) return { kind: 'starting', text: `${name} is still starting (${String(Math.round((performance.now() - life.began) / 1000))} s so far)` };
-    return trouble;
+    if (life === undefined || life.connected) return trouble;
+    const last = lastWords(said());
+    return { kind: 'starting', text: `${name} is still starting (${String(Math.round((performance.now() - life.began) / 1000))} s so far${last === '' ? '' : `; its last words: ${last}`})`, ...(last === '' ? {} : { detail: last }) };
   };
 
   /** One request to it, started if it is not there. */
@@ -390,11 +430,12 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
           })) ?? {}) as typeof result;
         } catch (error) {
           if (ctx.signal.aborted) return { ok: false, text: `${name}: stopped.` };
-          if (!(error instanceof Trouble)) return { ok: false, text: `${name} failed: ${(error as Error).message}` };
-          if (error.kind === 'ended') return { ok: false, text: `${name} ended while it ran ${tool.name} (${error.message}): ${readsOnly ? 'twice, the second time after it was started again' : 'whether it was done is not known'}. It is started again when it is next called.` };
-          if (error.kind === 'too-long') return { ok: false, text: `${name} sent ${error.message} while ${tool.name} ran, and the connection was ended${readsOnly ? '' : ': whether it was done is not known'}.` };
-          if (error.kind === 'slow') return { ok: false, text: `${name} gave ${error.message.replace('no answer', `no answer to ${tool.name}`)}; it was told to stop.` };
-          return { ok: false, text: error.kind === 'starting' ? `Not called: ${error.message}` : whyOf(error).text };
+          const message = clean((error as Error).message);
+          if (!(error instanceof Trouble)) return { ok: false, text: `${name} failed: ${message}` };
+          if (error.kind === 'ended') return { ok: false, text: `${name} ended while it ran ${tool.name} (${message}): ${readsOnly ? 'twice, the second time after it was started again' : 'whether it was done is not known'}. It is started again when it is next called.` };
+          if (error.kind === 'too-long') return { ok: false, text: `${name} sent ${message} while ${tool.name} ran, and the connection was ended${readsOnly ? '' : ': whether it was done is not known'}.` };
+          if (error.kind === 'slow') return { ok: false, text: `${name} gave ${message.replace('no answer', `no answer to ${tool.name}`)}; it was told to stop.` };
+          return { ok: false, text: error.kind === 'starting' ? `Not called: ${message}` : whyOf(error).text };
         }
         const words: string[] = [];
         const kept: string[] = [];
@@ -431,6 +472,8 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
       return mine === undefined ? [] : ((await within(mine.ready, wait)) ?? []);
     },
     offers: () => offered,
+    instructions: () => instructions,
+    said,
     state: () => (life !== undefined ? (life.connected ? 'connected' : 'starting') : trouble === undefined ? 'idle' : trouble.kind === 'sign-in' ? 'sign-in' : 'failed'),
     why,
     again() {

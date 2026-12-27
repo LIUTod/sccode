@@ -17,7 +17,7 @@ import {
   approvalOf, approveServices, changeService, expandService, joinLine, pastedServices, projectServices, readServices, readSignIn, rulesNow, setProjectService, splitLine, writeSignIn,
   type Home, type ProjectServices, type Rule, type Services, type ServiceSettings,
 } from '@sccode/home/store';
-import { connectServer, endTogether, lockOf, personsEnvironment, placesFor, ruling, signIn, SignInTrouble, signOut, START_MS, type Confinement, type Environment, type Offer, type Server, type SignInKind, type TroubleKind } from '@sccode/hands';
+import { connectServer, endTogether, lockOf, personsEnvironment, openedTo, placesFor, ruling, signIn, SignInTrouble, signOut, START_MS, type Confinement, type Environment, type Offer, type Server, type SignInKind, type TroubleKind } from '@sccode/hands';
 
 import { keysOf, namedInCode, projectServiceName, whatItStarts, type ServiceNow } from './services.ts';
 
@@ -48,7 +48,7 @@ export interface ServiceView {
   readonly project?: true;
   /** What it runs, or where it is. */
   readonly line: string;
-  readonly command?: { readonly command: string; readonly args: string; readonly cwd?: string; readonly unconfined?: true };
+  readonly command?: { readonly command: string; readonly args: string; readonly cwd?: string; readonly unconfined?: true; readonly writes?: readonly string[] };
   readonly address?: { readonly url: string; readonly events?: true; readonly client?: string; readonly scope?: string };
   readonly keys: readonly ServiceKey[];
   /**
@@ -78,7 +78,7 @@ export interface ServiceList {
 
 /** One as the person writes it. A key given as text is kept, given as null goes, not named stays as it is. */
 export type ServiceEdit =
-  | { readonly command: string; readonly args: string; readonly cwd?: string; readonly unconfined?: boolean; readonly env: Readonly<Record<string, string | null>> }
+  | { readonly command: string; readonly args: string; readonly cwd?: string; readonly unconfined?: boolean; /** The folders it writes in besides; not given, they stay as they are. */ readonly writes?: readonly string[]; readonly env: Readonly<Record<string, string | null>> }
   | { readonly url: string; readonly events?: boolean; readonly headers: Readonly<Record<string, string | null>>; readonly client?: { readonly id?: string; readonly secret?: string; readonly scope?: string } };
 
 export interface ServiceTested {
@@ -259,7 +259,7 @@ export function openConnections(setup: ConnectSetup): Connections {
       line: lineOf(settings),
       ...('url' in settings
         ? { address: { url: settings.url, ...(settings.events === undefined ? {} : { events: settings.events }), ...(settings.oauth?.clientId === undefined ? {} : { client: settings.oauth.clientId }), ...(settings.oauth?.scope === undefined ? {} : { scope: settings.oauth.scope }) } }
-        : { command: { command: settings.command, args: joinLine(settings.args ?? []), ...(settings.cwd === undefined ? {} : { cwd: settings.cwd }), ...(settings.unconfined === true ? { unconfined: true } : {}) } }),
+        : { command: { command: settings.command, args: joinLine(settings.args ?? []), ...(settings.cwd === undefined ? {} : { cwd: settings.cwd }), ...(settings.unconfined === true ? { unconfined: true } : {}), ...(settings.writes === undefined ? {} : { writes: settings.writes }) } }),
       keys: keysIn(settings),
       state,
       ...(why === undefined ? {} : { why }),
@@ -289,9 +289,11 @@ export function openConnections(setup: ConnectSetup): Connections {
     const [command, ...first] = service.args.trim() === '' && /\s/.test(service.command.trim()) ? splitLine(service.command) : [service.command.trim()];
     if (command === undefined || command === '') throw new ServiceRefused('command');
     const args = [...first, ...splitLine(service.args)];
-    const env = keys(service.env, before !== undefined && 'command' in before ? before.env : undefined);
+    const had = before !== undefined && 'command' in before ? before : undefined;
+    const env = keys(service.env, had?.env);
+    const writes = (service.writes ?? had?.writes ?? []).map((one) => one.trim()).filter((one) => one !== '');
     const cwd = service.cwd?.trim();
-    return { command, ...(args.length === 0 ? {} : { args }), ...(Object.keys(env).length === 0 ? {} : { env }), ...(cwd === undefined || cwd === '' ? {} : { cwd }), ...(service.unconfined === true ? { unconfined: true } : {}) };
+    return { command, ...(args.length === 0 ? {} : { args }), ...(Object.keys(env).length === 0 ? {} : { env }), ...(cwd === undefined || cwd === '' ? {} : { cwd }), ...(service.unconfined === true ? { unconfined: true } : {}), ...(writes.length === 0 ? {} : { writes }) };
   };
 
   /** Starts it as a session would, in the project or an empty folder, and asks for its tools. */
@@ -308,7 +310,7 @@ export function openConnections(setup: ConnectSetup): Connections {
       cwd: project ?? own!,
       files: own ?? home.derived,
       env,
-      confine: (argv) => setup.confinement.wrap(argv, places),
+      confine: (argv, writes) => setup.confinement.wrap(argv, openedTo(places, writes)),
       ...(setup.fetch === undefined ? {} : { fetch: setup.fetch }),
       ...('url' in filled ? { auth: keysOf(home, filled.url, setup.fetch) } : {}),
     });

@@ -13,7 +13,7 @@ import { basename, dirname } from 'node:path';
 
 import type { ToolDeclaration } from '@sccode/home/format';
 import { approvalOf, approveServices, expandService, projectServices, readServices, readSignIn, variablesIn, writeSignIn, type Home, type ProjectServices, type Services, type ServiceSettings } from '@sccode/home/store';
-import { callable, connectServer, endTogether, personsEnvironment, withGrant, type Auth, type Environment, type Lock, type Offer, type Server, type ServerState, type Why } from '@sccode/hands';
+import { callable, connectServer, endTogether, fenced, personsEnvironment, withGrant, type Auth, type Environment, type Lock, type Offer, type Server, type ServerState, type Why } from '@sccode/hands';
 import type { Hand } from '@sccode/kernel';
 
 export interface ServicesSetup {
@@ -23,7 +23,8 @@ export interface ServicesSetup {
   readonly folders: () => readonly string[];
   readonly files: string;
   readonly lock: Lock;
-  readonly confine: (argv: readonly string[]) => string[];
+  /** `writes`: the folders a service's settings open to it besides. */
+  readonly confine: (argv: readonly string[], writes: readonly string[]) => string[];
   readonly now: () => Date;
   readonly env?: Environment;
   readonly fetch?: typeof fetch;
@@ -253,7 +254,9 @@ export function openServices(setup: ServicesSetup): SessionServices {
         if (replaced.has(server)) return its(key, all().known.get(key));
         const why = tools.length > 0 ? undefined : server.why();
         if (why !== undefined) return [line(`mcp.${key}.*`, why.kind === 'starting' ? why.text : `not there: ${why.text}`)];
-        return tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
+        // How it is used, in its own words, before its tools: once, where this one was asked for.
+        const says = key === wanted && (tool ?? '') === '' ? server.instructions() : undefined;
+        return [...(says === undefined ? [] : [line(`mcp.${key}.*`, `how it is used, as it says itself. ${fenced(`the outside service ${one.name}`, says)}`)]), ...tools.map(({ name, description, parameters }) => ({ name, description, parameters }))];
       };
       const found = await Promise.all(chosen.map(([key, one]) => its(key, one)));
       return [...found.flat().filter((entry) => beginning === undefined || entry.name.startsWith(beginning) || entry.name.endsWith('.*')), ...(problem === undefined || beginning !== undefined ? [] : [line('mcp.*', `some of the person's outside services cannot be used: ${problem}`)])];

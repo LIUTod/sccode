@@ -64,6 +64,8 @@ export interface Wire {
   notify(method: string, params?: Record<string, unknown>): void;
   /** The protocol's version both sides speak, once agreed. */
   agreed(version: string): void;
+  /** The last its program printed besides its messages: what it is doing, or what went wrong. None of an address. */
+  said(): string;
   close(): void;
 }
 
@@ -259,6 +261,7 @@ export function overStdio(settings: StdioSettings, ended: (trouble: Trouble) => 
       if (child.stdin?.writable === true) child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method, ...(params === undefined ? {} : { params }) })}\n`);
     },
     agreed: () => undefined,
+    said: () => stderr,
     close() {
       if (closing || gone) return;
       closing = true;
@@ -424,6 +427,7 @@ export function overHttp(settings: HttpSettings): Wire {
       }
     },
     notify: (method, params) => tell({ method, ...(params === undefined ? {} : { params }) }),
+    said: () => '',
     agreed(spoken) {
       version = spoken;
     },
@@ -496,6 +500,7 @@ export async function overEvents(settings: HttpSettings, ms: number, ended: (tro
     request: channel.request,
     notify: (method, params) => post({ method, ...(params === undefined ? {} : { params }) }),
     agreed: () => undefined,
+    said: () => '',
     close() {
       closing = true;
       stop.abort();

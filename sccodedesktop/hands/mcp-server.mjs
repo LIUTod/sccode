@@ -2,6 +2,7 @@
 // and the ways one goes wrong. No network, nothing kept.
 // FAKE_DELAY=<ms> answers the handshake late FAKE_BROKEN=<words> ends at once, saying them on stderr
 // FAKE_BROKEN_HEX=<bytes> the same, in bytes that need not be UTF-8
+// FAKE_SAYS=<words> how it says it is used FAKE_LOUD=<words> said on stderr as it starts, which it does all the same
 // FAKE_IDS=text gives a request's id back as text
 // FAKE_TOOLS=alike two whose names have no letter in them that code writes FAKE_TOOLS=few three plain tools only
 // FAKE_TOOLS=hold one that answers once there is a file `go` in the notes' folder FAKE_NOTES=<folder> where it writes what it was told to stop
@@ -19,6 +20,7 @@ if (env.FAKE_BROKEN) {
   process.stderr.write(`${env.FAKE_BROKEN}\n`);
   process.exit(1);
 }
+if (env.FAKE_LOUD) process.stderr.write(`${env.FAKE_LOUD}\n`);
 const notes = env.FAKE_NOTES ?? process.cwd();
 const out = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message, ...(env.FAKE_IDS === 'text' && typeof message.id === 'number' ? { id: String(message.id) } : {}) })}\n`);
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]).toString('base64');
@@ -62,7 +64,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     initializing = message.id;
     setTimeout(() => out({ id: 'from-server', method: 'roots/list', params: {} }), Number(env.FAKE_DELAY ?? 0));
   } else if (message.id === 'from-server') {
-    out({ id: initializing, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1' } } });
+    out({ id: initializing, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1' }, ...(env.FAKE_SAYS ? { instructions: env.FAKE_SAYS } : {}) } });
   } else if (message.method === 'tools/list') {
     if (env.FAKE_TOOLS === 'few') answer({ tools: FEW });
     else if (env.FAKE_TOOLS === 'alike') answer({ tools: ALIKE });

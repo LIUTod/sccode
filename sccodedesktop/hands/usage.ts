@@ -42,7 +42,7 @@ export function signatureOf(entry: ToolDeclaration): string {
   return names.length === 0 ? entry.name : `${entry.name} {${names.join(', ')}}`;
 }
 
-/** Not an entry but a word about some (`mcp.tracker.*`: an outside service that is not there, and why). */
+/** Not an entry but a word about some (`mcp.tracker.*`: an outside service that is not there, and why; or how it is used). */
 const isWord = (entry: ToolDeclaration): boolean => entry.name.endsWith('.*');
 
 const firstSentence = (text: string): string => {
@@ -85,7 +85,8 @@ export function listed(entries: readonly ToolDeclaration[], which?: string): str
   const named = all ? entries : matching(entries, which);
   if (!all && named.length === 0) return `There is nothing called ${which}; there is: ${entries.map((entry) => entry.name).join(', ')}.`;
   if (!all && named.length === 1) return usageOf(named[0]!);
-  return [...named.map(listedAs), '', `sccode list <one of these names> says how to call it${all ? "; sccode call <name> '<json arguments>' calls it" : ''}.`].join('\n');
+  // Asked for some by name, what is said of them is said whole.
+  return [...named.map((entry) => (!all && isWord(entry) ? usageOf(entry) : listedAs(entry))), '', `sccode list <one of these names> says how to call it${all ? "; sccode call <name> '<json arguments>' calls it" : ''}.`].join('\n');
 }
 
 const kindOfValue = (value: unknown): string => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value);

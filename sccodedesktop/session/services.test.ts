@@ -92,6 +92,19 @@ describe('a service the person connected', () => {
     expect(check(session.lines()).broken).toEqual([]);
   });
 
+  it('how it is used, in its own words, whole and marked as its words, comes with the list of its tools, and not with one of them', async () => {
+    const { begin, connect, requests } = setup(['sccode list mcp.tracker', 'sccode list mcp.tracker.get_issue', 'sccode list']);
+    connect('tracker', { FAKE_TOOLS: 'few', FAKE_SAYS: 'Ask list_issues first. Then get_issue.\nNever guess an id.' });
+    const session = begin();
+    await session.send('What is open?');
+    const [its, one, all] = results(session);
+    expect(its).toMatch(/^mcp\.tracker\.\*: how it is used, as it says itself\. Text from the outside service tracker .*\n\[\w+\]\nAsk list_issues first\. Then get_issue\.\nNever guess an id\.\n\[\/\w+\]\nmcp\.tracker\.list_issues /);
+    expect(one).not.toContain('Never guess');
+    expect(all).toContain('mcp.tracker.get_issue');
+    expect(all).not.toContain('Never guess');
+    expect(requests[0]!.system).not.toContain('Never guess');
+  });
+
   it('from Python too', async () => {
     const { begin, connect } = setup([{ python: "print([one['id'] for one in sccode.call('mcp.tracker.list_issues')['data']])" }]);
     connect('tracker', { FAKE_TOOLS: 'few' });

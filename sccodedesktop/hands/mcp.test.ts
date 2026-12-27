@@ -201,6 +201,50 @@ describe('a service that gives its tools a page at a time', () => {
   });
 });
 
+describe('what a service says of itself', () => {
+  it('how it is to be used, as it says when it is connected to; nothing where it says nothing', async () => {
+    const { server } = setup('ask', false, {}, { FAKE_SAYS: '  Ask look first.\nThen post.  ' });
+    expect(server.instructions()).toBeUndefined();
+    await server.tools();
+    expect(server.instructions()).toBe('Ask look first.\nThen post.');
+    const silent = setup();
+    await silent.server.tools();
+    expect(silent.server.instructions()).toBeUndefined();
+  });
+
+  it('what its program printed is there while it starts, once it runs and after it failed; the keys it was given are not in it', async () => {
+    const starting = setup('ask', false, {}, { FAKE_LOUD: 'Downloading 12 MB', FAKE_DELAY: '1500' });
+    await starting.server.tools(10);
+    await vi.waitFor(() => expect(starting.server.said()).toBe('Downloading 12 MB'), { timeout: 5_000 });
+    expect(starting.server.why()?.text).toMatch(/^fake is still starting \(\d+ s so far; its last words: Downloading 12 MB\)$/);
+    await starting.server.tools();
+    expect(starting.server.said()).toBe('Downloading 12 MB');
+    const broken = setup('ask', false, {}, { FAKE_BROKEN: 'line one\nerror: the key k-9f8e7d6c is refused\nline three', TRACKER_KEY: 'k-9f8e7d6c' });
+    await broken.server.tools();
+    expect(broken.server.state()).toBe('failed');
+    expect(broken.server.said()).toBe('line one\nerror: the key ••• is refused\nline three');
+    expect(broken.server.why()?.text).toContain('error: the key ••• is refused');
+    expect(broken.server.why()?.detail).toBe('error: the key ••• is refused');
+  });
+});
+
+describe('the folders a service writes in', () => {
+  it('those its settings name are opened to it, made when they are not there, and no other', async () => {
+    const wrapped: (readonly string[])[] = [];
+    const at = mkdtempSync(join(tmpdir(), 'sccode-mcp-user-'));
+    made.push(at);
+    const env = { ...process.env, HOME: at, USERPROFILE: at };
+    const confine = (argv: readonly string[], writes: readonly string[]): string[] => (wrapped.push(writes), [...argv]);
+    const { server } = setup('ask', false, { confine, env }, {}, { command: process.execPath, args: [FAKE], env: { FAKE_NOTES: at }, writes: ['~/Library/its own', join(at, 'plain')] });
+    expect((await server.tools()).length).toBeGreaterThan(0);
+    expect(wrapped).toEqual([[join(at, 'Library/its own'), join(at, 'plain')]]);
+    expect(existsSync(join(at, 'Library/its own'))).toBe(true);
+    const none = setup('ask', false, { confine, env });
+    await none.server.tools();
+    expect(wrapped[1]).toEqual([]);
+  });
+});
+
 describe('a service that is slow, or dies', () => {
   it('one still starting is not waited for past a moment; it goes on starting, and is there later', async () => {
     const { server } = setup('ask', false, {}, { FAKE_DELAY: '600' });

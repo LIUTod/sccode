@@ -228,6 +228,12 @@ export function writeVerdict(path: string, places: Places): Kind | 'outside' {
   return verdict;
 }
 
+/** The table with `folders` opened to what it is for besides; not one that is a wall, or in one. */
+export function openedTo(places: Places, folders: readonly string[]): Places {
+  const opened = [...new Set(folders.map(real))].filter((path) => writeVerdict(path, places) === 'outside');
+  return opened.length === 0 ? places : { ...places, opened: [...(places.opened ?? []), ...opened] };
+}
+
 /** The table while read-only: scratch only; the work joins the walls. */
 export function readOnly(places: Places): Places {
   const { opened = [], ...rest } = places;
