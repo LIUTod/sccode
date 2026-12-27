@@ -131,7 +131,7 @@ async function listed(step: Walk['step']): Promise<void> {
     ['tasks-on-said', () => /\d\d:\d\d · /.test(named('夜间测试')?.querySelector('small')?.textContent ?? '') && document.querySelector(`[data-ahead="${nightly ?? ''}"] .task-axis i`) !== null && /后|即将/.test(document.querySelector<HTMLElement>(`[data-ahead="${nightly ?? ''}"] .task-when-next`)?.title ?? '')],
     ['tasks-days', () => same(lefts('.days')) && all('.days svg').every((one) => Math.round(one.getBoundingClientRect().width) === 191) && /5 次已完成|次已完成/.test(past(nightly)?.querySelector('.days')?.getAttribute('aria-label') ?? '')],
     ['tasks-went', () => /已完成$/.test(past(nightly)?.querySelector('small')?.textContent ?? '')],
-    ['tasks-aligned', () => aligned('.panel')],
+    ['tasks-aligned', () => lined()],
     // Each task is pressed in the list and in both of the tables.
     ['tasks-plain', () => plain('tasks, list', 30)],
   ]);
@@ -146,20 +146,20 @@ async function listed(step: Walk['step']): Promise<void> {
   setPrefs({ theme: 'light' });
   await step('tasks-list-light', [['tasks-arrows', () => second && last && first]]);
   await sizeTo(1440, 860);
-  await step('tasks-list-1440', [['tasks-aligned', () => aligned('.panel')]]);
+  await step('tasks-list-1440', [['tasks-aligned', () => lined()]]);
   actions.toggleFull();
   await pause(300);
-  await step('tasks-full', [['tasks-aligned', () => aligned('.panel')]]);
+  await step('tasks-full', [['tasks-aligned', () => lined()]]);
   actions.toggleFull();
   await pause(300);
   // Too narrow for both: the list, then what was pressed, and the way back.
   await sizeTo(480);
   const alone = !present('.task-past') || document.querySelector('.task-past')?.checkVisibility() === false;
-  await step('tasks-list-480', [['tasks-480-in', () => alone && whole480()], ['tasks-aligned', () => aligned('.panel')]]);
+  await step('tasks-list-480', [['tasks-480-in', () => alone && whole480()], ['tasks-aligned', () => lined()]]);
   document.querySelector<HTMLElement>('.ext-row')?.focus();
   click('.ext-row');
   await until(() => document.querySelector('.task-past')?.checkVisibility() === true, 3000);
-  await step('tasks-all-480', [['tasks-480-in', () => fits() && document.querySelector('[data-act="back"]')?.checkVisibility() === true], ['tasks-aligned', () => aligned('.panel')]]);
+  await step('tasks-all-480', [['tasks-480-in', () => fits() && document.querySelector('[data-act="back"]')?.checkVisibility() === true], ['tasks-aligned', () => lined()]]);
   escape(document.querySelector('.sectioned-page'));
   await until(() => document.querySelector('.ext-list')?.checkVisibility() === true, 3000);
   await pause(100);
@@ -177,7 +177,7 @@ async function listed(step: Walk['step']): Promise<void> {
   await pause(300);
   await step('tasks-list-en', [
     ['tasks-en-in', () => fits() && /2 need attention/.test(words('.sectioned-page'))],
-    ['tasks-aligned', () => aligned('.panel')],
+    ['tasks-aligned', () => lined()],
   ]);
   setPrefs({ language: 'zh', backLight: NO_BACKING, backDark: NO_BACKING });
   await pause(300);
@@ -196,7 +196,7 @@ async function listed(step: Walk['step']): Promise<void> {
   await step('task-one', [
     ['says-holds', () => holds('a task, Chinese')],
     ['task-one-said', () => /^每 4 小时.*在.+中运行，权限自动，每次最多8 万 token。$/.test(says()) && /下次运行.*(后|即将)/.test(words('[data-next]')) && /需要批准的操作不执行/.test(words('.task-alone'))],
-    ['task-one-aligned', () => aligned('.panel')],
+    ['task-one-aligned', () => lined()],
     ['task-one-plain', () => plain('tasks, one', 20)],
   ]);
   click('.task-switch .switch');
@@ -221,7 +221,7 @@ async function listed(step: Walk['step']): Promise<void> {
   await step('task-failed', [
     ['task-failed-said', () => /失败：仓库拒绝访问/.test(words('.task-call > .bad')) && /重新运行/.test(words('.task-call')) && /查看会话/.test(words('.task-call')) && document.querySelector('.task-acts [data-act="run"]') === null],
     ['task-failed-ground', plainGround],
-    ['task-one-aligned', () => aligned('.panel')],
+    ['task-one-aligned', () => lined()],
   ]);
   // Seen as it is drawn: the run may be over before the next look.
   let stayed = false;
@@ -246,6 +246,9 @@ const whole480 = (): boolean => {
   return list !== null && box !== undefined && list.scrollWidth <= list.clientWidth && box.left >= 0 && box.right <= innerWidth + 0.5;
 };
 
+/** Nothing is nearly in line. The words of the sentence are running text: each ends where its line happens to, by how long the project's name is. */
+const lined = (): boolean =>
+  aligned('.panel', all('.sentence [data-word]').flatMap((one) => ((name) => (name === '' ? [] : [`right: “${name}: `]))((one.getAttribute('aria-label') ?? '').split(': ')[0]!)));
 /** The keys leave a field: for another part of the page, or only because the whole window loses them, which leaves it the one in hand. */
 function leave(field: string, how: 'page' | 'window'): void {
   const its = document.querySelector<HTMLElement>(field);
@@ -436,7 +439,7 @@ async function one(step: Walk['step']): Promise<void> {
   await until(() => all('.runs .run').length > 5, 3000);
   await step('task-runs', [
     ['task-runs-said', () => along && /近 30 天：.*次已完成，1 次失败，1 次错过/.test(words('.part-head > p')) && /测试全部通过/.test(words('.runs .run')) && all('.runs .run .time.r').some((one) => /38\.4k|3\.8 万/.test(one.textContent ?? ''))],
-    ['task-one-aligned', () => aligned('.panel')],
+    ['task-one-aligned', () => lined()],
     ['task-late', () => all('.runs .run').some((one) => /错过：sccode 未运行，已超过 14 小时/.test(one.textContent ?? ''))],
   ]);
 
@@ -528,9 +531,9 @@ async function one(step: Walk['step']): Promise<void> {
 
   setPrefs({ theme: 'light' });
   await sizeTo(1440, 860);
-  await step('task-1440', [['task-one-aligned', () => aligned('.panel')]]);
+  await step('task-1440', [['task-one-aligned', () => lined()]]);
   await sizeTo(480);
-  await step('task-480', [['form-in', () => fits()], ['task-one-aligned', () => aligned('.panel')]]);
+  await step('task-480', [['form-in', () => fits()], ['task-one-aligned', () => lined()]]);
   await sizeTo(380);
   setPrefs({ language: 'en' });
   await pause(300);
@@ -539,7 +542,7 @@ async function one(step: Walk['step']): Promise<void> {
   setPrefs({ backLight: dusk, backDark: dusk });
   await until(() => wallState.get().shown, 4000);
   await pause(300);
-  await step('task-en', [['form-in', () => fits()], ['says-holds', () => holds('a task, English')], ['task-one-aligned', () => aligned('.panel')]]);
+  await step('task-en', [['form-in', () => fits()], ['says-holds', () => holds('a task, English')], ['task-one-aligned', () => lined()]]);
   await open('when');
   await until(() => /Next/.test(words('.task-next-times')), 3000);
   await step('task-when-en', [['form-in', () => fits()]]);
@@ -558,7 +561,7 @@ async function written(step: Walk['step']): Promise<void> {
     ['says-holds', () => holds('a new one, Chinese')],
     ['form-sentence', () => ['when', 'project', 'mode', 'budget'].every((name) => word(name) !== null) && /^每天 .*在.+中运行，权限自动，每次最多20 万 token。$/.test(says())],
     ['form-alone', () => /需要批准的操作不执行/.test(words('.task-alone')) && seen(document.querySelector('[data-act="save"]')) && words('[data-act="save"]') === '创建任务' && document.activeElement?.tagName === 'TEXTAREA'],
-    ['form-aligned', () => aligned('.panel')],
+    ['form-aligned', () => lined()],
     ['form-plain', () => plain('tasks, form')],
   ]);
   submit();
@@ -609,13 +612,13 @@ async function written(step: Walk['step']): Promise<void> {
   await step('form-unsaved', [['form-unsaved-said', () => words('.page-foot').includes('未能保存：没有访问权限') && document.querySelector<HTMLTextAreaElement>('.task-form textarea')?.value === '检查文档里的链接，列出失效的。' && !document.querySelector<HTMLButtonElement>('[data-act="save"]')!.disabled]]);
   setPrefs({ theme: 'light' });
   await sizeTo(480);
-  await step('form-480', [['form-in', () => fits() && seen(document.querySelector('[data-act="save"]'))], ['form-aligned', () => aligned('.panel')]]);
+  await step('form-480', [['form-in', () => fits() && seen(document.querySelector('[data-act="save"]'))], ['form-aligned', () => lined()]]);
   await sizeTo(380);
   setPrefs({ theme: 'dark', language: 'en' });
   await pause(300);
   await step('form-380-en', [['form-in', () => fits()]]);
   await sizeTo();
-  await step('form-en', [['form-in', () => fits()], ['says-holds', () => holds('a new one, English')], ['form-aligned', () => aligned('.panel')]]);
+  await step('form-en', [['form-in', () => fits()], ['says-holds', () => holds('a new one, English')], ['form-aligned', () => lined()]]);
   setPrefs({ language: 'zh' });
   await pause(200);
   submit();
@@ -753,11 +756,11 @@ async function seldom(step: Walk['step']): Promise<void> {
   await step('tasks-goals', [
     ['task-by-hand', () => byHand && chooses],
     ['tasks-goals-said', () => /暂停|继续/.test(words('.task-acts')) && /打开会话/.test(words('.task-acts')) && /受阻/.test(words('.task-facts')) && words('.task-call') !== '' && /^受阻 · .*project/.test(words('[data-goal] small'))],
-    ['tasks-aligned', () => aligned('.panel')],
+    ['tasks-aligned', () => lined()],
   ]);
   setPrefs({ theme: 'light' });
   await sizeTo(480);
-  await step('tasks-goal-480', [['tasks-480-in', () => fits()], ['tasks-aligned', () => aligned('.panel')]]);
+  await step('tasks-goal-480', [['tasks-480-in', () => fits()], ['tasks-aligned', () => lined()]]);
   setPrefs({ theme: 'dark' });
   await sizeTo();
 
