@@ -69,7 +69,7 @@ export function Handled({ of, title }: { readonly of: string; readonly title: st
   );
 }
 
-const OpenSession = ({ id, plain = false }: { readonly id: string; readonly plain?: boolean }) => (
+export const OpenSession = ({ id, plain = false }: { readonly id: string; readonly plain?: boolean }) => (
   <button type="button" className={`btn small ${plain ? 'plain' : 'quiet'}`} data-act="session" disabled={id === ''} onClick={() => void actions.open(id)}>
     {t('打开会话')}
   </button>

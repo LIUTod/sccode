@@ -72,8 +72,9 @@ export const walk: AreaWalk = {
     'skill-broken': '沒有 description 的寫明原因',
     'extend-skill-open': '展開一個：說明的開頭、腳本、打開文件夾',
     'skill-start': '有說明的開頭和腳本名',
+    'extend-skill-broken': '壞的一個：原因，可以交給 sccode 修復',
     'extend-skill-off': '停用一個：整行變淡，寫「已停用」',
-    'skill-off': '寫著已停用，宿主也這麼說', 'skill-useless': '壞的那個寫明原因，沒有開關', 'skill-where': '共用的那個寫著所在的文件夾',
+    'skill-off': '寫著已停用，宿主也這麼說', 'skill-useless': '壞的那個寫明原因，沒有開關', 'skill-handled': '交給 sccode 時前面的會話沒換，結束後可以打開那個會話，也可以再交一次', 'skill-where': '共用的那個寫著所在的文件夾',
     'skill-on': '再點一次，又在用',
     'extend-link': '從鏈接安裝：連不上，一句話說怎麼辦',
     'link-why': '原因在輸入框下面，地址還在',
@@ -147,7 +148,7 @@ export const walk: AreaWalk = {
   },
   async run({ step }) {
     actions.togglePanel('skills');
-    await until(() => present('.ext-list [data-skill]') && present('.ext-text'), 15_000);
+    await until(() => present('.ext-list [data-skill]') && present('.ext-paper'), 15_000);
     const list = (): readonly string[] => (extending.get().skills?.skills ?? []).map((one) => one.name);
 
     // ---------- skills
@@ -159,16 +160,23 @@ export const walk: AreaWalk = {
     // others, which may have a skill of that name too, the shared one.
     const one = present(skill('review-checklist')) ? 'release-notes' : 'dep-audit';
     await open(skill(one));
-    await until(() => present('.ext-text'), 5000);
-    await step('extend-skill-open', [['skill-start', () => text('.ext-text').includes(`name: ${one}`) && all('.ext-page .scripts code').length > 0]]);
+    await until(() => find('.ext-one')?.dataset['of'] === one && present('.ext-paper'), 5000);
+    await step('extend-skill-open', [['skill-start', () => present('.ext-paper .lead') && present('.ext-paper .md') && !text('.ext-paper').includes('name:') && all('.ext-scripts code').length > 0]]);
     await open(skill('page-compare'));
-    const useless = text('.ext-page p.bad').includes('description') && !present(`${SHOWN} .switch`);
+    await until(() => present('.ext-paper'), 5000);
+    await step('extend-skill-broken', [['skill-useless', () => text('.ext-why p').includes('description') && present('.ext-why [data-act="hand-over"]') && !present(`${SHOWN} .switch`)]]);
+    // Given to the agent behind the session in front; one that has ended is there to be opened, and it can be given again.
+    const here = getState().active;
+    click('.ext-why [data-act="hand-over"]');
+    const handled = (await until(() => present('.ext-why.calm [data-act="session"]:not(:disabled)'), 8000)) && getState().active === here;
+    const ended = await until(() => present('.ext-why [data-act="hand-over"]') && present('.ext-why [data-act="session"]'), 15_000);
     await open(skill('dep-audit'));
     const where = said().includes('~/.agents/skills/dep-audit/');
+    await until(() => find(SHOWN)?.dataset['of'] === 'dep-audit' && present('.ext-paper'), 5000);
     click(`${SHOWN} .switch`);
     await until(() => extending.get().skills?.skills.some((each) => each.name === 'dep-audit' && each.off !== undefined) === true && find(`${skill('dep-audit')}.off`) !== null, 5000);
     await pause(400);
-    await step('extend-skill-off', [['skill-off', () => line(skill('dep-audit')).startsWith('已停用')], ['skill-useless', () => useless], ['skill-where', () => where]]);
+    await step('extend-skill-off', [['skill-off', () => line(skill('dep-audit')).startsWith('已停用')], ['skill-handled', () => handled && ended], ['skill-where', () => where]]);
     click(`${SHOWN} .switch`);
     const on = await until(() => find(`${skill('dep-audit')}.off`) === null, 5000);
 
@@ -459,7 +467,7 @@ export const walk: AreaWalk = {
     await sizeTo(480);
     await step('extend-narrow', [['extend-fits', fits], ['narrow-list', () => find('.ext-main')?.checkVisibility() === false]]);
     await open(skill('dep-audit'));
-    await until(() => present('.ext-text'), 3000);
+    await until(() => present('.ext-paper'), 3000);
     await step('extend-narrow-one', [['extend-fits', fits], ['narrow-one', () => find('.ext-side')?.checkVisibility() === false && find(`${SHOWN} [data-act="back"]`)?.checkVisibility() === true]]);
     find('.ext')?.focus();
     press('Escape');

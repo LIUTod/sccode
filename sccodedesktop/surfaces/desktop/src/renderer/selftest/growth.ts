@@ -86,9 +86,13 @@ export const walk: AreaWalk = {
     'growth-skills-states': '三種狀態都在，停用的開關是關的',
     'skills-aligned': '一列字從一條線開始，右邊對齊，一行的字同一基線',
     'growth-skills-harm': '點開停用的一個：三輪和各自的報錯，帶「恢复使用」和「移除」',
-    'growth-skills-turns': '三輪各有報錯，兩個按鈕都在',
+    'growth-skills-turns': '三輪各有報錯，寫著停用的原因，可以交給 sccode 修復',
     'growth-skills-open': '點開改壞的一個：原因、報錯、各個版本',
-    'growth-skills-versions': '三個版本，最新的是現在用的',
+    'growth-skills-versions': '三個版本排成一條線，最後的是使用中，出錯的標紅',
+    'growth-skills-former': '寫著恢復到第幾版，可以恢復使用出錯的那一版',
+    'growth-skills-version': '點線上的一版：下面是它的時間、誰寫的、人的原話',
+    'growth-skills-chosen': '選中的只有一個，有原話，可以恢復此版本',
+    'growth-skills-same': '與當前相同的一版不能再恢復',
     'growth-skills-gone': '已移除的技能：點開，寫著誰在什麼時候移除',
     'growth-skills-removed': '被移除的一個在，帶「恢复」',
     'growth-skills-back': '恢復被移除的和被停用的',
@@ -256,16 +260,24 @@ export const walk: AreaWalk = {
     await pick('rename-photos');
     await until(() => shown()?.querySelector('[data-act="again"]') != null, 5000);
     for (const one of shown()?.querySelectorAll('details') ?? []) one.open = true;
-    await step('growth-skills-harm', [['growth-skills-turns', () => shown()?.querySelectorAll('.g-against li code').length === 3 && switched() === 'false'], ['skills-aligned', () => aligned('.panel')]]);
+    await step('growth-skills-harm', [['growth-skills-turns', () => shown()?.querySelectorAll('.g-against li code').length === 3 && switched() === 'false' && shown()?.querySelector('.ext-why.ask b')?.textContent === '脚本连续 3 轮出错，已自动停用' && shown()?.querySelector('[data-act="hand-over"]') != null], ['skills-aligned', () => aligned('.panel')]]);
     await pick('price-table');
     await until(() => (shown()?.querySelectorAll('.ext-versions li').length ?? 0) > 0, 5000);
     await step('growth-skills-open', [
-      ['growth-skills-versions', () => shown()?.querySelectorAll('.ext-versions li').length === 3 && (shown()?.querySelector('.ext-versions li')?.textContent ?? '').includes('当前')],
+      ['growth-skills-versions', () => shown()?.querySelectorAll('.ext-versions li').length === 3 && (shown()?.querySelector('.ext-versions li:last-child')?.textContent ?? '').startsWith('第 3 版使用中') && shown()?.querySelector('.ext-versions li.bad b')?.textContent === '第 2 版出错'],
+      ['growth-skills-former', () => shown()?.querySelector('.ext-why b')?.textContent === '脚本连续 3 轮出错，已恢复到第 1 版' && shown()?.querySelector('[data-act="again"]')?.textContent === '恢复使用第 2 版'],
       ['skills-aligned', () => aligned('.panel')],
     ]);
+    // The one that is chosen on the line is told below it: whose, when, what was asked for; that one can be had again.
+    shown()?.querySelector<HTMLElement>('.ext-versions li.bad button')?.click();
+    await until(() => (shown()?.querySelector('.ext-version')?.textContent ?? '').startsWith('第 2 版'), 3000);
+    await step('growth-skills-version', [['growth-skills-chosen', () => shown()?.querySelector('.ext-version .g-said') != null && shown()?.querySelector('.ext-version [data-act="version"]') != null && shown()?.querySelectorAll('.ext-versions [aria-pressed="true"]').length === 1]]);
+    shown()?.querySelector<HTMLElement>('.ext-versions li:first-child button')?.click();
+    await until(() => (shown()?.querySelector('.ext-version')?.textContent ?? '').startsWith('第 1 版'), 3000);
+    const same = (shown()?.querySelector('.ext-version')?.textContent ?? '').includes('与当前版本相同') && shown()?.querySelector('.ext-version [data-act="version"]') === null;
     setPrefs({ theme: 'light' });
     await sizeTo(400);
-    await step('growth-skills-light', [['growth-narrow-fits', fits], ['skills-aligned', () => aligned('.panel')]]);
+    await step('growth-skills-light', [['growth-narrow-fits', fits], ['growth-skills-same', () => same], ['skills-aligned', () => aligned('.panel')]]);
     setPrefs({ theme: 'dark', language: 'en' });
     await until(() => (shown()?.textContent ?? '').includes('Added by the agent') && present('.ext-versions'), 5000);
     await step('growth-skills-english', [['growth-narrow-fits', fits], ['skills-aligned', () => aligned('.panel')]]);

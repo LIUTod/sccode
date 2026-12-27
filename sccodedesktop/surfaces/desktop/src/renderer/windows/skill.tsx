@@ -1,30 +1,34 @@
-/** One skill: who added it and where it holds, how its instructions begin, its scripts, what it was before. */
+/** One skill: who added it and where it holds, what is wrong with it, what it was before, and how its instructions read. */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { SkillFile, SkillVersionView, SkillView } from '@sccode/session/protocol';
 
 import { useAnswer } from '../answer.ts';
 import { Switch } from '../controls.tsx';
-import { backSkill, bringVersion, extending, removeSkill, turnSkill } from '../extending.ts';
-import { skillLine, tail } from '../extendwords.ts';
+import { backSkill, bringVersion, extending, handOverTo, removeSkill, turnSkill, useMending } from '../extending.ts';
+import { skillProblem, tail } from '../extendwords.ts';
 import { Against, Said } from '../growthparts.tsx';
+import { trialWords } from '../growthwords.ts';
 import { phrase, t } from '../i18n.ts';
+import { Markdown } from '../markdown.tsx';
 import { MidPath } from '../midpath.tsx';
 import { showPlace } from '../saved.ts';
+import { harmTitle, instructionsOf, mendWords, numberOf } from '../skillpage.ts';
 import { actions } from '../store.ts';
 import { stamp } from '../when.ts';
-import { Head, Sheet } from './extendparts.tsx';
+import { Handled, OpenSession } from './chain.tsx';
+import { Facts, Head, Sheet } from './extendparts.tsx';
 
 /** Who added one of the home's. */
 const FROM: Readonly<Record<string, string>> = { agent: phrase('Agent 添加'), person: phrase('手动添加'), import: phrase('导入'), installed: phrase('已安装|skill') };
 
-/** Whose it is, and where it holds. */
+/** Whose it is, where it holds, and how far it is tried. */
 function whose(skill: SkillView): string {
-  if (skill.place === 'project') return t('随项目保存，仅用于此项目');
-  if (skill.place === 'shared') return `${t('共用')} · ${skill.where}`;
+  const its = [skill.named === true ? t('仅在指定名称时使用') : undefined, skill.trial === undefined || skill.harm !== undefined ? undefined : trialWords(skill.trial)];
   const from = FROM[skill.by ?? ''];
-  return [from === undefined ? undefined : t(from), t('用于所有项目')].filter((part) => part !== undefined).join(' · ');
+  const where = skill.place === 'project' ? [t('随项目保存，仅用于此项目')] : skill.place === 'shared' ? [t('共用'), skill.where] : [from === undefined ? undefined : t(from), t('用于所有项目')];
+  return [...where, ...its].filter((part) => part !== undefined).join(' · ');
 }
 
 export function SkillPage({ skill, kept }: { readonly skill: SkillView; readonly kept: boolean }) {
@@ -33,7 +37,6 @@ export function SkillPage({ skill, kept }: { readonly skill: SkillView; readonly
   const versions = (opened?.versions as readonly SkillVersionView[] | undefined) ?? [];
   const useless = skill.problem !== undefined;
   const on = skill.off === undefined && skill.aside === undefined;
-  const [head, rest] = halves(opened?.start ?? '');
   return (
     <div className="ext-one" data-of={skill.name}>
       <Head
@@ -41,98 +44,181 @@ export function SkillPage({ skill, kept }: { readonly skill: SkillView; readonly
         name={skill.name}
         words={whose(skill)}
         side={useless ? null : <Switch label={t('启用 {name}', { name: skill.name })} on={on} onChange={(next) => void turnSkill(skill, next)} />}
-        items={[{ id: 'folder', icon: 'folder', name: t('打开文件夹'), run: () => void showPlace(skill.path) }]}
         remove={skill.place !== 'home' ? undefined : { title: t('移除 {name}', { name: skill.name }), text: kept ? t('技能文件夹将被删除，可在「已移除」中恢复。') : t('技能文件夹将被删除，无法恢复。'), yes: t('移除'), run: () => void removeSkill(skill) }}
       />
-      <div className="ext-page">
-        <p className={useless ? 'bad' : undefined}>{skillLine(skill)}</p>
-        {skill.aside === undefined && skill.harm?.former === undefined ? null : (
-          <div className="ext-btns">
-            <button type="button" className="btn quiet small" data-act="again" onClick={() => void backSkill(skill)}>
-              {skill.aside === undefined ? t('恢复使用新版本') : t('恢复使用')}
-            </button>
+      <div className="ext-page pair">
+        {skill.coveredBy === undefined ? null : <p className="quiet whole">{t('未使用：同名技能 {where} 优先', { where: skill.coveredBy })}</p>}
+        {opened === null ? null : <Wrong skill={skill} versions={versions} />}
+        {skill.harm !== undefined || (skill.trial?.against.length ?? 0) === 0 ? null : (
+          <div className="whole">
+            <Against against={skill.trial!.against} folds />
           </div>
         )}
-        <Against against={(skill.harm ?? skill.trial)?.against ?? []} folds />
+        {versions.length < 2 ? null : <Versions key={versions[0]!.id} skill={skill} versions={versions} />}
         {opened === null ? null : (
           <>
-            <div className="ext-line">
-              <MidPath className="path" title={skill.path} path={`${skill.where}SKILL.md`} />
-              <span className="spacer" />
-              {skill.added === undefined ? null : <span>{t('{date} 添加', { date: stamp(skill.added) })}</span>}
+            <Paper skill={skill} start={opened?.start} />
+            <div className="ext-part">
+              <Scripts files={(opened?.files ?? []).filter((file) => file.script === true)} />
+              <Facts
+                rows={[
+                  [t('位置|skill'), <MidPath key="path" title={skill.path} path={`${skill.where}SKILL.md`} />],
+                  skill.added === undefined ? undefined : [t('添加时间'), stamp(skill.added)],
+                  skill.from === undefined || skill.from.kind === 'folder' ? undefined : [t('来源'), <span key="from" title={skill.from.where}>{tail(skill.from.where)}</span>],
+                ]}
+              />
             </div>
-            {opened === undefined ? (
-              <p className="bad">{t('无法读取，文件可能已被移动或删除。')}</p>
-            ) : (
-              <pre className="ext-text" tabIndex={0} aria-label={t('说明的开头')}>
-                <span className="h">{head}</span>
-                {rest}
-              </pre>
-            )}
-            <Scripts files={(opened?.files ?? []).filter((file) => file.script === true)} />
-            <Versions skill={skill} versions={versions} />
           </>
         )}
-        {skill.from === undefined || skill.from.kind === 'folder' ? null : <div className="ext-line">{t('来自 {where}', { where: tail(skill.from.where) })}</div>}
       </div>
     </div>
   );
 }
 
-/** The front matter told apart from what follows it. */
-const halves = (start: string): readonly [string, string] => {
-  const head = /^---\n[\s\S]*?\n---(?:\n|$)/.exec(start)?.[0] ?? '';
-  return [head, start.slice(head.length)];
-};
-
-/** Whose a version is. */
-const MADE: Readonly<Record<NonNullable<SkillVersionView['by']>, string>> = { agent: phrase('Agent 编写'), person: phrase('手动修改|skill'), import: phrase('导入'), installed: phrase('安装|version'), app: phrase('自动恢复') };
-const madeBy = ({ by }: SkillVersionView): string => (by === undefined ? '' : ` · ${t(MADE[by])}`);
-
-/** Versions shown before all of them are asked for. */
-const FEW = 5;
-
-/** What the skill was, the latest first, each to be had again; nothing while it has only been what it is. */
-function Versions({ skill, versions }: { readonly skill: SkillView; readonly versions: readonly SkillVersionView[] }) {
-  const [all, setAll] = useState(false);
-  if (versions.length < 2) return null;
+/** It cannot be used, or did harm and was taken out of use: why, and what can be done. */
+function Wrong({ skill, versions }: { readonly skill: SkillView; readonly versions: readonly SkillVersionView[] }) {
+  const of = `skill/${skill.path}`;
+  const mending = useMending(of);
+  const { problem, harm } = skill;
+  if (problem === undefined && harm === undefined && skill.aside === undefined) return null;
+  const title = problem === undefined ? harmTitle(skill, versions) : t('技能无法使用');
+  if (mending !== undefined && mending.is !== 'ended') return <Handled of={of} title={title} />;
+  const bad = numberOf(versions, harm?.version);
+  const said = harm?.against.findLast((one) => one.said !== undefined)?.said;
   return (
-    <div className="ext-versions">
-      <span className="muted small">{t('版本|skill')}</span>
-      <ul>
-        {(all ? versions : versions.slice(0, FEW)).map((version, at) => (
-          <li key={version.id}>
-            <span className="time">{`${stamp(version.at)}${madeBy(version)}`}</span>
-            {version.words === undefined ? <span className="spacer" /> : <Said words={version.words} />}
-            {version.now === true ? (
-              <span className="muted">{at === 0 ? t('当前版本|skill') : t('与当前版本相同')}</span>
-            ) : (
-              <button type="button" className="btn quiet small" data-act="version" onClick={() => void bringVersion(skill, version.id)}>
-                {t('恢复此版本')}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {all || versions.length <= FEW ? null : (
-        <button type="button" className="more" onClick={() => setAll(true)}>
-          {t('全部 {n} 个版本', { n: versions.length })}
-        </button>
+    <div className={problem === undefined ? 'ext-why ask whole' : 'ext-why whole'} role="group" aria-label={title}>
+      <div>
+        <b>{title}</b>
+        {problem === undefined ? null : <p>{skillProblem(problem)}</p>}
+      </div>
+      {said === undefined ? null : (
+        <pre className="out" tabIndex={0} aria-label={t('原始输出')}>
+          {said}
+        </pre>
       )}
+      <Against against={harm?.against ?? []} folds />
+      <div className="ext-btns">
+        <button type="button" className="btn primary small" data-act="hand-over" title={t('在新会话中处理')} onClick={() => void handOverTo(of, mendWords(skill, versions))}>
+          {t('由 sccode 修复')}
+        </button>
+        {problem !== undefined || (skill.aside === undefined && harm?.former === undefined) ? null : (
+          <button type="button" className="btn quiet small" data-act="again" onClick={() => void backSkill(skill)}>
+            {skill.aside !== undefined ? t('恢复使用') : bad === undefined ? t('恢复使用新版本') : t('恢复使用第 {n} 版', { n: bad })}
+          </button>
+        )}
+        {mending === undefined ? null : <OpenSession id={mending.session} plain />}
+      </div>
     </div>
   );
 }
 
-/** The scripts beside a skill's description, a few by name. */
+/** Whose a version is. */
+const MADE: Readonly<Record<NonNullable<SkillVersionView['by']>, string>> = { agent: phrase('Agent 编写'), person: phrase('手动修改|skill'), import: phrase('导入'), installed: phrase('安装|version'), app: phrase('自动恢复') };
+
+/** Versions on the line before all of them are asked for. */
+const FEW = 4;
+
+/** What it was, one after the other, the latest last; the one that is chosen is told below, and can be had again. */
+function Versions({ skill, versions }: { readonly skill: SkillView; readonly versions: readonly SkillVersionView[] }) {
+  const [all, setAll] = useState(false);
+  const [picked, setPicked] = useState(versions[0]!.id);
+  const list = useRef<HTMLOListElement>(null);
+  // What was pressed for all of them is gone: the keys go on at the one that is chosen.
+  useEffect(() => {
+    if (all) list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }, [all]);
+  const now = versions[0]!;
+  const one = versions.find(({ id }) => id === picked) ?? now;
+  const name = (version: SkillVersionView): string => {
+    const n = numberOf(versions, version.id);
+    return n === undefined ? stamp(version.at) : t('第 {n} 版', { n });
+  };
+  const broke = (version: SkillVersionView): boolean => version.id === skill.harm?.version;
+  return (
+    <section className="ext-versions whole">
+      <div className="ext-bar">
+        <h4>{t('更改记录')}</h4>
+        {all || versions.length <= FEW ? null : (
+          <button type="button" className="ext-more" data-act="all" onClick={() => setAll(true)}>
+            {t('全部 {n} 个版本', { n: versions.length })}
+          </button>
+        )}
+      </div>
+      <ol ref={list} className={all ? 'all' : undefined}>
+        {(all ? versions : versions.slice(0, FEW)).toReversed().map((version) => (
+          <li key={version.id} className={broke(version) ? 'bad' : undefined}>
+            <button type="button" aria-pressed={version === one} data-version={version.id} onClick={() => setPicked(version.id)}>
+              <i />
+              <b>
+                {name(version)}
+                <em>{version === now ? t('使用中|skill') : broke(version) ? t('出错|version') : numberOf(versions, version.id) === undefined ? '' : stamp(version.at)}</em>
+              </b>
+              <small>{version.words === undefined ? (version.by === undefined ? '' : t(MADE[version.by])) : t('「{said}」', { said: version.words.text })}</small>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="ext-version" key={one.id}>
+        <span className="text">
+          <span>{[name(one), one.by === undefined ? undefined : t(MADE[one.by]), numberOf(versions, one.id) === undefined ? undefined : stamp(one.at), one !== now && one.now === true ? t('与当前版本相同') : undefined].filter((part) => part !== undefined).join(' · ')}</span>
+          {one.words === undefined ? null : <Said words={one.words} />}
+        </span>
+        {one.now === true ? null : (
+          <button type="button" className="btn quiet small" data-act="version" onClick={() => void bringVersion(skill, one.id)}>
+            {t('恢复此版本')}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Its instructions, read as a page; as they are written where that cannot be read. */
+function Paper({ skill, start }: { readonly skill: SkillView; readonly start: string | undefined }) {
+  let page: ReactNode;
+  if (start === undefined) page = <p className="bad">{t('无法读取，文件可能已被移动或删除。')}</p>;
+  else {
+    const { head, text, cut } = instructionsOf(start, skill.problem === undefined);
+    page = (
+      <div className="ext-paper" tabIndex={0} role="region" aria-label={t('说明|skill')}>
+        {skill.problem !== undefined || skill.description === '' ? null : <p className="lead">{skill.description}</p>}
+        {head === '' ? null : <pre className="h">{head}</pre>}
+        {text === '' ? null : <Markdown text={text} />}
+        {cut ? <p className="cut">{t('仅显示开头部分')}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <section>
+      <div className="ext-bar">
+        <h4>{t('说明|skill')}</h4>
+        <button type="button" className="btn quiet small" data-act="folder" onClick={() => void showPlace(skill.path)}>
+          {t('打开文件夹')}
+        </button>
+      </div>
+      {page}
+    </section>
+  );
+}
+
+/** Scripts shown before all of them are asked for. */
+const SCRIPTS = 6;
 function Scripts({ files }: { readonly files: readonly SkillFile[] }) {
   if (files.length === 0) return null;
   return (
-    <div className="ext-line scripts">
-      {t('同一文件夹中的脚本')}
-      {files.slice(0, 6).map((file) => (
-        <code key={file.path}>{file.path}</code>
-      ))}
-      {files.length > 6 ? t('等 {n} 个', { n: files.length }) : null}
-    </div>
+    <section>
+      <h4>
+        {t('脚本')}
+        <span className="num">{files.length}</span>
+      </h4>
+      <ul className="ext-scripts">
+        {files.slice(0, SCRIPTS).map((file) => (
+          <li key={file.path}>
+            <code>{file.path}</code>
+          </li>
+        ))}
+      </ul>
+      {files.length > SCRIPTS ? <p className="quiet">{t('其余 {n} 个', { n: files.length - SCRIPTS })}</p> : null}
+    </section>
   );
 }

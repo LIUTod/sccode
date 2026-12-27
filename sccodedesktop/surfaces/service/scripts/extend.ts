@@ -14,6 +14,8 @@ export const script: Script = (request, kit) => {
     if (since === 0) return kit.wait(2500).then(() => kit.call([{ tool: 'shell', args: { command: `sccode call service.test '{"name":"${broken}"}'` } }], '重新测试连接。'));
     return kit.say(`${broken} 已应答，可以使用。`);
   }
+  const useless = /^技能 (\S+) 无法使用：/.exec(words)?.[1];
+  if (useless !== undefined) return kit.wait(1500).then(() => kit.say(`${useless} 缺少说明，已记录。`));
   // A call that takes as long as it is let.
   const held = /^extend: hold (\w+)/.exec(words)?.[1];
   if (held !== undefined) return since === 0 ? Promise.resolve(kit.call([{ tool: 'shell', args: { command: `sccode call mcp.${held}.wait '{}'` } }], '等待结果。')) : kit.say('已停止等待。');
