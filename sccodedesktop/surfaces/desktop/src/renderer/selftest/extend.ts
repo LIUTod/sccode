@@ -107,7 +107,7 @@ export const walk: AreaWalk = {
     'extend-install-failed': '安裝失敗：斷在 MCP 服務，原始輸出', 'install-failed': '寫著打印的錯誤',
     'extend-mute': '服務起來了，程序沒有應答', 'mute-shown': '斷在插件前，有原始輸出',
     'extend-mending': '由 sccode 处理：在另一個會話裡', 'mending-shown': '前面的會話沒換，鏈路寫「处理中」，連點只開一個', 'extend-mending-waits': '處理中等人批准', 'mending-waits': '樹上寫著等待',
-    'extend-preset-ready': '處理好了：四環都通', 'preset-ready': '每一環都應答，紅塊不在了',
+    'extend-preset-ready': '處理好了：四環都通', 'preset-ready': '每一環都應答，紅塊不在了', 'preset-own': '資料寫的是這個服務自己的設定，路徑是這台電腦上的',
     'extend-wide': '放大：示例和信息並排', 'wide-beside': '兩樣在同一行', 'extend-wide-preset': '放大：預設的頁',
     'extend-allowed': '允許此服務的全部工具', 'allowed-shown': '標題是「已允许」，規則裡有它', 'allowed-back': '收回後又是「需要批准」',
     'extend-live': '正在調用：光沿著線走', 'live-shown': '寫著正在調用哪個工具', 'live-over': '停止後光也停了',
@@ -136,7 +136,7 @@ export const walk: AreaWalk = {
     'project-yes': '批准後這一輪做完，窗口裡也是已批准',
     'project-whole': '項目的服務也能允許全部工具，再收回',
     'extend-light': '淺色主題',
-    'extend-narrow': '480 寬：只有列表', 'narrow-list': '右邊不在', 'extend-narrow-one': '480 寬：點開的一個佔滿', 'narrow-one': '列表不在，有「返回列表」', 'narrow-back': '按 Esc 回到列表，窗口還在', 'extend-narrow-services': '480 寬：MCP 服務', 'extend-narrow-form': '480 寬：表單一欄',
+    'extend-narrow': '480 寬：只有列表', 'narrow-list': '右邊不在', 'extend-narrow-one': '480 寬：點開的一個佔滿', 'narrow-one': '列表不在，有「返回列表」', 'narrow-back': '按 Esc 回到列表，窗口還在', 'extend-narrow-services': '480 寬：MCP 服務', 'extend-narrow-form': '480 寬：表單一欄', 'extend-narrow-broken': '480 寬：鏈路豎著排', 'narrow-why': '每一環都在，斷處寫著原因',
     'extend-fits': '內容不超出窗口的寬',
     'extend-not-kept': '歷史留不下來：技能頁寫出原因',
     'extend-not-kept-english': '歷史留不下來：英文界面寫出原因',
@@ -337,7 +337,7 @@ export const walk: AreaWalk = {
       await until(() => present(service('blender')), 5000);
       await open(service('blender'));
       await until(() => chain('program') === 'ok', 8000);
-      await step('extend-preset-ready', [['preset-ready', () => told && ['need', 'server', 'part', 'program'].every((link) => chain(link) === 'ok') && line(service('blender')) === '可用 · 2 个工具' && !present('.ext-why')]]);
+      await step('extend-preset-ready', [['preset-own', () => { const written = text(`${SHOWN} .ext-facts`); return written.includes('可写入') && !written.includes('${'); }], ['preset-ready', () => told && ['need', 'server', 'part', 'program'].every((link) => chain(link) === 'ok') && line(service('blender')) === '可用 · 2 个工具' && !present('.ext-why')]]);
       await sizeTo(1500, 940);
       click('.panel-head [data-act="full"]');
       await pause(500);
@@ -518,6 +518,12 @@ export const walk: AreaWalk = {
     await until(() => present('.ext-tree'), 3000);
     extending.set({ server: undefined });
     await step('extend-narrow-services', [['extend-fits', fits], ['narrow-back', () => back && present('.panel')]]);
+    // The chain runs down there.
+    await open(service('files-sync'));
+    await step('extend-narrow-broken', [['extend-fits', fits], ['narrow-why', () => present(`${SHOWN} .ext-why`) && all(`${SHOWN} .ext-chain [data-link]`).length > 1]]);
+    find('.ext')?.focus();
+    press('Escape');
+    await until(() => find('.ext-side')?.checkVisibility() === true, 2000);
     await addService();
     await step('extend-narrow-form', [['extend-fits', fits]]);
     await sizeTo();

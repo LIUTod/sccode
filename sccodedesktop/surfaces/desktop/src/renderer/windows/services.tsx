@@ -26,7 +26,7 @@ import { folderName } from '../workbench.tsx';
 import { byArrows } from './byarrows.ts';
 import { Broken, Chain, Handled, Printed } from './chain.tsx';
 import { Cap, Facts, Head, Row, Tile } from './extendparts.tsx';
-import { Examples, presetFacts, PresetPage } from './preset.tsx';
+import { Examples, PresetPage, whence } from './preset.tsx';
 import { ServiceForm } from './serviceform.tsx';
 
 const iconOf = (service: ServiceView): IconName => (service.preset !== undefined ? glyphOf(service.preset) : service.address === undefined ? 'terminal' : 'cloud');
@@ -233,20 +233,17 @@ function ServicePage({ service, list, calls }: { readonly service: ServiceView; 
             {preset === undefined && isUp(service) ? <Tools service={service} tools={service.tools ?? []} /> : null}
             {!written ? null : (
               <Facts
-                rows={
-                  preset !== undefined
-                    ? [...presetFacts(preset), service.at === undefined ? undefined : [t('上次测试'), stamp(service.at)], [t('代码中调用'), <code key="called">{`mcp.${service.called ?? name}.*`}</code>]]
-                    : [
-                        own ? undefined : [t('来自'), t('项目的 .mcp.json')],
-                        [address === undefined ? t('命令') : t('地址'), <code key="line">{service.line}</code>],
-                        command?.cwd === undefined ? undefined : [t('工作目录'), <code key="cwd">{command.cwd}</code>],
-                        command?.writes === undefined ? undefined : [t('可写入'), <code key="writes">{command.writes.join(', ')}</code>],
-                        keys.length === 0 ? undefined : [address === undefined ? t('环境变量') : t('请求头'), <code key="keys">{keys.map((one) => one.name).join(', ')}</code>],
-                        service.signedIn === undefined ? undefined : [t('登录时间'), stamp(service.signedIn)],
-                        service.at === undefined ? undefined : [t('上次测试'), stamp(service.at)],
-                        [t('代码中调用'), <code key="called">{`mcp.${service.called ?? name}.*`}</code>],
-                      ]
-                }
+                rows={[
+                  ...(preset === undefined ? [] : whence(preset)),
+                  own ? undefined : [t('来自'), t('项目的 .mcp.json')],
+                  [address === undefined ? t('命令') : t('地址'), <code key="line">{service.line}</code>],
+                  command?.cwd === undefined ? undefined : [t('工作目录'), <code key="cwd">{command.cwd}</code>],
+                  command?.writes === undefined ? undefined : [t('可写入'), <code key="writes">{command.writes.join(', ')}</code>],
+                  keys.length === 0 ? undefined : [address === undefined ? t('环境变量') : t('请求头'), <code key="keys">{keys.map((one) => one.name).join(', ')}</code>],
+                  service.signedIn === undefined ? undefined : [t('登录时间'), stamp(service.signedIn)],
+                  service.at === undefined ? undefined : [t('上次测试'), stamp(service.at)],
+                  [t('代码中调用'), <code key="called">{`mcp.${service.called ?? name}.*`}</code>],
+                ]}
               />
             )}
             {preset !== undefined && isUp(service) ? <Tools service={service} tools={service.tools ?? []} /> : null}

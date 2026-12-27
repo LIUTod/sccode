@@ -112,10 +112,14 @@ export function Examples({ of, title }: { readonly of: string; readonly title: s
   );
 }
 
-/** Where it comes from, as its record has it. */
-export const presetFacts = (preset: PresetView): readonly (readonly [string, ReactNode] | undefined)[] => [
+/** Where it comes from. */
+export const whence = (preset: PresetView): readonly (readonly [string, ReactNode] | undefined)[] => [
   [t('来源'), <PageLink key="page" page={preset.page} name={preset.by} />],
   [t('许可证'), preset.license],
+];
+/** That, and what it would be connected with. */
+const presetFacts = (preset: PresetView): readonly (readonly [string, ReactNode] | undefined)[] => [
+  ...whence(preset),
   [t('命令'), <code key="line">{preset.line}</code>],
   preset.writes.length === 0 ? undefined : [t('可写入'), <code key="writes">{preset.writes.join(', ')}</code>],
   preset.sets.length === 0 ? undefined : [t('环境变量'), <code key="sets">{preset.sets.join(', ')}</code>],
