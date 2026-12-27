@@ -109,6 +109,15 @@ export const LEAVES = /(?:(?<=\s)&|(?<![&<>|\\])&(?=[\s)}]|$))(?![&>])/;
 const MUST_BE_FIRST = /^(?:\s|#[^\n]*\n)*(?:using\s|param\s*\(|\[CmdletBinding\b)/i;
 
 /**
+ * A command for Git's bash on Windows, so that it runs what was written. Started by a program of Windows, that bash
+ * takes its arguments apart by rules of its own: of two strokes side by side (`\\`) it leaves one, and in a command that
+ * begins with a drive it ends the argument at the first quote. What quotes it on the way there doubles only the strokes
+ * before a quote and at the end, so all others are doubled here; the space in front has it quoted whatever it holds, and
+ * is no drive.
+ */
+const forGitBash = (command: string): string => ` ${command.replace(/\\+(?![\\"]|$)/g, '$&$&')}`;
+
+/**
  * How a shell is asked to run one command. zsh is asked to take two things as other shells do: a word that begins with
  * `=` (`echo ====`) and a pattern that matches nothing (`--include=*.ts`) stand as written, instead of ending the command.
  * `calls`: `sccode` is in reach, as the `sccode.cmd` it is on Windows.
@@ -117,7 +126,7 @@ export function commandLine(shell: string, command: string, calls = false): { ar
   if (/(?:^|[\\/])cmd(?:\.exe)?$/i.test(shell)) return { argv: [shell, '/d', '/s', '/c', `"${command}"`], verbatim: true };
   if (/(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i.test(shell)) return { argv: [shell, '-NoProfile', '-Command', MUST_BE_FIRST.test(command) ? command : `${IN_UTF8}${calls ? `; ${SCCODE}` : ''}\n${command}`], verbatim: false };
   if (/(?:^|\/)zsh$/.test(shell)) return { argv: [shell, '-o', 'NO_EQUALS', '-o', 'NO_NOMATCH', '-c', command], verbatim: false };
-  return { argv: [shell, '-c', command], verbatim: false };
+  return { argv: [shell, '-c', /(?:^|[\\/])(?:ba)?sh\.exe$/i.test(shell) ? forGitBash(command) : command], verbatim: false };
 }
 
 const kept = keptEnvironment(ownEnvironment);

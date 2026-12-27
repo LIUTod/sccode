@@ -112,8 +112,8 @@ export function seenAt(places: readonly string[], env: Environment): string | un
       if (found !== undefined) return found;
       continue;
     }
-    const path = placeIn(place, env);
-    if (existsSync(join(path))) return path;
+    const path = join(placeIn(place, env));
+    if (existsSync(path)) return path;
   }
   return undefined;
 }

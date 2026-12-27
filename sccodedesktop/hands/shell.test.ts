@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import fc from 'fast-check';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { HandContext } from '@sccode/kernel';
@@ -515,7 +516,48 @@ describe('which shell', () => {
   });
 });
 
+/** What a program of Windows makes of an argument when it starts another (Node's own way, `libuv`). */
+function quotedForWindows(arg: string): string {
+  if (arg !== '' && !/[ \t"]/.test(arg)) return arg;
+  return `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, '$&$&')}"`;
+}
+/** What Git's bash takes that for: in quotes, a stroke before a quote or another stroke goes, but not where a drive begins it. */
+function takenByGitBash(word: string): string {
+  const drive = /^["']?[A-Za-z]:/.test(word);
+  if (!/["'?*[(){}]/.test(word)) return word;
+  let taken = '';
+  for (let at = 0; at < word.length; at += 1) {
+    const quote = word[at]!;
+    if (quote !== '"' && quote !== "'") {
+      taken += quote;
+      continue;
+    }
+    for (at += 1; at < word.length && word[at] !== quote; at += 1) {
+      if (!drive && word[at] === '\\' && (word[at + 1] === quote || word[at + 1] === '\\')) at += 1;
+      taken += word[at]!;
+    }
+  }
+  return taken;
+}
+
 describe('how each shell is asked', () => {
+  it('Git’s bash on Windows runs what was written, however many strokes and quotes are in it', () => {
+    const asked = (command: string): string => commandLine('C:\\Program Files\\Git\\bin\\bash.exe', command).argv.at(-1)!;
+    const taken = (command: string): string => takenByGitBash(quotedForWindows(asked(command)));
+    // As it was asked before: a stroke fewer, and one that begins with a drive cut at its first quote.
+    expect(takenByGitBash(quotedForWindows(`printf 'a\\\\nb'`))).toBe(`printf 'a\\nb'`);
+    expect(takenByGitBash(quotedForWindows('C:/x.exe "a b"'))).not.toBe('C:/x.exe "a b"');
+    fc.assert(fc.property(fc.string({ unit: fc.constantFrom('\\', '"', "'", ' ', 'a', ':', '*', '\n', '\t') }), (command) => void expect(taken(command)).toBe(` ${command}`)));
+    for (const other of ['/bin/bash', '/usr/bin/sh']) expect(commandLine(other, 'a\\\\b').argv.at(-1)).toBe('a\\\\b');
+  });
+
+  it('a command reaches the shell as it was written: strokes, quotes, a drive in front', async () => {
+    const { hand } = setup();
+    const hard = ['a\\\\nb', 'C:\\\\Program Files\\\\x', '\\\\\\\\server\\\\share', '{"at":"C:\\\\x","says":"\\\"hi\\\""}', 'one \\ two', 'ends with \\\\'];
+    for (const text of hard) expect((await hand.run({ command: `printf '%s' '${text}'` }, context().ctx)).text).toBe(text);
+    if (windows) expect((await hand.run({ command: `${process.execPath.replaceAll('\\', '/').replace(/ /g, '\\ ')} -p '"a b"'` }, context().ctx)).text).toBe('a b');
+  });
+
   it('sh-like shells take -c; cmd takes /c with the command quoted as written; PowerShell takes -Command', () => {
     expect(commandLine('/bin/bash', 'ls')).toEqual({ argv: ['/bin/bash', '-c', 'ls'], verbatim: false });
     expect(commandLine('C:\\Windows\\System32\\cmd.exe', 'dir "a b"')).toEqual({ argv: ['C:\\Windows\\System32\\cmd.exe', '/d', '/s', '/c', '"dir "a b""'], verbatim: true });
