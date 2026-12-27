@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { openHost, type Request, type Response } from '@sccode/session';
 import { createElement, useMemo, useRef, type ReactElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { atLeast } from '../../../../limits.ts';
 import { posixShell, until } from '../../../../session/testing.ts';
@@ -319,7 +319,9 @@ describe('a session that is over, with the service itself', () => {
 /** The same drawn by the real components: the writing on the card of a session, or the foot. `models`: those in the settings; `said`: how the service answers. */
 async function drawn(summaries: readonly object[], { models = ['main'], tabs = [], said = {} }: { readonly models?: readonly string[]; readonly tabs?: readonly string[]; readonly said?: Readonly<Record<string, object>> } = {}) {
   vi.doUnmock('./panels.tsx');
-  const { root } = openPage();
+  const { root, end } = openPage();
+  // What it keeps is written a moment later, which may be after the last test.
+  onTestFinished(end);
   // React asks whether the page tells of input and of writing with an input method by itself; else it reads the keys as that.
   Object.assign(document, { oninput: null });
   Object.assign(window, { CompositionEvent: class {}, addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, (heard.get(type) ?? new Set()).add(listener)) });
