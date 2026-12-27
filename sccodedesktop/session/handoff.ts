@@ -10,6 +10,11 @@ import { itemsOf } from './todo.ts';
 import { messageTokens, roughTokens } from './tokens.ts';
 import { chainOf } from './undo.ts';
 
+/** Before the next question once so much of the window is used: never earlier than at this share of it, never later than at that, and in between so that there is room left to go on in. */
+const [EARLIEST, LATEST, LEFT] = [0.8, 0.9, 32_768];
+/** The tokens at which the model is asked for a handoff. */
+export const roomIn = (window: number): number => Math.round(Math.max(window * EARLIEST, Math.min(window * LATEST, window - LEFT)));
+
 const NEARLY_FULL =
   'Your working memory is nearly full. Write a handoff for yourself to carry on from: what the person asked, what you have done and found, what is left, and anything you would need to know. Answer with the handoff only, without calling tools. ';
 /** What the program says to the model when its working memory is nearly full. */

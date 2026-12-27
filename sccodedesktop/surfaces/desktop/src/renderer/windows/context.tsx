@@ -3,13 +3,13 @@
  * runs; the five kinds it is made of; and, where there is room, how full it stood after each turn.
  */
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { Composition, Told } from '@sccode/session/requests/work';
 
 import { phrase, t } from '../i18n.ts';
 import { Level } from '../level.tsx';
-import { courseOf, HANDOFF, keptCourse, metersOf, nearly, percent, sharesOf, tokens, type Stood } from '../meters.ts';
+import { courseOf, handoffAt, keptCourse, metersOf, nearly, percent, sharesOf, tokens, type Stood } from '../meters.ts';
 import { showConversation } from '../panels.tsx';
 import { transcriptOf } from '../steady.ts';
 import { actions, useStore, type SessionState } from '../store.ts';
@@ -83,7 +83,7 @@ const CourseTurn = memo(function CourseTurn({ session, one: { n, share, handed }
 });
 
 /** How full it stood after each turn of the conversation; one is gone to by pressing it. */
-const Course = memo(function Course({ session, course }: { readonly session: string; readonly course: readonly Stood[] }) {
+const Course = memo(function Course({ session, course, full }: { readonly session: string; readonly course: readonly Stood[]; /** The share at which it is set aside: the line over them. */ readonly full: number }) {
   const [at, setAt] = useState<number | undefined>();
   const box = useRef<HTMLOListElement>(null);
   const count = course.length;
@@ -113,8 +113,8 @@ const Course = memo(function Course({ session, course }: { readonly session: str
         <h4>{t('每轮之后的占用')}</h4>
         <span className="num">{stood(n, share)}</span>
       </header>
-      <div className="ctx-plot">
-        <small aria-hidden="true">{percent(HANDOFF)}%</small>
+      <div className="ctx-plot" style={{ '--full': full } as CSSProperties}>
+        <small aria-hidden="true">{percent(full)}%</small>
         <ol
           ref={box}
           className={count > 24 ? 'many' : undefined}
@@ -139,7 +139,7 @@ const Course = memo(function Course({ session, course }: { readonly session: str
 function CourseOf({ session: { id, lines, window } }: { readonly session: SessionState }) {
   const had = useRef<readonly Stood[]>([]);
   const course = useMemo(() => (had.current = keptCourse(had.current, courseOf(lines, transcriptOf(lines).turns.map((turn) => turn.n), window))), [lines, window]);
-  return <Course session={id} course={course} />;
+  return <Course session={id} course={course} full={handoffAt(window)} />;
 }
 
 /** The whole of it; `wide`: beside its kinds there is room for the course of the turns. */
@@ -152,7 +152,8 @@ export function Context({ session, wide, under }: { readonly session: SessionSta
   // Just set aside, it is known by its length alone until the next request is counted.
   const near = setAside === true ? parts?.reduce((sum, part) => sum + part.tokens, 0) : undefined;
   const share = (near ?? used) / size;
-  const warn = share >= HANDOFF;
+  const full = handoffAt(size);
+  const warn = share >= full;
   const [pointed, setPointed] = useState<Kind | undefined>();
   // Working, not waiting for the person.
   const flows = useStore((state) => session.running && !state.questions.some((question) => question.session === session.id));
@@ -186,7 +187,7 @@ export function Context({ session, wide, under }: { readonly session: SessionSta
             parts={parts === undefined ? [{ id: 'system', said: t('已用 {n}%', { n: percent(share) }), share }] : parts.map((part) => ({ id: part.id, said: said(part), share: part.share * Math.min(1, share) }))}
             flows={flows}
             warn={warn}
-            mark={{ at: HANDOFF, said: !warn ? t('达到 {n}% 时自动压缩', { n: HANDOFF * 100 }) : missed === true ? t('已过 {n}%，上次未能压缩，稍后自动重试', { n: HANDOFF * 100 }) : t('已过 {n}%，下一次请求前压缩', { n: HANDOFF * 100 }) }}
+            mark={{ at: full, said: !warn ? t('达到 {n}% 时自动压缩', { n: percent(full) }) : missed === true ? t('已过 {n}%，上次未能压缩，稍后自动重试', { n: percent(full) }) : t('已过 {n}%，下一次请求前压缩', { n: percent(full) }) }}
             hot={pointed}
             onPoint={parts === undefined ? undefined : setPointed}
           />

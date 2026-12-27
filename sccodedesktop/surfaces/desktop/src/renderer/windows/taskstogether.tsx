@@ -7,7 +7,7 @@ import { useState } from 'react';
 
 import { bench } from '../bench.ts';
 import { t } from '../i18n.ts';
-import { HANDOFF, tokens } from '../meters.ts';
+import { NEARLY, tokens } from '../meters.ts';
 import { Sentence, useChanges } from '../sentence.tsx';
 import { actions } from '../store.ts';
 import { budgetWords, grouped, isRound } from '../taskdrafts.ts';
@@ -93,7 +93,7 @@ export function DayCap() {
         changes={changes}
       />
       {cap === undefined ? null : (
-        <div className={`meter thin${spent >= cap * HANDOFF ? ' warn' : ''}`}>
+        <div className={`meter thin${spent >= cap * NEARLY ? ' warn' : ''}`}>
           <i style={{ width: `${String(Math.min(100, (spent / cap) * 100))}%` }} />
         </div>
       )}

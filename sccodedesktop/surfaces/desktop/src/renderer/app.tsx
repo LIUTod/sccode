@@ -23,7 +23,7 @@ import { focusInput } from './inputs.ts';
 import { secondPress } from './keys.ts';
 import { LevelDot } from './level.tsx';
 import { balanceIn } from './money.ts';
-import { HANDOFF, metersOf, nearly, percent, seconds, tokens } from './meters.ts';
+import { handoffAt, metersOf, nearly, percent, seconds, tokens } from './meters.ts';
 import { useReadingsRoom } from './readingsroom.ts';
 import { useBrowser, type BrowserView } from './pages.ts';
 import { stopsFirst } from './ownrun.ts';
@@ -574,7 +574,7 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
   const { used, window: whole, setAside, estimated } = meters.context;
   // Set aside: what is in it now is known with the next request.
   const share = setAside === true ? 0 : used / whole;
-  const context = setAside === true ? t('上下文：已压缩，下一次请求后更新') : t('上下文：{used} / {window} token（{percent}%）。达到 {handoff}% 时先生成交接摘要。', { used: nearly(used, estimated), window: tokens(whole), percent: percent(share), handoff: HANDOFF * 100 });
+  const context = setAside === true ? t('上下文：已压缩，下一次请求后更新') : t('上下文：{used} / {window} token（{percent}%）。达到 {handoff}% 时先生成交接摘要。', { used: nearly(used, estimated), window: tokens(whole), percent: percent(share), handoff: percent(handoffAt(whole)) });
   const said = [
     context,
     meters.firstMs === undefined ? undefined : t('首字延迟：{seconds}（最近一次请求）', { seconds: seconds(meters.firstMs) }),
@@ -618,8 +618,8 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
           <b>{percent(purse.spent / purse.limit)}%</b>
         </span>
       )}
-      <span className={share >= HANDOFF ? 'context warn' : 'context'}>
-        <LevelDot share={share} flows={working} warn={share >= HANDOFF} />
+      <span className={share >= handoffAt(whole) ? 'context warn' : 'context'}>
+        <LevelDot share={share} flows={working} warn={share >= handoffAt(whole)} />
         <b>{setAside === true ? '—' : `${String(percent(share))}%`}</b>
       </span>
     </button>

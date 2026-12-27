@@ -4,6 +4,7 @@
  * left out, but for the size of the context: counted by length then, and marked so.
  */
 
+import { roomIn } from '@sccode/session/handoff';
 import { tokensOf } from '@sccode/session/transcript';
 
 import { t } from './i18n.ts';
@@ -146,8 +147,10 @@ export const nearly = (n: number, estimated: boolean | undefined): string => (es
 /** 0.8 s, 12 s. */
 export const seconds = (ms: number): string => t('{n} 秒', { n: ms < 10_000 ? Math.max(0.1, ms / 1000).toFixed(1) : Math.round(ms / 1000) });
 
-/** Share of the window at which the session asks the model for a hand-over (`session/session.ts`, ROOM); the meters warn from here. */
-export const HANDOFF = 0.8;
+/** Share of a window at which the session asks the model for a handoff; the meters of the context warn from here. */
+export const handoffAt = (window: number): number => roomIn(window) / window;
+/** Of a budget they warn from this share. */
+export const NEARLY = 0.8;
 
 /** Whole percent of a share, never 100 before it is full. */
 export const percent = (share: number): number => (share >= 1 ? 100 : Math.min(99, Math.round(share * 100)));

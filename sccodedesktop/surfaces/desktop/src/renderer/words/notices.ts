@@ -18,7 +18,7 @@ export const words: Readonly<Record<string, string>> = {
   未能另开会话: 'Could not fork the session',
   未能压缩上下文: 'Could not compact the context',
   未能切换模型: 'Could not change the model',
-  '当前对话超过 {model} 上下文的 {n}%：先由当前模型生成交接摘要，再切换': 'This conversation takes more than {n}% of the context of {model}: the current model writes a handoff summary first, then the model changes',
+  '当前对话接近或超过 {model} 的上下文上限：先由当前模型生成交接摘要，再切换': 'This conversation is near or over the context limit of {model}: the current model writes a handoff summary first, then the model changes',
   '当前模型未能生成交接摘要，模型未更换。再次选择 {model} 时，由它根据缩略的对话生成。': 'The current model did not write a handoff summary; the model was not changed. Chosen again, {model} writes it from a shortened conversation.',
   '已停止生成交接摘要，模型未更换': 'The handoff summary was stopped; the model was not changed',
   未能更改思考强度: 'Could not change the thinking level',

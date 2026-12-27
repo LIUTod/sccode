@@ -457,7 +457,7 @@ describe('the model', () => {
     };
     await choose();
     expect(getState().sessions['a']!.model).toBe(was);
-    expect(getState().message?.text).toMatch(/^当前对话超过 b 上下文的 \d+%：先由当前模型生成交接摘要，再切换$/);
+    expect(getState().message?.text).toMatch(/^当前对话接近或超过 b 的上下文上限：先由当前模型生成交接摘要，再切换$/);
 
     port.give({ notice: 'model', session: 'a', name: 'b', stays: 'stopped' });
     expect(getState().message?.text).toBe('已停止生成交接摘要，模型未更换');
@@ -477,7 +477,7 @@ describe('the model', () => {
     const port = attach();
     const open = { session: 'a', lines: [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project: '/work' }, { line: 1, at: '2026-01-01T00:00:01Z', kind: 'turn-start' }], running: false, mode: 'careful', model: 'main (m)', window: 1000 };
     await answers(port, { said: { settings: models('main', 'main', 'b'), open: { ...open, modelNext: 'b' } } });
-    expect(getState().message?.text).toMatch(/^当前对话超过 b 上下文的 \d+%：先由当前模型生成交接摘要，再切换$/);
+    expect(getState().message?.text).toMatch(/^当前对话接近或超过 b 的上下文上限：先由当前模型生成交接摘要，再切换$/);
     expect(getState().sessions['a']!.model).toBe('main (m)');
 
     port.give({ notice: 'model', session: 'a', name: 'b', stays: 'removed', error: 'the model "b" is no longer in the settings' });

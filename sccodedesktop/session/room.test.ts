@@ -12,6 +12,7 @@ import type { Confinement } from '@sccode/hands';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
 import { posixShell } from './testing.ts';
+import { roomIn } from './handoff.ts';
 import { APP_SEED, HANDOFF, HANDOFF_ASKED, openSession, type Session, type SessionSetup } from './session.ts';
 import { transcript } from './transcript.ts';
 
@@ -61,6 +62,22 @@ function atWork(handoff: (request: Request, nth: number) => Answer | Failure, st
 const words = (text: string): Answer => ({ said: [{ type: 'text', text }], calls: [], cost: { in: 80_000, out: 200 }, finish: 'end' });
 const looks = (text = ''): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls: [{ tool: 'shell', args: { command: 'echo looking' } }], cost: { in: 80_000, out: 20 }, finish: 'calls' });
 const notes = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'forgot' ? [line.note] : []));
+
+describe('when a handoff is asked for', () => {
+  it('at four fifths of a window, of a large one later: with 32,768 tokens left, or a tenth', () => {
+    expect([32_000, 128_000, 163_840].map(roomIn)).toEqual([25_600, 102_400, 131_072]);
+    expect([200_000, 256_000, 1_000_000].map(roomIn)).toEqual([167_232, 223_232, 900_000]);
+  });
+  it('a conversation in a window of 200,000 goes on past four fifths of it, and is not let grow to its end', async () => {
+    const at: number[] = [];
+    const { session, questions } = atWork(() => (at.push(questions.at(-1)!), words('Handoff: sixty steps, near the end.')), 60, { window: 200_000 });
+    expect(await session.send('do sixty steps')).toEqual({ reason: 'done' });
+    expect(notes(session)).toEqual(['Handoff: sixty steps, near the end.']);
+    expect(at).toHaveLength(1);
+    expect(at[0]).toBeGreaterThan(160_000);
+    expect(at[0]).toBeLessThan(172_000);
+  });
+});
 
 describe('a handoff that does not come at the first asking', () => {
   it('the model goes on calling instead of writing one', async () => {

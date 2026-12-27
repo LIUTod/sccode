@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 
 import { Segmented } from '../controls.tsx';
 import { t } from '../i18n.ts';
-import { HANDOFF, metersOf, percent, seconds, tokens } from '../meters.ts';
+import { NEARLY, metersOf, percent, seconds, tokens } from '../meters.ts';
 import { setPrefs, usePrefs } from '../prefs.ts';
 import { usePurse } from '../purse.ts';
 import { useWidth } from '../review.ts';
@@ -72,7 +72,7 @@ function Purse({ session }: { readonly session: SessionState }) {
         </>
       ) : (
         <>
-          <span className={spent >= limit * HANDOFF ? 'warn' : undefined}>
+          <span className={spent >= limit * NEARLY ? 'warn' : undefined}>
             <b>{t('已用 {n}%', { n: percent(spent / limit) })}</b>
           </span>
           <span>{t('{used} / {limit} token', { used: tokens(spent), limit: tokens(limit) })}</span>
@@ -84,7 +84,7 @@ function Purse({ session }: { readonly session: SessionState }) {
         </button>
       )}
       {limit === undefined ? null : (
-        <span className={`meter thin${spent >= limit * HANDOFF ? ' warn' : ''}`}>
+        <span className={`meter thin${spent >= limit * NEARLY ? ' warn' : ''}`}>
           <i style={{ width: `${String(Math.min(100, (spent / limit) * 100))}%` }} />
         </span>
       )}

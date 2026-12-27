@@ -30,7 +30,7 @@ import { doorsOf, kindOf, within } from './doors.ts';
 import { earlier, MOST_EARLIER } from './earlier.ts';
 import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
 import { foundNews, type Earlier } from './found.ts';
-import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold, setAsideHere, unanswered } from './handoff.ts';
+import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold, roomIn, setAsideHere, unanswered } from './handoff.ts';
 import { openLater, type LaterWords } from './later.ts';
 import { openLimits, type Limits } from './limits.ts';
 import { madeIn } from './made.ts';
@@ -402,8 +402,8 @@ export interface Session {
 }
 
 export const DEFAULT_WINDOW = 128_000;
-/** Share of the window at which the model is asked for a handoff before its next question. */
-export const ROOM = 0.8;
+/** Of what a model has room for, so much is filled with the conversation told in short: how long that is, is an estimate. */
+const IN_SHORT = 0.8;
 /** After a request for a handoff that came to nothing, the next is made once the conversation has grown by this share of the window; where the service failed, also in the next turn. */
 const AGAIN = 0.05;
 /** And by so many tokens at least: of a small window a share is one short step. */
@@ -1659,7 +1659,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           return whole.messages.map(located);
         }
         const since = whole.messages.findIndex((message) => message.source.session === id && message.source.line >= from);
-        const room = Math.min(windowNow(), estimate()) * ROOM - roughTokens(whole.system + whole.here) - roughTokens(HANDOFF);
+        const room = Math.min(windowNow(), estimate()) * IN_SHORT - roughTokens(whole.system + whole.here) - roughTokens(HANDOFF);
         const text = retold(whole.messages.slice(0, since), Math.max(room, windowNow() / 8), whole.forgot !== undefined);
         return [{ role: 'user', who: 'app', parts: [{ type: 'text', text }], source: { session: id, line: from } }, ...whole.messages.slice(since)];
       };
@@ -2052,10 +2052,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       roomWords = undefined;
       if (why === 'soon' && !asked) {
         const now = estimate();
-        if (now < windowNow() * ROOM) askAnew();
+        if (now < roomIn(windowNow())) askAnew();
         // Turns undone made it smaller: as far from the next request as from the last.
         notBefore = Math.min(notBefore, now + again());
-        if (now < Math.max(windowNow() * ROOM, notBefore) || !worked()) return;
+        if (now < Math.max(roomIn(windowNow()), notBefore) || !worked()) return;
       }
       const never = tooLong;
       tooLong = false;
@@ -2094,7 +2094,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   });
 
   /** Whether the conversation leaves this model, named so in the record, room to work in. */
-  const fits = ({ label, window: size }: { readonly label: string; readonly window: number }): boolean => !worked() || estimate() < limits.of(modelOf(label), size) * ROOM;
+  const fits = ({ label, window: size }: { readonly label: string; readonly window: number }): boolean => !worked() || estimate() < roomIn(limits.of(modelOf(label), size));
   /** To the model that waits: the one at work writes the handoff it needs, if it still does. */
   const moveOver = async (signal: AbortSignal, live: (event: Live) => void): Promise<TurnEnd | undefined> => {
     const to = wanted!;

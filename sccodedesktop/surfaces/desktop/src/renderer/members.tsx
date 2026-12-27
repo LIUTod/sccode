@@ -24,7 +24,7 @@ import { t } from './i18n.ts';
 import { keep, keptAt, useKept } from './kept.ts';
 import { Lately } from './lately.tsx';
 import { MemberColumns } from './membercolumns.tsx';
-import { HANDOFF, percent, tokens } from './meters.ts';
+import { NEARLY, percent, tokens } from './meters.ts';
 import { MODES } from './modes.ts';
 import { toggleSmallWindow } from './panels.tsx';
 import { usePurse } from './purse.ts';
@@ -250,7 +250,7 @@ function Shared({ session }: { readonly session: SessionState }) {
         {t('预算')} <b>{tokens(spent)}</b> {limit === undefined ? t('token，未设上限') : t('/ {limit} token', { limit: tokens(limit) })}
       </button>
       {limit === undefined ? null : (
-        <span className={share >= HANDOFF ? 'meter warn' : 'meter'} role="img" aria-label={`${String(Math.round(share * 100))}%`}>
+        <span className={share >= NEARLY ? 'meter warn' : 'meter'} role="img" aria-label={`${String(Math.round(share * 100))}%`}>
           <i style={{ width: `${String(Math.round(share * 100))}%` }} />
         </span>
       )}
