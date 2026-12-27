@@ -10,14 +10,14 @@
 <p align="center"><b>A coding agent of your own.</b><br/>A thousand people, a thousand sccodes.<br/>It runs on your computer, around the clock; sessions, notes and keys are stored there.</p>
 
 <p align="center">
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="Download for macOS" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Download for Windows" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Download for Linux" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="Download for macOS" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Download for Windows" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Download for Linux" height="44" /></picture></a>
   <a href="#command-line"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-cli-light.svg" /><img src="assets/readme/download-cli-dark.svg" alt="Install the command line" height="44" /></picture></a>
 </p>
 
 <p align="center">
-  Desktop <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.2"><b>v1.0.2</b></a> ·
+  Desktop <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.3"><b>v1.0.3</b></a> ·
   English · <a href="README.zh.md">简体中文</a> ·
   <a href="https://scream.chat">scream.chat</a><br/>
   <sub>Special edition: <a href="https://github.com/LIUTod/sccode/releases/tag/v0.22.4">v0.22.4</a></sub>
@@ -39,7 +39,7 @@
 
 ## How it works for you
 
-Several jobs can run at once, all on one workbench: how far each has got, what it has used, and which one is waiting for you.
+Several jobs can run at once, all on one workbench: how far each has got, what it has used, and which one is waiting for you. To add a word, send it from the foot of the workbench without switching over.
 
 ### <img src="assets/readme/icon-talk.svg" width="20" height="20" alt="" />&nbsp; When you’re there
 
@@ -106,15 +106,17 @@ A new generation of models arrives every few months, and most of the rules writt
 
 Fresh from the installer, every sccode is the same and nearly empty. A few months later the one that writes games, the one that works on data and the one that looks after servers are three different sccodes.
 
-It takes skills (SKILL.md) and MCP servers, and sessions from other agents can be moved in. Pick your own model service. No account, no telemetry.
+It takes skills (SKILL.md) and MCP servers, with presets for Blender and Godot. If you’ve never set one up, just ask: it connects the server and tests it itself. When a link is down, the page shows which one, and sccode sees it too.
+
+Sessions from other agents can be moved in. Pick your own model service. No account, no telemetry.
 
 ## Download
 
 | | Installer | Runs on |
 | --- | --- | --- |
-| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.2-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-MAC.dmg) | Apple silicon |
-| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.2-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-WINDOWS.exe) | Windows 10 / 11, x64 |
-| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.2-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-LINUX.deb) | Debian / Ubuntu, x64 |
+| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.3-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-MAC.dmg) | Apple silicon |
+| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.3-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-WINDOWS.exe) | Windows 10 / 11, x64 |
+| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.3-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-LINUX.deb) | Debian / Ubuntu, x64 |
 | <img src="assets/readme/icon-cli.svg" width="20" height="20" alt="" />&nbsp; **Command line** | [`npm install -g scream-code`](sccodecli/README.md) | macOS, Windows, Linux; Node.js 22.19 or later |
 
 On macOS, installed with this line, it opens without being stopped by the system:
@@ -123,7 +125,7 @@ On macOS, installed with this line, it opens without being stopped by the system
 curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
 ```
 
-Have an older desktop version? Update from inside the app, then bring your model connections, MCP servers, schedules and sessions over under Settings → Import. What is new: [v1.0.2](https://github.com/LIUTod/sccode/releases/tag/v1.0.2).
+Have an older desktop version? Update from inside the app, then bring your model connections, MCP servers, schedules and sessions over under Settings → Import. What is new: [v1.0.3](https://github.com/LIUTod/sccode/releases/tag/v1.0.3).
 
 > [!NOTE]
 > The installers are not signed by a platform vendor yet: the system stops the first start once. The file is not damaged.

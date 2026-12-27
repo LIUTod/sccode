@@ -10,14 +10,14 @@
 <p align="center"><b>每个人自己的编程 Agent。</b><br/>一千个人，一千个 sccode。<br/>装在你自己的电脑上，7×24 小时能干活；会话、笔记、密钥都存在本机。</p>
 
 <p align="center">
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="macOS 下载" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Windows 下载" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Linux 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="macOS 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Windows 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Linux 下载" height="44" /></picture></a>
   <a href="#命令行"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-cli-light.svg" /><img src="assets/readme/download-cli-dark.svg" alt="命令行安装" height="44" /></picture></a>
 </p>
 
 <p align="center">
-  桌面版 <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.2"><b>v1.0.2</b></a> ·
+  桌面版 <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.3"><b>v1.0.3</b></a> ·
   <a href="README.md">English</a> · 简体中文 ·
   <a href="https://scream.chat">scream.chat</a><br/>
   <sub>特别版: <a href="https://github.com/LIUTod/sccode/releases/tag/v0.22.4">v0.22.4</a></sub>
@@ -39,7 +39,7 @@
 
 ## 它怎么干活
 
-几件事可以同时开工，都在工作台上：哪个做到哪一步、用了多少、谁在等你回话，一眼看完。
+几件事可以同时开工，都在工作台上：哪个做到哪一步、用了多少、谁在等你回话，一眼看完。要补一句，在工作台底下直接发给它，不用切过去。
 
 ### <img src="assets/readme/icon-talk.svg" width="20" height="20" alt="" />&nbsp; 你在的时候
 
@@ -106,15 +106,17 @@
 
 刚装好的 sccode 人人一样，几乎是空的。用上几个月，写游戏的、跑数据的、管服务器的，手里已经是三个不同的 sccode。
 
-技能（SKILL.md）和 MCP 服务都能接，其他 Agent 里的会话也能搬过来。模型服务自己选，不用注册账号，没有遥测。
+技能（SKILL.md）和 MCP 服务都能接，Blender 和 Godot 有现成的预设。不会配也没关系，跟它说一声，它自己接、自己测；哪一段没连上，页面上看得见，它也看得见。
+
+其他 Agent 里的会话也能搬过来。模型服务自己选，不用注册账号，没有遥测。
 
 ## 下载
 
 | | 安装包 | 运行环境 |
 | --- | --- | --- |
-| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.2-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-MAC.dmg) | Apple 芯片 |
-| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.2-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-WINDOWS.exe) | Windows 10 / 11, x64 |
-| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.2-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.2/SCCODE-V1.0.2-LINUX.deb) | Debian / Ubuntu, x64 |
+| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.3-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-MAC.dmg) | Apple 芯片 |
+| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.3-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-WINDOWS.exe) | Windows 10 / 11, x64 |
+| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.3-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.3/SCCODE-V1.0.3-LINUX.deb) | Debian / Ubuntu, x64 |
 | <img src="assets/readme/icon-cli.svg" width="20" height="20" alt="" />&nbsp; **命令行** | [`npm install -g scream-code`](sccodecli/README.zh.md) | macOS、Windows、Linux，需要 Node.js 22.19 或更高版本 |
 
 macOS 用这一行命令安装，打开时不会被系统拦下：
@@ -123,7 +125,7 @@ macOS 用这一行命令安装，打开时不会被系统拦下：
 curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
 ```
 
-装过旧版桌面端的，在应用里直接更新，原来的模型连接、MCP 服务、定时任务和会话到“设置 → 导入”里搬过来。更新内容见 [v1.0.2](https://github.com/LIUTod/sccode/releases/tag/v1.0.2)。
+装过旧版桌面端的，在应用里直接更新，原来的模型连接、MCP 服务、定时任务和会话到“设置 → 导入”里搬过来。更新内容见 [v1.0.3](https://github.com/LIUTod/sccode/releases/tag/v1.0.3)。
 
 > [!NOTE]
 > 安装包暂未经平台厂商签名，第一次打开时系统会拦一次，文件没有损坏。
