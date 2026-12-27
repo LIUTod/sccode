@@ -16,8 +16,9 @@ import { byHandSince } from './byhand.ts';
 import { changesByTurn, edgesOf } from './changes.ts';
 import { foundAt } from './fileside.ts';
 import { everIn, stands } from './folders.ts';
+import { puttingBack, type PutBack } from './putback.ts';
 import { blobIn, exec, link, type Snapshots } from './snapshot.ts';
-import { planUndo, recordedChanges, restoresOn, standsAt, turnsBetween, type Step } from './undo.ts';
+import { planUndo, recordedChanges, standsAt, turnsBetween, type Step } from './undo.ts';
 import { namesOf, runsIn, whose, writtenIn, type Between, type Run, type Whose, type Worked } from './whose.ts';
 
 /**
@@ -191,15 +192,7 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
     const among = new Set(all.map(({ change }) => change.path));
     const hands = new Set(recordedChanges(lines).filter(({ turn }) => between.includes(turn)).map(({ change }) => change.path));
 
-    // Put back by the person since, alone or in part: as it was left here too. `from`: how it was before they did, once or several times.
-    const putBack = new Map<string, { readonly after: string | undefined; readonly from: string | undefined }>();
-    for (const { changed: all } of restoresOn(lines))
-      for (const change of all) {
-        const [before, after] = [change.before, change.after].map((ref) => ref?.replace(/\+(x|link)$/, ''));
-        const had = putBack.get(change.path);
-        putBack.set(change.path, { after, from: had !== undefined && had.after === before ? had.from : before });
-      }
-
+    const putBack = puttingBack(lines, session.folder);
     // Changed by the person in these turns, or between them: a later turn's change of the same file does not take that away.
     const byHand = byHandSince(lines, back);
 
@@ -219,24 +212,31 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
     const asBefore = (turns: readonly number[]): boolean => turns.every((turn) => forward.has(turn));
     let ran: readonly Run[] | undefined;
     const nameOf = async (path: string, like: string | undefined): Promise<string | undefined> => (otherAt(path, among) === undefined && linkOver(path, roots) === undefined ? nameNow(path, like) : undefined);
-    const lastBy = async (step: Step, called: readonly string[], turns: readonly number[], restored: boolean): Promise<Whose> => {
+    const lastBy = async (step: Step, called: readonly string[], turns: readonly number[], put: PutBack | undefined): Promise<Whose> => {
       const content = await nameOf(step.path, 'files/');
-      const left = restored ? putBack.get(step.path)?.from : content;
+      const left = put === undefined ? content : put.from;
       if (asBefore(turns) || called.some((name) => undone.has(name) || wrote.get(name)?.has(left) === true)) return 'ours';
       const window = during(turns);
       // Put back in part by the person since: its time is that of the putting back.
-      const written = step.now === undefined || restored ? undefined : writtenIn(step.path, window, step.to !== undefined && blobIn(step.now) === blobIn(step.to));
+      const written = step.now === undefined || put !== undefined ? undefined : writtenIn(step.path, window, step.to !== undefined && blobIn(step.now) === blobIn(step.to));
       return whose({ ...(written === undefined ? {} : { written }), names: namesOf(step.path, rootOf(step.path), window), window }, (ran ??= runsIn(worked, Date.now())));
     };
 
-    /** Whose a change was that came between two of the turns taken back: how the one left the file is not how the next found it. */
+    /**
+     * Whose a change was that came between two of the turns taken back: how the one left the file is not how the next found
+     * it. Or before the first of them, on a branch begun after the one that is gone to: that branch had begun without it.
+     */
     const betweenTurns = (path: string): Whose => {
-      const its = all.filter(({ turn, change }) => change.path === path && back.includes(turn));
-      const gaps = its.slice(1).flatMap(({ turn, change }, n): Between[] => {
-        const had = its[n]!;
+      const its = all.filter(({ change }) => change.path === path);
+      const mine = its.filter(({ turn }) => back.includes(turn));
+      const there = its.find(({ turn }) => forward.has(turn));
+      const start = there === undefined || mine.length === 0 || mine[0]!.turn < there.turn ? [] : [{ turn: back[0]! - 1, left: there.change.before }];
+      const ends = [...start, ...mine.map(({ turn, change }) => ({ turn, left: change.after }))];
+      const gaps = mine.slice(1 - start.length).flatMap(({ turn, change }, n): Between[] => {
+        const had = ends[n]!;
         // Named by the hands' store the one, by the snapshots' the other: whether they are the same is not known.
-        if (had.change.after === change.before || (had.change.after !== undefined && change.before !== undefined && had.change.after.startsWith('git:') !== change.before.startsWith('git:'))) return [];
-        const passed = back.slice(back.indexOf(had.turn), back.indexOf(turn) + 1);
+        if (had.left === change.before || putBack.between(path, had.left, change.before) || (had.left !== undefined && change.before !== undefined && had.left.startsWith('git:') !== change.before.startsWith('git:'))) return [];
+        const passed = [had.turn, ...back.filter((one) => one > had.turn && one <= turn)];
         return passed.slice(1).map((next, at) => ({ from: windows.get(passed[at]!)?.to ?? 0, to: windows.get(next)?.from ?? Infinity }));
       });
       const by = gaps.map((window) => whose({ names: [basename(path)], window }, (ran ??= runsIn(worked, Date.now()))));
@@ -251,16 +251,17 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
       const called = other === undefined ? [...new Set([step.path, onDisk(step.path)])] : [step.path];
       const name = await nameOf(step.path, step.now ?? step.to);
       let asLeft = name === step.now;
-      let restored = false;
       // Already as it should be, whoever made it so: nothing to do, and nothing to say.
       if (!asLeft && (await nameOf(step.path, step.to ?? step.now)) === step.to) continue;
       const turns = all.filter(({ change }) => change.path === step.path).map(({ turn }) => turn);
-      // What they put back is newer than turns that are brought again.
-      if (!asLeft && putBack.has(step.path) && !asBefore(turns)) asLeft = restored = (await nameOf(step.path, 'files/')) === putBack.get(step.path)?.after;
+      // Put back by the person since, whole or in part: as it was left here too. But they did that after turns that are brought again.
+      const put = asLeft || asBefore(turns) ? undefined : putBack.since(step.path, step.now);
+      const restored = put !== undefined && put.states.map((state) => state?.replace(/\+(x|link)$/, '')).includes(await nameOf(step.path, 'files/'));
+      if (restored) asLeft = true;
       if (asLeft && called.some((one) => byHand.has(one))) asLeft = false;
       const does = step.to === undefined ? 'remove' : step.now === undefined ? 'recreate' : 'restore';
-      const last = asLeft ? await lastBy(step, called, turns, restored) : undefined;
-      const inBetween = last === undefined || last === 'others' || putBack.has(step.path) ? undefined : betweenTurns(step.path);
+      const last = asLeft ? await lastBy(step, called, turns, restored ? put : undefined) : undefined;
+      const inBetween = last === undefined || last === 'others' ? undefined : betweenTurns(step.path);
       const by = inBetween === undefined || inBetween === 'ours' ? last : inBetween;
       // Of a file the session wrote, something else wrote it after that. One made again takes nothing away: not in doubt.
       const byHands = called.some((one) => hands.has(one));

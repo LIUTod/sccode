@@ -18,6 +18,7 @@ import { changesByTurn } from './changes.ts';
 import { foundAt } from './fileside.ts';
 import { stands } from './folders.ts';
 import { gitProgram, linkText, LOOK, LOOK_ENV } from './gitlook.ts';
+import { puttingBack } from './putback.ts';
 import { LINK_OVER, linkOver, OTHER_CASE, otherAt, putInPlace, relinked, removed, rootsOf, type KeptReason, type Restoring } from './restore.ts';
 import { exec, link } from './snapshot.ts';
 import { replaced, type Stretch } from './stretch.ts';
@@ -142,6 +143,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
     const looked = turn === undefined ? branch : branch.filter((n) => n >= turn);
     const changed = await changesByTurn(lines, snapshots, looked, { folder: session.folder, lines: false, renames: false });
     const byHand = byHandSince(lines, looked);
+    const putBack = puttingBack(lines, session.folder);
     const among = new Set([...changed.values()].flatMap((turn) => turn.files.map((change) => change.path)));
     const goals: { path: string; to: Found }[] = [];
     const later = new Set<number>();
@@ -163,11 +165,13 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
         goals.push({ path: name, to: await contentOf(mine.change.before) });
       }
       if (mine === undefined) continue;
-      // As the last turn that changed it left it, or as the person last put it back.
-      const last = restoresOn(lines).flatMap((restore) => restore.changed).findLast((change) => change.path === name);
-      if (!(await isAs(name, steps.at(-1)!.change.after, among)) && !(last !== undefined && (await isAs(name, last.after, among)))) since = foundNow(name, among) === undefined ? 'gone' : 'changed';
+      // As the last turn that changed it left it, or as the person put it back from there.
+      const wasLeft = steps.at(-1)!.change.after;
+      let as = await isAs(name, wasLeft, among);
+      if (!as) for (const state of putBack.since(name, wasLeft)?.states ?? []) as ||= await isAs(name, state, among);
+      if (!as) since = foundNow(name, among) === undefined ? 'gone' : 'changed';
       // Changed by hand between two of the turns: that would go unsaid.
-      else if (byHand.has(name) || steps.some((step, i) => i > 0 && apart(steps[i - 1]!.change.after, step.change.before) && last === undefined)) since ??= 'changed';
+      else if (byHand.has(name) || steps.some((step, i) => i > 0 && apart(steps[i - 1]!.change.after, step.change.before) && !putBack.between(name, steps[i - 1]!.change.after, step.change.before))) since ??= 'changed';
     }
     if (goals.length === 0) return left('refused', turn === undefined ? 'no turn of this session changed it' : `turn ${String(turn)} did not change it`);
     if (goals.every((goal) => same(foundNow(goal.path, among), goal.to))) return nothing;

@@ -313,6 +313,33 @@ describe('what follows from it', () => {
     expect(read('a.txt')).toBe('A\n2\n3\n4\n5\n');
   });
 
+  it('what they had written between two turns is theirs still when they put back what the second did, and nothing takes it unasked', async () => {
+    const hands = (content: string): Answer => calls({ tool: 'read', args: { path: 'a.txt' } }, { tool: 'write', args: { path: 'a.txt', content } });
+    const [one, theirs, two] = ['A\n2\n3\n4\n5\n', 'A\n2\nmine\n4\n5\n', 'A\n2\nmine\n4\nE\n'];
+    for (const write of [hands, (content: string): Answer => run(`printf '${content.replaceAll('\n', '\\n')}' > a.txt`)])
+      for (const how of [{ part: { at: 5, now: 'E\n', was: '5\n' } }, { to: 'before', turn: 2 }] as const) {
+        const { session, at, read } = setup([write(one), done, write(two), done], { 'a.txt': '1\n2\n3\n4\n5\n' });
+        await session.send('one');
+        writeFileSync(at('a.txt'), theirs);
+        await session.send('two');
+        expect((await session.takeBack({ path: at('a.txt'), ...how })).kept).toBeUndefined();
+        expect(read('a.txt')).toBe(theirs);
+        expect((await session.planUndo(0)).files.map(({ does, kept }) => [does, kept])).toEqual([['restore', 'changed']]);
+        expect(await session.takeBack({ path: at('a.txt'), to: 'before' })).toMatchObject({ kept: 'changed', byHand: true });
+        await session.undo(0);
+        expect(read('a.txt')).toBe(theirs);
+      }
+  });
+
+  it('what they had written after the only turn, before they put a part of it back, does not go with the rest of it unasked', async () => {
+    const { session, at, read } = setup([run("printf 'A\\n2\\n3\\n4\\nE\\n' > a.txt"), done], { 'a.txt': '1\n2\n3\n4\n5\n' });
+    await session.send('one');
+    writeFileSync(at('a.txt'), 'A\n2\nmine\n4\nE\n');
+    await session.takeBack({ path: at('a.txt'), part: { at: 5, now: 'E\n', was: '5\n' } });
+    expect((await session.planUndo(0)).files).toMatchObject([{ does: 'restore', kept: 'changed' }]);
+    expect([await session.takeBack({ path: at('a.txt'), to: 'before' }), read('a.txt')]).toMatchObject([{ kept: 'changed', byHand: true }, 'A\n2\nmine\n4\n5\n']);
+  });
+
   it('the model is told once, before its next question, in the session opened again too', async () => {
     const { session, again, at, asked } = setup([run('echo 2 > a.txt; echo 2 > b.txt; echo n > n.txt; echo 2 > c.txt'), done, run('true'), done, done], { 'a.txt': '1\n', 'b.txt': 'x\n1\n', 'c.txt': '1\n' });
     await session.send('one');

@@ -539,6 +539,17 @@ describe('whose a change was, in a turn that ran commands', () => {
       expect([read('b.md'), read('new-b.md'), existsSync(at('c.md'))]).toEqual(['b2\n', 'n\n', false]);
     });
 
+    it('taken back, written in by the person, and changed by another turn: back at the first, what they wrote would go, and it is asked about', async () => {
+      const { session, at, read, told } = setup([wrote('a.md', 'A\n2\n3\n'), done, wrote('a.md', '1\n2\nmine\nC\n'), done], { 'a.md': '1\n2\n3\n' });
+      await session.send('one');
+      await session.undo(0);
+      writeFileSync(at('a.md'), '1\n2\nmine\n');
+      await session.send('two');
+      expect(told(await session.planUndo(1))).toEqual(['a.md: restore, turn 1 and 2, kept: changed']);
+      await session.undo(1);
+      expect(read('a.md')).toBe('1\n2\nmine\nC\n');
+    });
+
     it('taken back, and written by the person since in the same way it was before: that is theirs, and is left', async () => {
       const { session, at, read, told } = setOut();
       await session.send('one');
