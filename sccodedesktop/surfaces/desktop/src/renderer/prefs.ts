@@ -194,6 +194,16 @@ export const keepPrefs = (patch: Record<string, unknown>): Promise<void> => brid
 
 let sending: number | undefined;
 let unsent: Partial<Prefs> = {};
+/** Sends what was changed and not sent yet. */
+export function keepNow(): void {
+  if (sending === undefined) return;
+  window.clearTimeout(sending);
+  sending = undefined;
+  void keepPrefs(unsent);
+  unsent = {};
+}
+// Closing, there is no moment later.
+if (typeof window !== 'undefined') window.addEventListener('beforeunload', keepNow);
 /** Applied at once; sent to be kept a moment later, so dragging a slider does not write the file at every step. */
 export function setPrefs(patch: Partial<Prefs>): void {
   prefs = { ...prefs, ...patch };
@@ -202,10 +212,7 @@ export function setPrefs(patch: Partial<Prefs>): void {
   if (typeof window === 'undefined') return;
   unsent = { ...unsent, ...patch };
   window.clearTimeout(sending);
-  sending = window.setTimeout(() => {
-    void keepPrefs(unsent);
-    unsent = {};
-  }, 200);
+  sending = window.setTimeout(keepNow, 200);
 }
 
 export const getPrefs = (): Prefs => prefs;

@@ -44,3 +44,26 @@ describe('the settings on the page', () => {
     expect(written).toEqual(['en', 'zh-CN']);
   });
 });
+
+describe('changed just before the window closes', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+  it('the change is sent to be kept then, not with a page that is gone', async () => {
+    vi.resetModules();
+    const sent: unknown[] = [];
+    const closing: (() => void)[] = [];
+    const sccode = { prefs: {}, setPrefs: async (patch: unknown) => void sent.push(patch) };
+    vi.stubGlobal('window', { sccode, setTimeout: () => 1, clearTimeout: () => {}, addEventListener: (type: string, its: () => void) => type === 'beforeunload' && closing.push(its) });
+    const page = await import('./prefs.ts');
+    page.setPrefs({ theme: 'dark' });
+    page.setPrefs({ textSize: 16 });
+    expect(sent).toEqual([]);
+    for (const its of closing) its();
+    expect(sent).toEqual([{ theme: 'dark', textSize: 16 }]);
+    // Sent once.
+    for (const its of closing) its();
+    expect(sent).toHaveLength(1);
+  });
+});

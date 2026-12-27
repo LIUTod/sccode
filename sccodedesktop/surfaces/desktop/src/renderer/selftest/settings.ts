@@ -185,7 +185,7 @@ export const walk: AreaWalk = {
   titles: {
     'set-bench': '工作台的工具行：模型、導入、本機在設置裡', 'set-tools-moved': '三個按鈕不在工具行',
     'set-look': '設置 → 外觀：左邊七個分區，右邊一塊一塊，窗口高度固定', 'set-sections': '七個分區', 'set-nothing-native': '沒有系統自己畫的下拉框、勾選框、數字框、取色器', 'set-panel-size': '窗口和輸入框一樣寬，左右邊在一條線上，不超出頁面',
-    'set-drawn': '選了「極光」：窗口後面換上，列出薄紗、虛化、壓暗、飽和度', 'set-wall-shown': '窗口後面有壁紙', 'set-legible-said': '滑塊的提示裡寫著正文對比度', 'set-own-larger': '按 +、滾輪、加號都能放大；縮到鋪滿窗口為止，再滾就是捲頁面', 'set-tried': '指著一張壁紙：小窗口先換上', 'set-tried-small': '只有小窗口換，移開就換回來', 'set-through': '壁紙可見度：從頭滑到尾', 'set-through-all': '每一步窗口都有變化，到頭就是字還看得清的極限', 'set-halves': '主題跟隨系統：小窗口一半淺一半深', 'set-halves-both': '兩半各是自己主題的壁紙', 'set-zoom': '界面大小', 'set-zoom-rests': '按鍵停下以後才生效',
+    'set-drawn': '選了「極光」：窗口後面換上，列出薄紗、虛化、壓暗、飽和度', 'set-wall-shown': '窗口後面有壁紙', 'set-legible-said': '滑塊的提示裡寫著正文對比度', 'set-own-larger': '按 +、滾輪、加號都能放大；縮到鋪滿窗口為止，再滾就是捲頁面', 'set-tried': '指著一張壁紙：小窗口先換上', 'set-tried-small': '只有小窗口換，移開就換回來', 'set-through': '壁紙可見度：從頭滑到尾', 'set-through-all': '每一步窗口都有變化，到頭就是字還看得清的極限', 'set-halves': '主題跟隨系統：小窗口一半淺一半深', 'set-halves-both': '兩半各是自己主題的壁紙', 'set-zoom': '界面大小', 'set-zoom-closed': '按下後馬上關窗口，選的大小也留下', 'set-zoom-rests': '按鍵停下以後才生效',
     'set-drawn-light': '內置壁紙，淺色主題',
     'set-own': '自定義圖片：鋪法、位置、放大', 'set-own-kept': '存了一份副本，放進選項裡', 'set-own-moved': '按住拖動，圖片跟著走，放開就停；方向鍵也能挪', 'set-overtaken': '一張大圖片還在讀取時，選了別的壁紙', 'set-overtaken-pressed': '留在剛選的那一張，讀好的圖片放進選項裡', 'set-overtaken-dropped': '先後拖入兩張：用的是後一張，和哪張先讀好無關', 'set-heic': 'HEIC 圖片也能用', 'set-not-a-picture': '不是圖片的文件：寫明原因',
     'set-dropped': '拖入一張圖片：放開前寫明會做什麼', 'set-dropped-said': '拖著時有提示', 'set-pasted': '粘貼一張圖片，用作壁紙',
@@ -483,7 +483,12 @@ export const walk: AreaWalk = {
     const waited = getPrefs().zoom === 1 && text('[data-row="zoom"] output') === '110%';
     await until(() => getPrefs().zoom === 1.1, 3000);
     await pause(300);
-    await step('set-zoom', [['set-zoom-rests', () => waited && getPrefs().zoom === 1.1]]);
+    // The window closed before the hand rested: what was chosen is not lost with it.
+    click('[data-row="zoom"] button');
+    const resting = getPrefs().zoom === 1.1;
+    window.dispatchEvent(new Event('beforeunload'));
+    const closed = getPrefs().zoom === 1;
+    await step('set-zoom', [['set-zoom-rests', () => waited && resting], ['set-zoom-closed', () => closed]]);
     setPrefs({ zoom: 1 });
     setPrefs({ textSize: 14, density: 'normal' });
 

@@ -3,7 +3,7 @@
 import { Segmented, Switch } from '../controls.tsx';
 import { phrase, t } from '../i18n.ts';
 import { live } from '../live.ts';
-import { ACCENTS, CODE_SIZES, DENSITIES, setPrefs, TEXT_SIZES, usePrefs, ZOOMS, type Accent, type Density, type Theme } from '../prefs.ts';
+import { ACCENTS, CODE_SIZES, DENSITIES, keepNow, setPrefs, TEXT_SIZES, usePrefs, ZOOMS, type Accent, type Density, type Theme } from '../prefs.ts';
 import { Part } from '../sections.tsx';
 import type { Controls } from './controls.ts';
 import { isHere } from './entries.ts';
@@ -25,11 +25,16 @@ let rests: number | undefined;
 function setZoom(zoom: number): void {
   chosen.set({ zoom });
   window.clearTimeout(rests);
-  rests = window.setTimeout(() => {
-    setPrefs({ zoom });
-    chosen.set({ zoom: undefined });
-  }, REST_MS);
+  rests = window.setTimeout(takeZoom, REST_MS);
 }
+function takeZoom(): void {
+  const { zoom } = chosen.get();
+  if (zoom === undefined) return;
+  window.clearTimeout(rests);
+  setPrefs({ zoom });
+  chosen.set({ zoom: undefined });
+}
+window.addEventListener('beforeunload', () => (takeZoom(), keepNow()));
 const useZoom = (): number => {
   const { zoom } = usePrefs();
   return chosen.use((now) => now.zoom) ?? zoom;
