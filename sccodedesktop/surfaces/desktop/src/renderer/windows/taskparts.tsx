@@ -1,14 +1,18 @@
-/** What the pages of the tasks' window share: the window's two sections, and how a task is saved. */
+/** What the pages of the tasks' window share: the frame of a page, how a task is saved, and those run again from here. */
 
 import { useMemo, type FocusEvent, type ReactNode } from 'react';
 
 import { bench, type Schedules } from '../bench.ts';
 import { t } from '../i18n.ts';
+import { live } from '../live.ts';
 import { Sectioned } from '../sections.tsx';
 import { actions, useStore } from '../store.ts';
 import type { ScheduleForm } from '../taskdrafts.ts';
 import { goalRows, type GoalRow } from '../taskrows.ts';
 import { openTasks } from '../taskview.ts';
+
+/** So many of the last days are shown of every task. */
+export const DAYS = 14;
 
 export const nameOf = (schedule: Pick<Schedules[number], 'task'> & { readonly name?: string | undefined }): string => schedule.name ?? schedule.task.trim().split('\n')[0]!;
 
@@ -21,27 +25,23 @@ export function useGoals(): readonly GoalRow[] {
   return useMemo(() => goalRows(summaries, doing), [summaries, doing]);
 }
 
+/** Run again from here, each with the run that stood there then: they stay where they were until the new one has ended. */
+export const again = live<{ readonly of: ReadonlyMap<string, string> }>({ of: new Map() });
+export async function runAgain(id: string, was: string): Promise<void> {
+  again.set((now) => ({ of: new Map([...now.of, [id, was]]) }));
+  const answer = await actions.ask({ kind: 'run-schedule', schedule: id });
+  if (!('error' in answer)) return;
+  again.set((now) => ({ of: new Map([...now.of].filter(([one]) => one !== id)) }));
+  actions.fail(t('未能运行任务'), answer.error);
+}
+
 /** The keys went elsewhere on the page. When the whole window loses them, the field is still the one in hand, and what is in it is still being written. */
 export const isLeft = (event: FocusEvent<HTMLElement>): boolean => document.activeElement !== event.currentTarget;
 
-/** One page of the window. `at`: the section it belongs to. */
-export function TasksPage({ at = 'list', name, back, side, foot, children }: { readonly at?: 'list' | 'goals'; readonly name: string; readonly back?: { readonly name: string; readonly run: () => void }; readonly side?: ReactNode; readonly foot?: ReactNode; readonly children: ReactNode }) {
-  const schedules = bench.use((now) => now.schedules.length);
-  const goals = useGoals().length;
+/** The page beside the list. Where it has the window to itself, the way back to the list stands over its name. */
+export function TasksPage({ name, side, foot, children }: { readonly name: string; readonly side?: ReactNode; readonly foot?: ReactNode; readonly children: ReactNode }) {
   return (
-    <Sectioned
-      label={t('任务|window')}
-      options={[
-        { value: 'list', name: t('定时任务|section'), icon: 'calendar', count: schedules },
-        { value: 'goals', name: t('目标|tasks'), icon: 'target', count: goals },
-      ]}
-      value={at}
-      onChange={(page) => openTasks({ page })}
-      name={name}
-      back={back}
-      side={side}
-      foot={foot}
-    >
+    <Sectioned beneath label={name} name={name} back={{ name: t('任务|window'), run: () => openTasks({ page: 'list' }) }} side={side} foot={foot}>
       <div className="page-parts">{children}</div>
     </Sectioned>
   );

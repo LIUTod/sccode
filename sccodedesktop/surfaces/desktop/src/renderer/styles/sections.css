@@ -13,14 +13,14 @@
 .panel-body:has(> .sectioned) { display: block; padding: 0; overflow: hidden; container: sectioned / inline-size; -webkit-mask-image: none; mask-image: none; animation: none; }
 
 .sectioned { height: 100%; display: grid; grid-template-columns: 160px minmax(0, 1fr); }
-.sectioned.alone { grid-template-columns: minmax(0, 1fr); }
+.sectioned:is(.alone, .beneath) { grid-template-columns: minmax(0, 1fr); }
 .sections { display: flex; flex-direction: column; gap: 2px; padding: 16px 8px; overflow-y: auto; scrollbar-width: none; box-shadow: 1px 0 0 var(--edge); }
 /* A name and its number on one baseline: the line is as high as the button. */
 .sections button { flex: none; display: flex; align-items: baseline; gap: 8px; height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; line-height: var(--h-m); text-align: left; transition: background var(--t-press) linear, color var(--t-press) linear; }
 .sections button:hover { background: var(--hover); color: var(--fg); }
 .sections button:active { transform: none; background: var(--hover-strong); }
 .sections button:focus-visible { outline-offset: -2px; }
-.sections button[aria-selected="true"] { background: var(--hover-strong); color: var(--fg); font-weight: 500; }
+.sections button[aria-selected="true"] { --fg-3: var(--fg-2); background: var(--hover-strong); color: var(--fg); font-weight: 500; }
 .sections svg { flex: none; align-self: center; width: 16px; height: 16px; color: var(--fg-3); }
 .sections button:is(:hover, [aria-selected="true"]) svg { color: inherit; }
 .sections .num { flex: none; margin-left: auto; font-family: inherit; font-size: 12px; color: var(--fg-3); font-weight: 400; }
@@ -99,8 +99,15 @@
   .sections button { height: var(--h-s); line-height: var(--h-s); padding: 0 12px; border-radius: var(--r-pill); }
   .sections :is(svg, .sections-cap, .sections-low) { display: none; }
   .sections button[data-low] { margin: 0; }
-  .sectioned.alone { grid-template-rows: minmax(0, 1fr); }
+  .sectioned:is(.alone, .beneath) { grid-template-rows: minmax(0, 1fr); }
   .sectioned-page { padding: 12px 16px 24px; }
   :is(.page-foot, .page-top) { padding-inline: 16px; }
+}
+/* A page beside a list of its window: the way back is there where the page stands alone. */
+.sectioned.beneath .page-name > [data-act="back"] { display: none; }
+@container ext-room (max-width: 599px) {
+  .sectioned.beneath .page-name > [data-act="back"] { display: inline-flex; }
+  .sectioned.beneath .sectioned-page { padding: 12px 16px 24px; }
+  .sectioned.beneath .page-foot { padding-inline: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .part-way > svg, .part-more > button svg { transition: none; } }

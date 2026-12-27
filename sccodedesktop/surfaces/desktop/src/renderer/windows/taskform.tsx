@@ -88,7 +88,6 @@ export function TaskForm() {
   return (
     <TasksPage
       name={t('新建任务')}
-      back={{ name: t('定时任务'), run: leave }}
       foot={
         <>
           <span className="grow">{problem === undefined ? null : <Stands how="bad">{problem}</Stands>}</span>

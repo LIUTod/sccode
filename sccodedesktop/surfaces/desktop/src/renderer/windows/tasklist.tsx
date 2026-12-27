@@ -1,73 +1,42 @@
 /**
- * The scheduled tasks as one table: a task a row, with how it ran on each of the last days under one another, and when it
- * runs next. Those whose last run needs the person stand first, with what happened and what can be done; those that are
- * off stand last. The goals are a page beside.
+ * The scheduled tasks and the goals in one list: all of them together first, then what needs the person, whichever of
+ * the two it is, then the tasks by when they run next, those that are off last, and the goals. Under it, a new task.
  */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { bench, type Schedules } from '../bench.ts';
 import { Waiting } from '../controls.tsx';
-import { everyWords } from '../every.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
-import { Part } from '../sections.tsx';
 import { useMinute } from '../still.ts';
-import { actions, useStore } from '../store.ts';
 import { drafts, keepDraft } from '../taskdrafts.ts';
-import { daysOf, dayWords } from '../taskdays.ts';
-import { isOver, parted, runWords, type Run, type Stand } from '../taskrows.ts';
-import { useLastRuns, type Lasts } from '../taskruns.ts';
+import { isOver, runWords, type GoalRow, type Stand } from '../taskrows.ts';
+import type { Lasts } from '../taskruns.ts';
 import { openTasks } from '../taskview.ts';
-import { amid, dayAndTime, dayName, soon } from '../when.ts';
+import { amid, dayName, soon } from '../when.ts';
 import { folderName } from '../workbench.tsx';
-import { Days } from './taskdots.tsx';
-import { nameOf, TasksPage, useGoals, useHeld } from './taskparts.tsx';
-import { DayCap, Held, PauseAll } from './taskstogether.tsx';
+import { byArrows } from './byarrows.ts';
+import { Cap, Row } from './extendparts.tsx';
+import { again, nameOf, useHeld } from './taskparts.tsx';
+import { ahead } from './timetable.tsx';
 
 type Schedule = Schedules[number];
+export type Parts = Readonly<Record<Stand, readonly Schedule[]>>;
+
+/** From this many tasks on, a field to find one by. */
+const MANY = 12;
+
+const Mark = ({ dot }: { readonly dot: string }) => (
+  <span className="task-lead">
+    <i className={`dot ${dot}`} />
+  </span>
+);
 
 /** Since which day it is off: `今天起已停用`, `12-20 起已停用`. */
 function offSince(paused: string, now: Date): string {
   const { name, date } = dayName(paused, now);
   return date === undefined ? t('{when} 起已停用', { when: name }) : t('{day}起已停用', { day: amid(name) });
-}
-
-/** So many days have a dot in a row. */
-const DAYS = 14;
-/** So many rows stand there at first: what holds for all of them, under them, stays near. */
-const FIRST = 12;
-/** From this many tasks on, a field to find one by. */
-const MANY = 12;
-
-/** The task whose page was opened: come back from it, the keys go on from its row. */
-let left: string | undefined;
-
-/** `went`: how it last went, for a wide page: on others the last of its days says it. `next`: when it runs next, and how soon; or what it is instead. `children`: what happened, and what can be done about it. */
-function Row({ schedule, stand, says, went, lasts, now, next, children }: { readonly schedule: Schedule; readonly stand: Stand; readonly says: string; readonly went?: string | undefined; readonly lasts: Lasts; readonly now: Date; readonly next: ReactNode; readonly children?: ReactNode }) {
-  const name = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (left === schedule.id) name.current?.focus();
-  }, []);
-  const open = (day?: string): void => {
-    left = schedule.id;
-    openTasks({ page: 'one', id: schedule.id, ...(day === undefined ? {} : { day }) });
-  };
-  const days = useMemo(() => daysOf(lasts.days[schedule.id], schedule.created, now, DAYS), [lasts, schedule, now]);
-  return (
-    <div className="task-line" data-schedule={schedule.id} data-stand={stand}>
-      <button type="button" ref={name} className="task-name" onClick={() => open()}>
-        <span className="ell">{nameOf(schedule)}</span>
-      </button>
-      <small className="task-of ell" title={went === undefined ? says : `${says} · ${went}`}>
-        {says}
-        {went === undefined ? null : <span className="task-went"> · {went}</span>}
-      </small>
-      <Days days={days} now={now} onDay={open} />
-      {next}
-      {children}
-    </div>
-  );
 }
 
 /** A new task begun before and not saved. */
@@ -76,8 +45,10 @@ function Unsaved() {
   if (draft === undefined) return null;
   const about = draft.task.trim().split('\n')[0]!;
   return (
-    <div className="task-draft" data-draft="">
-      <span className="ell">{about === '' ? t('有未保存的新任务') : t('未保存的新任务：{task}', { task: about })}</span>
+    <div className="task-draft at-foot" data-draft="">
+      <span className="ell" title={about}>
+        {about === '' ? t('有未保存的新任务') : t('未保存的新任务：{task}', { task: about })}
+      </span>
       <button type="button" className="link" onClick={() => openTasks({ page: 'form' })}>
         {t('继续填写')}
       </button>
@@ -88,219 +59,92 @@ function Unsaved() {
   );
 }
 
-const New = () => (
-  <button type="button" className="btn primary" data-act="new" onClick={() => openTasks({ page: 'form' })}>
-    {t('新建任务')}
-  </button>
-);
-
-export function TaskList({ schedules }: { readonly schedules: Schedules }) {
-  const lasts = useLastRuns(DAYS);
+/** `on`: what is shown at the right: a task or a goal by its id, `form`, or `all`. */
+export function TaskList({ on, parts, goals, lasts }: { readonly on: string; readonly parts: Parts; readonly goals: readonly GoalRow[]; readonly lasts: Lasts | undefined }) {
   const held = useHeld();
-  const unread = bench.use((now) => now.unread !== undefined);
-  const projects = useStore((state) => state.projectViews);
-  const now = useMinute(schedules.length > 0);
+  const problem = bench.use((now) => (now.together.problem !== undefined ? 'settings' : now.unread !== undefined ? 'tasks' : undefined));
+  const running = again.use((now) => now.of);
+  const many = parts.needs.length + parts.on.length + parts.off.length;
+  const now = useMinute(many > 0);
   const [query, setQuery] = useState('');
-  const [whole, setWhole] = useState(false);
-  /** Run again from here, each with the run that stood there then: they stay where they were pressed until the new one has ended. */
-  const [again, setAgain] = useState<ReadonlyMap<string, string>>(new Map());
-  // Only the rows that stand there when the list comes up: none drawn later takes the keys.
-  useEffect(() => void (left = undefined), []);
-  useEffect(() => {
-    const goes = ([id, was]: readonly [string, string]): boolean => ((last) => last === undefined || last.at === was || last.state === 'running')(lasts?.of[id]);
-    if (![...again].every(goes)) setAgain((had) => new Map([...had].filter(goes)));
-  }, [lasts, again]);
-  const word = query.trim().toLowerCase();
-  const found = useMemo(() => (word === '' ? schedules : schedules.filter((one) => `${one.name ?? ''}\n${one.task}\n${one.project}`.toLowerCase().includes(word))), [schedules, word]);
-  const parts = useMemo(() => parted(found, lasts?.of ?? {}, held, new Set(again.keys())), [found, lasts, held, again]);
-  /** The row a button was pressed in with the keys: that button goes, or the row goes to another place, and the keys go on from it. */
-  const acted = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (acted.current !== undefined && document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-schedule="${acted.current}"] .task-name`)?.focus({ preventScroll: true });
-  }, [parts]);
-  const press = (event: MouseEvent, id: string, act: (id: string) => Promise<void>): void => {
-    acted.current = event.detail === 0 ? id : undefined;
-    void act(id);
-  };
+  const word = many < MANY ? '' : query.trim().toLowerCase();
+  const finds = (...said: readonly (string | undefined)[]): boolean => word === '' || said.join('\n').toLowerCase().includes(word);
 
-  const run = async (id: string): Promise<void> => {
-    setAgain((had) => new Map([...had, [id, lasts?.of[id]?.at ?? '']]));
-    const answer = await actions.ask({ kind: 'run-schedule', schedule: id });
-    if (!('error' in answer)) return;
-    setAgain((had) => new Map([...had].filter(([one]) => one !== id)));
-    actions.fail(t('未能运行任务'), answer.error);
-  };
-  const enable = async (id: string): Promise<void> => {
-    const answer = await actions.ask({ kind: 'save-schedule', schedule: id, set: { paused: false } });
-    actions.fail(t('未能更改任务'), 'error' in answer ? answer.error : undefined);
-  };
-  const when = (its: Run): string => dayAndTime(its.due ?? its.at, now);
-  /** When it runs, in which project, and what else there is to say in a word or two. */
-  const says = (one: Schedule, more?: string): string => [everyWords(one.every), folderName(one.project), more].filter((part) => part !== undefined).join(' · ');
-  const nextOf = (one: Schedule): ReactNode => {
-    const next = one.next === undefined ? undefined : soon(one.next, now);
-    // All are paused, or this one has no more: nothing is said of a time.
-    if (next === undefined) return <span className="task-next none">{isOver(one, held) ? t('不再运行') : t('已暂停')}</span>;
-    return (
-      <>
-        <span className="task-next">{next.at}</span>
-        <small className="task-soon">{next.left}</small>
-      </>
-    );
-  };
-
-  const needs = (one: Schedule, its: Lasts): ReactNode => {
-    const last = its.of[one.id]!;
-    const said = runWords(last);
-    const running = last.state === 'running' || again.has(one.id);
-    const gone = projects.find((project) => project.path === one.project)?.there === false;
-    const words = running ? t('正在重新运行') : `${t('{when} {how}', { when: when(last), how: said.label })}${said.why === undefined ? '' : `${t('：')}${said.why}`}`;
-    return (
-      <Row schedule={one} stand="needs" says={says(one)} lasts={its} now={now} next={nextOf(one)}>
-        <span className={said.bad === true && !running ? 'task-why bad' : 'task-why'} title={words}>
-          {words}
-        </span>
-        <span className="task-does">
-          {last.session === undefined || last.gone === true ? null : (
-            <button type="button" className="btn quiet small" onClick={() => void actions.open(last.session!)}>
-              {t('查看会话|run')}
-            </button>
-          )}
-          {running ? null : gone ? (
-            <button type="button" className="btn quiet small" data-act="edit" onClick={() => openTasks({ page: 'one', id: one.id })}>
-              {t('更换项目')}
-            </button>
-          ) : (
-            <button type="button" className="btn quiet small" data-act="run" onClick={(event) => press(event, one.id, run)}>
-              {last.session === undefined ? t('立即运行') : t('重新运行')}
-            </button>
-          )}
-        </span>
-      </Row>
-    );
-  };
-  const on = (one: Schedule, its: Lasts): ReactNode => {
-    const last = its.of[one.id];
+  const task = (schedule: Schedule, stand: Stand): ReactNode => {
+    const last = lasts?.of[schedule.id];
+    const runs = running.has(schedule.id) || last?.state === 'running';
     const said = last === undefined ? undefined : runWords(last);
-    if (last === undefined || said === undefined || last.state === 'running') return <Row schedule={one} stand="on" says={says(one, said?.label ?? t('尚未运行'))} lasts={its} now={now} next={nextOf(one)} />;
-    const went = `${t('上次：{when} {how}', { when: when(last), how: said.label })}${said.why === undefined ? '' : `${t('，')}${said.why}`}`;
-    return <Row schedule={one} stand="on" says={says(one)} went={went} lasts={its} now={now} next={nextOf(one)} />;
-  };
-  const off = (one: Schedule, its: Lasts): ReactNode => {
-    const over = one.paused === undefined || isOver(one, held);
-    const next = over ? (
-      <span className="task-next none">{t('不再运行')}</span>
-    ) : (
-      <button type="button" className="btn quiet small task-on" data-act="enable" onClick={(event) => press(event, one.id, enable)}>
-        {t('启用')}
-      </button>
-    );
-    return <Row schedule={one} stand="off" says={says(one, over ? undefined : offSince(one.paused, now))} lasts={its} now={now} next={next} />;
-  };
-
-  if (schedules.length === 0)
+    const next = schedule.next === undefined ? undefined : soon(schedule.next, now).at;
+    const over = isOver(schedule, held);
+    // Undefined: all are paused, which the first row says.
+    const goes = next ?? (over ? t('不再运行') : undefined);
+    const how = runs ? t('运行中') : stand === 'needs' ? said?.label : stand === 'off' && !over && schedule.paused !== undefined ? offSince(schedule.paused, now) : undefined;
     return (
-      <TasksPage name={t('定时任务')}>
-        <Unsaved />
-        <Held />
-        {unread ? null : (
-          <div className="page-none">
-            <p>{t('暂无定时任务。')}</p>
-            <New />
-            <small>{t('也可在会话中说明，例如「每天 9:00 运行测试」。')}</small>
-          </div>
-        )}
-      </TasksPage>
+      <li key={schedule.id}>
+        <Row
+          on={on === schedule.id}
+          off={stand === 'off'}
+          name={nameOf(schedule)}
+          words={[how, stand === 'off' && !over ? undefined : goes, folderName(schedule.project)].filter((part) => part !== undefined).join(' · ')}
+          tile={<Mark dot={runs ? 'running' : stand === 'needs' ? (said?.dot ?? 'unread') : stand === 'off' ? 'missed' : 'unread'} />}
+          data={{ 'data-pick': schedule.id, 'data-schedule': schedule.id, 'data-stand': stand }}
+          onPick={() => openTasks({ page: 'one', id: schedule.id })}
+        />
+      </li>
     );
-  const rows = lasts === undefined ? [] : [...parts.needs.map((one) => ({ id: one.id, row: () => needs(one, lasts) })), ...parts.on.map((one) => ({ id: one.id, row: () => on(one, lasts) })), ...parts.off.map((one) => ({ id: one.id, row: () => off(one, lasts) }))];
-  // One more is no longer than the line that would say so.
-  const shown = whole || rows.length <= FIRST + 1 ? rows : rows.slice(0, Math.max(FIRST, parts.needs.length));
-  const counts = [
-    [parts.needs.length, t('{n} 个需要处理', { n: parts.needs.length })],
-    [parts.on.length, t('{n} 个已启用', { n: parts.on.length })],
-    [parts.off.length, t('{n} 个已停用', { n: parts.off.length })],
-  ] as const;
-  const first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - DAYS + 1, 12);
+  };
+  const goalRow = (goal: GoalRow): ReactNode => (
+    <li key={goal.session}>
+      <Row on={on === goal.session} name={goal.name} words={[goal.state, goal.turns === undefined ? undefined : goal.turns.of === undefined ? t('第 {n} 轮', { n: goal.turns.used }) : t('第 {n}/{all} 轮', { n: goal.turns.used, all: goal.turns.of }), goal.project].filter((part) => part !== undefined && part !== '').join(' · ')} tile={<Mark dot={goal.dot} />} data={{ 'data-pick': goal.session, 'data-goal': goal.session }} onPick={() => openTasks({ page: 'goal', session: goal.session })} />
+    </li>
+  );
+  const group = (id: string, name: string, rows: readonly ReactNode[], none?: string): ReactNode =>
+    rows.length === 0 && (none === undefined || word !== '') ? null : (
+      <div role="group" aria-label={name} data-group={id}>
+        <Cap name={name} />
+        {rows.length === 0 ? <p className="ext-note">{none}</p> : <ul className="task-rows">{rows}</ul>}
+      </div>
+    );
+  const tasks = (stand: Stand): readonly ReactNode[] => parts[stand].filter((one) => finds(one.name, one.task, one.project)).map((one) => task(one, stand));
+  const aims = goals.filter((one) => finds(one.text, one.project));
+  const [needs, rest] = [[...tasks('needs'), ...aims.filter((one) => one.needs).map(goalRow)], [...tasks('on'), ...tasks('off')]];
+  const others = aims.filter((one) => !one.needs).map(goalRow);
+  const coming = ahead([...parts.needs, ...parts.on], now).length;
   return (
-    <TasksPage
-      name={t('定时任务')}
-      side={
-        <span className="task-acts">
-          {held || parts.on.length === 0 ? null : <PauseAll />}
-          <New />
-        </span>
-      }
-    >
-      <Unsaved />
-      <Held />
-      {schedules.length < MANY ? null : <input className="search" type="search" placeholder={t('搜索任务')} aria-label={t('搜索任务')} value={query} onChange={(event) => setQuery(event.target.value)} />}
+    <aside className="ext-side task-side">
+      {many < MANY ? null : <input className="search ext-search task-search" type="search" placeholder={t('搜索任务')} aria-label={t('搜索任务')} value={query} onChange={(event) => setQuery(event.target.value)} />}
       {lasts === undefined ? (
-        <div className="late">
+        <div className="ext-list late">
           <Waiting />
         </div>
-      ) : found.length === 0 ? (
-        <p className="part-none">{t('没有匹配的任务。')}</p>
       ) : (
-        <div className="task-table" style={{ '--count': DAYS } as CSSProperties}>
-          <div className="task-head">
-            <span>{counts.flatMap(([n, words]) => (n === 0 ? [] : [words])).join(' · ')}</span>
-            <span className="task-days">
-              <span>{dayWords(`${String(first.getFullYear())}-${String(first.getMonth() + 1).padStart(2, '0')}-${String(first.getDate()).padStart(2, '0')}`, now).split(' ')[0]}</span>
-              <span>{t('今天')}</span>
-            </span>
-            <span className="task-next">{t('下次运行')}</span>
-          </div>
-          <ul className="task-list" aria-label={t('定时任务')}>
-            {shown.map(({ id, row }) => (
-              <li key={id}>{row()}</li>
-            ))}
-          </ul>
-          {shown.length === rows.length ? null : (
-            <button type="button" className="part-way show-all" onClick={() => setWhole(true)}>
-              <span>{t('显示全部 {n} 个', { n: rows.length })}</span>
-              <Icon name="down" />
-            </button>
-          )}
+        <div className="ext-list" onKeyDown={byArrows}>
+          <Row
+            on={on === 'all'}
+            name={t('时间表')}
+            words={problem === 'settings' ? t('设置文件 settings.json 无法使用') : problem === 'tasks' ? t('任务文件 schedules.json 无法使用') : held ? t('全部定时任务已暂停') : coming === 0 ? t('24 小时内没有运行') : t('24 小时内运行 {n} 个任务', { n: coming })}
+            look={problem !== undefined && on !== 'all' ? 'bad' : held && problem === undefined ? 'wait' : undefined}
+            tile={
+              <span className="task-lead">
+                <Icon name="calendar" />
+              </span>
+            }
+            data={{ 'data-pick': 'all' }}
+            onPick={() => openTasks({ page: 'all' })}
+          />
+          {word !== '' && needs.length + rest.length + others.length === 0 ? <p className="ext-none">{t('没有匹配的任务。')}</p> : null}
+          {group('needs', t('需要处理'), needs)}
+          {group('tasks', t('定时任务'), rest, parts.needs.length > 0 || problem !== undefined ? undefined : t('暂无定时任务。'))}
+          {group('goals', t('目标|tasks'), others, goals.length > 0 ? undefined : `${t('暂无未完成的目标。')}${t('在会话的输入框中输入 /goal 设定。')}`)}
         </div>
       )}
-      <DayCap />
-    </TasksPage>
-  );
-}
-
-export function GoalList() {
-  const goals = useGoals();
-  return (
-    <TasksPage at="goals" name={t('目标|tasks')}>
-      {goals.length === 0 ? (
-        <div className="page-none">
-          <p>{t('暂无未完成的目标。')}</p>
-          <small>{t('在会话的输入框中输入 /goal 设定。')}</small>
-        </div>
-      ) : (
-        <Part name={t('未完成')} count={goals.length}>
-          <ul className="task-rows" data-group="goals">
-            {goals.map((goal) => (
-              <li key={goal.session}>
-                <div className="task-row">
-                  <span className="slot">
-                    <i className={`dot ${goal.dot}`} />
-                  </span>
-                  <button type="button" className="task-name" onClick={() => void actions.open(goal.session)}>
-                    <span className="ell">{goal.text}</span>
-                    <small className="ell">{goal.facts.join(' · ')}</small>
-                  </button>
-                  <span className="task-does">
-                    <button type="button" className="btn quiet small" onClick={() => void actions.goalState(goal.act === 'pause' ? 'paused' : 'active', goal.session)}>
-                      {goal.act === 'pause' ? t('暂停') : t('继续')}
-                    </button>
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Part>
-      )}
-    </TasksPage>
+      <div className="ext-foot">
+        {on === 'form' ? null : <Unsaved />}
+        <button type="button" className="btn plain small" data-act="new" aria-pressed={on === 'form'} onClick={() => openTasks({ page: 'form' })}>
+          <Icon name="plus" />
+          {t('新建任务')}
+        </button>
+      </div>
+    </aside>
   );
 }

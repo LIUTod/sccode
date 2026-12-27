@@ -920,13 +920,11 @@ async function tasks(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   await pause(200);
   openTasks({ page: 'list' });
   await until(() => all('[data-schedule]').length >= 4, 5000);
-  await step('sessions-tasks', [['tasks-listed', () => all('[data-schedule]').length >= 4 && Number(words('[data-section="goals"] .num')) >= 1]]);
-  click('[data-section="goals"]');
-  await until(() => all('[data-group="goals"] li').length >= 1, 3000);
-  await step('sessions-goals', [['goals-listed', () => all('[data-group="goals"] li .btn').every((one) => /暂停|继续/.test(one.textContent ?? ''))]]);
-  click('[data-section="list"]');
-  await until(() => all('[data-schedule]').length >= 4, 3000);
-  all('[data-schedule]').find((one) => (one.textContent ?? '').includes('夜间测试'))?.querySelector<HTMLElement>('.task-name')?.click();
+  await step('sessions-tasks', [['tasks-listed', () => all('[data-schedule]').length >= 4 && all('[data-goal]').length >= 1]]);
+  click('[data-goal]');
+  await until(() => present('.task-facts'), 3000);
+  await step('sessions-goals', [['goals-listed', () => /暂停|继续/.test(words('.task-acts'))]]);
+  all('[data-schedule]').find((one) => (one.textContent ?? '').includes('夜间测试'))?.click();
   await until(() => present('.runs .run'), 5000);
   await step('sessions-task', [['task-runs', () => all('.runs .run').length >= 2 && /夜间测试/.test(words('.page-name h3'))]]);
   const says = (): string => words('.sentence-says');

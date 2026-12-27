@@ -240,7 +240,7 @@ export const walk: AreaWalk = {
     await until(() => !present('.panel'), 3000);
     openTasks({ page: 'list' });
     await until(() => all('[data-schedule]').length > 0, 5000);
-    click('[data-schedule] .task-name');
+    click('[data-schedule]');
     await until(() => present('.runs .run'), 5000);
     click('.task-acts [data-act="more"]');
     await until(() => present('[role="menu"]'), 2000);

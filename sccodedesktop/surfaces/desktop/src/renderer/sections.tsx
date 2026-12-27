@@ -27,9 +27,11 @@ export interface SectionOf<T extends string> {
 
 const NO_SECTIONS: readonly never[] = [];
 
-export function Sectioned<T extends string>({ label, options = NO_SECTIONS, value, onChange, top, page, back, name, beside, side, foot, children }: {
+export function Sectioned<T extends string>({ label, options = NO_SECTIONS, beneath = false, value, onChange, top, page, back, name, beside, side, foot, children }: {
   readonly label: string;
   readonly options?: readonly SectionOf<T>[];
+  /** Without sections, but beside a list of its window: `back` leads there where the page has the window to itself, and is nothing where both are seen. */
+  readonly beneath?: boolean;
   /** None: what is shown belongs to no section (what a search found). */
   readonly value?: T | undefined;
   readonly onChange?: (value: T) => void;
@@ -51,6 +53,7 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, valu
   const box = useRef<HTMLDivElement>(null);
   const at = options.findIndex((one) => one.value === value);
   const alone = options.length === 0;
+  const frame = useRef<HTMLDivElement>(null);
   // In a row too narrow for all of them, the one in front is in sight.
   useEffect(() => {
     const row = box.current;
@@ -69,15 +72,17 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, valu
   }, [name]);
   return (
     <div
-      className={alone ? 'sectioned alone' : 'sectioned'}
+      ref={frame}
+      className={beneath ? 'sectioned beneath' : alone ? 'sectioned alone' : 'sectioned'}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || back === undefined || event.nativeEvent.isComposing) return;
+        if (beneath && frame.current?.querySelector('.page-name > [data-act="back"]')?.checkVisibility() !== true) return;
         event.stopPropagation();
         event.preventDefault();
         back.run();
       }}
     >
-      {alone ? null : (
+      {alone || beneath ? null : (
         <div
           className="sections"
           role="tablist"

@@ -1,23 +1,68 @@
 /**
- * The tasks' window: the scheduled tasks with their last days (`tasklist.tsx`), one with what holds for it, changed
- * where it stands, and its runs (`onetask.tsx`), a new one (`taskform.tsx`), and the goals. Which page is shown is
- * `taskview.ts`'s, so other places open it too.
+ * The tasks' window: what runs by itself and the goals being worked on in one list down the left (`tasklist.tsx`); at
+ * the right the one that is chosen, with what holds for it, changed where it stands, and its runs (`onetask.tsx`), a
+ * goal (`goalpage.tsx`), a new task (`taskform.tsx`), or all of them together (`timetable.tsx`). Where there is no room
+ * for both, the list, then the one. Which page is shown is `taskview.ts`'s, so other places open it too.
  */
 
+import { useEffect, useMemo, useRef } from 'react';
+
 import { bench } from '../bench.ts';
+import { parted } from '../taskrows.ts';
+import { useLastRuns } from '../taskruns.ts';
 import { taskView } from '../taskview.ts';
+import { GoalPage } from './goalpage.tsx';
 import { OneTask } from './onetask.tsx';
 import { TaskForm } from './taskform.tsx';
-import { GoalList, TaskList } from './tasklist.tsx';
+import { TaskList } from './tasklist.tsx';
+import { again, DAYS, useGoals, useHeld } from './taskparts.tsx';
+import { Timetable } from './timetable.tsx';
 
 export function Tasks() {
   const at = taskView.use((now) => now.at);
   const schedules = bench.use((now) => now.schedules);
-  if (at.page === 'goals') return <GoalList />;
-  if (at.page === 'form') return <TaskForm />;
-  if (at.page === 'list') return <TaskList schedules={schedules} />;
-  const one = schedules.find((schedule) => schedule.id === at.id);
-  // Taken away meanwhile (by the agent, in another window): the list.
-  if (one === undefined) return <TaskList schedules={schedules} />;
-  return <OneTask key={`${one.id} ${at.day ?? ''}`} schedule={one} day={at.day} />;
+  const goals = useGoals();
+  const lasts = useLastRuns(DAYS);
+  const held = useHeld();
+  const under = again.use((now) => now.of);
+  const parts = useMemo(() => parted(schedules, lasts?.of ?? {}, held, new Set(under.keys())), [schedules, lasts, held, under]);
+  useEffect(() => {
+    const goes = ([id, was]: readonly [string, string]): boolean => ((last) => last === undefined || last.at === was || last.state === 'running')(lasts?.of[id]);
+    if (lasts !== undefined && ![...under].every(goes)) again.set({ of: new Map([...under].filter(goes)) });
+  }, [lasts, under]);
+
+  // One taken away meanwhile (by the agent, in another window), or a goal that was reached: all of them.
+  const one = at.page === 'one' ? schedules.find((schedule) => schedule.id === at.id) : undefined;
+  const goal = at.page === 'goal' ? goals.find((each) => each.session === at.session) : undefined;
+  const on = one?.id ?? goal?.session ?? (at.page === 'form' ? 'form' : 'all');
+  const inside = on !== 'all' || at.page === 'all';
+  const box = useRef<HTMLDivElement>(null);
+  const was = useRef(on);
+  // Back in the list, the keys go on from the row of the one that was shown.
+  useEffect(() => {
+    const from = was.current;
+    was.current = on;
+    if (inside) return;
+    const frame = requestAnimationFrame(() => {
+      const side = box.current?.firstElementChild;
+      if (side?.checkVisibility() === true && !side.contains(document.activeElement)) side.querySelector<HTMLElement>(`[data-pick="${from}"]`)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [on, inside]);
+  return (
+    <div className={inside ? 'ext in' : 'ext'} ref={box}>
+      <TaskList on={on} parts={parts} goals={goals} lasts={lasts} />
+      <section className="ext-main">
+        {one !== undefined ? (
+          <OneTask key={`${one.id} ${at.page === 'one' ? (at.day ?? '') : ''}`} schedule={one} day={at.page === 'one' ? at.day : undefined} last={parts.needs.includes(one) ? lasts?.of[one.id] : undefined} />
+        ) : goal !== undefined ? (
+          <GoalPage key={goal.session} goal={goal} />
+        ) : at.page === 'form' ? (
+          <TaskForm />
+        ) : (
+          <Timetable parts={parts} lasts={lasts} />
+        )}
+      </section>
+    </div>
+  );
 }

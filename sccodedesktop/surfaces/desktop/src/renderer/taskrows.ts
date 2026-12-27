@@ -82,9 +82,21 @@ export interface GoalRow {
   readonly session: string;
   readonly dot: string;
   readonly text: string;
-  readonly facts: readonly string[];
+  /** Its first line, cut short. */
+  readonly name: string;
+  /** How it stands, in a word. */
+  readonly state: string;
+  readonly project: string;
+  /** Why it stands still. */
+  readonly why?: string;
+  /** Known while its session is open: the turns, of how many, and the tokens it has used. */
+  readonly turns?: { readonly used: number; readonly of?: number };
+  readonly used?: string;
+  /** It goes on only when the person does something. */
+  readonly needs?: true;
   readonly act: 'pause' | 'resume';
 }
+const GOAL_NAME = 60;
 const folderName = (path: string): string => path.split(/[\\/]/).filter((part) => part !== '').at(-1) ?? path;
 /** Goals not yet done, of sessions not put away: those at work first, each then by when it last moved. */
 export function goalRows(summaries: readonly SessionSummary[], doing: Doings): GoalRow[] {
@@ -96,14 +108,23 @@ export function goalRows(summaries: readonly SessionSummary[], doing: Doings): G
       const state = goal.state as Goal['state'];
       const why = goalWhy({ ...goal, state, budget: its?.budget ?? {}, from: 0 });
       const waits = state === 'paused' && goal.resumeAt !== undefined;
-      const facts = [
-        t(GOAL_STATES[state] ?? ''),
-        its === undefined ? undefined : its.budget.turns === undefined ? t('第 {n} 轮', { n: its.used.turns }) : t('第 {n}/{all} 轮', { n: its.used.turns, all: its.budget.turns }),
-        its === undefined ? undefined : t('{n} token', { n: tokens(its.used.tokens) }),
-        state === 'active' ? undefined : why,
-        summary.project === '' ? undefined : folderName(summary.project),
-      ].filter((fact) => fact !== undefined && fact !== '') as string[];
-      return [{ session: summary.id, dot: state === 'active' ? 'running' : waits || goalWaits(goal) ? 'hold' : 'unread', text: goal.text, facts, act: state === 'active' || waits ? 'pause' : 'resume', at: summary.updated }];
+      const [first = ''] = goal.text.trim().split('\n');
+      const needs = !waits && goalWaits(goal);
+      return [
+        {
+          session: summary.id,
+          dot: state === 'active' ? 'running' : waits || needs ? 'hold' : 'unread',
+          text: goal.text,
+          name: first.length > GOAL_NAME ? `${first.slice(0, GOAL_NAME - 1)}…` : first,
+          state: t(GOAL_STATES[state] ?? ''),
+          project: folderName(summary.project),
+          ...(state === 'active' || why === undefined ? {} : { why }),
+          ...(its === undefined ? {} : { turns: { used: its.used.turns, ...(its.budget.turns === undefined ? {} : { of: its.budget.turns }) }, used: t('{n} token', { n: tokens(its.used.tokens) }) }),
+          ...(needs ? { needs: true as const } : {}),
+          act: state === 'active' || waits ? 'pause' : 'resume',
+          at: summary.updated,
+        },
+      ];
     })
     .sort((a, b) => Number(b.dot === 'running') - Number(a.dot === 'running') || (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     .map(({ at: _, ...row }) => row);

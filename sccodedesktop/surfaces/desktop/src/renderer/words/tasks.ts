@@ -1,6 +1,14 @@
 /** English of the phrases of one area: the scheduled tasks as a table of days, and one of them as a sentence. */
 
 export const words: Readonly<Record<string, string>> = {
+  时间表: 'Timetable',
+  需要处理: 'Needs attention',
+  '24 小时内没有运行': 'No runs in the next 24 hours',
+  '24 小时内运行 {n} 个任务': '{n} {n|task|tasks} in the next 24 hours',
+  '接下来 24 小时': 'Next 24 hours',
+  '过去 {n} 天': 'Past {n} days',
+  按时运行: 'Run on schedule',
+  进度: 'Progress',
   '{when}在{project}中运行，权限{mode}，每次最多{budget}。': '{when} in {project} with {mode} permission, up to {budget} each time.',
   '{when} 起已停用': 'off since {when}',
   '{day}起已停用': 'off since {day}',

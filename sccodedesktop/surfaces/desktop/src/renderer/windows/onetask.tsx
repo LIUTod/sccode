@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { duration } from '@sccode/session/words';
 
 import { bench } from '../bench.ts';
-import { Waiting } from '../controls.tsx';
+import { Switch, Waiting } from '../controls.tsx';
 import { Confirm, Floating, Menu, type At } from '../floating.tsx';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
@@ -24,7 +24,7 @@ import { useRuns } from '../taskruns.ts';
 import { openTasks } from '../taskview.ts';
 import { amid, dayAndTime, dayName, soon, weekdayOf } from '../when.ts';
 import { Month } from './taskdots.tsx';
-import { isLeft, nameOf, saveTask, TasksPage, useHeld } from './taskparts.tsx';
+import { again, isLeft, nameOf, runAgain, saveTask, TasksPage, useHeld } from './taskparts.tsx';
 import { Alone, modeWords, taskSays, useProjects, useWords, whenWhole, whenWords } from './tasksays.tsx';
 import { PauseAll } from './taskstogether.tsx';
 import { askNext, hoursOf, useNext, When } from './taskwhen.tsx';
@@ -221,7 +221,36 @@ function Ran({ run, now }: { readonly run: Run; readonly now: Date }) {
   );
 }
 
-export function OneTask({ schedule, day }: { readonly schedule: Schedule; readonly day: string | undefined }) {
+/** What its last run came to, where that needs the person, and what can be done about it. */
+function Call({ schedule, last, now, gone }: { readonly schedule: Schedule; readonly last: Run; readonly now: Date; readonly gone: boolean }) {
+  const running = again.use((state) => state.of.has(schedule.id)) || last.state === 'running';
+  const said = runWords(last);
+  const words = running ? t('正在重新运行') : `${t('{when} {how}', { when: dayAndTime(last.due ?? last.at, now), how: said.label })}${said.why === undefined ? '' : `${t('：')}${said.why}`}`;
+  return (
+    <div className="task-call" role="status">
+      <p className={said.bad === true && !running ? 'bad' : undefined}>{words}</p>
+      <div className="task-does">
+        {running ? null : gone ? (
+          <button type="button" className="btn quiet small" data-act="move" onClick={() => document.querySelector<HTMLElement>('.task-what [data-word="project"]')?.click()}>
+            {t('更换项目')}
+          </button>
+        ) : (
+          <button type="button" className="btn quiet small" data-act="run" onClick={() => void runAgain(schedule.id, last.at)}>
+            {last.session === undefined ? t('立即运行') : t('重新运行')}
+          </button>
+        )}
+        {last.session === undefined || last.gone === true ? null : (
+          <button type="button" className="btn plain small" data-act="session" onClick={() => void actions.open(last.session!)}>
+            {t('查看会话|run')}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** `last`: its last run, where that needs the person. */
+export function OneTask({ schedule, day, last }: { readonly schedule: Schedule; readonly day: string | undefined; readonly last: Run | undefined }) {
   const now = useMinute(true);
   const [chosen, setChosen] = useState(day);
   const known = useRuns(schedule.id, { limit: RUNS, days: DAYS, day: chosen });
@@ -292,15 +321,16 @@ export function OneTask({ schedule, day }: { readonly schedule: Schedule; readon
   return (
     <TasksPage
       name={nameOf(schedule)}
-      back={{ name: t('定时任务'), run: list }}
       side={
         <span className="task-acts">
-          <button type="button" className="btn primary" data-act="run" disabled={busy || gone.has(schedule.project)} title={t('在新会话中运行一次，不改变下次运行的时间')} onClick={() => void ask({ kind: 'run-schedule', schedule: schedule.id })}>
-            {t('立即运行')}
-          </button>
-          <button type="button" className="btn quiet" data-act="pause" disabled={busy} title={off ? undefined : t('停用后不再按时运行，重新启用后恢复')} onClick={() => void ask({ kind: 'save-schedule', schedule: schedule.id, set: { paused: !off } })}>
-            {off ? t('启用') : t('停用')}
-          </button>
+          {last !== undefined ? null : (
+            <button type="button" className="btn quiet small" data-act="run" disabled={busy || gone.has(schedule.project)} title={t('在新会话中运行一次，不改变下次运行的时间')} onClick={() => void ask({ kind: 'run-schedule', schedule: schedule.id })}>
+              {t('立即运行')}
+            </button>
+          )}
+          <span className="task-switch" data-act="pause" title={off ? undefined : t('停用后不再按时运行，重新启用后恢复')}>
+            <Switch label={t('按时运行')} on={!off} disabled={busy} onChange={(on) => void ask({ kind: 'save-schedule', schedule: schedule.id, set: { paused: !on } })} />
+          </span>
           <button type="button" className="icon" ref={more} data-act="more" aria-haspopup="menu" aria-label={t('{name}：更多操作', { name: nameOf(schedule) })} title={t('更多操作')} onClick={(event) => setMenu(event.currentTarget)}>
             <Icon name="more" />
           </button>
@@ -318,6 +348,7 @@ export function OneTask({ schedule, day }: { readonly schedule: Schedule; readon
           </button>
         </div>
       )}
+      {last === undefined ? null : <Call schedule={schedule} last={last} now={now} gone={gone.has(schedule.project)} />}
       <div className="task-what">
         <Words schedule={schedule} writing={writing} onWriting={setWriting} count={write} />
         <Sentence label={nameOf(schedule)} text={taskSays()} words={words} changes={changes}>

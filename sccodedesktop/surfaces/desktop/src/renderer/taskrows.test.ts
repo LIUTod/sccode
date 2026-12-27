@@ -80,9 +80,9 @@ describe('the goals, as tasks', () => {
       { b: { turn: { n: 3, by: 'app', since: '2026-12-23T01:00:00.000Z' }, goal: { text: '修好登录', state: 'active', budget: { turns: 10 }, used: { turns: 3, minutes: 4, tokens: 42_000 }, worked: 60 } } },
     );
     expect(rows).toEqual([
-      { session: 'b', dot: 'running', text: '修好登录', facts: ['进行中', '第 3/10 轮', '4.2 万 token', 'shop'], act: 'pause' },
-      { session: 'a', dot: 'unread', text: '清掉告警', facts: ['已暂停', '已按停止键暂停', 'shop'], act: 'resume' },
-      { session: 'e', dot: 'hold', text: '迁移', facts: ['受阻', '旧版还要支持吗？', 'shop'], act: 'resume' },
+      { session: 'b', dot: 'running', text: '修好登录', name: '修好登录', state: '进行中', project: 'shop', turns: { used: 3, of: 10 }, used: '4.2 万 token', act: 'pause' },
+      { session: 'a', dot: 'unread', text: '清掉告警', name: '清掉告警', state: '已暂停', project: 'shop', why: '已按停止键暂停', act: 'resume' },
+      { session: 'e', dot: 'hold', text: '迁移', name: '迁移', state: '受阻', project: 'shop', why: '旧版还要支持吗？', needs: true, act: 'resume' },
     ]);
   });
 });

@@ -80,7 +80,7 @@ export const Foot = memo(function Foot({ turn, last, said: told = false, answer 
         {goes ? <GoOnButton look="link" /> : null}
         {last && turn.state === 'lost' ? <RetryButton look="link" /> : null}
         {turn.state === 'budget' && last ? (
-          <button type="button" className="link" data-act="budget" onClick={() => (limited ? openTasks({ page: 'list' }) : toggleSmallWindow('budget'))}>
+          <button type="button" className="link" data-act="budget" onClick={() => (limited ? openTasks({ page: 'all' }) : toggleSmallWindow('budget'))}>
             {limited ? t('调整每日上限') : t('调整预算')}
           </button>
         ) : null}
