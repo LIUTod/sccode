@@ -137,7 +137,7 @@ export function chainOf(service: ServiceView, preset: PresetView | undefined, co
 
   if (address !== undefined) {
     const reached = up || state === 'sign-in' || state === 'signing-in' || (failed !== undefined && REACHED.includes(failed.kind));
-    const at: Link = { id: 'address', name: host(address.url), title: address.url, glyph: 'cloud', ...begins(first !== undefined ? { is: 'bad', words: shortWhy(first) } : reached ? { is: 'ok', words: t('已连接') } : unasked()) };
+    const at: Link = { id: 'address', name: host(address.url), title: service.line, glyph: 'cloud', ...begins(first !== undefined ? { is: 'bad', words: shortWhy(first) } : reached ? { is: 'ok', words: t('已连接') } : unasked()) };
     const signed: Said | undefined = state === 'signing-in' ? { is: 'now', words: t('正在登录…') } : state === 'sign-in' ? { is: 'wait', words: t('未登录') } : service.signedIn !== undefined ? { is: up ? 'ok' : 'rest', words: t('已登录') } : undefined;
     return [at, ...(signed === undefined ? [] : [{ id: 'sign-in', name: t('登录'), glyph: 'key', ...(still ? nothing : signed) } satisfies Link]), server];
   }

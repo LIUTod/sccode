@@ -9,6 +9,7 @@ import { bringVersion, extending, useMending, type SkillList as List } from '../
 import { notKeptWords, skillLine } from '../extendwords.ts';
 import { Said } from '../growthparts.tsx';
 import { t } from '../i18n.ts';
+import { acted, firstOf } from '../skillorder.ts';
 import { stamp } from '../when.ts';
 import { folderName } from '../workbench.tsx';
 import { byArrows } from './byarrows.ts';
@@ -20,18 +21,13 @@ const MANY = 8;
 /** What was removed, shown in the place of one: no skill has this path. */
 const GONE = 'gone';
 
-/** Taken out of use by the program, or back as it was before. */
-const acted = (skill: SkillView): boolean => skill.harm !== undefined || skill.aside !== undefined;
-/** In the order they stand in the list. */
-const PLACES = ['home', 'project', 'shared'] as const;
-const ordered = (skills: readonly SkillView[]): readonly SkillView[] => [...skills.filter(acted), ...PLACES.flatMap((place) => skills.filter((one) => one.place === place && !acted(one)))];
-
 /** The skill that is shown: the one chosen, else the first; `gone`: those that were removed. */
 function useShown(list: List | undefined): SkillView | typeof GONE | undefined {
   const open = extending.use((now) => now.open);
+  const first = extending.use((now) => now.first);
   if (list === undefined) return undefined;
   if (list.gone.length > 0 && (open === GONE || list.skills.length === 0)) return GONE;
-  return list.skills.find((one) => one.path === open) ?? ordered(list.skills)[0];
+  return list.skills.find((one) => one.path === open) ?? firstOf(list.skills, first);
 }
 
 export function SkillList() {

@@ -374,8 +374,8 @@ export const walk: AreaWalk = {
     // All of its tools at once, and taken back.
     await until(() => present('[data-act="let-whole"]'), 5000);
     click('[data-act="let-whole"]');
-    await until(() => present('[data-act="take-back"]') && text('[data-may="asks"] h4').startsWith('已允许'), 5000);
-    await step('extend-allowed', [['allowed-shown', () => text('[data-may="asks"] h4').startsWith('已允许') && extending.get().rules?.some((rule) => rule.allow === 'service' && rule.tool === 'tracker') === true]]);
+    await until(() => present('[data-act="take-back"]') && text('[data-may="allowed"] h4').startsWith('已允许') && !present('[data-may="asks"]'), 5000);
+    await step('extend-allowed', [['allowed-shown', () => text('[data-may="allowed"] h4').startsWith('已允许') && !present('[data-may="asks"]') && extending.get().rules?.some((rule) => rule.allow === 'service' && rule.tool === 'tracker') === true]]);
     click('[data-act="take-back"]');
     const taken = await until(() => present('[data-act="let-whole"]') && text('[data-may="asks"] h4').startsWith('需要批准'), 5000);
 
@@ -485,7 +485,7 @@ export const walk: AreaWalk = {
     // The rule for all of a project's server, by what the lock calls it: its tools are allowed by it, and asked about again without it.
     await until(() => present('[data-act="let-whole"]'), 5000);
     click('[data-act="let-whole"]');
-    const teamLet = await until(() => present('[data-act="take-back"]') && text('[data-may="asks"] h4').startsWith('已允许'), 5000);
+    const teamLet = await until(() => present('[data-act="take-back"]') && text('[data-may="allowed"] h4').startsWith('已允许') && !present('[data-may="asks"]'), 5000);
     click('[data-act="take-back"]');
     const teamAsked = await until(() => present('[data-act="let-whole"]') && text('[data-may="asks"] h4').startsWith('需要批准'), 5000);
 

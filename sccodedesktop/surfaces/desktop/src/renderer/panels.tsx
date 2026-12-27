@@ -260,7 +260,7 @@ export function showMemory(part: MemoryPart): void {
 
 /** Shows a skill in its window, unfolded; `path`: its own, when it is still there. */
 export function showSkill(path: string | undefined): void {
-  extending.set({ part: 'skills', open: path });
+  extending.set({ part: 'skills', open: path, adding: false });
   const { active, panels } = getState();
   if (panels[active]?.tool !== 'skills') toggleSmallWindow('skills');
 }

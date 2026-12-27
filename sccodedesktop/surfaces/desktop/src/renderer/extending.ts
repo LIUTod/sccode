@@ -4,7 +4,7 @@
  * service's state changes, and a turn's end may have brought a skill. Nothing is asked while the window is shut.
  */
 
-import type { Looked, ServiceEdit, ServiceList, ServiceTested, ServiceView, SkillFrom, SkillGone, SkillView } from '@sccode/session/protocol';
+import type { Looked, Response, ServiceEdit, ServiceList, ServiceTested, ServiceView, SkillFrom, SkillGone, SkillView } from '@sccode/session/protocol';
 
 import { bridge } from './bridge.ts';
 import { failure } from './client.ts';
@@ -14,7 +14,8 @@ import { live } from './live.ts';
 import type { PresetView } from './servicechain.ts';
 import { wholeAt, type Rule } from './servicerules.ts';
 import { ruleRefused } from './settings/came.ts';
-import { actions, BENCH, getState, onNotice, useStore } from './store.ts';
+import { firstOf } from './skillorder.ts';
+import { actions, BENCH, getState, onConnected, onNotice, useStore } from './store.ts';
 
 export type Part = 'skills' | 'services';
 
@@ -45,6 +46,8 @@ interface Extending {
   /** What was chosen in each list: a skill by its path, a server by `keyOf`. None: the first there is. */
   readonly open: string | undefined;
   readonly server: string | undefined;
+  /** The skill that is shown while none was chosen, by its path, from when the window opened. */
+  readonly first: string | undefined;
   /** What adds one is shown in their place. */
   readonly adding: boolean;
   /** What the agent is to write or connect, half written: there again when something else was looked at in between. */
@@ -55,7 +58,7 @@ interface Extending {
   readonly mending: Readonly<Record<string, string>>;
 }
 
-export const extending = live<Extending>({ part: 'skills', project: undefined, skills: undefined, services: undefined, installing: undefined, open: undefined, server: undefined, adding: false, want: { skills: '', services: '' }, rules: undefined, mending: {} });
+export const extending = live<Extending>({ part: 'skills', project: undefined, skills: undefined, services: undefined, installing: undefined, open: undefined, server: undefined, first: undefined, adding: false, want: { skills: '', services: '' }, rules: undefined, mending: {} });
 export const showPart = (part: Part): void => extending.set({ part, adding: false });
 /** A server in the list: the person's own and the project's may have one name. */
 export const keyOf = (service: Pick<ServiceView, 'name' | 'project'>): string => `${service.project === true ? 'project' : 'own'}/${service.name}`;
@@ -77,7 +80,7 @@ async function askSkills(): Promise<void> {
   const answer = await actions.ask({ kind: 'skills', ...about() });
   if (extending.get().project !== project) return;
   // A service from before this version, still running, says nothing of those removed.
-  if ('skillList' in answer) extending.set({ skills: { skills: answer.skillList, gone: (answer.gone as readonly SkillGone[] | undefined) ?? [], kept: answer.kept, problem: answer.problem, confined: answer.confined } });
+  if ('skillList' in answer) extending.set(({ first }) => ({ first: firstOf(answer.skillList, first)?.path, skills: { skills: answer.skillList, gone: (answer.gone as readonly SkillGone[] | undefined) ?? [], kept: answer.kept, problem: answer.problem, confined: answer.confined } }));
   else actions.fail(t('未能读取技能'), failure(answer));
 }
 async function askServices(): Promise<void> {
@@ -108,27 +111,43 @@ const once = (work: () => Promise<void>): (() => Promise<void>) => {
   };
 };
 async function askRules(): Promise<void> {
-  const answer = await actions.ask({ kind: 'rules' });
-  if ('rules' in answer) extending.set({ rules: answer.rules });
+  const rules = rulesIn(await actions.ask({ kind: 'rules' }));
+  if (rules !== undefined) extending.set({ rules });
 }
+/** The rules an answer holds; undefined where they were not read: not the same as none. */
+const rulesIn = (answer: Response): readonly Rule[] | undefined => ('rules' in answer && !('problem' in answer && typeof answer.problem === 'string') ? answer.rules : undefined);
 export const refreshSkills = once(askSkills);
 export const refreshServices = once(askServices);
 const refreshRules = once(askRules);
 
-/** The window is shown for a project; returns: it is shut. */
-export function watch(project: string | undefined): () => void {
-  if (extending.get().project !== project) extending.set({ project, services: undefined, skills: undefined });
+const refreshAll = (): void => {
   void refreshSkills();
   void refreshServices();
   void refreshRules();
-  return onNotice((notice) => {
+};
+/** The window is there. */
+let watching = false;
+/** The window is shown for a project; returns: it is shut. */
+export function watch(project: string | undefined): () => void {
+  extending.set({ first: undefined, ...(extending.get().project === project ? {} : { project, services: undefined, skills: undefined }) });
+  watching = true;
+  refreshAll();
+  const over = onNotice((notice) => {
     if (notice.notice === 'services') void refreshServices();
     else if (notice.notice === 'turn' && !notice.running) {
       void refreshSkills();
       void refreshRules();
     }
   });
+  return () => {
+    watching = false;
+    over();
+  };
 }
+// The service is back: what was being tested, or signed in to, went with it.
+onConnected(() => {
+  if (watching) refreshAll();
+});
 
 /** Asks for something to be done; why it was not, in the person's words, or undefined when it was. */
 async function done(request: Parameters<typeof actions.ask>[0]): Promise<string | undefined> {
@@ -144,9 +163,9 @@ const did = async (request: Parameters<typeof actions.ask>[0]): Promise<boolean>
 
 // ---------- skills
 
-/** Its switch moves at once and comes back when it could not be done. */
+/** Its switch moves at once and comes back when it could not be done. What was pressed is chosen: it stays in front wherever it stands in the list then. */
 export async function turnSkill(skill: SkillView, on: boolean): Promise<void> {
-  extending.set(({ skills }) => (skills === undefined ? {} : { skills: { ...skills, skills: skills.skills.map((one) => (one.path === skill.path ? turned(one, on) : one)) } }));
+  extending.set(({ skills }) => ({ open: skill.path, ...(skills === undefined ? {} : { skills: { ...skills, skills: skills.skills.map((one) => (one.path === skill.path ? turned(one, on) : one)) } }) }));
   // One the program set aside is put back; one the person turned off is turned on.
   if (on && skill.aside !== undefined) await did({ kind: 'skill-back', skill: folderOf(skill) });
   if (!on || skill.off !== undefined) await did({ kind: 'skill-set', path: skill.path, on, ...about() });
@@ -154,6 +173,7 @@ export async function turnSkill(skill: SkillView, on: boolean): Promise<void> {
 }
 /** What the program did to it is taken back: in use again, or again what it was changed to. */
 export async function backSkill(skill: SkillView): Promise<void> {
+  extending.set({ open: skill.path });
   await did({ kind: 'skill-back', skill: folderOf(skill) });
   await refreshSkills();
 }
@@ -299,13 +319,14 @@ export async function letWhole(name: string, on: boolean): Promise<void> {
   // By its place, so the rules are read again: another may have come or gone since.
   const now = await actions.ask({ kind: 'rules' });
   // Not read is not the same as none: nothing is known to have changed, so nothing is shown to have.
-  if (!('rules' in now)) return actions.fail(t('更改未生效'), failure(now) ?? t('发生错误'));
-  const { rules } = now;
+  const rules = rulesIn(now);
+  if (rules === undefined) return actions.fail(t('更改未生效'), ruleRefused(now) ?? t('发生错误'));
   const place = wholeAt(rules, name);
   if (on === place >= 0) return void extending.set({ rules });
   const answer = await actions.ask(on ? { kind: 'add-rule', rule: { allow: 'service', tool: name } } : { kind: 'rules', remove: place });
   actions.fail(t('更改未生效'), ruleRefused(answer));
-  if ('rules' in answer) extending.set({ rules: answer.rules });
+  const left = rulesIn(answer);
+  if (left !== undefined) extending.set({ rules: left });
   await refreshServices();
 }
 

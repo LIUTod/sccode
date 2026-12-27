@@ -289,12 +289,14 @@ function Approval({ project }: { readonly project: NonNullable<List['project']> 
 /** Its tools, by whether each is asked about; of one that is kept (`service`), all of them can be let run without asking. */
 export function Tools({ tools, service }: { readonly tools: readonly ServiceTool[]; readonly service?: ServiceView }) {
   const [free, never] = [tools.filter((tool) => tool.may === 'free'), tools.filter((tool) => tool.may === 'never')];
-  const asked = tools.filter((tool) => tool.may === 'asks' || tool.may === 'allowed');
+  const [asked, allowed] = [tools.filter((tool) => tool.may === 'asks'), tools.filter((tool) => tool.may === 'allowed')];
   if (tools.length === 0) return null;
+  const whole = service === undefined ? null : <Whole service={service} />;
   return (
     <div className="ext-two whole">
       <ToolGroup id="free" name={t('只读，自动允许')} tools={free} />
-      <ToolGroup id="asks" name={asked.length > 0 && asked.every((tool) => tool.may === 'allowed') ? t('已允许|tools') : t('需要批准')} tools={asked} side={service === undefined ? null : <Whole service={service} />} />
+      <ToolGroup id="asks" name={t('需要批准')} tools={asked} side={whole} />
+      <ToolGroup id="allowed" name={t('已允许|tools')} tools={allowed} side={asked.length > 0 ? null : whole} />
       <ToolGroup id="never" name={t('已禁止（规则）')} tools={never} />
     </div>
   );
