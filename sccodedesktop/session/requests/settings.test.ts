@@ -150,6 +150,21 @@ describe('connections', () => {
     expect(used.map((one) => one.name)).toEqual(['large', 'small']);
   });
 
+  it('how much it reads at once, changed: told of each session open with it, as they go by it from then on', async () => {
+    const { root, ask, change, notices } = setup({ connect: (_name, settings) => ({ ...(settings.window === undefined ? {} : { window: settings.window }), model: { ask: async () => said('OK') } as Model }) });
+    mkdirSync(join(root, 'project'));
+    await change({ put: 'a', settings: { ...large, window: 32_000 } });
+    await change({ put: 'b', settings: { ...large, model: 'other', window: 200_000 } });
+    const { session, window } = await ask<{ session: string; window: number }>({ kind: 'open', project: join(root, 'project') });
+    expect(window).toBe(32_000);
+    await change({ put: 'a', settings: { ...large, window: 1_000_000 } });
+    const told = () => notices.filter((notice) => notice.notice === 'model');
+    expect(told()).toEqual([{ notice: 'model', session, name: 'a', model: 'a (large-2026)', window: 1_000_000 }]);
+    // The only one left in its place.
+    await change({ remove: 'a' });
+    expect(told().at(-1)).toEqual({ notice: 'model', session, name: 'b', model: 'b (other)', window: 200_000 });
+  });
+
   it('a new key reaches the sessions already open with it', async () => {
     const { root, ask, change, used, notices } = setup();
     mkdirSync(join(root, 'project'));

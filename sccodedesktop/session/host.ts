@@ -1004,6 +1004,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       entry.session.setModel(made.model, labelOf(to, chosen, entry.thinking), made.window, to === name ? 'person' : 'app');
       entry.name = to;
       entry.model = `${to} (${chosen.model})`;
+      // How much it reads at once may be another now.
+      tell({ notice: 'model', session: entry.session.id, name: to, model: entry.model, window: entry.session.window() });
     }
   };
   const every = setup.scheduleEveryMs ?? 30_000;
