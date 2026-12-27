@@ -112,7 +112,7 @@
 .hist-row .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; overflow: hidden; }
 /* The name is on the first line also where nothing stands under it. */
 .hist-row.two .title { flex-direction: column; align-items: stretch; gap: 0; padding-top: 8px; }
-.hist-row.two .title .line { line-height: 20px; }
+.hist-row.two .title .line { height: 20px; line-height: 20px; }
 .hist-row .title b { font-weight: 600; }
 .hist-row .line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .hist-row .title small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
