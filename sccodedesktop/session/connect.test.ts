@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { addRule, changeService, joinLine, openHome, readServices, readSignIn } from '@sccode/home/store';
-import type { Confinement } from '@sccode/hands';
+import type { Confinement, Places } from '@sccode/hands';
 import type { Answer, Model } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
@@ -32,14 +32,14 @@ const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap
 const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });
 
 type Asking = Request extends infer R ? (R extends Request ? Omit<R, 'id'> : never) : never;
-function setup(ask: Model['ask'] = async () => said('Done.')) {
+function setup(ask: Model['ask'] = async () => said('Done.'), confinement: Confinement = notShutIn) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-connect-')));
   made.push(dir);
   const project = join(dir, 'shop');
   mkdirSync(join(project, '.git'), { recursive: true });
   const notices: Notice[] = [];
   const begin = (): Host => {
-    const host = openHost({ home: join(dir, '.sccode'), user: join(dir, 'person'), confinement: notShutIn, shell: posixShell, env: { ...process.env, TRACKER_KEY: 'k-123' }, scheduleEveryMs: 0, connect: () => ({ model: { ask } }) }, (notice) => notices.push(notice));
+    const host = openHost({ home: join(dir, '.sccode'), user: join(dir, 'person'), confinement, shell: posixShell, env: { ...process.env, TRACKER_KEY: 'k-123' }, scheduleEveryMs: 0, connect: () => ({ model: { ask } }) }, (notice) => notices.push(notice));
     hosts.push(host);
     return host;
   };
@@ -321,6 +321,19 @@ describe('changed in the window while a session has it', () => {
     await answer({ kind: 'service-test', name: 'tracker' });
     await new Promise((over) => setTimeout(over, 3_000));
     expect((await one('tracker', project)).state).toMatch(/^(?:ready|connected)$/);
+  });
+});
+
+describe('what the person keeps from being read', () => {
+  it('is kept from a service tested in the window too, as from one in a session', async () => {
+    const drawn: Places[] = [];
+    const { answer, dir, fake, home } = setup(undefined, { ...notShutIn, wrap: (argv, places) => (drawn.push(places), [...argv]) });
+    const secret = join(dir, 'person', 'secret');
+    mkdirSync(secret, { recursive: true });
+    addRule(home, { deny: 'read', path: secret });
+    await answer({ kind: 'service-save', name: 'tracker', service: fake(), add: true });
+    await answer({ kind: 'service-test', name: 'tracker' });
+    expect(drawn.at(-1)!.unreadable).toContain(secret);
   });
 });
 

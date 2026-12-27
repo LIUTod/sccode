@@ -431,14 +431,16 @@ export function openConnections(setup: ConnectSetup): Connections {
     const places = placesFor({ project: at ?? own!, home: home.root });
     const began = Date.now();
     let stopped = false;
+    // What the person keeps from being read or written is kept from it here too.
+    const lock = lockOf({ places, confinement: setup.confinement, mode: () => (asks === undefined ? 'read-only' : 'trust'), ask: async () => undefined, rules: () => rules().filter((rule) => rule.path !== undefined) });
     const server = connectServer(name, filled, {
       isKey: holdsKey,
       // Nothing is called but what the record of a preset names, which only looks, whether the service says so or not.
-      lock: lockOf({ places, confinement: setup.confinement, mode: () => (asks === undefined ? 'read-only' : 'trust'), ask: async () => undefined }),
+      lock,
       cwd: at ?? own!,
       files: own ?? home.derived,
       env,
-      confine: as?.confine ?? ((argv, writes) => setup.confinement.wrap(argv, openedTo(places, writes))),
+      confine: as?.confine ?? ((argv, writes) => setup.confinement.wrap(argv, openedTo(lock.places, writes))),
       callMs: TRY_MS,
       printed: tellSoon,
       ...(setup.fetch === undefined ? {} : { fetch: setup.fetch }),
