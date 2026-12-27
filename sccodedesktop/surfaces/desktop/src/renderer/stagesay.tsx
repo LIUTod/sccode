@@ -23,9 +23,9 @@ import { getState, useStore } from './store.ts';
 export function SayKey({ session, title, alone = false, onPress }: { readonly session: string; readonly title: string; readonly alone?: boolean; readonly onPress: () => void }) {
   const left = useLeft(session);
   return (
-    <button type="button" className={alone ? 'btn quiet small' : 'st-write'} data-act="write" data-of={session} data-left={left ? '' : undefined} aria-label={left ? t('向「{name}」发送指令，有草稿', { name: title }) : t('向「{name}」发送指令', { name: title })} title={left ? t('发送指令（有草稿）') : t('发送指令')} onClick={onPress}>
+    <button type="button" className={alone ? 'btn quiet small' : 'icon'} data-act="write" data-of={session} data-left={left ? '' : undefined} aria-label={left ? t('向「{name}」发送指令，有草稿', { name: title }) : t('向「{name}」发送指令', { name: title })} title={left ? t('发送指令（有草稿）') : t('发送指令')} onClick={onPress}>
       <Icon name="send" />
-      <span data-room={alone ? t('发送指令') : undefined}>{left ? t('草稿') : t('发送指令')}</span>
+      {alone ? <span data-room={t('发送指令')}>{left ? t('草稿') : t('发送指令')}</span> : null}
     </button>
   );
 }

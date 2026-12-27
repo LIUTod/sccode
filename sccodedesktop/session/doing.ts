@@ -12,7 +12,7 @@ import { goesByItself, type Goal, type NextGoal } from './goal.ts';
 import { personIn, saidOf, saying, type PersonSaid } from './personsaid.ts';
 import type { Session } from './session.ts';
 import { cameOf, wordsOfResult, type Came } from './stepcounts.ts';
-import { itemsOf, todoIn } from './todo.ts';
+import { itemsOf, todoIn, type TodoItem } from './todo.ts';
 import { transcript } from './transcript.ts';
 import { reachOf, verbOf, type Reach, type Verb } from './words.ts';
 
@@ -53,6 +53,8 @@ export interface DoingTodo {
   readonly done: number;
   readonly all: number;
   readonly now?: string;
+  /** Those around the one it is at, as they stand in the list. */
+  readonly near?: readonly TodoItem[];
 }
 
 export interface Doing {
@@ -89,8 +91,10 @@ export interface Doing {
 
 const CHARACTERS = 200;
 const FILES = 200;
-/** So many of its latest steps of each kind. */
-const LATELY = 3;
+/** So many of its latest steps of each kind, and of all of them. */
+const [LATELY, LATEST] = [3, 5];
+/** So many of the list are told, so many of them before the one it is at. */
+const [NEAR, BEFORE] = [6, 2];
 
 const cut = (text: string): string => (text.length > CHARACTERS ? `${text.slice(0, CHARACTERS - 1)}…` : text);
 
@@ -106,12 +110,13 @@ function shortened(args: unknown): DoingStep['args'] {
 const listed = (items: NonNullable<ReturnType<typeof itemsOf>>): DoingTodo => {
   const done = items.filter((item) => item.state === 'done').length;
   const now = items.find((item) => item.state === 'doing') ?? items.find((item) => item.state === 'todo');
-  return { done, all: items.length, ...(now === undefined ? {} : { now: now.text }) };
+  const from = Math.max(0, Math.min((now === undefined ? items.length : items.indexOf(now)) - BEFORE, items.length - NEAR));
+  return { done, all: items.length, ...(now === undefined ? {} : { now: now.text }), near: items.slice(from, from + NEAR) };
 };
 
 /** The latest of them, those that still run before any that have ended. */
-function latest(steps: readonly DoneStep[]): readonly DoneStep[] {
-  if (steps.length <= LATELY) return steps;
+function latest(steps: readonly DoneStep[], most = LATELY): readonly DoneStep[] {
+  if (steps.length <= most) return steps;
   const ended = steps.findIndex((one) => one.ok !== undefined);
   return steps.toSpliced(Math.max(0, ended), 1);
 }
@@ -138,7 +143,7 @@ export function reaching(): { readonly line: (line: Line) => void; readonly now:
         const verb = verbOf(tool);
         const one = { id, tool, args: shortened(args), began: at };
         did = { ...did, [reach]: { counts: { ...had.counts, [verb]: (had.counts[verb] ?? 0) + 1 }, lately: latest([...had.lately, one]) } };
-        all = latest([...all, one]);
+        all = latest([...all, one], LATEST);
       } else if (line.kind === 'gate') {
         if (given.has(line.call)) known(line.call, { began: line.at });
       } else if (line.kind === 'result' && given.has(line.call)) {

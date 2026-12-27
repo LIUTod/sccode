@@ -48,19 +48,38 @@ export function stoodOn(had: readonly string[], going: readonly Going[], known: 
   return next.length === had.length && next.every((one, at) => one === had[at]) ? had : next;
 }
 
-/** All of them at once, or what goes on in one. */
-export type View = 'all' | { readonly session: string };
-/**
- * What the stage shows: the session the person looks into (`into`), else all of them when there are several, else the one
- * there is, else the one that ended last. `was`: what it showed by itself before, which stays while somebody is in it.
- */
-export function viewOf({ into, stood, ended, was, held, known }: { readonly into: string | undefined; readonly stood: readonly string[]; readonly ended: readonly string[]; readonly was: View | undefined; readonly held: boolean; readonly known: (session: string) => boolean }): View | undefined {
-  if (into !== undefined && known(into)) return { session: into };
-  if (held && was !== undefined && (was === 'all' ? stood.length > 1 : known(was.session))) return was;
-  if (stood.length > 1) return 'all';
-  const session = stood[0] ?? ended.find(known);
-  return session === undefined ? undefined : { session };
+/** So many stand there at rest, and those that ended so long before the last are of another time. */
+const [RESTS, SAME_TIME_MS] = [5, 2 * 60 * 60_000];
+/** With nothing under way, the sessions that ended last, in one stretch of work: the latest first. */
+export function restsOn(ended: readonly { readonly session: string; readonly at: string }[]): readonly string[] {
+  const latest = [...ended].sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : 0));
+  return latest.filter((one) => Date.parse(latest[0]!.at) - Date.parse(one.at) <= SAME_TIME_MS).slice(0, RESTS).map((one) => one.session);
 }
+
+/** All of them, a line each, or what goes on in one. */
+export type View = 'all' | { readonly session: string };
+/** What the stage shows: the session the person looks into (`into`), else all of them. */
+export const viewOf = ({ into, stood, known }: { readonly into: string | undefined; readonly stood: readonly string[]; readonly known: (session: string) => boolean }): View | undefined =>
+  into !== undefined && known(into) ? { session: into } : stood.length > 0 ? 'all' : undefined;
+
+/** What the person opened, or closed (no `session`), while `by` was open by itself. */
+export interface Chosen {
+  readonly session?: string | undefined;
+  readonly by?: string | undefined;
+}
+/** The line that is open by itself: what waits for the person, the longest first; of those at work none, but one that works alone; at rest what they have not read, else what ended last. */
+export function openOf(cards: readonly SessionCard[], unread: (session: string) => boolean): string | undefined {
+  const asks = cards.filter((card) => card.ask?.card !== undefined).sort((a, b) => ((a.asked ?? '') < (b.asked ?? '') ? -1 : (a.asked ?? '') > (b.asked ?? '') ? 1 : 0));
+  const first = asks[0] ?? cards.find((card) => card.ask !== undefined);
+  if (first !== undefined) return first.key;
+  const works = cards.filter((card) => !card.slim);
+  if (works.length > 0) return works.length === 1 ? works[0]!.key : undefined;
+  const latest = [...cards].sort((a, b) => ((a.over ?? '') > (b.over ?? '') ? -1 : 1));
+  return (latest.find((card) => unread(card.key)) ?? latest[0])?.key;
+}
+/** The one line that is open: the person's choice while it stands there; what they closed stays closed till another would open by itself. */
+export const openNow = (chosen: Chosen | undefined, by: string | undefined, stood: readonly string[]): string | undefined =>
+  chosen === undefined ? by : chosen.session !== undefined ? (stood.includes(chosen.session) ? chosen.session : by) : chosen.by === by ? undefined : by;
 
 export interface StageNode {
   readonly key: string;
@@ -284,6 +303,8 @@ export interface SessionCard {
   readonly at?: string;
   /** As the stage has it. */
   readonly stops: boolean;
+  /** Since when it waits for the person; an older service does not say. */
+  readonly asked?: string;
   /** Changes with each step that begins in it. */
   readonly sign: string;
   readonly said?: string;
@@ -308,7 +329,7 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
   const goal = slim ? undefined : doing?.goal;
   const working = stage.nodes.filter((one) => one.kind === 'member' && one.member!.working);
   const own = live ? (doing?.lately ?? []).map(asCall) : [];
-  const steps: CardStep[] = working.length > 0 ? working.flatMap((one) => (one.steps.length === 0 ? [] : [{ call: one.steps.at(-1)!, who: one.name }])).slice(0, 3) : own.length > 0 ? own.map((call) => ({ call })) : slim || doing?.behind === undefined ? [] : [{ call: behindStep(doing.behind) }];
+  const steps: CardStep[] = working.length > 0 ? working.flatMap((one) => (one.steps.length === 0 ? [] : [{ call: one.steps.at(-1)!, who: one.name }])).slice(0, 5) : own.length > 0 ? own.map((call) => ({ call })) : slim || doing?.behind === undefined ? [] : [{ call: behindStep(doing.behind) }];
   const { todo, members } = doing ?? {};
   const project = summary?.project ?? '';
   const [atWork, all] = [members?.working ?? 0, stage.nodes.filter((one) => one.kind === 'member').length];
@@ -355,6 +376,7 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
     before: (goal?.worked as number | undefined) ?? 0,
     ...(ended === undefined || live ? {} : slim ? { over: ended } : since === undefined ? { at: ended } : {}),
     stops: stage.stops,
+    ...(rows[0] === undefined || askedAt(rows[0]) === undefined ? {} : { asked: askedAt(rows[0]) }),
     sign: [...working.map((one) => one.steps.at(-1)?.id ?? ''), own.at(-1)?.id ?? ''].join(' '),
     ...(went?.said === undefined || !slim ? {} : { said: went.said }),
     files: slim ? (went?.files?.count ?? 0) : 0,
@@ -428,15 +450,11 @@ const FULL = 208;
 const GAP = 12;
 /** How wide the card with the result is, held against one with its steps (`styles/stage.css`). */
 export const RESULT = 2.1;
-/** The same of a member's or a session's card that is over; a session's title has to stand in it. */
-export const [SLIM, SLIM_SESSION] = [0.46, 0.7];
+/** The same of a member's card that is over. */
+export const SLIM = 0.46;
 /** What is asked for leave stands in its card whole, with what is to be known of it: that one is wider. */
 export const asksLeave = (ask: WaitingRow | undefined): boolean => ask?.card?.kind === 'key';
-export const shareOf = ({ slim, ask }: { readonly slim: boolean; readonly ask?: WaitingRow | undefined }, over = SLIM): number => (slim ? over : asksLeave(ask) ? 1.5 : 1);
-/** So many sessions stand side by side at most; more are a list, however wide the window is. */
-export const BESIDE = 5;
-/** Of more than so many each is a line of one row. */
-export const ROOMY = 8;
+export const shareOf = ({ slim, ask }: { readonly slim: boolean; readonly ask?: WaitingRow | undefined }): number => (slim ? SLIM : asksLeave(ask) ? 1.5 : 1);
 /** Side by side while each has its room; else under each other. */
 export function wayOf(width: number, shares: readonly number[]): 'across' | 'down' {
   const room = (width - GAP * (shares.length - 1)) / shares.reduce((sum, one) => sum + one, 0);

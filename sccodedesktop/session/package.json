@@ -34,6 +34,7 @@
     "./titles": "./titles.ts",
     "./todo": "./todo.ts",
     "./toldfiles": "./toldfiles.ts",
+    "./track": "./track.ts",
     "./transcript": "./transcript.ts",
     "./wide": "./wide.ts",
     "./words": "./words.ts",

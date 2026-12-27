@@ -354,7 +354,10 @@ export const walk: AreaWalk = {
     const places = stood();
     await until(() => present(`${works}[data-slim]`), 25_000);
     await step('sessions-bench-held', [['bench-held', () => stood() === places && present(`${works}[data-slim]`)]]);
-    all('.st-card[data-state="waiting"]').find((one) => one.textContent?.includes('同步文档'))?.querySelector<HTMLElement>('[data-act="open"]')?.click();
+    const waiting = (): HTMLElement | undefined => all('.st-card[data-state="waiting"]').find((one) => one.textContent?.includes('同步文档'));
+    if (waiting()?.dataset['open'] === undefined) waiting()?.querySelector<HTMLElement>('.st-name')?.click();
+    await until(() => waiting()?.querySelector('[data-act="open"]') != null, 2000);
+    waiting()?.querySelector<HTMLElement>('[data-act="open"]')?.click();
     const there = await until(() => present('.msg[data-turn].arrived'), 5000);
     await pause(200);
     await step('sessions-at-turn', [['at-turn', () => there], ['at-turn-settled', () => !bench.get().owed.some((one) => one.session === getState().active)]]);

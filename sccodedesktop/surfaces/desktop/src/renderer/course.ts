@@ -91,7 +91,7 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
 export const TONES = ['not', 'saw', 'ran', 'did', 'bad'] as const;
 export type Tone = (typeof TONES)[number];
 
-const LOOKS: ReadonlySet<string> = new Set(['read', 'recall', 'fetch', 'search', 'watch', 'ask']);
+export const LOOKS: ReadonlySet<string> = new Set(['read', 'recall', 'fetch', 'search', 'watch', 'ask']);
 const CHANGES: ReadonlySet<string> = new Set(['write', 'edit']);
 
 export function toneOf(call: CallView): Tone {

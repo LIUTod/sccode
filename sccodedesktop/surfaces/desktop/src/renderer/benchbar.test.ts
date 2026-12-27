@@ -629,7 +629,7 @@ describe('only the sessions of one kind are looked at on the stage, and the one 
       const waiting = useMemo(() => waitingRows({ questions: [], summaries, owed: [] }), [summaries]);
       const root = useRef<HTMLDivElement>(null);
       const saying = useSaying(root);
-      return createElement('div', { ref: root }, createElement(StageAll, { sessions: ['a', 'b', 'c', 'd'], waiting, look: () => undefined, saying }));
+      return createElement('div', { ref: root }, createElement(StageAll, { sessions: ['a', 'b', 'c', 'd'], waiting, held: false, look: () => undefined, saying }));
     };
     /** What has the keys: its class, and the session of its card. An element that is not shown does not take them, and one that is gone has them no more. */
     let keys: PageElement | undefined;

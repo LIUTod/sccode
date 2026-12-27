@@ -426,7 +426,7 @@ export const words: Readonly<Record<string, string>> = {
   '{n} 个项目': '{n} {n|project|projects}',
   '合计 token': 'Total tokens',
   全部结束: 'All ended',
-  转到该会话的卡片: 'Goes to the card of that session',
+  转到该会话所在的行: 'Goes to the line of that session',
   '向「{name}」发送指令': 'Send instructions to “{name}”',
   '向「{name}」发送指令，有草稿': 'Send instructions to “{name}”, with a draft',
   '发送指令（有草稿）': 'Send instructions (with a draft)',

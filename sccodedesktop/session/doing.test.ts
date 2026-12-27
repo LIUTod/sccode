@@ -16,8 +16,9 @@ function record() {
   const at = (n: number): string => new Date(Date.UTC(2026, 11, 17, 10, n)).toISOString();
   return { lines, add: (...facts: Draft[]): void => facts.forEach((fact) => lines.push({ at: at(lines.length), ...fact, line: lines.length } as Line)), at };
 }
+const itemsAs = (states: string) => [...states].map((state, n) => ({ text: `item ${String(n + 1)}`, state: state === 'x' ? 'done' : state === '>' ? 'doing' : 'todo' }));
 const todo = (id: string, states: string, ok = true): Draft[] => [
-  { kind: 'call', id, tool: 'todo', args: { items: [...states].map((state, n) => ({ text: `item ${String(n + 1)}`, state: state === 'x' ? 'done' : state === '>' ? 'doing' : 'todo' })) } },
+  { kind: 'call', id, tool: 'todo', args: { items: itemsAs(states) } },
   { kind: 'result', call: id, ok },
 ];
 
@@ -34,12 +35,15 @@ describe('following a session', () => {
     expect(seen(lines)).toEqual({});
   });
 
-  it('the latest three of all it reached for, in the order they began, each with how it ended', () => {
+  it('the latest five of all it reached for, in the order they began, each with how it ended', () => {
     const { lines, add, at } = record();
     const seen = follow();
     const call = (id: string, tool: string, args: object): Draft => ({ kind: 'call', id, tool, args });
     add({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, call('a', 'read', { path: '/p/a.ts' }), { kind: 'result', call: 'a', ok: true }, call('b', 'shell', { command: 'pnpm test' }), { kind: 'result', call: 'b', ok: false }, ...todo('t', '>'), call('c', 'read', { path: '/p/b.ts' }), call('d', 'edit', { path: '/p/b.ts' }));
-    expect(seen(lines).lately).toEqual([{ id: 'b', tool: 'shell', args: { command: 'pnpm test' }, began: at(3), ok: false }, { id: 'c', tool: 'read', args: { path: '/p/b.ts' }, began: at(7) }, { id: 'd', tool: 'edit', args: { path: '/p/b.ts' }, began: at(8) }]);
+    expect(seen(lines).lately).toEqual([{ id: 'a', tool: 'read', args: { path: '/p/a.ts' }, began: at(1), ok: true }, { id: 'b', tool: 'shell', args: { command: 'pnpm test' }, began: at(3), ok: false }, { id: 'c', tool: 'read', args: { path: '/p/b.ts' }, began: at(7) }, { id: 'd', tool: 'edit', args: { path: '/p/b.ts' }, began: at(8) }]);
+    add(call('e', 'read', { path: '/p/c.ts' }), call('f', 'read', { path: '/p/d.ts' }));
+    // One that has ended goes before those that still run.
+    expect(seen(lines).lately?.map((one) => one.id)).toEqual(['b', 'c', 'd', 'e', 'f']);
     add({ kind: 'turn-end', n: 1, reason: 'done' }, { kind: 'turn-start', n: 2, after: 1, by: 'person' });
     expect(seen(lines)).not.toHaveProperty('lately');
   });
@@ -69,10 +73,10 @@ describe('following a session', () => {
     const { lines, add } = record();
     const seen = follow();
     const ran = (id: string): Draft[] => [{ kind: 'call', id, tool: 'shell', args: { command: id } }, { kind: 'result', call: id, ok: true }];
-    add({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'call', id: 'long', tool: 'shell', args: { command: 'sleep 60' } }, ...['a', 'b', 'c', 'd'].flatMap(ran));
-    expect([seen(lines).lately, seen(lines).did?.commands?.lately].map((steps) => steps?.map((one) => one.id))).toEqual([['long', 'c', 'd'], ['long', 'c', 'd']]);
-    add({ kind: 'result', call: 'long', ok: true }, ...ran('e'));
-    expect(seen(lines).lately?.map((one) => one.id)).toEqual(['c', 'd', 'e']);
+    add({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'call', id: 'long', tool: 'shell', args: { command: 'sleep 60' } }, ...['a', 'b', 'c', 'd', 'e'].flatMap(ran));
+    expect([seen(lines).lately, seen(lines).did?.commands?.lately].map((steps) => steps?.map((one) => one.id))).toEqual([['long', 'b', 'c', 'd', 'e'], ['long', 'd', 'e']]);
+    add({ kind: 'result', call: 'long', ok: true }, ...ran('f'));
+    expect(seen(lines).lately?.map((one) => one.id)).toEqual(['b', 'c', 'd', 'e', 'f']);
   });
 
   it('the files its own hands changed in this turn, each once; the next turn begins with none', () => {
@@ -130,18 +134,21 @@ describe('following a session', () => {
     const { lines, add } = record();
     const seen = follow();
     add({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, ...todo('c1.1', 'x>-'));
-    expect(seen(lines).todo).toEqual({ done: 1, all: 3, now: 'item 2' });
+    expect(seen(lines).todo).toEqual({ done: 1, all: 3, now: 'item 2', near: itemsAs('x>-') });
     add(...todo('c1.2', 'xxx', false));
-    expect(seen(lines).todo).toEqual({ done: 1, all: 3, now: 'item 2' });
+    expect(seen(lines).todo).toEqual({ done: 1, all: 3, now: 'item 2', near: itemsAs('x>-') });
     add({ kind: 'turn-end', n: 1, reason: 'done' }, { kind: 'turn-start', n: 2, after: 1, by: 'person' });
-    expect(seen(lines).todo).toEqual({ done: 1, all: 3, now: 'item 2' });
+    expect(seen(lines).todo).toEqual({ done: 1, all: 3, now: 'item 2', near: itemsAs('x>-') });
+    add(...todo('c2.0', 'xxxx>-----'));
+    // Of a long one those around the one it is at.
+    expect(seen(lines).todo?.near).toEqual(itemsAs('xxxx>-----').slice(2, 8));
     add(...todo('c2.1', 'xxx'));
-    expect(seen(lines).todo).toEqual({ done: 3, all: 3 });
+    expect(seen(lines).todo).toEqual({ done: 3, all: 3, near: itemsAs('xxx') });
     add({ kind: 'turn-end', n: 2, reason: 'done' }, { kind: 'turn-start', n: 3, after: 2, by: 'person' });
     expect(seen(lines).todo).toBeUndefined();
     // Undone back to the first turn: its list stands again.
     add({ kind: 'turn-end', n: 3, reason: 'stopped' }, { kind: 'undo', to: 1, by: 'person' }, { kind: 'turn-start', n: 4, after: 1, by: 'person' });
-    expect(seen(lines).todo).toEqual({ done: 1, all: 3, now: 'item 2' });
+    expect(seen(lines).todo).toEqual({ done: 1, all: 3, now: 'item 2', near: itemsAs('x>-') });
   });
 });
 

@@ -18,6 +18,11 @@ import { actions, useStore } from './store.ts';
 import { endOf, goneOn, stateOf } from './stepview.ts';
 import { useWent } from './wentof.ts';
 import { dayAndTime } from './when.ts';
+import { continueTurn } from './work.ts';
+
+export const openIn = (session: string, tool: 'changes' | 'budget' | 'members' | 'jobs'): void => void actions.open(session).then(() => actions.showTool(session, tool));
+/** Goes on with a turn that is over: one that was cut off as `continue-turn` does; one the person stopped, or whose budget ran out, by the word for it. */
+export const goOn = (session: string, cut: boolean): Promise<boolean> => (cut ? continueTurn(session) : actions.send(t('继续|say'), [], session));
 
 /** What `stageOf` works out how a session stands from, as it changes. The last of what it did stays until how the turn went is here. */
 export function useAtWork(session: string) {

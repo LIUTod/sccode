@@ -1,6 +1,6 @@
 /** Lists that go on changing while they are read: held still while the pointer or the keyboard is in them (`benchrows.ts`, `hold`). */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 import { hold } from './benchrows.ts';
 
@@ -37,6 +37,47 @@ export function useInside(): { readonly inside: boolean; readonly on: { readonly
   };
 }
 
+/**
+ * A place stays where it is in the window while somebody is in it, though what stands over it grows or shrinks: `page`
+ * is scrolled by as much. What it cannot be scrolled is room left over the place, or under it, until they have gone.
+ */
+export function useStays(inside: boolean, page: string, over: RefObject<HTMLElement | null>, place: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const [above, its] = [over.current, place.current];
+    const scrolled = its?.closest(page) ?? null;
+    if (!inside || above === null || its === null || scrolled === null) return undefined;
+    const top = (): number => its.getBoundingClientRect().top;
+    let stood = top();
+    let [room, foot] = [0, 0];
+    const noted = (): void => void (stood = top());
+    const watching = new ResizeObserver(() => {
+      let moved = top() - stood;
+      if (moved > 0 && room > 0) {
+        room = Math.max(0, room - moved);
+        above.style.paddingBottom = `${String(room)}px`;
+        moved = top() - stood;
+      }
+      if (Math.abs(moved) < 1) return;
+      scrolled.scrollTop += moved;
+      const rest = top() - stood;
+      if (rest >= 1) {
+        // As much as that takes, also where the page did not fill the window.
+        its.style.paddingBottom = `${String((foot += scrolled.clientHeight))}px`;
+        scrolled.scrollTop += rest;
+        its.style.paddingBottom = `${String((foot -= scrolled.scrollHeight - scrolled.clientHeight - scrolled.scrollTop))}px`;
+      } else if (rest <= -1) above.style.paddingBottom = `${String((room -= rest))}px`;
+      noted();
+    });
+    watching.observe(above);
+    scrolled.addEventListener('scroll', noted, { passive: true });
+    return () => {
+      watching.disconnect();
+      scrolled.removeEventListener('scroll', noted);
+      above.style.paddingBottom = its.style.paddingBottom = '';
+    };
+  }, [inside, page, over, place]);
+}
+
 export function useStill<R extends { readonly key: string }>(now: readonly R[], held: boolean): Held<R> {
   const shown = useRef<readonly R[]>(now);
   shown.current = hold(shown.current, now, held);
@@ -65,6 +106,8 @@ function useClock(on: boolean, every: number, page: Window = window): Date {
   }, [on, every, page]);
   return now;
 }
+/** Something shown is drawn anew every so often. */
+export const useEvery = (on: boolean, ms: number): Date => useClock(on, ms);
 /** Something shown counts minutes, or seconds. */
 export const useMinute = (on: boolean, page?: Window): Date => useClock(on, 60_000, page);
 export const useSeconds = (on = true, page?: Window): Date => useClock(on, 1000, page);

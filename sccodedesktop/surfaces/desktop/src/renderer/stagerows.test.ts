@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { MemberView, SessionSummary } from '@sccode/session/protocol';
 
 import type { WaitingRow } from './benchrows.ts';
-import { atNow, cardOf, headOf, inkOf, nudged, RESULT, rounded, scaleOf, shareOf, shownOf, SLIM_SESSION, stageOf, STAYS_MS, stoodOn, toldNext, viewOf, wayOf, type Head, type StageNode, type Told } from './stagerows.ts';
+import { atNow, cardOf, headOf, inkOf, nudged, openNow, openOf, restsOn, RESULT, rounded, scaleOf, shareOf, shownOf, stageOf, STAYS_MS, stoodOn, toldNext, viewOf, wayOf, type Head, type StageNode, type Told } from './stagerows.ts';
 
 const SINCE = '2026-12-26T10:00:00.000Z';
 const summary = { id: 's', title: 'Tidy the parser', project: '/work/app', last: { n: 3, state: 'done', at: '2026-12-26T10:04:00.000Z' } } as unknown as SessionSummary;
@@ -24,19 +24,43 @@ describe('which sessions stand on the stage', () => {
     expect(stoodOn(had, [going('0', '2020-01-01T00:00:00.000Z'), going('b', SINCE)], known)).toEqual(['a', 'b', '0']);
     expect(stoodOn(had, [], (id) => id !== 'a')).toEqual(['b']);
   });
-  it('several are seen all at once, one alone as it is, none: the one that ended last', () => {
-    const seen = (stood: readonly string[], more = {}) => viewOf({ into: undefined, stood, ended: ['old', 'older'], was: undefined, held: false, known, ...more });
-    expect(seen(['a', 'b'])).toBe('all');
-    expect(seen(['a'])).toEqual({ session: 'a' });
-    expect(seen([])).toEqual({ session: 'old' });
-    expect(seen([], { ended: [] })).toBeUndefined();
-    expect(seen(['a', 'b'], { into: 'b' })).toEqual({ session: 'b' });
+  it('all of them are seen, one alone too; one that is looked into, that one', () => {
+    const seen = (stood: readonly string[], into?: string) => viewOf({ into, stood, known: (id) => id !== 'gone' });
+    expect([seen(['a', 'b']), seen(['a']), seen([])]).toEqual(['all', 'all', undefined]);
+    expect([seen(['a', 'b'], 'b'), seen([], 'old'), seen(['a'], 'gone')]).toEqual([{ session: 'b' }, { session: 'old' }, 'all']);
   });
-  it('another that begins does not take the place of what somebody is in; it does once they have left', () => {
-    const was = { session: 'a' };
-    expect(viewOf({ into: undefined, stood: ['a', 'b'], ended: [], was, held: true, known })).toBe(was);
-    expect(viewOf({ into: undefined, stood: ['a', 'b'], ended: [], was, held: false, known })).toBe('all');
-    expect(viewOf({ into: undefined, stood: ['b'], ended: [], was, held: true, known: (id) => id !== 'a' })).toEqual({ session: 'b' });
+  it('none goes on: what ended last, in one stretch of work, five of them at most', () => {
+    const ended = (session: string, at: string) => ({ session, at: `2026-12-26T${at}:00.000Z` });
+    expect(restsOn([])).toEqual([]);
+    expect(restsOn([ended('morning', '08:00'), ended('b', '16:10'), ended('a', '18:00'), ended('edge', '16:00'), ended('before', '15:59')])).toEqual(['a', 'b', 'edge']);
+    expect(restsOn(['1', '2', '3', '4', '5', '6'].map((n) => ended(n, `10:0${n}`)))).toEqual(['6', '5', '4', '3', '2']);
+  });
+});
+
+describe('which line is open', () => {
+  const of = (session: string, more: object = {}) => cardOf({ session, summary: { ...summary, id: session } as SessionSummary, doing: { turn: { n: 4, by: 'person', since: SINCE } } as never, live: true, rows: [], ...more });
+  const over = (session: string, at: string) => cardOf({ session, summary: { ...summary, id: session, last: { n: 1, state: 'done', at } } as unknown as SessionSummary, doing: undefined, live: false, rows: [] });
+  const none = (): boolean => false;
+  it('by itself: what waits for an answer, the longest first; one alone; of several at work none', () => {
+    const asks = (at: string) => ({ rows: [{ ...key(undefined), card: { kind: 'key', questions: [{ question: 1, text: 'run: npm publish', at }] } } as unknown as WaitingRow] });
+    expect(openOf([of('a'), of('b', asks('2026-12-26T10:02:00.000Z')), of('c', asks('2026-12-26T10:01:00.000Z'))], none)).toBe('c');
+    expect(openOf([of('a')], none)).toBe('a');
+    expect(openOf([of('a'), of('b')], none)).toBeUndefined();
+    // The others are over: it is the one that works.
+    expect(openOf([{ ...of('a'), slim: true }, of('b')], none)).toBe('b');
+    expect(openOf([], none)).toBeUndefined();
+  });
+  it('with none at work: what has not been read, the latest first, else what ended last', () => {
+    const cards = [over('a', '2026-12-26T10:00:00.000Z'), over('b', '2026-12-26T12:00:00.000Z'), over('c', '2026-12-26T11:00:00.000Z')];
+    expect(openOf(cards, none)).toBe('b');
+    expect(openOf(cards, (id) => id !== 'b')).toBe('c');
+  });
+  it('as the person has it: what they opened while it stands there, and what they closed till another opens by itself', () => {
+    expect(openNow(undefined, 'a', ['a', 'b'])).toBe('a');
+    expect(openNow({ session: 'b', by: 'a' }, 'a', ['a', 'b'])).toBe('b');
+    expect(openNow({ session: 'b', by: 'a' }, 'a', ['a'])).toBe('a');
+    expect(openNow({ by: 'a' }, 'a', ['a', 'b'])).toBeUndefined();
+    expect(openNow({ by: 'a' }, 'b', ['a', 'b'])).toBe('b');
   });
 });
 
@@ -65,7 +89,7 @@ describe('a session among all of them', () => {
     // Beside a list or a goal as well: not each of them has a line on the card.
     const ten = Array.from({ length: 10 }, (_, n) => member(`T${String(n)}`, { lately: [step(`t${String(n)}`, 'shell', { command: 'date' })] as never }));
     const all = card({ ...turn, todo: { done: 1, all: 4 }, members: { working: 10, all: 10 } }, { crew: ten });
-    expect([all.steps.length, all.crew, all.fact, all.share]).toEqual([3, '10 个成员', '待办 1/4', 0.25]);
+    expect([all.steps.length, all.crew, all.fact, all.share]).toEqual([5, '10 个成员', '待办 1/4', 0.25]);
     const goal = { text: 'Cover it', state: 'active', budget: { turns: 40 }, used: { turns: 14, minutes: 372, tokens: 1_276_000 }, worked: 22_000 };
     const pursued = card({ ...turn, goal, members: { working: 10, all: 10 } }, { crew: ten });
     expect([pursued.crew, pursued.fact]).toEqual(['10 个成员', '目标 · 14/40 轮']);
@@ -250,8 +274,8 @@ describe('how they stand', () => {
     expect(wayOf(1200, [...shares(0, 4), RESULT])).toBe('across');
     expect(wayOf(560, shares(3))).toBe('down');
     expect(wayOf(360, [])).toBe('down');
-    // What is asked for leave has more room, and takes it from the others; a session that is over needs its title.
-    expect([shareOf({ slim: false, ask: key(undefined) }), shareOf({ slim: true }, SLIM_SESSION)]).toEqual([1.5, 0.7]);
+    // What is asked for leave has more room, and takes it from the others.
+    expect(shareOf({ slim: false, ask: key(undefined) })).toBe(1.5);
     expect(wayOf(920, [1, 1.5, 1, 1])).toBe('down');
   });
   it('the bar ends at the tokens used, or past the end of the budget', () => {

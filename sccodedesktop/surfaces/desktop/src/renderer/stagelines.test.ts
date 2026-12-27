@@ -35,8 +35,10 @@ class Element_ {
     asked += 1;
     return this.box;
   }
-  querySelector(): unknown {
-    return this.glow;
+  /** Its first row, where it opens under that. */
+  row: Element_ | null = null;
+  querySelector(which: string): unknown {
+    return which === '.st-row' ? this.row : this.glow;
   }
 }
 let asked = 0;
@@ -119,6 +121,13 @@ describe('where the cards stand is asked only when that changed', () => {
     // Heard of between two frames, it is drawn once more and not twice as often from there on.
     for (const card of its.cards) its.lines.light(card.dataset['node']!);
     expect(its.pass(10)).toBe(10);
+  });
+  it('the line to one that is open ends at its first row', () => {
+    const its = staged(2);
+    its.cards[0]!.box = { ...its.cards[0]!.box, height: 240 };
+    its.cards[0]!.row = new Element_(68, 100, 800, 56);
+    its.pass(1);
+    expect(ends).toEqual([[68, 128], [68, 186]]);
   });
   it('cards that change their places, one more, one less, and the tree turned on its side are seen', () => {
     const its = staged(3);

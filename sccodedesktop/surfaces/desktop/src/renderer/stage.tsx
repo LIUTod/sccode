@@ -28,18 +28,15 @@ import { percent, tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
 import { useWidth } from './review.ts';
 import { Say, SayKey, useDropped, type Saying } from './stagesay.tsx';
-import { At, Clock, Lasts, OVER, SaidLast, Steps, useAtWork, useLines } from './stageparts.tsx';
+import { At, Clock, goOn, Lasts, openIn, OVER, SaidLast, Steps, useAtWork, useLines } from './stageparts.tsx';
 import { asksLeave, inkOf, nudged, RESULT, rounded, scaleOf, shareOf, shownOf, stageOf, wayOf, type Reach, type Stage as Standing, type StageNode } from './stagerows.ts';
 import { actions, useStore } from './store.ts';
 import type { BriefStep } from './stepview.ts';
 import { called } from './tabwords.ts';
 import type { Answers } from './wentof.ts';
 import { counted, Wheel } from './wheel.tsx';
-import { continueTurn } from './work.ts';
 
 const REACH_ICONS: Readonly<Record<Reach | 'behind', IconName>> = { files: 'files', commands: 'terminal', web: 'browser', services: 'plug', behind: 'terminal' };
-
-const openIn = (session: string, tool: 'changes' | 'budget' | 'members' | 'jobs'): void => void actions.open(session).then(() => actions.showTool(session, tool));
 
 interface CardProps {
   readonly node: StageNode;
@@ -274,9 +271,6 @@ function Meter({ stage, session, at, point }: { readonly stage: Standing; readon
     </div>
   );
 }
-
-/** Goes on with a turn that is over: one that was cut off as `continue-turn` does; one the person stopped, or whose budget ran out, by the word for it. */
-const goOn = (session: string, cut: boolean): Promise<boolean> => (cut ? continueTurn(session) : actions.send(t('继续|say'), [], session));
 
 function Foot({ stage, session, title, write }: { readonly stage: Standing; readonly session: string; readonly title: string; readonly write: (session: string) => void }) {
   const { parts, went, left } = stage;

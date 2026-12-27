@@ -1,7 +1,7 @@
 /**
  * The workbench: the first thing seen, and where work is set going again. Above, the stage: every session that goes on,
- * whoever began it, a card each (`stageall.tsx`), and in one of them what goes on there, the others over it, a press away
- * (`stage.tsx`); with one alone that is seen at once. What waits for the person is answered there. Below,
+ * whoever began it, a line each, one of them open (`stageall.tsx`), and all that goes on in one, the others over it, a press
+ * further (`stage.tsx`); with nothing under way, what ended last. What waits for the person is answered there. Below,
  * the projects, each open to its sessions, its changes and a new session, with what is suggested; what today used; what
  * has ended and what runs next. In the first days something to begin with.
  * Each session stands once. At the foot words are written for one of them or for several (`benchbar.tsx`), without going
@@ -40,8 +40,8 @@ import { Stage } from './stage.tsx';
 import { StageAll } from './stageall.tsx';
 import { useSaying } from './stagesay.tsx';
 import { Clock } from './stageparts.tsx';
-import { stoodOn, viewOf, type Going, type View } from './stagerows.ts';
-import { useInside, useMinute, useStill, type Held } from './still.ts';
+import { restsOn, stoodOn, viewOf, type Going } from './stagerows.ts';
+import { useInside, useMinute, useStays, useStill, type Held } from './still.ts';
 import { actions, useStore } from './store.ts';
 import { called } from './tabwords.ts';
 import { openTasks } from './taskview.ts';
@@ -360,6 +360,8 @@ export function usePaths(most = PROJECTS): readonly string[] {
   }, [views, latest, most]);
 }
 
+/** By then a workbench just opened has been told what goes on, also in a session that was begun right before. */
+const SETTLES_MS = 1000;
 function Bench() {
   // Nothing moves in a place the pointer or the keyboard is in: rows keep theirs, and the stage its session.
   const above = useInside();
@@ -383,40 +385,43 @@ function Bench() {
   const goes = (id: string | undefined): id is string => going.some((one) => one.session === id);
   // An archived one that still works, or asks, is there as long as it does.
   const known = (id: string): boolean => summaries.some((one) => one.id === id && (one.archived === undefined || goes(id)));
-  const stood = stoodOn(opened.current ? had.stood : [], going, known);
+  // Just opened it may not have been told yet what goes on: what ended last, shown until then, does not stay beside it.
+  const mounted = useRef(performance.now());
+  const settled = useRef(false);
+  const told = bench.use((now) => now.known);
+  const kept = stoodOn(settled.current || (told && performance.now() - mounted.current > SETTLES_MS) ? had.stood : [], going, known);
+  // With nothing under way, and nothing that stood there before, what ended last.
+  const rest = useMemo(() => (kept.length > 0 ? kept : restsOn(summaries.flatMap(({ id, last, archived }) => (last === undefined || last.state === 'running' || archived !== undefined ? [] : [{ session: id, at: last.at }])))), [kept, summaries]);
+  const before = useRef(rest);
+  const stood = rest.length === before.current.length && rest.every((one, n) => one === before.current[n]) ? before.current : rest;
+  before.current = stood;
   const into = opened.current || goes(had.into) ? had.into : undefined;
-  const latest = summaries.reduce<SessionSummary | undefined>((found, one) => (one.last === undefined || one.archived !== undefined || (found !== undefined && found.last!.at > one.last.at) ? found : one), undefined);
-  const ended = [...all.filter((row) => row.fresh === true), ...all].flatMap((row) => row.session ?? []);
   const place = useRef<HTMLDivElement>(null);
+  const under = useRef<HTMLDivElement>(null);
+  useStays(below.inside, '.overview', place, under);
   // Kept here, it goes on in whichever of the two stages the session stands.
   const saying = useSaying(place);
-  const was = useRef<View | undefined>(undefined);
-  // Where words are being written somebody is in it, also with another window in front.
-  const written = saying.on !== undefined && (was.current === 'all' ? stood.includes(saying.on) : was.current?.session === saying.on);
-  const view = viewOf({ into, stood, ended: latest === undefined ? ended : [...ended, latest.id], was: was.current, held: above.inside || written, known });
+  const view = viewOf({ into, stood, known });
   const on = view === undefined || view === 'all' ? undefined : view.session;
   useEffect(() => {
     opened.current = true;
-    if (into === undefined) was.current = view;
-    if (stood !== had.stood || into !== had.into || on !== had.on) staged.set({ stood, into, on });
+    if (going.length > 0) settled.current = true;
+    // Of all of them, which is meant is said there (`stageall.tsx`).
+    if (stood !== had.stood || into !== had.into || (on !== undefined && on !== had.on)) staged.set({ stood, into, ...(on === undefined ? {} : { on }) });
   });
-  const look = useCallback((session: string | undefined): void => {
-    // Back to all of them, also with the pointer still in the place.
-    if (session === undefined) was.current = 'all';
-    staged.set({ into: session });
-  }, []);
+  const look = useCallback((session: string | undefined): void => staged.set({ into: session }), []);
   // What had the keys may go with the press: they go to the card of the session looked at before, else to the name at the top.
   const keys = useRef<Element | null>(null);
-  const before = useRef(on);
+  const looked = useRef(on);
   // Read before each drawing too: a window behind others is told of no focus.
   if (place.current?.contains(document.activeElement) === true) keys.current = document.activeElement;
   useEffect(() => {
     const had = keys.current;
     if (had !== null && !had.isConnected) {
       keys.current = null;
-      if (document.activeElement === document.body) (place.current?.querySelector<HTMLElement>(`.st-card[data-node="${before.current ?? ''}"] .st-name`) ?? place.current?.querySelector<HTMLElement>('.st-what > button, .st-card button.st-name'))?.focus({ preventScroll: true });
+      if (document.activeElement === document.body) (place.current?.querySelector<HTMLElement>(`.st-card[data-node="${looked.current ?? ''}"] .st-name`) ?? place.current?.querySelector<HTMLElement>('.st-what > button, .st-card button.st-name'))?.focus({ preventScroll: true });
     }
-    before.current = on;
+    looked.current = on;
   });
 
   const stands = useMemo(() => [...new Set([...stood, ...(on === undefined ? [] : [on])])].map((session) => ({ session })), [stood, on]);
@@ -436,7 +441,7 @@ function Bench() {
   const projects = useStill(useMemo(() => projectRows(paths, summaries, placed, LATEST), [paths, summaries, placed]), below.inside);
   const its = useMemo(() => waiting.filter((row) => row.session === on), [waiting, on]);
   const begun = summaries.filter((one) => one.archived === undefined).length;
-  const heading = its.length > 0 ? t('待处理') : on === undefined ? (going.length > 0 ? t('进行中') : t('已结束')) : goes(on) ? t('进行中') : t('已结束');
+  const heading = its.length > 0 ? t('待处理') : goes(on) ? t('进行中') : t('已结束');
   return (
     <div className="bench">
       {view === undefined ? null : (
@@ -462,20 +467,24 @@ function Bench() {
             aim(chosen);
           }}
         >
-          <div className="b-over">
-            {on === undefined || stood.length < 2 ? null : (
-              <button type="button" className="btn quiet small on-line b-back" data-act="all" onClick={() => look(undefined)}>
-                <Icon name="left" />
-                {t('全部会话')}
-              </button>
-            )}
-            <h3>{heading}</h3>
-            <Others rows={others} look={look} />
-          </div>
-          {on === undefined ? <StageAll sessions={stood} waiting={waiting} look={look} saying={saying} /> : <Stage key={on} session={on} rows={its} saying={saying} />}
+          {on === undefined ? (
+            <StageAll sessions={stood} waiting={waiting} held={above.inside} look={look} saying={saying} />
+          ) : (
+            <>
+              <div className="b-over">
+                <button type="button" className="btn quiet small on-line b-back" data-act="all" onClick={() => look(undefined)}>
+                  <Icon name="left" />
+                  {t('全部会话')}
+                </button>
+                <h3>{heading}</h3>
+                <Others rows={others} look={look} />
+              </div>
+              <Stage key={on} session={on} rows={its} saying={saying} />
+            </>
+          )}
         </div>
       )}
-      <div className="b-below" {...below.on}>
+      <div className="b-below" ref={under} {...below.on}>
         <div className="b-box">
           <Projects held={projects} />
           <GrowthOffers />

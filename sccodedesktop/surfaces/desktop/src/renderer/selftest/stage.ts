@@ -4,6 +4,7 @@ import { bridge } from '../bridge.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { staged } from '../staged.ts';
 import { stopJob } from '../work.ts';
 import { aligned, inOtherFonts, onlySeen } from './aligned.ts';
 import * as saying from './stagesay.ts';
@@ -41,7 +42,7 @@ const lists = (): boolean => {
 const inside = (): boolean =>
   all('.st-card').every((one) => {
     const its = one.getBoundingClientRect();
-    return [...one.querySelectorAll<HTMLElement>('header, .st-steps, .b-acts, footer, .st-name, .btn, .wheel')].every((part) => {
+    return [...one.querySelectorAll<HTMLElement>('header, .st-steps, .b-acts, .st-acts, footer, .st-name, .btn, .wheel, .st-track, .st-files > li, .st-list > li')].every((part) => {
       const at = part.getBoundingClientRect();
       return at.width === 0 || (at.left >= its.left - 0.5 && at.right <= its.right + 0.5 && at.top >= its.top - 0.5 && at.bottom <= its.bottom + 0.5);
     });
@@ -53,16 +54,36 @@ const lit = (): Promise<boolean> => until(() => drawnOn(document.querySelector<H
 const headSays = (): string => words('.st-now .rolls-now');
 const headIs = (): string | undefined => document.querySelector<HTMLElement>('.st-lead')?.dataset['state'];
 const litOnes = (): string[] => all('.st-card[data-named]').map((one) => one.dataset['node'] ?? '');
-/** Side by side: the names, what was said to them, the step each is at and the feet, each on one line in all the cards that have them. */
-const level = (): boolean => {
-  const beside = '.st-nodes > .st-card';
-  // Where they come to rest: a step that has just begun is still on its way there.
-  const last = all(`${beside} .st-steps`).map((one) => one.closest('.st-card')!.getBoundingClientRect().top + one.offsetTop + one.offsetHeight);
-  const lines = { names: boxes(`${beside} .st-name > b`).map((one) => one.top), told: boxes(`${beside} .st-mid > .st-told`).map((one) => one.top), last, feet: boxes(`${beside} :is(.st-full > footer, .st-of)`).map((one) => one.top), ends: boxes(`${beside} :is(.st-full > footer, .st-of)`).map((one) => one.bottom) };
-  const off = Object.entries(lines).filter(([, at]) => at.length > 0 && !same(at));
-  for (const [name, at] of off) console.warn(`not on one line, ${name}: ${at.join(', ')}`);
-  return off.length === 0 && lines.names.length > 1;
+/** All the lines have the same columns, those of the hours over them; seen in one place of the page, also when one is open. */
+const columns = (): boolean => {
+  const seen = '.st-in[data-all] .st-card:not([hidden]) > .st-row';
+  const lines = { names: boxes(`${seen} > .st-name`).map((one) => one.left), cells: boxes(`${seen} .st-track`).map((one) => one.left), ends: boxes(`${seen} .st-track`).map((one) => one.right), feet: boxes(`${seen} > footer`).map((one) => one.right), hours: [...boxes('.st-hours > span'), ...boxes(`${seen} .st-track`)].map((one) => one.width) };
+  const off = Object.entries(lines).filter(([, at]) => !same(at));
+  for (const [name, at] of off) console.warn(`not in one column, ${name}: ${at.join(', ')}`);
+  return off.length === 0;
 };
+const opened = (): string[] => all('.st-card[data-open]').map((one) => one.dataset['node'] ?? '');
+const openLine = async (session: string): Promise<boolean> => {
+  if (!opened().includes(session)) click(`${card(session)} .st-name`);
+  return until(() => opened().join() === session && present(`${card(session)} > .st-open`), 2000);
+};
+/** What the cells of a line say when they are pointed at. */
+const cellsSay = (session: string): string[] =>
+  all(`${card(session)} .st-moves > i`).map((one) => {
+    one.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    return one.title;
+  });
+/** Of all the turns the page has of it, the steps the record says are done; and those told by the cells. */
+/** The colour of a name of the sheets, as the page has it. */
+const inkIn = (name: string): string => {
+  const probe = document.body.appendChild(document.createElement('i'));
+  probe.style.color = `var(${name}, var(--wait))`;
+  const { color } = getComputedStyle(probe);
+  probe.remove();
+  return color;
+};
+const doneIn = (session: string): number => getState().sessions[session]?.lines.filter((line, _, all) => line.kind === 'result' && all.some((call) => call.kind === 'call' && call.id === line.call && call.tool !== 'todo' && call.parent === undefined)).length ?? 0;
+const toldIn = (session: string): number => cellsSay(session).filter((said) => !said.startsWith('思考')).reduce((sum, said) => sum + Number(/(\d+) 步(?!失败)/.exec(said)?.[1] ?? 1), 0);
 /** Every file a step names is told by all of its name. */
 const filesWhole = (): boolean => all('.st-path > :last-child').length > 0 && all('.st-path > :last-child').every((one) => one.scrollWidth <= one.clientWidth);
 
@@ -70,22 +91,23 @@ export const walk: AreaWalk = {
   titles: {
     ...saying.titles,
     'stage-head': '頂部的框：此刻最該看的一件', 'head-asks': '有等批准的，寫著等得最久的那個會話和等了多久', 'head-places': '項目數在左邊標題下面', 'stage-goes': '按頂部的框', 'head-goes': '按框：到那張卡片，焦點在它上面', 'head-stays': '還在全部會話，沒有打開它',
-    'cards-said': '每個會話寫著人最後說的那句', 'cards-ends': '做完的步驟右邊有結果，正在做的數秒',
+    'cards-ends': '開着的那一行：做完的步驟右邊有結果，正在做的數秒',
     'stage-head-steps': '沒有等批准的：寫最新開始的一步', 'head-named': '寫著的那個會話，只有它的線亮著', 'head-calm': '幾步連著開始，每句至少停 1.6 秒', 'head-moves': '一步一步跟著換',
-    'stage-few': '並排，其中一個已結束', 'few-level': '標題、說的話、最下面的一步、底行，各在同一條線', 'few-files': '每個文件名都寫得完整',
-    'stage-thin': '並排，卡片窄', 'thin-folders': '先收起文件夾，文件名完整', 'thin-times': '只留正在做的用時',
-    'stage-asks': '並排，有一張等批准', 'asks-whole': '命令和後果整個看得見，不用滾動，每張一起長高',
+    'stage-few': '1000 寬、英文，再有一個等批准', 'few-files': '每個文件名都寫得完整', 'asks-whole': '命令和後果整個看得見，不用滾動',
     'stage-head-over': '全部結束', 'head-over': '寫「全部结束」和最長的用時，沒有可去的卡片',
-    'stage-all': '工作台：幾個會話同時在做，一個一張卡', 'all-there': '在做的、等批准的、後台命令、目標、有成員的都在，一個不少', 'all-order': '先開始的在前', 'all-count': '左邊的數字和卡對得上', 'all-heads': '每張卡：名字、項目和時間、最近的步驟',
-    'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的就在卡裡回答，命令看得完整', 'all-level': '並排時每張一樣高，標題、步驟、底行都在同一條線', 'all-inside': '沒有一個字伸出卡外', 'all-lines': '線畫到了每一張', 'lines-back': '繪圖中斷時畫布不顯示，恢復後線重新畫上', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的', 'all-fonts': '換成別的系統的字體高度，也沒有', 'all-measured': '只給讀屏的字不算在內',
-    'stage-look': '按一張卡：看它裡面', 'look-its': '裡面是那個會話', 'look-others': '其他的在上面，等批准的標出來', 'look-back': '按「全部会话」回到全部', 'look-stays': '別的會話開始了新一步，看着的不變', 'stage-keys': '用鍵盤進出一個會話', 'keys-in': '進去以後焦點在裡面，不落在空處', 'keys-back': '回來以後焦點在原來那張卡', 'stage-archived': '還在做的時候歸檔', 'archived-there': '做完之前一直在台上',
+    'stage-all': '工作台：幾個會話同時在做，一行一個', 'all-there': '在做的、等批准的、後台命令、目標、有成員的都在，一個不少', 'all-order': '先開始的在前', 'all-count': '左邊的數字和行對得上', 'all-heads': '每行：名字、項目和時間、最近的一步',
+    'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的自己開着，就在那一行回答，命令看得完整', 'all-one': '只開着一行', 'all-inside': '沒有一個字伸出那一行', 'all-lines': '線畫到了每一行', 'lines-back': '繪圖中斷時畫布不顯示，恢復後線重新畫上', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的', 'all-fonts': '換成別的系統的字體高度，也沒有', 'all-measured': '只給讀屏的字不算在內',
+    'stage-cells': '每行的格子：什麼時候做了什麼', 'cells-hours': '上面的時刻和格子同一個寬，至少兩個刻度', 'cells-now': '在做的那一格是藍的，到現在為止；等批准的是黃的', 'cells-moves': '自己往左走，不用重新畫', 'cells-told': '指着一格，寫着做了什麼、多久、幾點到幾點', 'cells-record': '格子說的步數和會話記錄裡做完的對得上', 'cells-from': '第一格在這一輪開始的時刻',
+    'stage-open': '按一行：展開看它在做什麼', 'open-one': '只有它開着', 'open-steps': '最近的幾步，連着清單和文件', 'open-keys': '打開會話、詳情都在，在步驟和清單下面', 'open-same': '別的行沒有變寬變窄，欄位沒有動', 'stage-shut': '再按一次：收起', 'shut-none': '沒有一行開着，自己不再打開',
+    'stage-look': '按「详情」：看它裡面', 'look-its': '裡面是那個會話', 'look-others': '其他的在上面，等批准的標出來', 'look-back': '按「全部会话」回到全部', 'look-stays': '別的會話開始了新一步，看着的不變', 'stage-keys': '用鍵盤進出一個會話', 'keys-in': '進去以後焦點在裡面，不落在空處', 'keys-back': '回來以後焦點在原來那一行', 'stage-archived': '還在做的時候歸檔', 'archived-there': '做完之前一直在台上',
     'stage-over': '一個做完了', 'over-stays': '它還在原來的位置，寫着做成了什麼', 'over-others': '其他的沒有動位置',
-    'stage-light': '淺色、英文', 'light-asked': '要批准的命令和它的後果整個看得見', 'light-keys': '「发送指令」不壓着別的字', 'stage-1000': '1000 寬：一行一個，列對齊', 'rows-columns': '名字、步驟、進度、token 各在一條線', 'stage-520': '520 寬', 'stage-wide': '1440 寬',
-    'stage-answer': '在卡裡批准或拒絕', 'answer-under': '鍵自己挪到指針下面時按到的，不算', 'answer-there': '按了之後那張卡不再等', 'stage-still': '減少動態：沒有東西自己動，數字照樣更新', 'still-counts': '數字還在變',
-    'stage-beside': '並排時等回答的卡', 'beside-flat': '這時候是並排的', 'beside-level': '底行都在同一條線，等回答的也是', 'beside-words': '每個選項的字都看得完整', 'beside-lists': '下面的列表：每行的字和標題同一條左邊，開關和標題右邊的鍵同一條右邊',
-    'stage-within': '看其中一個', 'within-in': '進去了', 'within-row': '上面那一行和剛才一樣高，標題沒有挪', 'within-keys': '「全部会话」和其他會話的鍵同一條上邊',
-    'stage-crews': '三個會話各有十個成員', 'crews-cards': '一個會話還是一張卡，列出成員在做的，還沒輪到的寫排隊', 'crews-told': '寫著一共幾個成員，看得完整', 'stage-crews-rows': '再多兩個會話，改成一行一個', 'crews-rows': '每行最多寫一個成員', 'stage-crews-within': '按其中一個', 'crews-ten': '十個成員都列著',
-    'stage-none': '都結束了', 'none-last': '最近的那一個還在，寫着結果', 'stage-goes-on': '標籤已經關掉的會話，在工作台上繼續', 'goes-on-works': '它又在運行', 'goes-on-no-tab': '沒有多出標籤，還在工作台',
+    'stage-light': '淺色、英文', 'light-asked': '要批准的命令和它的後果整個看得見', 'light-keys': '「发送指令」不壓着別的字', 'stage-1000': '1000 寬', 'rows-columns': '名字、格子、進度、token 各在一條線', 'stage-520': '520 寬：一個會話兩行，不寫時刻', 'stage-wide': '1440 寬',
+    'stage-answer': '在那一行裡批准或拒絕', 'answer-under': '鍵自己挪到指針下面時按到的，不算', 'answer-there': '按了之後那個會話不再等', 'stage-still': '減少動態：沒有東西自己動，數字照樣更新', 'still-counts': '數字還在變', 'still-cells': '格子不自己走，隔幾秒重新畫',
+    'stage-choice': '等回答的', 'choice-words': '每個選項的字都看得完整', 'choice-lists': '下面的列表：每行的字和標題同一條左邊，開關和標題右邊的鍵同一條右邊',
+    'stage-within': '看其中一個', 'within-in': '進去了', 'within-keys': '「全部会话」和其他會話的鍵同一條上邊',
+    'stage-crews': '三個會話各有十個成員，再加兩個', 'crews-cards': '一個會話還是一行，列出成員在做的，還沒輪到的寫排隊', 'crews-told': '寫著一共幾個成員，看得完整', 'crews-rows': '收着的每行最多寫一個成員', 'stage-crews-within': '按其中一個', 'crews-ten': '十個成員都列著',
+    'stage-goes-on': '標籤已經關掉的會話，在工作台上繼續', 'goes-on-works': '它又在運行', 'goes-on-no-tab': '沒有多出標籤，還在工作台',
+    'stage-rest': '都不動時打開工作台：最近結束的一批', 'rest-last': '最多五個，最近結束的在前', 'rest-open': '沒看過的那個自己開着，沒有就是最近的，寫着做成了什麼', 'rest-cells': '格子還在，不動', 'rest-to': '底部寫的話給開着的那一個', 'stage-rest-light': '淺色、英文', 'stage-rest-wide': '1440 寬',
   },
   async run(walking) {
     const { step } = walking;
@@ -117,42 +139,93 @@ export const walk: AreaWalk = {
     // One left open by another area lies over the workbench.
     closeSmallWindow();
     await until(() => mine.every((one) => present(card(one))) && present(`${card(steps)} .st-steps li`), 10_000);
+    await openLine(asks);
     await pause(900);
     const places = (): string[] => all('.st-nodes > .st-card').map((one) => one.dataset['node'] ?? '');
-    const flat = (): boolean => document.querySelector<HTMLElement>('.st-in')?.dataset['way'] !== 'down';
     const linesBack = await comesBack('.st-in > canvas');
     const lines = await lit();
     await step('stage-all', [
       ['all-there', () => mine.every((one) => present(card(one)))],
       ['all-order', () => places().indexOf(steps) < places().indexOf(crew) && places().indexOf(crew) < places().indexOf(asks)],
       ['all-count', () => words('.st-what > b').replace(/\D/g, '') === String(places().length)],
-      ['all-heads', () => mine.every((one) => named(one) !== '' && /\d/.test(words(`${card(one)} .st-name small`))) && all(`${card(steps)} .st-steps li`).length >= 1],
+      ['all-heads', () => mine.every((one) => named(one) !== '' && /\d/.test(words(`${card(one)} .st-name small`))) && all(`${card(steps)} .st-steps li`).length === 1],
       ['all-goal', () => /1\/40/.test(words(`${card(goal)} footer`)) && present(`${card(goal)} .wheel`)],
       ['all-behind', () => /后台命令/.test(words(`${card(behind)} footer`)) && !present(`${card(behind)} .wheel`) && !present(`${card(behind)} [data-act="stop"]`)],
       ['all-asks', () => present(`${card(asks)} .b-acts .btn`) && words(card(asks)).includes('--no-git-checks')],
-      ['all-level', () => !flat() || (same(boxes('.st-card').map((one) => one.top)) && same(boxes('.st-card').map((one) => one.height)) && same(boxes('.st-card .st-name > b').map((one) => one.top)) && same(boxes('.st-card footer').map((one) => one.top)))],
+      ['all-one', () => opened().join() === asks],
+      ['rows-columns', columns],
       ['all-inside', inside],
       ['all-lines', () => lines],
       ['lines-back', () => linesBack],
-      ['all-whole', () => whole('.b-above') && clearOfSystem('.b-over')],
+      ['all-whole', () => whole('.b-above') && clearOfSystem('.st-top')],
       ['all-in-line', () => aligned('.b-above')],
     ]);
 
     // Of those that wait, also from other areas, the one asked first.
     const longest = getState().questions.toSorted((a, b) => a.question - b.question).find((one) => places().includes(one.session))!.session;
     const asksFirst = await until(() => headIs() === 'waiting' && headSays().startsWith('待批准') && headSays().endsWith(named(longest)) && /\d/.test(words('.st-took')), 4000);
-    // The sessions read and run by turns: only a read ends with a number of lines.
-    const counted = await until(() => /^\d+ 行$/m.test(all('.st-got:not([data-now])').map((one) => one.textContent).join('\n')), 4000);
     await step('stage-head', [
       ['head-asks', () => asksFirst],
       ['head-places', () => /^[1-9]\d* 个项目$/.test(words('.st-sifts > span')) && !words('.st-lead').includes('个项目')],
-      ['cards-said', () => words(`${card(steps)} .st-mid > .st-told`) === 'stage: steps 核对三处配置说明' && words(`${card(asks)} .st-told`).startsWith('stage: asks')],
-      ['cards-ends', () => counted],
     ]);
 
-    const title = named(steps);
-    // Pressed on one of its steps, which is no key: it opens all the same.
+    // ---------- the cells
+    const turnOf = (session: string): number => Date.parse(getState().sessions[session]?.lines.findLast((line) => line.kind === 'turn-start')?.at ?? '');
+    /** Its last cell ends where the lines do, or beyond, where it is cut off. */
+    const upToNow = (session: string, ink: string): boolean => {
+      const last = all(`${card(session)} .st-moves > i`).at(-1);
+      return last !== undefined && last.dataset['now'] !== undefined && last.dataset['ink'] !== undefined && getComputedStyle(last).backgroundColor === inkIn(ink) && last.getBoundingClientRect().right >= boxes(`${card(session)} .st-track`)[0]!.right - 1;
+    };
+    const lies = (): number => document.querySelector(`${card(steps)} .st-moves > i`)!.getBoundingClientRect().left;
+    const from = [performance.now(), lies()] as const;
+    await pause(1500);
+    const walked = from[1] - lies();
+    const wide = boxes(`${card(steps)} .st-track`)[0]!;
+    // The cells are told a moment after the record: between two steps they are the same.
+    const agree = await until(() => doneIn(steps) > 0 && toldIn(steps) === doneIn(steps), 6000);
+    /** The hours over the cells say where the first of them belongs. */
+    const began = ((): boolean => {
+      const marks = all('.st-hours time').map((one) => one.getBoundingClientRect());
+      const minutes = all('.st-hours time').map((one) => Number(one.textContent?.split(':')[0]) * 60 + Number(one.textContent?.split(':')[1]));
+      if (marks.length < 2) return false;
+      const middle = (at: number): number => (marks[at]!.left + marks[at]!.right) / 2;
+      const each = (middle(1) - middle(0)) / (minutes[1]! - minutes[0]!);
+      const at = new Date(turnOf(steps));
+      const due = Math.max(wide.left, middle(0) + (at.getHours() * 60 + at.getMinutes() + at.getSeconds() / 60 - minutes[0]!) * each);
+      return Math.abs(lies() - due) < 3;
+    })();
+    await step('stage-cells', [
+      ['cells-hours', () => all('.st-hours time').length >= 2 && columns()],
+      ['cells-now', () => upToNow(steps, '--accent') && upToNow(asks, '--wait-fill')],
+      ['cells-moves', () => walked > 0 && walked < 30],
+      ['cells-told', () => cellsSay(steps).every((said) => said.split('\n').length === 3 && /\d+:\d\d/.test(said)) && cellsSay(asks).at(-1)!.startsWith('待批准')],
+      ['cells-record', () => agree],
+      ['cells-from', () => began],
+    ]);
+
+    // ---------- a line is opened
+    const cardWas = boxes(card(crew))[0]!;
+    // Pressed on its step, which is no key: it opens all the same.
     click(`${card(steps)} .st-steps li`);
+    const one = await until(() => opened().join() === steps, 2000);
+    const counts = await until(() => /^\d+ 行$/m.test(all(`${card(steps)} .st-open .st-got:not([data-now])`).map((its) => its.textContent).join('\n')), 6000);
+    await pause(400);
+    await step('stage-open', [
+      ['open-one', () => one && opened().join() === steps],
+      ['open-steps', () => all(`${card(steps)} .st-open .st-steps li`).length >= 3 && all(`${card(steps)} .st-list > li`).length >= 3 && present(`${card(steps)} .st-list > [data-state="doing"]`)],
+      ['cards-ends', () => counts],
+      ['open-keys', () => present(`${card(steps)} [data-act="open"]`) && present(`${card(steps)} [data-act="look"]`) && boxes(`${card(steps)} .st-acts`)[0]!.top >= Math.max(...boxes(`${card(steps)} .st-open > :is(.st-steps, .st-beside)`).map((its) => its.bottom))],
+      ['open-same', () => ((now) => now.width === cardWas.width && now.height === cardWas.height)(boxes(card(crew))[0]!) && columns()],
+      ['all-inside', inside],
+      ['all-in-line', () => aligned('.b-above')],
+    ]);
+    click(`${card(steps)} .st-name`);
+    await pause(700);
+    await step('stage-shut', [['shut-none', () => opened().length === 0]]);
+
+    const title = named(steps);
+    await openLine(steps);
+    click(`${card(steps)} [data-act="look"]`);
     const pressed = await until(() => present('.st-in:not([data-all])') && present('.b-back'), 3000);
     await pause(400);
     const its = (): string => words('.st-what');
@@ -188,12 +261,10 @@ export const walk: AreaWalk = {
 
     setPrefs({ theme: 'light', language: 'en' });
     await pause(400);
+    await openLine(asks);
+    await pause(300);
     await step('stage-light', [['look-back', () => back], ['all-inside', inside], ['light-asked', () => all('.st-asked').length > 0 && all('.st-asked').every((one) => one.scrollHeight <= one.clientHeight + 1)], ['light-keys', saying.keysApart], ['all-in-line', () => aligned('.b-above')]]);
     setPrefs({ theme: 'dark', language: 'zh' });
-    const columns = (): boolean => {
-      const full = '.st-card:not([data-slim]) >';
-      return flat() || (same(boxes(`${full} .st-full > header .st-name b`).map((one) => one.left)) && same(boxes(`${full} .st-full > :is(.st-mid, .st-asked)`).map((one) => Math.round(one.left))) && same(boxes(`${full} .st-full > footer`).map((one) => one.right)) && same(boxes('.st-card .st-full > footer .wheel').map((one) => one.right)));
-    };
     for (const [name, width, height] of [['stage-1000', 1000, 860], ['stage-520', 520, 800]] as const) {
       await sizeTo(width, height);
       await pause(400);
@@ -219,14 +290,15 @@ export const walk: AreaWalk = {
     await until(() => present(`${card(short!)}[data-slim]`), 12_000);
     await pause(700);
     await step('stage-over', [
-      ['over-stays', () => places().at(-1) === short && words(`${card(short!)} .st-said`).includes('三处说明已核对')],
+      ['over-stays', () => places().at(-1) === short && words(`${card(short!)} :is(.st-said, .st-came)`).includes('三处说明已核对')],
       ['over-others', () => before.every((one, n) => places()[n] === one)],
       ['all-inside', inside],
       ['all-in-line', () => aligned('.b-above')],
     ]);
 
     await pause(500);
-    // A card that makes room brings its key under a pointer that stands still: a press at that moment was meant for another.
+    await openLine(asks);
+    // A line that makes room brings its key under a pointer that stands still: a press at that moment was meant for another.
     const key = document.querySelector<HTMLElement>(`${card(asks)} .b-acts .btn:not(.primary)`)!;
     const { left, top } = key.getBoundingClientRect();
     const spot = { bubbles: true, clientX: left + 8, clientY: top + 8 };
@@ -245,7 +317,7 @@ export const walk: AreaWalk = {
     const sum = (): string => words('.st-sum .sr') || words('.st-sum');
     const had = sum();
     const goes = await until(() => sum() !== had, 6000);
-    await step('stage-still', [['still-counts', () => goes], ['all-inside', inside]]);
+    await step('stage-still', [['still-counts', () => goes], ['still-cells', () => all('.st-moves > i').length > 0 && all('.st-moves').every((one) => one.getAnimations().length === 0)], ['all-inside', inside]]);
     setPrefs({ still: false });
 
     // Nothing waits any more, here or from other areas: the head goes on with the steps.
@@ -264,45 +336,19 @@ export const walk: AreaWalk = {
       ['head-named', () => heard.every((one) => one.right)],
     ]);
 
-    // Fewer of them stand side by side, one of them over.
-    actions.activate(steps);
-    await pause(200);
-    actions.activate(BENCH);
-    await until(() => present(card(steps)) && present(card(goal)), 6000);
-    const ends = (await actions.newSession(bridge.selftestProject, undefined, true))!;
-    await actions.choose('mode', 'trust', ends);
-    await actions.send('stage: short 核对说明并写入记录', [], ends);
-    await until(() => present(`${card(ends)}[data-slim] .st-said`) && flat(), 12_000);
-    await pause(900);
-    await until(() => /docs\/build/.test(words(`${card(steps)} .st-steps`)), 6000);
-    await step('stage-few', [['beside-flat', flat], ['few-level', level], ['few-files', filesWhole], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
-    const widest = (): number => Math.max(...boxes('.st-card:not([data-slim])').map((one) => one.width));
-    for (let width = 1400; width > 700 && flat() && widest() >= 249; width -= 40) await sizeTo(width, 900);
-    await pause(700);
-    await until(() => /docs\/build/.test(words(`${card(steps)} .st-steps`)), 6000);
-    await step('stage-thin', [
-      ['beside-flat', flat],
-      ['thin-folders', () => filesWhole() && all('.st-path > :first-child:not(:last-child)').every((one) => one.getClientRects().length === 0)],
-      ['thin-times', () => all('.st-got:not([data-now])').every((one) => one.getClientRects().length === 0)],
-      ['few-level', level],
-      ['all-inside', inside],
-    ]);
-    // One more asks for leave, in more lines than the cards had room for.
+    // Narrower, in English, and one more asks for leave.
     setPrefs({ language: 'en' });
-    await sizeTo(1440, 900);
+    await sizeTo(1000, 860);
     const leave = await begin('stage: asks 发布预览版', 'ask');
     actions.activate(BENCH);
-    await until(() => present(`${card(leave)} [data-act="yes"]`), 8000);
-    const asked = (): HTMLElement[] => all(`${card(leave)} :is(.st-asked, .st-asked .cmd)`);
-    for (let width = 1400; width > 700 && flat() && (asked()[1]?.scrollHeight ?? 0) < 70; width -= 40) await sizeTo(width, 900);
-    await pause(700);
-    await step('stage-asks', [
-      ['beside-flat', flat],
-      ['asks-whole', () => asked().length === 2 && asked()[1]!.scrollHeight >= 70 && asked().every((one) => one.scrollHeight <= one.clientHeight + 1)],
-      ['beside-level', () => same(boxes('.st-full > footer').map((one) => one.top)) && same(boxes('.st-card').map((one) => one.height))],
-      ['all-inside', inside],
-      ['all-in-line', () => aligned('.b-above')],
-    ]);
+    await until(() => present(card(leave)) && present(card(steps)), 8000);
+    await openLine(leave);
+    await pause(500);
+    const asked = all(`${card(leave)} :is(.st-asked, .st-asked .cmd)`);
+    const whole_ = asked.length === 2 && asked.every((its) => its.scrollHeight <= its.clientHeight + 1);
+    await openLine(steps);
+    await until(() => /docs\/build/.test(words(`${card(steps)} .st-open .st-steps`)), 8000);
+    await step('stage-few', [['asks-whole', () => whole_], ['few-files', filesWhole], ['rows-columns', columns], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
     setPrefs({ language: 'zh' });
     await sizeTo(1440, 900);
     // All of them end, what goes on of other areas too, and a goal that waits for the person.
@@ -314,38 +360,35 @@ export const walk: AreaWalk = {
     await pause(700);
     await step('stage-head-over', [
       ['head-over', () => allOver && /^\d+:\d\d$/.test(words('.st-took')) && present('.st-lead > button[aria-disabled="true"]') && litOnes().length === 0],
-      ['few-level', level],
+      ['rows-columns', columns],
       ['all-in-line', () => aligned('.b-above')],
     ]);
     const again = await begin('stage: steps 再核对一遍', 'trust');
 
-    // Few enough to stand beside each other, one of them with answers to choose from.
+    // One with answers to choose from.
     const which = await begin('stage: which 导出订单', 'ask');
     await until(() => getState().questions.some((one) => one.session === which), 8000);
     actions.activate(BENCH);
+    await until(() => present(card(which)), 8000);
+    await openLine(which);
     await until(() => present(`${card(which)} [data-act="option"]`), 8000);
     await pause(900);
     const besideFonts = await inOtherFonts(() => aligned('.b-above'));
-    await step('stage-beside', [
-      ['beside-flat', flat],
-      ['beside-level', () => boxes('.st-full > footer').length >= 2 && same(boxes('.st-full > footer').map((one) => one.top)) && same(boxes('.st-full > footer').map((one) => one.bottom))],
-      ['beside-lists', lists],
-      ['beside-words', () => all(`${card(which)} .st-keys .ell`).length === 3 && all(`${card(which)} .st-keys .ell`).every((one) => one.scrollWidth <= one.clientWidth)],
+    await step('stage-choice', [
+      ['choice-lists', lists],
+      ['choice-words', () => all(`${card(which)} .st-keys .ell`).length === 3 && all(`${card(which)} .st-keys .ell`).every((one) => one.scrollWidth <= one.clientWidth)],
       ['all-inside', inside],
       ['all-in-line', () => aligned('.b-above')],
       ['all-fonts', () => besideFonts],
       ['all-measured', onlySeen],
     ]);
     // Looked into: its heading beside the key back, and the others at the end of that row.
-    const over = (): number => document.querySelector('.b-over')!.getBoundingClientRect().height;
-    const [high, head] = [over(), inkOf(document.querySelector('.b-over > h3')!).top];
     click(`${card(which)} [data-act="look"]`);
     const within = await until(() => present('.b-back'), 3000);
     await pause(400);
     const withinFonts = await inOtherFonts(() => aligned('.b-above'));
     await step('stage-within', [
       ['within-in', () => within],
-      ['within-row', () => Math.abs(over() - high) < 0.1 && Math.abs(inkOf(document.querySelector('.b-over > h3')!).top - head) <= 1.1],
       ['within-keys', () => same(boxes('.b-over .b-back, .b-others button').map((one) => one.top))],
       ['all-in-line', () => aligned('.b-above')],
       ['all-fonts', () => withinFonts],
@@ -368,38 +411,70 @@ export const walk: AreaWalk = {
     await actions.stop(again);
     await sizeTo(...was);
     actions.activate(steps);
-    await pause(200);
-    actions.activate(BENCH);
-    await pause(800);
-    await step('stage-none', [['none-last', () => present('.st-box')], ['all-in-line', () => aligned('.b-above')]]);
+    await pause(300);
 
-    // Each with ten members at work: still a card each, and the ten of them one press away.
+    // Nothing goes on and nothing stood there: what ended last, the latest first.
+    await until(() => getState().summaries.every((one) => one.running !== true), 10_000);
+    for (const one of new Set(getState().questions.map((its) => its.session))) await actions.stop(one);
+    staged.set({ stood: [], into: undefined, open: undefined });
+    actions.activate(BENCH);
+    await until(() => present('.st-in[data-all] .st-open'), 6000);
+    await pause(700);
+    const endOf = (session: string): string => getState().summaries.find((one) => one.id === session)?.last?.at ?? '';
+    const lined = places().every((one, n) => n === 0 || endOf(places()[n - 1]!) >= endOf(one));
+    const least = places().every((one) => getState().summaries.every((its) => places().includes(its.id) || its.archived !== undefined || (its.last?.at ?? '') <= endOf(one)));
+    // One of another area may wait for the person: it stands there instead, and nothing of this is seen.
+    const resting = headIs() === 'over';
+    const firstUnread = places().find((one) => present(`${card(one)} .dot.unread`));
+    await step('stage-rest', [
+      ['rest-last', () => !resting || (places().length >= 2 && places().length <= 5 && lined && least)],
+      ['rest-open', () => !resting || (opened().join() === (firstUnread ?? places()[0]) && present('.st-open :is(.st-came, .st-files, [data-act="look"])'))],
+      ['rest-cells', () => all('.st-moves > i').length > 0 && all('.st-moves').every((one) => one.getAnimations().length === 0) && all('.st-hours time').length >= 1],
+      ['rest-to', () => staged.get().on === opened()[0]],
+      ['rows-columns', columns],
+      ['all-inside', inside],
+      ['all-in-line', () => aligned('.b-above')],
+    ]);
+    setPrefs({ theme: 'light', language: 'en' });
+    await pause(400);
+    await step('stage-rest-light', [['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
+    setPrefs({ theme: 'dark', language: 'zh' });
+
+    // Each with ten members at work: still a line each, and the ten of them one press away.
     await sizeTo(1440, 900);
+    await pause(400);
+    await step('stage-rest-wide', [['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
     const crews: string[] = [];
     for (const what of ['升级依赖', '核对文案', '整理测试']) crews.push(await begin(`stage: crew ${what}`, 'trust'));
     actions.activate(BENCH);
     // As many are at work as this computer has room for: those of the first come first, and the others say that they wait.
     const goesOnIn = (one: string): boolean => all(`${card(one)} .st-steps li`).length > 0 || /^(10 个成员排队中|等待 10 个成员)$/.test(words(`${card(one)} .st-word`));
-    const tens = await until(() => crews.every((one) => /10 个成员/.test(words(`${card(one)} .st-far`)) && goesOnIn(one)) && all('.st-card .st-steps li').length >= 2, 20_000);
+    const tens = await until(() => crews.every((one) => /10 个成员/.test(words(`${card(one)} .st-far`)) && goesOnIn(one)) && all('.st-card .st-steps li').length >= 1, 20_000);
     await pause(900);
     /** What is seen of the foot is whole. */
-    const told = (one: string): boolean => {
-      const line = document.querySelector(`${card(one)} .st-far`)!;
-      const [crew] = line.children as unknown as HTMLElement[];
-      return crew?.textContent === '10 个成员' && ([...line.children] as HTMLElement[]).every((its) => its.scrollWidth <= its.clientWidth) && crew.getBoundingClientRect().bottom <= line.getBoundingClientRect().bottom + 1;
+    const told10 = (one: string): boolean => {
+      const line = document.querySelector<HTMLElement>(`${card(one)} .st-far`)!;
+      return line.textContent?.endsWith('10 个成员') === true && line.scrollWidth <= line.clientWidth;
     };
-    await step('stage-crews', [['crews-cards', () => tens && crews.every((one) => all(card(one)).length === 1 && goesOnIn(one))], ['crews-told', () => crews.every(told)], ['beside-flat', flat], ['few-level', level], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
-    await sizeTo(...was);
     const more = [await begin('stage: steps 核对三处配置说明', 'trust'), await begin('stage: steps 整理发布说明', 'trust')];
     actions.activate(BENCH);
-    await until(() => more.every((one) => present(`${card(one)} .st-steps li`)) && !flat(), 8000);
+    await until(() => more.every((one) => present(`${card(one)} .st-steps li`)), 8000);
     await pause(900);
-    await step('stage-crews-rows', [['crews-rows', () => !flat() && crews.every((one) => goesOnIn(one) && all(`${card(one)} .st-steps li`).length <= 1)], ['crews-told', () => crews.every(told)], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
+    await step('stage-crews', [
+      ['crews-cards', () => tens && crews.every((one) => all(card(one)).length === 1 && goesOnIn(one))],
+      ['crews-told', () => crews.every(told10)],
+      ['crews-rows', () => crews.every((one) => all(`${card(one)} .st-says .st-steps li`).length <= 1)],
+      ['rows-columns', columns],
+      ['all-inside', inside],
+      ['all-in-line', () => aligned('.b-above')],
+    ]);
+    await openLine(crews[0]!);
     click(`${card(crews[0]!)} [data-act="look"]`);
     const ten = await until(() => present('.b-back') && all('.st-nodes > .st-card[data-kind="member"]').length === 10, 6000);
     await pause(700);
     await step('stage-crews-within', [['crews-ten', () => ten], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
     click('.b-back');
+    await sizeTo(...was);
     for (const one of [...crews, ...more]) await actions.stop(one);
     await until(() => [...crews, ...more].every((one) => getState().summaries.find((its) => its.id === one)?.running !== true), 10_000);
   },

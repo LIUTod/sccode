@@ -51,28 +51,42 @@ async function fromBench({ step }: Walk): Promise<void> {
   actions.activate(BENCH);
   await pause(400);
   const row = (session: string): HTMLElement | undefined => all(`.st-card[data-node="${session}"]`)[0];
-  const press = (session: string, act: string): void => row(session)?.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)?.click();
+  /** Its line is opened: the one that is asked and its answers stand there. */
+  const openLine = async (session: string): Promise<void> => {
+    if (row(session)?.dataset['open'] === undefined) row(session)?.querySelector<HTMLElement>('.st-name')?.click();
+    await until(() => row(session)?.querySelector(':scope > .st-open .st-keys') !== null, 2000);
+  };
+  const press = async (session: string, act: string): Promise<void> => {
+    await openLine(session);
+    // A key that has just come under a pointer that stands still is not pressed.
+    await pause(600);
+    row(session)?.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)?.click();
+  };
   /** The question a card is about is another, or none any more. */
-  const askedOf = (session: string): string => row(session)?.querySelector('.b-why, .key-said')?.textContent ?? '';
+  const askedOf = (session: string): string => getState().questions.filter((each) => each.session === session).map((each) => String(each.question)).join();
   const places = (): string => all('.st-nodes > .st-card').map((each) => each.dataset['node']).join();
+  await openLine(holds);
+  const key = (row(holds)?.querySelector('.key-said')?.textContent ?? '') !== '' && row(holds)?.querySelector('[data-act="yes"]') !== null;
+  await openLine(asks);
+  await pause(300);
   await step('bench-asks', [
     ['bench-asks-options', () => (row(asks)?.querySelectorAll('[data-act="option"]').length ?? 0) >= 2 && row(asks)?.textContent?.includes('其他回答') === true],
-    ['bench-asks-key', () => row(holds)?.querySelector('.key-said')?.textContent !== '' && row(holds)?.querySelector('[data-act="yes"]') !== null],
+    ['bench-asks-key', () => key],
     ['bench-asks-fits', () => all('.st-card').every((each) => each.scrollWidth <= each.clientWidth)],
     ['bench-asks-no-input', () => getComputedStyle(one('.composer')!).visibility === 'hidden'],
   ]);
   // Two presses at once are one: what is answered makes room, and the next must not be answered with it.
   const stood = places();
   const [first, second] = [askedOf(asks), askedOf(holds)];
-  // A pointer that has not moved: what was answered made room, and the other card's key came under it.
+  // A pointer that has not moved: what was answered made room, the other line opened, and its key came under it.
   const at = { bubbles: true, detail: 1, clientX: 400, clientY: 300 };
   row(asks)?.querySelector('[data-act="option"]')?.dispatchEvent(new MouseEvent('click', at));
-  row(holds)?.querySelector('[data-act="yes"]')?.dispatchEvent(new MouseEvent('click', { ...at, detail: 2 }));
   const focus = document.activeElement?.closest('.st-card') === row(asks) && document.activeElement?.matches('.st-name') === true;
+  await openLine(holds);
+  row(holds)?.querySelector('[data-act="yes"]')?.dispatchEvent(new MouseEvent('click', { ...at, detail: 2 }));
   await until(() => askedOf(asks) !== first, 3000);
   const once = askedOf(holds) === second;
-  await pause(600);
-  press(holds, 'yes');
+  await press(holds, 'yes');
   await until(() => askedOf(holds) !== second, 3000);
   await pause(300);
   await step('bench-answered', [
@@ -82,13 +96,11 @@ async function fromBench({ step }: Walk): Promise<void> {
     ['bench-answered-focus', () => focus],
   ]);
   await until(() => getState().questions.some((each) => each.session === asks) && getState().questions.some((each) => each.session === holds), 10_000);
-  await until(() => row(holds)?.querySelector('[data-act="no"]') !== null, 3000);
   const third = askedOf(holds);
-  await pause(600);
-  press(holds, 'no');
+  await press(holds, 'no');
   await until(() => askedOf(holds) !== third, 5000);
   // The second question takes words of its own: they are written in its session, where its card is open.
-  press(asks, 'open');
+  await press(asks, 'open');
   await until(() => getState().active === asks && present(CARD), 5000);
   await step('bench-answer-there', [['bench-there', () => getState().active === asks && present(`${CARD} .q-own textarea`)]]);
   typeIn('0.4.0');

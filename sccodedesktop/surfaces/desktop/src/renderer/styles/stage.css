@@ -32,9 +32,9 @@
 button.st-name:hover > b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 button.st-name:active { transform: none; }
 /* For how long what stands beside it: on the line under the name. */
-.st-took { align-self: end; padding-bottom: 8px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.st-took { align-self: end; padding-bottom: 8px; text-align: right; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 /* Of all the sessions the head is one key, as large as it is; what it says rolls in its place (`rolled.tsx`). */
-.st-in[data-all] .st-lead { transition: background var(--t-press) linear, box-shadow var(--t-slide) linear; }
+.st-in[data-all] .st-lead { column-gap: 12px; transition: background var(--t-press) linear, box-shadow var(--t-slide) linear; }
 .st-in[data-all] .st-lead[data-state="waiting"] { box-shadow: inset 0 0 0 1.5px var(--wait-fill, var(--wait)), 0 4px 12px -6px var(--shadow); }
 .st-in[data-all] .st-lead:hover:not([data-state="over"]) { background: color-mix(in srgb, var(--fg) 4%, var(--mat-card)); }
 .st-lead > button.st-name { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
@@ -73,7 +73,6 @@ button.st-name:active { transform: none; }
 .st-nodes { display: flex; justify-content: center; gap: 12px; height: 204px; }
 .st-nodes > .st-card { container: card / inline-size; }
 /* As high as one session's, which has its facts and keys under the bar: nothing below moves as the second begins. */
-.st-in[data-all]:not([data-way="down"]) .st-nodes { height: 244px; }
 .st-card { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; max-width: 480px; overflow: hidden; border-radius: var(--r-well); background: var(--mat-card); box-shadow: inset 0 0 0 1px var(--edge); transition: flex-grow 560ms var(--ease-out); animation: st-in var(--t-slide) linear; }
 @keyframes st-in { from { opacity: 0; } }
 .st-card[data-slim] { flex-grow: 0.46; }
@@ -162,32 +161,13 @@ button.st-name:active { transform: none; }
 .st-facts b { font-weight: 500; color: var(--fg-2); }
 .st-foot > .st-acts { flex: none; }
 
-/* All the sessions at once (`stageall.tsx`). A name has the whole width of its card; what it used stands at the foot. */
-.st-mid { min-width: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 0; }
-.st-brand { width: 16px; height: 16px; }
-.st-card[data-kind="session"]:hover .st-name > b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.st-card[data-kind="session"][data-slim] { flex-grow: 0.7; }
-.st-card[data-kind="session"] header > .icon { margin-right: -6px; color: var(--fg-3); opacity: 0; transition: opacity var(--t-press) linear; }
-.st-card[data-kind="session"]:is(:hover, :focus-within) header > .icon { opacity: 1; }
-.st-card[data-kind="session"] .st-full > footer { position: relative; }
+/* Of one session what has no room in the line is left out whole. */
 .st-full > footer > .wheel { grid-column: 2; color: var(--fg); }
-.st-share { position: absolute; left: 0; right: 0; top: -1px; height: 1px; overflow: hidden; }
-.st-share > i { display: block; height: 100%; background: var(--fg-2); transform-origin: 0 0; transition: transform 620ms var(--ease-out); }
-.st-word { align-self: center; margin: 0; font-size: 13px; color: var(--fg-3); }
-/* What has no room in the line is left out whole. */
-.st-far { display: flex; flex-wrap: wrap; max-height: 1lh; }
-.st-far > span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: pre; }
 .st-card[data-state="waiting"] > .st-full > footer { display: flex; align-items: center; }
 .st-card[data-state="waiting"] > .st-full > footer > .ell { flex: none; }
 .st-card[data-state="waiting"] > .st-full > footer > .wheel { flex: none; margin-left: auto; }
 
-/* Side by side what was said stands on one line in all of them, the step under way on another, and a card that is over has its name and its foot where the others do. */
-.st-in[data-all]:not([data-way="down"]) .st-full > .st-mid { grid-template-rows: 20px minmax(0, 1fr); align-content: stretch; gap: 6px; padding-block: 8px; box-sizing: border-box; }
-.st-in[data-all]:not([data-way="down"]) .st-mid > :is(.st-steps, .st-word) { grid-row: 2; align-self: end; height: auto; }
-.st-in[data-all]:not([data-way="down"]) .st-mid > .st-word { line-height: var(--row); }
-.st-in[data-all]:not([data-way="down"]) .st-slim { grid-template: 52px minmax(0, 1fr) 40px / 28px minmax(0, 1fr); align-items: center; gap: 0 10px; padding: 6px 12px; }
-.st-in[data-all]:not([data-way="down"]) .st-slim > .st-mid { grid-area: 2 / 1 / 3 / -1; align-content: start; gap: 8px; padding-top: 8px; box-sizing: border-box; }
-.st-in[data-all]:not([data-way="down"]) .st-slim > .st-of { grid-area: 3 / 1 / 4 / -1; overflow: hidden; border-top: 1px solid var(--edge); line-height: 39px; text-overflow: ellipsis; white-space: nowrap; }
+/* Side by side. */
 @container card (max-width: 249px) {
   .st-in:not([data-way="down"]) .st-got:not([data-now]) { display: none; }
   .st-in:not([data-way="down"]) .st-path > :first-child:not(:last-child), .st-in:not([data-way="down"]) .st-path i { display: none; }
@@ -199,78 +179,27 @@ button.st-name:active { transform: none; }
 .st-in[data-way="down"] .st-lead { grid-area: 1 / 1; }
 .st-in[data-way="down"] .st-what { grid-area: 1 / 2; }
 .st-in[data-way="down"] .st-nodes { flex-direction: column; justify-content: start; gap: 8px; height: auto; min-height: 104px; padding-left: 52px; }
-.st-in[data-way="down"] .st-card { flex: none; max-width: none; height: 104px; }
-.st-in[data-way="down"] .st-card[data-slim], .st-in[data-way="down"][data-many] .st-card:not([data-kind="result"], [data-state="waiting"]) { height: 48px; }
-.st-in[data-way="down"] .st-card[data-state="waiting"] { height: 168px; }
+.st-in[data-way="down"]:not([data-all]) .st-card { flex: none; max-width: none; height: 104px; }
+.st-in[data-way="down"]:not([data-all]) .st-card[data-slim], .st-in[data-way="down"]:not([data-all])[data-many] .st-card:not([data-kind="result"], [data-state="waiting"]) { height: 48px; }
+.st-in[data-way="down"]:not([data-all]) .st-card[data-state="waiting"] { height: 168px; }
 .st-in[data-way="down"] .st-card[data-kind="result"] { height: 204px; }
 .st-in[data-way="down"] .st-card:not([data-state="waiting"]) > .st-full { grid-template: 100% / 200px minmax(0, 1fr) 108px; gap: 16px; padding: 0 12px; }
 .st-in[data-way="down"] .st-card:not([data-state="waiting"]) > .st-full > header { grid-template-columns: 28px minmax(0, 1fr) auto; }
 .st-in[data-way="down"] .st-steps { margin: 0; }
 .st-in[data-way="down"] .st-steps > li { padding-left: 0; }
 .st-in[data-way="down"] .st-steps > li::before, .st-in[data-way="down"] .st-steps > li::after { display: none; }
-.st-in[data-way="down"][data-many] .st-steps { height: var(--row); }
+.st-in[data-way="down"]:not([data-all])[data-many] .st-steps { height: var(--row); }
 .st-in[data-way="down"] .st-full > footer { border: 0; }
 .st-in[data-way="down"] .st-slim { grid-template: 100% / 28px 200px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 0 12px; }
 .st-in[data-way="down"] .st-said { -webkit-line-clamp: 1; align-self: center; }
 
-/* Of all the sessions each line has the same columns: its name, what it is at, how far it is, what it used. */
-.st-in[data-all][data-way="down"] { --side: 264px; --key: 84px; --foot: 208px; }
-:root:lang(en) .st-in[data-all][data-way="down"] { --key: 128px; }
-/* What is asked needs the room more than the words of a key. */
-:root:lang(en) .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] { --key: 28px; }
-:root:lang(en) .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-write > span { display: none; }
-.st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full { grid-template: 100% / var(--side) minmax(0, 1fr) var(--key) var(--foot); align-items: center; gap: 16px; padding: 0 12px; }
-.st-in[data-all][data-way="down"] .st-full > footer { grid-column: -2; }
-.st-in[data-all][data-way="down"] .st-steps { --row: 22px; height: auto; max-height: calc(3 * var(--row)); }
-.st-in[data-all][data-way="down"] .st-card[data-slim], .st-in[data-all][data-way="down"][data-many] .st-card:not([data-state="waiting"], [data-write]) { height: 52px; }
-.st-in[data-all][data-way="down"] .st-word { line-height: 22px; }
-/* Of many each has two lines, those of its name; what was said and what is done stand on the same two. */
-.st-in[data-all][data-way="down"] .st-what { padding-left: 6px; }
-.st-in[data-all][data-way="down"][data-many] .st-steps { --row: 16px; }
-.st-in[data-all][data-way="down"][data-many] .st-word { line-height: 16px; }
-.st-in[data-all][data-way="down"] .st-said { line-height: 16px; }
-/* The foot has room for one of the two. */
-.st-in[data-all][data-way="down"] .st-full > footer > .st-told:has(+ .ell) { display: none; }
-.st-in[data-all][data-way="down"] .st-share { top: auto; bottom: -6px; height: 2px; border-radius: var(--r-hair); background: var(--sunk); }
-.st-in[data-all][data-way="down"] .st-slim { grid-template: 100% / 28px calc(var(--side) - 32px) minmax(0, 1fr) var(--key) var(--foot); }
-.st-in[data-all][data-way="down"] .st-of { grid-column: -2; text-align: right; }
-.st-in[data-all][data-way="down"] .st-card[data-state="waiting"] { height: auto; min-height: 80px; }
-/* What is asked stands in the column of the steps, its answers after it. */
-.st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: minmax(0, auto) / var(--side) minmax(0, 1fr) auto var(--key) var(--foot); align-content: center; padding: 12px; }
-.st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-asked { max-height: 160px; }
-.st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-keys { padding-block: 0; }
-
-/* Of more than fit so, each has one row: beside its name where and how long, beside what was said what is done. */
-@container app (min-width: 640px) {
-  .st-in[data-dense] .st-top { margin-bottom: 12px; }
-  .st-in[data-dense] .st-nodes { gap: 4px; }
-  .st-in[data-all][data-way="down"][data-dense] .st-card:not([data-state="waiting"], [data-write]) { height: 36px; }
-  .st-in[data-all][data-way="down"][data-dense] .st-card[data-state="waiting"] { min-height: 56px; }
-  .st-in[data-all][data-way="down"][data-dense] .st-card[data-state="waiting"] > .st-full { padding-block: 6px; }
-  .st-in[data-dense] .st-full > .st-asked .cmd { min-height: 0; }
-  .st-in[data-dense] .st-nodes .st-tile { width: 24px; height: 24px; margin-left: 2px; }
-  .st-in[data-dense] .st-nodes .st-name { display: flex; align-items: baseline; gap: 8px; }
-  .st-in[data-dense] .st-nodes .st-name > b { flex: 0 1 auto; min-width: 0; font-size: 13px; }
-  .st-in[data-dense] .st-nodes .st-name > small { flex: none; }
-  .st-in[data-dense] .st-mid { grid-template-columns: fit-content(320px) minmax(0, 1fr); align-items: center; gap: 12px; }
-  .st-in[data-dense] .st-mid > :only-child { grid-column: 1 / -1; }
-  .st-in[data-dense] .st-share { bottom: -4px; }
-}
 @container app (max-width: 1179px) {
-  .st-in[data-all][data-way="down"], :root:lang(en) .st-in[data-all][data-way="down"] { --side: 200px; --key: 28px; --foot: 156px; }
-  /* The answers under what is asked. */
-  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: minmax(0, auto) auto / var(--side) minmax(0, 1fr) var(--key) var(--foot); gap: 8px 16px; }
-  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > :is(header, footer) { grid-row: 1 / 3; }
-  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > header { grid-column: 1; }
-  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > footer { grid-column: 4; }
-  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-keys { grid-area: 2 / 2; }
   .st-in:not([data-way="down"]) .st-top { grid-template-columns: minmax(0, 1fr) auto; row-gap: 12px; }
   .st-in:not([data-way="down"]) .st-lead { grid-area: 2 / 1 / 3 / -1; width: 344px; justify-self: center; }
   .st-in:not([data-all], [data-way="down"]) .st-what > .st-told { position: static; margin-top: 4px; }
 }
 @container app (max-width: 999px) {
   .st-in[data-way="down"] .st-top { grid-template-columns: 264px minmax(0, 1fr) auto; }
-  .st-in[data-all][data-way="down"] .st-what { padding-left: 8px; }
 }
 @container app (max-width: 639px) {
   .st-in { padding: 12px; }
@@ -278,45 +207,103 @@ button.st-name:active { transform: none; }
   .st-in[data-way="down"] .st-what { grid-area: 1 / 1; }
   .st-in[data-way="down"] .st-lead { grid-area: 2 / 1 / 3 / -1; }
   .st-in[data-way="down"] .st-nodes { padding-left: 40px; }
-  .st-in[data-way="down"] .st-card:not([data-slim], [data-state="waiting"], [data-kind="result"]) { height: 148px; }
-  .st-in[data-way="down"][data-many] .st-card:not([data-slim], [data-state="waiting"], [data-kind="result"]) { height: 84px; }
-  .st-in[data-all][data-way="down"][data-many] .st-card:not([data-slim], [data-state="waiting"], [data-write]) { height: 92px; }
-  .st-in[data-all][data-way="down"] .st-full > footer > .st-told { display: none; }
-  .st-in[data-all][data-way="down"] .st-lead { column-gap: 12px; }
+  .st-in[data-way="down"]:not([data-all]) .st-card:not([data-slim], [data-state="waiting"], [data-kind="result"]) { height: 148px; }
+  .st-in[data-way="down"]:not([data-all])[data-many] .st-card:not([data-slim], [data-state="waiting"], [data-kind="result"]) { height: 84px; }
   .st-in[data-way="down"] .st-card:not([data-state="waiting"]) > .st-full { grid-template: 48px minmax(0, 1fr) / minmax(0, 1fr); gap: 0; padding: 0 12px; }
   .st-in[data-way="down"] .st-full > footer { display: none; }
   .st-in[data-way="down"] .st-slim { grid-template: 100% / 28px minmax(0, 1fr) auto; }
-  .st-in[data-way="down"] .st-slim > .st-said, .st-in[data-all][data-way="down"] .st-slim > .st-mid { display: none; }
+  .st-in[data-way="down"] .st-slim > .st-said { display: none; }
   .st-box { --figure: 24px; }
-  /* Of all of them: the name and what it used on one line, how far it is under that; then what it is at. */
-  .st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full { grid-template: 48px minmax(0, 1fr) / minmax(0, 1fr) auto; gap: 0 12px; padding: 0 12px 6px; }
-  .st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full > header { grid-area: 1 / 1; }
-  .st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full > footer { grid-area: 1 / 2; display: grid; grid-template-columns: auto; gap: 0; justify-items: end; line-height: 16px; }
-  .st-in[data-all][data-way="down"] .st-full > footer > .wheel { grid-area: 1 / 1; }
-  .st-in[data-all][data-way="down"] .st-share { display: none; }
-  .st-in[data-all][data-way="down"] .st-full > .st-mid { grid-area: 2 / 1 / 3 / -1; }
-  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full { grid-template: 48px minmax(0, auto) auto / minmax(0, 1fr) auto; gap: 0 12px; padding: 4px 12px 12px; }
-  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-asked { grid-area: 2 / 1 / 3 / -1; margin: 4px 0 8px; }
-  .st-in[data-all][data-way="down"] .st-card[data-state="waiting"] > .st-full > .st-keys { grid-area: 3 / 1 / 4 / -1; flex-wrap: wrap; }
-  .st-in[data-all][data-way="down"] .st-slim { grid-template: 100% / 28px minmax(0, 1fr) auto; }
 }
-/* ---------- Words written to a session on its card (`stagesay.tsx`) ---------- */
-/* The key: a faint sign in its own place, with its words while the card is pointed at; what stands there makes room. */
-.st-write { position: absolute; z-index: 1; right: 4px; bottom: 12px; display: flex; flex-direction: row-reverse; align-items: center; gap: 4px; height: var(--h-s); min-width: 28px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; font-weight: 500; white-space: nowrap; transition: background var(--t-press) linear, color var(--t-press) linear; }
-.st-write svg { flex: none; width: 14px; height: 14px; }
-.st-write > span { opacity: 0; transition: opacity var(--t-press) linear; }
-.st-write[data-left] { color: var(--accent); }
-.st-card:hover > .st-write, .st-write:focus-visible { background: var(--hover-strong); color: var(--fg); }
-.st-card:hover > .st-write:hover { background: color-mix(in srgb, var(--fg) 18%, transparent); }
-.st-card:hover > .st-write > span, .st-write:focus-visible > span, .st-in[data-way="down"] .st-write[data-left] > span { opacity: 1; }
-.st-in[data-all]:not([data-way="down"]) .st-full > footer, .st-in[data-all]:not([data-way="down"]) .st-of { padding-right: 32px; }
-.st-in[data-all]:not([data-way="down"]) .st-card:is(:hover, :has(> .st-write:focus-visible)) > .st-full > footer > .wheel { opacity: 0; }
-.st-in[data-all]:not([data-way="down"]) .st-card:is(:hover, :has(> .st-write:focus-visible)) > .st-slim > .st-of { color: transparent; }
-.st-full > footer > .wheel, .st-of { transition: opacity var(--t-press) linear, color var(--t-press) linear; }
-/* In a line it has a column of its own. */
-.st-in[data-all][data-way="down"] .st-write { right: calc(var(--foot) + 28px); top: 0; bottom: 0; margin-block: auto; }
 
-/* The input: in a line one row, its keys at its end; lists go over the card's edge. */
+/* ---------- All the sessions (`stageall.tsx`): a line each, all in the same columns, one of them open ---------- */
+.st-brand { width: 16px; height: 16px; }
+.st-in[data-all] { --side: 200px; --end: 176px; padding-bottom: 12px; }
+.st-in[data-all] .st-top { margin-bottom: 12px; }
+.st-in[data-all] .st-nodes { gap: 0; min-height: 0; }
+.st-in[data-all] .st-card { flex: none; max-width: none; background: none; box-shadow: none; transition: background var(--t-press) linear; }
+.st-in[data-all] .st-card:is(:hover, [data-at]):not([data-open]) { background: var(--hover); }
+.st-in[data-all] .st-card[data-open] { margin-block: 4px; background: var(--mat-card); box-shadow: inset 0 0 0 1px var(--edge); }
+.st-in[data-all] .st-card:not([data-open], [data-to])::after { box-shadow: none; }
+.st-row, .st-hours { display: grid; grid-template-columns: 28px var(--side) minmax(0, 1fr) 60px var(--end); gap: 0 12px; align-items: center; }
+.st-row { min-height: 56px; padding: 0 12px; }
+.st-in[data-many] .st-row { min-height: 40px; }
+/* A light has come to it. */
+.st-row > .st-tile { position: relative; }
+.st-row .st-glow { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.st-row .st-glow::before { content: none; }
+.st-row > .st-name { grid-template-columns: minmax(0, 1fr); }
+.st-row > .st-name > b { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+/* What it is at, or what was said at its end; under that when it did what. */
+.st-mid { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.st-says { min-width: 0; height: 18px; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; white-space: nowrap; color: var(--fg-2); }
+.st-says > b { flex: none; font-weight: 400; }
+.st-says > b[data-how="waits"] { color: var(--wait); }
+.st-says > b[data-how="bad"] { color: var(--bad); }
+.st-says > .ell { flex: 0 1 auto; min-width: 0; }
+.st-says > .st-word { color: var(--fg-3); }
+.st-says > .st-steps { --row: 18px; flex: 1; min-width: 0; height: 18px; }
+.st-says > .st-told { flex: 0 1 auto; height: 18px; line-height: 18px; }
+.st-says > .st-steps + .st-told { max-width: 40%; }
+
+/* Its cells: as long as they took, the darker the more was done; the only colours are those of a state. */
+.st-track, .st-hours > span { position: relative; display: block; height: 8px; overflow: hidden; border-radius: var(--r-hair); }
+.st-in[data-moves] .st-track { -webkit-mask: linear-gradient(90deg, transparent, #000 64px); mask: linear-gradient(90deg, transparent, #000 64px); }
+.st-moves { position: absolute; inset: 0; }
+.st-moves > :is(i, s) { position: absolute; top: 0; height: 100%; border-radius: var(--r-hair); }
+.st-moves > i { background: color-mix(in srgb, var(--fg) 12%, transparent); }
+.st-moves > i[data-ink="saw"] { background: color-mix(in srgb, var(--fg) 26%, transparent); }
+.st-moves > i[data-ink="ran"] { background: color-mix(in srgb, var(--fg) 52%, transparent); }
+.st-moves > i[data-now] { background: var(--accent); }
+.st-moves > i[data-ink="waits"] { background: var(--wait-fill, var(--wait)); }
+.st-moves > s { width: 4px; background: var(--bad); pointer-events: none; }
+.st-track:hover i { opacity: 0.55; }
+.st-track:hover i:hover { opacity: 1; }
+.st-hours { padding: 0 12px 0 64px; }
+.st-hours > span { grid-column: 3; height: 16px; border-radius: 0; -webkit-mask: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+.st-hours time { position: absolute; top: 0; transform: translateX(-50%); font-size: 11px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
+.st-tools { display: flex; justify-content: flex-end; gap: 4px; }
+.st-tools > button { color: var(--fg-3); }
+.st-tools > button:hover { color: var(--fg); }
+.st-tools > [data-left] { color: var(--accent); }
+.st-tools > [data-act="stop"] { opacity: 0; transition: opacity var(--t-press) linear; }
+.st-card:is(:hover, :focus-within) .st-tools > [data-act="stop"] { opacity: 1; }
+.st-row > footer { position: relative; min-width: 0; display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; padding-bottom: 4px; font-size: 12px; line-height: 20px; color: var(--fg-3); }
+.st-row > footer > .wheel { flex: none; color: var(--fg); }
+.st-far { flex: 1; min-width: 0; }
+.st-share { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; overflow: hidden; background: var(--edge); }
+.st-share > i { display: block; height: 100%; background: var(--fg-2); transform-origin: 0 0; transition: transform 620ms var(--ease-out); }
+
+/* What it opens to (`stageopen.tsx`), under its name and what it is at. */
+.st-open { min-width: 0; margin: 0 12px 0 52px; padding-bottom: 12px; animation: st-in var(--t-slide) linear; }
+.st-open .st-asked { max-width: 720px; max-height: 240px; }
+.st-open > :is(.st-keys, .st-acts) { grid-row: auto; justify-content: flex-start; margin-top: 12px; }
+/* The room of its latest steps is there from the first on: what stands under them is not pushed down by each. */
+.st-open .st-steps { --row: 28px; align-self: start; height: auto; }
+.st-open[data-kind="works"] > :is(.st-steps, .st-word) { min-height: 140px; }
+.st-open .st-word { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg-3); }
+.st-open[data-kind="works"]:has(> .st-beside) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); gap: 0 32px; }
+.st-open[data-kind="works"] > .st-acts { grid-column: 1 / -1; }
+.st-came { max-width: 72ch; margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 14px; line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; }
+.st-came.none { color: var(--fg-3); }
+.st-list, .st-files { list-style: none; margin: 0; padding: 0; }
+.st-list > li { display: flex; align-items: center; gap: 8px; height: 28px; font-size: 13px; color: var(--fg-2); }
+.st-list > li > :is(svg, i) { flex: none; width: 12px; height: 12px; }
+.st-list > li > i { border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.st-list > li[data-state="done"] { color: var(--fg-3); }
+.st-list > li[data-state="doing"] { color: var(--fg); }
+.st-list > li[data-state="doing"] > i { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.st-files { display: flex; flex-wrap: wrap; gap: 0 20px; font: 12px/20px var(--mono); }
+.st-files > li { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 6px; }
+.st-files svg { flex: none; width: 14px; height: 14px; color: var(--fg-3); }
+.st-files .more { color: var(--fg-3); font-family: var(--font); }
+.st-open[data-kind="over"] > .st-beside { margin-top: 12px; }
+.st-beside > .st-list + .st-files { margin-top: 8px; }
+
+/* ---------- Words written to a session in its line (`stagesay.tsx`) ---------- */
+/* The input: in the place of what is said and done, one row, its keys at its end; lists go over the line's edge. */
 .st-card[data-write] { z-index: 2; overflow: visible; }
 .st-say { --row: 36px; width: auto; box-shadow: none; border-radius: var(--r-float); grid-template-columns: minmax(0, 1fr) auto; }
 .st-say::before { background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent); animation: say-in var(--t-slide) var(--ease-out); }
@@ -348,58 +335,28 @@ button.st-name:active { transform: none; }
 .st-foot [data-room]::after { content: attr(data-room); display: block; height: 0; overflow: hidden; visibility: hidden; }
 .st-box[data-to] { box-shadow: inset 0 0 0 1.5px var(--accent); }
 
-/* Side by side the card stays as high as it is, the step under way in sight over the words; files take the place of the step. What needs more than that makes all of the cards higher; so does what is asked, up to where it is scrolled. */
-.st-in[data-all]:not([data-way="down"]) .st-nodes[data-writes], .st-in[data-all]:not([data-way="down"]) .st-nodes:has(> .st-card[data-state="waiting"]) { height: auto; min-height: 244px; }
-.st-in[data-all]:not([data-way="down"]) .st-nodes[data-writes] > .st-card:not([data-write], [data-state="waiting"]), .st-in[data-all]:not([data-way="down"]) .st-nodes:has(> .st-card[data-state="waiting"]) > .st-card:not([data-write], [data-state="waiting"]) { contain: size; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-state="waiting"] > .st-full > .st-asked { max-height: 160px; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write] { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-leave]) { flex-grow: 1.15; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-full { height: auto; grid-template-rows: 52px var(--row); padding-bottom: 0; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-slim { height: auto; grid-template-rows: 52px; padding-bottom: 0; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-full > .st-mid { grid-template-rows: minmax(0, 1fr); padding: 0; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-full > .st-mid > :is(.st-steps, .st-word) { grid-row: 1; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-full > footer, .st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-full > .st-mid > .st-told, .st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-slim > :is(.st-mid, .st-of) { display: none; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-say { display: flex; flex-direction: column; margin: 6px 12px 12px; border-radius: var(--r-row); }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-say > .words { flex: 1 0 auto; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-say > .st-say-keys { align-self: stretch; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-say .round.add { margin-right: auto; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"]) > .st-say textarea { max-height: 88px; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"])[data-with] > .st-full { grid-template-rows: 52px; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"])[data-with] > .st-full > .st-mid { display: none; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write]:not([data-state="waiting"])[data-with] > .st-say textarea { max-height: 56px; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write] > .st-say { --with-wrap: nowrap; --with-bar: none; }
-/* What waits there keeps its room, and its answers. */
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write][data-state="waiting"] { grid-template-rows: minmax(0, 1fr) auto; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write][data-state="waiting"] > .st-full { grid-template-rows: 52px minmax(0, 1fr) auto; padding-bottom: 0; }
-.st-in[data-all]:not([data-way="down"]) .st-card[data-write][data-state="waiting"] > .st-say { margin: 0 8px 6px; }
+/* It has the room of what it is at; more rows, files and lists make the line higher. */
+.st-card[data-write] .st-mid { visibility: hidden; }
+.st-row > :is(.st-mid, .st-say) { grid-area: 1 / 3; }
+.st-row > .st-say { margin-block: 8px; }
+.st-row > .st-tools { grid-area: 1 / 4; }
+.st-in[data-many] .st-say { --row: 32px; }
+.st-in[data-many] .st-row > .st-say { margin-block: 4px; }
 
-/* In a line it stands in the columns of what is said and done, and of its key. */
-.st-in[data-all][data-way="down"] .st-card[data-write] { height: auto; min-height: 104px; display: grid; align-items: center; grid-template-columns: minmax(0, 1fr); }
-.st-in[data-all][data-way="down"] .st-card[data-write][data-slim], .st-in[data-all][data-way="down"][data-many] .st-card[data-write] { min-height: 52px; }
-.st-in[data-all][data-way="down"] .st-card[data-write] > :is(.st-full, .st-slim, .st-say) { grid-area: 1 / 1; }
-.st-in[data-all][data-way="down"] .st-card[data-write] > * > .st-mid { visibility: hidden; }
-.st-in[data-all][data-way="down"] .st-card[data-write] > .st-say { margin: 8px calc(var(--foot) + 28px) 8px calc(var(--side) + 28px); }
-.st-in[data-all][data-way="down"] .st-card[data-write][data-state="waiting"] > .st-say { grid-row: 2; margin-block: 0 12px; margin-right: 12px; }
-@container app (max-width: 1179px) { .st-in[data-all][data-way="down"] .st-write > span { display: none; } }
-/* In a line of one row it is no higher than that. */
-@container app (min-width: 640px) {
-  .st-in[data-all][data-way="down"][data-dense] .st-card[data-write] { min-height: 36px; }
-  .st-in[data-all][data-way="down"][data-dense] .st-card[data-write][data-state="waiting"] { min-height: 56px; }
-  .st-in[data-dense] .st-say { --row: 32px; }
-  .st-in[data-all][data-way="down"][data-dense] .st-card[data-write]:not([data-state="waiting"]) > .st-say { margin-block: 2px; }
-}
-@container app (min-width: 640px) and (max-width: 1179px) {
-  .st-in[data-dense] .st-nodes .st-first { display: none; }
-  .st-in[data-dense] .st-mid { grid-template-columns: fit-content(40%) minmax(0, 1fr); }
+@container app (max-width: 999px) {
+  .st-in[data-all] { --side: 168px; --end: 72px; }
+  .st-far { display: none; }
 }
 @container app (max-width: 639px) {
-  .st-in[data-all][data-way="down"] .st-write { right: 4px; top: auto; bottom: 8px; margin: 0; }
-  .st-in[data-all][data-way="down"] .st-card[data-slim] > .st-write { bottom: 12px; }
-  .st-in[data-all][data-way="down"] .st-card:not([data-slim]) > .st-full > :is(.st-mid, .st-keys) { margin-right: 28px; }
-  .st-in[data-all][data-way="down"] .st-slim > .st-of { margin-right: 28px; }
-  .st-in[data-all][data-way="down"] .st-card[data-write]:not([data-slim]) > .st-full { height: auto; }
-  .st-in[data-all][data-way="down"] .st-card[data-write] > * > .st-mid { display: none; }
-  .st-in[data-all][data-way="down"] .st-card[data-write] > .st-say { grid-row: 2; margin: 0 8px 8px; }
+  .st-hours { padding-left: 52px; }
+  /* Of the hours nothing is seen; where the cells belong is still measured there. */
+  .st-hours > span { grid-column: 1 / -1; height: 0; }
+  .st-row, .st-in[data-many] .st-row { grid-template-columns: 28px minmax(0, 1fr) 60px 72px; grid-template-rows: 48px auto; padding-bottom: 8px; }
+  .st-row > :is(.st-mid, .st-say) { grid-area: 2 / 1 / 3 / -1; }
+  .st-row > .st-tools { grid-area: 1 / 3; }
+  .st-card[data-write] .st-mid { display: none; }
+  .st-open { margin-left: 12px; }
+  .st-open[data-kind="works"]:has(> .st-beside) { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
 :root[data-still] :is(.wheels > i::before, .st-card, .st-bar > i, .st-share > i) { transition: none; }
 :root[data-still] :is(.st-card, .st-result, .st-say::before, .st-say > *) { animation: none; }

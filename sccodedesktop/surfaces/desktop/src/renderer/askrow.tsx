@@ -6,7 +6,7 @@
  * workbench's stage (`stage.tsx`), and in the small window of the system's bar.
  */
 
-import { useLayoutEffect, type MouseEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 
 import { answerOf, ARMED_MS, cameUp, type Card } from './answering.ts';
 import { KeySaid, lookAt } from './approve.tsx';
@@ -47,7 +47,7 @@ const came = ({ clientX, clientY }: PointerEvent): void => {
 };
 
 /** What is asked, and its answers: in a row of the lists, and in a card of the workbench's stage. `gone`: it is answered, and the row stands still for now. */
-export function AskBody({ row, project, gone = false, stage = false, leave }: { /** In a card of the stage, which is as high as it is: what is asked is scrolled in it. */ readonly stage?: boolean; readonly row: WaitingRow; readonly project: string; readonly gone?: boolean; readonly leave?: (() => void) | undefined }) {
+export function AskBody({ row, project, gone = false, stage = false, more, leave }: { /** One more key after its answers. */ readonly more?: ReactNode; /** In a card of the stage, which is as high as it is: what is asked is scrolled in it. */ readonly stage?: boolean; readonly row: WaitingRow; readonly project: string; readonly gone?: boolean; readonly leave?: (() => void) | undefined }) {
   const said = answered.use((now) => now.said[row.key]);
   const { card } = row;
   useLayoutEffect(() => {
@@ -101,6 +101,7 @@ export function AskBody({ row, project, gone = false, stage = false, leave }: { 
         >
           {quick.length > 0 ? t('其他回答') : t('打开会话')}
         </button>
+        {more}
       </div>
     </>
   );

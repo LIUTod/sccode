@@ -138,7 +138,8 @@ export function stageLines(stage: HTMLElement): Lines {
     const own = stage.getBoundingClientRect();
     const from = boxOf(lead, own);
     const lines = [...stage.querySelectorAll<HTMLElement>('[data-node]')].map((card): Line => {
-      const its = boxOf(card, own);
+      // Of one that opens, to its first row.
+      const its = boxOf(card.querySelector('.st-row') ?? card, own);
       return { node: card.dataset['node']!, card, points: its.w < 24 || its.h < 12 ? undefined : lineTo(way, from, its) };
     });
     for (const node of grown.keys()) if (!lines.some((one) => one.node === node)) grown.delete(node);

@@ -1,0 +1,171 @@
+/**
+ * A session's line on the workbench as cells over time: the squares of a turn's line in its conversation (`course.ts`),
+ * each as long as what it stands for took. What lies between two steps is the model at work, and is fainter; what
+ * looked is fainter than what ran or changed something; a wait for the person that is over leaves its room empty.
+ * All times in ms, as the host tells them (`session/track.ts`). Pure.
+ */
+
+import type { TrackStep, TrackTurn } from '@sccode/session/track';
+import { verbOf } from '@sccode/session/words';
+
+import { LOOKS } from './course.ts';
+
+/** The later ones stand out more. `waits`: it waits for the person now. */
+export type Ink = 'thought' | 'saw' | 'ran' | 'waits';
+export interface Cell {
+  readonly ink: Ink;
+  readonly from: number;
+  /** Absent: it goes on. */
+  readonly to?: number;
+  readonly steps: readonly TrackStep[];
+}
+
+export const MINUTE = 60_000;
+/** What the lines show, from left to right. */
+export interface Span {
+  readonly from: number;
+  readonly long: number;
+}
+/** While something goes on they end now, and are so long: the least that holds all of what goes on. */
+const LONGS = [5, 10, 15, 20, 30].map((n) => n * MINUTE);
+/** At rest they hold what was done last, this much of it at most. */
+const REST = 180 * MINUTE;
+/** `since`: when the eldest turn that goes on began; none goes on: what the lines hold altogether. */
+export function spanOf(now: number, since: number | undefined, turns: readonly TrackTurn[]): Span | undefined {
+  if (since !== undefined) {
+    const long = LONGS.find((one) => now - since <= one) ?? LONGS.at(-1)!;
+    return { from: now - long, long };
+  }
+  const ends = turns.flatMap((turn) => turn.to ?? []);
+  if (ends.length === 0) return undefined;
+  const to = Math.max(...ends);
+  const from = Math.max(to - REST, Math.min(...turns.map((turn) => turn.from)));
+  const long = Math.max(LONGS[0]!, (to - from) * 1.06);
+  return { from: to - long * (1 - 0.03), long };
+}
+
+/** Marks of the hours over the lines: whole minutes, so far apart that they are read, and as far beyond the end as the lines move before they are drawn anew. */
+const APART = 84;
+const STEPS = [1, 2, 5, 10, 15, 30, 60, 120].map((n) => n * MINUTE);
+export function marksOf({ from, long }: Span, width: number): readonly number[] {
+  if (width <= 0) return [];
+  const step = STEPS.find((one) => (one / long) * width >= APART) ?? STEPS.at(-1)!;
+  // By the person's clock: a quarter of an hour is one also where the hour is not that of the world's clock.
+  const off = new Date(from).getTimezoneOffset() * MINUTE;
+  const first = Math.ceil((from - off) / step) * step + off;
+  return Array.from({ length: Math.max(0, Math.floor((from + long + 2 * MINUTE - first) / step) + 1) }, (_, n) => first + n * step);
+}
+
+const RANK: Readonly<Record<Ink, number>> = { thought: 0, saw: 1, ran: 2, waits: 3 };
+const inkOf = ({ tool }: TrackStep): Ink => (LOOKS.has(verbOf(tool)) ? 'saw' : 'ran');
+
+interface Part {
+  readonly ink: Ink;
+  readonly from: number;
+  readonly to: number;
+  readonly steps: readonly TrackStep[];
+}
+/** A turn from end to end; of steps side by side the one that stands out most. `end`: where what has no end is cut off. */
+function partsOf(turn: TrackTurn, since: number, end: number): Part[] {
+  const [from, to] = [Math.max(turn.from, since), Math.min(turn.to ?? end, end)];
+  const its = turn.steps.map((step) => ({ step, from: step.at, to: Math.min(step.to ?? to, to), asked: step.asked })).filter((one) => one.to >= from);
+  const points = [...new Set([from, to, ...its.flatMap((one) => [one.asked ?? one.from, one.from, one.to])])].filter((at) => at >= from && at <= to).sort((a, b) => a - b);
+  const parts: Part[] = [];
+  let [next, on]: [number, typeof its] = [0, []];
+  const begun = its.sort((a, b) => a.from - b.from);
+  const waits = its.filter((one) => one.asked !== undefined);
+  for (let n = 0; n + 1 < points.length; n += 1) {
+    const [a, b] = [points[n]!, points[n + 1]!];
+    while (next < begun.length && begun[next]!.from <= a) on.push(begun[next++]!);
+    on = on.filter((one) => one.to > a);
+    if (on.length === 0 && waits.some((one) => one.asked! <= a && one.from > a)) continue;
+    const ink = on.reduce<Ink>((most, one) => (RANK[inkOf(one.step)] > RANK[most] ? inkOf(one.step) : most), 'thought');
+    parts.push({ ink, from: a, to: b, steps: on.map((one) => one.step) });
+  }
+  // One that took no time at all is in what stands there.
+  for (const one of begun)
+    if (one.step.to === one.step.at) {
+      const at = parts.findIndex((part) => part.from <= one.from && part.to >= one.from);
+      if (at >= 0) parts[at] = { ...parts[at]!, steps: [...parts[at]!.steps, one.step] };
+    }
+  return parts;
+}
+
+const both = (a: readonly TrackStep[], b: readonly TrackStep[]): readonly TrackStep[] => (a.length === 0 ? b : b.length === 0 ? a : [...a, ...b.filter((step) => !a.some((one) => one.id === step.id))]);
+/** Those of one ink that touch are one. */
+function joined(parts: readonly Part[]): Part[] {
+  const made: Part[] = [];
+  for (const part of parts) {
+    const last = made.at(-1);
+    if (last !== undefined && last.ink === part.ink && last.to === part.from) made[made.length - 1] = { ...last, to: part.to, steps: both(last.steps, part.steps) };
+    else made.push(part);
+  }
+  return made;
+}
+/** Too short to be seen by themselves they are drawn together, in the ink of what took longest of them. */
+function gathered(parts: readonly Part[], least: number): Part[] {
+  const made: Part[] = [];
+  let heap: Part[] = [];
+  const close = (): void => {
+    if (heap.length === 0) return;
+    const took = new Map<Ink, number>();
+    for (const { ink, from, to } of heap) took.set(ink, (took.get(ink) ?? 0) + to - from);
+    const [ink] = [...took].reduce((most, one) => (one[1] > most[1] ? one : most));
+    made.push({ ink, from: heap[0]!.from, to: heap.at(-1)!.to, steps: heap.reduce<readonly TrackStep[]>((all, one) => both(all, one.steps), []) });
+    heap = [];
+  };
+  for (const part of parts) {
+    if (heap.length > 0 && heap.at(-1)!.to !== part.from) close();
+    if (heap.length === 0 && part.to - part.from >= least) {
+      made.push(part);
+      continue;
+    }
+    heap.push(part);
+    if (part.to - heap[0]!.from >= least) close();
+  }
+  close();
+  return made;
+}
+
+export interface Given {
+  /** From when on they are drawn. */
+  readonly since: number;
+  /** The least a cell stands for. */
+  readonly least: number;
+  readonly now: number;
+  /** Nothing goes on: when it was over. A record cut off says no end of its own. */
+  readonly over?: number | undefined;
+  /** It waits for the person since then. */
+  readonly waits?: number | undefined;
+}
+export function cellsOf(turns: readonly TrackTurn[], { since, least, now, over, waits }: Given): readonly Cell[] {
+  const cells: Cell[] = [];
+  for (const turn of turns) {
+    const goes = turn.to === undefined && over === undefined;
+    const end = goes ? now : Math.max(turn.from, over ?? now);
+    if ((turn.to ?? end) < since) continue;
+    const parts = joined(partsOf(turn, since, goes && waits !== undefined ? Math.max(turn.from, waits) : end));
+    if (!goes) {
+      cells.push(...joined(gathered(parts, least)));
+      continue;
+    }
+    if (waits !== undefined) {
+      cells.push(...joined(gathered(parts, least)), { ink: 'waits', from: Math.max(waits, since), steps: turn.steps.filter((step) => step.to === undefined).slice(-1) });
+      continue;
+    }
+    // What goes on is a cell of its own, from its first moment.
+    const running = turn.steps.filter((step) => step.to === undefined);
+    const last = parts.at(-1);
+    const lies = last !== undefined && last.steps.length === running.length && running.every((step) => last.steps.includes(step)) ? last : undefined;
+    const before = lies === undefined ? parts : parts.slice(0, -1);
+    const from = Math.max(since, lies?.from ?? last?.to ?? turn.from);
+    cells.push(...joined(gathered(before, least)), { ink: running.reduce<Ink>((most, step) => (RANK[inkOf(step)] > RANK[most] ? inkOf(step) : most), 'thought'), from, steps: running });
+  }
+  return cells;
+}
+
+/** When a step failed, those told apart that are `least` apart. */
+export function failsOf(turns: readonly TrackTurn[], since: number, least: number): readonly number[] {
+  const at = turns.flatMap((turn) => turn.steps.flatMap((step) => (step.failed === true && step.to !== undefined && step.to >= since ? [step.to] : []))).sort((a, b) => a - b);
+  return at.reduce<number[]>((told, one) => (told.length > 0 && one - told.at(-1)! < least ? told : [...told, one]), []);
+}

@@ -8,6 +8,7 @@ import { closeSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { staged } from '../staged.ts';
 import { stopJob } from '../work.ts';
 import { aligned } from './aligned.ts';
 import { box, pause, press, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
@@ -44,7 +45,7 @@ const hintsLine = (): boolean => {
 };
 /** The words are as high as their lines are. */
 const saysAll = (): boolean => field() !== null && field()!.scrollHeight <= field()!.clientHeight;
-/** All of the input stands in its card, and its keys in it. */
+/** All of the input stands in its line, and its keys in it. */
 const sayInside = (): boolean => {
   const its = boxOf('.st-say');
   const on = boxOf('.st-card[data-write]');
@@ -57,31 +58,35 @@ const sayInside = (): boolean => {
     its.left >= on.left && its.right <= on.right && its.top >= on.top && its.bottom <= on.bottom
   );
 };
-/** The keys of all the cards stand where their card is, over no words. */
+/** The keys of all the lines have a place of their own, over no words. */
 export const keysApart = (): boolean =>
-  all('.st-card > .st-write').every((one) => {
-    // Pointed at it shows its words: in a row all of it has its own place; side by side what is under them gives way.
-    const sign = (one.closest('.st-in[data-way="down"]') === null ? one.querySelector('svg')! : one).getBoundingClientRect();
-    return [...one.parentElement!.querySelectorAll('.wheel, .st-of, .st-got, .st-told > *, .btn, em')].every((part) => {
-      const range = document.createRange();
-      range.selectNodeContents(part);
-      const at = range.getBoundingClientRect();
-      const its = part.getBoundingClientRect();
-      const [left, right] = [Math.max(at.left, its.left), Math.min(at.right, its.right - Number.parseFloat(getComputedStyle(part).paddingRight))];
-      // A step that comes is moved up from under the edge of its list, which cuts it off.
-      const list = part.closest('.st-steps')?.getBoundingClientRect() ?? at;
-      const [top, bottom] = [Math.max(at.top, list.top), Math.min(at.bottom, list.bottom)];
-      const clear = right <= left || bottom <= top || right <= sign.left + 0.5 || left >= sign.right - 0.5 || bottom <= sign.top + 0.5 || top >= sign.bottom - 0.5;
-      if (!clear) console.warn(`under the key: “${part.textContent ?? ''}” ${String(Math.round(right))} from ${String(Math.round(sign.left))}`);
+  all('.st-tools > [data-act="write"]').every((one) => {
+    const sign = one.getBoundingClientRect();
+    return [...one.closest('.st-row')!.querySelectorAll('.wheel, .st-far, .st-got, .st-told > *, .st-says > .ell, .st-name b, .st-name small, em')].every((part) => {
+      const at = part.getBoundingClientRect();
+      const clear = at.width === 0 || at.right <= sign.left + 0.5 || at.left >= sign.right - 0.5 || at.bottom <= sign.top + 0.5 || at.top >= sign.bottom - 0.5;
+      if (!clear) console.warn(`under the key: “${part.textContent ?? ''}” ${String(Math.round(at.right))} from ${String(Math.round(sign.left))}`);
       return clear;
     });
   });
+/** Opened by a press, or by itself. */
+const openLine = async (session: string): Promise<void> => {
+  if (!present(`${card(session)}[data-open]`)) click(`${card(session)} .st-name`);
+  await until(() => present(`${card(session)} > .st-open`), 2000);
+};
+/** All that goes on in one of them. */
+const lookInto = async (session: string): Promise<void> => {
+  await openLine(session);
+  click(`${card(session)} [data-act="look"]`);
+  await until(() => present(`.st-box[data-of="${session}"]`), 3000);
+  await pause(500);
+};
 
 export const titles: AreaWalk['titles'] = {
-  'stage-1': '一個會話：就是它那一頁', 'stage-3': '三個會話：並排', 'stage-4': '四個會話，一個已結束', 'stage-6': '六個會話：一行一個', 'stage-16': '十六個會話',
+  'stage-1': '一個會話：一行，自己開着', 'only-open': '開着，上面寫它的名字和項目', 'stage-1-in': '按「详情」：它那一頁', 'stage-3': '三個會話', 'stage-4': '四個會話，一個已結束', 'stage-6': '六個會話', 'stage-16': '十六個會話',
   'one-key': '「停止」旁邊有「发送指令」', 'one-say': '一個會話：按「发送指令」', 'one-inside': '在圖下面那一行寫，都在框裡', 'one-slash': '一個會話：/', 'one-sent': '發出去', 'one-said': '那句話寫在會話名字下面，那一行回來', 'one-over': '圖片拖到上面', 'over-marked': '那個會話標出來，沒有整個窗口的提示', 'one-drop': '放開', 'drop-in': '圖片在它的輸入裡', 'one-520': '一個會話：520 寬、淺色、英文', 'one-more': '寫着的時候又多一個會話', 'more-stays': '輸入還開着，字和圖都在', 'say-drop': '圖片放到一張卡片上', 'one-ends': '一個會話結束', 'never-empty': '換內容的時候沒有一幀是空的或變淡的',
-  'say-keys': '每張卡片都有「发送指令」，不壓着別的字',
-  'say-card': '按「发送指令」：在卡片裡寫', 'say-focus': '光標已經在裡面', 'say-high': '卡片不變高，下面的東西沒有動', 'say-step': '正在做的那一步還看得見', 'say-hint': '空着時寫着會怎樣加入', 'say-inside': '輸入和它的鍵都在卡片裡', 'say-lines': '窗口變窄後，寫的字每一行都看得見',
+  'say-keys': '每一行都有「发送指令」，不壓着別的字',
+  'say-card': '按「发送指令」：在那一行裡寫', 'say-focus': '光標已經在裡面', 'say-high': '那一行不變高，下面的東西沒有動', 'say-hint': '空着時寫着會怎樣加入', 'say-inside': '輸入和它的鍵都在那一行裡', 'say-lines': '窗口變窄後，寫的字每一行都看得見',
   'say-plus': '卡片裡的加號', 'plus-rows': '圖片或文件、引用文件、目標、全部功能', 'list-seen': '單子整張在窗口裡，沒有被蓋住',
   'say-slash': '卡片裡的 /', 'slash-ten': '列出能不進會話就做的',
   'say-slash-en': '英文', 'hints-line': '底下的提示各在一行，沒有斷開',
@@ -90,8 +95,8 @@ export const titles: AreaWalk['titles'] = {
   'say-sent': '連按兩次回車', 'sent-once': '只發出一次', 'sent-note': '卡片上寫着這句話，還沒讀到時寫「下一步前加入」', 'sent-here': '還在工作台，沒有多出標籤，輸入收起',
   'say-waits': '等批准的也能寫', 'waits-hint': '寫着批准後加入', 'waits-keys': '批准的鍵還在', 'waits-heard': '發出去以後寫着「批准后加入」，批准後讀到',
   'say-over': '給已結束的會話', 'over-goes': '它又開始運行',
-  'say-row': '一行一個時：在那一行寫，帶圖和文件', 'row-with': '圖和文件都在輸入裡', 'say-light': '淺色、英文', 'say-1000': '1000 寬', 'say-520': '520 寬', 'stage-wall': '有壁紙',
-  'dense-low': '一行 36 高，等批准的高一些', 'dense-all': '十六個一屏放得下（等批准的命令長，多出的不算）', 'dense-beside': '說的話和在做的並排，不壓着', 'say-dense': '在密的一行裡寫', 'stage-16-light': '淺色、英文', 'stage-16-1000': '1000 寬', 'stage-16-520': '520 寬', 'say-dense-520': '在密的一行裡寫着，窗口變到 520 寬',
+  'say-row': '帶圖和文件', 'row-with': '圖和文件都在輸入裡', 'say-light': '淺色、英文', 'say-1000': '1000 寬', 'say-520': '520 寬', 'stage-wall': '有壁紙',
+  'dense-low': '收着的每行 40 高', 'dense-all': '十六個一屏放得下（開着的那一行，多出的不算）', 'say-dense': '在密的一行裡寫', 'stage-16-light': '淺色、英文', 'stage-16-1000': '1000 寬', 'stage-16-520': '520 寬', 'say-dense-520': '在密的一行裡寫着，窗口變到 520 寬',
   'say-sift': '寫着的時候只看另一類', 'sift-stays': '寫着的那一行留着，字也在', 'stage-sift': '按上面的計數：只看那一類', 'sift-only': '只有已結束的，數目對', 'sift-keys': '收起寫字的那張不在其中，焦點到下一張看得見的', 'sift-head': '按頂部的框', 'sift-back': '全部回來，焦點在等批准的那張', 'sift-none': '那一類沒有了', 'sift-frees': '自己回到全部', 'sift-gone': '只看運行中的，焦點所在的那張結束了', 'sift-on': '焦點到下一張看得見的，沒有落空',
   'say-goal': '目標：預算在下面一行', 'goal-line': '預算那一行在輸入裡',
 };
@@ -121,12 +126,25 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   for (const its of waited) await actions.ask({ kind: 'keep-session', session: its, archived: true });
   await sizeTo(1440, 900);
   const alone = await begin('stage: steps 核对发布清单');
+  // Nor does what was on the stage before: opened again, it begins with what goes on.
+  actions.activate(alone);
+  await until(() => !present('.bench'), 2000);
+  staged.set({ stood: [], into: undefined, open: undefined });
+  // As at the start of the app, too: it stands there before it is told what goes on.
+  const { doing } = bench.get();
+  bench.set({ doing: {} });
   actions.activate(BENCH);
+  await until(() => present('.bench'), 2000);
+  await pause(100);
+  bench.set((now) => ({ doing: { ...doing, ...now.doing } }));
   closeSmallWindow();
-  await until(() => present('.st-in:not([data-all]) .st-steps li'), 8000);
+  await until(() => present(`${card(alone)} > .st-open .st-steps li`), 8000);
   await pause(600);
+  await step('stage-1', [['only-open', () => all('.st-card').length === 1 && words('.st-what > b') === words(`${card(alone)} .st-name b`) && words('.st-what > small') !== ''], ['say-keys', () => present(`${card(alone)} ${key(alone)}`) && keysApart()], ['all-in-line', () => aligned('.b-above')]]);
+  await lookInto(alone);
+  await until(() => present('.st-in:not([data-all]) .st-steps li'), 8000);
   const under = boxOf('.b-below').top;
-  await step('stage-1', [['one-key', () => present(`.st-foot > .st-acts > ${key(alone)}`) && words(key(alone)) === '发送指令'], ['all-in-line', () => aligned('.b-above')]]);
+  await step('stage-1-in', [['one-key', () => present(`.st-foot > .st-acts > ${key(alone)}`) && words(key(alone)) === '发送指令'], ['all-in-line', () => aligned('.b-above')]]);
   // ---------- alone
   const footSeen = (): boolean => getComputedStyle(document.querySelector('.st-foot')!).visibility === 'visible';
   /** All of the input stands on the stage, in the place of its foot. */
@@ -188,12 +206,13 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   click('.st-say .with-rail .off');
   press('Escape');
   await until(() => field() === null, 2000);
-  // What stands in a card changes at its end: in each frame there is something to read.
+  // What a line says changes at its end: in each frame there is something to read.
+  await openLine(alone);
   const seen: { readonly over: boolean; readonly shows: number }[] = [];
   let looks = true;
   const each = (): void => {
-    const inside = document.querySelector<HTMLElement>(`${card(asked)} > :is(.st-full, .st-slim)`);
-    seen.push({ over: inside?.className === 'st-slim', shows: inside === null ? 0 : Number(getComputedStyle(inside).opacity) });
+    const [line, says] = [document.querySelector<HTMLElement>(card(asked)), document.querySelector<HTMLElement>(`${card(asked)} .st-says`)];
+    seen.push({ over: line?.dataset['slim'] !== undefined, shows: says === null || says.textContent === '' ? 0 : Number(getComputedStyle(says).opacity) });
     if (looks) requestAnimationFrame(each);
   };
   requestAnimationFrame(each);
@@ -206,8 +225,11 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   // The one that is over, alone and narrow.
   await actions.stop(alone);
   await actions.ask({ kind: 'keep-session', session: alone, archived: true });
-  await until(() => present(`.st-box[data-of="${asked}"]`), 5000);
+  await until(() => all('.st-card').length === 1 && present(card(asked)), 5000);
+  // In another language the page is drawn anew, and one that is over is looked into no more.
   setPrefs({ theme: 'light', language: 'en' });
+  await pause(400);
+  await lookInto(asked);
   await sizeTo(520, 900);
   await pause(400);
   const narrow = boxOf('.b-below').top;
@@ -231,10 +253,12 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   const two = await begin('stage: steps 整理发布说明');
   const asks = await begin('stage: asks 发布桌面端的预览版', 'ask');
   await until(() => [one, two, asks].every((its) => present(card(its))) && present(`${card(asks)} .b-acts`), 8000);
+  // Whatever waits opens by itself; what is measured here are lines as high as they are.
+  await openLine(asks);
   await pause(900);
   await step('stage-3', [['say-keys', keysApart], ['all-in-line', () => aligned('.b-above')]]);
 
-  // ---------- side by side
+  // ---------- in their lines
   const [high, below] = [boxOf(card(one)).height, boxOf('.b-below').top];
   click(key(one));
   await until(() => field() !== null, 2000);
@@ -242,7 +266,6 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await step('say-card', [
     ['say-focus', () => document.activeElement === field()],
     ['say-high', () => boxOf(card(one)).height === high && boxOf('.b-below').top === below],
-    ['say-step', () => all(`${card(one)} .st-steps li`).length === 1 && boxOf(`${card(one)} .st-steps li`).bottom <= boxOf('.st-say').top],
     ['say-hint', () => field()?.placeholder === '补充说明，下一步前加入'],
     ['say-inside', sayInside],
     ['all-in-line', () => aligned('.b-above')],
@@ -299,17 +322,18 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   press('Enter');
   if (field() !== null) press('Enter');
   // They may be read before the card says them.
-  const noted = await until(() => words(`${card(one)} .st-told q`) === '先核对 README' && (words(`${card(one)} .st-told small`) === '下一步前加入' || times(one, '先核对 README') === before + 1), 5000);
+  const noted = await until(() => times(one, '先核对 README') === before + 1 || (words(`${card(one)} .st-told q`) === '先核对 README' && words(`${card(one)} .st-told small`) === '下一步前加入'), 5000);
   await step('say-sent', [['sent-note', () => noted], ['sent-here', () => field() === null && getState().active === BENCH && tabs() === had && draftOf(one).text === '']]);
   const heard = await until(() => times(one, '先核对 README') === before + 1 && !present(`${card(one)} .st-told small`), 12_000);
   await pause(400);
 
   // ---------- one that waits
+  const waiting = boxOf('.b-below').top;
   click(key(asks));
   await until(() => field() !== null, 2000);
   await pause(500);
   const hint = field()?.placeholder;
-  await step('say-waits', [['sent-once', () => heard && times(one, '先核对 README') === before + 1], ['waits-hint', () => hint === '补充说明，批准后加入'], ['waits-keys', () => all(`${card(asks)} .b-acts .btn`).length >= 2], ['say-high', () => boxOf(card(asks)).height === high && boxOf('.b-below').top === below], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  await step('say-waits', [['sent-once', () => heard && times(one, '先核对 README') === before + 1], ['waits-hint', () => hint === '补充说明，批准后加入'], ['waits-keys', () => all(`${card(asks)} .b-acts .btn`).length >= 2], ['say-high', () => boxOf('.b-below').top === waiting], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
   write('发布后把版本号记下来');
   press('Enter');
   const after = await until(() => words(`${card(asks)} .st-told small`) === '批准后加入', 3000);
@@ -321,10 +345,14 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   click(`${card(asks)} .b-acts .btn`);
   const read = await until(() => times(asks, '发布后把版本号记下来') === 1, 8000);
 
+  // The line that waited is folded by now.
+  await until(() => !present(`${card(asks)}[data-state="waiting"]`), 4000);
+  await pause(500);
+  const folded = boxOf('.b-below').top;
   click(key(short));
   await until(() => field() !== null, 2000);
   await pause(700);
-  await step('say-over', [['waits-heard', () => after && read], ['say-high', () => boxOf('.b-below').top === below], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  await step('say-over', [['waits-heard', () => after && read], ['say-high', () => boxOf('.b-below').top === folded], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
   write('/goal ');
   press('Enter');
   await until(() => present('.st-say .goal-line'), 2000);
@@ -338,15 +366,16 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   press('Enter');
   const goes = await until(() => present(`${card(short)}:not([data-slim])`), 8000);
 
-  // ---------- one under the other
+  // ---------- more of them
   const more = [await begin('stage: steps 压缩首页图片'), await begin('stage: behind 每分钟同步一次文档')];
-  await until(() => more.every((its) => present(card(its))) && document.querySelector<HTMLElement>('.st-in')?.dataset['way'] === 'down', 8000);
+  await until(() => more.every((its) => present(card(its))), 8000);
+  await openLine(more[0]!);
   await pause(900);
   await step('stage-6', [['over-goes', () => goes], ['say-keys', keysApart], ['all-in-line', () => aligned('.b-above')]]);
   click(key(two));
   await until(() => field() !== null, 2000);
   await pause(500);
-  await step('say-row-empty', [['say-focus', () => document.activeElement === field()], ['say-high', () => boxOf(card(two)).height === 52], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  await step('say-row-empty', [['say-focus', () => document.activeElement === field()], ['say-high', () => boxOf(card(two)).height === 56], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
   const data = new DataTransfer();
   data.items.add(await drawnFile('首页截图.png', 900, 600, '#3d6fd6', '#101a30'));
   data.items.add(new File(['x'.repeat(48_000)], 'build.log', { type: 'text/plain' }));
@@ -360,7 +389,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   if (field() === null) click(key(two));
   await until(() => field() !== null, 2000);
   await pause(300);
-  await step('say-light', [['say-high', () => boxOf(card(two)).height === high], ['draft-there', () => field()?.value.startsWith('按这张截图') === true], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  await step('say-light', [['draft-there', () => field()?.value.startsWith('按这张截图') === true], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
   setPrefs({ theme: 'dark', language: 'zh' });
   await pause(300);
   for (const [name, width] of [['say-1000', 1000], ['say-520', 520]] as const) {
@@ -391,10 +420,8 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   }
   await pause(1200);
   const lines = (): HTMLElement[] => all('.st-nodes > .st-card:not([hidden])');
-  const low = (): boolean => lines().every((its) => (its.dataset['state'] === 'waiting' ? its.offsetHeight >= 56 : its.offsetHeight === 36));
-  /** What was said and what is done stand beside each other, neither over the other. */
-  const beside = (): boolean => all('.st-in[data-dense] .st-mid').every((its) => its.childElementCount < 2 || its.children[0]!.getBoundingClientRect().right <= its.children[1]!.getBoundingClientRect().left);
-  await step('stage-16', [['dense-low', low], ['dense-all', () => lines().length === 16 && lines().at(-1)!.getBoundingClientRect().bottom - lines().reduce((more, its) => more + Math.max(0, its.offsetHeight - 56), 0) <= window.innerHeight], ['dense-beside', beside], ['say-keys', keysApart], ['all-in-line', () => aligned('.st-nodes')], ['all-whole', () => whole('.b-above')]]);
+  const low = (): boolean => lines().filter((its) => its.dataset['open'] === undefined).every((its) => its.offsetHeight === 40);
+  await step('stage-16', [['dense-low', low], ['dense-all', () => lines().length === 16 && lines().at(-1)!.getBoundingClientRect().bottom - lines().reduce((more, its) => more + Math.max(0, its.offsetHeight - 40), 0) <= window.innerHeight], ['say-keys', keysApart], ['all-in-line', () => aligned('.st-nodes')], ['all-whole', () => whole('.b-above')]]);
   click(key(more[0]!));
   await until(() => field() !== null, 2000);
   write('图片压缩后核对首页的加载时间');
@@ -416,12 +443,13 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   const keysThere = keysOn(more[0]!);
   await step('stage-sift', [['sift-keys', () => keysThere], ['sift-only', () => over > 0 && lines().every((its) => its.dataset['state'] === 'over') && document.querySelector('.st-sifts [data-kind="over"]')?.getAttribute('aria-pressed') === 'true' && words('.st-sifts [data-kind="over"]').endsWith(` ${String(over)}`)], ['all-in-line', () => aligned('.b-above')]]);
   click('.st-lead > button');
-  await pause(200);
+  await pause(300);
   await step('sift-head', [['sift-back', () => lines().length === 16 && (document.activeElement?.closest<HTMLElement>('.st-card')?.dataset['state'] ?? '') === 'waiting' && !present('.st-sifts [aria-pressed="true"]')]]);
   // The last of its kind goes: all of them stand there again.
   click('.st-sifts [data-kind="waiting"]');
   await pause(200);
   const single = lines().length === 1;
+  await openLine(document.querySelector<HTMLElement>('.st-card[data-state="waiting"]')!.dataset['node']!);
   click('.st-card[data-state="waiting"] .b-acts .btn');
   await step('sift-none', [['sift-frees', () => single && lines().length > 1]]);
   click('.st-sifts [data-kind="busy"]');
@@ -437,12 +465,12 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await pause(200);
   setPrefs({ theme: 'light', language: 'en' });
   await pause(500);
-  await step('stage-16-light', [['dense-low', low], ['dense-beside', beside], ['say-keys', keysApart]]);
+  await step('stage-16-light', [['dense-low', low], ['say-keys', keysApart]]);
   setPrefs({ theme: 'dark', language: 'zh' });
   for (const [name, width] of [['stage-16-1000', 1000], ['stage-16-520', 520]] as const) {
     await sizeTo(width, 860);
     await pause(400);
-    await step(name, [['say-keys', keysApart], ...(width < 640 ? [] : [['dense-beside', beside] as const]), ['all-whole', () => whole('.b-above')]]);
+    await step(name, [['say-keys', keysApart], ['all-whole', () => whole('.b-above')]]);
   }
   // Written in a line of one row, which becomes one of two as the window is made narrow.
   await sizeTo(1000, 860);
