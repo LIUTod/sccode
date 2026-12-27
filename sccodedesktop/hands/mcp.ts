@@ -59,6 +59,8 @@ export interface McpSetup {
   readonly called?: string;
   /** What the lock and the person's rules call it, when not by its name (a project's own service). */
   readonly ruleName?: string;
+  /** Tells a key by its form, whatever it is named: taken out of what is said of the service. */
+  readonly isKey?: (word: string) => boolean;
   /** Hears when its state changes. */
   readonly changed?: () => void;
   /** Hears when its program prints something besides its answers. */
@@ -178,27 +180,34 @@ const within = async <T>(work: Promise<T>, ms: number, signal?: AbortSignal): Pr
 };
 
 /** The name of a variable or a header that holds a key. */
-const HOLDS_KEY = /key|token|secret|passw|auth|credential|cookie/i;
-/** The keys written into one word of a command, or into an address: `--token=…`, `Authorization: Bearer …`, `?api_key=…`, `user:…@`. One word each: what has a space in it may be a command, and is not hidden. */
-function keysInWord(word: string): string[] {
+const HOLDS_KEY = /key|token|secret|pass(?:w|phrase|[_-]|$)|pwd|auth|credential|cookie|(?:^|[_-])pat(?:[_-]|$)/i;
+/** A piece of an address's path no one would write by hand: some services put the key there (`/s/<key>/mcp`). */
+const DRAWN = /^(?=[^\d]*\d)(?=[\d\W_]*[A-Za-z])[\w~+=%-]{20,}$/;
+/**
+ * The keys written into one word of a command, or into an address: `--token=…`, `Authorization: Bearer …`,
+ * `?api_key=…`, `user:…@`, and those told by their form (`isKey`). One word each: what has a space in it may be a
+ * command, and is not hidden.
+ */
+function keysInWord(word: string, isKey: (word: string) => boolean): string[] {
   const named = /^-*([\w-]+)(?:=|:\s*(?:\w+\s+)?)(\S+)$/.exec(word);
-  const inAddress = [...word.matchAll(/[?&]([\w.-]+)=([^&#\s]+)/g)].flatMap(([, name, value]) => (HOLDS_KEY.test(name!) ? [value!] : []));
-  return [...(named !== null && HOLDS_KEY.test(named[1]!) ? [named[2]!] : []), ...inAddress, ...[...word.matchAll(/:\/\/[^\s/:@]*:([^\s/@]+)@/g)].map((found) => found[1]!)];
+  const inAddress = [...word.matchAll(/[?&]([\w.-]+)=([^&#\s]+)/g)].flatMap(([, name, value]) => (HOLDS_KEY.test(name!) || isKey(value!) ? [value!] : []));
+  const [, path] = /^[a-z][\w+.-]*:\/\/[^/\s?#]+([^\s?#]*)/i.exec(word) ?? [];
+  const inPath = (path ?? '').split('/').filter((piece) => DRAWN.test(piece) || isKey(piece));
+  const formed = !/\s|:\/\//.test(word) && isKey(word) ? [word] : [];
+  return [...(named !== null && HOLDS_KEY.test(named[1]!) ? [named[2]!] : []), ...inAddress, ...inPath, ...[...word.matchAll(/:\/\/[^\s/:@]*:([^\s/@]+)@/g)].map((found) => found[1]!), ...formed];
 }
 /** Those in a command's arguments: named in the word itself, or by the option before it. */
-const keysInArguments = (args: readonly string[]): string[] => args.flatMap((arg, at) => [...keysInWord(arg), ...(/^-+[\w-]+$/.test(args[at - 1] ?? '') && HOLDS_KEY.test(args[at - 1]!) && !/^-|\s/.test(arg) ? [arg] : [])]);
+const keysInArguments = (args: readonly string[], isKey: (word: string) => boolean): string[] => args.flatMap((arg, at) => [...keysInWord(arg, isKey), ...(/^-+[\w-]+$/.test(args[at - 1] ?? '') && HOLDS_KEY.test(args[at - 1]!) && !/^-|\s/.test(arg) ? [arg] : [])]);
 /**
  * Takes the keys a service was given out of a text: a program may print what it was started with. Not the names they
  * are read by (`${NAME}`), nor where a file with one is. `isKey` tells one by its form, whatever it is named.
  */
 export function withoutKeys(settings: ServerSettings, isKey: (word: string) => boolean = () => false): (text: string) => string {
-  const words = 'url' in settings ? [settings.url] : (settings.args ?? []);
   const given =
     'url' in settings
-      ? [...Object.values(settings.headers ?? {}).flatMap((one) => [one, one.replace(/^\w+\s+/, '')]), ...keysInWord(settings.url)]
-      : [...Object.entries(settings.env ?? {}).flatMap(([name, value]) => (HOLDS_KEY.test(name) ? [value] : [])), ...keysInArguments(words)];
-  const formed = words.filter((word) => !/\s|:\/\//.test(word) && isKey(word));
-  const keys = [...new Set([...given, ...formed])].filter((one) => one.length >= 6 && !one.includes('${') && !/^(?:[~.]*\/|[A-Za-z]:\\)/.test(one)).sort((a, b) => b.length - a.length);
+      ? [...Object.values(settings.headers ?? {}).flatMap((one) => [one, one.replace(/^\w+\s+/, '')]), ...keysInWord(settings.url, isKey)]
+      : [...Object.entries(settings.env ?? {}).flatMap(([name, value]) => (HOLDS_KEY.test(name) ? [value] : keysInArguments(value.split(/\s+/), isKey))), ...keysInArguments(settings.args ?? [], isKey)];
+  const keys = [...new Set(given)].filter((one) => one.length >= 6 && !one.includes('${') && !/^(?:[~.]*\/|[A-Za-z]:\\)/.test(one)).sort((a, b) => b.length - a.length);
   return (text) => keys.reduce((rest, key) => rest.replaceAll(key, '•••'), text);
 }
 
@@ -251,7 +260,7 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
   let instructions: string | undefined;
   /** What the life now, or the last one, printed. */
   let printed: () => string = () => '';
-  const clean = withoutKeys(settings);
+  const clean = withoutKeys(settings, setup.isKey);
   const said = (): string => clean(stripVTControlCharacters(printed())).trim();
   let closed = false;
   /** It is to end once nothing is under way, and who is told then. */

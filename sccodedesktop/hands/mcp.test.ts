@@ -2,6 +2,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +16,7 @@ import { lockOf, type Mode } from './lock/lock.ts';
 import { placesFor } from './lock/places.ts';
 import { olderHere } from './encoding.ts';
 import { fenced } from './fence.ts';
-import { connectServer, looksByName, type McpSetup, type Server, type ServerSettings } from './mcp.ts';
+import { connectServer, looksByName, withoutKeys, type McpSetup, type Server, type ServerSettings } from './mcp.ts';
 import { commandPath, lastWords, throughCmd } from './mcp-wire.ts';
 import { takeAway } from './testing.ts';
 
@@ -225,6 +226,16 @@ describe('what a service says of itself', () => {
     expect(broken.server.said()).toBe('line one\nerror: the key ••• is refused\nline three');
     expect(broken.server.why()?.text).toContain('error: the key ••• is refused');
     expect(broken.server.why()?.detail).toBe('error: the key ••• is refused');
+  });
+
+  it('a key is told by its variable’s name, by its form, and by where it stands in an address; other words stay', () => {
+    const drawn = ['a1b2c3d4e5', 'f6a7b8c9d0', 'e1f2'].join('');
+    const isKey = (word: string): boolean => word.startsWith('zz-');
+    const local = withoutKeys({ command: 'x', args: ['--level', 'high'], env: { DB_PASS: 'hunter2-1', GITHUB_PAT: 'mine-1234', PGPWD: 'mine-5678', DATABASE_URL: 'postgres://me:open-sesame@db.example/all', OPTIONS: '--quiet --token=abc-123-x', OTHER: 'zz-by-its-form', LEVEL: 'verbose', PATH: '/usr/local/bin' } }, isKey);
+    expect(local('hunter2-1 mine-1234 mine-5678 open-sesame abc-123-x zz-by-its-form')).toBe('••• ••• ••• ••• ••• •••');
+    expect(local('postgres://me:open-sesame@db.example/all --quiet verbose /usr/local/bin')).toBe('postgres://me:•••@db.example/all --quiet verbose /usr/local/bin');
+    const far = withoutKeys({ url: `https://far.example/s/${drawn}/mcp-server-for-everyone?mode=zz-short` }, isKey);
+    expect(far(`https://far.example/s/${drawn}/mcp-server-for-everyone?mode=zz-short`)).toBe('https://far.example/s/•••/mcp-server-for-everyone?mode=•••');
   });
 });
 
@@ -487,6 +498,48 @@ describe('a remote outside service', () => {
     expect(await gone.server.tools()).toEqual([]);
     expect(gone.server.why()).toMatchObject({ kind: 'status', detail: '404' });
   });
+});
+
+describe.skipIf(process.platform === 'win32')('a remote service whose tool takes longer than Node’s own fetch waits', () => {
+  it('is waited for all the same, before its answer begins and while the answer is silent; only for as long as a call may take', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sccode-mcp-'));
+    made.push(dir);
+    const socket = join(dir, 's');
+    const server = createServer((asked, answer) => {
+      let text = '';
+      asked.on('data', (piece: Buffer) => (text += piece.toString()));
+      asked.on('end', () => {
+        const { id, method } = JSON.parse(text === '' ? '{}' : text) as { id?: number; method?: string };
+        if (id === undefined) return void answer.writeHead(202).end();
+        const said = (result: object): string => JSON.stringify({ jsonrpc: '2.0', id, result });
+        if (method === 'initialize') return void answer.writeHead(200, { 'content-type': 'application/json' }).end(said({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'far', version: '1' } }));
+        if (method === 'tools/list') return void answer.writeHead(200, { 'content-type': 'application/json' }).end(said({ tools: [{ name: 'build', description: 'Builds.', inputSchema: { type: 'object' } }] }));
+        // Nothing for a while, then that it is there, then nothing again, then the answer.
+        setTimeout(() => {
+          answer.writeHead(200, { 'content-type': 'text/event-stream' });
+          answer.write(': there\n\n');
+          setTimeout(() => answer.end(`data: ${said({ content: [{ type: 'text', text: 'built' }] })}\n\n`), 2_500);
+        }, 2_500);
+      });
+    });
+    await new Promise<void>((done) => server.listen(socket, done));
+    // The network's own way, to a socket instead of a port, and with a second where it gives five minutes.
+    await fetch('data:,');
+    const [ways, GLOBAL] = [globalThis as unknown as Record<symbol, object>, Symbol.for('undici.globalDispatcher.1')];
+    const before = ways[GLOBAL]!;
+    const Way = before.constructor as new (options: object) => object;
+    ways[GLOBAL] = new Way({ connect: { socketPath: socket }, headersTimeout: 1_000, bodyTimeout: 1_000 });
+    try {
+      const { tool } = setup('trust', true, {}, {}, { url: 'http://far.example/mcp' });
+      expect(await (await tool('build')).run({}, context().ctx)).toMatchObject({ ok: true, text: from('built') });
+      const short = setup('trust', true, { callMs: 1_000 }, {}, { url: 'http://far.example/mcp' });
+      expect(((await (await short.tool('build')).run({}, context().ctx)) as HandResult).text).toMatch(/no answer/);
+    } finally {
+      ways[GLOBAL] = before;
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+    }
+  }, 30_000);
 });
 
 describe('an event stream as it comes', () => {

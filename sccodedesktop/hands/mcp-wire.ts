@@ -336,6 +336,16 @@ export interface HttpSettings {
   readonly auth?: Auth | undefined;
 }
 
+/** Where `fetch` looks for what sends a request. */
+const GLOBAL = Symbol.for('undici.globalDispatcher.1');
+/**
+ * As every request is sent, but for one thing: Node's `fetch` gives an answer five minutes to begin, and as long between
+ * two pieces of it. A tool may work longer than that and say nothing meanwhile; how long it is given is said by who asks.
+ */
+const UNHURRIED = {
+  dispatcher: { dispatch: (options: object, handler: unknown): boolean => (globalThis as unknown as Record<symbol, { dispatch(options: object, handler: unknown): boolean }>)[GLOBAL]!.dispatch({ ...options, headersTimeout: 0, bodyTimeout: 0 }, handler) },
+} as unknown as RequestInit;
+
 /** Sends with the person's headers and the service's key; asks for a new key once when it is refused. */
 function sender(settings: HttpSettings): (init: RequestInit & { readonly headers: Record<string, string> }, url?: string) => Promise<Response> {
   const own = Object.keys(settings.headers ?? {}).some((name) => name.toLowerCase() === 'authorization');
@@ -343,7 +353,7 @@ function sender(settings: HttpSettings): (init: RequestInit & { readonly headers
     const go = async (fresh: boolean): Promise<Response> => {
       const token = own ? undefined : await settings.auth?.token(fresh);
       try {
-        return await settings.fetch(url, { ...init, headers: { 'user-agent': AGENT, ...init.headers, ...(settings.headers ?? {}), ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) } });
+        return await settings.fetch(url, { ...init, ...UNHURRIED, headers: { 'user-agent': AGENT, ...init.headers, ...(settings.headers ?? {}), ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) } });
       } catch (error) {
         if (init.signal?.aborted === true) throw error;
         const cause = (error as { cause?: { message?: string; code?: string } }).cause;
