@@ -58,7 +58,8 @@ function setup(version: string) {
   made.push(root);
   const places = layOut(version, root);
   const before = answersOf(version, root);
-  let turns = 0;
+  /** The sessions whose turns ended, one by one: a goal in one of them goes on while another is asked. */
+  const ended: string[] = [];
   const host = openHost(
     {
       home: places.home,
@@ -74,13 +75,13 @@ function setup(version: string) {
       pullCatalog: () => Promise.reject(new Error('no network here')),
       now: () => new Date(before.now),
     },
-    (notice) => void (notice.notice === 'turn' && !notice.running && (turns += 1)),
+    (notice) => void (notice.notice === 'turn' && !notice.running && ended.push(notice.session)),
   );
   hosts.push(host);
   let id = 0;
   const ask = async (kind: string, more: Readonly<Record<string, unknown>> = {}): Promise<Response> => host.handle({ id: (id += 1), kind, ...more } as Request);
   const titled = (title: string): string => (before.asked.find((one) => one.kind === 'sessions')!.answer['sessions'] as readonly { readonly id: string; readonly title: string }[]).find((one) => one.title === title)!.id;
-  return { ...places, ask, before, titled, turns: () => turns };
+  return { ...places, ask, before, titled, turns: (session: string) => ended.filter((one) => one === session).length };
 }
 
 describe.each(VERSIONS)('a home that %s left', (version) => {
@@ -102,9 +103,9 @@ describe.each(VERSIONS)('a home that %s left', (version) => {
     expect([existsSync(join(shop, 'list.md')), existsSync(join(shop, 'made.txt')), readFileSync(join(shop, 'readme.md'), 'utf8')]).toEqual([false, false, '# 商店\n']);
     for (const session of [main, cut, waiting]) {
       await ask('open', { session });
-      const had = turns();
+      const had = turns(session);
       expect(await ask('send', { session, text: '继续' })).toMatchObject({ ok: true });
-      expect(await until(() => turns() > had)).toBe(true);
+      expect(await until(() => turns(session) > had)).toBe(true);
       const { lines } = readRecord(sessionFolder(openHome(home, ''), session));
       expect(lines.findLast((one) => one.kind === 'turn-end')).toMatchObject({ reason: 'done' });
       expect(check(lines).broken).toEqual([]);
