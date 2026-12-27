@@ -192,9 +192,11 @@ export function working({ home, project, confinement, env }: Parts, connections:
       const results = session.lines().slice(before).flatMap((line) => (line.kind === 'result' && /^c\d+\.\d+$/.test(line.call) ? [line] : []));
       if (results.length !== 1) throw new Error(`${String(results.length)} results of one command`);
       const { ok, text, parts = [] } = results[0]!;
+      const words = text ?? parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
       return {
-        ok,
-        text: text ?? parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'),
+        // One that went on in the background has not been answered.
+        ok: ok && !/^\(still running after /m.test(words),
+        text: words,
         pictures: parts.flatMap((part) => (part.type === 'image' ? [join(session.folder.files, basename(part.path))] : [])),
       };
     },
@@ -256,6 +258,15 @@ export function whoListens(ports: readonly number[]): string {
   return all.text.split(/\r?\n/).filter((line) => ports.some((port) => new RegExp(`:${String(port)}\\s`).test(line)) && !/ESTABLISHED|TIME_WAIT/.test(line)).join('\n');
 }
 
+/** What a command that went on in the background printed in the end. */
+export async function inTheEnd({ text }: Ran, ms: number, last = /\S/): Promise<string> {
+  const file = /whole output is in (.+?\.txt)/.exec(text)?.[1];
+  if (file === undefined) return text;
+  const printed = (): string => (existsSync(file) ? readFileSync(file, 'utf8').trim() : '');
+  const took = await until(() => last.test(printed()), ms);
+  return `${took === undefined ? `not over ${String(ms / 1000)} s later` : `${took} later`}:\n${printed()}`;
+}
+
 /** Looks again until it is so; how long that took, or undefined when it never was. */
 export async function until(is: () => boolean | Promise<boolean>, ms: number, every = 500): Promise<string | undefined> {
   for (const began = Date.now(); Date.now() - began < ms; await pause(every)) if (await is()) return seconds(began);
@@ -293,6 +304,8 @@ export function madeSince(since: number, user = homedir()): string {
   return [...made].sort().slice(0, 60).join('\n');
 }
 
+/** The programs whose refusals are told of: many of the system's own live in sandboxes too. */
+const OURS = /^(?:uvx?|python[\d.]*|blender|godot|git|curl|node|bash|z?sh|ditto|install_name_tool)\b/i;
 /** What the sandbox refused since then: macOS keeps an account of it. */
 export function refusedSince(since: number): string {
   if (!MAC) return '(no account of it is kept on this system)';
@@ -300,9 +313,20 @@ export function refusedSince(since: number): string {
   const two = (n: number): string => String(n).padStart(2, '0');
   const start = `${String(at.getFullYear())}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
   const { text } = ran(['sudo', '-n', 'log', 'show', '--start', start, '--style', 'compact', '--predicate', 'eventMessage CONTAINS "deny("'], { ms: 90_000 });
-  const lines = [...text.matchAll(/Sandbox: (.+?)\(\d+\) (deny\(\d+\) .+)/g)].map(([, program, what]) => `${program!}: ${what!}`);
+  // What is tried when the sandbox itself is looked at (`sccode-lock-`) is refused on purpose.
+  const lines = [...text.matchAll(/Sandbox: (.+?)\(\d+\) (deny\(\d+\) .+)/g)].filter(([, program, what]) => OURS.test(program!) && !what!.includes('sccode-lock-')).map(([, program, what]) => `${program!}: ${what!}`);
   return [...new Set(lines)].slice(0, 40).join('\n');
 }
+
+/** What Windows noted of programs that crashed since then: which, in which of their parts, and how. */
+export function crashedSince(since: number): string {
+  if (!WINDOWS) return '(not asked on this system)';
+  return ran(['powershell', '-NoProfile', '-Command', `Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting'; StartTime = [DateTimeOffset]::FromUnixTimeMilliseconds(${String(since)}).LocalDateTime } -ErrorAction SilentlyContinue | Select-Object -First 4 | ForEach-Object { $_.Message }`], { ms: 60_000 }).text;
+}
+
+/** The processes whose command line is about it, with what started each. */
+export const programsOf = (about: RegExp): string =>
+  ran(WINDOWS ? ['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine }"] : ['ps', '-axww', '-o', 'pid,ppid,args']).text.split(/\r?\n/).filter((line) => about.test(line)).map((line) => line.slice(0, 400)).join('\n');
 
 /** A picture of the whole screen, for what a program shows when it does not answer. */
 export function pictured(to: string): string {

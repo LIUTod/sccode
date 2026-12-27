@@ -1,11 +1,12 @@
 /** Blender: the add-on brought and installed as `facts` has it, Blender behind the scenes and with its window, and the tools that start it themselves. */
 
+import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { presetOf } from '../presets.ts';
-import { again, bring, calling, listens, LINUX, MAC, madeSince, opened, pause, pictured, ran, refusedSince, unpack, until, whoListens, WINDOWS, working, type Opened, type Ran, type Stage, type Tried } from './kit.ts';
+import { again, bring, calling, inTheEnd, listens, LINUX, MAC, madeSince, opened, pause, pictured, programsOf, ran, refusedSince, unpack, until, whoListens, WINDOWS, working, type Opened, type Ran, type Stage, type Tried } from './kit.ts';
 
 const PORT = 9876;
 const MIRRORS = ['https://download.blender.org/release', 'https://mirrors.dotsrc.org/blender/release', 'https://mirror.clarkson.edu/blender/release'];
@@ -89,7 +90,7 @@ async function tries(stage: Stage, program: string): Promise<void> {
     report.saw('Made in the person\'s folder', madeSince(since));
     const listed = ran([program, '--command', 'extension', 'list'], { env });
     report.saw('extension list', listed.text);
-    report.holds('extension list has mcp 1.0.3', /\bmcp\b/.test(listed.text));
+    report.holds('extension list has mcp', /\bmcp \[installed\]/.test(listed.text));
     const saved = ran([program, '--background', '--python-expr', `import bpy; bpy.ops.wm.save_as_mainfile(filepath="${file}")`], { env });
     report.saw('A file to work in', saved.text, 800);
     report.holds('a file to work in', existsSync(file));
@@ -109,11 +110,11 @@ async function tries(stage: Stage, program: string): Promise<void> {
       const tested = await call('test', { name: 'blender' });
       report.saw('service.test', tested.text);
       report.holds(`${name}: service.test is answered by Blender`, tested.ok && /get_objects_summary.*was answered/.test(tested.text));
-      if (!WINDOWS) report.saw('Its programs', ran(['ps', '-axww', '-o', 'pid,ppid,args']).text.split('\n').filter((line) => /blender-mcp|sandbox-exec|bwrap/.test(line)).map((line) => line.slice(0, 260)).join('\n'));
       const listed = await agent.run('sccode list mcp.blender');
       report.saw('sccode list mcp.blender', listed.text, 1500);
       const before = await again(() => agent.run(summary), 90_000);
       report.saw(`Read (${before.took})`, before.text);
+      report.saw('The programs of the service', programsOf(/blender-mcp/));
       const changed = await agent.run(python(ADD));
       report.saw('Changed', changed.text);
       const after = await agent.run(summary);
@@ -164,15 +165,18 @@ async function tries(stage: Stage, program: string): Promise<void> {
 
   await report.step('Online access allowed while the window is open', async () => {
     const allow = join(work, 'allow.py');
-    writeFileSync(allow, 'import bpy\n\ndef allow():\n    bpy.context.preferences.system.use_online_access = True\n    print("online access is allowed from here on", flush=True)\n\nbpy.app.timers.register(allow, first_interval=10)\n');
+    // Allowed after 10 s, and the add-on's own button pressed 30 s later.
+    writeFileSync(allow, 'import bpy\n\ndef allow():\n    bpy.context.preferences.system.use_online_access = True\n    print("online access is allowed from here on", flush=True)\n    bpy.app.timers.register(press, first_interval=30)\n\ndef press():\n    print("pressed:", bpy.ops.blmcp.server_start(), flush=True)\n\nbpy.app.timers.register(allow, first_interval=10)\n');
     const one = open('allowed-later', [...size, file, '--python', allow], drawn);
     try {
-      const said = await until(() => one.gone() !== undefined || one.printed().includes('allowed from here on'), 90_000);
-      const before = await listens(PORT);
-      const took = await until(() => listens(PORT), 30_000);
-      report.saw('What came of it', `allowed after ${said ?? 'never'}; listening just then: ${String(before)}; afterwards: ${took ?? 'not within 30 s'}`);
+      const allowed = await until(() => one.gone() !== undefined || one.printed().includes('allowed from here on'), 90_000);
+      const before = await until(() => listens(PORT), 25_000);
+      const pressed = await until(() => one.gone() !== undefined || one.printed().includes('pressed:'), 60_000);
+      const after = await until(() => listens(PORT), 15_000);
+      report.saw('What came of it', `allowed: ${allowed ?? 'never'}; listens by itself: ${before ?? 'not within 25 s'}; pressed: ${pressed ?? 'never'}; listens then: ${after ?? 'not within 15 s'}`);
       report.saw('Blender printed', one.printed());
-      report.holds('the window stays open, and it is seen whether the add-on begins to listen', said !== undefined && one.gone() === undefined);
+      report.holds('allowed while Blender is open, the add-on does not listen by itself', one.gone() === undefined && allowed !== undefined && before === undefined);
+      report.holds('and does once its button is pressed', pressed !== undefined && after !== undefined);
     } finally {
       await one.close();
     }
@@ -191,6 +195,41 @@ async function tries(stage: Stage, program: string): Promise<void> {
     }
   });
 
+  /**
+   * The service gives the Blender it starts its own stdin. On Windows a program that looks at such a pipe waits for as
+   * long as another reads from it. If that is what keeps it, it goes on as soon as the service is sent anything, and
+   * it does not start either under a program that is no service.
+   */
+  const waitsForStdin = async (): Promise<void> => {
+    const look = calling('mcp.blender.get_blendfile_summary_datablocks_for_cli', { blend_file: file });
+    const other = calling('mcp.blender.search_manual_docs', { query: 'cube', max_results: 1 });
+    const both = await agent.run(`began=$(date +%s); (${look} > looked.txt 2>&1; echo "answered after $(($(date +%s) - began)) s" > when.txt) & sleep 20; ls when.txt; ${other} > other.txt 2>&1; echo "the other after $(($(date +%s) - began)) s"; wait; cat when.txt; head -c 400 looked.txt`);
+    report.saw('Asked, and the service sent another call after 20 s', both.text);
+    if (!both.ok) report.saw('What it said in the end', await inTheEnd(both, 90_000, /^answered after/m));
+    const script = join(work, 'stdin.py');
+    writeFileSync(script, `import os, subprocess, sys, threading, time
+threading.Thread(target=sys.stdin.buffer.readline, daemon=True).start()
+time.sleep(1)
+for name, stdin in (("a stdin of its own", subprocess.DEVNULL), ("the stdin that is being read", None)):
+    began = time.time()
+    try:
+        how = "exit code " + str(subprocess.run([sys.argv[1], "--background", "--version"], stdin=stdin, capture_output=True, timeout=40).returncode)
+    except subprocess.TimeoutExpired:
+        how = "not over"
+    print(name + ": " + how + " after " + str(round(time.time() - began, 1)) + " s", flush=True)
+os._exit(0)
+`);
+    const child = spawn('uv', ['run', '--no-project', 'python', script, program], { cwd: work, env: env as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    let printed = '';
+    let over = false;
+    for (const from of [child.stdout, child.stderr]) from.on('data', (chunk: Buffer) => (printed += chunk.toString('utf8')));
+    child.on('error', (error) => ([printed, over] = [printed + error.message, true]));
+    child.on('exit', () => (over = true));
+    await until(() => over, 120_000);
+    if (!over) ran(['taskkill', '/PID', String(child.pid), '/T', '/F']);
+    report.saw('Blender started by a program whose stdin is read, with', printed);
+  };
+
   await report.step('The tools that start Blender themselves', async () => {
     const look = calling('mcp.blender.get_blendfile_summary_datablocks_for_cli', { blend_file: file });
     const run = python('import bpy\nresult = {"objects": len(bpy.data.objects), "version": bpy.app.version_string}', 'execute_blender_code_for_cli', { blend_file: file });
@@ -205,10 +244,19 @@ async function tries(stage: Stage, program: string): Promise<void> {
       looked = await again(() => agent.run(look), 90_000);
       report.saw('With BLENDER_PATH', looked.text);
     }
-    report.holds('a file is looked into with Blender closed', looked.ok);
+    report.holds('a file is looked into with Blender closed', looked.ok && looked.text.includes('datablock_counts'));
+    if (WINDOWS && !looked.ok) {
+      report.saw('Its programs', programsOf(/blender-mcp|blender\.exe/));
+      report.saw('What it said in the end', await inTheEnd(looked, 60_000));
+      await waitsForStdin();
+    }
     const done = await agent.run(run);
     report.saw('Code run in it', done.text);
     report.holds('code is run in a file with Blender closed', done.ok && done.text.includes('version'));
+    if (!done.ok) report.saw('What it said in the end', await inTheEnd(done, 60_000));
+    const itself = await agent.run(`${its} --background "${file}" --python-expr 'import bpy; print("objects:", len(bpy.data.objects))'`);
+    report.saw('The same by its own command line', itself.text, 800);
+    report.holds('its own command line does the same from a command', itself.ok && /objects: \d/.test(itself.text));
     report.saw('Refused by the sandbox', refusedSince(since));
   });
   await agent.close();

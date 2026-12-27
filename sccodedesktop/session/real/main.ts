@@ -6,7 +6,7 @@
  *   node session/real/main.ts <blender|godot> [newest|oldest]
  */
 
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, symlinkSync } from 'node:fs';
 import { homedir, release, tmpdir, version } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,7 +16,7 @@ import { openHome } from '@sccode/home/store';
 import { presetOf } from '../presets.ts';
 import { blender } from './blender.ts';
 import { godot } from './godot.ts';
-import { bring, handsOn, LINUX, MAC, madeSince, must, openReport, ran, refusedSince, unpack, WINDOWS, withPath, type Parts, type Stage, type Tried } from './kit.ts';
+import { bring, handsOn, LINUX, MAC, madeSince, must, openReport, pause, programsOf, ran, refusedSince, unpack, WINDOWS, withPath, type Parts, type Stage, type Tried } from './kit.ts';
 
 const TRIED: Readonly<Record<string, Tried>> = { blender, godot };
 
@@ -59,8 +59,8 @@ async function main(): Promise<boolean> {
   const keep = process.env['PRESETS_KEEP'] ?? join(work, 'keep');
   const [project, bin, empty] = [join(work, 'project'), join(homedir(), '.local', 'bin'), join(work, 'empty')];
   for (const folder of [keep, project, bin, empty]) mkdirSync(folder, { recursive: true });
-  // What shuts commands in on Linux is found on the PATH as well, and is no part of what is missing.
-  if (LINUX) symlinkSync(must(['which', 'bwrap']).trim(), join(empty, 'bwrap'));
+  // What every system has is no part of what is missing: what shuts commands in on Linux, and what a Python program is started with.
+  for (const one of WINDOWS ? [] : ['dirname', 'realpath', ...(LINUX ? ['bwrap'] : [])]) symlinkSync(must(['which', one]).trim(), join(empty, one));
   must(['git', 'init', '--quiet', project]);
   const confinement = findConfinement();
   const own: Environment = { ...process.env };
@@ -76,6 +76,7 @@ async function main(): Promise<boolean> {
     report.saw('Programs', programs.join('\n'));
     report.saw('Folders', [...folders, `umask ${process.umask().toString(8)}`].join('\n'));
     report.saw('Variables', ['HOME', 'USERPROFILE', 'SHELL', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR', 'DISPLAY', 'LANG'].map((one) => `${one}=${own[one] ?? ''}`).join('\n'));
+    if (WINDOWS) report.saw('How it writes the names of these', Object.keys(own).filter((one) => /^(?:programfiles|appdata|localappdata|path)$/i.test(one)).join('\n'));
     report.saw('Sandbox', `${confinement.kind}${confinement.why === undefined ? '' : `: ${confinement.why}`}`);
     report.holds(WINDOWS ? 'there is no sandbox on Windows' : 'commands are shut in', confinement.working !== WINDOWS);
   });
@@ -132,6 +133,11 @@ async function main(): Promise<boolean> {
 
   if (program !== undefined) await tried.tries(stage, program);
   connections.close();
+  await report.step('What is left once all of it is closed', async () => {
+    await pause(5000);
+    report.saw('Programs of the service', programsOf(/blender-mcp|godot-ai|godot_ai/));
+    report.saw('In the temporary folder', readdirSync(tmpdir()).filter((one) => one.startsWith('sccode-')).join('\n'));
+  });
   return report.end();
 }
 
