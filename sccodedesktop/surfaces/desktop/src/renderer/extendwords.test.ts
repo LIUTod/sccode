@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ServiceView, SkillView } from '@sccode/session/protocol';
 
-import { notKeptWords, refusedWords, restOfTools, serviceLine, skillLine, startsOf, tail, whyWords } from './extendwords.ts';
+import { notKeptWords, refusedWords, serviceLine, skillLine, startsOf, tail, whyWords } from './extendwords.ts';
 
 const service = (more: Partial<ServiceView>): ServiceView => ({ name: 'tracker', line: 'npx -y tracker-mcp', command: { command: 'npx', args: '-y tracker-mcp' }, keys: [], state: 'idle', ...more });
 const tool = (name: string, may: 'free' | 'asks' | 'allowed' | 'never' = 'free') => ({ name, description: '', may });
@@ -52,11 +52,6 @@ describe('an outside service in a line', () => {
     expect(refusedWords({ kind: 'unreachable', detail: 'something else' })).toContain('something else');
   });
 
-  it('the tools not shown, counted by how they are asked about', () => {
-    expect(restOfTools([tool('a'), tool('b'), tool('c', 'asks')])).toBe('另有 3 个工具：2 个只读，1 个需要批准');
-    expect(restOfTools([tool('a', 'allowed'), tool('b', 'never')])).toBe('另有 2 个工具：1 个已允许，1 个已禁止');
-  });
-
   it('what a project’s file would start, a line each, in the window’s words', () => {
     expect(startsOf('tracker: npx -y tracker-mcp (reads TOKEN, KEY from the environment)\ndocs: https://docs.example/mcp')).toBe('tracker: npx -y tracker-mcp（读取环境变量 TOKEN, KEY）\ndocs: https://docs.example/mcp');
     expect(startsOf('a: x (sets NODE_OPTIONS)\nb: y (sets KEY; reads TOKEN from the environment)')).toBe('a: x（设置环境变量 NODE_OPTIONS）\nb: y（设置环境变量 KEY；读取环境变量 TOKEN）');
@@ -83,8 +78,7 @@ describe('an outside service in a line', () => {
 
 describe('a skill in a line', () => {
   const skill = (more: Partial<SkillView>): SkillView => ({ name: 'release-notes', description: '根据提交记录整理版本说明', path: '/h/skills/release-notes/SKILL.md', folder: '/h/skills/release-notes', place: 'home', where: 'skills/release-notes/', ...more });
-  it('what it is for; turned off, covered, or why it cannot be used, first; where it is, of a shared one', () => {
-    expect(skillLine(skill({ place: 'shared', where: '~/.agents/skills/release-notes/' }))).toBe('根据提交记录整理版本说明 · ~/.agents/skills/release-notes/');
+  it('what it is for; turned off, covered, or why it cannot be used, first', () => {
     expect(skillLine(skill({}))).toBe('根据提交记录整理版本说明');
     expect(skillLine(skill({ off: '2026-12-22' }))).toBe('已停用 · 根据提交记录整理版本说明');
     const harm = { id: 'a', at: '2026-12-22', skill: 'release-notes', used: { turns: 9, undone: 4, stopped: 0, corrected: 0, bad: 4 }, others: { turns: 40, undone: 2, stopped: 0, corrected: 0, bad: 2 }, against: [] };

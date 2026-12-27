@@ -1,250 +1,253 @@
 /**
- * The MCP servers: how each stands and what its tools may do, tried, signed in to, turned off; the project's own apart,
- * which start only after the person's yes.
+ * The MCP servers: they hang on sccode, each by a line that says how it stands; the project's own apart, which start
+ * only after the person's yes. The one that is chosen: how it stands, what its tools may do, tried, signed in to,
+ * turned off, written anew.
  */
 
-import { memo, useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
-import type { ServiceList, ServiceTool, ServiceView } from '@sccode/session/protocol';
+import type { ServiceList as List, ServiceTool, ServiceView } from '@sccode/session/protocol';
 
+import { BrandMark } from '../brand.tsx';
 import { Switch, Waiting } from '../controls.tsx';
-import { approveProject, extending, removeService, saveService, signIn, signOut, stopService, testService, turnService } from '../extending.ts';
-import { mayWords, projectProblem, restOfTools, serviceLine, startsOf } from '../extendwords.ts';
-import { Confirm } from '../floating.tsx';
+import { approveProject, extending, keyOf, removeService, saveService, signIn, signOut, stopService, testService, turnService } from '../extending.ts';
+import { projectProblem, serviceLine, startsOf } from '../extendwords.ts';
+import type { MenuItem } from '../floating.tsx';
 import { t } from '../i18n.ts';
-import { Icon } from '../icons.tsx';
-import { MidPath } from '../midpath.tsx';
+import type { IconName } from '../icons.tsx';
 import { causeOf } from '../problems.ts';
-import { Part } from '../sections.tsx';
+import { lookOf, shortLine, type Look } from '../servicechain.ts';
 import { stamp } from '../when.ts';
 import { folderName } from '../workbench.tsx';
+import { byArrows } from './byarrows.ts';
+import { Cap, Facts, Head, Row, Tile } from './extendparts.tsx';
 import { ServiceForm } from './serviceform.tsx';
 
-export function ServicesPage() {
+const iconOf = (service: ServiceView): IconName => (service.address === undefined ? 'terminal' : 'cloud');
+
+/** The server that is shown: the one chosen, else the first there is. */
+function useShown(list: List | undefined): ServiceView | undefined {
+  const server = extending.use((now) => now.server);
+  if (list === undefined) return undefined;
+  return list.services.find((one) => keyOf(one) === server) ?? list.services.find((one) => one.project !== true) ?? list.services[0];
+}
+
+// ---------- the list
+
+/** The line from the trunk to one of them; `last`: the trunk ends there. */
+const Branch = ({ look, last }: { readonly look: Look; readonly last: boolean }) => (
+  <svg className="ext-branch" aria-hidden="true">
+    <path className="trunk" d={last ? 'M24 -8V14' : 'M24 -8V48'} />
+    <path className="arm" d={look === 'bad' ? 'M24 14a10 10 0 0010 10M43 24h5' : 'M24 14a10 10 0 0010 10h14'} />
+    {look === 'live' ? <path className="run" pathLength={100} d="M24 -8V14a10 10 0 0010 10h14" /> : null}
+  </svg>
+);
+
+const TONE: Readonly<Partial<Record<Look, 'bad' | 'wait' | 'live'>>> = { bad: 'bad', wait: 'wait', live: 'live' };
+
+export function ServiceList() {
   const list = extending.use((now) => now.services);
-  const [open, setOpen] = useState<string | undefined>();
-  if (list === undefined)
-    return (
-      <div className="late">
-        <Waiting />
+  const project = extending.use((now) => now.project);
+  const adding = extending.use((now) => now.adding);
+  const shown = useShown(list);
+  if (list === undefined) return <div className="ext-list late"><Waiting /></div>;
+  const [own, theirs] = [list.services.filter((one) => one.project !== true), list.services.filter((one) => one.project === true)];
+  const rows = (services: readonly ServiceView[], more: boolean): ReactNode =>
+    services.map((service, at) => {
+      const look = lookOf(service);
+      return (
+        <li key={keyOf(service)} data-look={look}>
+          <Branch look={look} last={!more && at === services.length - 1} />
+          <Row on={!adding && shown === service} off={look === 'off'} name={service.name} words={shortLine(service)} look={TONE[look]} tile={<Tile icon={iconOf(service)} />} data={{ 'data-service': service.name }} onPick={() => extending.set({ server: keyOf(service), adding: false })} />
+        </li>
+      );
+    });
+  const good = list.services.filter((one) => ['ok', 'live'].includes(lookOf(one))).length;
+  const problem = list.project === undefined ? undefined : projectProblem(list.project);
+  return (
+    <div className="ext-list" onKeyDown={byArrows}>
+      <div className="ext-root">
+        <span className="ext-tile mark">
+          <BrandMark className="mark" />
+        </span>
+        <span className="text">
+          <b>sccode</b>
+          <small>{list.services.length === 0 ? t('暂无 MCP 服务') : t('{n} 个服务 · {good} 个可用', { n: list.services.length, good })}</small>
+        </span>
       </div>
-    );
-  const rows = (project: boolean): ReactNode => {
-    const services = list.services.filter((service) => (service.project === true) === project);
-    if (services.length === 0) return null;
-    return (
-      <ul className="ext-list">
-        {services.map((service) => {
-          const key = keyOf(service);
-          return <ServiceRow key={key} service={service} confined={list.confined} open={open === key} onOpen={setOpen} />;
-        })}
+      <ul className="ext-tree">
+        {rows(own, theirs.length > 0)}
+        {theirs.length === 0 ? null : (
+          <li className="ext-parted">
+            <svg className="ext-branch" aria-hidden="true">
+              <path className="trunk" d="M24 -8V48" />
+            </svg>
+            <Cap name={project === undefined ? t('项目') : t('项目 · {name}', { name: folderName(project) })} note={t('来自项目的 .mcp.json')} />
+          </li>
+        )}
+        {rows(theirs, false)}
       </ul>
-    );
-  };
-  const own = rows(false);
-  return (
-    <>
-      {list.problem === undefined ? null : (
-        <div className="ext-card" role="alert">
-          <p className="why bad">{t('mcp.json 无法读取，MCP 服务未启用：{why}', { why: causeOf(list.problem) })}</p>
-        </div>
-      )}
-      {list.project === undefined ? null : <OfProject list={list}>{rows(true)}</OfProject>}
-      {own === null ? (
-        list.project === undefined && list.problem === undefined ? (
-          <div className="page-none">
-            <p>{t('暂无 MCP 服务。MCP 服务为 Agent 接入其他工具和数据。')}</p>
-          </div>
-        ) : null
-      ) : (
-        <Part name={t('个人服务')} count={list.services.filter((service) => service.project !== true).length} note={t('用于所有项目')}>
-          {own}
-        </Part>
-      )}
-    </>
-  );
-}
-const keyOf = (service: ServiceView): string => `${service.project === true ? 'project' : 'own'}/${service.name}`;
-
-/** What the project's own file names, and the person's say on it. */
-function OfProject({ list, children }: { readonly list: ServiceList; readonly children: ReactNode }) {
-  const path = extending.use((now) => now.project);
-  const project = list.project!;
-  const problem = projectProblem(project);
-  const said = project.said === 'yes' || project.said === 'no' ? project.said : undefined;
-  return (
-    <Part
-      name={path === undefined ? t('项目服务') : t('项目服务 · {name}', { name: folderName(path) })}
-      count={list.services.filter((service) => service.project === true).length}
-      note={problem !== undefined || said === undefined ? t('来自项目的 .mcp.json') : said === 'yes' ? t('来自项目的 .mcp.json · 已批准') : t('来自项目的 .mcp.json · 已拒绝')}
-      side={
-        problem !== undefined || said === undefined ? null : (
-          <button type="button" className="btn quiet small" data-act="project-say" onClick={() => void approveProject(said === 'no')}>
-            {said === 'yes' ? t('撤销批准') : t('批准')}
-          </button>
-        )
-      }
-    >
-      {problem !== undefined ? (
-        <p className="why bad ext-asks">{problem}</p>
-      ) : said !== undefined ? null : (
-        <div className="ext-asks" role="group" aria-label={t('批准项目的 MCP 服务')} data-act="project">
-          <p className="why">{project.said === 'changed' ? t('文件已更改，需重新批准。批准后，Agent 调用时启动以下命令或连接以下地址。') : t('批准后，Agent 调用时启动以下命令或连接以下地址。文件更改后需重新批准。')}</p>
-          <pre className="well-text">{startsOf(project.starts)}</pre>
-          <div className="row">
-            <button type="button" className="btn quiet small" onClick={() => void approveProject(false)}>
-              {t('拒绝')}
-            </button>
-            <button type="button" className="btn primary small" onClick={() => void approveProject(true)}>
-              {t('批准')}
-            </button>
-          </div>
-        </div>
-      )}
-      {children}
-    </Part>
+      {problem === undefined ? null : <p className="ext-note bad">{problem}</p>}
+    </div>
   );
 }
 
-/** Before how it stands: grey while not started yet; none for one not in use. */
-const DOT: Readonly<Partial<Record<ServiceView['state'], string>>> = { idle: 'unknown', connected: 'ok', ready: 'ok', failed: 'bad', 'sign-in': 'waiting still', asks: 'waiting still', starting: 'running', 'signing-in': 'running' };
+// ---------- the one that is chosen
 
-const ServiceRow = memo(function ServiceRow({ service, confined, open, onOpen }: { readonly service: ServiceView; readonly confined: boolean; readonly open: boolean; readonly onOpen: (key: string | undefined) => void }) {
-  const id = useId();
-  const { name, state } = service;
-  const line = serviceLine(service, confined);
-  const dot = service.covered === true ? undefined : DOT[state];
-  const off = state === 'off' || state === 'refused' || service.covered === true;
-  return (
-    <li className={`${open ? 'open' : ''}${off ? ' off' : ''}`} data-service={name}>
-      <div className="line">
-        <button type="button" className="ext-row" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => onOpen(open ? undefined : keyOf(service))}>
-          <span className="text">
-            <span className="name">
-              {name}
-              {service.line === '' ? null : <span className="kind">{service.address === undefined ? t('本地命令') : t('远程地址')}</span>}
-            </span>
-            <span className={`why${state === 'failed' ? ' bad' : ''}`} title={line}>
-              {dot === undefined ? null : <i className={`dot ${dot}`} />}
-              {line}
-            </span>
-          </span>
-          <Icon name="right" />
-        </button>
-        {state === 'sign-in' && !open ? (
-          <button type="button" className="btn quiet small" data-act="sign-in" onClick={() => void signIn(service)}>
-            {t('登录')}
-          </button>
-        ) : null}
-        {service.line === '' || service.covered === true || state === 'asks' || state === 'refused' ? null : <Switch label={t('启用 {name}', { name })} on={state !== 'off'} onChange={(on) => void turnService(service, on)} />}
-      </div>
-      {open ? <ServiceOpen id={id} service={service} confined={confined} onDone={() => onOpen(undefined)} /> : null}
-    </li>
-  );
-});
-
-function ServiceOpen({ id, service, confined, onDone }: { readonly id: string; readonly service: ServiceView; readonly confined: boolean; readonly onDone: () => void }) {
-  const [editing, setEditing] = useState(false);
-  const [asked, setAsked] = useState<Element | undefined>();
-  const { name, state, keys } = service;
-  if (editing) {
+/** What is chosen, at the right; first of all, that the file they are written in cannot be read. */
+export function ServiceShown() {
+  const list = extending.use((now) => now.services);
+  const shown = useShown(list);
+  if (list === undefined) return null;
+  if (list.problem !== undefined && shown?.project !== true) {
     return (
-      <div className="indent" id={id}>
-        <ServiceForm service={service} confined={confined} onSave={(_name, edit) => saveService(name, edit, false)} onDone={() => setEditing(false)} />
+      <div className="ext-one">
+        <Head tile={<Tile icon="plug" />} name="mcp.json" words={t('无法读取，其中的服务未启用')} dot="bad" />
+        <div className="ext-page">
+          <p className="bad" role="alert">{causeOf(list.problem)}</p>
+        </div>
       </div>
     );
   }
+  return shown === undefined ? null : <ServicePage key={keyOf(shown)} service={shown} list={list} />;
+}
+
+/** Before how it stands: none while it was not started yet, or is not in use. */
+const DOT: Readonly<Record<Look, string | undefined>> = { ok: 'ok', live: 'running', bad: 'bad', wait: 'waiting still', off: undefined, rest: undefined };
+
+function ServicePage({ service, list }: { readonly service: ServiceView; readonly list: List }) {
+  const [editing, setEditing] = useState(false);
+  const { name, state, keys, command, address } = service;
   const own = service.project !== true;
+  const written = service.line !== '';
   const busy = state === 'starting' || state === 'signing-in';
-  const usable = state !== 'asks' && state !== 'refused' && service.line !== '' && service.covered !== true;
+  const usable = written && service.covered !== true && state !== 'asks' && state !== 'refused';
+  const items: readonly MenuItem[] = [
+    ...(own && written ? [{ id: 'edit', icon: 'rename', name: t('编辑'), run: () => setEditing(true) } satisfies MenuItem] : []),
+    ...(service.signedIn === undefined || busy ? [] : [{ id: 'sign-out', icon: 'export', name: t('退出登录'), run: () => void signOut(service) } satisfies MenuItem]),
+    ...(own || list.project?.said !== 'yes' ? [] : [{ id: 'project-say', icon: 'undo', name: t('撤销批准'), hint: t('项目的 .mcp.json 中的服务都将停止使用'), run: () => void approveProject(false) } satisfies MenuItem]),
+  ];
   return (
-    <div className="indent" id={id}>
-      {service.line === '' ? null : (
-        <div className="file-head">
-          <MidPath className="path" path={service.line} />
-          <span className="spacer" />
-          <span className="calls">
-            {t('代码中调用')} <code>{`mcp.${service.called ?? name}.*`}</code>
-          </span>
-        </div>
-      )}
-      {keys.length === 0 ? null : <div className="file-head">{service.address === undefined ? t('环境变量 {names}', { names: keys.map((key) => key.name).join(', ') }) : t('请求头 {names}', { names: keys.map((key) => key.name).join(', ') })}</div>}
-      {service.signedIn === undefined ? null : <div className="file-head">{t('{date} 登录', { date: stamp(service.signedIn) })}</div>}
-      <Tools tools={service.tools ?? []} />
-      <div className="row start">
-        {state === 'sign-in' ? (
-          <button type="button" className="btn primary small" data-act="sign-in" onClick={() => void signIn(service)}>
-            {t('登录')}
-          </button>
-        ) : null}
-        {!usable ? null : busy ? (
-          <button type="button" className="btn quiet small" onClick={() => void stopService(service)}>
-            {t('停止')}
-          </button>
-        ) : state === 'off' ? null : (
-          <button type="button" className="btn quiet small" data-act="test" onClick={() => void testService(service)}>
-            {t('测试连接')}
-          </button>
+    <div className="ext-one" data-of={name}>
+      <Head
+        tile={<Tile icon={iconOf(service)} />}
+        name={name}
+        words={serviceLine(service, list.confined)}
+        dot={DOT[lookOf(service)]}
+        side={
+          <>
+            {state === 'sign-in' ? (
+              <button type="button" className="btn primary" data-act="sign-in" onClick={() => void signIn(service)}>
+                {t('登录')}
+              </button>
+            ) : null}
+            {!usable || state === 'off' || editing ? null : busy ? (
+              <button type="button" className="btn quiet" data-act="stop" onClick={() => void stopService(service)}>
+                {t('停止')}
+              </button>
+            ) : (
+              <button type="button" className="btn quiet" data-act="test" onClick={() => void testService(service)}>
+                {t('测试连接')}
+              </button>
+            )}
+            {usable ? <Switch label={t('启用 {name}', { name })} on={state !== 'off'} onChange={(on) => void turnService(service, on)} /> : null}
+          </>
+        }
+        items={items}
+        remove={!own ? undefined : { title: t('移除 {name}', { name }), text: t('服务的配置、密钥和登录信息将从本机删除，无法恢复。'), yes: t('移除'), run: () => void removeService(service) }}
+      />
+      <div className="ext-page">
+        {editing ? (
+          <ServiceForm service={service} confined={list.confined} onSave={(_name, edit) => saveService(name, edit, false)} onDone={() => setEditing(false)} />
+        ) : (
+          <>
+            {state === 'asks' || state === 'refused' ? <Approval project={list.project!} /> : null}
+            <Tools tools={service.tools ?? []} />
+            {!written ? null : (
+              <Facts
+                rows={[
+                  own ? undefined : [t('来自'), t('项目的 .mcp.json')],
+                  [address === undefined ? t('命令') : t('地址'), <code>{service.line}</code>],
+                  command?.cwd === undefined ? undefined : [t('工作目录'), <code>{command.cwd}</code>],
+                  command?.writes === undefined ? undefined : [t('可写入'), <code>{command.writes.join(', ')}</code>],
+                  keys.length === 0 ? undefined : [address === undefined ? t('环境变量') : t('请求头'), <code>{keys.map((key) => key.name).join(', ')}</code>],
+                  service.signedIn === undefined ? undefined : [t('登录时间'), stamp(service.signedIn)],
+                  service.at === undefined ? undefined : [t('上次测试'), stamp(service.at)],
+                  [t('代码中调用'), <code>{`mcp.${service.called ?? name}.*`}</code>],
+                ]}
+              />
+            )}
+          </>
         )}
-        {service.signedIn === undefined || busy ? null : (
-          <button type="button" className="btn quiet small" onClick={() => void signOut(service)}>
-            {t('退出登录')}
-          </button>
-        )}
-        {own && service.line !== '' ? (
-          <button type="button" className="btn quiet small" data-act="edit" onClick={() => setEditing(true)}>
-            {t('编辑')}
-          </button>
-        ) : null}
-        {own ? (
-          <button type="button" className="btn quiet small danger apart" data-act="remove" onClick={(event) => setAsked(event.currentTarget)}>
-            {t('移除')}
-          </button>
-        ) : null}
       </div>
-      {asked === undefined ? null : (
-        <Confirm
-          at={asked}
-          title={t('移除 {name}', { name })}
-          text={t('服务的配置、密钥和登录信息将从本机删除，无法恢复。')}
-          yes={t('移除')}
-          onYes={() => {
-            onDone();
-            void removeService(service);
-          }}
-          onClose={() => setAsked(undefined)}
-        />
-      )}
     </div>
   );
 }
 
-/** Its tools and whether each is asked about; past a handful, the rest are counted until asked for. */
+/** What the project's own file would start, and the person's say on it. */
+function Approval({ project }: { readonly project: NonNullable<List['project']> }) {
+  const refused = project.said === 'no';
+  return (
+    <div className="ext-why ask" role="group" aria-label={t('批准项目的 MCP 服务')} data-act="project">
+      <div>
+        <b>{refused ? t('项目的 MCP 服务已拒绝') : t('批准项目的 MCP 服务')}</b>
+        <p>{project.said === 'changed' ? t('文件已更改，需重新批准。批准后，Agent 调用时启动以下命令或连接以下地址。') : t('批准后，Agent 调用时启动以下命令或连接以下地址。文件更改后需重新批准。')}</p>
+      </div>
+      <pre className="out">{startsOf(project.starts)}</pre>
+      <div className="ext-btns">
+        {refused ? null : (
+          <button type="button" className="btn quiet small" data-act="project-no" onClick={() => void approveProject(false)}>
+            {t('拒绝')}
+          </button>
+        )}
+        <button type="button" className="btn primary small" data-act="project-yes" onClick={() => void approveProject(true)}>
+          {t('批准')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Its tools, by whether each is asked about. */
 export function Tools({ tools }: { readonly tools: readonly ServiceTool[] }) {
+  const [free, never] = [tools.filter((tool) => tool.may === 'free'), tools.filter((tool) => tool.may === 'never')];
+  const asked = tools.filter((tool) => tool.may === 'asks' || tool.may === 'allowed');
+  return (
+    <div className="ext-two">
+      <ToolGroup id="free" name={t('只读，自动允许')} tools={free} />
+      <ToolGroup id="asks" name={t('需要批准')} tools={asked} />
+      <ToolGroup id="never" name={t('已禁止（规则）')} tools={never} />
+    </div>
+  );
+}
+
+/** So many of a group are listed; past that, the rest are counted until asked for. */
+const FEW = 6;
+
+function ToolGroup({ id, name, tools }: { readonly id: string; readonly name: string; readonly tools: readonly ServiceTool[] }) {
   const [all, setAll] = useState(false);
   if (tools.length === 0) return null;
-  const shown = all || tools.length <= 6 ? tools : tools.slice(0, 5);
-  const rest = tools.slice(shown.length);
+  const shown = all || tools.length <= FEW ? tools : tools.slice(0, FEW - 1);
   return (
-    <div className="tools-in">
-      <ul className="tool-rows">
+    <section data-may={id}>
+      <h4>
+        {name}
+        <span className="num">{tools.length}</span>
+      </h4>
+      <ul className="ext-tools">
         {shown.map((tool) => (
-          <li key={tool.name}>
-            <span className="grow">
-              <span className="path">{tool.name}</span>
-              <span className="muted" title={tool.description}>
-                {tool.description}
-              </span>
-            </span>
-            <span className={`how${tool.may === 'free' ? ' free' : ''}`}>{mayWords(tool.may)}</span>
+          <li key={tool.name} title={tool.description}>
+            <code>{tool.name}</code>
+            <span>{tool.description}</span>
+            {tool.may === 'allowed' ? <em>{t('已允许|tool')}</em> : null}
           </li>
         ))}
       </ul>
-      {rest.length === 0 ? null : (
-        <button type="button" className="more" onClick={() => setAll(true)}>
-          {restOfTools(rest)}
+      {shown.length === tools.length ? null : (
+        <button type="button" className="ext-more" onClick={() => setAll(true)}>
+          {t('其余 {n} 个', { n: tools.length - shown.length })}
         </button>
       )}
-    </div>
+    </section>
   );
 }

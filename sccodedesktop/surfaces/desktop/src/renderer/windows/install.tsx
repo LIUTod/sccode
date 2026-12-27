@@ -1,4 +1,4 @@
-/** A skill on its way in: where from, what was brought, and nothing in place until the person says so. */
+/** A skill on its way in: written by the agent, or where from and what was brought, with nothing in place until the person says so. */
 
 import { useEffect, useRef } from 'react';
 
@@ -6,14 +6,51 @@ import type { LookedSkill } from '@sccode/session/protocol';
 
 import { causeOf } from '../problems.ts';
 import { Tick } from '../tick.tsx';
-import { dropInstalling, extending, install, type Installing } from '../extending.ts';
+import { dropInstalling, extending, install, lookAt, newSkill, pickAndLook, type Installing } from '../extending.ts';
 import { skillProblem, tail } from '../extendwords.ts';
 import { phrase, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
+import { Head, Tile } from './extendparts.tsx';
 
 const HOW: Readonly<Record<'folder' | 'file' | 'git' | 'address', string>> = { folder: phrase('从文件夹安装'), file: phrase('从压缩包安装'), git: phrase('从仓库安装'), address: phrase('从链接安装') };
 
-export function InstallCard({ installing, confined, kept, onLook }: { readonly installing: Installing; readonly confined: boolean; readonly kept: boolean; readonly onLook: (address: string) => void }) {
+/** The ways one comes here, or the one on its way. */
+export function AddSkill() {
+  const installing = extending.use((now) => now.installing);
+  const confined = extending.use((now) => now.skills?.confined === true);
+  const kept = extending.use((now) => now.skills?.kept !== false);
+  return (
+    <div className="ext-one">
+      <Head tile={<Tile icon="plus" />} name={t('添加技能')} words={t('技能是一份操作说明，可附带脚本，由 Agent 在需要时读取')} />
+      <div className="ext-page">
+        {installing !== undefined ? (
+          <InstallCard installing={installing} confined={confined} kept={kept} onLook={(address) => void lookAt({ address })} />
+        ) : (
+          <div className="ext-btns">
+            <button type="button" className="btn quiet" data-act="from-folder" onClick={() => void pickAndLook('folder')}>
+              <Icon name="folder" />
+              {t('从文件夹安装…')}
+            </button>
+            <button type="button" className="btn quiet" data-act="from-archive" onClick={() => void pickAndLook('archive')}>
+              <Icon name="tray" />
+              {t('从压缩包安装…')}
+            </button>
+            <button type="button" className="btn quiet" data-act="from-link" onClick={() => extending.set({ installing: { step: 'address', address: '' } })}>
+              <Icon name="link" />
+              {t('从链接安装…')}
+            </button>
+            <button type="button" className="btn quiet" data-act="from-agent" onClick={() => void newSkill()}>
+              <Icon name="plus" />
+              {t('由 Agent 新建')}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function InstallCard({ installing, confined, kept, onLook }: { readonly installing: Installing; readonly confined: boolean; readonly kept: boolean; readonly onLook: (address: string) => void }) {
   if (installing.step === 'address') return <Address address={installing.address} why={installing.why} onLook={onLook} />;
   if (installing.step === 'looking') {
     const { from } = installing;
@@ -61,11 +98,11 @@ function Address({ address, why, onLook }: { readonly address: string; readonly 
         />
       </label>
       {why === undefined ? null : (
-        <p className="why bad" role="alert">
+        <p className="bad" role="alert">
           {causeOf(why)}
         </p>
       )}
-      <div className="row">
+      <div className="ext-btns end">
         <button type="button" className="btn quiet small" onClick={dropInstalling}>
           {t('取消')}
         </button>
@@ -103,7 +140,7 @@ function Brought({ looked, chosen, busy, why, confined, kept }: Extract<Installi
       </div>
       {one === undefined ? (
         <>
-          <div className="row start">
+          <div className="ext-line">
             <span className="time">{t('包含 {n} 个技能，已选 {chosen} 个', { n: skills.length, chosen: chosen.length })}</span>
             <span className="spacer" />
             <button type="button" className="btn quiet small" onClick={() => extending.set({ installing: { step: 'looked', looked, busy, chosen: chosen.length === free.length ? [] : free.map((skill) => skill.folder) } })}>
@@ -125,7 +162,7 @@ function Brought({ looked, chosen, busy, why, confined, kept }: Extract<Installi
           </ul>
         </>
       ) : (
-        <dl className="ext-facts">
+        <dl className="ext-brought">
           <dt>{t('名称')}</dt>
           <dd>
             {one.name}
@@ -144,7 +181,7 @@ function Brought({ looked, chosen, busy, why, confined, kept }: Extract<Installi
           </dd>
         </dl>
       )}
-      {one?.problem === undefined ? null : <p className="why bad">{t('无法安装：{why}', { why: skillProblem(one.problem) })}</p>}
+      {one?.problem === undefined ? null : <p className="bad">{t('无法安装：{why}', { why: skillProblem(one.problem) })}</p>}
       {one?.problem !== undefined ? null : (
         <div className="risk">
           <Icon name="shield" />
@@ -156,11 +193,11 @@ function Brought({ looked, chosen, busy, why, confined, kept }: Extract<Installi
         </div>
       )}
       {why === undefined ? null : (
-        <p className="why bad" role="alert">
+        <p className="bad" role="alert">
           {causeOf(why)}
         </p>
       )}
-      <div className="row">
+      <div className="ext-btns end">
         <button type="button" className="btn quiet small" disabled={busy} onClick={dropInstalling}>
           {t('取消')}
         </button>

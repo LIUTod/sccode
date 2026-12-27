@@ -19,6 +19,7 @@ import { causeOf } from '../problems.ts';
 import { keyNote, useShutIn } from '../shutin.ts';
 import { actions } from '../store.ts';
 import { Tick } from '../tick.tsx';
+import { Head, Tile } from './extendparts.tsx';
 import { Tools } from './services.tsx';
 
 type How = 'command' | 'address' | 'paste';
@@ -32,7 +33,9 @@ export function AddService({ shown, onDone }: { readonly shown: boolean; readonl
     if (shown) box.current?.querySelector<HTMLElement>('.ext-form :is(input, textarea)')?.focus({ preventScroll: true });
   }, [shown]);
   return (
-    <div className="ext-add" ref={box}>
+    <>
+    <Head tile={<Tile icon="plus" />} name={t('添加 MCP 服务')} words={t('MCP 服务为 Agent 接入其他工具和数据')} />
+    <div className="ext-page ext-add" ref={box}>
       <Segmented
         label={t('添加方式')}
         options={[
@@ -45,6 +48,7 @@ export function AddService({ shown, onDone }: { readonly shown: boolean; readonl
       />
       {how === 'paste' ? <Paste onDone={onDone} /> : <ServiceForm key={how} kind={how} confined={confined} onSave={(name, edit) => saveService(name, edit, true)} onDone={onDone} />}
     </div>
+    </>
   );
 }
 

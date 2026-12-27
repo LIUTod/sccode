@@ -58,9 +58,9 @@
 .part-head > p { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .part-body { min-width: 0; padding: 4px 12px; border-radius: var(--r-well); background: var(--sunk); }
 .part-body.bare { padding: 0; background: none; }
-/* Notes and skills stand on the window itself, told apart by space. */
-:is(.is-memory, .is-skills) .part-body { padding: 0; background: none; }
-:is(.is-memory, .is-skills) :is(.part-body:not(.bare) > * + *, .part-more-body > *) { border-top: 0; }
+/* Notes stand on the window itself, told apart by space. */
+.is-memory .part-body { padding: 0; background: none; }
+.is-memory :is(.part-body:not(.bare) > * + *, .part-more-body > *) { border-top: 0; }
 /* Between two lines of one part. */
 .part-body:not(.bare) > * + *, .part-more-body > * { border-top: 1px solid var(--edge); }
 /* Lists stand on the window itself, told apart by space; only a group of settings has a quiet ground of its own. */

@@ -4,7 +4,7 @@
  * (a command, an error a service printed) stay as they are.
  */
 
-import type { Response, ServiceList, ServiceTool, ServiceView, ServiceWhy, SkillView } from '@sccode/session/protocol';
+import type { Response, ServiceList, ServiceView, ServiceWhy, SkillView } from '@sccode/session/protocol';
 
 import { harmWords, trialWords } from './growthwords.ts';
 import { phrase, t } from './i18n.ts';
@@ -130,17 +130,6 @@ export function serviceLine(service: ServiceView, confined: boolean): string {
   return [stateWords(state), t('{n} 个工具', { n: tools?.length ?? 0 }), place].filter((part) => part !== undefined).join(' · ');
 }
 
-/** Whether a tool is asked about. */
-const MAY: Readonly<Record<ServiceTool['may'], string>> = { free: phrase('只读，自动允许'), asks: phrase('需要批准'), allowed: phrase('已允许（规则）'), never: phrase('已禁止（规则）') };
-export const mayWords = (may: ServiceTool['may']): string => t(MAY[may]);
-
-const COUNTED: Readonly<Record<ServiceTool['may'], string>> = { free: phrase('{n} 个只读'), asks: phrase('{n} 个需要批准'), allowed: phrase('{n} 个已允许'), never: phrase('{n} 个已禁止') };
-/** The tools not shown yet, counted. */
-export function restOfTools(tools: readonly ServiceTool[]): string {
-  const counted = (['free', 'asks', 'allowed', 'never'] as const).map((may) => ({ may, n: tools.filter((tool) => tool.may === may).length })).filter(({ n }) => n > 0);
-  return t('另有 {n} 个工具：{kinds}', { n: tools.length, kinds: counted.map(({ may, n }) => t(COUNTED[may], { n })).join(t('，')) });
-}
-
 /** What more there is to know of how a service is started (`session/services.ts`, `startsIn`), a part each. */
 const PARTS: readonly (readonly [RegExp, (names: string) => string])[] = [
   [/^sets (.+)$/, (names) => t('设置环境变量 {names}', { names })],
@@ -243,11 +232,11 @@ export function skillProblem(problem: string): string {
   return problem;
 }
 
-/** One skill in a line: why it is not used, or what it is for; of a shared one, where it is, as there are several places. */
+/** One skill in a line: why it is not used, or what it is for. */
 export function skillLine(skill: SkillView): string {
   if (skill.problem !== undefined) return t('无法使用：{why}', { why: skillProblem(skill.problem) });
   if (skill.coveredBy !== undefined) return t('未使用：同名技能 {where} 优先', { where: skill.coveredBy });
   const { harm, trial } = skill;
   const its = harm !== undefined ? (harm.former === undefined ? t('已自动停用：{why}', { why: harmWords(harm) }) : t('已恢复到之前的版本：{why}', { why: harmWords(harm) })) : skill.aside !== undefined ? t('已自动停用') : trial === undefined ? undefined : trialWords(trial);
-  return [skill.off !== undefined ? t('已停用') : its, skill.named === true ? t('仅在指定名称时使用') : undefined, skill.description, skill.place === 'shared' ? skill.where : undefined].filter((part) => part !== undefined).join(' · ');
+  return [skill.off !== undefined ? t('已停用') : its, skill.named === true ? t('仅在指定名称时使用') : undefined, skill.description].filter((part) => part !== undefined).join(' · ');
 }

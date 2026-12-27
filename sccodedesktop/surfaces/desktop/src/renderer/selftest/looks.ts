@@ -13,7 +13,7 @@ import { openSettings } from '../settings/nav.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { openTasks } from '../taskview.ts';
-import { approveAll, atEnd, chat, keyIn, overNoWords, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
+import { approveAll, atEnd, chat, keyIn, overNoWords, pause, present, press, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const one = (selector: string): HTMLElement | null => document.querySelector<HTMLElement>(selector);
@@ -224,16 +224,17 @@ export const walk: AreaWalk = {
     };
     toggleSmallWindow('skills');
     showPart('skills');
-    const own = '.ext-list > li:has([data-act="remove"]) ';
-    await until(() => present('.ext-list > li'), 8000);
-    for (const skill of all('.ext-list > li .ext-row')) {
+    await until(() => present('.ext-list [data-skill]'), 8000);
+    // Only one of the person's own can be removed.
+    for (const skill of all('.ext-list [data-skill]')) {
       skill.click();
-      if (await until(() => present(`${own}[data-act="remove"]`), 1500)) break;
-      skill.click();
+      await until(() => present(`.ext-one[data-of="${skill.dataset['skill'] ?? ''}"]`), 1500);
+      click('.ext-main [data-act="more"]');
+      if (await until(() => present('[data-item="remove"]'), 500)) break;
+      press('Escape');
+      await until(() => !present('[role="menu"]'), 2000);
     }
-    one(`${own}[data-act="remove"]`)?.scrollIntoView({ block: 'end' });
-    await pause(200);
-    click(`${own}[data-act="remove"]`);
+    click('[data-item="remove"]');
     await asked('looks-confirm-skill');
     closeSmallWindow();
     await until(() => !present('.panel'), 3000);

@@ -240,49 +240,50 @@ export const walk: AreaWalk = {
 
     // The skills it wrote, in their window: set aside, back as it was, on trial, with every version, and those removed.
     const row = (name: string): HTMLElement | null => document.querySelector<HTMLElement>(`.ext-list [data-skill="${name}"]`);
-    const said = (name: string): string => row(name)?.querySelector('.ext-row .why')?.textContent ?? '';
+    const said = (name: string): string => row(name)?.querySelector('small')?.textContent ?? '';
+    const shown = (): HTMLElement | null => document.querySelector<HTMLElement>('.ext-main > .ext-one:not([hidden])');
+    const pick = async (name: string): Promise<void> => {
+      row(name)?.click();
+      await until(() => shown()?.dataset['of'] === name, 5000);
+    };
+    const switched = (): string | null | undefined => shown()?.querySelector('.switch')?.getAttribute('aria-checked');
     actions.togglePanel('skills');
     showPart('skills');
     await until(() => row('price-table') !== null, 8000);
     await step('growth-skills', [
-      ['growth-skills-states', () => said('rename-photos').startsWith('已自动停用：脚本连续 3 轮出错') && said('price-table').startsWith('已恢复到之前的版本') && said('week-report').startsWith('试用中') && row('rename-photos')?.querySelector('.switch')?.getAttribute('aria-checked') === 'false'],
+      ['growth-skills-states', () => said('rename-photos').startsWith('已自动停用：脚本连续 3 轮出错') && said('price-table').startsWith('已恢复到之前的版本') && said('week-report').startsWith('试用中') && row('rename-photos')?.classList.contains('off') === true],
     ]);
-    row('rename-photos')?.querySelector<HTMLButtonElement>('.ext-row')?.click();
-    await until(() => row('rename-photos')?.querySelector('[data-act="again"]') != null, 5000);
-    for (const one of row('rename-photos')?.querySelectorAll('details') ?? []) one.open = true;
-    await step('growth-skills-harm', [['growth-skills-turns', () => row('rename-photos')?.querySelectorAll('.g-against li code').length === 3 && row('rename-photos')?.querySelector('[data-act="remove"]') != null], ['skills-aligned', () => aligned('.panel')]]);
-    row('price-table')?.querySelector<HTMLButtonElement>('.ext-row')?.click();
-    await until(() => (row('price-table')?.querySelectorAll('.ext-versions li').length ?? 0) > 0, 5000);
-    row('price-table')?.scrollIntoView({ block: 'start' });
+    await pick('rename-photos');
+    await until(() => shown()?.querySelector('[data-act="again"]') != null, 5000);
+    for (const one of shown()?.querySelectorAll('details') ?? []) one.open = true;
+    await step('growth-skills-harm', [['growth-skills-turns', () => shown()?.querySelectorAll('.g-against li code').length === 3 && switched() === 'false'], ['skills-aligned', () => aligned('.panel')]]);
+    await pick('price-table');
+    await until(() => (shown()?.querySelectorAll('.ext-versions li').length ?? 0) > 0, 5000);
     await step('growth-skills-open', [
-      ['growth-skills-versions', () => row('price-table')?.querySelectorAll('.ext-versions li').length === 3 && (row('price-table')?.querySelector('.ext-versions li')?.textContent ?? '').includes('当前')],
+      ['growth-skills-versions', () => shown()?.querySelectorAll('.ext-versions li').length === 3 && (shown()?.querySelector('.ext-versions li')?.textContent ?? '').includes('当前')],
       ['skills-aligned', () => aligned('.panel')],
     ]);
     setPrefs({ theme: 'light' });
     await sizeTo(400);
-    row('price-table')?.scrollIntoView({ block: 'start' });
     await step('growth-skills-light', [['growth-narrow-fits', fits], ['skills-aligned', () => aligned('.panel')]]);
     setPrefs({ theme: 'dark', language: 'en' });
-    await until(() => (row('price-table')?.textContent ?? '').includes('Added by the agent'), 5000);
-    if (!present('.ext-versions')) row('price-table')?.querySelector<HTMLButtonElement>('.ext-row')?.click();
-    await until(() => present('.ext-versions'), 5000);
-    row('price-table')?.scrollIntoView({ block: 'start' });
+    await until(() => (shown()?.textContent ?? '').includes('Added by the agent') && present('.ext-versions'), 5000);
     await step('growth-skills-english', [['growth-narrow-fits', fits], ['skills-aligned', () => aligned('.panel')]]);
     setPrefs({ language: 'zh' });
     await sizeTo();
-    await until(() => (row('price-table')?.textContent ?? '').includes('Agent 添加'), 5000);
-    if (present('.ext-versions')) row('price-table')?.querySelector<HTMLButtonElement>('.ext-row')?.click();
-    await until(() => !present('.ext-versions'), 3000);
-    [...document.querySelectorAll<HTMLButtonElement>('.ext .part-more > button')].find((one) => (one.textContent ?? '').includes('已移除'))?.click();
+    await until(() => (shown()?.textContent ?? '').includes('Agent 添加'), 5000);
+    document.querySelector<HTMLElement>('.ext-list [data-pick="gone"]')?.click();
     await until(() => present('.ext-gone'), 3000);
-    document.querySelector('.ext-gone')?.scrollIntoView({ block: 'end' });
     const gone = (): HTMLElement | null => document.querySelector<HTMLElement>('.ext-gone [data-gone="spell-check"]');
     await step('growth-skills-gone', [['growth-skills-removed', () => (gone()?.textContent ?? '').includes('由 Agent 移除') && gone()?.querySelector('.btn') !== null]]);
     gone()?.querySelector<HTMLButtonElement>('.btn')?.click();
     await until(() => row('spell-check') !== null, 8000);
-    row('rename-photos')?.querySelector<HTMLButtonElement>('.switch')?.click();
+    await pick('spell-check');
+    const spelled = switched() === 'true';
+    await pick('rename-photos');
+    shown()?.querySelector<HTMLButtonElement>('.switch')?.click();
     await until(() => !said('rename-photos').startsWith('已自动停用') && !present('.ext-list [data-skill="rename-photos"].off'), 8000);
-    await step('growth-skills-back', [['growth-skills-again', () => gone() === null && ['spell-check', 'rename-photos'].every((name) => row(name)?.querySelector('.switch')?.getAttribute('aria-checked') === 'true')]]);
+    await step('growth-skills-back', [['growth-skills-again', () => gone() === null && spelled && switched() === 'true']]);
     press('Escape');
     await until(() => !present('.panel'), 3000);
 

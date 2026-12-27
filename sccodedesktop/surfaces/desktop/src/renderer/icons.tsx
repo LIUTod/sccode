@@ -89,6 +89,12 @@ const PATHS = {
   plug: '<path d="M7.5 3v4M12.5 3v4M5 7h10v3a5 5 0 01-10 0zM10 15v2.5"/>',
   retry: '<path d="M16 10a6 6 0 11-1.8-4.3"/><path d="M16.2 2.8v3.4h-3.4"/>',
   background: '<rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M10 7v5.5M7.6 10.2L10 12.6l2.4-2.4"/>',
+  // What an MCP server is reached through, and the programs of those known beforehand (`servicechain.ts`, `presetwords.ts`).
+  key: '<circle cx="7" cy="13" r="3.5"/><path d="M9.5 10.5l7-7M13.5 6.5L16 9"/>',
+  box: '<path d="M10 2.5l6.5 3.7v7.6L10 17.5l-6.5-3.7V6.2z"/><path d="M3.7 6.3L10 10l6.3-3.7M10 10v7.3"/>',
+  cloud: '<path d="M6 15.5a3.5 3.5 0 01-.3-7 4.8 4.8 0 019.2 1.1 3 3 0 01-.4 5.9z"/>',
+  donut: '<ellipse cx="10" cy="10.5" rx="7.5" ry="5.5"/><ellipse cx="10" cy="9.3" rx="2.6" ry="1.3"/><path d="M2.7 9.3c1.3 2.3 2.6 1 3.7 2.2s2 1.4 3.3.5 2.3 1 3.8.2 2.3-1.4 3.8-2.9"/>',
+  pad: '<path d="M6.3 6h7.4a4 4 0 014 3.5l.4 3.5a2.2 2.2 0 01-4 1.5L13 13H7l-1.1 1.5a2.2 2.2 0 01-4-1.5l.4-3.5a4 4 0 014-3.5z"/><path d="M6.5 8.2v2.6M5.2 9.5h2.6M13.3 8.7v.1M14.5 10.3v.1"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

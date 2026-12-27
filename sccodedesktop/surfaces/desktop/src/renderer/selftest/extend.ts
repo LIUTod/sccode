@@ -17,26 +17,37 @@ const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<H
 const buttonIn = (within: string, name: string): HTMLButtonElement | undefined => all(`${within} button`).find((button): button is HTMLButtonElement => (button.textContent ?? '').trim() === name);
 const skill = (name: string): string => `.ext-list [data-skill="${name}"]`;
 const service = (name: string): string => `.ext-list [data-service="${name}"]`;
-const line = (row: string): string => text(`${row} .ext-row .why`);
+/** What its row says of it. */
+const line = (row: string): string => text(`${row} small`);
+/** The one that is shown at the right, and what its head says. */
+const SHOWN = '.ext-main > .ext-one:not([hidden])';
+const said = (): string => text(`${SHOWN} .ext-title p`);
 const open = async (row: string): Promise<void> => {
-  if (find(`${row}.open`) === null) click(`${row} .ext-row`);
-  await until(() => present(`${row} .indent .row`), 5000);
+  const name = /"([^"]+)"\]$/.exec(row)?.[1] ?? '';
   find(row)?.scrollIntoView({ block: 'nearest' });
+  click(row);
+  await until(() => present(`${SHOWN}[data-of="${name}"]`), 5000);
 };
-/** Nothing in the window is wider than it. */
+/** What is done with the one that is shown, from its menu. */
+const more = async (item: string): Promise<void> => {
+  click(`${SHOWN} [data-act="more"]`);
+  await until(() => present(`[data-item="${item}"]`), 3000);
+  click(`[data-item="${item}"]`);
+};
+/** Nothing in the window is wider than what holds it. */
 const fits = (): boolean => {
-  const body = find('.sectioned-page');
-  return body !== null && body.scrollWidth <= body.clientWidth + 1;
+  const parts = all('.ext-side, .ext-list, .ext-main, .ext-head, .ext-page').filter((part) => part.checkVisibility());
+  return parts.length > 0 && parts.every((part) => part.scrollWidth <= part.clientWidth + 1);
 };
-const page = (name: 'skills' | 'services'): void => click(`[data-section="${name}"]`);
-/** One of the ways in the menu of what adds a skill. */
+const page = (name: 'skills' | 'services'): void => all('.ext-side .segmented button')[name === 'skills' ? 0 : 1]?.click();
+/** One of the ways a skill is added. */
 const addSkill = async (way: string): Promise<void> => {
-  click('[data-act="add-skill"]');
-  await until(() => present(`[data-item="${way}"]`), 3000);
-  click(`[data-item="${way}"]`);
+  click('.ext-side [data-act="add"]');
+  await until(() => present(`${SHOWN} [data-act="${way}"]`), 3000);
+  click(`${SHOWN} [data-act="${way}"]`);
 };
 /** What stands below the person's own skills. */
-const foot = (): string => text('.part:has([data-group="home"]) .part-foot');
+const foot = (): string => text('[data-group="home"] .ext-note');
 /** The list as a service gives it whose history git could not make; gives the way back. */
 const unkept = async (): Promise<() => void> => {
   const { skills } = extending.get();
@@ -47,7 +58,7 @@ const unkept = async (): Promise<() => void> => {
 };
 /** The page a server is written on. */
 const addService = async (): Promise<void> => {
-  click('[data-act="add-service"]');
+  click('.ext-side [data-act="add"]');
   await until(() => find('.ext-add')?.checkVisibility() === true, 3000);
   await pause(60);
 };
@@ -58,11 +69,11 @@ export const walk: AreaWalk = {
   titles: {
     'extend-skills': '技能：每個一行，說明、所在、誰添加的，一個開關',
     'skills-listed': '人共用的技能也在',
-    'skill-broken': '沒有 description 的寫明原因，沒有開關',
+    'skill-broken': '沒有 description 的寫明原因',
     'extend-skill-open': '展開一個：說明的開頭、腳本、打開文件夾',
     'skill-start': '有說明的開頭和腳本名',
     'extend-skill-off': '停用一個：整行變淡，寫「已停用」',
-    'skill-off': '寫著已停用，宿主也這麼說',
+    'skill-off': '寫著已停用，宿主也這麼說', 'skill-useless': '壞的那個寫明原因，沒有開關', 'skill-where': '共用的那個寫著所在的文件夾',
     'skill-on': '再點一次，又在用',
     'extend-link': '從鏈接安裝：連不上，一句話說怎麼辦',
     'link-why': '原因在輸入框下面，地址還在',
@@ -106,7 +117,7 @@ export const walk: AreaWalk = {
     'project-key': '卡片寫「启动此项目的 MCP 服务」和命令',
     'project-yes': '批准後這一輪做完，窗口裡也是已批准',
     'extend-light': '淺色主題',
-    'extend-narrow': '480 寬：技能', 'extend-narrow-services': '480 寬：MCP 服務', 'extend-narrow-form': '480 寬：表單一欄',
+    'extend-narrow': '480 寬：只有列表', 'narrow-list': '右邊不在', 'extend-narrow-one': '480 寬：點開的一個佔滿', 'narrow-one': '列表不在，有「返回列表」', 'narrow-back': '按 Esc 回到列表，窗口還在', 'extend-narrow-services': '480 寬：MCP 服務', 'extend-narrow-form': '480 寬：表單一欄',
     'extend-fits': '內容不超出窗口的寬',
     'extend-not-kept': '歷史留不下來：技能頁寫出原因',
     'extend-not-kept-english': '歷史留不下來：英文界面寫出原因',
@@ -129,21 +140,24 @@ export const walk: AreaWalk = {
 
     // ---------- skills
     await step('extend-skills', [
-      ['skills-listed', () => present(skill('dep-audit')) && line(skill('dep-audit')).includes('~/.agents/skills/dep-audit/')],
-      ['skill-broken', () => line(skill('page-compare')).includes('description') && !present(`${skill('page-compare')} .switch`)],
+      ['skills-listed', () => present(`[data-group="shared"] [data-skill="dep-audit"]`) && line(skill('dep-audit')) === '列出过期和有已知漏洞的依赖'],
+      ['skill-broken', () => line(skill('page-compare')).includes('description')],
     ]);
     // The seed's own: `release-notes` of the home when this area is run by itself (`review-checklist` tells), and with
     // others, which may have a skill of that name too, the shared one.
     const one = present(skill('review-checklist')) ? 'release-notes' : 'dep-audit';
     await open(skill(one));
-    await until(() => present(`${skill(one)} .well-text`), 5000);
-    await step('extend-skill-open', [['skill-start', () => text(`${skill(one)} .well-text`).includes(`name: ${one}`) && all(`${skill(one)} .scripts code`).length > 0]]);
-    click(`${skill(one)} .ext-row`);
-    click(`${skill('dep-audit')} .switch`);
+    await until(() => present('.ext-text'), 5000);
+    await step('extend-skill-open', [['skill-start', () => text('.ext-text').includes(`name: ${one}`) && all('.ext-page .scripts code').length > 0]]);
+    await open(skill('page-compare'));
+    const useless = text('.ext-page p.bad').includes('description') && !present(`${SHOWN} .switch`);
+    await open(skill('dep-audit'));
+    const where = said().includes('~/.agents/skills/dep-audit/');
+    click(`${SHOWN} .switch`);
     await until(() => extending.get().skills?.skills.some((each) => each.name === 'dep-audit' && each.off !== undefined) === true && find(`${skill('dep-audit')}.off`) !== null, 5000);
     await pause(400);
-    await step('extend-skill-off', [['skill-off', () => line(skill('dep-audit')).startsWith('已停用')]]);
-    click(`${skill('dep-audit')} .switch`);
+    await step('extend-skill-off', [['skill-off', () => line(skill('dep-audit')).startsWith('已停用')], ['skill-useless', () => useless], ['skill-where', () => where]]);
+    click(`${SHOWN} .switch`);
     const on = await until(() => find(`${skill('dep-audit')}.off`) === null, 5000);
 
     await addSkill('from-link');
@@ -151,13 +165,15 @@ export const walk: AreaWalk = {
     setField('.ext-card input', 'https://nowhere.invalid/skills/review.zip');
     await pause(100);
     click('[data-act="look"]');
-    await until(() => present('.ext-card .why.bad'), 40_000);
+    await until(() => present('.ext-card p.bad'), 40_000);
     await step('extend-link', [
       ['skill-on', () => on],
-      ['link-why', () => text('.ext-card .why.bad').length > 0 && (find<HTMLInputElement>('.ext-card input')?.value ?? '').endsWith('review.zip')],
+      ['link-why', () => text('.ext-card p.bad').length > 0 && (find<HTMLInputElement>('.ext-card input')?.value ?? '').endsWith('review.zip')],
     ]);
     buttonIn('.ext-card', '取消')?.click();
     await until(() => !present('.ext-card'), 3000);
+    click('.ext-side [data-act="add"]');
+    await until(() => !present('.ext-side [data-act="add"][aria-pressed="true"]') || present('[data-act="from-folder"]'), 3000);
 
     await addSkill('from-folder');
     await until(() => present('.ext-card .picks'), 15_000);
@@ -167,17 +183,17 @@ export const walk: AreaWalk = {
     ]);
     click('[data-act="install"]');
     const installed = await until(() => present(skill('api-review')) && present(skill('copy-check')), 10_000);
-    const tagged = text(`${skill('api-review')} .kind`) === '已安装';
+    const tagged = await until(() => said().startsWith('已安装'), 3000);
     await addSkill('from-archive');
-    await until(() => present('.ext-card .ext-facts'), 15_000);
+    await until(() => present('.ext-card .ext-brought'), 15_000);
     await step('extend-archive', [
       ['bring-installed', () => installed && tagged],
-      ['archive-facts', () => text('.ext-card .ext-facts').includes('skills/changelog-check/') && all('.ext-card .ext-facts code').length === 2],
+      ['archive-facts', () => text('.ext-card .ext-brought').includes('skills/changelog-check/') && all('.ext-card .ext-brought code').length === 2],
     ]);
     click('[data-act="install"]');
     await until(() => present(skill('changelog-check')), 10_000);
     await open(skill('changelog-check'));
-    click(`${skill('changelog-check')} [data-act="remove"]`);
+    await more('remove');
     await until(() => present('.floating.confirm'), 3000);
     await step('extend-skill-remove', [['remove-asked', () => document.activeElement?.getAttribute('data-act') === 'no']]);
     click('.floating.confirm [data-act="yes"]');
@@ -193,45 +209,49 @@ export const walk: AreaWalk = {
     await until(() => present(service('tracker')), 5000);
     await step('extend-services', [
       ['remove-done', () => removed],
-      ['services-listed', () => all('.ext-list > [data-service]').length === 5 && line(service('wiki')).startsWith('已停用')],
+      ['services-listed', () => all('.ext-list [data-service]').length === 5 && line(service('wiki')).startsWith('已停用')],
       ['services-idle', () => line(service('tracker')).startsWith('未启动')],
     ]);
     await open(service('tracker'));
-    click(`${service('tracker')} [data-act="test"]`);
+    click(`${SHOWN} [data-act="test"]`);
     await until(() => line(service('tracker')).startsWith('可用'), 20_000);
     await step('extend-service-tools', [
       ['service-ready', () => line(service('tracker')).includes('3 个工具')],
-      ['service-may', () => all(`${service('tracker')} .how.free`).length === 2 && text(`${service('tracker')} .tool-rows`).includes('需要批准')],
+      ['service-may', () => all('[data-may="free"] li').length === 2 && all('[data-may="asks"] li').length === 1],
     ]);
     await open(service('files-sync'));
-    click(`${service('files-sync')} [data-act="test"]`);
-    await until(() => line(service('files-sync')).startsWith('启动失败'), 20_000);
-    const failed = line(service('files-sync'));
+    click(`${SHOWN} [data-act="test"]`);
+    await until(() => said().startsWith('启动失败'), 20_000);
+    const failed = said().includes('找不到命令 files-sync') && line(service('files-sync')) === '找不到命令 files-sync';
     await open(service('reports'));
-    click(`${service('reports')} [data-act="test"]`);
-    await until(() => present(`${service('reports')} .more`), 20_000);
+    click(`${SHOWN} [data-act="test"]`);
+    await until(() => present('.ext-more'), 20_000);
     await step('extend-service-failed', [
-      ['service-no-command', () => failed.includes('找不到命令 files-sync')],
-      ['service-rest', () => /^另有 \d+ 个工具：.*只读，.*需要批准$/.test(text(`${service('reports')} .more`))],
+      ['service-no-command', () => failed],
+      ['service-rest', () => /^其余 \d+ 个$/.test(text('.ext-more'))],
     ]);
 
     await open(service('docs'));
-    click(`${service('docs')} [data-act="test"]`);
-    await until(() => present(`${service('docs')} [data-act="sign-in"]`), 20_000);
-    await step('extend-sign-in', [['sign-in-asked', () => present(`${service('docs')} [data-act="sign-in"]`) && line(service('docs')).includes('登录')]]);
-    click(`${service('docs')} [data-act="sign-in"]`);
+    click(`${SHOWN} [data-act="test"]`);
+    await until(() => present(`${SHOWN} [data-act="sign-in"]`), 20_000);
+    await step('extend-sign-in', [['sign-in-asked', () => present(`${SHOWN} [data-act="sign-in"]`) && line(service('docs')).includes('登录')]]);
+    click(`${SHOWN} [data-act="sign-in"]`);
     await until(() => line(service('docs')).startsWith('可用'), 20_000);
-    await step('extend-signed-in', [['signed-in', () => line(service('docs')).includes('2 个工具') && buttonIn(service('docs'), '退出登录') !== undefined]]);
+    click(`${SHOWN} [data-act="more"]`);
+    await until(() => present('[role="menu"]'), 3000);
+    const out = present('[data-item="sign-out"]');
+    press('Escape');
+    await until(() => !present('[role="menu"]'), 3000);
+    await step('extend-signed-in', [['signed-in', () => line(service('docs')).includes('2 个工具') && out]]);
 
     await open(service('tracker'));
-    click(`${service('tracker')} [data-act="edit"]`);
-    await until(() => present(`${service('tracker')} .key-in`), 3000);
+    await more('edit');
+    await until(() => present(`${SHOWN} .key-in`), 3000);
     await step('extend-edit', [
-      ['key-field-empty', () => all(`${service('tracker')} .key-in input[type="password"]`).every((field) => (field as HTMLInputElement).value === '') && all(`${service('tracker')} .key-in`).length === 2],
+      ['key-field-empty', () => all(`${SHOWN} .key-in input[type="password"]`).every((field) => (field as HTMLInputElement).value === '') && all(`${SHOWN} .key-in`).length === 2],
       ['key-unseen', () => unseen(SECRET)],
     ]);
-    buttonIn(service('tracker'), '取消')?.click();
-    click(`${service('tracker')} .ext-row`);
+    buttonIn(SHOWN, '取消')?.click();
 
     // A new one: the program that runs the window's own stand-in service is taken from one that is listed.
     const tracker = extending.get().services?.services.find((each) => each.name === 'tracker')?.command;
@@ -245,7 +265,7 @@ export const walk: AreaWalk = {
     await until(() => find('.ext-add')?.checkVisibility() !== true, 3000);
     const away = find('.ext-add')?.checkVisibility() !== true;
     page('services');
-    await until(() => present('[data-act="add-service"]'), 3000);
+    await until(() => present('.ext-tree'), 3000);
     await addService();
     const shownAgain = await until(() => find('.ext-add')?.checkVisibility() === true, 3000);
     await step('extend-form-left', [['form-focus', () => inForm], ['form-there', () => away && shownAgain && document.querySelector<HTMLInputElement>('.ext-add [name="name"]')?.value === 'board']]);
@@ -260,7 +280,7 @@ export const walk: AreaWalk = {
     await step('extend-form', [['form-tried', () => text('.ext-add .ext-form').includes('个工具') && !present(service('board'))]]);
     click('.ext-add [data-act="save"]');
     const added = await until(() => line(service('board')).startsWith('可用'), 20_000);
-    const came = !present('.ext-add .ext-form') || find('.ext-add')?.checkVisibility() !== true;
+    const came = find('.ext-add')?.checkVisibility() !== true && present(`${SHOWN}[data-of="board"]`);
     await addService();
     const fresh = document.querySelector<HTMLInputElement>('.ext-add [name="name"]')?.value === '';
 
@@ -274,7 +294,7 @@ export const walk: AreaWalk = {
     ]);
     click('.ext-add [data-act="save"]');
     const pasted = await until(() => present(service('calendar')), 8000);
-    press('Escape');
+    actions.togglePanel('skills');
     await until(() => !present('.panel'), 3000);
 
     // ---------- called by the model, from code
@@ -292,9 +312,11 @@ export const walk: AreaWalk = {
     await actions.newSession(team);
     await until(() => getState().sessions[getState().active]?.project.endsWith('team-app') === true, 8000);
     actions.togglePanel('skills');
-    await until(() => present('[data-act="project"]'), 8000);
+    await until(() => present(service('team')), 8000);
+    await open(service('team'));
+    await until(() => present('[data-act="project"]'), 3000);
     await step('extend-project', [['project-asked', () => text('[data-act="project"] pre').startsWith('team: ') && line(service('team')).startsWith('待批准')]]);
-    press('Escape');
+    actions.togglePanel('skills');
     await until(() => !present('.panel'), 3000);
     await actions.choose('mode', 'trust');
     await actions.send('extend: use team');
@@ -303,25 +325,40 @@ export const walk: AreaWalk = {
     buttonIn('.capsule .ask', '批准 Enter')?.click();
     const used = await until(() => !running(), 40_000);
     actions.togglePanel('skills');
-    await until(() => present('[data-act="project-say"]'), 8000);
+    await until(() => present(service('team')), 8000);
+    await open(service('team'));
+    click(`${SHOWN} [data-act="more"]`);
+    await until(() => present('[data-item="project-say"]'), 5000);
+    const approved = present('[data-item="project-say"]') && line(service('team')).includes('个工具');
+    press('Escape');
+    await until(() => !present('[role="menu"]'), 3000);
 
     setPrefs({ theme: 'light' });
     await until(() => matchMedia('(prefers-color-scheme: light)').matches, 5000);
-    await open(service('team'));
-    await step('extend-light', [['project-yes', () => used && text('.ext').includes('来自项目的 .mcp.json · 已批准')]]);
+    await step('extend-light', [['project-yes', () => used && approved]]);
     showPart('skills');
+    extending.set({ open: undefined });
     await until(() => present(skill('dep-audit')), 3000);
     await sizeTo(480);
-    await step('extend-narrow', [['extend-fits', fits]]);
+    await step('extend-narrow', [['extend-fits', fits], ['narrow-list', () => find('.ext-main')?.checkVisibility() === false]]);
+    await open(skill('dep-audit'));
+    await until(() => present('.ext-text'), 3000);
+    await step('extend-narrow-one', [['extend-fits', fits], ['narrow-one', () => find('.ext-side')?.checkVisibility() === false && find(`${SHOWN} [data-act="back"]`)?.checkVisibility() === true]]);
+    find('.ext')?.focus();
+    press('Escape');
+    const back = await until(() => find('.ext-side')?.checkVisibility() === true, 2000);
     showPart('services');
-    await until(() => present('[data-act="add-service"]'), 3000);
-    await step('extend-narrow-services', [['extend-fits', fits]]);
+    await until(() => present('.ext-tree'), 3000);
+    extending.set({ server: undefined });
+    await step('extend-narrow-services', [['extend-fits', fits], ['narrow-back', () => back && present('.panel')]]);
     await addService();
     await step('extend-narrow-form', [['extend-fits', fits]]);
     await sizeTo();
     setPrefs({ theme: 'dark', language: 'en' });
-    await until(() => present('.ext-list'), 8000);
-    await step('extend-english', [['english-shown', () => text('[data-section="services"]').includes('MCP servers')], ['extend-fits', fits]]);
+    extending.set({ adding: false });
+    await until(() => present('.ext-tree'), 8000);
+    await open(service('tracker'));
+    await step('extend-english', [['english-shown', () => text('.ext-side .segmented').includes('MCP servers')], ['extend-fits', fits]]);
     // By the name other agents have for it, in either language.
     showPart('skills');
     const kept = await unkept();
@@ -343,7 +380,6 @@ export const walk: AreaWalk = {
     await until(() => present('.ext-list'), 8000);
     showPart('skills');
     const before = getState().active;
-    await until(() => present('[data-act="add-skill"]'), 3000);
     await addSkill('from-agent');
     const begun = await until(() => getState().active !== before && box()?.value === '新建一个技能，用途是：', 8000);
     await step('extend-new', [['new-draft', () => begun && !running()]]);

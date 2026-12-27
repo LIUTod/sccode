@@ -39,12 +39,17 @@ interface Extending {
   readonly skills: SkillList | undefined;
   readonly services: ServiceList | undefined;
   readonly installing: Installing | undefined;
-  /** The skill that is unfolded, by its path. */
+  /** What was chosen in each list: a skill by its path, a server by `keyOf`. None: the first there is. */
   readonly open: string | undefined;
+  readonly server: string | undefined;
+  /** What adds one is shown in their place. */
+  readonly adding: boolean;
 }
 
-export const extending = live<Extending>({ part: 'skills', project: undefined, skills: undefined, services: undefined, installing: undefined, open: undefined });
-export const showPart = (part: Part): void => extending.set({ part });
+export const extending = live<Extending>({ part: 'skills', project: undefined, skills: undefined, services: undefined, installing: undefined, open: undefined, server: undefined, adding: false });
+export const showPart = (part: Part): void => extending.set({ part, adding: false });
+/** A server in the list: the person's own and the project's may have one name. */
+export const keyOf = (service: Pick<ServiceView, 'name' | 'project'>): string => `${service.project === true ? 'project' : 'own'}/${service.name}`;
 
 /** The project the window is about: the session's in front, or the latest one. */
 export const projectNow = (): string | undefined => {
@@ -186,9 +191,14 @@ export async function install(): Promise<void> {
   const { looked, chosen } = installing;
   const replace = looked.skills.some((one) => one.there === true && chosen.includes(one.folder));
   extending.set({ installing: { step: 'looked', looked, chosen, busy: true } });
-  const why = await done({ kind: 'skill-install', ticket: looked.ticket, folders: chosen, ...(replace ? { replace } : {}) });
+  const answer = await actions.ask({ kind: 'skill-install', ticket: looked.ticket, folders: chosen, ...(replace ? { replace } : {}) });
+  const why = 'refused' in answer ? refusedWords(answer.refused) : failure(answer);
   extending.set({ installing: why === undefined ? undefined : { step: 'looked', looked, chosen, busy: false, why } });
   await refreshSkills();
+  if (!('installed' in answer)) return;
+  // What was brought is shown, unless the person went on to something else meanwhile.
+  const one = extending.get().skills?.skills.find((skill) => answer.installed.includes(skill.folder));
+  if (one !== undefined) extending.set(({ part, adding }) => (part === 'skills' && adding ? { adding: false, open: one.path } : {}));
 }
 /** One written by the agent: a new session, with the beginning of the words for it. */
 export async function newSkill(): Promise<void> {
@@ -226,18 +236,25 @@ export async function approveProject(allow: boolean): Promise<void> {
   await refreshServices();
 }
 
+/** The one just added is shown, unless the person went on to something else meanwhile. */
+const showNew = (name: string): void => extending.set(({ part, adding }) => (part === 'services' && adding ? { adding: false, server: keyOf({ name }) } : {}));
+
 /** Keeps one as the form has it, then tries it, so its row says whether it works. */
 export async function saveService(name: string, service: ServiceEdit, add: boolean): Promise<string | undefined> {
   const why = await done({ kind: 'service-save', name, service, ...(add ? { add } : {}) });
   await refreshServices();
-  if (why === undefined) void actions.ask({ kind: 'service-test', name });
-  return why;
+  if (why !== undefined) return why;
+  if (add) showNew(name);
+  void actions.ask({ kind: 'service-test', name });
+  return undefined;
 }
 export async function pasteServices(text: string, names: readonly string[], replace: boolean): Promise<string | undefined> {
   const why = await done({ kind: 'service-paste', text, names, ...(replace ? { replace } : {}) });
   await refreshServices();
-  if (why === undefined) for (const name of names) void actions.ask({ kind: 'service-test', name });
-  return why;
+  if (why !== undefined) return why;
+  if (names[0] !== undefined) showNew(names[0]);
+  for (const name of names) void actions.ask({ kind: 'service-test', name });
+  return undefined;
 }
 /** Tries one as the form has it; nothing of it is kept. */
 export async function tryService(name: string, service: ServiceEdit): Promise<ServiceTested | string> {
