@@ -275,6 +275,8 @@ describe('the presets', () => {
     mkdirSync(join(root, 'Apps', 'Blender.app'), { recursive: true });
     expect(seenAt(['~/Apps/Blender.app'], { HOME: root })).toBe(join(root, 'Apps/Blender.app'));
     expect(seenAt(['%APPS%/Blender.app'], { APPS: join(root, 'Apps') })).toBe(join(root, 'Apps/Blender.app'));
+    // Git Bash hands ProgramFiles on as PROGRAMFILES.
+    expect(seenAt(['%Apps%/Blender.app'], { APPS: join(root, 'Apps') })).toBe(join(root, 'Apps/Blender.app'));
     expect(seenAt(['~/Apps/Godot.app', 'no-such-program'], { HOME: root, PATH: root })).toBeUndefined();
   });
 });

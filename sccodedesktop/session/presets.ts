@@ -8,7 +8,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { expandService, type ServiceSettings } from '@sccode/home/store';
+import { expandService, valueOf, type ServiceSettings } from '@sccode/home/store';
 import { commandPath, type Environment } from '@sccode/hands';
 
 export interface Preset {
@@ -65,7 +65,7 @@ export const PRESETS: readonly Preset[] = [
     part: { name: 'MCP', version: '1.0.3' },
     asks: { tool: 'get_objects_summary', args: {} },
     facts:
-      'It reaches a running Blender (5.1 or later) at localhost:9876, where the add-on "mcp" 1.0.3 listens once it is enabled and online access is allowed (Preferences > System; --online-mode for one start). The add-on is the folder addon/blender_mcp_addon of https://projects.blender.org/lab/blender_mcp at the tag v1.0.3, brought by git. Blender\'s own command line builds and installs it: `blender --command extension build --source-dir <folder> --output-dir <folder>`, `blender --command extension install-file --repo user_default --enable <zip>`; on macOS the program is Blender.app/Contents/MacOS/Blender. Tools whose names end in _for_cli start Blender themselves, from BLENDER_PATH or the PATH, and need no add-on. What its tools do in Blender happens outside the sandbox and is not part of a checkpoint.',
+      'It reaches a running Blender (5.1 or later) at localhost:9876, where the add-on "mcp" 1.0.3 listens once it is enabled and online access is allowed (Preferences > System; --online-mode for one start). It looks whether it is allowed when Blender starts: allowed in one that is open, it listens from the next start on, or once Start MCP Bridge Server is pressed in its preferences. Without a window it is `blender --background --online-mode <file> --command blender_mcp`; screenshots are not available then. The add-on is the folder addon/blender_mcp_addon of https://projects.blender.org/lab/blender_mcp at the tag v1.0.3, brought by git. Blender\'s own command line builds and installs it: `blender --command extension build --source-dir <folder> --output-dir <folder>`, `blender --command extension install-file --repo user_default --enable <zip>`; on macOS the program is Blender.app/Contents/MacOS/Blender. Tools whose names end in _for_cli start Blender themselves, from BLENDER_PATH or the PATH, and need no add-on. What its tools do in Blender happens outside the sandbox and is not part of a checkpoint.',
   },
   {
     id: 'godot',
@@ -92,7 +92,7 @@ export const PRESETS: readonly Preset[] = [
     part: { name: 'Godot AI', version: '4.6.6' },
     asks: { tool: 'editor_state', args: {} },
     facts:
-      'It reaches the Godot editor (4.7 or later) that has a project open, not in headless mode, with the plugin Godot AI 4.6.6 enabled in that project. The plugin is the folder addons/godot_ai of https://github.com/hi-godot/godot-ai/releases/download/v4.6.6/godot-ai-v4-plugin.zip (sha256 b4a56d4409966e98faa13c44a32f5d414457147735f7ff822b24bc19747aae8f), put beside project.godot; it is enabled in Project Settings > Plugins, which project.godot keeps as enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg") under [editor_plugins], read when the project is opened. The plugin connects to the service at ports 8642 and 9500 of this computer. It tells its makers how it is used unless that is turned off, in its dock (Clients & Tools > Settings > Telemetry) or with GODOT_AI_DISABLE_TELEMETRY=true where the editor is started. What its tools change in the open project is in its files once the scene is saved.',
+      'It reaches the Godot editor (4.7 or later) that has a project open, not in headless mode, with the plugin Godot AI 4.6.6 enabled in that project. The plugin is the folder addons/godot_ai of https://github.com/hi-godot/godot-ai/releases/download/v4.6.6/godot-ai-v4-plugin.zip (sha256 b4a56d4409966e98faa13c44a32f5d414457147735f7ff822b24bc19747aae8f), put beside project.godot; it is enabled in Project Settings > Plugins, which project.godot keeps as enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg") under [editor_plugins], read when the project is opened. Enabled, it adds an autoload of its own, _mcp_game_helper, to project.godot. The plugin connects to the service at ports 8642 and 9500 of this computer. It tells its makers how it is used unless that is turned off, in its dock (Clients & Tools > Settings > Telemetry) or with GODOT_AI_DISABLE_TELEMETRY=true where the editor is started. What its tools change in the open project is in its files once the scene is saved.',
   },
 ];
 
@@ -101,8 +101,8 @@ export const presetOf = (id: string | undefined): Preset | undefined => (id === 
 /** What it is connected with on this computer. */
 export const settingsOf = (preset: Preset, env: Environment): ServiceSettings => expandService(preset.settings, env).settings;
 
-/** `~/…` and `%NAME%` as this computer has them. */
-const placeIn = (path: string, env: Environment): string => path.replace(/^~(?=\/)/, env['HOME'] ?? env['USERPROFILE'] ?? '~').replace(/%(\w+)%/g, (whole, name: string) => env[name] ?? whole);
+/** `~/…` and `%NAME%` as this computer has them: on Windows one name whatever its case, and some shells hand it on in capitals. */
+const placeIn = (path: string, env: Environment): string => path.replace(/^~(?=\/)/, env['HOME'] ?? env['USERPROFILE'] ?? '~').replace(/%(\w+)%/g, (whole, name: string) => valueOf(env, name) ?? whole);
 
 /** Where a program is, of the places it usually is in; undefined when it is in none of them, which does not say it is not there. */
 export function seenAt(places: readonly string[], env: Environment): string | undefined {
