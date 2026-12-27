@@ -48,6 +48,15 @@ const percent = (value: number): string => `${String(Math.round(value * 100))}%`
 const points = (value: number): string => `${String(value)} px`;
 const hundredth = (value: number): number => Math.round(value * 100) / 100;
 
+/** What was chosen last for each theme: a picture still being read then is only kept. */
+const latest: { light?: object; dark?: object } = {};
+function chosenFor(side: Side): object {
+  const mine = {};
+  if (!getPrefs().backApart) latest.light = latest.dark = mine;
+  else latest[side] = mine;
+  return mine;
+}
+
 /** One of the pictures to choose from; pointed at for a moment, it is tried on. */
 function Thumb({ on, name, picture, onPick, onRemove, onTry }: { readonly on: boolean; readonly name: string; readonly picture: string | undefined; readonly onPick: () => void; readonly onRemove?: (() => void) | undefined; readonly onTry: () => void }) {
   const waits = useRef<number | undefined>(undefined);
@@ -150,6 +159,7 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
       if (file === undefined) return;
       setProblem(undefined);
       setBusy(true);
+      const mine = chosenFor(side);
       // One that cannot be read (its drive is gone, no right to it) has no reason of its own.
       const taken = await takePicture(file).catch(() => ({ why: 'unread' as const }));
       setBusy(false);
@@ -161,7 +171,7 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
       const gone = all.slice(MOST).filter((id) => !used.includes(id));
       for (const id of gone) void bridge.call('settings.drop-picture', id);
       setPrefs({ pictures: all.filter((id) => !gone.includes(id)) });
-      choose({ kind: 'own', id: taken.id });
+      if (latest[side] === mine) put({ kind: 'own', id: taken.id });
     },
     [side],
   );
@@ -180,7 +190,7 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
   useEffect(() => () => editing.set({ tried: undefined }), []);
 
   /** Another picture keeps how it is shown; which part of it is chosen begins in the middle again. The one there already stays as it is. */
-  function choose(which: Choice): void {
+  function put(which: Choice): void {
     setProblem(undefined);
     editing.set({ tried: undefined });
     const { kind, id } = getPrefs()[side === 'dark' ? 'backDark' : 'backLight'];
@@ -198,7 +208,7 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
     name,
     picture,
     on: back.kind === which.kind && (which.kind === 'none' || back.id === which.id),
-    onPick: () => choose(which),
+    onPick: () => (chosenFor(side), put(which)),
     onTry: () => editing.set({ tried: which }),
   });
   const drawn = (id: DrawnId) => choice({ kind: 'drawn', id }, t(DRAWN_NAMES[id]), drawnUrl(id, side === 'dark'));

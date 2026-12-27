@@ -187,7 +187,7 @@ export const walk: AreaWalk = {
     'set-look': '設置 → 外觀：左邊七個分區，右邊一塊一塊，窗口高度固定', 'set-sections': '七個分區', 'set-nothing-native': '沒有系統自己畫的下拉框、勾選框、數字框、取色器', 'set-panel-size': '窗口和輸入框一樣寬，左右邊在一條線上，不超出頁面',
     'set-drawn': '選了「極光」：窗口後面換上，列出薄紗、虛化、壓暗、飽和度', 'set-wall-shown': '窗口後面有壁紙', 'set-legible-said': '滑塊的提示裡寫著正文對比度', 'set-own-larger': '按 +、滾輪、加號都能放大；縮到鋪滿窗口為止，再滾就是捲頁面', 'set-tried': '指著一張壁紙：小窗口先換上', 'set-tried-small': '只有小窗口換，移開就換回來', 'set-through': '壁紙可見度：從頭滑到尾', 'set-through-all': '每一步窗口都有變化，到頭就是字還看得清的極限', 'set-halves': '主題跟隨系統：小窗口一半淺一半深', 'set-halves-both': '兩半各是自己主題的壁紙', 'set-zoom': '界面大小', 'set-zoom-rests': '按鍵停下以後才生效',
     'set-drawn-light': '內置壁紙，淺色主題',
-    'set-own': '自定義圖片：鋪法、位置、放大', 'set-own-kept': '存了一份副本，放進選項裡', 'set-own-moved': '按住拖動，圖片跟著走，放開就停；方向鍵也能挪', 'set-heic': 'HEIC 圖片也能用', 'set-not-a-picture': '不是圖片的文件：寫明原因',
+    'set-own': '自定義圖片：鋪法、位置、放大', 'set-own-kept': '存了一份副本，放進選項裡', 'set-own-moved': '按住拖動，圖片跟著走，放開就停；方向鍵也能挪', 'set-overtaken': '一張大圖片還在讀取時，選了別的壁紙', 'set-overtaken-pressed': '留在剛選的那一張，讀好的圖片放進選項裡', 'set-overtaken-dropped': '先後拖入兩張：用的是後一張，和哪張先讀好無關', 'set-heic': 'HEIC 圖片也能用', 'set-not-a-picture': '不是圖片的文件：寫明原因',
     'set-dropped': '拖入一張圖片：放開前寫明會做什麼', 'set-dropped-said': '拖著時有提示', 'set-pasted': '粘貼一張圖片，用作壁紙',
     'set-fits': '平鋪', 'set-fits-all': '四種鋪法，各自的位置和大小',
     'set-tuned': '虛化 12 px、壓暗、飽和度 40%：停下以後換成烘焙好的一張', 'set-tuned-baked': '停下以後不再有濾鏡，畫面不跳',
@@ -373,7 +373,26 @@ export const walk: AreaWalk = {
     busy = false;
     console.warn(`wallpaper: ms from the paste to its being kept, the page busy: ${String(Math.round(performance.now() - from))}`);
     await step('set-pasted', [['set-pasted', () => getPrefs().pictures.length === 3 && getPrefs().backDark.id === getPrefs().pictures[0]]]);
-    for (const _ of [1, 2]) {
+    // A large picture is read for a moment: what is pressed meanwhile stays, another picture dropped after it too.
+    const large = document.createElement('canvas');
+    [large.width, large.height] = [5000, 4000];
+    large.getContext('2d')!.fillRect(0, 0, 5000, 4000);
+    const slow = new DataTransfer();
+    slow.items.add(new File([await new Promise<Blob>((done) => large.toBlob((blob) => done(blob!), 'image/png'))], '大圖.png', { type: 'image/png' }));
+    const drop = (dataTransfer: DataTransfer): void => void $('.wallpapers')!.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+    drop(slow);
+    all('.walls [role="radio"]')[0]?.click();
+    await until(() => getPrefs().pictures.length === 4, 10_000);
+    await pause(200);
+    const pressedMeanwhile = getPrefs().pictures.length === 4 && getPrefs().backDark.kind === 'none';
+    drop(slow);
+    drop(carried);
+    await until(() => getPrefs().pictures.length === 6, 10_000);
+    await pause(200);
+    const bytes = await bridge.call('settings.picture', getPrefs().backDark.id, false);
+    const droppedLater = getPrefs().pictures.length === 6 && bytes instanceof Uint8Array && (await createImageBitmap(new Blob([bytes as BlobPart]))).width === 640;
+    await step('set-overtaken', [['set-overtaken-pressed', () => pressedMeanwhile], ['set-overtaken-dropped', () => droppedLater]]);
+    for (const _ of [1, 2, 3, 4, 5]) {
       click('.wall-x');
       await pause(100);
     }
