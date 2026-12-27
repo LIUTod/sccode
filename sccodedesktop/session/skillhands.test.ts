@@ -96,6 +96,34 @@ describe('put back', () => {
     for (const version of ['9', 'abcdef0', '0']) expect((await call('restore', { name: 'tidy', version })).text).toBe(`Not changed: tidy has no version ${version}. skill.list with its name has them.`);
   });
 
+  it('what a turn wrote and then put an older one in place of is a version too, and can be had again', async () => {
+    const { call, home, history, write, skill } = setup();
+    const path = write(join(home.skills, 'tidy'), skill('tidy', 'First.'));
+    await history.keep(writtenIn(1, 's-before'));
+    write(join(home.skills, 'tidy'), skill('tidy', 'Second.'));
+    await history.keep(writtenIn(1, 's-now'));
+    expect((await call('restore', { name: 'tidy', version: '1' })).ok).toBe(true);
+    expect(readFileSync(path, 'utf8')).toContain('First.');
+    const { text } = await call('list', { name: 'tidy' });
+    expect(text.split('\n').filter((line) => /^- \d/.test(line)).map((line) => line.replace(/ \(.*UTC, by you/, ''))).toEqual(['- 3; as it is now', '- 2', '- 1; as it is now']);
+    expect((await call('restore', { name: 'tidy', version: '2' })).ok).toBe(true);
+    expect(readFileSync(path, 'utf8')).toContain('Second.');
+  });
+
+  it('a version keeps its number, however many there are', async () => {
+    const { call, home, history, write, skill } = setup();
+    for (let at = 1; at <= 22; at += 1) {
+      write(join(home.skills, 'tidy'), skill('tidy', `Take ${String(at)}.`));
+      await history.keep(writtenIn(at, 's-before'));
+    }
+    const { text } = await call('list', { name: 'tidy' });
+    expect(text.split('\n').filter((line) => /^- \d/.test(line)).map((line) => Number(/\d+/.exec(line)![0]))).toEqual(Array.from({ length: 20 }, (_, at) => 22 - at));
+    // Changed since, and not kept yet: one more is there before the versions are read.
+    const path = write(join(home.skills, 'tidy'), skill('tidy', 'Take 23.'));
+    expect((await call('restore', { name: 'tidy', version: '10' })).ok).toBe(true);
+    expect(readFileSync(path, 'utf8')).toContain('Take 10.');
+  }, 30_000);
+
   it('one that was removed; one that was set aside is in use again at once', async () => {
     const { call, home, history, write, skill } = setup();
     const path = write(join(home.skills, 'tidy'), skill('tidy', 'First.'));

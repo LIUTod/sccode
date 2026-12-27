@@ -38,8 +38,8 @@ function standing(skill: SkillView): string {
   return 'in use';
 }
 const lineFor = (skill: SkillView): string => `- ${skill.name}: ${standing(skill)}. ${skill.path}`;
-const versionLine = (version: SkillVersionView, at: number, all: readonly SkillVersionView[]): string =>
-  `- ${String(all.length - at)} (${version.id.slice(0, 12)}): ${minute(version.at)}${version.by === undefined ? '' : `, ${WHOSE[version.by]}`}${version.words === undefined ? '' : `, asked with "${cut(one(version.words.text), 160)}"`}${version.now === true ? '; as it is now' : ''}`;
+const versionLine = (version: SkillVersionView): string =>
+  `- ${String(version.number)} (${version.id.slice(0, 12)}): ${minute(version.at)}${version.by === undefined ? '' : `, ${WHOSE[version.by]}`}${version.words === undefined ? '' : `, asked with "${cut(one(version.words.text), 160)}"`}${version.now === true ? '; as it is now' : ''}`;
 
 export function skillHands({ home, book, project, session, lock, history, now, writes = () => false }: SkillHandsSetup): Hand[] {
   const turnOf = (ctx: HandContext): string => /^c(\d+)\./.exec(ctx.call)?.[1] ?? '0';
@@ -96,7 +96,7 @@ export function skillHands({ home, book, project, session, lock, history, now, w
       if (skill === undefined && removed === undefined) return { ok: false, text: `Not changed: there is no skill called ${name}. skill.list has all of them.` };
       if (skill !== undefined && skill.place !== 'home') return { ok: false, text: `Not changed: ${skill.folder} is outside sccode's home, and no versions are kept of it.` };
       const versions = skill === undefined ? [removed!] : await book.versions(skill);
-      const found = versions.find((was, at) => (/^\d{1,3}$/.test(version) ? versions.length - at === Number(version) : version.length >= 7 && was.id.startsWith(version)));
+      const found = versions.find((was) => (/^\d{1,4}$/.test(version) ? was.number === Number(version) : version.length >= 7 && was.id.startsWith(version)));
       if (found === undefined) return { ok: false, text: `Not changed: ${name} has no version ${version}. skill.list with its name has them.` };
       if (found.now === true) return { ok: true, text: `${name} is that version already.` };
       const key = skill === undefined ? removed!.skill : book.keyOf(skill);

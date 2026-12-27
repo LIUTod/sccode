@@ -54,6 +54,8 @@ export interface SkillVersionView {
   readonly words?: Words;
   /** It is what the skill is now. */
   readonly now?: true;
+  /** Counted from the first: it stays the same one when more come. */
+  readonly number?: number;
 }
 /** A skill that was removed, and the version to put back. */
 export interface SkillGone extends SkillVersionView {
@@ -71,12 +73,13 @@ function madeBy(message: string): VersionBy | undefined {
 
 /** The most versions of a skill, and removed skills, that are listed. */
 const LISTED = 20;
-/** A skill's versions since it was last removed; what one turn wrote is one, its last. */
+/** A skill's versions since it was last removed; what one turn wrote is one, its last, and what it was before the turn put another back. */
 function standing(versions: readonly Version[]): Version[] {
   const gone = versions.findIndex((version) => version.gone);
   return versions.slice(0, gone < 0 ? undefined : gone).filter((version, at, all) => {
-    const [its, next] = [turnIn(version.message), at === 0 ? undefined : turnIn(all[at - 1]!.message)];
-    return its === undefined || its.session !== next?.session || its.turn !== next.turn;
+    const after = at === 0 ? undefined : all[at - 1]!;
+    const [its, next] = [turnIn(version.message), after === undefined ? undefined : turnIn(after.message)];
+    return its === undefined || its.session !== next?.session || its.turn !== next.turn || (after?.brings !== undefined && version.brings === undefined);
   });
 }
 
@@ -188,7 +191,7 @@ export function openSkillBook({ home, history, user, confined }: SkillBookSetup)
     async versions(skill) {
       const versions = skill.place === 'home' ? standing((await history.versions()).get(skillKey(home, skill.folder)) ?? []) : [];
       const now = versions[0];
-      return versions.slice(0, LISTED).map((version) => ({ ...versionView(version), ...(version === now || version.id === now?.brings ? { now: true as const } : {}) }));
+      return versions.slice(0, LISTED).map((version, at) => ({ ...versionView(version), number: versions.length - at, ...(version === now || version.id === now?.brings ? { now: true as const } : {}) }));
     },
     keyOf: (skill) => skillKey(home, skill.folder).slice('skills/'.length),
     fileOf: (key) => join(home.skills, key, 'SKILL.md'),
