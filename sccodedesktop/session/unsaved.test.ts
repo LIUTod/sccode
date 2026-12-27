@@ -974,14 +974,15 @@ describe('lines refused and unsure, mixed', () => {
         await session.send('Look into it.');
         calm(disk, ending === 'closed unsure');
         writeFileSync(join(project, 'go'), '');
-        await until(() => session.lines().filter((line) => line.kind === 'command').length === session.lines().filter((line) => line.kind === 'command-end').length);
+        // One that was not run, its end refused as well, has that end with the next line, or as the session closes.
+        await until(() => session.lines().every((line) => line.kind !== 'command' || session.ownPrinted(line.id) === undefined));
         if (ending === 'asked on') await session.send('And then?');
         await until(() => !session.running);
         await session.close();
         expect(wrong(readRecord(session.folder).lines)).toEqual([]);
         expect(times([...words(session), ...session.later().map((one) => one.text)], 'Look into it.')).toBe(1);
       }),
-      { numRuns: 25 },
+      { numRuns: 25, examples: (['closed', 'closed unsure', 'asked on'] as const).map((ending) => [['unsure', 'refused'], ending, true]) },
     );
   }, 4 * LONG_MS);
 
