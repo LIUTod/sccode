@@ -118,7 +118,7 @@ export interface ServiceList {
 
 /** One as the person writes it. A key given as text is kept, given as null goes, not named stays as it is. */
 export type ServiceEdit =
-  | { readonly command: string; readonly args: string; readonly cwd?: string; readonly unconfined?: boolean; /** The folders it writes in besides; not given, they stay as they are. */ readonly writes?: readonly string[]; readonly env: Readonly<Record<string, string | null>> }
+  | { readonly command: string; /** As one line, taken apart here; or each as it is, the command then too. */ readonly args: string | readonly string[]; readonly cwd?: string; readonly unconfined?: boolean; /** The folders it writes in besides; not given, they stay as they are. */ readonly writes?: readonly string[]; readonly env: Readonly<Record<string, string | null>> }
   | { readonly url: string; readonly events?: boolean; readonly headers: Readonly<Record<string, string | null>>; readonly client?: { readonly id?: string; readonly secret?: string; readonly scope?: string } };
 
 export interface ServiceTested {
@@ -170,6 +170,13 @@ export interface ConnectSetup {
   readonly running: () => readonly { readonly project: string; readonly services: readonly ServiceNow[] }[];
   /** Something about them is no longer what it was. */
   readonly changed: () => void;
+}
+
+/** One that is being tried: what it printed so far, whether a session asked for it, and what ends it. */
+interface Trying {
+  readonly said: () => string;
+  readonly asked: boolean;
+  readonly close: () => void;
 }
 
 interface Seen {
@@ -225,22 +232,36 @@ function presetView(preset: Preset, env: Environment, own: Services['services'])
   };
 }
 
+/** Where a session starts its services, what it shuts them in, and what ends the test it asked for. */
+export interface TestedAs {
+  readonly cwd: string;
+  readonly confine: (argv: readonly string[], writes: readonly string[]) => string[];
+  readonly signal: AbortSignal;
+}
+
 export interface Connections {
   list(project: string | undefined): Promise<ServiceList>;
   read(text: string): ServicesRead;
   paste(text: string, names: readonly string[], replace: boolean): void;
   save(name: string, service: ServiceEdit, add: boolean): void;
+  /** What `save` would keep; refused as it would be. */
+  wouldKeep(name: string, service: ServiceEdit, add: boolean): ServiceSettings;
   /** Keeps one known beforehand, by its own name when none is given; the name it has then. */
   preset(id: string, name?: string): Promise<string>;
   /** What one known beforehand is connected with on this computer. */
   settingsOf(preset: Preset): Promise<ServiceSettings>;
   /** One of the person's as it is kept, for what is to be changed in it: its keys go nowhere but into its settings. */
   kept(name: string): ServiceSettings | undefined;
+  /** Why the settings of one of the person's cannot be used, when they cannot. */
+  problem(name: string): string | undefined;
   remove(name: string): Promise<void>;
   set(name: string, on: boolean, project: string | undefined): void;
   approve(project: string, hash: string, allow: boolean): void;
-  /** Starts it, asks for its tools, ends it: one that is kept, or (`service`) as the person has it in the form. */
-  test(name: string, project: string | undefined, service: ServiceEdit | undefined): Promise<ServiceTested>;
+  /**
+   * Starts it, asks for its tools, ends it: one that is kept, or (`service`) as the person has it in the form. `as`: as
+   * a session would start it, in its project and shut in as it is; another test of the same one goes on beside it.
+   */
+  test(name: string, project: string | undefined, service: ServiceEdit | undefined, as?: TestedAs): Promise<ServiceTested>;
   /** Stops a test of it, or a sign-in to it. */
   stop(name: string, project: string | undefined): void;
   /** Begins a sign-in: the address for the person's browser. Undefined when it turned out to ask for none. */
@@ -280,7 +301,8 @@ export function openConnections(setup: ConnectSetup): Connections {
   const keyOf = (name: string, theirs: ProjectServices | undefined): string => `${theirs?.path ?? ''}\n${name}`;
 
   /** Being tried or signed in to now, by the same key: how each is stopped. */
-  const trying = new Map<string, Server>();
+  const trying = new Map<string, readonly Trying[]>();
+  const triedNow = (key: string): readonly Trying[] => trying.get(key) ?? [];
   /** What a program prints is told while it is tried, a few times a second at most. */
   let telling: ReturnType<typeof setTimeout> | undefined;
   const tellSoon = (): void => {
@@ -351,7 +373,7 @@ export function openConnections(setup: ConnectSetup): Connections {
       ...(last === undefined ? {} : { at: last.at }),
       ...('command' in settings && settings.preset !== undefined ? { preset: settings.preset } : {}),
       ...(last?.tried === undefined ? {} : { tried: last.tried }),
-      ...(state === 'starting' && trying.has(key) ? { said: trying.get(key)!.said() } : {}),
+      ...(state === 'starting' && trying.has(key) ? { said: triedNow(key).at(-1)!.said() } : {}),
       ...(grant === undefined ? {} : { signedIn: grant.at }),
       ...(about.covered ? { covered: true } : {}),
     };
@@ -373,9 +395,9 @@ export function openConnections(setup: ConnectSetup): Connections {
       return { url, ...(service.events === true ? { events: true } : {}), ...(Object.keys(headers).length === 0 ? {} : { headers }), ...(Object.keys(oauth).length === 0 ? {} : { oauth: { ...oauth, ...(clientSecret === undefined || clientSecret === '' ? {} : { clientSecret }) } }) };
     }
     // Copied from a page, the whole line often lands in the first field.
-    const [command, ...first] = service.args.trim() === '' && /\s/.test(service.command.trim()) ? splitLine(service.command) : [service.command.trim()];
+    const [command, ...first] = typeof service.args === 'string' && service.args.trim() === '' && /\s/.test(service.command.trim()) ? splitLine(service.command) : [service.command.trim()];
     if (command === undefined || command === '') throw new ServiceRefused('command');
-    const args = [...first, ...splitLine(service.args)];
+    const args = [...first, ...(typeof service.args === 'string' ? splitLine(service.args) : service.args)];
     const had = before !== undefined && 'command' in before ? before : undefined;
     const env = keys(service.env, had?.env);
     const writes = (service.writes ?? had?.writes ?? []).map((one) => one.trim()).filter((one) => one !== '');
@@ -383,33 +405,47 @@ export function openConnections(setup: ConnectSetup): Connections {
     return { command, ...(args.length === 0 ? {} : { args }), ...(Object.keys(env).length === 0 ? {} : { env }), ...(cwd === undefined || cwd === '' ? {} : { cwd }), ...(service.unconfined === true ? { unconfined: true } : {}), ...(writes.length === 0 ? {} : { writes }), ...(had?.preset === undefined ? {} : { preset: had.preset }) };
   };
 
+  const wouldKeep = (name: string, service: ServiceEdit, add: boolean): ServiceSettings => {
+    const { services, problems } = ownServices();
+    const before = services[name];
+    if (add && !NAME.test(name)) throw new ServiceRefused('name', name);
+    if (add && before !== undefined) throw new ServiceRefused('there', name);
+    if (!add && before === undefined && problems[name] === undefined) throw new ServiceRefused('gone', name);
+    return { ...settled(service, before), ...(before?.off === true ? { off: true } : {}) };
+  };
+
   /** Starts it as a session would, in the project or an empty folder, and asks for its tools. */
-  const tried = async (key: string, name: string, settings: ServiceSettings, project: string | undefined): Promise<{ readonly ms: number; readonly offers: readonly Offer[]; readonly why?: ServiceWhy; readonly tried?: ServiceTried }> => {
+  const tried = async (key: string, name: string, settings: ServiceSettings, project: string | undefined, as?: TestedAs): Promise<{ readonly ms: number; readonly offers: readonly Offer[]; readonly why?: ServiceWhy; readonly tried?: ServiceTried }> => {
     const env = await environment();
     const { settings: filled, missing } = expandService(settings, env);
     if (missing.length > 0) return { ms: 0, offers: [], why: { kind: 'variables', detail: missing.join(', '), words: `${name} needs ${missing.join(', ')}, not set in the environment` } };
     const asks = 'command' in settings ? presetOf(settings.preset)?.asks : undefined;
-    const own = project === undefined ? mkdtempSync(join(tmpdir(), 'sccode-service-')) : undefined;
-    const places = placesFor({ project: project ?? own!, home: home.root });
+    const at = as?.cwd ?? project;
+    const own = at === undefined ? mkdtempSync(join(tmpdir(), 'sccode-service-')) : undefined;
+    const places = placesFor({ project: at ?? own!, home: home.root });
     const began = Date.now();
     let stopped = false;
     const server = connectServer(name, filled, {
+      isKey: holdsKey,
       // Nothing is called but what the record of a preset names, which only looks, whether the service says so or not.
       lock: lockOf({ places, confinement: setup.confinement, mode: () => (asks === undefined ? 'read-only' : 'trust'), ask: async () => undefined }),
-      cwd: project ?? own!,
+      cwd: at ?? own!,
       files: own ?? home.derived,
       env,
-      confine: (argv, writes) => setup.confinement.wrap(argv, openedTo(places, writes)),
+      confine: as?.confine ?? ((argv, writes) => setup.confinement.wrap(argv, openedTo(places, writes))),
       callMs: TRY_MS,
       printed: tellSoon,
       ...(setup.fetch === undefined ? {} : { fetch: setup.fetch }),
       ...('url' in filled ? { auth: keysOf(home, filled.url, setup.fetch) } : {}),
     });
-    trying.get(key)?.close();
+    // Begun anew in the window, the one before is over; a session's own goes on, and is ended with its call.
+    for (const other of triedNow(key)) if (as === undefined && !other.asked) other.close();
     let give: () => void = () => undefined;
     const over = new Promise<void>((done) => (give = done));
-    const mine: Server = { ...server, close: () => ((stopped = true), give(), server.close()) };
-    trying.set(key, mine);
+    const mine: Trying = { said: server.said, asked: as !== undefined, close: () => ((stopped = true), give(), server.close()) };
+    as?.signal.addEventListener('abort', mine.close, { once: true });
+    trying.set(key, [...triedNow(key), mine]);
+    if (as?.signal.aborted === true) mine.close();
     changed();
     try {
       // An address that does not answer goes on being asked: nobody waits for that once it is stopped.
@@ -430,8 +466,10 @@ export function openConnections(setup: ConnectSetup): Connections {
       return { ms, offers, ...(why === undefined ? {} : { why: whySaid(why) }), ...(text === undefined ? {} : { tried: { tool: asks!.tool, ok: answered!.ok, text: unfenced(text).slice(0, TRIED_TEXT) } }) };
     } finally {
       server.close();
-      // Tried again meanwhile, the place is the new one's: it is what a stop is to find.
-      if (trying.get(key) === mine) trying.delete(key);
+      as?.signal.removeEventListener('abort', mine.close);
+      const others = triedNow(key).filter((other) => other !== mine);
+      if (others.length === 0) trying.delete(key);
+      else trying.set(key, others);
       // Once it has let go of it: on Windows a program holds the folder it was started in until it has ended, a moment
       // from now, and nothing here may wait for that. A folder left behind says nothing of the service.
       if (own !== undefined) void rm(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => undefined);
@@ -439,18 +477,18 @@ export function openConnections(setup: ConnectSetup): Connections {
     }
   };
   /** Tries one that is kept, and remembers what came of it. */
-  const triedKept = async (name: string, project: string | undefined): Promise<ServiceTested> => {
+  const triedKept = async (name: string, project: string | undefined, as?: TestedAs): Promise<ServiceTested> => {
     const { settings, theirs } = found(name, project);
     if (theirs !== undefined && approvalOf(home, theirs) !== 'yes') throw new ServiceRefused('asks', name);
     const key = keyOf(name, theirs);
-    const { ms, offers, why, tried: answered } = await tried(key, name, settings, project);
+    const { ms, offers, why, tried: answered } = await tried(key, name, settings, project, as);
     const more = answered === undefined ? {} : { tried: answered };
     if (why?.kind !== 'stopped') remember(key, { mark: markOf(settings), at: setup.now().toISOString(), ...(why === undefined ? { tools: offers } : { why }), ...more });
     return { ms, tools: toolsOf(offers, name, theirs, rules()), ...(why === undefined ? {} : { why }), ...more };
   };
   /** Nothing said of it before holds any more. */
   const forget = (key: string): void => {
-    trying.get(key)?.close();
+    for (const one of triedNow(key)) one.close();
     signing.get(key)?.abort();
     remember(key, undefined);
   };
@@ -510,12 +548,9 @@ export function openConnections(setup: ConnectSetup): Connections {
         forget(keyOf(name, undefined));
       }
     },
+    wouldKeep,
     save(name, service, add) {
-      const before = ownServices().services[name];
-      if (add && !NAME.test(name)) throw new ServiceRefused('name', name);
-      if (add && before !== undefined) throw new ServiceRefused('there', name);
-      if (!add && before === undefined && ownServices().problems[name] === undefined) throw new ServiceRefused('gone', name);
-      changeService(home, name, { ...settled(service, before), ...(before?.off === true ? { off: true } : {}) });
+      changeService(home, name, wouldKeep(name, service, add));
       forget(keyOf(name, undefined));
     },
     settingsOf: async (preset) => settingsOf(preset, await environment()),
@@ -530,6 +565,7 @@ export function openConnections(setup: ConnectSetup): Connections {
       return name;
     },
     kept: (name) => ownServices().services[name],
+    problem: (name) => ownServices().problems[name],
     async remove(name) {
       const before = ownServices().services[name];
       changeService(home, name, undefined);
@@ -550,8 +586,8 @@ export function openConnections(setup: ConnectSetup): Connections {
       approveServices(home, theirs, allow, setup.now());
       changed();
     },
-    async test(name, project, service) {
-      if (service === undefined) return triedKept(name, project);
+    async test(name, project, service, as) {
+      if (service === undefined) return triedKept(name, project, as);
       // As it is in the form, with the keys kept that the form does not show; nothing of it is kept.
       const { ms, offers, why } = await tried(`draft\n${name}`, name, settled(service, ownServices().services[name]), undefined);
       return { ms, tools: toolsOf(offers, name, undefined, rules()), ...(why === undefined ? {} : { why }) };
@@ -624,14 +660,14 @@ export function openConnections(setup: ConnectSetup): Connections {
     close() {
       clearTimeout(telling);
       endTogether(() => {
-        for (const server of trying.values()) server.close();
+        for (const all of trying.values()) for (const one of all) one.close();
       });
       for (const stop of signing.values()) stop.abort();
     },
   };
 
   function stopOne(key: string): void {
-    trying.get(key)?.close();
+    for (const one of triedNow(key)) one.close();
     signing.get(key)?.abort();
   }
   /** The keys go from here at once; the service is told in its own time. */

@@ -80,8 +80,13 @@ export type Action =
   | { readonly kind: 'service'; readonly what: string; readonly server?: string; readonly tool?: string; readonly reads?: true; readonly looks?: true }
   /** Starting the outside services a project's own file names: what each would run or reach; `changed`: a yes was for what the file said before. */
   | { readonly kind: 'services'; readonly what: string; readonly changed: boolean }
-  /** Connecting an outside service, changing one, or taking one away with its keys: `what`, what it runs then (and until now). */
-  | { readonly kind: 'connect'; readonly how: 'adds' | 'changes' | 'removes'; readonly what: string }
+  /**
+   * Connecting an outside service, changing one, or taking one away with its keys: `what`, what it runs then (and until
+   * now). `ends`: turning one off, or taking away one that holds no key: what it was can be told and set again.
+   * `always`: put to the person whatever the mode: keys they gave would go to another program or address, or it would
+   * run with no wall between it and those sccode keeps.
+   */
+  | { readonly kind: 'connect'; readonly how: 'adds' | 'changes' | 'removes' | 'ends'; readonly what: string; readonly always?: true }
   /** Acting on a web page in the browser (a click, a key, typing, a script): read-only does not; otherwise the model's judgment and the floor decide. */
   | { readonly kind: 'browse'; readonly what: string }
   /**
@@ -342,7 +347,8 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         return key(action, `start the outside services this project's .mcp.json names${action.changed ? ', changed since the person said yes' : ''}: ${action.what}`, signal);
       case 'connect':
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: no outside service is connected or changed now.' };
-        if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust' };
+        if (action.how === 'ends') return { allow: true, by: 'rule', rule: 'removes' };
+        if (mode === 'trust' && action.always !== true) return { allow: true, by: 'rule', rule: 'trust' };
         return key(action, `${action.how === 'adds' ? 'connect an outside service' : action.how === 'changes' ? 'change an outside service' : 'remove an outside service with its keys'}: ${action.what}`, signal);
       case 'browse':
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is done on pages now.' };

@@ -146,6 +146,7 @@ const PARTS: readonly (readonly [RegExp, (names: string) => string])[] = [
   [/^sets (.+)$/, (names) => t('设置环境变量 {names}', { names })],
   [/^sends (.+)$/, (names) => t('发送请求头 {names}', { names })],
   [/^reads (.+) from the environment$/, (names) => t('读取环境变量 {names}', { names })],
+  [/^starts in (.+)$/, (names) => t('在 {names} 中启动', { names })],
   [/^writes in (.+)$/, (names) => t('可写入 {names}', { names })],
   [/^runs without the lock$/, () => t('不在沙箱中运行')],
 ];
@@ -153,13 +154,17 @@ const PARTS: readonly (readonly [RegExp, (names: string) => string])[] = [
 /** What the lock says would be started, a line each: of a project's file, or of one connected or changed, and then what it was until now. */
 export const startsOf = (subject: string): string =>
   subject
-    .replace(/ \(((?:sets|sends|reads|writes in|runs without) .*)\)$/gm, (whole, parts: string) => {
-      const said = parts.split('; ').map((part) => {
+    .replace(/ \(((?:sets|sends|reads|starts in|writes in|runs without) .*)\)$/gm, (whole, parts: string) => {
+      // A value with a space, a `;` or a quote in it stands in quotes.
+      const said = (parts.match(/(?:"(?:[^"\\]|\\.)*"|;(?! )|[^;])+/g) ?? []).map((one) => one.trim()).map((part) => {
         const [known, words] = PARTS.find(([like]) => like.test(part)) ?? [];
         return words?.(known!.exec(part)![1] ?? '');
       });
       return said.includes(undefined) ? whole : t('（{said}）', { said: said.join(t('；')) });
     })
+    .replace(/^the keys it has go to it: (.*)$/gm, (_whole, names: string) => t('已保存的密钥将一并交给它：{names}', { names: names.replace('one in its arguments', t('启动参数中的密钥')).replace('its client secret', t('客户端密钥')).replaceAll(', ', t('，')) }))
+    .replace(/^until now its settings cannot be used \((.*)\); what they hold is gone then$/gm, (_whole, why: string) => t('更改前的配置无法使用（{why}），其中的内容不再保留', { why }))
+    .replace(/^([\w-]+): its settings cannot be used \((.*)\), and may hold keys$/gm, (_whole, name: string, why: string) => t('{name}：配置无法使用（{why}），其中可能有密钥', { name, why }))
     .replace(/^until now (off, )?(.*)$/gm, (_whole, off: string | undefined, line: string) => (off === undefined ? t('更改前：{line}', { line }) : t('更改前（已停用）：{line}', { line })));
 
 /** A path by its last folder and name, which say more than how it begins; an address is left whole. */

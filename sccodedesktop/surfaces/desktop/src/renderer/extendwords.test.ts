@@ -61,6 +61,9 @@ describe('an outside service in a line', () => {
     expect(startsOf('tracker: npx -y tracker-mcp (reads TOKEN, KEY from the environment)\ndocs: https://docs.example/mcp')).toBe('tracker: npx -y tracker-mcp（读取环境变量 TOKEN, KEY）\ndocs: https://docs.example/mcp');
     expect(startsOf('a: x (sets NODE_OPTIONS)\nb: y (sets KEY; reads TOKEN from the environment)')).toBe('a: x（设置环境变量 NODE_OPTIONS）\nb: y（设置环境变量 KEY；读取环境变量 TOKEN）');
     expect(startsOf('a: x (writes in ~/one, C:\\Program Files (x86)\\y; runs without the lock)\nuntil now off, a: https://a.example (sends Authorization)')).toBe('a: x（可写入 ~/one, C:\\Program Files (x86)\\y；不在沙箱中运行）\n更改前（已停用）：a: https://a.example（发送请求头 Authorization）');
+    expect(startsOf('a: x (sets OPTIONS="--one; --two \\"three\\"", KEY; starts in /tmp/it)\nthe keys it has go to it: KEY, one in its arguments\nuntil now a: y (sets KEY)')).toBe('a: x（设置环境变量 OPTIONS="--one; --two \\"three\\"", KEY；在 /tmp/it 中启动）\n已保存的密钥将一并交给它：KEY，启动参数中的密钥\n更改前：a: y（设置环境变量 KEY）');
+    expect(startsOf('a: x\nuntil now its settings cannot be used (args is no list); what they hold is gone then')).toBe('a: x\n更改前的配置无法使用（args is no list），其中的内容不再保留');
+    expect(startsOf('a: its settings cannot be used (args is no list), and may hold keys')).toBe('a：配置无法使用（args is no list），其中可能有密钥');
     // Not of that shape: as it came.
     expect(startsOf('a: x (sets KEY; and more)')).toBe('a: x (sets KEY; and more)');
   });

@@ -1165,6 +1165,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
 
   if (crew !== undefined) libraryHands.push(...crew.library);
 
+  // The folders a service's settings open to it are opened as any folder is: the home's walls stand.
+  const confineService = (argv: readonly string[], writes: readonly string[]): string[] => lock.confinement.wrap(argv, mode === 'read-only' ? readOnly(lock.places) : openedTo(lock.places, writes));
   // Outside services, the person's and the project's (`services.ts`): each started when code first asks for it.
   const services = openServices({
     home: setup.home,
@@ -1172,15 +1174,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     folders: () => foldersTo(project),
     files: folder.files,
     lock,
-    // The folders a service's settings open to it are opened as any folder is: the home's walls stand.
-    confine: (argv, writes) => lock.confinement.wrap(argv, mode === 'read-only' ? readOnly(lock.places) : openedTo(lock.places, writes)),
+    confine: confineService,
     now,
     ...env,
     ...(setup.serviceWaitMs === undefined ? {} : { waitMs: setup.serviceWaitMs }),
     changed: (service) => emit({ kind: 'service', service }),
   });
   if (setup.book !== undefined) libraryHands.push(...skillHands({ home: setup.home, book: setup.book, project, session: id, lock, history, now, writes: (call) => [...writingSkills].some((one) => call.startsWith(`${one}.`)) }));
-  if (setup.connections !== undefined) libraryHands.push(...serviceHands({ connections: setup.connections, project, lock, again: (name) => services.again(name) }));
+  if (setup.connections !== undefined) libraryHands.push(...serviceHands({ connections: setup.connections, project, lock, confine: confineService, again: (name) => services.again(name) }));
   /**
    * The model's own hands, called from code too: the same lock, the same record, without filling its context (a script
    * gives twenty tasks to members and gathers the answers). Not shell and python (code is what runs them), nor

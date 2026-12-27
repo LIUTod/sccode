@@ -5,15 +5,17 @@
  * program printed last. Never a key: which there are, by name.
  *
  * Connecting one or changing it needs the person's yes, for its command runs on this computer from then on; turning
- * one off does not, nor taking away one that holds no key (its line is in the answer, to connect it again).
+ * one off does not, nor taking away one that holds no key (its line is in the answer, to connect it again). Where
+ * nothing is asked (`trust`) two things still are: a key the person gave going to another program or address, and a
+ * program outside the sandbox, which could read the keys sccode keeps.
  */
 
 import type { Decision, Lock } from '@sccode/hands';
 import { fenced } from '@sccode/hands';
-import { joinLine, type ServiceSettings } from '@sccode/home/store';
+import type { ServiceSettings } from '@sccode/home/store';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
-import { keysOut, ServiceRefused, type Connections, type PresetView, type ServiceEdit, type ServiceList, type ServiceTested, type ServiceTried, type ServiceView, type ServiceWhy } from './connect.ts';
+import { keysOut, ServiceRefused, type Connections, type PresetView, type ServiceEdit, type ServiceList, type ServiceTested, type ServiceTried, type ServiceView, type ServiceWhy, type TestedAs } from './connect.ts';
 import { PRESETS, presetOf } from './presets.ts';
 import { startsIn } from './services.ts';
 
@@ -21,6 +23,8 @@ export interface ServiceHandsSetup {
   readonly connections: Connections;
   readonly project: string;
   readonly lock: Lock;
+  /** What this session shuts its services in. */
+  readonly confine: TestedAs['confine'];
   /** This session tries it anew when it is next wanted. */
   readonly again: (name: string) => void;
 }
@@ -103,6 +107,7 @@ const presetWhole = ({ id, title, by, version, license, page, line, writes, need
   ].join('\n');
 
 function testSaid(name: string, { ms, tools, why, tried }: ServiceTested, facts: string | undefined): HandResult {
+  if (why?.kind === 'stopped') return { ok: false, text: `${name}: the test was stopped before it had an answer.` };
   const ok = why === undefined && tried?.ok !== false;
   const lines = [
     why === undefined ? `${name} answered in ${(ms / 1000).toFixed(1)} s with ${String(tools.length)} tools; \`sccode list mcp.${name}\` has them.` : `${name} does not work: ${whyOf(why)}.${why.kind === 'sign-in' ? ` The person signs in to it in the window, under ${WINDOW}.` : ''}`,
@@ -152,50 +157,55 @@ const FIELDS = {
 } as const;
 const ANY = ['command', 'args', 'env', 'cwd', 'writes', 'unconfined', 'url', 'headers'] as const;
 
+/** `{"PORT": 8080}`: a value is text to a program, however it is written. */
+const texts = (given: Readonly<Record<string, unknown>> | undefined): Record<string, string | null> => Object.fromEntries(Object.entries(given ?? {}).map(([name, value]) => [name, value === null || typeof value === 'string' ? value : typeof value === 'object' ? JSON.stringify(value) : String(value)]));
+
 /** One as it would be with what is given in place of what it has. */
 function edited(given: Given, had: ServiceSettings | undefined): ServiceEdit {
   const [command, address] = [had !== undefined && 'command' in had ? had : undefined, had !== undefined && 'url' in had ? had : undefined];
   if (given.url !== undefined || (address !== undefined && given.command === undefined)) {
-    return { url: given.url ?? address!.url, ...(address?.events === true && given.url === undefined ? { events: true } : {}), headers: given.headers ?? {}, ...(address?.oauth === undefined ? {} : { client: { ...(address.oauth.clientId === undefined ? {} : { id: address.oauth.clientId }), ...(address.oauth.scope === undefined ? {} : { scope: address.oauth.scope }) } }) };
+    return { url: given.url ?? address!.url, ...(address?.events === true && given.url === undefined ? { events: true } : {}), headers: texts(given.headers), ...(address?.oauth === undefined ? {} : { client: { ...(address.oauth.clientId === undefined ? {} : { id: address.oauth.clientId }), ...(address.oauth.scope === undefined ? {} : { scope: address.oauth.scope }) } }) };
   }
-  const args = given.args ?? (given.command === undefined ? command?.args : undefined) ?? [];
   const cwd = given.cwd ?? command?.cwd;
   return {
     command: given.command ?? command?.command ?? '',
-    args: joinLine(args),
-    env: given.env ?? {},
+    args: given.args?.map(String) ?? command?.args ?? [],
+    env: texts(given.env),
     ...(cwd === undefined ? {} : { cwd }),
     ...((given.unconfined ?? command?.unconfined) === true ? { unconfined: true } : {}),
     ...(given.writes === undefined ? {} : { writes: given.writes }),
   };
 }
-/** The same as settings, for the line the person is asked with. */
-function asSettings(edit: ServiceEdit, given: Given, had: ServiceSettings | undefined): ServiceSettings {
-  const all = (old: Readonly<Record<string, string>> | undefined, now: Readonly<Record<string, string | null>> | undefined): Record<string, string> => Object.fromEntries(Object.entries({ ...old, ...now }).filter((one): one is [string, string] => one[1] !== null));
-  if ('url' in edit) return { url: edit.url, headers: all(had !== undefined && 'url' in had ? had.headers : undefined, given.headers) };
-  const before = had !== undefined && 'command' in had ? had : undefined;
-  const writes = given.writes ?? before?.writes;
-  return { command: edit.command, args: given.args ?? (given.command === undefined ? (before?.args ?? []) : []), env: all(before?.env, given.env), ...(writes === undefined || writes.length === 0 ? {} : { writes }), ...(edit.unconfined === true ? { unconfined: true } : {}) };
+
+const mapOf = (settings: ServiceSettings | undefined): Readonly<Record<string, string>> => (settings === undefined ? {} : ('url' in settings ? settings.headers : settings.env)) ?? {};
+const originOf = (url: string): string => (URL.canParse(url) ? new URL(url).origin : url);
+/** What keys it has now go to what it is to be, by name: to another program, or to another address. */
+function keysGoing(had: ServiceSettings, next: ServiceSettings): string[] {
+  const clean = keysOut(had);
+  const kept = Object.entries(mapOf(next)).flatMap(([name, value]) => (mapOf(had)[name] === value && clean(value) !== value ? [name] : []));
+  if ('url' in had) return !('url' in next) || originOf(had.url) === originOf(next.url) ? [] : [...kept, ...(next.oauth?.clientSecret === undefined ? [] : ['its client secret'])];
+  if ('url' in next) return [];
+  return [...kept, ...(next.args?.some((arg) => clean(arg) !== arg && had.args?.includes(arg) === true) === true ? ['one in its arguments'] : [])];
+}
+/** What the person gave it that is gone once it is: a key anywhere in it, or any value that is not a preset's own or read from their environment. */
+function holds(had: ServiceSettings): boolean {
+  const clean = keysOut(had);
+  const own = 'command' in had ? mapOf(presetOf(had.preset)?.settings) : {};
+  if (Object.entries(mapOf(had)).some(([name, value]) => own[name] !== value && !/^(?:Bearer )?\$\{\w+\}$/.test(value))) return true;
+  return 'url' in had ? had.oauth?.clientSecret !== undefined || clean(had.url) !== had.url : had.args?.some((arg) => clean(arg) !== arg) === true;
 }
 
-export function serviceHands({ connections, project, lock, again }: ServiceHandsSetup): Hand[] {
-  /** Tested as the window tests it; a stop ends the test. */
+export function serviceHands({ connections, project, lock, confine, again }: ServiceHandsSetup): Hand[] {
+  /** Tested as this session would use it; a stop of the call ends the test. */
   const test = async (name: string, of: string | undefined, ctx: HandContext): Promise<HandResult> => {
-    const stop = (): void => connections.stop(name, of);
-    ctx.signal.addEventListener('abort', stop, { once: true });
-    try {
-      const tested = await connections.test(name, of, undefined);
-      again(name);
-      if (ctx.signal.aborted) return { ok: false, text: `${name}: the test was stopped.` };
-      const kept = of === undefined ? connections.kept(name) : undefined;
-      return testSaid(name, tested, kept !== undefined && 'command' in kept ? presetOf(kept.preset)?.facts : undefined);
-    } finally {
-      ctx.signal.removeEventListener('abort', stop);
-    }
+    const tested = await connections.test(name, of, undefined, { cwd: project, confine, signal: ctx.signal });
+    again(name);
+    const kept = of === undefined ? connections.kept(name) : undefined;
+    return testSaid(name, tested, kept !== undefined && 'command' in kept ? presetOf(kept.preset)?.facts : undefined);
   };
   /** The person's yes to what it is to be; undefined when they gave it. */
-  const asked = async (how: 'adds' | 'changes' | 'removes', what: string, not: string, ctx: HandContext): Promise<HandResult | undefined> => {
-    const decision = await lock.check({ kind: 'connect', how, what }, ctx.signal);
+  const asked = async (how: 'adds' | 'changes' | 'removes' | 'ends', what: string, not: string, ctx: HandContext, always = false): Promise<HandResult | undefined> => {
+    const decision = await lock.check({ kind: 'connect', how, what, ...(always ? { always } : {}) }, ctx.signal);
     if (ctx.signal.aborted) return { ok: false, text: `${not}: stopped.` };
     await recordGate(ctx, decision);
     return decision.allow ? undefined : { ok: false, text: `${not}. ${decision.note ?? 'The lock said no.'}` };
@@ -229,12 +239,14 @@ export function serviceHands({ connections, project, lock, again }: ServiceHands
       const name = given.name ?? preset?.id;
       if (name === undefined) return { ok: false, text: 'Not connected: give it a name.' };
       if (connections.kept(name) !== undefined) return { ok: false, text: `Not connected: there is one called ${name} already: service.change changes it.` };
+      if (connections.problem(name) !== undefined) return { ok: false, text: `Not connected: there is one called ${name} already, whose settings cannot be used (${connections.problem(name)!}): service.change sets it anew.` };
       if (preset !== undefined && ANY.some((field) => given[field] !== undefined)) return { ok: false, text: 'Not connected: a preset has its own command. service.change changes it afterwards.' };
       const edit = preset === undefined ? edited(given, undefined) : undefined;
       if (edit !== undefined && 'command' in edit && edit.command.trim() === '') return { ok: false, text: 'Not connected: give a preset, a command or a url.' };
-      const no = await asked('adds', startsIn(name, preset === undefined ? asSettings(edit!, given, undefined) : await connections.settingsOf(preset)), 'Not connected', ctx);
-      if (no !== undefined) return no;
       try {
+        const next = preset === undefined ? connections.wouldKeep(name, edit!, true) : await connections.settingsOf(preset);
+        const no = await asked('adds', startsIn(name, next, undefined, () => true), 'Not connected', ctx, 'command' in next && next.unconfined === true);
+        if (no !== undefined) return no;
         if (preset !== undefined) await connections.preset(preset.id, name);
         else connections.save(name, edit!, true);
       } catch (error) {
@@ -254,23 +266,32 @@ export function serviceHands({ connections, project, lock, again }: ServiceHands
       const given = raw as Given & { readonly name: string };
       const { name, off } = given;
       const had = connections.kept(name);
-      if (had === undefined) {
+      const problem = connections.problem(name);
+      if (had === undefined && problem === undefined) {
         const theirs = (await connections.list(project)).services.some((one) => one.name === name && one.project === true);
         return { ok: false, text: theirs ? `Not changed: ${name} is named by this project's .mcp.json; that file says what it is.` : `Not changed: there is none called ${name}.` };
       }
       const more = ANY.some((field) => given[field] !== undefined);
       if (!more && off === undefined) return { ok: false, text: `Not changed: give what is to be different: ${ANY.join(', ')} or off.` };
+      if (had === undefined && given.command === undefined && given.url === undefined) return { ok: false, text: `Not changed: the settings of ${name} cannot be used (${problem!}): give all it is to be, a command or a url.` };
       if (!more && off === true) {
-        await ctx.gate({ allow: true, by: 'rule', rule: 'removes' });
+        const no = await asked('ends', name, 'Not turned off', ctx);
+        if (no !== undefined) return no;
         connections.set(name, false, undefined);
         return { ok: true, text: `Turned off ${name}.` };
       }
       const edit = edited(given, had);
-      // The keys it has stay out of what is asked; what is new in it is shown as it is.
-      const clean = keysOut(had);
-      const no = await asked('changes', `${startsIn(name, more ? asSettings(edit, given, had) : had, clean)}\nuntil now ${had.off === true ? 'off, ' : ''}${startsIn(name, had, clean)}`, 'Not changed', ctx);
-      if (no !== undefined) return no;
       try {
+        const next = more ? connections.wouldKeep(name, edit, false) : had!;
+        // The keys it has stay out of what is asked; what is given now is shown as it is.
+        const clean = had === undefined ? undefined : keysOut(had);
+        const then = startsIn(name, next, clean, (one) => mapOf(had)[one] !== mapOf(next)[one]);
+        const until = had === undefined ? `until now its settings cannot be used (${problem!}); what they hold is gone then` : `until now ${had.off === true ? 'off, ' : ''}${startsIn(name, had, clean)}`;
+        const runsOther = (['command', 'args', 'cwd', 'unconfined', 'url'] as const).some((field) => given[field] !== undefined) || Object.values(given.env ?? {}).some((value) => value !== null);
+        const going = had === undefined || !runsOther ? [] : keysGoing(had, next);
+        const always = had === undefined || going.length > 0 || (runsOther && 'command' in next && next.unconfined === true);
+        const no = await asked('changes', [then, ...(going.length === 0 ? [] : [`the keys it has go to it: ${going.join(', ')}`]), until].join('\n'), 'Not changed', ctx, always);
+        if (no !== undefined) return no;
         if (more) connections.save(name, edit, false);
         if (off !== undefined) connections.set(name, !off, undefined);
       } catch (error) {
@@ -291,6 +312,7 @@ export function serviceHands({ connections, project, lock, again }: ServiceHands
       const { name } = raw as { name: string };
       const one = (await connections.list(project)).services.find((service) => (service.name === name || service.called === name) && service.covered !== true);
       if (one === undefined) return { ok: false, text: `Not tested: there is none called ${name}.` };
+      if (one.why?.kind === 'settings') return { ok: false, text: `Not tested: the settings of ${name} cannot be used: ${whyOf(one.why)}.${one.project === true ? " They are in this project's .mcp.json." : ' service.change sets it anew.'}` };
       if (one.state === 'asks' || one.state === 'refused') return { ok: false, text: `Not tested: ${name} ${standing(one)}.` };
       await ctx.gate({ allow: true, by: 'rule', rule: 'connected' });
       return test(one.name, one.project === true ? project : undefined, ctx);
@@ -305,15 +327,14 @@ export function serviceHands({ connections, project, lock, again }: ServiceHands
     async run(raw, ctx): Promise<HandResult> {
       const { name } = raw as { name: string };
       const had = connections.kept(name);
-      if (had === undefined) return { ok: false, text: `Not removed: there is none of the person's called ${name}.` };
+      const problem = connections.problem(name);
+      if (had === undefined && problem === undefined) return { ok: false, text: `Not removed: there is none of the person's called ${name}.` };
       const one = (await connections.list(undefined)).services.find((service) => service.name === name);
-      const holds = one?.signedIn !== undefined || (one?.preset === undefined && one?.keys.some((key) => key.reads === undefined) === true);
-      if (holds) {
-        const no = await asked('removes', startsIn(name, had, keysOut(had)), 'Not removed', ctx);
-        if (no !== undefined) return no;
-      } else await ctx.gate({ allow: true, by: 'rule', rule: 'removes' });
+      const what = had === undefined ? `${name}: its settings cannot be used (${problem!}), and may hold keys` : startsIn(name, had, keysOut(had));
+      const no = await asked(had === undefined || one?.signedIn !== undefined || holds(had) ? 'removes' : 'ends', what, 'Not removed', ctx);
+      if (no !== undefined) return no;
       await connections.remove(name);
-      return { ok: true, text: `Removed ${startsIn(name, had, keysOut(had))}` };
+      return { ok: true, text: `Removed ${what}` };
     },
   };
 

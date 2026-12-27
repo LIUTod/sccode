@@ -10,7 +10,7 @@ import { connect } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
-import { lockOf, placesFor, type Confinement, type Environment } from '@sccode/hands';
+import { lockOf, openedTo, placesFor, type Confinement, type Environment } from '@sccode/hands';
 import type { Home } from '@sccode/home/store';
 import type { Answer, HandResult } from '@sccode/kernel';
 
@@ -145,8 +145,9 @@ export type Call = (name: 'list' | 'add' | 'change' | 'test' | 'remove', args?: 
 /** The agent's hands on the services, on a computer that has this environment; what the person is asked is answered with yes. */
 export function handsOn({ home, project, confinement, env }: Parts): { readonly call: Call; readonly connections: Connections } {
   const connections = openConnections({ home, confinement, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env });
-  const lock = lockOf({ places: placesFor({ project, home: home.root }), confinement, mode: () => 'ask', ask: async () => true });
-  const hands = serviceHands({ connections, project, lock, again: () => undefined });
+  const places = placesFor({ project, home: home.root });
+  const lock = lockOf({ places, confinement, mode: () => 'ask', ask: async () => true });
+  const hands = serviceHands({ connections, project, lock, confine: (argv, writes) => confinement.wrap(argv, openedTo(places, writes)), again: () => undefined });
   return {
     connections,
     async call(name, args = {}) {

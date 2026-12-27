@@ -16,6 +16,8 @@ import { approvalOf, approveServices, expandService, projectServices, readServic
 import { callable, connectServer, endTogether, fenced, personsEnvironment, programMissed, withGrant, type Auth, type Environment, type Lock, type Offer, type Server, type ServerState, type Why } from '@sccode/hands';
 import type { Hand } from '@sccode/kernel';
 
+import { holdsKey } from './notes.ts';
+
 export interface ServicesSetup {
   readonly home: Home;
   readonly project: string;
@@ -66,18 +68,22 @@ export interface SessionServices {
 /** What a whole list waits for each service. */
 const LIST_MS = 8_000;
 
+const whole = (part: string): string => (/[\s;,()"]/.test(part) ? JSON.stringify(part) : part);
 /**
  * What starting a service does, in a line: the command or the address, the variables it is started with (by name: one
- * can change what a command does), those it reads of the person's, the folders open to it, and whether it is shut in.
- * `clean` takes keys out of it: not for what the person is to say yes to for the first time, which they see whole.
+ * can change what a command does), those it reads of the person's, where it starts, the folders open to it, and whether
+ * it is shut in. `clean` takes keys out of it: not for what the person is to say yes to for the first time, which they
+ * see whole. `shown`: the variables or headers whose values are told, too: those that are given now.
  */
-export function startsIn(name: string, settings: ServiceSettings, clean: (text: string) => string = (text) => text): string {
+export function startsIn(name: string, settings: ServiceSettings, clean: (text: string) => string = (text) => text, shown: (name: string) => boolean = () => false): string {
   const what = 'url' in settings ? clean(settings.url) : [settings.command, ...(settings.args ?? []).map(clean)].map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(' ');
   const reads = variablesIn(settings);
-  const given = Object.keys(('command' in settings ? settings.env : settings.headers) ?? {});
+  const [given, is] = 'command' in settings ? [settings.env, '='] : [settings.headers, ': '];
+  const names = Object.entries(given ?? {}).map(([one, value]) => (shown(one) ? `${one}${is}${whole(clean(value))}` : one));
   const more = [
-    ...(given.length === 0 ? [] : [`${'command' in settings ? 'sets' : 'sends'} ${given.join(', ')}`]),
+    ...(names.length === 0 ? [] : [`${'command' in settings ? 'sets' : 'sends'} ${names.join(', ')}`]),
     ...(reads.length === 0 ? [] : [`reads ${reads.join(', ')} from the environment`]),
+    ...('command' in settings && settings.cwd !== undefined ? [`starts in ${settings.cwd}`] : []),
     ...('command' in settings && settings.writes !== undefined ? [`writes in ${settings.writes.join(', ')}`] : []),
     ...('command' in settings && settings.unconfined === true ? ['runs without the lock'] : []),
   ];
@@ -192,6 +198,7 @@ export function openServices(setup: ServicesSetup): SessionServices {
       files: setup.files,
       env,
       confine: setup.confine,
+      isKey: holdsKey,
       called: key,
       ...(one.of === undefined ? {} : { ruleName: projectServiceName(one.name, one.of.path) }),
       ...(setup.waitMs === undefined ? {} : { waitMs: setup.waitMs }),
