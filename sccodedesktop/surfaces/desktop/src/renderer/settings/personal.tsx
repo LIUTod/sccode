@@ -68,7 +68,7 @@ export function Personal() {
             : t('二进制文件，不支持预览。');
   const compared = comparing && clash?.theirs !== undefined && draft !== undefined;
   return (
-    <Part name={t('个人说明')} foot={t('全部项目的会话都会读取，修改从新会话起生效。其他使用此文件的 Agent 同样读取。停止输入后自动保存。')} bare>
+    <Part name={t('个人说明')} foot={t('全部项目的会话都会读取。修改后，新会话按新内容开始，进行中的会话会收到更改通知。其他使用此文件的 Agent 同样读取。停止输入后自动保存。')} bare>
       <div className="personal" data-row="personal" ref={box}>
         <div className="personal-head on-line">
           <Path path={shortPath(path, bridge.platform)} whole={path} />

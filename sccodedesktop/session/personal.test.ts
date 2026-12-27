@@ -44,16 +44,20 @@ function world({ user = true, before }: { readonly user?: boolean; readonly befo
   const ask = async <R extends Response>(request: Record<string, unknown>): Promise<R> => (await host.handle({ id: (id += 1), ...request } as Request)) as R;
   const look = async (): Promise<Own['personal']> => (await ask<Own>({ kind: 'own-instructions' })).personal;
   const save = async (text: string, was?: string): Promise<Own> => ask<Own>({ kind: 'own-instructions', save: { text, ...(was === undefined ? {} : { was }) } });
-  /** What a new session of the project is told. */
-  const told = async (): Promise<string> => {
+  const begin = async (): Promise<string> => {
     await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'openai', model: 'm' } } }, keys: { main: 'k' } });
-    const { session } = await ask<Extract<Response, { readonly lines: unknown }>>({ kind: 'open', project });
-    const before = asked.length;
+    return (await ask<Extract<Response, { readonly lines: unknown }>>({ kind: 'open', project })).session;
+  };
+  /** What the next request of a session has. */
+  const request = async (session: string): Promise<string> => {
+    const [before, over] = [asked.length, notices.length];
     await ask({ kind: 'send', session, text: 'Hello' });
-    await until(() => notices.some((notice) => notice.notice === 'turn' && notice.session === session && !notice.running));
+    await until(() => notices.slice(over).some((notice) => notice.notice === 'turn' && notice.session === session && !notice.running));
     return JSON.stringify(asked[before]);
   };
-  return { root, person, project, path, ask, look, save, told };
+  /** What a new session of the project is told. */
+  const told = async (): Promise<string> => request(await begin());
+  return { root, person, project, path, ask, look, save, begin, request, told };
 }
 
 describe('the person\'s own instructions for every agent', () => {
@@ -69,6 +73,16 @@ describe('the person\'s own instructions for every agent', () => {
     const text = await told();
     expect(text).toContain(`# Instructions for agents (${JSON.stringify(path).slice(1, -1)})`);
     expect(text).toContain('Answer in Chinese.\\nUse short sentences.');
+  });
+
+  it('changed while a session is under way: it is told so with its next request, once, and that the file holds what it says now', async () => {
+    const { path, save, begin, request } = world({ before: 'Answer in Chinese.\n' });
+    const session = await begin();
+    const news = `# Instructions for agents (${JSON.stringify(path).slice(1, -1)}): changed; the file holds what it says now.`;
+    expect(await request(session)).not.toContain(news);
+    await save('Answer in English.\n', hashOf('Answer in Chinese.\n'));
+    expect((await request(session)).split(news)).toHaveLength(2);
+    expect((await request(session)).split(news)).toHaveLength(2);
   });
 
   it('emptied: the file stays, empty, and nothing is told of it', async () => {
