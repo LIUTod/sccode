@@ -310,10 +310,12 @@ export function serviceHands({ connections, project, lock, confine, again }: Ser
     concurrent: false,
     async run(raw, ctx): Promise<HandResult> {
       const { name } = raw as { name: string };
-      const one = (await connections.list(project)).services.find((service) => (service.name === name || service.called === name) && service.covered !== true);
+      const { services, project: theirs } = await connections.list(project);
+      const one = services.find((service) => (service.name === name || service.called === name) && service.covered !== true);
       if (one === undefined) return { ok: false, text: `Not tested: there is none called ${name}.` };
       if (one.why?.kind === 'settings') return { ok: false, text: `Not tested: the settings of ${name} cannot be used: ${whyOf(one.why)}.${one.project === true ? " They are in this project's .mcp.json." : ' service.change sets it anew.'}` };
-      if (one.state === 'asks' || one.state === 'refused') return { ok: false, text: `Not tested: ${name} ${standing(one)}.` };
+      // One that is turned off waits for their yes all the same.
+      if (one.project === true && theirs !== undefined && theirs.said !== 'yes') return { ok: false, text: `Not tested: ${name} ${standing({ ...one, state: theirs.said === 'no' ? 'refused' : 'asks' })}.` };
       await ctx.gate({ allow: true, by: 'rule', rule: 'connected' });
       return test(one.name, one.project === true ? project : undefined, ctx);
     },

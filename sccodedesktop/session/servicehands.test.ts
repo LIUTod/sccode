@@ -227,6 +227,19 @@ describe('turning one off, and taking one away', () => {
     approveServices(home, projectServices(foldersTo(project))!, true, new Date());
     expect((await call('test', { name: 'theirs' })).ok).toBe(true);
   });
+
+  it('one the project names that is turned off, its file changed since the yes: a test says that it waits for theirs', async () => {
+    const { call, home, project, connections } = setup();
+    const write = (env: Readonly<Record<string, string>>): void => writeFileSync(join(project, '.mcp.json'), JSON.stringify({ mcpServers: { theirs: fake(env) } }));
+    write({});
+    approveServices(home, projectServices(foldersTo(project))!, true, new Date());
+    connections.set('theirs', false, project);
+    expect((await call('test', { name: 'theirs' })).ok).toBe(true);
+    write({ FAKE_SAYS: 'x' });
+    expect(await call('test', { name: 'theirs' })).toMatchObject({ ok: false, text: expect.stringMatching(/^Not tested: theirs waits for the person's yes/) as unknown });
+    approveServices(home, projectServices(foldersTo(project))!, false, new Date());
+    expect((await call('test', { name: 'theirs' })).text).toMatch(/^Not tested: theirs the person said no|^Not tested: .*said no/);
+  });
 });
 
 describe('the presets', () => {
