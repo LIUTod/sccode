@@ -134,6 +134,7 @@ export const walk: AreaWalk = {
     'extend-project-key': '沒批准時模型去調用：輸入框裡問人',
     'project-key': '卡片寫「启动此项目的 MCP 服务」和命令',
     'project-yes': '批准後這一輪做完，窗口裡也是已批准',
+    'project-whole': '項目的服務也能允許全部工具，再收回',
     'extend-light': '淺色主題',
     'extend-narrow': '480 寬：只有列表', 'narrow-list': '右邊不在', 'extend-narrow-one': '480 寬：點開的一個佔滿', 'narrow-one': '列表不在，有「返回列表」', 'narrow-back': '按 Esc 回到列表，窗口還在', 'extend-narrow-services': '480 寬：MCP 服務', 'extend-narrow-form': '480 寬：表單一欄',
     'extend-fits': '內容不超出窗口的寬',
@@ -481,10 +482,16 @@ export const walk: AreaWalk = {
     const approved = present('[data-item="project-say"]') && line(service('team')).includes('个工具');
     press('Escape');
     await until(() => !present('[role="menu"]'), 3000);
+    // The rule for all of a project's server, by what the lock calls it: its tools are allowed by it, and asked about again without it.
+    await until(() => present('[data-act="let-whole"]'), 5000);
+    click('[data-act="let-whole"]');
+    const teamLet = await until(() => present('[data-act="take-back"]') && text('[data-may="asks"] h4').startsWith('已允许'), 5000);
+    click('[data-act="take-back"]');
+    const teamAsked = await until(() => present('[data-act="let-whole"]') && text('[data-may="asks"] h4').startsWith('需要批准'), 5000);
 
     setPrefs({ theme: 'light' });
     await until(() => matchMedia('(prefers-color-scheme: light)').matches, 5000);
-    await step('extend-light', [['project-yes', () => used && approved]]);
+    await step('extend-light', [['project-yes', () => used && approved], ['project-whole', () => teamLet && teamAsked]]);
     // Over a picture, in either theme: the tree, the chain and what is wrong with one.
     await open(service('files-sync'));
     setPrefs({ backLight: { ...NO_BACKING, kind: 'drawn', id: 'dusk' }, backDark: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });

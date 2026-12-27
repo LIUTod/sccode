@@ -312,10 +312,10 @@ export const walk: AreaWalk = {
       button?.click();
       // The line and the instructions stand there all the while.
       let stood = true;
-      const changed = await until(() => {
-        stood &&= present('.ext-versions') && present('.ext-paper');
-        return ![undefined, last].includes(shown()?.querySelector('.ext-versions li:last-child b')?.textContent);
-      }, 8000);
+      const seen = new MutationObserver(() => (stood &&= present('.ext-versions') && present('.ext-paper')));
+      seen.observe(document.querySelector('.ext')!, { childList: true, subtree: true });
+      const changed = await until(() => ![undefined, last].includes(shown()?.querySelector('.ext-versions li:last-child b')?.textContent), 8000);
+      seen.disconnect();
       return changed && stood;
     };
     const back = await putBack(1);
