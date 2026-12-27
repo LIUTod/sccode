@@ -60,6 +60,8 @@ export interface SessionServices {
   now(): readonly ServiceNow[];
   /** What it failed on may be mended: it is tried anew when it is next wanted, without the wait after a failure. */
   again(name: string): void;
+  /** The settings were changed: one that is gone, turned off, set otherwise or said no to ends now, once what it has in hand is over, and not when a service is next wanted. */
+  settle(): void;
   /** Ends them all; each is started anew when it is next wanted (the lock's table changed). */
   restart(): void;
   close(): void;
@@ -122,7 +124,7 @@ export function namedInCode(own: Services['services'], theirs: ProjectServices |
 export function openServices(setup: ServicesSetup): SessionServices {
   const { home, lock } = setup;
   /** Those started here, with the settings each was started with. */
-  const servers = new Map<string, { readonly mark: string; readonly server: Server; readonly project: boolean; /** Where programs were looked for. */ readonly path: string | undefined }>();
+  const servers = new Map<string, { readonly mark: string; readonly settings: string; readonly server: Server; readonly project: boolean; /** Where programs were looked for. */ readonly path: string | undefined }>();
   /** Those whose settings are others now, or that are turned off, finishing what they have in hand. */
   const leaving = new Set<Server>();
   /** Those another is there for, or is begun for when it is next wanted: who was waiting for one to start turns to that. */
@@ -211,7 +213,7 @@ export function openServices(setup: ServicesSetup): SessionServices {
         if (servers.get(key)?.server === server) setup.changed?.(view(one, server));
       },
     });
-    servers.set(key, { mark, server, project: one.of !== undefined, path });
+    servers.set(key, { mark, settings: JSON.stringify(one.settings), server, project: one.of !== undefined, path });
     return server;
   };
   const view = (one: { readonly name: string; readonly of?: ProjectServices }, server: Server): ServiceNow => {
@@ -306,6 +308,16 @@ export function openServices(setup: ServicesSetup): SessionServices {
     now: () => [...servers.values()].map(({ server, project: theirs }) => ({ ...view({ name: server.name }, server), project: theirs })),
     again(name) {
       for (const { server } of servers.values()) if (server.name === name) server.again();
+    },
+    settle() {
+      const { known } = all();
+      tidy(known);
+      for (const [key, { settings, server }] of servers) {
+        const one = known.get(key)!;
+        if (JSON.stringify(one.settings) === settings && (one.of === undefined || approvalOf(home, one.of) !== 'no')) continue;
+        servers.delete(key);
+        retire(server);
+      }
     },
     restart() {
       for (const { server } of servers.values()) replaced.add(server);

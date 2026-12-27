@@ -311,6 +311,9 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     folders: foldersTo,
     running: () => [...open.values()].map(({ session }) => ({ project: projectOf(session), services: session.services() })),
     changed: () => tell({ notice: 'services' }),
+    set: () => {
+      for (const { session } of open.values()) session.servicesChanged();
+    },
     ...(setup.env === undefined ? {} : { env: setup.env }),
   });
   /** The terminals, beside the sessions: they outlast a session's tab and the window, and end with the host. */

@@ -15,7 +15,7 @@ import type { Answer, Model, Request } from '@sccode/kernel';
 import { atLeast } from '../limits.ts';
 import { serve } from '../hands/oauth-server.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
-import { posixShell } from './testing.ts';
+import { posixShell, until } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -159,6 +159,40 @@ describe('a service the person connected', () => {
     expect(first).toContain('登录超时');
     expect(second).toContain('there is no outside service tracker');
     expect(third).toContain('saw x');
+  });
+});
+
+describe('a service whose settings are changed while a session has it', () => {
+  const alive = (pid: number): boolean => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  it.each(['turned off', 'taken away', 'set otherwise'] as const)('%s: its program ends then, though the session calls nothing more', async (how) => {
+    const { begin, connect, home } = setup(['sccode call mcp.tracker.pid']);
+    connect('tracker');
+    const session = begin();
+    await session.send('One.');
+    const pid = Number(/\n(\d+)\n/.exec(results(session)[0]!)![1]);
+    expect([alive(pid), session.services().map((one) => one.state)]).toEqual([true, ['connected']]);
+    if (how === 'set otherwise') connect('tracker', { FAKE_TOOLS: 'few' });
+    else changeService(home, 'tracker', how === 'turned off' ? { off: true } : undefined);
+    session.servicesChanged();
+    expect(session.services()).toEqual([]);
+    await until(() => !alive(pid));
+  });
+
+  it('another one is not ended, nor one that is as it was', async () => {
+    const { begin, connect } = setup(['sccode call mcp.tracker.pid; sccode call mcp.shop.pid']);
+    connect('tracker');
+    connect('shop');
+    const session = begin();
+    await session.send('One.');
+    connect('shop', { FAKE_TOOLS: 'few' });
+    session.servicesChanged();
+    expect(session.services().map(({ name, state }) => [name, state])).toEqual([['tracker', 'connected']]);
   });
 });
 

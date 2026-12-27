@@ -287,6 +287,8 @@ export interface Session {
   jobs(): number;
   /** The outside services it has begun, as they stand. */
   services(): readonly ServiceNow[];
+  /** The settings of outside services were changed: those it has that are gone or set otherwise end. */
+  servicesChanged(): void;
   /** Every one of them, running and ended, oldest first: those from before sccode last started included. */
   jobList(): readonly JobView[];
   /** The person stops one, and everything it started. False when it is not running. */
@@ -2506,6 +2508,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
     jobs: () => shell.jobs.running(),
     services: () => services.now(),
+    servicesChanged: () => services.settle(),
     jobList: () => shell.jobs.list(),
     stopJob(one) {
       endedQuietly.add(one);

@@ -309,6 +309,21 @@ describe('those a project’s file names, in the window', () => {
   });
 });
 
+describe('changed in the window while a session has it', () => {
+  it('while it still starts: the end of the old one is not told of the new settings', async () => {
+    let steps = 0;
+    const { answer, one, fake, until, project } = setup(async () => ((steps += 1) === 1 ? said('', [{ tool: 'shell', args: { command: 'sccode call mcp.tracker.list_issues' } }]) : said('Done.')));
+    await answer({ kind: 'service-save', name: 'tracker', service: { command: process.execPath, args: `-e "setTimeout(() => { console.error('Error: the old address is wrong'); process.exit(1); }, 2500)"`, env: {} }, add: true });
+    const { session } = await answer<{ session: string }>({ kind: 'open', project });
+    await answer({ kind: 'send', session, text: 'What is open?' });
+    await until(async () => (await one('tracker', project)).state === 'starting');
+    await answer({ kind: 'service-save', name: 'tracker', service: fake() });
+    await answer({ kind: 'service-test', name: 'tracker' });
+    await new Promise((over) => setTimeout(over, 3_000));
+    expect((await one('tracker', project)).state).toMatch(/^(?:ready|connected)$/);
+  });
+});
+
 describe('signing in from the window', () => {
   const page = { title: 'Signed in', done: 'Done', failed: 'Not done' };
   it('asked for when the service asks; the address is the window’s to open; then its tools are known; signed out, asked for again', async () => {

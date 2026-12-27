@@ -172,6 +172,8 @@ export interface ConnectSetup {
   readonly running: () => readonly { readonly project: string; readonly services: readonly ServiceNow[] }[];
   /** Something about them is no longer what it was. */
   readonly changed: () => void;
+  /** The settings of one were changed, turned off or taken away: a session that has it running ends it. */
+  readonly set?: () => void;
 }
 
 /** One that is being tried: what it printed so far, whether a session asked for it, and what ends it. */
@@ -494,6 +496,7 @@ export function openConnections(setup: ConnectSetup): Connections {
   const forget = (key: string): void => {
     for (const one of triedNow(key)) one.close();
     signing.get(key)?.abort();
+    setup.set?.();
     remember(key, undefined);
   };
 
@@ -582,12 +585,14 @@ export function openConnections(setup: ConnectSetup): Connections {
       if (theirs === undefined) changeService(home, name, { off: !on });
       else setProjectService(home, theirs, name, on);
       if (!on) stopOne(keyOf(name, theirs));
+      setup.set?.();
       changed();
     },
     approve(project, hash, allow) {
       const theirs = ofProject(project);
       if (theirs === undefined || theirs.hash !== hash) throw new ServiceRefused('changed');
       approveServices(home, theirs, allow, setup.now());
+      setup.set?.();
       changed();
     },
     async test(name, project, service, as) {
