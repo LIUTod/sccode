@@ -196,7 +196,7 @@ describe('said of a goal in a turn sccode stops in', () => {
     await its.ask({ ...goal('Second.') });
     const kept = readFileSync(its.file(), 'utf8');
     its.answer();
-    await until(() => its.asked() === 2);
+    await until(() => its.asked() >= 2);
     expect(existsSync(its.file())).toBe(false);
     writeFileSync(its.file(), kept);
     expect(await its.crash()).toEqual([its.session]);

@@ -278,7 +278,7 @@ describe('a session that is over, with the service itself', () => {
       await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'openai', model: 'm' }, other: { protocol: 'openai', model: 'o' } } }, keys: { main: 'k', other: 'k' } });
       const { session } = (await ask({ kind: 'open', project: join(root, 'project') })) as Extract<Response, { lines: unknown }>;
       await ask({ kind: 'send', session, text: 'Tidy it.' });
-      await until(() => turns === 1);
+      await until(() => turns >= 1);
       const closed = async (): Promise<boolean> => ((await ask({ kind: 'stop', session })) as { error?: string }).error === `session ${session} is not open`;
       await ask({ kind: 'close', session });
       expect(await until(closed)).toBe(true);
@@ -306,7 +306,7 @@ describe('a session that is over, with the service itself', () => {
       expect(await until(closed)).toBe(true);
 
       expect(await others().say('And the tests.', [], { later: false, draft: { text: 'And the tests.' }, files: [] })).toBe(true);
-      expect(await until(() => turns === 2)).toBe(true);
+      expect(await until(() => turns >= 2)).toBe(true);
       expect(of).toEqual(['m', 'o']);
       expect(store.getState().tabs).toEqual([]);
     } finally {

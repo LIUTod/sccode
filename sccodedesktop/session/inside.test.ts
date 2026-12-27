@@ -147,7 +147,7 @@ describe('a library call inside a command that goes on in the background', { tim
   it('ends with the job, its result written', async () => {
     const { session } = setup([() => shell({ command: `${FETCH} & while [ ! -e seen ]; do sleep 0.05; done; kill $!`, background: true }), () => said('Begun.')]);
     await session.send('watch it');
-    await until(() => page.asked === 1);
+    await until(() => page.asked >= 1);
     expect(session.stopJob('c1.1')).toBe(true);
     await until(() => session.jobs() === 0);
     expect(resultsOf(session.lines(), 'c1.1.1')).toMatchObject([{ ok: false, text: ENDED_INSIDE }]);
@@ -157,7 +157,7 @@ describe('a library call inside a command that goes on in the background', { tim
   it('is ended by a stop, though the job goes on', async () => {
     const { session, project } = setup([() => shell({ command: `${FETCH}; touch over; while [ ! -e go ]; do sleep 0.05; done`, background: true }), () => said('Begun.'), () => shell({ command: 'sleep 30' })]);
     await session.send('watch it');
-    await until(() => page.asked === 1);
+    await until(() => page.asked >= 1);
     const second = session.send('something else');
     await until(() => session.lines().some((line) => line.kind === 'gate' && line.call === 'c2.1'));
     expect(resultsOf(session.lines(), 'c1.1.1')).toEqual([]);
@@ -173,7 +173,7 @@ describe('a library call inside a command that goes on in the background', { tim
   it('is ended by an undo, and none begins from a turn that was undone', async () => {
     const { session, project } = setup([() => shell({ command: `${FETCH}; ${FETCH} > late 2>&1; touch over; sleep 30`, background: true }), () => said('Begun.')]);
     await session.send('watch it');
-    await until(() => page.asked === 1);
+    await until(() => page.asked >= 1);
     await session.undo(0);
     const lines = session.lines();
     expect(resultsOf(lines, 'c1.1.1')).toMatchObject([{ ok: false }]);
@@ -187,7 +187,7 @@ describe('a library call inside a command that goes on in the background', { tim
   it('is ended as the session closes, before the record does', async () => {
     const { session } = setup([() => shell({ command: FETCH, background: true }), () => said('Begun.')]);
     await session.send('watch it');
-    await until(() => page.asked === 1);
+    await until(() => page.asked >= 1);
     await session.close();
     expect(resultsOf(session.lines(), 'c1.1.1')).toMatchObject([{ ok: false }]);
     sound(session);

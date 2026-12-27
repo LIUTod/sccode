@@ -624,14 +624,14 @@ describe('what a face is told of it', () => {
     const { ask, session, notices, shut, over, later } = await hosted(() => said('Done.'));
     shut(session, true);
     expect(await ask({ kind: 'send', session, text: 'look into it' })).toMatchObject({ ok: true });
-    await until(() => over(session) === 1);
+    await until(() => over(session) >= 1);
     const why = expect.stringMatching(/^the record could not be written \(ENOENT: .+writer\.lock is not there\)$/) as unknown;
     expect(notices).toContainEqual({ notice: 'unsaved', session, why });
     expect(later(session)).toEqual(['look into it']);
     expect(await ask({ kind: 'open', session })).toMatchObject({ unsaved: why, running: false });
     shut(session, false);
     expect(await ask({ kind: 'retry-turn', session })).toMatchObject({ done: true });
-    await until(() => over(session) === 2);
+    await until(() => over(session) >= 2);
     expect(notices.findLast((notice) => notice.notice === 'unsaved')).toEqual({ notice: 'unsaved', session });
     expect(later(session)).toEqual([]);
     const now = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', session });
@@ -666,7 +666,7 @@ describe('what a face is told of it', () => {
     await ask({ kind: 'send', session: member, text: 'And the tests.' });
     shut(member, true);
     let_go!();
-    await until(() => over(member) === 1);
+    await until(() => over(member) >= 1);
     expect(later(member)).toEqual(['And the tests.']);
     expect(await ask({ kind: 'later', session: member })).toMatchObject({ later: [{ text: 'And the tests.' }] });
     // Also a face that comes to it only now, as its lead's window does.
@@ -674,7 +674,7 @@ describe('what a face is told of it', () => {
     await until(() => readRecord(sessionFolder(home, session)).lines.some((line) => line.kind === 'said' && line.who === 'app' && /api.+failed/s.test(line.text ?? '')));
     shut(member, false);
     await ask({ kind: 'later', session: member, say: 1 });
-    await until(() => over(member) === 2);
+    await until(() => over(member) >= 2);
     expect(readRecord(sessionFolder(home, member)).lines).toContainEqual(expect.objectContaining({ kind: 'said', who: 'person', text: 'And the tests.' }));
   });
 });

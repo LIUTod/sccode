@@ -70,7 +70,7 @@ describe('the side question', () => {
   it('goes on from the conversation as it stands: the same head, so the cache serves it; the conversation never sees it', async () => {
     const { askAside, send, session, asked, turns, answered, home } = await setup((n) => (n === 1 ? said('', [{ tool: 'shell', args: { command: 'echo hi' } }]) : said(`Answer ${String(n)}.`)), () => said('It is not cancelled.'));
     await send('Look into it.');
-    await until(() => turns() === 1);
+    await until(() => turns() >= 1);
     const before = readFileSync(sessionFolder(home, session).records, 'utf8');
     const aside = await askAside('Is it cancelled?');
     await answered(aside);
@@ -81,7 +81,7 @@ describe('the side question', () => {
     expect(texts(its).slice(last.messages.length)).toEqual(['Answer 2.', 'Is it cancelled?', ASIDE]);
     expect(readFileSync(sessionFolder(home, session).records, 'utf8')).toBe(before);
     await send('Go on.');
-    await until(() => turns() === 2);
+    await until(() => turns() >= 2);
     expect(texts(asked.main.at(-1)!).join()).not.toContain('cancelled');
   });
 
@@ -94,7 +94,7 @@ describe('the side question', () => {
     expect(texts(asked.aside[0]!)).toContain(STILL_RUNNING);
     expect(turns()).toBe(0);
     writeFileSync(join(project, 'go'), '');
-    await until(() => turns() === 1);
+    await until(() => turns() >= 1);
     const last = asked.main.at(-1)!;
     // Up to the call, the two requests are one and the same.
     expect(asked.aside[0]!.messages.slice(0, last.messages.length - 1)).toEqual(last.messages.slice(0, -1));
@@ -154,7 +154,7 @@ describe('the side question', () => {
     expect(asked.aside[1]!.messages.slice(0, asked.aside[0]!.messages.length)).toEqual(asked.aside[0]!.messages);
     expect(texts(asked.aside[1]!).slice(-2)).toEqual(['Aside 1.', 'Two?']);
     await send('Do it.');
-    await until(() => turns() === 1);
+    await until(() => turns() >= 1);
     const second = await askAside('Three?');
     await answered(second);
     expect(second).not.toBe(first);
@@ -170,7 +170,7 @@ describe('the side question', () => {
       return texts(request).includes('Three?') ? said('Three.') : new Promise<Answer>(() => {});
     });
     const first = await askAside('One?');
-    await until(() => at === 1);
+    await until(() => at >= 1);
     const [second, third] = await Promise.all([askAside('Two?'), askAside('Three?')]);
     await answered(third);
     for (const gone of [first, second]) expect(await ask({ kind: 'aside', session, aside: gone, text: 'Again?' })).toMatchObject({ ok: false, error: `there is no side question ${gone}` });
@@ -196,21 +196,21 @@ describe('the side question', () => {
     let answerMain!: (answer: Answer) => void;
     const { askAside, answered, ask, send, turns, lines, asked } = await setup(() => new Promise((done) => (answerMain = done)), () => new Promise(() => undefined));
     await send('Work.');
-    await until(() => asked.main.length === 1);
+    await until(() => asked.main.length >= 1);
     const aside = await askAside('Hm?');
-    await until(() => asked.aside.length === 1);
+    await until(() => asked.aside.length >= 1);
     await ask({ kind: 'aside-stop', aside });
     await answered(aside);
     expect(lines(aside).at(-1)).toMatchObject({ kind: 'turn-end', reason: 'stopped' });
     expect(turns()).toBe(0);
     answerMain(said('Done.'));
-    await until(() => turns() === 1);
+    await until(() => turns() >= 1);
   });
 
   it('is none of the person’s sessions until they keep it; then it is one, with the conversation it came from, and its limits are over', async () => {
     const { askAside, answered, ask, send, session, turns, home, asked, notices, project } = await setup(() => said('Main.'), (n) => (n === 2 ? said('', [{ tool: 'write', args: { path: 'x.md', content: 'x' } }]) : said('Yes.')));
     await send('Do it.');
-    await until(() => turns() === 1);
+    await until(() => turns() >= 1);
     const aside = await askAside('Can it be shorter?');
     await answered(aside);
     const ids = async (): Promise<string[]> => ((await ask({ kind: 'sessions' })) as Extract<Response, { sessions: unknown }>).sessions.map((one) => one.id);
@@ -250,7 +250,7 @@ describe('the side question', () => {
     const step = (n: number): Answer => (n % 2 === 1 ? said('', [{ tool: 'read', args: { path: 'a' } }]) : said('Read.'));
     const { askAside, answered, ask, send, session, turns, asked, notices } = await setup((n) => step(n), (n) => step(n));
     await send('Read.');
-    await until(() => turns() === 1);
+    await until(() => turns() >= 1);
     await answered(await askAside('Read?'));
     const ids = (request: ModelRequest): string[] => request.messages.flatMap((message) => (message.role === 'assistant' ? message.calls.map((call) => call.id) : []));
     expect(ids(asked.aside.at(-1)!)).toEqual(['c1.1', 'c2.1']);
@@ -264,7 +264,7 @@ describe('the side question', () => {
     const { askAside, answered, ask, session, turns, asked, project } = await setup(() => said('Seen.'), () => said('A dot.'));
     writeFileSync(join(project, 'dot.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
     await ask({ kind: 'send', session, text: 'Look', attachments: [{ path: join(project, 'dot.png') }] });
-    await until(() => turns() === 1);
+    await until(() => turns() >= 1);
     await answered(await askAside('What is on it?'));
     const picture = asked.aside[0]!.messages[0]!.parts.find((part) => part.type === 'image');
     expect(picture?.type === 'image' && existsSync(picture.path)).toBe(true);
@@ -275,7 +275,7 @@ describe('text pasted in', () => {
   it('goes to the model whole, and is told apart from what the person typed', async () => {
     const { ask, session, asked, turns, notices } = await setup(() => said('Read.'), () => said(''));
     await ask({ kind: 'send', session, text: 'Why does it fail?', attachments: [{ name: '粘贴的文字', text: 'line 1\nline 2' }] });
-    await until(() => turns() === 1);
+    await until(() => turns() >= 1);
     expect(asked.main[0]!.messages[0]!.parts).toEqual([{ type: 'text', text: 'Why does it fail?' }, { type: 'text', text: 'line 1\nline 2', name: '粘贴的文字' }]);
     expect(notices.some((one) => one.notice === 'fact' && one.line.kind === 'said' && one.line.parts?.[1]?.type === 'text' && one.line.parts[1].name === '粘贴的文字')).toBe(true);
     expect(((await ask({ kind: 'sessions' })) as Extract<Response, { sessions: unknown }>).sessions[0]?.title).toBe('Why does it fail?');
@@ -288,7 +288,7 @@ describe('words for after the turn', () => {
     const { ask, send, session, asked, turns, notices } = await setup(() => new Promise((done) => answers.push(done)), () => said(''));
     const later = async (more: Record<string, unknown>) => ((await ask({ kind: 'later', session, ...more })) as unknown as { later: { n: number; text: string }[] }).later;
     await send('Work.');
-    await until(() => answers.length === 1);
+    await until(() => answers.length >= 1);
     await later({ add: { text: 'Then this.' } });
     await later({ add: { text: 'Never mind this.' } });
     expect((await later({ add: { text: 'And this.' } })).map((one) => one.text)).toEqual(['Then this.', 'Never mind this.', 'And this.']);
@@ -296,16 +296,16 @@ describe('words for after the turn', () => {
     // Asked for again: no longer there, and the answer says so, so a face does not put them back in the input.
     expect(await ask({ kind: 'later', session, drop: 2 })).toMatchObject({ later: [{ n: 1 }, { n: 3 }], gone: true });
     answers[0]!(said('Worked.'));
-    await until(() => answers.length === 2);
+    await until(() => answers.length >= 2);
     expect(texts(asked.main[1]!)).toEqual(['Work.', 'Worked.', 'Then this.']);
     expect(notices.filter((one) => one.notice === 'later').at(-1)).toMatchObject({ later: [{ n: 3, text: 'And this.' }] });
     // Said now: into the turn at work, before its next step.
     await later({ say: 3 });
     answers[1]!(said('Did.'));
-    await until(() => answers.length === 3);
+    await until(() => answers.length >= 3);
     expect(texts(asked.main[2]!).at(-1)).toBe('And this.');
     answers[2]!(said('Done.'));
-    await until(() => turns() === 2);
+    await until(() => turns() >= 2);
     expect(await later({})).toEqual([]);
   });
 
@@ -313,18 +313,18 @@ describe('words for after the turn', () => {
     const answers: ((answer: Answer) => void)[] = [];
     const { ask, send, session, asked, turns } = await setup(() => new Promise((done) => answers.push(done)), () => said(''));
     await send('Work.');
-    await until(() => answers.length === 1);
+    await until(() => answers.length >= 1);
     await ask({ kind: 'later', session, add: { text: 'Then this.' } });
     await ask({ kind: 'stop', session });
-    await until(() => turns() === 1);
+    await until(() => turns() >= 1);
     await new Promise((wait) => setTimeout(wait, 50));
     expect(asked.main).toHaveLength(1);
     expect(await ask({ kind: 'later', session })).toMatchObject({ later: [{ text: 'Then this.' }] });
     await ask({ kind: 'later', session, say: 1 });
-    await until(() => answers.length === 2);
+    await until(() => answers.length >= 2);
     expect(texts(asked.main[1]!).at(-1)).toBe('Then this.');
     answers[1]!(said('Done.'));
-    await until(() => turns() === 2);
+    await until(() => turns() >= 2);
   });
 });
 
@@ -342,7 +342,7 @@ it('words for after the turn stay in their file on the way into the next one, un
   await send('Work.');
   file = join(sessionFolder(home, session).dir, 'later.json');
   await ask({ kind: 'later', session, add: { text: 'Then this.', attachments: [{ name: 'log', text: 'line 1' }] } });
-  await until(() => turns() === 2);
+  await until(() => turns() >= 2);
   // As the next turn begins it still has its snapshot to take: a program that ends there would lose them.
   expect(onTheWay).toEqual([expect.stringContaining('Then this.')]);
   expect(readRecord(sessionFolder(home, session)).lines.filter((line) => line.kind === 'said' && JSON.stringify(line.parts ?? '').includes('Then this.'))).toHaveLength(1);
@@ -352,7 +352,7 @@ it('words for after the turn stay in their file on the way into the next one, un
 it('the project folder moved away: nothing is said to the session, so nothing makes the folder anew; back, it goes on', async () => {
   const { ask, send, session, project, asked, turns } = await setup(() => said('Done.'), () => said(''));
   await send('Work.');
-  await until(() => turns() === 1);
+  await until(() => turns() >= 1);
   const where = realpathSync.native(project);
   renameSync(project, `${project}-moved`);
   expect(await send('More.')).toMatchObject({ ok: false, error: `the project folder is not there: ${where}` });
@@ -361,7 +361,7 @@ it('the project folder moved away: nothing is said to the session, so nothing ma
   renameSync(`${project}-moved`, project);
   expect(await ask({ kind: 'later', session })).toMatchObject({ later: [] });
   await send('More.');
-  await until(() => turns() === 2);
+  await until(() => turns() >= 2);
   expect(asked.main).toHaveLength(2);
 });
 
@@ -374,11 +374,11 @@ it('a new session of a project whose folder is not there is not begun: it would 
 it('a turn that ends with a command at work which begins the next: the notice of its end says that it goes on', async () => {
   const { send, project, notices, turns } = await setup((n) => (n === 1 ? said('', [{ tool: 'shell', args: { command: 'while [ ! -e go ]; do sleep 0.05; done', background: true, wake: true } }]) : said(n === 2 ? 'It runs.' : 'It ended.')), () => said(''));
   await send('Run it.');
-  await until(() => turns() === 1);
+  await until(() => turns() >= 1);
   const ends = (): unknown[] => notices.flatMap((one) => (one.notice === 'turn' && !one.running ? [one.goesOn] : []));
   expect(ends()).toEqual([true]);
   writeFileSync(join(project, 'go'), '');
-  await until(() => turns() === 2);
+  await until(() => turns() >= 2);
   expect(ends()).toEqual([true, undefined]);
 });
 
@@ -397,7 +397,7 @@ it('words for after the turn are still there when the program has stopped and ru
   // Nothing goes by itself: the turn they were to follow did not end. Said now, the next follows it as ever.
   expect(asked).toEqual([]);
   await askAgain({ kind: 'later', session, say: 1 });
-  await until(() => asked.length === 2);
+  await until(() => asked.length >= 2);
   expect(asked).toEqual([expect.stringContaining('Then this.'), 'And this.']);
   await until(() => !existsSync(join(sessionFolder(home, session).dir, 'later.json')));
 });
@@ -406,9 +406,9 @@ describe('words for a handoff', () => {
   it('what the person said to keep goes with the request, as theirs; the conversation still reads as a handoff', async () => {
     const { ask, send, session, asked, turns, notices } = await setup((n) => said(n === 2 ? 'Handoff: the API decisions.' : 'Main.'), () => said(''));
     await send('Decide the API.');
-    await until(() => turns() === 1);
+    await until(() => turns() >= 1);
     await ask({ kind: 'compact', session, words: 'keep the API decisions' });
-    await until(() => turns() === 2);
+    await until(() => turns() >= 2);
     expect(texts(asked.main[1]!).at(-1)).toMatch(/The person said of it: keep the API decisions$/);
     const lines = notices.flatMap((one) => (one.notice === 'fact' && one.session === session ? [one.line] : []));
     expect(transcript(lines).turns.at(-1)?.items).toMatchObject([

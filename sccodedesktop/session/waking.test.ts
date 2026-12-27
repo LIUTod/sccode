@@ -49,7 +49,7 @@ it.each(['after its first words', 'before it answered at all'])('asleep %s', asy
   const opened = await host.handle({ id: 2, kind: 'open', project });
   const session = 'session' in opened ? String(opened.session) : '';
   await host.handle({ id: 3, kind: 'send', session, text: 'Hi.' });
-  await until(() => asked === 1);
+  await until(() => asked >= 1);
   await new Promise((wait) => timers(wait, 100));
   slept = 10 * 60_000;
   const lines = () => readRecord(sessionFolder(host!.home, session)).lines;

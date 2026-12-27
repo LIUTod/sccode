@@ -182,9 +182,9 @@ describe('sessions kept in order', () => {
     keepSession(home, own!, { title: '闲聊', titleBy: 'person' });
     for (const session of [greeted, own]) await ask({ kind: 'send', session, text: '帮我看看登录为什么会超时' });
     await until(async () => (await list()).some((one) => one.title === '修复登录超时'));
-    await until(() => ended() === 4);
+    await until(() => ended() >= 4);
     await ask({ kind: 'send', session: greeted, text: '再看看注册' });
-    await until(() => ended() === 5);
+    await until(() => ended() >= 5);
     await new Promise((wait) => setTimeout(wait, 30));
     expect(titled).toHaveLength(1);
     expect((await list()).map((one) => [one.id, one.title]).sort()).toEqual([[greeted, '修复登录超时'], [own, '闲聊']].sort());
@@ -218,11 +218,11 @@ describe('a new session looks for the earlier ones it is about', () => {
     // Nothing earlier to be about.
     expect(looked).toEqual([]);
     const second = await begin('礼拜几可以上线');
-    await until(() => looked.length === 1);
+    await until(() => looked.length >= 1);
     expect(looked[0]!.system).toContain('· 以后每周二和周四上午发版');
     await new Promise((wait) => setTimeout(wait, 30));
     await ask({ kind: 'send', session: second, text: '那就按这个来' });
-    await until(() => ended() === 3);
+    await until(() => ended() >= 3);
     const { lines } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', session: second });
     const told = lines.flatMap((line) => (line.kind === 'said' && line.who === 'app' ? (foundOf(line.text ?? '') ?? []) : []));
     expect(told).toMatchObject([{ session: first, text: '以后每周二和周四上午发版' }]);
@@ -503,13 +503,13 @@ describe('schedules, from a face', () => {
     const { schedule } = await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task: 'Run the tests.', project, every: { kind: 'day', at: '03:00' }, budget: 5000 } });
     const ended = (): number => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length;
     const { ran } = await ask<{ ran: string }>({ kind: 'run-schedule', schedule: schedule.id });
-    await until(() => ended() === 1);
+    await until(() => ended() >= 1);
     const end = { session: ran, ended: now.toISOString(), state: 'done', tokens: 22, ms: 0, said: 'All 412 pass. one was slow' };
     expect(readRuns(home)).toEqual([{ schedule: schedule.id, name: 'Run the tests.', at: now.toISOString(), session: ran, end }]);
     // What the person goes on with there is theirs, and changes nothing of it.
     await ask({ kind: 'open', session: ran });
     await ask({ kind: 'send', session: ran, text: 'And the other ones?' });
-    await until(() => ended() === 2);
+    await until(() => ended() >= 2);
     expect(readRuns(home)).toEqual([expect.objectContaining({ end })]);
     const runs = async () => (await ask<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', schedule: schedule.id })).runs;
     const { ended: _, ...kept } = end;

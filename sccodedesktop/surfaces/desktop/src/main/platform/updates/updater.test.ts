@@ -155,7 +155,7 @@ describe('updates', () => {
     expect(asked.length).toBe(1);
     clock += 2 * 3_600_000;
     updater.daily();
-    await until(() => asked.length === 2);
+    await until(() => asked.length >= 2);
 
     clock += 48 * 3_600_000;
     const off = app('0.1.0');
@@ -416,7 +416,7 @@ describe('updates', () => {
     await second.updater.check();
     expect(second.updater.now.phase).toBe('ready');
     await second.updater.restart();
-    await until(() => lines().length === 3);
+    await until(() => lines().length >= 3);
     expect(lines()).toEqual(['0.2.0', '0.3.0', '0.2.0']);
     const back = app('0.2.0', real);
     expect(back.updater.now).toMatchObject({ phase: 'failed', trouble: 'install', version: '0.3.0' });

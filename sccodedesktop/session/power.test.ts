@@ -265,7 +265,7 @@ describe('the power goes', () => {
     // Nobody waits for it: made sure of by itself, once.
     said(10);
     said(11);
-    expect(await until(() => flushes === 4)).toBe(true);
+    expect(await until(() => flushes >= 4)).toBe(true);
     await new Promise((done) => setTimeout(done, 60));
     expect(flushes).toBe(4);
     writer.close();

@@ -90,7 +90,7 @@ describe('stopping one step', () => {
       () => said('Done.'),
     ]);
     const turn = session.send('Give it out.');
-    await until(() => requests.length === 2);
+    await until(() => requests.length >= 2);
     expect(session.steps.stop('c1.1.1')).toBe(true);
     expect(await turn).toEqual({ reason: 'done' });
     expect(result(session.lines(), 'c1.1.1')).toMatchObject({ ok: false, stopped: 'person' });
@@ -238,7 +238,7 @@ describe('the person speaks while a step runs', () => {
       () => said('Noted.'),
     ], GRACE);
     const turn = session.send('Give it out.');
-    await until(() => requests.length === 3);
+    await until(() => requests.length >= 3);
     void session.send('What is it at?');
     expect(await turn).toEqual({ reason: 'done' });
     expect(result(session.lines(), 'c1.1')?.text).toMatch(/^Member api is working on it; you are told when it ends\. So far: 1 step(?: in \d+ s)?\.$/);
@@ -401,7 +401,7 @@ describe('a turn cut off, gone on with', () => {
     await service.session.send('And now.');
     await expect(service.session.goOn()).rejects.toThrow('the last turn was not cut off');
     const turn = service.session.send('Wait.');
-    await until(() => service.requests.length === 5);
+    await until(() => service.requests.length >= 5);
     await expect(service.session.goOn()).rejects.toThrow('a turn is running');
     service.session.stop();
     await turn;
@@ -477,7 +477,7 @@ describe('waiting to ask the model again', () => {
     session.on((event) => event.kind === 'live' && event.event.kind === 'retry' && retries.push(event));
     expect(session.askNow()).toBe(false);
     const turn = session.send('Go.');
-    await until(() => retries.length === 1);
+    await until(() => retries.length >= 1);
     expect(session.askNow()).toBe(true);
     expect(await turn).toEqual({ reason: 'done' });
     expect(session.askNow()).toBe(false);

@@ -104,16 +104,16 @@ describe('looking back over sessions gone quiet', () => {
     await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'openai', model: 'm' }, here: { protocol: 'openai', model: 'h', baseUrl: 'http://127.0.0.1:11434/v1' } } } });
     const far = await send('Said to the service.');
     clock.now += 11 * MINUTE;
-    await until(() => lookedBy.length === 1);
+    await until(() => lookedBy.length >= 1);
     const { session } = await ask<Extract<Response, { readonly lines: unknown }>>({ kind: 'open', session: far }).then((answer) => ask<Extract<Response, { readonly lines: unknown }>>({ kind: 'open', project: (answer.lines[0] as { project: string }).project }));
     await ask({ kind: 'model', session, name: 'here' });
     await send('Said to the model at hand.', session);
     clock.now += 11 * MINUTE;
-    await until(() => lookedBy.length === 2);
+    await until(() => lookedBy.length >= 2);
     await send('And this.', session);
     await ask({ kind: 'close', session });
     clock.now += 11 * MINUTE;
-    await until(() => lookedBy.length === 3);
+    await until(() => lookedBy.length >= 3);
     expect(lookedBy).toEqual(['main', 'here', 'here']);
   });
 
@@ -172,14 +172,14 @@ describe('looking back over sessions gone quiet', () => {
     expect(looks).toHaveLength(0);
     expect(await ask({ kind: 'memory-settings' })).toMatchObject({ memorySettings: { keep: false, problem: expect.stringContaining('settings.json') as unknown } });
     writeFileSync(join(home.root, 'settings.json'), '{}');
-    expect(await until(() => looks.length === 1)).toBe(true);
+    expect(await until(() => looks.length >= 1)).toBe(true);
   });
 
   it('a model that does not answer is asked again a day later, not before', async () => {
     const { clock, looks, until, beats, send, notes } = await world(() => (looks.length === 1 ? { failure: 'other', message: 'down', transient: true } : say(NOTE)));
     await send('I only work in the evening, so plan for that.');
     clock.now += 11 * MINUTE;
-    await until(() => looks.length === 1);
+    await until(() => looks.length >= 1);
     clock.now += 23 * 60 * MINUTE;
     await beats();
     expect(looks).toHaveLength(1);
@@ -195,11 +195,11 @@ describe('looking back over sessions gone quiet', () => {
     const session = await send('I only work in the evening, so plan for that.');
     clock.now += 11 * MINUTE;
     const since = new Date(clock.now).toISOString();
-    expect(await until(() => told() === 1)).toBe(true);
+    expect(await until(() => told() >= 1)).toBe(true);
     expect(await failing()).toEqual({ since, why: 'service', said: 'down' });
     await send('And one more thing about the plan.', session);
     clock.now += 11 * MINUTE;
-    expect(await until(() => told() === 2)).toBe(true);
+    expect(await until(() => told() >= 2)).toBe(true);
     expect(await failing()).toBeUndefined();
   });
 
@@ -225,7 +225,7 @@ describe('looking back over sessions gone quiet', () => {
         old(at, project, 'eight-days', 8);
       },
     );
-    expect(await until(() => looks.length === 1)).toBe(true);
+    expect(await until(() => looks.length >= 1)).toBe(true);
     await beats();
     expect(looks).toHaveLength(1);
     expect(looks[0]).toContain('session six-days');

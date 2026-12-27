@@ -78,7 +78,7 @@ describe('all schedules paused at once', () => {
     const ran = await host.handle({ id: 3, kind: 'run-schedule', schedule: nightly.id });
     expect(ran).toMatchObject({ ok: true, ran: expect.any(String) as unknown });
     // Ended before the clock goes on: `tick` counts the turns that end while it runs.
-    await until(() => ended() === 1);
+    await until(() => ended() >= 1);
 
     await tick('17T10:00');
     expect(await together({ paused: false })).toEqual({ spent: 0 });

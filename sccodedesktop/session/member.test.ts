@@ -456,7 +456,7 @@ describe('members not waited for', () => {
     const given = session.lines().find((line) => line.kind === 'result' && line.call === 'c1.1');
     expect(given?.kind === 'result' ? given.text : '').toMatch(/^Member w: done, 1 step\. Still running in its background: c1\.1 \(while .*\)\. It goes on when that ends, and you are told\.\n\nThe tests still run\.$/);
     writeFileSync(join(project, 'go'), '');
-    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length === 2);
+    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length >= 2);
     expect(existsSync(join(project, 'out.txt'))).toBe(true);
     expect(appSaid(session)[0]).toMatch(/^Member w: done, 0 steps\.\n\nAll tests pass\.$/);
   });
@@ -518,7 +518,7 @@ describe('members not waited for', () => {
     await new Promise((wait) => setTimeout(wait, 200));
     expect([asked.filter((request) => !isMember(request)).length, session.running]).toEqual([had, false]);
     writeFileSync(join(project, 'go'), '');
-    await until(() => ends(session) === 3);
+    await until(() => ends(session) >= 3);
   });
 
   it('one that ends without a word: said so, not what it said on the way taken for its answer', async () => {

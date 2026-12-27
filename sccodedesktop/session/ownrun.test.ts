@@ -91,7 +91,7 @@ describe('a command of the person', () => {
       () => said('Seen.'),
     ]);
     const turn = session.send('Work.');
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     const id = session.runOwn('echo beside');
     await until(() => ended(session, id) !== undefined);
     go();

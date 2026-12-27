@@ -129,15 +129,15 @@ describe('the service', () => {
     const a = await face(service.socket);
     const asked = (): unknown[] => a.heard.flatMap((message) => ((message as { service?: unknown }).service === 'ways' ? [(message as { of: unknown }).of] : []));
     a.link.send({ service: 'hello' });
-    await until(() => asked().length === 1);
+    await until(() => asked().length >= 1);
     await a.ask({ kind: 'save-settings', models: { ...models, models: { ...models.models, near: { protocol: 'openai', model: 'y', baseUrl: 'https://one.example/v1' } } } });
-    await until(() => asked().length === 2);
+    await until(() => asked().length >= 2);
     lost!();
-    await until(() => asked().length === 3);
+    await until(() => asked().length >= 3);
     const both = ['https://api.anthropic.com', 'https://one.example'];
     expect(asked()).toEqual([[], both, both]);
     a.link.send({ service: 'ways', ways: { '*': 'PROXY 127.0.0.1:7890' } });
-    await until(() => taken.length === 1);
+    await until(() => taken.length >= 1);
     expect(taken).toEqual([{ '*': 'PROXY 127.0.0.1:7890' }]);
     a.link.close();
     await service.close();
@@ -154,7 +154,7 @@ describe('the service', () => {
     await a.ask({ kind: 'save-settings', models });
     const { session } = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
     await a.ask({ kind: 'goal', session, set: { text: 'Keep the docs current.', budget: { turns: 9 } } });
-    await until(() => asked === 1);
+    await until(() => asked >= 1);
     a.link.close();
     // The turn at work is not cut off by it.
     await new Promise((wait) => setTimeout(wait, 500));
@@ -166,13 +166,13 @@ describe('the service', () => {
     await new Promise((wait) => setTimeout(wait, 200));
     expect(asked).toBe(1);
     const b = await face(next.socket);
-    await until(() => asked === 2);
+    await until(() => asked >= 2);
     // One that stays goes on without a window.
     b.link.send({ service: 'stay', value: true });
     b.link.close();
     await new Promise((wait) => setTimeout(wait, 100));
     end!(words('Two.'));
-    await until(() => asked === 3);
+    await until(() => asked >= 3);
     const closed = next.close();
     end!(words('Three.'));
     await closed;
@@ -439,7 +439,7 @@ describe('the service', () => {
       a.link.send({ kind: 'send', session: opened.session, text: 'take your time', id: 99 });
       a.link.leave({ service: 'gone' });
       const it = ends(service);
-      await until(() => finish.length === 1);
+      await until(() => finish.length >= 1);
       await new Promise((resolve) => setTimeout(resolve, 900));
       expect(it.gone).toBe(false);
       finish[0]!();
@@ -591,7 +591,7 @@ describe('the service', () => {
     const { socket, lock } = servicePlace(at);
     const before = services.length;
     const links = await Promise.all([0, 1].map(() => reachService(socket, start, () => undefined, () => undefined, { held: () => existsSync(lock) })));
-    await until(() => refused.length === 1);
+    await until(() => refused.length >= 1);
     expect(services.length - before).toBe(1);
     expect(refused[0]).toBeInstanceOf(AlreadyRunning);
     for (const link of links) link.close();

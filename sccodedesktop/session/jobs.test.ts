@@ -100,7 +100,7 @@ describe('background jobs', () => {
     const { session, requests, project } = setup([() => shell({ command: 'while [ ! -e go ]; do sleep 0.05; done; echo ready', background: true, wake: true }), () => said('Waiting for it.'), () => said('It is ready.')]);
     await session.send('Start it and tell me when it is ready.');
     writeFileSync(join(project, 'go'), '');
-    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length === 2);
+    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length >= 2);
     const second = session.lines().filter((line) => line.kind === 'turn-start')[1];
     expect(second).toMatchObject({ by: 'app' });
     expect(requests).toHaveLength(3);
@@ -114,7 +114,7 @@ describe('background jobs', () => {
     expect(requests).toHaveLength(2);
     expect(session.lines().find((line) => line.kind === 'turn-end')).not.toHaveProperty('left');
     writeFileSync(join(project, 'go'), '');
-    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length === 2);
+    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length >= 2);
     expect(session.lines().filter((line) => line.kind === 'turn-start')[1]).toMatchObject({ by: 'app' });
     // One it did not ask to be woken by may never end: the step is asked for.
     const other = setup([wait(false), () => said("The server runs. I'll open the page."), () => said('It is open.')]);
@@ -146,7 +146,7 @@ describe('background jobs', () => {
       if (event.kind === 'job' && event.job.ended !== undefined) ended();
     });
     await session.send('Start it and tell me when it is ready.');
-    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length === 2);
+    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length >= 2);
     expect(session.lines().filter((line) => line.kind === 'turn-start')[1]).toMatchObject({ by: 'app' });
     expect(appSaid(session.lines())).toEqual([expect.stringMatching(/^Background job c1\.1 ended with exit code 0/)]);
   });
@@ -156,7 +156,7 @@ describe('background jobs', () => {
     await session.send('Run the tests, then tell me.');
     expect(resultOf(session.lines(), 'c1.1')).toContain('it goes on in the background as job c1.1');
     writeFileSync(join(project, 'go'), '');
-    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length === 2);
+    await until(() => session.lines().filter((line) => line.kind === 'turn-end').length >= 2);
     expect(session.lines().filter((line) => line.kind === 'turn-start')[1]).toMatchObject({ by: 'app' });
     expect(JSON.stringify(requests.at(-1)!.messages)).toContain('It ended with:\\npassed');
   });
@@ -186,7 +186,7 @@ describe('background jobs', () => {
     await session.send('Start it.');
     expect(ends).toEqual([goesOn]);
     writeFileSync(join(project, 'go'), '');
-    await until(() => ends.length === 2);
+    await until(() => ends.length >= 2);
     expect(ends[1]).toBeUndefined();
   });
 

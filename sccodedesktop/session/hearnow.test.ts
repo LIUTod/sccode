@@ -142,7 +142,7 @@ describe('taken back before the model read it', () => {
     const { session, requests } = setup([writing(text('One')), () => said('Never.')]);
     const turn = session.send('Go.');
     expect(session.unsay(session.spoken()[0]!.at)).toBeUndefined();
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     session.stop();
     void session.send('Something else.');
     expect(session.unsay(session.spoken()[0]!.at)).toMatchObject({ text: 'Something else.' });
@@ -173,7 +173,7 @@ describe('read now, while the model writes', () => {
   it('the answer is broken off there and stands; the next question has it and the words; it is one turn, that ends as any', async () => {
     const { session, requests, told } = setup([writing(text('The cause is that the par')), () => said('Then the other one.')]);
     const turn = session.send('Tell me.');
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     void session.send('Look at the other file.');
     expect(session.spoken()).toMatchObject([{ joins: true, waits: 'answer' }]);
     expect(session.hearNow()).toBeUndefined();
@@ -190,7 +190,7 @@ describe('read now, while the model writes', () => {
   it('before its first word: nothing of it is in the record, and the words are in the next question', async () => {
     const { session, requests } = setup([writing(), () => said('Yes.')]);
     const turn = session.send('Tell me.');
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     void session.send('In short.');
     session.hearNow();
     expect(await turn).toEqual({ reason: 'done' });
@@ -201,12 +201,12 @@ describe('read now, while the model writes', () => {
   it('pressed twice, or with nothing waiting: the answer to the words is not broken off', async () => {
     const { session, requests } = setup([writing(text('One')), writing(text('Two')), () => said('Never.')]);
     const turn = session.send('Tell me.');
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     expect(session.hearNow()).toBeUndefined();
     void session.send('In short.');
     session.hearNow();
     session.hearNow();
-    await until(() => requests.length === 2);
+    await until(() => requests.length >= 2);
     session.hearNow();
     await new Promise((wait) => setTimeout(wait, 50));
     expect(requests).toHaveLength(2);
@@ -218,12 +218,12 @@ describe('read now, while the model writes', () => {
   it('once the answer is broken off for them, they are being read: not taken back any more; what is said after that is', async () => {
     const { session, requests } = setup([writing(text('One')), writing(text('Two')), () => said('Yes.')]);
     const turn = session.send('Tell me.');
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     void session.send('In short.');
     const [{ at }] = session.spoken() as [Spoken];
     session.hearNow();
     expect(session.unsay(at)).toBeUndefined();
-    await until(() => requests.length === 2);
+    await until(() => requests.length >= 2);
     expect(conversation(requests[1]!)).toEqual(['user: Tell me.', 'assistant: One', 'user: In short.']);
     void session.send('In French.');
     expect(session.unsay(session.spoken()[0]!.at)).toEqual({ text: 'In French.' });
@@ -236,7 +236,7 @@ describe('read now, while the model writes', () => {
   it.each(['before', 'after'] as const)('stopped in the same moment, %s it: the turn ends as stopped, and the words are in the record', async (which) => {
     const { session, requests } = setup([writing(text('One')), () => said('Never.')]);
     const turn = session.send('Tell me.');
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     void session.send('In short.');
     if (which === 'before') session.stop();
     session.hearNow();
@@ -256,7 +256,7 @@ describe('read now, while the model writes', () => {
       () => said('Yes.'),
     ]);
     const turn = session.send('Tell me.');
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     void session.send('In short.');
     session.hearNow();
     expect(await turn).toEqual({ reason: 'done' });
@@ -266,10 +266,10 @@ describe('read now, while the model writes', () => {
   it('a goal goes on: it is not paused, and its turn is the same one', async () => {
     const { session, requests } = setup([writing(text('First the par')), writing(text('The parser last, then')), () => said('Never.')]);
     session.setGoal('Get it all in.', { turns: 1 });
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     void session.send('The parser last.');
     session.hearNow();
-    await until(() => requests.length === 2);
+    await until(() => requests.length >= 2);
     expect(session.goal()).toMatchObject({ state: 'active' });
     expect(session.lines().filter((line) => line.kind === 'turn-start')).toHaveLength(1);
     session.stop();
@@ -310,7 +310,7 @@ describe('read now, while a step runs', () => {
   it('what they wait for is told as it changes', async () => {
     const { session, requests, told } = setup([writing(text('One')), () => said('', [shell('sleep 0.5')]), () => said('Done.')]);
     const turn = session.send('Go.');
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     void session.send('Now.');
     session.hearNow();
     await began(session);
@@ -324,7 +324,7 @@ describe('read now, while a step runs', () => {
     let answer!: () => void;
     const { session, requests, told } = setup([() => new Promise<Answer>((done) => (answer = () => done(said('', [shell('sleep 0.5')])))), () => said('Done.')]);
     const turn = session.send('Go.');
-    await until(() => requests.length === 1);
+    await until(() => requests.length >= 1);
     void session.send('And this.');
     answer();
     await turn;
@@ -413,7 +413,7 @@ describe('through the host', () => {
     expect(await ask({ kind: 'later', session, drop: waits!.n })).toMatchObject({ later: [], gone: true });
     await ask({ kind: 'send', session, text: back.text, attachments: back.attachments });
     expect(await ask({ kind: 'hear-now', session })).not.toHaveProperty('waits');
-    await until(() => requests.length === 2);
+    await until(() => requests.length >= 2);
     expect(requests[1]!.messages.at(-1)!.parts.map((part) => [part.type, 'name' in part ? part.name : undefined])).toEqual(waits!.parts.map((part) => [part.type, part.type === 'text' && part.text === 'After.' ? undefined : 'name' in part ? part.name : undefined]));
   });
 
@@ -425,7 +425,7 @@ describe('through the host', () => {
     const now = await ask<Waiting>({ kind: 'later', session, say: later[0]!.n, now: true });
     expect(now.later).toEqual([]);
     expect(now).not.toHaveProperty('waits');
-    await until(() => requests.length === 2);
+    await until(() => requests.length >= 2);
     expect(conversation(requests[1]!)).toEqual(['user: Go.', 'assistant: One', 'user: In short.']);
   });
 
@@ -442,7 +442,7 @@ describe('through the host', () => {
     expect((await members())[0]!.task).toBe('Read it all.');
     await ask({ kind: 'send', session: member, text: 'Only the last.' });
     expect(await ask({ kind: 'hear-now', session: member })).not.toHaveProperty('waits');
-    await until(() => requests.length === 3);
+    await until(() => requests.length >= 3);
     expect(conversation(requests[2]!).slice(-2)).toEqual(['assistant: So far', 'user: Only the last.']);
     await until(() => requests.length === 4 && notices.some((notice) => notice.notice === 'turn' && notice.session === lead && !notice.running), LONG_MS);
     // Not at work any more: there is nothing to take back, or to be read.

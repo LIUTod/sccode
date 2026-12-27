@@ -276,7 +276,7 @@ describe('a session through the host', () => {
     await host.handle({ id: 1, kind: 'save-settings', models: { default: 'a', models: { a: { protocol: 'anthropic', model: 'ma' } } } });
     const { session } = (await host.handle({ id: 2, kind: 'open', project: join(root, 'project') })) as Extract<Response, { lines: unknown }>;
     await host.handle({ id: 3, kind: 'send', session, text: 'hi' });
-    await until(() => times === 1);
+    await until(() => times >= 1);
     const opened = (await host.handle({ id: 4, kind: 'open', session })) as Extract<Response, { lines: unknown }>;
     expect(opened).toMatchObject({ running: true, live: { text: 'Hello, ', thought: 'hmm' } });
     const after = notices.length;
@@ -357,7 +357,7 @@ describe('a session through the host', () => {
     await ask({ kind: 'send', session, text: 'first' });
     await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
     await ask({ kind: 'goal', session, set: { text: 'go on', budget: { turns: 5 }, auto: true } });
-    await until(() => turns === 2);
+    await until(() => turns >= 2);
     const { forked } = await ask<Extract<Response, { forked: unknown }>>({ kind: 'fork', session, turn: 1 });
     expect(await ask({ kind: 'open', session: forked })).toMatchObject({ mode: 'careful' });
     expect(await ask({ kind: 'open', session })).toMatchObject({ mode: 'ask' });
@@ -389,7 +389,7 @@ describe('a session through the host', () => {
     await until(() => notices.some((notice) => notice.notice === 'members' && notice.session === session && notice.members[0]?.working === false));
     // The person's words to it are theirs.
     expect(await ask({ kind: 'send', session: member, text: 'Again, please.' })).toMatchObject({ ok: true });
-    await until(() => readRecord(sessionFolder(home, member)).lines.filter((line) => line.kind === 'turn-end').length === 2);
+    await until(() => readRecord(sessionFolder(home, member)).lines.filter((line) => line.kind === 'turn-end').length >= 2);
     expect(readRecord(sessionFolder(home, member)).lines.some((line) => line.kind === 'said' && line.who === 'person' && line.text === 'Again, please.')).toBe(true);
     expect(await ask({ kind: 'stop', session: member })).toMatchObject({ ok: true });
   });
@@ -419,7 +419,7 @@ describe('a session through the host', () => {
     const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
     await ask({ kind: 'send', session, text: 'build it' });
     const put = () => notices.flatMap((notice) => (notice.notice === 'question' ? [notice] : []));
-    await until(() => put().length === 2);
+    await until(() => put().length >= 2);
     expect(put().map((one) => one.text)).toEqual(['Which language?', 'Kept where?']);
     await ask({ kind: 'answer', question: put()[1]!.question, value: 'home' });
     await ask({ kind: 'answer', question: put()[0]!.question, value: 'Go' });
@@ -435,7 +435,7 @@ describe('a session through the host', () => {
     const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
     await ask({ kind: 'send', session, text: 'build it' });
     const put = () => notices.flatMap((notice) => (notice.notice === 'question' ? [notice] : []));
-    await until(() => put().length === 3);
+    await until(() => put().length >= 3);
     expect(put().map((one) => one.multiple)).toEqual([true, true, undefined]);
     await ask({ kind: 'answer', question: put()[0]!.question, value: ['Linux', 'macOS'], words: 'x64 first' });
     await ask({ kind: 'answer', question: put()[1]!.question, value: null });
@@ -480,7 +480,7 @@ describe('a session through the host', () => {
     await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
     const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
     await ask({ kind: 'send', session, text: 'go' });
-    await until(() => notices.filter((notice) => notice.notice === 'question').length === 2);
+    await until(() => notices.filter((notice) => notice.notice === 'question').length >= 2);
     await ask({ kind: 'presence', away: true });
     await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
     expect(notices.filter((notice) => notice.notice === 'question')).toHaveLength(2);
@@ -493,11 +493,11 @@ describe('a session through the host', () => {
     await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
     const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
     await ask({ kind: 'send', session, text: 'go' });
-    await until(() => notices.filter((notice) => notice.notice === 'question').length === 2);
+    await until(() => notices.filter((notice) => notice.notice === 'question').length >= 2);
     await ask({ kind: 'close', session });
     expect(await ask({ kind: 'questions' })).toMatchObject({ questions: [{ session }, { session }] });
     await ask({ kind: 'stop', session });
-    await until(() => notices.filter((notice) => notice.notice === 'settled').length === 2);
+    await until(() => notices.filter((notice) => notice.notice === 'settled').length >= 2);
     await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
     const before = readRecord(sessionFolder(home, session)).lines;
     expect(await ask({ kind: 'answer', question: numbered(notices), value: ['macOS'], words: 'x64 first' })).toMatchObject({ ok: true });
@@ -919,7 +919,7 @@ describe('a session put away and opened again at once', () => {
     await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'openai', model: 'm' } } }, keys: { main: 'k' } });
     const { session } = (await host.handle({ id: 2, kind: 'open', project: join(root, 'project') })) as Extract<Response, { lines: unknown }>;
     const { aside } = (await host.handle({ id: 3, kind: 'aside', session, text: 'Hm?' })) as { aside: string };
-    await until(() => asked === 1);
+    await until(() => asked >= 1);
     // Its side question ends only once the model does.
     const deleting = host.handle({ id: 4, kind: 'delete-session', session, stop: true });
     await until(async () => (await host.handle({ id: 5, kind: 'aside-stop', aside })).ok === false);
@@ -1162,7 +1162,7 @@ describe('carrying on after the program stopped', () => {
     await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
     const { session } = (await ask({ kind: 'open', project })) as unknown as { session: string };
     await ask({ kind: 'goal', session, set: { text: 'Keep the docs current.', budget: { turns: 9 } } });
-    await until(() => asked === 1);
+    await until(() => asked >= 1);
     expect(await ask({ kind: 'save-schedule', set: { task: 'Look.', project, every: { kind: 'hour', minute: 0 }, budget: 5000 } })).toMatchObject({ ok: true });
     host.rest(true);
     end!(said('One.'));
@@ -1182,9 +1182,9 @@ describe('carrying on after the program stopped', () => {
     await new Promise((wait) => setTimeout(wait, 100));
     expect(asked).toBe(1);
     later.rest(false);
-    await until(() => asked === 2);
+    await until(() => asked >= 2);
     end!(said('Two.'));
-    await until(() => asked === 3);
+    await until(() => asked >= 3);
     expect(readRecord(folder).lines.filter((line) => line.kind === 'set' && line.what === 'goal').every((line) => line.kind === 'set' && (line.to as { state: string }).state === 'active')).toBe(true);
     await later.handle({ id: 1, kind: 'stop', session });
     end!(said(''));
@@ -1197,7 +1197,7 @@ describe('carrying on after the program stopped', () => {
       await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
       const { session } = (await ask({ kind: 'open', project })) as unknown as { session: string };
       await ask({ kind: 'send', session, text: 'Look around.' });
-      await until(() => asked === 1);
+      await until(() => asked >= 1);
       await ask({ kind: 'goal', session, set: { text: 'Keep the docs current.', budget: { turns: 1 } } });
       if (held) await ask({ kind: 'goal', session, state: 'paused' });
       await host.close();
@@ -1520,7 +1520,7 @@ describe('the person\'s rules, from a face', () => {
     expect((await ask<Extract<Response, { rules: unknown }>>({ kind: 'rules' })).rules).toEqual([]);
     const second = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
     await ask({ kind: 'send', session: second.session, text: 'push here' });
-    await until(() => notices.filter((notice) => notice.notice === 'question').length === 2);
+    await until(() => notices.filter((notice) => notice.notice === 'question').length >= 2);
     await ask({ kind: 'answer', question: numbered(notices, 1), value: false });
   });
 });

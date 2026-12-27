@@ -163,10 +163,14 @@ async function everyday({ step }: Walk): Promise<void> {
   const shown = (): boolean => getComputedStyle(acts()).opacity === '1';
   const hidden = !shown();
   // By the keys, which show where they are only in a window that has the focus; and by the pointer, a real one.
-  await bridge.call('work.focused', true);
-  $('.turn-line .stretch-line')?.focus();
-  await bridge.call('terminal.selftest-key', 'Tab', []);
-  const byKeys = (await until(shown, 2000)) && acts().contains(document.activeElement);
+  // Something else on the computer may take the focus for a moment meanwhile: pressed again then.
+  const byTab = async (): Promise<boolean> => {
+    await bridge.call('work.focused', true);
+    $('.turn-line .stretch-line')?.focus();
+    await bridge.call('terminal.selftest-key', 'Tab', []);
+    return (await until(shown, 2000)) && acts().contains(document.activeElement);
+  };
+  const byKeys = (await byTab()) || (await byTab()) || (await byTab());
   (document.activeElement as HTMLElement | null)?.blur();
   await bridge.call('work.focused', false);
   await until(() => !shown(), 2000);

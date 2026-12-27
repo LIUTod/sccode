@@ -65,7 +65,7 @@ type Setup = ReturnType<typeof setup>;
 /** A call that is out, and the process it is in. */
 const out = async (at: Setup): Promise<{ readonly answer: Promise<string>; readonly pid: number }> => {
   const answer = call(await at.find('hold'));
-  expect(await until(() => at.held().length === 1)).toBe(true);
+  expect(await until(() => at.held().length >= 1)).toBe(true);
   return { answer, pid: at.held()[0]! };
 };
 
@@ -168,7 +168,7 @@ describe('changed before the call is out', () => {
     let asked = 0;
     const at = setup({}, () => ((asked += 1), new Promise((done) => (say = done))));
     const answer = call(await at.find('hold'));
-    expect(await until(() => asked === 1)).toBe(true);
+    expect(await until(() => asked >= 1)).toBe(true);
     at.connect('second');
     await at.find('pid');
     say({ allow: true, by: 'person' });

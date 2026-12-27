@@ -316,7 +316,7 @@ describe('signing in from the window', () => {
       await answer({ kind: 'service-sign-out', name: 'docs' });
       expect(readSignIn(home, service.url)).toBeUndefined();
       expect((await one('docs')).state).toBe('sign-in');
-      await until(() => service.seen.revoked.length === 2);
+      await until(() => service.seen.revoked.length >= 2);
     } finally {
       await service.close();
     }

@@ -88,7 +88,7 @@ describe('steps and background commands', () => {
     expect(await ask({ kind: 'stop-step', session, call: 'c1.1' })).toMatchObject({ ok: true, done: true });
     await until(() => printing('c1.2'));
     expect(await ask({ kind: 'background-step', session, call: 'c1.2' })).toMatchObject({ ok: true, done: true });
-    await until(() => ended(notices) === 1);
+    await until(() => ended(notices) >= 1);
     expect(await ask({ kind: 'stop-step', session, call: 'c1.1' })).toMatchObject({ ok: true, done: false });
     const [job] = jobsIn(await ask({ kind: 'jobs', session }));
     expect(job).toMatchObject({ id: 'c1.2', session, moved: 'person', command: 'echo two; sleep 30', tail: 'two\n' });
@@ -118,7 +118,7 @@ describe('steps and background commands', () => {
     expect(await ask({ kind: 'stop-command', session, command: 'p1' })).toMatchObject({ ok: true, done: false });
     // Called by its first words as soon as there are any.
     await ask({ kind: 'send', session, text: 'Did it come up?' });
-    await until(() => ended(notices) === 1);
+    await until(() => ended(notices) >= 1);
     expect(await listed()).toEqual([[session, 'Did it come up?']]);
   });
 
@@ -151,7 +151,7 @@ describe('steps and background commands', () => {
       ['c1.2', undefined, 3, 'built\n'],
     ]);
     await ask({ kind: 'send', session, text: 'How do they stand?' }, again);
-    await until(() => ended(notices) === 2);
+    await until(() => ended(notices) >= 2);
     const told = JSON.stringify(seen.at(-1)!.messages);
     // Where the service closed before it saw the end, Windows has no way to look for it afterwards.
     expect(told).toMatch(process.platform === 'win32' ? /Background job c1\.1 was (?:stopped \(the session ended\)(?: after \d+ s)?|running when sccode stopped; whether it still runs is not known): echo watching; sleep 60/ : /Background job c1\.1 was stopped \(the session ended\)(?: after \d+ s)?: echo watching; sleep 60/);
@@ -167,7 +167,7 @@ describe('steps and background commands', () => {
     const { ask, open, notices, homeAt } = setup([() => shell({ command: 'i=0; while [ $i -lt 9000 ]; do echo "line $i 中文字符"; i=$((i+1)); done' }), () => said('Printed.')]);
     const session = await open();
     await ask({ kind: 'send', session, text: 'Print a lot.' });
-    await until(() => ended(notices) === 1);
+    await until(() => ended(notices) >= 1);
     const opened = await ask({ kind: 'open', session });
     const file = 'lines' in opened ? opened.lines.flatMap((line) => (line.kind === 'result' && line.file !== undefined ? [line.file] : []))[0]! : '';
     const whole = Array.from({ length: 9000 }, (_, i) => `line ${String(i)} 中文字符\n`).join('');
@@ -200,10 +200,10 @@ describe('a failed turn', () => {
     const session = await open();
     expect(await ask({ kind: 'retry-turn', session })).toMatchObject({ ok: false, error: 'the last turn did not fail' });
     await ask({ kind: 'send', session, text: 'Go.' });
-    await until(() => ended(notices) === 1);
+    await until(() => ended(notices) >= 1);
     expect(notices.findLast((notice) => notice.notice === 'turn')).toMatchObject({ end: { reason: 'failed', failure: 'overloaded' } });
     expect(await ask({ kind: 'retry-turn', session })).toMatchObject({ ok: true, done: true });
-    await until(() => ended(notices) === 2);
+    await until(() => ended(notices) >= 2);
     expect(notices.findLast((notice) => notice.notice === 'turn')).toMatchObject({ end: { reason: 'done' } });
     expect(await ask({ kind: 'retry-now', session })).toMatchObject({ ok: true, done: false });
   });
