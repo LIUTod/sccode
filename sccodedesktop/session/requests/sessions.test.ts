@@ -655,6 +655,12 @@ describe('what is going on', () => {
     const { track } = await ask<Told>({ kind: 'track', session, since: 0 });
     expect(told()).toEqual(track);
     expect(await ask<Told>({ kind: 'track', session, since: track[0]!.to! + 1 })).toMatchObject({ track: [] });
+    // A turn that is undone goes from the line of a window that is open, too.
+    await ask({ kind: 'send', session, text: 'More' });
+    await until(() => told()[1]?.to !== undefined);
+    await ask({ kind: 'undo', session, to: 1 });
+    await until(() => told().length === 1);
+    expect(told()).toEqual(track);
     await host.close();
     expect(await asking(open())<Told>({ kind: 'track', session, since: 0 })).toMatchObject({ track });
   });
@@ -666,7 +672,7 @@ describe('what the person lets a session do', () => {
   const ways: Readonly<Record<string, (at: At) => Promise<unknown>>> = {
     'chosen before anything was said': async ({ trust, say }) => (await trust(), say('one')),
     'chosen after a turn': async ({ trust, say }) => (await say('one'), trust()),
-    'chosen after a turn, which is undone': async ({ ask, session, trust, say }) => (await say('one'), await trust(), await say('two'), ask({ kind: 'undo', session, turn: 0 })),
+    'chosen after a turn, which is undone': async ({ ask, session, trust, say }) => (await say('one'), await trust(), await say('two'), ask({ kind: 'undo', session, to: 0 })),
     'chosen, and what came before set aside': async ({ ask, session, trust, say }) => (await say('one'), await trust(), await say('two'), await ask({ kind: 'compact', session }), say('three')),
     'chosen, its tab closed and opened again': async ({ ask, session, trust, say }) => (await say('one'), await trust(), await ask({ kind: 'close', session }), ask({ kind: 'open', session })),
     'chosen, and a goal worked on after it': async ({ ask, session, trust, say }) => (await say('one'), await trust(), await ask({ kind: 'goal', session, set: { text: 'Cover it', budget: { turns: 1 }, auto: true } })),

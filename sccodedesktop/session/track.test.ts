@@ -53,7 +53,8 @@ describe('when a session did what', () => {
     add(80, { kind: 'gate', call: 'c1.2', allow: false, by: 'person' });
     add(80, { kind: 'result', call: 'c1.2', ok: false });
     add(81, { kind: 'call', id: 'c1.3', tool: 'shell', args: { command: 'sleep 9' } });
-    add(83, { kind: 'result', call: 'c1.3', ok: false, stopped: 'person' });
+    add(81, { kind: 'gate', call: 'c1.3', allow: true, by: 'rule' });
+    add(83, { kind: 'result', call: 'c1.3', ok: false, stopped: 'person', ms: 2000 });
     const track = tracking('/p');
     track.read(lines);
     expect(track.since(0)[0]!.steps).toEqual([
@@ -92,6 +93,83 @@ describe('when a session did what', () => {
     expect(first).toMatchObject({ from: at(0), to: at(3), steps: [{ to: at(2) }, { at: at(3), to: at(3) }] });
     expect(second).toMatchObject({ from: at(14_410) });
     expect(second!.to).toBeUndefined();
+  });
+
+  it('the calls of one answer are written down together: each began as long before its result as it took', () => {
+    const { lines, add } = record();
+    add(0, { kind: 'turn-start', n: 1, after: 0, by: 'person' });
+    for (const [id, tool, args] of [['c1.1', 'shell', { command: 'pnpm test' }], ['c1.2', 'write', { path: 'b' }], ['c1.3', 'read', { path: 'b' }]] as const) add(1, { kind: 'call', id, tool, args });
+    add(1, { kind: 'gate', call: 'c1.1', allow: true, by: 'rule' });
+    add(61, { kind: 'result', call: 'c1.1', ok: true, ms: 60_000 });
+    add(361, { kind: 'gate', call: 'c1.2', allow: true, by: 'person' });
+    add(362, { kind: 'result', call: 'c1.2', ok: true, ms: 301_000 });
+    add(363, { kind: 'result', call: 'c1.3', ok: true, ms: 1000 });
+    const track = tracking('/p');
+    track.read(lines);
+    expect(track.since(0)[0]!.steps).toMatchObject([
+      { at: at(1), to: at(61) },
+      { asked: at(61), at: at(361), to: at(362) },
+      { at: at(362), to: at(363) },
+    ]);
+  });
+
+  it('one that is under way began when it was let, not with those before it', () => {
+    const { lines, add } = record();
+    add(0, { kind: 'turn-start', n: 1, after: 0, by: 'person' });
+    add(1, { kind: 'call', id: 'c1.1', tool: 'read', args: { path: 'a' } });
+    add(1, { kind: 'call', id: 'c1.2', tool: 'shell', args: { command: 'make' } });
+    add(9, { kind: 'result', call: 'c1.1', ok: true, ms: 8000 });
+    add(9, { kind: 'gate', call: 'c1.2', allow: true, by: 'rule' });
+    const track = tracking('/p');
+    track.read(lines);
+    expect(track.since(0)[0]!.steps).toMatchObject([{ at: at(1), to: at(9) }, { at: at(9) }]);
+  });
+
+  it('stopped while it waited for the person it never ran; nor did what was to come after it; and an answer was waited for, not worked at', () => {
+    const { lines, add } = record();
+    add(0, { kind: 'turn-start', n: 1, after: 0, by: 'person' });
+    add(1, { kind: 'call', id: 'c1.1', tool: 'ask', args: { question: 'Which?' } });
+    add(31, { kind: 'result', call: 'c1.1', ok: true, ms: 30_000 });
+    add(32, { kind: 'call', id: 'c1.2', tool: 'shell', args: { command: 'npm publish' } });
+    add(32, { kind: 'call', id: 'c1.3', tool: 'read', args: { path: 'a' } });
+    // No decision was written: there was none.
+    add(332, { kind: 'result', call: 'c1.2', ok: false, stopped: 'person', ms: 300_000 });
+    add(332, { kind: 'result', call: 'c1.3', ok: false, stopped: 'person' });
+    add(332, { kind: 'turn-end', n: 1, reason: 'stopped', by: 'person' });
+    const track = tracking('/p');
+    track.read(lines);
+    expect(track.since(0)[0]!.steps).toEqual([
+      { id: 'c1.1', tool: 'ask', what: 'Which?', asked: at(1), at: at(31), to: at(31) },
+      { id: 'c1.2', tool: 'shell', what: 'npm publish', asked: at(32), at: at(332), to: at(332) },
+      { id: 'c1.3', tool: 'read', what: 'a', at: at(332), to: at(332) },
+    ]);
+  });
+
+  it('a turn that is undone is no longer told, there again once the conversation goes back to it, and told in pieces likewise', () => {
+    const { lines, add } = record();
+    const track = tracking('/p');
+    let told: readonly TrackTurn[] = [];
+    const now = (): number[] => {
+      track.read(lines);
+      told = joinedTracks(told, track.fresh());
+      expect(told).toEqual(track.since(0));
+      return told.map(({ n }) => n);
+    };
+    for (const n of [1, 2]) {
+      add(n * 10, { kind: 'turn-start', n, after: n - 1, by: 'person' });
+      add(n * 10 + 1, { kind: 'call', id: `c${String(n)}.1`, tool: 'shell', args: { command: 'make' } });
+      add(n * 10 + 2, { kind: 'result', call: `c${String(n)}.1`, ok: false, ms: 1000 });
+      add(n * 10 + 3, { kind: 'turn-end', n, reason: 'done' });
+    }
+    expect(now()).toEqual([1, 2]);
+    add(30, { kind: 'undo', to: 1, by: 'person' });
+    expect(now()).toEqual([1]);
+    add(40, { kind: 'turn-start', n: 3, after: 1, by: 'person' });
+    add(41, { kind: 'turn-end', n: 3, reason: 'done' });
+    expect(now()).toEqual([1, 3]);
+    add(50, { kind: 'undo', to: 2, by: 'person' });
+    expect(now()).toEqual([1, 2]);
+    expect(told[1]!.steps).toHaveLength(1);
   });
 
   it('told in pieces as the record grows, and joined, it is the same as read at once', () => {
