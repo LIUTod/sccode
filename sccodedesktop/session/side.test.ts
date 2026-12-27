@@ -31,18 +31,19 @@ const until = async (what: () => boolean): Promise<void> => expect(await came(wh
 /** A request made beside a conversation: the program's word about it is in it. */
 const isAside = (request: ModelRequest): boolean => JSON.stringify(request.messages).includes(ASIDE.slice(0, 40));
 
-async function setup(main: (n: number, request: ModelRequest) => Answer | Promise<Answer>, aside: (n: number, request: ModelRequest) => Answer | Promise<Answer>, confinement = notShutIn, told: (notice: Notice) => void = () => {}) {
-  const root = mkdtempSync(join(tmpdir(), 'sccode-side-'));
-  made.push(root);
+/** `before`: the root of one that ran before: the program started again on the same home. */
+async function setup(main: (n: number, request: ModelRequest) => Answer | Promise<Answer>, aside: (n: number, request: ModelRequest, live: Parameters<Model['ask']>[2]) => Answer | Promise<Answer>, confinement = notShutIn, told: (notice: Notice) => void = () => {}, before?: { readonly root: string; readonly session: string }) {
+  const root = before?.root ?? mkdtempSync(join(tmpdir(), 'sccode-side-'));
+  if (before === undefined) made.push(root);
   const project = join(root, 'project');
-  mkdirSync(project);
+  mkdirSync(project, { recursive: true });
   const notices: Notice[] = [];
   const asked: { main: ModelRequest[]; aside: ModelRequest[] } = { main: [], aside: [] };
   const model: Model = {
     async ask(request, signal, live) {
       const which = isAside(request) ? 'aside' : 'main';
       asked[which].push(structuredClone(request));
-      const answer = await Promise.race([Promise.resolve((which === 'aside' ? aside : main)(asked[which].length, request)), new Promise<Answer>((stopped) => signal.addEventListener('abort', () => stopped({ ...said('Cut'), finish: 'stopped' }), { once: true }))]);
+      const answer = await Promise.race([Promise.resolve(which === 'aside' ? aside(asked.aside.length, request, live) : main(asked.main.length, request)), new Promise<Answer>((stopped) => signal.addEventListener('abort', () => stopped({ ...said('Cut'), finish: 'stopped' }), { once: true }))]);
       for (const part of answer.said) live({ kind: 'delta', part });
       return answer;
     },
@@ -55,14 +56,18 @@ async function setup(main: (n: number, request: ModelRequest) => Answer | Promis
   let id = 0;
   const ask = async (request: Record<string, unknown>): Promise<Response> => host.handle({ id: (id += 1), ...request } as Request);
   await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
-  const { session } = (await ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+  const { session } = (await ask(before === undefined ? { kind: 'open', project } : { kind: 'open', session: before.session })) as Extract<Response, { lines: unknown }>;
   const turns = (): number => notices.filter((one) => one.notice === 'turn' && one.session === session && !one.running).length;
   const lines = (aside: string): Line[] => notices.flatMap((one) => (one.notice === 'aside' && one.aside === aside && one.line !== undefined ? [one.line] : []));
   const answered = (aside: string, n = 1): Promise<void> => until(() => lines(aside).filter((line) => line.kind === 'turn-end').length >= n);
   const askAside = async (text: string, more: Record<string, unknown> = {}): Promise<string> => ((await ask({ kind: 'aside', session, text, ...more })) as { aside: string }).aside;
   const send = (text: string): Promise<Response> => ask({ kind: 'send', session, text });
-  return { host, home: openHome(join(root, '.sccode'), ''), ask, askAside, send, project, session, notices, asked, turns, lines, answered };
+  const rows = async (of = session): Promise<{ id: string; text: string; questions: number; running: boolean }[]> => ((await ask({ kind: 'asides', session: of })) as Extract<Response, { asides: unknown }>).asides.map(({ id, text, questions, running }) => ({ id, text, questions, running }));
+  const read = async (aside: string, of = session): Promise<Extract<Response, { soFar: unknown }>> => (await ask({ kind: 'aside-read', session: of, aside })) as Extract<Response, { soFar: unknown }>;
+  return { host, root, home: openHome(join(root, '.sccode'), ''), ask, askAside, send, project, session, notices, asked, turns, lines, answered, rows, read };
 }
+/** What was said in a side question, by whom. */
+const talk = (lines: readonly Line[]): string[] => lines.flatMap((line) => (line.kind === 'said' && line.who !== 'app' ? [`${line.who}: ${line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('')}`] : line.kind === 'turn-end' ? [line.reason] : []));
 
 const texts = (request: ModelRequest): string[] => request.messages.map((message) => message.parts.map((part) => (part.type === 'text' ? part.text : part.type)).join(''));
 
@@ -145,8 +150,8 @@ describe('the side question', () => {
     expect(lines(aside).flatMap((line) => (line.kind === 'gate' ? [[line.allow, line.rule]] : []))).toEqual(expect.arrayContaining([[true, 'read-only'], [false, 'read-only']]));
   });
 
-  it('can be followed up, each request going on from the one before; a new one starts from now, and takes its place', async () => {
-    const { askAside, answered, asked, send, turns, ask } = await setup(() => said('Main.'), (n) => said(`Aside ${String(n)}.`));
+  it('can be followed up, each request going on from the one before; a new one starts from now, and the one before can be gone on with all the same', async () => {
+    const { askAside, answered, asked, send, turns, ask, home, session, rows } = await setup(() => said('Main.'), (n) => said(`Aside ${String(n)}.`));
     const first = await askAside('One?');
     await answered(first);
     expect(await askAside('Two?', { aside: first })).toBe(first);
@@ -159,25 +164,116 @@ describe('the side question', () => {
     await answered(second);
     expect(second).not.toBe(first);
     expect(texts(asked.aside[2]!)).toEqual(['Do it.', 'Main.', 'Three?', ASIDE]);
+    // Let go of, its record is open to no one; gone on with, it is what it was, though the conversation has moved on since.
+    const sides = sidesOf(home, session).sessions;
+    expect(readdirSync(sides).filter((id) => existsSync(join(sides, id, 'writer.lock')))).toEqual([second]);
+    expect(await askAside('Again?', { aside: first })).toBe(first);
+    await answered(first, 3);
+    expect(asked.aside[3]!.messages.slice(0, asked.aside[1]!.messages.length)).toEqual(asked.aside[1]!.messages);
+    expect(texts(asked.aside[3]!).slice(-3)).toEqual(['Two?', 'Aside 2.', 'Again?']);
+    expect(await rows()).toEqual([{ id: second, text: 'Three?', questions: 1, running: false }, { id: first, text: 'One?', questions: 3, running: false }]);
+    // Of another session there is none by that name.
     expect(await ask({ kind: 'aside', session: 'x', aside: first, text: 'Again?' })).toMatchObject({ ok: false, error: `there is no side question ${first}` });
+    expect(await rows('x')).toEqual([]);
   });
 
-  it('two asked at once while one is open: the last asked is the one there, and nothing of the others is left at work', async () => {
-    let at = 0;
-    const { askAside, answered, ask, session, home } = await setup(() => said('Main.'), async (_, request) => {
-      at += 1;
-      // The others until they are stopped.
-      return texts(request).includes('Three?') ? said('Three.') : new Promise<Answer>(() => {});
+  it('several asked while others are being answered: each is answered in its own, and only the last is held open after', async () => {
+    const done: (() => void)[] = [];
+    const { askAside, answered, home, session, rows, lines } = await setup(() => said('Main.'), async (_, request) => {
+      const asked = texts(request).at(-2)!;
+      if (asked !== 'Three?') await new Promise<void>((go) => done.push(go));
+      return said(`To ${asked}`);
     });
     const first = await askAside('One?');
-    await until(() => at >= 1);
+    await until(() => done.length === 1);
     const [second, third] = await Promise.all([askAside('Two?'), askAside('Three?')]);
     await answered(third);
-    for (const gone of [first, second]) expect(await ask({ kind: 'aside', session, aside: gone, text: 'Again?' })).toMatchObject({ ok: false, error: `there is no side question ${gone}` });
+    expect(await rows()).toEqual([{ id: third, text: 'Three?', questions: 1, running: false }, { id: second, text: 'Two?', questions: 1, running: true }, { id: first, text: 'One?', questions: 1, running: true }]);
+    done.forEach((go) => go());
+    for (const one of [first, second]) await answered(one);
+    expect([first, second, third].map((one) => talk(lines(one)))).toEqual([['person: One?', 'agent: To One?', 'done'], ['person: Two?', 'agent: To Two?', 'done'], ['person: Three?', 'agent: To Three?', 'done']]);
     // Closed, a record is let go of.
     const sides = sidesOf(home, session).sessions;
-    expect(readdirSync(sides).filter((id) => existsSync(join(sides, id, 'writer.lock')))).toEqual([third]);
+    await until(() => readdirSync(sides).filter((id) => existsSync(join(sides, id, 'writer.lock'))).join() === third);
     expect(await askAside('Four?', { aside: third })).toBe(third);
+  });
+
+  it('read by a window that did not hear it: its record, and the words of the answer that are not in it yet', async () => {
+    let go!: () => void;
+    const { askAside, answered, session, read, notices } = await setup(() => said('Main.'), async (_, _request, live) => {
+      live({ kind: 'delta', part: { type: 'text', text: 'It is ' } });
+      await new Promise<void>((done) => (go = done));
+      return said('It is so.');
+    });
+    const aside = await askAside('One?');
+    const heard = (): string => notices.flatMap((one) => (one.notice === 'aside' && one.live?.kind === 'delta' && one.live.part.type === 'text' ? [one.live.part.text] : [])).join('');
+    // Asked for before they were told, the words are not told again after it.
+    await until(() => go !== undefined);
+    const now = await read(aside);
+    expect([talk(now.record), now.soFar, heard()]).toEqual([['person: One?'], 'It is ', 'It is ']);
+    go();
+    await answered(aside);
+    const then = await read(aside);
+    expect([talk(then.record), then.soFar]).toEqual([['person: One?', 'agent: It is so.', 'done'], '']);
+    expect(await read('gone')).toMatchObject({ ok: false, error: 'there is no side question gone' });
+    expect(await read(aside, 'x')).toMatchObject({ ok: false, error: `there is no side question ${aside}` });
+  });
+
+  it('is there after sccode stopped and started again, each beside its own session, and goes on from its record', async () => {
+    const before = await setup(() => said('Main.'), (n) => said(`Aside ${String(n)}.`));
+    await before.send('Do it.');
+    await until(() => before.turns() >= 1);
+    const first = await before.askAside('One?');
+    await before.answered(first);
+    const second = await before.askAside('Two?');
+    await before.answered(second);
+    const { session: other } = (await before.ask({ kind: 'open', project: before.project })) as Extract<Response, { lines: unknown }>;
+    await before.host.close();
+
+    // A command runs in the conversation as it is gone on with: that began after this was asked, and is not told of in it.
+    const now = await setup((n) => (n === 1 ? said('', [{ tool: 'shell', args: { command: 'while [ ! -f go ]; do sleep 0.05; done; echo went' } }]) : said('Done.')), () => said('More.'), notShutIn, undefined, before);
+    expect(await now.rows()).toEqual([{ id: second, text: 'Two?', questions: 1, running: false }, { id: first, text: 'One?', questions: 1, running: false }]);
+    expect(await now.rows(other)).toEqual([]);
+    expect(talk((await now.read(first)).record)).toEqual(['person: One?', 'agent: Aside 1.', 'done']);
+    await now.send('Wait.');
+    await until(() => now.notices.some((one) => one.notice === 'fact' && one.line.kind === 'gate'));
+    expect(await now.askAside('And then?', { aside: first })).toBe(first);
+    await now.answered(first);
+    const request = now.asked.aside[0]!;
+    expect(texts(request)).toEqual(['Do it.', 'Main.', 'One?', ASIDE, 'Aside 1.', 'And then?']);
+    expect(request.messages.slice(0, -2)).toEqual(before.asked.aside[0]!.messages);
+    expect(now.turns()).toBe(0);
+    expect(check(readRecord(sessionFolder(sidesOf(now.home, now.session), first)).lines.filter((line) => line.kind !== 'result')).broken).toEqual([]);
+    writeFileSync(join(now.project, 'go'), '');
+    await until(() => now.turns() >= 1);
+    // One of before is made a session as the open one is.
+    expect(await now.ask({ kind: 'aside-keep', session: now.session, aside: second })).toMatchObject({ ok: true, kept: second });
+    expect((await now.rows()).map((one) => one.id)).toEqual([first]);
+  });
+
+  it('broken off as sccode was killed: it is over where it stopped, read so, and goes on from there', async () => {
+    const before = await setup(() => said('Main.'), (n) => (n === 1 ? said('One.') : new Promise(() => undefined)));
+    const aside = await before.askAside('One?');
+    await before.answered(aside);
+    await before.askAside('Two?', { aside });
+    await until(() => before.asked.aside.length === 2);
+    // As it stands with nothing said of its end: copied while it is being answered, and put back after.
+    const { records, dir } = sessionFolder(sidesOf(before.home, before.session), aside);
+    const stands = readFileSync(records, 'utf8');
+    await before.host.close();
+    writeFileSync(records, stands);
+    expect(existsSync(join(dir, 'writer.lock'))).toBe(false);
+
+    const now = await setup(() => said('Main.'), () => said('Three.'), notShutIn, undefined, before);
+    expect(await now.rows()).toEqual([{ id: aside, text: 'One?', questions: 2, running: false }]);
+    const read = (await now.read(aside)).record;
+    expect(talk(read)).toEqual(['person: One?', 'agent: One.', 'done', 'person: Two?', 'lost']);
+    await now.askAside('Three?', { aside });
+    await now.answered(aside);
+    // What was read and what the record has since are one and the same, by their numbers.
+    const record = readRecord(sessionFolder(sidesOf(now.home, now.session), aside)).lines;
+    expect(record.slice(0, read.length).map((line) => [line.line, line.kind])).toEqual(read.map((line) => [line.line, line.kind]));
+    expect(talk(record)).toEqual([...talk(read), 'person: Three?', 'agent: Three.', 'done']);
   });
 
   it('its record not to be written: the card is told why, and it is not left answering', async () => {

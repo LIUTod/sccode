@@ -60,7 +60,7 @@ export interface AsideGround {
 /** Said to the model with the first question: where it is asked and what it can do there. */
 export const ASIDE =
   'Asked aside, beside the conversation above: that conversation stands as it is, and its work goes on if it is running. Here you can only read; what would change something, ask the person or reach a service is refused. Of the library only `sccode call about` answers, as the whole command. ' +
-  'Neither the question nor the answer enters that conversation. The person reads the answer on a small card over the input.';
+  'Neither the question nor the answer enters that conversation. The person reads the answer apart from it, on a small card over the input or in a narrow column at its right.';
 /** The result of a call that was running in the conversation when the question was asked. */
 export const STILL_RUNNING = 'Still running: no result yet.';
 /** Said once the person makes a session of it: the limits were the side question's. */
@@ -80,6 +80,8 @@ export interface Side {
   /** The session it was asked beside. */
   readonly session: string;
   readonly running: boolean;
+  /** Once nothing asked of it is being answered. */
+  rest(): Promise<void>;
   lines(): readonly Line[];
   /** A question, or one that follows; while it answers, the words go to it before its next step. */
   ask(text: string): Promise<TurnEnd>;
@@ -105,16 +107,43 @@ export function sidesSpentSince(home: Home, session: string, at: string): number
 
 type Draft = Fact extends infer F ? (F extends Fact ? Omit<F, 'at'> : never) : never;
 
-/** `io`: given only by tests, as a session's. */
-export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, now: () => Date = () => new Date(), io?: WriterIo): Side {
+/** One asked beside a session, as a list of them tells it. */
+export interface AsideRow {
+  readonly id: string;
+  /** When it was first asked, and what: the first of it. */
+  readonly at: string;
+  readonly text: string;
+  /** How many were asked in it. */
+  readonly questions: number;
+}
+/** So much of a question's words tells it from the others in a list. */
+const TOLD = 200;
+
+/** Its record as it stands, and as the next question will find it: one broken off as sccode stopped is over. Undefined: there is none, or nothing was asked in it. */
+export function readSide(home: Home, session: string, id: string): readonly Line[] | undefined {
+  const folder = sessionFolder(sidesOf(home, session), id);
+  if (!existsSync(folder.records)) return undefined;
+  const { lines } = readRecord(folder);
+  if (!lines.some((line) => line.kind === 'said' && line.who === 'person')) return undefined;
+  const next = lines.at(-1)!.line + 1;
+  return [...lines, ...mend(lines).map((fact, at): Line => ({ line: next + at, ...fact }))];
+}
+
+export function rowOf(id: string, lines: readonly Line[]): AsideRow | undefined {
+  const said = lines.flatMap((line) => (line.kind === 'said' && line.who === 'person' ? [line] : []));
+  return said[0] === undefined ? undefined : { id, at: said[0].at, text: (said[0].text ?? '').slice(0, TOLD), questions: said.length };
+}
+
+/** `had`: one of before, by its id, gone on with from its record; `io`: given only by tests, as a session's. */
+export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, now: () => Date = () => new Date(), io?: WriterIo, had?: string): Side {
   const home = sidesOf(ground.home, ground.from.session);
   // Never the id of another side question, nor of a session: kept, it becomes one.
-  let id = sessionId(now());
-  while (existsSync(sessionFolder(home, id).dir) || existsSync(sessionFolder(ground.home, id).dir)) id = sessionId(now());
+  let id = had ?? sessionId(now());
+  while (had === undefined && (existsSync(sessionFolder(home, id).dir) || existsSync(sessionFolder(ground.home, id).dir))) id = sessionId(now());
   const copy = copyAt(ground.home, ground.project);
-  const writer = openWriter(home, id, { kind: 'session', at: now().toISOString(), format: 1, id, project: ground.project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), app: ground.app, parent: null, from: ground.from }, io);
+  const writer = openWriter(home, id, had !== undefined ? undefined : { kind: 'session', at: now().toISOString(), format: 1, id, project: ground.project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), app: ground.app, parent: null, from: ground.from }, io);
   const { files } = writer.folder;
-  let last = writer.lines()[0]!.at;
+  let last = writer.lines().at(-1)!.at;
   /** What calls came to, until the record has it. */
   const results: Fact[] = [];
   /** Why the record could not be written, until what is missing in it is there. */
@@ -124,6 +153,8 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
   /** Of that, what the question begun last is made of. */
   let asked: typeof waiting = [];
   let closed = false;
+  /** What its first question brings into the record. One of before has it: what runs in the conversation now came after it. */
+  const { pending, shown } = had === undefined ? ground : { pending: [], shown: undefined };
   const taken = (line: Line): void => {
     if (line.kind === 'said' && line.who === 'person') waiting = waiting.filter((one) => (line.typedAt === undefined ? !asked.includes(one) : one.typedAt !== line.typedAt || one.text !== line.text));
     hear({ kind: 'line', line });
@@ -156,11 +187,19 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
     if (fact.kind === 'turn-start') {
       // The conversation's own calls, still running as this begins: the step they are in needs a result for each. With the first question, or the next where that one could not be written.
       const has = writer.lines();
-      for (const call of ground.pending) if (!has.some((line) => line.kind === 'result' && line.call === call)) record({ kind: 'result', call, ok: true, text: STILL_RUNNING });
-      if (ground.shown !== undefined && !has.some((line) => line.kind === 'shown')) record({ kind: 'shown', system: ground.shown.system, here: ground.shown.here, tools: [...ground.shown.tools] });
+      for (const call of pending) if (!has.some((line) => line.kind === 'result' && line.call === call)) record({ kind: 'result', call, ok: true, text: STILL_RUNNING });
+      if (shown !== undefined && !has.some((line) => line.kind === 'shown')) record({ kind: 'shown', system: shown.system, here: shown.here, tools: [...shown.tools] });
     }
   };
-  if (ground.label !== undefined) writer.append({ kind: 'set', at: last, what: 'model', to: ground.label, by: 'person' });
+  try {
+    // Broken off as sccode stopped: over, before anything follows it.
+    for (const fact of mend(writer.lines(), now())) last = writer.append(fact).at;
+    const model = writer.lines().findLast((line) => line.kind === 'set' && line.what === 'model');
+    if (ground.label !== undefined && !(model?.kind === 'set' && model.to === ground.label)) writer.append({ kind: 'set', at: last, what: 'model', to: ground.label, by: 'person' });
+  } catch (error) {
+    writer.close();
+    throw error;
+  }
 
   const lock = lockOf({ places: ground.places, confinement: ground.confinement, mode: () => 'read-only', ask: async () => undefined, rules: ground.rules, ...(ground.unread === undefined ? {} : { unread: ground.unread }) });
   const shell = shellHand({ lock, project: ground.project, files, shell: ground.shell, ...(ground.env === undefined ? {} : { env: ground.env }), defaultTimeout: TIMEOUT_S });
@@ -210,7 +249,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
     live: (live) => hear({ kind: 'live', live }),
     person: {
       signal,
-      interjections: () => [...(writer.lines().some((line) => line.kind === 'said' && line.who === 'app' && line.text === ASIDE) ? [] : [{ who: 'app' as const, text: ASIDE }]), ...waiting],
+      interjections: () => [...(writer.lines().some((line) => line.kind === 'said' && line.who === 'app') ? [] : [{ who: 'app' as const, text: ASIDE }]), ...waiting],
       // Asked by the person: answered, and counted, whatever is left of a budget.
       canSpend: () => true,
     },
@@ -261,6 +300,9 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
     session: ground.from.session,
     get running() {
       return running !== undefined;
+    },
+    async rest() {
+      while (running !== undefined) await running;
     },
     lines: () => writer.lines(),
     ask(text) {

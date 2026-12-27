@@ -861,6 +861,8 @@ const NEEDS_OPEN: Readonly<Record<Named, object | 'no'>> = {
   close: 'no',
   record: 'no',
   export: 'no',
+  asides: 'no',
+  'aside-read': 'no',
   fork: 'no',
   kept: 'no',
   output: 'no',

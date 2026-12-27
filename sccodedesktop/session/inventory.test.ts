@@ -102,7 +102,10 @@ const REQUESTS = [
   'answer',
   'aside',
   'aside-keep',
+  // Those asked beside a session before, and what was said in one: in the window they are a list, there again after a restart.
+  'aside-read',
   'aside-stop',
+  'asides',
   // The computer kept awake while there is work (`surfaces/service/awake.ts`).
   'background-settings',
   'background-step',

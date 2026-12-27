@@ -7,11 +7,12 @@
 import { basename } from 'node:path';
 
 import type { Line, Part } from '@sccode/home/format';
+import { listSessions } from '@sccode/home/store';
 import type { Live } from '@sccode/kernel';
 
 import type { Attachment } from '../protocol.ts';
 import { withParts, type Session } from '../session.ts';
-import { openSide, type Side } from '../side.ts';
+import { openSide, readSide, rowOf, sidesOf, type AsideRow, type Side, type SideEvent } from '../side.ts';
 import { partsOf } from '../transcript.ts';
 import type { HostArea, HostParts } from './kit.ts';
 
@@ -31,12 +32,15 @@ interface Back {
 }
 
 export type Requests =
-  /** A question asked beside a session, answered on its own; `aside`: one that goes on from that one. */
+  /** A question asked beside a session, answered on its own; `aside`: one that goes on from that one, of now or of before. */
   | { readonly kind: 'aside'; readonly session: string; readonly text: string; readonly aside?: string }
   /** Stops its answer; the session's own turn goes on. */
   | { readonly kind: 'aside-stop'; readonly aside: string }
-  /** Makes a session of its own of it. */
-  | { readonly kind: 'aside-keep'; readonly aside: string }
+  /** Makes a session of its own of it; `session`: beside which it was asked, for one of before. */
+  | { readonly kind: 'aside-keep'; readonly aside: string; readonly session?: string }
+  /** Those asked beside a session, ever, the latest first; and the record of one. */
+  | { readonly kind: 'asides'; readonly session: string }
+  | { readonly kind: 'aside-read'; readonly session: string; readonly aside: string }
   /** Words for after the turn at work: added, taken back (then given with the answer), or said now, into that turn; `now` as well: and read now (`hear-now`). Answered with those waiting. */
   | { readonly kind: 'later'; readonly session: string; readonly add?: { readonly text: string; readonly attachments?: readonly Attachment[] }; readonly drop?: number; readonly say?: number; readonly now?: true }
   /** Words said to the turn at work are taken back, by when they were said (`Spoken.at`); not once the model has them. */
@@ -45,6 +49,9 @@ export type Requests =
   | { readonly kind: 'hear-now'; readonly session: string };
 export type Answers =
   | { readonly aside: string }
+  | { readonly asides: readonly (AsideRow & { readonly running: boolean })[] }
+  /** `soFar`: its words that are not in the record yet. */
+  | { readonly aside: string; readonly record: readonly Line[]; readonly soFar: string }
   | { readonly kept: string }
   | ({ readonly later: readonly LaterView[]; readonly gone?: true; readonly waits?: 'step' } & Partial<Back>)
   | { readonly back: false }
@@ -72,8 +79,14 @@ const attachmentsOf = (session: string, parts: readonly Part[] = []): Attachment
 const backOf = (session: string, { text, parts }: { readonly text: string; readonly parts?: readonly Part[] }): Back => ({ text, attachments: attachmentsOf(session, parts) });
 
 export function side(parts: HostParts): HostArea<Requests, Answers> {
-  /** The side questions open now, one a session: a new one takes the place of the last. */
+  /**
+   * The side questions open now: those being answered, and of each session the last one asked or gone on with, which
+   * the next words may follow. Any other is in its record only, and opened from that when it is gone on with.
+   */
   const open = new Map<string, Side>();
+  const latest = new Map<string, string>();
+  /** The words of an answer that its record does not have yet. */
+  const lives = new Map<string, string>();
   const known = (id: string): Side => {
     const found = open.get(id);
     if (found === undefined) throw new Error(`there is no side question ${id}`);
@@ -96,64 +109,115 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
     return its;
   };
 
-  const begin = async (session: Session): Promise<Side> => {
+  /** Let go of, unless it is being answered or is the one that may be followed. */
+  const letGo = async (one: Side): Promise<void> => {
+    if (open.get(one.id) !== one || one.running || latest.get(one.session) === one.id) return;
+    open.delete(one.id);
+    lives.delete(one.id);
+    await one.close();
+  };
+  const closeAll = async (which: (one: Side) => boolean): Promise<void> => {
     for (const [id, one] of open) {
-      if (one.session !== session.id) continue;
+      if (!which(one)) continue;
       open.delete(id);
+      lives.delete(id);
       await one.close();
     }
-    let held: { type: 'text' | 'think'; text: string } | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const flush = (): void => {
-      clearTimeout(timer);
-      timer = undefined;
-      if (held === undefined) return;
-      const part = held;
-      held = undefined;
-      parts.tell({ notice: 'aside', session: session.id, aside: made.id, live: { kind: 'delta', part } });
-    };
-    const made = openSide(
-      session.aside(),
-      (event) => {
-        if (event.kind === 'live' && event.live.kind === 'delta' && (event.live.part.type === 'text' || event.live.part.type === 'think')) {
-          const { type, text } = event.live.part;
-          if (held !== undefined && held.type !== type) flush();
-          held = { type, text: (held?.text ?? '') + text };
-          timer ??= setTimeout(flush, GATHER_MS);
-          return;
-        }
-        // Its words before what follows them.
-        flush();
-        parts.tell({ notice: 'aside', session: session.id, aside: made.id, ...(event.kind === 'line' ? { line: event.line } : event.kind === 'live' ? { live: event.live } : { problem: event.why }) });
-        if (event.kind === 'line' && event.line.kind === 'model') parts.spentBeside(session.id);
-      },
-      parts.now,
-    );
+  };
+
+  /** Opened beside a session: a new one, or one of before (`had`). The one that was last is let go of. */
+  const begin = async (session: Session, had?: string): Promise<Side> => {
+    const made = openSide(session.aside(), (event) => heard(made, event), parts.now, undefined, had);
     open.set(made.id, made);
+    await comesLast(made);
     return made;
+  };
+  const comesLast = async (one: Side): Promise<void> => {
+    const before = open.get(latest.get(one.session) ?? '');
+    latest.set(one.session, one.id);
+    if (before !== undefined) await letGo(before);
+  };
+  const waiting = new Map<string, { type: 'text' | 'think'; text: string; timer: ReturnType<typeof setTimeout> }>();
+  const flush = (its: Side): void => {
+    const part = waiting.get(its.id);
+    if (part === undefined) return;
+    waiting.delete(its.id);
+    clearTimeout(part.timer);
+    parts.tell({ notice: 'aside', session: its.session, aside: its.id, live: { kind: 'delta', part: { type: part.type, text: part.text } } });
+  };
+  const heard = (its: Side, event: SideEvent): void => {
+    if (event.kind === 'live' && event.live.kind === 'delta' && (event.live.part.type === 'text' || event.live.part.type === 'think')) {
+      const { type, text } = event.live.part;
+      if (type === 'text') lives.set(its.id, (lives.get(its.id) ?? '') + text);
+      const held = waiting.get(its.id);
+      if (held?.type === type) held.text += text;
+      else {
+        flush(its);
+        waiting.set(its.id, { type, text, timer: setTimeout(() => flush(its), GATHER_MS) });
+      }
+      return;
+    }
+    // Its words before what follows them.
+    flush(its);
+    if (event.kind === 'line' && (event.line.kind === 'turn-end' || (event.line.kind === 'said' && event.line.who === 'agent'))) lives.delete(its.id);
+    parts.tell({ notice: 'aside', session: its.session, aside: its.id, ...(event.kind === 'line' ? { line: event.line } : event.kind === 'live' ? { live: event.live } : { problem: event.why }) });
+    if (event.kind === 'line' && event.line.kind === 'model') parts.spentBeside(its.session);
+  };
+
+  /** One asked beside a session, now or before; opened from its record where it is not open. */
+  const there = async (session: string, id: string): Promise<Side> => {
+    const now = open.get(id);
+    if (now?.session === session) {
+      await comesLast(now);
+      return now;
+    }
+    if (readSide(parts.home, session, id) === undefined) throw new Error(`there is no side question ${id}`);
+    return begin(parts.known(session), id);
   };
 
   return {
-    kinds: ['aside', 'aside-stop', 'aside-keep', 'later', 'unsay', 'hear-now'],
+    kinds: ['aside', 'aside-stop', 'aside-keep', 'asides', 'aside-read', 'later', 'unsay', 'hear-now'],
     async handle(request) {
       switch (request.kind) {
         case 'aside': {
           if (request.text.trim() === '') throw new Error('say what to ask');
-          const asking = (asked: Side): { readonly aside: string } => {
+          return inTurn(request.session, async () => {
+            const asked = request.aside === undefined ? await begin(parts.known(request.session)) : await there(request.session, request.aside);
             void asked.ask(request.text);
+            void asked.rest().then(() => letGo(asked));
             return { aside: asked.id };
-          };
-          return request.aside === undefined ? inTurn(request.session, async () => asking(await begin(parts.known(request.session)))) : asking(known(request.aside));
+          });
         }
         case 'aside-stop':
           known(request.aside).stop();
           return { aside: request.aside };
         case 'aside-keep': {
-          const its = known(request.aside);
+          const { aside, session } = request;
+          const its = session === undefined || open.has(aside) ? known(aside) : await inTurn(session, () => there(session, aside));
           const kept = its.keep();
-          open.delete(request.aside);
+          open.delete(aside);
           parts.spentBeside(its.session);
           return { kept };
+        }
+        case 'asides': {
+          const its = sidesOf(parts.home, request.session);
+          const rows = listSessions(its).flatMap((id) => {
+            const lines = open.get(id)?.lines() ?? readSide(parts.home, request.session, id) ?? [];
+            const row = rowOf(id, lines);
+            // Its end is told a moment before it is at rest.
+            const ended = lines.findLast((line) => line.kind === 'turn-start' || line.kind === 'turn-end')?.kind === 'turn-end';
+            return row === undefined ? [] : [{ ...row, running: open.get(id)?.running === true && !ended }];
+          });
+          return { asides: rows.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)) };
+        }
+        case 'aside-read': {
+          const { session, aside } = request;
+          const its = open.get(aside)?.session === session ? open.get(aside) : undefined;
+          // What was heard is told first, so what is told after follows this.
+          if (its !== undefined) flush(its);
+          const lines = its?.lines() ?? readSide(parts.home, session, aside);
+          if (lines === undefined) throw new Error(`there is no side question ${aside}`);
+          return { aside, record: lines, soFar: lives.get(aside) ?? '' };
         }
         case 'later': {
           const of = parts.leadOf(request.session);
@@ -186,16 +250,12 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
     },
     async leaves(session) {
       await beginning.get(session)?.catch(() => {});
-      for (const [id, one] of open) {
-        if (one.session !== session) continue;
-        open.delete(id);
-        await one.close();
-      }
+      await closeAll((one) => one.session === session);
+      latest.delete(session);
     },
     async close() {
       await Promise.allSettled(beginning.values());
-      for (const one of open.values()) await one.close();
-      open.clear();
+      await closeAll(() => true);
     },
   };
 }
