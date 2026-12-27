@@ -365,9 +365,15 @@ export interface Session {
    * model at work writes one first, now or before its next question, and the change comes after it: then a promise of
    * how it went. When none could be written the model stays; the same chosen again is taken as it is, and writes the
    * handoff itself, of the conversation in short; so is it when the one before is `gone`, removed from the settings.
-   * Undefined: taken, as by `setModel`.
+   * Undefined: taken, as by `setModel`. One that waits is in the record (`set model-next`) until a `set model` after it,
+   * or null: none waits any more. `later`: it waits as the record has it from before; no turn is begun for it, and the
+   * next that asks the model writes the handoff first.
    */
-  changeModel(model: Model, label: string, window?: number, gone?: boolean): Promise<ModelChange> | undefined;
+  changeModel(model: Model, label: string, window?: number, gone?: boolean, later?: boolean): Promise<ModelChange> | undefined;
+  /** The one that waits, by its name in the record. */
+  modelNext(): string | undefined;
+  /** None waits any more, the one that did having been taken away. */
+  dropModelNext(): void;
   /** The context window of the model in use, in tokens (128,000 when the model does not say). */
   window(): number;
   /**
@@ -717,9 +723,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * a file for that (`nextgoal.ts`): what it has used is counted by the turns between the lines that set it.
    */
   const set = (what: string, to: unknown, by: 'person' | 'app' = 'person'): void => {
-    // Of what waits, the record is told the last that was said, and that once.
-    const before = unwritten.findIndex((one) => one.what === what);
-    if (before >= 0) unwritten.splice(before, 1);
+    // Of what waits, the record is told the last that was said, and that once; and of no model waited for before the one in use was set.
+    for (let at = unwritten.length - 1; at >= 0; at -= 1) if (unwritten[at]!.what === what || (what === 'model' && unwritten[at]!.what === 'model-next')) unwritten.splice(at, 1);
     const owe = (): void => {
       unwritten.push({ what, to, by });
       if (what === 'goal') keepGoal();
@@ -901,6 +906,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const windowNow = (): number => limits.of(speaking, window);
   /** One the person chose that waits for a handoff to be written by the one at work. */
   let wanted: { readonly model: Model; readonly label: string; readonly window: number; readonly done: (change: ModelChange) => void } | undefined;
+  /** Said again after a `set model` it outlasts. */
+  const waitsOn = (): void => {
+    if (wanted !== undefined) set('model-next', wanted.label);
+  };
   /** The turn at work is there only for the handoff it needs. */
   let changing = false;
   /** The one no handoff could be written for, by its name in the record. */
@@ -2084,12 +2093,15 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const end = fits(to) ? undefined : await handoff(signal, live, 'smaller', undefined, limits.of(modelOf(to.label), to.window)).catch((error: unknown): TurnEnd => ({ reason: 'failed', error: error instanceof Error ? error.message : String(error) }));
     // Another was chosen meanwhile.
     if (wanted !== to) return end;
+    // Cut off by closing, not by the person: it waits on, and is so when the session is opened again.
+    if (end !== undefined && cutByClosing) return end;
     wanted = undefined;
     if (end === undefined) {
       tooLong = false;
       session.setModel(to.model, to.label, to.window);
       to.done('taken');
     } else {
+      set('model-next', null, end.reason === 'stopped' ? 'person' : 'app');
       if (end.reason !== 'stopped') notReached = modelOf(to.label);
       to.done({ stays: end.reason === 'stopped' ? 'stopped' : 'failed', ...(end.error === undefined ? {} : { error: end.error }) });
     }
@@ -2187,6 +2199,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (asked !== undefined && asked !== modelOf(chosen)) {
         write({ kind: 'set', what: 'model', to: asked, by: 'app' });
         chosen = asked;
+        waitsOn();
       }
       const since = Date.now();
       const seedBefore = shutIn ? undefined : seedNow(setup.home);
@@ -2530,8 +2543,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       chosen = label;
       if (running === undefined) takeUp();
       set('model', label, by);
+      waitsOn();
     },
-    changeModel(another, label, itsWindow, gone = false) {
+    changeModel(another, label, itsWindow, gone = false, later = false) {
       wanted?.done('replaced');
       wanted = undefined;
       const to = { model: another, label, window: itsWindow ?? DEFAULT_WINDOW };
@@ -2545,8 +2559,16 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         return undefined;
       }
       const change = new Promise<ModelChange>((done) => (wanted = { ...to, done }));
+      if (later) return change;
+      waitsOn();
       if (running === undefined) void begin('', 'person', 'app', undefined, undefined, 'change');
       return change;
+    },
+    modelNext: () => wanted?.label,
+    dropModelNext() {
+      wanted?.done('replaced');
+      wanted = undefined;
+      set('model-next', null, 'app');
     },
     window: () => limits.of(next().speaking, next().window),
     goal: () => goal,

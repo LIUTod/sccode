@@ -5,10 +5,11 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { rebuild, rebuilding, upTo, type Line, type Read } from '@sccode/home/format';
+import { check, rebuild, rebuilding, upTo, type Line, type Read } from '@sccode/home/format';
 
 import { lastNote, copyNews } from './copies.ts';
 import { byHandIn, byHandNews, byHandSince } from './byhand.ts';
+import { exportMarkdown } from './export.ts';
 import { goalOf, used } from './goal.ts';
 import { commandNews, commandsOn } from './owncommands.ts';
 import { forSpeaker } from './speaker.ts';
@@ -18,7 +19,7 @@ import { chainOf, programSaid, restoresOn, standingTurns, standsAt, turnsBetween
 
 /** One thing that comes next in a record, by what it is and two numbers it goes by. */
 type Step = readonly [what: (typeof STEPS)[number], a: number, b: number];
-const STEPS = ['turn', 'turn', 'turn', 'step', 'step', 'step', 'step', 'words', 'end', 'end', 'undo', 'forgot', 'model', 'restore', 'edit', 'command', 'command-end', 'told', 'goal', 'copy', 'inside', 'loose', 'odd'] as const;
+const STEPS = ['turn', 'turn', 'turn', 'step', 'step', 'step', 'step', 'words', 'end', 'end', 'undo', 'forgot', 'model', 'model-next', 'restore', 'edit', 'command', 'command-end', 'told', 'goal', 'copy', 'inside', 'loose', 'odd'] as const;
 const MODELS = ['one (m1)', 'two (m2) thinking=high', 'one (m1) thinking=low'];
 
 /**
@@ -63,6 +64,7 @@ function recordOf(steps: readonly Step[], id = 's1', parent?: { readonly session
       add({ kind: 'undo', to: (stands = a % (last + 1)), by: 'person', ...(b % 2 === 0 ? {} : { restored: [path] }) });
     } else if (what === 'forgot' && open !== undefined) add({ kind: 'forgot', keep_from: a % 2 === 0 ? lines.length : Math.max(0, lines.length - b), note: `Note ${String(a)}`, by: 'agent', ...(calls.length === 0 || b % 3 > 0 ? {} : { without: [{ call: calls.at(-1), note: 'left out' }] }) });
     else if (what === 'model') add({ kind: 'set', what: 'model', to: MODELS[a % 3], by: 'person' });
+    else if (what === 'model-next') add({ kind: 'set', what, to: a % 4 === 0 ? null : MODELS[a % 3], by: 'person' });
     else if (what === 'restore') add({ kind: 'restore', by: 'person', changed: change, ...(a % 2 === 0 ? {} : { part: true }) });
     else if (what === 'edit') add({ kind: 'edit', by: 'person', changed: change });
     else if (what === 'command') add({ kind: 'command', id: `p${String((runs += 1))}`, command: 'ls', cwd: '/p', by: 'person' });
@@ -166,6 +168,30 @@ describe('a record read as it grows', () => {
           lines.push(line);
           for (const [name, look] of Object.entries(looks)) if (line.line % 2 === 0 || name.length % 2 === 0) expect([name, look(lines)]).toEqual([name, look([...lines])]);
         }
+      }),
+      { numRuns: 200 },
+    );
+  }, 60_000);
+
+  it('a model that waits is not one that was taken: whoever reads the record has what they have where that line says nothing', () => {
+    const looks: Record<string, (lines: readonly Line[]) => unknown> = {
+      export: exportMarkdown,
+      transcript,
+      commands: (lines) => commandNews(lines, undefined, 0),
+      copy: (lines) => copyNews(lines, '/p'),
+      goal: (lines) => goalOf(rebuild(readOf(lines)).settings['goal']),
+      ...Object.fromEntries([undefined, 'one (m1)', 'two (m2)'].map((to) => [`sent to ${String(to)}`, (lines: readonly Line[]) => {
+        const each = forSpeaker(to)();
+        return rebuild(readOf(lines.flatMap((line) => each(line) ?? []))).messages;
+      }])),
+    };
+    fc.assert(
+      fc.property(steps(true), (its) => {
+        const lines = recordOf(its);
+        const without = lines.map((line): Line => (line.kind === 'set' && line.what === 'model-next' ? { ...line, what: 'nothing', to: null } : line));
+        for (const [name, look] of Object.entries(looks)) expect([name, look(lines)]).toEqual([name, look(without)]);
+        expect(rebuild(readOf(lines)).settings['model']).toEqual(rebuild(readOf(without)).settings['model']);
+        expect(check(lines).broken).toEqual(check(without).broken);
       }),
       { numRuns: 200 },
     );

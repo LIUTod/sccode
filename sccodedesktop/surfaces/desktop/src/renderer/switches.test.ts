@@ -66,6 +66,17 @@ describe('the model changed on the way', () => {
     expect(modelAsked(during, undefined, 'quick (fast)')).toBe('quick');
   });
 
+  it('one that waits is no change, until it is taken', () => {
+    const next = (to: string | null): Record<string, unknown> => ({ kind: 'set', what: 'model-next', to, by: 'person' });
+    const its = lines(model('a (a1)'), begins(1), ends(1), next('b (b1)'));
+    expect(switchesIn(its).size).toBe(0);
+    expect(switchAhead(its, 'a (a1)')).toBeUndefined();
+    expect(modelAsked(its, undefined, 'a (a1)')).toBe('a');
+    expect(switchesIn(lines(begins(1), ends(1), next('b (b1)'), next(null))).size).toBe(0);
+    expect(modelAsked(lines(begins(1), ends(1), next('b (b1)')), undefined, 'a (a1)')).toBe('a');
+    expect([...switchesIn(lines(model('a (a1)'), begins(1), ends(1), next('b (b1)'), begins(2), model('b (b1)'), { kind: 'model' }, ends(2)))].flatMap(([, all]) => all)).toEqual([{ line: 6, from: 'a', to: 'b' }]);
+  });
+
   it('while a turn runs, each that a request was made with is said', () => {
     const its = lines(model('a (a1)'), begins(1), model('b (b1)'), { kind: 'model' }, model('c (c1)'), { kind: 'model' }, ends(1));
     expect(switchesIn(its).get(1)).toEqual([{ line: 3, from: 'a', to: 'b' }, { line: 5, from: 'b', to: 'c' }]);

@@ -355,6 +355,9 @@ const inSession = (what: string, session: string): string => {
   return title === undefined || title === '' ? what : t('{name}：{what}', { name: title, what });
 };
 
+/** A model chosen that waits for the one in use to write a handoff. */
+const waitsFor = (model: string): string => t('当前对话超过 {model} 上下文的 {n}%：先由当前模型生成交接摘要，再切换', { model, n: HANDOFF * 100 });
+
 const remember = (project: string): void => set({ projects: [project, ...state.projects.filter((known) => known !== project)] });
 
 // ---------- talking to the host
@@ -550,6 +553,7 @@ async function take(id: string, answer: Response): Promise<string | undefined> {
   // What is known of it besides its record may be from before the service came back.
   if (state.members[id] !== undefined) void actions.refreshMembers(id);
   for (const listener of whenRead) listener(id);
+  if (answer.modelNext !== undefined) say(inSession(waitsFor(answer.modelNext), id));
   // Nothing was done in it yet (a conversation brought in, a new one left as it was): it begins as a new one does. One
   // carried on from another session goes on with what that one had.
   const head = answer.lines[0];
@@ -622,6 +626,7 @@ function heard(notice: Notice): void {
     case 'unsaved':
       return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { unsaved: notice.why });
     case 'model': {
+      if (notice.stays === 'removed') return fail(inSession(t('未能切换模型'), notice.session), notice.error);
       if (state.sessions[notice.session] === undefined) return;
       if (notice.model !== undefined && notice.window !== undefined) return patchSession(notice.session, { model: notice.model, window: notice.window });
       if (notice.stays === 'stopped') return say(t('已停止生成交接摘要，模型未更换'));
@@ -998,7 +1003,7 @@ export const actions = {
     const problem = failure(answer);
     if (problem !== undefined) return fail(inSession(pick === 'model' ? t('未能切换模型') : pick === 'thinking' ? t('未能更改思考强度') : t('未能更改权限'), session), problem);
     const model = state.settings?.models[value ?? ''];
-    if ('waits' in answer) return say(t('当前对话超过 {model} 上下文的 {n}%：先由当前模型生成交接摘要，再切换', { model: value ?? '', n: HANDOFF * 100 }));
+    if ('waits' in answer) return say(waitsFor(value ?? ''));
     patchSession(session, pick === 'model' ? { model: `${value ?? ''} (${model?.model ?? ''})`, ...('window' in answer ? { window: answer.window } : {}) } : pick === 'thinking' ? { thinking: (value ?? undefined) as Thinking | undefined } : { mode: value as Mode });
   },
 

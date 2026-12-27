@@ -471,6 +471,19 @@ describe('the model', () => {
     port.give({ notice: 'model', session: 'a', name: 'b', model: 'b (mb)', window: 500 });
     expect(getState().sessions['a']).toMatchObject({ model: 'b (mb)', window: 500 });
   });
+
+  it('one that still waits when the session is opened: the window says so as when it was chosen; removed meanwhile, it says that', async () => {
+    const { getState } = await opened(['a']);
+    const port = attach();
+    const open = { session: 'a', lines: [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project: '/work' }, { line: 1, at: '2026-01-01T00:00:01Z', kind: 'turn-start' }], running: false, mode: 'careful', model: 'main (m)', window: 1000 };
+    await answers(port, { said: { settings: models('main', 'main', 'b'), open: { ...open, modelNext: 'b' } } });
+    expect(getState().message?.text).toMatch(/^当前对话超过 b 上下文的 \d+%：先由当前模型生成交接摘要，再切换$/);
+    expect(getState().sessions['a']!.model).toBe('main (m)');
+
+    port.give({ notice: 'model', session: 'a', name: 'b', stays: 'removed', error: 'the model "b" is no longer in the settings' });
+    expect(getState().problem).toMatchObject({ what: '未能切换模型', why: '模型「b」已移除' });
+    expect(getState().problem?.note).toBeUndefined();
+  });
 });
 
 describe('questions of the model', () => {

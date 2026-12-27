@@ -113,6 +113,8 @@ describe('what a record comes to', () => {
     const more = text(
       { kind: 'undo', at: at(2), to: 0, by: 'person' },
       { kind: 'set', at: at(2), what: 'model', to: 'small (tiny)', by: 'person' },
+      // Waits, and is not in use.
+      { kind: 'set', at: at(2), what: 'model-next', to: 'other (large)', by: 'person' },
       { kind: 'turn-start', at: at(16, 30), n: 2, after: 0, by: 'schedule' },
       { kind: 'model', at: at(16, 31), in: 7, out: 1 },
       { kind: 'turn-end', at: at(16, 32), n: 2, reason: 'failed', error: 'e'.repeat(900) },

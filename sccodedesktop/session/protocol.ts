@@ -308,9 +308,9 @@ export type Response =
    * A session opened. `member`: it is a member's (`crew.ts`), whose lead's session writes it; the person can read it,
    * speak to it and stop it, and its mode and model are its lead's to choose. `carried`: for a fork, the records of the sessions it carries on from, oldest first, each to be
    * read as standing at `turn`. `folders`: those it works in beside its project, when there are any (`folders.ts`).
-   * `spoken`: what was said to it and is not in its record yet. `unsaved`: why its record could not be written, when something is missing in it. `goalNext`: a goal set while the turn runs, which begins when that ends. `live`: of an answer under way, the words so far; what follows is told as it comes.
+   * `spoken`: what was said to it and is not in its record yet. `unsaved`: why its record could not be written, when something is missing in it. `goalNext`: a goal set while the turn runs, which begins when that ends. `modelNext`: the model chosen that waits for a handoff to be written by the one in use, by its name in the settings; an older service does not say. `live`: of an answer under way, the words so far; what follows is told as it comes.
    */
-  | { readonly id: number; readonly ok: true; readonly session: string; readonly lines: readonly Line[]; /** Of so many before them: the window has those (`open`). */ readonly had?: number; readonly running: boolean; readonly mode: Mode; readonly model: string; readonly window: number; readonly thinking?: Thinking; readonly carried?: readonly Carried[]; readonly folders?: readonly FolderNow[]; readonly member?: { readonly lead: string; readonly name: string }; readonly spoken?: readonly Spoken[]; readonly unsaved?: string; readonly goalNext?: NextGoal; readonly live?: WordsSoFar }
+  | { readonly id: number; readonly ok: true; readonly session: string; readonly lines: readonly Line[]; /** Of so many before them: the window has those (`open`). */ readonly had?: number; readonly running: boolean; readonly mode: Mode; readonly model: string; readonly window: number; readonly thinking?: Thinking; readonly carried?: readonly Carried[]; readonly folders?: readonly FolderNow[]; readonly member?: { readonly lead: string; readonly name: string }; readonly spoken?: readonly Spoken[]; readonly unsaved?: string; readonly goalNext?: NextGoal; readonly modelNext?: string; readonly live?: WordsSoFar }
   /** Of a session with a long record: the turns at its end, by their lines (`opening.ts`). */
   | { readonly id: number; readonly ok: true; readonly glance: { readonly project: string; readonly lines: readonly Line[] } }
   /** A part of a record; whether others follow. */
@@ -360,8 +360,8 @@ export type Notice =
   | { readonly notice: 'jobs'; readonly session: string; readonly running: number }
   /** `goesOn`: it ended, and something it left at work (a member, a command) begins the next when that ends. */
   | { readonly notice: 'turn'; readonly session: string; readonly running: boolean; readonly end?: TurnEnd; readonly goesOn?: true }
-  /** A model chosen (`name`) for a conversation too long for it: in use now, with its window, or the one before `stays`, no handoff having been written. */
-  | { readonly notice: 'model'; readonly session: string; readonly name: string; readonly model?: string; readonly window?: number; readonly stays?: 'stopped' | 'failed'; readonly error?: string }
+  /** A model chosen (`name`) for a conversation too long for it: in use now, with its window, or the one before `stays`, no handoff having been written, or `name` having been removed from the settings meanwhile. */
+  | { readonly notice: 'model'; readonly session: string; readonly name: string; readonly model?: string; readonly window?: number; readonly stays?: 'stopped' | 'failed' | 'removed'; readonly error?: string }
   /** Words said to it are on their way into its record, or have reached it: those that have not. */
   | { readonly notice: 'spoken'; readonly session: string; readonly spoken: readonly Spoken[] }
   /** A goal was set while a turn runs, and begins when that ends; without `goal`, none waits for it any more. */
