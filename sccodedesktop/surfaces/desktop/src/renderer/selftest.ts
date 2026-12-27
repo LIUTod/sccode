@@ -32,7 +32,7 @@ export async function run(): Promise<void> {
   // One of several parts that are walked at the same time, each on a computer of its own: the first has what is walked
   // here, and fewer of the areas.
   const [, part, parts] = (/^part:(\d+)\/(\d+)$/.exec(only[0] ?? '') ?? []).map(Number);
-  const areas = Object.keys(AREA_WALKS).filter((name) => !['memory', 'first', 'theme', 'year', 'pace', 'aligned'].includes(name));
+  const areas = Object.keys(AREA_WALKS).filter((name) => !['memory', 'first', 'theme', 'year', 'pace', 'lines', 'aligned'].includes(name));
   const its = part === undefined || parts === undefined ? undefined : (dealt(areas, parts)[part - 1] ?? []);
   const wanted = its ?? only;
 

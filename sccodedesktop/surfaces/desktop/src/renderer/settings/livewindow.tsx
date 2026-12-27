@@ -73,8 +73,8 @@ function Pane({ side, back, half }: { readonly side: Side; readonly back: Backin
           <i />
           <i className="short" />
           <i className="run" />
-          <i className="input" />
         </span>
+        <i className="mini-input" />
       </span>
     </div>
   );

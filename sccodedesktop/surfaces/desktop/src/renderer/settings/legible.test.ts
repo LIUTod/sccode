@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { atLeast } from '../../../../../limits.ts';
-import { asPapers, behind, contrast, coversFor, coverFor, extremesOf, mix, laidOut, partsOf, READABLE, rgbOf, saturated, type Placed, type Region, type Rgb, type Theme } from './legible.ts';
+import { asPaper, behind, contrast, coversFor, coverFor, extremesOf, LEAST, mix, laidOut, partsOf, READABLE, rgbOf, saturated, type Placed, type Region, type Rgb, type Theme } from './legible.ts';
 import { THEMES } from './themes.ts';
 
 const picture = (width: number, height: number, paint: (x: number, y: number) => Rgb): Uint8ClampedArray => {
@@ -38,10 +38,8 @@ describe('words over a picture', () => {
             for (const asked of [{ through: 1, veil: 0, dim: 0 }, { through: 0.9, veil: 0.1, dim: 0 }, { through: 0.4, veil: 0.7, dim: 0.6 }]) {
               const parts = partsOf({ width, height: 860 });
               const placed: Placed = { x: 0.3, y: 0.8, zoom: 1.4, fit };
-              const covers = coversFor(measured, SIZE, placed, parts, theme, dark, asked, 0.56);
+              const covers = coversFor(measured, SIZE, placed, parts, theme, dark, asked);
               expect(covers.contrast).toBeGreaterThanOrEqual(7);
-              // The active tab is told from the others by its paper, whatever lies over the frame already.
-              expect(covers.tab).toBeGreaterThanOrEqual(0.3);
               // Every point of the picture that shows there, not only the ones the measure kept.
               const { left, top, scale } = laidOut(SIZE, parts.view, placed);
               const wrapped = (value: number, whole: number): number => (fit === 'tile' ? ((value % whole) + whole) % whole : value);
@@ -65,12 +63,17 @@ describe('words over a picture', () => {
                   }
                 }
               };
-              for (const region of parts.frame) check(region, (point) => [mix(theme.frame, point, covers.frame)]);
-              check(parts.page, (point) => {
-                const page = mix(theme.page, point, covers.page);
-                return [page, mix(theme.shade.colour, page, theme.shade.share)];
+              const lifted = (paper: Rgb): Rgb => mix(theme.lift.colour, paper, theme.lift.share);
+              for (const region of parts.frame) {
+                check(region, (point) => {
+                  const frame = mix(theme.frame, point, covers.frame);
+                  return [frame, lifted(frame)];
+                });
+              }
+              check(parts.plates, (point) => {
+                const plate = mix(theme.plate, point, covers.plate);
+                return [plate, mix(theme.shade.colour, plate, theme.shade.share), lifted(plate)];
               });
-              check(parts.bar, (point) => [mix(theme.page, mix(theme.page, point, covers.page), covers.bar)]);
             }
           }
         }
@@ -80,11 +83,12 @@ describe('words over a picture', () => {
 
   it('a picture that suits the theme is hardly covered; one that does not is covered as far as it takes', () => {
     const cover = (paint: (x: number, y: number) => Rgb, dark: boolean): number => {
-      const covers = coversFor(extremesOf(picture(64, 40, paint), 64, 40), { width: 64, height: 40 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, partsOf({ width: 1000, height: 860 }), THEMES[dark ? 'dark' : 'light'], dark, { through: 1, veil: 0, dim: 0 }, 0);
+      const covers = coversFor(extremesOf(picture(64, 40, paint), 64, 40), { width: 64, height: 40 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, partsOf({ width: 1000, height: 860 }), THEMES[dark ? 'dark' : 'light'], dark, { through: 1, veil: 0, dim: 0 });
+      expect(covers.plate).toBeGreaterThanOrEqual(LEAST);
       return covers.frame;
     };
-    expect(cover(() => [255, 255, 255], false)).toBe(0.03);
-    expect(cover(() => [10, 12, 20], true)).toBe(0.03);
+    expect(cover(() => [255, 255, 255], false)).toBe(LEAST);
+    expect(cover(() => [10, 12, 20], true)).toBe(LEAST);
     expect(cover(() => [0, 0, 0], false)).toBeGreaterThan(0.6);
     expect(cover(() => [255, 255, 255], true)).toBeGreaterThan(0.6);
   });
@@ -93,20 +97,20 @@ describe('words over a picture', () => {
     for (const [name, paint] of Object.entries(PICTURES)) {
       const measured = extremesOf(picture(64, 40, paint), 64, 40);
       for (const dark of [false, true]) {
-        const at = (through: number) => coversFor(measured, { width: 64, height: 40 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, partsOf({ width: 1000, height: 860 }), THEMES[dark ? 'dark' : 'light'], dark, { through, veil: 0, dim: 0 }, 0.56);
+        const at = (through: number) => coversFor(measured, { width: 64, height: 40 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, partsOf({ width: 1000, height: 860 }), THEMES[dark ? 'dark' : 'light'], dark, { through, veil: 0, dim: 0 });
         const { most } = at(1);
-        const papers = [0, 0.2, 0.4, 0.6, 0.8, 1].map((share) => at(share * most)).map(({ frame, page }) => frame + page);
+        const papers = [0, 0.2, 0.4, 0.6, 0.8, 1].map((share) => at(share * most)).map(({ frame, plate }) => frame + plate);
         for (const [step, paper] of papers.entries()) if (step > 0) expect(paper, `${name}, ${dark ? 'dark' : 'light'}, step ${String(step)}`).toBeLessThan(papers[step - 1]!);
         expect(at(1).frame).toBe(at(most).frame);
-        expect(at(1).page).toBeCloseTo(at(most).page, 10);
+        expect(at(1).plate).toBeCloseTo(at(most).plate, 10);
       }
     }
   });
 
-  it('the page is covered from edge to edge, however wide the window', () => {
+  it('a plate may stand anywhere beside the rail, however wide the window: its paper is the same wherever it is', () => {
     for (const width of [480, 1000, 1600, 2560]) {
-      const { page } = partsOf({ width, height: 860 });
-      expect([page.x, page.x + page.width]).toEqual([width >= 640 ? 48 : 0, width]);
+      const { plates } = partsOf({ width, height: 860 });
+      expect([plates.x, plates.x + plates.width]).toEqual([width >= 640 ? 64 : 0, width]);
     }
   });
 
@@ -134,12 +138,8 @@ describe('words over a picture', () => {
     expect([seen('cover'), seen('contain'), seen('tile'), seen('centre')]).toEqual([0, 1, 0, 1]);
   });
 
-  it('the page lets through less than the frame, by as much as the styles say', () => {
-    const paper = (through: number): readonly [number, number] => {
-      const { frame, page } = asPapers({ through, veil: 0, dim: 0 }, THEMES.dark);
-      return [Math.round(frame * 100) / 100, Math.round(page * 100) / 100];
-    };
-    expect([paper(0), paper(0.9), paper(1)]).toEqual([[1, 1], [0.1, 0.58], [0.03, 0.53]]);
+  it('solid when nothing is to show through, and never less than what still reads as a surface', () => {
+    expect([0, 0.9, 1].map((through) => Math.round(asPaper({ through }) * 100) / 100)).toEqual([1, 0.48, LEAST]);
   });
 
   it('with its colours stronger or paler, the same places are the darkest and the lightest: it is not measured again', () => {

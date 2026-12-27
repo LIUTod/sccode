@@ -214,7 +214,7 @@ export const walk: AreaWalk = {
     'set-computer': '本機（板子 5.6）', 'set-computer-facts': '七項，瀏覽器也在', 'set-keys': '快捷鍵：從「通用」進去的一頁，分三塊', 'set-keys-there': '按這個系統寫，有回到「通用」的路', 'set-about': '數據：導入和導出、存儲', 'set-about-order': '數據位置寫成 ~ 或原樣', 'set-data': '數據：佔用空間、清除緩存、導出', 'set-data-sizes': '各類大小讀到了', 'set-exported': '導出到一個新文件夾', 'set-report': '關於：系統信息', 'set-report-private': '系統信息裡沒有路徑和用戶名', 'set-no-licences': '不列依賴和許可',
     'set-setup': '導入：舊應用的模型連接、MCP 服務、定時任務，導入前先列出來', 'set-setup-kinds': '三類都在，默認全選', 'set-setup-list': '逐項選擇：舊應用的模型連接', 'set-setup-why': '帶不過來的寫明原因', 'set-setup-no-key': '寫著「含密鑰」和地址，密鑰本身哪裡都沒有', 'set-setup-done': '一次導入以後：每一類各一行，寫著數目，能點過去看', 'set-setup-there': '四類都在；原文件夹不在的一個等著選位置', 'set-setup-models': '兩個連接在模型裡，有密鑰；原有的都在，默認模型不變', 'set-setup-masked': '界面和它收到的設置裡都沒有密鑰', 'set-setup-paused': '定時任務導入後都是暫停的',
     'set-import': '逐項選擇會話：全選是半選的樣子', 'set-import-some': '選了三個，寫著已選 3 / 4', 'set-import-lost': '選了文件夾現在的位置：剩下的那個也導入了', 'set-import-found': '會話三個，不再等著選位置', 'set-imported': '再打開同一個應用', 'set-imported-two': '導入過的標著已導入，不再算在要導入的裡面', 'set-imported-day': '會話的時間是它在原處最後一次的時間',
-    'set-wall-wide': '寬 1600，對話後面的壁紙：整頁一層紙，從一邊到另一邊', 'set-wall-even': '整頁一層，沒有中間深兩邊淺', 'set-wall-panel': '壁紙上的小窗和輸入框：實心，壁紙在它們周圍', 'set-wall-solid': '小窗和輸入框不透後面，壁紙仍在', 'set-wall-panel-light': '淺色主題的小窗和輸入框', 'set-wall-docked': '壁紙上停靠在右側的窗口', 'set-tools-kept': '停靠以後，工具行還是一行、一樣高', 'set-wall-wide-light': '寬 1600，淺色主題的「黃昏」', 'set-wall-smooth': '壁紙開著時拖滑塊、換壁紙、縮放窗口',
+    'set-wall-wide': '寬 1600，對話後面的壁紙', 'set-wall-even': '頁面自己沒有底，兩邊就是壁紙', 'set-wall-panel': '壁紙上的小窗和輸入框', 'set-wall-solid': '小窗不透後面；輸入框和對話一樣透出壁紙', 'set-wall-panel-light': '淺色主題的小窗和輸入框', 'set-wall-docked': '壁紙上停靠在右側的窗口', 'set-tools-kept': '停靠以後，工具行還是一行、一樣高', 'set-wall-wide-light': '寬 1600，淺色主題的「黃昏」', 'set-wall-smooth': '壁紙開著時拖滑塊、換壁紙、縮放窗口',
     'set-full': '設置鋪滿整頁', 'set-full-fits': '內容居中，控件不超過 320', 'set-narrow': '寬 480 的窗口', 'set-narrow-fits': '七個分區和每一行都在小窗以內', 'set-narrow-connect': '寬 480：添加模型', 'set-nothing-through': '後面的頁面不透出來', 'set-search-even': '搜索框和標題左邊對齊', 'set-english': '英文界面，外觀', 'set-english-fits': '七個分區一行放得下', 'set-english-models': '英文界面，模型', 'set-english-about': '英文界面，關於', 'set-light': '淺色主題的模型分區', 'set-background-kept': '標出「后台」', 'set-light-look': '淺色主題的外觀分區',
   },
   async run({ step, failed }) {
@@ -434,7 +434,7 @@ export const walk: AreaWalk = {
     await pause(200);
     const most = [share(), getPrefs().backDark.through, Number.parseInt(text('[data-row="through"] .slider-value'), 10)] as const;
     for (let n = 0; n <= 10; n += 1) {
-      papers.push(Number(root.getPropertyValue('--wall-frame')) + Number(root.getPropertyValue('--wall-page')));
+      papers.push(Number(root.getPropertyValue('--wall-frame')) + Number(root.getPropertyValue('--wall-plate')));
       for (let step = 0; step < 2; step += 1) {
         key(track, 'ArrowLeft');
         await pause(40);
@@ -1108,7 +1108,7 @@ export const walk: AreaWalk = {
     setPrefs({ backLight: drawn[0]!.back, backDark: drawn[0]!.back });
     await until(() => wallState.get().shown, 4000);
     await pause(400);
-    await step('set-wall-wide', [['set-wall-shown', () => present('.wall.there')], ['set-wall-even', () => getComputedStyle(document.querySelector('.page')!).backgroundImage === 'none']]);
+    await step('set-wall-wide', [['set-wall-shown', () => present('.wall.there')], ['set-wall-even', () => (({ backgroundImage, backgroundColor }) => backgroundImage === 'none' && backgroundColor === 'rgba(0, 0, 0, 0)')(getComputedStyle(document.querySelector('.page')!))]]);
     // What floats over it, in a window as wide as most: the small window, the input, then the window docked.
     await bridge.call('settings.size', 1180, 860);
     toggleSmallWindow('files');
@@ -1116,7 +1116,7 @@ export const walk: AreaWalk = {
     await pause(500);
     // How much of what is behind it a ground covers: the fourth number of its colour, all of it where there is none.
     const paper = (of: string, layer?: string): number => Number(getComputedStyle(document.querySelector(of)!, layer).backgroundColor.match(/[\d.]+/g)?.[3] ?? 1);
-    const solid: readonly [string, () => boolean] = ['set-wall-solid', () => present('.wall.there') && [paper('.panel'), paper('.capsule', '::before')].every((share) => share === 1) && paper('.page') < 1];
+    const solid: readonly [string, () => boolean] = ['set-wall-solid', () => present('.wall.there') && paper('.panel') === 1 && paper('.capsule', '::before') < 1 && paper('.capsule', '::before') === paper('.talk-ground')];
     await step('set-wall-panel', [solid]);
     const tools = (): string => `${String(document.querySelector<HTMLElement>('.tools')?.offsetHeight)} ${getComputedStyle(document.querySelector('.tool')!).flexDirection}`;
     const beside = tools();

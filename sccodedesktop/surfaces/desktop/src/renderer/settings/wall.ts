@@ -197,14 +197,11 @@ async function copied(plain: Plain, back: Backing): Promise<boolean> {
   return true;
 }
 
-/** The least paper the tools lay over the picture. */
-const TOOLS_PAPER = 0.56;
-
 function coversOf(extremes: Extremes, size: Size, back: Backing, dark: boolean, view: Size): Covers {
   const { accent } = getPrefs();
   const name = dark ? 'dark' : 'light';
   const theme = { ...THEMES[name], inks: { ...THEMES[name].inks, accent: (ACCENT_INKS[accent] ?? ACCENT_INKS['blue']!)[name] } };
-  return coversFor(extremes, size, back, partsOf(view), theme, dark, back, TOOLS_PAPER);
+  return coversFor(extremes, size, back, partsOf(view), theme, dark, back);
 }
 const sizeOf = ({ image }: Plain): Size => ({ width: image.naturalWidth, height: image.naturalHeight });
 
@@ -227,13 +224,11 @@ const share = (value: number): string => String(Math.round(value * 1000) / 1000)
 export function variablesOf(covers: Covers): Record<string, string> {
   return {
     '--wall-frame': share(covers.frame),
-    '--wall-page': share(covers.page),
-    '--wall-bar': share(covers.bar),
-    '--wall-tab': share(covers.tab),
+    '--wall-plate': share(covers.plate),
     ...Object.fromEntries(Object.entries(covers.inks).map(([name, ink]) => [`--${name}`, cssOf(ink)])),
   };
 }
-const NAMES = ['--wall-frame', '--wall-page', '--wall-bar', '--wall-tab', '--fg-2', '--fg-3', '--accent', '--wait', '--ok', '--bad'];
+const NAMES = ['--wall-frame', '--wall-plate', '--fg-2', '--fg-3', '--accent', '--wait', '--ok', '--bad'];
 /** How a wallpaper lies in its box: filling it, the chosen part of it, enlarged about that part; or in one of the other ways. */
 export function placedStyle(back: Backing, larger = 1): { readonly backgroundSize: string; readonly backgroundRepeat: string; readonly backgroundPosition: string; readonly transform: string; readonly transformOrigin: string } {
   const cover = back.fit === 'cover';

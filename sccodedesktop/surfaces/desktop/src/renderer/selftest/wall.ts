@@ -1,0 +1,171 @@
+/**
+ * The self-test's part of the wallpaper: on every page, in both themes, wide and narrow, no word stands on the bare
+ * picture; the input, the conversation and the boxes of the workbench are of one paper, which lets the picture through;
+ * what floats over words is solid; and without a wallpaper nothing of it is there.
+ */
+
+import { bridge } from '../bridge.ts';
+import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
+import { NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
+import { wallState } from '../settings/wall.ts';
+import { actions, BENCH, getState } from '../store.ts';
+import { approveAll, atEnd, chat, keyIn, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
+
+const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
+const rect = (selector: string): DOMRect => document.querySelector<HTMLElement>(selector)?.getBoundingClientRect() ?? new DOMRect();
+const back = (id: string): Backing => ({ ...NO_BACKING, kind: 'drawn', id });
+
+const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
+/** A session of four hundred turns that the example home has. */
+const LONG = '20261103T010000Z-0410';
+
+/** How much a colour covers: 1 where it is solid, 0 where there is none. */
+const covers = (colour: string): number => {
+  const numbers = /^rgba?\(([^)]+)\)$/.exec(colour)?.[1]?.split(/[\s,/]+/).filter((one) => one !== '') ?? /^color\(srgb ([^)]+)\)$/.exec(colour)?.[1]?.split(/[\s,/]+/).filter((one) => one !== '');
+  return numbers === undefined ? 0 : numbers.length > 3 ? Number(numbers[3]) : 1;
+};
+const paperOf = (selector: string, pseudo?: string): number => {
+  const element = document.querySelector(selector);
+  return element === null ? -1 : covers(getComputedStyle(element, pseudo).backgroundColor);
+};
+/** With less than this over the picture, what stands there stands on nothing. */
+const SOME = 0.4;
+
+/** The words in sight with no paper between them and the picture, by the element they are in. */
+function bareWords(): string[] {
+  // The conversation and what waits over the input stand on a plate that lies beside them, not around them.
+  const under = [['.talk-ground', '.chat'], ['.queue-ground', '.queue']].flatMap(([ground, its]) => {
+    const plate = document.querySelector(ground!);
+    return plate === null || covers(getComputedStyle(plate).backgroundColor) < SOME || !plate.checkVisibility() ? [] : [{ its: its!, at: plate.getBoundingClientRect() }];
+  });
+  const found = new Set<string>();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (parent === null || (node.textContent ?? '').trim() === '' || !parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const whole = range.getBoundingClientRect();
+    const at = { left: Math.max(0, whole.left), top: Math.max(0, whole.top), right: Math.min(innerWidth, whole.right), bottom: Math.min(innerHeight, whole.bottom) };
+    // What is scrolled out of its box is not in sight.
+    for (let one: Element | null = parent; one !== null; one = one.parentElement) {
+      if (getComputedStyle(one).overflowX === 'visible') continue;
+      const box = one.getBoundingClientRect();
+      Object.assign(at, { left: Math.max(at.left, box.left), top: Math.max(at.top, box.top), right: Math.min(at.right, box.right), bottom: Math.min(at.bottom, box.bottom) });
+    }
+    if (at.right - at.left < 2 || at.bottom - at.top < 2) continue;
+    let on = false;
+    // Up to the window's own: what is under that lies under the picture too.
+    for (let one: Element | null = parent; one !== null && !on && one !== document.body; one = one.parentElement) {
+      const [its, before] = [getComputedStyle(one), getComputedStyle(one, '::before')];
+      on = covers(its.backgroundColor) >= SOME || (before.content !== 'none' && before.position === 'absolute' && covers(before.backgroundColor) >= SOME);
+    }
+    if (!on) on = under.some((plate) => parent.closest(plate.its) !== null && at.left >= plate.at.left - 1 && at.right <= plate.at.right + 1);
+    if (!on) found.add(`${parent.tagName.toLowerCase()}.${[...parent.classList].join('.')} in ${parent.closest('[class]:not(span, i, b, small)')?.className ?? ''}: ${(node.textContent ?? '').trim().slice(0, 24)}`);
+  }
+  return [...found];
+}
+const onPaper = (): boolean => {
+  const bare = bareWords();
+  if (bare.length > 0) console.warn(`words on the bare picture: ${bare.slice(0, 12).join('; ')}`);
+  return bare.length === 0;
+};
+const close = (a: number, b: number, by = 1): boolean => Math.abs(a - b) <= by;
+
+export const walk: AreaWalk = {
+  titles: {
+    'wall-talk': '壁紙上的會話：對話和輸入框各一塊底，中間和兩邊是壁紙', 'wall-talk-light': '淺色', 'wall-talk-narrow': '寬 640', 'wall-words': '沒有字直接落在壁紙上',
+    'wall-same': '輸入框和對話是同一個份量，透得出壁紙', 'wall-aligned': '兩塊一樣寬，隔 10', 'wall-bare': '頁面自己沒有底',
+    'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-beside': '小窗在旁邊：底跟著對話走，小窗是實的', 'wall-solid': '小窗是實的',
+    'wall-docked': '停靠到右側', 'wall-dock-same': '側欄是同一個份量', 'wall-queue': '排隊的話從輸入框上沿長出來', 'wall-queue-same': '它和輸入框是同一個份量', 'wall-turns': '長會話，左邊是輪次', 'wall-bench': '工作台', 'wall-bench-light': '淺色', 'wall-boxes': '每塊和底部的輸入條是同一個份量',
+    'wall-none': '沒有壁紙：和原來一樣', 'wall-none-solid': '輸入框是實的，頁面有自己的底，對話沒有另外的底', 'wall-shown': '壁紙出來了',
+  },
+  async run({ step, failed }) {
+    const hang = async (theme: 'dark' | 'light', id = 'dusk'): Promise<void> => {
+      setPrefs({ theme, backApart: false, backLight: back(id), backDark: back(id) });
+      if (!(await until(() => wallState.get().shown && document.documentElement.hasAttribute('data-wall') && matchMedia(`(prefers-color-scheme: ${theme})`).matches, 6000))) failed('wall-talk', 'wall-shown');
+      await pause(300);
+    };
+    const words = ['wall-words', onPaper] as const;
+    const plate = (): number => Number(document.documentElement.style.getPropertyValue('--wall-plate'));
+    const talk = [
+      words,
+      ['wall-same', () => plate() > 0 && plate() < 0.95 && close(paperOf('.capsule', '::before'), plate(), 0.01) && close(paperOf('.talk-ground'), plate(), 0.01)],
+      ['wall-aligned', () => ((ground, input) => close(ground.left, input.left) && close(ground.right, input.right) && close(rect('.composer').top - ground.bottom, 10))(rect('.talk-ground'), rect('.capsule'))],
+      ['wall-bare', () => paperOf('.page') === 0 && paperOf('.app') === 0],
+    ] as const;
+
+    await actions.newSession(bridge.selftestProject);
+    await until(() => getState().active !== BENCH);
+    const reading = getState().active;
+    await hang('dark');
+    await until(() => present('.new-page'), 4000);
+    await step('wall-new', [words]);
+    await hang('light');
+    await step('wall-new-light', [words]);
+    await hang('dark');
+
+    await actions.choose('mode', 'trust');
+    await actions.send('回答：文档');
+    await until(running, 5000);
+    await until(() => (approveAll(), !running()), 60_000);
+    await until(atEnd, 3000);
+    await step('wall-talk', talk);
+    chat()?.scrollTo({ top: 260, behavior: 'instant' });
+    await pause(300);
+    await hang('light');
+    await step('wall-talk-light', talk);
+    await sizeTo(640);
+    await step('wall-talk-narrow', talk);
+    await sizeTo();
+    await hang('dark');
+
+    await sizeTo(1280);
+    toggleSmallWindow('turns');
+    await until(() => present('.panel'), 3000);
+    await step('wall-beside', [words, ['wall-solid', () => paperOf('.panel') === 1], ...talk.slice(1, 3)]);
+    closeSmallWindow();
+    toggleSmallWindow('files');
+    await until(() => present('.panel'), 3000);
+    click('.panel [data-act="dock"]');
+    await until(() => present('.side-dock') && !present('.panel'), 3000);
+    await pause(400);
+    await step('wall-docked', [words, ['wall-dock-same', () => close(paperOf('.side-dock'), plate(), 0.01)], ...talk.slice(1, 3)]);
+    click('.side-dock [data-act="undock"]');
+    await until(() => present('.panel'), 3000);
+    closeSmallWindow();
+    await until(() => !present('.panel'), 3000);
+
+    // Over the input: what waits to be sent, and a question on the side.
+    typeIn('side: slow command');
+    keyIn('Enter');
+    await until(() => present('.turn-line') && running(), 8000);
+    typeIn('改完以后再跑一次测试');
+    keyIn('Enter');
+    await until(() => present('.queue-ground'), 3000);
+    await pause(500);
+    await step('wall-queue', [words, ['wall-queue-same', () => close(paperOf('.queue-ground'), plate(), 0.01)], ...talk.slice(1, 3)]);
+    await until(() => !running(), 60_000);
+
+    await sizeTo(1440, 900);
+    await actions.open(LONG);
+    await until(() => present('.spine-row'), 15_000);
+    await pause(400);
+    await step('wall-turns', [words, ...talk.slice(1, 3)]);
+    await sizeTo(1280);
+
+    actions.activate(BENCH);
+    await until(() => present('.bench'), 4000);
+    const bench = [words, ['wall-boxes', () => all('.st-box, .b-box').length > 0 && all('.st-box, .b-box, .bar-call').every((one) => close(covers(getComputedStyle(one).backgroundColor), plate(), 0.01))]] as const;
+    await step('wall-bench', bench);
+    await hang('light');
+    await step('wall-bench-light', bench);
+
+    setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING });
+    await actions.open(reading);
+    await until(() => !document.documentElement.hasAttribute('data-wall'), 4000);
+    await step('wall-none', [['wall-none-solid', () => paperOf('.capsule', '::before') === 1 && paperOf('.page') === 1 && !present('.talk-ground')]]);
+    await sizeTo();
+    setPrefs({ theme: 'dark' });
+  },
+};

@@ -1,6 +1,9 @@
 /* The desktop's look. Four solid surfaces, told apart by lightness and a line of 1px; a shadow only under what floats.
    Nothing blurs what is behind it. The measures below are the only ones there are (`measures.test.ts`). */
 
+/* The input's height, for what makes room for it and not for what is inside that (`inputheight.ts`). */
+@property --composer-h { syntax: '<length>'; inherits: false; initial-value: 100px; }
+
 :root {
   /* The surfaces: the window with its rail and tabs, the page, what stands on the page, what floats over it. */
   --mat-window: #f1f3f7;
@@ -9,6 +12,13 @@
   --mat-float: #ffffff;
   --mat-sheet: #fafbfd;
   --mat-pop: #ffffff;
+  /* Where words stand: a plate on the page, the input and what grows from it, what lies in a plate, a card on one, and words
+     on the page itself. A wallpaper has one paper for all of them, and none inside another (`settings.css`). */
+  --mat-plate: var(--mat-sheet);
+  --mat-input: var(--mat-float);
+  --mat-inner: var(--mat-sheet);
+  --mat-card: var(--mat-pop);
+  --mat-bare: transparent;
   --solid-window: #f1f3f7;
   --sunk: rgba(22, 27, 38, 0.045);
   --hover: rgba(22, 27, 38, 0.05);
@@ -61,7 +71,6 @@
   /* One width from top to bottom: the input, the windows of the whole app, the workbench. The conversation's words start and end where the words in the input do. */
   --wide: 800px; --line: 776px;
   --tools-h: 48px;
-  --composer-h: 100px;
   /* 輸入框上方一直留著的一條：另一個會話在做什麼、「回到最新」站在這裡，下面沒有字；出現和消失都不推動別的 */
   --over-h: 34px;
   color-scheme: light;
@@ -328,14 +337,14 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* 對話這一欄；寬窄的分界按它自己的寬度算，右邊停靠了窗口也對 */
 .page-main { container: app / inline-size; position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 /* 停靠在右側的窗口（原型 1.10）：和對話並排，左邊的細條改寬度；折疊後剩一條邊 */
-.side-dock { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--mat-sheet); box-shadow: inset 1px 0 0 var(--edge); }
+.side-dock { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--mat-plate); box-shadow: inset 1px 0 0 var(--edge); }
 .dock-head { display: flex; align-items: center; gap: 2px; height: max(48px, var(--tools-h)); padding: 0 8px 0 12px; flex: none; box-shadow: 0 1px 0 var(--edge); font-size: 13px; font-weight: 600; }
 .dock-grip { position: absolute; left: -4px; top: 0; bottom: 0; z-index: 7; width: 9px; cursor: col-resize; touch-action: none; }
 .dock-grip::after { content: ""; position: absolute; left: 2px; top: 50%; width: 4px; height: 40px; margin-top: -20px; border-radius: var(--r-pill); background: var(--hover-strong); transition: background var(--t-press) linear, transform var(--t-open) var(--ease-out); }
 .dock-grip:hover::after, .dock-grip:active::after, .dock-grip:focus-visible::after { background: var(--fg-3); transform: scaleY(1.6); }
 .dock-grip:focus-visible { outline: none; }
 /* 右側的細列：停靠著的每個小窗一格，瀏覽器的每一頁、每個終端各一格；放不下名字時只留圖標和號碼 */
-.side-strip { flex: none; width: 40px; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px 0; overflow-y: auto; scrollbar-width: none; background: var(--mat-sheet); box-shadow: inset 1px 0 0 var(--edge); }
+.side-strip { flex: none; width: 40px; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px 0; overflow-y: auto; scrollbar-width: none; background: var(--mat-plate); box-shadow: inset 1px 0 0 var(--edge); }
 .side-strip::-webkit-scrollbar { display: none; }
 .side-strip button { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 32px; margin: 0 4px; padding: 10px 0; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 12px; transition: background var(--t-press) linear, color var(--t-press) linear; }
 .side-strip button:hover { background: var(--hover); color: var(--fg); }
@@ -747,7 +756,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .composer { position: absolute; left: var(--strip, 0px); right: 0; bottom: 0; z-index: 6; padding: 0 12px 12px; display: flex; justify-content: center; pointer-events: none; }
 .dock { container: dock / inline-size; width: 100%; max-width: var(--wide); position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* 待辦：輸入框上面一條，平時一行，點開是整張單子 */
-.todo { pointer-events: auto; justify-self: center; width: calc(100% - 32px); border-radius: var(--r-float); background: var(--mat-float); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-slide) var(--ease-out); user-select: none; }
+.todo { pointer-events: auto; justify-self: center; width: calc(100% - 32px); border-radius: var(--r-float); background: var(--mat-input); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-slide) var(--ease-out); user-select: none; }
 .todo-head { width: 100%; height: var(--h-m); line-height: var(--h-m); display: flex; gap: 8px; padding: 0 12px; border: 0; border-radius: var(--r-float); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; }
 .todo-head:active { background: var(--hover); }
 .todo-head:focus-visible { outline-offset: -2px; }
@@ -776,7 +785,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
   --its-edge: var(--edge); box-shadow: var(--input-shadow); transition: box-shadow var(--t-open) linear;
 }
 /* 底和邊在它自己的一層，畫在字的下面；邊若留在它身上，會被這層底蓋住 */
-.capsule::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--mat-float); box-shadow: inset 0 0 0 1px var(--its-edge), inset 0 1px 0 var(--shine); transition: box-shadow var(--t-open) linear; pointer-events: none; }
+.capsule::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--mat-input); box-shadow: inset 0 0 0 1px var(--its-edge), inset 0 1px 0 var(--shine); transition: box-shadow var(--t-open) linear; pointer-events: none; }
 /* 聚焦只把邊加深，不加一圈顏色 */
 .capsule:focus-within { --its-edge: color-mix(in srgb, var(--fg) 22%, transparent); }
 /* What opens over the input has the room between it, as high as it is now, and the tabs (78 with the window's bar). */

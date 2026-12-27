@@ -92,7 +92,7 @@ export const MOST_VEIL = 0.7;
 export const MOST_DIM = 0.6;
 export const MOST_BLUR = 24;
 export const MOST_SATURATION = 1.5;
-export const NO_BACKING: Backing = { kind: 'none', id: '', x: 0.5, y: 0.5, zoom: 1, fit: 'cover', through: 0.9, veil: 0.1, dim: 0, blur: 0, saturation: 1 };
+export const NO_BACKING: Backing = { kind: 'none', id: '', x: 0.5, y: 0.5, zoom: 1, fit: 'cover', through: 0.9, veil: 0, dim: 0, blur: 0, saturation: 1 };
 const DEFAULTS: Prefs = {
   theme: 'system', accent: 'blue', zoom: 1, language: 'zh', tellKey: true, tellAnswer: true, tellDone: true,
   textSize: 14, codeSize: 13, density: 'normal', still: false, send: 'enter', readings: 'few', railUsage: true, guide: true, opening: false, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,

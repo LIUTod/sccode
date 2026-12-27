@@ -811,6 +811,7 @@ function Ending({ id, project, lines }: { readonly id: string } & Ahead) {
   }, [id, entries]);
   return (
     <WordsOf.Provider value={its}>
+      <Ground />
       <div
         className="chat"
         ref={chat}
@@ -829,13 +830,23 @@ function Ending({ id, project, lines }: { readonly id: string } & Ahead) {
 
 onEnd((id) => getState().place?.session !== id && left.get(id)?.following !== false && !newsOf(id));
 
+/** What its words stand on over a wallpaper (`styles/settings.css`): nothing without one. */
+const Ground = () => <i className="talk-ground" aria-hidden="true" />;
+
+const Coming = () => (
+  <>
+    <Ground />
+    <div className="chat" />
+  </>
+);
+
 export function Conversation({ id }: { readonly id: string }) {
   const there = useStore((state) => state.sessions[id] !== undefined);
   const coming = ahead.use(({ sessions }) => sessions[id]);
   // Gone to a place in it, or back to where it was left: that is not its end.
   const elsewhere = useStore((state) => state.place?.session === id) || left.get(id)?.following === false;
   if (there) return <Whole id={id} />;
-  return coming === undefined || elsewhere || newsOf(id) ? <div className="chat" /> : <Ending id={id} {...coming} />;
+  return coming === undefined || elsewhere || newsOf(id) ? <Coming /> : <Ending id={id} {...coming} />;
 }
 
 function Whole({ id }: { readonly id: string }) {
@@ -1168,6 +1179,7 @@ function Whole({ id }: { readonly id: string }) {
 
   return (
     <WordsOf.Provider value={its}>
+    {entries.length === 0 ? null : <Ground />}
     <div
       className="chat"
       ref={chat}

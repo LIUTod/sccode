@@ -40,6 +40,7 @@ import { walk as least } from './least.ts';
 import { walk as heard } from './heard.ts';
 import { walk as queue } from './queue.ts';
 import { walk as line } from './line.ts';
+import { walk as lines } from './lines.ts';
 import { walk as course } from './course.ts';
 import { walk as theme } from './theme.ts';
 import { walk as year } from './year.ts';
@@ -50,7 +51,8 @@ import { walk as spine } from './spine.ts';
 import { walk as unsaved } from './unsaved.ts';
 import { walk as ends } from './ends.ts';
 import { walk as stage } from './stage.ts';
+import { walk as wall } from './wall.ts';
 import type { AreaWalk } from './kit.ts';
 
-/** `first` and `theme` are walked in a start of their own (`selftest.mjs`), `year`, `pace` and `aligned` only when they are asked for by name. `memory` is walked before everything else: what it shows (a night's tidying, a session gone quiet) goes on by the clock. */
-export const AREA_WALKS: Readonly<Record<string, AreaWalk>> = { memory, frame, talk, answer, asking, growth, extend, terminal, browser, enlarged, settings, import: importing, changes, turns, members, edit, finished, sessions, schedules, choosing, tabs, side, work, owncommands, allowed, crew, platform, panels, still, calls, looks, pressed, switching, folders, spine, least, heard, queue, budget, line, course, unsaved, ends, first, theme, year, pace, aligned, stage, foot };
+/** `first` and `theme` are walked in a start of their own (`selftest.mjs`), `year`, `pace`, `lines` and `aligned` only when they are asked for by name. `memory` is walked before everything else: what it shows (a night's tidying, a session gone quiet) goes on by the clock. */
+export const AREA_WALKS: Readonly<Record<string, AreaWalk>> = { memory, frame, talk, answer, asking, growth, extend, terminal, browser, enlarged, settings, import: importing, changes, turns, members, edit, finished, sessions, schedules, choosing, tabs, side, work, owncommands, allowed, crew, platform, panels, still, calls, looks, pressed, switching, folders, spine, least, heard, queue, budget, line, course, unsaved, ends, first, theme, year, pace, aligned, stage, foot, wall, lines };

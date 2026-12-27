@@ -59,6 +59,12 @@ function solid(): boolean {
   return panel != null && page != null && rail != null && through(panel) === 0 && through(page) > 0.02 && through(rail) > 0.02;
 }
 
+/** Docked it lies over nothing: it lets as much of the picture through as the conversation beside it. */
+function asTheTalk(): boolean {
+  const [dock, talk, rail] = ['.side-dock', '.talk-ground', '.rail'].map((one) => document.querySelector(one));
+  return dock != null && talk != null && rail != null && through(dock) > 0.02 && Math.abs(through(dock) - through(talk)) < 0.005 && through(rail) > 0.02;
+}
+
 /** What is drawn of the terminal, as one number, when it is drawn twice with nothing in between: the same both times. */
 function twice(): boolean {
   const term = TermView.current?.term;
@@ -234,6 +240,7 @@ export const walk: AreaWalk = {
     'pan-wall-docked': '背景上停靠的終端',
     'pan-wall-light': '背景上的終端，淺色主題',
     'pan-solid': '頁面和外框透出背景，小窗是實的，後面的字不透上來',
+    'pan-as-talk': '停在側邊的下面沒有字：和旁邊的對話透出一樣多的背景',
     'pan-light': '淺色主題',
     'pan-narrow': '480 寬，英文界面：成員',
     'pan-narrow-turns': '480 寬，英文界面：回退點',
@@ -449,7 +456,7 @@ export const walk: AreaWalk = {
     await pause(400);
     click('.panel [data-act="dock"]');
     await until(() => present('.side-dock .terminal'), 4000);
-    await step('pan-wall-docked', [['pan-solid', solid]]);
+    await step('pan-wall-docked', [['pan-as-talk', asTheTalk]]);
     click('.side-dock [data-act="undock"]');
     await until(() => present('.panel') && !present('.side-dock'), 3000);
     setPrefs({ theme: 'light' });

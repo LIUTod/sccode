@@ -2,7 +2,8 @@
 
 /* The conversation's input is not in sight here: what makes room for one makes it for the workbench's own (`benchbar.css`).
    The element stays, so its height goes on being measured and nothing is laid out again when a session comes to the front. */
-.page-main.home { --composer-h: 56px; --over-h: 10px; }
+.page-main.home { --over-h: 10px; }
+.page-main.home :is(.stage, .overview, .panel) { --composer-h: 56px; }
 .page-main.home > .composer { visibility: hidden; }
 
 .overview > .bench { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -14,16 +15,17 @@
 .b-back svg { width: 12px; height: 12px; }
 .b-over > h3 { flex: none; margin: 0; padding-left: 4px; font-size: 14px; font-weight: 600; line-height: 20px; }
 .b-over > h3:only-child { align-self: center; }
+:root[data-wall] .b-over > h3 { padding: 4px 12px; border-radius: var(--r-pill); background: var(--mat-bare); }
 .b-others { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; list-style: none; margin: 0; padding: 0; }
 .b-others > li { min-width: 0; }
-.b-others button { max-width: 280px; height: var(--h-s); display: flex; gap: 8px; line-height: var(--h-s); padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--sunk); color: var(--fg-2); font-size: 12px; }
-.b-others button:hover { background: var(--hover-strong); color: var(--fg); }
+.b-others button { max-width: 280px; height: var(--h-s); display: flex; gap: 8px; line-height: var(--h-s); padding: 0 12px; border: 0; border-radius: var(--r-pill); background: linear-gradient(var(--sunk) 0 0), var(--mat-bare); color: var(--fg-2); font-size: 12px; }
+.b-others button:hover { background: linear-gradient(var(--hover-strong) 0 0), var(--mat-bare); color: var(--fg); }
 .b-others > [data-waits] button { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wait) 46%, transparent); color: var(--fg); }
 .b-others small { flex: none; font-size: 12px; color: var(--fg-3); }
 .b-others > [data-waits] small { color: var(--wait); }
 /* Under it: where work begins; what today used; what has ended and comes next. One of them that has nothing takes no room. */
 .b-below { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.b-box { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; padding: 12px 8px 8px; border-radius: var(--r-float); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); }
+.b-box { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; padding: 12px 8px 8px; border-radius: var(--r-float); background: var(--mat-plate); box-shadow: inset 0 0 0 1px var(--edge); }
 .b-box:empty { display: none; }
 .b-box > .sec > h3 { padding: 0 8px; }
 .b-box > .sec > :is(p, .examples, .rows) { padding: 0 8px; }
@@ -59,7 +61,7 @@
 :is(.bench-row, .b-head) > .dot:not(.running) { margin: 0 2px; }
 
 /* `--mark`: the room of what stands before a title: the ring of what runs, a dot, a project's arrow. */
-.b-sheet { --mark: 11px; list-style: none; margin: 0; padding: 0; min-width: 0; border-radius: var(--r-well); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); }
+.b-sheet { --mark: 11px; list-style: none; margin: 0; padding: 0; min-width: 0; border-radius: var(--r-well); background: var(--mat-inner); box-shadow: inset 0 0 0 1px var(--edge); }
 .b-sheet > li { position: relative; min-width: 0; }
 .b-sheet > li + li { border-top: 1px solid var(--edge); }
 .b-sheet > li:has(> .bench-row) { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 8px 0 12px; transition: background var(--t-press) linear; }

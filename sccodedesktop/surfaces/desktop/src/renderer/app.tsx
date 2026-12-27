@@ -43,6 +43,7 @@ import type { At } from './floating.tsx';
 import { closeAside } from './aside.tsx';
 import { isFind } from './commands.ts';
 import { closeFind, openFind } from './findbar.tsx';
+import { setInputHeight } from './inputheight.ts';
 import { usePref } from './prefs.ts';
 import { Programs } from './programs.tsx';
 import { usePurse } from './purse.ts';
@@ -705,11 +706,13 @@ export function App() {
   useEffect(() => {
     const root = app.current;
     if (root === null) return;
+    let roof: number | undefined;
     const observer = new ResizeObserver(() => {
       const tools = root.querySelector<HTMLElement>('.tools');
       const composer = root.querySelector<HTMLElement>('.composer');
-      if (tools !== null) root.style.setProperty('--tools-h', `${String(tools.offsetHeight)}px`);
-      if (composer !== null) root.style.setProperty('--composer-h', `${String(composer.offsetHeight)}px`);
+      const height = tools?.offsetHeight;
+      if (height !== undefined && height !== roof) root.style.setProperty('--tools-h', `${String((roof = height))}px`);
+      if (composer !== null) setInputHeight(composer.offsetHeight);
     });
     for (const element of root.querySelectorAll('.tools, .composer, .page')) observer.observe(element);
     return () => observer.disconnect();

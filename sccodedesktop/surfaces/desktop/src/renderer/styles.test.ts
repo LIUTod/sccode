@@ -5,6 +5,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { MAKES_ROOM } from './inputheight.ts';
+
 const FOLDER = join(import.meta.dirname, 'styles');
 
 /** The selectors of the rules that always hold: not those inside a query. */
@@ -93,6 +95,17 @@ describe('the styles', () => {
         // `.its .name`, `a.name`, `.own.name`: whatever carries the name gets the other area's rule under this one's.
         for (const [, name] of one.matchAll(/\.([a-zA-Z][\w-]*)/g)) if (!SHARED.has(name!) && ![undefined, file].includes(alone.get(name!))) met.push(`${file}: ${one} (${name!} is styled in ${alone.get(name!)!})`);
     expect(met).toEqual([]);
+  });
+
+  it('the height of the input is read only by what is told it', () => {
+    const read = new Set<string>();
+    for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.css')))
+      for (const [, selectors, body] of readFileSync(join(FOLDER, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g))
+        if (body!.includes('var(--composer-h)')) for (const one of selectors!.split(/,(?![^(]*\))/)) read.add(`${file}: ${one.trim()}`);
+    // The element a rule is for is what its last part names.
+    const untold = [...read].filter((one) => !MAKES_ROOM.some((name) => new RegExp(`\\.${name}(?![\\w-])`).test(one.split(/[\s>+~]+(?![^(]*\))/).at(-1)!)));
+    expect(read.size).toBeGreaterThan(8);
+    expect(untold).toEqual([]);
   });
 
   it('an area names what it styles: no rule of its sheet is for an element or an attribute alone', () => {
