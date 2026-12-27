@@ -63,7 +63,10 @@ function setup(ask: Model['ask'] = async () => said('Done.')) {
 describe('the services the person connects', () => {
   it('added, listed without its keys, tried: its tools, and which of them ask; kept for the next opening', async () => {
     const { answer, one, list, fake, home, again, notices } = setup();
-    expect(await list()).toMatchObject({ services: [], presets: [{ id: 'blender' }, { id: 'godot' }], confined: false });
+    const none = await list();
+    expect(none).toMatchObject({ services: [], presets: [{ id: 'blender' }, { id: 'godot' }], confined: false });
+    // Its folders as they are called on this computer, not by the variables they are found with.
+    for (const { writes } of none.presets!) expect(writes.length > 0 && writes.every((one) => !one.includes('$'))).toBe(true);
     await answer({ kind: 'service-save', name: 'tracker', service: fake({ TOKEN: 'sk-secret', FROM: '${TRACKER_KEY}' }), add: true });
     expect(await one('tracker')).toEqual({
       name: 'tracker',

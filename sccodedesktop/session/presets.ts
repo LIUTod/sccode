@@ -100,7 +100,7 @@ export const PRESETS: readonly Preset[] = [
 export const presetOf = (id: string | undefined): Preset | undefined => (id === undefined ? undefined : PRESETS.find((one) => one.id === id));
 
 /** What it is connected with on this computer. */
-export const settingsOf = (preset: Preset, env: Environment): ServiceSettings => expandService(preset.settings, env).settings;
+export const settingsOf = (preset: Preset, env: Environment): Preset['settings'] => expandService(preset.settings, env).settings as Preset['settings'];
 
 /** `~/…` and `%NAME%` as this computer has them: on Windows one name whatever its case, and some shells hand it on in capitals. */
 const placeIn = (path: string, env: Environment): string => path.replace(/^~(?=\/)/, env['HOME'] ?? env['USERPROFILE'] ?? '~').replace(/%(\w+)%/g, (whole, name: string) => valueOf(env, name) ?? whole);

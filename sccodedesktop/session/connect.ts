@@ -217,7 +217,8 @@ const markOf = (settings: ServiceSettings): string => {
 const whySaid = ({ kind, text, detail = '', said = '' }: Why): ServiceWhy => ({ kind: kind === 'starting' ? 'slow' : kind, ...(detail === '' ? {} : { detail }), words: text, ...(said === '' || said === detail ? {} : { said }) });
 
 function presetView(preset: Preset, env: Environment, own: Services['services']): PresetView {
-  const { id, title, by, version, license, page, settings, needs, program, part } = preset;
+  const { id, title, by, version, license, page, needs, program, part } = preset;
+  const settings = settingsOf(preset, env);
   const at = seenAt(program.places[process.platform] ?? [], env);
   const as = Object.entries(own).find(([, one]) => 'command' in one && one.preset === id)?.[0];
   return {
