@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-import { addRule, joinLine, openHome, readServices, readSignIn } from '@sccode/home/store';
+import { addRule, changeService, joinLine, openHome, readServices, readSignIn } from '@sccode/home/store';
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Model } from '@sccode/kernel';
 
@@ -16,6 +16,7 @@ import { serve } from '../hands/oauth-server.ts';
 import { openConnections, type ServiceList, type ServiceTested, type ServiceView } from './connect.ts';
 import { openHost, type Host } from './host.ts';
 import type { Notice, Request, Response } from './protocol.ts';
+import { projectServiceName } from './services.ts';
 import { LONG_MS, posixShell, until as came } from './testing.ts';
 
 const FAKE = fileURLToPath(new URL('../hands/mcp-server.mjs', import.meta.url));
@@ -98,6 +99,14 @@ describe('the services the person connects', () => {
     // A whole command line written in one field is taken for what it is.
     await answer({ kind: 'service-save', name: 'tracker', service: { command: 'npx -y "tracker mcp"', args: '', env: {} } });
     expect(readServices(home).services['tracker']).toMatchObject({ command: 'npx', args: ['-y', 'tracker mcp'], env: { TOKEN: 'one' } });
+    // A program whose path has a space in it is no line: one that is there, and what it was before the form was opened.
+    const tool = join(home.root, 'My Tool');
+    writeFileSync(tool, '');
+    await answer({ kind: 'service-save', name: 'tool', service: { command: tool, args: '', env: {} }, add: true });
+    expect(readServices(home).services['tool']).toEqual({ command: tool });
+    changeService(home, 'far', { command: 'D:\\My Tools\\far.exe' });
+    await answer({ kind: 'service-save', name: 'far', service: { command: 'D:\\My Tools\\far.exe', args: '', env: { LEVEL: 'high' } } });
+    expect(readServices(home).services['far']).toEqual({ command: 'D:\\My Tools\\far.exe', env: { LEVEL: 'high' } });
     // It becomes one at an address: what was a command's is gone.
     await answer({ kind: 'service-save', name: 'tracker', service: { url: 'https://tracker.example/mcp', headers: { Authorization: 'Bearer k' } } });
     expect(readServices(home).services['tracker']).toEqual({ url: 'https://tracker.example/mcp', headers: { Authorization: 'Bearer k' } });
@@ -243,7 +252,7 @@ describe('those a project’s file names, in the window', () => {
     writeFileSync(file, JSON.stringify({ mcpServers: { tracker: { command: process.execPath, args: [FAKE], env: { FAKE_TOOLS: 'few', KEY: '${TRACKER_KEY}' } }, gone: { command: 'x', disabled: true } } }));
     const shown = (await list(project)).project!;
     expect(shown).toMatchObject({ path: file, said: 'new' });
-    expect(await one('tracker', project)).toMatchObject({ project: true, state: 'asks', keys: [{ name: 'FAKE_TOOLS' }, { name: 'KEY', reads: '${TRACKER_KEY}' }] });
+    expect(await one('tracker', project)).toMatchObject({ project: true, ruled: projectServiceName('tracker', join(project, '.mcp.json')), state: 'asks', keys: [{ name: 'FAKE_TOOLS' }, { name: 'KEY', reads: '${TRACKER_KEY}' }] });
     // Word for word what the lock's question says, with what is set for the process: a variable can change what a command does.
     expect(shown.starts).toMatch(/^tracker: .* \(sets FAKE_TOOLS, KEY; reads TRACKER_KEY from the environment\)$/);
     // Not started before the yes, not to try it either.

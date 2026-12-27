@@ -8,7 +8,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,6 +77,8 @@ export interface ServiceView {
   readonly name: string;
   /** What code calls it, when not by its name. */
   readonly called?: string;
+  /** What the person's rules call it, when not by its name: a project's own. */
+  readonly ruled?: string;
   /** Named by the project's own file. */
   readonly project?: true;
   /** What it runs, or where it is. */
@@ -361,7 +363,7 @@ export function openConnections(setup: ConnectSetup): Connections {
     return {
       name,
       ...(called === name ? {} : { called }),
-      ...(theirs === undefined ? {} : { project: true }),
+      ...(theirs === undefined ? {} : { project: true, ruled: projectServiceName(name, theirs.path) }),
       line: lineOf(settings),
       ...('url' in settings
         ? { address: { url: settings.url, ...(settings.events === undefined ? {} : { events: settings.events }), ...(settings.oauth?.clientId === undefined ? {} : { client: settings.oauth.clientId }), ...(settings.oauth?.scope === undefined ? {} : { scope: settings.oauth.scope }) } }
@@ -394,11 +396,12 @@ export function openConnections(setup: ConnectSetup): Connections {
       const clientSecret = secret ?? (oauth.clientId !== undefined && oauth.clientId === had?.oauth?.clientId ? had.oauth.clientSecret : undefined);
       return { url, ...(service.events === true ? { events: true } : {}), ...(Object.keys(headers).length === 0 ? {} : { headers }), ...(Object.keys(oauth).length === 0 ? {} : { oauth: { ...oauth, ...(clientSecret === undefined || clientSecret === '' ? {} : { clientSecret }) } }) };
     }
-    // Copied from a page, the whole line often lands in the first field.
-    const [command, ...first] = typeof service.args === 'string' && service.args.trim() === '' && /\s/.test(service.command.trim()) ? splitLine(service.command) : [service.command.trim()];
+    const had = before !== undefined && 'command' in before ? before : undefined;
+    // Copied from a page, the whole line often lands in the first field. A program whose path has a space in it is one: what it was already, or what is there.
+    const line = service.command.trim();
+    const [command, ...first] = typeof service.args === 'string' && service.args.trim() === '' && /\s/.test(line) && line !== had?.command && !existsSync(line) ? splitLine(line) : [line];
     if (command === undefined || command === '') throw new ServiceRefused('command');
     const args = [...first, ...(typeof service.args === 'string' ? splitLine(service.args) : service.args)];
-    const had = before !== undefined && 'command' in before ? before : undefined;
     const env = keys(service.env, had?.env);
     const writes = (service.writes ?? had?.writes ?? []).map((one) => one.trim()).filter((one) => one !== '');
     const cwd = service.cwd?.trim();
