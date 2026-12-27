@@ -1,0 +1,78 @@
+# Whether the services known beforehand (`session/presets.ts`) answer from the real programs, on the three systems.
+# Only when asked for: it brings Blender, Godot and uv from where they are published, each a version whose checksum is
+# known, and opens them on the computer the job is given.
+name: desktop presets
+
+on:
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: Which of them
+        type: choice
+        options: [all, blender, godot]
+        default: all
+      system:
+        description: On which systems
+        type: choice
+        options: [all, macos-latest, windows-latest, ubuntu-latest]
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-presets-${{ github.ref }}
+
+jobs:
+  which:
+    runs-on: ubuntu-latest
+    outputs:
+      runs: ${{ steps.pick.outputs.runs }}
+    steps:
+      - id: pick
+        env:
+          PRESET: ${{ inputs.preset }}
+          SYSTEM: ${{ inputs.system }}
+        # The newest version on every system, the oldest that will do on one.
+        run: |
+          jq -nc --arg preset "$PRESET" --arg system "$SYSTEM" '
+            [ ("blender", "godot") as $p
+            | (("macos-latest", "windows-latest", "ubuntu-latest") | {preset: $p, os: ., line: "newest"}), {preset: $p, os: "ubuntu-latest", line: "oldest"}
+            | select(($preset == "all" or .preset == $preset) and ($system == "all" or .os == $system)) ]' | sed 's/^/runs=/' >> "$GITHUB_OUTPUT"
+
+  presets:
+    needs: which
+    name: ${{ matrix.run.preset }} (${{ matrix.run.os }}, ${{ matrix.run.line }})
+    runs-on: ${{ matrix.run.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(needs.which.outputs.runs) }}
+    env:
+      PRESETS_KEEP: ${{ github.workspace }}/presets-kept
+    defaults:
+      run:
+        shell: bash
+        working-directory: sccodedesktop
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-setup
+        with:
+          window: 'true'
+      # What both programs draw with where there is no graphics card, and what takes a picture of the screen.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends libgl1 libegl1 libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers libvulkan1 libxi6 libxkbcommon0 libxkbcommon-x11-0 libxxf86vm1 libxfixes3 libxrender1 libxrandr2 libxinerama1 libsm6 libice6 libfontconfig1 imagemagick
+      - run: |
+          command=(node session/real/main.ts "${{ matrix.run.preset }}" "${{ matrix.run.line }}")
+          if [ "$RUNNER_OS" = Linux ]; then command=(xvfb-run -a -s '-screen 0 1280x800x24' "${command[@]}"); fi
+          "${command[@]}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: presets-${{ matrix.run.preset }}-${{ matrix.run.os }}-${{ matrix.run.line }}
+          path: ${{ github.workspace }}/presets-kept
+          if-no-files-found: ignore
+          retention-days: 7
