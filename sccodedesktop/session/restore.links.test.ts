@@ -11,7 +11,7 @@ import { real, type Confinement } from '@sccode/hands';
 import type { Answer, Model } from '@sccode/kernel';
 
 import { APP_SEED, openSession, type Session } from './session.ts';
-import { posixShell } from './testing.ts';
+import { posixShell, waitedFor } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -40,7 +40,7 @@ async function scene(commands: readonly string[], files: Readonly<Record<string,
   }
   const answers: Answer[] = [done, ...commands.flatMap((command): Answer[] => [{ said: [], calls: [{ tool: 'shell', args: { command } }], cost: {}, finish: 'calls' }, done])];
   const model: Model = { ask: async () => answers.shift()! };
-  const session = openSession({ home, project: given, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', mode: 'trust', ask: async () => true });
+  const session = openSession({ home, project: given, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', mode: 'trust', ask: async () => true, snapshots: waitedFor(root, project) });
   open.push(session);
   /** Everything there: what is in each file, and where each link leads. */
   const all = (at = project, under = ''): Record<string, string> =>

@@ -13,7 +13,7 @@ import type { Answer, Model } from '@sccode/kernel';
 
 import { changesIn } from './changes.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
-import { posixShell } from './testing.ts';
+import { posixShell, waitedFor } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -41,7 +41,7 @@ function setup(answers: (Answer | (() => Promise<Answer>))[], files: Readonly<Re
       return typeof next === 'function' ? next() : next;
     },
   };
-  const session = openSession({ home: openHome(join(root, home), APP_SEED), project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC' });
+  const session = openSession({ home: openHome(join(root, home), APP_SEED), project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', snapshots: waitedFor(root, project) });
   open.push(session);
   session.setMode('trust');
   const at = (path: string): string => join(project, path);

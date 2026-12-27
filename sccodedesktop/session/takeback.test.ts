@@ -14,7 +14,7 @@ import type { Answer, Model } from '@sccode/kernel';
 
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { replaced } from './stretch.ts';
-import { posixShell } from './testing.ts';
+import { posixShell, waitedFor } from './testing.ts';
 import { transcript } from './transcript.ts';
 
 const made: string[] = [];
@@ -53,7 +53,7 @@ function setup(answers: (Answer | (() => Promise<Answer>))[], files: Readonly<Re
     },
   };
   const begin = (id?: string): Session => {
-    const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ...(id === undefined ? {} : { id }), ...(more.snapshots === undefined ? {} : { snapshots: false }) });
+    const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ...(id === undefined ? {} : { id }), snapshots: more.snapshots ?? waitedFor(root, project) });
     open.push(session);
     return session;
   };

@@ -13,7 +13,7 @@ import type { Answer, Model } from '@sccode/kernel';
 
 import { changesIn } from './changes.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
-import { posixShell } from './testing.ts';
+import { posixShell, waitedFor } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -48,7 +48,7 @@ function setup(turns: readonly (readonly Call[])[], files: Readonly<Record<strin
   last = Date.now();
   const answers = [done, ...turns.flatMap((all) => [...all.map((one): Answer => ({ said: [], calls: [one], cost: {}, finish: 'calls' })), done])];
   const model: Model = { ask: async () => answers.shift()! };
-  const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', mode: 'trust', ask: async () => true });
+  const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', mode: 'trust', ask: async () => true, snapshots: waitedFor(root, project) });
   open.push(session);
   const at = (path: string): string => join(project, path);
   /** Everything there, by the names the disk has: what is in each file, and the folders. */

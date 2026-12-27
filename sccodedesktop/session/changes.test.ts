@@ -15,7 +15,7 @@ import { changesIn, MOST_FILES } from './changes.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { sideOf } from './fileside.ts';
 import { openSnapshots } from './snapshot.ts';
-import { posixShell } from './testing.ts';
+import { posixShell, waitedFor } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -46,7 +46,7 @@ function setup(answers: Answer[], options: { snapshots?: false; files?: Readonly
       return next;
     },
   };
-  const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ...(options.snapshots === false ? { snapshots: false } : {}) });
+  const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', snapshots: options.snapshots === false ? false : waitedFor(root, project) });
   open.push(session);
   const at = (path: string): string => join(project, path);
   return { root, home, project, session, at, changes: changesIn(session) };
