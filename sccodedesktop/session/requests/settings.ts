@@ -239,7 +239,7 @@ export function settings(parts: HostParts): HostArea<Requests, Answers> {
     });
     // Those that began while there was no default have one now.
     parts.remake('');
-    for (const name of touched) parts.remake(name);
+    for (const name of touched) parts.remake(name, 'restore' in what);
   };
 
   /** The key a saved connection has, for a question to the same service. */

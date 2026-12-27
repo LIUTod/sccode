@@ -265,6 +265,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     name: string;
     model: string;
     thinking?: Thinking;
+    /** Its model was taken away and the only one left took its place: what it had, until the person chooses for it. */
+    before?: { readonly name: string; readonly thinking: Thinking | undefined };
     watched: boolean;
     /** A scheduled run made at its time: it spends from the day's purse for all of them (`allowance.ts`). */
     counted?: boolean;
@@ -990,9 +992,9 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   /**
    * A connection's settings or key changed: the sessions open with it ask through the new one from their next question.
    * One taken away asks nothing more; the only one left takes its place, and the record says so. `''`: the default was
-   * chosen, for the sessions that began without one.
+   * chosen, for the sessions that began without one. `back`: put back as it was, and with it the sessions that had it.
    */
-  const remake = (name: string): void => {
+  const remake = (name: string, back = false): void => {
     limits.forget(name);
     const settings = modelsNow();
     const all = settings?.models ?? {};
@@ -1001,10 +1003,17 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     const chosen = all[to];
     if (chosen === undefined) return;
     for (const entry of open.values()) {
-      if (entry.name !== name) continue;
-      if (to !== name) delete entry.thinking;
+      const returns = back && to === name && entry.before?.name === name;
+      if (entry.name !== name && !returns) continue;
+      if (returns) {
+        if (entry.before?.thinking !== undefined) entry.thinking = entry.before.thinking;
+        delete entry.before;
+      } else if (to !== name) {
+        entry.before = { name, thinking: entry.thinking };
+        delete entry.thinking;
+      }
       const made = makeWith(to, chosen, entry.thinking);
-      entry.session.setModel(made.model, labelOf(to, chosen, entry.thinking), made.window, to === name ? 'person' : 'app');
+      entry.session.setModel(made.model, labelOf(to, chosen, entry.thinking), made.window, to === name && !returns ? 'person' : 'app');
       entry.name = to;
       entry.model = `${to} (${chosen.model})`;
       // How much it reads at once may be another now.
@@ -1216,6 +1225,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             if (chosen === undefined) throw new Error(`there is no model "${request.name}"; there are: ${Object.keys(settings.models).join(', ')}`);
             // A thinking chosen for this session goes with it to the other model.
             const entry = entryOf(request.session);
+            delete entry.before;
             const made = makeWith(request.name, chosen, entry.thinking);
             const { session, thinking } = entry;
             const change = session.changeModel(made.model, labelOf(request.name, chosen, entry.thinking), made.window, settings.models[entry.name] === undefined);
@@ -1246,6 +1256,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             const thinking = request.level ?? undefined;
             const made = makeWith(entry.name, chosen, thinking);
             entry.session.setModel(made.model, labelOf(entry.name, chosen, thinking), made.window);
+            delete entry.before;
             if (thinking === undefined) delete entry.thinking;
             else entry.thinking = thinking;
             return { id, ok: true };

@@ -341,6 +341,22 @@ describe('a model taken away', () => {
     expect(used.map((one) => one.name)).toEqual(['b', 'b']);
   });
 
+  it('the one of two put back: the sessions that went to the other go back to it, as hard as it thought; not one the person chose for since', async () => {
+    const { change, open, send, used, over, ask, saidOf } = await with3(['a', 'b']);
+    const [first, second] = [(await open()).session, (await open()).session];
+    await ask({ kind: 'thinking', session: first, level: 'high' });
+    await change({ remove: 'a' });
+    await ask({ kind: 'model', session: second, name: 'b' });
+    expect(await change({ restore: 'a' })).toMatchObject({ default: 'a' });
+    expect(saidOf(first).slice(-2)).toEqual(['b (mb) by app', 'a (ma) thinking=high by app']);
+    expect(saidOf(second).at(-1)).toBe('b (mb) by person');
+    for (const session of [first, second]) {
+      await send(session);
+      await over(session);
+    }
+    expect(used.map((one) => one.name)).toEqual(['a', 'b']);
+  });
+
   it('work no one watches goes by the default and says which; without one it does not run, with that as the reason', async () => {
     const { root, change, ask, used, over, saidOf } = await with3();
     const { schedule: made } = await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task: 'Check the tests.', project: join(root, 'project'), every: { kind: 'day', at: '03:00' }, budget: 5000 } });

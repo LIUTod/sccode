@@ -70,8 +70,8 @@ export interface HostParts {
   background(session?: string): { readonly name: string; readonly model: Model; readonly window?: number } | undefined;
   /** The model settings as a face may show them. */
   settings(): SettingsView;
-  /** A connection's settings or key changed, or it is gone: the sessions open with it go by that from their next question. `''`: the default was chosen. */
-  remake(name: string): void;
+  /** A connection's settings or key changed, or it is gone: the sessions open with it go by that from their next question. `''`: the default was chosen; `back`: it is put back, with the sessions that had it. */
+  remake(name: string, back?: boolean): void;
 }
 
 export interface HostArea<R extends { readonly kind: string }, A> {
