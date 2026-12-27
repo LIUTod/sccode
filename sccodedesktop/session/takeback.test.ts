@@ -301,6 +301,18 @@ describe('what follows from it', () => {
     }
   });
 
+  it('put back in part once a turn was taken back: bringing that turn again would write over it, and it is asked about', async () => {
+    const write = (content: string): Answer => ({ said: [], calls: [{ tool: 'read', args: { path: 'a.txt' } }, { tool: 'write', args: { path: 'a.txt', content } }], cost: {}, finish: 'calls' });
+    const { session, at, read } = setup([write('A\n2\n3\n4\nE\n'), done, write('A\n2\nC\n4\nE\n'), done], { 'a.txt': '1\n2\n3\n4\n5\n' });
+    await session.send('one');
+    await session.send('two');
+    await session.undo(1);
+    await session.takeBack({ path: at('a.txt'), part: { at: 5, now: 'E\n', was: '5\n' } });
+    expect((await session.planUndo(2)).files).toMatchObject([{ path: at('a.txt'), does: 'restore', kept: 'changed' }]);
+    await session.undo(2);
+    expect(read('a.txt')).toBe('A\n2\n3\n4\n5\n');
+  });
+
   it('the model is told once, before its next question, in the session opened again too', async () => {
     const { session, again, at, asked } = setup([run('echo 2 > a.txt; echo 2 > b.txt; echo n > n.txt; echo 2 > c.txt'), done, run('true'), done, done], { 'a.txt': '1\n', 'b.txt': 'x\n1\n', 'c.txt': '1\n' });
     await session.send('one');

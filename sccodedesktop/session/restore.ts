@@ -215,19 +215,14 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
     // Put there by the undo that is now undone itself.
     const before = lines.findLast((line) => line.kind === 'turn-start' || line.kind === 'undo');
     const undone = new Set(before?.kind === 'undo' ? before.restored : []);
-    // The same of a turn taken back earlier, when others were since, or another undo: one that is brought again finds each file as that undo left it.
-    const undoneAt = new Map(lines.flatMap((line) => (line.kind === 'undo' ? (line.restored ?? []).map((path) => [path, line.line] as const) : [])));
-    const began = new Map(lines.flatMap((line) => (line.kind === 'turn-start' ? [[line.n, line.line] as const] : [])));
-    const takenBack = (path: string, turns: readonly number[]): boolean => {
-      const at = undoneAt.get(path);
-      return at !== undefined && turns.every((turn) => forward.has(turn) && (began.get(turn) ?? Infinity) < at);
-    };
+    // Changed only in turns that are brought again, and as it was before them: whoever put it so, nothing of anyone's is in it that is not kept.
+    const asBefore = (turns: readonly number[]): boolean => turns.every((turn) => forward.has(turn));
     let ran: readonly Run[] | undefined;
     const nameOf = async (path: string, like: string | undefined): Promise<string | undefined> => (otherAt(path, among) === undefined && linkOver(path, roots) === undefined ? nameNow(path, like) : undefined);
     const lastBy = async (step: Step, called: readonly string[], turns: readonly number[], restored: boolean): Promise<Whose> => {
       const content = await nameOf(step.path, 'files/');
       const left = restored ? putBack.get(step.path)?.from : content;
-      if (called.some((name) => undone.has(name) || takenBack(name, turns) || wrote.get(name)?.has(left) === true)) return 'ours';
+      if (asBefore(turns) || called.some((name) => undone.has(name) || wrote.get(name)?.has(left) === true)) return 'ours';
       const window = during(turns);
       // Put back in part by the person since: its time is that of the putting back.
       const written = step.now === undefined || restored ? undefined : writtenIn(step.path, window, step.to !== undefined && blobIn(step.now) === blobIn(step.to));
@@ -259,9 +254,10 @@ export function restoring(session: Restoring): { plan(to: number): Promise<UndoP
       let restored = false;
       // Already as it should be, whoever made it so: nothing to do, and nothing to say.
       if (!asLeft && (await nameOf(step.path, step.to ?? step.now)) === step.to) continue;
-      if (!asLeft && putBack.has(step.path)) asLeft = restored = (await nameOf(step.path, 'files/')) === putBack.get(step.path)?.after;
-      if (asLeft && called.some((one) => byHand.has(one))) asLeft = false;
       const turns = all.filter(({ change }) => change.path === step.path).map(({ turn }) => turn);
+      // What they put back is newer than turns that are brought again.
+      if (!asLeft && putBack.has(step.path) && !asBefore(turns)) asLeft = restored = (await nameOf(step.path, 'files/')) === putBack.get(step.path)?.after;
+      if (asLeft && called.some((one) => byHand.has(one))) asLeft = false;
       const does = step.to === undefined ? 'remove' : step.now === undefined ? 'recreate' : 'restore';
       const last = asLeft ? await lastBy(step, called, turns, restored) : undefined;
       const inBetween = last === undefined || last === 'others' || putBack.has(step.path) ? undefined : betweenTurns(step.path);
