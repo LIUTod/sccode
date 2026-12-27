@@ -16,6 +16,7 @@ import { MEANT_ASKED } from '../meant.ts';
 import type { Notice, Request, Response, SessionSummary } from '../protocol.ts';
 import { posixShell, until } from '../testing.ts';
 import { TITLE_ASKED } from '../titles.ts';
+import { joinedTracks, type TrackTurn } from '../track.ts';
 
 const made: string[] = [];
 const hosts: Host[] = [];
@@ -630,6 +631,32 @@ describe('what is going on', () => {
     // Not opened for it.
     expect(await again({ kind: 'went', session })).toMatchObject({ went: { ...came, files: { ...came.files, known: 'hands' } } });
     expect(await again({ kind: 'went', session: member })).toMatchObject({ ok: false });
+  });
+
+  it('when it did what: asked for once, told as it goes on, and the same from its record once it is closed', async () => {
+    const wait = held();
+    let n = 0;
+    const { ask, asking, open, host, project, notices } = await setup((request, signal) => {
+      n += 1;
+      if (n === 1) return said('', [{ tool: 'write', args: { path: 'one.ts', content: 'one\n' } }, { tool: 'read', args: { path: 'missing.ts' } }]);
+      return n === 2 ? wait.answering(request, signal) : said('ok');
+    });
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'mode', session, mode: 'trust' });
+    type Told = Extract<Response, { track: unknown }>;
+    expect(await ask<Told>({ kind: 'track', session, since: 0 })).toMatchObject({ track: [] });
+    await ask({ kind: 'send', session, text: 'Begin' });
+    const told = (): readonly TrackTurn[] => notices.reduce<readonly TrackTurn[]>((had, one) => (one.notice === 'doing' && one.session === session ? joinedTracks(had, one.track ?? []) : had), []);
+    await until(() => told()[0]?.steps.every((one) => one.to !== undefined) === true && told()[0]!.steps.length === 2);
+    expect(told()).toMatchObject([{ n: 1, steps: [{ tool: 'write', what: 'one.ts' }, { tool: 'read', what: 'missing.ts', failed: true }] }]);
+    expect(told()[0]).not.toHaveProperty('to');
+    wait.letGo();
+    await until(() => told()[0]?.to !== undefined);
+    const { track } = await ask<Told>({ kind: 'track', session, since: 0 });
+    expect(told()).toEqual(track);
+    expect(await ask<Told>({ kind: 'track', session, since: track[0]!.to! + 1 })).toMatchObject({ track: [] });
+    await host.close();
+    expect(await asking(open())<Told>({ kind: 'track', session, since: 0 })).toMatchObject({ track });
   });
 });
 

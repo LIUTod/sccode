@@ -867,6 +867,7 @@ const NEEDS_OPEN: Readonly<Record<Named, object | 'no'>> = {
   kept: 'no',
   output: 'no',
   went: 'no',
+  track: 'no',
   'import-read': 'no',
   'keep-session': 'no',
   'delete-session': 'no',

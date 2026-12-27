@@ -267,6 +267,8 @@ const REQUESTS = [
   'thinking',
   'tidy',
   'told',
+  // When a session did what, for the workbench (`track.ts`).
+  'track',
   'trial-back',
   'try-connection',
   'undo',

@@ -23,6 +23,7 @@ import { nameOf, scheduleView, type ScheduleView } from '../schedule.ts';
 import { empty, shelfOf, titles } from '../summary.ts';
 import type { Session } from '../session.ts';
 import { askTitle, greets, plainLine } from '../titles.ts';
+import { tracking, type Tracking, type TrackTurn } from '../track.ts';
 import { transcript } from '../transcript.ts';
 import { went, type FilesWent, type TurnWent } from '../went.ts';
 import { noteSpent } from '../usage.ts';
@@ -87,6 +88,8 @@ export type Requests =
   | { readonly kind: 'doing' }
   /** How the last turn of one that is at nothing now went, open or not (`went.ts`). */
   | { readonly kind: 'went'; readonly session: string }
+  /** When it did what, its turns that went on at that time (ms) or since, open or not (`track.ts`). From then on what comes to that is told with `doing`. */
+  | { readonly kind: 'track'; readonly session: string; readonly since: number }
   /** A schedule made, or (`schedule`) changed: only what is given. */
   | { readonly kind: 'save-schedule'; readonly schedule?: string; readonly set: ScheduleForm }
   /** Run now, whatever its times: they stay as they are. */
@@ -110,6 +113,7 @@ export type Answers =
   | { readonly doing: Readonly<Record<string, Doing>> }
   /** None: it had no turn, or one is under way. */
   | { readonly went?: TurnWent }
+  | { readonly track: readonly TrackTurn[] }
   | { readonly schedule: ScheduleView }
   | { readonly together: Together }
   | { readonly ran: string }
@@ -118,8 +122,8 @@ export type Answers =
 export type Notices =
   /** A session's line in the lists changed, or it left them (deleted). */
   | { readonly notice: 'listed'; readonly session: string; readonly summary?: SessionSummary }
-  /** What a session is doing now, a few times a second at most; null: nothing any more. */
-  | { readonly notice: 'doing'; readonly session: string; readonly doing: Doing | null }
+  /** What a session is doing now, a few times a second at most; null: nothing any more. `track`: what began or ended since the last, of one whose track was asked for. */
+  | { readonly notice: 'doing'; readonly session: string; readonly doing: Doing | null; readonly track?: readonly TrackTurn[] }
   /** The schedules changed: made, changed, run, taken away. */
   | { readonly notice: 'schedules-changed' };
 
@@ -146,6 +150,8 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
 
   const followed = new Map<string, ReturnType<typeof follow>>();
   const last = new Map<string, string>();
+  /** The tracks asked for, of sessions that are open. */
+  const tracks = new Map<string, Tracking>();
   const doing = (session: Session): Doing | undefined => {
     let its = followed.get(session.id);
     if (its === undefined) followed.set(session.id, (its = follow()));
@@ -167,12 +173,15 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
       if (!what.doing) continue;
       const session = parts.sessions().find((one) => one.id === id);
       const its = session === undefined ? undefined : doing(session);
-      if (session === undefined) followed.delete(id);
+      const followedTrack = tracks.get(id);
+      if (session === undefined) (followed.delete(id), tracks.delete(id));
+      else followedTrack?.read(session.lines());
+      const track = followedTrack?.fresh() ?? [];
       const said = JSON.stringify(its ?? null);
-      if ((last.get(id) ?? 'null') === said) continue;
+      if ((last.get(id) ?? 'null') === said && track.length === 0) continue;
       if (its === undefined) last.delete(id);
       else last.set(id, said);
-      parts.tell({ notice: 'doing', session: id, doing: its ?? null });
+      parts.tell({ notice: 'doing', session: id, doing: its ?? null, ...(track.length === 0 ? {} : { track }) });
     }
   }
   function tellListed(id: string): void {
@@ -411,6 +420,19 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
     };
     return { went: { ...its, files } };
   };
+  const trackOf = (id: string, since: number): readonly TrackTurn[] => {
+    own(id);
+    const session = parts.sessions().find((one) => one.id === id);
+    let its = session === undefined ? undefined : tracks.get(id);
+    if (its === undefined) {
+      its = tracking(parts.summary(id).project);
+      its.read(session?.lines() ?? closed(readRecord(sessionFolder(home, id)).lines));
+      // Nobody waits for what was there before the first asking: it is in the answer.
+      its.fresh();
+      if (session !== undefined) tracks.set(id, its);
+    } else its.read(session!.lines());
+    return its.since(since);
+  };
   /** How a run went, from its session's record: the turns of its own, not what the person did there later. */
   const howItWent = (lines: readonly Line[], working: boolean): Went => {
     const { turns } = transcript(lines);
@@ -503,7 +525,7 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
   let purged = '';
   const scheduling = new Set<string>();
   return {
-    kinds: ['keep-session', 'delete-session', 'deleted-sessions', 'restore-session', 'projects', 'keep-project', 'doing', 'went', 'save-schedule', 'run-schedule', 'all-schedules', 'schedule-runs', 'when-next'],
+    kinds: ['keep-session', 'delete-session', 'deleted-sessions', 'restore-session', 'projects', 'keep-project', 'doing', 'went', 'track', 'save-schedule', 'run-schedule', 'all-schedules', 'schedule-runs', 'when-next'],
     async handle(request) {
       switch (request.kind) {
         case 'keep-session': {
@@ -546,6 +568,8 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
           return { doing: Object.fromEntries(parts.sessions().flatMap((session) => ((its) => (its === undefined ? [] : [[session.id, its]]))(doing(session)))) };
         case 'went':
           return lastTurn(request.session);
+        case 'track':
+          return { track: trackOf(request.session, request.since) };
         case 'save-schedule':
           return { schedule: save(request.schedule, request.set) };
         case 'run-schedule':
