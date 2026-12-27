@@ -21,14 +21,20 @@ const PICTURE_TOKENS = 1_500;
 export interface Length {
   /** The length to ask for with this question; undefined: nothing is said. */
   ask(request: Request): number | undefined;
+  /** The question did not fit together with the length `asked` for: a smaller one to ask it with; undefined: nothing is said. */
+  smaller(request: Request, asked: number): number | undefined;
   /** An answer to a question that asked for `asked` was cut at its limit. */
   cut(asked: number | undefined): void;
   /** The service would not have the length `asked` for, in these `words`, `before` having been refused of this question already: whether there is another to ask it with. */
   refused(asked: number | undefined, words: string, before: number): boolean;
 }
 
-/** Tokens a question takes, rather too many than too few: a token is seldom less than three bytes. */
-function sizeOf(request: Request): number {
+/**
+ * Tokens a question takes by its length, rather too many than too few: a token is seldom less than three bytes, though
+ * often more (a Chinese character is three, and to some services 0.6 of a token). So this is gone by only where the
+ * service has not counted the conversation (`Request.tokens`), or counted it as less than it takes.
+ */
+function byLength(request: Request): number {
   const pictures = request.messages.reduce((sum, message) => sum + ('parts' in message ? message.parts.filter((part) => part.type === 'image').length : 0), 0);
   return Math.ceil(Buffer.byteLength(request.system + (request.here ?? '') + JSON.stringify(request.tools) + JSON.stringify(request.messages)) / 3) + pictures * PICTURE_TOKENS;
 }
@@ -41,12 +47,17 @@ export function openLength(known?: number, window?: number, own?: number): Lengt
   let said = known === undefined ? undefined : Math.min(known, MOST);
   /** More than was known, asked for once an answer was cut: less each time the service refuses it, and none once it refuses all of it. */
   let more: number | 'untried' | 'refused' = 'untried';
+  const beside = (tokens: () => number): number | undefined => {
+    const most = typeof more === 'number' ? more : said;
+    if (most === undefined) return undefined;
+    const n = window === undefined ? most : Math.min(most, window - tokens() - MARGIN);
+    return n < LEAST && n < most ? (own === undefined ? undefined : Math.min(most, LEAST)) : n;
+  };
   return {
-    ask(request) {
-      const most = typeof more === 'number' ? more : said;
-      if (most === undefined) return undefined;
-      const n = window === undefined ? most : Math.min(most, window - sizeOf(request) - MARGIN);
-      return n < LEAST && n < most ? (own === undefined ? undefined : Math.min(most, LEAST)) : n;
+    ask: (request) => beside(() => request.tokens ?? byLength(request)),
+    smaller(request, asked) {
+      const less = beside(() => byLength(request));
+      return less !== undefined && less < asked ? less : undefined;
     },
     cut(asked) {
       // Cut at less than was known because the window had no room for it: nothing to learn from.
@@ -80,6 +91,7 @@ export function ownLength(own: number): Length {
   let less: number | undefined;
   return {
     ask: () => less,
+    smaller: () => undefined,
     cut: () => {},
     refused(asked, words, before) {
       const refused = asked ?? own;

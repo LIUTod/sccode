@@ -25,6 +25,10 @@ export function messageTokens(message: Message): number {
 /** A whole request, near enough: what the model is told, its tools, the conversation (`talk`, where it is known). */
 export const requestTokens = ({ system, here = '', tools, messages }: Pick<Context, 'system' | 'tools' | 'messages'> & { readonly here?: string }, talk = messages.reduce((sum, message) => sum + messageTokens(message), 0)): number => Math.ceil(roughTokens(system) + roughTokens(here) + roughTokens(JSON.stringify(tools)) + talk);
 
+/** What its service counted of a conversation, the question and its answer, and what came since by its length; nothing where it has counted none. */
+export const countedOf = ({ messages, counted }: Pick<Context, 'messages' | 'counted'>): { readonly tokens?: number } =>
+  counted === undefined ? {} : { tokens: Math.ceil(messages.slice(counted.upTo).reduce((sum, message) => sum + messageTokens(message), counted.tokens)) };
+
 const unsaid = (cost: Cost): boolean => cost.in === undefined && cost.out === undefined && cost.cacheRead === undefined && cost.cacheWrite === undefined;
 
 /**

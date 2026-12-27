@@ -255,7 +255,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           const passes = passesByItself(reason) && worthAsking(error, kind, opened !== undefined);
           if (first === undefined && error instanceof APIStatusError && !passes && (kind === 'too-large' ? asked !== undefined : refusesLength(reason) && length.refused(asked, reason, lengthsRefused))) {
             lengthsRefused += 1;
-            asked = kind === 'too-large' ? undefined : length.ask(request);
+            asked = kind === 'too-large' ? (asked === undefined ? undefined : length.smaller(request, asked)) : length.ask(request);
             continue;
           }
           // Refused for how hard it was to think: the same question with the nearest level left, at once.

@@ -62,7 +62,7 @@ import { patience, turnsTo, type StandIn } from './standin.ts';
 import { forSpeaker, modelOf } from './speaker.ts';
 import { openSteps, type Steps } from './steps.ts';
 import { putBackNews, takingBack, type TakeBack, type TakenBack } from './takeback.ts';
-import { messageTokens, requestTokens, roughTokens } from './tokens.ts';
+import { countedOf, messageTokens, requestTokens, roughTokens } from './tokens.ts';
 import { spokenAfter, type Spoken } from './spoken.ts';
 import { partsOf, transcript, type TurnView } from './transcript.ts';
 import { answersSaid, ASK_NO_ONE, ASK_SKIPPED, type Answers } from './words.ts';
@@ -999,7 +999,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     answering = { error: failed.message, ...(failed.kind === undefined ? {} : { why: failed.kind }) };
     const neither = new AbortController();
     const outOfReach = patience();
-    const its = await askNamed(model, { ...request, messages: messages() }, AbortSignal.any([signal, neither.signal]), (event) => {
+    // Not with what the other's service counted: this one counts by its own measure.
+    const { tokens: _tokens, ...anew } = request;
+    const its = await askNamed(model, { ...anew, messages: messages() }, AbortSignal.any([signal, neither.signal]), (event) => {
       if (failed.transient !== true || event.kind !== 'retry' || event.since === undefined || !outOfReach(event)) return live(event);
       neither.abort();
     });
@@ -1579,7 +1581,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
     if (starts) toldNow(sections, writer.lines().length);
     if (full || first || rebuilt.system !== system || rebuilt.here !== here || added.length > 0 || removed.length > 0) rebuilt = rebuildNow();
-    return { system: rebuilt.system, here: rebuilt.here, tools: rebuilt.tools, messages: messagesNow() };
+    return { system: rebuilt.system, here: rebuilt.here, tools: rebuilt.tools, messages: messagesNow(), ...countedOf(rebuilt) };
   };
 
   /**
@@ -1618,8 +1620,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const sizes = onwards(messageTokens);
   const estimate = (): number => {
     const context = rebuildNow();
-    const { messages, counted } = context;
-    return counted === undefined ? requestTokens(context, sizes(messages).reduce((sum, size) => sum + size, 0)) : Math.ceil(messages.slice(counted.upTo).reduce((sum, message) => sum + messageTokens(message), counted.tokens));
+    return countedOf(context).tokens ?? requestTokens(context, sizes(context.messages).reduce((sum, size) => sum + size, 0));
   };
 
   /** No handoff came of the last request for one: the next is made when the conversation takes so many tokens. A service that answers that it does not fit is not waited for. */
@@ -1649,10 +1650,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const written = async (short: boolean): Promise<string | Failure | undefined> => {
       const from = tell(why === 'asked' ? handoffAsked(words) : why === 'smaller' ? HANDOFF_SMALLER : HANDOFF);
       const pieces: string[] = [];
+      let counted: ReturnType<typeof countedOf> = {};
       // The conversation, and after it what was said of the handoff so far. For whom it is, is known only as it is asked.
       const messages = (): Message[] => {
         const whole = rebuildFor(own(), speaking, from);
-        if (!short) return whole.messages.map(located);
+        if (!short) {
+          counted = countedOf(whole);
+          return whole.messages.map(located);
+        }
         const since = whole.messages.findIndex((message) => message.source.session === id && message.source.line >= from);
         const room = Math.min(windowNow(), estimate()) * ROOM - roughTokens(whole.system + whole.here) - roughTokens(HANDOFF);
         const text = retold(whole.messages.slice(0, since), Math.max(room, windowNow() / 8), whole.forgot !== undefined);
@@ -1660,7 +1665,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       };
       for (let cuts = 0, calls = 0; ; ) {
         const { system, here, tools } = context();
-        const outcome = await askModel({ system, ...(here === undefined ? {} : { here }), tools: short ? [] : tools, messages: messages() }, signal, live, messages, { handoff: true }).catch((error: unknown): Failure => ({ failure: 'other', message: error instanceof Error ? error.message : String(error) }));
+        const conversation = messages();
+        const outcome = await askModel({ system, ...(here === undefined ? {} : { here }), tools: short ? [] : tools, messages: conversation, ...counted }, signal, live, messages, { handoff: true }).catch((error: unknown): Failure => ({ failure: 'other', message: error instanceof Error ? error.message : String(error) }));
         if (!short) tookLess(outcome);
         if ('failure' in outcome) {
           write({ kind: 'model', ...outcome.cost, finish: outcome.failure, handoff: true, ...(outcome.kind === undefined ? {} : { failure: outcome.kind }) });

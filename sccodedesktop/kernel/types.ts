@@ -12,6 +12,8 @@ export interface Request {
   readonly here?: string;
   readonly tools: readonly ToolDeclaration[];
   readonly messages: readonly Message[];
+  /** Tokens all of it takes, where the model's service counted the conversation: that, and what came since by its length. */
+  readonly tokens?: number;
 }
 
 export interface Cost {
