@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
@@ -52,11 +52,13 @@ function setup(does = COMMITS) {
   cpSync(from, root, { recursive: true, preserveTimestamps: true });
   const [project, bin, remote, env] = [join(root, 'project'), join(root, 'bin'), join(root, 'remote.git'), environment(root)];
   const git = (...args: string[]): string => gitIn(root, project, ...args);
-  // Counts how often git was started since `runs` was emptied; before the run named in `when`, the terminal does its part.
-  const own = execFileSync('/bin/sh', ['-c', 'command -v git'], { env, encoding: 'utf8' }).trim();
-  writeFileSync(
-    join(bin, 'git'),
-    `#!/bin/sh
+  // Counts how often git was started since `runs` was emptied; before the run named in `when`, the terminal does its part. It is a
+  // shell script: where there is no such shell (Windows), git stands there itself.
+  if (process.platform !== 'win32') {
+    const own = execFileSync('/bin/sh', ['-c', 'command -v git'], { env, encoding: 'utf8' }).trim();
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh
 printf x >> '${root}/runs'
 if [ -e '${root}/when' ] && [ "$(wc -c < '${root}/runs')" -eq "$(cat '${root}/when')" ]; then
   rm '${root}/when'; : > '${root}/came'
@@ -64,9 +66,10 @@ if [ -e '${root}/when' ] && [ "$(wc -c < '${root}/runs')" -eq "$(cat '${root}/wh
 fi
 exec '${own}' "$@"
 `,
-  );
-  chmodSync(join(bin, 'git'), 0o755);
-  const acts = repositories({ env: async () => ({ ...env, PATH: `${bin}:${env['PATH']!}` }) });
+    );
+    chmodSync(join(bin, 'git'), 0o755);
+  }
+  const acts = repositories({ env: async () => ({ ...env, PATH: `${bin}${delimiter}${env['PATH']!}` }) });
   return {
     project,
     git,
