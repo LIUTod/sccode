@@ -28,13 +28,15 @@ export function stateOf(call: CallView, live: boolean, asking = false): StepStat
 
 /**
  * A command that only calls one entry of the library, as that entry's call: what was asked, and what came back. Under
- * its own name: it is stopped, and its output followed, as the command it is.
+ * its own name: it is stopped, and its output followed, as the command it is. While it is under way it waits for a yes
+ * of its own: that the command was let through says nothing of it.
  */
 export function seenAs(call: CallView): CallView {
   const inner = meant(call);
   const one = inner[0];
   if (inner.length !== 1 || one === undefined || one === call) return call;
-  const [gate, result] = [one.gate ?? call.gate, one.result ?? call.result];
+  const result = one.result ?? call.result;
+  const gate = one.gate ?? (result === undefined && call.nested.length > 0 ? undefined : call.gate);
   return { ...one, id: call.id, nested: [], ...(call.began === undefined ? {} : { began: call.began }), ...(gate === undefined ? {} : { gate }), ...(result === undefined ? {} : { result }) };
 }
 

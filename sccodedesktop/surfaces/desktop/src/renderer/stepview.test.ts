@@ -236,6 +236,9 @@ describe('steps by their words', () => {
     expect(seenAs(outer)).toMatchObject({ id: 'c1.1', tool: 'web.fetch', args: { url: 'https://a.example' }, result: { text: 'Not fetched: ENOTFOUND.' }, nested: [] });
     // Under way: not answered yet, and not taken for lost.
     expect(seenAs(bare('shell', { command: 'sccode call jobs.list' }))).toMatchObject({ id: 'c1.1', tool: 'jobs.list' });
+    // The command was let through; what it calls waits for a yes of its own.
+    const waits = seenAs(bare('shell', { command: "sccode call terminal.open '{}'" }, undefined, { gate: { allow: true, by: 'mode' }, nested: [bare('terminal.open', {}, undefined, { id: 'c1.1.1' })] }));
+    expect([stateOf(waits, true, true), stateOf(waits, true)]).toEqual(['waiting', 'running']);
     const script = bare('shell', { command: 'node run.mjs' }, undefined, { nested: [inner] });
     expect(seenAs(script)).toBe(script);
   });
