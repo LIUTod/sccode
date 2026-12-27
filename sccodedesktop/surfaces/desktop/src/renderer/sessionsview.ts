@@ -19,11 +19,14 @@ interface View {
   readonly project?: string | undefined;
   /** In place of the sessions, what other apps on this computer have (`windows/bringin.tsx`): all of them, one of them, or one kind of what it has. */
   readonly page?: { readonly source?: string; readonly kind?: Kind } | undefined;
+  /** Beside the list, what the one gone to came to last (`windows/sessionlook.tsx`): asked for in this opening of the window. */
+  readonly look: boolean;
 }
 const CLEAR = { query: '', filter: 'all', project: undefined, page: undefined } as const;
 /** What is opened is kept between launches; what was looked for is not. */
 export const view = live<View>({
   ...CLEAR,
+  look: false,
   open: ((): Folds => {
     try {
       return (JSON.parse(localStorage.getItem(KEPT) ?? '{}') as { open?: Folds }).open ?? {};
@@ -43,11 +46,11 @@ export const goTo = (place: { readonly filter?: Filter; readonly project?: strin
 const STANDS_MS = 5 * 60_000;
 let stands = 0;
 export const begin = (): void => {
-  if (Date.now() > stands) view.set(CLEAR);
+  if (Date.now() > stands) view.set({ ...CLEAR, look: false });
   stands = 0;
 };
 export const end = (): void => {
-  if (Date.now() > stands) view.set(CLEAR);
+  if (Date.now() > stands) view.set({ ...CLEAR, look: false });
 };
 export const clear = (): void => change(CLEAR);
 /** The window gives way to what is opened from it. */

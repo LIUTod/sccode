@@ -44,12 +44,15 @@ export interface Shown {
   /** Its menu is open, or a question about it is. */
   readonly hot: string | undefined;
   readonly renaming: string | undefined;
+  /** What the one gone to came to last stands beside the list. */
+  readonly look: boolean;
 }
 export interface Acts {
   readonly press: (item: Item, event: MouseEvent) => void;
   readonly focused: (item: Item) => void;
   readonly pick: (item: Item, event: MouseEvent) => void;
   readonly menu: (summary: SessionSummary, at: Element | { readonly x: number; readonly y: number }) => void;
+  readonly look: (item: Item) => void;
   readonly pin: (summary: SessionSummary) => void;
   readonly archive: (summary: SessionSummary) => void;
   readonly renamed: (back: boolean) => void;
@@ -100,7 +103,7 @@ function SessionRow({ item, tab, shown, acts }: { readonly item: SessionItem; re
   return (
     <div
       role="gridcell"
-      className={`hist-row can${run ? ' run' : ' two'}${shown.hot === id ? ' hot' : ''}${on ? ' picked' : ''}${id === shown.active ? ' here' : ''}`}
+      className={`hist-row can${run ? ' run' : ' two'}${shown.hot === id ? ' hot' : ''}${on ? ' picked' : ''}${id === shown.active ? ' here' : ''}${stands?.dot === 'unread' ? ' unseen' : ''}`}
       onContextMenu={(event) => {
         event.preventDefault();
         acts.focused(item);
@@ -126,6 +129,11 @@ function SessionRow({ item, tab, shown, acts }: { readonly item: SessionItem; re
       )}
       <End iso={summary.updated} today={item.today} {...(run ? {} : { path: projectOf(summary) })} shown={shown}>
         <span className="more-acts">
+          {shown.choosing ? null : (
+            <button type="button" className="icon" data-act="look" tabIndex={-1} aria-label={t('看一眼')} aria-pressed={shown.look && tab === 0} title={t('看一眼（→）')} onClick={() => acts.look(item)}>
+              <Icon name="eye" />
+            </button>
+          )}
           {shown.choosing || summary.archived !== undefined ? null : (
             <button type="button" className="icon" data-act="pin" tabIndex={-1} aria-label={pin} aria-pressed={summary.pinned !== undefined} title={pin} onClick={() => acts.pin(summary)}>
               <Icon name="pin" />

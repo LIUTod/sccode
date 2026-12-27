@@ -1,6 +1,9 @@
 /** English of the phrases of one area: the sessions and what is looked for, projects, schedules, usage, the workbench. */
 
 export const words: Readonly<Record<string, string>> = {
+  看一眼: 'Preview',
+  '看一眼（→）': 'Preview (→)',
+  未选中会话: 'No session selected',
   // when.ts, every.ts: moments, how long, how often
   '昨天 {time}': 'Yesterday {time}',
   '今天 {time}': 'Today {time}',

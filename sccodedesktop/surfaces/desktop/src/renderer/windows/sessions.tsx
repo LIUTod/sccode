@@ -10,6 +10,10 @@
  * Several are chosen by the box at a row's head, a range with Shift, all with Cmd-A; then a press on a row chooses it,
  * so that a stray one does not lose the choice (Enter still opens). What is chosen is always among what is listed:
  * narrowed by words or folded away, the rest is let go, and nothing out of sight is archived or deleted.
+ *
+ * What the one gone to came to last can stand beside the list (`sessionlook.tsx`): asked for by the eye at a row or the
+ * right arrow, and always where the window is enlarged. While it is seen, a press on a row shows that one; a second
+ * press, or Enter, opens it.
  */
 
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
@@ -38,6 +42,7 @@ import { called } from '../tabwords.ts';
 import { Windowed, type WindowedHandle } from '../windowed.tsx';
 import { PlaceChoice, Places } from './sessionplaces.tsx';
 import { BringIn } from './bringin.tsx';
+import { SessionLook } from './sessionlook.tsx';
 import { heightOf, Row, type Acts, type Item, type Shown } from './sessionrows.tsx';
 
 /** The order as it was when the pointer came in: a session that grows meanwhile stays where it is. */
@@ -100,7 +105,8 @@ function useMemory(here: string | undefined): MemoryView | undefined {
 export function Sessions() {
   // Before anything follows the view: nothing is drawn twice.
   useState(begin);
-  const { open, query, filter, project, page } = view.use((now) => now);
+  const { open, query, filter, project, page, look } = view.use((now) => now);
+  const full = useStore((state) => state.panels[state.active]?.full === true);
   const summaries = useStore((state) => state.summaries);
   const listed = useStore((state) => state.listedOnce);
   const projects = useStore((state) => state.projectViews);
@@ -190,6 +196,14 @@ export function Sessions() {
     if (at < 0) input.current?.removeAttribute('aria-activedescendant');
     else input.current?.setAttribute('aria-activedescendant', `${id}-${String(at)}`);
   });
+  /** The session of the row gone to; of a task that ran several times, its latest. */
+  const looked = useMemo(() => {
+    const item = items[at];
+    return item?.kind === 'session' ? item.summary : item?.kind === 'runs' ? item.its[0] : item?.kind === 'hit' || item?.kind === 'hits' ? summaries.find((one) => one.id === item.hit.session) : undefined;
+  }, [items, at, summaries]);
+  const sees = (): boolean => box.current?.querySelector('.ses-look')?.checkVisibility() === true;
+  /** Where there is no room for both it stands in the place of the list. */
+  const covers = (): boolean => sees() && box.current?.querySelector('.ses-list')?.checkVisibility({ visibilityProperty: true }) === false;
   const anew = useRef(false);
   useLayoutEffect(() => {
     // Not the first time: it is at its top then.
@@ -214,17 +228,25 @@ export function Sessions() {
     setChosen(NONE_PICKED);
   };
   // Escape lets go of the choice, then of the words, before it closes the window; Cmd-A is the list's, wherever in the window the focus is.
-  const front = useRef({ order, picking, away: page !== undefined });
-  front.current = { order, picking, away: page !== undefined };
+  const lookAway = (): void => {
+    const stays = document.activeElement === field() && !covers();
+    change({ look: false });
+    if (!stays) latest.current.go(latest.current.at, true);
+  };
+  const front = useRef({ order, picking, away: page !== undefined, look, covers, lookAway });
+  front.current = { order, picking, away: page !== undefined, look, covers, lookAway };
   useEffect(() => {
     const keys = (event: globalThis.KeyboardEvent): void => {
       const from = event.target instanceof HTMLElement ? event.target : undefined;
       if (front.current.away || event.isComposing || event.repeat || document.querySelector('.floating, .choices:popover-open') !== null || from?.classList.contains('rename') === true) return;
-      if (event.key === 'Escape' && front.current.picking) letGo();
+      const { covers, look, lookAway, picking } = front.current;
+      if (event.key === 'Escape' && look && covers()) lookAway();
+      else if (event.key === 'Escape' && picking) letGo();
       else if (event.key === 'Escape' && view.get().query !== '') {
         change({ query: '' });
         field()?.focus();
-      } else if (event.key.toLowerCase() === 'a' && adding(event) && !event.shiftKey && !event.altKey && (from === undefined || from === document.body || (from.closest('.panel') !== null && from.tagName !== 'INPUT')) && front.current.order.length > 0) setChosen(allOf(front.current.order));
+      } else if (event.key === 'Escape' && look) lookAway();
+      else if (event.key.toLowerCase() === 'a' && adding(event) && !event.shiftKey && !event.altKey && (from === undefined || from === document.body || (from.closest('.panel') !== null && from.tagName !== 'INPUT')) && front.current.order.length > 0) setChosen(allOf(front.current.order));
       else return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -297,15 +319,39 @@ export function Sessions() {
         return setMore({ ...more, [item.of]: true });
     }
   };
+  /** The one beside the list: where its row does something else, the session itself. */
+  const openLooked = (): void => {
+    const item = items[at];
+    if (item?.kind === 'session' || item?.kind === 'hit') return enter(item);
+    leave();
+    if (looked !== undefined) void actions.open(looked.id);
+  };
+  // Where it takes the place of the list, the keys go to it.
+  useLayoutEffect(() => {
+    if (look && covers()) box.current?.querySelector<HTMLElement>('.ses-look footer .btn')?.focus();
+  }, [look]);
   const place = (session: string): Element => document.querySelector(`[data-row="${session}"] ~ .end .more`) ?? document.body;
 
   /** What the rows do, by what is true when they are pressed: the rows themselves are drawn again only when they change. */
-  const latest = useRef({ enter, choose, picking, act, go, at, setCurrent });
-  latest.current = { enter, choose, picking, act, go, at, setCurrent };
+  const key = items[at]?.key;
+  const latest = useRef({ enter, choose, picking, act, go, at, key, sees, lookAway });
+  latest.current = { enter, choose, picking, act, go, at, key, sees, lookAway };
+  /** The row that was shown when the pointer went down: to go to another is one thing, to open the one shown the next. */
+  const shownThen = useRef<string | undefined>(undefined);
   const acts = useMemo(
     (): Acts => ({
       // Opens it, or chooses it while some are chosen or with the key held for that; Enter always opens.
-      press: (item, event) => (item.kind === 'session' && event.detail > 0 && (latest.current.picking || event.shiftKey || adding(event)) ? latest.current.choose(item.key, event) : latest.current.enter(item)),
+      press: (item, event) => {
+        if (item.kind === 'session' && event.detail > 0 && (latest.current.picking || event.shiftKey || adding(event))) latest.current.choose(item.key, event);
+        else if ((item.kind === 'session' || item.kind === 'hit') && event.detail > 0 && shownThen.current !== item.key && latest.current.sees()) setCurrent(item.key);
+        else latest.current.enter(item);
+      },
+      look: (item) => {
+        const { key, lookAway } = latest.current;
+        if (view.get().look && key === item.key) return lookAway();
+        setCurrent(item.key);
+        change({ look: true });
+      },
       focused: (item) => setCurrent(item.key),
       pick: (item, event) => (setCurrent(item.key), latest.current.choose(item.key, event)),
       menu: (summary, from) => setMenu({ summary, at: from }),
@@ -332,8 +378,8 @@ export function Sessions() {
     return { counts, projects: paths.map((path) => ({ path, name: names.get(path)!, pieces: pieces.get(path)!, count: its.get(path) ?? 0 })), filter, project };
   }, [counted, counts, paths, names, pieces, filter, project]);
   const drawn = useMemo(
-    (): Shown => ({ pieces, asking, waits, doing, unread, active, project: project === undefined, words, choosing: picking, picked: picked.ids, busy: busy !== undefined, hot: menu?.summary.id ?? askedOf, renaming }),
-    [pieces, asking, waits, doing, unread, active, project, words, picking, picked, busy, menu, askedOf, renaming],
+    (): Shown => ({ pieces, asking, waits, doing, unread, active, project: project === undefined, words, choosing: picking, picked: picked.ids, busy: busy !== undefined, hot: menu?.summary.id ?? askedOf, renaming, look }),
+    [pieces, asking, waits, doing, unread, active, project, words, picking, picked, busy, menu, askedOf, renaming, look],
   );
 
   const itemsFor = (summary: SessionSummary): (MenuItem | null)[] => {
@@ -389,7 +435,9 @@ export function Sessions() {
     else if (session !== undefined && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
       event.preventDefault();
       setMenu({ summary: session.summary, at: place(session.summary.id) });
-    } else if (item !== undefined && 'fold' in item && ((event.key === 'ArrowRight' && !item.open) || (event.key === 'ArrowLeft' && item.open))) toggle(item.fold, item.open);
+    } else if (session !== undefined && event.key === 'ArrowRight') change({ look: true });
+    else if (session !== undefined && event.key === 'ArrowLeft' && look) change({ look: false });
+    else if (item !== undefined && 'fold' in item && ((event.key === 'ArrowRight' && !item.open) || (event.key === 'ArrowLeft' && item.open))) toggle(item.fold, item.open);
     // A letter typed on a row is one of the words: it goes on in the field.
     else if (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey && !event.altKey) field()?.focus();
   };
@@ -417,7 +465,7 @@ export function Sessions() {
       </div>
     );
   return (
-    <div className="ses" ref={box}>
+    <div className={`ses${look ? ' look-on' : ''}${full ? ' look-full' : ''}`} ref={box}>
       <Places {...places} />
       <div className="ses-head">
         <PlaceChoice {...places} />
@@ -453,9 +501,10 @@ export function Sessions() {
         aria-busy={pending}
         {...on}
         onKeyDown={inList}
+        onPointerDownCapture={() => (shownThen.current = key)}
         // The pointer moves the choice while the field has the keys, so that Enter opens what it is on.
         onPointerMove={(event) => {
-          if (document.activeElement !== input.current) return;
+          if (document.activeElement !== input.current || sees()) return;
           const key = (event.target as Element).closest('.windowed > div')?.querySelector<HTMLElement>('[data-row]')?.dataset['row'];
           if (key !== undefined && key !== items[at]?.key) setCurrent(key);
         }}
@@ -483,6 +532,20 @@ export function Sessions() {
         )}
       </div>
       {!picking ? null : <Chosen which={which} all={which.length > 0 && which.length === order.length} doing={busy} onAll={() => setChosen(allOf(order))} onNone={letGo} onStop={() => (halted.current = true)} act={(what, from) => act(what, which, from)} />}
+      {!look && !full ? null : (
+        <SessionLook summary={looked} waits={waits} asking={asking}>
+          {looked === undefined ? null : (
+            <button type="button" className="btn primary small" data-act="look-open" onClick={openLooked}>
+              {t('打开会话')}
+            </button>
+          )}
+          {!look ? null : (
+            <button type="button" className="btn plain small" data-act="look-away" onClick={lookAway}>
+              {t('收起')}
+            </button>
+          )}
+        </SessionLook>
+      )}
       {menu === undefined ? null : <Menu label={called(menu.summary)} at={menu.at} items={itemsFor(menu.summary)} onClose={() => setMenu(undefined)} />}
     </div>
   );

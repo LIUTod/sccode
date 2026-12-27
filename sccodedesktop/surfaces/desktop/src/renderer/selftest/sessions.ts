@@ -88,6 +88,23 @@ export const walk: AreaWalk = {
     'sessions-waiting': '待處理：每行寫著等什麼',
     'sessions-row': '指著一行：時間的位置換成歸檔和更多',
     'row-same': '標題和項目名沒有移動，行高不變',
+    'sessions-look': '看一眼：清單旁邊是這個會話最後說的，沒有打開它',
+    'look-shown': '標題、最後一問一答都在；會話沒有打開，清單和地點還在原處',
+    'look-aligned': '沒有差一點點沒對上的',
+    'look-pressed': '開著時按另一行：換成那一個，窗口不關',
+    'sessions-look-keys': '用鍵：→ 打開，↑↓ 換一個，← 收起',
+    'look-moved': '收起後焦點在那一行；→ 再打開，↑ 換成上一個',
+    'look-keys': '← 收起，焦點還在清單裡；Esc 先收起，窗口不關',
+    'sessions-look-files': '改過文件的一輪：文件和行數',
+    'look-files': '文件名和增減行數都在',
+    'sessions-look-480': '480 寬：佔清單的位置',
+    'look-covers': '有打开会话和收起，焦點在裡面；Esc 回到清單那一行',
+    'sessions-look-full': '放大：不用按就展開',
+    'look-full': '三欄都在；沒有收起，也沒有眼睛鍵',
+    'sessions-look-opened': '放大時按一行，再按一次',
+    'look-opened': '先換成那一個，再打開它',
+    'sessions-look-en': '看一眼，英文',
+    'look-fits': '沒有超出窗口',
     'sessions-row-menu': '右鍵：打開的方式；改它自己的；收起和刪除，分三段',
     'row-menu': '八項兩條分隔線，第一項有焦點',
     'sessions-by-project': '一個項目的會話；改名之後；左邊沒有移動',
@@ -344,6 +361,7 @@ export const walk: AreaWalk = {
     await many(step);
     await listing(step);
     await searching(step);
+    await looking(step);
     await widths(step);
     await projects(step);
     await tasks(step);
@@ -791,6 +809,115 @@ async function searching(step: Parameters<AreaWalk['run']>[0]['step']): Promise<
   await until(() => present('.chip-fn'), 3000);
   await step('sessions-search-done', [['search-function', () => present('.chip-fn') && !present('.is-sessions')]]);
   document.querySelector<HTMLElement>('.chip-fn button')?.click();
+}
+
+/** What the one gone to came to last, beside the list. */
+async function looking(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void> {
+  const LOOK = '.is-sessions .ses-look';
+  const pressed = (on: Element | null | undefined, detail = 1): void => {
+    on?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    on?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  };
+  /** A key pressed with the pointer takes the focus as well. */
+  const taken = (on: HTMLElement | null | undefined): void => {
+    on?.focus();
+    on?.click();
+  };
+  const title = (one: Element | null | undefined): HTMLElement | null => one?.querySelector<HTMLElement>('.title[data-row]') ?? null;
+  const said = (): string => words(`${LOOK} h3`);
+  const seen = (): boolean => document.querySelector(LOOK)?.checkVisibility() === true;
+  const inside = (): boolean => ((box, look) => look !== undefined && look.left >= box.left && look.right <= box.right + 0.5 && Math.abs(look.bottom - box.bottom) < 3 && look.height > box.height - 60 && [...document.querySelectorAll(`${LOOK} :is(h3, p, li, button)`)].every((one) => one.scrollWidth <= one.clientWidth + 1 || one.matches('li')))(document.querySelector('.is-sessions')!.getBoundingClientRect(), document.querySelector(LOOK)?.getBoundingClientRect());
+  actions.activate(BENCH);
+  openSessions();
+  await until(() => all('.hist-row').length > 5, 5000);
+  // One that answered, and is not open.
+  const quiet = (): HTMLElement[] => all('.hist-row.can').filter((one) => (one.querySelector('small')?.textContent ?? '') !== '' && getState().sessions[title(one)?.dataset['row'] ?? ''] === undefined);
+  await downTo(() => quiet().length >= 2);
+  const [first, second] = quiet();
+  const [one, other] = [title(first)?.dataset['row'] ?? '', title(second)?.dataset['row'] ?? ''];
+  const [oneName, otherName] = [first, second].map((each) => each?.querySelector('.title .ell')?.textContent ?? '');
+  taken(first?.querySelector<HTMLElement>('[data-act="look"]'));
+  await until(() => seen() && said() === oneName && present(`${LOOK} .look-said`), 5000);
+  await pause(300);
+  await step('sessions-look', [
+    ['look-shown', () => said() === oneName && words(`${LOOK} .look-said`) !== '' && getState().sessions[one] === undefined && present('.is-sessions .places') && all('.hist-row').length > 3],
+    ['look-aligned', () => aligned('.panel')],
+    ['look-fits', inside],
+  ]);
+  pressed(title(all('.hist-row.can').find((each) => title(each)?.dataset['row'] === other)));
+  const went = await until(() => said() === otherName, 3000);
+  const stays = present('.is-sessions') && getState().sessions[other] === undefined;
+  taken(document.querySelector<HTMLElement>(`${LOOK} [data-act="look-away"]`));
+  await until(() => !present(LOOK) && document.activeElement?.getAttribute('data-row') === other, 2000);
+  // By the keys alone.
+  const back = document.activeElement?.getAttribute('data-row') === other;
+  press('ArrowRight');
+  await until(() => said() === otherName, 3000);
+  press('ArrowUp');
+  const moved = await until(() => said() !== otherName && said() !== '', 3000);
+  await step('sessions-look-keys', [['look-pressed', () => went && stays], ['look-moved', () => back && moved]]);
+  press('ArrowLeft');
+  await until(() => !present(LOOK), 2000);
+  const kept = document.activeElement?.closest('.is-sessions .ses-list') !== null;
+  press('ArrowRight');
+  await until(seen, 2000);
+  press('Escape');
+  const away = await until(() => !present(LOOK), 2000);
+  const open = present('.is-sessions');
+
+  // One whose last turn changed files.
+  const files = await (async (): Promise<string | undefined> => {
+    for (const { id } of getState().summaries.filter((each) => each.archived === undefined && !each.running && each.last !== undefined && each.titleBy !== 'schedule').slice(0, 40)) {
+      const answer = await actions.ask({ kind: 'went', session: id });
+      if ('went' in answer && (answer.went?.files?.first.length ?? 0) > 0) return id;
+    }
+    return undefined;
+  })();
+  document.querySelector<HTMLElement>(LIST)?.scrollTo({ top: 0 });
+  await downTo(() => present(`${LIST} [data-row="${files ?? ''}"]`));
+  taken(document.querySelector(`${LIST} [data-row="${files ?? ''}"]`)?.closest('.hist-row')?.querySelector<HTMLElement>('[data-act="look"]'));
+  await until(() => present(`${LOOK} .look-files`), 4000);
+  setPrefs({ theme: 'light' });
+  await pause(300);
+  await step('sessions-look-files', [['look-keys', () => kept && away && open], ['look-files', () => files !== undefined && /\+\d+−\d+/.test(words(`${LOOK} .look-files li`)) && all(`${LOOK} .look-path > span`).every((each) => each.scrollWidth <= each.clientWidth + 1)], ['look-fits', inside]]);
+  await sizeTo(480);
+  await pause(300);
+  const covers = seen() && document.querySelector('.is-sessions .ses-list')?.checkVisibility({ visibilityProperty: true }) === false;
+  await step('sessions-look-480', [['look-fits', inside]]);
+  press('Escape', document.querySelector(`${LOOK} footer .btn`));
+  await until(() => !present(LOOK) && document.activeElement?.getAttribute('data-row') === files, 2000);
+  const row = document.activeElement?.getAttribute('data-row') === files && present('.is-sessions');
+  press('ArrowRight');
+  await until(seen, 2000);
+  const inIt = document.activeElement?.closest(LOOK) !== null;
+  press('Escape');
+  await until(() => !present(LOOK), 2000);
+  setPrefs({ theme: 'dark' });
+  await sizeTo(1440, 900);
+  actions.toggleFull();
+  await until(seen, 3000);
+  await pause(400);
+  await step('sessions-look-full', [
+    ['look-covers', () => covers && row && inIt],
+    ['look-full', () => seen() && !present(`${LOOK} [data-act="look-away"]`) && present('.is-sessions .places') && all('.hist-row [data-act="look"]').every((each) => !each.checkVisibility())],
+    ['look-fits', inside],
+  ]);
+  setPrefs({ language: 'en' });
+  await until(() => all('.hist-row').length > 5, 5000);
+  await pause(400);
+  await step('sessions-look-en', [['look-fits', inside]]);
+  setPrefs({ language: 'zh' });
+  await until(() => document.documentElement.lang !== 'en', 3000);
+  await sizeTo();
+  // Shown first, then opened by a second press.
+  const third = all('.hist-row.can').map(title).find((each) => each?.dataset['row'] !== undefined && document.querySelector<HTMLElement>(LOOK)?.dataset['of'] !== each.dataset['row']);
+  pressed(third);
+  await pause(300);
+  const only = present('.is-sessions');
+  pressed(third, 2);
+  await until(() => !present('.is-sessions'), 3000);
+  await step('sessions-look-opened', [['look-opened', () => only && getState().active === third?.dataset['row']]]);
+  if (getState().panels[getState().active]?.full === true) actions.toggleFull();
 }
 
 /** The window at its narrowest, on light, over a picture and in English. */
