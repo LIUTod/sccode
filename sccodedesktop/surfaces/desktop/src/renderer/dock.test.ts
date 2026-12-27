@@ -21,8 +21,8 @@ describe('a small window docked at the right (prototype 1.10)', () => {
   });
 
   it('only what is open in the session and looked at while talking may stand there', () => {
-    const tools: Tool[] = ['changes', 'turns', 'members', 'browser', 'terminal', 'files', 'budget', 'jobs', 'memory', 'grown', 'skills', 'tasks', 'usage', 'sessions', 'settings', 'projects'];
-    expect(tools.filter(docks)).toEqual(['changes', 'members', 'browser', 'terminal', 'files', 'jobs']);
+    const tools: Tool[] = ['changes', 'turns', 'members', 'browser', 'terminal', 'files', 'budget', 'jobs', 'memory', 'grown', 'skills', 'tasks', 'usage', 'sessions', 'settings', 'projects', 'aside'];
+    expect(tools.filter(docks)).toEqual(['changes', 'members', 'browser', 'terminal', 'files', 'jobs', 'aside']);
   });
 });
 
@@ -48,8 +48,8 @@ describe('several docked at the right (the person, 12-23)', () => {
     expect(openAt(putAt(at, { tool: 'changes', turn: 5 }))?.turn).toBe(5);
   });
 
-  it('only a page, a terminal and a file wait in the background: the changes and the members give way to the next one', () => {
-    expect((['changes', 'members', 'jobs', 'browser', 'terminal', 'files', 'turns', 'memory'] as Tool[]).filter(waits)).toEqual(['browser', 'terminal', 'files']);
+  it('only a page, a terminal, a file and the side question wait in the background: the changes and the members give way to the next one', () => {
+    expect((['changes', 'members', 'jobs', 'browser', 'terminal', 'files', 'turns', 'memory', 'aside'] as Tool[]).filter(waits)).toEqual(['browser', 'terminal', 'files', 'aside']);
     const changes = putAt(both, { tool: 'changes' });
     expect(putAt(changes, { tool: 'files' })).toEqual({ tools: [{ tool: 'browser' }, { tool: 'terminal' }, { tool: 'files' }], open: 'files' });
     expect(folded(changes)).toEqual({ ...both, open: undefined });

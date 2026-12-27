@@ -19,6 +19,7 @@ import { OUT, morph, reducedMotion } from './motion.ts';
 import { place, type MemoryPart } from './notes.ts';
 import { useWaits } from './rightmarks.ts';
 import { Settings, SettingsHead } from './settings.tsx';
+import { AsideNote, AsidePane } from './aside.tsx';
 import { actions, BENCH, getState, useStore, type Corner, type Panel, type SessionState, type Tool } from './store.ts';
 import { BrowserFollow, BrowserWindow } from './windows/browser.tsx';
 import { Budget } from './windows/budget.tsx';
@@ -54,6 +55,7 @@ export const TITLES: Readonly<Record<Tool, string>> = {
   grown: phrase('变更记录'),
   sessions: phrase('会话|tabs'),
   projects: phrase('项目'),
+  aside: phrase('顺便问'),
 };
 
 /** What a window holds: the same whether it floats, fills the page or is docked. */
@@ -106,6 +108,8 @@ function Held({ panel }: { readonly panel: Pick<Panel, 'tool' | 'turn'> }) {
       return <Jobs session={leadOf(session.id)} />;
     case 'files':
       return <Files key={session.id} session={session} />;
+    case 'aside':
+      return <AsidePane key={session.id} session={session.id} />;
     case 'budget':
       return <Budget key={session.id} session={session} />;
     default:
@@ -119,6 +123,7 @@ export function HeadExtra({ tool }: { readonly tool: Tool }) {
   if (tool === 'settings') return <SettingsHead />;
   if (tool === 'sessions') return <SessionsHead />;
   if (session === BENCH) return null;
+  if (tool === 'aside') return <AsideNote />;
   return tool === 'browser' ? <BrowserFollow session={session} /> : tool === 'terminal' ? <TerminalFollow session={session} /> : tool === 'files' ? <FilesHead session={session} /> : tool === 'changes' ? <ChangesHead session={session} /> : null;
 }
 

@@ -37,7 +37,7 @@ import { grouped, placedIn } from './tabgroups.ts';
 
 export type Line = Extract<Notice, { notice: 'fact' }>['line'];
 export type Mode = Extract<Request, { kind: 'mode' }>['mode'];
-export type Tool = 'changes' | 'turns' | 'members' | 'jobs' | 'browser' | 'terminal' | 'files' | 'budget' | 'skills' | 'memory' | 'tasks' | 'usage' | 'grown' | 'sessions' | 'projects' | 'settings';
+export type Tool = 'changes' | 'turns' | 'members' | 'jobs' | 'browser' | 'terminal' | 'files' | 'budget' | 'skills' | 'memory' | 'tasks' | 'usage' | 'grown' | 'sessions' | 'projects' | 'settings' | 'aside';
 export type Pick = 'model' | 'thinking' | 'mode';
 export type Corner = 'tl' | 'tr' | 'bl' | 'br';
 export const BENCH = 'bench';
@@ -159,6 +159,8 @@ export interface State {
   readonly corner: Corner;
   /** By tab: the windows docked at its right. */
   readonly docks: Readonly<Record<string, Side | undefined>>;
+  /** By tab: the side question's card is open over its input (`asides.ts`). What is a small window for the others is this card for it. */
+  readonly asideCards: Readonly<Record<string, boolean | undefined>>;
   /** By tab: the windows the person closed since they were last open. What is in them and at rest has no mark at the right. */
   readonly away: Readonly<Record<string, readonly Tool[] | undefined>>;
   /** The width docked windows were last given, and the tools last used docked: they open docked again. */
@@ -244,6 +246,7 @@ let state: State = {
   panels: {},
   corner: saved.corner ?? 'tr',
   docks: {},
+  asideCards: {},
   away: {},
   dockWidth: saved.dockWidth,
   docked: (saved.docked ?? []).filter(docks),
@@ -1048,6 +1051,18 @@ export const actions = {
     set({ pop: undefined, panels: { ...state.panels, [state.active]: next }, ...seen(state.active, tool) });
   },
 
+  /** The side question of a tab beside the conversation, on its card, or out of sight; `chosen`: the person put it there, and it opens there next time. */
+  placeAside(id: string, where: 'right' | 'card' | undefined, chosen = false): void {
+    const side = state.docks[id];
+    const open = state.panels[id];
+    set({
+      docks: { ...state.docks, [id]: where === 'right' ? putAt(side, { tool: 'aside' }) : takenFrom(side, 'aside') },
+      asideCards: { ...state.asideCards, [id]: where === 'card' ? true : undefined },
+      ...(open?.tool === 'aside' ? { panels: { ...state.panels, [id]: open.under } } : uncovered(id, 'aside')),
+      ...(chosen ? { docked: [...state.docked.filter((tool) => tool !== 'aside'), ...(where === 'right' ? (['aside'] as const) : [])] } : {}),
+    });
+  },
+
   /** Shows a tool in a session's page if it is not there yet: the way it was last used, beside the conversation or in its small window. */
   showTool(id: string, tool: Tool): void {
     const side = state.docks[id];
@@ -1076,7 +1091,9 @@ export const actions = {
 
   toggleFull(): void {
     const open = state.panels[state.active];
-    if (open !== undefined) set({ panels: { ...state.panels, [state.active]: { ...open, full: !open.full } } });
+    // It has no small window: made small, it is at the right again.
+    if (open?.tool === 'aside') actions.placeAside(state.active, 'right');
+    else if (open !== undefined) set({ panels: { ...state.panels, [state.active]: { ...open, full: !open.full } } });
   },
 
   /** The small window open goes to the right and stands open there; those there before it stay in the strip. */

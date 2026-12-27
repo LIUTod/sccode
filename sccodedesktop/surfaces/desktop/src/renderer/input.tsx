@@ -15,7 +15,7 @@ import type { Attachment } from '@sccode/session/protocol';
 
 import type { Card } from './answering.ts';
 import { COMMAND_ENTER, COMMAND_SHIFT_ENTER, lookAlong } from './approve.tsx';
-import { asides, useTalk } from './asides.ts';
+import { asides, goesRight, useOnCard } from './asides.ts';
 import { broughtBy, chosenOf, goingOf, isOfWords, letGo, pendingOf, Rail, type Pending } from './attach.tsx';
 import { bridge } from './bridge.ts';
 import { listsNow, runCommand, type Input } from './commands.ts';
@@ -374,6 +374,8 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
       write('');
       keepDraft(id, { quotes: undefined, pastes: undefined });
       void asides.ask(id, question);
+      // Shown at the right, what follows is written there.
+      if (goesRight(id)) setChip(undefined);
       // Its answer is read in the conversation.
       return to === undefined ? undefined : void actions.open(id);
     }
@@ -547,7 +549,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     } else if (to !== undefined) forThem(item, words, to);
     else runCommand(item, words, hands);
     // What opens something of its own has the focus there.
-    if (!['find', 'model', 'thinking', 'mode'].includes(item.of === undefined ? item.id : '')) input.current?.focus();
+    if (!['find', 'model', 'thinking', 'mode', ...(words === '' && goesRight(id) ? ['aside'] : [])].includes(item.of === undefined ? item.id : '')) input.current?.focus();
   };
   /** The same, for the sessions the words go to. */
   const forThem = (item: Fn, words: string, to: Others): void => {
@@ -618,7 +620,7 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
   const { id, goes, to, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, files, add, remove, menu, free, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, writing, setWriting, besideWords, onCard, tall, grow, look, write, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, choose, enterCommand } = now;
   const settings = useStore((state) => state.settings);
   const sendKeys = useSendKeys();
-  const talking = useTalk(id)?.open === true;
+  const talking = useOnCard(id);
   /** The open list's: there may be another input beside this one. */
   const listed = useId();
   /** The words opened over the window, and where the caret was. */

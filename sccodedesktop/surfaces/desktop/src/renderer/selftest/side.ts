@@ -4,6 +4,7 @@ import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { modelName } from '../switches.ts';
 import { aligned } from './aligned.ts';
+import { TITLES as RIGHT, walkRight } from './asideright.ts';
 import { approveAll, armed, box, chat, keyIn, pause, present, running, typeIn, until, type AreaWalk } from './kit.ts';
 
 const text = (selector: string): string => document.querySelector(selector)?.textContent ?? '';
@@ -70,6 +71,7 @@ export const walk: AreaWalk = {
     'side-queue': '⌘Enter：兩條消息排到本輪之後', 'side-queued': '兩條在輸入框上方', 'side-queue-edit': '取回一條改', 'side-queue-back': '回到了輸入框', 'side-queue-left': '列表裡少一條',
     'side-queue-sent': '本輪結束，排隊的消息自動發出', 'side-queue-gone': '列表清空', 'side-queue-said': '對話裡有這條消息', 'side-aside-apart': '順便問的問答不在對話裡',
     'side-kept': '順便問轉為會話：在新標籤中打開', 'side-kept-tab': '多了一個標籤', 'side-kept-words': '問答都在', 'side-kept-pages': '從主對話來的一行',
+    ...RIGHT,
     'side-approve-file': '修改文件：批准卡上是改動本身', 'side-diff': '增減的行都在', 'side-three-lines': '三條一條一行，第一條攤開，寫着 3 项', 'side-all-read': '三條的命令都讀得到', 'side-same-kind': '同類的可以一次批准', 'side-at-ends': '拒絕在左端，批准在右端',
     'side-approve-kept': '指着「本会话」：命令裡會被記住的那段有下劃線', 'side-kept-drawn': '只在指着時有',
     'side-approve-several': '同一步的三條命令一起等：都列出來',
@@ -237,8 +239,10 @@ export const walk: AreaWalk = {
     const opened = await until(() => getState().tabs.length === tabs + 1, 5000);
     await until(() => present('.msg.agent .md'), 5000);
     await step('side-kept', [['side-kept-foot', () => { const [before, last] = all('.chat [data-entry]').slice(-2); return last?.querySelector('.foot') !== null && before?.querySelector('.foot') === null; }], ['side-kept-tab', () => opened], ['side-kept-words', () => all('.msg.person').some((one) => (one.textContent ?? '').includes('现在等多久')) && all('.msg.person').some((one) => (one.textContent ?? '').includes('改成多少'))]]);
+    const apart = getState().active;
     actions.activate(first);
     await until(() => getState().active === first, 3000);
+    await walkRight(step, apart);
 
     // Approvals: files.
     await actions.send('side: change files');

@@ -7,16 +7,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
+import { asides } from './asides.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { addQuote, focusInput, keepDraft, leaveGoal, type Paste, type Quote } from './inputs.ts';
+import { addQuote, focusInput, type Paste, type Quote } from './inputs.ts';
 import { copiedIcon, copiedWords, copyText, useCopied } from './copying.tsx';
 import { usePassing } from './passing.ts';
 import { KeptPictures } from './pictures.tsx';
 import { answerOfKey } from './pieces.ts';
 import { handedName } from './requestnow.ts';
 import { elementSaid, placeSaid, type ElementSent } from './pointing.ts';
-import { getState, projectIn } from './store.ts';
 
 const linesOf = (text: string): number => text.replace(/\n$/, '').split('\n').length;
 
@@ -24,13 +24,11 @@ const linesOf = (text: string): number => text.replace(/\n$/, '').split('\n').le
 function Taking({ words, turn, session, aside, onDone }: { readonly words: () => string; readonly turn: number | undefined; readonly session: string; readonly aside: boolean; readonly onDone?: () => void }) {
   const { how, take } = useCopied();
   const quote = (askAside: boolean): void => {
-    // A question goes with what stood in the input before a goal that is being changed.
-    if (askAside) {
-      leaveGoal(session, projectIn(getState(), session) ?? '');
-      keepDraft(session, { chip: { kind: 'aside', name: '' } });
+    if (askAside) asides.quote(session, { text: words(), turn });
+    else {
+      addQuote(session, { text: words(), turn });
+      focusInput();
     }
-    addQuote(session, { text: words(), turn });
-    focusInput();
     onDone?.();
   };
   return (

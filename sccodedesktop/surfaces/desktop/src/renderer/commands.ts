@@ -7,7 +7,7 @@
 import { transcript } from '@sccode/session/transcript';
 
 import { projectOf } from './belongs.ts';
-import { asides } from './asides.ts';
+import { asides, goesRight } from './asides.ts';
 import { bridge } from './bridge.ts';
 import { showPart } from './extending.ts';
 import { openFind } from './findbar.tsx';
@@ -81,10 +81,12 @@ export function runCommand(item: Fn, words: string, input: Input): void {
     case 'goal':
       return value === undefined ? input.goal(words) : void actions.goalState(value === 'pause' ? 'paused' : value === 'resume' ? 'active' : 'ended', active);
     case 'aside':
+      // At the right it has a field of its own, and the input stays the conversation's.
+      if (goesRight(active)) return void (words === '' ? asides.show(active, true) : asides.ask(active, words));
       // The mark stays: what is written next follows the question, until it is taken away or the card closed.
       input.mark({ kind: 'aside', name: '' });
       if (words !== '') return void asides.ask(active, words);
-      return void asides.show(active, true);
+      return void asides.show(active);
     case 'remember':
     case 'schedule':
       return words === '' ? input.mark({ kind: id, name: '' }) : input.send(chipWords({ kind: id, name: '' }, words));

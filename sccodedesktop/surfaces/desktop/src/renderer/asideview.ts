@@ -1,6 +1,6 @@
 /**
- * A side question as its card shows it, from what the host tells of it: its record fact by fact, and
- * its words as they come. `asides.ts` keeps one for each session.
+ * A side question as the window shows it, from what the host tells of it: its record fact by fact, and
+ * its words as they come. `asides.ts` keeps those of each session.
  */
 
 import type { Notice } from '@sccode/session/protocol';
@@ -11,10 +11,9 @@ export type AsideNotice = Extract<Notice, { notice: 'aside' }>;
 type Line = NonNullable<AsideNotice['line']>;
 
 export interface Talk {
-  /** The host's name for it, once it is known. */
+  /** Its name in the window: the host's, or one of its own for one asked here, which the host names a moment later. */
+  readonly key: string;
   readonly id?: string | undefined;
-  /** The one before it: what is still told of that is not this one's. */
-  readonly past?: string | undefined;
   readonly lines: readonly Line[];
   readonly live: string;
   readonly thought: string;
@@ -23,10 +22,11 @@ export interface Talk {
   /** Why the last could not be asked at all, or that its record could not be written; until the next is asked. */
   readonly problem?: string | undefined;
   /** The service does not have it any more: the next question is one of its own. */
-  readonly gone?: boolean;
-  readonly open: boolean;
+  readonly gone?: boolean | undefined;
+  /** An answer ended while it was out of sight, and was not looked at since. */
+  readonly unseen?: boolean | undefined;
 }
-export const NO_TALK: Talk = { lines: [], live: '', thought: '', asked: [], open: true };
+export const NO_TALK: Talk = { key: '', lines: [], live: '', thought: '', asked: [] };
 
 /** What the record does not have yet, when it has these words: one question, or several told as one (`session/side.ts`). */
 function notYet(asked: readonly string[], text: string): readonly string[] {
@@ -34,20 +34,29 @@ function notYet(asked: readonly string[], text: string): readonly string[] {
   return asked.slice(1);
 }
 
+/**
+ * The question as its record has it, in the place of what was told of it: `asked` stays only what the record does not
+ * have. `lost`: why what still waits will not be asked any more; the service it waited in is gone.
+ */
+export function readAside(talk: Talk, record: readonly Line[], soFar: string, lost: string): Talk {
+  const said = (lines: readonly Line[]): readonly Line[] => lines.filter((line) => line.kind === 'said' && line.who === 'person');
+  const asked = said(record).slice(said(talk.lines).length).reduce((left, line) => (line.kind === 'said' ? notYet(left, line.text ?? '') : left), talk.asked);
+  return { ...talk, lines: record, live: soFar, thought: '', asked, problem: asked.length === 0 ? undefined : (talk.problem ?? lost), gone: undefined };
+}
+
 /** The question with one more thing told of it. */
 export function heardAside(talk: Talk, notice: AsideNotice): Talk {
-  if (talk.id === undefined ? notice.aside === talk.past || talk.asked.length === 0 : notice.aside !== talk.id) return talk;
-  const now = { ...talk, id: notice.aside };
+  if (notice.aside !== talk.id) return talk;
   const { line } = notice;
   if (line !== undefined) {
-    if (now.lines.some((had) => had.line === line.line)) return talk;
+    if (talk.lines.some((had) => had.line === line.line)) return talk;
     const spoken = line.kind === 'said' && line.who === 'agent';
-    return { ...now, lines: [...now.lines, line], ...(spoken || line.kind === 'turn-end' ? { live: '', thought: '' } : {}), ...(line.kind === 'said' && line.who === 'person' ? { asked: notYet(now.asked, line.text ?? '') } : {}), ...(line.kind === 'turn-start' ? { problem: undefined } : {}) };
+    return { ...talk, lines: [...talk.lines, line], ...(spoken || line.kind === 'turn-end' ? { live: '', thought: '' } : {}), ...(line.kind === 'said' && line.who === 'person' ? { asked: notYet(talk.asked, line.text ?? '') } : {}), ...(line.kind === 'turn-start' ? { problem: undefined } : {}) };
   }
-  if (notice.problem !== undefined) return { ...now, problem: notice.problem };
-  if (notice.live?.kind !== 'delta') return now;
+  if (notice.problem !== undefined) return { ...talk, problem: notice.problem };
+  if (notice.live?.kind !== 'delta') return talk;
   const { part } = notice.live;
-  return part.type === 'text' ? { ...now, live: now.live + part.text } : part.type === 'think' ? { ...now, thought: now.thought + part.text } : now;
+  return part.type === 'text' ? { ...talk, live: talk.live + part.text } : part.type === 'think' ? { ...talk, thought: talk.thought + part.text } : talk;
 }
 
 export interface AsideView {

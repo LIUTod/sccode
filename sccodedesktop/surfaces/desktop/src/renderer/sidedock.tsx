@@ -7,6 +7,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
+import { asides } from './asides.ts';
 import { DOCK_WIDTH, dockWidth, namesFit, openAt, roomToDock, type Docked, type Mark, type Side } from './dock.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
@@ -18,7 +19,7 @@ import { actions, BENCH, getState, useStore, type Tool } from './store.ts';
 import { terminals } from './terminals.ts';
 import { leadOf } from './work.ts';
 
-const ICONS: Partial<Record<Tool, IconName>> = { changes: 'diff', members: 'members', jobs: 'background', browser: 'browser', terminal: 'terminal', files: 'files' };
+const ICONS: Partial<Record<Tool, IconName>> = { changes: 'diff', members: 'members', jobs: 'background', browser: 'browser', terminal: 'terminal', files: 'files', aside: 'aside' };
 
 const page = (): number => document.querySelector<HTMLElement>('.page')?.offsetWidth ?? 0;
 
@@ -55,6 +56,7 @@ function Marks({ open: opened, active, marks }: { readonly open: Tool | undefine
     if (mark.page !== undefined && !mark.front) void deed(leadOf(active), { what: 'choose', page: mark.page });
     if (mark.terminal !== undefined && !mark.front) terminals.pick(active, mark.terminal);
     if (open) return;
+    if (mark.tool === 'aside') return void asides.show(active);
     if (getState().docked.includes(mark.tool) && roomToDock(page())) morph(() => actions.openDock(mark.tool));
     else morph(() => actions.showTool(active, mark.tool), `.side-strip [data-tool="${mark.tool}"]${mark.n === undefined ? '' : `[data-n="${String(mark.n)}"]`}`);
   };
@@ -118,18 +120,22 @@ export function SideDock() {
 function Column({ dock }: { readonly dock: Docked }) {
   const asked = useStore((state) => state.dockWidth);
   const box = useRef<HTMLElement>(null);
+  /** The side question goes back to its card, which is its small window. */
+  const ofAside = dock.tool === 'aside';
+  const undock = (forced: boolean): void => (ofAside ? asides.toCard(getState().active, forced) : forced ? actions.undock(true) : morph(() => actions.undock(), '.side-dock'));
+  const small = ofAside ? t('移到输入框上方') : t('恢复为小窗');
 
   // The page changing size: its width kept to what the page allows, and out of the way when there is no room.
   useEffect(() => {
     const around = box.current?.closest<HTMLElement>('.page');
     if (around === null || around === undefined) return;
     const fit = new ResizeObserver(() => {
-      if (!roomToDock(around.offsetWidth)) actions.undock(true);
+      if (!roomToDock(around.offsetWidth)) undock(true);
       else box.current?.style.setProperty('width', `${String(dockWidth(asked, around.offsetWidth))}px`);
     });
     fit.observe(around);
     return () => fit.disconnect();
-  }, [asked]);
+  }, [asked, ofAside]);
 
   const title = t(TITLES[dock.tool]);
 
@@ -165,7 +171,7 @@ function Column({ dock }: { readonly dock: Docked }) {
       <header className={`dock-head${dock.tool === 'changes' ? ' for-changes' : ''}`}>
         <span className="panel-title">{title}</span>
         <HeadExtra tool={dock.tool} />
-        <button type="button" className="icon" data-act="undock" aria-label={t('恢复为小窗')} title={t('恢复为小窗')} onClick={() => morph(() => actions.undock(), '.side-dock')}>
+        <button type="button" className="icon" data-act="undock" aria-label={small} title={small} onClick={() => undock(false)}>
           <Icon name="undock" />
         </button>
         <button type="button" className="icon" data-act="full" aria-label={t('放大')} title={t('放大')} onClick={() => morph(() => actions.growDock(), '.side-dock')}>

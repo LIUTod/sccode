@@ -5,6 +5,7 @@
 
 import { useMemo } from 'react';
 
+import { useNews } from './asides.ts';
 import { marksOf, speaks, waits, type Docked, type Held, type Mark, type Standing } from './dock.ts';
 import { useUnsaved } from './filedrafts.ts';
 import { useKept } from './kept.ts';
@@ -46,6 +47,8 @@ export function useMarks(placed: readonly Docked[], session: string, small?: Too
     const working = all.filter((one) => one.working).length;
     return `${String(all.length)} ${String(working)} ${state.questions.some((one) => one.session === session && one.member !== undefined) ? 'waiting' : working > 0 ? 'running' : ''}`;
   });
+  const news = useNews(session);
+  const card = useStore((state) => state.asideCards[session] === true);
   const jobs = work.use((now) => `${String(now.jobs[lead]?.length ?? 0)} ${String(now.jobs[lead]?.filter((job) => job.ended === undefined).length ?? 0)}`);
   return useMemo(() => {
     const [there, working, dot] = members.split(' ');
@@ -70,6 +73,8 @@ export function useMarks(placed: readonly Docked[], session: string, small?: Too
       ['members', dot === 'running' || dot === 'waiting'],
       ['jobs', running! > 0],
       ['files', unsaved !== ''],
+      // On its card it is in sight, where its marks are.
+      ['aside', news !== undefined && !card],
     ];
     // The file being read; where there is none, or it is saved, one that is not.
     const files = unsaved.split('\n');
@@ -83,10 +88,11 @@ export function useMarks(placed: readonly Docked[], session: string, small?: Too
         ...(changed === 0 ? {} : { changes: { count: changed } }),
         ...(there === '0' ? {} : { members: { count: Number(working), dot: dot === 'running' || dot === 'waiting' ? dot : undefined } }),
         ...(begun === 0 ? {} : { jobs: { count: running, dot: running! > 0 ? 'running' : undefined } }),
+        ...(news === undefined ? {} : { aside: { dot: news } }),
       },
     };
     return marksOf(placed, held, small);
-  }, [placed, small, away, shells, web, file, unsaved, changed, members, jobs, project]);
+  }, [placed, small, away, shells, web, file, unsaved, changed, members, jobs, project, news, card]);
 }
 
 /** Whether a window can be put in the background now: one that waits there, or whose members or commands are at work (`dock.ts`). */

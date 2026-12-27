@@ -17,14 +17,14 @@ const DOCK_MOST = 0.6;
  * looked at while one goes on talking. What is glanced at or pressed once (the turns, the budget) and what is about the
  * whole application (memory, skills, tasks, history, usage, settings, projects) stays a small window, or fills the page.
  */
-const AT_RIGHT: readonly Tool[] = ['browser', 'terminal', 'files', 'changes', 'members', 'jobs'];
+const AT_RIGHT: readonly Tool[] = ['browser', 'terminal', 'files', 'changes', 'members', 'jobs', 'aside'];
 export const docks = (tool: Tool): boolean => AT_RIGHT.includes(tool);
 /**
  * Which can be put in the background, into the strip: what is worth finding as it was left, a page,
- * a terminal, the file being read. Members and commands are there by themselves while they are at work, and only then.
+ * a terminal, the file being read, a side question. Members and commands are there by themselves while they are at work, and only then.
  * The changes are a list, one press away in the second row.
  */
-const WAITS: readonly Tool[] = ['browser', 'terminal', 'files'];
+const WAITS: readonly Tool[] = ['browser', 'terminal', 'files', 'aside'];
 export const waits = (tool: Tool): boolean => WAITS.includes(tool);
 
 /** Those about the whole app, not the session in front: larger, in the middle of the page (`styles/sections.css`). */

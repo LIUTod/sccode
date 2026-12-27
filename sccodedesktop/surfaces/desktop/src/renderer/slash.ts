@@ -64,7 +64,7 @@ interface Row extends Fn {
 
 const ROWS: readonly Row[] = [
   { id: 'goal', group: 'session', needs: 'session', command: 'goal', name: phrase('目标'), sound: 'mubiao mb', hint: phrase('设定任务和预算，逐轮执行直至完成'), how: 'type', icon: 'flag', takes: { what: phrase('要完成的任务') }, list: 'goal' },
-  { id: 'aside', group: 'session', needs: 'session', command: 'btw', also: ['side', 'aside', 'ask'], name: phrase('顺便问'), sound: 'shunbianwen sbw', hint: phrase('不进入对话，运行中也可提问；回答显示在输入框上方'), how: 'type', icon: 'aside', takes: { what: phrase('问题'), need: true } },
+  { id: 'aside', group: 'session', needs: 'session', command: 'btw', also: ['side', 'aside', 'ask'], name: phrase('顺便问'), sound: 'shunbianwen sbw', hint: phrase('不进入对话，运行中也可提问；回答显示在输入框上方或窗口右侧'), how: 'type', icon: 'aside', takes: { what: phrase('问题'), need: true } },
   { id: 'find', group: 'session', needs: 'open', command: 'find', also: ['search', 'grep'], name: phrase('查找本会话'), sound: 'chazhaobenhuihua czbhh cz', hint: phrase('在当前会话中查找文字，逐处跳转'), how: 'now', icon: 'search', takes: { what: phrase('要查找的文字') } },
   { id: 'compact', group: 'session', needs: 'turns', command: 'compact', also: ['summarize', 'compress'], name: phrase('压缩上下文'), sound: 'yasuoshangxiawen ysxsw yssxw ys', hint: phrase('用交接摘要代替此前的内容；完整记录保留'), how: 'now', icon: 'compress', takes: { what: phrase('要保留的内容') } },
   { id: 'run', group: 'session', needs: 'any', command: 'sh', also: ['bash', 'shell', 'exec', 'cmd'], name: phrase('运行命令'), sound: 'yunxingmingling yxml yx', hint: phrase('在项目文件夹中运行，不经过模型'), how: 'type', icon: 'terminal', side: '!', takes: { what: phrase('命令'), need: true } },

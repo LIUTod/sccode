@@ -143,7 +143,7 @@ export const walk: AreaWalk = {
     await sizeTo(640);
     await step('looks-stack-narrow', [['looks-queue-one', () => present('.queue') && !present('.queue-row')], ['looks-half', () => share() >= 0.45]]);
     await sizeTo();
-    asides.show(getState().active, false);
+    asides.closeCard(getState().active);
     actions.stop();
     await until(() => !running(), 20_000);
     click('.queue-head .link');

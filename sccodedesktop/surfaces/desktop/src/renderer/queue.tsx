@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Spoken } from '@sccode/session/spoken';
 
-import { useTalk } from './asides.ts';
+import { useOnCard } from './asides.ts';
 import { failure } from './client.ts';
 import { focusInput } from './inputs.ts';
 import { t } from './i18n.ts';
@@ -179,7 +179,7 @@ export function Queue({ session }: { readonly session: string }) {
     if (still.length < asked.length) press(session, (now) => now.filter((one) => still.includes(one) || !asked.includes(one)));
   }, [spoken, later, asked, session]);
 
-  const beside = useTalk(session)?.open === true;
+  const beside = useOnCard(session);
   /** As the person left it, for as long as what stands beside it does; otherwise by the room there is. */
   const [chosen, setChosen] = useState<boolean | undefined>();
   useEffect(() => setChosen(undefined), [beside]);

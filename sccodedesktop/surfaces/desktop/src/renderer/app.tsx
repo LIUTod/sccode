@@ -40,7 +40,7 @@ import { reducedMotion } from './motion.ts';
 import { RAIL_UPDATE, RailUpdate, UpdateCard, useNewVersion } from './newversion.tsx';
 import { Notices } from './notices.tsx';
 import type { At } from './floating.tsx';
-import { closeAside } from './aside.tsx';
+import { asides } from './asides.ts';
 import { isFind } from './commands.ts';
 import { closeFind, openFind } from './findbar.tsx';
 import { setInputHeight } from './inputheight.ts';
@@ -732,7 +732,7 @@ export function App() {
         const closed = lastEscape;
         lastEscape = performance.now();
         if (state.pop !== undefined) actions.setPop(undefined);
-        else if (closeFind(state.active) || closeAside(state.active)) event.preventDefault();
+        else if (closeFind(state.active) || asides.closeCard(state.active)) event.preventDefault();
         else if (state.panels[state.active] !== undefined) escapeSmallWindow();
         else if (cardShown() !== undefined) {
           // Something waits in the input: Escape says no to a key, skips a question.
