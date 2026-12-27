@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 
-import { extending } from '../extending.ts';
+import { beginWant, extending, type Part } from '../extending.ts';
 import { Confirm, Menu, type MenuItem } from '../floating.tsx';
 import { t } from '../i18n.ts';
 import { Icon, type IconName } from '../icons.tsx';
@@ -101,6 +101,39 @@ export function Head({ tile, name, words, dot, side, items = [], remove }: {
 
 /** From the one that is shown, where it has the window to itself, back to the list. */
 export const backToList = (): void => extending.set(({ part }) => ({ adding: false, ...(part === 'skills' ? { open: undefined } : { server: undefined }) }));
+
+/** One thing asked for in a line, with what does it at its end. */
+export function Ask({ name, label, value, go, primary = false, invalid = false, onChange, onGo }: {
+  readonly name: string;
+  readonly label: string;
+  readonly value: string;
+  /** The words of the button. */
+  readonly go: string;
+  readonly primary?: boolean;
+  readonly invalid?: boolean;
+  readonly onChange: (value: string) => void;
+  readonly onGo: () => void;
+}) {
+  return (
+    <form
+      className="ext-ask"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (value.trim() !== '') onGo();
+      }}
+    >
+      <input name={name} aria-label={label} placeholder={label} spellCheck={false} autoComplete="off" value={value} aria-invalid={invalid} onChange={(event) => onChange(event.target.value)} />
+      <button type="submit" className={`btn small ${primary ? 'primary' : 'quiet'}`} data-act={`go-${name}`} disabled={value.trim() === ''}>
+        {go}
+      </button>
+    </form>
+  );
+}
+/** What the agent is to write or to connect, in the person's words. */
+export function Want({ part, label }: { readonly part: Part; readonly label: string }) {
+  const want = extending.use((now) => now.want[part]);
+  return <Ask name="want" label={label} value={want} go={t('开始')} primary onChange={(value) => extending.set((now) => ({ want: { ...now.want, [part]: value } }))} onGo={() => void beginWant(part)} />;
+}
 
 /** What is known of one, a line each; what is not known is left out. */
 export function Facts({ rows }: { readonly rows: readonly (readonly [name: string, value: ReactNode] | undefined)[] }) {

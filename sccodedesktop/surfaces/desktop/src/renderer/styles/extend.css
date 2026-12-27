@@ -230,6 +230,17 @@
 .ext-gone .text { flex: 1; }
 .ext-gone .ext-sheet { opacity: 0.6; }
 
+/* What is asked for in a line; where a folder or an archive is dropped */
+.ext-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px 4px 16px; border-radius: var(--r-well); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--edge); }
+.ext-ask:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ext-ask:has(> [aria-invalid="true"]) { box-shadow: inset 0 0 0 1px var(--bad); }
+.ext-ask input { width: 100%; height: var(--h-m); padding: 0; border: 0; background: transparent; outline: none; color: var(--fg); font-size: 13px; }
+.ext-ask + p { margin-top: 8px; }
+.ext-drop { display: grid; justify-items: center; gap: 12px; padding: 24px 16px; border-radius: var(--r-well); border: 1.5px dashed color-mix(in srgb, var(--fg-3) 45%, transparent); text-align: center; transition: border-color var(--t-press) linear, background var(--t-press) linear; }
+.ext-drop.over { border-color: var(--accent); background: var(--sunk); }
+.ext-drop > svg { width: 22px; height: 22px; color: var(--fg-3); }
+.ext-drop > .ext-btns { justify-content: center; }
+
 /* A skill to be installed */
 .ext-card { display: grid; gap: 12px; min-width: 0; animation: swap var(--t-open) var(--ease-out); }
 .ext .card-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; }
@@ -259,13 +270,11 @@
 .ext .tick-box svg { width: 12px; height: 12px; }
 
 /* One server as it is written */
-.ext-add > .segmented { justify-self: start; }
+.ext-add .ext-bar { margin-bottom: 12px; }
 .ext-add .segmented button { height: 24px; padding: 0 12px; white-space: nowrap; }
 .ext-form { display: grid; gap: 16px; min-width: 0; }
 .ext .form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .ext .form-grid.two { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-.ext .form-grid.name-one { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); }
-.ext .form-grid.name-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr); }
 .ext .form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ext .field input.mono, .ext .key-in input { font-family: var(--mono); font-size: 13px; }
 .ext .field input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--bad); }
@@ -286,7 +295,7 @@
   .ext-two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
 }
 @container ext-main (max-width: 460px) {
-  .ext :is(.form-grid.name-one, .form-grid.name-two, .form-grid.three, .form-grid.two) { grid-template-columns: minmax(0, 1fr); }
+  .ext :is(.form-grid.three, .form-grid.two) { grid-template-columns: minmax(0, 1fr); }
 }
 /* Too narrow for both: the list, then the one that was pressed, with the way back */
 @container ext-room (max-width: 599px) {

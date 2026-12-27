@@ -19,35 +19,49 @@ import { causeOf } from '../problems.ts';
 import { keyNote, useShutIn } from '../shutin.ts';
 import { actions } from '../store.ts';
 import { Tick } from '../tick.tsx';
-import { Head, Tile } from './extendparts.tsx';
+import { Head, Tile, Want } from './extendparts.tsx';
 import { Tools } from './services.tsx';
 
-type How = 'command' | 'address' | 'paste';
+type How = 'form' | 'paste';
 
-/** One more server, on a page of its own. */
+/** One more server: connected by the agent, or written down here. What was written stays while the other way is looked at. */
 export function AddService({ shown, onDone }: { readonly shown: boolean; readonly onDone: () => void }) {
   const confined = extending.use((now) => now.services?.confined === true);
-  const [how, setHow] = useState<How>('command');
+  const [how, setHow] = useState<How>('form');
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (shown) box.current?.querySelector<HTMLElement>('.ext-form :is(input, textarea)')?.focus({ preventScroll: true });
+    if (shown) box.current?.querySelector('input')?.focus({ preventScroll: true });
   }, [shown]);
   return (
     <>
-    <Head tile={<Tile icon="plus" />} name={t('添加 MCP 服务')} words={t('MCP 服务为 Agent 接入其他工具和数据')} />
-    <div className="ext-page ext-add" ref={box}>
-      <Segmented
-        label={t('添加方式')}
-        options={[
-          { value: 'command', name: t('本地命令') },
-          { value: 'address', name: t('远程地址') },
-          { value: 'paste', name: t('粘贴配置') },
-        ]}
-        value={how}
-        onChange={setHow}
-      />
-      {how === 'paste' ? <Paste onDone={onDone} /> : <ServiceForm key={how} kind={how} confined={confined} onSave={(name, edit) => saveService(name, edit, true)} onDone={onDone} />}
-    </div>
+      <Head tile={<Tile icon="plus" />} name={t('添加 MCP 服务')} words={t('MCP 服务为 Agent 接入其他工具和数据')} />
+      <div className="ext-page ext-add" ref={box}>
+        <section>
+          <h4>{t('由 sccode 接入')}</h4>
+          <Want part="services" label={t('工具名称或文档链接')} />
+          <p className="quiet">{t('在新会话中查找、安装并测试，操作按权限设置请求批准。')}</p>
+        </section>
+        <section>
+          <div className="ext-bar">
+            <h4>{t('手动添加|mcp')}</h4>
+            <Segmented
+              label={t('添加方式')}
+              options={[
+                { value: 'form', name: t('填写') },
+                { value: 'paste', name: t('粘贴 JSON') },
+              ]}
+              value={how}
+              onChange={setHow}
+            />
+          </div>
+          <div hidden={how !== 'form'}>
+            <ServiceForm confined={confined} onSave={(name, edit) => saveService(name, edit, true)} onDone={onDone} />
+          </div>
+          <div hidden={how !== 'paste'}>
+            <Paste onDone={onDone} />
+          </div>
+        </section>
+      </div>
     </>
   );
 }
@@ -62,9 +76,7 @@ interface KeyField {
 }
 
 interface FormProps {
-  /** For a new one. */
-  readonly kind?: 'command' | 'address';
-  /** The one being changed. */
+  /** The one being changed; none: a new one. */
   readonly service?: ServiceView;
   readonly confined: boolean;
   /** Why it was not kept, in words. */
@@ -72,10 +84,11 @@ interface FormProps {
   readonly onDone: () => void;
 }
 
-export function ServiceForm({ kind, service, confined, onSave, onDone }: FormProps) {
-  const remote = service === undefined ? kind === 'address' : service.address !== undefined;
+export function ServiceForm({ service, confined, onSave, onDone }: FormProps) {
   const [name, setName] = useState(service?.name ?? '');
+  // A new one's command stands in one line with its arguments, as pages give it; the host takes it apart.
   const [first, setFirst] = useState(service?.address?.url ?? service?.command?.command ?? '');
+  const remote = service === undefined ? /^\s*https?:\/\//i.test(first) : service.address !== undefined;
   const [args, setArgs] = useState(service?.command?.args ?? '');
   const [cwd, setCwd] = useState(service?.command?.cwd ?? '');
   const [unconfined, setUnconfined] = useState(service?.command?.unconfined === true);
@@ -83,7 +96,7 @@ export function ServiceForm({ kind, service, confined, onSave, onDone }: FormPro
   const [gone, setGone] = useState<readonly string[]>([]);
   const [client, setClient] = useState({ id: service?.address?.client ?? '', secret: '', scope: service?.address?.scope ?? '' });
   const [events, setEvents] = useState(service?.address?.events === true);
-  const [more, setMore] = useState(service !== undefined && (cwd !== '' || client.id !== '' || client.scope !== '' || events));
+  const [more, setMore] = useState(service !== undefined && (cwd !== '' || unconfined || client.id !== '' || client.scope !== '' || events));
   const [busy, setBusy] = useState<'test' | 'save' | undefined>();
   const [said, setSaid] = useState<ServiceTested | string | undefined>();
   const live = useRef(true);
@@ -135,7 +148,7 @@ export function ServiceForm({ kind, service, confined, onSave, onDone }: FormPro
         if (!empty && busy === undefined) void save();
       }}
     >
-      <div className={`form-grid${service === undefined ? (remote ? ' name-one' : ' name-two') : remote ? '' : ' two'}`}>
+      <div className={`form-grid${service !== undefined && remote ? '' : ' two'}`}>
         {service === undefined ? (
           <label className="field">
             {t('名称')}
@@ -143,10 +156,10 @@ export function ServiceForm({ kind, service, confined, onSave, onDone }: FormPro
           </label>
         ) : null}
         <label className="field">
-          {remote ? t('地址') : t('命令')}
-          <input name="first" className="mono" value={first} spellCheck={false} placeholder={remote ? 'https://' : 'npx'} onChange={(event) => changing(setFirst)(event.target.value)} />
+          {service === undefined ? t('命令或地址') : remote ? t('地址') : t('命令')}
+          <input name="first" className="mono" value={first} spellCheck={false} placeholder={service === undefined ? t('npx -y example-server 或 https://') : remote ? 'https://' : 'npx'} onChange={(event) => changing(setFirst)(event.target.value)} />
         </label>
-        {remote ? null : (
+        {remote || service === undefined ? null : (
           <label className="field">
             {t('参数')}
             <input name="args" className="mono" value={args} spellCheck={false} placeholder="-y example-server" onChange={(event) => changing(setArgs)(event.target.value)} />
@@ -185,8 +198,10 @@ export function ServiceForm({ kind, service, confined, onSave, onDone }: FormPro
           <KeyNote />
         </div>
       )}
-      {remote ? null : (
+      {remote ? null : more ? (
         <Toggle name={t('不在沙箱中运行')} note={confined ? t('开启后，服务的进程可写入项目以外的位置。') : t('本机没有沙箱，所有服务都不受限制。')} on={unconfined} onChange={changing(setUnconfined)} />
+      ) : confined ? null : (
+        <p className="quiet">{t('本机没有沙箱，所有服务都不受限制。')}</p>
       )}
       {!more ? null : remote ? (
         <>
@@ -233,14 +248,14 @@ export function ServiceForm({ kind, service, confined, onSave, onDone }: FormPro
           {busy === 'test' ? t('停止') : t('测试连接')}
         </button>
         <button type="submit" className="btn primary small" data-act="save" disabled={empty || busy !== undefined}>
-          {busy === 'save' ? t('正在保存…') : service === undefined ? t('添加') : t('保存')}
+          {busy === 'save' ? t('正在保存…') : service === undefined ? t('添加并测试') : t('保存')}
         </button>
       </div>
     </form>
   );
 }
 
-const KeyNote = () => <p className="part-foot">{keyNote(useShutIn())}</p>;
+const KeyNote = () => <p className="quiet">{keyNote(useShutIn())}</p>;
 
 function Toggle({ name, note, on, onChange }: { readonly name: string; readonly note: string; readonly on: boolean; readonly onChange: (on: boolean) => void }) {
   return (

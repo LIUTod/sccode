@@ -28,5 +28,5 @@ it('says what one did and what became of it', () => {
   expect(harmTitle(back, versions(20).slice(0, 5))).toBe('脚本连续 3 轮出错，已恢复到之前的版本');
   expect(mendWords(back, versions(3))).toBe('技能 price-table：脚本连续 3 轮出错，已恢复到第 1 版。出错的是第 2 版。查明原因并修复。');
   expect(mendWords(skill({ harm }), versions(1))).toBe('技能 price-table：脚本连续 3 轮出错，已自动停用。查明原因并修复。');
-  expect(mendWords(skill({ problem: 'it has no description' }), [])).toMatch(/^技能 price-table 无法使用：.+[^。]。文件：\/home\/skills\/price-table\/SKILL\.md。查明原因并修复。$/);
+  expect(mendWords(skill({ problem: 'it has no description' }), [])).toBe('技能 price-table 无法使用：SKILL.md 中没有 description。查明原因并修复。');
 });

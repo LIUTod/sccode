@@ -2,7 +2,7 @@
 
 import { bridge } from '../bridge.ts';
 import { extending, keyOf, showPart } from '../extending.ts';
-import { setPrefs } from '../prefs.ts';
+import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { openSessions } from '../sessionsview.ts';
 import { approveAll, box, drawnOn, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, type AreaWalk } from './kit.ts';
@@ -76,6 +76,9 @@ export const walk: AreaWalk = {
     'extend-skill-off': '停用一個：整行變淡，寫「已停用」',
     'skill-off': '寫著已停用，宿主也這麼說', 'skill-useless': '壞的那個寫明原因，沒有開關', 'skill-handled': '交給 sccode 時前面的會話沒換，結束後可以打開那個會話，也可以再交一次', 'skill-where': '共用的那個寫著所在的文件夾',
     'skill-on': '再點一次，又在用',
+    'extend-skill-add': '添加技能：由 sccode 編寫、鏈接、從本機', 'add-ways': '焦點在第一個輸入框，空著不能開始',
+    'drop-here': '拖到這裡由這裡接，不是技能的說明原因，不落到輸入框',
+    'form-kinds': '填地址時是請求頭，填命令時是環境變量', 'paste-apart': '兩種方式各在各的',
     'extend-link': '從鏈接安裝：連不上，一句話說怎麼辦',
     'link-why': '原因在輸入框下面，地址還在',
     'extend-bring': '從文件夾安裝：裡面三個，壞的不能選，還沒有放入任何東西',
@@ -107,6 +110,7 @@ export const walk: AreaWalk = {
     'extend-wide': '放大：示例和信息並排', 'wide-beside': '兩樣在同一行', 'extend-wide-preset': '放大：預設的頁',
     'extend-allowed': '允許此服務的全部工具', 'allowed-shown': '標題是「已允许」，規則裡有它', 'allowed-back': '收回後又是「需要批准」',
     'extend-live': '正在調用：光沿著線走', 'live-shown': '寫著正在調用哪個工具', 'live-over': '停止後光也停了',
+    'extend-backed-light': '淺色，有壁紙：樹、鏈路、不可用的原因', 'extend-backed': '深色，有壁紙',
     'extend-unread': 'mcp.json 讀不出來', 'unread-shown': '寫明原因，不能添加',
     'extend-sign-in': '遠程服務要求登錄',
     'sign-in-asked': '寫著需要登錄，行裡有「登录」',
@@ -115,7 +119,7 @@ export const walk: AreaWalk = {
     'extend-edit': '編輯：保存過的密鑰只寫「已保存」，不顯示',
     'key-field-empty': '名字在，值是空的',
     'key-unseen': '整個頁面裡找不到密鑰',
-    'extend-form-left': '填到一半去看「技能」再回來', 'form-focus': '打開時焦點在名稱', 'form-there': '填的還在',
+    'extend-form-left': '填到一半去看「技能」再回來', 'form-focus': '打開時焦點在第一個輸入框', 'form-there': '填的還在',
     'extend-form': '添加：填好命令，先測試，寫出有幾個工具',
     'form-tried': '連接成功，還沒有加進清單',
     'form-added': '添加後回到清單，自己試過一次；再添加時表單是空的',
@@ -143,8 +147,8 @@ export const walk: AreaWalk = {
     'mcp-listed': '選中的一行寫著 MCP servers',
     'mcp-opened': '從技能分頁找過去，打開的是MCP 服務那一頁',
     'extend-slash-done': '回車後打開MCP 服務那一頁',
-    'extend-new': '新建（交給 Agent）：新會話，開頭的話已經在輸入框裡',
-    'new-draft': '新會話打開，輸入框裡是「新建一个技能，用途是：」，還沒有發出',
+    'extend-new': '由 sccode 編寫：新會話，寫下的用途已經發出',
+    'new-said': '新會話在前面，寫的那句在裡面，輸入框是空的',
   },
   async run({ step }) {
     actions.togglePanel('skills');
@@ -180,20 +184,30 @@ export const walk: AreaWalk = {
     click(`${SHOWN} .switch`);
     const on = await until(() => find(`${skill('dep-audit')}.off`) === null, 5000);
 
-    await addSkill('from-link');
-    await until(() => present('.ext-card input'), 3000);
-    setField('.ext-card input', 'https://nowhere.invalid/skills/review.zip');
+    click('.ext-side [data-act="add"]');
+    await until(() => present('.ext-drop'), 3000);
+    const wanted = document.activeElement === document.querySelector('.ext-ask [name="want"]');
+    await step('extend-skill-add', [['add-ways', () => wanted && all('.ext-ask').length === 2 && all('.ext-drop button').length === 2 && find<HTMLButtonElement>('[data-act="go-want"]')?.disabled === true]]);
+    // Dropped where skills are taken from: neither the window nor the input takes it.
+    const data = new DataTransfer();
+    data.items.add(new File(['x'], 'notes.txt'));
+    const dropped = (kind: string): void => void document.querySelector('.ext-drop')?.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data }));
+    dropped('dragenter');
+    dropped('dragover');
+    const over = await until(() => present('.ext-drop.over') && !present('.drop-veil'), 2000);
+    dropped('drop');
+    const refused = await until(() => !present('.ext-drop.over') && getState().problem?.what === '未能安装技能', 2000);
+    actions.fail('未能安装技能', undefined);
+    setField('.ext-ask [name="link"]', 'https://nowhere.invalid/skills/review.zip');
     await pause(100);
-    click('[data-act="look"]');
-    await until(() => present('.ext-card p.bad'), 40_000);
+    click('[data-act="go-link"]');
+    await until(() => present('.ext-from-link p.bad'), 40_000);
     await step('extend-link', [
       ['skill-on', () => on],
-      ['link-why', () => text('.ext-card p.bad').length > 0 && (find<HTMLInputElement>('.ext-card input')?.value ?? '').endsWith('review.zip')],
+      ['drop-here', () => over && refused && !present('.with-rail')],
+      ['link-why', () => text('.ext-from-link p.bad').length > 0 && (find<HTMLInputElement>('.ext-ask [name="link"]')?.value ?? '').endsWith('review.zip')],
     ]);
-    buttonIn('.ext-card', '取消')?.click();
-    await until(() => !present('.ext-card'), 3000);
-    click('.ext-side [data-act="add"]');
-    await until(() => !present('.ext-side [data-act="add"][aria-pressed="true"]') || present('[data-act="from-folder"]'), 3000);
+    setField('.ext-ask [name="link"]', '');
 
     await addSkill('from-folder');
     await until(() => present('.ext-card .picks'), 15_000);
@@ -361,10 +375,14 @@ export const walk: AreaWalk = {
     // A new one: the program that runs the window's own stand-in service is taken from one that is listed.
     const tracker = extending.get().services?.services.find((each) => each.name === 'tracker')?.command;
     await addService();
-    const inForm = document.activeElement === document.querySelector('.ext-add [name="name"]');
+    const inForm = document.activeElement === document.querySelector('.ext-add [name="want"]');
+    const its = `"${tracker?.command ?? ''}" ${tracker?.args ?? ''}`;
+    // An address is given headers, a command variables, as it is typed.
+    setField('.ext-add [name="first"]', 'https://board.invalid/mcp');
+    await pause(100);
+    const asAddress = text('.ext-add .ext-form').includes('请求头') && !text('.ext-add .ext-form').includes('环境变量');
     setField('.ext-add [name="name"]', 'board');
-    setField('.ext-add [name="first"]', tracker?.command ?? '');
-    setField('.ext-add [name="args"]', tracker?.args ?? '');
+    setField('.ext-add [name="first"]', its);
     // The other part looked at in between: what was written is still there.
     page('skills');
     await until(() => find('.ext-add')?.checkVisibility() !== true, 3000);
@@ -373,11 +391,10 @@ export const walk: AreaWalk = {
     await until(() => present('.ext-tree'), 3000);
     await addService();
     const shownAgain = await until(() => find('.ext-add')?.checkVisibility() === true, 3000);
-    await step('extend-form-left', [['form-focus', () => inForm], ['form-there', () => away && shownAgain && document.querySelector<HTMLInputElement>('.ext-add [name="name"]')?.value === 'board']]);
+    await step('extend-form-left', [['form-focus', () => inForm], ['form-kinds', () => asAddress && text('.ext-add .ext-form').includes('环境变量')], ['form-there', () => away && shownAgain && document.querySelector<HTMLInputElement>('.ext-add [name="name"]')?.value === 'board']]);
     if (document.querySelector<HTMLInputElement>('.ext-add [name="name"]')?.value !== 'board') {
       setField('.ext-add [name="name"]', 'board');
-      setField('.ext-add [name="first"]', tracker?.command ?? '');
-      setField('.ext-add [name="args"]', tracker?.args ?? '');
+      setField('.ext-add [name="first"]', its);
     }
     await pause(100);
     click('.ext-add [data-act="try"]');
@@ -389,15 +406,16 @@ export const walk: AreaWalk = {
     await addService();
     const fresh = document.querySelector<HTMLInputElement>('.ext-add [name="name"]')?.value === '';
 
-    buttonIn('.ext-add .segmented', '粘贴配置')?.click();
-    await until(() => present('.ext-add textarea'), 3000);
+    buttonIn('.ext-add .segmented', '粘贴 JSON')?.click();
+    await until(() => find('.ext-add textarea')?.checkVisibility() === true, 3000);
     setField('.ext-add textarea', JSON.stringify({ mcpServers: { calendar: { command: 'calendar-mcp', args: ['--stdio'], env: { CALENDAR_KEY: 'x' } }, docs: { url: 'https://docs.invalid/mcp' } } }, null, 2));
     await until(() => present('.ext-add .picks'), 5000);
     await step('extend-paste', [
       ['form-added', () => added && came && fresh],
+      ['paste-apart', () => find('.ext-add [name="name"]')?.checkVisibility() === false],
       ['paste-found', () => all('.ext-add .picks li').length === 2 && all('.ext-add .picks [aria-checked="true"]').length === 1],
     ]);
-    click('.ext-add [data-act="save"]');
+    all('.ext-add [data-act="save"]').find((one) => one.checkVisibility())?.click();
     const pasted = await until(() => present(service('calendar')), 8000);
     actions.togglePanel('skills');
     await until(() => !present('.panel'), 3000);
@@ -427,7 +445,7 @@ export const walk: AreaWalk = {
     const { services } = extending.get();
     extending.set({ services: { ...services!, services: [], problem: 'mcp.json is not valid JSON: Unexpected token } in JSON at position 214' } });
     await until(() => present(`${SHOWN} [data-act="hand-over"]`), 3000);
-    await step('extend-unread', [['live-over', () => quiet], ['unread-shown', () => text(`${SHOWN} h3`) === 'mcp.json' && find<HTMLButtonElement>('.ext-side [data-act="add"]')?.disabled === true]]);
+    await step('extend-unread', [['live-over', () => quiet], ['unread-shown', () => text(`${SHOWN} h3`) === 'mcp.json' && find('.ext-list [aria-current="true"]')?.dataset['pick'] === 'file' && !present('[data-preset]') && find<HTMLButtonElement>('.ext-side [data-act="add"]')?.disabled === true]]);
     extending.set({ services });
     actions.togglePanel('skills');
     await until(() => !present('.panel'), 3000);
@@ -461,6 +479,17 @@ export const walk: AreaWalk = {
     setPrefs({ theme: 'light' });
     await until(() => matchMedia('(prefers-color-scheme: light)').matches, 5000);
     await step('extend-light', [['project-yes', () => used && approved]]);
+    // Over a picture, in either theme: the tree, the chain and what is wrong with one.
+    await open(service('files-sync'));
+    setPrefs({ backLight: { ...NO_BACKING, kind: 'drawn', id: 'dusk' }, backDark: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
+    await pause(600);
+    await step('extend-backed-light', [['extend-fits', fits]]);
+    setPrefs({ theme: 'dark' });
+    await until(() => matchMedia('(prefers-color-scheme: dark)').matches, 5000);
+    await pause(300);
+    await step('extend-backed', [['extend-fits', fits]]);
+    setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING, theme: 'light' });
+    await until(() => matchMedia('(prefers-color-scheme: light)').matches, 5000);
     showPart('skills');
     extending.set({ open: undefined });
     await until(() => present(skill('dep-audit')), 3000);
@@ -505,10 +534,15 @@ export const walk: AreaWalk = {
     await until(() => present('.ext-list'), 8000);
     showPart('skills');
     const before = getState().active;
-    await addSkill('from-agent');
-    const begun = await until(() => getState().active !== before && box()?.value === '新建一个技能，用途是：', 8000);
-    await step('extend-new', [['new-draft', () => begun && !running()]]);
-    typeIn('');
+    click('.ext-side [data-act="add"]');
+    await until(() => present('.ext-ask [name="want"]'), 3000);
+    setField('.ext-ask [name="want"]', '整理会议纪要');
+    await pause(100);
+    click('[data-act="go-want"]');
+    click('[data-act="go-want"]');
+    const begun = await until(() => getState().active !== before && text('.chat').includes('新建一个技能，用途是：整理会议纪要'), 8000);
+    await until(() => !running(), 10_000);
+    await step('extend-new', [['new-said', () => begun && box()?.value === '' && extending.get().want.skills === '']]);
     if (getState().active === BENCH) await actions.newSession(bridge.selftestProject);
   },
 };

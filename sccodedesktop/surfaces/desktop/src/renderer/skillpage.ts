@@ -47,8 +47,8 @@ export function harmTitle({ harm }: SkillView, versions: readonly SkillVersionVi
 
 /** What the agent is told of one that does not work: which, and what is known. It looks up the rest itself. */
 export function mendWords(skill: SkillView, versions: readonly SkillVersionView[]): string {
-  const { name, problem, path } = skill;
-  if (problem !== undefined) return t('技能 {name} 无法使用：{why}。文件：{path}。查明原因并修复。', { name, why: skillProblem(problem).replace(/\p{P}$/u, ''), path });
+  const { name, problem } = skill;
+  if (problem !== undefined) return t('技能 {name} 无法使用：{why}。查明原因并修复。', { name, why: skillProblem(problem).replace(/\p{P}$/u, '') });
   const bad = numberOf(versions, skill.harm?.version);
   return t('技能 {name}：{what}。{bad}查明原因并修复。', { name, what: harmTitle(skill, versions), bad: bad === undefined || skill.harm?.former === undefined ? '' : t('出错的是第 {n} 版。', { n: bad }) });
 }

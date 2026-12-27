@@ -36,12 +36,15 @@ const titleOf = (service: ServiceView, preset: PresetView | undefined): string =
 const unconnected = (list: List): readonly PresetView[] => list.presets.filter((one) => one.as === undefined);
 
 type Shown = { readonly service: ServiceView } | { readonly preset: PresetView };
-/** What is shown: the one chosen, else the first there is. */
+/** What is chosen in the list where the file of the person's own cannot be read: no server has this key. */
+const FILE = 'mcp.json';
+/** What is shown: the one chosen, else the first there is; none where that file cannot be read. */
 function useShown(list: List | undefined): Shown | undefined {
   const server = extending.use((now) => now.server);
   if (list === undefined) return undefined;
   const service = list.services.find((one) => keyOf(one) === server);
   if (service !== undefined) return { service };
+  if (list.problem !== undefined) return undefined;
   const free = unconnected(list);
   const preset = free.find((one) => presetKey(one) === server);
   if (preset !== undefined) return { preset };
@@ -95,7 +98,8 @@ export function ServiceList() {
   const on = (one: Shown): boolean => !adding && shown !== undefined && ('service' in one ? 'service' in shown && shown.service === one.service : 'preset' in shown && shown.preset === one.preset);
   const rows = (services: readonly ServiceView[]): ReactNode => services.map((service) => <ServiceRow key={keyOf(service)} service={service} list={list} on={on({ service })} calls={calls[keyOf(service)]} />);
   const good = list.services.filter((one) => one.covered !== true && isUp(one) && one.tried?.ok !== false).length;
-  const free = unconnected(list);
+  // Nothing is added to a file that cannot be read.
+  const free = list.problem === undefined ? unconnected(list) : [];
   const problem = list.project === undefined ? undefined : projectProblem(list.project);
   return (
     <div className="ext-list" onKeyDown={byArrows}>
@@ -118,6 +122,7 @@ export function ServiceList() {
         {rows(theirs)}
       </ul>
       {problem === undefined ? null : <p className="ext-note bad">{problem}</p>}
+      {list.problem === undefined ? null : <Row on={!adding && shown === undefined} name={FILE} words={t('无法读取')} look="bad" tile={<Tile icon="plug" />} data={{ 'data-pick': 'file' }} onPick={() => extending.set({ server: FILE, adding: false })} />}
       {free.length === 0 ? null : (
         <div role="group" aria-label={t('预设')} data-group="presets">
           <Cap name={t('预设')} />
@@ -138,8 +143,7 @@ export function ServiceShown() {
   const shown = useShown(list);
   const calls = useCalls(list);
   if (list === undefined) return null;
-  if (list.problem !== undefined && !(shown !== undefined && 'service' in shown && shown.service.project === true)) return <Unread why={list.problem} />;
-  if (shown === undefined) return null;
+  if (shown === undefined) return list.problem === undefined ? null : <Unread why={list.problem} />;
   if ('preset' in shown) return <PresetPage key={shown.preset.id} preset={shown.preset} />;
   const key = keyOf(shown.service);
   return <ServicePage key={key} service={shown.service} list={list} calls={calls[key]} />;
@@ -150,10 +154,10 @@ function Unread({ why }: { readonly why: string }) {
   const cause = causeOf(why);
   return (
     <div className="ext-one">
-      <Head tile={<Tile icon="plug" />} name="mcp.json" words={t('其中的服务未启用')} dot="bad" />
+      <Head tile={<Tile icon="plug" />} name={FILE} words={t('其中的服务未启用')} dot="bad" />
       <div className="ext-page">
-        <Handled of="mcp.json" title={title} />
-        <Broken of="mcp.json" trouble={{ title, words: cause, lacks: [] }} words={t('sccode 的 mcp.json 无法读取：{why}。查明原因并修复，保留其中的服务。', { why: cause })} />
+        <Handled of={FILE} title={title} />
+        <Broken of={FILE} trouble={{ title, words: cause, lacks: [] }} words={t('sccode 的 mcp.json 无法读取：{why}。查明原因并修复，保留其中的服务。', { why: cause })} />
       </div>
     </div>
   );

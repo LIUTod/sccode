@@ -22,7 +22,6 @@ export const words: Readonly<Record<string, string>> = {
   'MCP 服务': 'MCP servers',
 
   // extending.ts
-  '新建一个技能，用途是：': 'Create a skill that does this: ',
   '登录 {name}': 'Sign in to {name}',
   '登录完成，可以关闭此页。': 'Signed in. This page can be closed.',
   '登录未完成，返回 sccode 重试。': 'Sign-in not completed. Return to sccode and retry.',
@@ -116,10 +115,7 @@ export const words: Readonly<Record<string, string>> = {
   '已恢复到之前的版本：{why}': 'Restored to the previous version · {why}',
   仅在指定名称时使用: 'Used only when named',
   'Agent 添加': 'Added by the agent',
-  手动添加: 'Added manually',
   '已安装|skill': 'Installed',
-  '从文件夹安装…': 'Install from a folder…',
-  '从链接安装…': 'Install from a link…',
   搜索技能: 'Search skills',
   '没有匹配的技能。': 'No matching skills.',
   '本机未安装 git，变更不会被记录，无法撤销。': ' git is not installed: changes are not recorded and cannot be undone.',
@@ -174,8 +170,6 @@ export const words: Readonly<Record<string, string>> = {
 
   // windows/services.tsx, windows/serviceform.tsx
   撤销批准: 'Revoke approval',
-  本地命令: 'Local command',
-  远程地址: 'Remote address',
   登录: 'Sign in',
   代码中调用: 'Called from code as',
   测试连接: 'Test connection',
@@ -183,7 +177,6 @@ export const words: Readonly<Record<string, string>> = {
   '服务的配置、密钥和登录信息将从本机删除，无法恢复。': 'The server’s settings, keys and sign-in will be deleted from this computer and cannot be restored.',
   '添加 MCP 服务': 'Add an MCP server',
   添加方式: 'Method',
-  粘贴配置: 'Paste',
   '例如：tracker': 'For example: tracker',
   地址: 'Address',
   命令: 'Command',
@@ -225,8 +218,6 @@ export const words: Readonly<Record<string, string>> = {
   // windows/skills.tsx, windows/services.tsx: the parts of the pages
   '添加服务': 'Add server',
   '添加技能': 'Add skill',
-  '从压缩包安装…': 'Install from an archive…',
-  '由 Agent 新建': 'New, written by the agent',
   '自动停用或恢复': 'Turned off or restored automatically',
   '脚本连续出错，或使用后撤销、停止、更正增多': 'Scripts failed repeatedly, or undos, stops and corrections increased with use',
   '用于所有项目': 'For all projects',
@@ -240,7 +231,7 @@ export const words: Readonly<Record<string, string>> = {
   '文件已更改，需重新批准。批准后，Agent 调用时启动以下命令或连接以下地址。': 'The file has changed and needs approval again. Once approved, these commands start and these addresses are reached when the agent calls them.',
 
   // servicechain.ts: how a server stands, in a few words
-  '找不到命令 {detail}': 'Command {detail} not found',
+  '找不到命令 {detail}': '{detail} not found',
   '工作目录不存在': 'Working folder does not exist',
   '进程已退出': 'The process ended',
   '启动超时': 'Took too long to start',
@@ -274,6 +265,7 @@ export const words: Readonly<Record<string, string>> = {
   '{n} 个，可恢复': '{n}, can be restored',
 
   // extending.ts, windows/services.tsx, windows/chain.tsx: a server, link by link, and what is wrong with it
+  'MCP 服务|link': 'MCP server',
   'MCP 服务的进程已退出。': 'The process of the MCP server ended.',
   '未能安装 {name}': 'Could not install {name}',
   '正在调用 {tool}': 'Calling {tool}',
@@ -344,10 +336,10 @@ export const words: Readonly<Record<string, string>> = {
   '{name} 示意图，可拖动旋转': 'Picture of {name}; drag to turn it',
 
   // skillpage.ts, windows/skill.tsx: the page of a skill
+  '技能 {name} 无法使用：{why}。查明原因并修复。': 'The skill {name} cannot be used: {why}. Find out why and fix it.',
   '{why}，已自动停用': '{why}; turned off automatically',
   '{why}，已恢复到之前的版本': '{why}; put back to the former version',
   '{why}，已恢复到第 {n} 版': '{why}; put back to version {n}',
-  '技能 {name} 无法使用：{why}。文件：{path}。查明原因并修复。': 'The skill {name} cannot be used: {why}. File: {path}. Find out why and fix it.',
   '技能 {name}：{what}。{bad}查明原因并修复。': 'The skill {name}: {what}. {bad}Find out why and fix it.',
   '出错的是第 {n} 版。': 'Version {n} is the one that failed. ',
   '技能无法使用': 'The skill cannot be used',
@@ -362,4 +354,25 @@ export const words: Readonly<Record<string, string>> = {
   '脚本': 'Scripts',
   '位置|skill': 'Location',
   '添加时间': 'Added',
+
+  // windows/install.tsx, windows/serviceform.tsx: adding a skill or a server
+  '手动添加|mcp': 'Add manually',
+  '新建一个技能，用途是：{want}': 'Create a skill for: {want}',
+  '接入一个 MCP 服务，完成后测试连接：{want}': 'Connect an MCP server, then test the connection: {want}',
+  '开始': 'Start',
+  '由 sccode 编写': 'Let sccode write it',
+  '技能的用途': 'What the skill is for',
+  '从本机安装': 'Install from this computer',
+  '将技能文件夹或 .zip、.skill 压缩包拖到此处': 'Drop a skill folder, or a .zip or .skill archive, here',
+  '选择文件夹…': 'Choose a folder…',
+  '选择压缩包…': 'Choose an archive…',
+  '拖入的内容不是文件夹，也不是 .zip 或 .skill 压缩包。': 'What was dropped is neither a folder nor a .zip or .skill archive.',
+  '由 sccode 接入': 'Let sccode connect it',
+  '工具名称或文档链接': 'Name of a tool, or a link to its documentation',
+  '在新会话中查找、安装并测试，操作按权限设置请求批准。': 'Found, installed and tested in a new session. Approval is asked for as the permissions say.',
+  '填写': 'Fill in',
+  '粘贴 JSON': 'Paste JSON',
+  '命令或地址': 'Command or address',
+  'npx -y example-server 或 https://': 'npx -y example-server or https://',
+  '添加并测试': 'Add and test',
 };

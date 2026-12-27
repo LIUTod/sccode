@@ -47,13 +47,15 @@ interface Extending {
   readonly server: string | undefined;
   /** What adds one is shown in their place. */
   readonly adding: boolean;
+  /** What the agent is to write or connect, half written: there again when something else was looked at in between. */
+  readonly want: Readonly<Record<Part, string>>;
   /** The person's rules, once read: which servers run without asking. */
   readonly rules: readonly Rule[] | undefined;
   /** The session the agent was last given each trouble in, by what it is of; empty while that one is being opened. */
   readonly mending: Readonly<Record<string, string>>;
 }
 
-export const extending = live<Extending>({ part: 'skills', project: undefined, skills: undefined, services: undefined, installing: undefined, open: undefined, server: undefined, adding: false, rules: undefined, mending: {} });
+export const extending = live<Extending>({ part: 'skills', project: undefined, skills: undefined, services: undefined, installing: undefined, open: undefined, server: undefined, adding: false, want: { skills: '', services: '' }, rules: undefined, mending: {} });
 export const showPart = (part: Part): void => extending.set({ part, adding: false });
 /** A server in the list: the person's own and the project's may have one name. */
 export const keyOf = (service: Pick<ServiceView, 'name' | 'project'>): string => `${service.project === true ? 'project' : 'own'}/${service.name}`;
@@ -82,7 +84,8 @@ async function askServices(): Promise<void> {
   const { project } = extending.get();
   const answer = await actions.ask({ kind: 'services', ...about() });
   if (extending.get().project !== project) return;
-  if ('serviceList' in answer) extending.set({ services: answer.serviceList });
+  // A service from before this version, still running, knows none beforehand.
+  if ('serviceList' in answer) extending.set({ services: { ...answer.serviceList, presets: (answer.serviceList.presets as ServiceList['presets'] | undefined) ?? [] } });
   else actions.fail(t('未能读取 MCP 服务'), failure(answer));
 }
 
@@ -218,9 +221,6 @@ export async function install(): Promise<void> {
   const one = extending.get().skills?.skills.find((skill) => answer.installed.includes(skill.folder));
   if (one !== undefined) extending.set(({ part, adding }) => (part === 'skills' && adding ? { adding: false, open: one.path } : {}));
 }
-/** One written by the agent: a new session, with the beginning of the words for it. */
-export const newSkill = (): Promise<void> => tryInSession(t('新建一个技能，用途是：'));
-
 // ---------- outside services
 
 const at = (service: ServiceView): { readonly name: string; readonly project?: string } => ({ name: service.name, ...(service.project === true ? about() : {}) });
@@ -308,6 +308,25 @@ export async function letWhole(name: string, on: boolean): Promise<void> {
 }
 
 // ---------- given to the agent
+
+/** Set while a session is being opened for it: pressed twice, one is opened. */
+let beginning = false;
+/** What the person wants is written, or connected, by the agent in a new session, and that one is gone to: it may have something to ask. */
+export async function beginWant(part: Part): Promise<void> {
+  const want = extending.get().want[part].trim();
+  if (want === '' || beginning || actions.lacksModel()) return;
+  beginning = true;
+  try {
+    const project = projectNow() ?? (await bridge.pickFolder());
+    if (project === undefined) return;
+    const session = await actions.begin(project, part === 'skills' ? t('新建一个技能，用途是：{want}', { want }) : t('接入一个 MCP 服务，完成后测试连接：{want}', { want }));
+    if (session === undefined) return;
+    extending.set((now) => ({ want: { ...now.want, [part]: '' } }));
+    await actions.open(session);
+  } finally {
+    beginning = false;
+  }
+}
 
 /** What is wrong with one is given to the agent, in a new session behind the one in front. */
 export async function handOverTo(key: string, words: string, project = projectNow()): Promise<void> {

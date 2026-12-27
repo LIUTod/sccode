@@ -131,7 +131,7 @@ export function chainOf(service: ServiceView, preset: PresetView | undefined, co
         : failed !== undefined && first === undefined
           ? { is: 'bad', words: shortWhy(failed) }
           : { is: 'rest', words: state === 'idle' ? t('未启动') : '' };
-  const server: Link = { id: 'server', name: t('MCP 服务'), glyph: 'plug', ...its };
+  const server: Link = { id: 'server', name: t('MCP 服务|link'), glyph: 'plug', ...its };
   /** Of the project's, the first link waits for the person. */
   const begins = (said: Said): Said => (service.covered === true ? nothing : state === 'asks' ? { is: 'wait', words: t('待批准') } : state === 'refused' ? { is: 'rest', words: t('已拒绝') } : still ? nothing : said);
 
