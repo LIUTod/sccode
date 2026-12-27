@@ -238,6 +238,58 @@ async function tables({ step }: Walk): Promise<void> {
   await sizeTo();
 }
 
+/** The menu of a file named in an answer: it keeps to the name as the answer grows and as it is scrolled, and is over once the name is out of sight. */
+async function fileMenu({ step }: Walk): Promise<void> {
+  say('回答：文件');
+  const link = (): HTMLElement | undefined => [...(all('.msg.agent').at(-1)?.querySelectorAll<HTMLElement>('.flink') ?? [])].find((one) => one.textContent === 'src/config.ts:1');
+  const menu = (): HTMLElement | null => one('.floating.menu');
+  const came = await until(() => link() !== undefined, 10_000);
+  const open = async (): Promise<number> => {
+    const at = link()?.getBoundingClientRect() ?? new DOMRect();
+    link()?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left + 20, clientY: at.bottom - 4 }));
+    await until(() => present('.floating.menu'), 3000);
+    return apart();
+  };
+  /** From the top of the name to the top of the menu, where it is laid out: it opens growing. */
+  const apart = (): number => (menu()?.offsetTop ?? Number.NaN) - (link()?.getBoundingClientRect().top ?? Number.NaN);
+  const linkTop = (): number => link()?.getBoundingClientRect().top ?? Number.NaN;
+  // While the answer grows, the view at its end: opened with room under the name, and looked at as each frame is made.
+  await until(() => atEnd() && linkTop() < 480, 10_000);
+  const first = await open();
+  const from = linkTop();
+  const frames: number[] = [];
+  let looking = true;
+  const look = (): void => {
+    if (!looking) return;
+    frames.push(apart());
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+  await until(() => from - linkTop() > 100 || !present('.floating.menu'), 5000);
+  looking = false;
+  const [wentUp, stayed, least, most] = [from - linkTop(), present('.floating.menu'), Math.min(...frames), Math.max(...frames)];
+  console.warn(`answer: the file's menu while the answer grew: ${came ? '' : 'no link, '}opened ${first.toFixed(0)} px from its name at ${from.toFixed(0)}, which went up ${wentUp.toFixed(0)}; ${least.toFixed(0)} to ${most.toFixed(0)} px in ${String(frames.length)} frames`);
+  press('Escape');
+  await ended();
+  // Scrolled by the person, a little, and then out of sight.
+  link()?.scrollIntoView({ block: 'center' });
+  await pause(300);
+  const [again, before] = [await open(), linkTop()];
+  chat()?.scrollBy({ top: 80 });
+  await pause(200);
+  const [scrolled, by] = [apart(), before - linkTop()];
+  console.warn(`answer: the file's menu while it was scrolled: ${again.toFixed(0)} px from its name, the name went ${by.toFixed(0)}, then ${scrolled.toFixed(0)} px`);
+  await step('answer-file-menu', [
+    ['answer-file-menu-grows', () => came && stayed && frames.length > 5 && wentUp > 40 && most - least <= 2],
+    ['answer-file-menu-scrolls', () => Math.abs(by) > 40 && Math.abs(scrolled - again) <= 2 && whole('.floating.menu')],
+  ]);
+  chat()?.scrollBy({ top: 2000 });
+  const gone = await until(() => !present('.floating.menu'), 1500);
+  await step('answer-file-menu-gone', [['answer-file-menu-over', () => gone]]);
+  press('Escape');
+  await until(() => !present('.floating.menu'), 2000);
+}
+
 /** A link the window opens nowhere: pressed, it says so, with the address to copy. */
 async function links({ step }: Walk): Promise<void> {
   say('回答：链接');
@@ -487,6 +539,7 @@ export const walk: AreaWalk = {
     'answer-words': '回答：腳註的號、數字列靠右、寬表右邊漸隱', 'answer-marks': '腳註按出現的次序編號', 'answer-numbers-right': '全是數字的列靠右，時間不算', 'answer-wide-fades': '只有寬表漸隱',
     'answer-notes': '點腳註：到末尾的說明', 'answer-note-seen': '說明在眼前，焦點在上面', 'answer-notes-two': '兩條說明在末尾', 'answer-note-back': '點 ↩ 回到正文',
     'answer-tables': '表格：整句話換行，不橫向滾動；短詞和數字一行', 'answer-tables-fit': '四張都不用橫向滾動', 'answer-short-whole': '短詞、數字和代碼不拆成兩行', 'answer-tables-light': '同一處，淺色、英文', 'answer-tables-narrow': '窗口 520 寬', 'answer-sentence-lines': '整句話的一格不窄於十二個字', 'answer-tables-narrow-dark': '同一處，深色、中文',
+    'answer-file-menu': '文件名的菜單：和文件名一起動', 'answer-file-menu-grows': '回答變長時，菜單和文件名的距離不變', 'answer-file-menu-scrolls': '人滾動時，菜單和文件名的距離不變', 'answer-file-menu-gone': '文件名滾出視野', 'answer-file-menu-over': '菜單關上',
     'answer-table-menu': '表格：複製為 Markdown、複製為 CSV、導出 CSV', 'answer-table-three': '三項', 'answer-menu-closed': 'Esc 關掉',
     'answer-code': '代碼塊：語言和文件名；diff 只有複製；折疊的內容打開', 'answer-fade-gone': '滾到頭不再漸隱', 'answer-diff-named': 'diff 寫著文件名，沒有換行按鈕', 'answer-details-open': '折疊的內容跨幾塊也在裡面',
     'answer-diagram': '流程圖：畫出來的和畫不出來的', 'answer-diagram-drawn': '畫出來了', 'answer-diagram-bad': '寫明原因，標出那一行',
@@ -511,6 +564,7 @@ export const walk: AreaWalk = {
     await actions.choose('mode', 'trust');
     await documents(walk);
     await tables(walk);
+    await fileMenu(walk);
     await links(walk);
     await picturesShown(walk);
     await following(walk);

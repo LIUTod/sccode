@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { placed, type Room } from './floatplace.ts';
+import { moved, placed, type Room } from './floatplace.ts';
 
 const page: Room = { left: 0, top: 0, right: 1000, bottom: 860 };
 /** A small window at the right, as wide as they are. */
@@ -46,5 +46,11 @@ describe('what opens over something', () => {
   it('at the pointer: from there down and right, over it when there is no room under it', () => {
     expect(placed({ from: { left: 300, top: 300, right: 300, bottom: 300 }, size: { width: 208, height: 260 }, room: page, pointer: true })).toEqual({ x: 300, y: 300 });
     expect(placed({ from: { left: 960, top: 800, right: 960, bottom: 800 }, size: { width: 208, height: 260 }, room: page, pointer: true })).toEqual({ x: 784, y: 540 });
+  });
+  it('goes as far as what it is about has gone, and stays on the page', () => {
+    const menu = { x: 300, y: 300, size: { width: 208, height: 260 }, room: page };
+    expect(moved({ ...menu, by: { x: 0, y: -80 } })).toEqual({ x: 300, y: 220 });
+    expect(moved({ ...menu, by: { x: 0, y: -400 } })).toEqual({ x: 300, y: 8 });
+    expect(moved({ ...menu, by: { x: 600, y: 400 } })).toEqual({ x: 784, y: 592 });
   });
 });

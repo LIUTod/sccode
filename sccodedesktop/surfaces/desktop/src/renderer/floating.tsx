@@ -7,12 +7,12 @@
 
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
-import { placed, type Room } from './floatplace.ts';
+import { moved, placed, type Room } from './floatplace.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 
-/** Where it opens: at the pointer, or under an element. */
-export type At = { readonly x: number; readonly y: number } | Element;
+/** Where it opens: at the pointer (`of`: on what), or under an element. */
+export type At = { readonly x: number; readonly y: number; readonly of?: Element } | Element;
 
 interface Props {
   readonly at: At;
@@ -52,6 +52,11 @@ export function Floating({ at, onClose, className, role, label, first, onKeyDown
     // Narrower than it is wide: as wide as the window lets it.
     if (its !== undefined) element.style.maxWidth = `${String(its.right - its.left - 16)}px`;
     if (!element.matches(':popover-open')) element.showPopover();
+    let [left, top] = [0, 0];
+    const move = (to: { readonly x: number; readonly y: number }): void => {
+      element.style.left = `${String(to.x)}px`;
+      element.style.top = `${String(to.y)}px`;
+    };
     const put = (): void => {
       const { offsetWidth: width, offsetHeight: height } = element;
       // A window lower than the question itself holds none of it: then the page does.
@@ -59,8 +64,8 @@ export function Floating({ at, onClose, className, role, label, first, onKeyDown
       const pointer = !(at instanceof Element);
       const from: Room = pointer ? { left: at.x, top: at.y, right: at.x, bottom: at.y } : at.getBoundingClientRect();
       const { x, y } = placed({ from, size: { width, height }, room, pointer, begin, beside });
-      element.style.left = `${String(x)}px`;
-      element.style.top = `${String(y)}px`;
+      [left, top] = [x, y];
+      move({ x, y });
       // It grows out of what it is about.
       const out = pointer ? from.left : beside ? x : (from.left + from.right) / 2;
       element.style.setProperty('--from-x', `${String(Math.round(Math.max(0, Math.min(width, out - x))))}px`);
@@ -72,9 +77,22 @@ export function Floating({ at, onClose, className, role, label, first, onKeyDown
     element.querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
     const away = (): void => onClose();
     window.addEventListener('resize', away);
+    // A menu goes along with what it is about as that is scrolled, and is over once that is out of the view.
+    const about = role !== 'menu' ? undefined : at instanceof Element ? at : at.of;
+    const begun = about?.getBoundingClientRect();
+    const along = ({ target }: Event): void => {
+      if (about === undefined || begun === undefined || !(target instanceof Element) || !target.contains(about)) return;
+      const [now, view] = [about.getBoundingClientRect(), target.getBoundingClientRect()];
+      // Not drawn just now, as a button that shows only under the pointer: nothing to go along with.
+      if (now.width === 0) return;
+      if (now.bottom <= view.top || now.top >= view.bottom || now.right <= view.left || now.left >= view.right) onClose();
+      else move(moved({ x: left, y: top, by: { x: now.left - begun.left, y: now.top - begun.top }, size: { width: element.offsetWidth, height: element.offsetHeight }, room: PAGE() }));
+    };
+    window.addEventListener('scroll', along, { capture: true, passive: true });
     return () => {
       grows?.disconnect();
       window.removeEventListener('resize', away);
+      window.removeEventListener('scroll', along, { capture: true });
       // Gone while the focus was in it: it goes back to the row, unless something else has taken it.
       const now = document.activeElement;
       if (back.current instanceof HTMLElement && back.current.isConnected && (now === document.body || now === null || element.contains(now))) back.current.focus({ preventScroll: true });

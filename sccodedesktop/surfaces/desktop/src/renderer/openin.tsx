@@ -133,7 +133,7 @@ export function useOpenMenu(of: (event: MouseEvent) => FileAt | undefined, first
       event.preventDefault();
       event.stopPropagation();
       // By the key for it there is no pointer: under the name itself.
-      setOpen({ at: event.clientX === 0 && event.clientY === 0 ? (event.target as Element) : { x: event.clientX, y: event.clientY }, file });
+      setOpen({ at: event.clientX === 0 && event.clientY === 0 ? (event.target as Element) : { x: event.clientX, y: event.clientY, of: event.target as Element }, file });
     },
     // Beside the page, not in the name: a name may stand in a button or a paragraph, which hold no menu.
     menu:

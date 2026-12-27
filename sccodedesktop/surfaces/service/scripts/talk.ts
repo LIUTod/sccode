@@ -52,6 +52,7 @@ const SEVERAL = { tool: 'ask', args: { question: '本次发布包含哪些内容
 export const script: Script = (_request, kit) => {
   if (kit.last.includes('回答：文档')) return kit.say(DOCUMENT);
   if (kit.last.includes('回答：表格')) return kit.say(TABLES);
+  if (kit.last.includes('回答：文件')) return kit.say(['超时的设置在 `src/config.ts:1`。', ...Array.from({ length: 40 }, (_, n) => `${String(n + 1)}. 刷新令牌的请求没有设超时，上游变慢时一直等待。`)].join('\n\n'));
   if (kit.last.includes('回答：图片')) return kit.say(PICTURES);
   if (kit.last.includes('回答：链接')) return kit.say('接口由平台组维护：[platform@example.com](mailto:platform@example.com)，说明在[这里](https://example.com/api)。');
   if (kit.last.includes('回答：很长'))
