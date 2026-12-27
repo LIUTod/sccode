@@ -381,7 +381,8 @@ export const walk: AreaWalk = {
     setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING });
     for (const width of [480, 380]) {
       await sizeTo(width);
-      await step(`memory-${String(width)}`, [['docked-fits', fits], ['notes-aligned', () => aligned('.panel')]]);
+      // Where a note is from is running text here: it ends where it wraps.
+      await step(`memory-${String(width)}`, [['docked-fits', fits], ['notes-aligned', () => aligned('.panel', ['“来自「'])]]);
     }
     await sizeTo();
     setPrefs({ theme: 'dark' });

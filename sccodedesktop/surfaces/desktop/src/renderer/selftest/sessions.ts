@@ -841,7 +841,8 @@ async function looking(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
   await pause(300);
   await step('sessions-look', [
     ['look-shown', () => said() === oneName && words(`${LOOK} .look-said`) !== '' && getState().sessions[one] === undefined && present('.is-sessions .places') && all('.hist-row').length > 3],
-    ['look-aligned', () => aligned('.panel')],
+    // Each by itself: the one is scrolled, the other is not.
+    ['look-aligned', () => aligned('.ses-list') && aligned(LOOK)],
     ['look-fits', inside],
   ]);
   pressed(title(all('.hist-row.can').find((each) => title(each)?.dataset['row'] === other)));
