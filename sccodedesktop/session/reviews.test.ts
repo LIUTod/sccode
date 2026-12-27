@@ -175,6 +175,28 @@ describe('looking back over sessions gone quiet', () => {
     expect(await until(() => looks.length >= 1)).toBe(true);
   });
 
+  it('turned off while a session is looked at: that look keeps nothing; turned on again, the session is looked at anew', async () => {
+    let answer: ((value: Answer) => void) | undefined;
+    const { clock, looks, ask, until, beats, send, notes } = await world((_, signal) => {
+      if (looks.length > 1) return say(NOTE);
+      return new Promise<Answer>((done) => {
+        answer = done;
+        signal.addEventListener('abort', () => done({ said: [], calls: [], cost: {}, finish: 'stopped' }));
+      });
+    });
+    await send('I only work in the evening, so plan for that.');
+    clock.now += 11 * MINUTE;
+    await until(() => answer !== undefined);
+    await ask({ kind: 'memory-settings', keep: false });
+    answer!(say(NOTE));
+    await beats();
+    expect(notes()).toBe('');
+    expect(looks).toHaveLength(1);
+    await ask({ kind: 'memory-settings', keep: true });
+    expect(await until(() => notes() !== '')).toBe(true);
+    expect(looks).toHaveLength(2);
+  });
+
   it('a model that does not answer is asked again a day later, not before', async () => {
     const { clock, looks, until, beats, send, notes } = await world(() => (looks.length === 1 ? { failure: 'other', message: 'down', transient: true } : say(NOTE)));
     await send('I only work in the evening, so plan for that.');

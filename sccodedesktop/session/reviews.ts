@@ -38,6 +38,8 @@ export interface ReviewsSetup {
 export interface Reviews {
   heard(session: Session, event: SessionEvent): void;
   beat(now: Date): Promise<void>;
+  /** The person turned it off: the look under way keeps nothing, and its session is looked at when it is on again. */
+  off(): void;
   close(): Promise<void>;
 }
 
@@ -118,6 +120,11 @@ export function openReviews(setup: ReviewsSetup): Reviews {
       looking = { session: next[0], stop, done };
       await done;
       looking = undefined;
+    },
+    off() {
+      if (looking === undefined) return;
+      looking.stop.abort();
+      if (!setup.running(looking.session)) due.set(looking.session, setup.now().getTime());
     },
     async close() {
       looking?.stop.abort();

@@ -127,6 +127,7 @@ export function memory(parts: HostParts): HostArea<Requests, Answers> {
           const { keep, look } = request;
           const change = { ...(keep === undefined ? {} : { keep }), ...(look === undefined ? {} : { look }) };
           const { memory } = Object.keys(change).length === 0 ? readSettings(parts.home) : changeSettings(parts.home, { memory: change });
+          if (keep === false) reviews.off();
           return { memorySettings: { keep: memory?.keep !== false, look: memory?.look !== false } };
         } catch (error) {
           return { memorySettings: { keep: false, look: false, problem: error instanceof Error ? error.message : String(error) } };
