@@ -189,9 +189,12 @@ export const walk: AreaWalk = {
       const minutes = all('.st-hours time').map((one) => Number(one.textContent?.split(':')[0]) * 60 + Number(one.textContent?.split(':')[1]));
       if (marks.length < 2) return false;
       const middle = (at: number): number => (marks[at]!.left + marks[at]!.right) / 2;
-      const each = (middle(1) - middle(0)) / (minutes[1]! - minutes[0]!);
+      const each = (middle(1) - middle(0)) / ((minutes[1]! - minutes[0]! + 24 * 60) % (24 * 60));
       const at = new Date(turnOf(steps));
-      const due = Math.max(wide.left, middle(0) + (at.getHours() * 60 + at.getMinutes() + at.getSeconds() / 60 - minutes[0]!) * each);
+      // The hours may go over midnight.
+      const day = 24 * 60;
+      const since = (((at.getHours() * 60 + at.getMinutes() - minutes[0]! + day / 2) % day) + day) % day - day / 2;
+      const due = Math.max(wide.left, middle(0) + (since + at.getSeconds() / 60) * each);
       return Math.abs(lies() - due) < 3;
     })();
     await step('stage-cells', [
@@ -425,7 +428,8 @@ export const walk: AreaWalk = {
     const least = places().every((one) => getState().summaries.every((its) => places().includes(its.id) || its.archived !== undefined || (its.last?.at ?? '') <= endOf(one)));
     // One of another area may wait for the person: it stands there instead, and nothing of this is seen.
     const resting = headIs() === 'over';
-    const firstUnread = places().find((one) => present(`${card(one)} .dot.unread`));
+    // By its name: one that was stopped has a dot of the same look in front of it.
+    const firstUnread = places().find((one) => present(`${card(one)} .st-name .dot.unread`));
     await step('stage-rest', [
       ['rest-last', () => !resting || (places().length >= 2 && places().length <= 5 && lined && least)],
       ['rest-open', () => !resting || (opened().join() === (firstUnread ?? places()[0]) && present('.st-open :is(.st-came, .st-files, [data-act="look"])'))],

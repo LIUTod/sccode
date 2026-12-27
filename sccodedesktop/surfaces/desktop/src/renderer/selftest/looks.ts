@@ -305,7 +305,8 @@ export const walk: AreaWalk = {
     await pause(400);
     const nightly = (): HTMLElement[] => all('.ses .title').filter((each) => (each.textContent ?? '').includes('夜间测试'));
     await step('looks-runs', [['looks-window-hard', () => hard], ['looks-runs-one', () => nightly().length === 1]]);
-    nightly()[0]?.click();
+    // Left open by a walk before this one, it is not closed.
+    if (nightly()[0]?.getAttribute('aria-expanded') === 'false') nightly()[0]?.click();
     await pause(400);
     await step('looks-runs-open', [['looks-runs-all', () => present('.panel') && all('.hist-row.run').length >= getState().summaries.filter((each) => each.title === '夜间测试').length]]);
     closeSmallWindow();

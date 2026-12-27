@@ -9,7 +9,7 @@ import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { approveAll, atEnd, chat, keyIn, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
+import { approveAll, armed, atEnd, chat, keyIn, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const rect = (selector: string): DOMRect => document.querySelector<HTMLElement>(selector)?.getBoundingClientRect() ?? new DOMRect();
@@ -167,6 +167,7 @@ export const walk: AreaWalk = {
     await actions.choose('mode', 'careful');
     await actions.send('side: clean up');
     await until(() => present('.capsule .ask .cmd'), 10_000);
+    await armed();
     keyIn('Escape');
     await until(() => present('.capsule.danger .ask .warn'), 10_000);
     actions.activate(BENCH);
@@ -177,6 +178,7 @@ export const walk: AreaWalk = {
     await step('wall-bench-waits-light', [words]);
     actions.activate(reading);
     await until(() => present('.capsule.danger .ask .warn'), 4000);
+    await armed();
     keyIn('Escape');
     await until(() => !running(), 20_000);
 

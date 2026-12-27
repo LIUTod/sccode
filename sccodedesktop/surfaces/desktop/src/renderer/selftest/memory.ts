@@ -1,6 +1,7 @@
 /** The self-test's part of one area: what it knows: notes, finding earlier sessions, keeping by itself (`selftest-seed/memory.mjs`). */
 
 import { bridge } from '../bridge.ts';
+import { newsOf } from '../noted.tsx';
 import { notes, place } from '../notes.ts';
 import { showMemory, toggleSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs } from '../prefs.ts';
@@ -128,6 +129,8 @@ export const walk: AreaWalk = {
     'keep-there': '兩處是同一個設定，改一處另一處跟著',
   },
   async run({ step, failed }) {
+    // Not known yet as a session is opened, it waits for the one opened next: on a busy computer the answer takes a while.
+    await until(() => newsOf(''), 15_000);
     await actions.newSession(bridge.selftestProject);
     await until(() => getState().active !== BENCH);
     /** The notes in their files, as the host reads them. */
@@ -338,6 +341,12 @@ export const walk: AreaWalk = {
     await until(() => text('[data-act="tidy"]').includes('正在整理'), 2000);
     const waits = seen('[data-act="tidy"]').every((one) => (one as HTMLButtonElement).disabled);
     await until(() => notes.get().busy === undefined, 15_000);
+    // A note kept by itself just then is not written over: that is said, and it is asked for once more.
+    if (upkeep().includes('整理期间笔记有变更')) {
+      click('[data-act="tidy"]');
+      await until(() => notes.get().busy !== undefined, 2000);
+      await until(() => notes.get().busy === undefined, 15_000);
+    }
     if (!waits || !upkeep().includes('合并 1 条')) console.warn(`memory: tidying ${waits ? 'waited for' : 'not seen to wait'}, ${String(notes.get().busy)}, then: ${upkeep()}`);
     await step('memory-tidying', [
       ['tidied-back', () => undone],
