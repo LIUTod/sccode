@@ -3,6 +3,7 @@
 // FAKE_DELAY=<ms> answers the handshake late FAKE_BROKEN=<words> ends at once, saying them on stderr
 // FAKE_BROKEN_HEX=<bytes> the same, in bytes that need not be UTF-8
 // FAKE_SAYS=<words> how it says it is used FAKE_LOUD=<words> said on stderr as it starts, which it does all the same
+// FAKE_WRONG=<words> what the tool `wrong` says went wrong, SHOP_TOKEN in the place of `$KEY`
 // FAKE_IDS=text gives a request's id back as text
 // FAKE_TOOLS=blender the two of a preset FAKE_TOOLS=alike two whose names have no letter in them that code writes FAKE_TOOLS=few three plain tools only
 // FAKE_TOOLS=hold one that answers once there is a file `go` in the notes' folder FAKE_NOTES=<folder> where it writes what it was told to stop
@@ -121,7 +122,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
           ],
         });
       case 'wrong':
-        return answer({ isError: true, ...text('no such project') });
+        return answer({ isError: true, ...text((env.FAKE_WRONG ?? 'no such project').replaceAll('$KEY', env.SHOP_TOKEN ?? '')) });
       case 'wide': {
         // Sent in two pieces, the first ending inside a character.
         const whole = Buffer.from(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: text('中文'.repeat(120000)) })}\n`);

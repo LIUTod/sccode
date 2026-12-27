@@ -19,7 +19,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Home } from './home.ts';
-import { BadSettings, readJson } from './json.ts';
+import { BadSettings, readJson, whyNoJson } from './json.ts';
 import { renameOver } from './over.ts';
 import { writeSecret } from './secret.ts';
 
@@ -240,8 +240,9 @@ export function projectServices(folders: readonly string[], home?: Home): Projec
     return { path, hash: '', services: {}, problems: {}, problem: `${path} cannot be read: ${(error as Error).message}` };
   }
   const hash = createHash('sha256').update(bytes).digest('hex');
+  const text = bytes.toString('utf8').replace(/^\uFEFF/, '');
   try {
-    const read = servicesFrom(JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')) as unknown);
+    const read = servicesFrom(JSON.parse(text) as unknown);
     if (read === undefined) return { path, hash, services: {}, problems: {}, problem: `${path} needs "mcpServers": { "<name>": { "command": … } }` };
     const off = new Set(home === undefined ? [] : (approvals(home).projects[path]?.off ?? []));
     const services = Object.fromEntries(
@@ -253,7 +254,7 @@ export function projectServices(folders: readonly string[], home?: Home): Projec
     );
     return { path, hash, services, problems: read.problems };
   } catch (error) {
-    return { path, hash, services: {}, problems: {}, problem: `${path} is not valid JSON: ${(error as Error).message}` };
+    return { path, hash, services: {}, problems: {}, problem: `${path} is not valid JSON: ${whyNoJson(text, error)}` };
   }
 }
 

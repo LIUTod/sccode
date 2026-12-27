@@ -261,7 +261,9 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
   /** What the life now, or the last one, printed. */
   let printed: () => string = () => '';
   const clean = withoutKeys(settings, setup.isKey);
-  const said = (): string => clean(stripVTControlCharacters(printed())).trim();
+  const said = (): string => stripVTControlCharacters(printed()).trim();
+  /** Every text in an answer without them. */
+  const cleaned = <T>(value: T): T => (typeof value === 'string' ? clean(value) : Array.isArray(value) ? value.map(cleaned) : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, cleaned(one)])) : value) as T;
   let closed = false;
   /** It is to end once nothing is under way, and who is told then. */
   let retired: (() => void) | undefined;
@@ -315,7 +317,7 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
     // some keep nothing in one that others can write in, as new folders are on many a Linux.
     for (const path of writes) mkdirSync(path, { recursive: true, mode: 0o700 });
     const { confine } = setup;
-    return overStdio({ command: settings.command, args: settings.args, env, cwd: settings.cwd === undefined ? setup.cwd : resolve(setup.cwd, settings.cwd), confine: settings.unconfined === true || confine === undefined ? undefined : (argv) => confine(argv, writes) }, ended, told, setup.printed);
+    return overStdio({ command: settings.command, args: settings.args, env, cwd: settings.cwd === undefined ? setup.cwd : resolve(setup.cwd, settings.cwd), confine: settings.unconfined === true || confine === undefined ? undefined : (argv) => confine(argv, writes), clean }, ended, told, setup.printed);
   };
 
   const listed = async (wire: Wire): Promise<readonly Hand[]> => {
@@ -468,6 +470,8 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
           if (error.kind === 'slow') return { ok: false, text: `${name} gave ${message.replace('no answer', `no answer to ${tool.name}`)}; it was told to stop.` };
           return { ok: false, text: error.kind === 'starting' ? `Not called: ${message}` : whyOf(error).text };
         }
+        // What went wrong is often said with the whole of a refused request. What a tool gives otherwise is left as it is: a file it read may be written again.
+        if (result.isError === true) result = cleaned(result);
         const words: string[] = [];
         const kept: string[] = [];
         const pictures: Part[] = [];

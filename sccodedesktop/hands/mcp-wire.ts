@@ -222,7 +222,13 @@ export interface StdioSettings {
   readonly cwd: string;
   /** Shuts the process in. */
   readonly confine?: ((argv: readonly string[]) => string[]) | undefined;
+  /** Takes the keys it was given out of what it prints. */
+  readonly clean?: (text: string) => string;
 }
+
+/** How much of the end of what a program prints is told; twice that is kept, so that a key in it is whole, or cut away. */
+const TOLD = 4000;
+const endOf = (text: string): string => (text.length <= 2 * TOLD ? text : text.slice(-2 * TOLD).replace(/^\S{1,4000}/, ''));
 
 /** A process, over its stdin and stdout. `ended` when it ends by itself; `told` what it says unasked. */
 export function overStdio(settings: StdioSettings, ended: (trouble: Trouble) => void, told: (method: string) => void, printed?: () => void): Wire {
@@ -270,10 +276,12 @@ export function overStdio(settings: StdioSettings, ended: (trouble: Trouble) => 
     end();
   });
   child.stderr?.on('data', (chunk: Buffer) => {
-    stderr = (stderr + err.write(chunk)).slice(-4000);
+    stderr = endOf(stderr + err.write(chunk));
     printed?.();
   });
   child.stdin?.on('error', () => {});
+  // Without its keys before anything of it is cut off: a piece of one is not told for one.
+  const said = (): string => (settings.clean?.(stderr) ?? stderr).slice(-TOLD);
   let gone = false;
   const broken = (trouble: Trouble): void => {
     if (gone) return;
@@ -282,7 +290,7 @@ export function overStdio(settings: StdioSettings, ended: (trouble: Trouble) => 
     if (!closing) ended(trouble);
   };
   const over = (how: string, kind: TroubleKind = 'ended'): void => {
-    const words = lastWords(stderr);
+    const words = lastWords(said());
     broken(new Trouble(kind, `${how}${words === '' ? '' : ` (${words})`}`, words === '' ? how : words));
   };
   /** Asked to end by its stdin closing, as the protocol has it, and by its signal; then ended. */
@@ -307,7 +315,7 @@ export function overStdio(settings: StdioSettings, ended: (trouble: Trouble) => 
       if (child.stdin?.writable === true) child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method, ...(params === undefined ? {} : { params }) })}\n`);
     },
     agreed: () => undefined,
-    said: () => stderr,
+    said,
     close() {
       if (closing || gone) return;
       closing = true;

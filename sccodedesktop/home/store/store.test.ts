@@ -435,6 +435,21 @@ describe('model settings', () => {
     };
     expect(() => readModels(join(dir, 'none.json'))).toThrow(BadSettings);
     expect(() => readModels(write('{'))).toThrow(/is not valid JSON/);
+    // Where, and not what stands there: that may be a key, and the model is told too.
+    const key = ['sk', 'live', '0123456789'].join('-');
+    const why = (text: string): string => {
+      try {
+        readModels(write(text));
+      } catch (error) {
+        return (error as Error).message.replace(/^.* is not valid JSON: /, '');
+      }
+      return 'read';
+    };
+    expect(why(`{\n  "models": { },\n  "keys": { "TOKEN": ${key}" }\n}\n`)).toBe("Unexpected token 's' (line 3 column 22)");
+    expect(why(`{ "a": ${key}" }${' '.repeat(40)}`)).toBe("Unexpected token 's' (line 1 column 8)");
+    expect(why(`{ "models": { "one": "${key}" } } ${key}`)).toMatch(/^Unexpected non-whitespace character after JSON at position \d+ \(line 1 column \d+\)$/);
+    expect(why(`{"x": ${key}}`)).toMatch(/^Unexpected token 's'/);
+    expect(why('undefined')).not.toContain('undefined');
     expect(() => readModels(write('{"models":{"x":{"model":"m"}}}'))).toThrow(/"x" needs "protocol" and "model"/);
     expect(() => readModels(write('{"models":{"x":{"protocol":"p","model":"m","window":-1}}}'))).toThrow(/window must be a positive number/);
     expect(() => readModels(write('{"default":"y","models":{"x":{"protocol":"p","model":"m"}}}'))).toThrow(/the default "y" is not one of its models/);

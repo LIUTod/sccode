@@ -272,6 +272,25 @@ describe('what a service says of itself', () => {
     expect(broken.server.why()?.detail).toBe('error: the key ••• is refused');
   });
 
+  it('what a tool says went wrong is without the keys the service was given: many give what a refused request was, address and all', async () => {
+    const key = ['sk', 'live', '0123456789abcdefghij'].join('-');
+    const { tool } = setup('trust', true, {}, { SHOP_TOKEN: key, FAKE_WRONG: JSON.stringify({ why: `401 for url 'https://shop.example/v1?api_key=$KEY'` }) });
+    const { ctx } = context();
+    const said = await (await tool('wrong')).run({}, ctx);
+    expect(said).toMatchObject({ ok: false, text: expect.stringContaining(JSON.stringify({ why: "401 for url 'https://shop.example/v1?api_key=•••'" })) as unknown, data: { why: "401 for url 'https://shop.example/v1?api_key=•••'" } });
+  });
+
+  it('nor is a piece of one in what its program printed, wherever that is cut', async () => {
+    const key = ['sk', 'live', '0123456789abcdefghijABCDEFGHIJ'].join('-');
+    const pieces = Array.from({ length: key.length - 7 }, (_, at) => key.slice(at, at + 8));
+    for (const words of [`${`Error: the request was refused. ${'config '.repeat(35)}`.slice(0, 280)}${key} was not taken`, `using ${key} ${'x'.repeat(3970)}`, `${`refused: ${key}\n`.repeat(400)}the end`]) {
+      const { server } = setup('ask', false, {}, { SHOP_TOKEN: key, FAKE_BROKEN: words });
+      await server.tools();
+      const told = [server.said(), server.why()!.text, server.why()!.detail].join('\n');
+      expect([told.length > 300, pieces.filter((piece) => told.includes(piece))]).toEqual([true, []]);
+    }
+  });
+
   it('a key is told by its variable’s name, by its form, and by where it stands in an address; other words stay', () => {
     const drawn = ['a1b2c3d4e5', 'f6a7b8c9d0', 'e1f2'].join('');
     const isKey = (word: string): boolean => word.startsWith('zz-');
