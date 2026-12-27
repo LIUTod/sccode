@@ -30,13 +30,13 @@ afterAll(() => {
 });
 
 /** `answer`: what the person says; `nobody`, when there is no one to ask. */
-function setup(answer: boolean | 'nobody' = true, mode: Mode = 'ask') {
+function setup(answer: boolean | 'nobody' = true, mode: Mode = 'ask', more: Readonly<Record<string, string>> = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-servicehands-')));
   made.push(root);
   const project = join(root, 'shop');
   mkdirSync(join(project, '.git'), { recursive: true });
   const home = openHome(join(root, '.sccode'), '');
-  const env = { ...process.env, HOME: join(root, 'person'), USERPROFILE: join(root, 'person'), TRACKER_KEY: 'k-1234567' };
+  const env = { ...process.env, HOME: join(root, 'person'), USERPROFILE: join(root, 'person'), TRACKER_KEY: 'k-1234567', XDG_DATA_HOME: '', XDG_CONFIG_HOME: '', ...more };
   const connections = openConnections({ home, confinement: notShutIn, now: () => new Date('2026-12-27T01:00:00Z'), folders: foldersTo, running: () => [], changed: () => undefined, env });
   opened.push(connections);
   const asked: Asking[] = [];
@@ -203,10 +203,21 @@ describe('the presets', () => {
 
   it('connected by name: kept as recorded, its version fixed', async () => {
     const { home, connections } = setup();
-    expect(connections.preset('blender')).toBe('blender');
-    expect(readServices(home).services['blender']).toEqual(PRESETS[0]!.settings);
-    expect(() => connections.preset('blender')).toThrow();
+    expect(await connections.preset('blender')).toBe('blender');
+    expect(readServices(home).services['blender']).toMatchObject({ args: PRESETS[0]!.settings.args, preset: 'blender' });
+    await expect(connections.preset('blender')).rejects.toThrow();
     for (const { settings } of PRESETS) expect(settings.args!.join(' ')).toMatch(/@[0-9a-f]{40}#|==\d+\.\d+\.\d+/);
+  });
+
+  it.skipIf(process.platform === 'win32')('the folders one writes in are where this computer has them, and said as they are', async () => {
+    const { home, connections } = setup(true, 'ask', { XDG_DATA_HOME: '/data/of mine', XDG_CONFIG_HOME: '' });
+    await connections.preset('godot');
+    const { writes } = readServices(home).services['godot'] as { readonly writes: readonly string[] };
+    expect(writes).toEqual(['/data/of mine/uv', process.platform === 'darwin' ? '~/Library/Application Support/godot-ai' : '~/.config/godot-ai']);
+    const plain = setup(false);
+    await plain.call('add', { preset: 'blender' });
+    expect(plain.asked[0]!.why).toContain('writes in ~/.local/share/uv)');
+    expect(plain.asked[0]!.why).not.toContain('from the environment');
   });
 
   it('a program is seen where it usually is, or on the PATH', () => {

@@ -20,7 +20,7 @@ import {
 import { commandPath, connectServer, endTogether, lockOf, openedTo, personsEnvironment, placesFor, programMissed, ruling, signIn, SignInTrouble, signOut, START_MS, unfenced, withoutKeys, type Confinement, type Environment, type Offer, type Server, type SignInKind, type TroubleKind, type Why } from '@sccode/hands';
 
 import { holdsKey } from './notes.ts';
-import { PRESETS, presetOf, seenAt, type Preset } from './presets.ts';
+import { PRESETS, presetOf, seenAt, settingsOf, type Preset } from './presets.ts';
 import { keysOf, namedInCode, projectServiceName, whatItStarts, type ServiceNow } from './services.ts';
 
 /** Why it is not there: the kind of trouble, its settings that cannot be used, or a sign-in that came to nothing. */
@@ -231,7 +231,9 @@ export interface Connections {
   paste(text: string, names: readonly string[], replace: boolean): void;
   save(name: string, service: ServiceEdit, add: boolean): void;
   /** Keeps one known beforehand, by its own name when none is given; the name it has then. */
-  preset(id: string, name?: string): string;
+  preset(id: string, name?: string): Promise<string>;
+  /** What one known beforehand is connected with on this computer. */
+  settingsOf(preset: Preset): Promise<ServiceSettings>;
   /** One of the person's as it is kept, for what is to be changed in it: its keys go nowhere but into its settings. */
   kept(name: string): ServiceSettings | undefined;
   remove(name: string): Promise<void>;
@@ -516,12 +518,14 @@ export function openConnections(setup: ConnectSetup): Connections {
       changeService(home, name, { ...settled(service, before), ...(before?.off === true ? { off: true } : {}) });
       forget(keyOf(name, undefined));
     },
-    preset(id, name = id) {
+    settingsOf: async (preset) => settingsOf(preset, await environment()),
+    async preset(id, name = id) {
       const preset = presetOf(id);
       if (preset === undefined) throw new ServiceRefused('gone', id);
+      const settings = settingsOf(preset, await environment());
       if (!NAME.test(name)) throw new ServiceRefused('name', name);
       if (ownServices().services[name] !== undefined) throw new ServiceRefused('there', name);
-      changeService(home, name, preset.settings);
+      changeService(home, name, settings);
       forget(keyOf(name, undefined));
       return name;
     },

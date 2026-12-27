@@ -232,10 +232,10 @@ export function serviceHands({ connections, project, lock, again }: ServiceHands
       if (preset !== undefined && ANY.some((field) => given[field] !== undefined)) return { ok: false, text: 'Not connected: a preset has its own command. service.change changes it afterwards.' };
       const edit = preset === undefined ? edited(given, undefined) : undefined;
       if (edit !== undefined && 'command' in edit && edit.command.trim() === '') return { ok: false, text: 'Not connected: give a preset, a command or a url.' };
-      const no = await asked('adds', startsIn(name, preset?.settings ?? asSettings(edit!, given, undefined)), 'Not connected', ctx);
+      const no = await asked('adds', startsIn(name, preset === undefined ? asSettings(edit!, given, undefined) : await connections.settingsOf(preset)), 'Not connected', ctx);
       if (no !== undefined) return no;
       try {
-        if (preset !== undefined) connections.preset(preset.id, name);
+        if (preset !== undefined) await connections.preset(preset.id, name);
         else connections.save(name, edit!, true);
       } catch (error) {
         return { ok: false, text: `Not connected: ${refusedSaid(error)}` };

@@ -302,8 +302,9 @@ export function connectServer(name: string, settings: ServerSettings, setup: Mcp
     }
     const env = { ...(setup.env ?? (await personsEnvironment())), ...(settings.env ?? {}) };
     const writes = (settings.writes ?? []).map((path) => resolve(setup.cwd, fromHome(path, env)));
-    // Made before it starts: a folder that is not there cannot be opened to what is shut in (Linux).
-    for (const path of writes) mkdirSync(path, { recursive: true });
+    // Made before it starts: a folder that is not there cannot be opened to what is shut in (Linux). For the person alone:
+    // some keep nothing in one that others can write in, as new folders are on many a Linux.
+    for (const path of writes) mkdirSync(path, { recursive: true, mode: 0o700 });
     const { confine } = setup;
     return overStdio({ command: settings.command, args: settings.args, env, cwd: settings.cwd === undefined ? setup.cwd : resolve(setup.cwd, settings.cwd), confine: settings.unconfined === true || confine === undefined ? undefined : (argv) => confine(argv, writes) }, ended, told, setup.printed);
   };

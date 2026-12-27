@@ -147,7 +147,7 @@ export function extend(parts: HostParts): HostArea<Requests, Answers> {
         case 'service-save':
           return refusing(async () => (services.save(request.name, request.service, request.add === true), {}));
         case 'service-preset':
-          return refusing(async () => (services.preset(request.preset), {}));
+          return refusing(async () => (await services.preset(request.preset), {}));
         case 'service-remove':
           await services.remove(request.name);
           return {};

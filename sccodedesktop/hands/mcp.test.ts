@@ -1,7 +1,7 @@
 /** Outside services: a real server process over stdio, or HTTP, its tools as library entries, under the lock. */
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -242,6 +242,19 @@ describe('the folders a service writes in', () => {
     const none = setup('ask', false, { confine, env });
     await none.server.tools();
     expect(wrapped[1]).toEqual([]);
+  });
+
+  it.skipIf(process.platform === 'win32')('made for the person alone, where new folders are the group’s too: some keep nothing in one others can write in', async () => {
+    const at = mkdtempSync(join(tmpdir(), 'sccode-mcp-user-'));
+    made.push(at);
+    const before = process.umask(0o002);
+    try {
+      const { server } = setup('ask', false, { confine: (argv) => [...argv], env: { ...process.env, HOME: at } }, {}, { command: process.execPath, args: [FAKE], env: { FAKE_NOTES: at }, writes: ['~/.config/its own'] });
+      expect((await server.tools()).length).toBeGreaterThan(0);
+    } finally {
+      process.umask(before);
+    }
+    for (const folder of ['.config', '.config/its own']) expect((statSync(join(at, folder)).mode & 0o777).toString(8)).toBe('700');
   });
 });
 

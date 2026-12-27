@@ -8,7 +8,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { ServiceSettings } from '@sccode/home/store';
+import { expandService, type ServiceSettings } from '@sccode/home/store';
 import { commandPath, type Environment } from '@sccode/hands';
 
 export interface Preset {
@@ -21,6 +21,7 @@ export interface Preset {
   readonly license: string;
   /** Where its source is. */
   readonly page: string;
+  /** Its folders by the variables that say where such are on this computer: filled in when it is connected (`settingsOf`). */
   readonly settings: Extract<ServiceSettings, { readonly command: string }>;
   /** Commands it is started with or brought by, looked for on the PATH; `page`: where each comes from. */
   readonly needs: readonly { readonly command: string; readonly name: string; readonly page: string }[];
@@ -35,10 +36,10 @@ export interface Preset {
 }
 
 /** Where uv keeps the Python it brings, when this computer has none that will do. */
-const UV_OWN: readonly string[] = process.platform === 'win32' ? ['~/AppData/Roaming/uv'] : ['~/.local/share/uv'];
+const UV_OWN: readonly string[] = process.platform === 'win32' ? ['${APPDATA:-~/AppData/Roaming}/uv'] : ['${XDG_DATA_HOME:-~/.local/share}/uv'];
 const UV = { command: 'uvx', name: 'uv', page: 'https://docs.astral.sh/uv/' };
 
-const GODOT_KEEPS: Readonly<Partial<Record<NodeJS.Platform, string>>> = { darwin: '~/Library/Application Support/godot-ai', win32: '~/AppData/Local/godot-ai' };
+const GODOT_KEEPS: Readonly<Partial<Record<NodeJS.Platform, string>>> = { darwin: '~/Library/Application Support/godot-ai', win32: '${LOCALAPPDATA:-~/AppData/Local}/godot-ai' };
 
 export const PRESETS: readonly Preset[] = [
   {
@@ -78,7 +79,7 @@ export const PRESETS: readonly Preset[] = [
       args: ['--from', 'godot-ai==4.6.6', 'godot-ai', 'attach', '--disable-telemetry'],
       // Nothing is told of how it is used, and no newer version of what it is made with is asked for.
       env: { GODOT_AI_DISABLE_TELEMETRY: 'true', FASTMCP_CHECK_FOR_UPDATES: 'off' },
-      writes: [...UV_OWN, GODOT_KEEPS[process.platform] ?? '~/.config/godot-ai'],
+      writes: [...UV_OWN, GODOT_KEEPS[process.platform] ?? '${XDG_CONFIG_HOME:-~/.config}/godot-ai'],
       preset: 'godot',
     },
     needs: [UV],
@@ -96,6 +97,9 @@ export const PRESETS: readonly Preset[] = [
 ];
 
 export const presetOf = (id: string | undefined): Preset | undefined => (id === undefined ? undefined : PRESETS.find((one) => one.id === id));
+
+/** What it is connected with on this computer. */
+export const settingsOf = (preset: Preset, env: Environment): ServiceSettings => expandService(preset.settings, env).settings;
 
 /** `~/…` and `%NAME%` as this computer has them. */
 const placeIn = (path: string, env: Environment): string => path.replace(/^~(?=\/)/, env['HOME'] ?? env['USERPROFILE'] ?? '~').replace(/%(\w+)%/g, (whole, name: string) => env[name] ?? whole);
