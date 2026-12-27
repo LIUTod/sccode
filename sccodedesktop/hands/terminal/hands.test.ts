@@ -6,7 +6,7 @@ import type { HandResult } from '@sccode/kernel';
 import type { Rule } from '@sccode/home/store';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-import { atLeast } from '../../limits.ts';
+import { atLeast, patience } from '../../limits.ts';
 import { findConfinement, type Confinement } from '../lock/confine.ts';
 import { lockOf, type Mode } from '../lock/lock.ts';
 import { placesFor, real, writeVerdict, type Places } from '../lock/places.ts';
@@ -358,7 +358,7 @@ describe('the agent’s terminals', () => {
     const { call, person } = world('trust');
     const own = person();
     own.type('echo from the person\r');
-    await own.settled({ until: () => own.screen.text().includes('from the person'), maxMs: 5000 });
+    await own.settled({ until: () => own.screen.text().includes('from the person'), maxMs: patience(25_000, 5000) });
     const read = await call('read', { terminal: 1 });
     expect(read.text).toContain("Terminal 1, the person's · at the prompt");
     expect(read.text).toContain('from the person');
@@ -600,7 +600,7 @@ describe('the agent’s terminals', () => {
     await call('wait', { terminal: 1, until: 'ready' });
     const stop = new AbortController();
     const pressed = call('press', { terminal: 1, key: 'x', times: 50 }, stop.signal);
-    await one!.settled({ until: () => said(one!).length >= 3, maxMs: 5000 });
+    await one!.settled({ until: () => said(one!).length >= 3, maxMs: patience(25_000, 5000) });
     stop.abort();
     const stopped = await pressed;
     await one!.settled({ quietMs: 300, maxMs: 2000 });
@@ -608,7 +608,7 @@ describe('the agent’s terminals', () => {
     expect(went).toBeLessThan(20);
     expect(stopped).toEqual({ ok: false, text: `Pressed ${String(went)} of 50 times, then not: stopped.` });
     const more = call('press', { terminal: 1, key: 'x', times: 50 });
-    await one!.settled({ until: () => said(one!).length >= went + 3, maxMs: 5000 });
+    await one!.settled({ until: () => said(one!).length >= went + 3, maxMs: patience(25_000, 5000) });
     one!.type('p');
     expect((await more).text).toMatch(/^Pressed \d+ of 50 times, then not: the person has taken the keyboard of terminal 1\./);
     await one!.settled({ quietMs: 300, maxMs: 2000 });

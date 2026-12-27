@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { patience } from '../../limits.ts';
 import { real } from '../lock/places.ts';
 import { personsStart, terminalEnvironment } from './shells.ts';
 import { Terminals } from './terminals.ts';
@@ -29,12 +30,12 @@ it.skipIf(process.platform === 'win32')('a terminal goes on, says what is in fro
   const env = { ...terminalEnvironment({ PATH: process.env['PATH'], HOME: cwd, LANG: 'en_US.UTF-8' }), PS1: '$ ' };
   const one = table.open({ project: cwd, cwd, by: 'person', shell: SHELL, start: { argv: personsStart(SHELL, process.platform, true).argv, env }, confined: false, cols: 80, rows: 24 });
   one.type('cat\r');
-  expect(await one.settled({ until: () => one.front !== undefined, maxMs: 4000 })).toBe('until');
+  expect(await one.settled({ until: () => one.front !== undefined, maxMs: patience(25_000, 4000) })).toBe('until');
   expect(one.front).toBe('cat');
   one.type('here\r');
-  expect(await one.settled({ until: () => one.screen.text().join('\n').includes('here\nhere'), maxMs: 4000 })).toBe('until');
+  expect(await one.settled({ until: () => one.screen.text().join('\n').includes('here\nhere'), maxMs: patience(25_000, 4000) })).toBe('until');
   one.type('\u0004');
-  expect(await one.settled({ until: () => !one.busy, maxMs: 4000 })).toBe('until');
+  expect(await one.settled({ until: () => !one.busy, maxMs: patience(25_000, 4000) })).toBe('until');
   await table.close(one.id, 'person');
   expect(table.list(cwd)).toEqual([]);
 });

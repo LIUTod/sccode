@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-import { atLeast } from '../../limits.ts';
+import { atLeast, patience } from '../../limits.ts';
 import { real } from '../lock/places.ts';
 import { folderPrinted, posixShell, printFolder, takeAway } from '../testing.ts';
 import { Screen } from './screen.ts';
@@ -37,8 +37,10 @@ function world() {
 }
 /** Prints the system's number of a process the shell knows by its own. */
 const numberOf = (own: string): string => (windows ? `cat /proc/${own}/winpid` : `echo ${own}`);
-const shows = (one: Terminal, text: string, maxMs = 8000): Promise<string> => one.settled({ until: () => one.screen.text().join('\n').includes(text), maxMs });
-const prompted = (one: Terminal): Promise<string> => one.settled({ until: () => one.screen.at === 'prompt', maxMs: 8000 });
+/** What a terminal is waited for: a computer lent by a test farm may stand still meanwhile. */
+const SOON = patience(25_000, 8000);
+const shows = (one: Terminal, text: string, maxMs = SOON): Promise<string> => one.settled({ until: () => one.screen.text().join('\n').includes(text), maxMs });
+const prompted = (one: Terminal): Promise<string> => one.settled({ until: () => one.screen.at === 'prompt', maxMs: SOON });
 
 describe('asking a program of the system', () => {
   it('one that cannot be run says nothing, whether that is known at once or later; it takes nothing down with it', async () => {
@@ -65,7 +67,7 @@ describe('terminals kept beside the sessions', () => {
     expect(await busy(2000)).toBeLessThan(0.3);
     one.type('\x03');
     // What is typed behind it is thrown away with what it interrupts, until the prompt is back.
-    expect(await one.settled({ quietMs: 500, maxMs: 8000 })).toBe('quiet');
+    expect(await one.settled({ quietMs: 500, maxMs: SOON })).toBe('quiet');
     one.type('echo e""nded\r');
     expect(await shows(one, 'ended')).toBe('until');
   }, atLeast(20_000));
@@ -76,7 +78,7 @@ describe('terminals kept beside the sessions', () => {
     // In front: one started with `&` is put behind by some shells themselves.
     one.type(`echo shell=$(${numberOf('$$')})=\rsh -c 'echo typed=$(${numberOf('$$')})=; sleep 20'\r`);
     const numbers = (): number[] => [...one.screen.text().join('\n').matchAll(/(?:shell|typed)=(\d+)=/g)].map(([, pid]) => Number(pid));
-    expect(await one.settled({ until: () => numbers().length === 2, maxMs: 8000 })).toBe('until');
+    expect(await one.settled({ until: () => numbers().length === 2, maxMs: SOON })).toBe('until');
     expect(numbers().map((pid) => getPriority(pid))).toEqual([getPriority(), getPriority()]);
   });
 
@@ -126,14 +128,14 @@ describe('terminals kept beside the sessions', () => {
   it.skipIf(windows)('what runs in front is known when something changed, and that nothing does (Windows does not say what a console waits for)', async () => {
     const { person } = world();
     const one = person();
-    await one.settled({ until: () => !one.busy && one.screen.text().length > 0, quietMs: 500, maxMs: 8000 });
+    await one.settled({ until: () => !one.busy && one.screen.text().length > 0, quietMs: 500, maxMs: SOON });
     expect(one.view()).toMatchObject({ busy: false, name: SHELL.split('/').at(-1), by: 'person' });
     one.type('sleep 30\r');
-    expect(await one.settled({ until: () => one.busy, maxMs: 8000 })).toBe('until');
+    expect(await one.settled({ until: () => one.busy, maxMs: SOON })).toBe('until');
     expect(one.front).toBe('sleep 30');
     expect(one.view().name).toBe('sleep 30');
     one.type('\x03');
-    expect(await one.settled({ until: () => !one.busy, maxMs: 8000 })).toBe('until');
+    expect(await one.settled({ until: () => !one.busy, maxMs: SOON })).toBe('until');
   });
 
   describe.skipIf(windows)('what runs in front, as the system lists it', () => {
@@ -155,28 +157,28 @@ describe('terminals kept beside the sessions', () => {
     it('a script of the shell’s own name is in front while it runs, and no longer once it ended', async () => {
       const { person, root } = world();
       const one = person();
-      await one.settled({ quietMs: 300, maxMs: 8000 });
+      await one.settled({ quietMs: 300, maxMs: SOON });
       listing(root);
       // Run by the shell itself, it has its name. It runs until it was seen: on a busy computer that takes a while.
       writeFileSync(join(root, 'build.sh'), `while [ ! -e '${root}/seen' ]; do sleep 0.05; done\nrm '${root}/runs'\necho bui""lt\n`);
       one.type(`${SHELL} '${root}/build.sh'\r`);
-      expect(await one.settled({ until: () => one.busy, maxMs: 8000 })).toBe('until');
+      expect(await one.settled({ until: () => one.busy, maxMs: SOON })).toBe('until');
       expect(one.view().name).toBe('build.sh');
       writeFileSync(join(root, 'seen'), '');
       expect(await shows(one, 'built')).toBe('until');
-      expect(await one.settled({ until: () => !one.busy, maxMs: 8000 })).toBe('until');
+      expect(await one.settled({ until: () => !one.busy, maxMs: SOON })).toBe('until');
     }, atLeast(30_000));
 
     it('an answer that comes after the program ended does not stand for what was asked since', async () => {
       const { person, root } = world();
       const one = person();
-      await one.settled({ quietMs: 300, maxMs: 8000 });
+      await one.settled({ quietMs: 300, maxMs: SOON });
       const { asked, told } = listing(root, true);
       // It ends once it was asked about, before the answer.
       one.type(`while [ ! -e '${root}/asked' ]; do sleep 0.05; done; rm '${root}/runs'; echo bui""lt\r`);
       expect(await shows(one, 'built')).toBe('until');
       // The answer comes when nothing is printed any more: what comes after it would be asked about anyway.
-      expect(await one.settled({ quietMs: 600, maxMs: 8000 })).toBe('quiet');
+      expect(await one.settled({ quietMs: 600, maxMs: SOON })).toBe('quiet');
       expect(told()).toBe(0);
       writeFileSync(join(root, 'answer'), '');
       const until = Date.now() + 20_000;
@@ -193,10 +195,10 @@ describe('terminals kept beside the sessions', () => {
     const one = agent();
     await prompted(one);
     one.enter('cd src && false\r');
-    await one.settled({ until: () => one.screen.ended === 1 && one.screen.at === 'prompt', maxMs: 8000 });
+    await one.settled({ until: () => one.screen.ended === 1 && one.screen.at === 'prompt', maxMs: SOON });
     expect(one.view()).toMatchObject({ busy: false, code: 1, cwd: join(project, 'src'), name: 'cd src && false' });
     one.enter('sleep 30\r');
-    await one.settled({ until: () => one.busy, maxMs: 8000 });
+    await one.settled({ until: () => one.busy, maxMs: SOON });
     expect(one.view()).toMatchObject({ busy: true, name: 'sleep 30' });
     expect(one.view().code).toBeUndefined();
   });
@@ -237,7 +239,7 @@ describe('terminals kept beside the sessions', () => {
     };
     const first = window();
     one.type('for i in $(seq 1 3000); do echo "line $i 中"; done; echo FINISHED\r');
-    await one.settled({ until: () => one.screen.text().some((line) => /^line \d\d\d/.test(line)), maxMs: 8000 });
+    await one.settled({ until: () => one.screen.text().some((line) => /^line \d\d\d/.test(line)), maxMs: SOON });
     const second = window();
     one.resize(50, 14);
     await shows(one, '\nFINISHED');
@@ -330,7 +332,7 @@ describe('terminals kept beside the sessions', () => {
     one.type('trap "" HUP; stty raw -echo; echo READY; sleep 2 & sleep 0.5; kill -9 $$\r');
     expect(await shows(one, '\nREADY')).toBe('until');
     one.type('x'.repeat(200_000));
-    expect(await one.settled({ until: () => false, maxMs: 8000 })).toBe('ended');
+    expect(await one.settled({ until: () => false, maxMs: SOON })).toBe('ended');
     const next = nextFiles(root);
     await new Promise((done) => setTimeout(done, 200));
     expect(Math.max(...next.sizes())).toBe(0);
@@ -346,7 +348,7 @@ describe('terminals kept beside the sessions', () => {
     one.type('x'.repeat(200_000));
     // Everything that writes for this process is busy for longer than the shell lives.
     const busy = Array.from({ length: 16 }, () => new Promise((done) => pbkdf2('x', 'y', 1_500_000, 64, 'sha512', done)));
-    expect(await one.settled({ until: () => false, maxMs: 8000 })).toBe('ended');
+    expect(await one.settled({ until: () => false, maxMs: SOON })).toBe('ended');
     const next = nextFiles(root);
     await Promise.all(busy);
     await new Promise((done) => setTimeout(done, 200));
@@ -358,7 +360,7 @@ describe('terminals kept beside the sessions', () => {
     const { person, table, project } = world();
     const one = person();
     one.type('echo bye; exit 3\r');
-    expect(await one.settled({ until: () => false, maxMs: 8000 })).toBe('ended');
+    expect(await one.settled({ until: () => false, maxMs: SOON })).toBe('ended');
     expect(one.view()).toMatchObject({ exited: { code: 3 }, busy: false });
     expect(one.screen.text().join('\n')).toContain('bye');
     expect(table.list(project)).toHaveLength(1);
