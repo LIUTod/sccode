@@ -236,7 +236,11 @@ export function openDigests(home: Home, zone: string): Digests {
     }
   };
 
-  /** Brings one up to date with its file, which is among the `moved` ones or not; undefined when there is none. */
+  /**
+   * Brings one up to date with its file, which is among the `moved` ones or not; undefined when there is none. One that
+   * cannot be read (another account's permissions, a failing disk, a program that holds it) keeps nothing from the
+   * others: it stays as far as it was read, undefined where it never was.
+   */
   const catchUp = (map: Map<string, Entry>, id: string, moved: boolean, aside: boolean): Entry | undefined => {
     const path = join(moved ? trash : home.sessions, id, 'records.jsonl');
     let stat: { size: number; mtimeMs: number };
@@ -252,13 +256,19 @@ export function openDigests(home: Home, zone: string): Digests {
       changed = true;
     }
     if (entry !== undefined && entry.file === stat.size && entry.mtime === stat.mtimeMs) return entry;
+    let fd: number;
+    try {
+      fd = openSync(path, 'r');
+    } catch {
+      return entry;
+    }
+    const had = entry;
     // Shorter than what was taken in: not the record it was. Read anew.
     if (entry === undefined || stat.size < entry.size) {
       entry = { id, size: 0, file: 0, mtime: 0, digest: { id, project: '', began: '', updated: '', words: '', turns: 0, stands: 0, days: {}, ...(aside ? { aside: true as const } : {}) } };
       map.set(id, entry);
     }
     changed = true;
-    const fd = openSync(path, 'r');
     try {
       let from = entry.size;
       let held = Buffer.alloc(0);
@@ -283,11 +293,16 @@ export function openDigests(home: Home, zone: string): Digests {
         }
         if (PASSED.test(last)) entry.digest.updated = /"at":"([^"]+)"/.exec(last)?.[1] ?? entry.digest.updated;
         from += end;
+        entry.size = from;
         held = Buffer.from(bytes.subarray(end));
       }
-      entry.size = from;
       entry.file = stat.size;
       entry.mtime = stat.mtimeMs;
+    } catch {
+      if (entry.size > 0) return entry;
+      if (had === undefined) map.delete(id);
+      else map.set(id, had);
+      return had;
     } finally {
       closeSync(fd);
     }

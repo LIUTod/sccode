@@ -291,7 +291,13 @@ export function openReader(home: Home, file: string): Reader {
       }
     };
 
-    const fd = openSync(folder.records, 'r');
+    let fd: number;
+    try {
+      fd = openSync(folder.records, 'r');
+    } catch {
+      // It cannot be read now: tried again with the next reading. The others are read.
+      return;
+    }
     try {
       let at = session?.read ?? 0;
       /** Read up to here: a turn not ended yet is read again from its start, once it has. */
@@ -299,7 +305,13 @@ export function openReader(home: Home, file: string): Reader {
       let rest = Buffer.alloc(0);
       const block = Buffer.alloc(BLOCK);
       for (let got = BLOCK; got === BLOCK; ) {
-        got = readSync(fd, block, 0, BLOCK, at + rest.length);
+        try {
+          got = readSync(fd, block, 0, BLOCK, at + rest.length);
+        } catch {
+          // So far, and no further now: what comes after is tried again with the next reading.
+          size = read;
+          break;
+        }
         rest = Buffer.concat([rest, block.subarray(0, got)]);
         let from = 0;
         for (let end = rest.indexOf(10, from); end >= 0; end = rest.indexOf(10, from)) {

@@ -99,19 +99,24 @@ function markOf(records: string): string | undefined {
 }
 const markerOf = (home: Home): string => `${basename(home.root)}/skills/`;
 
-/** What a session's record gives; `until`: as it stood then. */
+/** What a session's record gives; `until`: as it stood then. One that cannot be read now gives what was read of it before. */
 function told(home: Home, id: string, until?: string): Told {
   const folder = sessionFolder(home, id);
   const marker = markerOf(home);
   const mark = markOf(folder.records);
   if (mark === undefined) return NOTHING;
-  let known = kept.get(folder.records);
-  if (known?.mark !== mark) {
-    known = { mark, told: toldBy(readRecord(folder).lines, id, marker) };
-    kept.set(folder.records, known);
+  const had = kept.get(folder.records);
+  try {
+    let known = had;
+    if (known?.mark !== mark) {
+      known = { mark, told: toldBy(readRecord(folder).lines, id, marker) };
+      kept.set(folder.records, known);
+    }
+    if (until === undefined || known.told.last < until) return known.told;
+    return toldBy(readRecord(folder).lines.filter((line) => line.at < until), id, marker);
+  } catch {
+    return had?.told ?? NOTHING;
   }
-  if (until === undefined || known.told.last < until) return known.told;
-  return toldBy(readRecord(folder).lines.filter((line) => line.at < until), id, marker);
 }
 
 /** How long reading works before it lets other work through: less than a frame. */
@@ -131,8 +136,12 @@ export function readTurns(home: Home): Promise<void> {
     };
     for (const id of listSessions(home)) {
       const folder = sessionFolder(home, id);
-      const mark = markOf(folder.records);
-      if (mark !== undefined && kept.get(folder.records)?.mark !== mark) kept.set(folder.records, { mark, told: toldBy((await readRecordInParts(folder, rest)).lines, id, markerOf(home)) });
+      try {
+        const mark = markOf(folder.records);
+        if (mark !== undefined && kept.get(folder.records)?.mark !== mark) kept.set(folder.records, { mark, told: toldBy((await readRecordInParts(folder, rest)).lines, id, markerOf(home)) });
+      } catch {
+        // Cannot be read now: `told` says what there is of it.
+      }
       await rest();
     }
   })().finally(() => reading.delete(home.sessions));

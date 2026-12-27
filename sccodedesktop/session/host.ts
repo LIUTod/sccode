@@ -882,10 +882,17 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       } catch {
         continue;
       }
-      const turn = lastTurn(folder);
+      let turn: ReturnType<typeof lastTurn>;
+      let said: ReturnType<typeof goalSaidIn> | undefined;
+      try {
+        turn = lastTurn(folder);
+        // What was said of the goal in the turn sccode stopped in, and the record does not have, is how it stands.
+        if (turn !== undefined && existsSync(goalFileIn(folder.dir))) said = goalSaidIn(goalFileIn(folder.dir), readRecord(folder).lines);
+      } catch {
+        // Cannot be read now: left for the person to see.
+        continue;
+      }
       if (turn === undefined) continue;
-      // What was said of the goal in the turn sccode stopped in, and the record does not have, is how it stands.
-      const said = existsSync(goalFileIn(folder.dir)) ? goalSaidIn(goalFileIn(folder.dir), readRecord(folder).lines) : undefined;
       const goal = said?.goal ?? { state: turn.goal, resumeAt: turn.goalResumeAt };
       const goes = said?.next === undefined ? goal.state === 'active' : said.next.held !== true;
       const waits = said?.next === undefined && goal.state === 'paused' && goal.resumeAt !== undefined;
@@ -1334,7 +1341,14 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             await digests.sweep();
             const report = ownDigests()
               .filter((digest) => digest.updated >= request.since)
-              .map(({ id: session }) => ({ ...summary(session), ...whileAway(readRecord(sessionFolder(home, session)).lines, request.since) }))
+              .flatMap(({ id: session }) => {
+                try {
+                  return [{ ...summary(session), ...whileAway(readRecord(sessionFolder(home, session)).lines, request.since) }];
+                } catch {
+                  // Cannot be read now: it says nothing here, and the others do.
+                  return [];
+                }
+              })
               .filter((entry) => entry.turns.length > 0)
               .sort((a, b) => b.updated.localeCompare(a.updated));
             // Scheduled work that could not run meanwhile: no session holds it, so it is told here.

@@ -74,9 +74,14 @@ export function openAllowance(setup: { readonly home: Home; readonly zone: strin
     const size = existsSync(records) ? statSync(records).size : 0;
     const had = read.get(id);
     if (had?.size === size) return had;
-    const found = spendingOf(size === 0 ? [] : readRecord(sessionFolder(home, id)).lines, size);
-    read.set(id, found);
-    return found;
+    try {
+      const found = spendingOf(size === 0 ? [] : readRecord(sessionFolder(home, id)).lines, size);
+      read.set(id, found);
+      return found;
+    } catch {
+      // Cannot be read now: what was read of it before counts.
+      return had ?? spendingOf([], 0);
+    }
   };
   const today = (): Date => dayStart(setup.now(), setup.zone);
   const runsSince = (since: Date): string[] => [...new Set(readRuns(home, { since: since.toISOString() }).flatMap((run) => (run.session === undefined || run.due === undefined ? [] : [run.session])))];
