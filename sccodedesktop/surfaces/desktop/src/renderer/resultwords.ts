@@ -38,6 +38,9 @@ const NOT: Readonly<Record<string, string>> = {
 /** Why not. */
 const WHY: readonly Known[] = [
   [/^stopped(?: before it began)?\.$/i, () => t('已停止')],
+  [/^there is no skill called (.+)\. skill\.list has all of them\.$/, (found) => t('未找到技能 {name}', { name: found[1]! })],
+  [/^(\S+) has no version (\S+)\. skill\.list /, (found) => t('技能 {name} 没有版本 {id}', { name: found[1]!, id: found[2]! })],
+  [/^.+ is outside sccode's home, and no versions are kept of it\.$/, () => t('此技能不在 sccode 的技能文件夹中，没有保留版本')],
   [/^The person said no: [\s\S]*?(?:\nThey said: ([\s\S]*))?$/, (found) => (found[1] === undefined ? t('未获批准') : t('未获批准，说明：{words}', { words: found[1] }))],
   [/^Needs the person's yes, and no one can be asked now: /, () => t('需要批准，当时无人处理')],
   [/^the person's rule: never /, () => t('已保存的规则禁止此操作')],
@@ -128,6 +131,9 @@ const WHOLE: readonly Known[] = [
   [/^(\S+): the test was stopped\.$/, () => t('已停止')],
   [/^Turned off (\S+)\.$/, (found) => t('已停用 {name}', { name: found[1]! })],
   [/^Removed (\S+): [^\n]*$/, (found) => t('已移除 {name}', { name: found[1]! })],
+  [/^(\S+) is as it was at [^\n]* UTC\.$/, (found) => t('技能 {name} 已恢复到之前的版本', { name: found[1]! })],
+  [/^(\S+) is that version already\.$/, (found) => t('技能 {name} 当前已是此版本', { name: found[1]! })],
+  [/^There is no skill called (.+)\. skill\.list has all of them\.$/, (found) => t('未找到技能 {name}', { name: found[1]! })],
   [/^No schedules\.$/, () => t('没有定时任务')],
   [/^Removed \S+\.$/, () => t('定时任务已删除')],
   [/^Before your next question, your handoff will stand /, () => t('下一次请求起，交接摘要代替此前的内容')],

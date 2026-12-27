@@ -39,6 +39,7 @@ const DOORS: Readonly<Record<string, Door>> = {
     entries: ['service.list', 'service.add', 'service.change', 'service.test', 'service.remove'],
     says: `service.list, service.add, service.change, service.test, service.remove: the outside services (MCP): how each stands and why, connecting and changing them. Presets: ${PRESETS.map((one) => one.title).join(', ')}.`,
   },
+  skill: { entries: ['skill.list', 'skill.restore'], says: 'skill.list, skill.restore: every skill and why one is not in use, its earlier versions, and restoring one.' },
   goal: {
     entries: ['goal.set', 'goal.done', 'goal.blocked'],
     says: 'goal.set, goal.done, goal.blocked: a task of this session worked on turn after turn with no one there, until it is done, needs the person, or its budget runs out.',

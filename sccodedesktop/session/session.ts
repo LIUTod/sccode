@@ -41,6 +41,8 @@ import { recallHand, type RecallSetup } from './recall.ts';
 import { scheduleHands } from './schedule.ts';
 import type { Connections } from './connect.ts';
 import { serviceHands } from './servicehands.ts';
+import type { SkillBook } from './skillbook.ts';
+import { skillHands } from './skillhands.ts';
 import { sidesSpentSince, type AsideGround } from './side.ts';
 import { todoHand } from './todo.ts';
 import { give, put } from './give.ts';
@@ -144,6 +146,8 @@ export interface SessionSetup {
   readonly browsing?: Browsing;
   /** The outside services as the person's window has them: what it can do with one, the agent can (`servicehands.ts`). */
   readonly connections?: Connections;
+  /** The skills with their versions, as the window shows them (`skillhands.ts`). */
+  readonly book?: SkillBook;
   /**
    * A purse beside its own: a member's is its lead's, a scheduled run's the day's for all of them. Whether anything is
    * left to spend; a sentence instead of false is written into the record, for the model and the person.
@@ -1144,13 +1148,16 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * What a call writes in the home's skills is kept as it ends, as the turn's own: whose a version is, is known then, and
    * what was there before is never gone without a trace. A call that names no skills is not looked at.
    */
+  const writingSkills = new Set<string>();
   const writing = async (hand: Hand, args: unknown, ctx: HandContext): Promise<HandResult> => {
     const turn = /^c(\d+)\./.exec(ctx.call)?.[1];
     if (!WRITES.has(hand.name) || turn === undefined || !JSON.stringify(args).includes(basename(setup.home.skills))) return hand.run(args, ctx);
     await quietly(history.keep(`changes found during turn ${turn} of session ${id}`));
+    writingSkills.add(ctx.call);
     try {
       return await hand.run(args, ctx);
     } finally {
+      writingSkills.delete(ctx.call);
       await quietly(history.keep(writtenIn(turn, id), true).then(async (change) => (change === undefined ? undefined : noticeSkills(setup.home, history, now))));
     }
   };
@@ -1172,6 +1179,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     ...(setup.serviceWaitMs === undefined ? {} : { waitMs: setup.serviceWaitMs }),
     changed: (service) => emit({ kind: 'service', service }),
   });
+  if (setup.book !== undefined) libraryHands.push(...skillHands({ home: setup.home, book: setup.book, project, session: id, lock, history, now, writes: (call) => [...writingSkills].some((one) => call.startsWith(`${one}.`)) }));
   if (setup.connections !== undefined) libraryHands.push(...serviceHands({ connections: setup.connections, project, lock, again: (name) => services.again(name) }));
   /**
    * The model's own hands, called from code too: the same lock, the same record, without filling its context (a script

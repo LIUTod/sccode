@@ -11,6 +11,7 @@ import type { Model } from '@sccode/kernel';
 
 import type { Allowance } from '../allowance.ts';
 import type { Connections } from '../connect.ts';
+import type { SkillBook } from '../skillbook.ts';
 import type { Digests } from '../digest.ts';
 
 import type { HostSetup } from '../host.ts';
@@ -30,6 +31,8 @@ export interface HostParts {
   readonly installer: Installer;
   /** The outside services, the person's hand on them and the sessions' (`connect.ts`). */
   readonly connections: Connections;
+  /** The skills with their versions (`skillbook.ts`). */
+  readonly book: SkillBook;
   /** What was said, in every session: finding it (`home/store/search.ts`). */
   readonly search: Search;
   /** Every terminal, the person's and the agents' (`hands/terminal/`). */

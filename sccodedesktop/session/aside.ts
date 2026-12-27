@@ -171,7 +171,7 @@ function formerOf({ versions, made }: Own, runs: readonly Ran[], harmful: Readon
 }
 
 /** Why, in the words of the history and the model. */
-function whyOf({ used, against: turns, why }: Pick<AsideLine, 'used' | 'against' | 'why'>): string {
+export function whyOf({ used, against: turns, why }: Pick<AsideLine, 'used' | 'against' | 'why'>): string {
   if (why === 'broke') {
     const said = turns?.findLast((turn) => turn.said !== undefined)?.said;
     return `its scripts did not work in ${String(turns?.length ?? 0)} turns in a row${said === undefined ? '' : ` (${said})`}`;

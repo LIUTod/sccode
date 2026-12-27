@@ -10,13 +10,14 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { openHome } from '@sccode/home/store';
+import { openHistory, openHome } from '@sccode/home/store';
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { openConnections } from './connect.ts';
 import { foldersTo } from './prompt.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
+import { openSkillBook } from './skillbook.ts';
 import { posixShell } from './testing.ts';
 
 /** The hands a lead is shown. Adding one needs the person's yes. */
@@ -76,6 +77,9 @@ const LIBRARY = [
   'service.list',
   'service.remove',
   'service.test',
+  // Its own skills as they were, and those not told with the prompt: one that was spoilt could only be put back by the person (12-27).
+  'skill.list',
+  'skill.restore',
   // A session's own terminals, and the person's to read (`hands/terminal/`).
   'terminal.close',
   'terminal.list',
@@ -325,7 +329,7 @@ describe('the inventory', () => {
       },
     };
     const connections = openConnections({ home, confinement: notShutIn, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: process.env });
-    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', connections });
+    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', connections, book: openSkillBook({ home, history: openHistory(home, async () => process.env), confined: false }) });
     open.push(session);
     await session.send('Count what there is.');
 

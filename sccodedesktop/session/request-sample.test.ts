@@ -11,11 +11,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { real, type Confinement } from '@sccode/hands';
-import { openHome } from '@sccode/home/store';
+import { openHistory, openHome } from '@sccode/home/store';
 import { connect, forgetAnswered } from '@sccode/model';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { openConnections } from './connect.ts';
+import { openSkillBook } from './skillbook.ts';
 import { computerName, foldersTo, projectNotesFile } from './prompt.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 
@@ -98,7 +99,7 @@ async function requestOn(shape: Shape): Promise<Json> {
   const connections = openConnections({ home, confinement: shape.confinement, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: { PATH: '' } });
   undo.push(() => connections.close());
   session = openSession({
-    connections, home, project, model, window: window ?? 200_000, user: root, confinement: shape.confinement, shell: shape.shell, env: { PATH: '' }, snapshots: false,
+    connections, book: openSkillBook({ home, history: openHistory(home, async () => ({ PATH: '' })), user: root, confined: shape.confinement.working }), home, project, model, window: window ?? 200_000, user: root, confinement: shape.confinement, shell: shape.shell, env: { PATH: '' }, snapshots: false,
     now: () => new Date(Date.UTC(2026, 0, 5, 9)), timeZone: 'UTC', app: 'sccode', face: 'window', modelChoices: { list: () => models, make: () => ({ model, label: 'main (made-up)' }) }, ...shape.more,
   });
   undo.push(() => session!.close());

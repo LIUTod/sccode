@@ -58,6 +58,8 @@ describe('what a tool answers in fixed sentences', () => {
     expect(resultWords('Connected as tracker.\ntracker answered in 1.2 s with 3 tools; `sccode list mcp.tracker` has them.')).toBe('已接入 tracker\ntracker 已应答：3 个工具，用时 1.2 秒');
     expect(resultWords('Changed tracker.\ntracker does not work: tracker ended: exit code 1.\nWhat its program printed last: bye')).toBe('已更改 tracker\ntracker 不可用：tracker ended: exit code 1\nWhat its program printed last: bye');
     expect(resultWords('Not connected. The lock said no.')).toBe('未接入');
+    expect(resultWords('tidy is as it was at 2026-12-27 01:17 UTC.')).toBe('技能 tidy 已恢复到之前的版本');
+    expect(resultWords('Not changed: tidy has no version 9. skill.list with its name has them.')).toBe('未修改：技能 tidy 没有版本 9');
     for (const text of ['Not found: the page you asked for', 'Nothing to commit, working tree clean', 'Error: expected 5000, got 30000', '']) expect(resultWords(text)).toBe(text);
   });
 });

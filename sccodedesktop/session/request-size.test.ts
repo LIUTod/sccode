@@ -13,11 +13,12 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import type { Confinement } from '@sccode/hands';
-import { openHome } from '@sccode/home/store';
+import { openHistory, openHome } from '@sccode/home/store';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { FLOOR } from './floor.ts';
 import { openConnections } from './connect.ts';
+import { openSkillBook } from './skillbook.ts';
 import { foldersTo } from './prompt.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { posixShell } from './testing.ts';
@@ -52,7 +53,7 @@ describe('what every request carries', () => {
         return lead.length === 1 ? said('', [{ tool: 'member', args: { task: 'Nothing to do.' } }]) : said('Done.');
       },
     };
-    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', connections: openConnections({ home, confinement: notShutIn, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: process.env }) });
+    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', connections: openConnections({ home, confinement: notShutIn, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: process.env }), book: openSkillBook({ home, history: openHistory(home, async () => process.env), confined: false }) });
     open.push(session);
     await session.send('Go.');
     /** From the line on the `sccode` command to the next section: it grew to a third of the request while only the hands were weighed. */
