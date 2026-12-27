@@ -92,9 +92,16 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
   const from = performance.now();
   watch();
   const seen: string[] = [];
+  /** How high the empty input is, measured again while the turn runs: what stands in its place then is the longest there is. */
+  let input = 0;
   for (const [state, there] of STATES) {
     if (!(await until(there, 12_000))) continue;
     seen.push(state);
+    if (state === 'thinking') {
+      const words = document.querySelector<HTMLTextAreaElement>('.composer .field-words textarea');
+      words?.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      input = words?.offsetHeight ?? 0;
+    }
     // Come in, as every new row does.
     await until(() => line()?.closest('.msg')?.getAnimations().length === 0, 1000);
     // Other words roll in: the ones before them are gone.
@@ -109,6 +116,7 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
   await walk.step(`line-${name}`, [
     ['line-every-state', () => seen.length === STATES.length || (console.warn(`line: seen only ${seen.join(', ')}`), false)],
     ['line-one', () => (were.size === 1 && most === 1) || (console.warn(`line: ${String(were.size)} elements, ${String(most)} at once`), false)],
+    ['line-input', () => input === 52 || (console.warn(`line: the empty input is ${String(input)} high`), false)],
     // The words over it may end between two dots of the screen: a dot at most is by that.
     ['line-one-place', () => Math.max(...stood.keys()) - Math.min(...stood.keys()) <= 1 || (console.warn(`line: its foot stood at ${[...stood].map(([foot, then]) => `${String(foot)} (${then})`).join(', then ')}`), false)],
     ['line-gone', () => (line() === null && moving.length === 0) || (console.warn(`line: ${line() === null ? '' : 'still there; '}${moving.join(', ')}`), false)],
@@ -293,7 +301,7 @@ async function strip(name: string): Promise<void> {
 export const walk: AreaWalk = {
   titles: {
     'line-dark': '工作的那一行：一輪走完', 'line-light-en': '淺色、英文、寬 480', 'line-light': '淺色', 'line-wall': '壁紙上', 'line-wall-light': '壁紙上，淺色', 'line-narrow': '寬 400',
-    'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '在屏幕上只站過一個位置', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
+    'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '在屏幕上只站過一個位置', 'line-input': '輸入框空著時只有一行高，不隨占位的字變', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
     'line-steady': '幾個命令、一步失敗、中間說兩次話的一輪，每一幀都看', 'line-no-jump': '沒有多出話來時，對話的高度一次也沒變', 'line-put-once': '結束後那一行挪到最後的話前面、改了的文件出現，是同一次', 'line-one-bar': '講步驟的行同時只有一條',
     'words-wheel': '字正快速出來時，真的滾輪往上滾一小格', 'wheel-let-go': '一小格就停止跟隨，畫面在往上', 'wheel-at-once': '從滾動那一刻起，畫面沒有再往下過一幀', 'wheel-stays': '回答繼續寫，讀的那一段不動', 'wheel-follows': '回到最末尾後又跟著走',
   },
