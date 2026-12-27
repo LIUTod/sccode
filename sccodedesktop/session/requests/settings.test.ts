@@ -165,6 +165,40 @@ describe('connections', () => {
     expect(told().at(-1)).toEqual({ notice: 'model', session, name: 'b', model: 'b (other)', window: 200_000 });
   });
 
+  it('settings changed while a session waits for a handoff to go to that model: it goes to it as it is set by then', async () => {
+    const used: string[] = [];
+    let written: (() => void) | undefined;
+    const { root, ask, change, notices } = setup({
+      connect: (name, settings) => ({
+        ...(settings.window === undefined ? {} : { window: settings.window }),
+        model: {
+          ask: async () => {
+            used.push(`${name} ${settings.key ?? ''}`);
+            if (used.length === 1) return { ...said('Read.'), cost: { in: 50_000, out: 10 } };
+            if (used.length === 2) await new Promise<void>((done) => (written = done));
+            return said('OK');
+          },
+        } as Model,
+      }),
+    });
+    mkdirSync(join(root, 'project'));
+    await change({ put: 'a', settings: large, key: 'sk-a' });
+    await change({ put: 'b', settings: { ...large, model: 'small', window: 32_000 }, key: 'sk-old' });
+    const { session } = await ask<{ session: string }>({ kind: 'open', project: join(root, 'project') });
+    const over = (turns: number) => until(() => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length === turns);
+    await ask({ kind: 'send', session, text: 'Read it.' });
+    await over(1);
+    expect(await ask({ kind: 'model', session, name: 'b' })).toMatchObject({ waits: true });
+    await until(() => written !== undefined);
+    await change({ put: 'b', settings: { ...large, model: 'small', window: 64_000 }, key: 'sk-new' });
+    written!();
+    await over(2);
+    await ask({ kind: 'send', session, text: 'Go on.' });
+    await over(3);
+    expect(used.at(-1)).toBe('b sk-new');
+    expect(notices.findLast((notice) => notice.notice === 'model')).toMatchObject({ name: 'b', window: 64_000 });
+  });
+
   it('a new key reaches the sessions already open with it', async () => {
     const { root, ask, change, used, notices } = setup();
     mkdirSync(join(root, 'project'));

@@ -979,6 +979,14 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     if (cost !== undefined) noteSpent(home, { day: dayIn(setup.timeZone ?? localZone(), setup.now?.() ?? new Date()), what: 'look', model: small.name, project: where.project[0]!, cost });
     return found;
   };
+  /** The models set up; undefined when none is left. */
+  const modelsNow = (): Models | undefined => {
+    try {
+      return homeModels(home);
+    } catch {
+      return undefined;
+    }
+  };
   /**
    * A connection's settings or key changed: the sessions open with it ask through the new one from their next question.
    * One taken away asks nothing more; the only one left takes its place, and the record says so. `''`: the default was
@@ -986,12 +994,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
    */
   const remake = (name: string): void => {
     limits.forget(name);
-    let settings: Models | undefined;
-    try {
-      settings = homeModels(home);
-    } catch {
-      // None left: there is no other to ask.
-    }
+    const settings = modelsNow();
     const all = settings?.models ?? {};
     if (all[name] === undefined) gone.add(name);
     const to = all[name] !== undefined ? name : name === '' || Object.keys(all).length === 1 ? (settings?.default ?? '') : '';
@@ -1228,13 +1231,10 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
               if (how === 'replaced') return;
               if (how === 'taken') {
                 taken();
-                // Changed while it waited.
-                if (entry.thinking !== thinking) {
-                  const other = makeWith(request.name, chosen, entry.thinking);
-                  session.setModel(other.model, labelOf(request.name, chosen, entry.thinking), other.window);
-                }
+                // Changed while it waited: how hard the session thinks, or the connection's own settings.
+                if (entry.thinking !== thinking || JSON.stringify(modelsNow()?.models[request.name]) !== JSON.stringify(chosen)) remake(request.name);
               }
-              tell({ notice: 'model', session: session.id, name: request.name, ...(how === 'taken' ? { model: entry.model, window: session.window() } : how) });
+              tell({ notice: 'model', session: session.id, ...(how === 'taken' ? { name: entry.name, model: entry.model, window: session.window() } : { name: request.name, ...how }) });
             });
             return { id, ok: true, window: session.window(), waits: true };
           }
