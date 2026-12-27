@@ -78,6 +78,7 @@ export const walk: AreaWalk = {
     'wall-same': '輸入框和對話是同一個份量，透得出壁紙', 'wall-aligned': '兩塊一樣寬，隔 10', 'wall-bare': '頁面自己沒有底',
     'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-beside': '小窗在旁邊：底跟著對話走，小窗是實的', 'wall-solid': '小窗是實的',
     'wall-docked': '停靠到右側', 'wall-dock-same': '側欄是同一個份量', 'wall-queue': '排隊的話從輸入框上沿長出來', 'wall-queue-same': '它和輸入框是同一個份量', 'wall-turns': '長會話，左邊是輪次', 'wall-bench': '工作台', 'wall-bench-light': '淺色', 'wall-boxes': '每塊和底部的輸入條是同一個份量',
+    'wall-bench-waits': '工作台上等批准的危險命令', 'wall-one-layer': '展開的那一行在深色裡不再多鋪一層底，紅底不超過 8%', 'wall-bench-waits-light': '淺色',
     'wall-none': '沒有壁紙：和原來一樣', 'wall-none-solid': '輸入框是實的，頁面有自己的底，對話沒有另外的底', 'wall-shown': '壁紙出來了',
   },
   async run({ step, failed }) {
@@ -160,6 +161,24 @@ export const walk: AreaWalk = {
     await step('wall-bench', bench);
     await hang('light');
     await step('wall-bench-light', bench);
+    // One layer less where a light one would lie on a light one: `themes.test.ts` has the contrast.
+    await hang('dark', 'mist');
+    await actions.open(reading);
+    await actions.choose('mode', 'careful');
+    await actions.send('side: clean up');
+    await until(() => present('.capsule .ask .cmd'), 10_000);
+    keyIn('Escape');
+    await until(() => present('.capsule.danger .ask .warn'), 10_000);
+    actions.activate(BENCH);
+    await until(() => present('.st-card[data-open] .warn'), 6000);
+    await pause(500);
+    await step('wall-bench-waits', [words, ['wall-one-layer', () => paperOf('.st-card[data-open]') === 0 && close(paperOf('.st-card[data-open] .warn'), 0.08, 0.005)]]);
+    await hang('light', 'mist');
+    await step('wall-bench-waits-light', [words]);
+    actions.activate(reading);
+    await until(() => present('.capsule.danger .ask .warn'), 4000);
+    keyIn('Escape');
+    await until(() => !running(), 20_000);
 
     setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING });
     await actions.open(reading);

@@ -5,11 +5,12 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { rgbOf } from './legible.ts';
+import { contrast, coversFor, extremesOf, mix, partsOf, READABLE, rgbOf, type Rgb } from './legible.ts';
 import { ACCENT_INKS, THEMES } from './themes.ts';
 
 const css = readFileSync(fileURLToPath(new URL('../styles/app.css', import.meta.url)), 'utf8');
 const settings = readFileSync(fileURLToPath(new URL('../styles/settings.css', import.meta.url)), 'utf8');
+const side = readFileSync(fileURLToPath(new URL('../styles/side.css', import.meta.url)), 'utf8');
 const dark = css.indexOf('@media (prefers-color-scheme: dark)');
 const value = (name: string, from: number): string => new RegExp(`${name}:\\s*([^;]+);`).exec(css.slice(from))![1]!;
 
@@ -25,6 +26,29 @@ describe('the themes as numbers', () => {
       expect(parts('--frame-paper')).toEqual(THEMES[theme].frame);
       expect(parts('--plate-paper')).toEqual(THEMES[theme].plate);
       expect(parts('--lift')).toEqual([...THEMES[theme].lift.colour, THEMES[theme].lift.share]);
+    });
+  }
+  /** A colour with a share of it, as `rgba(…)` or `rgb(… / …)` says it. */
+  const tint = (text: string): { readonly colour: Rgb; readonly share: number } => {
+    const [r, g, b, share] = text.match(/[\d.]+/g)!.map(Number) as [number, number, number, number];
+    return { colour: [r, g, b], share };
+  };
+  for (const [theme, picture] of [['light', 0], ['dark', 255]] as const) {
+    it(`${theme}: over a picture that is the worst for it, the words of what waits in an open line of the workbench are read`, () => {
+      const its = THEMES[theme];
+      const all = new Uint8ClampedArray(48 * 30 * 4).fill(picture);
+      const { plate, inks } = coversFor(extremesOf(all, 48, 30), { width: 48, height: 30 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, partsOf({ width: 1200, height: 860 }), its, theme === 'dark', { through: 1, veil: 0, dim: 0 });
+      const paper = mix(its.plate, [picture, picture, picture], plate);
+      const cards = [...settings.matchAll(/--mat-card: ([^;]+);/g)].map((match) => match[1]!);
+      expect(cards).toEqual(['var(--lift)', 'transparent']);
+      const card = cards[theme === 'light' ? 0 : 1] === 'transparent' ? paper : mix(its.lift.colour, paper, its.lift.share);
+      const sunk = tint(value('--sunk', theme === 'light' ? 0 : dark));
+      const red = Number(/data-wall\] \.key-said \.warn \{ background: color-mix\(in srgb, var\(--bad\) (\d+)%/.exec(side)![1]) / 100;
+      const words: Readonly<Record<string, Rgb>> = { ...inks, fg: its.strongest };
+      for (const ground of [paper, card]) {
+        for (const [name, ink] of Object.entries(words)) expect(contrast(ink, mix(sunk.colour, ground, sunk.share)), `${name} in a well`).toBeGreaterThanOrEqual(READABLE - 0.02);
+        for (const name of ['fg', 'fg-2'] as const) expect(contrast(words[name]!, mix(inks['bad']!, ground, red)), `${name} on a danger`).toBeGreaterThanOrEqual(READABLE - 0.02);
+      }
     });
   }
   it('each accent, in both', () => {

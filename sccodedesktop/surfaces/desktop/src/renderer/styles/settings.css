@@ -316,6 +316,8 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
   --mat-plate: rgb(var(--plate-paper) / var(--wall-plate));
   --mat-input: var(--mat-plate); --mat-bare: var(--mat-plate); --mat-inner: transparent; --mat-card: var(--lift);
 }
+/* Light on light would take from the words what the paper gave them. */
+@media (prefers-color-scheme: dark) { :root[data-wall] { --mat-card: transparent; } }
 :root[data-wall] :is(.app, .main, .page) { background: none; }
 :root[data-wall] .page { border-radius: 0; }
 :root[data-wall] :is(.titlebar, .rail, .tabs) { background: rgb(var(--frame-paper) / var(--wall-frame)); }

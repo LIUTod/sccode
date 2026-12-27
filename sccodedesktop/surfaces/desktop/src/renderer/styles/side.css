@@ -199,6 +199,8 @@
 .key-said .cmd mark.asked { background: color-mix(in srgb, var(--wait) 20%, transparent); }
 .key-said .cmd mark.danger { background: color-mix(in srgb, var(--bad) 22%, transparent); }
 .key-said .warn { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--r-row); background: color-mix(in srgb, var(--bad) 12%, transparent); font-size: 13px; line-height: 1.55; color: var(--fg); }
+/* Over a wallpaper there is less to spare for the words on it. */
+:root[data-wall] .key-said .warn { background: color-mix(in srgb, var(--bad) 8%, transparent); }
 .key-said .warn svg { width: 14px; height: 20px; color: var(--bad); flex: none; }
 .key-said .warn b { font-weight: 600; overflow-wrap: anywhere; }
 .key-said .warn .why { margin-left: 8px; color: var(--fg-2); }
