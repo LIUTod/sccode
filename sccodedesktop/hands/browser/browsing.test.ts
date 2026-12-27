@@ -339,6 +339,31 @@ describe.skipIf(!works)('a page drawn finely', () => {
     return { ...looked, url, page, fine, shown: () => looked.pictures.slice(from).map(({ jpeg }) => jpeg) };
   };
 
+  it('a picture of the whole of it is drawn less finely where it would be larger than one may be, and is cut only where the page itself is', async () => {
+    const its = world();
+    const { browsing } = windowAt(its, { size: { width: 500, height: 400, scale: 2 } });
+    // One document that takes its height from its address: while one gives way to the next, the browser refuses a picture.
+    writeFileSync(join(its.project, 'tall.html'), '<!doctype html><title>At rest</title><body style="margin:0"><div style="background:linear-gradient(red,blue)"></div><script>onhashchange = () => { document.querySelector("div").style.height = `${location.hash.slice(1)}px`; document.title = location.hash; };</script>');
+    const url = pathToFileURL(join(its.project, 'tall.html')).href;
+    await browsing.visit(url);
+    await until(() => browsing.view().pages[0]?.title === 'At rest' && browsing.page(1)!.layout.scale === 2);
+    await pause(1000);
+    const shot = async (tall: number, whole = true) => {
+      await browsing.visit(`${url}#${String(tall)}`, 1);
+      await until(() => browsing.view().pages[0]?.title === `#${String(tall)}`);
+      const { bytes, cut } = await browsing.page(1)!.shoot('png', whole);
+      return { size: [bytes.readUInt32BE(16), bytes.readUInt32BE(20)], cut };
+    };
+    expect(await shot(2900)).toEqual({ size: [1000, 5800], cut: undefined });
+    const { size: [width = 0, height = 0], cut } = await shot(3501);
+    expect(cut).toBeUndefined();
+    expect(height).toBeLessThanOrEqual(6000);
+    expect(height).toBeGreaterThan(5990);
+    expect(width).toBe(Math.round((500 * 6000) / 3501));
+    expect(await shot(9001)).toEqual({ size: [500, 6000], cut: { to: { width: 500, height: 6000 }, of: { width: 500, height: 9001 } } });
+    expect(await shot(9001, false)).toEqual({ size: [1000, 800], cut: undefined });
+  }, atLeast(30_000));
+
   it('a change just as a fine picture is done is seen, with nothing after it', async () => {
     const { browsing, page, pictures, fine } = await atRest();
     fine.mockRestore();

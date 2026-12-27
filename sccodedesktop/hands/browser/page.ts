@@ -71,6 +71,10 @@ export interface About {
   /** It is a part of a check that a person is there (`human.ts`). */
   readonly check: boolean;
 }
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
 export interface Box {
   readonly x: number;
   readonly y: number;
@@ -133,6 +137,8 @@ export interface Keeper {
 
 /** The longest side of a picture of a part of a page, and up to how many points it is kept without loss, in the picture's own. */
 const PART_POINTS = 1600;
+/** The most points a side of a picture may have: the strictest of the model services says 6000 × 6000, the next 8000 × 8000, and refuses larger ones. */
+const MOST_POINTS = 6000;
 const PNG_POINTS = 500_000;
 
 /** In how many moves the pointer goes from one place to another while it drags. */
@@ -1043,15 +1049,33 @@ export class Page {
     return answer.result?.value;
   }
 
-  async shoot(format: 'png' | 'jpeg', whole: boolean): Promise<Buffer> {
+  /** A picture of it, what is in view or the whole page; `cut`: only so much of the page, from its top left, is in it. */
+  async shoot(format: 'png' | 'jpeg', whole: boolean): Promise<{ readonly bytes: Buffer; readonly cut?: { readonly to: Size; readonly of: Size } }> {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return Buffer.from(await this.#take({ format, ...(format === 'jpeg' ? { quality: 70 } : {}), captureBeyondViewport: whole }, LOAD_MS), 'base64');
+        const { clip, cut } = await this.#bounds(whole);
+        const data = await this.#take({ format, ...(format === 'jpeg' ? { quality: 70 } : {}), captureBeyondViewport: whole, ...(clip === undefined ? {} : { clip }) }, LOAD_MS);
+        return { bytes: Buffer.from(data, 'base64'), ...(cut === undefined ? {} : { cut }) };
       } catch (error) {
         // Of the page it went on to, then.
         if (attempt === 2 || !(error instanceof Onward)) throw error;
       }
     }
+  }
+  /**
+   * Keeps a picture within what one may have (`MOST_POINTS`): drawn with fewer points, but no fewer than one for each of
+   * the page's own, and past that only as much of the page as goes in. Empty where it is within that as it is.
+   */
+  async #bounds(whole: boolean): Promise<{ readonly clip?: Params; readonly cut?: { readonly to: Size; readonly of: Size } }> {
+    const { scale, width, height } = this.layout;
+    if (!whole && Math.max(width, height) * scale <= MOST_POINTS) return {};
+    const { cssContentSize: all, cssVisualViewport: view } = (await this.#reply(this.#cdp.send('Page.getLayoutMetrics', {}, this.#session), LOAD_MS)) as { cssContentSize: Size; cssVisualViewport: { pageX: number; pageY: number } };
+    const of = whole ? { width: all.width, height: all.height } : { width, height };
+    const longest = Math.max(of.width, of.height);
+    if (longest * scale <= MOST_POINTS) return {};
+    const points = Math.max(1, MOST_POINTS / longest);
+    const to = { width: Math.min(of.width, MOST_POINTS), height: Math.min(of.height, MOST_POINTS) };
+    return { clip: { x: whole ? 0 : view.pageX, y: whole ? 0 : view.pageY, ...to, scale: points / scale }, ...(longest > MOST_POINTS ? { cut: { to, of } } : {}) };
   }
   /** The picture being taken now: ends its wait when the page goes on to another. */
   #taking: (() => void) | undefined;

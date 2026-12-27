@@ -72,6 +72,24 @@ describe.skipIf(!works)('the browser', () => {
     expect(await call('eval', { js: 'nothing.here' })).toMatchObject({ ok: false, text: expect.stringContaining('ReferenceError') as unknown });
   }, 60_000);
 
+  it('a whole page larger than a picture may be is drawn from its top as far as that, and it is said how much of it that is', async () => {
+    const { project, files, call } = shop();
+    const shot = async (body: string): Promise<{ text: string; size: readonly [number, number] }> => {
+      writeFileSync(join(project, 'long.html'), `<!doctype html><title>Long</title><body style="margin:0">${body}`);
+      await call('open', { url: pathToFileURL(join(project, 'long.html')).href });
+      const { parts = [] } = await call('screenshot', { full: true });
+      const image = parts.find((part) => part.type === 'image');
+      const bytes = readFileSync(join(files, '..', image?.type === 'image' ? image.path : ''));
+      return { text: parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'), size: [bytes.readUInt32BE(16), bytes.readUInt32BE(20)] };
+    };
+    const long = await shot('<div style="height:30000px;background:linear-gradient(red,blue)">Long</div>');
+    expect(long.size).toEqual([1280, 6000]);
+    expect(long.text).toContain('Page 1 as it looks now (its top left 1280 × 6000 px; the whole page is 1280 × 30000 px).');
+    // One that fits is there whole, as before.
+    const fits = await shot('<div style="height:5000px">Short</div>');
+    expect([fits.size, fits.text]).toEqual([[1280, 5000], expect.stringContaining('as it looks now (whole).')]);
+  }, 60_000);
+
   it('under the lock: the keys cannot be opened as a file, nor reached from a page that may be; read-only reads pages but does not act; other kinds of address are not opened', async () => {
     const { address, project, home, call, gates, setMode } = shop();
     const keys = pathToFileURL(join(home, 'keys.json')).href;

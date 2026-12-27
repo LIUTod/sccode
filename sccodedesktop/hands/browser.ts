@@ -124,6 +124,7 @@ const SHOWN = 6000;
 const asking = (act: string, page: { readonly number: number; readonly url: string }, shown = ''): string =>
   `${act} on page ${String(page.number)}, ${page.url.slice(0, 200).replace(/\s/g, '%20')}${shown === '' ? '' : `\n${shown.length > SHOWN ? `${firstOf(shown, SHOWN)}\n… ${String(shown.length - SHOWN)} more characters` : shown}`}`;
 
+const sizeOf = ({ width, height }: { readonly width: number; readonly height: number }): string => `${String(width)} × ${String(height)}`;
 const wayOf = (right: number, down: number): string =>
   [down === 0 ? undefined : `${String(Math.abs(down))} ${down > 0 ? 'down' : 'up'}`, right === 0 ? undefined : `${String(Math.abs(right))} ${right > 0 ? 'right' : 'left'}`].filter((part) => part !== undefined).join(' and ');
 
@@ -1070,18 +1071,18 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
       run: (raw, ctx) =>
         look(raw, ctx, 'picture', async (its, args, first) => {
           const full = args['full'] === true;
-          let bytes = await its.shoot('png', full);
+          let { bytes, cut } = await its.shoot('png', full);
           let ext = '.png';
           let mime = 'image/png';
           // Too big for the model services as a PNG: a JPEG of it.
           if (bytes.length > PICTURE_BYTES) {
-            bytes = await its.shoot('jpeg', full);
+            ({ bytes, cut } = await its.shoot('jpeg', full));
             ext = '.jpg';
             mime = 'image/jpeg';
           }
           if (bytes.length > PICTURE_BYTES) return refused(`The picture is ${String(bytes.length)} bytes, more than the model services take (${String(PICTURE_BYTES)}); take what is in view instead.`);
           const kept = keep(setup.files, bytes, ext);
-          return { ok: true, parts: [{ type: 'text', text: `${first === undefined ? '' : `${first}\n`}Page ${String(its.number)} as it looks now (${full ? 'whole' : 'in view'}).` }, { type: 'image', path: kept.path, mime }] };
+          return { ok: true, parts: [{ type: 'text', text: `${first === undefined ? '' : `${first}\n`}Page ${String(its.number)} as it looks now (${cut !== undefined ? `its top left ${sizeOf(cut.to)} px; the whole page is ${sizeOf(cut.of)} px` : full ? 'whole' : 'in view'}).` }, { type: 'image', path: kept.path, mime }] };
         }),
     },
     {
