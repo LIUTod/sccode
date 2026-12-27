@@ -2,7 +2,7 @@
 // person's shared folders, some of them broken; services that work, fail, are off and ask for a sign-in; a second
 // project with services of its own; and in `bring/` what is installed (`src/main/areas/extend.ts` gives it instead of
 // a dialog). The services are small stand-ins on this computer, and the sign-in is one of them too.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
@@ -51,6 +51,33 @@ function zip(files) {
   end.writeUInt32LE(names.length, 8);
   end.writeUInt32LE(at, 12);
   return Buffer.concat([...parts, names, Buffer.from('PK\x05\x06', 'latin1'), end]);
+}
+
+/**
+ * A stand-in for what the servers known beforehand are started with, so that nothing is brought from the network: the
+ * first time it takes long, then it fails, then no program is behind it, and from then on all is well. The shell the
+ * environment is read from finds it before one there may be on this computer; the walk looks that it is this one.
+ */
+function standIn(root) {
+  const bin = join(root, 'bin');
+  const server = `"${process.execPath}" "${join(hands, 'mcp-server.mjs')}"`;
+  write(join(bin, 'uvx'), [
+    '#!/bin/sh',
+    `count="${join(bin, 'count')}"`,
+    'n=$(cat "$count" 2>/dev/null || echo 0); echo $((n + 1)) > "$count"',
+    'export FAKE_TOOLS=blender',
+    'case $n in',
+    `0) FAKE_DELAY=60000 FAKE_LOUD="Updating https://projects.blender.org/lab/blender_mcp.git (2cea8d5)\nDownloading cpython-3.13.9-macos-aarch64 (21.4MiB)\nDownloading pydantic-core (1.9MiB)\n   Building blender-mcp" exec ${server} ;;`,
+    `1) FAKE_BROKEN="error: Failed to fetch https://pypi.org/simple/mcp/\n  Caused by: Request failed after 3 retries\n  Caused by: operation timed out" exec ${server} ;;`,
+    `2) FAKE_PROGRAM=closed exec ${server} ;;`,
+    `*) exec ${server} ;;`,
+    'esac',
+    '',
+  ].join('\n'));
+  // Started as a login shell, or to run one command: what is before the command is left out either way.
+  write(join(bin, 'shell'), `#!/bin/sh\nwhile [ $# -gt 1 ] && [ "$1" != -c ]; do shift; done\nPATH="${bin}:$PATH" exec /bin/sh "$@"\n`);
+  for (const name of ['uvx', 'shell']) chmodSync(join(bin, name), 0o755);
+  return { SHELL: join(bin, 'shell') };
 }
 
 export default async function seed({ home, project, person }) {
@@ -111,4 +138,5 @@ export default async function seed({ home, project, person }) {
     'changelog-check/collect.py': 'print("changes")\n',
     'changelog-check/check.sh': '#!/bin/sh\nexit 0\n',
   }));
+  return areas.length === 1 && process.platform !== 'win32' ? standIn(root) : undefined;
 }

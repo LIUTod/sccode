@@ -118,18 +118,6 @@ const STATES: Readonly<Record<ServiceView['state'], string>> = {
 };
 export const stateWords = (state: ServiceView['state']): string => t(STATES[state]);
 
-/** One service in a line: how it stands, then what matters most about it then. */
-export function serviceLine(service: ServiceView, confined: boolean): string {
-  const { state, tools, why } = service;
-  if (service.covered === true) return t('未使用：同名的个人服务优先');
-  if (state === 'failed' && why !== undefined) return why.kind === 'settings' || why.kind === 'variables' ? whyWords(why, state) : t('启动失败：{why}', { why: whyWords(why, state) });
-  if (state === 'sign-in' && why !== undefined) return whyWords(why, state);
-  if (state === 'off' || state === 'asks' || state === 'refused') return `${stateWords(state)} · ${service.line}`;
-  if (state !== 'connected' && state !== 'ready') return stateWords(state);
-  const place = service.address !== undefined ? service.line : service.command?.unconfined === true ? t('不在沙箱中运行') : confined ? t('在沙箱中运行') : undefined;
-  return [stateWords(state), t('{n} 个工具', { n: tools?.length ?? 0 }), place].filter((part) => part !== undefined).join(' · ');
-}
-
 /** What more there is to know of how a service is started (`session/services.ts`, `startsIn`), a part each. */
 const PARTS: readonly (readonly [RegExp, (names: string) => string])[] = [
   [/^sets (.+)$/, (names) => t('设置环境变量 {names}', { names })],

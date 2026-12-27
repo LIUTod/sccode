@@ -1,11 +1,11 @@
 /** The self-test's part of one area: skills and outside services (`selftest-seed/extend.mjs`). */
 
 import { bridge } from '../bridge.ts';
-import { extending, showPart } from '../extending.ts';
+import { extending, keyOf, showPart } from '../extending.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { openSessions } from '../sessionsview.ts';
-import { box, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, type AreaWalk } from './kit.ts';
+import { approveAll, box, drawnOn, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, type AreaWalk } from './kit.ts';
 
 /** The key the seed keeps for a service. */
 const SECRET = 'not-to-be-shown-4417';
@@ -95,6 +95,18 @@ export const walk: AreaWalk = {
     'extend-service-failed': '啟動失敗：找不到命令，寫明怎麼辦；工具多的只列前幾個',
     'service-no-command': '寫著找不到命令 files-sync',
     'service-rest': '其餘的數出來，按批准方式',
+    'extend-preset-godot': '預設 Godot：圖、安裝內容、示例', 'preset-drawn': '圖畫出來了',
+    'extend-preset': '預設 Blender：還沒接入', 'preset-still': '圖自己不動，按方向鍵才轉', 'preset-brings': '列著程序、uv、Git、服務和插件，三個示例，寫明不受沙箱限制',
+    'extend-installing': '安裝中：程序打印的內容和「停止」', 'installing-shown': '鏈路停在 MCP 服務，樹上有光', 'installing-once': '連點兩下只接入一個，預設裡不再列',
+    'extend-stopped': '停止安裝', 'stopped-shown': '回到未启动，沒有輸出',
+    'extend-install-failed': '安裝失敗：斷在 MCP 服務，原始輸出', 'install-failed': '寫著打印的錯誤',
+    'extend-mute': '服務起來了，程序沒有應答', 'mute-shown': '斷在插件前，有原始輸出',
+    'extend-mending': '由 sccode 处理：在另一個會話裡', 'mending-shown': '前面的會話沒換，鏈路寫「处理中」，連點只開一個', 'extend-mending-waits': '處理中等人批准', 'mending-waits': '樹上寫著等待',
+    'extend-preset-ready': '處理好了：四環都通', 'preset-ready': '每一環都應答，紅塊不在了',
+    'extend-wide': '放大：示例和信息並排', 'wide-beside': '兩樣在同一行', 'extend-wide-preset': '放大：預設的頁',
+    'extend-allowed': '允許此服務的全部工具', 'allowed-shown': '標題是「已允许」，規則裡有它', 'allowed-back': '收回後又是「需要批准」',
+    'extend-live': '正在調用：光沿著線走', 'live-shown': '寫著正在調用哪個工具', 'live-over': '停止後光也停了',
+    'extend-unread': 'mcp.json 讀不出來', 'unread-shown': '寫明原因，不能添加',
     'extend-sign-in': '遠程服務要求登錄',
     'sign-in-asked': '寫著需要登錄，行裡有「登录」',
     'extend-signed-in': '登錄之後：工具列出來了，寫著何時登錄',
@@ -135,7 +147,7 @@ export const walk: AreaWalk = {
   },
   async run({ step }) {
     actions.togglePanel('skills');
-    await until(() => present('.ext-list'), 8000);
+    await until(() => present('.ext-list [data-skill]') && present('.ext-text'), 15_000);
     const list = (): readonly string[] => (extending.get().skills?.skills ?? []).map((one) => one.name);
 
     // ---------- skills
@@ -231,6 +243,83 @@ export const walk: AreaWalk = {
       ['service-rest', () => /^其余 \d+ 个$/.test(text('.ext-more'))],
     ]);
 
+    // ---------- those known beforehand
+    const preset = (id: string): string => `[data-group="presets"] [data-preset="${id}"]`;
+    const pick = async (id: string): Promise<void> => {
+      click(preset(id));
+      await until(() => present(`${SHOWN}[data-of="${id}"]`) && drawnOn(document.querySelector('.ext-view canvas')), 5000);
+    };
+    const chain = (link: string): string | undefined => find(`${SHOWN} [data-link="${link}"]`)?.dataset['is'];
+    await pick('godot');
+    await step('extend-preset-godot', [['preset-drawn', () => drawnOn(document.querySelector('.ext-view canvas'))]]);
+    await pick('blender');
+    const canvas = document.querySelector<HTMLCanvasElement>('.ext-view canvas')!;
+    const before3d = canvas.toDataURL();
+    await pause(300);
+    const still = canvas.toDataURL() === before3d;
+    canvas.focus();
+    press('ArrowRight');
+    const turned = await until(() => canvas.toDataURL() !== before3d, 2000);
+    press('ArrowLeft');
+    canvas.blur();
+    await pause(100);
+    await step('extend-preset', [
+      ['preset-still', () => still && turned],
+      ['preset-brings', () => all('.ext-needs li').length === 5 && all('.ext-says button').length === 3 && text('.ext-page p.quiet').includes('不受 sccode 沙箱限制')],
+      ['extend-fits', fits],
+    ]);
+    // Only the seed's own stand-in is started: what else there may be on this computer would bring something from the network.
+    const root = bridge.selftestProject.replace(/[\\/]project$/, '');
+    const uv = extending.get().services?.presets.find((one) => one.id === 'blender')?.needs[0]?.at;
+    if (uv?.startsWith(root) === true) {
+      click(`${SHOWN} [data-act="connect"]`);
+      click(`${SHOWN} [data-act="connect"]`);
+      await until(() => text('.ext-log').includes('Building'), 10_000);
+      await step('extend-installing', [['installing-shown', () => chain('server') === 'now' && text('.ext-log').includes('Building blender-mcp') && find(`${service('blender')}`)?.closest('li')?.dataset['look'] === 'live'], ['installing-once', () => all('.ext-list [data-service="blender"]').length === 1 && !present(preset('blender')) && getState().problem === undefined]]);
+      click(`${SHOWN} [data-act="stop"]`);
+      const halted = await until(() => chain('server') === 'rest' && !present('.ext-log'), 8000);
+      await step('extend-stopped', [['stopped-shown', () => halted && line(service('blender')) === '未启动']]);
+      click(`${SHOWN} [data-act="test"]`);
+      await until(() => present('.ext-why .out'), 10_000);
+      await step('extend-install-failed', [['install-failed', () => chain('server') === 'bad' && text('.ext-why .out').includes('Failed to fetch') && line(service('blender')) === '进程已退出']]);
+      click('.ext-why [data-act="retry"]');
+      await until(() => chain('part') === 'bad', 10_000);
+      await step('extend-mute', [['mute-shown', () => chain('server') === 'ok' && text('.ext-why b') === 'Blender 没有应答' && text('.ext-why .out').includes('Cannot connect to Blender') && line(service('blender')) === 'Blender 没有应答']]);
+      const front = getState().active;
+      click('.ext-why [data-act="hand-over"]');
+      click('.ext-why [data-act="hand-over"]');
+      await until(() => present('.ext-why.calm [data-act="session"]:not(:disabled)'), 8000);
+      await step('extend-mending', [['mending-shown', () => getState().active === front && chain('part') === 'now' && line(service('blender')) === 'sccode 正在处理' && !present('.ext-why:not(.calm)')]]);
+      const its = (): string => extending.get().mending[keyOf({ name: 'blender' })] ?? '';
+      // Where commands are not shut in, this one is asked about.
+      if (await until(() => getState().questions.some((one) => one.session === its()), 5000)) {
+        await until(() => text('.ext-why.calm').includes('等待批准'), 3000);
+        await step('extend-mending-waits', [['mending-waits', () => line(service('blender')) === 'sccode 等待批准或回答']]);
+        click('.ext-why.calm [data-act="session"]');
+        await until(() => getState().active === its(), 5000);
+        await until(() => present('.capsule .ask'), 5000);
+        approveAll();
+      }
+      await until(() => getState().sessions[its()]?.running === false && its() !== '', 20_000);
+      const done = its();
+      const told = (getState().sessions[done] !== undefined || getState().summaries.some((one) => one.id === done)) && done !== front;
+      await actions.open(front);
+      if (!present('.ext')) actions.togglePanel('skills');
+      await until(() => present(service('blender')), 5000);
+      await open(service('blender'));
+      await until(() => chain('program') === 'ok', 8000);
+      await step('extend-preset-ready', [['preset-ready', () => told && ['need', 'server', 'part', 'program'].every((link) => chain(link) === 'ok') && line(service('blender')) === '可用 · 2 个工具' && !present('.ext-why')]]);
+      await sizeTo(1500, 940);
+      click('.panel-head [data-act="full"]');
+      await pause(500);
+      await step('extend-wide', [['extend-fits', fits], ['wide-beside', () => Math.abs((find('.ext-says')?.getBoundingClientRect().top ?? 0) - (find('.ext-facts')?.getBoundingClientRect().top ?? 99)) < 20]]);
+      click(preset('godot'));
+      await until(() => present('.ext-view'), 3000);
+      await step('extend-wide-preset', [['extend-fits', fits]]);
+      click('.panel-head [data-act="full"]');
+      await sizeTo();
+    }
+
     await open(service('docs'));
     click(`${SHOWN} [data-act="test"]`);
     await until(() => present(`${SHOWN} [data-act="sign-in"]`), 20_000);
@@ -252,6 +341,14 @@ export const walk: AreaWalk = {
       ['key-unseen', () => unseen(SECRET)],
     ]);
     buttonIn(SHOWN, '取消')?.click();
+
+    // All of its tools at once, and taken back.
+    await until(() => present('[data-act="let-whole"]'), 5000);
+    click('[data-act="let-whole"]');
+    await until(() => present('[data-act="take-back"]') && text('[data-may="asks"] h4').startsWith('已允许'), 5000);
+    await step('extend-allowed', [['allowed-shown', () => text('[data-may="asks"] h4').startsWith('已允许') && extending.get().rules?.some((rule) => rule.allow === 'service' && rule.tool === 'tracker') === true]]);
+    click('[data-act="take-back"]');
+    const taken = await until(() => present('[data-act="let-whole"]') && text('[data-may="asks"] h4').startsWith('需要批准'), 5000);
 
     // A new one: the program that runs the window's own stand-in service is taken from one that is listed.
     const tracker = extending.get().services?.services.find((each) => each.name === 'tracker')?.command;
@@ -305,7 +402,27 @@ export const walk: AreaWalk = {
     await step('extend-called', [
       ['paste-added', () => pasted],
       ['called-answered', () => called && text('.chat').includes('#12')],
+      ['allowed-back', () => taken],
     ]);
+    // One that is being called now: the light goes along its line, and stops with the call.
+    await actions.send('extend: hold reports');
+    await until(running, 5000);
+    actions.togglePanel('skills');
+    await until(() => present(service('reports')), 8000);
+    await open(service('reports'));
+    const look = (): string | undefined => find(service('reports'))?.closest('li')?.dataset['look'];
+    await until(() => look() === 'live', 10_000);
+    await step('extend-live', [['live-shown', () => look() === 'live' && line(service('reports')) === '正在调用 wait' && present(`${SHOWN} .ext-chain.calls`)]]);
+    await actions.stop();
+    const quiet = await until(() => look() === 'ok', 8000);
+    // The file the servers are kept in, as it is when it cannot be read.
+    const { services } = extending.get();
+    extending.set({ services: { ...services!, services: [], problem: 'mcp.json is not valid JSON: Unexpected token } in JSON at position 214' } });
+    await until(() => present(`${SHOWN} [data-act="hand-over"]`), 3000);
+    await step('extend-unread', [['live-over', () => quiet], ['unread-shown', () => text(`${SHOWN} h3`) === 'mcp.json' && find<HTMLButtonElement>('.ext-side [data-act="add"]')?.disabled === true]]);
+    extending.set({ services });
+    actions.togglePanel('skills');
+    await until(() => !present('.panel'), 3000);
 
     // ---------- a project's own
     const team = `${bridge.selftestProject.replace(/[\\/]project$/, '')}/team-app`;

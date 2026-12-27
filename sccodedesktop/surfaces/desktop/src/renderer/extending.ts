@@ -11,7 +11,10 @@ import { failure } from './client.ts';
 import { refusedWords } from './extendwords.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
-import { actions, BENCH, getState, onNotice } from './store.ts';
+import type { PresetView } from './servicechain.ts';
+import { wholeAt, type Rule } from './servicerules.ts';
+import { ruleRefused } from './settings/came.ts';
+import { actions, BENCH, getState, onNotice, useStore } from './store.ts';
 
 export type Part = 'skills' | 'services';
 
@@ -44,12 +47,18 @@ interface Extending {
   readonly server: string | undefined;
   /** What adds one is shown in their place. */
   readonly adding: boolean;
+  /** The person's rules, once read: which servers run without asking. */
+  readonly rules: readonly Rule[] | undefined;
+  /** The session the agent was last given each trouble in, by what it is of; empty while that one is being opened. */
+  readonly mending: Readonly<Record<string, string>>;
 }
 
-export const extending = live<Extending>({ part: 'skills', project: undefined, skills: undefined, services: undefined, installing: undefined, open: undefined, server: undefined, adding: false });
+export const extending = live<Extending>({ part: 'skills', project: undefined, skills: undefined, services: undefined, installing: undefined, open: undefined, server: undefined, adding: false, rules: undefined, mending: {} });
 export const showPart = (part: Part): void => extending.set({ part, adding: false });
 /** A server in the list: the person's own and the project's may have one name. */
 export const keyOf = (service: Pick<ServiceView, 'name' | 'project'>): string => `${service.project === true ? 'project' : 'own'}/${service.name}`;
+/** One known beforehand that is not connected, in the same list. */
+export const presetKey = (preset: Pick<PresetView, 'id'>): string => `preset/${preset.id}`;
 
 /** The project the window is about: the session's in front, or the latest one. */
 export const projectNow = (): string | undefined => {
@@ -95,17 +104,26 @@ const once = (work: () => Promise<void>): (() => Promise<void>) => {
     return (now = run().finally(() => (now = undefined)));
   };
 };
+async function askRules(): Promise<void> {
+  const answer = await actions.ask({ kind: 'rules' });
+  if ('rules' in answer) extending.set({ rules: answer.rules });
+}
 export const refreshSkills = once(askSkills);
 export const refreshServices = once(askServices);
+const refreshRules = once(askRules);
 
 /** The window is shown for a project; returns: it is shut. */
 export function watch(project: string | undefined): () => void {
   if (extending.get().project !== project) extending.set({ project, services: undefined, skills: undefined });
   void refreshSkills();
   void refreshServices();
+  void refreshRules();
   return onNotice((notice) => {
     if (notice.notice === 'services') void refreshServices();
-    else if (notice.notice === 'turn' && !notice.running) void refreshSkills();
+    else if (notice.notice === 'turn' && !notice.running) {
+      void refreshSkills();
+      void refreshRules();
+    }
   });
 }
 
@@ -201,9 +219,7 @@ export async function install(): Promise<void> {
   if (one !== undefined) extending.set(({ part, adding }) => (part === 'skills' && adding ? { adding: false, open: one.path } : {}));
 }
 /** One written by the agent: a new session, with the beginning of the words for it. */
-export async function newSkill(): Promise<void> {
-  if ((await actions.newSession(projectNow())) !== undefined) actions.putDraft(t('新建一个技能，用途是：'));
-}
+export const newSkill = (): Promise<void> => tryInSession(t('新建一个技能，用途是：'));
 
 // ---------- outside services
 
@@ -261,4 +277,63 @@ export async function tryService(name: string, service: ServiceEdit): Promise<Se
   const answer = await actions.ask({ kind: 'service-test', name, service });
   if ('serviceTested' in answer) return answer.serviceTested;
   return 'refused' in answer ? refusedWords(answer.refused) : (failure(answer) ?? '');
+}
+
+/** Those being connected: pressed twice, one is connected once. */
+const connecting = new Set<string>();
+/** One known beforehand is connected, then tried: what came of it is in the list. */
+export async function addPreset(preset: PresetView): Promise<void> {
+  if (connecting.has(preset.id)) return;
+  connecting.add(preset.id);
+  const why = await done({ kind: 'service-preset', preset: preset.id }).finally(() => connecting.delete(preset.id));
+  await refreshServices();
+  if (why !== undefined) return actions.fail(t('未能安装 {name}', { name: preset.title }), why);
+  const service = extending.get().services?.services.find((one) => one.project !== true && one.preset === preset.id);
+  if (service === undefined) return;
+  extending.set(({ part, server }) => (part === 'services' && (server === undefined || server === presetKey(preset)) ? { server: keyOf(service) } : {}));
+  void testService(service);
+}
+
+/** Every tool of a server runs without asking from now on, or is asked about as before. `name`: what the rules call it. */
+export async function letWhole(name: string, on: boolean): Promise<void> {
+  // By its place, so the rules are read again: another may have come or gone since.
+  const now = await actions.ask({ kind: 'rules' });
+  const rules = 'rules' in now ? now.rules : [];
+  const place = wholeAt(rules, name);
+  if (on === place >= 0) return void extending.set({ rules });
+  const answer = await actions.ask(on ? { kind: 'add-rule', rule: { allow: 'service', tool: name } } : { kind: 'rules', remove: place });
+  actions.fail(t('更改未生效'), ruleRefused(answer));
+  if ('rules' in answer) extending.set({ rules: answer.rules });
+  await refreshServices();
+}
+
+// ---------- given to the agent
+
+/** What is wrong with one is given to the agent, in a new session behind the one in front. */
+export async function handOverTo(key: string, words: string, project = projectNow()): Promise<void> {
+  const { mending } = extending.get();
+  if (mending[key] === '' || actions.lacksModel()) return;
+  const put = (session: string | undefined): void =>
+    extending.set((now) => {
+      const { [key]: _was, ...rest } = now.mending;
+      return { mending: session === undefined ? rest : { ...rest, [key]: session } };
+    });
+  put('');
+  const where = project ?? (await bridge.pickFolder());
+  put(where === undefined ? mending[key] : ((await actions.begin(where, words)) ?? mending[key]));
+}
+/** How that goes on; undefined: it was not given to it. */
+export function useMending(key: string): { readonly session: string; readonly is: 'running' | 'waits' | 'ended' } | undefined {
+  const session = extending.use((now) => now.mending[key]);
+  const is = useStore((state) => {
+    if (session === undefined) return undefined;
+    if (session === '') return 'running';
+    if (state.questions.some((one) => one.session === session)) return 'waits';
+    return (state.sessions[session]?.running ?? state.summaries.find((one) => one.id === session)?.running) === true ? 'running' : 'ended';
+  });
+  return session === undefined || is === undefined ? undefined : { session, is };
+}
+/** Words to begin with, in the input of a new session: the person adds what is missing and sends them. */
+export async function tryInSession(words: string): Promise<void> {
+  if ((await actions.newSession(projectNow())) !== undefined) actions.putDraft(words);
 }

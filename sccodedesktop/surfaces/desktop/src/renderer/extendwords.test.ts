@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ServiceView, SkillView } from '@sccode/session/protocol';
+import type { SkillView } from '@sccode/session/protocol';
 
-import { notKeptWords, refusedWords, serviceLine, skillLine, startsOf, tail, whyWords } from './extendwords.ts';
+import { notKeptWords, refusedWords, skillLine, startsOf, tail, whyWords } from './extendwords.ts';
 
-const service = (more: Partial<ServiceView>): ServiceView => ({ name: 'tracker', line: 'npx -y tracker-mcp', command: { command: 'npx', args: '-y tracker-mcp' }, keys: [], state: 'idle', ...more });
-const tool = (name: string, may: 'free' | 'asks' | 'allowed' | 'never' = 'free') => ({ name, description: '', may });
 
 describe('changes to skills that are not kept', () => {
   it('git is missing only where it is; anything else is said as it is', () => {
@@ -18,18 +16,7 @@ describe('changes to skills that are not kept', () => {
   });
 });
 
-describe('an outside service in a line', () => {
-  it('its state, its tools, whether it is shut in or where it is', () => {
-    expect(serviceLine(service({ state: 'connected', tools: [tool('a'), tool('b')] }), true)).toBe('已连接 · 2 个工具 · 在沙箱中运行');
-    expect(serviceLine(service({ state: 'ready', tools: [tool('a')], command: { command: 'x', args: '', unconfined: true } }), true)).toBe('可用 · 1 个工具 · 不在沙箱中运行');
-    // Where nothing is shut in, nothing is said to be.
-    expect(serviceLine(service({ state: 'ready', tools: [tool('a')] }), false)).toBe('可用 · 1 个工具');
-    expect(serviceLine(service({}), true)).toBe('未启动 · 调用时启动');
-    expect(serviceLine({ name: 'docs', line: 'https://docs.example/mcp', address: { url: 'https://docs.example/mcp' }, keys: [], state: 'off' }, true)).toBe('已停用 · https://docs.example/mcp');
-    expect(serviceLine(service({ state: 'asks', project: true }), true)).toBe('待批准 · npx -y tracker-mcp');
-    expect(serviceLine(service({ state: 'failed', why: { kind: 'no-command', detail: 'npx' } }), true)).toBe('启动失败：找不到命令 npx。安装该命令，或填写完整路径。');
-  });
-
+describe('an outside service', () => {
   it('why it is not there says what to do, for each kind of trouble', () => {
     expect(whyWords({ kind: 'variables', detail: 'TOKEN, KEY' }, 'failed')).toBe('缺少环境变量 TOKEN, KEY。在系统中设置后重新打开 sccode，或在编辑中直接填写。');
     expect(whyWords({ kind: 'ended', detail: 'Error: TOKEN is required' }, 'failed')).toBe('进程已退出：Error: TOKEN is required。检查参数和环境变量。');

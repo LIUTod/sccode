@@ -6,6 +6,7 @@ import { extending } from '../extending.ts';
 import { Confirm, Menu, type MenuItem } from '../floating.tsx';
 import { t } from '../i18n.ts';
 import { Icon, type IconName } from '../icons.tsx';
+import { openPage } from '../saved.ts';
 
 export const Tile = ({ icon }: { readonly icon: IconName }) => (
   <span className="ext-tile">
@@ -119,3 +120,11 @@ export function Facts({ rows }: { readonly rows: readonly (readonly [name: strin
     </section>
   );
 }
+
+/** A page of its own, by a name that says more than its address. */
+export const PageLink = ({ page, name }: { readonly page: string; readonly name: string }) => (
+  <button type="button" className="ext-link" title={page} onClick={() => void openPage(page)}>
+    {name}
+    <Icon name="external" />
+  </button>
+);
