@@ -132,10 +132,13 @@ export function checkedRule(rule: Rule, home: string, again = false): Rule | Rul
   return { ...rule, at };
 }
 
+/** What a connection can be for beside the default. */
+const ROLES = ['background', 'fallback'] as const;
+
 export function settings(parts: HostParts): HostArea<Requests, Answers> {
   const { home, setup } = parts;
   /** Connections removed while the service runs, as they were, so one can be put back; never told to a face. */
-  const removed = new Map<string, { readonly entry: Record<string, unknown>; readonly key: string | undefined; /** The others that went by its key. */ readonly keyWith: readonly string[]; readonly place: number; /** It was the default, and what became that when it went. */ readonly defaultAfter?: string | null | undefined; readonly wasDefault: boolean; readonly wasBackground: boolean; readonly wasFallback: boolean }>();
+  const removed = new Map<string, { readonly entry: Record<string, unknown>; readonly key: string | undefined; /** The others that went by its key. */ readonly keyWith: readonly string[]; readonly place: number; /** It was the default, and what became that when it went. */ readonly defaultAfter?: string | null | undefined; readonly wasDefault: boolean; /** What else it was for, until another or none is chosen for it. */ readonly roles: Set<(typeof ROLES)[number]> }>();
 
   const named = (settings: RawModels, name: string): Record<string, unknown> => {
     const entry = settings.models[name];
@@ -189,13 +192,12 @@ export function settings(parts: HostParts): HostArea<Requests, Answers> {
       } else if ('remove' in what) {
         const entry = named(settings, what.remove);
         const key = keys[what.remove];
-        const was = { entry, key, keyWith: goingBy(settings, keys, key).filter((name) => name !== what.remove), place: Object.keys(settings.models).indexOf(what.remove), wasDefault: settings.default === what.remove, wasBackground: settings.background === what.remove, wasFallback: settings.fallback === what.remove };
+        const was = { entry, key, keyWith: goingBy(settings, keys, key).filter((name) => name !== what.remove), place: Object.keys(settings.models).indexOf(what.remove), wasDefault: settings.default === what.remove, roles: new Set(ROLES.filter((role) => settings[role] === what.remove)) };
         delete settings.models[what.remove];
         delete keys[what.remove];
         // The last that went by it: gone from the file, whatever else it was written under.
         if (key !== undefined && goingBy(settings, keys, key).length === 0) for (const name of Object.keys(keys)) if (keys[name] === key) delete keys[name];
-        if (settings.background === what.remove) delete settings.background;
-        if (settings.fallback === what.remove) delete settings.fallback;
+        for (const role of was.roles) delete settings[role];
         // Never another in its place unasked: with one left there is nothing to choose, with more the person chooses.
         if (was.wasDefault || settings.default === null) {
           const [next, ...others] = Object.keys(settings.models);
@@ -215,8 +217,7 @@ export function settings(parts: HostParts): HostArea<Requests, Answers> {
         const now = was.keyWith.map((name) => (settings.models[name] === undefined ? undefined : keys[name])).find((key) => key !== undefined);
         if (was.key !== undefined) keys[what.restore] = now ?? was.key;
         if (was.wasDefault && settings.default === was.defaultAfter) settings.default = what.restore;
-        if (was.wasBackground) settings.background = what.restore;
-        if (was.wasFallback) settings.fallback = what.restore;
+        for (const role of was.roles) settings[role] ??= what.restore;
         removed.delete(what.restore);
         touched.add(what.restore);
       } else if ('order' in what) {
@@ -233,6 +234,7 @@ export function settings(parts: HostParts): HostArea<Requests, Answers> {
           named(settings, name);
           settings[role] = name;
         }
+        for (const { roles } of removed.values()) roles.delete(role);
       }
     });
     // Those that began while there was no default have one now.

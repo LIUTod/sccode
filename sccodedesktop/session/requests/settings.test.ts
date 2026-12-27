@@ -207,6 +207,21 @@ describe('a model taken away', () => {
     expect(await change({ restore: 'a' })).toMatchObject({ default: 'c' });
   });
 
+  it.each(['background', 'fallback'] as const)('the %s one, put back: it is that again, unless another or none was chosen meanwhile', async (role) => {
+    const { change } = await with3();
+    await change({ [role]: 'b' });
+    await change({ remove: 'b' });
+    expect(await change({ restore: 'b' })).toMatchObject({ [role]: 'b' });
+    await change({ remove: 'b' });
+    await change({ [role]: 'c' });
+    expect(await change({ restore: 'b' })).toMatchObject({ [role]: 'c' });
+    await change({ [role]: 'b' });
+    await change({ remove: 'b' });
+    await change({ [role]: 'c' });
+    await change({ [role]: null });
+    expect((await change({ restore: 'b' }))[role]).toBeUndefined();
+  });
+
   it('a session\u2019s own: it keeps its name, and nothing is asked of another until the person chooses', async () => {
     const { change, open, send, used, over, ask } = await with3();
     const { session } = await open();
