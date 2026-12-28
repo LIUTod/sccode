@@ -244,8 +244,9 @@ button.st-name:active { transform: none; }
 .st-says > b[data-how="waits"] { color: var(--wait); }
 .st-says > b[data-how="bad"] { color: var(--bad); }
 .st-says > .ell { flex: 0 1 auto; min-width: 0; }
+.st-in .st-says > .st-said { display: block; align-self: baseline; }
 .st-says > .st-word { color: var(--fg-3); }
-.st-says > .st-steps { --row: 18px; flex: 1; min-width: 0; height: 18px; }
+.st-says > .st-steps { --row: 18px; flex: 1; align-self: baseline; min-width: 0; height: 18px; }
 .st-says > .st-told { flex: 0 1 auto; height: 18px; line-height: 18px; }
 .st-says > .st-steps + .st-told { max-width: 40%; }
 
