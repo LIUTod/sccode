@@ -127,19 +127,20 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await sizeTo(1440, 900);
   const alone = await begin('stage: steps 核对发布清单');
   // Nor does what was on the stage before: opened again, it begins with what goes on.
-  // Begun right before, too: it stands there before it is told of that, within a second. A computer slower than that has another go.
-  for (let went = Infinity, n = 0; went > 800 && n < 5; n += 1) {
+  // Begun right before, too: it stands there before it is told of that, within a second. Where that took longer, those
+  // that ended last keep their places beside it: a computer that was too slow has another go.
+  for (let n = 0, only = false; !only && n < 8; n += 1) {
     actions.activate(alone);
     await until(() => !present('.bench'), 2000);
     staged.set({ stood: [], into: undefined, open: undefined });
     const { doing } = bench.get();
     bench.set({ doing: {} });
-    const opened = performance.now();
     actions.activate(BENCH);
     await until(() => present('.bench'), 2000);
     await pause(100);
     bench.set((now) => ({ doing: { ...doing, ...now.doing } }));
-    went = performance.now() - opened;
+    await until(() => present(card(alone)), 3000);
+    only = all('.st-card').length === 1;
   }
   closeSmallWindow();
   await until(() => present(`${card(alone)} > .st-open .st-steps li`), 8000);

@@ -227,22 +227,29 @@ async function wheel(walk: Walk): Promise<void> {
   };
   await more(2500);
   const free = (): boolean => document.querySelector('.to-latest') !== null;
-  let [followed, letGo, up, stayed, grew, down] = [0, 0, 0, 0, 0, 0];
+  let [followed, letGo, up, stayed, grew] = [0, 0, 0, 0, 0];
+  /** By how much what is read was moved up again, each time it was. */
+  const down: number[] = [];
   const NOTCHES = 20;
   for (let n = 0; n < NOTCHES; n += 1) {
     if (!free()) followed += 1;
     const box = chat()!.getBoundingClientRect();
     /** What the end was as the turn of the wheel came: the view is never after it. Until then it follows, however long that takes. */
     let end = Infinity;
-    // From the turn of the wheel on nothing puts the view further down, not by a pixel and not for a frame.
-    let last = Infinity;
+    const inSight = (): HTMLElement => [...document.querySelectorAll<HTMLElement>('.chat .msg.agent .md > *')].find((one) => one.getBoundingClientRect().top > box.top + 40)!;
+    // From the turn of the wheel on nothing puts the view further down, not by a pixel and not for a frame. Told by where
+    // what is read stands: how far the view is scrolled changes too when rows over it are drawn as tall as they are.
+    let looking = true;
     const heard = (): void => {
-      last = chat()!.scrollTop;
       end = chat()!.scrollHeight - chat()!.clientHeight;
+      let one = inSight();
+      let last = one.getBoundingClientRect().top;
       const look = (): void => {
-        if (last === -Infinity) return;
-        if (chat()!.scrollTop > last + 0.5) down += 1;
-        last = chat()!.scrollTop;
+        if (!looking) return;
+        if (!one.isConnected) [one, last] = [inSight(), -Infinity];
+        const top = one.getBoundingClientRect().top;
+        if (top < last - 0.5) down.push(Math.round((last - top) * 10) / 10);
+        last = top;
         requestAnimationFrame(look);
       };
       requestAnimationFrame(look);
@@ -253,20 +260,20 @@ async function wheel(walk: Walk): Promise<void> {
     // The browser moves the view by a notch over some frames.
     await pause(300);
     if (end < Infinity && chat()!.scrollTop < end + LINE) up += 1;
-    const read = [...document.querySelectorAll<HTMLElement>('.chat .msg.agent .md > *')].find((one) => one.getBoundingClientRect().top > box.top + 40)!;
+    const read = inSight();
     const [top, tall] = [read.getBoundingClientRect().top, chat()!.scrollHeight];
     await more(500);
     if (Math.abs(read.getBoundingClientRect().top - top) <= 0.5 && free()) stayed += 1;
     if (chat()!.scrollHeight > tall + LINE) grew += 1;
     if (n === NOTCHES - 1) await bridge.selftestShot('words-wheel-away');
-    last = -Infinity;
+    looking = false;
     document.querySelector<HTMLElement>('.to-latest')?.click();
     await until(() => !free(), 2000);
     await more(400 + (n % 9) * 13);
   }
   await walk.step('words-wheel', [
     ['wheel-let-go', () => (followed === NOTCHES && letGo === NOTCHES && up === NOTCHES) || (console.warn(`wheel: followed ${String(followed)}, let go ${String(letGo)}, went up ${String(up)} times of ${String(NOTCHES)}`), false)],
-    ['wheel-at-once', () => down === 0 || (console.warn(`wheel: put down again in ${String(down)} frames`), false)],
+    ['wheel-at-once', () => down.length === 0 || (console.warn(`wheel: put down again by ${down.join(', ')} px`), false)],
     ['wheel-stays', () => (stayed === NOTCHES && grew === NOTCHES) || (console.warn(`wheel: stayed ${String(stayed)}, grew ${String(grew)} times of ${String(NOTCHES)}`), false)],
     ['wheel-follows', () => !free()],
   ]);
