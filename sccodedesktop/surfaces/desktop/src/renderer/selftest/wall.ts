@@ -9,6 +9,7 @@ import { bench as going } from '../bench.ts';
 import { bridge } from '../bridge.ts';
 import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
+import { openSettings } from '../settings/nav.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, setSettings } from '../store.ts';
 import { approveAll, armed, atEnd, chat, keyIn, pause, present, press, running, setField, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
@@ -69,6 +70,26 @@ const onPaper = (): boolean => {
   if (bare.length > 0) console.warn(`words on the bare picture: ${bare.slice(0, 12).join('; ')}`);
   return bare.length === 0;
 };
+/** Grounds of its own in what the picture shows through, as large as a line of words: a patch where the rest is clear. */
+export function patches(): string[] {
+  const found: string[] = [];
+  const through = (element: Element): void => {
+    if (element.matches('[popover], .tscreens, .browser, .btn.primary, .thumb, .mini-wall, .level-box > i, img, svg, canvas, video') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
+    const [box, its, before] = [element.getBoundingClientRect(), getComputedStyle(element), getComputedStyle(element, '::before')];
+    const solid = covers(its.backgroundColor) > 0.98 || (before.content !== 'none' && before.position === 'absolute' && Number(before.opacity) > 0 && covers(before.backgroundColor) > 0.98);
+    if (solid && box.width >= 120 && box.height >= 20) return void found.push(`${element.tagName.toLowerCase()}.${[...element.classList].join('.')} ${String(Math.round(box.width))}×${String(Math.round(box.height))}`);
+    if (!solid) for (const child of element.children) through(child);
+  };
+  for (const element of document.querySelectorAll('.page')) through(element);
+  return found;
+}
+export const noPatch = (): boolean => {
+  const found = patches();
+  if (found.length > 0) console.warn(`solid patches over the picture: ${found.slice(0, 12).join('; ')}`);
+  return found.length === 0;
+};
+/** How far down the ground of what stays in place goes, with the shadow that lengthens it. */
+const reaches = (selector: string): number => rect(selector).bottom + Math.max(0, ...[undefined, '::before'].flatMap((part) => [...getComputedStyle(document.querySelector(selector)!, part).boxShadow.matchAll(/ 0px (\d+)px 0px 0px/g)].map((one) => Number(one[1]))));
 const close = (a: number, b: number, by = 1): boolean => Math.abs(a - b) <= by;
 const strength = (): number => Number(document.documentElement.style.getPropertyValue('--wall-window'));
 /** The frame, the page and what is docked beside it are one: the same share of paper over all of the window. */
@@ -112,7 +133,8 @@ export const walk: AreaWalk = {
   titles: {
     'wall-talk': '壁紙上的會話：整頁一層底，壁紙從邊到邊都透出來', 'wall-talk-light': '淺色', 'wall-talk-narrow': '寬 640', 'wall-words': '沒有字直接落在壁紙上',
     'wall-whole': '頂部、側邊、頁面、右側的欄是同一個份量', 'wall-even': '頁面的底從邊到邊，從工具行到頁腳', 'wall-input': '輸入框沒有自己的底，只亮一點',
-    'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-new-list': '淺色，項目的單子打開着', 'wall-word-still': '項目的名字按開了還是白的，寬窄和位置不變', 'wall-list-plain': '單子裡的字沒有陰影', 'wall-new-bare': '頁面沒有底，壁紙整張露出來', 'wall-new-window': '新會話上打開會話窗口：窗口有底', 'wall-window-paper': '窗口的底和頁面平時的一樣', 'wall-beside': '小窗在對話旁邊：下面沒有字，跟著透', 'wall-clear': '窗口沒有自己的底，只亮一點', 'wall-over': '寬 800，小窗壓在字上', 'wall-solid': '壓在字上的是實的', 'wall-window': '會話窗口', 'wall-window-light': '淺色',
+    'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-new-list': '淺色，項目的單子打開着', 'wall-word-still': '項目的名字按開了還是白的，寬窄和位置不變', 'wall-list-plain': '單子裡的字沒有陰影', 'wall-list-said': '指着項目的名字說它在哪裡，指着「打开其他文件夹」不說', 'wall-new-folders': '會話另外用着一個文件夾', 'wall-folders-there': '輸入框下面寫着它', 'wall-new-bare': '頁面沒有底，壁紙整張露出來', 'wall-new-window': '新會話上打開會話窗口：窗口有底', 'wall-window-paper': '窗口的底和頁面平時的一樣', 'wall-beside': '小窗在對話旁邊：下面沒有字，跟著透', 'wall-clear': '窗口沒有自己的底，只亮一點', 'wall-over': '寬 800，小窗壓在字上', 'wall-solid': '壓在字上的是實的', 'wall-window': '會話窗口', 'wall-window-light': '淺色',
+    'wall-file': '改動窗口放大，看一個文件', 'wall-no-patch': '窗口裡沒有一塊是實的', 'wall-file-under': '往下滾', 'wall-under-solid': '有字從下面過時，留在原處的那一條是實的', 'wall-under-whole': '它一直蓋到頁面的邊', 'wall-connect': '接入模型的表單', 'wall-connect-under': '窗口矮，表單在鍵的下面滾',
     'wall-docked': '停靠到右側', 'wall-queue': '排隊的話從輸入框上沿長出來', 'wall-queue-same': '它和輸入框一樣亮', 'wall-turns': '長會話，左邊是輪次', 'wall-bench': '工作台', 'wall-bench-light': '淺色', 'wall-boxes': '每塊和底部的輸入條都只亮一點',
     'wall-bench-waits': '工作台上等批准的危險命令', 'wall-one-layer': '展開的那一行在深色裡不再多鋪一層底，紅底不超過 7%', 'wall-bench-waits-light': '淺色',
     'wall-bar': '工作台底部的輸入寫了六行', 'wall-bar-light': '淺色', 'wall-bar-line': '一行時頁面讓出的和收起時一樣', 'wall-bar-room': '頁面的字在它的上沿之前淡完', 'wall-bar-list': '從它打開的單子是實的',
@@ -144,12 +166,19 @@ export const walk: AreaWalk = {
     await step('wall-new', [words, bare]);
     await hang('light');
     await step('wall-new-light', [words, bare]);
+    // With another folder beside the project, which is said under the input.
+    const beside = `${bridge.selftestProject}/../beside/api`;
+    await actions.ask({ kind: 'folders', session: reading, add: beside });
+    await until(() => present('.w-folders'), 5000);
+    await step('wall-new-folders', [words, ['wall-folders-there', () => present('.w-folders')]]);
+    for (const { path } of getState().sessions[reading]?.folders ?? []) await actions.ask({ kind: 'folders', session: reading, remove: path });
+    await until(() => !present('.w-folders'), 5000);
     const word = '.n-head [data-word="project"]';
     const [before, side] = [rect(word).width, rect(word).left];
     click(word);
     await until(() => present('.n-list [role="radio"]'), 3000);
     await pause(300);
-    await step('wall-new-list', [['wall-word-still', () => rect(word).width === before && rect(word).left === side && getComputedStyle(document.querySelector(word)!).color === 'rgb(255, 255, 255)'], ['wall-list-plain', () => getComputedStyle(document.querySelector('.n-list [role="radio"]')!).textShadow === 'none']]);
+    await step('wall-new-list', [['wall-word-still', () => rect(word).width === before && rect(word).left === side && getComputedStyle(document.querySelector(word)!).color === 'rgb(255, 255, 255)'], ['wall-list-plain', () => getComputedStyle(document.querySelector('.n-list [role="radio"]')!).textShadow === 'none'], ['wall-list-said', () => (document.querySelector('.n-names [data-act="project-open"]')?.closest('[title]')?.getAttribute('title') ?? '') === '' && document.querySelector(word)?.closest('[title]')?.getAttribute('title') !== undefined]]);
     document.querySelector<HTMLElement>('.n-list :is(button, input)')?.focus();
     press('Escape');
     await until(() => !present('.n-list [role="radio"]'), 3000);
@@ -184,6 +213,40 @@ export const walk: AreaWalk = {
     await step('wall-over', [words, ['wall-solid', () => paperOf('.panel') === 1]]);
     await sizeTo(1280);
     closeSmallWindow();
+
+    // What stays in a window while the rest is scrolled has a ground only while something goes under it.
+    toggleSmallWindow('changes');
+    await until(() => present('.panel'), 3000);
+    [...document.querySelectorAll<HTMLElement>('.panel .segmented button')].find((one) => one.textContent?.includes('未提交') === true)?.click();
+    await until(() => present('.review .file-row'), 5000);
+    [...document.querySelectorAll<HTMLElement>('.review .file-row')].find((one) => one.textContent?.includes('review.mjs') === true)?.click();
+    await until(() => present('.diff-under .dr'), 5000);
+    click('.panel [data-act="full"]');
+    await until(() => present('.diff-col .dr'), 5000);
+    await sizeTo(1280, 560);
+    await pause(400);
+    await step('wall-file', [words, ['wall-no-patch', noPatch]]);
+    document.querySelector('.diff-col')?.scrollTo({ top: 120, behavior: 'instant' });
+    await pause(300);
+    await step('wall-file-under', [words, ['wall-under-solid', () => paperOf('.diff-col > .file-head', '::before') === 1 && document.querySelector('.diff-col')!.scrollTop > 40]]);
+    await sizeTo(1280);
+    closeSmallWindow();
+    await until(() => !present('.panel'), 3000);
+    openSettings('models');
+    await until(() => present('[data-act="add-model"]'), 4000);
+    click('[data-act="add-model"]');
+    await until(() => present('.connect .every .service'), 4000);
+    click('.connect .every .service');
+    await until(() => present('.set-finish'), 4000);
+    await pause(400);
+    const under = (): boolean => { const page = document.querySelector('.set-finish')!.closest('.sectioned-page')!; return page.scrollHeight - page.clientHeight - page.scrollTop > 40; };
+    await step('wall-connect', [words, ['wall-no-patch', () => under() || noPatch()]]);
+    await sizeTo(1280, 560);
+    await pause(400);
+    await step('wall-connect-under', [words, ['wall-under-solid', () => under() && paperOf('.set-finish', '::before') === 1], ['wall-under-whole', () => reaches('.set-finish') >= rect('.sectioned-page').bottom - 1]]);
+    await sizeTo(1280);
+    closeSmallWindow();
+    await until(() => !present('.panel'), 3000);
     toggleSmallWindow('files');
     await until(() => present('.panel'), 3000);
     click('.panel [data-act="dock"]');

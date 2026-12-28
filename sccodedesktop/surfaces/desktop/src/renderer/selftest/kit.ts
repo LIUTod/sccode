@@ -283,8 +283,8 @@ export interface AreaWalk {
   run(walk: Walk): Promise<void>;
 }
 
-/** What is meant to be scrolled across: code, tables, formulas, a terminal's lines. */
-const WIDE = 'pre, .scroll, .use-scroll, .fs-text, .formula-block, textarea, .xterm *';
+/** What is meant to be scrolled across: code, tables, formulas, a terminal's lines, the members' columns. */
+const WIDE = 'pre, .scroll, .use-scroll, .fs-text, .formula-block, textarea, .xterm *, .mcs';
 /** The steps in the browser: a row more with each, so it is scrolled sooner or later, and by how little it is over just then is chance. */
 const GROWS = '.bsteps .roll';
 /** Scroll bars that take room and are of no use: across what was to fit, or down a small box for the last few dots of it. Only where bars take room at all. */

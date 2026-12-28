@@ -217,8 +217,12 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 /* Before the first key: what it is, and where it comes from. */
 .key-about { display: grid; justify-items: start; gap: 12px; }
 .key-about p { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg-2); }
-/* The way on stays in sight, whatever is scrolled above it. */
-.set-finish { position: sticky; bottom: -16px; z-index: 2; display: grid; gap: 12px; margin: 0 0 -16px; padding: 12px 0; background: var(--sheet-solid); box-shadow: 0 -1px 0 var(--edge); }
+/* The way on stays in sight, whatever is scrolled above it: its ground goes on to the edge of the page. */
+.set-finish { position: sticky; bottom: -16px; z-index: 2; display: grid; gap: 12px; margin: 0 0 -16px; padding: 12px 0; background: var(--sheet-solid); box-shadow: 0 -1px 0 var(--edge), 0 8px 0 var(--sheet-solid); }
+/* Over a wallpaper it has a ground of its own only while the form goes under it. */
+:root[data-wall] .set-finish { container-type: scroll-state; background: none; box-shadow: 0 -1px 0 var(--edge); }
+:root[data-wall] .set-finish::before { content: ""; position: absolute; inset: 0; z-index: -1; }
+@container scroll-state(stuck: bottom) { :root[data-wall] .set-finish::before { background: var(--sheet-solid); box-shadow: 0 8px 0 var(--sheet-solid); } }
 .connect .set-finish + .set-hint { margin-top: 12px; }
 /* A button that stays at the end is not faded with what goes on under it. */
 .soft-end:has(.set-finish) { -webkit-mask-image: none; mask-image: none; animation: none; }

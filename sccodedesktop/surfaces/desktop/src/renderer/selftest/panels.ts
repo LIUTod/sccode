@@ -16,6 +16,7 @@ import { TermView } from '../termview.ts';
 import { aligned } from './aligned.ts';
 import { withCard } from './card.ts';
 import { counters, keepNumbers } from './smooth.ts';
+import { noPatch } from './wall.ts';
 import { approveAll, pause, present, press, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
 const click = (selector: string): void => {
@@ -237,7 +238,8 @@ export const walk: AreaWalk = {
     'pan-wall-full': '背景上鋪滿的終端',
     'pan-wall-docked': '背景上停靠的終端',
     'pan-wall-light': '背景上的終端，淺色主題',
-    'pan-solid': '頁面和外框透出背景，終端和網頁的窗口是實的', 'pan-seen': '下面沒有字的小窗和頁面一樣透',
+    'pan-solid': '頁面和外框透出背景，終端和網頁的窗口是實的', 'pan-seen': '下面沒有字的小窗和頁面一樣透，裡面沒有一塊是實的',
+    'pan-wall-members-full': '背景上鋪滿的成員', 'pan-list-clear': '右邊的單子和窗口一樣透', 'pan-wall-members-narrow': '窄到有一欄從單子下面過', 'pan-list-solid': '這時它是實的',
     'pan-light': '淺色主題',
     'pan-narrow': '480 寬，英文界面：成員',
     'pan-narrow-turns': '480 寬，英文界面：回退點',
@@ -444,8 +446,23 @@ export const walk: AreaWalk = {
     for (const tool of tools) {
       await show(tool);
       await pause(300);
-      await step(`pan-wall-${tool}`, [tool === 'terminal' || tool === 'browser' ? ['pan-solid', solid] : ['pan-seen', clear]]);
+      await step(`pan-wall-${tool}`, [tool === 'terminal' || tool === 'browser' ? ['pan-solid', solid] : ['pan-seen', () => clear() && noPatch()]]);
     }
+    // Over the whole page: the list beside the members' columns is solid while a column goes under it.
+    await show('members');
+    click('.panel [data-act="full"]');
+    await until(() => present('.mcs .mc-over'), 4000);
+    await pause(600);
+    const list = (): string => getComputedStyle(document.querySelector('.mc-over')!).backgroundColor;
+    const wider = (): boolean => { const box = document.querySelector('.mcs'); return box !== null && box.scrollWidth - box.clientWidth - box.scrollLeft > 1; };
+    await step('pan-wall-members-full', [['pan-list-clear', () => !wider() && noPatch()]]);
+    await sizeTo(900);
+    await until(wider, 3000);
+    await pause(400);
+    await step('pan-wall-members-narrow', [['pan-list-solid', () => wider() && !/, 0\)$/.test(list())]]);
+    await sizeTo();
+    click('.panel [data-act="full"]');
+    await pause(400);
     await show('terminal');
     click('.panel [data-act="full"]');
     await pause(600);

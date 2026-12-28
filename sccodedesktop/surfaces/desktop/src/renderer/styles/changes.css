@@ -306,6 +306,10 @@
 /* 沒有文件時的那一句，和左邊「n 个文件」一行 */
 .diff-col > p.muted { margin: 0; line-height: 40px; }
 .diff-col > .file-head { position: sticky; top: 0; z-index: 3; margin: 0 -12px 12px; padding: 0 8px 0 12px; background: var(--mat-sheet); box-shadow: 0 1px 0 var(--edge); }
+/* Over a wallpaper the head has a ground of its own only while the file goes under it. */
+:root[data-wall] :is(.diff-under, .diff-col) > .file-head { container-type: scroll-state; background: none; }
+:root[data-wall] :is(.diff-under, .diff-col) > .file-head::before { content: ""; position: absolute; inset: 0; z-index: -1; }
+@container scroll-state(stuck: top) { :root[data-wall] :is(.diff-under, .diff-col) > .file-head::before { background: var(--mat-sheet); } }
 .diff-col > .difference { overflow: visible; }
 .diff-col > .difference.nowrap { overflow: auto hidden; }
 /* 提交進哪些：一個方框，全進、不進、進一部分 */

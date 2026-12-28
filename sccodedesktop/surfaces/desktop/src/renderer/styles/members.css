@@ -79,6 +79,13 @@
 .mc-over { position: sticky; z-index: 2; right: 0; flex: 0 0 280px; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--mat-sheet); box-shadow: inset 1px 0 0 var(--edge); }
 .mc-over:only-child { flex: 1 0 280px; }
 .mc-over header { position: sticky; z-index: 1; top: 0; grid-template-columns: minmax(0, 1fr) max-content; margin-left: 1px; padding: 6px 12px 4px; background: var(--mat-sheet); }
+/* Over a wallpaper they have a ground of their own only while something goes under them: the columns, and the rows. */
+:root[data-wall] .mcs { container-type: scroll-state; }
+:root[data-wall] .mc-over { background: none; }
+@container scroll-state(scrollable: right) { :root[data-wall] .mc-over { background: var(--mat-sheet); } }
+:root[data-wall] .mc-over header { container-type: scroll-state; background: none; }
+:root[data-wall] .mc-over header::before { content: ""; position: absolute; inset: 0; z-index: -1; }
+@container scroll-state(stuck: top) { :root[data-wall] .mc-over header::before { background: var(--mat-sheet); } }
 .mc-over header b { font-weight: 600; }
 .mc-over ul { list-style: none; margin: 0; padding: 0 4px 8px; display: grid; align-content: start; gap: 4px; grid-template-columns: minmax(0, 1fr); }
 .mc-over button { width: 100%; height: auto; padding: 2px 8px 8px; border: 0; border-radius: var(--r-row); background: none; color: var(--fg); font-family: inherit; text-align: left; }
