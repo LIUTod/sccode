@@ -32,7 +32,7 @@
 .task-when-next { justify-self: end; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .task-past > ul > li > small { min-width: 0; justify-self: end; max-width: 100%; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .task-days { grid-column: 2; display: flex; justify-content: space-between; margin: 0; font-size: 12px; line-height: 20px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.task-key { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.task-key { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 16px 0 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .task-key > span { display: inline-flex; align-items: center; gap: 6px; }
 
 /* The days of one: a row is one drawing. */
