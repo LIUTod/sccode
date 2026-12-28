@@ -43,8 +43,8 @@ interface Asked {
   readonly cut: boolean;
 }
 
-/** A service that ends an answer at the length asked for, and refuses one its window has no room for. `counts`: what it says it counted, of what it did. */
-function service(protocol: 'anthropic' | 'openai', counts = (used: number): number => used): Asked[] {
+/** A service that ends an answer at the length asked for, and refuses one its window has no room for. `counts`: what it says it counted, of what it did; undefined: it says nothing of it. */
+function service(protocol: 'anthropic' | 'openai', counts: (used: number) => number | undefined = (used) => used): Asked[] {
   const asked: Asked[] = [];
   vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
     const body = (await new Request(...args).json()) as { readonly messages: unknown; readonly max_tokens?: number; readonly max_completion_tokens?: number };
@@ -59,18 +59,19 @@ function service(protocol: 'anthropic' | 'openai', counts = (used: number): numb
     const cut = gives < THINKS;
     asked.push({ used, most, cut });
     const out = cut ? gives : THINKS;
+    const counted = counts(used);
     const anthropic = [
-      { type: 'message_start', message: { id: 'm', model: 'm', usage: { input_tokens: counts(used), output_tokens: 1 } } },
+      { type: 'message_start', message: { id: 'm', model: 'm', ...(counted === undefined ? {} : { usage: { input_tokens: counted, output_tokens: 1 } }) } },
       { type: 'content_block_start', index: 0, content_block: cut ? { type: 'thinking', thinking: '', signature: '' } : { type: 'text', text: '' } },
       { type: 'content_block_delta', index: 0, delta: cut ? { type: 'thinking_delta', thinking: '想' } : { type: 'text_delta', text: '好' } },
       { type: 'content_block_stop', index: 0 },
-      { type: 'message_delta', delta: { stop_reason: cut ? 'max_tokens' : 'end_turn' }, usage: { output_tokens: out } },
+      { type: 'message_delta', delta: { stop_reason: cut ? 'max_tokens' : 'end_turn' }, ...(counted === undefined ? {} : { usage: { output_tokens: out } }) },
       { type: 'message_stop' },
     ].map((data) => `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`);
     const openai = [
       { id: 'c', model: 'm', choices: [{ index: 0, delta: cut ? { reasoning_content: '想' } : { content: '好' }, finish_reason: null }] },
       { id: 'c', choices: [{ index: 0, delta: {}, finish_reason: cut ? 'length' : 'stop' }] },
-      { id: 'c', choices: [], usage: { prompt_tokens: counts(used), completion_tokens: out } },
+      { id: 'c', choices: [], ...(counted === undefined ? {} : { usage: { prompt_tokens: counted, completion_tokens: out } }) },
     ].map((data) => `data: ${JSON.stringify(data)}\n\n`);
     return new Response((protocol === 'anthropic' ? anthropic : [...openai, 'data: [DONE]\n\n']).join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } });
   });
@@ -176,4 +177,19 @@ describe('how long an answer may be in a long conversation', () => {
       }
     }
   });
+
+  for (const protocol of ['anthropic', 'openai'] as const) {
+    it(`${protocol}: a service that says nothing of what it counted is worked with, up to the handoff and past it`, async () => {
+      const asked = service(protocol, () => undefined);
+      const session = talk(protocol);
+      const forgot = (): boolean => session.lines().some((line) => line.kind === 'forgot');
+      // By its length alone the conversation is thought larger than it is: that is what the handoff is asked for by.
+      const more = 'x'.repeat(Math.round((WINDOW * 0.02) / LETTER));
+      await session.send(filled(0.6, 'letters'));
+      for (let n = 0; n < 12 && !forgot(); n += 1) expect(await session.send(more)).toEqual({ reason: 'done' });
+      expect(forgot()).toBe(true);
+      expect(asked.filter(({ cut }) => cut)).toEqual([]);
+      expect(Math.min(...asked.map(({ most }) => most ?? Infinity))).toBeGreaterThan(8_000);
+    });
+  }
 });

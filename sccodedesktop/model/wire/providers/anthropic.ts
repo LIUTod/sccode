@@ -689,12 +689,19 @@ class AnthropicStreamedMessage implements StreamedMessage {
     this._rawFinishReason = normalized.rawFinishReason;
   }
 
-  private _extractUsage(usage: {
-    input_tokens?: number;
-    output_tokens?: number;
-    cache_read_input_tokens?: number;
-    cache_creation_input_tokens?: number;
-  }): void {
+  /** Some services say nothing of what an answer took, or say so with null: then nothing is known of it. */
+  private _extractUsage(
+    usage:
+      | {
+          input_tokens?: number;
+          output_tokens?: number;
+          cache_read_input_tokens?: number;
+          cache_creation_input_tokens?: number;
+        }
+      | null
+      | undefined,
+  ): void {
+    if (usage === undefined || usage === null) return;
     this._usage = {
       inputOther: usage.input_tokens ?? 0,
       output: usage.output_tokens ?? 0,
@@ -774,12 +781,15 @@ class AnthropicStreamedMessage implements StreamedMessage {
           this._id = startEvt.message.id;
           this._model = startEvt.message.model ?? null;
           this._extractUsage(
-            startEvt.message.usage as {
-              input_tokens?: number;
-              output_tokens?: number;
-              cache_read_input_tokens?: number;
-              cache_creation_input_tokens?: number;
-            },
+            startEvt.message.usage as
+              | {
+                  input_tokens?: number;
+                  output_tokens?: number;
+                  cache_read_input_tokens?: number;
+                  cache_creation_input_tokens?: number;
+                }
+              | null
+              | undefined,
           );
         } else if (eventType === 'content_block_start') {
           const blockEvt = evt as unknown as RawContentBlockStartEvent;
@@ -855,8 +865,8 @@ class AnthropicStreamedMessage implements StreamedMessage {
           // absorbed inside the adapter rather than surfaced upstream.
         } else if (eventType === 'message_delta') {
           // Update usage from delta
-          const deltaUsage = (evt as { usage?: Record<string, unknown> }).usage;
-          if (deltaUsage !== undefined) {
+          const deltaUsage = (evt as { usage?: Record<string, unknown> | null }).usage;
+          if (deltaUsage !== undefined && deltaUsage !== null) {
             this._usage ??= { inputOther: 0, output: 0, inputCacheRead: 0, inputCacheCreation: 0 };
             if (typeof deltaUsage['output_tokens'] === 'number') {
               this._usage.output = deltaUsage['output_tokens'];

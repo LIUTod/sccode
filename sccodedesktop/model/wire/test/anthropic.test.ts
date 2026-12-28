@@ -1517,6 +1517,16 @@ describe('AnthropicChatProvider', () => {
         inputCacheCreation: 0,
       });
     });
+
+    it('a non-stream response without usage is read', async () => {
+      const provider = createProvider();
+      (provider as any)._client.messages.create = vi.fn().mockResolvedValue({ id: 'msg_uncounted', content: [{ type: 'text', text: 'ok' }] });
+
+      const stream = await provider.generate('', [], [{ role: 'user', content: [{ type: 'text', text: 'Hi' }], toolCalls: [] }]);
+
+      expect(await collectParts(stream)).toEqual([{ type: 'text', text: 'ok' }]);
+      expect(stream.usage).toBeNull();
+    });
   });
 
   describe('stream response parsing', () => {
@@ -1908,6 +1918,47 @@ describe('AnthropicChatProvider', () => {
         inputCacheRead: 55,
         inputCacheCreation: 25,
       });
+    });
+
+    it.each([
+      ['left out', {}],
+      ['null', { usage: null }],
+    ])('usage %s: the answer is read, and nothing is said of what it took', async (_how, usage) => {
+      const provider = createStreamProvider();
+      const stream = mockStream([
+        { type: 'message_start', message: { id: 'msg_uncounted', ...usage } },
+        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } },
+        { type: 'message_delta', delta: { stop_reason: 'end_turn' }, ...usage },
+        { type: 'message_stop' },
+      ]);
+      (provider as any)._client.messages.create = vi.fn().mockResolvedValue(stream) as never;
+
+      const result = await provider.generate('', [], [{ role: 'user', content: [{ type: 'text', text: 'Hi' }], toolCalls: [] }]);
+
+      expect(await collectParts(result)).toEqual([
+        { type: 'text', text: '' },
+        { type: 'text', text: 'ok' },
+      ]);
+      expect(result.finishReason).toBe('completed');
+      expect(result.usage).toBeNull();
+    });
+
+    it('usage only at the end of the answer is taken from there', async () => {
+      const provider = createStreamProvider();
+      const stream = mockStream([
+        { type: 'message_start', message: { id: 'msg_late' } },
+        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } },
+        { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 105, output_tokens: 42 } },
+        { type: 'message_stop' },
+      ]);
+      (provider as any)._client.messages.create = vi.fn().mockResolvedValue(stream) as never;
+
+      const result = await provider.generate('', [], [{ role: 'user', content: [{ type: 'text', text: 'Hi' }], toolCalls: [] }]);
+      await collectParts(result);
+
+      expect(result.usage).toEqual({ inputOther: 105, output: 42, inputCacheRead: 0, inputCacheCreation: 0 });
     });
 
     it('redacted_thinking block yields encrypted think part', async () => {
