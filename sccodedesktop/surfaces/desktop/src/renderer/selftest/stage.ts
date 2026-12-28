@@ -95,6 +95,7 @@ export const walk: AreaWalk = {
     'cards-ends': '開着的那一行：做完的步驟右邊有結果，正在做的數秒',
     'stage-head-steps': '沒有等批准的：寫最新開始的一步', 'head-named': '寫著的那個會話，只有它的線亮著', 'head-calm': '幾步連著開始，每句至少停 1.6 秒', 'head-moves': '一步一步跟著換',
     'stage-few': '1000 寬、英文，再有一個等批准', 'few-files': '每個文件名都寫得完整', 'asks-whole': '命令和後果整個看得見，不用滾動',
+    'stage-longer': '格子排滿一分鐘，換到更長的時段', 'longer-seen': '走查的這段時間裡換過', 'longer-first': '最早那一輪的開頭一直看得見',
     'stage-head-over': '全部結束', 'head-over': '寫「全部结束」和最長的用時，沒有可去的卡片',
     'stage-all': '工作台：幾個會話同時在做，一行一個', 'all-there': '在做的、等批准的、後台命令、目標、有成員的都在，一個不少', 'all-order': '先開始的在前', 'all-count': '左邊的數字和行對得上', 'all-heads': '每行：名字、項目和時間、最近的一步',
     'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的自己開着，就在那一行回答，命令看得完整', 'all-one': '只開着一行', 'all-inside': '沒有一個字伸出那一行', 'all-lines': '線畫到了每一行', 'lines-back': '繪圖中斷時畫布不顯示，恢復後線重新畫上', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的', 'all-fonts': '換成別的系統的字體高度，也沒有', 'all-measured': '只給讀屏的字不算在內',
@@ -171,6 +172,16 @@ export const walk: AreaWalk = {
     ]);
 
     // ---------- the cells
+    /** For as long as the walk goes on: how far the first cell was from where the lines begin, at the least, and how often they became longer. */
+    const sight = { least: Infinity, longer: 0, low: Infinity, wide: 0 };
+    const looks = window.setInterval(() => {
+      const [cell, track] = [`${card(steps)} .st-moves > i`, `${card(steps)} .st-track`].map((one) => document.querySelector(one)?.getBoundingClientRect());
+      if (cell === undefined || track === undefined || track.width === 0) return;
+      const at = cell.left - track.left;
+      const longer = track.width === sight.wide && at > sight.low + track.width / 4;
+      if (longer) sight.longer += 1;
+      Object.assign(sight, { least: Math.min(sight.least, at), low: longer || track.width !== sight.wide ? at : Math.min(sight.low, at), wide: track.width });
+    }, 50);
     const turnOf = (session: string): number => Date.parse(getState().sessions[session]?.lines.findLast((line) => line.kind === 'turn-start')?.at ?? '');
     /** Its last cell ends where the lines do, or beyond, where it is cut off. */
     const upToNow = (session: string, ink: string): boolean => {
@@ -178,10 +189,10 @@ export const walk: AreaWalk = {
       return last !== undefined && last.dataset['now'] !== undefined && last.dataset['ink'] !== undefined && (ink === '--wait-fill' ? getComputedStyle(last).boxShadow.startsWith(inkIn(ink)) && getComputedStyle(last).backgroundColor === 'rgba(0, 0, 0, 0)' : getComputedStyle(last).backgroundColor === inkIn(ink)) && last.getBoundingClientRect().right >= boxes(`${card(session)} .st-track`)[0]!.right - 1;
     };
     const lies = (): number => document.querySelector(`${card(steps)} .st-moves > i`)!.getBoundingClientRect().left;
-    const from = [performance.now(), lies()] as const;
     // Where the computer asks for less movement they are drawn anew instead, every five seconds.
-    await pause(reducedMotion() ? 6500 : 1500);
-    const walked = from[1] - lies();
+    const walks = async (): Promise<number> => ((from) => pause(reducedMotion() ? 6500 : 1500).then(() => from - lies()))(lies());
+    // They became longer in just that time: once more.
+    const walked = await walks().then((by) => (by < 0 ? walks() : by));
     const wide = boxes(`${card(steps)} .st-track`)[0]!;
     // The cells are told a moment after the record: between two steps they are the same.
     const agree = await until(() => doneIn(steps) > 0 && toldIn(steps) === doneIn(steps), 6000);
@@ -196,7 +207,7 @@ export const walk: AreaWalk = {
       // The hours may go over midnight.
       const day = 24 * 60;
       const since = (((at.getHours() * 60 + at.getMinutes() - minutes[0]! + day / 2) % day) + day) % day - day / 2;
-      const due = Math.max(wide.left, middle(0) + (since + at.getSeconds() / 60) * each);
+      const due = Math.max(wide.left, middle(0) + (since + (at.getSeconds() + at.getMilliseconds() / 1000) / 60) * each);
       return Math.abs(lies() - due) < 3;
     })();
     await step('stage-cells', [
@@ -356,6 +367,16 @@ export const walk: AreaWalk = {
     await step('stage-few', [['asks-whole', () => whole_], ['few-files', filesWhole], ['rows-columns', columns], ['all-inside', inside], ['all-in-line', () => aligned('.b-above')]]);
     setPrefs({ language: 'zh' });
     await sizeTo(1440, 900);
+
+    // One of another area may have gone on for longer: the lines are as long as that one needs.
+    const first = places().find((one) => getState().sessions[one]?.running === true) === steps;
+    const longer = !first || (await until(() => sight.longer > 0, 60_000));
+    window.clearInterval(looks);
+    await pause(400);
+    // Six pixels are half a second where a minute is all there is: the window may be busy for as long.
+    if (!longer || sight.least <= -6) console.warn(`the cells: longer ${String(sight.longer)} times, the first of them ${sight.least.toFixed(1)} px from where the lines begin at the least`);
+    await step('stage-longer', [['longer-seen', () => longer], ['longer-first', () => sight.least > -6]]);
+
     // All of them end, what goes on of other areas too, and a goal that waits for the person.
     for (const one of getState().summaries.filter((its) => its.goal !== undefined)) await actions.goalState('ended', one.id);
     for (const one of getState().summaries.filter((its) => its.running === true)) await actions.stop(one.id);

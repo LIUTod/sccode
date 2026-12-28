@@ -10,7 +10,7 @@ const stepAt = (n: number): Call => (n % 3 === 2 ? { tool: 'shell', args: { comm
 
 export const script: Script = (request, kit) => {
   const { last, step } = kit;
-  if (/^stage: steps/.test(last)) return kit.wait(700).then(() => (step === 0 ? kit.call([{ tool: 'todo', args: { items: ['读取配置', '核对说明', '运行检查', '写入记录'].map((text, n) => ({ text, state: n < 1 ? 'done' : n === 1 ? 'doing' : 'todo' })) } }]) : step < 80 ? kit.call([stepAt(step)]) : kit.say('核对完成。')));
+  if (/^stage: steps/.test(last)) return kit.wait(700).then(() => (step === 0 ? kit.call([{ tool: 'todo', args: { items: ['读取配置', '核对说明', '运行检查', '写入记录'].map((text, n) => ({ text, state: n < 1 ? 'done' : n === 1 ? 'doing' : 'todo' })) } }]) : step < 160 ? kit.call([stepAt(step)]) : kit.say('核对完成。')));
   // A list of its own and ten members at work.
   const first = request.messages[0];
   const task = first?.role === 'user' && first.who === 'lead' ? first.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') : '';

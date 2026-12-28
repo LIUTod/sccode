@@ -27,13 +27,13 @@ export interface Span {
   readonly long: number;
 }
 /** While something goes on they end now, and are so long: the least that holds all of what goes on. */
-const LONGS = [5, 10, 15, 20, 30].map((n) => n * MINUTE);
+const LONGS = [1, 2, 5, 10, 15, 20, 30].map((n) => n * MINUTE);
 /** At rest they hold what was done last, this much of it at most. */
 const REST = 180 * MINUTE;
 /** `since`: when the eldest turn that goes on began; none goes on: what the lines hold altogether. */
 export function spanOf(now: number, since: number | undefined, turns: readonly TrackTurn[]): Span | undefined {
   if (since !== undefined) {
-    const long = LONGS.find((one) => now - since <= one) ?? LONGS.at(-1)!;
+    const long = LONGS.find((one) => now - since < one) ?? LONGS.at(-1)!;
     return { from: now - long, long };
   }
   const ends = turns.flatMap((turn) => turn.to ?? []);
@@ -42,6 +42,12 @@ export function spanOf(now: number, since: number | undefined, turns: readonly T
   const from = Math.max(to - REST, Math.min(...turns.map((turn) => turn.from)));
   const long = Math.max(LONGS[0]!, (to - from) * 1.06);
   return { from: to - long * (1 - 0.03), long };
+}
+
+/** For how long the lines stand as drawn now: a minute, or until the first of what goes on (`since`) would leave them, where they can hold more. */
+export function drawnFor(now: number, since: number, { long }: Span): number {
+  const full = since + long - now;
+  return full > 0 ? Math.min(MINUTE, full) : MINUTE;
 }
 
 /** Marks of the hours over the lines: whole minutes, so far apart that they are read, and as far beyond the end as the lines move before they are drawn anew. */

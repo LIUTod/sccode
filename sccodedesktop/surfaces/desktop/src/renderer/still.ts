@@ -106,8 +106,6 @@ function useClock(on: boolean, every: number, page: Window = window): Date {
   }, [on, every, page]);
   return now;
 }
-/** Something shown is drawn anew every so often. */
-export const useEvery = (on: boolean, ms: number): Date => useClock(on, ms);
 /** Something shown counts minutes, or seconds. */
 export const useMinute = (on: boolean, page?: Window): Date => useClock(on, 60_000, page);
 export const useSeconds = (on = true, page?: Window): Date => useClock(on, 1000, page);

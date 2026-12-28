@@ -1,21 +1,23 @@
 /**
  * The cells of the sessions' lines (`stagetrack.ts`) and the hours over them. While something goes on all of it is drawn
  * once a minute, and moved to the left in between by the compositor alone, as one: what is new in a line is drawn where
- * it belongs, and nothing else is.
+ * it belongs, and nothing else is. The moment they are full they are drawn longer, and what stands there goes to its new
+ * width by the compositor too.
  */
 
-import { memo, useLayoutEffect, useMemo, useRef, type PointerEvent, type RefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type PointerEvent, type RefObject } from 'react';
 
 import type { TrackTurn } from '@sccode/session/track';
 import { step } from '@sccode/session/words';
 
 import { t } from './i18n.ts';
-import { reducedMotion } from './motion.ts';
+import { OUT, reducedMotion } from './motion.ts';
 import { getPrefs, usePref } from './prefs.ts';
-import { aboutOf, cellsOf, failsOf, marksOf, MINUTE, spanOf, waitingOf, type Cell, type Span, type Waiting } from './stagetrack.ts';
+import { aboutOf, cellsOf, drawnFor, failsOf, marksOf, MINUTE, spanOf, waitingOf, type Cell, type Span, type Waiting } from './stagetrack.ts';
 import { goneOn, tookOf } from './stepview.ts';
-import { useEvery } from './still.ts';
 import { clock } from './when.ts';
+
+const timeOf = (time: string | undefined): number | undefined => (time === undefined ? undefined : Date.parse(time));
 
 /** `at`: when it was drawn. `moves`: it ends now, and goes on to. */
 export interface Drawn extends Span {
@@ -24,16 +26,34 @@ export interface Drawn extends Span {
 }
 /** Where nothing moves by itself the lines are drawn anew instead, this often. */
 const STILL_MS = 5000;
+/** The clock on the wall and the time things move by are so far apart from what they were: the computer slept, or its clock was set. */
+const APART_MS = 5000;
 
 /** `since`: when the eldest turn that goes on began. `turns`: what was done, where none does. */
 export function useDrawn(since: string | undefined, turns: readonly TrackTurn[]): Drawn | undefined {
   usePref('still');
   const still = reducedMotion();
-  const again = useEvery(since !== undefined, still ? STILL_MS : MINUTE);
-  return useMemo(() => {
-    const span = spanOf(Date.now(), since === undefined ? undefined : Date.parse(since), turns);
+  const [again, anew] = useReducer((n: number) => n + 1, 0);
+  const apart = Date.now() - performance.now();
+  const clocks = useRef(apart);
+  if (Math.abs(apart - clocks.current) > APART_MS) clocks.current = apart;
+  const drawn = useMemo(() => {
+    const span = spanOf(Date.now(), timeOf(since), turns);
     return span === undefined ? undefined : { ...span, at: performance.now(), moves: since !== undefined && !still };
-  }, [again, since, turns, still]);
+  }, [again, clocks.current, since, turns, still]);
+  // Not where the window cannot be seen: its timers are slowed.
+  useEffect(() => {
+    if (since === undefined || drawn === undefined) return undefined;
+    const seen = (): boolean => document.visibilityState === 'visible';
+    const timer = seen() ? window.setTimeout(anew, still ? STILL_MS : drawnFor(Date.now(), Date.parse(since), drawn)) : undefined;
+    const changed = (): void => (seen() ? anew() : window.clearTimeout(timer));
+    document.addEventListener('visibilitychange', changed);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', changed);
+    };
+  }, [drawn, since, still]);
+  return drawn;
 }
 
 /** Moves what is drawn as time goes on; each begun at another moment is where the others are. */
@@ -44,6 +64,17 @@ function useMoves(box: RefObject<HTMLElement | null>, drawn: Drawn, each: number
     its.startTime = drawn.at;
     return () => its.cancel();
   }, [drawn, each]);
+}
+
+const GROWS: KeyframeAnimationOptions = { duration: 200, easing: OUT };
+/** The lines are of another length: `grows` moves what stands there from where it was, `by` so many times as far from the end they have in common. */
+function useGrows(drawn: Drawn, grows: (by: number) => void): void {
+  const had = useRef(drawn);
+  useLayoutEffect(() => {
+    const was = had.current;
+    had.current = drawn;
+    if (was.moves && drawn.moves && was.long !== drawn.long) grows(drawn.long / was.long);
+  }, [drawn]);
 }
 
 /** What a cell says when it is pointed at: what was done and for how long, one said of the other. */
@@ -63,8 +94,6 @@ function saidOf(cell: Cell, project: string, asks: string | undefined): string {
 /** Narrower than this by themselves they are drawn together; what parts two; what a failure is marked with. */
 const [LEAST, GAP, MARK] = [6, 2, 4];
 
-const timeOf = (time: string | undefined): number | undefined => (time === undefined ? undefined : Date.parse(time));
-
 interface CellsProps {
   readonly turns: readonly TrackTurn[] | undefined;
   readonly drawn: Drawn;
@@ -82,6 +111,7 @@ export const Cells = memo(function Cells({ turns, drawn, width, project, over, w
   const box = useRef<HTMLSpanElement>(null);
   const each = width / drawn.long;
   useMoves(box, drawn, each);
+  useGrows(drawn, (by) => void box.current!.animate([{ scale: `${String(by)} 1` }, { scale: '1 1' }], GROWS));
   const waiting = useRef<Waiting | undefined>(undefined);
   waiting.current = waitingOf(turns ?? [], timeOf(waits), waiting.current);
   const asked = waiting.current?.since;
@@ -97,7 +127,7 @@ export const Cells = memo(function Cells({ turns, drawn, width, project, over, w
   };
   return (
     <span className="st-track" aria-hidden="true" onPointerOver={tell}>
-      <span className="st-moves" ref={box}>
+      <span className="st-moves" ref={box} style={{ transformOrigin: '100% 50%' }}>
         {cells.map(({ ink, from, to }, n) => (
           // What goes on reaches as far as the lines move before they are drawn anew.
           <i key={from} data-cell={n} data-ink={ink} data-now={to === undefined ? '' : undefined} style={{ left: x(from), width: to === undefined ? width + each * MINUTE - x(from) : Math.max(GAP, x(to) - x(from) - GAP) }} />
@@ -115,9 +145,12 @@ export const Hours = memo(function Hours({ drawn, width }: { readonly drawn: Dra
   const box = useRef<HTMLSpanElement>(null);
   const each = width / drawn.long;
   useMoves(box, drawn, each);
+  const marks = marksOf(drawn, width);
+  // Each by itself: words are not stretched.
+  useGrows(drawn, (by) => marks.forEach((time, n) => box.current!.children[n]!.animate([{ translate: `${String((width - (time - drawn.from) * each) * (1 - by))}px` }, { translate: '0px' }], GROWS)));
   return (
     <span className="st-moves" ref={box}>
-      {marksOf(drawn, width).map((time) => (
+      {marks.map((time) => (
         <time key={time} style={{ left: (time - drawn.from) * each }}>
           {clock(new Date(time).toISOString())}
         </time>

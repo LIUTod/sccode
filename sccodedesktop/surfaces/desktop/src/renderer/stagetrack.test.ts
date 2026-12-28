@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tracking, type TrackStep, type TrackTurn } from '@sccode/session/track';
 import { transcript } from '@sccode/session/transcript';
 
-import { aboutOf, cellsOf, failsOf, marksOf, MINUTE, spanOf, waitingOf } from './stagetrack.ts';
+import { aboutOf, cellsOf, drawnFor, failsOf, marksOf, MINUTE, spanOf, waitingOf } from './stagetrack.ts';
 import { seenAs, stateOf } from './stepview.ts';
 import type { Line } from './store.ts';
 
@@ -157,15 +157,33 @@ describe('a command that only calls the library', () => {
 });
 
 describe('what the lines show', () => {
-  it('up to now while something goes on: the least that holds all of it, half an hour at most', () => {
-    expect(spanOf(100 * MINUTE, 98 * MINUTE, [])).toEqual({ from: 95 * MINUTE, long: 5 * MINUTE });
+  it('up to now while something goes on: the least that holds all of it, from a minute to half an hour', () => {
+    const long = (went: number): number => spanOf(100 * MINUTE, 100 * MINUTE - went * S, [])!.long / MINUTE;
     expect(spanOf(100 * MINUTE, 93 * MINUTE, [])).toEqual({ from: 90 * MINUTE, long: 10 * MINUTE });
-    expect(spanOf(100 * MINUTE, 0, [])).toEqual({ from: 70 * MINUTE, long: 30 * MINUTE });
+    expect([0, 20, 59.9, 60, 119, 120, 299, 300, 600, 900, 1200, 1800, 6000].map(long)).toEqual([1, 1, 1, 2, 2, 5, 5, 10, 15, 20, 30, 30, 30]);
+  });
+  it('drawn anew each minute at the least, and at the very moment the first of what goes on would leave them', () => {
+    // Drawn at each moment told, from its first second on: when, and how long the lines are from then.
+    const drawn = (first: number, until: number): readonly (readonly [number, number])[] => {
+      const all: [number, number][] = [];
+      for (let now = first * S; now < until * S; now += drawnFor(now, 0, spanOf(now, 0, [])!)) {
+        const span = spanOf(now, 0, [])!;
+        // What began first is in sight until then.
+        expect(now + drawnFor(now, 0, span) - span.long <= 0 || span.long === 30 * MINUTE).toBe(true);
+        all.push([now / S, span.long / MINUTE]);
+      }
+      return all;
+    };
+    expect(drawn(20, 400)).toEqual([[20, 1], [60, 2], [120, 5], [180, 5], [240, 5], [300, 10], [360, 10]]);
+    // No oftener than once a minute, and once for each length.
+    expect(drawn(7, 3600).length).toBeLessThanOrEqual(60 + 6);
+    // Of one that is longer than any, once a minute.
+    expect(drawnFor(5000 * S, 0, spanOf(5000 * S, 0, [])!)).toBe(MINUTE);
   });
   it('at rest all that was done last, with a little room at its ends; nothing known, nothing', () => {
     const its = spanOf(0, undefined, [turn(600, 1800), turn(0, 1200)])!;
     expect([its.from < 0, its.from > -90 * S, its.from + its.long > 1800 * S, its.from + its.long < 1890 * S]).toEqual([true, true, true, true]);
-    expect(spanOf(0, undefined, [turn(0, 5)])!.long).toBe(5 * MINUTE);
+    expect(spanOf(0, undefined, [turn(0, 5)])!.long).toBe(MINUTE);
     expect(spanOf(0, undefined, [])).toBeUndefined();
     // Of one that took a day its end.
     expect(spanOf(0, undefined, [turn(0, 86_400)])!.long).toBeLessThan(200 * MINUTE);
