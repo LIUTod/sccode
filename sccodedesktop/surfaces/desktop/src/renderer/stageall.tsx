@@ -21,7 +21,7 @@ import { useFiles } from './inputs.ts';
 import { useWidth } from './review.ts';
 import { Rolled } from './rolled.tsx';
 import { Cells, Hours, useDrawn, type Drawn } from './stagecells.tsx';
-import { staged } from './staged.ts';
+import { byItself, staged, type ByItself } from './staged.ts';
 import { Inside } from './stageopen.tsx';
 import { At, Clock, Lasts, OVER, SaidLast, Steps, useAtWork, useLines, useTold } from './stageparts.tsx';
 import { Say, SayKey, useDropped, type Saying } from './stagesay.tsx';
@@ -226,12 +226,12 @@ export function StageAll({ sessions, waiting, held: inside, look, saying }: AllP
   // ---------- which line is open
   const unread = useUnread();
   const chosen = staged.use((now) => now.open);
-  const by = useRef<string | undefined>(undefined);
+  const by = useRef<ByItself | undefined>(undefined);
   const next = openOf(cards, (session) => unread.has(session));
-  if (cards.length === sessions.length && !(inside && by.current !== undefined && sessions.includes(by.current) && told[next ?? '']?.ask === undefined)) by.current = next;
-  const auto = by.current;
+  if (cards.length === sessions.length) by.current = byItself(by.current, next, { inside, asks: told[next ?? '']?.ask !== undefined, sessions });
+  const auto = by.current?.session;
   const open = openNow(chosen, auto, sessions);
-  const fold = useCallback((session: string, opens: boolean): void => staged.set({ open: { session: opens ? session : undefined, by: by.current } }), []);
+  const fold = useCallback((session: string, opens: boolean): void => staged.set({ open: { session: opens ? session : undefined, by: by.current?.session } }), []);
   // Where none goes on, the one that is open is the one meant at the foot (`benchbar.ts`).
   const meant = sessions.length === 1 ? sessions[0] : rests ? open : undefined;
   useEffect(() => {
