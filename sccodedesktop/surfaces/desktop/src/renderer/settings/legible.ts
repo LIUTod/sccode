@@ -1,10 +1,10 @@
 /**
  * Words over a picture (设置 → 外观 → 壁纸): how much of a theme's own paper has to lie over it for the words on it to be
  * read. The picture is measured once, coarsely: the darkest and the lightest point of each cell of a grid. One sheet
- * lies over all of it, of one strength, under every part of the window, so that nothing shows a seam. From the measure,
- * for the window's size and the picture's place in it, the sheet gets the least cover that keeps what is behind words on
- * the safe side, less where the words have a shadow; the inks are then set against the
- * worst of it. Plain arithmetic on numbers handed in, so it is tested without a window; `wall.ts` draws with it.
+ * lies over all of it, of one strength, under every part of the window, so that nothing shows a seam. How strong it is
+ * the person says, down to none, but for light words over a light picture; for more contrast there are the shade, the dimming, the blur and the words' own
+ * shadow, each of them a setting. The measure says whether the words are dark or light, and sets the inks. Plain
+ * arithmetic on numbers handed in, so it is tested without a window; `wall.ts` draws with it.
  */
 
 export type Rgb = readonly [number, number, number];
@@ -216,14 +216,12 @@ export interface Covers {
   readonly inks: Readonly<Record<string, Rgb>>;
   /** The states' colours for what is drawn and not read: a dot, an edge. */
   readonly marks: Readonly<Record<string, Rgb>>;
-  /** What the running text has at the worst place, against what it must have. */
+  /** What the running text has at the worst place. */
   readonly contrast: number;
-  /** As much of what is asked for (`Asked.through`) as shows: past it the words need their paper, and nothing changes any more. */
-  readonly most: number;
+  /** The paper with which every word is read. The sheet is what the person set, also below this; the inks are made as for no less. */
+  readonly least: number;
 }
 
-/** With less paper than this a surface no longer reads as one, whatever lies behind it. */
-export const LEAST = 0.2;
 /** A picture lighter than this as a whole goes with dark words; what the eye takes for a middle tone does not. */
 const LIGHT_ABOVE = 0.4;
 const BLACK: Rgb = [0, 0, 0];
@@ -236,8 +234,8 @@ export interface Asked {
   readonly dim: number;
 }
 
-/** The sheet as it is asked for, whatever the picture is. */
-export const asPaper = ({ through }: Pick<Asked, 'through'>): number => Math.max(LEAST, 1 - through * (1 - LEAST));
+/** The sheet is what the picture is not to show: at 100 % there is none, whatever the picture is. */
+export const asPaper = ({ through }: Pick<Asked, 'through'>): number => 1 - through;
 
 /** The picture's points as they lie under the sheet. */
 const under = (point: Rgb, { veil }: Theme, asked: Asked): Rgb => mix(veil, mix(BLACK, point, asked.dim), asked.veil);
@@ -246,8 +244,11 @@ const under = (point: Rgb, { veil }: Theme, asked: Asked): Rgb => mix(veil, mix(
 function coversOf(measured: Extremes, picture: Size, placed: Placed, view: Size, theme: Theme, dark: boolean, asked: Asked): Covers {
   const points = behind(measured, picture, view, placed, { x: 0, y: 0, ...view }, dark).map((point) => under(point, theme, asked));
   const least = coverFor(points, theme, dark);
-  const window = Math.max(asPaper(asked), least);
-  const pages = points.map((point) => mix(theme.page, point, window));
+  // Light words on a light picture are not there at all, nor is the slider that would bring them back: these keep their paper.
+  const lost = dark ? Math.min(1, Math.max(0, (luminance(under(measured.middle, theme, asked)) - LIGHT_ABOVE) / 0.2)) : 0;
+  const window = Math.max(asPaper(asked), least * lost);
+  // Made for a ground with less, all of them would end up as white or black as the words, and no state had its colour left.
+  const pages = points.map((point) => mix(theme.page, point, Math.max(window, least)));
   const boxes = pages.map((back) => laid(theme.lift, back));
   const all = [...pages, ...boxes, ...[...pages, ...boxes].map((back) => laid(theme.shade, back)), ...boxes.map((back) => laid(theme.well, back))];
   let [darkest, lightest] = [1, 0];
@@ -261,8 +262,8 @@ function coversOf(measured: Extremes, picture: Size, placed: Placed, view: Size,
   const [quiet, far] = [Object.entries(theme.inks).filter(([name]) => name.startsWith('fg')), dark ? WHITE : theme.strongest];
   const set = (inks: readonly (readonly [string, Rgb])[], towards: Rgb, ratio = READABLE) => Object.fromEntries(inks.map(([name, ink]) => [name, inkOn(ink, towards, [darkest, lightest], ratio)]));
   const inks = { ...set(quiet, theme.strongest), ...set(states, far) };
-  const read = pages.map((back) => laid(theme.close, back));
-  return { window, dark, inks, marks: set(states, far, SEEN), contrast: contrast(theme.strongest, worstOf(read, theme.strongest)), most: Math.min(1, (1 - least) / (1 - LEAST)) };
+  const read = points.map((point) => laid(theme.close, mix(theme.page, point, window)));
+  return { window, dark, inks, marks: set(states, far, SEEN), contrast: contrast(theme.strongest, worstOf(read, theme.strongest)), least };
 }
 
 /** The darkest or the lightest points of all of the picture, as they lie under the sheet. */
@@ -284,6 +285,5 @@ export function coversFor(measured: Extremes, picture: Size, placed: Placed, vie
   const bare = ({ page, close }: Theme): Pick<Theme, 'page' | 'close'> => ({ page, close: { ...close, share: 0 } });
   const clear = coverFor(everywhere(measured, themes.light, false, asked), bare(themes.light), false, LIGHT_WITH_EASE);
   if (coverFor(everywhere(measured, themes.dark, true, asked), bare(themes.dark), true) >= clear) return its;
-  const other = coversOf(measured, picture, placed, view, themes.dark, true, asked);
-  return asPaper(asked) >= clear ? { ...its, most: other.most } : other;
+  return asPaper(asked) >= clear ? its : coversOf(measured, picture, placed, view, themes.dark, true, asked);
 }

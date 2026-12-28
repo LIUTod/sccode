@@ -55,7 +55,7 @@ export const words: Readonly<Record<string, string>> = {
   '系统已降低透明度，不显示壁纸': 'The system reduces transparency: no wallpaper is shown',
   底色遮罩: 'Overlay',
   文字阴影: 'Text shadow',
-  '层数越多，壁纸透出得越多': 'With more layers more of the wallpaper shows',
+  '加在文字周围，提高文字对比度': 'Around the text, for more contrast',
   '壁纸 字体 阴影 描边': 'wallpaper font text shadow outline',
   '关闭|shadow': 'Off',
   '{n} 层': '{n}',

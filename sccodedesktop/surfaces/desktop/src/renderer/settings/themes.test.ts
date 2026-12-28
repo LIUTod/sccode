@@ -47,7 +47,7 @@ describe('the themes as numbers', () => {
       const inks: Readonly<Record<string, Rgb>> = { ...covers.inks, fg: its.strongest };
       const read = (ink: string, back: Rgb): number => contrast(inks[ink]!, mix(its.close.colour, back, its.close.share));
       for (const picture of new Set(Array.from({ length: 10 }, (_, at) => paint(at)))) {
-        const paper = mix(its.lift.colour, mix(its.page, [picture, picture, picture], covers.window), its.lift.share);
+        const paper = mix(its.lift.colour, mix(its.page, [picture, picture, picture], covers.least), its.lift.share);
         const card = words === 'dark' ? paper : mix(its.lift.colour, paper, its.lift.share);
         for (const ground of [paper, card]) {
           for (const ink of Object.keys(inks)) expect(read(ink, mix(sunk.colour, ground, sunk.share)), `${ink} in a well`).toBeGreaterThanOrEqual(READABLE - 0.02);

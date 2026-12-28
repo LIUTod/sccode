@@ -6,7 +6,9 @@
 
 import { bridge } from '../bridge.ts';
 import { contrast, mix, rgbOf, type Rgb } from '../settings/legible.ts';
-import { pause } from './kit.ts';
+import { getPrefs, setPrefs, type Backing } from '../prefs.ts';
+import { wallState } from '../settings/wall.ts';
+import { pause, until } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 
@@ -86,6 +88,17 @@ async function pointsWith(rules: string): Promise<Uint8Array> {
   const points = (await bridge.call('settings.points', 0, 0, innerWidth, innerHeight)) as Uint8Array;
   hide.remove();
   return points;
+}
+
+/** The wallpaper shown no more than the words can take: how much is the person's to say, and the inks are made for this. */
+export async function withPaper(): Promise<void> {
+  const { covers } = wallState.get();
+  if (covers === undefined || covers.window >= covers.least) return;
+  const through = Math.floor((1 - covers.least) * 100) / 100;
+  const less = (back: Backing): Backing => (back.kind === 'none' ? back : { ...back, through });
+  setPrefs({ backLight: less(getPrefs().backLight), backDark: less(getPrefs().backDark) });
+  await until(() => (wallState.get().covers?.window ?? 0) >= covers.least - 0.001, 3000);
+  await pause(250);
 }
 
 export interface Least {

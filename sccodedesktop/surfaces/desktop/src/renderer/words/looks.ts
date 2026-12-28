@@ -11,7 +11,7 @@ export const words: Readonly<Record<string, string>> = {
   '深色主题的壁纸': 'Dark theme',
   '选择…|picture': 'Choose',
   调整壁纸: 'Adjust the wallpaper',
-  '正文对比度 {ratio} : 1，不低于 4.5 : 1': 'Text contrast {ratio} : 1, never below 4.5 : 1',
+  '正文对比度 {ratio} : 1': 'Text contrast {ratio} : 1',
   // settings/entries.ts
   壁纸可见度: 'Wallpaper visibility',
   // settings/parts.tsx

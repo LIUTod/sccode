@@ -26,7 +26,7 @@ export interface Backing {
   readonly zoom: number;
   /** How it lies in the window: filling it, whole inside it, repeated, or at its own size in the middle. */
   readonly fit: Fit;
-  /** How much of it the window's own papers let through; words may need more paper (`settings/legible.ts`). */
+  /** How much of it shows: the rest is the window's own paper over it, at 1 none. */
   readonly through: number;
   /** Over all of it: a thin sheet of the theme's own tone, and black. */
   readonly veil: number;

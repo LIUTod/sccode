@@ -14,7 +14,7 @@ import { READABLE } from '../settings/legible.ts';
 import { openSettings } from '../settings/nav.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, setSettings } from '../store.ts';
-import { leastContrast, NOT_THESE } from './contrast.ts';
+import { leastContrast, NOT_THESE, withPaper } from './contrast.ts';
 import { approveAll, armed, atEnd, chat, keyIn, pause, present, press, running, setField, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -34,8 +34,9 @@ const paperOf = (selector: string, pseudo?: string): number => {
   const element = document.querySelector(selector);
   return element === null ? -1 : covers(getComputedStyle(element, pseudo).backgroundColor);
 };
-/** Every word in sight can be read where it stands, by the window's own points (`contrast.ts`). */
+/** With the paper they need, every word in sight can be read where it stands, by the window's own points (`contrast.ts`). */
 const words = async (): Promise<readonly [string, () => boolean]> => {
+  await withPaper();
   const { least, of } = await leastContrast('body', NOT_THESE);
   if (least < READABLE - 0.02) console.warn(`words hard to read: ${least.toFixed(2)} ${of}`);
   return ['wall-words', () => least >= READABLE - 0.02];
@@ -69,12 +70,12 @@ const clear = (selector: string): boolean => {
 /** One sheet over all of the picture, as strong as it was worked out to be, and all of the window on it: no part has a paper of its own, so none can show a seam. */
 const whole = (): boolean => {
   const sheet = document.querySelector('.wall > i')!;
-  const [box, asked] = [sheet.getBoundingClientRect(), wallState.get().covers?.window ?? 0];
+  const [box, asked] = [sheet.getBoundingClientRect(), wallState.get().covers?.window ?? -1];
   const drawn = covers(/rgba?\([^)]*\)/.exec(getComputedStyle(sheet).backgroundImage)?.[0] ?? '');
   const parts = ['.app', '.main', '.titlebar', '.rail', '.tabs', '.page', '.page-main', '.side-dock', '.side-strip'].filter((one) => document.querySelector(one)?.checkVisibility() === true);
   const seams = parts.filter((one) => !clear(one));
   if (seams.length > 0) console.warn(`papers of their own: ${seams.join(' ')}`);
-  return asked > 0 && asked < 0.95 && close(drawn, asked, 0.005) && box.left <= 0 && box.top <= 0 && box.right >= innerWidth && box.bottom >= innerHeight && parts.length >= 6 && seams.length === 0;
+  return asked >= 0 && asked < 0.95 && close(drawn, asked, 0.005) && box.left <= 0 && box.top <= 0 && box.right >= innerWidth && box.bottom >= innerHeight && parts.length >= 6 && seams.length === 0;
 };
 /** The words are light, or dark, in all that says so: the styles, what the settings keep for the next start, the system's frame. */
 const worn = async (light: boolean): Promise<boolean> => {
@@ -120,7 +121,7 @@ export const walk: AreaWalk = {
     'wall-alone': '單個會話的台子，電腦上沒有 git', 'wall-alone-light': '淺色', 'wall-alone-there': '返回鍵和沒有 git 的那一行都在',
     'wall-loading': '工作台還在載入', 'wall-loading-there': '寫着載入中', 'wall-first': '沒有可用的模型：首次打開的頁面', 'wall-first-light': '淺色', 'wall-first-narrow': '寬 640', 'wall-first-low': '高 680：字最多、最矮的時候',
     'wall-broken': '一頁畫不出來', 'wall-broken-light': '淺色', 'wall-broken-there': '寫明了，能重新顯示',
-    'wall-worn': '淺色主題，壁紙暗：文字用淺色', 'wall-worn-all': '樣式、存下的設置、系統的窗口框是同一種', 'wall-worn-much': '露出的和深色主題一樣多', 'wall-worn-said': '設置裡寫明原因', 'wall-worn-small': '小窗口裡也是淺色的字', 'wall-worn-talk': '回到會話',
+    'wall-worn': '淺色主題，壁紙暗：文字用淺色', 'wall-worn-all': '樣式、存下的設置、系統的窗口框是同一種', 'wall-worn-much': '可見度 100%：兩種主題都沒有紙蓋在圖上', 'wall-all': '可見度 100%：圖是原樣', 'wall-all-bare': '圖上沒有紙、沒有遮罩', 'wall-worn-said': '設置裡寫明原因', 'wall-worn-small': '小窗口裡也是淺色的字', 'wall-worn-talk': '回到會話',
     'wall-worn-turned': '在兩種主題之間來回切換', 'wall-worn-still': '中間沒有一格是深色的字', 'wall-shadow-1': '文字陰影一層', 'wall-shadow-2': '兩層', 'wall-shadow-3': '三層', 'wall-shadow-4': '四層', 'wall-shadow-talk': '四層：對話', 'wall-shadow-bench': '四層：工作台', 'wall-shadow': '關掉陰影', 'wall-shadow-all': '默認沒有陰影；選幾層就是幾層，多一層壁紙多露一些；關掉就沒有', 'wall-worn-off': '可見度調低：淺色的紙，深色的字',
     'wall-none': '沒有壁紙：和原來一樣', 'wall-none-solid': '輸入框是實的，頁面有自己的底，對話沒有另外的底', 'wall-shown': '壁紙出來了',
   },
@@ -387,7 +388,7 @@ export const walk: AreaWalk = {
     const inDark = wallState.get().covers;
     await wears('light', hills, true);
     const [inLight, dressed] = [wallState.get().covers, await worn(true)];
-    await step('wall-worn', [await words(), ['wall-whole', whole], ['wall-worn-all', () => dressed], ['wall-worn-much', () => inLight?.window === inDark?.window && inLight!.window < 0.77], ['wall-worn-said', () => document.querySelector('.looks-under')?.textContent?.includes('壁纸较暗') === true], ['wall-worn-small', () => present('.mini-window[data-words="light"]')]]);
+    await step('wall-worn', [await words(), ['wall-whole', whole], ['wall-worn-all', () => dressed], ['wall-worn-much', () => inLight?.window === 0 && inDark?.window === 0], ['wall-worn-said', () => document.querySelector('.looks-under')?.textContent?.includes('壁纸较暗') === true], ['wall-worn-small', () => present('.mini-window[data-words="light"]')]]);
     closeSmallWindow();
     await until(() => !present('.panel'), 3000);
     await step('wall-worn-talk', [await words(), ...talk]);
@@ -395,13 +396,11 @@ export const walk: AreaWalk = {
     openSettings('look');
     await until(() => present('.wallpapers'), 5000);
     const layers = [document.documentElement.getAttribute('data-close') ?? '0'];
-    const sheets = [wallState.get().covers!.window];
     for (const wordShadow of [1, 2, 3, 4]) {
       setPrefs({ wordShadow });
       await until(() => document.documentElement.getAttribute('data-close') === String(wordShadow), 3000);
       await pause(200);
       layers.push(getComputedStyle(document.body).textShadow.split('rgb').length === wordShadow + 1 ? String(wordShadow) : 'other');
-      sheets.push(wallState.get().covers!.window);
       await step(`wall-shadow-${String(wordShadow) as '1'}`, [await words()]);
     }
     closeSmallWindow();
@@ -414,7 +413,7 @@ export const walk: AreaWalk = {
     actions.activate(reading);
     setPrefs({ wordShadow: 0 });
     await until(() => !document.documentElement.hasAttribute('data-close'), 3000);
-    await step('wall-shadow', [['wall-shadow-all', () => layers.join() === '0,1,2,3,4' && sheets.every((much, at) => at === 0 || much < sheets[at - 1]!) && getComputedStyle(document.body).textShadow === 'none']]);
+    await step('wall-shadow', [['wall-shadow-all', () => layers.join() === '0,1,2,3,4' && getComputedStyle(document.body).textShadow === 'none']]);
     // To the dark theme and back: the words are light in every frame between.
     const inks = new Set<string>();
     let watching = true;
@@ -435,6 +434,8 @@ export const walk: AreaWalk = {
     const plain = await worn(false);
     await step('wall-worn-off', [await words(), ...talk, ['wall-worn-all', () => plain]]);
     await wears('light', hills, true);
+    const bare = (getComputedStyle(document.querySelector('.wall > i')!).backgroundImage.match(/rgba?\([^)]+\)/g) ?? []).every((colour) => covers(colour) === 0);
+    await step('wall-all', [['wall-all-bare', () => bare && wallState.get().covers?.window === 0], ...talk]);
 
     setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING });
     openSettings('look');
