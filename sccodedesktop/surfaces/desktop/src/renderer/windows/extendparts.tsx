@@ -29,12 +29,13 @@ export const Cap = ({ name, note }: { readonly name: string; readonly note?: str
   </div>
 );
 
-/** `look`: how what it says is coloured; `off`: not in use. */
-export function Row({ on, off = false, name, words, look, tile, data, onPick }: {
+/** `after`: said after `words`, and cut short before them; `look`: how what it says is coloured; `off`: not in use. */
+export function Row({ on, off = false, name, words, after, look, tile, data, onPick }: {
   readonly on: boolean;
   readonly off?: boolean;
   readonly name: string;
   readonly words: string;
+  readonly after?: string | undefined;
   readonly look?: 'bad' | 'wait' | 'live' | undefined;
   readonly tile: ReactNode;
   readonly data: Readonly<Record<`data-${string}`, string>>;
@@ -45,9 +46,16 @@ export function Row({ on, off = false, name, words, look, tile, data, onPick }: 
       {tile}
       <span className="text">
         <b>{name}</b>
-        <small className={look} title={words}>
-          {words}
-        </small>
+        {after === undefined ? (
+          <small className={look} title={words}>
+            {words}
+          </small>
+        ) : (
+          <small className={look} title={`${words} · ${after}`}>
+            <span className="ell">{words}</span>
+            <span className="ell">{` · ${after}`}</span>
+          </small>
+        )}
       </span>
     </button>
   );

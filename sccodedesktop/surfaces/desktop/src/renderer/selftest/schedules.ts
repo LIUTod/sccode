@@ -123,13 +123,14 @@ const SEEDED: ReadonlySet<string> = new Set(['s-a1b2c3', 's-d4e5f6', 's-0718ab',
 
 /** Words of a line are in sight whole, whatever of it is cut short after them. */
 function ends(line: HTMLElement, words: RegExp): boolean {
-  const text = [...line.childNodes].find((one) => one.nodeType === Node.TEXT_NODE && words.test(one.textContent ?? ''));
+  const holds = [...line.querySelectorAll<HTMLElement>('.ell')].find((one) => words.test(one.textContent ?? '')) ?? line;
+  const text = [...holds.childNodes].find((one) => one.nodeType === Node.TEXT_NODE && words.test(one.textContent ?? ''));
   const found = words.exec(text?.textContent ?? '');
   if (text === undefined || found === null) return false;
   const range = document.createRange();
   range.setStart(text, found.index);
   range.setEnd(text, found.index + found[0].length);
-  return range.getBoundingClientRect().right <= line.getBoundingClientRect().right - 12;
+  return holds.scrollWidth <= holds.clientWidth || range.getBoundingClientRect().right <= holds.getBoundingClientRect().right - 12;
 }
 /** Beside those that run once a day, one that runs every hour, and one every five minutes of two hours: none of it soon. */
 async function often(step: Walk['step']): Promise<void> {

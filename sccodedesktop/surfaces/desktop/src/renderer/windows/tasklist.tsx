@@ -80,13 +80,16 @@ export function TaskList({ on, parts, goals, lasts }: { readonly on: string; rea
     // Undefined: all are paused, which the first row says.
     const goes = next ?? (over ? t('不再运行') : undefined);
     const how = runs ? t('运行中') : stand === 'needs' && said !== undefined ? t('上次{how}|task', { how: said.label }) : stand === 'off' && !over && schedule.paused !== undefined ? offSince(schedule.paused, now) : undefined;
+    // When it runs next is read whole where there is room for it: the project goes first.
+    const [says, project] = [[how, stand === 'off' && !over ? undefined : goes].filter((part) => part !== undefined).join(' · '), folderName(schedule.project)];
     return (
       <li key={schedule.id}>
         <Row
           on={on === schedule.id}
           off={stand === 'off'}
           name={nameOf(schedule)}
-          words={[how, stand === 'off' && !over ? undefined : goes, folderName(schedule.project)].filter((part) => part !== undefined).join(' · ')}
+          words={says === '' ? project : says}
+          after={says === '' ? undefined : project}
           tile={<Mark dot={runs ? 'running' : stand === 'needs' ? said?.dot : undefined} />}
           data={{ 'data-pick': schedule.id, 'data-schedule': schedule.id, 'data-stand': stand }}
           onPick={() => openTasks({ page: 'one', id: schedule.id })}
