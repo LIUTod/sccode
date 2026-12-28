@@ -12,19 +12,20 @@ import { backingOf, editing, larger, MOST_LARGER, setBacking, smaller, useBackin
 import { cssOf, type Covers } from './legible.ts';
 import { usePointed } from './parts.tsx';
 import { ACCENT_INKS } from './themes.ts';
-import { hiddenBy, keyOf, placedStyle, shadeOf, softStyle, useDark, useLook, usePicture, useView, variablesOf, wallState, type Shown } from './wall.ts';
+import { hiddenBy, keyOf, placedStyle, shadeOf, softStyle, useDarkTheme, useLook, usePicture, useView, variablesOf, wallState, type Shown } from './wall.ts';
 
 /** One theme's window with a wallpaper; `half`: only that side of it. */
 function Pane({ side, back, half }: { readonly side: Side; readonly back: Backing; readonly half?: 'left' | 'right' | undefined }) {
   const accent = usePref('accent');
+  const shadow = usePref('wordShadow');
   const its = usePref(side === 'dark' ? 'backDark' : 'backLight');
   const view = useView();
   const dark = side === 'dark';
   // What the window itself shows it has worked out; only the picture is asked for.
-  const same = useDark() === dark && back === its;
+  const same = useDarkTheme() === dark && back === its;
   const covers = wallState.use((now) => now.covers);
   const picture = usePicture(same ? back : undefined, dark);
-  const look = useLook(same ? undefined : back, dark, accent);
+  const look = useLook(same ? undefined : back, dark, `${accent} ${String(shadow)}`);
   /** The last one that was whole stays until the next is. */
   const held = useRef<{ readonly shown: Shown; readonly covers: Covers; readonly back: Backing } | undefined>(undefined);
   const ready = same ? (picture === undefined || covers === undefined ? undefined : { shown: picture, covers }) : look === undefined ? undefined : { shown: look, covers: look.covers };
@@ -42,11 +43,11 @@ function Pane({ side, back, half }: { readonly side: Side; readonly back: Backin
   // At its own size in the window, it is that share of the small one.
   const size = placed?.backgroundSize === 'auto' && now !== undefined ? `${String((100 * now.shown.width) / view.width)}% auto` : placed?.backgroundSize;
   return (
-    <div className={`mini-window${now === undefined ? ' plain' : ''}${half === undefined ? '' : ` ${half}`}`} data-side={side} style={style} aria-hidden="true">
+    <div className={`mini-window${now === undefined ? ' plain' : ''}${half === undefined ? '' : ` ${half}`}`} data-side={side} data-words={now?.covers.dark === true || (now === undefined && dark) ? 'light' : 'dark'} style={style} aria-hidden="true">
       {now === undefined ? null : (
         <span className="mini-wall" style={{ background: now.shown.tone }}>
           <i style={{ backgroundImage: `url("${now.shown.url}")`, ...placed, backgroundSize: size, filter: softStyle(now.back, 240, view.width) }} />
-          <i style={{ background: shadeOf(now.back, dark) }} />
+          <i style={{ background: shadeOf(now.back, now.covers) }} />
         </span>
       )}
       <span className="mini-title">

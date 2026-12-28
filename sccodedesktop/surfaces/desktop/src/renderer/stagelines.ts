@@ -6,6 +6,7 @@
  */
 
 import { drawnAgain } from './drawnagain.ts';
+import { onDark } from './dress.ts';
 import { reducedMotion } from './motion.ts';
 
 type Point = readonly [x: number, y: number];
@@ -280,8 +281,7 @@ export function stageLines(stage: HTMLElement): Lines {
   };
   const looks = new MutationObserver(look);
   looks.observe(document.documentElement, { attributes: true });
-  const dark = matchMedia('(prefers-color-scheme: dark)');
-  dark.addEventListener('change', look);
+  const dressed = onDark(look);
   const lasts = drawnAgain(canvas, draw);
   draw();
   return {
@@ -299,7 +299,7 @@ export function stageLines(stage: HTMLElement): Lines {
       cards.disconnect();
       turned.disconnect();
       looks.disconnect();
-      dark.removeEventListener('change', look);
+      dressed();
       lasts();
     },
   };

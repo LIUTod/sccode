@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { bridge } from '../bridge.ts';
+import { onDark } from '../dress.ts';
 import { LineFoot, showInput, Tabs, useFills } from '../enlarged.tsx';
 import { engine } from '../engines.ts';
 import type { TerminalEngine } from '../engines/terminal.ts';
@@ -597,9 +598,7 @@ function Screen({ one, session, view, beside = false, finding, covered, onKey, o
   useEffect(() => {
     const look = (): void => view.current?.look();
     look();
-    const dark = matchMedia('(prefers-color-scheme: dark)');
-    dark.addEventListener('change', look);
-    return () => dark.removeEventListener('change', look);
+    return onDark(look);
   }, [drawing, theme, accent, view]);
 
   // While the person's cursor is in it, the front stays where it is (`session/front.ts`).

@@ -6,6 +6,7 @@ export const words: Readonly<Record<string, string>> = {
   '拖动或按方向键移动图片，按 + 和 - 缩放': 'drag or use the arrow keys to move the image, + and - to zoom',
   // settings/wallpaper.tsx
   '拖动图片选择显示的部分': 'Drag to choose the part shown',
+  '拖动图片选择显示的部分。壁纸较暗，文字显示为浅色。': 'Drag to choose the part shown. The wallpaper is dark, so the text is light.',
   '浅色主题的壁纸': 'Light theme',
   '深色主题的壁纸': 'Dark theme',
   '选择…|picture': 'Choose',

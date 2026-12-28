@@ -2,7 +2,7 @@
 
 import { live } from '../live.ts';
 import { getPrefs, setPrefs, usePrefs, type Backing } from '../prefs.ts';
-import { useDark } from './wall.ts';
+import { useDarkTheme } from './wall.ts';
 
 export type Side = 'light' | 'dark';
 export type Choice = Pick<Backing, 'kind' | 'id'>;
@@ -16,7 +16,7 @@ export const backingOf = (side: Side, { backLight, backDark } = getPrefs()): Bac
 export function useBacking(): { readonly side: Side; readonly back: Backing; readonly shown: boolean } {
   const prefs = usePrefs();
   const chosen = editing.use((now) => now.side);
-  const now: Side = useDark() ? 'dark' : 'light';
+  const now: Side = useDarkTheme() ? 'dark' : 'light';
   const side = (prefs.backApart ? chosen : undefined) ?? now;
   return { side, back: backingOf(side, prefs), shown: side === now };
 }

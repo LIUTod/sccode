@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { drawnAgain } from './drawnagain.ts';
+import { isDark, onDark } from './dress.ts';
 import { t } from './i18n.ts';
 import { reducedMotion } from './motion.ts';
 import { covers, draw, END, fits, FLY, line, MIDDLE, part, type Inks, type Place } from './openingfilm.ts';
@@ -32,7 +33,7 @@ function inksOf(element: Element, paper: CanvasRenderingContext2D): Inks {
     const its = String(paper.fillStyle);
     return /^#[0-9a-f]{6}$/.test(its) ? its : otherwise;
   };
-  return { ink: read('--fg', '#808080'), light: read('--accent', '#808080'), glow: matchMedia('(prefers-color-scheme: dark)').matches ? 0.42 : 0.26 };
+  return { ink: read('--fg', '#808080'), light: read('--accent', '#808080'), glow: isDark() ? 0.42 : 0.26 };
 }
 /** Where the first page has the mark. */
 function homeOf(): Place | undefined {
@@ -150,12 +151,11 @@ function Film() {
       inks = inksOf(sheet, paper);
       paint();
     };
-    const dark = matchMedia('(prefers-color-scheme: dark)');
-    dark.addEventListener('change', again);
+    const dressed = onDark(again);
     const lasts = drawnAgain(sheet, again);
     watch();
     if (paint()) frame = requestAnimationFrame(step);
-    return () => (cancelAnimationFrame(frame), window.clearTimeout(stuck), dark.removeEventListener('change', again), lasts());
+    return () => (cancelAnimationFrame(frame), window.clearTimeout(stuck), dressed(), lasts());
   }, []);
 
   return (

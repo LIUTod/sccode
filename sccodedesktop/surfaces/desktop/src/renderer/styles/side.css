@@ -136,6 +136,7 @@
 .chip.paste-said { border: 0; padding: 4px 10px 4px 8px; color: var(--fg); white-space: nowrap; }
 .chip.paste-said:hover { background: var(--hover-strong); }
 .text-view { -webkit-app-region: no-drag; position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: calc(var(--sys-height) + 8px) 24px 24px; background: color-mix(in srgb, var(--solid-window) 55%, transparent); animation: fade var(--t-open) linear; }
+:root[data-close] .text-view { text-shadow: none; }
 .text-view section { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(760px, 100%); height: min(560px, 100%); border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-slide) var(--ease-out); }
 .text-view header { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 16px; font-size: 13px; font-weight: 600; }
 .text-view header small { font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
@@ -153,6 +154,7 @@
 .selbar { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); white-space: nowrap; }
 .selbar button { display: inline-flex; align-items: center; gap: 6px; height: var(--h-s); padding: 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 12px; }
 .selbar button:hover { background: var(--hover-strong); color: var(--fg); }
+:root[data-close] :is(.selbar, .findbar) { text-shadow: none; }
 .selbar svg { width: 14px; height: 14px; color: var(--fg-3); }
 .selbar.over-words { position: absolute; z-index: 5; animation: pop-in var(--t-press) var(--ease-out); }
 .msg.agent { position: relative; }
@@ -169,8 +171,8 @@
 .findbar .icon { color: var(--fg-3); }
 .findbar .icon:hover:not(:disabled) { color: var(--fg); }
 .findbar .icon svg { width: 14px; height: 14px; }
-::highlight(find) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit; }
-::highlight(find-now) { background-color: color-mix(in srgb, var(--accent) 62%, transparent); color: var(--fg); }
+::highlight(find) { background-color: color-mix(in srgb, var(--accent-wash) calc(28% * var(--wash)), transparent); color: inherit; }
+::highlight(find-now) { background-color: color-mix(in srgb, var(--accent-wash) calc(62% * var(--wash)), transparent); color: var(--fg); }
 
 /* ---------- Approvals ---------- */
 .capsule .ask .q-head .spacer { flex: 1; }
@@ -196,8 +198,8 @@
 .counts { flex: none; display: inline-flex; gap: 6px; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
 .key-said .file-head .counts { margin-left: auto; }
 .key-said .cmd mark { background: transparent; color: inherit; border-radius: var(--r-hair); -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 1px 2px; margin: 0 -2px; }
-.key-said .cmd mark.asked { background: color-mix(in srgb, var(--wait) 20%, transparent); }
-.key-said .cmd mark.danger { background: color-mix(in srgb, var(--bad) 22%, transparent); }
+.key-said .cmd mark.asked { background: color-mix(in srgb, var(--wait-wash) calc(20% * var(--wash)), transparent); }
+.key-said .cmd mark.danger { background: color-mix(in srgb, var(--bad-wash) calc(22% * var(--wash)), transparent); }
 .key-said .warn { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--r-row); background: color-mix(in srgb, var(--bad) 12%, transparent); font-size: 13px; line-height: 1.55; color: var(--fg); }
 /* Over a wallpaper there is less to spare for the words on it. */
 :root[data-wall] .key-said .warn { background: color-mix(in srgb, var(--bad) 7%, transparent); }
@@ -207,7 +209,7 @@
 /* 無法撤銷的：整張卡是紅色，不是橙色 */
 .capsule.danger { --wait: var(--bad); }
 .btn.danger { color: var(--bad); }
-.btn.quiet.danger:hover { background: color-mix(in srgb, var(--bad) 16%, transparent); }
+.btn.quiet.danger:hover { background: color-mix(in srgb, var(--bad-wash) calc(16% * var(--wash)), transparent); }
 .capsule .ask-fold { display: flex; gap: 8px; width: 100%; height: 40px; line-height: 40px; padding: 0 12px; border: 0; border-radius: var(--r-composer) var(--r-composer) 0 0; background: transparent; box-shadow: 0 1px 0 var(--edge); color: var(--fg-2); font-size: 12px; text-align: left; white-space: nowrap; }
 .capsule .ask-fold:hover { background: var(--hover); }
 .capsule .ask-fold .w { display: inline-flex; gap: 6px; flex: none; color: var(--wait); font-weight: 600; }

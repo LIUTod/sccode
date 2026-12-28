@@ -253,7 +253,7 @@ export function platform(kit: MainKit): void {
   // what they were last given. The system's own is changed only where `systemTheme` may.
   if (CHECKS) {
     let ink: string | undefined;
-    kit.answer('platform.theme', () => ({ dark: nativeTheme.shouldUseDarkColors, source: nativeTheme.themeSource, tray: icon.shade, ink, began: process.env['SCCODE_SELFTEST_SYSTEM'] === 'dark' }));
+    kit.answer('platform.theme', () => ({ dark: nativeTheme.shouldUseDarkColors, source: nativeTheme.themeSource, ground: kit.window()?.getBackgroundColor(), tray: icon.shade, ink, began: process.env['SCCODE_SELFTEST_SYSTEM'] === 'dark' }));
     kit.answer('platform.turn', async (dark: unknown) => {
       const [system, window] = [await systemTheme(), kit.window()];
       if (system === undefined || window === undefined) return false;

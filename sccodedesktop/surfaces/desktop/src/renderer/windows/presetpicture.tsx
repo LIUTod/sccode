@@ -3,6 +3,7 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 
 import { drawnAgain } from '../drawnagain.ts';
+import { onDark } from '../dress.ts';
 import { t } from '../i18n.ts';
 import { onPrefs } from '../prefs.ts';
 import { drawnFaces, seenFrom, solidOf, tilted, type Point, type Solid } from '../solids.ts';
@@ -94,13 +95,12 @@ export function PresetPicture({ id, name }: { readonly id: string; readonly name
     sized.observe(one);
     const again = drawnAgain(one, draw);
     // The colours are the theme's: the system may change it as well as the person.
-    const dark = matchMedia('(prefers-color-scheme: dark)');
-    dark.addEventListener('change', draw);
+    const dressed = onDark(draw);
     const chosen = onPrefs(draw);
     return () => {
       sized.disconnect();
       again();
-      dark.removeEventListener('change', draw);
+      dressed();
       chosen();
       cancelAnimationFrame(wanted.current);
       wanted.current = 0;

@@ -28,6 +28,7 @@ const SAID_AS: Partial<Record<EntryId, string>> = {
   apart: 'one for each theme',
   fit: 'how it lies',
   through: 'how much of it shows',
+  shadow: 'a shadow for the words on it',
   veil: 'the shade over it',
   blur: 'the shade over it',
   dim: 'the shade over it',

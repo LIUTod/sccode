@@ -36,6 +36,7 @@
 .mb:is(:hover, :focus-within) > .mb-keys, .mb-keys:has([aria-expanded="true"]) { opacity: 1; }
 .mb:is(:hover, :focus-within) > .mb-end { visibility: hidden; }
 .mb-keys .btn { height: 24px; background: color-mix(in srgb, var(--fg) 8%, var(--mat-sheet)); color: var(--fg); font-weight: 400; }
+:root[data-close] .mb-keys .btn { text-shadow: none; }
 .mb-keys .btn:hover { background: color-mix(in srgb, var(--fg) 14%, var(--mat-sheet)); }
 @media (hover: none) { .mb-keys { position: static; grid-column: 2 / -1; opacity: 1; } .mb:is(:hover, :focus-within) > .mb-end { visibility: visible; } }
 /* 對他說的話：寫到哪裡，框就多高 */

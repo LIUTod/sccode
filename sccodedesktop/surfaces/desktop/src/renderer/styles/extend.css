@@ -162,9 +162,9 @@
 .ext-says button:is(:hover, :focus-visible) svg { opacity: 1; }
 
 /* What is wrong, or waits for the person */
-.ext-why { display: grid; gap: 12px; padding: 12px 16px 16px; border-radius: var(--r-well); background: color-mix(in srgb, var(--bad) 8%, transparent); animation: swap var(--t-open) var(--ease-out); }
+.ext-why { display: grid; gap: 12px; padding: 12px 16px 16px; border-radius: var(--r-well); background: color-mix(in srgb, var(--bad-wash) calc(8% * var(--wash)), transparent); animation: swap var(--t-open) var(--ease-out); }
 .ext-why b { font-size: 13px; line-height: 20px; font-weight: 600; color: var(--fg); }
-.ext-why.ask { background: color-mix(in srgb, var(--wait) 10%, transparent); }
+.ext-why.ask { background: color-mix(in srgb, var(--wait-wash) calc(10% * var(--wash)), transparent); }
 .ext-why.calm { padding: 12px 16px; background: var(--sunk); }
 .ext-doing { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 20px; }
 .ext-doing > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

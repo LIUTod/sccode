@@ -3,13 +3,13 @@ import { FIXED } from '../levels.ts';
 import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
 import { getPrefs, NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
 import { DRAWN } from '../settings/drawn.ts';
-import { contrast, mix, rgbOf, type Rgb } from '../settings/legible.ts';
 import { changeConnections } from '../settings/models.tsx';
 import { goTo, openSettings } from '../settings/nav.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, setSettings } from '../store.ts';
 import { aligned } from './aligned.ts';
 import { limit } from './card.ts';
+import { leastContrast } from './contrast.ts';
 import { approveAll, comesBack, pause, present, press, running, setField, until, type AreaWalk } from './kit.ts';
 import { keepNumbers, watchFrames, type Frames } from './smooth.ts';
 import { besideFrames, knowFastest, type Fair } from './yardstick.ts';
@@ -59,90 +59,6 @@ const none: Backing = NO_BACKING;
 /** Controls the system would draw, that the settings must not hold. */
 const drawnBySystem = (): number => all('.set :is(select, input[type="checkbox"], input[type="radio"], input[type="number"], input[type="range"], input[type="color"])').length;
 
-interface Box {
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-}
-/** What is left of a box after everything around it that cuts off what sticks out: a tab scrolled away, a name with an ellipsis. */
-function cutTo(box: Box, from: HTMLElement): Box {
-  let { left, top, right, bottom } = box;
-  for (let up: HTMLElement | null = from; up !== null; up = up.parentElement) {
-    const style = getComputedStyle(up);
-    if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
-    const edge = up.getBoundingClientRect();
-    [left, top, right, bottom] = [Math.max(left, edge.left), Math.max(top, edge.top), Math.min(right, edge.right), Math.min(bottom, edge.bottom)];
-  }
-  return { left, top, right, bottom };
-}
-/** The columns of a box where its own words are on top: what floats over the rest hides them. */
-function onTop({ left, top, right, bottom }: Box, parent: HTMLElement): Box[] {
-  const parts: Box[] = [];
-  const own = (x: number, y: number): boolean => {
-    const there = document.elementFromPoint(x, y);
-    return there !== null && (parent.contains(there) || there.contains(parent));
-  };
-  for (let x = left; x < right; x += 6) {
-    const end = Math.min(x + 6, right);
-    if ([top + 1, (top + bottom) / 2, bottom - 1].every((y) => own(x + 0.5, y) && own(end - 0.5, y))) parts.push({ left: x, top, right: end, bottom });
-  }
-  return parts;
-}
-
-/**
- * The least contrast of the words on screen, against the points really behind them: the words are made see-through, the
- * window's points are taken, and each word's ink is held against the worst point where the word can be seen.
- */
-async function leastContrast(within: string): Promise<{ readonly least: number; readonly of: string }> {
-  const found: { boxes: readonly Box[]; ink: Rgb; share: number; words: string }[] = [];
-  for (const root of all(within)) {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-      const parent = node.parentElement!;
-      if ((node.textContent ?? '').trim() === '' || parent.closest('svg, .mini, .panel, [disabled], .tip, .katex, .count, .badge, .btn.primary, .thumb') !== null) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const boxes = [...range.getClientRects()]
-        .map((line) => cutTo(line, parent))
-        .filter((box) => box.right - box.left >= 2 && box.bottom - box.top >= 2 && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight)
-        .flatMap((box) => onTop(box, parent));
-      if (boxes.length === 0) continue;
-      // Drawn at its full strength.
-      let faint = false;
-      for (let up: HTMLElement | null = parent; up !== null; up = up.parentElement) faint ||= Number(getComputedStyle(up).opacity) < 1;
-      const style = getComputedStyle(parent);
-      if (faint || style.color === 'rgba(0, 0, 0, 0)') continue;
-      const ink = rgbOf(style.color);
-      if (ink !== undefined) found.push({ boxes, ink, share: Number(/\/\s*([\d.]+)\)$/.exec(style.color)?.[1] ?? 1), words: `${parent.className === '' ? parent.localName : `.${parent.className.replaceAll(' ', '.')}`} ${(node.textContent ?? '').trim().slice(0, 24)}` });
-    }
-  }
-  const hide = document.createElement('style');
-  hide.textContent = '* { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; } svg { visibility: hidden !important; }';
-  document.head.append(hide);
-  await pause(350);
-  const points = (await bridge.call('settings.points', 0, 0, innerWidth, innerHeight)) as Uint8Array;
-  hide.remove();
-  const scale = Math.sqrt(points.length / 4 / (innerWidth * innerHeight));
-  const wide = Math.round(innerWidth * scale);
-  let least = Infinity;
-  let of = '';
-  for (const { boxes, ink, share, words } of found) {
-    for (const box of boxes) {
-      for (let y = Math.ceil(box.top * scale); y < Math.floor(box.bottom * scale); y += 1) {
-        for (let x = Math.ceil(box.left * scale); x < Math.floor(box.right * scale); x += 1) {
-          const at = (y * wide + x) * 4;
-          if (at + 2 >= points.length) continue;
-          // The points come blue first.
-          const back: Rgb = [points[at + 2]!, points[at + 1]!, points[at]!];
-          const seen = contrast(mix(ink, back, share), back);
-          if (seen < least) (least = seen), (of = `${words} @${String(Math.round(x / scale))},${String(Math.round(y / scale))}`);
-        }
-      }
-    }
-  }
-  return { least, of };
-}
 const WORDS_ON = '.titlebar, .rail, .tabs, .tools, .chat, .overview';
 
 /** Whether every word is readable with each of these behind it, and the least contrast found with each, for the report. */
@@ -192,7 +108,7 @@ export const walk: AreaWalk = {
   titles: {
     'set-bench': '工作台的工具行：模型、導入、本機在設置裡', 'set-tools-moved': '三個按鈕不在工具行',
     'set-look': '設置 → 外觀：左邊七個分區，右邊一塊一塊，窗口高度固定', 'set-sections': '七個分區', 'set-nothing-native': '沒有系統自己畫的下拉框、勾選框、數字框、取色器', 'set-panel-size': '窗口和輸入框一樣寬，左右邊在一條線上，不超出頁面',
-    'set-drawn': '選了「極光」：窗口後面換上，列出薄紗、虛化、壓暗、飽和度', 'set-wall-shown': '窗口後面有壁紙', 'set-legible-said': '滑塊的提示裡寫著正文對比度', 'set-own-larger': '按 +、滾輪、加號都能放大；縮到鋪滿窗口為止，再滾就是捲頁面', 'set-tried': '指著一張壁紙：小窗口先換上', 'set-tried-small': '只有小窗口換，移開就換回來', 'set-through': '壁紙可見度：從頭滑到尾', 'set-through-all': '每一步窗口都有變化，到頭就是字還看得清的極限', 'set-halves': '主題跟隨系統：小窗口一半淺一半深', 'set-halves-both': '兩半各是自己主題的壁紙', 'set-zoom': '界面大小', 'set-zoom-closed': '按下後馬上關窗口，選的大小也留下', 'set-zoom-rests': '按鍵停下以後才生效',
+    'set-shadow': '文字陰影：兩層', 'set-shadow-words': '關閉、1 到 4 層，默認關閉', 'set-shadow-off': '文字陰影：關閉', 'set-shadow-all': '按下就生效、存下；關閉後沒有陰影', 'set-drawn': '選了「極光」：窗口後面換上，列出薄紗、虛化、壓暗、飽和度', 'set-wall-shown': '窗口後面有壁紙', 'set-legible-said': '滑塊的提示裡寫著正文對比度', 'set-own-larger': '按 +、滾輪、加號都能放大；縮到鋪滿窗口為止，再滾就是捲頁面', 'set-tried': '指著一張壁紙：小窗口先換上', 'set-tried-small': '只有小窗口換，移開就換回來', 'set-through': '壁紙可見度：從頭滑到尾', 'set-through-all': '每一步窗口都有變化，到頭就是字還看得清的極限', 'set-halves': '主題跟隨系統：小窗口一半淺一半深', 'set-halves-both': '兩半各是自己主題的壁紙', 'set-zoom': '界面大小', 'set-zoom-closed': '按下後馬上關窗口，選的大小也留下', 'set-zoom-rests': '按鍵停下以後才生效',
     'set-drawn-light': '內置壁紙，淺色主題',
     'set-own': '自定義圖片：鋪法、位置、放大', 'set-own-kept': '存了一份副本，放進選項裡', 'set-own-moved': '按住拖動，圖片跟著走，放開就停；方向鍵也能挪', 'set-overtaken': '一張大圖片還在讀取時，選了別的壁紙', 'set-overtaken-pressed': '留在剛選的那一張，讀好的圖片放進選項裡', 'set-overtaken-dropped': '先後拖入兩張：用的是後一張，和哪張先讀好無關', 'set-heic': 'HEIC 圖片也能用', 'set-not-a-picture': '不是圖片的文件：寫明原因',
     'set-dropped': '拖入一張圖片：放開前寫明會做什麼', 'set-dropped-said': '拖著時有提示', 'set-pasted': '粘貼一張圖片，用作壁紙',
@@ -276,6 +192,22 @@ export const walk: AreaWalk = {
     // Folded again since the other tab was in front.
     unfold('调整壁纸');
     await until(() => present('.mini.movable'), 5000);
+    // The words' shadow, pressed: off at first, two layers, off again.
+    const shadow = '[data-row="shadow"] [role="radio"]';
+    await until(() => present(shadow), 3000);
+    $(shadow)?.scrollIntoView({ block: 'center' });
+    const said = all(shadow).map((one) => `${one.textContent ?? ''}${one.getAttribute('aria-checked') === 'true' ? '*' : ''}`).join(' ');
+    const shaded = (): string => document.documentElement.getAttribute('data-close') ?? '0';
+    const shades = [shaded()];
+    all(shadow)[2]?.click();
+    await until(() => shaded() === '2', 3000);
+    shades.push(shaded(), String(getPrefs().wordShadow));
+    await pause(300);
+    await step('set-shadow', [['set-shadow-words', () => said === '关闭* 1 层 2 层 3 层 4 层']]);
+    all(shadow)[0]?.click();
+    await until(() => shaded() === '0', 3000);
+    shades.push(shaded(), String(getPrefs().wordShadow));
+    await step('set-shadow-off', [['set-shadow-all', () => shades.join() === '0,2,2,0,0']]);
     const small = $('.mini')!;
     small.scrollIntoView({ block: 'center' });
     await pause(300);
@@ -433,7 +365,6 @@ export const walk: AreaWalk = {
     await inTheme('dark');
     goTo('look');
     await until(() => present('[data-row="through"] .slider-track'), 3000);
-    const root = document.documentElement.style;
     const papers: number[] = [];
     const track = '[data-row="through"] .slider-track';
     const share = (): number => Number($(track)?.getAttribute('aria-valuenow'));
@@ -441,7 +372,7 @@ export const walk: AreaWalk = {
     await pause(200);
     const most = [share(), getPrefs().backDark.through, Number.parseInt(text('[data-row="through"] .slider-value'), 10)] as const;
     for (let n = 0; n <= 10; n += 1) {
-      papers.push(Number(root.getPropertyValue('--wall-window')) + Number(root.getPropertyValue('--wall-plate')));
+      papers.push(wallState.get().covers?.window ?? 0);
       for (let step = 0; step < 2; step += 1) {
         key(track, 'ArrowLeft');
         await pause(40);
@@ -1121,7 +1052,7 @@ export const walk: AreaWalk = {
     await pause(500);
     // How much of what is behind it a ground covers: the fourth number of its colour, all of it where there is none.
     const paper = (of: string, layer?: string): number => Number(getComputedStyle(document.querySelector(of)!, layer).backgroundColor.match(/[\d.]+/g)?.[3] ?? 1);
-    const clear: readonly [string, () => boolean] = ['set-wall-clear', () => present('.wall.there') && paper('.panel') === 0 && paper('.capsule', '::before') < 0.6 && paper('.page-main', '::before') > 0.4 && paper('.page-main', '::before') < 1];
+    const clear: readonly [string, () => boolean] = ['set-wall-clear', () => present('.wall.there') && paper('.panel') === 0 && paper('.capsule', '::before') < 0.6 && getComputedStyle(document.querySelector('.page-main')!, '::before').content === 'none'];
     await step('set-wall-panel', [clear]);
     const tools = (): string => `${String(document.querySelector<HTMLElement>('.tools')?.offsetHeight)} ${getComputedStyle(document.querySelector('.tool')!).flexDirection}`;
     const beside = tools();

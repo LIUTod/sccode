@@ -37,6 +37,7 @@
 .course-tip { position: absolute; left: 0; z-index: 5; max-width: min(520px, 100%); display: flex; gap: 8px; padding: 6px 10px; border-radius: var(--r-row); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); font-size: 12px; line-height: 16px; color: var(--fg-3); white-space: nowrap; pointer-events: none; }
 .course-tip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-weight: 400; color: var(--fg); }
 .course-tip .bad { color: var(--bad); }
+:root[data-close] .course-tip { text-shadow: none; }
 /* Opened: a line for each thing said, its words under those of every other row of steps; what is in it, a step further in.
    One thing said is no line: what is in it stands there at once. */
 .course-in { margin-inline: 4px; }
@@ -45,7 +46,7 @@
 /* `--acts-at`: what can be done with what was said stands over its end (side.css); under it are the steps, and they are pressed. */
 .course-said { --thought-at: -28px; --thought-well: transparent; --acts-at: auto 8px 100% auto; position: relative; padding: 4px 8px 4px 24px; font-size: var(--say, 14px); }
 .course [data-step].arrived { position: relative; }
-.course [data-step].arrived::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--h-s); border-radius: var(--r-row); background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; opacity: 0; animation: arrived 1400ms var(--ease-out); }
+.course [data-step].arrived::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--h-s); border-radius: var(--r-row); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); pointer-events: none; opacity: 0; animation: arrived 1400ms var(--ease-out); }
 @container app (max-width: 619px) {
   .course-over { flex-wrap: wrap; }
   .course-facts > .course-did { display: none; }

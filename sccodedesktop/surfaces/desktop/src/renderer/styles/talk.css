@@ -38,6 +38,7 @@
 .drop-box { width: 72%; height: 152px; border-radius: var(--r-float); background: var(--solid-window); border: 1.5px dashed color-mix(in srgb, var(--accent) 70%, transparent); display: grid; place-items: center; align-content: center; gap: 8px; padding: 0 12px; text-align: center; color: var(--fg); font-size: 14px; font-weight: 500; }
 .drop-box svg { width: 16px; height: 16px; color: var(--accent); }
 .drop-box small { font-size: 12px; font-weight: 400; color: var(--fg-3); }
+:root[data-close] .drop-box { text-shadow: none; }
 body:has(> .drop-veil) webview { pointer-events: none; }
 
 /* 用鍵盤走到輸入框：外面一圈強調色；鼠標點進去只把邊加深 */
@@ -64,7 +65,7 @@ body:has(> .drop-veil) webview { pointer-events: none; }
 .note-back { margin-left: 4px; padding: 0 4px; border: 0; border-radius: var(--r-hair); background: transparent; color: var(--fg-3); font: inherit; font-size: 11px; }
 .note-back:hover { color: var(--accent); }
 .gone-to { animation: gone-to 1200ms ease-out; }
-@keyframes gone-to { 0%, 30% { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+@keyframes gone-to { 0%, 30% { background: color-mix(in srgb, var(--accent-wash) calc(22% * var(--wash)), transparent); } }
 
 /* 2.5 <details>：和步驟一樣高的一行，默認收起；打開的內容直接在頁面上，對齊標題的字 */
 .details { margin: 0 0 12px; }
@@ -78,7 +79,7 @@ button.details-head:active:not(:disabled) { transform: none; }
 .details.open .details-head > .chev { transform: rotate(90deg); }
 .details > .inner { padding: 8px 0 0 28px; }
 /* 減少動態：不閃，底色留著，到點別處為止 */
-:root[data-still] .gone-to:focus { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+:root[data-still] .gone-to:focus { background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); }
 
 /* 回答裡項目自己的圖片：不寬於一列、不高於 400，點開放大；大小在取來時就定了，載入前後不跳。太大的、取不到的是一行名字 */
 .md .picture-open.in-words { display: inline-block; max-width: 100%; vertical-align: top; border-radius: var(--r-row); }

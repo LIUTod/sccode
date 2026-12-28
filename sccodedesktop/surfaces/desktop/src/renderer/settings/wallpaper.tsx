@@ -10,7 +10,7 @@ import { bridge } from '../bridge.ts';
 import { Segmented, Slider, Switch } from '../controls.tsx';
 import { phrase, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
-import { getPrefs, MOST_BLUR, MOST_DIM, MOST_SATURATION, MOST_VEIL, NO_BACKING, setPrefs, usePref, usePrefs, type Backing, type Fit } from '../prefs.ts';
+import { getPrefs, MOST_BLUR, MOST_DIM, MOST_SATURATION, MOST_VEIL, NO_BACKING, setPrefs, SHADOWS, usePref, usePrefs, type Backing, type Fit } from '../prefs.ts';
 import { More } from '../sections.tsx';
 import { editing, larger, setBacking, smaller, useBacking, type Choice, type Side } from './backing.ts';
 import type { Control, Controls } from './controls.ts';
@@ -98,8 +98,9 @@ const offBecause = (): string | undefined => {
 /** The papers over what is being set: the window's own where it shows that, else worked out for it. */
 function useCovers({ side, back, shown }: ReturnType<typeof useBacking>): Covers | undefined {
   const accent = usePref('accent');
+  const shadow = usePref('wordShadow');
   const now = wallState.use(({ covers }) => covers);
-  const look = useLook(shown || back.kind === 'none' ? undefined : back, side === 'dark', accent);
+  const look = useLook(shown || back.kind === 'none' ? undefined : back, side === 'dark', `${accent} ${String(shadow)}`);
   return shown ? now : look?.covers;
 }
 
@@ -126,14 +127,15 @@ function Through() {
 function Under({ side, back, shown }: ReturnType<typeof useBacking>) {
   const why = wallState.use((now) => now.why);
   const theme = usePref('theme');
+  const light = wallState.use(({ covers }) => covers?.dark === true);
   const off = back.kind === 'none' ? undefined : shown ? why : hiddenBy();
   const movable = off === undefined && isMovable(back);
-  const elsewhere = shown || theme === 'system' ? undefined : side === 'dark' ? t('窗口当前为浅色，此处显示深色主题的效果') : t('窗口当前为深色，此处显示浅色主题的效果');
+  const elsewhere = shown || theme === 'system' ? undefined : side === 'dark' ? t('当前使用浅色主题，此处显示深色主题的效果') : t('当前使用深色主题，此处显示浅色主题的效果');
   const [less, more] = [smaller(back.zoom), larger(back.zoom)];
   const zoom = (to: number | undefined) => (to === undefined ? undefined : () => setBacking(side, { zoom: to }));
   return (
     <div className="looks-under">
-      <p title={movable ? elsewhere : undefined}>{off !== undefined ? t(HIDDEN[off]) : movable ? t('拖动图片选择显示的部分') : (elsewhere ?? t(entryOf('background').note!))}</p>
+      <p title={movable ? elsewhere : undefined}>{off !== undefined ? t(HIDDEN[off]) : movable ? shown && side === 'light' && light ? t('拖动图片选择显示的部分。壁纸较暗，文字显示为浅色。') : t('拖动图片选择显示的部分') : (elsewhere ?? t(entryOf('background').note!))}</p>
       {movable ? <Steps id="enlarge" name={t('放大')} shown={percent(back.zoom)} less={zoom(less)} more={zoom(more)} /> : null}
     </div>
   );
@@ -335,7 +337,20 @@ const FITS: readonly { readonly value: Fit; readonly name: string }[] = [
   { value: 'centre', name: phrase('居中') },
 ];
 
+const layers = (value: number): string => (value === 0 ? t('关闭|shadow') : t('{n} 层', { n: value }));
+
 export const wallControls = {
+  shadow: ({ query }) => {
+    const { back } = useBacking();
+    const shadow = usePref('wordShadow');
+    const off = offBecause();
+    const none = back.kind === 'none' ? t('选择壁纸后可以调整') : undefined;
+    return (
+      <Row id="shadow" query={query ?? ''} note={none ?? (query === undefined ? undefined : off)} off={(none ?? off) !== undefined}>
+        <Segmented<string> label={t(entryOf('shadow').name)} options={SHADOWS.map((value) => ({ value: String(value), name: layers(value) }))} value={String(shadow)} onChange={(next) => setPrefs({ wordShadow: Number(next) })} />
+      </Row>
+    );
+  },
   apart: ({ query }) => {
     const { backApart } = usePrefs();
     const { back } = useBacking();
@@ -378,22 +393,25 @@ export const wallControls = {
 } satisfies Controls;
 
 /** What is set less often than which wallpaper it is. */
-const ADJUSTS: readonly EntryId[] = ['fit', 'veil', 'blur', 'dim', 'saturation', 'apart'];
+const ADJUSTS: readonly EntryId[] = ['shadow', 'fit', 'veil', 'blur', 'dim', 'saturation', 'apart'];
 
 function Adjusts({ back }: ReturnType<typeof useBacking>) {
-  const { apart: Apart, fit: Fits, veil: Veil, blur: Blur, dim: Dim, saturation: Saturation } = wallControls;
+  const { shadow: Shadow, apart: Apart, fit: Fits, veil: Veil, blur: Blur, dim: Dim, saturation: Saturation } = wallControls;
   const apart = usePref('backApart');
+  const shadow = usePref('wordShadow');
   const asked = nav.use((now) => ADJUSTS.includes(now.row as EntryId));
   if (back.kind === 'none' && !apart) return null;
   const own = back.kind === 'own';
   // What was changed, read without opening it.
   const changed = [
+    shadow > 0 && back.kind !== 'none' ? `${t(entryOf('shadow').name)} ${layers(shadow)}` : undefined,
     own && back.fit !== NO_BACKING.fit ? t(FITS.find(({ value }) => value === back.fit)!.name) : undefined,
     ...(['veil', 'blur', 'dim', 'saturation'] as const).map((id) => (back.kind === 'none' || back[id] === NO_BACKING[id] ? undefined : `${t(entryOf(id).name)} ${id === 'blur' ? points(back.blur) : percent(back[id])}`)),
   ].filter((one) => one !== undefined);
   return (
     <div className="part-body">
       <More name={t('调整壁纸')} {...(changed.length === 0 ? {} : { now: changed.join(' · ') })} open={asked}>
+        <Shadow />
         {own ? <Fits /> : null}
         <Veil />
         <Blur />

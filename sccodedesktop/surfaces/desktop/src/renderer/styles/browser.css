@@ -68,7 +68,7 @@
 /* An element chosen for the conversation: over the picture, which gets neither the pointer nor the click. */
 .bpick { position: absolute; z-index: 2; top: 0; overflow: hidden; cursor: crosshair; }
 .bpick.taking { cursor: progress; }
-.bpick .spot { position: absolute; border-radius: var(--r-hair); box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }
+.bpick .spot { position: absolute; border-radius: var(--r-hair); box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); pointer-events: none; }
 .bpick .size { position: absolute; height: 20px; padding: 0 8px; border-radius: var(--r-chip); background: var(--accent); color: var(--on-fg); font-family: var(--mono); font-size: 11px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 .bpick .size b { margin-left: 4px; font-weight: 600; }
 .bbar .icon[aria-pressed="true"] { background: var(--hover-strong); color: var(--accent); }
@@ -205,4 +205,5 @@ button.pg:focus-visible { outline-offset: -2px; }
   .pages-pop, .bchoices, .addr .dot.running, .bsteps.deck { animation: none; }
 }
 /* Over a wallpaper: a page has its own ground, and the window around it is solid with it. */
-:root[data-wall] :is(.panel, .side-dock):has(.browser) { --mat-window-on: var(--mat-sheet); --wall-paper: var(--mat-sheet); }
+:root[data-wall] :is(.panel, .side-dock):has(.browser) { --mat-window-on: var(--mat-sheet); --mat-dock: var(--mat-sheet); }
+:root[data-close] .browser { text-shadow: none; }

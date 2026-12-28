@@ -58,6 +58,7 @@ export const ENTRIES = {
   place: { section: 'look', name: phrase('位置'), note: phrase('拖动预览，选择图片显示的部分'), within: true },
   enlarge: { section: 'look', name: phrase('放大'), within: true },
   through: { section: 'look', name: phrase('壁纸可见度'), note: phrase('界面透出壁纸的程度'), words: phrase('壁纸透明度 通透度 背景') },
+  shadow: { section: 'look', name: phrase('文字阴影'), note: phrase('层数越多，壁纸透出得越多'), words: phrase('壁纸 字体 阴影 描边') },
   veil: { section: 'look', name: phrase('底色遮罩'), note: phrase('叠加在壁纸上，提高文字对比度'), words: phrase('壁纸 对比度 薄纱') },
   blur: { section: 'look', name: phrase('模糊'), words: phrase('壁纸 虚化') },
   dim: { section: 'look', name: phrase('变暗'), words: phrase('壁纸 亮度 压暗') },

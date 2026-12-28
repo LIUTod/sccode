@@ -38,8 +38,8 @@
 .dr .sg { text-align: center; color: var(--fg-3); user-select: none; }
 .dr .tx { padding-right: 12px; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; user-select: text; }
 .nowrap .dr .tx { white-space: pre; overflow-wrap: normal; }
-.dr.add, .dr.sides .add { background: color-mix(in srgb, var(--ok) 13%, transparent); }
-.dr.del, .dr.sides .del { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.dr.add, .dr.sides .add { background: color-mix(in srgb, var(--ok-wash) calc(13% * var(--wash)), transparent); }
+.dr.del, .dr.sides .del { background: color-mix(in srgb, var(--bad-wash) calc(12% * var(--wash)), transparent); }
 .dr.add .sg { color: var(--ok); }
 .dr.del .sg { color: var(--bad); }
 .dr.sides .no:nth-child(3) { box-shadow: inset 1px 0 0 var(--edge); }
@@ -47,12 +47,12 @@
 /* 對面沒有這一行：淡一級的底，不是內容 */
 .dr.sides .none { background: var(--sunk); }
 /* 一行裡變了的詞：同一個顏色再深一層 */
-.dr mark { color: inherit; border-radius: var(--r-hair); background: color-mix(in srgb, var(--ok) 34%, transparent); }
-.dr.del mark, .dr.sides .del mark { background: color-mix(in srgb, var(--bad) 32%, transparent); }
+.dr mark { color: inherit; border-radius: var(--r-hair); background: color-mix(in srgb, var(--ok-wash) calc(34% * var(--wash)), transparent); }
+.dr.del mark, .dr.sides .del mark { background: color-mix(in srgb, var(--bad-wash) calc(32% * var(--wash)), transparent); }
 .dr .cut { font-style: normal; font-family: var(--font); font-size: 12px; line-height: 16px; color: var(--fg-3); user-select: none; }
 /* 合併停在衝突上：兩邊的內容各一種底色，git 的標記行寫明下面是誰的 */
-.dr.cf-ours, .dr.sides .cf-ours { background: color-mix(in srgb, var(--accent) 15%, transparent); }
-.dr.cf-theirs, .dr.sides .cf-theirs { background: color-mix(in srgb, var(--wait) 17%, transparent); }
+.dr.cf-ours, .dr.sides .cf-ours { background: color-mix(in srgb, var(--accent-wash) calc(15% * var(--wash)), transparent); }
+.dr.cf-theirs, .dr.sides .cf-theirs { background: color-mix(in srgb, var(--wait-wash) calc(17% * var(--wash)), transparent); }
 .dr.cf-base, .dr.sides .cf-base { background: transparent; }
 .dr.cf-mark, .dr.sides .cf-mark { background: var(--hover); }
 .dr.cf-mark .w, .dr .cf-mark .w, .dr.cf-mark .w *, .dr .cf-mark .w * { color: var(--fg-3); font-weight: 400; }
@@ -63,7 +63,7 @@
 /* 走到的那一處：左邊一條強調色 */
 .dr.here { box-shadow: inset 2px 0 0 var(--accent); }
 /* 選中要寫意見的行：行號用強調色；能寫意見時，行號可以點、可以拖 */
-.dr .no.picked { color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.dr .no.picked { color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); }
 .pickable .dr .no[data-line] { cursor: pointer; }
 .pickable .dr .no[data-line]:hover { color: var(--accent); }
 /* 摺起的行、一段的頭：不是代碼，用界面的字 */
@@ -192,13 +192,14 @@
 .still-on .tick-box svg { width: 12px; height: 12px; }
 .dot.still::after { animation: none; }
 .btn[aria-pressed="true"] { background: var(--thumb); color: var(--on-thumb); box-shadow: 0 1px 3px var(--shadow), 0 0 0 0.5px var(--edge); }
-.undo-preview .undo-note, .rewrite .undo-note, p.undo-note { margin: 0; padding: 8px 12px; border-radius: var(--r-row); background: color-mix(in srgb, var(--wait) 11%, transparent); color: var(--fg); font-size: 12px; line-height: 1.55; }
+.undo-preview .undo-note, .rewrite .undo-note, p.undo-note { margin: 0; padding: 8px 12px; border-radius: var(--r-row); background: color-mix(in srgb, var(--wait-wash) calc(11% * var(--wash)), transparent); color: var(--fg); font-size: 12px; line-height: 1.55; }
 .undo-preview .btn .spin, .rewrite .btn .spin { border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
 /* 改寫：從自己那句話下面長出來 */
 .msg.person { position: relative; }
 .msg.person:has(.rewrite) .acts { opacity: 1; }
 .acts:has(.rewrite) { height: auto; margin-bottom: 0; flex-wrap: wrap; justify-content: flex-end; }
 .rewrite { order: 9; flex: none; width: min(384px, 100%); margin-top: 8px; display: grid; gap: 12px; padding: 12px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); text-align: left; transform-origin: 80% 0; animation: grow-from var(--t-slide) var(--ease-out); }
+:root[data-close] .rewrite { text-shadow: none; }
 @keyframes grow-from { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
 .rewrite .pop-head { padding: 0; }
 .rewrite .undo-files { max-height: 180px; overflow: auto; }
@@ -336,11 +337,11 @@
 /* 每一層往外讓出 8：行尾圖標的留白在裡面，圖標本身對齊窗口的邊距 */
 .git-part, .git-row, .request-now, .check-list li, .git-ask:has(> .request-all) { margin: 0 -8px; padding: 0 8px; }
 .git-part { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
-/* 清單下面，一條線隔開；裡面除了要填的，都直接站在窗口上。清單至少留標題和三行多，其餘給這裡 */
+/* 清單下面，一條線隔開；裡面除了要填的，都直接站在窗口上。清單至少留標題和三行多，其餘給這裡；窗口矮時，說明和按鈕也要整個放得下（128，字高的系統是 119） */
 /* 小窗：固定在底下，太高時自己滾 */
 .review > .git-part { flex: none; max-height: max(50%, calc(100% - 150px)); overflow: auto; margin: 0; padding: 8px 12px 12px; box-shadow: 0 -1px 0 var(--edge); }
 .review:not(:has(.diff-under)) > .git-part { max-height: none; }
-.files-col .git-part { flex: none; max-height: max(50%, calc(100% - 142px)); overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
+.files-col .git-part { flex: none; max-height: max(50%, min(128px, 60%), calc(100% - 142px)); overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
 .commit-box, .branch-box { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .commit-box:empty { display: none; }
 .commit-box > p { margin: 0; line-height: 1.5; }
@@ -433,7 +434,7 @@
 .talk-said .by time { margin-left: 4px; font-weight: 400; color: var(--fg-3); }
 .talk-said p { margin: 2px 0 0; max-height: 320px; overflow: auto; line-height: 1.6; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 /* git 或鉤子寫了什麼，原樣 */
-.git-ask.merging.stopped { background: color-mix(in srgb, var(--wait) 10%, transparent); }
+.git-ask.merging.stopped { background: color-mix(in srgb, var(--wait-wash) calc(10% * var(--wash)), transparent); }
 .git-ask.merging ul { list-style: none; margin: 0; padding: 0; max-height: 140px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--fg); overflow-wrap: anywhere; }
 .git-ask.merging li { display: flex; align-items: baseline; gap: 12px; }
 .git-ask.merging li > span { flex: 1; min-width: 0; }
@@ -445,7 +446,7 @@
 .git-commits code { flex: none; font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
 .git-ended { margin: 0; display: grid; gap: 8px; min-width: 0; font-size: 12px; color: var(--fg-3); }
 .git-ended p { margin: 0; display: flex; align-items: baseline; gap: 8px; line-height: 1.55; }
-.git-ended.failed { padding: 12px; border-radius: var(--r-well); background: color-mix(in srgb, var(--bad) 9%, transparent); }
+.git-ended.failed { padding: 12px; border-radius: var(--r-well); background: color-mix(in srgb, var(--bad-wash) calc(9% * var(--wash)), transparent); }
 .git-ended.failed p { font-weight: 500; color: var(--fg); }
 .git-ended pre { margin: 0; max-height: 180px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.55; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .git-ended details[open] > summary, details.git-ended[open] > summary { margin-bottom: 4px; }
@@ -473,11 +474,12 @@
 @media (prefers-reduced-motion: reduce) { .git-ask { animation: none; } }
 
 /* 寫意見：貼在那幾行下面；寫好的留在那裡，直到發出去 */
-.under { font-family: var(--font); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.under { font-family: var(--font); background: color-mix(in srgb, var(--accent-wash) calc(8% * var(--wash)), transparent); }
 .under > * + * { box-shadow: inset 0 1px 0 var(--edge); }
 .note-box { display: grid; gap: 8px; padding: 12px; max-width: 720px; }
 .note-box textarea { display: block; width: 100%; min-height: var(--h-m); resize: none; border: 0; outline: none; padding: 6px 12px; border-radius: var(--r-row); background: var(--mat-pop); box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; line-height: 20px; color: var(--fg); }
 .note-box textarea:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+:root[data-close] :is(.peek, .note-box textarea) { text-shadow: none; }
 .note-box .row { flex-wrap: nowrap; }
 .note-box .row .spacer, .note-kept .grow { flex: 1; min-width: 0; }
 .note-kept { display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 8px 12px; max-width: 720px; line-height: 1.5; }
@@ -558,7 +560,7 @@
 .fs-text { position: relative; min-height: 0; margin: 0 -12px; overflow: auto; overscroll-behavior: contain; padding: 10px 0; user-select: text; --no: calc(var(--digits) * 1ch + 20px); font-family: var(--mono); font-size: 13px; line-height: 20px; font-variant-ligatures: none; tab-size: 4; }
 .fs-text.typing { cursor: text; }
 
-.fs-asked { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 2px 0 0 var(--accent); pointer-events: none; }
+.fs-asked { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); box-shadow: inset 2px 0 0 var(--accent); pointer-events: none; }
 .fs-text:focus-visible { outline-offset: -2px; }
 .fs-block { display: grid; grid-template-columns: var(--no) minmax(0, 1fr); content-visibility: auto; }
 .fs-block .ln { padding: 0 8px 0 12px; text-align: right; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: pre; user-select: none; }

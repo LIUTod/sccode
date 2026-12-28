@@ -226,10 +226,10 @@ function setMenu(language: 'zh' | 'en'): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-/** What the window's frame is made from (`platform/titlebar.ts`): the system, the theme as it is now, the person's settings. */
+/** What the window's frame is made from (`platform/titlebar.ts`): the system, the theme as it is now or light words over the wallpaper, the person's settings. */
 const frameAsked = (): FrameAsked => ({
   platform: process.platform,
-  dark: nativeTheme.shouldUseDarkColors,
+  dark: nativeTheme.shouldUseDarkColors || prefs['lightWords'] === true,
   zoom: typeof prefs['zoom'] === 'number' && prefs['zoom'] >= 0.75 && prefs['zoom'] <= 1.5 ? prefs['zoom'] : 1,
   systemBar: prefs['systemBar'] === true,
   ...(windows && nativeTheme.shouldUseHighContrastColors ? { forcedInk: systemPreferences.getColor('window-text') } : {}),

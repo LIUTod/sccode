@@ -273,6 +273,7 @@
 .job .row { gap: 8px; }
 .st.bad { color: var(--bad); }
 .btn.sure { background: var(--bad); color: var(--on-strong); }
+:root[data-close] .btn.sure { text-shadow: none; }
 .btn.sure:hover { background: color-mix(in srgb, var(--bad) 86%, var(--fg)); }
 
 /* Rows that are not drawn: the room they take. */

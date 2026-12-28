@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 
 import { writeLicences } from './licences.mjs';
 import { onlyPlaced } from './scripts/placed.mjs';
+import { wornStyles } from './scripts/worn.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'out');
@@ -39,6 +40,7 @@ const built = await Promise.all([
     target: 'chrome140',
     jsx: 'automatic',
     loader: { '.png': 'dataurl' },
+    plugins: [wornStyles],
     // The page's library in its fast form unless its checks are asked for: with them each streamed word costs twice as much.
     define: { ...checks, 'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV === 'development' ? 'development' : 'production') },
   }),

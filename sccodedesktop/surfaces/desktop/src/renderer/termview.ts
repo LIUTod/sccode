@@ -11,6 +11,7 @@ import type { WebglAddon } from '@xterm/addon-webgl';
 import type { ITheme, Terminal } from '@xterm/xterm';
 
 import { bridge } from './bridge.ts';
+import { isDark } from './dress.ts';
 import type { TerminalEngine } from './engines/terminal.ts';
 import { copiedAnew } from './picturecopy.ts';
 import { openPage } from './saved.ts';
@@ -251,7 +252,7 @@ export class TermView {
     this.#asked = '';
     if (this.#id === undefined) return void this.term.reset();
     const { foreground = '#ffffff', background = '#000000' } = this.#theme;
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    const dark = isDark();
     const following = this.#setup.follow(this.#id, { foreground, background, dark }, (told) => this.#take(told, (characters) => following.seen(characters)));
     this.#stop = following.stop;
     this.#fitNow();

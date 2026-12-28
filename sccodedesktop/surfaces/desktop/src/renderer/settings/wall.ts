@@ -1,8 +1,8 @@
 /**
  * What lies behind the window (设置 → 外观 → 壁纸): one still picture under everything, drawn outside
- * React, with a thin sheet and the parts' own papers over it. The picture is measured once; how much paper each part
- * needs, and the inks that go with it, come from `legible.ts` for the window's size, and are set as variables the
- * styles read (`styles/settings.css`, `data-wall`).
+ * React, and one sheet over all of it that the whole window stands on; its parts have no ground of their own there
+ * (`styles/settings.css`, `data-wall`). The picture is measured once; how strong the sheet must be, whether the words on
+ * it are dark or light, and their inks, come from `legible.ts` for the window's size.
  *
  * While the blur or the colours are being dragged the picture as it is shown is filtered by the compositor; once they
  * rest, the same is worked into a small copy, so nothing is filtered while the window is drawn. Idle, nothing here runs.
@@ -11,12 +11,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { bridge } from '../bridge.ts';
+import { wear } from '../dress.ts';
 import { live } from '../live.ts';
 import { offPage } from '../offpage.ts';
-import { getPrefs, NO_BACKING, onPrefs, type Backing } from '../prefs.ts';
+import { getPrefs, NO_BACKING, onPrefs, setPrefs, type Backing } from '../prefs.ts';
 import { DRAWN, drawnUrl, type DrawnId } from './drawn.ts';
-import { coversFor, cssOf, extremesOf, partsOf, saturated, type Covers, type Extremes, type Size } from './legible.ts';
-import { ACCENT_INKS, THEMES } from './themes.ts';
+import { coversFor, cssOf, extremesOf, saturated, type Covers, type Extremes, type Size } from './legible.ts';
+import { ACCENT_INKS, CLOSE, THEMES } from './themes.ts';
 
 /** Why the window shows no wallpaper although one is chosen. */
 export type WallWhy = 'solid' | 'contrast' | 'forced' | 'gone';
@@ -43,10 +44,13 @@ const SOFT_FROM = 2;
 const REST_MS = 260;
 const MEASURE_MS = 70;
 
+/** The theme in front; the words may be light in the light one too (`dress.ts`). */
 const darkNow = matchMedia('(prefers-color-scheme: dark)');
 const solidNow = matchMedia('(prefers-reduced-transparency: reduce)');
 const contrastNow = matchMedia('(prefers-contrast: more)');
 const forcedNow = matchMedia('(forced-colors: active)');
+/** Two points of the screen or nearly for one of the window: the words' shadow holds together there. */
+const sharpNow = matchMedia('(min-resolution: 1.5dppx)');
 
 /** Loaded and decoded: put on the page, it is drawn in the same frame. */
 const picture = async (url: string): Promise<HTMLImageElement> => {
@@ -198,10 +202,10 @@ async function copied(plain: Plain, back: Backing): Promise<boolean> {
 }
 
 function coversOf(extremes: Extremes, size: Size, back: Backing, dark: boolean, view: Size): Covers {
-  const { accent } = getPrefs();
-  const name = dark ? 'dark' : 'light';
-  const theme = { ...THEMES[name], inks: { ...THEMES[name].inks, accent: (ACCENT_INKS[accent] ?? ACCENT_INKS['blue']!)[name] } };
-  return coversFor(extremes, size, back, partsOf(view), theme, dark, back);
+  const { accent, wordShadow } = getPrefs();
+  const inks = ACCENT_INKS[accent] ?? ACCENT_INKS['blue']!;
+  const worn = (name: 'light' | 'dark') => ({ ...THEMES[name], close: { ...THEMES[name].close, share: CLOSE[sharpNow.matches ? 'sharp' : 'plain'][wordShadow] ?? 0 }, inks: { ...THEMES[name].inks, accent: inks[name] } });
+  return coversFor(extremes, size, back, view, { light: worn('light'), dark: worn('dark') }, dark, back);
 }
 const sizeOf = ({ image }: Plain): Size => ({ width: image.naturalWidth, height: image.naturalHeight });
 
@@ -220,15 +224,8 @@ export const viewNow = (): Size => ({ width: window.innerWidth, height: window.i
 export const hiddenBy = (): WallWhy | undefined => (forcedNow.matches ? 'forced' : solidNow.matches ? 'solid' : contrastNow.matches ? 'contrast' : undefined);
 
 const share = (value: number): string => String(Math.round(value * 1000) / 1000);
-/** The variables the papers and inks set, for the window or for a preview of it. */
-export function variablesOf(covers: Covers): Record<string, string> {
-  return {
-    '--wall-window': share(covers.window),
-    '--wall-plate': share(covers.plate),
-    ...Object.fromEntries(Object.entries(covers.inks).map(([name, ink]) => [`--${name}`, cssOf(ink)])),
-  };
-}
-const NAMES = ['--wall-window', '--wall-plate', '--fg-2', '--fg-3', '--accent', '--wait', '--ok', '--bad'];
+/** The inks as variables, for the window or for a preview of it. */
+export const variablesOf = ({ inks }: Covers): Record<string, string> => Object.fromEntries(Object.entries(inks).map(([name, ink]) => [`--${name}`, cssOf(ink)]));
 /** How a wallpaper lies in its box: filling it, the chosen part of it, enlarged about that part; or in one of the other ways. */
 export function placedStyle(back: Backing, larger = 1): { readonly backgroundSize: string; readonly backgroundRepeat: string; readonly backgroundPosition: string; readonly transform: string; readonly transformOrigin: string } {
   const cover = back.fit === 'cover';
@@ -242,10 +239,11 @@ export function placedStyle(back: Backing, larger = 1): { readonly backgroundSiz
     transformOrigin: point,
   };
 }
-/** The thin sheet and the dimming over a picture, in a theme. */
-export const shadeOf = ({ veil, dim }: Pick<Backing, 'veil' | 'dim'>, dark: boolean): string => {
+/** What lies over a picture: the sheet the words stand on, the thin one of the theme's tone, the dimming. */
+export const shadeOf = ({ veil, dim }: Pick<Backing, 'veil' | 'dim'>, { window, dark }: Pick<Covers, 'window' | 'dark'>): string => {
   const over = ([r, g, b]: readonly number[], much: number): string => `linear-gradient(rgb(${String(r)} ${String(g)} ${String(b)} / ${share(much)}) 0 0)`;
-  return `${over(THEMES[dark ? 'dark' : 'light'].veil, veil)}, ${over([0, 0, 0], dim)}`;
+  const theme = THEMES[dark ? 'dark' : 'light'];
+  return `${over(theme.page, window)}, ${over(theme.veil, veil)}, ${over([0, 0, 0], dim)}`;
 };
 /** The blur and the colours as a filter, in a box `width` wide where the window would be `view` wide. */
 export const softStyle = (back: Backing, width: number, view: number): string => filterOf(back, width / Math.max(view, 1)) || 'none';
@@ -263,6 +261,7 @@ function undress(root: HTMLElement): void {
   for (const name of set.keys()) root.style.removeProperty(name);
   set.clear();
   root.removeAttribute('data-wall');
+  root.removeAttribute('data-close');
 }
 
 const FADE_MS = 200;
@@ -277,6 +276,17 @@ export function hangWall(): void {
   const shade = document.createElement('i');
   layer.append(...sheets, shade);
   document.body.prepend(layer);
+  /** As it was left: measured again the picture says the same, and neither a start nor a change of theme shows the other dress first. */
+  const asLeft = (): void => wear(!darkNow.matches && getPrefs().lightWords && getPrefs().backLight.kind !== 'none' && hiddenBy() === undefined);
+  asLeft();
+  /** The light theme's wallpaper has light words over it, or not; the dark one's always. */
+  const say = (dark: boolean, light: boolean): void => {
+    wear(!dark && light);
+    // Under the dark theme it stays as it was left, while the light one has a wallpaper at all.
+    const { lightWords, backLight } = getPrefs();
+    const kept = dark ? lightWords && backLight.kind !== 'none' : light;
+    if (lightWords !== kept) setPrefs({ lightWords: kept });
+  };
 
   let front = 0;
   let turn = 0;
@@ -328,11 +338,13 @@ export function hangWall(): void {
     const back = dark ? prefs.backDark : prefs.backLight;
     const why = back.kind === 'none' ? undefined : hiddenBy();
     const plain = back.kind === 'none' || why !== undefined ? undefined : await plainOf(back, dark);
-    if (mine !== turn) return;
+    // Of the theme that was: the one in front now has been asked for.
+    if (mine !== turn || dark !== darkNow.matches) return;
     window.clearTimeout(rests);
     if (plain === undefined) {
       layer.classList.remove('there');
       undress(root);
+      say(dark, false);
       wallState.set({ shown: false, why: back.kind === 'none' ? undefined : (why ?? 'gone'), covers: undefined });
       return;
     }
@@ -353,8 +365,12 @@ export function hangWall(): void {
     const covers = coversOf(extremes, sizeOf(plain), back, dark, viewNow());
     dress(root, variablesOf(covers));
     root.setAttribute('data-wall', '');
+    const { wordShadow } = getPrefs();
+    if (wordShadow === 0) root.removeAttribute('data-close');
+    else root.setAttribute('data-close', String(wordShadow));
+    say(dark, covers.dark);
     layer.style.backgroundColor = cssOf(extremes.middle);
-    shade.style.background = shadeOf(back, dark);
+    shade.style.background = shadeOf(back, covers);
     const themeTurned = wasDark !== undefined && wasDark !== dark;
     wasDark = dark;
     if (copy !== undefined) put(copy, { filter: 'none', ...placedStyle(back) }, themeTurned || !wallState.get().shown);
@@ -383,15 +399,16 @@ export function hangWall(): void {
     });
   };
   onPrefs(soon);
-  for (const query of [darkNow, solidNow, contrastNow, forcedNow]) query.addEventListener('change', soon);
+  darkNow.addEventListener('change', asLeft);
+  for (const query of [darkNow, solidNow, contrastNow, forcedNow, sharpNow]) query.addEventListener('change', soon);
   // Only while there is one: a window without a wallpaper does nothing when its size changes.
   window.addEventListener('resize', () => wallState.get().shown && soon());
   void show();
 }
 
-/** Whether the dark theme is in front; follows the system and the theme chosen. */
-export const useDark = (): boolean => useSyncExternalStore(onDark, () => darkNow.matches);
-const onDark = (changed: () => void): (() => void) => {
+/** Whether the dark theme is in front; follows the system and the theme chosen, not what the window wears over a picture. */
+export const useDarkTheme = (): boolean => useSyncExternalStore(onTheme, () => darkNow.matches);
+const onTheme = (changed: () => void): (() => void) => {
   darkNow.addEventListener('change', changed);
   return () => darkNow.removeEventListener('change', changed);
 };

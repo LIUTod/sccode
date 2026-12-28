@@ -97,6 +97,14 @@ describe('the styles', () => {
     expect(met).toEqual([]);
   });
 
+  it('what is drawn see-through under words has no shadow either: a wallpaper gives the words one', () => {
+    const met: string[] = [];
+    for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.css')))
+      for (const [, selectors, body] of readFileSync(join(FOLDER, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g))
+        if (/(?:^|[;\s])color: transparent/.test(body!) && !selectors!.includes('::selection') && !body!.includes('text-shadow: none')) met.push(`${file}: ${selectors!.trim()}`);
+    expect(met).toEqual([]);
+  });
+
   it('the height of the input is read only by what is told it', () => {
     const read = new Set<string>();
     for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.css')))

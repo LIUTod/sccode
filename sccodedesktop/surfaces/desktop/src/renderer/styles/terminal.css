@@ -44,8 +44,8 @@
   --term-bright-cyan: color-mix(in oklab, var(--term-cyan) 82%, var(--fg));
   --term-cursor: var(--fg);
   --term-cursor-accent: var(--term-background);
-  --term-selection-background: color-mix(in srgb, var(--accent) 32%, transparent);
-  --term-selection-inactive-background: color-mix(in srgb, var(--accent) 22%, transparent);
+  --term-selection-background: color-mix(in srgb, var(--accent-wash) calc(32% * var(--wash)), transparent);
+  --term-selection-inactive-background: color-mix(in srgb, var(--accent-wash) calc(22% * var(--wash)), transparent);
   --term-scrollbar-slider-background: var(--hover-strong);
   --term-scrollbar-slider-hover-background: color-mix(in srgb, var(--fg-3) 45%, transparent);
   --term-scrollbar-slider-active-background: color-mix(in srgb, var(--fg-3) 60%, transparent);
@@ -79,9 +79,9 @@
 .ttab [role="tab"]:focus-visible { outline-offset: -2px; }
 .ttab .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ttab .kind { flex: none; height: 18px; line-height: 18px; padding: 0 8px; margin: 0; white-space: nowrap; transition: background var(--t-open) linear, color var(--t-open) linear; }
-.ttab .kind.taken { background: color-mix(in srgb, var(--wait) 18%, transparent); color: var(--wait); }
+.ttab .kind.taken { background: color-mix(in srgb, var(--wait-wash) calc(18% * var(--wash)), transparent); color: var(--wait); }
 /* The agent is at work in it now. */
-.ttab.used .kind:not(.taken) { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.ttab.used .kind:not(.taken) { background: color-mix(in srgb, var(--accent-wash) calc(18% * var(--wash)), transparent); color: var(--accent); }
 .ttab .acting { width: 14px; height: 14px; flex: none; color: var(--accent); }
 .ttab .pinned { width: 12px; height: 12px; }
 /* Something in it not seen yet: the page or terminal itself, or only what it printed. */
@@ -102,7 +102,7 @@
 .ttab-name:focus { outline: none; }
 
 /* The agent at work in another, while this one stays in front: a line of its own, in the agent's colour. */
-.telsewhere { display: flex; align-items: center; gap: 8px; flex: none; height: var(--h-m); margin: 4px 4px 0; padding: 0 4px 0 8px; border-radius: var(--r-row); font-size: 13px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.telsewhere { display: flex; align-items: center; gap: 8px; flex: none; height: var(--h-m); margin: 4px 4px 0; padding: 0 4px 0 8px; border-radius: var(--r-row); font-size: 13px; background: color-mix(in srgb, var(--accent-wash) calc(12% * var(--wash)), transparent); }
 .telsewhere > svg { width: 14px; height: 14px; flex: none; color: var(--accent); }
 .telsewhere span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .telsewhere .btn { flex: none; height: 24px; padding: 0 10px; border-radius: var(--r-chip); font-size: 12px; }
@@ -233,4 +233,5 @@
   .sel-pop, .tfind, .tconfirm, .tmenu, :is(.terminal, .ttab) .dot.running { animation: none; }
 }
 /* Over a wallpaper: a terminal draws its own ground, and the window around it is of the same. */
-:root[data-wall] :is(.panel, .side-dock):has(.tscreens) { --mat-window-on: var(--mat-sheet); --wall-paper: var(--mat-sheet); }
+:root[data-wall] :is(.panel, .side-dock):has(.tscreens) { --mat-window-on: var(--mat-sheet); --mat-dock: var(--mat-sheet); }
+:root[data-close] .tscreens { text-shadow: none; }

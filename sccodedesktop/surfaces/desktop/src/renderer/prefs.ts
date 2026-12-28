@@ -77,6 +77,10 @@ export interface Prefs {
   readonly backApart: boolean;
   readonly backLight: Backing;
   readonly backDark: Backing;
+  /** Over the light theme's wallpaper the words are light (`settings/wall.ts`): kept, so that the window and the system's buttons on it begin that way. */
+  readonly lightWords: boolean;
+  /** How many layers of shadow the words over a wallpaper have; 0: none. */
+  readonly wordShadow: number;
   /** The person's own pictures kept, the latest first. */
   readonly pictures: readonly string[];
 }
@@ -92,11 +96,13 @@ export const MOST_VEIL = 0.7;
 export const MOST_DIM = 0.6;
 export const MOST_BLUR = 24;
 export const MOST_SATURATION = 1.5;
+/** The layers of shadow to choose from. */
+export const SHADOWS: readonly number[] = [0, 1, 2, 3, 4];
 export const NO_BACKING: Backing = { kind: 'none', id: '', x: 0.5, y: 0.5, zoom: 1, fit: 'cover', through: 0.9, veil: 0, dim: 0, blur: 0, saturation: 1 };
 const DEFAULTS: Prefs = {
   theme: 'system', accent: 'blue', zoom: 1, language: 'zh', tellKey: true, tellAnswer: true, tellDone: true,
   textSize: 14, codeSize: 13, density: 'normal', still: false, send: 'enter', readings: 'few', railUsage: true, guide: true, opening: false, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,
-  backApart: false, backLight: NO_BACKING, backDark: NO_BACKING, pictures: [],
+  backApart: false, backLight: NO_BACKING, backDark: NO_BACKING, lightWords: false, wordShadow: 0, pictures: [],
 };
 
 const share = (value: unknown, fallback: number): number => (typeof value === 'number' && value >= 0 && value <= 1 ? value : fallback);
@@ -156,6 +162,8 @@ export function readPrefs(kept: Record<string, unknown>): Prefs {
     backApart: flag(kept['backApart'], DEFAULTS.backApart),
     backLight: backing(kept['backLight']),
     backDark: backing(kept['backDark']),
+    lightWords: flag(kept['lightWords'], DEFAULTS.lightWords),
+    wordShadow: one(kept['wordShadow'], SHADOWS, DEFAULTS.wordShadow),
     pictures: Array.isArray(kept['pictures']) ? kept['pictures'].filter((id): id is string => typeof id === 'string' && NAME.test(id)).slice(0, 6) : [],
   };
 }

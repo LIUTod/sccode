@@ -2,8 +2,8 @@
    control on the right. Then what the settings do elsewhere: the picture behind
    the window, the conversation's type, less movement, no transparency. */
 
-:root { --sheet-solid: var(--mat-sheet); --frame-paper: 241 243 247; --plate-paper: 250 251 253; --page-paper: 255 255 255; --lift: rgb(255 255 255 / 0.55); }
-@media (prefers-color-scheme: dark) { :root { --frame-paper: 28 30 37; --plate-paper: 32 35 43; --page-paper: 22 24 30; --lift: rgb(255 255 255 / 0.035); } }
+:root { --sheet-solid: var(--mat-sheet); --lift: rgb(255 255 255 / 0.55); --close-tone: 255 255 255; }
+@media (prefers-color-scheme: dark) { :root { --lift: rgb(255 255 255 / 0.07); --close-tone: 8 10 16; } }
 .set-body { display: grid; gap: 24px; align-content: start; max-width: 680px; }
 .set-body > *, .set-stack > * { min-width: 0; }
 .set-stack { display: grid; gap: 24px; align-content: start; }
@@ -310,39 +310,46 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .wall > div.on { opacity: 1; }
 .wall > div.still { transition: none; }
 .wall > i { position: absolute; inset: 0; z-index: 2; }
-/* The frame and the page have a paper each, of one strength, from edge to edge, and the words stand on that: the picture is
-   seen through all of the window alike. What stands on the page (a box, the input, a window with no words under it) is a
-   little lighter and has no paper of its own. What lies over words is solid: a menu, a tip, a window that floats over the
-   conversation. */
+/* One sheet of the theme's paper lies over the picture, from edge to edge (`.wall > i`), and all of the window stands on
+   it: its parts have no ground of their own, so there is no seam between them. What stands on the page (a box, the input,
+   a window with no words under it) is a little lighter. What lies over words is solid: a menu, a tip, a window that
+   floats over the conversation. */
 :root[data-wall] {
-  --wall-paper: rgb(var(--page-paper) / var(--wall-window));
   --mat-plate: var(--lift); --mat-input: var(--lift); --mat-inner: transparent; --mat-card: var(--lift); --mat-well: var(--sunk);
+  --mat-window-on: linear-gradient(var(--lift) 0 0); --mat-dock: transparent;
 }
 /* Light on light would take from the words what the paper gave them. */
 @media (prefers-color-scheme: dark) { :root[data-wall] { --mat-card: transparent; } }
-:root[data-wall] :is(.app, .main, .page) { background: none; }
+:root[data-wall] :is(.app, .main, .page, .titlebar, .rail, .tabs) { background: none; }
 :root[data-wall] .page { border-radius: 0; }
-:root[data-wall] .page-main::before { content: ""; position: absolute; inset: var(--tools-h) 0 0; background: var(--wall-paper); pointer-events: none; }
-:root[data-wall] .page-main:is(.home, :has(> .stage[data-fills]))::before { top: 0; }
-:root[data-wall] :is(.side-dock, .side-strip) { background: var(--wall-paper); }
+:root[data-wall] :is(.side-dock, .side-strip) { background: var(--mat-dock); }
 /* A window beside the conversation, and one so large that the page under it is not drawn, lie over nothing; while it is
    dragged it does. What has a ground of its own, a terminal and a web page, says so in its own sheet. */
-:root[data-wall] { --mat-window-on: linear-gradient(var(--lift) 0 0); }
 :root[data-wall] .stage:is(.full, :has(> .panel.wide)) > .panel:not(.dragging) { background: var(--mat-window-on); }
 @container app (min-width: 890px) { :root[data-wall] .stage[data-beside] > .panel:not(.dragging) { background: var(--mat-window-on); } }
-:root[data-wall] .stage:has(~ .composer.unsaid) { --mat-window-on: linear-gradient(var(--lift) 0 0), var(--wall-paper); }
-/* A new session shows the picture itself: only what is written in or pressed there has paper. With the first words the page's comes. */
-:root[data-wall] .page-main:not(.home):has(> .composer.unsaid)::before { content: none; }
-:root[data-wall] .composer.unsaid { --mat-input: rgb(var(--plate-paper) / var(--wall-plate)); --mat-bare: var(--mat-input); }
 /* Over a window that fills the page the input lies on its words. */
 :root[data-wall] .stage[data-fills] ~ .composer { --mat-input: var(--mat-float); }
-:root[data-wall] .page-main:has(> .composer > .dock.begun)::before { animation: wall-paper var(--t-slide) linear; }
-@keyframes wall-paper { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { :root[data-wall] .page-main::before { animation: none; } }
-:root[data-wall] :is(.titlebar, .rail, .tabs) { background: rgb(var(--frame-paper) / var(--wall-window)); }
-/* The tab in front and the tools under it are one surface: the frame's paper, lifted by as much. */
+/* The tab in front and the tools under it are one surface, lifted by as much. */
 :root[data-wall] .lens { --mat-page: var(--lift); }
-:root[data-wall] .tools { background: linear-gradient(var(--lift) 0 0), rgb(var(--frame-paper) / var(--wall-window)); }
+:root[data-wall] .tools { background: var(--lift); }
+/* The inks go lighter or darker with the picture; a ground made from one stays on the paper's side, so that words on it are read. */
+:root { --wash-tone: 0.8; }
+@media (prefers-color-scheme: dark) { :root { --wash-tone: 0.42; } :root[data-wall] { --hover-strong: rgba(255, 255, 255, 0.07); } }
+:root[data-wall] {
+  --ok-wash: oklch(from var(--ok) var(--wash-tone) min(c * 3, 0.13) h); --bad-wash: oklch(from var(--bad) var(--wash-tone) min(c * 3, 0.13) h);
+  --wait-wash: oklch(from var(--wait) var(--wash-tone) min(c * 3, 0.13) h); --accent-wash: oklch(from var(--accent) var(--wash-tone) min(c * 3, 0.13) h);
+  --wash: 2;
+}
+/* The words' shadow, by the layers chosen (`wordShadow`); on what is solid, none. */
+:root[data-close] { --close: 0 0 2px rgb(var(--close-tone) / 1); }
+:root[data-close="2"] { --close: 0 0 2px rgb(var(--close-tone) / 1), 0 0 4px rgb(var(--close-tone) / 0.8); }
+:root[data-close="3"] { --close: 0 0 2px rgb(var(--close-tone) / 1), 0 0 4px rgb(var(--close-tone) / 0.8), 0 0 8px rgb(var(--close-tone) / 0.5); }
+:root[data-close="4"] { --close: 0 0 2px rgb(var(--close-tone) / 1), 0 0 2px rgb(var(--close-tone) / 1), 0 0 4px rgb(var(--close-tone) / 0.8), 0 0 8px rgb(var(--close-tone) / 0.5); }
+:root[data-close] body { text-shadow: var(--close); }
+:root[data-close] ::selection { text-shadow: none; }
+:root[data-close] :is([popover], .pop, .diagram-view, .picture-view, .btn.primary, .segmented [aria-checked="true"], .tip, .count.wait, .rail-pop, .banner, .to-latest, .fn, .use-tip, .table-menu, .table-copied, .dock-aim span, .katex [style*="transparent"], .stage > .panel) { text-shadow: none; }
+:root[data-close] .stage:is(.full, :has(> .panel.wide)) > .panel:not(.dragging) { text-shadow: var(--close); }
+@container app (min-width: 890px) { :root[data-close] .stage[data-beside] > .panel:not(.dragging) { text-shadow: var(--close); } }
 /* The greys come close to each other over a picture: what is quiet shows it by its icon. */
 :root[data-wall] .tool.idle:not(.on) svg { opacity: 0.6; }
 

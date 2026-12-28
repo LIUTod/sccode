@@ -18,7 +18,6 @@
   --mat-input: var(--mat-float);
   --mat-inner: var(--mat-sheet);
   --mat-card: var(--mat-pop);
-  --mat-bare: transparent;
   --mat-well: var(--mat-page);
   --solid-window: #f1f3f7;
   --sunk: rgba(22, 27, 38, 0.045);
@@ -107,6 +106,9 @@
   }
 }
 /* The accent the person chose: for what runs, links and focus; each with its own step for the dark theme. */
+/* A state's colour as a ground under words, by a share of it: the colour itself; over a wallpaper, where the inks are set
+   against the picture, a tone of it as light as the paper there (`settings.css`). */
+:root { --ok-wash: var(--ok); --bad-wash: var(--bad); --wait-wash: var(--wait); --accent-wash: var(--accent); --wash: 1; }
 :root[data-accent="violet"] { --accent: #7c3aed; }
 :root[data-accent="cyan"] { --accent: #0e7490; }
 :root[data-accent="pink"] { --accent: #be185d; }
@@ -126,13 +128,13 @@
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-thumb { background: var(--hover-strong); border-radius: var(--r-row); border: 3px solid transparent; background-clip: padding-box; }
 *::-webkit-scrollbar-track { background: transparent; }
-::selection { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+::selection { background: color-mix(in srgb, var(--accent-wash) calc(26% * var(--wash)), transparent); }
 [hidden] { display: none !important; }
 html, body, #root { height: 100%; margin: 0; }
 /* A number for the line's height: without one, a line whose letters are of two fonts is as high as both together, and the words are not at its middle. As high as each script stands by itself. */
 body { background: var(--mat-window); color: var(--fg); font-family: var(--font); font-size: 14px; line-height: 1.42; caret-color: var(--accent); overflow: hidden; -webkit-font-smoothing: antialiased; }
 :root:lang(en) body { line-height: 1.25; }
-button, input, textarea, select { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; text-shadow: inherit; }
 input { text-overflow: ellipsis; }
 ::placeholder { color: var(--fg-3); opacity: 1; }
 /* The window is a tool, not a page: only what is read, written or copied can be selected. */
@@ -540,8 +542,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .md .codeblock .hljs-addition, .md .codeblock .hljs-deletion { display: inline-block; width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; vertical-align: top; }
 .md .codeblock :is(.hljs-addition, .hljs-deletion) { color: var(--fg); }
 .md .codeblock .of-diff :is(.hljs-meta, .hljs-comment) { color: var(--fg-3); font-style: normal; }
-.md .codeblock .hljs-addition { background: color-mix(in srgb, var(--ok) 14%, transparent); }
-.md .codeblock .hljs-deletion { background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.md .codeblock .hljs-addition { background: color-mix(in srgb, var(--ok-wash) calc(14% * var(--wash)), transparent); }
+.md .codeblock .hljs-deletion { background: color-mix(in srgb, var(--bad-wash) calc(14% * var(--wash)), transparent); }
 .md .codeblock.folded pre { max-height: none; }
 /* 摺起來的十九行加上這一條，不比全部二十行矮：流到第二十一行時頁面不往回縮 */
 .md .codeblock .unfold { display: flex; justify-content: center; align-items: center; height: 40px; margin-top: -4px; }
@@ -583,7 +585,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* 任務列表是進度，不是選擇：標記落在項目符號的位置，字和別的列表對齊；做完的字淡一級 */
 .md li:has(> .task-mark), .md li:has(> p > .task-mark) { list-style: none; position: relative; }
 .task-mark { position: absolute; left: -21px; top: calc((1lh - 14px) / 2); width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg-3) 80%, transparent); }
-.task-mark.done { display: grid; place-items: center; box-shadow: none; background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); }
+.task-mark.done { display: grid; place-items: center; box-shadow: none; background: color-mix(in srgb, var(--ok-wash) calc(20% * var(--wash)), transparent); color: var(--ok); }
 .task-mark.done svg { width: 10px; height: 10px; }
 .md li:has(> .task-mark.done), .md li:has(> p > .task-mark.done) { color: var(--fg-2); }
 /* 提示塊：注意、提示、重要（藍），警告（橙），危險（紅）：顏色在標題和極淡的底上，沒有邊 */
@@ -618,7 +620,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .md .diagram .diagram-art svg, .diagram-view-art svg { color: var(--pele-fg); fill: var(--pele-fg); stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
 .md .diagram pre .line { display: block; }
 .md .diagram pre .caret { display: inline-block; width: 7px; height: 14px; margin-left: 1px; border-radius: var(--r-hair); background: var(--accent); vertical-align: -2px; }
-.md .diagram pre .line.bad { margin: 0 -12px; padding: 0 12px; background: color-mix(in srgb, var(--bad) 16%, transparent); }
+.md .diagram pre .line.bad { margin: 0 -12px; padding: 0 12px; background: color-mix(in srgb, var(--bad-wash) calc(16% * var(--wash)), transparent); }
 .diagram-view { -webkit-app-region: no-drag; position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--solid-window); animation: picture-in var(--t-open) var(--ease-out); }
 /* 系統的按鈕在它上面：這一行讓開它們（`platform.css`），空處仍能拖動窗口 */
 .diagram-view-head { -webkit-app-region: drag; display: flex; align-items: center; height: 44px; padding: 0 calc(var(--sys-end) + 8px) 0 calc(var(--sys-start) + 16px); font-size: 13px; font-weight: 600; }
@@ -647,7 +649,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* 項目裡有的文件：點開「文件」窗；長路徑能在中間換行 */
 .md .flink { display: inline; padding: 1px 4px; border: 0; border-radius: var(--r-chip); background: var(--sunk); color: var(--accent); font-family: var(--mono); font-size: 13px; line-height: inherit; text-align: left; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .md .flink svg { width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; }
-.md .flink:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.md .flink:hover { background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); }
 .md .code-head .flink { font-size: 12px; padding: 0 4px; margin: 0 -4px; background: transparent; color: inherit; }
 .md .code-head .flink:hover { background: var(--hover-strong); color: var(--fg); }
 .md .code-head .lang b { font-weight: 500; color: var(--fg-2); }
@@ -692,7 +694,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .panel.wide > .panel-head { padding-left: 20px; }
 .panel-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 拖到右邊：鬆手會停在的地方 */
-.dock-aim { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; display: grid; place-content: center; border-radius: var(--r-float); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); color: var(--fg); font-size: 13px; pointer-events: none; animation: picture-in var(--t-press) linear; }
+.dock-aim { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; display: grid; place-content: center; border-radius: var(--r-float); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); color: var(--fg); font-size: 13px; pointer-events: none; animation: picture-in var(--t-press) linear; }
 .dock-aim span { display: grid; justify-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring); }
 .dock-aim svg { width: 20px; height: 20px; color: var(--accent); }
 .panel-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 12px 12px; font-size: 13px; display: grid; gap: 12px; align-content: start; }
@@ -739,8 +741,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .num { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
 .diff { margin: 0; font-family: var(--mono); font-size: 12px; line-height: 1.6; overflow-x: auto; border-radius: var(--r-well); padding: 8px 0; background: var(--sunk); }
 .diff span { display: block; padding: 0 12px; white-space: pre; }
-.diff .add { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--fg); }
-.diff .del { background: color-mix(in srgb, var(--bad) 13%, transparent); color: var(--fg); }
+.diff .add { background: color-mix(in srgb, var(--ok-wash) calc(14% * var(--wash)), transparent); color: var(--fg); }
+.diff .del { background: color-mix(in srgb, var(--bad-wash) calc(13% * var(--wash)), transparent); color: var(--fg); }
 .diff .hunk { color: var(--fg-3); }
 .search { width: 100%; height: 32px; border: 0; border-radius: var(--r-pill); padding: 0 12px; background: var(--sunk); }
 .search:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -805,7 +807,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* 打著一個命令：字用強調色 */
 .capsule textarea.command { color: var(--accent); }
 /* 占位的字：鍵畫成鍵帽，壓在空的字區上；讀屏讀的是字區自己的占位字。比要寫的字小一級、輕一級（4.6 : 1），和它同一行高 */
-.capsule textarea.hinted::placeholder { color: transparent; }
+.capsule textarea.hinted::placeholder { color: transparent; text-shadow: none; }
 .capsule .hint { display: none; position: absolute; left: 0; right: 0; top: 0; padding: 12px 16px 0; font-size: 13px; line-height: 21px; color: color-mix(in srgb, var(--fg-3) 90%, var(--mat-float)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .capsule textarea.hinted:placeholder-shown + .hint { display: block; }
 .capsule .hint kbd { min-width: 16px; height: 16px; margin: 0 2px; padding: 0 4px; border-radius: var(--r-chip); background: none; box-shadow: inset 0 0 0 1px var(--edge); color: inherit; font-size: 11px; line-height: 16px; display: inline-block; vertical-align: 1px; }
@@ -815,11 +817,11 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .field-words { position: relative; flex: 1; min-width: 0; }
 .field-words textarea { display: block; }
 /* 引用的標記：同樣的字鋪在字區下面，只顯底色 */
-.mention-marks { position: absolute; left: 0; top: 0; bottom: 0; right: 0; overflow: hidden; padding: 12px 16px 10px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; pointer-events: none; }
-.mention-marks mark { color: transparent; }
-.mention-marks mark, .mentioned { border-radius: var(--r-chip); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
+.mention-marks { position: absolute; left: 0; top: 0; bottom: 0; right: 0; overflow: hidden; padding: 12px 16px 10px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; text-shadow: none; pointer-events: none; }
+.mention-marks mark { color: transparent; text-shadow: none; }
+.mention-marks mark, .mentioned { border-radius: var(--r-chip); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
 .mentioned { color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.chip-fn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; margin: 10px 0 0 12px; padding: 0 4px; border-radius: var(--r-chip); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--fg); font-size: 13px; font-weight: 500; max-width: 50%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: pop-in var(--t-open) var(--ease-out); }
+.chip-fn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; margin: 10px 0 0 12px; padding: 0 4px; border-radius: var(--r-chip); background: color-mix(in srgb, var(--accent-wash) calc(12% * var(--wash)), transparent); color: var(--fg); font-size: 13px; font-weight: 500; max-width: 50%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: pop-in var(--t-open) var(--ease-out); }
 .chip-fn svg { width: 14px; height: 14px; color: var(--accent); flex: none; }
 .chip-fn button { position: relative; border: 0; background: transparent; padding: 2px; display: flex; color: var(--fg-3); border-radius: var(--r-pill); }
 .chip-fn button::before { content: ""; position: absolute; inset: -4px; }

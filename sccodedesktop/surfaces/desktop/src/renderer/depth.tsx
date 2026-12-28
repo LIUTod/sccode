@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 
 import { ASIDE, atRest, dotAt, levelAt, moment, pace, PITCH, reach, ROWS, standsAt, SWEEP_MS, type Moment } from './depthfield.ts';
 import { drawnAgain } from './drawnagain.ts';
+import { onDark } from './dress.ts';
 import { t } from './i18n.ts';
 import { reducedMotion } from './motion.ts';
 import { usePrefs } from './prefs.ts';
@@ -148,11 +149,10 @@ export function Depth({ label, stops, value, none, onChange }: DepthProps) {
     };
     const size = new ResizeObserver(again);
     if (canvas.current !== null) size.observe(canvas.current);
-    const dark = matchMedia('(prefers-color-scheme: dark)');
-    dark.addEventListener('change', again);
+    const dressed = onDark(again);
     const lasts = canvas.current === null ? undefined : drawnAgain(canvas.current, again);
     again();
-    return () => (cancelAnimationFrame(frame), size.disconnect(), dark.removeEventListener('change', again), lasts?.());
+    return () => (cancelAnimationFrame(frame), size.disconnect(), dressed(), lasts?.());
   }, [theme, accent]);
 
   const place = (x: number): number => {

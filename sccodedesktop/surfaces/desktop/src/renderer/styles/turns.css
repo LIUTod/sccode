@@ -8,6 +8,7 @@
 .turn-row, .turns-now, .turns-aside { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 8px; border-radius: var(--r-row); }
 .turn-row:is(:hover, :focus-within) { background: var(--hover); }
 .turns-list.held { cursor: grabbing; }
+:root[data-close] .turn-row > .btn { text-shadow: none; }
 .turns-list.held .turn-row { background: none; pointer-events: none; }
 .turns-way { position: relative; flex: none; align-self: stretch; width: 16px; display: grid; place-items: center; }
 .turns-way::before { content: ''; position: absolute; top: 0; bottom: 0; left: 7px; width: 2px; background: color-mix(in srgb, var(--fg-3) 45%, transparent); }
