@@ -12,7 +12,7 @@
 .set-steps output { color: var(--fg); font-variant-numeric: tabular-nums; }
 .set-steps > button svg { width: 12px; height: 12px; }
 .set-steps > button[aria-disabled="true"] { background: transparent; color: var(--fg-3); opacity: 0.45; cursor: default; }
-:is(.set-piece, .set-steps)::before { content: ""; position: absolute; inset: -4px -8px; border-radius: var(--r-row); background: var(--accent); opacity: 0; pointer-events: none; transition: opacity 500ms linear; }
+:is(.set-piece, .set-steps)::before { content: ""; position: absolute; inset: -4px -8px; border-radius: var(--r-row); background: var(--accent-mark); opacity: 0; pointer-events: none; transition: opacity 500ms linear; }
 :is(.set-piece, .set-steps).pointed::before { opacity: 0.14; transition-duration: var(--t-press); }
 
 .is-settings .swatches { gap: 12px; padding: 4px; }
@@ -35,7 +35,7 @@
 .mini { position: relative; width: min(336px, 200px * var(--ratio)); aspect-ratio: var(--ratio); overflow: hidden; border-radius: var(--r-row); box-shadow: 0 0 0 1px var(--edge); user-select: none; }
 .mini.movable { cursor: grab; touch-action: none; }
 .mini.held { cursor: grabbing; }
-.mini:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.mini:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 3px; }
 .mini-window { --fg: rgb(18 21 28); --fg-2: rgb(69 76 92); --fg-3: rgb(107 114 132); --mini-frame: rgb(241 243 247); --mini-page: rgb(255 255 255); --lift: rgb(255 255 255 / 0.55); --mini-shade: rgb(22 27 38 / 0.065); --mini-float: rgb(255 255 255 / 0.86); --mini-edge: rgb(22 27 38 / 0.12); }
 .mini-window[data-words="light"] { --fg: rgb(241 243 248); --fg-2: rgb(195 200 212); --fg-3: rgb(146 153 170); --mini-frame: rgb(28 30 37); --mini-page: rgb(22 24 30); --lift: rgb(255 255 255 / 0.07); --mini-shade: rgb(255 255 255 / 0.08); --mini-float: rgb(44 47 57 / 0.86); --mini-edge: rgb(255 255 255 / 0.14); }
 .mini-window { position: absolute; inset: 0; overflow: hidden; display: grid; grid-template: 11% 11% minmax(0, 1fr) / 8.5% minmax(0, 1fr); isolation: isolate; }
@@ -64,7 +64,7 @@
 .mini-column i { flex: none; height: 4px; border-radius: var(--r-hair); background: var(--fg); opacity: 0.86; }
 .mini-column i.said { align-self: flex-end; width: 40%; height: 12px; border-radius: var(--r-chip) var(--r-chip) var(--r-hair) var(--r-chip); background: var(--mini-shade); opacity: 1; }
 .mini-column i.short { width: 62%; }
-.mini-column i.run { width: 26%; background: var(--accent); }
+.mini-column i.run { width: 26%; background: var(--accent-mark); }
 .mini-input { border-radius: var(--r-row); background: var(--lift); box-shadow: inset 0 0 0 1px var(--mini-edge); }
 .plain .mini-input { background: var(--mini-float); }
 
@@ -78,7 +78,7 @@
 .wall-pick button:hover { color: var(--fg-2); }
 .wall-pick button[aria-checked="true"] { color: var(--fg); font-weight: 500; }
 .wall-pick button[aria-checked="true"] .wall-thumb { outline-color: var(--fg); }
-.wall-pick button:focus-visible .wall-thumb { outline-color: var(--accent); }
+.wall-pick button:focus-visible .wall-thumb { outline-color: var(--accent-mark); }
 .wall-thumb.none { background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--edge) calc(50% - 0.75px), var(--edge) calc(50% + 0.75px), transparent calc(50% + 0.75px)), var(--sunk); }
 .wall-pick.add .wall-thumb { box-shadow: none; border: 1px dashed color-mix(in srgb, var(--fg-3) 60%, transparent); background: transparent; }
 .wall-pick.add button:hover .wall-thumb { border-color: var(--fg-3); color: var(--fg); }
@@ -87,7 +87,7 @@
 .wall-x svg { width: 12px; height: 12px; }
 .wall-pick:hover .wall-x, .wall-x:focus-visible, .wall-pick:focus-within .wall-x { opacity: 1; }
 /* A file held over it: where it will go, said over all of them. */
-.wall-drop { position: absolute; inset: 0; display: grid; place-items: center; border-radius: var(--r-well); background: color-mix(in srgb, var(--sheet-solid) 88%, transparent); box-shadow: inset 0 0 0 2px var(--accent); font-size: 13px; font-weight: 500; visibility: hidden; opacity: 0; transition: opacity var(--t-press) linear, visibility var(--t-press); pointer-events: none; }
+.wall-drop { position: absolute; inset: 0; display: grid; place-items: center; border-radius: var(--r-well); background: color-mix(in srgb, var(--sheet-solid) 88%, transparent); box-shadow: inset 0 0 0 2px var(--accent-mark); font-size: 13px; font-weight: 500; visibility: hidden; opacity: 0; transition: opacity var(--t-press) linear, visibility var(--t-press); pointer-events: none; }
 .wallpapers.over .wall-drop { visibility: visible; opacity: 1; }
 
 /* ---------- The conversation's type, and under it what it is changed by ---------- */

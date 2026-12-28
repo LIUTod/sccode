@@ -35,14 +35,14 @@
 
 /* 拖着文件經過窗口：整窗蓋一層，鬆開就加進輸入框。它自己不接指針，網頁也不接，事件都到窗口。中間的提示有實底：字不和對話的字疊在一起 */
 .drop-veil { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; background: color-mix(in srgb, var(--solid-window) 72%, transparent); animation: fade var(--t-press) linear; }
-.drop-box { width: 72%; height: 152px; border-radius: var(--r-float); background: var(--solid-window); border: 1.5px dashed color-mix(in srgb, var(--accent) 70%, transparent); display: grid; place-items: center; align-content: center; gap: 8px; padding: 0 12px; text-align: center; color: var(--fg); font-size: 14px; font-weight: 500; }
+.drop-box { width: 72%; height: 152px; border-radius: var(--r-float); background: var(--solid-window); border: 1.5px dashed color-mix(in srgb, var(--accent-mark) 70%, transparent); display: grid; place-items: center; align-content: center; gap: 8px; padding: 0 12px; text-align: center; color: var(--fg); font-size: 14px; font-weight: 500; }
 .drop-box svg { width: 16px; height: 16px; color: var(--accent); }
 .drop-box small { font-size: 12px; font-weight: 400; color: var(--fg-3); }
 :root[data-close] .drop-box { text-shadow: none; }
 body:has(> .drop-veil) webview { pointer-events: none; }
 
 /* 用鍵盤走到輸入框：外面一圈強調色；鼠標點進去只把邊加深 */
-.capsule[data-keys] { box-shadow: 0 0 0 2px var(--solid-window), 0 0 0 4px var(--accent); }
+.capsule[data-keys] { box-shadow: 0 0 0 2px var(--solid-window), 0 0 0 4px var(--accent-mark); }
 
 /* 四行起，右上角可以展開成大的編輯框 */
 .field-words .expand { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--fg-3); }
@@ -58,7 +58,7 @@ body:has(> .drop-veil) webview { pointer-events: none; }
 .note-mark { margin-left: 1px; font-size: 11px; line-height: 0; }
 .note-mark button { padding: 0 1px; border: 0; background: transparent; color: var(--accent); font: inherit; font-variant-numeric: tabular-nums; border-radius: var(--r-hair); }
 .note-mark button:not(:disabled):hover { text-decoration: underline; text-underline-offset: 2px; }
-.note-mark button:focus-visible, .note-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.note-mark button:focus-visible, .note-back:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 1px; }
 .md .notes { margin: 0 0 12px; padding-left: 24px; font-size: 13px; color: var(--fg-2); }
 .notes li { border-radius: var(--r-chip); outline: none; }
 .notes li > p { display: inline; margin: 0; }
@@ -73,7 +73,7 @@ body:has(> .drop-veil) webview { pointer-events: none; }
 .details-head:active { background: var(--hover-strong); }
 button.details-head:active:not(:disabled) { transform: none; }
 .details-head:hover { color: var(--fg); }
-.details-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.details-head:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: -2px; }
 .details-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .details-head > .chev { flex: none; width: 14px; height: 14px; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
 .details.open .details-head > .chev { transform: rotate(90deg); }

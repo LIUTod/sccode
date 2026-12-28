@@ -35,7 +35,7 @@ function heats(of: Element): readonly string[] {
     const [red = 0, green = 0, blue = 0] = paper.getImageData(0, 0, 1, 1).data;
     return [red, green, blue];
   };
-  const [quiet, accent, words] = [read('--fg-3'), read('--accent'), read('--fg')];
+  const [quiet, accent, words] = [read('--fg-3'), read('--accent-mark'), read('--fg')];
   return Array.from({ length: 33 }, (_, at) => {
     const heat = at / 32;
     return `rgb(${(heat < 0.7 ? mix(quiet, accent, heat / 0.7) : mix(accent, words, ((heat - 0.7) / 0.3) * 0.4)).map(Math.round).join(' ')})`;

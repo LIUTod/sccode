@@ -52,7 +52,7 @@ html[data-bar="system"] .where button:not(.branch) { flex-shrink: 1000; min-widt
 .rail-btn.new:is(:hover, .on) .face { background: color-mix(in srgb, var(--accent-wash) calc(24% * var(--wash)), transparent); }
 .rail-pop .new, .rail-pop .new svg { color: var(--accent); }
 /* How much of it is fetched; or that it waits for what runs. */
-.up-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke: var(--accent); stroke-width: 2; }
+.up-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke: var(--accent-mark); stroke-width: 2; }
 .up-ring circle { stroke-dasharray: 100; transition: stroke-dashoffset var(--t-slide) linear; }
 .up-ring.up-waits { animation: turn 1.6s steps(32) infinite; }
 .up-card { width: min(336px, calc(100vw - 16px)); padding: 16px; }

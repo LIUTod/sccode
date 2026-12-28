@@ -12,7 +12,7 @@
 .depth-field:focus-visible { outline: none; }
 .depth-edge { position: absolute; inset: 0; pointer-events: none; }
 .depth-edge::before { content: ""; position: absolute; inset: -4px auto -4px -6px; width: 12px; border-radius: var(--r-pill); }
-.depth-field:focus-visible .depth-edge::before { outline: 2px solid var(--accent); }
+.depth-field:focus-visible .depth-edge::before { outline: 2px solid var(--accent-mark); }
 .depth-names { position: relative; height: 18px; font-size: 12px; line-height: 18px; color: var(--fg-3); }
 .depth-names span { position: absolute; top: 0; --step: round(down, (100% - 42px) / max(1, var(--last)), 6px); left: calc(round(down, (100% - 6px - var(--step) * var(--last)) / 2, 6px) + var(--step) * var(--index) + 3px); transform: translateX(-50%); padding: 0 6px; white-space: nowrap; cursor: pointer; transition: color var(--t-press) linear; }
 .depth-names span:hover { color: var(--fg-2); }

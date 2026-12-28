@@ -35,7 +35,7 @@
 /* A conversation brought in, at the top of the one that carries it on: one line, its messages under it when opened. */
 .brought-head { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-well); background: var(--sunk); color: var(--fg-3); font-size: 13px; text-align: left; }
 .brought-head:hover { color: var(--fg); }
-.brought-head:focus-visible, .brought-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.brought-head:focus-visible, .brought-tool:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: -2px; }
 .brought-head > .ell { flex: 1; min-width: 0; }
 .brought-head > small { flex: none; font-size: 12px; color: var(--fg-3); }
 .brought-head > svg { flex: none; width: 16px; height: 14px; }

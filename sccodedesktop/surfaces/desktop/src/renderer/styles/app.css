@@ -109,6 +109,8 @@
 /* A state's colour as a ground under words, by a share of it: the colour itself; over a wallpaper, where the inks are set
    against the picture, a tone of it as light as the paper there (`settings.css`). */
 :root { --ok-wash: var(--ok); --bad-wash: var(--bad); --wait-wash: var(--wait); --accent-wash: var(--accent); --wash: 1; }
+/* And for what is drawn and not read, a dot or an edge: over a wallpaper it keeps more of its colour than the words do. */
+:root { --ok-mark: var(--ok); --bad-mark: var(--bad); --wait-mark: var(--wait); --accent-mark: var(--accent); }
 :root[data-accent="violet"] { --accent: #7c3aed; }
 :root[data-accent="cyan"] { --accent: #0e7490; }
 :root[data-accent="pink"] { --accent: #be185d; }
@@ -132,7 +134,7 @@
 [hidden] { display: none !important; }
 html, body, #root { height: 100%; margin: 0; }
 /* A number for the line's height: without one, a line whose letters are of two fonts is as high as both together, and the words are not at its middle. As high as each script stands by itself. */
-body { background: var(--mat-window); color: var(--fg); font-family: var(--font); font-size: 14px; line-height: 1.42; caret-color: var(--accent); overflow: hidden; -webkit-font-smoothing: antialiased; }
+body { background: var(--mat-window); color: var(--fg); font-family: var(--font); font-size: 14px; line-height: 1.42; caret-color: var(--accent-mark); overflow: hidden; -webkit-font-smoothing: antialiased; }
 :root:lang(en) body { line-height: 1.25; }
 button, input, textarea, select { font: inherit; color: inherit; text-shadow: inherit; }
 input { text-overflow: ellipsis; }
@@ -153,7 +155,7 @@ button:active:not(:disabled, [aria-disabled="true"]) { transform: scale(0.98); }
 button:disabled { opacity: 0.45; pointer-events: none; }
 /* What cannot be done yet has no ink ground: the main action takes it when it can. */
 :is(.btn.primary, .round.go):disabled { opacity: 1; background: var(--hover-strong); color: var(--fg-3); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 2px; }
 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 /* A row whose words are of more than one size or font: they stand on one line, and a glyph or a dot has its middle where a letter has its own. Counted from that line, so with the letters of any system; they take no room above it. A row of a set height has that as its `line-height`. */
 .on-line { align-items: baseline; }
@@ -184,7 +186,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .rail-btn.on .face { background: var(--hover-strong); }
 .rail-btn.on .name { font-weight: 500; }
 .rail-btn .count { position: absolute; top: -2px; right: -6px; }
-.rail-btn .dot { position: absolute; top: 4px; right: 4px; background: var(--accent); }
+.rail-btn .dot { position: absolute; top: 4px; right: 4px; background: var(--accent-mark); }
 /* The key that does the same, beside it: after half a second under the pointer, at once under the keyboard. */
 .rail-btn .tip { position: absolute; left: calc(100% + 4px); top: 16px; z-index: 20; transform: translateY(-50%); padding: 4px 8px; border-radius: var(--r-chip); background: var(--mat-pop); box-shadow: var(--ring), 0 6px 16px -8px var(--shadow); color: var(--fg-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--t-press) linear; }
 .rail-btn:hover .tip { opacity: 1; transition-delay: 500ms; }
@@ -211,7 +213,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .rail-used i[data-ink="3"] { background: color-mix(in srgb, var(--fg) var(--used-3), transparent); }
 .rail-used i[data-ink="4"] { background: color-mix(in srgb, var(--fg) var(--used-4), transparent); }
 .rail-used i:hover { outline: 1.5px solid var(--fg); outline-offset: 1px; }
-.rail-used.running i.now { background: var(--accent); }
+.rail-used.running i.now { background: var(--accent-mark); }
 .rail-used > b { display: block; color: var(--fg-2); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rail-used > small { display: block; font-size: 11px; line-height: 14px; color: var(--fg-3); }
 .rail-used .use-tip { left: calc(100% + 4px); z-index: 20; transform: translateY(-50%); text-align: left; }
@@ -304,7 +306,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .tab .x:hover { background: var(--hover-strong); color: var(--fg); }
 /* How many there are: a quiet number; orange when they wait for the person. */
 .count, .badge { font-size: 11px; line-height: 16px; height: 16px; min-width: 16px; padding: 0 4px; border-radius: var(--r-pill); background: var(--hover-strong); color: var(--fg-2); font-weight: 600; text-align: center; font-style: normal; font-variant-numeric: tabular-nums; }
-.count.wait { background: var(--wait); color: var(--on-strong); }
+.count.wait { background: var(--wait-mark); color: var(--on-strong); }
 .tab-add, .tab-waits { margin-left: -8px; }
 .tab-waits { flex: none; display: flex; align-items: center; gap: 4px; height: 30px; margin-bottom: 2px; padding: 0 6px 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); transition: background var(--t-press) linear; }
 .tab-waits:hover { background: var(--hover-strong); color: var(--fg); }
@@ -321,18 +323,18 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* A tab's state: an arc that turns while it works, a dot that breathes while it waits for you, a still dot when done unseen.
    Of the one in front its own page says that it works: there a dot in the same place, which is still. */
 .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; position: relative; }
-.dot.running { width: 11px; height: 11px; border: 1.75px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: turn 0.8s steps(16) infinite; }
-.tab.on > .dot.running { width: 7px; height: 7px; margin-inline: 2px; border: 0; background: var(--accent); animation: none; }
-.dot.waiting { background: var(--wait); }
+.dot.running { width: 11px; height: 11px; border: 1.75px solid color-mix(in srgb, var(--accent-mark) 22%, transparent); border-top-color: var(--accent-mark); animation: turn 0.8s steps(16) infinite; }
+.tab.on > .dot.running { width: 7px; height: 7px; margin-inline: 2px; border: 0; background: var(--accent-mark); animation: none; }
+.dot.waiting { background: var(--wait-mark); }
 /* 批准是琥珀色，提問是強調色：同一種卡，看顏色就知道要做什麼 */
-.dot.waiting.answer, .capsule.answer { --wait: var(--accent); }
-.dot.waiting::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--wait); animation: breathe 1.8s steps(12) infinite; }
+.dot.waiting.answer, .capsule.answer { --wait: var(--accent); --wait-mark: var(--accent-mark); --wait-wash: var(--accent-wash); }
+.dot.waiting::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--wait-mark); animation: breathe 1.8s steps(12) infinite; }
 .dot.unread { background: var(--fg-3); }
-.dot.ok { background: var(--ok); }
-.dot.bad { background: var(--bad); }
-.dot.unsaved { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.dot.ok { background: var(--ok-mark); }
+.dot.bad { background: var(--bad-mark); }
+.dot.unsaved { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .dot.missed { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
-.dot.news-new { background: var(--accent); }
+.dot.news-new { background: var(--accent-mark); }
 /* What goes on without end goes in steps of a twentieth of a second, all of them at the same moments (`marks.ts`): each
    frame drawn makes the glass over the page anew, however small the mark that moved. */
 @keyframes pulse { 50% { opacity: 0.3; } }
@@ -361,7 +363,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .side-strip img { border-radius: var(--r-hair); }
 .side-strip .dot { width: 6px; height: 6px; }
 .side-strip .dot.running { width: 9px; height: 9px; border-width: 1.5px; }
-.side-strip .dot.new { background: var(--accent); }
+.side-strip .dot.new { background: var(--accent-mark); }
 .side-strip span { writing-mode: vertical-rl; max-height: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0.04em; line-height: 16px; }
 /* 細列來去時，對話和輸入框不動：頁夠寬就在左邊讓出一樣寬；窄窗口沒有這一列，工具行上寫著個數 */
 @container page (min-width: 876px) {
@@ -387,13 +389,13 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .tool.idle:not(.on) { color: var(--fg-3); }
 .tool .badge { position: absolute; top: 2px; left: calc(50% + 4px); }
 .tool .news { position: absolute; top: 4px; right: 8px; width: 6px; height: 6px; }
-.tool .live { position: absolute; top: 4px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.4s steps(7) infinite; }
+.tool .live { position: absolute; top: 4px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-mark); animation: pulse 1.4s steps(7) infinite; }
 
 /* A share of a whole (`ring.tsx`) */
 .share-ring { width: 14px; height: 14px; transform: rotate(-90deg); fill: none; stroke: color-mix(in srgb, var(--fg-3) 40%, transparent); stroke-width: 3; }
-.share-ring.warn { stroke: color-mix(in srgb, var(--wait) 30%, transparent); }
-.share-ring.warn .done { stroke: var(--wait); }
-.share-ring .done { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray var(--t-slide) var(--ease-out); }
+.share-ring.warn { stroke: color-mix(in srgb, var(--wait-mark) 30%, transparent); }
+.share-ring.warn .done { stroke: var(--wait-mark); }
+.share-ring .done { stroke: var(--accent-mark); stroke-linecap: round; transition: stroke-dasharray var(--t-slide) var(--ease-out); }
 @media (prefers-reduced-motion: reduce) { .share-ring .done { transition: none; } }
 /* The session's readings: how full the context is, always, at the end; the others before it where there is room. Background commands after them, by their number */
 .tool.meters .m { display: none; }
@@ -407,7 +409,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .meters .m small { font-size: 12px; color: var(--fg-3); }
 .meters .m b { font-size: 13px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
 .wave { display: inline-flex; align-items: center; gap: 2px; height: 13px; }
-.wave i { width: 2.5px; height: 100%; border-radius: var(--r-hair); background: var(--accent); transform: scaleY(0.35); animation: wave 1.2s steps(12) infinite; }
+.wave i { width: 2.5px; height: 100%; border-radius: var(--r-hair); background: var(--accent-mark); transform: scaleY(0.35); animation: wave 1.2s steps(12) infinite; }
 .wave i:nth-child(2) { animation-delay: -0.8s; }
 .wave i:nth-child(3) { animation-delay: -0.45s; }
 .wave i:nth-child(4) { animation-delay: -0.2s; }
@@ -460,7 +462,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 @container app (max-width: 619px) { .acts > .least > span { display: none; } }
 .msg.agent { align-self: stretch; color: var(--fg); }
 /* 流的時候：光標跟在最後一段字的末尾，列表裡跟著最裡面還在寫的那一項，不自己佔一行（代碼塊自己在長，不加） */
-.msg.agent .md.streaming > :is(p, h1, h2, h3, h4):last-child::after, .msg.agent .md.streaming > :is(ul, ol):last-child :is(li, li > p):last-child:not(.streaming :not(:last-child) *, :has(> :is(div, p, ul, ol, blockquote):last-child))::after { content: ""; display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px; border-radius: var(--r-hair); background: var(--accent); animation: pulse 1s steps(2) infinite; }
+.msg.agent .md.streaming > :is(p, h1, h2, h3, h4):last-child::after, .msg.agent .md.streaming > :is(ul, ol):last-child :is(li, li > p):last-child:not(.streaming :not(:last-child) *, :has(> :is(div, p, ul, ol, blockquote):last-child))::after { content: ""; display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px; border-radius: var(--r-hair); background: var(--accent-mark); animation: pulse 1s steps(2) infinite; }
 .msg.note { font-size: 12px; color: var(--fg-3); text-align: center; display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
 /* The handoff that now stands for what came before: under its line, on asking, read like the model's words but quieter. */
 .msg.note .handoff-note { flex-basis: 100%; max-width: 640px; max-height: 320px; overflow: auto; margin-top: 8px; padding: 12px 16px; border-radius: var(--r-well); background: var(--sunk); color: var(--fg-2); font-size: 13px; text-align: left; overscroll-behavior: contain; }
@@ -470,7 +472,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .msg.agent.goes-on .md:not(.inner) > :is(h1, h2):first-child { margin-top: calc(24px - var(--say-gap, 16px)); }
 .msg.agent.goes-on .md:not(.inner) > :is(h3, h4):first-child { margin-top: calc(16px - var(--say-gap, 16px)); }
 /* Seen only once there is something to wait for: what takes less than 150ms never shows it. */
-.spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--edge); border-top-color: var(--accent); animation: turn 0.8s steps(16) infinite, spin-late 1ms linear 150ms backwards; flex: none; }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--edge); border-top-color: var(--accent-mark); animation: turn 0.8s steps(16) infinite, spin-late 1ms linear 150ms backwards; flex: none; }
 @keyframes spin-late { from { opacity: 0; } }
 .msg.work { border-radius: var(--r-well); background: var(--sunk); font-size: 13px; }
 /* 模型問過的話：和步驟同一種底；一條裡只有答案是全強度的字 */
@@ -604,7 +606,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .md .formula-block:hover > .icon, .md .formula-block > .icon:focus-visible, .md .formula-block > .copied { opacity: 1; }
 .md .formula-block > .icon svg { width: 14px; height: 14px; }
 .md .formula-source { color: var(--fg-2); }
-.md .formula-source.failed { box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--bad) 60%, transparent); }
+.md .formula-source.failed { box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--bad-mark) 60%, transparent); }
 /* 2.6 流程圖：和代碼塊同一個殼；顏色從界面的變量來，換主題不重畫 */
 .md .diagram { --pele-bg: color-mix(in srgb, var(--fg) 5%, var(--solid-window)); --pele-fg: var(--fg); --pele-muted: var(--fg-3); --pele-line: color-mix(in srgb, var(--fg) 45%, transparent); --pele-surface: color-mix(in srgb, var(--fg) 7%, var(--solid-window)); --pele-surface-alt: color-mix(in srgb, var(--fg) 12%, var(--solid-window)); --pele-border: color-mix(in srgb, var(--fg) 28%, transparent); --pele-accent: var(--accent); --pele-font: var(--font); --pele-radius: 8px; }
 .md .diagram .code-head .text { height: var(--h-s); padding: 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-family: var(--font); font-size: 12px; }
@@ -619,7 +621,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* 圖標的全局描邊（svg 一條規則）不給圖：圖裡沒寫描邊和填充的元素照渲染器的默認 */
 .md .diagram .diagram-art svg, .diagram-view-art svg { color: var(--pele-fg); fill: var(--pele-fg); stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
 .md .diagram pre .line { display: block; }
-.md .diagram pre .caret { display: inline-block; width: 7px; height: 14px; margin-left: 1px; border-radius: var(--r-hair); background: var(--accent); vertical-align: -2px; }
+.md .diagram pre .caret { display: inline-block; width: 7px; height: 14px; margin-left: 1px; border-radius: var(--r-hair); background: var(--accent-mark); vertical-align: -2px; }
 .md .diagram pre .line.bad { margin: 0 -12px; padding: 0 12px; background: color-mix(in srgb, var(--bad-wash) calc(16% * var(--wash)), transparent); }
 .diagram-view { -webkit-app-region: no-drag; position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--solid-window); animation: picture-in var(--t-open) var(--ease-out); }
 /* 系統的按鈕在它上面：這一行讓開它們（`platform.css`），空處仍能拖動窗口 */
@@ -659,7 +661,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .btn.on-line { align-items: baseline; line-height: var(--h-s); }
 .btn:active { transform: scale(0.985); }
 .btn.primary { background: var(--fg); color: var(--on-fg); }
-.btn.primary:hover { background: color-mix(in srgb, var(--fg) 86%, var(--accent)); }
+.btn.primary:hover { background: color-mix(in srgb, var(--fg) 86%, var(--accent-mark)); }
 .btn.quiet { background: var(--sunk); color: var(--fg); }
 .btn.quiet:hover { background: var(--hover-strong); }
 /* 退一步的：同一排裡不常按的，指著才有底 */
@@ -694,7 +696,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .panel.wide > .panel-head { padding-left: 20px; }
 .panel-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 拖到右邊：鬆手會停在的地方 */
-.dock-aim { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; display: grid; place-content: center; border-radius: var(--r-float); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); color: var(--fg); font-size: 13px; pointer-events: none; animation: picture-in var(--t-press) linear; }
+.dock-aim { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; display: grid; place-content: center; border-radius: var(--r-float); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-mark) 70%, transparent); color: var(--fg); font-size: 13px; pointer-events: none; animation: picture-in var(--t-press) linear; }
 .dock-aim span { display: grid; justify-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring); }
 .dock-aim svg { width: 20px; height: 20px; color: var(--accent); }
 .panel-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 12px 12px; font-size: 13px; display: grid; gap: 12px; align-content: start; }
@@ -745,7 +747,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .diff .del { background: color-mix(in srgb, var(--bad-wash) calc(13% * var(--wash)), transparent); color: var(--fg); }
 .diff .hunk { color: var(--fg-3); }
 .search { width: 100%; height: 32px; border: 0; border-radius: var(--r-pill); padding: 0 12px; background: var(--sunk); }
-.search:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.search:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 
 /* Groups of rows under a name: the workbench's, a window's */
 .overview { padding: calc(var(--tools-h) + 24px) var(--gutter) calc(var(--composer-h) + 32px); scroll-padding-block: calc(var(--tools-h) + 16px) calc(var(--composer-h) + 24px); }
@@ -777,7 +779,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .todo-head .chev { width: 14px; height: 14px; color: var(--fg-3); transform: rotate(180deg); transition: transform var(--t-slide) var(--ease-out); }
 .todo.open .todo-head .chev { transform: none; }
 .todo-ring { width: 16px; height: 16px; flex: none; transform: rotate(-90deg); fill: none; stroke: color-mix(in srgb, var(--fg-3) 45%, transparent); stroke-width: 2.6; }
-.todo-ring .done { stroke: var(--ok); stroke-linecap: round; transition: stroke-dasharray var(--t-slide) var(--ease-out); }
+.todo-ring .done { stroke: var(--ok-mark); stroke-linecap: round; transition: stroke-dasharray var(--t-slide) var(--ease-out); }
 .todo-fold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t-slide) var(--ease-out), visibility 0s var(--t-slide); }
 .todo.open .todo-fold { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--t-slide) var(--ease-out); }
 .todo-fold ul { min-height: 0; max-height: 216px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; list-style: none; margin: 0; padding: 0 12px; display: grid; }
@@ -787,8 +789,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .todo-fold li[data-state='doing'] { font-weight: 500; }
 .todo-fold ul { user-select: text; }
 .todo-fold .task-mark { left: 1px; top: calc(3px + (1lh - 14px) / 2); }
-.task-mark.doing { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.task-mark.doing.live { box-shadow: none; border: 1.75px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: turn 0.8s steps(16) infinite; }
+.task-mark.doing { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
+.task-mark.doing.live { box-shadow: none; border: 1.75px solid color-mix(in srgb, var(--accent-mark) 22%, transparent); border-top-color: var(--accent-mark); animation: turn 0.8s steps(16) infinite; }
 @media (prefers-reduced-motion: reduce) { .todo, .task-mark.doing.live { animation: none; } .todo-fold, .todo-head .chev, .todo-ring .done { transition: none; } }
 .capsule {
   pointer-events: auto; position: relative; isolation: isolate; width: 100%; border-radius: var(--r-composer); padding: 0; display: grid; grid-template-columns: minmax(0, 1fr);
@@ -819,7 +821,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* 引用的標記：同樣的字鋪在字區下面，只顯底色 */
 .mention-marks { position: absolute; left: 0; top: 0; bottom: 0; right: 0; overflow: hidden; padding: 12px 16px 10px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; text-shadow: none; pointer-events: none; }
 .mention-marks mark { color: transparent; text-shadow: none; }
-.mention-marks mark, .mentioned { border-radius: var(--r-chip); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
+.mention-marks mark, .mentioned { border-radius: var(--r-chip); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-mark) 14%, transparent); }
 .mentioned { color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .chip-fn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; margin: 10px 0 0 12px; padding: 0 4px; border-radius: var(--r-chip); background: color-mix(in srgb, var(--accent-wash) calc(12% * var(--wash)), transparent); color: var(--fg); font-size: 13px; font-weight: 500; max-width: 50%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: pop-in var(--t-open) var(--ease-out); }
 .chip-fn svg { width: 14px; height: 14px; color: var(--accent); flex: none; }
@@ -919,7 +921,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .capsule .ask .opt .opt-mark ~ kbd { order: 1; }
 .capsule .ask .opt[aria-checked="true"] { font-weight: 500; }
 .capsule .ask .q-own { display: flex; align-items: flex-end; gap: 8px; min-width: 0; padding: 4px 4px 4px 0; border-radius: var(--r-well); background: var(--sunk); }
-.capsule .ask .q-own:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.capsule .ask .q-own:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .capsule .ask .q-own textarea { field-sizing: content; flex: 1; min-width: 0; min-height: 26px; max-height: 124px; padding: 4px 8px; font-size: 13px; line-height: 18px; }
 /* 一步問了幾個：一列，看著的那個打開，別的各一行，寫著問了什麼、答了什麼 */
 .capsule .ask .q-list { display: grid; align-content: start; gap: 0; margin: 0; padding: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -948,7 +950,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .round:hover { background: var(--hover-strong); color: var(--fg); }
 .round.add[aria-expanded="true"] { background: var(--hover-strong); color: var(--fg); }
 .round:is(.go, .stop) { background: var(--fg); color: var(--on-fg); }
-.round:is(.go, .stop):hover { background: color-mix(in srgb, var(--fg) 88%, var(--accent)); color: var(--on-fg); }
+.round:is(.go, .stop):hover { background: color-mix(in srgb, var(--fg) 88%, var(--accent-mark)); color: var(--on-fg); }
 .round svg { width: 16px; height: 16px; }
 /* 停止：實心的方塊，和發送的箭頭一樣大。在跑由對話裡工作的那一行說，鍵自己不動 */
 .round:is(.stop, .ghost-stop) { padding: 0; }
@@ -1016,7 +1018,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .choices { position: fixed; inset: auto; margin: 0; padding: 8px; border: 0; border-radius: var(--r-float); overflow: hidden; outline: 0; flex-direction: column; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg); font-size: 13px; animation: pop-in var(--t-press) var(--ease-out); }
 .choices:popover-open { display: flex; }
 .choices .search { flex: none; height: var(--h-m); margin-bottom: 8px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: var(--sunk); color: var(--fg); font: inherit; outline: 0; }
-.choices .search:focus-visible { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.choices .search:focus-visible { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .choice-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .choice { width: 100%; border: 0; background: transparent; text-align: left; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 8px; min-height: var(--h-m); padding: 6px 8px; border-radius: var(--r-row); }
 .choice:hover { background: var(--hover); }
@@ -1178,7 +1180,7 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 .said { font-size: 12px; color: var(--fg-3); }
 .meter { height: 6px; border-radius: var(--r-pill); background: var(--sunk); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--fg); }
-.meter.warn i { background: var(--wait); }
+.meter.warn i { background: var(--wait-mark); }
 .reading { display: grid; gap: 4px; align-content: start; }
 .reading small { font-size: 12px; color: var(--fg-3); }
 .reading b { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
@@ -1187,7 +1189,7 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 .meter.thin:not(.warn) i { background: var(--fg-2); }
 .field { display: grid; gap: 4px; font-size: 12px; color: var(--fg-3); }
 .field input, .field select { width: 100%; height: 36px; border: 0; border-radius: var(--r-row); padding: 0 12px; background: var(--sunk); color: var(--fg); font-size: 13px; transition: box-shadow var(--t-press) linear; }
-.field input:focus, .field select:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.field input:focus, .field select:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .form .wide { grid-column: 1 / -1; }
 .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
@@ -1199,11 +1201,11 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 /* Facts with a state: there (green), missing (orange), or only a fact */
 .state { font-size: 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; color: var(--fg-2); }
 .state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--fg-3); }
-.state.ok::before { background: var(--ok); }
-.state.wait::before { background: var(--wait); }
+.state.ok::before { background: var(--ok-mark); }
+.state.wait::before { background: var(--wait-mark); }
 .state-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--hover-strong); }
-.state-dot.ok { background: var(--ok); }
-.state-dot.wait { background: var(--wait); }
+.state-dot.ok { background: var(--ok-mark); }
+.state-dot.wait { background: var(--wait-mark); }
 
 /* What goes with the words: waiting in the input, and kept in the conversation */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
@@ -1220,7 +1222,7 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 .picture-box.failed svg { width: 16px; height: 16px; }
 .picture-box small { font-size: 12px; }
 .picture-open { display: block; padding: 0; border: 0; background: transparent; border-radius: var(--r-row); cursor: zoom-in; }
-.picture-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.picture-open:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 2px; }
 .picture-view { -webkit-app-region: no-drag; position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 40px; background: rgb(0 0 0 / 0.72); cursor: zoom-out; animation: picture-in var(--t-open) var(--ease-out); }
 @keyframes picture-in { from { opacity: 0; } }
 .picture-view img { max-width: 100%; max-height: 100%; border-radius: var(--r-row); box-shadow: 0 24px 64px -24px rgb(0 0 0 / 0.6); }

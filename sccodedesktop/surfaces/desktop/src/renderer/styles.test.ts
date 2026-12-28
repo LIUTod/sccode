@@ -105,6 +105,15 @@ describe('the styles', () => {
     expect(met).toEqual([]);
   });
 
+  it('where a state takes the colour of another, what is drawn of it and lies under words does too', () => {
+    const half: string[] = [];
+    for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.css')))
+      for (const [, selectors, body] of readFileSync(join(FOLDER, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g))
+        for (const [, state, other] of body!.matchAll(/--(ok|bad|wait|accent): var\(--(\w+)\)/g))
+          if (!body!.includes(`--${state!}-mark: var(--${other!}-mark)`) || !body!.includes(`--${state!}-wash: var(--${other!}-wash)`)) half.push(`${file}: ${selectors!.trim()}`);
+    expect(half).toEqual([]);
+  });
+
   it('the height of the input is read only by what is told it', () => {
     const read = new Set<string>();
     for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.css')))

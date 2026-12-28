@@ -19,7 +19,7 @@
 .b-others > li { min-width: 0; }
 .b-others button { max-width: 280px; height: var(--h-s); display: flex; gap: 8px; line-height: var(--h-s); padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--sunk); color: var(--fg-2); font-size: 12px; }
 .b-others button:hover { background: var(--hover-strong); color: var(--fg); }
-.b-others > [data-waits] button { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wait) 46%, transparent); color: var(--fg); }
+.b-others > [data-waits] button { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wait-mark) 46%, transparent); color: var(--fg); }
 .b-others small { flex: none; font-size: 12px; color: var(--fg-3); }
 .b-others > [data-waits] small { color: var(--wait); }
 /* Under it: where work begins; what today used; what has ended and comes next. One of them that has nothing takes no room. */
@@ -49,7 +49,7 @@
 .bench-row::after { content: ""; position: absolute; inset: 0 -8px 0 -12px; border-radius: inherit; }
 .bench-row:active { transform: none; }
 .bench-row:focus-visible { outline: none; }
-.bench-row:focus-visible::after { box-shadow: inset 0 0 0 2px var(--accent); }
+.bench-row:focus-visible::after { box-shadow: inset 0 0 0 2px var(--accent-mark); }
 :is(.bench-row, .b-name) .grow { flex: 1; min-width: 0; display: grid; }
 :is(.bench-row, .b-name) .grow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
 :is(.bench-row, .b-name) .grow > .why { font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }

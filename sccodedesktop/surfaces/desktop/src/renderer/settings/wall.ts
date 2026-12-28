@@ -225,7 +225,7 @@ export const hiddenBy = (): WallWhy | undefined => (forcedNow.matches ? 'forced'
 
 const share = (value: number): string => String(Math.round(value * 1000) / 1000);
 /** The inks as variables, for the window or for a preview of it. */
-export const variablesOf = ({ inks }: Covers): Record<string, string> => Object.fromEntries(Object.entries(inks).map(([name, ink]) => [`--${name}`, cssOf(ink)]));
+export const variablesOf = ({ inks, marks }: Covers): Record<string, string> => Object.fromEntries([...Object.entries(inks).map(([name, ink]) => [`--${name}`, cssOf(ink)]), ...Object.entries(marks).map(([name, ink]) => [`--${name}-mark`, cssOf(ink)])]);
 /** How a wallpaper lies in its box: filling it, the chosen part of it, enlarged about that part; or in one of the other ways. */
 export function placedStyle(back: Backing, larger = 1): { readonly backgroundSize: string; readonly backgroundRepeat: string; readonly backgroundPosition: string; readonly transform: string; readonly transformOrigin: string } {
   const cover = back.fit === 'cover';

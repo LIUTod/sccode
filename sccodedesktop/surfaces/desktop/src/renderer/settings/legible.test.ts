@@ -104,8 +104,8 @@ describe('words over a picture', () => {
     for (const dark of [false, true]) {
       for (const shares of [CLOSE.plain, CLOSE.sharp]) {
         const shown = shares.map((share) => 1 - over(PAINTING, dark, ALL, shaded(share)).window);
-        expect(shown[0]).toBeGreaterThan(0.33);
-        expect(shown[4]).toBeGreaterThan(0.55);
+        expect(shown[0]).toBeGreaterThan(0.3);
+        expect(shown[4]).toBeGreaterThan(0.45);
         for (const [layers, much] of shown.entries()) if (layers > 0) expect(much, String(layers)).toBeGreaterThan(shown[layers - 1]!);
       }
     }
@@ -120,6 +120,19 @@ describe('words over a picture', () => {
           const its = shares.map((share) => over(paint, false, { ...ALL, through }, shaded(share)));
           expect(new Set(its.map(({ dark }) => dark)).size, `${paint.toString()} ${String(through)}`).toBe(1);
           for (const [layers, { window }] of its.entries()) if (layers > 0) expect(window).toBeLessThanOrEqual(its[layers - 1]!.window);
+        }
+      }
+    }
+  });
+
+  it('a state keeps its colour: in the words as far as they are read, in what is drawn of it more', () => {
+    const colour = (rgb: Rgb): number => Math.max(...rgb) - Math.min(...rgb);
+    for (const paint of [PAINTING, ...Object.values(PICTURES)]) {
+      for (const dark of [false, true]) {
+        const its = over(paint, dark);
+        for (const name of ['accent', 'wait', 'ok', 'bad'] as const) {
+          expect(colour(its.inks[name]!), `${name}, words`).toBeGreaterThan(25);
+          expect(colour(its.marks[name]!), `${name}, drawn`).toBeGreaterThan(75);
         }
       }
     }

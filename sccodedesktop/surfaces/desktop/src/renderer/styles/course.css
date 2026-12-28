@@ -13,7 +13,7 @@
 .course-cell { --ink: color-mix(in srgb, var(--fg) var(--saw), transparent); position: relative; width: 12px; height: 16px; padding: 0; border: 0; background: transparent; }
 .course-cell.ran { --ink: color-mix(in srgb, var(--fg) var(--ran), transparent); }
 .course-cell.did { --ink: var(--fg); }
-.course-cell.bad { --ink: var(--bad); }
+.course-cell.bad { --ink: var(--bad-mark); }
 .course-cell::after { content: ""; position: absolute; inset: 4px 2px; border-radius: var(--r-hair); background: var(--ink); }
 .course-cell.bad::after { inset-block: 1px; }
 .course-cell.not::after { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) var(--ran), transparent); }
@@ -21,7 +21,7 @@
 .course-cell::before { content: ""; position: absolute; inset: -4px 0; }
 .course-run > * > .course-cell:hover::after { outline: 1.5px solid var(--fg); outline-offset: 1px; }
 .course-cell:focus-visible { outline: none; }
-.course-cell:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 1px; }
+.course-cell:focus-visible::after { outline: 2px solid var(--accent-mark); outline-offset: 1px; }
 /* The same squares while the turn runs, the last ones where there is little room: the one at work in the colour of what moves. */
 .course-now { flex: none; align-self: center; display: flex; margin-inline: -2px; }
 .course-now > .now { --ink: var(--accent); }

@@ -387,7 +387,7 @@ export const walk: AreaWalk = {
     const inDark = wallState.get().covers;
     await wears('light', hills, true);
     const [inLight, dressed] = [wallState.get().covers, await worn(true)];
-    await step('wall-worn', [await words(), ['wall-whole', whole], ['wall-worn-all', () => dressed], ['wall-worn-much', () => inLight?.window === inDark?.window && inLight!.window < 0.75], ['wall-worn-said', () => document.querySelector('.looks-under')?.textContent?.includes('壁纸较暗') === true], ['wall-worn-small', () => present('.mini-window[data-words="light"]')]]);
+    await step('wall-worn', [await words(), ['wall-whole', whole], ['wall-worn-all', () => dressed], ['wall-worn-much', () => inLight?.window === inDark?.window && inLight!.window < 0.77], ['wall-worn-said', () => document.querySelector('.looks-under')?.textContent?.includes('壁纸较暗') === true], ['wall-worn-small', () => present('.mini-window[data-words="light"]')]]);
     closeSmallWindow();
     await until(() => !present('.panel'), 3000);
     await step('wall-worn-talk', [await words(), ...talk]);

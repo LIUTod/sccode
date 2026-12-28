@@ -15,9 +15,9 @@
 .spine-row.did { --ink: 62%; }
 .spine-row[aria-current] { --ink: 100%; color: var(--fg); font-weight: 500; }
 /* 失敗的那一輪：紅，也寬一些，不只靠顏色 */
-.spine-row.bad > i { width: 14px; margin-left: 1px; background: var(--bad); }
+.spine-row.bad > i { width: 14px; margin-left: 1px; background: var(--bad-mark); }
 .spine-row:hover { background: var(--hover); color: var(--fg); }
-.spine-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.spine-row:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: -2px; }
 .spine-when { display: flex; align-items: flex-end; height: 100%; padding: 0 0 4px calc(12px + 17px + 8px); color: var(--fg-3); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; }
 /* 指著一輪：整句話和那一輪的事實。寬的時候停一停才出，窄的時候當場就出 */
 .spine-tip { position: absolute; left: calc(100% + 4px); top: clamp(44px, var(--y), 100% - 48px); transform: translateY(-50%); z-index: 1; display: grid; gap: 2px; width: max-content; max-width: 380px; padding: 8px 12px; border-radius: var(--r-row); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg-3); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; pointer-events: none; animation: spine-tip 1ms linear 400ms backwards; }

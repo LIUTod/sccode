@@ -14,7 +14,7 @@
 
 .conns { display: grid; margin: 0; padding: 4px; border-radius: var(--r-well); background: var(--sunk); list-style: none; }
 .conn { position: relative; min-width: 0; }
-.conn::before { content: ""; position: absolute; inset: 0; border-radius: var(--r-row); background: var(--accent); opacity: 0; pointer-events: none; transition: opacity 500ms linear; }
+.conn::before { content: ""; position: absolute; inset: 0; border-radius: var(--r-row); background: var(--accent-mark); opacity: 0; pointer-events: none; transition: opacity 500ms linear; }
 .conn.pointed::before { opacity: 0.14; transition-duration: var(--t-press); }
 /* The columns are the same in every block: what is known of the models, and what they are used for, stand under one another. */
 .conn-line { position: relative; width: 100%; display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr) 96px 12px; align-items: baseline; gap: 0 12px; min-height: 36px; padding: 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; font-size: 13px; line-height: 20px; transition: background var(--t-press) linear; }

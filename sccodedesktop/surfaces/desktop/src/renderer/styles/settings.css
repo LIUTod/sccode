@@ -14,7 +14,7 @@
 .set-search > svg { position: absolute; left: 12px; width: 14px; height: 14px; color: var(--fg-3); pointer-events: none; }
 .set-search input { flex: 1; min-width: 0; height: 100%; padding: 0 12px 0 32px; border: 0; outline: 0; background: transparent; font-size: 13px; }
 .set-search input::-webkit-search-cancel-button { display: none; }
-.set-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.set-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .set-search button { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-right: 4px; border: 0; border-radius: 50%; background: transparent; color: var(--fg-3); }
 .set-search button:hover { background: var(--hover-strong); color: var(--fg); }
 .set-search button svg { width: 12px; height: 12px; }
@@ -26,7 +26,7 @@
 .set-row:has(> .set-control > :is(.segmented, .slider, .choose):only-child) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
 /* The words of a choice are whole in any font: the name gives way first. */
 .set-row:has(> .set-control > .segmented:only-child) { grid-template-columns: minmax(0, 1fr) minmax(min-content, 1.25fr); }
-.set-row::before { content: ""; position: absolute; inset: 0 -8px; border-radius: var(--r-row); background: var(--accent); opacity: 0; pointer-events: none; transition: opacity 500ms linear; }
+.set-row::before { content: ""; position: absolute; inset: 0 -8px; border-radius: var(--r-row); background: var(--accent-mark); opacity: 0; pointer-events: none; transition: opacity 500ms linear; }
 .set-row.pointed::before { opacity: 0.14; transition-duration: var(--t-press); }
 .set-name { min-width: 0; display: grid; gap: 0; font-size: 13px; line-height: 20px; }
 .set-name small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
@@ -59,7 +59,7 @@
 .is-settings .btn.quiet.danger { color: var(--bad); }
 /* The person's own instructions (`personal.tsx`): the file as one sheet, its place and how it stands above its words; it lights up while they are written. */
 .personal { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 12px; border-radius: var(--r-well); background: var(--sunk); }
-.personal:is(.pointed, :has(> .personal-text:focus)) { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.personal:is(.pointed, :has(> .personal-text:focus)) { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .personal-head { display: flex; gap: 12px; min-height: 44px; padding-top: 8px; line-height: var(--h-s); border-bottom: 1px solid var(--edge); }
 .personal-head > .path { flex: 1; color: var(--fg-3); }
 .personal-head > :not(.path) { flex: none; }
@@ -76,7 +76,7 @@
 .set-total { font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .is-settings .num { font-family: inherit; font-variant-numeric: tabular-nums; }
 .crumb { color: var(--fg-3); }
-mark.matched { background: transparent; color: inherit; font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--accent); }
+mark.matched { background: transparent; color: inherit; font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--accent-mark); }
 .set-foot { display: flex; align-items: center; gap: 12px; padding: 4px 0; font-size: 12px; color: var(--fg-3); }
 .set-foot p { margin: 0; }
 
@@ -131,8 +131,8 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .set-label { display: flex; align-items: center; gap: 12px; min-height: 16px; font-size: 12px; line-height: 16px; color: var(--fg-2); }
 .set-field > :is(label, .set-group) > :is(input, textarea) { width: 100%; height: var(--h-m); padding: 0 12px; border: 0; border-radius: var(--r-row); outline: 0; background: var(--sunk); font-size: 13px; transition: box-shadow var(--t-press) linear; }
 .set-field > :is(label, .set-group) > textarea { height: auto; min-height: 76px; padding: 6px 12px; line-height: 20px; resize: vertical; }
-.set-field > :is(label, .set-group) > :is(input, textarea):focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.set-field.wrong > :is(label, .set-group) > :is(input, textarea, .choose) { box-shadow: inset 0 0 0 1.5px var(--bad); }
+.set-field > :is(label, .set-group) > :is(input, textarea):focus { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
+.set-field.wrong > :is(label, .set-group) > :is(input, textarea, .choose) { box-shadow: inset 0 0 0 1.5px var(--bad-mark); }
 .set-field { position: relative; }
 /* On the line of the name, whatever its own height. */
 .set-field > .set-aside { position: absolute; top: 0; right: 0; height: 16px; display: flex; align-items: center; }
@@ -336,8 +336,8 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 :root { --wash-tone: 0.8; }
 @media (prefers-color-scheme: dark) { :root { --wash-tone: 0.42; } :root[data-wall] { --hover-strong: rgba(255, 255, 255, 0.07); } }
 :root[data-wall] {
-  --ok-wash: oklch(from var(--ok) var(--wash-tone) min(c * 3, 0.13) h); --bad-wash: oklch(from var(--bad) var(--wash-tone) min(c * 3, 0.13) h);
-  --wait-wash: oklch(from var(--wait) var(--wash-tone) min(c * 3, 0.13) h); --accent-wash: oklch(from var(--accent) var(--wash-tone) min(c * 3, 0.13) h);
+  --ok-wash: oklch(from var(--ok-mark) var(--wash-tone) min(c * 3, 0.13) h); --bad-wash: oklch(from var(--bad-mark) var(--wash-tone) min(c * 3, 0.13) h);
+  --wait-wash: oklch(from var(--wait-mark) var(--wash-tone) min(c * 3, 0.13) h); --accent-wash: oklch(from var(--accent-mark) var(--wash-tone) min(c * 3, 0.13) h);
   --wash: 2;
 }
 /* The words' shadow, by the layers chosen (`wordShadow`); on what is solid, none. */

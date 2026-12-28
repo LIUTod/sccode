@@ -9,8 +9,9 @@
 
 export type Rgb = readonly [number, number, number];
 
-/** The contrast words must have (WCAG AA for text). */
+/** The contrast words must have (WCAG AA for text), and what is drawn: a dot, an edge. */
 export const READABLE = 4.5;
+const SEEN = 3;
 
 const channel = (value: number): number => {
   const share = value / 255;
@@ -149,9 +150,9 @@ export function behind(measured: Extremes, picture: Size, view: Size, placed: Pl
 
 /** How light what is right beside the strokes must at least be under dark words, and at most under light ones. */
 const LIGHT_AT_LEAST = 0.42;
-const DARK_AT_MOST = 0.092;
+const DARK_AT_MOST = 0.08;
 /** From here on light paper carries dark words with ease; a picture that is not light as a whole is not washed out further than that for them. */
-const LIGHT_WITH_EASE = 0.55;
+const LIGHT_WITH_EASE = 0.6;
 
 /** The least share of the theme's paper over these points that brings every one of them to the safe side; whole hundredths. */
 export function coverFor(points: readonly Rgb[], { page, close }: Pick<Theme, 'page' | 'close'>, dark: boolean, least = LIGHT_AT_LEAST): number {
@@ -213,6 +214,8 @@ export interface Covers {
   /** The words are light. */
   readonly dark: boolean;
   readonly inks: Readonly<Record<string, Rgb>>;
+  /** The states' colours for what is drawn and not read: a dot, an edge. */
+  readonly marks: Readonly<Record<string, Rgb>>;
   /** What the running text has at the worst place, against what it must have. */
   readonly contrast: number;
   /** As much of what is asked for (`Asked.through`) as shows: past it the words need their paper, and nothing changes any more. */
@@ -224,6 +227,7 @@ export const LEAST = 0.2;
 /** A picture lighter than this as a whole goes with dark words; what the eye takes for a middle tone does not. */
 const LIGHT_ABOVE = 0.4;
 const BLACK: Rgb = [0, 0, 0];
+const WHITE: Rgb = [255, 255, 255];
 
 /** What the person set: how much shows through the sheet, and what lies over the whole picture (`prefs.ts`, `Backing`). */
 export interface Asked {
@@ -252,9 +256,13 @@ function coversOf(measured: Extremes, picture: Size, placed: Placed, view: Size,
     darkest = Math.min(darkest, light);
     lightest = Math.max(lightest, light);
   }
-  const inks = Object.fromEntries(Object.entries(theme.inks).map(([name, ink]) => [name, inkOn(ink, theme.strongest, [darkest, lightest])]));
+  // A state's colour goes towards white itself, and has more of its hue left there than on the way to the words' own.
+  const states = Object.entries(theme.inks).filter(([name]) => !name.startsWith('fg'));
+  const [quiet, far] = [Object.entries(theme.inks).filter(([name]) => name.startsWith('fg')), dark ? WHITE : theme.strongest];
+  const set = (inks: readonly (readonly [string, Rgb])[], towards: Rgb, ratio = READABLE) => Object.fromEntries(inks.map(([name, ink]) => [name, inkOn(ink, towards, [darkest, lightest], ratio)]));
+  const inks = { ...set(quiet, theme.strongest), ...set(states, far) };
   const read = pages.map((back) => laid(theme.close, back));
-  return { window, dark, inks, contrast: contrast(theme.strongest, worstOf(read, theme.strongest)), most: Math.min(1, (1 - least) / (1 - LEAST)) };
+  return { window, dark, inks, marks: set(states, far, SEEN), contrast: contrast(theme.strongest, worstOf(read, theme.strongest)), most: Math.min(1, (1 - least) / (1 - LEAST)) };
 }
 
 /** The darkest or the lightest points of all of the picture, as they lie under the sheet. */

@@ -15,7 +15,7 @@
 /* That it loads, or waits for the person, stands at the end, in room of its own: the address never moves for it. */
 .addr .dot { position: absolute; top: 0; bottom: 0; right: 12px; width: 6px; height: 6px; margin: auto 0; }
 .addr .dot.running { right: 10px; width: 10px; height: 10px; border-width: 1.5px; animation: turn 0.8s steps(16) infinite, late 1ms linear 150ms backwards; }
-.addr.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.addr.on { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .addr input { flex: 1; min-width: 0; height: 100%; padding: 0 28px 0 12px; border: 0; border-radius: inherit; background: transparent; font-family: var(--mono); font-size: 12px; }
 .addr input:focus { outline: none; }
 .addr input::placeholder { font-family: var(--font); }
@@ -29,13 +29,13 @@
 .bstage.own { flex: 1 1 0; aspect-ratio: auto; }
 .bstage::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--edge); pointer-events: none; transition: box-shadow var(--t-open) linear; }
 /* The person has the pages: the same ring as a terminal they took over. */
-.bstage.held::after { box-shadow: inset 0 0 0 2px var(--wait); }
+.bstage.held::after { box-shadow: inset 0 0 0 2px var(--wait-mark); }
 .bstage canvas { position: absolute; top: 0; opacity: 0; transition: opacity var(--t-press) linear; }
 .bstage canvas.there { opacity: 1; }
 /* The keys go here; it stands where the last press was, for an input method's list to come up beside it. */
 .bstage textarea { position: absolute; left: 0; top: 0; width: 1px; height: 18px; padding: 0; border: 0; resize: none; opacity: 0; pointer-events: none; white-space: pre; overflow: hidden; }
 .bstage:has(textarea:focus-visible)::after { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg-3) 55%, transparent); }
-.bstage.held:has(textarea:focus-visible)::after { box-shadow: inset 0 0 0 2px var(--wait); }
+.bstage.held:has(textarea:focus-visible)::after { box-shadow: inset 0 0 0 2px var(--wait-mark); }
 .bwait { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .browser .tveil.whole { background: var(--mat-sheet); }
 .browser .tveil.whole .tconfirm { justify-items: center; text-align: center; box-shadow: none; background: transparent; }
@@ -50,14 +50,14 @@
 /* It goes with what it drags: told a few times a frame, each place is only joined to the next. */
 .bhand.drags .across, .bhand.drags .along { transition: transform var(--t-press) linear; }
 .bhand svg { position: absolute; left: -2px; top: -2px; width: 20px; height: 20px; overflow: visible; transform-origin: 2px 2px; transition: transform var(--t-press) var(--ease-out), opacity var(--t-slide) linear; }
-.bhand path { fill: var(--accent); stroke: var(--on-fg); stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; }
+.bhand path { fill: var(--accent-mark); stroke: var(--on-fg); stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; }
 .bhand.down svg { transform: scale(0.86); }
 .bhand.rests svg { opacity: 0.55; }
-.bhand .on { position: absolute; border-radius: var(--r-chip); box-shadow: 0 0 0 2px var(--accent); animation: bhand-in var(--t-press) linear; }
-.bhand .ring { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--accent); animation: bhand-ring 450ms var(--ease-out) both; }
+.bhand .on { position: absolute; border-radius: var(--r-chip); box-shadow: 0 0 0 2px var(--accent-mark); animation: bhand-in var(--t-press) linear; }
+.bhand .ring { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--accent-mark); animation: bhand-ring 450ms var(--ease-out) both; }
 /* No larger than a point: the words stand to its left or right, under or over it. */
 .bhand .tip { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-.bhand .does { position: absolute; width: max-content; height: 20px; padding: 0 8px; overflow: hidden; border-radius: var(--r-chip); background: var(--accent); color: var(--on-fg); font-size: 12px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; animation: bhand-in var(--t-press) linear calc(var(--glide) * 0.5) backwards; }
+.bhand .does { position: absolute; width: max-content; height: 20px; padding: 0 8px; overflow: hidden; border-radius: var(--r-chip); background: var(--accent-mark); color: var(--on-fg); font-size: 12px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; animation: bhand-in var(--t-press) linear calc(var(--glide) * 0.5) backwards; }
 .bhand .does b { margin-right: 6px; font-weight: 600; }
 @keyframes bhand-in { from { opacity: 0; } }
 @keyframes bhand-ring { from { opacity: 0; transform: scale(0.3); } 20% { opacity: 1; } to { opacity: 0; transform: none; } }
@@ -68,8 +68,8 @@
 /* An element chosen for the conversation: over the picture, which gets neither the pointer nor the click. */
 .bpick { position: absolute; z-index: 2; top: 0; overflow: hidden; cursor: crosshair; }
 .bpick.taking { cursor: progress; }
-.bpick .spot { position: absolute; border-radius: var(--r-hair); box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); pointer-events: none; }
-.bpick .size { position: absolute; height: 20px; padding: 0 8px; border-radius: var(--r-chip); background: var(--accent); color: var(--on-fg); font-family: var(--mono); font-size: 11px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.bpick .spot { position: absolute; border-radius: var(--r-hair); box-shadow: inset 0 0 0 2px var(--accent-mark); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); pointer-events: none; }
+.bpick .size { position: absolute; height: 20px; padding: 0 8px; border-radius: var(--r-chip); background: var(--accent-mark); color: var(--on-fg); font-family: var(--mono); font-size: 11px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 .bpick .size b { margin-left: 4px; font-weight: 600; }
 .bbar .icon[aria-pressed="true"] { background: var(--hover-strong); color: var(--accent); }
 
@@ -124,7 +124,7 @@
 .bstart { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: max(24px, 14cqh) 12px 12px; }
 .bstart > * { flex: none; }
 .bsearch { display: flex; align-items: center; gap: 12px; width: min(520px, 100%); height: 44px; padding: 0 8px 0 16px; border-radius: var(--r-pill); background: var(--sunk); }
-.bsearch:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.bsearch:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .bsearch > svg, .bsearch > .spin { width: 16px; height: 16px; color: var(--fg-3); flex: none; }
 .bsearch input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; font-size: 14px; }
 .bsearch input:focus { outline: none; }

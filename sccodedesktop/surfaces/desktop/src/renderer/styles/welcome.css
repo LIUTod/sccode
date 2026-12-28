@@ -50,7 +50,7 @@
 .w-page { min-height: 100%; display: flex; flex-direction: column; gap: 12px; }
 .w-page h4 { margin: 0; min-height: var(--h-m); display: flex; align-items: center; font-size: 14px; font-weight: 600; }
 .w-drop { flex: 1; min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin: 0 -4px; padding: 16px; border-radius: var(--r-well); font-size: 14px; line-height: 20px; text-align: center; transition: background var(--t-press) linear, box-shadow var(--t-press) linear; }
-.w-drop[data-over] { background: color-mix(in srgb, var(--accent-wash) calc(10% * var(--wash)), transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.w-drop[data-over] { background: color-mix(in srgb, var(--accent-wash) calc(10% * var(--wash)), transparent); box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .w-drop > * { pointer-events: none; max-width: 100%; }
 .w-drop > svg { width: 24px; height: 24px; margin-bottom: 8px; color: var(--fg-3); }
 .w-drop small { font-size: 12px; line-height: 16px; color: var(--fg-3); }

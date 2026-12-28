@@ -43,7 +43,7 @@ describe('the themes as numbers', () => {
       const cards = [...settings.matchAll(/--mat-card: ([^;]+);/g)].map((match) => match[1]!);
       expect(cards).toEqual(['var(--lift)', 'transparent']);
       const sunk = tint(value('--sunk', words === 'light' ? 0 : dark));
-      const red = Number(/data-wall\] \.key-said \.warn \{ background: color-mix\(in srgb, var\(--bad\) (\d+)%/.exec(side)![1]) / 100;
+      const red = Number(/data-wall\] \.key-said \.warn \{ background: color-mix\(in srgb, var\(--bad-mark\) (\d+)%/.exec(side)![1]) / 100;
       const inks: Readonly<Record<string, Rgb>> = { ...covers.inks, fg: its.strongest };
       const read = (ink: string, back: Rgb): number => contrast(inks[ink]!, mix(its.close.colour, back, its.close.share));
       for (const picture of new Set(Array.from({ length: 10 }, (_, at) => paint(at)))) {
@@ -51,7 +51,7 @@ describe('the themes as numbers', () => {
         const card = words === 'dark' ? paper : mix(its.lift.colour, paper, its.lift.share);
         for (const ground of [paper, card]) {
           for (const ink of Object.keys(inks)) expect(read(ink, mix(sunk.colour, ground, sunk.share)), `${ink} in a well`).toBeGreaterThanOrEqual(READABLE - 0.02);
-          for (const ink of ['fg', 'fg-2'] as const) expect(read(ink, mix(inks['bad']!, ground, red)), `${ink} on a danger`).toBeGreaterThanOrEqual(READABLE - 0.02);
+          for (const ink of ['fg', 'fg-2'] as const) expect(read(ink, mix(covers.marks['bad']!, ground, red)), `${ink} on a danger`).toBeGreaterThanOrEqual(READABLE - 0.02);
         }
       }
     });

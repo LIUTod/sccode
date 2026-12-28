@@ -6,8 +6,8 @@
 .goal-squares > i.on { background: none; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
 .goal-squares > i.said, .goal-rounds i.said { --ink: 18%; }
 .goal-squares > i.did, .goal-rounds i.did { --ink: 72%; }
-.goal-squares > i.bad, .goal-rounds i.bad { background: var(--bad); }
-.goal-squares > i.live, .goal-rounds i.live { background: var(--accent); }
+.goal-squares > i.bad, .goal-rounds i.bad { background: var(--bad-mark); }
+.goal-squares > i.live, .goal-rounds i.live { background: var(--accent-mark); }
 
 /* 寫目標時，字下面的一行：字從輸入的字那一列起 */
 .goal-line { display: flex; align-items: baseline; gap: 0 16px; min-height: var(--h-s); margin: 4px 16px; font-size: 12px; line-height: 28px; color: var(--fg-3); white-space: nowrap; }
@@ -21,7 +21,7 @@
 .goal-limit > input { field-sizing: content; min-width: 20px; max-width: 96px; height: 20px; margin: 0; padding: 0 4px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--fg); font: inherit; font-weight: 500; line-height: 20px; font-variant-numeric: tabular-nums; }
 .goal-limit > input::placeholder { color: var(--fg-2); font-weight: 400; opacity: 1; }
 .goal-limit > input:hover { background: var(--hover); }
-.goal-limit > input:focus { outline: none; background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.goal-limit > input:focus { outline: none; background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .goal-limit > input[aria-invalid="true"] { color: var(--bad); }
 .goal-limit > .none { visibility: hidden; }
 .goal-alone { flex: none; margin-left: auto; display: flex; align-items: baseline; gap: 8px; }

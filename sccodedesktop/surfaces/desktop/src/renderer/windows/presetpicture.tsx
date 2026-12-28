@@ -38,7 +38,7 @@ function paint(canvas: HTMLCanvasElement, solid: Solid, from: Turned): void {
   const [w, h] = [Math.round(wide * dots), Math.round(high * dots)];
   if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
   const css = getComputedStyle(canvas);
-  const [ground, ink, light] = ['--mat-page', '--fg', '--accent'].map((name) => numbers(css.getPropertyValue(name).trim())) as unknown as readonly [Colour, Colour, Colour];
+  const [ground, ink, light] = ['--mat-page', '--fg', '--accent-mark'].map((name) => numbers(css.getPropertyValue(name).trim())) as unknown as readonly [Colour, Colour, Colour];
   const see = seenFrom(from, solid, wide, high);
   pen.setTransform(dots, 0, 0, dots, 0, 0);
   pen.clearRect(0, 0, wide, high);

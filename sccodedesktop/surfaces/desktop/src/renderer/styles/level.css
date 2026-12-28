@@ -3,14 +3,14 @@
 :is(.level-box, .ctx-kinds) { --ground: color-mix(in srgb, var(--fg) 7%, var(--mat-sheet)); }
 .of-system { --of: var(--fg); }
 .of-tools { --of: var(--fg-2); }
-.of-talk { --of: var(--accent); }
+.of-talk { --of: var(--accent-mark); }
 .of-known { --of: var(--fg-3); }
 .of-files { --of: color-mix(in srgb, var(--fg-3) 45%, var(--ground)); }
 
 /* 小而圓的一個，在工具行百分比前面。比圖標大一圈，上下各讓一點：字在它下面時，和別的工具的字同一行。水面高低只動 translate，數字變時才動 */
 .level-dot { position: relative; display: block; flex: none; width: 18px; height: 18px; margin-block: -1px; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--fg) 12%, transparent); contain: strict; }
 .level-dot i { position: absolute; left: -50%; top: 100%; width: 200%; height: 200%; background: color-mix(in srgb, var(--fg) 42%, transparent); translate: 0 calc(var(--of) * -50%); transition: translate 900ms var(--ease-out); }
-.level-dot.warn i { background: var(--wait); }
+.level-dot.warn i { background: var(--wait-mark); }
 
 /* 整個窗口：每類從左邊鋪到自己的末端，前面的在上；最後一類的前沿是兩道波，豎著走 */
 .level-whole { position: relative; height: 114px; }
@@ -24,11 +24,11 @@
 .level-box b { --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 90' preserveAspectRatio='none'%3E%3Cpath d='M0 0H5C10.3 16.4 10.3 28.6 5 45S-.3 73.6 5 90H0Z'/%3E%3C/svg%3E"); position: absolute; left: calc(100% - 5px); top: -90px; width: 10px; height: 180px; background: color-mix(in srgb, var(--of) var(--lit, 100%), var(--ground)); -webkit-mask: var(--wave) 0 0 / 10px 90px repeat-y; mask: var(--wave) 0 0 / 10px 90px repeat-y; animation: level-rolls 4.8s steps(96) infinite paused; }
 .level-box b:first-child { margin-left: 2px; -webkit-mask-position-y: 34px; mask-position: 0 34px; opacity: 0.45; animation-duration: 7.2s; animation-timing-function: steps(144); }
 .level-whole.flows .level-box b { animation-play-state: running; }
-.level-whole.warn .level-box b:first-child { background: var(--wait); }
+.level-whole.warn .level-box b:first-child { background: var(--wait-mark); }
 @keyframes level-rolls { to { translate: 0 90px; } }
 .level-mark { position: absolute; left: calc(var(--mark) * 100%); top: -4px; height: 112px; width: 1.5px; translate: -50%; border-radius: var(--r-hair); background: var(--fg-2); pointer-events: none; }
 .level-said { position: absolute; left: 0; right: calc(100% - var(--mark) * 100% + 8px); bottom: 4px; font-size: 12px; line-height: 16px; color: var(--fg-3); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.level-whole.warn .level-mark { background: var(--wait); }
+.level-whole.warn .level-mark { background: var(--wait-mark); }
 .level-whole.warn .level-said { color: var(--wait); }
 @media (prefers-reduced-motion: reduce) { .level-dot i, .level-box > i, .level-box > i::before { transition: none; } .level-box b { animation: none; } }
 @media (forced-colors: active) { :is(.level-dot, .level-box, .ctx-kinds .sw, .level-mark) { forced-color-adjust: none; } }
@@ -88,7 +88,7 @@
 .ctx-course li { position: relative; }
 .ctx-course button { display: grid; grid-template-rows: minmax(0, 1fr) 18px; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--r-chip); background: none; color: var(--fg-3); font: inherit; }
 .ctx-course button:active { transform: none; }
-.ctx-course button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ctx-course button:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: -2px; }
 .ctx-course button > span { display: flex; align-items: flex-end; min-height: 0; padding: 0 10%; }
 .ctx-course button i { width: 100%; min-height: 1px; border-radius: var(--r-hair) var(--r-hair) 0 0; background: var(--fg-3); opacity: 0.55; }
 .ctx-course button[aria-current="true"] i, .ctx-course button:is(:hover, :focus-visible) i { opacity: 1; }

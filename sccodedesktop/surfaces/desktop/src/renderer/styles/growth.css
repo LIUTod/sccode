@@ -47,7 +47,7 @@ button.g-said, .g-turn { border-radius: var(--r-chip); }
 .g-trial > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h-s); }
 .g-trial > header > .btn { flex: none; background: var(--hover-strong); }
 .g-on { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; font-size: 13px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.g-on::before { content: ""; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.g-on::before { content: ""; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-mark); }
 .g-on > small { font-size: 12px; font-weight: 400; color: var(--fg-3); }
 .g-what { display: grid; justify-items: start; gap: 4px; min-width: 0; }
 .g-what > .g-lines { width: 100%; font-size: 14px; font-weight: 500; }
@@ -62,7 +62,7 @@ button.g-said, .g-turn { border-radius: var(--r-chip); }
 .g-turns > * { display: grid; place-items: center; width: 100%; height: 20px; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent; }
 .g-turns > *::before { content: ""; width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--fg-3); opacity: 0.6; }
 .g-turns > .ok::before { background: var(--fg-3); box-shadow: none; opacity: 1; }
-.g-turns > button::before { width: 10px; height: 10px; background: var(--bad); box-shadow: none; opacity: 1; }
+.g-turns > button::before { width: 10px; height: 10px; background: var(--bad-mark); box-shadow: none; opacity: 1; }
 .g-turns > button:hover { background: var(--hover-strong); }
 
 /* What the next change comes from: a dot for each thing said */
@@ -94,8 +94,8 @@ button.g-said, .g-turn { border-radius: var(--r-chip); }
 .g-node { width: 5px; height: 5px; margin: 8px 2px 0; border-radius: 50%; background: var(--fg-3); }
 .weighs > .g-node, .g-step[data-kind="began"] > .g-node { width: 9px; height: 9px; margin: 6px 0 0; background: var(--fg-2); }
 .g-step.back > .g-node { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
-.g-step[data-live] > .g-node { background: var(--accent); }
-.g-step[data-kind="stopped"] > .g-node { background: var(--wait); }
+.g-step[data-live] > .g-node { background: var(--accent-mark); }
+.g-step[data-kind="stopped"] > .g-node { background: var(--wait-mark); }
 .g-step[data-kind="began"] > .g-node { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
 
 .g-body { min-width: 0; display: grid; }

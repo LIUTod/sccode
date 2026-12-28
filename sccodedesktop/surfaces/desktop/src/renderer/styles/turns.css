@@ -45,7 +45,7 @@
 .turns-knob:active { transform: none; cursor: grabbing; }
 /* 抓得到的地方是整行 */
 .turns-knob::before { content: ''; position: absolute; inset: -12px -120px -12px -8px; }
-.turns-knob:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.turns-knob:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 3px; }
 .turns-now b { flex: none; font-size: 13px; font-weight: 600; }
 .turns-now small { min-width: 0; font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 要走的：變淡，線是空的 */
