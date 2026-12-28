@@ -4,11 +4,12 @@
  * what floats over words is solid; and without a wallpaper nothing of it is there.
  */
 
+import { bench as going } from '../bench.ts';
 import { bridge } from '../bridge.ts';
 import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
-import { actions, BENCH, getState } from '../store.ts';
+import { actions, BENCH, getState, setSettings } from '../store.ts';
 import { approveAll, armed, atEnd, chat, keyIn, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -71,6 +72,15 @@ const onPaper = (): boolean => {
   return bare.length === 0;
 };
 const close = (a: number, b: number, by = 1): boolean => Math.abs(a - b) <= by;
+/** As on a computer without git, until what it gives is called. */
+function withoutGit(): () => void {
+  const { ask } = actions;
+  actions.ask = async (request) => {
+    const answer = await ask(request);
+    return 'computer' in answer ? { ...answer, computer: { ...answer.computer, git: false } } : answer;
+  };
+  return () => void (actions.ask = ask);
+}
 
 export const walk: AreaWalk = {
   titles: {
@@ -79,6 +89,9 @@ export const walk: AreaWalk = {
     'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-beside': '小窗在旁邊：底跟著對話走，小窗是實的', 'wall-solid': '小窗是實的',
     'wall-docked': '停靠到右側', 'wall-dock-same': '側欄是同一個份量', 'wall-queue': '排隊的話從輸入框上沿長出來', 'wall-queue-same': '它和輸入框是同一個份量', 'wall-turns': '長會話，左邊是輪次', 'wall-bench': '工作台', 'wall-bench-light': '淺色', 'wall-boxes': '每塊和底部的輸入條是同一個份量',
     'wall-bench-waits': '工作台上等批准的危險命令', 'wall-one-layer': '展開的那一行在深色裡不再多鋪一層底，紅底不超過 8%', 'wall-bench-waits-light': '淺色',
+    'wall-alone': '單個會話的台子，電腦上沒有 git', 'wall-alone-light': '淺色', 'wall-alone-there': '返回鍵和沒有 git 的那一行都在',
+    'wall-loading': '工作台還在載入', 'wall-loading-there': '寫着載入中', 'wall-first': '沒有可用的模型：首次打開的頁面', 'wall-first-light': '淺色', 'wall-first-narrow': '寬 640', 'wall-first-low': '高 680：字最多、最矮的時候', 'wall-first-level': '左右兩塊一樣高、同一條上沿',
+    'wall-broken': '一頁畫不出來', 'wall-broken-light': '淺色', 'wall-broken-there': '寫明了，能重新顯示',
     'wall-none': '沒有壁紙：和原來一樣', 'wall-none-solid': '輸入框是實的，頁面有自己的底，對話沒有另外的底', 'wall-shown': '壁紙出來了',
   },
   async run({ step, failed }) {
@@ -180,6 +193,59 @@ export const walk: AreaWalk = {
     await step('wall-bench-waits', [words, ['wall-one-layer', () => paperOf(`${waits}[data-open]`) === 0 && close(paperOf(`${waits}[data-open] .warn`), 0.08, 0.005)]]);
     await hang('light', 'mist');
     await step('wall-bench-waits-light', [words]);
+
+    // What stands on the page itself, around the boxes.
+    const git = withoutGit();
+    actions.activate(reading);
+    await until(() => !present('.bench'), 3000);
+    actions.activate(BENCH);
+    await until(() => present(`${waits}[data-open] [data-act="look"]`) && present('.bench-lacks'), 8000);
+    click(`${waits}[data-open] [data-act="look"]`);
+    await until(() => present('.b-back'), 3000);
+    const alone = [words, ['wall-alone-there', () => present('.b-back') && present('.bench-lacks')]] as const;
+    await step('wall-alone-light', alone);
+    await hang('dark');
+    document.querySelector('.bench-lacks')!.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await pause(300);
+    await step('wall-alone', alone);
+    click('.b-back');
+    git();
+    going.set({ known: false });
+    await until(() => present('.slow'), 3000);
+    await pause(900);
+    await step('wall-loading', [words, ['wall-loading-there', () => present('.slow')]]);
+    going.set({ known: true });
+    await until(() => present('.bench'), 3000);
+
+    // The model was taken away since: the page of the first run is there again, and the wallpaper stays.
+    const had = getState().settings!;
+    setSettings({ ...had, problem: 'say which model services to use' });
+    await until(() => present('.welcome'), 4000);
+    await pause(500);
+    const first = [words, ['wall-first-level', () => ((side, sheet) => close(side.top, sheet.top) && close(side.bottom, sheet.bottom))(rect('.w-side'), rect('.w-sheet'))]] as const;
+    await step('wall-first', first);
+    await hang('light');
+    await step('wall-first-light', first);
+    // The least height that has the mark and all of the words.
+    await sizeTo(1000, 680);
+    await step('wall-first-low', first);
+    await sizeTo(640);
+    await step('wall-first-narrow', [words]);
+    await sizeTo(1280);
+    setSettings(had);
+    await until(() => present('.bench'), 4000);
+
+    // Read by the workbench alone: the frame around it goes on.
+    const { together } = going.get();
+    going.set({ together: undefined as never });
+    await until(() => present('.failure'), 3000);
+    const broken = [words, ['wall-broken-there', () => present('.failure .btn')]] as const;
+    await step('wall-broken-light', broken);
+    await hang('dark');
+    await step('wall-broken', broken);
+    going.set({ together });
+    click('.failure .btn');
+    await until(() => present('.bench'), 4000);
     actions.activate(reading);
     await until(() => present('.capsule.danger .ask .warn'), 4000);
     await armed();

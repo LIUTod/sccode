@@ -23,6 +23,7 @@
 /* Said only when it takes a while: most of the time the list is there before this shows. */
 .slow { justify-self: center; align-self: center; color: var(--fg-3); font-size: 13px; animation: slow var(--t-slide) linear 600ms backwards; }
 @keyframes slow { from { opacity: 0; } }
+:root[data-wall] .slow { padding: 4px 12px; border-radius: var(--r-pill); background: var(--mat-bare); }
 
 /* ---------- Opened over a row: its menu, a question before it is removed (floating.tsx) ---------- */
 /* 可能蓋在標題欄或標籤上，那裡一按就拖動窗口 */
