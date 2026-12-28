@@ -10,6 +10,7 @@ import { openTasks } from '../taskview.ts';
 import { localZone } from '../zones.ts';
 import { aligned } from './aligned.ts';
 import { pause, present, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
+import { evenField, FIELD_TITLE } from './oneframe.ts';
 import { fits, plain } from './sight.ts';
 import { keepNumbers } from './smooth.ts';
 
@@ -706,7 +707,7 @@ async function many(step: Walk['step']): Promise<void> {
   bench.set({ schedules: more });
   click('.task-past ~ .show-all');
   await until(() => all('[data-past]').length === 160, 3000);
-  await step('tasks-many', [['tasks-many-said', () => first === 12 && all('[data-schedule]').length === 160 && all('[data-past]').length === 160 && present('.panel .search')]]);
+  await step('tasks-many', [['tasks-many-said', () => first === 12 && all('[data-schedule]').length === 160 && all('[data-past]').length === 160 && present('.panel .search')], ['tasks-field', evenField]]);
   type('.panel .search', '任务 37');
   await until(() => all('[data-schedule]').length === 1, 3000);
   const found = named('任务 37') !== undefined;
@@ -969,7 +970,7 @@ export const walk: AreaWalk = {
     'form-made-late': '補做時限是選的 3 小時',
     'form-made-where': '從工作台建的，在最近用的那個項目裡',
     'form-made-draft': '創建之後，留著的草稿清掉了',
-    'tasks-many': '一百六十個任務',
+    'tasks-many': '一百六十個任務', 'tasks-field': FIELD_TITLE,
     'tasks-many-said': '清單全有；時間表先出十二個，按一下全部；有搜索框',
     'tasks-found': '按名字找；找不到時說出來',
     'tasks-found-said': '找到一個；沒有匹配時有一句話',

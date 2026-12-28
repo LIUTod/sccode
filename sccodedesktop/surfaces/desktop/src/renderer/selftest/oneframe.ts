@@ -63,6 +63,17 @@ const lined = (of: One): string => {
   const drawn = of === 'sessions' ? getComputedStyle(seen('.ses')[0]!, '::before') : getComputedStyle(seen(SIDE[of][0])[0]!);
   return drawn.maskImage === 'none' ? drawn.boxShadow : 'cut';
 };
+/** What looks through the list in front is as high as in every other window, its magnifier in the same place. */
+export const FIELD_TITLE = '搜索框和別的窗口的同高，放大鏡在同一處';
+export function evenField(): boolean {
+  const field = seen('.find-field')[0];
+  const icon = field?.querySelector('svg');
+  if (field === undefined || icon === null || icon === undefined) return false;
+  const [box, at] = [field.getBoundingClientRect(), icon.getBoundingClientRect()];
+  const even = Math.abs(box.height - 32) < 0.6 && Math.abs(at.left - box.left - 12) < 0.6 && Math.abs(at.top + at.height / 2 - box.top - box.height / 2) < 1;
+  if (!even) console.warn(`the field is ${String(box.width)} by ${String(box.height)}, its magnifier at ${String(at.left - box.left)}, ${String(at.top - box.top)}`);
+  return even;
+}
 const alike = (...these: readonly string[]): boolean => new Set(these).size === 1 && !these.includes('none');
 
 export async function sameFrame(step: Walk['step']): Promise<void> {

@@ -5,6 +5,7 @@ import { setPrefs } from '../prefs.ts';
 import { askRequest } from '../requests.ts';
 import { aligned } from './aligned.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { evenField, FIELD_TITLE } from './oneframe.ts';
 import { keepNumbers } from './smooth.ts';
 import { approveAll, atEnd, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, whole, type AreaWalk, type Walk } from './kit.ts';
 
@@ -637,6 +638,7 @@ export const walk: AreaWalk = {
     'changes-redone': '撤銷的撤銷：對話和文件都回來了',
     'redone-turn': '第二輪回到對話裡',
     'files-tree': '「文件」窗：項目的文件樹，按需展開',
+    'files-field': FIELD_TITLE,
     'files-folders-first': '文件夾在前',
     'files-ignored': '.gitignore 忽略的不列出',
     'files-mark-in': '合着的文件夾裡有本會話改過的文件：空心點',
@@ -1109,6 +1111,7 @@ export const walk: AreaWalk = {
     inTree('src')?.click();
     await until(() => inTree('auth') !== undefined, 3000);
     await step('files-tree', [
+      ['files-field', evenField],
       ['files-folders-first', () => all('.tree-row .nm').map((one) => one.textContent).indexOf('src') < all('.tree-row .nm').map((one) => one.textContent).indexOf('package.json')],
       ['files-ignored', () => inTree('node_modules') === undefined && inTree('notes.local') === undefined],
       ['files-mark-in', () => inTree('auth')?.querySelector('.mod.in') !== null],

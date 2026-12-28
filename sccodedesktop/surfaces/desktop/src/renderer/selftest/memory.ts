@@ -11,6 +11,7 @@ import { actions, BENCH, getState } from '../store.ts';
 import { openSessions } from '../sessionsview.ts';
 import { aligned } from './aligned.ts';
 import { approveAll, pause, present, press, running, setField, until, sizeTo, type AreaWalk } from './kit.ts';
+import { evenField, FIELD_TITLE } from './oneframe.ts';
 import { plain } from './sight.ts';
 
 const seen = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)].filter((one) => one.getClientRects().length > 0);
@@ -85,7 +86,7 @@ export const walk: AreaWalk = {
     'upkeep-failing': '記不成時，頁頂寫著從什麼時候起、為什麼，旁邊能換模型；記得成就沒有這一行',
     'upkeep-retired': '已停用的筆記自成一頁，不能改，頁邊是原話和來自哪個會話',
     'memory-search': '搜索：每一處的都找，各在自己的名字下面；字標出來',
-    'search-marks': '只剩有這個字的，字標亮；左邊沒有一項選中，輸入框還有焦點', 'search-leaves': '選左邊一項，搜索就清掉',
+    'memory-field': FIELD_TITLE, 'search-marks': '只剩有這個字的，字標亮；左邊沒有一項選中，輸入框還有焦點', 'search-leaves': '選左邊一項，搜索就清掉',
     'memory-search-none': '搜不到：說沒有，可以清除條件',
     'search-none': '一句話和一個按鈕',
     'memory-tidied': '整理結果：合併、移動、停用，各是哪幾條',
@@ -319,7 +320,7 @@ export const walk: AreaWalk = {
 
     setField('.mem-find .search', 'pnpm');
     await until(() => present('.mem-note mark'), 3000);
-    await step('memory-search', [['search-marks', () => rows().length > 0 && rows().every((row) => row.querySelector('mark') !== null) && !present('.panel [aria-selected="true"]') && seen('.mem-page .part').length > 0]]);
+    await step('memory-search', [['search-marks', () => rows().length > 0 && rows().every((row) => row.querySelector('mark') !== null) && !present('.panel [aria-selected="true"]') && seen('.mem-page .part').length > 0], ['memory-field', evenField]]);
     setField('.mem-find .search', '没有这个词');
     await until(() => present('.page-none'), 3000);
     await step('memory-search-none', [['search-none', () => text('.page-none').includes('没有匹配的笔记') && seen('.page-none button').length === 1 && rows().length === 0]]);
