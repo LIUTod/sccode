@@ -601,10 +601,25 @@ interface Shown extends Pick<SessionState, 'id' | 'project' | 'running' | 'membe
   readonly begun: boolean;
   /** What its members are at (`tasksAtWork`). */
   readonly tasks: string;
+  /** Of the members that keep their place, those that are being read (`crewsRead`). */
+  readonly read: string;
 }
 
 /** The members of a turn given tasks together that were not all waited for. */
 const crewsThatGoOn = ofTurn((turn) => turn.items.flatMap((item) => (item.kind === 'work' ? [...crewsIn(item.calls).values()].filter(goesOn) : [])));
+
+/** What the keyboard is on, and where a selection begins and ends. */
+function heldNow(): readonly (Node | null)[] {
+  const selection = document.getSelection();
+  return [document.activeElement, ...(selection === null || selection.isCollapsed ? [] : [selection.anchorNode, selection.focusNode])];
+}
+/** Of the members that keep their place on the page, those that are being read, by the first call of each: the branch of one is open, or the keyboard or a selection is among them. They keep it until that is over. */
+function crewsRead(column: HTMLElement | null): string {
+  const rows = [...(column?.querySelectorAll<HTMLElement>('.crew-on') ?? [])];
+  if (rows.length === 0) return '';
+  const held = heldNow();
+  return rows.flatMap((row) => (row.querySelector('.branch-line[aria-expanded="true"]') !== null || held.some((one) => one !== null && row.contains(one)) ? [row.querySelector<HTMLElement>('.crew')?.dataset['crew'] ?? ''] : [])).join('\n');
+}
 
 /** Around the turns of its own, but for the last. */
 const aroundOf = ({ id, project, member }: Shown): Around => ({ session: id, project, prefix: '', still: member !== undefined, member: member !== undefined, last: false, stands: undefined, on: '' });
@@ -658,9 +673,10 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   entries.push(...(asides.get(0) ?? []).map(asideRow));
   const around = aroundOf(session);
   const given = givenBy(around);
+  const read = session.read.split('\n');
   for (const [n, turn] of turns.entries()) {
     const at = entries.length;
-    const on = crewsThatGoOn(turn).flatMap((crew) => (turn === last || stillAt(crew, session.tasks) ? [crew[0]!.id] : [])).join('\n');
+    const on = crewsThatGoOn(turn).flatMap((crew) => (turn === last || stillAt(crew, session.tasks) || read.includes(crew[0]!.id) ? [crew[0]!.id] : [])).join('\n');
     const its = turn === last || on !== '' || stands.has(turn.n) ? { ...around, on, stands: turn.state === 'running' ? undefined : ending && turn === last ? 'ends' as const : stands.has(turn.n) ? 'stays' as const : undefined, last: turn === last && !session.running } : around;
     entries.push(...personsOf(rowsOfTurn(turn, its, its === around ? given : givenBy(its), changed.get(turn.n), asides.get(turn.n)), turns, n));
     // The row where the turn begins, for going to it (`place.ts`).
@@ -783,7 +799,7 @@ function standOf(box: HTMLElement, following: boolean): Stand {
 }
 
 /** A session by its record alone, with nothing under way in it. */
-const resting = (id: string, project: string, lines: readonly Line[]): Shown => ({ id, project, running: false, begun: false, member: undefined, carried: undefined, lines, spoken: NONE_SPOKEN, unsaved: undefined, model: '', tasks: tasksAtWork(getState().members[id]?.members) });
+const resting = (id: string, project: string, lines: readonly Line[]): Shown => ({ id, project, running: false, begun: false, member: undefined, carried: undefined, lines, spoken: NONE_SPOKEN, unsaved: undefined, model: '', tasks: tasksAtWork(getState().members[id]?.members), read: '' });
 // The rows of a turn are kept with it: made as its record comes, there are none left to make when all of it is there.
 whileRead((id, project, lines) => {
   const session = resting(id, project, lines);
@@ -925,15 +941,17 @@ function Whole({ id }: { readonly id: string }) {
   // Ended while another was in view: there was nothing to keep in its place, but for someone who had gone up in it.
   useState(() => void (was?.following !== false && unfolded.delete(id)));
   const stands = unfolded.get(id) ?? NONE_STAND;
+  // As they are on the page now: what is drawn next must not take them away from under the eyes.
+  const crews = crewsRead(column.current);
 
   const entries = useMemo(() => {
     const { turns: read, undos, restores } = transcriptOf(lines);
     const turns = turnsNow(read, running, unsaved);
     const now = turns.at(-1);
     if (now?.state === 'running' && !stands.has(now.n)) unfolded.set(id, new Map([...stands, [now.n, 'ends']]));
-    const own = entriesOf({ id, project, running, begun, member, carried, lines, spoken, unsaved, model, tasks }, turns, undos, restores, speaking, asking, stands);
+    const own = entriesOf({ id, project, running, begun, member, carried, lines, spoken, unsaved, model, tasks, read: crews }, turns, undos, restores, speaking, asking, stands);
     return brought === undefined ? own : [...importedEntries(brought, reading, turns.length > 0 || carried !== undefined), ...own];
-  }, [id, project, running, begun, member, carried, lines, spoken, unsaved, model, tasks, speaking, asking, stands, brought, reading]);
+  }, [id, project, running, begun, member, carried, lines, spoken, unsaved, model, tasks, crews, speaking, asking, stands, brought, reading]);
 
   const { density } = usePrefs();
   const rows = useMemo(() => {
@@ -1146,12 +1164,11 @@ function Whole({ id }: { readonly id: string }) {
     }
     const heights = measuredIn(id);
     const gap = GAPS[getPrefs().density];
-    const selection = document.getSelection();
-    const held = [document.activeElement, ...(selection === null || selection.isCollapsed ? [] : [selection.anchorNode, selection.focusNode])];
+    const held = heldNow();
     /** The turn with its line where it will be: what goes for it, and how much shorter the turn is then; undefined where nothing of it is moved. */
     const put = (n: number): { readonly gone: ReadonlySet<string>; readonly less: number } | undefined => {
       const of = (all: readonly Entry[]): readonly Entry[] => all.filter((entry) => entry.of === n && entry.kind !== 'ended' && entry.key !== 'doing');
-      const [now, then] = [of(entries), of(entriesOf({ id, project, running, begun, member, carried, lines, spoken, unsaved, model, tasks }, turns, undos, restores, undefined, asking, new Map([...its].filter(([one]) => one !== n))))];
+      const [now, then] = [of(entries), of(entriesOf({ id, project, running, begun, member, carried, lines, spoken, unsaved, model, tasks, read: crews }, turns, undos, restores, undefined, asking, new Map([...its].filter(([one]) => one !== n))))];
       const without = (some: readonly Entry[], others: readonly Entry[]): readonly Entry[] => some.filter(({ key }) => !others.some((one) => one.key === key));
       const [gone, come] = [without(now, then), without(then, now)];
       const tall = (some: readonly Entry[]): number => some.reduce((sum, { key, guess }) => sum + (heights.get(key) ?? guess) + gap, 0);

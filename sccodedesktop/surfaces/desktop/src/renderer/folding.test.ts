@@ -682,4 +682,39 @@ describe('a turn that gave members their tasks', () => {
     expect(shown(place).slice(0, 3)).toEqual(['person', 'work course-row', 'agent']);
     page.root.removeChild(place);
   });
+
+  describe('and did not wait for them', () => {
+    const works = (name: string): object => came(name, `Member ${name} is working on it; you are told when it ends.`);
+    const stand = (session: string, web: 'working' | 'done' | 'failed'): Promise<void> =>
+      act(async () => void port.give({ notice: 'members', session, members: names.map((name) => ({ session: `s-${name}`, name, call: `m-${name}`, task: `Look at ${name}`, working: name === 'web' && web === 'working', steps: 4, tokens: 1, cached: 0, edited: [], lately: [], ...(name === 'web' && web === 'working' ? {} : { ended: name === 'web' ? web : 'done', last: `${name} said this` }) })) }));
+
+    it('keeps the branch that is read when the program\'s own turn tells of the last of them, until that is closed', async () => {
+      const place = await beside('read', {}, ...begins(1), ...thinks('Three parts.', 'I give them out.'), ...calls, ...names.map(works), ...says('Given to three.'), ends(1));
+      await stand('read', 'working');
+      await settled();
+      await press(place.querySelectorAll('.branch-line')[0]!);
+      await settled();
+      await stand('read', 'done');
+      for (const one of facts({ kind: 'turn-start', n: 2, after: 1, by: 'app' }, { kind: 'said', who: 'app', text: 'Member web: done, 4 steps.' })) await act(async () => void port.give({ session: 'read', notice: 'fact', line: one }));
+      await act(async () => void port.give({ session: 'read', notice: 'turn', running: true }));
+      await settled();
+      expect(place.querySelectorAll('.branch-line[aria-expanded="true"]')).toHaveLength(1);
+      await press(place.querySelector('.branch-line[aria-expanded="true"]')!);
+      for (const one of facts(...says('It is over.'), ends(2))) await act(async () => void port.give({ session: 'read', notice: 'fact', line: one }));
+      await act(async () => void port.give({ session: 'read', notice: 'turn', running: false }));
+      await settled();
+      expect(shown(place)).not.toContain('work crew-on');
+      page.root.removeChild(place);
+    });
+
+    it('says on its line of one that failed later what it says of one that was waited for', async () => {
+      const place = await beside('later', {}, ...begins(1), ...thinks('Three parts.', 'I give them out.'), ...calls, ...names.map(works), ...says('Given to three.'), ends(1), { kind: 'turn-start', n: 2, after: 1, by: 'app' }, { kind: 'said', who: 'app', text: 'Member web: failed, 4 steps.' }, ...says('It is over.'), ends(2));
+      await stand('later', 'failed');
+      await settled();
+      expect(place.querySelectorAll('.course-cell').map((cell) => (cell.getAttribute('class') ?? '').replace('course-cell ', ''))).toEqual(['ran', 'bad', 'ran']);
+      expect(place.querySelectorAll('.course-cell')[1]!.getAttribute('aria-label')).toContain('未完成');
+      expect(place.querySelector('.course-line')!.textContent).toContain('1 步失败');
+      page.root.removeChild(place);
+    });
+  });
 });

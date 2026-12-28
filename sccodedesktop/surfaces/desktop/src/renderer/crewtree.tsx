@@ -154,7 +154,7 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
   const going = running + inLine + waiting > 0;
   const longest = Math.max(0, ...limbs.map(({ branch }) => branch.took ?? 0));
   return (
-    <div className="crew" data-going={going ? '' : undefined}>
+    <div className="crew" data-crew={name} data-going={going ? '' : undefined}>
       <button type="button" className="crew-head on-line" aria-expanded={!shut} ref={shut ? holding(() => wordsOfCrew(calls)) : undefined} onClick={() => setShut(!shut)}>
         <Icon name="right" className="crew-chev" />
         <span className="ell">{t('{n} 个成员', { n: calls.length })}</span>
