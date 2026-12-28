@@ -5,6 +5,7 @@
  */
 
 import { bridge } from '../bridge.ts';
+import { reducedMotion } from '../motion.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, getState, questionsIn } from '../store.ts';
 import { armed, box, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
@@ -59,7 +60,8 @@ export const walk: AreaWalk = {
     await pause(900);
     const works = endless();
     await step('quiet-works', [
-      ['quiet-one-place', () => Object.keys(works).every((place) => place === 'turn-line') && (works['turn-line'] ?? 0) > 0],
+      // Where the computer asks for less movement nothing moves at all.
+      ['quiet-one-place', () => Object.keys(works).every((place) => place === 'turn-line') && (reducedMotion() || (works['turn-line'] ?? 0) > 0)],
       ['quiet-front', () => present('.tab.on > .dot.running') && getComputedStyle(document.querySelector('.tab.on > .dot.running')!).animationName === 'none'],
     ]);
     if (Object.keys(works).some((place) => place !== 'turn-line')) console.warn(`quiet: moves while it works: ${moves(works)}`);

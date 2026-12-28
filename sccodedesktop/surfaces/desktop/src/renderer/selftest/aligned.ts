@@ -75,9 +75,12 @@ function endGiven(one: Element, right: number): boolean {
 /** Scrolled out of what it scrolls in, by its middle: it is there and nobody sees it. A tab that is half out at the side stands beside nothing. */
 function away(one: Element, { top, bottom, left, right }: DOMRect): boolean {
   for (let at = one.parentElement; at !== null; at = at.parentElement) {
-    if (getComputedStyle(at).overflowY === 'visible') continue;
+    const { overflowY, textOverflow } = getComputedStyle(at);
+    if (overflowY === 'visible') continue;
     const box = at.getBoundingClientRect();
-    if ((top + bottom) / 2 < box.top || (top + bottom) / 2 > box.bottom || (left + right) / 2 < box.left || (left + right) / 2 > box.right) return true;
+    if ((top + bottom) / 2 < box.top || (top + bottom) / 2 > box.bottom) return true;
+    // Cut short with an ellipsis, what is left of them is seen, however little of the whole it is.
+    if (textOverflow === 'ellipsis' ? Math.min(right, box.right) - Math.max(left, box.left) < 2 : (left + right) / 2 < box.left || (left + right) / 2 > box.right) return true;
   }
   return false;
 }

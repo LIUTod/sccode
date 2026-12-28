@@ -213,7 +213,8 @@ export const walk: AreaWalk = {
     await step('stage-cells', [
       ['cells-hours', () => all('.st-hours time').length >= 2 && columns()],
       ['cells-now', () => upToNow(steps, '--accent') && upToNow(asks, '--wait-fill')],
-      ['cells-moves', () => walked > 0 && walked < 30],
+      // Drawn anew every five seconds they have gone ten at the most; a minute is as wide as the track, or less.
+      ['cells-moves', () => walked > 0 && walked < (reducedMotion() ? wide.width / 5 : 30)],
       ['cells-told', () => cellsSay(steps).every((said) => said.split('\n').length === 3 && /\d+:\d\d/.test(said)) && cellsSay(asks).at(-1)!.startsWith('待批准')],
       ['cells-record', () => agree],
       ['cells-from', () => began],

@@ -184,7 +184,10 @@ export const walk: AreaWalk = {
     const stands = (): string => [gone(), document.querySelector('.overview')!.scrollHeight, ...all('.st-box, .b-box').map((one) => one.getBoundingClientRect().top)].join(' ');
     const [resting, rested] = [gone(), stands()];
     click('.bar-call');
-    await until(() => present('.capsule.bar') && present('.bar .fn'), 3000);
+    await until(() => present('.capsule.bar'), 3000);
+    // The only one at work stands open, and is chosen: the list is behind its own key then.
+    if (!present('.bar .fn')) click('.bar [data-act="who"]');
+    await until(() => present('.bar .fn'), 3000);
     await pause(300);
     const [opened, list] = [stands(), paperOf('.bar .fn')];
     setField('.bar textarea', ['核对三处配置说明', '把两次重试的间隔改为 200 毫秒', '补一条测试', '跑完整套测试', '不要改动别的页面', '完成后写一句提交说明'].join('\n'));
