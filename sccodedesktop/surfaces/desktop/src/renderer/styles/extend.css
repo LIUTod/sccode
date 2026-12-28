@@ -33,9 +33,10 @@
 :is(.ext-row, .ext-root, .ext-gone) .text { min-width: 0; display: grid; }
 :is(.ext-row, .ext-root, .ext-gone) b { font-size: 13px; line-height: 18px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.ext-row, .ext-root, .ext-gone) small { font-size: 12px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ext-row small:has(> .ell) { display: flex; }
-.ext-row small > .ell { min-width: 0; }
-.ext-row small > .ell + .ell { flex-shrink: 9999; white-space: pre; }
+/* What comes after goes to the next line, which is not seen, where there is no room for a few letters of it. */
+.ext-row small:has(> .ell) { display: flex; flex-wrap: wrap; height: 16px; }
+.ext-row small > .ell { max-width: 100%; }
+.ext-row small > .ell + .ell { flex: 1 1 5ch; min-width: 0; white-space: pre; }
 .ext-row small.bad { color: var(--bad); }
 .ext-row small.wait { color: var(--wait); }
 .ext-row small.live { color: var(--accent); }

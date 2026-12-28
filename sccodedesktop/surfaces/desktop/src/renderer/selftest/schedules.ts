@@ -1076,6 +1076,8 @@ export const walk: AreaWalk = {
     // The hidden window has never had the focus: as one the person is at.
     window.dispatchEvent(new Event('focus'));
     await until(() => /检查拼写/.test(words('.notices')), BEAT);
+    // The list reads what became of it once it is told.
+    await until(() => /错过/.test(words(`[data-stand="needs"][data-schedule="${missed}"]`)), 3000);
     await step('cap-missed', [['cap-missed-said', () => /「检查拼写」未运行：已达到每日上限/.test(words('.notices')) && /错过/.test(words(`[data-stand="needs"][data-schedule="${missed}"]`))]]);
 
     setPrefs({ theme: 'light' });
