@@ -36,36 +36,36 @@
 .mini.movable { cursor: grab; touch-action: none; }
 .mini.held { cursor: grabbing; }
 .mini:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.mini-window { --fg: rgb(18 21 28); --fg-2: rgb(69 76 92); --fg-3: rgb(107 114 132); --frame-paper: 241 243 247; --plate-paper: 250 251 253; --page-paper: 255 255 255; --lift: rgb(255 255 255 / 0.55); --mini-shade: rgb(22 27 38 / 0.065); --mini-float: rgb(255 255 255 / 0.86); --mini-edge: rgb(22 27 38 / 0.12); }
-.mini-window[data-side="dark"] { --fg: rgb(241 243 248); --fg-2: rgb(195 200 212); --fg-3: rgb(146 153 170); --frame-paper: 28 30 37; --plate-paper: 32 35 43; --page-paper: 22 24 30; --lift: rgb(255 255 255 / 0.045); --mini-shade: rgb(255 255 255 / 0.08); --mini-float: rgb(44 47 57 / 0.86); --mini-edge: rgb(255 255 255 / 0.14); }
+.mini-window { --fg: rgb(18 21 28); --fg-2: rgb(69 76 92); --fg-3: rgb(107 114 132); --frame-paper: 241 243 247; --page-paper: 255 255 255; --lift: rgb(255 255 255 / 0.55); --mini-shade: rgb(22 27 38 / 0.065); --mini-float: rgb(255 255 255 / 0.86); --mini-edge: rgb(22 27 38 / 0.12); }
+.mini-window[data-side="dark"] { --fg: rgb(241 243 248); --fg-2: rgb(195 200 212); --fg-3: rgb(146 153 170); --frame-paper: 28 30 37; --page-paper: 22 24 30; --lift: rgb(255 255 255 / 0.035); --mini-shade: rgb(255 255 255 / 0.08); --mini-float: rgb(44 47 57 / 0.86); --mini-edge: rgb(255 255 255 / 0.14); }
 .mini-window { position: absolute; inset: 0; overflow: hidden; display: grid; grid-template: 11% 11% minmax(0, 1fr) / 8.5% minmax(0, 1fr); isolation: isolate; }
 .mini-window.left { clip-path: inset(0 50% 0 0); }
 .mini-window.right { clip-path: inset(0 0 0 50%); }
-.mini-window.plain { --wall-frame: 1; }
+.mini-window.plain { --wall-window: 1; }
 .mini-wall { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
 .mini-wall i { position: absolute; inset: 0; }
-.mini-title { grid-column: 1 / -1; display: flex; align-items: center; gap: 3%; padding-left: 3%; background: rgb(var(--frame-paper) / var(--wall-frame)); color: var(--fg); }
+.mini-title { grid-column: 1 / -1; display: flex; align-items: center; gap: 3%; padding-left: 3%; background: rgb(var(--frame-paper) / var(--wall-window)); color: var(--fg); }
 .mini-title svg { width: 10px; height: 10px; }
 .mini-title svg circle { fill: currentColor; stroke: none; }
 .mini-title i { width: 14%; height: 3px; border-radius: var(--r-hair); background: var(--fg-2); }
-.mini-rail { grid-row: 2 / 4; display: grid; gap: 8px; align-content: start; justify-items: center; padding-top: 4px; background: rgb(var(--frame-paper) / var(--wall-frame)); }
+.mini-rail { grid-row: 2 / 4; display: grid; gap: 8px; align-content: start; justify-items: center; padding-top: 4px; background: rgb(var(--frame-paper) / var(--wall-window)); }
 .mini-rail i { width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); }
 .mini-rail i:first-child { background: var(--fg); }
-.mini-tabs { display: flex; align-items: flex-end; gap: 3%; padding-left: 3%; background: rgb(var(--frame-paper) / var(--wall-frame)); }
+.mini-tabs { display: flex; align-items: flex-end; gap: 3%; padding-left: 3%; background: rgb(var(--frame-paper) / var(--wall-window)); }
 .mini-tabs i { position: relative; width: 24%; height: 78%; border-radius: var(--r-chip) var(--r-chip) 0 0; }
 .mini-tabs i::after { content: ""; position: absolute; left: 14%; right: 30%; top: calc(50% - 1.5px); height: 3px; border-radius: var(--r-hair); background: var(--fg-3); }
 .mini-tabs i.on { background: var(--lift); }
 .plain .mini-tabs i.on { background: rgb(var(--page-paper)); }
 .mini-tabs i.on::after { background: var(--fg); }
-/* Its words and its input each on a plate, as in the window; without a picture both stand on the page. */
-.mini-page { min-height: 0; display: grid; grid-template: minmax(0, 1fr) 20px / var(--text); justify-content: center; gap: 4px; padding: 4px 0 6px; --mini-plate: rgb(var(--plate-paper) / var(--wall-plate)); }
-.plain .mini-page { --mini-plate: transparent; background: rgb(var(--page-paper)); }
-.mini-column { min-height: 0; padding: 8px; border-radius: var(--r-row); background: var(--mini-plate); display: flex; flex-direction: column; gap: 6px; }
+/* One paper under all of the page, and the input a little lighter, as in the window. */
+.mini-page { min-height: 0; display: grid; grid-template: minmax(0, 1fr) 20px / var(--text); justify-content: center; gap: 4px; padding: 4px 0 6px; background: rgb(var(--page-paper) / var(--wall-window)); }
+.plain .mini-page { background: rgb(var(--page-paper)); }
+.mini-column { min-height: 0; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .mini-column i { flex: none; height: 4px; border-radius: var(--r-hair); background: var(--fg); opacity: 0.86; }
 .mini-column i.said { align-self: flex-end; width: 40%; height: 12px; border-radius: var(--r-chip) var(--r-chip) var(--r-hair) var(--r-chip); background: var(--mini-shade); opacity: 1; }
 .mini-column i.short { width: 62%; }
 .mini-column i.run { width: 26%; background: var(--accent); }
-.mini-input { border-radius: var(--r-row); background: var(--mini-plate); box-shadow: inset 0 0 0 1px var(--mini-edge); }
+.mini-input { border-radius: var(--r-row); background: var(--lift); box-shadow: inset 0 0 0 1px var(--mini-edge); }
 .plain .mini-input { background: var(--mini-float); }
 
 /* ---------- The wallpapers: as many in a row as there is room for ---------- */
@@ -91,7 +91,7 @@
 .wallpapers.over .wall-drop { visibility: visible; opacity: 1; }
 
 /* ---------- The conversation's type, and under it what it is changed by ---------- */
-.set-sample { display: grid; gap: var(--say-gap, 16px); margin: 8px 0; padding: 12px; border-top: 0; border-radius: var(--r-row); background: rgb(var(--page-paper)); }
+.set-sample { display: grid; gap: var(--say-gap, 16px); margin: 8px 0; padding: 12px; border-top: 0; border-radius: var(--r-row); background: var(--mat-well); }
 /* Spaced as in the conversation, not as words are in a window. */
 .set-sample .md > p { margin-bottom: var(--block-gap, 12px); line-height: inherit; }
 .looks-type { display: grid; gap: 4px; padding: 4px; border-radius: var(--r-well); background: var(--sunk); }

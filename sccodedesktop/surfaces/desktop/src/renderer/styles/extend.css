@@ -106,13 +106,13 @@
 .ext-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 
 /* The picture of a program that is not connected yet: turned by hand */
-.ext-view { height: 216px; border-radius: var(--r-well); background: var(--mat-page); box-shadow: inset 0 0 0 1px var(--edge); overflow: hidden; }
+.ext-view { height: 216px; border-radius: var(--r-well); background: var(--mat-well); box-shadow: inset 0 0 0 1px var(--edge); overflow: hidden; }
 .ext-view canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
 .ext-view canvas:active { cursor: grabbing; }
 .ext-view canvas:focus-visible { outline-offset: -2px; border-radius: var(--r-well); }
 
 /* What stands between sccode and a server, one after the other */
-.ext-chain { list-style: none; margin: 0; padding: 20px 8px 16px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: var(--r-well); background: var(--mat-page); box-shadow: inset 0 0 0 1px var(--edge); }
+.ext-chain { list-style: none; margin: 0; padding: 20px 8px 16px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: var(--r-well); background: var(--mat-well); box-shadow: inset 0 0 0 1px var(--edge); }
 .ext-chain li { position: relative; display: grid; justify-items: center; align-content: start; gap: 2px; padding: 0 2px; text-align: center; }
 .ext-chain .node { position: relative; z-index: 1; width: 40px; height: 40px; margin-bottom: 6px; display: grid; place-items: center; border-radius: var(--r-well); background: var(--mat-sheet); box-shadow: inset 0 0 0 1px var(--edge); color: var(--fg-2); transition: color var(--t-slide) linear; }
 .ext-chain .node svg { width: 18px; height: 18px; }
@@ -216,7 +216,7 @@
 .ext-version > .btn { flex: none; }
 
 /* Its instructions as a page of a book */
-.ext-paper { padding: 16px 20px; max-height: 420px; overflow: auto; border-radius: var(--r-well); background: var(--mat-page); box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; line-height: 22px; color: var(--fg-2); user-select: text; animation: swap var(--t-open) var(--ease-out); }
+.ext-paper { padding: 16px 20px; max-height: 420px; overflow: auto; border-radius: var(--r-well); background: var(--mat-well); box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; line-height: 22px; color: var(--fg-2); user-select: text; animation: swap var(--t-open) var(--ease-out); }
 .ext-paper:focus-visible { outline-offset: -2px; }
 .ext-paper .lead { margin: 0; line-height: 22px; color: var(--fg); }
 .ext-paper .h { margin: 8px 0 0; font: 12px/18px var(--mono); color: var(--fg-3); white-space: pre-wrap; overflow-wrap: anywhere; }

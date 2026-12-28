@@ -1,7 +1,8 @@
 /**
- * The self-test's part of the wallpaper: on every page, in both themes, wide and narrow, no word stands on the bare
- * picture; the input, the conversation and the boxes of the workbench are of one paper, which lets the picture through;
- * what floats over words is solid; and without a wallpaper nothing of it is there.
+ * The self-test's part of the wallpaper: the frame and every page are of one strength, from edge to edge, and what stands
+ * on a page (the input, the boxes of the workbench, a window with no words under it) lets the picture through with it;
+ * what lies over words is solid; a new session shows the picture itself; in both themes, wide and narrow, no other word
+ * stands on it bare; and without a wallpaper nothing of it is there.
  */
 
 import { bench as going } from '../bench.ts';
@@ -32,18 +33,16 @@ const paperOf = (selector: string, pseudo?: string): number => {
 /** With less than this over the picture, what stands there stands on nothing. */
 const SOME = 0.4;
 
+/** The line over the input of a new session is white with a shadow of its own, and stands on the picture. */
+const shadowed = (element: Element): boolean => ((its) => element.closest('.n-head') !== null && its.color === 'rgb(255, 255, 255)' && its.textShadow !== 'none')(getComputedStyle(element));
+
 /** The words in sight with no paper between them and the picture, by the element they are in. */
 function bareWords(): string[] {
-  // The conversation and what waits over the input stand on a plate that lies beside them, not around them.
-  const under = [['.talk-ground', '.chat'], ['.queue-ground', '.queue']].flatMap(([ground, its]) => {
-    const plate = document.querySelector(ground!);
-    return plate === null || covers(getComputedStyle(plate).backgroundColor) < SOME || !plate.checkVisibility() ? [] : [{ its: its!, at: plate.getBoundingClientRect() }];
-  });
   const found = new Set<string>();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const parent = node.parentElement;
-    if (parent === null || (node.textContent ?? '').trim() === '' || !parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (parent === null || (node.textContent ?? '').trim() === '' || shadowed(parent) || !parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const whole = range.getBoundingClientRect();
@@ -61,7 +60,6 @@ function bareWords(): string[] {
       const [its, before] = [getComputedStyle(one), getComputedStyle(one, '::before')];
       on = covers(its.backgroundColor) >= SOME || (before.content !== 'none' && before.position === 'absolute' && covers(before.backgroundColor) >= SOME);
     }
-    if (!on) on = under.some((plate) => parent.closest(plate.its) !== null && at.left >= plate.at.left - 1 && at.right <= plate.at.right + 1);
     if (!on) found.add(`${parent.tagName.toLowerCase()}.${[...parent.classList].join('.')} in ${parent.closest('[class]:not(span, i, b, small)')?.className ?? ''}: ${(node.textContent ?? '').trim().slice(0, 24)}`);
   }
   return [...found];
@@ -72,6 +70,31 @@ const onPaper = (): boolean => {
   return bare.length === 0;
 };
 const close = (a: number, b: number, by = 1): boolean => Math.abs(a - b) <= by;
+const strength = (): number => Number(document.documentElement.style.getPropertyValue('--wall-window'));
+/** The frame, the page and what is docked beside it are one: the same share of paper over all of the window. */
+const whole = (): boolean => {
+  const its = [...['.titlebar', '.rail', '.tabs', '.tools', '.side-dock'].filter((one) => document.querySelector(one)?.checkVisibility() === true).map((one) => paperOf(one)), paperOf('.page-main', '::before')];
+  return strength() > 0 && strength() < 0.95 && its.length >= 3 && its.every((one) => close(one, strength(), 0.005));
+};
+/** From one edge of the page to the other, and from its tools down to its foot. */
+const even = (): boolean => {
+  const its = getComputedStyle(document.querySelector('.page-main')!, '::before');
+  const tools = document.querySelector<HTMLElement>('.tools');
+  return [its.left, its.right, its.bottom].every((one) => one === '0px') && close(parseFloat(its.top), tools?.checkVisibility() === true ? tools.offsetHeight : 0);
+};
+/** It has no paper of its own, only a little light over the page's. */
+const lifted = (selector: string): boolean => {
+  const lift = covers(resolved('var(--lift)'));
+  return all(selector).length > 0 && all(selector).every((one) => ((its) => close(covers(its.backgroundColor), lift, 0.005) || (covers(its.backgroundColor) === 0 && its.backgroundImage.startsWith('linear-gradient')))(getComputedStyle(one)));
+};
+/** A colour as it is where the page is drawn. */
+function resolved(colour: string): string {
+  const one = document.body.appendChild(document.createElement('i'));
+  one.style.color = colour;
+  const its = getComputedStyle(one).color;
+  one.remove();
+  return its;
+}
 /** As on a computer without git, until what it gives is called. */
 function withoutGit(): () => void {
   const { ask } = actions;
@@ -87,14 +110,14 @@ const barHeight = (): number => rect('.stage').bottom - rect('.capsule.bar').top
 
 export const walk: AreaWalk = {
   titles: {
-    'wall-talk': '壁紙上的會話：對話和輸入框各一塊底，中間和兩邊是壁紙', 'wall-talk-light': '淺色', 'wall-talk-narrow': '寬 640', 'wall-words': '沒有字直接落在壁紙上',
-    'wall-same': '輸入框和對話是同一個份量，透得出壁紙', 'wall-aligned': '兩塊一樣寬，隔 10', 'wall-bare': '頁面自己沒有底',
-    'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-beside': '小窗在旁邊：底跟著對話走，小窗是實的', 'wall-solid': '小窗是實的',
-    'wall-docked': '停靠到右側', 'wall-dock-same': '側欄是同一個份量', 'wall-queue': '排隊的話從輸入框上沿長出來', 'wall-queue-same': '它和輸入框是同一個份量', 'wall-turns': '長會話，左邊是輪次', 'wall-bench': '工作台', 'wall-bench-light': '淺色', 'wall-boxes': '每塊和底部的輸入條是同一個份量',
-    'wall-bench-waits': '工作台上等批准的危險命令', 'wall-one-layer': '展開的那一行在深色裡不再多鋪一層底，紅底不超過 8%', 'wall-bench-waits-light': '淺色',
+    'wall-talk': '壁紙上的會話：整頁一層底，壁紙從邊到邊都透出來', 'wall-talk-light': '淺色', 'wall-talk-narrow': '寬 640', 'wall-words': '沒有字直接落在壁紙上',
+    'wall-whole': '頂部、側邊、頁面、右側的欄是同一個份量', 'wall-even': '頁面的底從邊到邊，從工具行到頁腳', 'wall-input': '輸入框沒有自己的底，只亮一點',
+    'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-new-list': '淺色，項目的單子打開着', 'wall-word-still': '項目的名字按開了還是白的，寬窄和位置不變', 'wall-list-plain': '單子裡的字沒有陰影', 'wall-new-bare': '頁面沒有底，壁紙整張露出來', 'wall-new-window': '新會話上打開會話窗口：窗口有底', 'wall-window-paper': '窗口的底和頁面平時的一樣', 'wall-beside': '小窗在對話旁邊：下面沒有字，跟著透', 'wall-clear': '窗口沒有自己的底，只亮一點', 'wall-over': '寬 800，小窗壓在字上', 'wall-solid': '壓在字上的是實的', 'wall-window': '會話窗口', 'wall-window-light': '淺色',
+    'wall-docked': '停靠到右側', 'wall-queue': '排隊的話從輸入框上沿長出來', 'wall-queue-same': '它和輸入框一樣亮', 'wall-turns': '長會話，左邊是輪次', 'wall-bench': '工作台', 'wall-bench-light': '淺色', 'wall-boxes': '每塊和底部的輸入條都只亮一點',
+    'wall-bench-waits': '工作台上等批准的危險命令', 'wall-one-layer': '展開的那一行在深色裡不再多鋪一層底，紅底不超過 7%', 'wall-bench-waits-light': '淺色',
     'wall-bar': '工作台底部的輸入寫了六行', 'wall-bar-light': '淺色', 'wall-bar-line': '一行時頁面讓出的和收起時一樣', 'wall-bar-room': '頁面的字在它的上沿之前淡完', 'wall-bar-list': '從它打開的單子是實的',
     'wall-alone': '單個會話的台子，電腦上沒有 git', 'wall-alone-light': '淺色', 'wall-alone-there': '返回鍵和沒有 git 的那一行都在',
-    'wall-loading': '工作台還在載入', 'wall-loading-there': '寫着載入中', 'wall-first': '沒有可用的模型：首次打開的頁面', 'wall-first-light': '淺色', 'wall-first-narrow': '寬 640', 'wall-first-low': '高 680：字最多、最矮的時候', 'wall-first-level': '左右兩塊一樣高、同一條上沿',
+    'wall-loading': '工作台還在載入', 'wall-loading-there': '寫着載入中', 'wall-first': '沒有可用的模型：首次打開的頁面', 'wall-first-light': '淺色', 'wall-first-narrow': '寬 640', 'wall-first-low': '高 680：字最多、最矮的時候',
     'wall-broken': '一頁畫不出來', 'wall-broken-light': '淺色', 'wall-broken-there': '寫明了，能重新顯示',
     'wall-none': '沒有壁紙：和原來一樣', 'wall-none-solid': '輸入框是實的，頁面有自己的底，對話沒有另外的底', 'wall-shown': '壁紙出來了',
   },
@@ -105,12 +128,11 @@ export const walk: AreaWalk = {
       await pause(300);
     };
     const words = ['wall-words', onPaper] as const;
-    const plate = (): number => Number(document.documentElement.style.getPropertyValue('--wall-plate'));
     const talk = [
       words,
-      ['wall-same', () => plate() > 0 && plate() < 0.95 && close(paperOf('.capsule', '::before'), plate(), 0.01) && close(paperOf('.talk-ground'), plate(), 0.01)],
-      ['wall-aligned', () => ((ground, input) => close(ground.left, input.left) && close(ground.right, input.right) && close(rect('.composer').top - ground.bottom, 10))(rect('.talk-ground'), rect('.capsule'))],
-      ['wall-bare', () => paperOf('.page') === 0 && paperOf('.app') === 0],
+      ['wall-whole', whole],
+      ['wall-even', even],
+      ['wall-input', () => close(paperOf('.capsule', '::before'), covers(resolved('var(--lift)')), 0.005)],
     ] as const;
 
     await actions.newSession(bridge.selftestProject);
@@ -118,10 +140,26 @@ export const walk: AreaWalk = {
     const reading = getState().active;
     await hang('dark');
     await until(() => present('.n-head') && present('.n-ways button'), 4000);
-    await step('wall-new', [words]);
+    const bare = ['wall-new-bare', () => getComputedStyle(document.querySelector('.page-main')!, '::before').content === 'none' && paperOf('.page') === 0] as const;
+    await step('wall-new', [words, bare]);
     await hang('light');
-    await step('wall-new-light', [words]);
+    await step('wall-new-light', [words, bare]);
+    const word = '.n-head [data-word="project"]';
+    const [before, side] = [rect(word).width, rect(word).left];
+    click(word);
+    await until(() => present('.n-list [role="radio"]'), 3000);
+    await pause(300);
+    await step('wall-new-list', [['wall-word-still', () => rect(word).width === before && rect(word).left === side && getComputedStyle(document.querySelector(word)!).color === 'rgb(255, 255, 255)'], ['wall-list-plain', () => getComputedStyle(document.querySelector('.n-list [role="radio"]')!).textShadow === 'none']]);
+    document.querySelector<HTMLElement>('.n-list :is(button, input)')?.focus();
+    press('Escape');
+    await until(() => !present('.n-list [role="radio"]'), 3000);
     await hang('dark');
+    toggleSmallWindow('sessions');
+    await until(() => present('.panel.wide'), 3000);
+    await pause(400);
+    await step('wall-new-window', [words, ['wall-window-paper', () => close(paperOf('.panel'), strength(), 0.005)]]);
+    closeSmallWindow();
+    await until(() => !present('.panel'), 3000);
 
     await actions.choose('mode', 'trust');
     await actions.send('回答：文档');
@@ -141,14 +179,17 @@ export const walk: AreaWalk = {
     await sizeTo(1280);
     toggleSmallWindow('turns');
     await until(() => present('.panel'), 3000);
-    await step('wall-beside', [words, ['wall-solid', () => paperOf('.panel') === 1], ...talk.slice(1, 3)]);
+    await step('wall-beside', [words, ['wall-clear', () => lifted('.panel')], ...talk.slice(1)]);
+    await sizeTo(800);
+    await step('wall-over', [words, ['wall-solid', () => paperOf('.panel') === 1]]);
+    await sizeTo(1280);
     closeSmallWindow();
     toggleSmallWindow('files');
     await until(() => present('.panel'), 3000);
     click('.panel [data-act="dock"]');
     await until(() => present('.side-dock') && !present('.panel'), 3000);
     await pause(400);
-    await step('wall-docked', [words, ['wall-dock-same', () => close(paperOf('.side-dock'), plate(), 0.01)], ...talk.slice(1, 3)]);
+    await step('wall-docked', talk);
     click('.side-dock [data-act="undock"]');
     await until(() => present('.panel'), 3000);
     closeSmallWindow();
@@ -162,22 +203,32 @@ export const walk: AreaWalk = {
     keyIn('Enter');
     await until(() => present('.queue-ground'), 3000);
     await pause(500);
-    await step('wall-queue', [words, ['wall-queue-same', () => close(paperOf('.queue-ground'), plate(), 0.01)], ...talk.slice(1, 3)]);
+    await step('wall-queue', [words, ['wall-queue-same', () => lifted('.queue-ground')], ...talk.slice(1)]);
     await until(() => !running(), 60_000);
 
     await sizeTo(1440, 900);
     await actions.open(LONG);
     await until(() => present('.spine-row'), 15_000);
     await pause(400);
-    await step('wall-turns', [words, ...talk.slice(1, 3)]);
+    await step('wall-turns', talk);
     await sizeTo(1280);
 
     actions.activate(BENCH);
     await until(() => present('.bench'), 4000);
-    const bench = [words, ['wall-boxes', () => all('.st-box, .b-box').length > 0 && all('.st-box, .b-box, .bar-call').every((one) => close(covers(getComputedStyle(one).backgroundColor), plate(), 0.01))]] as const;
+    const bench = [words, ['wall-whole', whole], ['wall-even', even], ['wall-boxes', () => lifted('.st-box, .b-box, .bar-call')]] as const;
     await step('wall-bench', bench);
     await hang('light');
     await step('wall-bench-light', bench);
+    toggleSmallWindow('sessions');
+    await until(() => present('.panel.wide'), 3000);
+    await pause(400);
+    const wide = [words, ['wall-clear', () => lifted('.panel')], ['wall-whole', whole]] as const;
+    await step('wall-window-light', wide);
+    await hang('dark');
+    await step('wall-window', wide);
+    closeSmallWindow();
+    await until(() => !present('.panel'), 3000);
+    await hang('light');
     // Written in at its foot, more than there is in sight above it.
     await sizeTo(1280, 640);
     // Where the page stands, and how much there is of it to scroll.
@@ -217,7 +268,7 @@ export const walk: AreaWalk = {
     if (!present(`${waits}[data-open]`)) document.querySelector<HTMLElement>(`${waits} .st-name`)!.click();
     await until(() => present(`${waits}[data-open] .warn`), 6000);
     await pause(500);
-    await step('wall-bench-waits', [words, ['wall-one-layer', () => paperOf(`${waits}[data-open]`) === 0 && close(paperOf(`${waits}[data-open] .warn`), 0.08, 0.005)]]);
+    await step('wall-bench-waits', [words, ['wall-one-layer', () => paperOf(`${waits}[data-open]`) === 0 && close(paperOf(`${waits}[data-open] .warn`), 0.07, 0.005)]]);
     await hang('light', 'mist');
     await step('wall-bench-waits-light', [words]);
 
@@ -249,7 +300,7 @@ export const walk: AreaWalk = {
     setSettings({ ...had, problem: 'say which model services to use' });
     await until(() => present('.welcome'), 4000);
     await pause(500);
-    const first = [words, ['wall-first-level', () => ((side, sheet) => close(side.top, sheet.top) && close(side.bottom, sheet.bottom))(rect('.w-side'), rect('.w-sheet'))]] as const;
+    const first = [words, ['wall-whole', whole]] as const;
     await step('wall-first', first);
     await hang('light');
     await step('wall-first-light', first);
@@ -282,7 +333,7 @@ export const walk: AreaWalk = {
     setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING });
     await actions.open(reading);
     await until(() => !document.documentElement.hasAttribute('data-wall'), 4000);
-    await step('wall-none', [['wall-none-solid', () => paperOf('.capsule', '::before') === 1 && paperOf('.page') === 1 && !present('.talk-ground')]]);
+    await step('wall-none', [['wall-none-solid', () => paperOf('.capsule', '::before') === 1 && paperOf('.page') === 1 && getComputedStyle(document.querySelector('.page-main')!, '::before').content === 'none']]);
     await sizeTo();
     setPrefs({ theme: 'dark' });
   },

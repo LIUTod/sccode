@@ -26,6 +26,9 @@ describe('the themes as numbers', () => {
       expect(parts('--frame-paper')).toEqual(THEMES[theme].frame);
       expect(parts('--plate-paper')).toEqual(THEMES[theme].plate);
       expect(parts('--lift')).toEqual([...THEMES[theme].lift.colour, THEMES[theme].lift.share]);
+      expect(parts('--page-paper')).toEqual(THEMES[theme].page);
+      expect(rgbOf(value('--mat-page', from))).toEqual(THEMES[theme].page);
+      expect(value('--sunk', from).match(/[\d.]+/g)!.map(Number)).toEqual([...THEMES[theme].well.colour, THEMES[theme].well.share]);
     });
   }
   /** A colour with a share of it, as `rgba(…)` or `rgb(… / …)` says it. */
@@ -37,8 +40,8 @@ describe('the themes as numbers', () => {
     it(`${theme}: over a picture that is the worst for it, the words of what waits in an open line of the workbench are read`, () => {
       const its = THEMES[theme];
       const all = new Uint8ClampedArray(48 * 30 * 4).fill(picture);
-      const { plate, inks } = coversFor(extremesOf(all, 48, 30), { width: 48, height: 30 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, partsOf({ width: 1200, height: 860 }), its, theme === 'dark', { through: 1, veil: 0, dim: 0 });
-      const paper = mix(its.plate, [picture, picture, picture], plate);
+      const { window, inks } = coversFor(extremesOf(all, 48, 30), { width: 48, height: 30 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, partsOf({ width: 1200, height: 860 }), its, theme === 'dark', { through: 1, veil: 0, dim: 0 });
+      const paper = mix(its.lift.colour, mix(its.page, [picture, picture, picture], window), its.lift.share);
       const cards = [...settings.matchAll(/--mat-card: ([^;]+);/g)].map((match) => match[1]!);
       expect(cards).toEqual(['var(--lift)', 'transparent']);
       const card = cards[theme === 'light' ? 0 : 1] === 'transparent' ? paper : mix(its.lift.colour, paper, its.lift.share);

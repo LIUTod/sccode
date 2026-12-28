@@ -1,7 +1,7 @@
 /**
  * What stands around the input of a session nothing was said in yet, in the middle of the page (`fresh.ts`): over it the
- * project it works in, a word that is pressed for the others, with its branch and what is not committed; under it what
- * else there is to begin from, one key each. The page behind is left as it is. Every part has its room from the first
+ * project it works in, one line with a word that is pressed for the others (its branch and what is not committed are in
+ * the title bar); under it what else there is to begin from, one key each. The page behind is left as it is. Every part has its room from the first
  * moment: what is known later comes into it, and nothing moves. Before anything was asked anywhere, one press leaves all
  * of this out (`SkipGuide`): the project, and the input.
  */
@@ -10,7 +10,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { projectOf } from './belongs.ts';
 import { bench, useUnread, useWaiting } from './bench.ts';
-import { BranchPlace } from './branches.tsx';
 import { bridge } from './bridge.ts';
 import { hasNew } from './bringchoice.ts';
 import { apps } from './bringing.ts';
@@ -24,7 +23,6 @@ import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { focusInput, keepDraft } from './inputs.ts';
 import { live } from './live.ts';
-import { MidPath } from './midpath.tsx';
 import { Named } from './named.tsx';
 import { EXAMPLES, kindOf, lastOf, type Example, type FolderKind } from './newpage.ts';
 import { Noted } from './noted.tsx';
@@ -316,34 +314,15 @@ export function SkipGuide({ project }: { readonly project?: string }) {
   );
 }
 
-/** Over the input: the project, its branch and what is not committed there; where it is no repository, the folder. */
+/** Over the input: one line that says the project. */
 export function NewHead({ id }: { readonly id: string }) {
   const session = useStore((state) => state.sessions[id]);
-  const git = useGitState(session?.project ?? '');
-  const [open, setOpen] = useState(false);
-  const head = useRef<HTMLDivElement>(null);
   if (session === undefined) return null;
   const project = projectOf(session);
   const name = folderNames([project]).get(project)!;
   return (
-    <div className="n-part n-head" ref={head}>
+    <div className="n-part n-head" title={tilde(project)}>
       <Sentence heading label={t('工作项目')} text={t('在 {project} 中开始')} words={{ project: { label: t('工作项目'), shown: name, opens: (close) => <Projects id={id} project={project} close={close} /> } }} />
-      {/* Its room is there until it is known what stands in it. */}
-      <div className="n-git">
-        {git === undefined ? null : git === null ? (
-          <MidPath className="n-path" path={tilde(project)} title={project} />
-        ) : (
-          <>
-            <BranchPlace project={session.project} git={git} counted open={open} setOpen={setOpen} beside={head} />
-            {git.changed === 0 ? null : (
-              <button type="button" className="n-changed on-line" data-act="changes" title={t('查看未提交的改动')} onClick={() => (setView(id, { scope: 'head' }), actions.showTool(id, 'changes'))}>
-                {t('{n} 处未提交', { n: git.changed })}
-              </button>
-            )}
-          </>
-        )}
-      </div>
-      <FoldersLine />
     </div>
   );
 }
@@ -359,6 +338,7 @@ export function NewFoot({ id }: { readonly id: string }) {
   return (
     <div className="n-part n-foot">
       {unasked && left ? null : <Ways key={session.project} id={id} project={projectOf(session)} git={git} />}
+      <FoldersLine />
       {unasked && !left ? <SkipGuide /> : null}
       <Noted id={id} />
     </div>

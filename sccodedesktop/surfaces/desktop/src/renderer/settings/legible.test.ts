@@ -66,13 +66,14 @@ describe('words over a picture', () => {
               const lifted = (paper: Rgb): Rgb => mix(theme.lift.colour, paper, theme.lift.share);
               for (const region of parts.frame) {
                 check(region, (point) => {
-                  const frame = mix(theme.frame, point, covers.frame);
+                  const frame = mix(theme.frame, point, covers.window);
                   return [frame, lifted(frame)];
                 });
               }
               check(parts.plates, (point) => {
-                const plate = mix(theme.plate, point, covers.plate);
-                return [plate, mix(theme.shade.colour, plate, theme.shade.share), lifted(plate)];
+                const [page, plate] = [mix(theme.page, point, covers.window), mix(theme.plate, point, covers.plate)];
+                const shaded = (paper: Rgb, by: Theme['shade'] = theme.shade): Rgb => mix(by.colour, paper, by.share);
+                return [page, shaded(page), lifted(page), shaded(lifted(page), theme.well), plate, shaded(plate)];
               });
             }
           }
@@ -85,7 +86,7 @@ describe('words over a picture', () => {
     const cover = (paint: (x: number, y: number) => Rgb, dark: boolean): number => {
       const covers = coversFor(extremesOf(picture(64, 40, paint), 64, 40), { width: 64, height: 40 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, partsOf({ width: 1000, height: 860 }), THEMES[dark ? 'dark' : 'light'], dark, { through: 1, veil: 0, dim: 0 });
       expect(covers.plate).toBeGreaterThanOrEqual(LEAST);
-      return covers.frame;
+      return covers.window;
     };
     expect(cover(() => [255, 255, 255], false)).toBe(LEAST);
     expect(cover(() => [10, 12, 20], true)).toBe(LEAST);
@@ -99,9 +100,9 @@ describe('words over a picture', () => {
       for (const dark of [false, true]) {
         const at = (through: number) => coversFor(measured, { width: 64, height: 40 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, partsOf({ width: 1000, height: 860 }), THEMES[dark ? 'dark' : 'light'], dark, { through, veil: 0, dim: 0 });
         const { most } = at(1);
-        const papers = [0, 0.2, 0.4, 0.6, 0.8, 1].map((share) => at(share * most)).map(({ frame, plate }) => frame + plate);
+        const papers = [0, 0.2, 0.4, 0.6, 0.8, 1].map((share) => at(share * most)).map(({ window, plate }) => window + plate);
         for (const [step, paper] of papers.entries()) if (step > 0) expect(paper, `${name}, ${dark ? 'dark' : 'light'}, step ${String(step)}`).toBeLessThan(papers[step - 1]!);
-        expect(at(1).frame).toBe(at(most).frame);
+        expect(at(1).window).toBeCloseTo(at(most).window, 10);
         expect(at(1).plate).toBeCloseTo(at(most).plate, 10);
       }
     }

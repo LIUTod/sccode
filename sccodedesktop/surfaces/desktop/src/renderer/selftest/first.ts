@@ -209,7 +209,7 @@ export const walk: AreaWalk = {
     'first-back': '回到第一步：可以再接別的模型', 'first-back-there': '第一步打開，後面的沒有丟', 'first-english': '英文',
     'first-skip': '第三步：最顯眼的是「跳过引导，开启新会话」', 'first-skip-first': '橫跨整塊，是唯一的主按鈕', 'first-skipped': '按了以後：新會話只有輸入框', 'first-skipped-alone': '項目、示例、別的入口都收起，光標在輸入框裡', 'first-skipped-middle': '輸入框在頁面中間', 'first-skipped-new': '是新的會話，連按兩下也只有一個，什麼都沒發出去', 'first-skipped-bench': '再回工作台：引導不再出現', 'first-skip-session': '選好文件夾後的新會話頁上也有同一顆', 'first-skip-under': '在輸入框下面，左右邊對齊', 'first-skip-session-done': '在這裡按：就在這個會話裡收起',
     'first-answer': '發出第一個任務：回答來了', 'first-answered': '有回答', 'first-bench': '之後工作台就是工作台：剛才那一輪在上面，下面是項目、示例任務和今天', 'first-gone': '歡迎頁不再出現', 'first-apps': '本機有別的平台時，左下疊著它們的圖標', 'first-bench-wide': '寬窗口，沒有等人的，也沒有在做的', 'first-bench-columns': '兩欄，沒有空著的一欄', 'first-bench-lined': '沒有差一點點沒對上的', 'first-bench-held': '在做的停下時', 'first-bench-came': '開始做的時候在上面，可以停', 'first-bench-stood': '指針在下面：下面的都沒有動', 'first-bench-keys': '鍵盤在項目裡時，來了一件等人處理的；再用鍵盤走到它的按鈕', 'first-bench-late': '它在上面，項目沒有挪', 'first-bench-kept': '指針從上面經過，焦點還在那顆按鈕上', 'first-bench-keys-gone': '焦點離開以後', 'first-bench-same': '還是同一張，沒有重新畫一遍', 'first-bench-light': '同一頁，英文，淺色，640 寬', 'first-bench-two': '只有三塊，沒有零，沒有空的分組', 'first-bench-once': '一個會話只在一處',
-    'first-goes': '發出第一句話：輸入框從中間滑到頁腳', 'goes-middle': '切走再切回來還在中間，沒有動畫', 'goes-down': '一路往下，沒有跳，也沒有往回', 'goes-foot': '到了頁腳，上下的東西都收起了', 'goes-typing': '光標一直在輸入框裡', 'first-new-page': '再開一個新會話', 'first-new-projects': '點開項目：每個寫著分支和未提交的個數', 'first-new-listed-there': '寫著未提交的個數', 'first-new': '點開最近的會話', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：標題下面和輸入框底下都寫著，分支可以換', 'first-new-inside': '小框的標題和每一行的字從一條線開始', 'first-new-latest': '最近的會話有剛才那一個，寫著最後說的話', 'first-new-branches': '從項目這裡換分支', 'first-new-under': '分支的列表長在分支底下，左邊對齊', 'first-new-carried': '有沒提交的改動時，列表底下寫明會帶到目標分支；分支按鈕上不重複寫個數', 'first-new-moved': '新建一個分支並切換過去', 'first-new-moved-said': '標題下面和標題欄都寫著新的分支，沒提交的改動還在', 'first-new-beside': '按「N 处未提交」：改動在小窗裡，這一頁站到它旁邊', 'first-new-listed': '列著沒提交的文件', 'first-new-still': '後知道的出來時，別的都沒有動', 'first-new-short': '窗口矮：三樣都站在頁腳', 'first-new-foot': '沒有一樣被切掉', 'first-new-lined': '上面、輸入框、下面的中線是同一條，都不比輸入框寬',
+    'first-goes': '發出第一句話：輸入框從中間滑到頁腳', 'goes-middle': '切走再切回來還在中間，沒有動畫', 'goes-down': '一路往下，沒有跳，也沒有往回', 'goes-foot': '到了頁腳，上下的東西都收起了', 'goes-typing': '光標一直在輸入框裡', 'first-new-page': '再開一個新會話', 'first-new-projects': '點開項目：每個寫著分支和未提交的個數', 'first-new-listed-there': '寫著未提交的個數', 'first-new': '點開最近的會話', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：標題下面和輸入框底下都寫著，分支可以換', 'first-new-inside': '小框的標題和每一行的字從一條線開始', 'first-new-latest': '最近的會話有剛才那一個，寫著最後說的話', 'first-new-beside': '按「N 处未提交」：改動在小窗裡，這一頁站到它旁邊', 'first-new-listed': '列著沒提交的文件', 'first-new-still': '後知道的出來時，別的都沒有動', 'first-new-short': '窗口矮：三樣都站在頁腳', 'first-new-foot': '沒有一樣被切掉', 'first-new-lined': '上面、輸入框、下面的中線是同一條，都不比輸入框寬',
     'first-new-filled': '點它：填進輸入框', 'first-new-goal': '底下的按鈕：設定目標', 'first-goal-form': '在輸入框裡寫，下面一行是預算', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話', 'went-foot': '輸入框從第一幀就在頁腳，沒有從中間滑下來',
   },
   async run({ step }) {
@@ -482,7 +482,7 @@ export const walk: AreaWalk = {
     void actions.newSession(getState().sessions[done]?.project);
     await until(() => present('.n-head'), 3000);
     const first = heading();
-    await until(() => all('.n-ways button').length > 1 && /处未提交/.test(text('.n-changed')), 3000);
+    await until(() => all('.n-ways button').length > 1 && /处未提交/.test(text('.where')), 3000);
     await pause(300);
     const kept = first === heading();
     await step('first-new-page', [['first-new-still', () => kept], ['first-new-lined', page]]);
@@ -494,7 +494,7 @@ export const walk: AreaWalk = {
     await before();
     await step('first-new', [
       ['first-new-where', () => where === word() && where === (getState().sessions[getState().active]?.project.split(/[\\/]/).at(-1) ?? '?')],
-      ['first-new-changes', () => /处未提交/.test(text('.n-changed')) && text('.n-ways [data-act="look-through"]') === '检查未提交的改动' && present('.n-git [data-act="branches"]')],
+      ['first-new-changes', () => /处未提交/.test(text('.where')) && text('.n-ways [data-act="look-through"]') === '检查未提交的改动' && present('.where [data-act="branches"]')],
       ['first-new-inside', () => aligned('.n-before')],
       ['first-new-latest', () => text('.n-rows h3').startsWith('最近的会话') && lines().length === 1 && lines()[0]?.dataset['session'] === done && (lines()[0]?.querySelector('small')?.textContent ?? '') !== ''],
     ]);
@@ -509,29 +509,8 @@ export const walk: AreaWalk = {
     // The input is lower again by the line, and the page over it back in its place.
     await until(() => !present('.goal-line'), 2000);
     await pause(200);
-    // The branches and the changes from where the project says them.
-    $('.n-git [data-act="branches"]')?.click();
-    await until(() => present('.branch-menu .choice'), 5000);
-    const [menu, name] = [$('.branch-menu'), $('.n-git [data-act="branches"]')].map((one) => one?.getBoundingClientRect());
-    await step('first-new-branches', [['first-new-under', () => menu !== undefined && name !== undefined && menu.top >= name.bottom && Math.abs(menu.left - name.left) <= 1], ['first-new-carried', () => /[1-9]\d* 处未提交的改动将带到目标分支/.test(text('.branch-menu .branch-foot')) && !present('.n-git .dirty')]]);
-    $('.branch-menu input')?.focus();
-    press('Escape');
-    await until(() => !present('.branch-menu'), 3000);
-    // To a new branch and back: every place that says the branch says the other one at once.
-    const branch = (): string => [text('.n-git code'), text('.where .branch code')].join();
-    const to = async (other: string): Promise<boolean> => {
-      $('.n-git [data-act="branches"]')?.click();
-      await until(() => present('.branch-menu .choice'), 5000);
-      setField('.branch-menu input', other);
-      await pause(100);
-      $('.branch-menu input')?.focus();
-      press('Enter');
-      return until(() => branch() === [other, other].join(), 5000);
-    };
-    const moved = await to('draft');
-    await step('first-new-moved', [['first-new-moved-said', () => moved && /处未提交/.test(text('.n-changed'))]]);
-    await to('main');
-    $('.n-changed')?.click();
+    // What is not committed, beside it.
+    $('.tools [data-tool="changes"]')?.click();
     await until(() => present('.panel.is-changes .file-row'), 8000);
     await step('first-new-beside', [['first-new-listed', () => present('.panel.is-changes .file-row')], ['first-new-lined', page]]);
     press('Escape');

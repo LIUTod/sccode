@@ -8,8 +8,9 @@
 .sentence-kept { white-space: nowrap; }
 .sentence-kept > [popover] { white-space: normal; }
 /* As high as the smallest thing to press; the line is higher, so that two of them never touch. The longest leaves its line room for a full stop. */
-.sentence-word { display: inline-flex; max-width: calc(100% - 20px); height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-chip); background: var(--sunk); color: var(--fg); font-size: 14px; font-weight: 500; line-height: 24px; vertical-align: baseline; font-variant-numeric: tabular-nums; }
-.sentence-word:is(:hover, [aria-expanded="true"]) { background: var(--hover-strong); }
+/* `--word-…`: where it stands on a picture, its ink, its ground at rest and under the pointer, a line under it, and the room at its sides. */
+.sentence-word { display: inline-flex; max-width: calc(100% - 20px); height: 24px; padding: 0 var(--word-side, 8px); border: 0; border-radius: var(--r-chip); background: var(--word-ground, var(--sunk)); color: var(--word-ink, var(--fg)); text-shadow: inherit; text-decoration: var(--word-line, none); text-underline-offset: 6px; font-size: 14px; font-weight: 500; line-height: 24px; vertical-align: baseline; font-variant-numeric: tabular-nums; }
+.sentence-word:is(:hover, [aria-expanded="true"]) { background: var(--word-held, var(--hover-strong)); }
 /* As the heading of what stands under it. */
 .sentence[data-heading] :is(.sentence-says, .sentence-word) { font-size: 17px; font-weight: 600; }
 .sentence[data-heading] .sentence-word { height: var(--h-s); line-height: var(--h-s); }

@@ -3,7 +3,7 @@
    the window, the conversation's type, less movement, no transparency. */
 
 :root { --sheet-solid: var(--mat-sheet); --frame-paper: 241 243 247; --plate-paper: 250 251 253; --page-paper: 255 255 255; --lift: rgb(255 255 255 / 0.55); }
-@media (prefers-color-scheme: dark) { :root { --frame-paper: 28 30 37; --plate-paper: 32 35 43; --page-paper: 22 24 30; --lift: rgb(255 255 255 / 0.045); } }
+@media (prefers-color-scheme: dark) { :root { --frame-paper: 28 30 37; --plate-paper: 32 35 43; --page-paper: 22 24 30; --lift: rgb(255 255 255 / 0.035); } }
 .set-body { display: grid; gap: 24px; align-content: start; max-width: 680px; }
 .set-body > *, .set-stack > * { min-width: 0; }
 .set-stack { display: grid; gap: 24px; align-content: start; }
@@ -306,31 +306,39 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .wall > div.on { opacity: 1; }
 .wall > div.still { transition: none; }
 .wall > i { position: absolute; inset: 0; z-index: 2; }
-/* Paper only where words stand: the frame's, and that of a plate, the same for all of them; between them the picture is as
-   it is. No paper lies on paper: what is inside a plate has none of its own. What floats over words is solid. */
+/* The frame and the page have a paper each, of one strength, from edge to edge, and the words stand on that: the picture is
+   seen through all of the window alike. What stands on the page (a box, the input, a window with no words under it) is a
+   little lighter and has no paper of its own. What lies over words is solid: a menu, a tip, a window that floats over the
+   conversation. */
 :root[data-wall] {
-  --mat-plate: rgb(var(--plate-paper) / var(--wall-plate));
-  --mat-input: var(--mat-plate); --mat-bare: var(--mat-plate); --mat-inner: transparent; --mat-card: var(--lift);
+  --wall-paper: rgb(var(--page-paper) / var(--wall-window));
+  --mat-plate: var(--lift); --mat-input: var(--lift); --mat-inner: transparent; --mat-card: var(--lift); --mat-well: var(--sunk);
 }
 /* Light on light would take from the words what the paper gave them. */
 @media (prefers-color-scheme: dark) { :root[data-wall] { --mat-card: transparent; } }
 :root[data-wall] :is(.app, .main, .page) { background: none; }
 :root[data-wall] .page { border-radius: 0; }
-:root[data-wall] :is(.titlebar, .rail, .tabs) { background: rgb(var(--frame-paper) / var(--wall-frame)); }
+:root[data-wall] .page-main::before { content: ""; position: absolute; inset: var(--tools-h) 0 0; background: var(--wall-paper); pointer-events: none; }
+:root[data-wall] .page-main:is(.home, :has(> .stage[data-fills]))::before { top: 0; }
+:root[data-wall] :is(.side-dock, .side-strip) { background: var(--wall-paper); }
+/* A window beside the conversation, and one so large that the page under it is not drawn, lie over nothing; while it is
+   dragged it does. What has a ground of its own, a terminal and a web page, says so in its own sheet. */
+:root[data-wall] { --mat-window-on: linear-gradient(var(--lift) 0 0); }
+:root[data-wall] .stage:is(.full, :has(> .panel.wide)) > .panel:not(.dragging) { background: var(--mat-window-on); }
+@container app (min-width: 890px) { :root[data-wall] .stage[data-beside] > .panel:not(.dragging) { background: var(--mat-window-on); } }
+:root[data-wall] .stage:has(~ .composer.unsaid) { --mat-window-on: linear-gradient(var(--lift) 0 0), var(--wall-paper); }
+/* A new session shows the picture itself: only what is written in or pressed there has paper. With the first words the page's comes. */
+:root[data-wall] .page-main:not(.home):has(> .composer.unsaid)::before { content: none; }
+:root[data-wall] .composer.unsaid { --mat-input: rgb(var(--plate-paper) / var(--wall-plate)); --mat-bare: var(--mat-input); }
+/* Over a window that fills the page the input lies on its words. */
+:root[data-wall] .stage[data-fills] ~ .composer { --mat-input: var(--mat-float); }
+:root[data-wall] .page-main:has(> .composer > .dock.begun)::before { animation: wall-paper var(--t-slide) linear; }
+@keyframes wall-paper { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { :root[data-wall] .page-main::before { animation: none; } }
+:root[data-wall] :is(.titlebar, .rail, .tabs) { background: rgb(var(--frame-paper) / var(--wall-window)); }
 /* The tab in front and the tools under it are one surface: the frame's paper, lifted by as much. */
 :root[data-wall] .lens { --mat-page: var(--lift); }
-:root[data-wall] .tools { background: linear-gradient(var(--lift) 0 0), rgb(var(--frame-paper) / var(--wall-frame)); }
-/* The conversation's: as wide as the input under it, a gap between the two. Its words are gone before its upper edge, and as always before what stands over the input. */
-.talk-ground { display: none; }
-:root[data-wall] .talk-ground {
-  display: block; position: absolute; top: calc(var(--tools-h) + 12px); bottom: calc(var(--composer-h) + 10px); left: calc((100% + var(--from, var(--strip, 0px)) - var(--to, 0px)) / 2); translate: -50% 0;
-  width: min(var(--wide), calc(100% - var(--from, var(--strip, 0px)) - var(--to, 0px) - 2 * var(--beside))); border-radius: var(--r-float); background: var(--mat-plate); box-shadow: inset 0 0 0 1px var(--edge); pointer-events: none;
-}
-:root[data-wall] .stage.full > .talk-ground { display: none; }
-:root[data-wall] .talk-ground + .chat {
-  -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--tools-h) + 13px), #000 calc(var(--tools-h) + 29px), #000 calc(100% - var(--composer-h) - var(--over-h) - 24px), transparent calc(100% - var(--composer-h) - var(--over-h)));
-  mask-image: linear-gradient(to bottom, transparent calc(var(--tools-h) + 13px), #000 calc(var(--tools-h) + 29px), #000 calc(100% - var(--composer-h) - var(--over-h) - 24px), transparent calc(100% - var(--composer-h) - var(--over-h)));
-}
+:root[data-wall] .tools { background: linear-gradient(var(--lift) 0 0), rgb(var(--frame-paper) / var(--wall-window)); }
 /* The greys come close to each other over a picture: what is quiet shows it by its icon. */
 :root[data-wall] .tool.idle:not(.on) svg { opacity: 0.6; }
 

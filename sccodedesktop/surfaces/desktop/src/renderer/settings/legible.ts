@@ -1,10 +1,10 @@
 /**
  * Words over a picture (设置 → 外观 → 背景): how much of the theme's own paper has to lie over a background for the words
  * on it to be read. The picture is measured once, coarsely: the darkest and the lightest point of each cell of a grid.
- * Paper lies only where words stand: on the frame, and on each plate that holds some (the conversation, the input, a
- * box of the workbench); between them the picture is as it is. From the measure, for the window's size and the picture's
- * place in it, the frame and the plates each get the least cover that keeps what is behind them on the safe side; the
- * inks are then set against the worst of it. Plain arithmetic on numbers handed in, so it is tested without a window;
+ * The frame and the page have a paper each, of one strength, so that the picture is seen through all of the window
+ * alike; on a new session's page, where it is bare, what is written in or pressed has a plate. From the measure, for
+ * the window's size and the picture's place in it, the window and the plate each get the least cover that keeps what is
+ * behind them on the safe side; the inks are then set against the worst of it. Plain arithmetic on numbers handed in, so it is tested without a window;
  * `wall.ts` draws with it.
  */
 
@@ -142,8 +142,8 @@ export function behind(measured: Extremes, picture: Size, view: Size, placed: Pl
 }
 
 /** How light what lies behind words must at least be in the light theme, and at most in the dark one: there the inks keep near their own colours. */
-const LIGHT_AT_LEAST = 0.62;
-const DARK_AT_MOST = 0.055;
+const LIGHT_AT_LEAST = 0.55;
+const DARK_AT_MOST = 0.058;
 
 /** The least share of paper over these points that brings every one of them to the safe side; whole hundredths. */
 export function coverFor(points: readonly Rgb[], paper: Rgb, dark: boolean): number {
@@ -184,12 +184,15 @@ export interface Theme {
   /** The frame's paper (title bar, sessions, tools, rail), and that of a plate (`--mat-sheet`). */
   readonly frame: Rgb;
   readonly plate: Rgb;
-  /** Laid over the frame's by the tab in front and the tools under it (`--lift`), so that they are one. */
+  /** The page's (`--mat-page`). */
+  readonly page: Rgb;
+  /** Laid over the frame's by the tab in front and the tools under it, so that they are one, and over the page's by a box and an input (`--lift`). */
   readonly lift: { readonly colour: Rgb; readonly share: number };
   /** The tone of the thin sheet over the picture. */
   readonly veil: Rgb;
-  /** Laid over a plate by quiet blocks (a bubble, a well). */
+  /** Laid over the page or a plate by what is quiet there (a bubble), and by a well in a box (`--sunk`). */
   readonly shade: { readonly colour: Rgb; readonly share: number };
+  readonly well: { readonly colour: Rgb; readonly share: number };
   readonly strongest: Rgb;
   readonly inks: Readonly<Record<string, Rgb>>;
 }
@@ -203,8 +206,8 @@ export interface Parts {
 
 /**
  * Where words stand in a window of this size: the title bar, the sessions' row, the tools and the rail; and everywhere
- * under the sessions' row, for the plates move with the window's size, with what is docked beside them and with what is
- * open, and their paper stays as it is meanwhile.
+ * under the sessions' row, for what stands there moves with the window's size, with what is docked beside it and with
+ * what is open, and the paper stays as it is meanwhile.
  */
 export function partsOf(view: Size): Parts {
   const rail = view.width >= 640 ? 64 : 0;
@@ -218,10 +221,11 @@ export function partsOf(view: Size): Parts {
 
 /** How much paper lies over a background in each part, and the inks that go with it. */
 export interface Covers {
-  readonly frame: number;
+  /** Over all of the window: the frame, and everything on a page. */
+  readonly window: number;
   readonly plate: number;
   readonly inks: Readonly<Record<string, Rgb>>;
-  /** What the running text has at the worst place, against what it must have. */
+  /** What the running text has at the worst place of the page or a plate, against what it must have. */
   readonly contrast: number;
   /** The least cover words need, and whether that is more than the person asked for. */
   readonly needed: number;
@@ -245,14 +249,17 @@ export const asPaper = ({ through }: Pick<Asked, 'through'>): number => Math.max
 
 export function coversFor(measured: Extremes, picture: Size, placed: Placed, parts: Parts, theme: Theme, dark: boolean, asked: Asked): Covers {
   const points = (region: Region): Rgb[] => behind(measured, picture, parts.view, placed, region, dark).map((point) => mix(theme.veil, mix(BLACK, point, asked.dim), asked.veil));
-  const [frameBehind, plateBehind] = [parts.frame.flatMap(points), points(parts.plates)];
-  const need = { frame: coverFor(frameBehind, theme.frame, dark), plate: coverFor(plateBehind, theme.plate, dark) };
+  const [frameBehind, pageBehind] = [parts.frame.flatMap(points), points(parts.plates)];
+  // Worked out on the page's paper, where there is text to read; the frame takes the same.
+  const need = { window: coverFor([...frameBehind, ...pageBehind], theme.page, dark), plate: coverFor(pageBehind, theme.plate, dark) };
   const paper = asPaper(asked);
-  const [frame, plate] = [Math.max(paper, need.frame), Math.max(paper, need.plate)];
-  const onFrame = frameBehind.map((point) => mix(theme.frame, point, frame));
-  const onPlate = plateBehind.map((point) => mix(theme.plate, point, plate));
+  const [window, plate] = [Math.max(paper, need.window), Math.max(paper, need.plate)];
+  const onFrame = frameBehind.map((point) => mix(theme.frame, point, window));
+  const onPage = pageBehind.map((point) => mix(theme.page, point, window));
+  const onPlate = pageBehind.map((point) => mix(theme.plate, point, plate));
   const over = ({ colour, share }: Theme['shade'], backs: readonly Rgb[]): Rgb[] => backs.map((back) => mix(colour, back, share));
-  const backs = [...onFrame, ...over(theme.lift, onFrame), ...onPlate, ...over(theme.shade, onPlate), ...over(theme.lift, onPlate)];
+  const onBox = over(theme.lift, onPage);
+  const backs = [...onFrame, ...over(theme.lift, onFrame), ...onPage, ...over(theme.shade, onPage), ...onBox, ...over(theme.well, onBox), ...onPlate, ...over(theme.shade, onPlate)];
   let [darkest, lightest] = [1, 0];
   for (const back of backs) {
     const light = luminance(back);
@@ -261,11 +268,11 @@ export function coversFor(measured: Extremes, picture: Size, placed: Placed, par
   }
   const inks = Object.fromEntries(Object.entries(theme.inks).map(([name, ink]) => [name, inkOn(ink, theme.strongest, [darkest, lightest])]));
   return {
-    frame,
+    window,
     plate,
     inks,
-    contrast: contrast(theme.strongest, worstOf(backs, theme.strongest)),
-    needed: Math.max(need.frame, need.plate),
-    most: Math.min(1, (1 - Math.min(need.frame, need.plate)) / (1 - LEAST)),
+    contrast: contrast(theme.strongest, worstOf([...onPage, ...onPlate], theme.strongest)),
+    needed: Math.max(need.window, need.plate),
+    most: Math.min(1, (1 - Math.min(need.window, need.plate)) / (1 - LEAST)),
   };
 }

@@ -19,6 +19,7 @@
   --mat-inner: var(--mat-sheet);
   --mat-card: var(--mat-pop);
   --mat-bare: transparent;
+  --mat-well: var(--mat-page);
   --solid-window: #f1f3f7;
   --sunk: rgba(22, 27, 38, 0.045);
   --hover: rgba(22, 27, 38, 0.05);

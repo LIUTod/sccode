@@ -6,8 +6,6 @@
 .stage:has(> .panel.wide) > .spine, .stage.full > .spine { display: none; }
 .spine-list { --spine-row: 24px; --spine-when: 32px; contain: strict; height: 100%; padding: 16px 0 24px var(--gutter); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 32px), transparent); }
 .spine-list::-webkit-scrollbar { display: none; }
-/* As high as all its rows: over a wallpaper they stand on one plate. */
-.spine-list > * { border-radius: var(--r-row); background: var(--mat-bare); }
 .spine-row, .spine-when { pointer-events: auto; }
 .spine-row { --ink: 14%; display: grid; grid-template-columns: 17px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 8px 0 12px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--fg-3); font-size: 12px; text-align: left; transition: color var(--t-press) linear, background var(--t-press) linear; }
 .spine-row > i { margin-left: 4px; width: 8px; height: 8px; border-radius: var(--r-hair); background: color-mix(in srgb, var(--fg) var(--ink), transparent); }

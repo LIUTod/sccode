@@ -232,3 +232,5 @@
 @media (prefers-reduced-motion: reduce) {
   .sel-pop, .tfind, .tconfirm, .tmenu, :is(.terminal, .ttab) .dot.running { animation: none; }
 }
+/* Over a wallpaper: a terminal draws its own ground, and the window around it is of the same. */
+:root[data-wall] :is(.panel, .side-dock):has(.tscreens) { --mat-window-on: var(--mat-sheet); --wall-paper: var(--mat-sheet); }

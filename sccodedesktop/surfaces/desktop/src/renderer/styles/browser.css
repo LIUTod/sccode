@@ -204,3 +204,5 @@ button.pg:focus-visible { outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
   .pages-pop, .bchoices, .addr .dot.running, .bsteps.deck { animation: none; }
 }
+/* Over a wallpaper: a page has its own ground, and the window around it is solid with it. */
+:root[data-wall] :is(.panel, .side-dock):has(.browser) { --mat-window-on: var(--mat-sheet); --wall-paper: var(--mat-sheet); }

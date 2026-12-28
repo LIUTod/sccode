@@ -4,7 +4,7 @@
 /* The three as they stand with one line written: more lines make the input longer downwards, and what is over it stays,
    until there is no more room under it: then all three go up. `--head`: how high the first stands at the least, with the room under it;
    `--over-mid`: the room over the input there. */
-.composer.unsaid { --head: 84px; --mid: min(var(--tools-h) + max(16px, (100% - var(--tools-h) - 240px) * 0.44), 100% - var(--composer-h)); --over-mid: min(var(--tools-h) + (100vh - var(--tools-h) - 318px) * 0.44 + 68px, 100vh - var(--composer-h) + var(--head) - 96px); }
+.composer.unsaid { --head: 44px; --mid: min(var(--tools-h) + max(16px, (100% - var(--tools-h) - 200px) * 0.44), 100% - var(--composer-h)); --over-mid: min(var(--tools-h) + (100vh - var(--tools-h) - 278px) * 0.44 + 28px, 100vh - var(--composer-h) + var(--head) - 96px); }
 /* At the foot of a low window its words leave room for what opens over it. */
 .composer.unsaid .capsule { --over-room: max(80px, calc(100vh - var(--composer-h) + var(--head) - 96px)); }
 .composer.unsaid .field-words textarea { max-height: max(52px, min(216px, 40vh, 100vh - 356px)); }
@@ -34,21 +34,10 @@
 @keyframes n-gone { to { opacity: 0; } }
 
 /* ---------- Over the input ---------- */
-/* Words on the page itself: over a wallpaper there is one paper under all of them. */
-.n-head { --says: var(--fg); justify-self: center; max-width: 100%; padding: 4px 12px; border-radius: var(--r-well); background: var(--mat-bare); text-align: center; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 4px; }
-.n-head > * { max-width: 100%; }
-.n-head > :empty { visibility: hidden; }
-.n-path { min-width: 0; font-family: var(--mono); font-size: 12px; line-height: var(--h-s); color: var(--fg-3); }
-/* A press as high as any, around words in line with those over and under them. On one baseline in any font, the glyphs placed from it, as in the title bar. */
-.n-git { min-width: 0; display: flex; align-items: baseline; height: var(--h-s); padding: 0 4px; font-size: 13px; white-space: nowrap; }
-.n-git > button { display: flex; gap: 4px; min-width: 0; height: var(--h-s); line-height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 13px; transition: background var(--t-press) linear; }
-.n-git > button:hover, .n-git > button.on { background: var(--hover); color: var(--fg); }
-.n-git > button:active { transform: none; }
-.n-git > .branch > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.n-git code { font-family: var(--mono); font-size: 12px; }
-.n-git svg { flex: none; width: 13px; height: 13px; color: var(--fg-3); }
-.n-git > .n-changed { flex: none; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-
+/* One line, on the page itself: over a wallpaper it is white in both themes, and a shadow close to the letters parts it from any picture. */
+.n-head { --says: var(--fg); justify-self: center; max-width: 100%; text-align: center; }
+:root[data-wall] .n-head { --says: #ffffff; --word-ink: #ffffff; --word-ground: transparent; --word-held: rgb(8 10 16 / 0.4); --word-line: underline 1px rgb(255 255 255 / 0.6); --word-side: 4px; text-shadow: 0 0 2px rgb(8 10 16 / 0.7), 0 1px 4px rgb(8 10 16 / 0.6), 0 0 16px rgb(8 10 16 / 0.5); }
+:root[data-wall] .n-head [popover] { text-shadow: none; }
 /* ---------- The projects, opened at the word ---------- */
 .n-names { margin: -4px; text-align: left; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* More of them than there is room for are scrolled to, and move nothing. */

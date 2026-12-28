@@ -223,12 +223,12 @@ const share = (value: number): string => String(Math.round(value * 1000) / 1000)
 /** The variables the papers and inks set, for the window or for a preview of it. */
 export function variablesOf(covers: Covers): Record<string, string> {
   return {
-    '--wall-frame': share(covers.frame),
+    '--wall-window': share(covers.window),
     '--wall-plate': share(covers.plate),
     ...Object.fromEntries(Object.entries(covers.inks).map(([name, ink]) => [`--${name}`, cssOf(ink)])),
   };
 }
-const NAMES = ['--wall-frame', '--wall-plate', '--fg-2', '--fg-3', '--accent', '--wait', '--ok', '--bad'];
+const NAMES = ['--wall-window', '--wall-plate', '--fg-2', '--fg-3', '--accent', '--wait', '--ok', '--bad'];
 /** How a wallpaper lies in its box: filling it, the chosen part of it, enlarged about that part; or in one of the other ways. */
 export function placedStyle(back: Backing, larger = 1): { readonly backgroundSize: string; readonly backgroundRepeat: string; readonly backgroundPosition: string; readonly transform: string; readonly transformOrigin: string } {
   const cover = back.fit === 'cover';

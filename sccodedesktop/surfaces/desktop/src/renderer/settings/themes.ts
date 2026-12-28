@@ -6,8 +6,8 @@ const LIGHT_INKS = { 'fg-2': [69, 76, 92], 'fg-3': [95, 102, 120], accent: [31, 
 const DARK_INKS = { 'fg-2': [185, 191, 204], 'fg-3': [150, 157, 176], accent: [107, 155, 255], wait: [245, 165, 36], ok: [70, 210, 127], bad: [255, 122, 110] } satisfies Record<string, Rgb>;
 
 export const THEMES: Readonly<Record<'light' | 'dark', Theme>> = {
-  light: { frame: [241, 243, 247], plate: [250, 251, 253], lift: { colour: [255, 255, 255], share: 0.55 }, veil: [255, 255, 255], shade: { colour: [22, 27, 38], share: 0.055 }, strongest: [18, 21, 28], inks: LIGHT_INKS },
-  dark: { frame: [28, 30, 37], plate: [32, 35, 43], lift: { colour: [255, 255, 255], share: 0.045 }, veil: [8, 10, 16], shade: { colour: [255, 255, 255], share: 0.07 }, strongest: [237, 239, 244], inks: DARK_INKS },
+  light: { frame: [241, 243, 247], plate: [250, 251, 253], page: [255, 255, 255], lift: { colour: [255, 255, 255], share: 0.55 }, veil: [255, 255, 255], shade: { colour: [22, 27, 38], share: 0.055 }, well: { colour: [22, 27, 38], share: 0.045 }, strongest: [18, 21, 28], inks: LIGHT_INKS },
+  dark: { frame: [28, 30, 37], plate: [32, 35, 43], page: [22, 24, 30], lift: { colour: [255, 255, 255], share: 0.035 }, veil: [8, 10, 16], shade: { colour: [255, 255, 255], share: 0.07 }, well: { colour: [255, 255, 255], share: 0.05 }, strongest: [237, 239, 244], inks: DARK_INKS },
 };
 
 /** The accents a person can choose, in each theme. */

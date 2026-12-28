@@ -15,13 +15,10 @@
 .b-back svg { width: 12px; height: 12px; }
 .b-over > h3 { flex: none; margin: 0; padding-left: 4px; font-size: 14px; font-weight: 600; line-height: 20px; }
 .b-over > h3:only-child { align-self: center; }
-:root[data-wall] .b-over > h3 { padding: 4px 12px; border-radius: var(--r-pill); background: var(--mat-bare); }
-:root[data-wall] .b-over > .b-back { background: linear-gradient(var(--sunk) 0 0), var(--mat-bare); }
-:root[data-wall] .b-over > .b-back:hover { background: linear-gradient(var(--hover-strong) 0 0), var(--mat-bare); }
 .b-others { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; list-style: none; margin: 0; padding: 0; }
 .b-others > li { min-width: 0; }
-.b-others button { max-width: 280px; height: var(--h-s); display: flex; gap: 8px; line-height: var(--h-s); padding: 0 12px; border: 0; border-radius: var(--r-pill); background: linear-gradient(var(--sunk) 0 0), var(--mat-bare); color: var(--fg-2); font-size: 12px; }
-.b-others button:hover { background: linear-gradient(var(--hover-strong) 0 0), var(--mat-bare); color: var(--fg); }
+.b-others button { max-width: 280px; height: var(--h-s); display: flex; gap: 8px; line-height: var(--h-s); padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--sunk); color: var(--fg-2); font-size: 12px; }
+.b-others button:hover { background: var(--hover-strong); color: var(--fg); }
 .b-others > [data-waits] button { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wait) 46%, transparent); color: var(--fg); }
 .b-others small { flex: none; font-size: 12px; color: var(--fg-3); }
 .b-others > [data-waits] small { color: var(--wait); }
@@ -45,8 +42,6 @@
 .bench .sec h3 .link { font-weight: 400; color: var(--fg-3); }
 .bench .sec h3 .link:hover { color: var(--fg); text-decoration: none; }
 .bench-lacks { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
-/* Rounded as one line is, and as two are. */
-:root[data-wall] .bench-lacks { justify-self: start; padding: 4px 12px; border-radius: var(--r-well); background: var(--mat-bare); }
 
 /* A row: all of it but its own buttons opens what it is about. */
 .bench-row { position: relative; flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 4px 0; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 14px; text-align: left; }

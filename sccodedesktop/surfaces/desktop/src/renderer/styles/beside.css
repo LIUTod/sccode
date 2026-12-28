@@ -15,8 +15,6 @@
 
   .stage[data-beside="right"] > .chat { --off: calc(var(--lead) + var(--its)); margin-right: var(--its); padding-left: calc(var(--beside) + var(--lead)); }
   .stage[data-beside="left"] > .chat { --off: calc(var(--lead) + var(--its)); margin-left: var(--its); padding-left: var(--beside); padding-right: calc(var(--beside) + var(--lead)); }
-  .stage[data-beside="right"] > .talk-ground { --from: var(--lead); --to: var(--its); }
-  .stage[data-beside="left"] > .talk-ground { --from: var(--its); --to: var(--lead); }
   .stage[data-beside="right"] ~ .composer { left: var(--lead); right: var(--its); }
   .stage[data-beside="left"] ~ .composer { left: var(--its); right: var(--lead); }
 
