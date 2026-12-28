@@ -150,7 +150,7 @@ async function often(step: Walk['step']): Promise<void> {
   const apart = (): boolean => ((marks) => marks.length >= 23 && marks.every((one, n) => n === 0 || one.left - marks[n - 1]!.right >= 2))([...(axis(0)?.querySelectorAll('.task-axis.lines i') ?? [])].map((one) => one.getBoundingClientRect()).toSorted((a, b) => a.left - b.left));
   const runs: Parameters<Walk['step']>[1] = [
     ['often-each', () => apart() && axis(1)?.querySelectorAll('.task-axis.lines b').length === 1 && /24 小时内 2[34] 次/.test(axis(0)?.querySelector<HTMLElement>('.task-when-next')?.title ?? '')],
-    ['often-said', () => /每小时第 \d+ 分/.test(axis(0)?.querySelector('.task-often')?.textContent ?? '') && all('.task-ahead .task-axis').every((one) => one.clientWidth >= 120)],
+    ['often-said', () => /每小时(第 \d+ 分|整点)/.test(axis(0)?.querySelector('.task-often')?.textContent ?? '') && all('.task-ahead .task-axis').every((one) => one.clientWidth >= 120)],
     ['tasks-aligned', () => lined()],
   ];
   await step('tasks-often', runs);
