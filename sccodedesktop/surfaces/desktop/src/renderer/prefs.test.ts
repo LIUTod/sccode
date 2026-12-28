@@ -93,11 +93,11 @@ describe('a plain theme, or the wallpaper', () => {
     setTheme('wall');
     expect(getPrefs()).toMatchObject({ theme: 'dark', backLight: dusk, backDark: dusk });
   });
-  it('the own picture goes by itself, whichever theme it was put away from', () => {
-    setPrefs({ ...bare, theme: 'dark', backLight: own, backDark: own });
-    setTheme('light');
-    setTheme('wall');
-    expect(getPrefs().theme).toBe('wall');
+  it('a wallpaper set before there was this choice stays under the theme it had', () => {
+    for (const theme of ['system', 'light', 'dark'] as const) {
+      const kept = readPrefs({ theme, backLight: own, backDark: own });
+      expect([themeChosen(kept), kept.theme]).toEqual(['wall', theme]);
+    }
   });
   it('without a wallpaper the theme is the one chosen, and nothing is put away', () => {
     setPrefs({ ...bare, theme: 'light' });
@@ -115,9 +115,9 @@ describe('a plain theme, or the wallpaper', () => {
     expect(getPrefs().theme).toBe('light');
   });
   it('a plain theme has nothing set apart, and light words over no picture', () => {
-    setPrefs({ ...bare, theme: 'wall', backApart: true, lightWords: true });
+    setPrefs({ ...bare, theme: 'wall', backApart: true, lightWords: true, brightPicture: true });
     setTheme('light');
-    expect(getPrefs()).toMatchObject({ theme: 'light', backApart: false, lightWords: false, putAway: null });
+    expect(getPrefs()).toMatchObject({ theme: 'light', backApart: false, lightWords: false, brightPicture: false, putAway: null });
   });
   it('what was put away is kept with the settings', () => {
     setPrefs({ ...bare, theme: 'wall', backLight: own, backDark: own });

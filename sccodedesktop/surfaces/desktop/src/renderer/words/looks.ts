@@ -9,7 +9,6 @@ export const words: Readonly<Record<string, string>> = {
   '拖动图片选择显示的部分。壁纸较暗，文字显示为浅色。': 'Drag to choose the part shown. The wallpaper is dark, so the text is light.',
   '尚未选择壁纸，当前跟随系统': 'No wallpaper chosen: as the system for now',
   '主题选择「壁纸」后可以设置': 'Can be set with the theme “Wallpaper”',
-  '用于内置壁纸': 'For the built-in wallpapers',
   '浅色主题的壁纸': 'Light theme',
   '深色主题的壁纸': 'Dark theme',
   '选择…|picture': 'Choose',

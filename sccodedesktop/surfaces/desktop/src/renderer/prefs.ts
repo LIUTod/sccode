@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 
 import { bridge } from './bridge.ts';
 
-/** `wall`: as the person's own picture is, light or dark; with one sccode draws, with one for each theme or with none yet, the system's. */
+/** `wall`: light or dark as the person's own picture is (`settings/wall.ts`); with one sccode draws, with one for each theme or with none yet, as the system. */
 export type Theme = 'system' | 'light' | 'dark' | 'wall';
 export type Accent = 'blue' | 'violet' | 'cyan' | 'pink' | 'graphite';
 export type Language = 'zh' | 'en';
@@ -80,6 +80,8 @@ export interface Prefs {
   readonly backDark: Backing;
   /** Over the light theme's wallpaper the words are light (`settings/wall.ts`): kept, so that the window and the system's buttons on it begin that way. */
   readonly lightWords: boolean;
+  /** The person's own picture decides and is a light one: kept for the main process, which has the light theme in front then. */
+  readonly brightPicture: boolean;
   /** How many layers of shadow the words over a wallpaper have; 0: none. */
   readonly wordShadow: number;
   /** The person's own pictures kept, the latest first. */
@@ -112,7 +114,7 @@ export const NO_BACKING: Backing = { kind: 'none', id: '', x: 0.5, y: 0.5, zoom:
 const DEFAULTS: Prefs = {
   theme: 'system', accent: 'blue', zoom: 1, language: 'zh', tellKey: true, tellAnswer: true, tellDone: true,
   textSize: 14, codeSize: 13, density: 'normal', still: false, send: 'enter', readings: 'few', railUsage: true, guide: true, opening: false, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,
-  backApart: false, backLight: NO_BACKING, backDark: NO_BACKING, lightWords: false, wordShadow: 0, pictures: [], putAway: null,
+  backApart: false, backLight: NO_BACKING, backDark: NO_BACKING, lightWords: false, brightPicture: false, wordShadow: 0, pictures: [], putAway: null,
 };
 
 const share = (value: unknown, fallback: number): number => (typeof value === 'number' && value >= 0 && value <= 1 ? value : fallback);
@@ -180,6 +182,7 @@ export function readPrefs(kept: Record<string, unknown>): Prefs {
     backLight: backing(kept['backLight']),
     backDark: backing(kept['backDark']),
     lightWords: flag(kept['lightWords'], DEFAULTS.lightWords),
+    brightPicture: flag(kept['brightPicture'], DEFAULTS.brightPicture),
     wordShadow: one(kept['wordShadow'], SHADOWS, DEFAULTS.wordShadow),
     pictures: Array.isArray(kept['pictures']) ? kept['pictures'].filter((id): id is string => typeof id === 'string' && NAME.test(id)).slice(0, 6) : [],
     putAway: putAway(kept['putAway']),
@@ -247,7 +250,7 @@ export const getPrefs = (): Prefs => prefs;
 export const themeChosen = ({ theme, backLight, backDark }: Prefs): Theme => (backLight.kind !== 'none' || backDark.kind !== 'none' ? 'wall' : theme);
 
 /** Hangs one, or takes it away: with the last of them gone the theme is still 「壁纸」, and what lies under it the system's. */
-export function setBackings(change: Partial<Pick<Prefs, 'backLight' | 'backDark' | 'pictures'>>): void {
+export function setBackings(change: Partial<Pick<Prefs, 'backApart' | 'backLight' | 'backDark' | 'pictures'>>): void {
   const { backLight, backDark } = { ...prefs, ...change };
   setPrefs({ ...change, ...(backLight.kind === 'none' && backDark.kind === 'none' && themeChosen(prefs) === 'wall' ? { theme: 'wall' } : {}) });
 }
@@ -257,9 +260,9 @@ export function setTheme(to: Theme): void {
   const { theme, backApart, backLight, backDark, putAway: kept } = prefs;
   const from = themeChosen(prefs);
   if (to === from) return;
-  if (to !== 'wall') setPrefs({ theme: to, backApart: false, lightWords: false, ...(backLight.kind === 'none' && backDark.kind === 'none' ? {} : { putAway: { theme, apart: backApart, light: backLight, dark: backDark }, backLight: NO_BACKING, backDark: NO_BACKING }) });
+  if (to !== 'wall') setPrefs({ theme: to, backApart: false, lightWords: false, brightPicture: false, ...(backLight.kind === 'none' && backDark.kind === 'none' ? {} : { putAway: { theme, apart: backApart, light: backLight, dark: backDark }, backLight: NO_BACKING, backDark: NO_BACKING }) });
   else if (kept === null) setPrefs({ theme: to });
-  else setPrefs({ theme: !kept.apart && kept.light.kind === 'own' ? to : kept.theme, putAway: null, backApart: kept.apart, backLight: kept.light, backDark: kept.dark });
+  else setPrefs({ theme: kept.theme, putAway: null, backApart: kept.apart, backLight: kept.light, backDark: kept.dark });
   // The window turns with the page, not a moment after it.
   keepNow();
 }

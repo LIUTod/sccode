@@ -275,9 +275,15 @@ function everywhere({ dark: from }: Extremes, theme: Theme, asked: Asked): Rgb[]
  * The sheet and the words over a picture, in one of the themes. The dark one always has light words. In the light one
  * they are dark on light paper as long as that carries them with ease; past that they are the ones that read better on
  * the picture. It is a matter of the picture and of what is asked, not of the window: it stays while the window's size
- * changes, and whatever shadow is chosen for the words.
+ * changes, and whatever shadow is chosen for the words. `alone`: the picture decides by itself, whichever theme is in
+ * front and however much of it is let through.
  */
-export function coversFor(measured: Extremes, picture: Size, placed: Placed, view: Size, themes: Themes, dark: boolean, asked: Asked): Covers {
+export function coversFor(measured: Extremes, picture: Size, placed: Placed, view: Size, themes: Themes, dark: boolean, asked: Asked, alone = false): Covers {
+  if (alone) {
+    const own = under(measured.middle, themes.light, { ...asked, veil: 0 });
+    const light = contrast(themes.dark.strongest, own) > contrast(themes.light.strongest, own);
+    return coversOf(measured, picture, placed, view, themes[light ? 'dark' : 'light'], light, asked);
+  }
   const its = coversOf(measured, picture, placed, view, themes[dark ? 'dark' : 'light'], dark, asked);
   const middle = under(measured.middle, themes.light, asked);
   if (dark || contrast(themes.light.strongest, middle) >= contrast(themes.dark.strongest, middle)) return its;

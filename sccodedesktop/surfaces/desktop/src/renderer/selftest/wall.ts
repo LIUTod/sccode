@@ -121,7 +121,7 @@ export const walk: AreaWalk = {
     'wall-alone': '單個會話的台子，電腦上沒有 git', 'wall-alone-light': '淺色', 'wall-alone-there': '返回鍵和沒有 git 的那一行都在',
     'wall-loading': '工作台還在載入', 'wall-loading-there': '寫着載入中', 'wall-first': '沒有可用的模型：首次打開的頁面', 'wall-first-light': '淺色', 'wall-first-narrow': '寬 640', 'wall-first-low': '高 680：字最多、最矮的時候',
     'wall-broken': '一頁畫不出來', 'wall-broken-light': '淺色', 'wall-broken-there': '寫明了，能重新顯示',
-    'wall-worn': '淺色主題，壁紙暗：文字用淺色', 'wall-worn-all': '樣式、存下的設置、系統的窗口框是同一種', 'wall-worn-much': '可見度 100%：兩種主題都沒有紙蓋在圖上', 'wall-mode': '主題選「壁紙」，圖亮：界面是淺色的，圖是原樣', 'wall-mode-dark': '圖暗：文字用淺色，圖是原樣', 'wall-mode-none': '沒有選壁紙：跟隨系統，寫明', 'wall-mode-follows': '界面跟着圖，圖上沒有紙', 'wall-mode-plain': '選純主題：沒有壁紙，下面的設置點不了', 'wall-mode-closed': '三個純主題都是：窗口跟着變，壁紙設置關着，寫明在哪開', 'wall-mode-again': '選回「壁紙」', 'wall-mode-back': '壁紙和它的設置原樣回來', 'wall-mode-said': '寫明跟隨系統', 'wall-all': '可見度 100%：圖是原樣', 'wall-all-bare': '圖上沒有紙、沒有遮罩', 'wall-worn-said': '設置裡寫明原因', 'wall-worn-small': '小窗口裡也是淺色的字', 'wall-worn-talk': '回到會話',
+    'wall-worn': '淺色主題，壁紙暗：文字用淺色', 'wall-worn-all': '樣式、存下的設置、系統的窗口框是同一種', 'wall-worn-much': '可見度 100%：兩種主題都沒有紙蓋在圖上', 'wall-mode': '主題選「壁紙」，圖亮：界面是淺色的，圖是原樣', 'wall-mode-dark': '圖暗：文字用淺色，圖是原樣', 'wall-mode-none': '沒有選壁紙：跟隨系統，寫明', 'wall-mode-follows': '界面跟着圖，圖上沒有紙', 'wall-mode-faint': '可見度調到一成也不換深淺：由圖決定', 'wall-mode-plain': '選純主題：沒有壁紙，下面的設置點不了', 'wall-mode-closed': '三個純主題都是：窗口跟着變，壁紙設置關着，寫明在哪開', 'wall-mode-again': '選回「壁紙」', 'wall-mode-back': '壁紙和它的設置原樣回來', 'wall-mode-said': '寫明跟隨系統', 'wall-all': '可見度 100%：圖是原樣', 'wall-all-bare': '圖上沒有紙、沒有遮罩', 'wall-worn-said': '設置裡寫明原因', 'wall-worn-small': '小窗口裡也是淺色的字', 'wall-worn-talk': '回到會話',
     'wall-worn-turned': '在兩種主題之間來回切換', 'wall-worn-still': '中間沒有一格是深色的字', 'wall-shadow-1': '文字陰影一層', 'wall-shadow-2': '兩層', 'wall-shadow-3': '三層', 'wall-shadow-4': '四層', 'wall-shadow-talk': '四層：對話', 'wall-shadow-bench': '四層：工作台', 'wall-shadow': '關掉陰影', 'wall-shadow-all': '默認沒有陰影；選幾層就是幾層，多一層壁紙多露一些；關掉就沒有', 'wall-worn-off': '可見度調低：淺色的紙，深色的字',
     'wall-none': '沒有壁紙：和原來一樣', 'wall-none-solid': '輸入框是實的，頁面有自己的底，對話沒有另外的底', 'wall-shown': '壁紙出來了',
   },
@@ -453,8 +453,15 @@ export const walk: AreaWalk = {
     setPrefs({ backLight: hills, backDark: hills });
     await until(() => wallState.get().covers?.dark === true, 6000);
     await pause(400);
-    const dim = [await source(), await worn(true)];
-    await step('wall-mode-dark', [['wall-mode-follows', () => dim.join() === 'light,true' && wallState.get().covers?.window === 0], ...talk]);
+    // Over a dark picture the theme goes on as the system is, and the words are light in either.
+    const lightly = (): boolean => (matchMedia('(prefers-color-scheme: dark)').matches || document.documentElement.hasAttribute('data-worn')) && getComputedStyle(document.body).color === 'rgb(237, 239, 244)';
+    const dim = [await source(), lightly(), wallState.get().covers?.window];
+    setPrefs({ backLight: { ...hills, through: 0.1 }, backDark: { ...hills, through: 0.1 } });
+    await pause(900);
+    const faint = [await source(), lightly(), wallState.get().covers?.dark];
+    setPrefs({ backLight: hills, backDark: hills });
+    await pause(400);
+    await step('wall-mode-dark', [['wall-mode-follows', () => dim.join() === 'system,true,0'], ['wall-mode-faint', () => faint.join() === 'system,true,true'], ...talk]);
 
     openSettings('look');
     await until(() => present('.looks-under'), 5000);

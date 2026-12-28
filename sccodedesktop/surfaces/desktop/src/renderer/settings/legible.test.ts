@@ -141,6 +141,19 @@ describe('words over a picture', () => {
     }
   });
 
+  it('a picture that decides alone does so by itself: in either theme, and however much of it shows', () => {
+    const alone = (grey: number, dark: boolean, asked: Partial<Asked> = {}) => coversFor(extremesOf(picture(64, 40, () => [grey, grey, grey]), 64, 40), { width: 64, height: 40 }, PLACED, VIEW, THEMES, dark, { ...ALL, ...asked }, true);
+    for (const front of [true, false]) {
+      for (const through of [0, 0.1, 0.3, 0.6, 1]) {
+        expect([alone(40, front, { through }).dark, alone(200, front, { through }).dark], `${String(front)} ${String(through)}`).toEqual([true, false]);
+        // At 100 % nothing lies over either of them.
+        if (through === 1) expect([alone(40, front).window, alone(200, front).window]).toEqual([0, 0]);
+      }
+    }
+    // A sheet of the theme's own tone goes with it; dimmed far enough a light picture is a dark one.
+    expect([alone(40, false, { veil: 0.7 }).dark, alone(200, true, { veil: 0.7 }).dark]).toEqual([true, false]);
+    expect(alone(130, false, { dim: 0.6 }).dark).toBe(true);
+  });
   it('past that the words are the ones that read better on the picture as a whole', () => {
     for (let grey = 10; grey <= 245; grey += 5) {
       const its = over(() => [grey, grey, grey], false);

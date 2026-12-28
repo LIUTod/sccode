@@ -200,7 +200,8 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
     setProblem(undefined);
     editing.set({ tried: undefined });
     const { kind, id } = getPrefs()[side === 'dark' ? 'backDark' : 'backLight'];
-    if (kind !== which.kind || id !== which.id) setBacking(side, { ...which, x: 0.5, y: 0.5, zoom: 1 });
+    if (kind === which.kind && id === which.id) return;
+    setBacking(side, { ...which, x: 0.5, y: 0.5, zoom: 1 });
     // The person's own picture says by itself whether it is light or dark.
     if (which.kind === 'own' && !getPrefs().backApart) setPrefs({ theme: 'wall' });
   }
@@ -370,7 +371,7 @@ export const wallControls = {
           on={backApart}
           onChange={(next) => {
             editing.set({ side: undefined });
-            setPrefs(next ? { theme: 'wall', backApart: true } : { theme: 'wall', backApart: false, backLight: back, backDark: back });
+            setBackings(next ? { backApart: true } : { backApart: false, backLight: back, backDark: back });
           }}
         />
       </Row>
@@ -379,17 +380,20 @@ export const wallControls = {
   tone: ({ query }) => {
     const { theme, backApart, backLight, backDark } = usePrefs();
     const { back } = useBacking();
-    const none = backLight.kind === 'none' && backDark.kind === 'none' ? t('选择壁纸后可以调整') : back.kind === 'drawn' || backApart ? undefined : t('用于内置壁纸');
+    const none = backLight.kind === 'none' && backDark.kind === 'none' ? t('选择壁纸后可以调整') : undefined;
+    // One picture of the person's own can decide by itself; else 「壁纸」 is what the system is.
+    const alone = back.kind === 'own' && !backApart;
     return (
       <Row id="tone" query={query ?? ''} note={none} off={none !== undefined}>
         <Segmented<Theme>
           label={t(entryOf('tone').name)}
           options={[
-            { value: 'wall', name: t('跟随系统') },
+            ...(alone ? [{ value: 'wall' as const, name: t('跟随图片') }] : []),
+            { value: 'system', name: t('跟随系统') },
             { value: 'light', name: t('浅色') },
             { value: 'dark', name: t('深色') },
           ]}
-          value={theme === 'system' ? 'wall' : theme}
+          value={theme === 'wall' && !alone ? 'system' : theme}
           onChange={(next) => setPrefs({ theme: next })}
         />
       </Row>
@@ -441,7 +445,7 @@ function Adjusts({ back }: ReturnType<typeof useBacking>) {
     <div className="part-body">
       <More name={t('调整壁纸')} {...(changed.length === 0 ? {} : { now: changed.join(' · ') })} open={asked}>
         {/* The picture; then what helps the words on it; then the two themes, where there are two. */}
-        {back.kind === 'drawn' || apart ? <Tone /> : null}
+        <Tone />
         {own ? <Fits /> : null}
         <Blur />
         <Dim />

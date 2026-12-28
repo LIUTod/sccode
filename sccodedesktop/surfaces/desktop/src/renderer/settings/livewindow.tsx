@@ -12,10 +12,10 @@ import { backingOf, editing, larger, MOST_LARGER, setBacking, smaller, useBackin
 import { cssOf, type Covers } from './legible.ts';
 import { usePointed } from './parts.tsx';
 import { ACCENT_INKS } from './themes.ts';
-import { hiddenBy, keyOf, placedStyle, shadeOf, softStyle, useDarkTheme, useLook, usePicture, useView, variablesOf, wallState, type Shown } from './wall.ts';
+import { goesAlone, hiddenBy, keyOf, placedStyle, shadeOf, softStyle, useDarkTheme, useLook, usePicture, useView, variablesOf, wallState, type Shown } from './wall.ts';
 
 /** One theme's window with a wallpaper; `half`: only that side of it. */
-function Pane({ side, back, half }: { readonly side: Side; readonly back: Backing; readonly half?: 'left' | 'right' | undefined }) {
+function Pane({ side, back, half, alone = false }: { readonly side: Side; readonly back: Backing; /** The picture decides whether it is light or dark. */ readonly alone?: boolean; readonly half?: 'left' | 'right' | undefined }) {
   const accent = usePref('accent');
   const shadow = usePref('wordShadow');
   const its = usePref(side === 'dark' ? 'backDark' : 'backLight');
@@ -25,7 +25,7 @@ function Pane({ side, back, half }: { readonly side: Side; readonly back: Backin
   const same = useDarkTheme() === dark && back === its;
   const covers = wallState.use((now) => now.covers);
   const picture = usePicture(same ? back : undefined, dark);
-  const look = useLook(same ? undefined : back, dark, `${accent} ${String(shadow)}`);
+  const look = useLook(same ? undefined : back, dark, `${accent} ${String(shadow)}`, alone);
   /** The last one that was whole stays until the next is. */
   const held = useRef<{ readonly shown: Shown; readonly covers: Covers; readonly back: Backing } | undefined>(undefined);
   const ready = same ? (picture === undefined || covers === undefined ? undefined : { shown: picture, covers }) : look === undefined ? undefined : { shown: look, covers: look.covers };
@@ -93,7 +93,6 @@ export function LiveWindow() {
   const [held, setHeld] = useState(false);
   /** Where the pointer was last, and whose picture it moves. */
   const last = useRef({ x: 0, y: 0, side });
-  const whole = prefs.theme === 'system' || (prefs.theme === 'wall' && (prefs.backApart || prefs.backLight.kind !== 'own'));
   const [light, dark] = useMemo(() => {
     const worn = (one: Side): Backing => {
       const its = backingOf(one, prefs);
@@ -101,6 +100,9 @@ export function LiveWindow() {
     };
     return [worn('light'), worn('dark')];
   }, [prefs, side, tried]);
+  // Pointed at, a picture of the person's own is shown as it will be once it is chosen.
+  const alone = goesAlone(tried === undefined ? prefs : { ...prefs, theme: 'wall' }, light);
+  const whole = !alone && (prefs.theme === 'system' || prefs.theme === 'wall');
   const movable = isMovable(back);
   const picture = usePicture(movable ? back : undefined, side === 'dark');
 
@@ -175,7 +177,7 @@ export function LiveWindow() {
           <Pane side="dark" back={dark} half="right" />
         </>
       ) : (
-        <Pane side={side} back={side === 'dark' ? dark : light} />
+        <Pane side={alone ? 'light' : side} back={side === 'dark' ? dark : light} alone={alone} />
       )}
     </div>
   );
