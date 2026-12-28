@@ -1,7 +1,7 @@
 /** The self-test's part of one area: skills and outside services (`selftest-seed/extend.mjs`). */
 
 import { bridge } from '../bridge.ts';
-import { extending, keyOf, showPart } from '../extending.ts';
+import { extending, keyOf, refreshServices, showPart } from '../extending.ts';
 import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { openSessions } from '../sessionsview.ts';
@@ -31,9 +31,16 @@ const open = async (row: string): Promise<void> => {
 };
 /** What is done with the one that is shown, from its menu. */
 const more = async (item: string): Promise<void> => {
+  await until(() => present(`${SHOWN} [data-act="more"]`), 5000);
   click(`${SHOWN} [data-act="more"]`);
   await until(() => present(`[data-item="${item}"]`), 3000);
   click(`[data-item="${item}"]`);
+};
+/** Escape, where a menu is open: with none it would close the page. */
+const shutMenu = async (): Promise<void> => {
+  if (!present('[role="menu"]')) return;
+  press('Escape');
+  await until(() => !present('[role="menu"]'), 3000);
 };
 /** Nothing in the window is wider than what holds it. */
 const fits = (): boolean => {
@@ -360,8 +367,7 @@ export const walk: AreaWalk = {
     click(`${SHOWN} [data-act="more"]`);
     await until(() => present('[role="menu"]'), 3000);
     const out = present('[data-item="sign-out"]');
-    press('Escape');
-    await until(() => !present('[role="menu"]'), 3000);
+    await shutMenu();
     await step('extend-signed-in', [['signed-in', () => line(service('docs')).includes('2 个工具') && out]]);
 
     await open(service('tracker'));
@@ -450,7 +456,8 @@ export const walk: AreaWalk = {
     await step('extend-live', [['live-shown', () => look() === 'live' && line(service('reports')) === '正在调用 wait' && present(`${SHOWN} .ext-chain.calls`)]]);
     await actions.stop();
     const quiet = await until(() => look() === 'ok', 8000);
-    // The file the servers are kept in, as it is when it cannot be read.
+    // The file the servers are kept in, as it is when it cannot be read; a list still on its way would take its place.
+    await refreshServices();
     const { services } = extending.get();
     extending.set({ services: { ...services!, services: [], problem: 'mcp.json is not valid JSON: Unexpected token } in JSON at position 214' } });
     await until(() => present(`${SHOWN} [data-act="hand-over"]`), 3000);
@@ -478,12 +485,14 @@ export const walk: AreaWalk = {
     const used = await until(() => !running(), 40_000);
     actions.togglePanel('skills');
     await until(() => present(service('team')), 8000);
+    // The page shows the list as it last was until the one it asks for has come: that one knows of the approval.
+    await refreshServices();
     await open(service('team'));
+    await until(() => present(`${SHOWN} [data-act="more"]`), 5000);
     click(`${SHOWN} [data-act="more"]`);
     await until(() => present('[data-item="project-say"]'), 5000);
     const approved = present('[data-item="project-say"]') && line(service('team')).includes('个工具');
-    press('Escape');
-    await until(() => !present('[role="menu"]'), 3000);
+    await shutMenu();
     // The rule for all of a project's server, by what the lock calls it: its tools are allowed by it, and asked about again without it.
     await until(() => present('[data-act="let-whole"]'), 5000);
     click('[data-act="let-whole"]');
