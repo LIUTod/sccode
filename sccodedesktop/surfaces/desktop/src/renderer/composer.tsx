@@ -101,7 +101,7 @@ export function Composer() {
     if (card !== undefined && !isPicked(card)) cameUp(card.questions, true);
   }, [card?.id]);
   /** Which answer of the card Enter is (`enterMeans`): none where it runs a command, picks from a list or sends to the agent. */
-  const means = key === undefined || commanding || now.menu !== undefined ? 'send' : enterMeans({ waiting: { kind: 'key', rule: key.rule !== undefined, danger: now.danger }, text: now.typed ? 'words' : '', command: false, writing, aside: chip?.kind === 'aside' || goal !== undefined });
+  const means = key === undefined || commanding || now.menu !== undefined || now.naming.open ? 'send' : enterMeans({ waiting: { kind: 'key', rule: key.rule !== undefined, danger: now.danger }, text: now.typed ? 'words' : '', command: false, writing, aside: chip?.kind === 'aside' || goal !== undefined });
   const enter = means === 'approve' ? 'yes' : means === 'refuse' ? 'no' : undefined;
   /** What is written is why not: it goes back with the no, as with Enter. */
   const refuse = (): void => void (key !== undefined && actions.answer(key.question, false, undefined, input.current?.value.trim()) && now.write(''));
