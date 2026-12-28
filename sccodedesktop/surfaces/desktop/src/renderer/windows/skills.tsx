@@ -11,6 +11,7 @@ import { Segmented } from '../controls.tsx';
 import { extending, projectNow, showPart, watch } from '../extending.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
+import { keysLost } from '../sections.tsx';
 import { useStore } from '../store.ts';
 import { backToList } from './extendparts.tsx';
 import { AddSkill } from './install.tsx';
@@ -37,7 +38,7 @@ export function Skills() {
   }, [writing]);
   // What was pressed to come here is gone with its page: the keys go on in this one.
   useEffect(() => {
-    if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
+    if (keysLost()) box.current?.focus({ preventScroll: true });
   }, [part, adding, picked]);
   const keys = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;

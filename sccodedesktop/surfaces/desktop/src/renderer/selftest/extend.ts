@@ -136,7 +136,7 @@ export const walk: AreaWalk = {
     'project-yes': '批准後這一輪做完，窗口裡也是已批准',
     'project-whole': '項目的服務也能允許全部工具，再收回',
     'extend-light': '淺色主題',
-    'extend-narrow': '480 寬：只有列表', 'narrow-list': '右邊不在', 'extend-narrow-one': '480 寬：點開的一個佔滿', 'narrow-one': '列表不在，有「返回列表」', 'narrow-back': '按 Esc 回到列表，窗口還在', 'extend-narrow-services': '480 寬：MCP 服務', 'extend-narrow-form': '480 寬：表單一欄', 'extend-narrow-broken': '480 寬：鏈路豎著排', 'narrow-why': '每一環都在，斷處寫著原因',
+    'extend-narrow': '480 寬：只有列表', 'narrow-list': '右邊不在', 'extend-narrow-one': '480 寬：點開的一個佔滿', 'narrow-one': '列表不在，有「返回列表」', 'narrow-back': '按 Esc 回到列表，窗口還在', 'narrow-keys': '點了一行以後，焦點在窗口裡，不在藏起來的那一行上', 'extend-narrow-services': '480 寬：MCP 服務', 'extend-narrow-form': '480 寬：表單一欄', 'extend-narrow-broken': '480 寬：鏈路豎著排', 'narrow-why': '每一環都在，斷處寫著原因',
     'extend-fits': '內容不超出窗口的寬',
     'extend-not-kept': '歷史留不下來：技能頁寫出原因',
     'extend-not-kept-english': '歷史留不下來：英文界面寫出原因',
@@ -508,10 +508,11 @@ export const walk: AreaWalk = {
     await until(() => present(skill('dep-audit')), 3000);
     await sizeTo(480);
     await step('extend-narrow', [['extend-fits', fits], ['narrow-list', () => find('.ext-main')?.checkVisibility() === false]]);
+    // Pressed with the keys on it, as the pointer leaves them: it is out of sight then.
+    find(skill('dep-audit'))?.focus();
     await open(skill('dep-audit'));
     await until(() => present('.ext-paper'), 3000);
-    await step('extend-narrow-one', [['extend-fits', fits], ['narrow-one', () => find('.ext-side')?.checkVisibility() === false && find(`${SHOWN} [data-act="back"]`)?.checkVisibility() === true]]);
-    find('.ext')?.focus();
+    await step('extend-narrow-one', [['extend-fits', fits], ['narrow-one', () => find('.ext-side')?.checkVisibility() === false && find(`${SHOWN} [data-act="back"]`)?.checkVisibility() === true], ['narrow-keys', () => document.activeElement === find('.ext')]]);
     press('Escape');
     const back = await until(() => find('.ext-side')?.checkVisibility() === true, 2000);
     showPart('services');

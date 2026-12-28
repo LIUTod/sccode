@@ -159,13 +159,14 @@ async function listed(step: Walk['step']): Promise<void> {
   document.querySelector<HTMLElement>('.ext-row')?.focus();
   click('.ext-row');
   await until(() => document.querySelector('.task-past')?.checkVisibility() === true, 3000);
-  await step('tasks-all-480', [['tasks-480-in', () => fits() && document.querySelector('[data-act="back"]')?.checkVisibility() === true], ['tasks-aligned', () => lined()]]);
-  escape(document.querySelector('.sectioned-page'));
+  await step('tasks-all-480', [['tasks-480-in', () => fits() && document.querySelector('[data-act="back"]')?.checkVisibility() === true], ['tasks-narrow-keys', () => document.activeElement?.classList.contains('sectioned-page') === true], ['tasks-aligned', () => lined()]]);
+  // From where the keys are: the row that was pressed is out of sight.
+  escape();
   await until(() => document.querySelector('.ext-list')?.checkVisibility() === true, 3000);
   await pause(100);
   const row = present('.panel') && document.activeElement === all('.ext-row')[0];
   await sizeTo(380);
-  await step('tasks-list-380', [['tasks-narrow-back', () => row], ['tasks-380-in', () => whole480() && all('.ext-row b').every((one) => one.clientWidth >= 60)]]);
+  await step('tasks-list-380', [['tasks-narrow-back', () => row], ['tasks-narrow-shut', () => closes], ['tasks-380-in', () => whole480() && all('.ext-row b').every((one) => one.clientWidth >= 60)]]);
   setPrefs({ language: 'en' });
   openTasks({ page: 'all' });
   await pause(300);
@@ -208,6 +209,11 @@ async function listed(step: Walk['step']): Promise<void> {
 
   // A failed one again: it stays where it was pressed while it runs, and goes to the others once it is done.
   const failed = named('同步文档')?.dataset['schedule'] ?? '';
+  escape();
+  await until(() => !present('.panel'), 3000);
+  const closes = !present('.panel');
+  openTasks({ page: 'list' });
+  await until(() => present('.ext-list'), 3000);
   named('同步文档')?.click();
   await until(() => present('.task-call'), 3000);
   const plainGround = (): boolean => {
@@ -843,6 +849,8 @@ export const walk: AreaWalk = {
     'task-write': '任務內容在原處寫',
     'task-write-said': '焦點在裡面，還沒有草稿',
     'task-near': '預算從 200,000 改成 200,400',
+    'tasks-narrow-keys': '按了一行以後，焦點在換上來的那一頁上',
+    'tasks-narrow-shut': '在清單上再按一次 Esc，窗口才關',
     'task-near-said': '句子裡是完整的數；下面寫著原來是多少',
     'task-near-back': '撤銷這一次',
     'task-near-one': '撤的是預算，不是上一步的權限',

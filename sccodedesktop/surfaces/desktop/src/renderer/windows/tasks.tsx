@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 
 import { bench } from '../bench.ts';
+import { keysLost } from '../sections.tsx';
 import { parted } from '../taskrows.ts';
 import { useLastRuns } from '../taskruns.ts';
 import { taskView } from '../taskview.ts';
@@ -38,11 +39,14 @@ export function Tasks() {
   const inside = on !== 'all' || at.page === 'all';
   const box = useRef<HTMLDivElement>(null);
   const was = useRef(on);
-  // Back in the list, the keys go on from the row of the one that was shown.
+  // Back in the list, the keys go on from the row of the one that was shown; and on the page that came over the list, in it.
   useEffect(() => {
     const from = was.current;
     was.current = on;
-    if (inside) return;
+    if (inside) {
+      if (keysLost()) box.current?.querySelector<HTMLElement>('.sectioned-page')?.focus({ preventScroll: true });
+      return;
+    }
     const frame = requestAnimationFrame(() => {
       const side = box.current?.firstElementChild;
       if (side?.checkVisibility() === true && !side.contains(document.activeElement)) side.querySelector<HTMLElement>(`[data-pick="${from}"]`)?.focus({ preventScroll: true });

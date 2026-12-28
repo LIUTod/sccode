@@ -27,6 +27,9 @@ export interface SectionOf<T extends string> {
 
 const NO_SECTIONS: readonly never[] = [];
 
+/** What had the keys is off the page: taken away, or out of sight, which it is told of only once the page is drawn again. */
+export const keysLost = (): boolean => document.activeElement === null || document.activeElement === document.body || !document.activeElement.checkVisibility();
+
 export function Sectioned<T extends string>({ label, options = NO_SECTIONS, beneath = false, value, onChange, top, page, back, name, beside, side, foot, children }: {
   readonly label: string;
   readonly options?: readonly SectionOf<T>[];
@@ -68,7 +71,7 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, bene
   }, [value]);
   // What was pressed to come here is gone with its page: the keys go on in this one.
   useEffect(() => {
-    if (document.activeElement === document.body) document.getElementById(id)?.focus({ preventScroll: true });
+    if (keysLost()) document.getElementById(id)?.focus({ preventScroll: true });
   }, [name]);
   return (
     <div
