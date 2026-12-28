@@ -7,7 +7,9 @@
   </a>
 </p>
 
-<p align="center"><b>A coding agent of your own.</b><br/>A thousand people, a thousand sccodes.<br/>It runs on your computer, around the clock; sessions, notes and keys are stored there.</p>
+<p align="center"><b>A coding agent of your own.</b><br/>A thousand people, a thousand sccodes.<br/>It runs on your computer, around the clock.</p>
+
+<p align="center"><b>Fully local · Enterprise-grade security · No telemetry</b><br/>No servers, no account. Sessions, notes and keys stay on your computer.<br/>Model requests go straight to the service you choose; no usage data is collected.<br/>File changes and commands follow your permissions, with a system sandbox on macOS and Linux.</p>
 
 <p align="center">
   <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.4/SCCODE-V1.0.4-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="Download for macOS" height="44" /></picture></a>
@@ -108,7 +110,7 @@ Fresh from the installer, every sccode is the same and nearly empty. A few month
 
 It takes skills (SKILL.md) and MCP servers, with presets for Blender and Godot. If you’ve never set one up, just ask: it connects the server and tests it itself. When a link is down, the page shows which one, and sccode sees it too.
 
-Sessions from other agents can be moved in. Pick your own model service. No account, no telemetry.
+Sessions from other agents can be moved in. Pick your own model service.
 
 ## Download
 

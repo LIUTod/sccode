@@ -7,7 +7,9 @@
   </a>
 </p>
 
-<p align="center"><b>每个人自己的编程 Agent。</b><br/>一千个人，一千个 sccode。<br/>装在你自己的电脑上，7×24 小时能干活；会话、笔记、密钥都存在本机。</p>
+<p align="center"><b>每个人自己的编程 Agent。</b><br/>一千个人，一千个 sccode。<br/>装在你自己的电脑上，7×24 小时能干活。</p>
+
+<p align="center"><b>完全本地 · 企业级安全 · 无遥测</b><br/>sccode 没有服务器，不用注册账号；会话、笔记、密钥都存在本机，模型请求直接发往你选的服务。<br/>改文件、跑命令按你定的权限走，macOS 和 Linux 支持系统沙箱；不收集任何使用数据。</p>
 
 <p align="center">
   <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.4/SCCODE-V1.0.4-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="macOS 下载" height="44" /></picture></a>
@@ -108,7 +110,7 @@
 
 技能（SKILL.md）和 MCP 服务都能接，Blender 和 Godot 有现成的预设。不会配也没关系，跟它说一声，它自己接、自己测；哪一段没连上，页面上看得见，它也看得见。
 
-其他 Agent 里的会话也能搬过来。模型服务自己选，不用注册账号，没有遥测。
+其他 Agent 里的会话也能搬过来。模型服务自己选。
 
 ## 下载
 
