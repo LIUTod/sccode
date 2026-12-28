@@ -58,7 +58,9 @@
 .ses > .ses-list { grid-row: 2; }
 .ses > .chosen-bar { grid-row: 3; }
 
-.ses > .places { grid-area: 1 / 1 / -1; display: flex; flex-direction: column; gap: 2px; padding: 16px 8px; overflow-y: auto; scrollbar-width: none; box-shadow: 1px 0 0 var(--edge); }
+.ses > .places { grid-area: 1 / 1 / -1; display: flex; flex-direction: column; gap: 2px; padding: 16px 8px; overflow-y: auto; scrollbar-width: none; }
+/* The line beside them is not theirs to draw: what fades at its end is cut at its own edges. */
+.ses::before { content: ""; grid-area: 1 / 1 / -1; box-shadow: 1px 0 0 var(--edge); pointer-events: none; }
 .places h4 { flex: none; margin: 12px 8px 4px; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--fg-3); }
 .place { flex: none; display: flex; gap: 8px; width: 100%; height: var(--h-m); line-height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: background var(--t-press) linear, color var(--t-press) linear; }
 .place:hover, .place-row:hover > .place { background: var(--hover); color: var(--fg); }
@@ -182,7 +184,7 @@
 @container ses (max-width: 599px) {
   .ses, .ses:is(.look-on, .look-full) { grid-template-columns: minmax(0, 1fr); }
   .ses > *, .ses.look-on > .ses-look { grid-column: 1; }
-  .ses > .places { display: none; }
+  .ses > .places, .ses::before { display: none; }
   .ses-head > .choose { display: inline-flex; flex: none; max-width: 40%; height: var(--h-m); }
 }
 @container ses (max-width: 479px) {

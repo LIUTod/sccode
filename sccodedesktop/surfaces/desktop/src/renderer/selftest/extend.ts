@@ -5,6 +5,7 @@ import { extending, keyOf, showPart } from '../extending.ts';
 import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { openSessions } from '../sessionsview.ts';
+import { FRAME_TITLES, sameFrame } from './oneframe.ts';
 import { approveAll, box, drawnOn, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, type AreaWalk } from './kit.ts';
 
 /** The key the seed keeps for a service. */
@@ -67,6 +68,7 @@ const unseen = (secret: string): boolean => !document.body.innerHTML.includes(se
 
 export const walk: AreaWalk = {
   titles: {
+    ...FRAME_TITLES,
     'extend-skills': '技能：每個一行，說明、所在、誰添加的，一個開關',
     'skills-listed': '人共用的技能也在',
     'skill-broken': '沒有 description 的寫明原因',
@@ -563,6 +565,7 @@ export const walk: AreaWalk = {
     const begun = await until(() => getState().active !== before && text('.chat').includes('新建一个技能，用途是：整理会议纪要'), 8000);
     await until(() => !running(), 10_000);
     await step('extend-new', [['new-said', () => begun && box()?.value === '' && extending.get().want.skills === '']]);
+    await sameFrame(step);
     if (getState().active === BENCH) await actions.newSession(bridge.selftestProject);
   },
 };

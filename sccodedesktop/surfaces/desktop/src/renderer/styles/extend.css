@@ -14,6 +14,8 @@
 .ext-find { flex: none; margin: 0 12px 4px; }
 .ext-find:first-child { margin-top: 12px; }
 .ext-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 12px; scrollbar-gutter: stable; }
+/* With nothing over it, as far from the head as what stands over the others. */
+.ext-side > .ext-list:first-child { padding-top: 12px; }
 .ext-foot { flex: none; padding: 8px 12px; box-shadow: 0 -1px 0 var(--edge); }
 .ext-cap { margin: 16px 8px 4px; font-size: 12px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ext-list > :first-child > .ext-cap { margin-top: 4px; }
