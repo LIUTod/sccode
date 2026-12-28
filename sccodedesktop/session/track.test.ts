@@ -14,6 +14,11 @@ function record() {
   return { lines, add: (second: number, fact: Draft): void => void lines.push({ at: new Date(START + second * 1000).toISOString(), ...fact, line: lines.length } as Line) };
 }
 const at = (second: number): number => START + second * 1000;
+const stepsOf = (lines: readonly Line[]) => {
+  const track = tracking('/p');
+  track.read(lines);
+  return track.since(0)[0]!.steps;
+};
 
 describe('when a session did what', () => {
   it('each step from when it began to its result; what a script did by itself, and the list, are no steps', () => {
@@ -114,16 +119,47 @@ describe('when a session did what', () => {
     ]);
   });
 
-  it('one that is under way began when it was let, not with those before it', () => {
+  it('one that is under way began when its turn came, not with those before it', () => {
     const { lines, add } = record();
     add(0, { kind: 'turn-start', n: 1, after: 0, by: 'person' });
-    add(1, { kind: 'call', id: 'c1.1', tool: 'read', args: { path: 'a' } });
+    add(1, { kind: 'call', id: 'c1.1', tool: 'edit', args: { path: 'a' } });
     add(1, { kind: 'call', id: 'c1.2', tool: 'shell', args: { command: 'make' } });
     add(9, { kind: 'result', call: 'c1.1', ok: true, ms: 8000 });
     add(9, { kind: 'gate', call: 'c1.2', allow: true, by: 'rule' });
     const track = tracking('/p');
     track.read(lines);
     expect(track.since(0)[0]!.steps).toMatchObject([{ at: at(1), to: at(9) }, { at: at(9) }]);
+  });
+
+  it('one whose turn has not come is not told: it is neither at work nor waited for', () => {
+    const { lines, add } = record();
+    const ids = () => stepsOf(lines).map(({ id }) => id);
+    add(0, { kind: 'turn-start', n: 1, after: 0, by: 'person' });
+    add(1, { kind: 'call', id: 'c1.1', tool: 'write', args: { path: 'a' } });
+    add(1, { kind: 'call', id: 'c1.2', tool: 'read', args: { path: 'a' } });
+    add(1, { kind: 'call', id: 'c1.3', tool: 'shell', args: { command: 'make' } });
+    add(1, { kind: 'call', id: 'c1.4', tool: 'remember', args: { note: 'a' } });
+    expect(ids()).toEqual(['c1.1']);
+    add(301, { kind: 'gate', call: 'c1.1', allow: true, by: 'person' });
+    expect(ids()).toEqual(['c1.1']);
+    // The two after it go on together.
+    add(302, { kind: 'result', call: 'c1.1', ok: true, ms: 301_000 });
+    expect(stepsOf(lines).slice(1)).toMatchObject([{ id: 'c1.2', at: at(302) }, { id: 'c1.3', at: at(302) }]);
+    // Which of them ends first is not said beforehand.
+    add(303, { kind: 'result', call: 'c1.3', ok: true });
+    expect(ids()).toHaveLength(3);
+    add(304, { kind: 'result', call: 'c1.2', ok: true });
+    expect(stepsOf(lines)[3]).toEqual({ id: 'c1.4', tool: 'remember', what: 'a', at: at(304) });
+  });
+
+  it('one that was not run, with no word of how long it took, took no longer than from the end of what was before it', () => {
+    const { lines, add } = record();
+    add(0, { kind: 'turn-start', n: 1, after: 0, by: 'person' });
+    add(1, { kind: 'call', id: 'c1.1', tool: 'write', args: { path: 'a' } });
+    add(1, { kind: 'call', id: 'c1.2', tool: 'edit', argsText: '{' });
+    add(61, { kind: 'result', call: 'c1.1', ok: true, ms: 60_000 });
+    add(61, { kind: 'result', call: 'c1.2', ok: false });
+    expect(stepsOf(lines)).toMatchObject([{ at: at(1), to: at(61) }, { at: at(61), to: at(61), failed: true }]);
   });
 
   it('stopped while it waited for the person it never ran; nor did what was to come after it; and an answer was waited for, not worked at', () => {
@@ -153,12 +189,6 @@ describe('when a session did what', () => {
     add(1, { kind: 'gate', call: 'c1.1', allow: true, by: 'rule', rule: 'library' });
     add(2, { kind: 'call', id: 'c1.1.1', parent: 'c1.1', tool: 'web.fetch', args: { url: 'https://a.test/' } });
   };
-  const stepsOf = (lines: readonly Line[]) => {
-    const track = tracking('/p');
-    track.read(lines);
-    return track.since(0)[0]!.steps;
-  };
-
   it('a command that only calls the library waits for the person as what it calls does', () => {
     const { lines, add } = record();
     fetching(add);

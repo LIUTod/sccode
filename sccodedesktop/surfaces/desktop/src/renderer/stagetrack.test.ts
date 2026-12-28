@@ -67,8 +67,30 @@ describe('the cells of a session', () => {
   });
 });
 
+/** Facts as the lines of a record, each at its second. */
+const linesOf = (...facts: readonly (readonly [second: number, fact: object])[]): Line[] => facts.map(([second, fact], line) => ({ ...fact, line, at: new Date(second * S).toISOString() })) as unknown as Line[];
+const trackOf = (lines: readonly Line[]): readonly TrackTurn[] => {
+  const track = tracking('/p');
+  track.read(lines);
+  return track.since(0);
+};
+
+describe('several steps in one answer', () => {
+  const asked = [
+    [0, { kind: 'turn-start', n: 1, after: 0, by: 'person' }],
+    [10, { kind: 'call', id: 'a', tool: 'python', args: {} }],
+    [10, { kind: 'call', id: 'b', tool: 'edit', args: {} }],
+  ] as const;
+  it('the first waits for the person, and it alone', () => {
+    expect(seen(trackOf(linesOf(...asked)), { waits: 10 * S })).toEqual([['thought', 0, 10, ''], ['waits', 10, undefined, 'a']]);
+  });
+  it('and once they have answered it is at work since then, those after it are not', () => {
+    const yes = [310, { kind: 'gate', call: 'a', allow: true, by: 'person' }] as const;
+    expect(seen(trackOf(linesOf(...asked, yes)), { now: 315 * S })).toEqual([['thought', 0, 10, ''], ['ran', 310, undefined, 'a']]);
+  });
+});
+
 describe('a command that only calls the library', () => {
-  const at = (second: number): string => new Date(second * S).toISOString();
   const no = { ok: false } as const;
   const ways: Readonly<Record<string, readonly [state: string, ...facts: object[]]>> = {
     'the person says no': ['refused', { kind: 'gate', call: 'c1.1.1', allow: false, by: 'person' }, { kind: 'result', call: 'c1.1.1', ...no }, { kind: 'result', call: 'c1.1', ...no }],
@@ -77,19 +99,18 @@ describe('a command that only calls the library', () => {
     'nothing is there by that name': ['failed', { kind: 'result', call: 'c1.1', ...no }],
     'it is done, and the command ends with a fault all the same': ['done', { kind: 'gate', call: 'c1.1.1', allow: true, by: 'rule' }, { kind: 'result', call: 'c1.1.1', ok: true }, { kind: 'result', call: 'c1.1', ...no }],
   };
-  it.each(Object.entries(ways))('%s: a failure only where the conversation says so', (_, [state, ...facts]) => {
-    const lines = [
+  it.each(Object.entries(ways))('%s: a failure only where the conversation says so', (_, [state, ...its]) => {
+    const facts = [
       { kind: 'turn-start', n: 1, after: 0, by: 'person' },
       { kind: 'call', id: 'c1.1', tool: 'shell', args: { command: "sccode call web.fetch '{}'" } },
       { kind: 'gate', call: 'c1.1', allow: true, by: 'rule' },
-      ...(facts.length === 1 ? [] : [{ kind: 'call', id: 'c1.1.1', parent: 'c1.1', tool: 'web.fetch', args: {} }]),
-      ...facts,
-    ].map((fact, line) => ({ ...fact, line, at: at(line) })) as unknown as Line[];
-    const track = tracking('/p');
-    track.read(lines);
+      ...(its.length === 1 ? [] : [{ kind: 'call', id: 'c1.1.1', parent: 'c1.1', tool: 'web.fetch', args: {} }]),
+      ...its,
+    ];
+    const lines = linesOf(...facts.map((fact, n) => [n, fact] as const));
     const work = transcript(lines).turns[0]!.items.find((item) => item.kind === 'work');
     expect(work?.kind === 'work' && stateOf(seenAs(work.calls[0]!), false)).toBe(state);
-    expect(track.since(0)[0]!.steps[0]!.failed === true).toBe(state === 'failed');
+    expect(trackOf(lines)[0]!.steps[0]!.failed === true).toBe(state === 'failed');
   });
 });
 

@@ -1,12 +1,12 @@
 /**
  * When a session did what, for its line on the workbench: its turns from when to when, and in each the steps of the
  * agent with their begin and end. All times are the record's own: a step ends with its result, and began as long before
- * that as the result says it took, for the calls of one answer are written down together and run one after another. While
- * it is not decided whether it may, by the person or the lock, nothing is done of it (`held`). A command that only calls
- * one entry of the library is what that entry is, as in the conversation: it waits, is refused and fails as that. What
- * lies between two steps of a turn is the model at work. Only the turns the conversation stands on are told. Read as the
- * record grows; what is new since the last look is told alone (`fresh`), and joined to what was told (`joinedTracks`).
- * Pure: a page runs it too.
+ * that as the result says it took, for the calls of one answer are written down together and run one after another: one
+ * is a step once its turn has come. While it is not decided whether it may, by the person or the lock, nothing is done of
+ * it (`held`). A command that only calls one entry of the library is what that entry is, as in the conversation: it waits,
+ * is refused and fails as that. What lies between two steps of a turn is the model at work. Only the turns the
+ * conversation stands on are told. Read as the record grows; what is new since the last look is told alone (`fresh`), and
+ * joined to what was told (`joinedTracks`). Pure: a page runs it too.
  */
 
 import { mends, type Line, type ResultFact } from '@sccode/home/format';
@@ -41,6 +41,8 @@ export interface TrackTurn {
 
 /** These write down that they may before they do anything, and a question is over with its answer: until then nothing is done. */
 const DECIDED: ReadonlySet<string> = new Set(['shell', 'python', 'read', 'write', 'edit', 'seed', 'ask']);
+/** Next to each other in an answer these go on together (`kernel/turn.ts`); any other comes when all before it are over. */
+const TOGETHER: ReadonlySet<string> = new Set(['shell', 'read', 'ask', 'member']);
 const WHAT = 80;
 const cut = (text: string): string => (text.length > WHAT ? `${text.slice(0, WHAT - 1)}…` : text);
 
@@ -91,13 +93,44 @@ export function tracking(project: string): Tracking {
   /** By the turn's place, the steps of it that have changed. */
   const changed = new Map<number, Set<string>>();
   const told = ({ n, from, to, gone }: (typeof turns)[number], steps: Iterable<Own>): TrackTurn => ({ n, from, ...(to === undefined ? {} : { to }), ...(gone === true ? { steps: [], gone } : { steps: [...steps].map(toldOf) }) });
-  const touch = (ids: Iterable<string> = [], place = turns.length - 1): void => void changed.set(place, new Set([...(changed.get(place) ?? []), ...ids]));
+  const touch = (ids: Iterable<string> = [], place = turns.length - 1): void => {
+    const its = changed.get(place) ?? new Set();
+    changed.set(place, its);
+    for (const id of ids) its.add(id);
+  };
   /** The step a call made inside another belongs to, by that call's name. */
   const inside = new Map<string, Own>();
-  /** A step under way, by its own name or that of a call made inside it. */
-  const under = (call: string): Own | undefined => {
+  /** The calls whose turn has not come, in their order; and the steps under way. */
+  let due: Own[] = [];
+  const going = new Set<Own>();
+  const comes = (one: Own, at: number): void => {
+    one.at = at;
+    if (DECIDED.has(one.hand)) one.open.set(one.id, at);
+    due = due.filter((other) => other !== one);
+    going.add(one);
+    turns.at(-1)!.steps.set(one.id, one);
+    touch([one.id]);
+  };
+  const next = (at: number): void => {
+    for (let [one] = due; one !== undefined && (going.size === 0 || (TOGETHER.has(one.hand) && [...going].every(({ hand }) => TOGETHER.has(hand)))); [one] = due) comes(one, at);
+  };
+  /** A step under way, by its own name or that of a call made inside it; what is said of one shows that its turn has come. */
+  const under = (call: string, at: number): Own | undefined => {
+    const late = due.find((one) => one.id === call);
+    if (late !== undefined) comes(late, at);
     const one = inside.get(call) ?? turns.at(-1)?.steps.get(call);
     return one?.to === undefined ? one : undefined;
+  };
+  const over = (one: Own, at: number): void => {
+    one.to = at;
+    one.open.clear();
+    going.delete(one);
+    touch([one.id]);
+  };
+  const lets = (): void => {
+    due = [];
+    going.clear();
+    inside.clear();
   };
   /** It is decided, or it ended without: `waited`: nothing was done until then. */
   const decided = (one: Own, call: string, at: number, waited: boolean): void => {
@@ -116,7 +149,7 @@ export function tracking(project: string): Tracking {
         if (line.kind === 'turn-start') {
           turns.push({ n: line.n, from: at, steps: new Map() });
           after.set(line.n, line.after);
-          inside.clear();
+          lets();
           touch();
         } else if (line.kind === 'undo') {
           const on = backFrom(after, line.to);
@@ -128,44 +161,37 @@ export function tracking(project: string): Tracking {
         } else if (line.kind === 'turn-end') {
           const turn = turns.at(-1);
           if (turn === undefined) continue;
-          for (const one of turn.steps.values()) {
-            if (one.to !== undefined) continue;
-            one.to = at;
-            one.open.clear();
-            touch([one.id]);
-          }
+          for (const one of [...going]) over(one, at);
+          lets();
           turn.to = at;
           touch();
         } else if (line.kind === 'call' && line.parent !== undefined) {
-          const one = under(line.parent);
+          const one = under(line.parent, at);
           if (one === undefined) continue;
           inside.set(line.id, one);
           one.open.set(line.id, one.library ? one.at : at);
           touch([one.id]);
         } else if (line.kind === 'call') {
-          const turn = turns.at(-1);
-          if (turn === undefined || line.tool === 'todo') continue;
+          if (turns.length === 0 || line.tool === 'todo') continue;
           const call = { id: line.id, tool: line.tool, args: line.args, nested: [] };
           const what = cut(step(call, project, 'en').object);
           const [its] = meant(call);
-          turn.steps.set(line.id, { id: line.id, tool: its!.tool, ...(what === '' ? {} : { what }), hand: line.tool, library: its !== call, called: at, at, held: [], open: new Map(DECIDED.has(line.tool) ? [[line.id, at]] : []) });
-          touch([line.id]);
+          due.push({ id: line.id, tool: its!.tool, ...(what === '' ? {} : { what }), hand: line.tool, library: its !== call, called: at, at, held: [], open: new Map() });
+          next(at);
         } else if (line.kind === 'gate') {
-          const one = under(line.call);
+          const one = under(line.call, at);
           if (one === undefined) continue;
           if (one.id === line.call || one.library) one.allow = line.allow;
-          const waited = line.by === 'person' || !line.allow;
-          if (one.id === line.call && !waited) one.at = at;
-          decided(one, line.call, at, waited);
+          decided(one, line.call, at, line.by === 'person' || !line.allow);
         } else if (line.kind === 'result') {
-          const one = under(line.call);
+          const one = under(line.call, at);
           if (one === undefined) continue;
           if (one.id !== line.call) {
             decided(one, line.call, at, false);
             if (one.library) one.ended = line;
             continue;
           }
-          // How long it was at work is not always known; stopped before its turn came, it was not at all.
+          // How long it was at work is not always known: from when its turn came, then; stopped before that, it was not at all.
           const ms = mends(line) ? undefined : (line.ms ?? (line.stopped === 'person' ? 0 : undefined));
           const begun = ms === undefined ? one.at : Math.min(at, Math.max(one.called, at - ms));
           // What it waited for first, it waited for from its begin.
@@ -176,8 +202,8 @@ export function tracking(project: string): Tracking {
           const end = one.ended ?? line;
           if (one.allow !== false && !end.ok && [end, line].every(({ stopped, lost }) => stopped === undefined && lost !== true)) one.failed = true;
           one.at = begun;
-          one.to = at;
-          touch([one.id]);
+          over(one, at);
+          next(at);
         }
       }
     },
