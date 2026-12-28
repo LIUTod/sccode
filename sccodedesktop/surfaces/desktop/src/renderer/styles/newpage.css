@@ -2,8 +2,9 @@
    is to begin from under it, all three in the middle of the page and nothing behind them. With its first words the input
    goes to the page's foot (`composer.tsx`). */
 /* The three as they stand with one line written: more lines make the input longer downwards, and what is over it stays,
-   until there is no more room under it: then all three go up. `--head`: how high the first stands at the least, with the room under it. */
-.composer.unsaid { --head: 84px; --mid: min(var(--tools-h) + max(16px, (100% - var(--tools-h) - 240px) * 0.44), 100% - var(--composer-h)); }
+   until there is no more room under it: then all three go up. `--head`: how high the first stands at the least, with the room under it;
+   `--over-mid`: the room over the input there. */
+.composer.unsaid { --head: 84px; --mid: min(var(--tools-h) + max(16px, (100% - var(--tools-h) - 240px) * 0.44), 100% - var(--composer-h)); --over-mid: min(var(--tools-h) + (100vh - var(--tools-h) - 318px) * 0.44 + 68px, 100vh - var(--composer-h) + var(--head) - 96px); }
 /* At the foot of a low window its words leave room for what opens over it. */
 .composer.unsaid .capsule { --over-room: max(80px, calc(100vh - var(--composer-h) + var(--head) - 96px)); }
 .composer.unsaid .field-words textarea { max-height: max(52px, min(216px, 40vh, 100vh - 356px)); }
@@ -11,10 +12,13 @@
 /* Over a window's own panel, and in a low window, they stand at the foot as the input always does. */
 @media (min-height: 640px) {
   .stage:not(:has(> .panel)) ~ .composer.unsaid { top: var(--mid); bottom: auto; }
-  .stage:not(:has(> .panel)) ~ .composer.unsaid > .dock > .capsule { --over-room: min(var(--tools-h) + (100vh - var(--tools-h) - 318px) * 0.44 + 68px, 100vh - var(--composer-h) + var(--head) - 96px); }
+  .stage:not(:has(> .panel)) ~ .composer.unsaid > .dock > .capsule { --over-room: var(--over-mid); }
 }
 @container app (min-width: 890px) {
-  @media (min-height: 640px) { .stage[data-beside] ~ .composer.unsaid { top: var(--mid); bottom: auto; } }
+  @media (min-height: 640px) {
+    .stage[data-beside] ~ .composer.unsaid { top: var(--mid); bottom: auto; }
+    .stage[data-beside] ~ .composer.unsaid > .dock > .capsule { --over-room: var(--over-mid); }
+  }
 }
 @container app (max-width: 889px) {
   .stage:has(> .panel) ~ .composer.unsaid { --head: 0px; }

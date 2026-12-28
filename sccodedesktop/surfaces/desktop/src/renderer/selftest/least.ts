@@ -19,13 +19,13 @@ const SECTIONS = ['general', 'look', 'models', 'permissions', 'memory', 'data', 
 const WHAT = '每個按鈕和輸入處都完整，點得到';
 const steps = {
   'least-bench': '工作台', 'least-session': '新會話', 'least-running': '進行中，寫著補充：停止和發送都在，模型的名字很長', 'least-queued': '目標、待辦和排隊',
-  'least-mode': '權限菜單', 'least-model': '模型菜單', 'least-add': '添加菜單', 'least-draft-mention': '草稿很長時，引用文件的菜單', 'least-draft-model': '草稿很長時，模型菜單', 'least-draft-mode': '草稿很長時，權限菜單', 'least-low': '400 × 644，草稿很長', 'least-menu': '全局菜單', 'least-ask': '批准卡', 'least-question': '提問卡', 'least-english': '批准卡，英文',
+  'least-mode': '權限菜單', 'least-model': '模型菜單', 'least-add': '添加菜單', 'least-draft-mention': '草稿很長時，引用文件的菜單', 'least-draft-model': '草稿很長時，模型菜單', 'least-draft-mode': '草稿很長時，權限菜單', 'least-low': '400 × 644，草稿很長', 'least-beside': '1280 × 800，旁邊開著小窗，打一個 /', 'least-menu': '全局菜單', 'least-ask': '批准卡', 'least-question': '提問卡', 'least-english': '批准卡，英文',
   ...Object.fromEntries(['changes', 'turns', 'members', 'browser', 'terminal', 'files'].map((tool) => [`least-window-${tool}`, `小窗：${tool}`])),
   ...Object.fromEntries(SECTIONS.map((section) => [`least-settings-${section}`, `設置：${section}`])),
 };
 
 export const walk: AreaWalk = {
-  titles: { ...Object.fromEntries(Object.entries(steps).map(([name, what]) => [name, `最小的窗口（380 × 520）：${what}`])), 'least-whole': WHAT, 'least-foot': '輸入框和它下面的鍵都在窗口裡', 'least-named': '模型的名字縮短，結尾完整', 'least-names': '每一項的名字沒有被擠成一列', 'least-under': '整個在標籤欄下面，第一行看得到' },
+  titles: { ...Object.fromEntries(Object.entries(steps).map(([name, what]) => [name, `最小的窗口（380 × 520）：${what}`])), 'least-whole': WHAT, 'least-foot': '輸入框和它下面的鍵都在窗口裡', 'least-middle': '輸入框站在中間', 'least-named': '模型的名字縮短，結尾完整', 'least-names': '每一項的名字沒有被擠成一列', 'least-under': '整個在標籤欄下面，第一行看得到' },
   async run({ step }) {
     const was = [window.innerWidth, window.innerHeight] as const;
     const seen = (name: keyof typeof steps | string, more: readonly (readonly [string, () => boolean])[] = []): Promise<void> => step(name, [['least-whole', () => whole()], ...more]);
@@ -70,8 +70,20 @@ export const walk: AreaWalk = {
     await sizeTo(400, 644);
     await pause(250);
     await step('least-low', [['least-foot', () => document.querySelector('.n-foot')!.getBoundingClientRect().bottom <= window.innerHeight - 8 && document.querySelector('.capsule')!.getBoundingClientRect().top >= document.querySelector('.tabs')!.getBoundingClientRect().bottom]]);
-    await sizeTo(380, 520);
+    // Beside a small window it stands in the middle too: what opens over it has no more room than there.
     typeIn('');
+    await sizeTo(1280, 800);
+    await actions.showTool(getState().active, 'files');
+    await until(() => present('.stage[data-beside] > .panel'), 3000);
+    typeIn('/');
+    await until(() => present('.fn'), 3000);
+    await pause(300);
+    await step('least-beside', [['least-under', under('.fn')], ['least-middle', () => document.querySelector('.capsule')!.getBoundingClientRect().bottom < window.innerHeight * 0.75]]);
+    keyIn('Escape');
+    typeIn('');
+    closeSmallWindow();
+    await sizeTo(380, 520);
+    await pause(250);
 
     await actions.choose('mode', 'ask');
     await actions.send('side: check');
