@@ -205,3 +205,17 @@ it('the note’s own words again: nothing is kept, and the field stays open', as
   await go('self');
   expect(kept()).toEqual([]);
 });
+
+it('one gone to from a search is there, however many are newer', async () => {
+  const { place: at } = await import('./notes.ts');
+  const { showMemory } = await import('./panels.tsx');
+  files.project = Array.from({ length: 60 }, (_, n) => note(`第 ${String(n + 1)} 件`, String(10 + Math.floor(n / 4))));
+  await open('person');
+  await open();
+  const [few, older] = [all('.mem-note').length, files.project.find(({ text }) => row(text) === undefined)!.text];
+  expect(few).toBeLessThan(60);
+  await act(async () => showMemory('notes', older));
+  await settle();
+  expect(row(older)).toBeDefined();
+  expect(at.get().wanted).toBeUndefined();
+});

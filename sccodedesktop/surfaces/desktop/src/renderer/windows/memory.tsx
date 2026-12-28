@@ -196,6 +196,7 @@ function Notes({ view, section, project, fresh, form, onGo }: { readonly view: N
   const gone = notes.use((state) => state.gone);
   const query = place.use((state) => state.query);
   const kind = place.use((state) => state.kind);
+  const to = place.use((state) => state.to);
   const words = wordsOf(useDeferredValue(query));
   const all = query.trim() !== '' && words.length > 0;
   const found = (all ? PLACES : [section]).map((one) => {
@@ -219,7 +220,7 @@ function Notes({ view, section, project, fresh, form, onGo }: { readonly view: N
       {lost.length === 0 ? null : <Lost stood={lost} onDone={() => seen('.mem-say')?.focus({ preventScroll: true })} />}
       {some.length > 0 ? (
         some.map(({ section: one, rows, shown }) => {
-          const list = <NoteList key={view[one]?.path ?? one} section={one} name={nameOf(one)} rows={rows} shown={shown} words={all ? words : NO_WORDS} fresh={fresh} kept={here.get(one)} />;
+          const list = <NoteList key={view[one]?.path ?? one} section={one} name={nameOf(one)} rows={rows} shown={shown} words={all ? words : NO_WORDS} fresh={fresh} kept={here.get(one)} to={to} />;
           return all ? (
             <Part key={one} name={one === 'project' && view.project !== undefined ? view.project.name : nameOf(one)} count={shown.length}>
               {list}
@@ -294,7 +295,7 @@ export function Memory() {
   const [been, setBeen] = useState<ReadonlySet<Section>>(new Set());
   const page = useRef<HTMLDivElement>(null);
   // Closed, it opens at what stood there, not at what a night did.
-  useEffect(() => () => place.set({ tidied: false, adding: false }), []);
+  useEffect(() => () => place.set({ tidied: false, adding: false, to: undefined }), []);
   // Another page begins at its top; back from the last tidying, the focus is on what led there.
   const came = useRef(false);
   useLayoutEffect(() => {
@@ -318,8 +319,9 @@ export function Memory() {
   useEffect(() => {
     if (wanted === undefined || there === undefined || part !== 'notes') return;
     const at = PLACES.find((one) => there[one]?.entries.some((entry) => entry.text === wanted));
-    place.set({ wanted: undefined, ...(at === undefined ? {} : { section: at, query: '', kind: 'all' }) });
-    if (at !== undefined) show((one) => one.dataset['line']?.includes(wanted) === true);
+    const to = at === undefined ? undefined : there[at]!.entries.find((entry) => entry.text === wanted)!.line;
+    place.set({ wanted: undefined, ...(at === undefined ? {} : { section: at, query: '', kind: 'all', to }) });
+    if (to !== undefined) show((one) => one.dataset['line'] === to);
   }, [wanted, there, part]);
 
   const added = (kept?: { readonly about: NoteAbout; readonly text: string }): void => {

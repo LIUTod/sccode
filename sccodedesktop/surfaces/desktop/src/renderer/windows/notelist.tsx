@@ -247,8 +247,8 @@ export function NoteForm({ first, project, abouts, onDone }: { /** Where it appl
 /** Which element is to have the focus once the rows are drawn again: a row's line and one of its buttons. */
 type Next = { readonly line: string; readonly act: string } | undefined;
 
-/** The notes of one section: `rows` in order, `shown` of them those looked for; `fresh`: the lines not seen before; `kept`: what is written of them and not saved, by their lines. */
-export function NoteList({ section, name, rows, shown, words, fresh, kept }: { readonly section: Section; readonly name: string; readonly rows: readonly NoteRow[]; readonly shown: readonly NoteRow[]; readonly words: readonly string[]; readonly fresh?: ReadonlySet<string>; readonly kept?: ReadonlyMap<string, KeptNote> | undefined }) {
+/** The notes of one section: `rows` in order, `shown` of them those looked for; `fresh`: the lines not seen before; `kept`: what is written of them and not saved, by their lines; `to`: the line of the one gone to from elsewhere, drawn however far down it is. */
+export function NoteList({ section, name, rows, shown, words, fresh, kept, to }: { readonly section: Section; readonly name: string; readonly rows: readonly NoteRow[]; readonly shown: readonly NoteRow[]; readonly words: readonly string[]; readonly fresh?: ReadonlySet<string>; readonly kept?: ReadonlyMap<string, KeptNote> | undefined; readonly to?: string | undefined }) {
   const [all, setAll] = useState(false);
   /** Pressed, and with the note's own words still. One with other words is open by them: another note pressed does not close it. */
   const [editing, setEditing] = useState<ReadonlySet<string>>(new Set());
@@ -271,7 +271,7 @@ export function NoteList({ section, name, rows, shown, words, fresh, kept }: { r
     setEditing(new Set([key]));
   };
   const leave = (key: string): void => setEditing((now) => new Set([...now].filter((one) => one !== key)));
-  const seen = all || shown.length <= FEW + 1 || shown.slice(FEW).some(({ entry }) => kept?.has(entry.line)) ? shown : shown.slice(0, FEW);
+  const seen = all || shown.length <= FEW + 1 || shown.slice(FEW).some(({ entry }) => entry.line === to || kept?.has(entry.line)) ? shown : shown.slice(0, FEW);
   return (
     <>
       <ul className="mem-list" ref={list} aria-label={name}>

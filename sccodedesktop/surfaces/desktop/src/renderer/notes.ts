@@ -39,6 +39,8 @@ export const place = live<{
   readonly adding: boolean;
   /** A note asked for from elsewhere, by its words: the place it is in comes to the front once the notes are here. */
   readonly wanted?: string | undefined;
+  /** Its line once it is found: it is drawn, however many come before it. */
+  readonly to?: string | undefined;
   /** Another project than the one in front (`beside`) is looked at. */
   readonly project?: { readonly path: string; readonly beside: string | undefined } | undefined;
 }>({ part: 'notes', section: 'project', query: '', kind: 'all', tidied: false, adding: false });
