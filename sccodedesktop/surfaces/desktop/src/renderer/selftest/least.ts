@@ -19,13 +19,13 @@ const SECTIONS = ['general', 'look', 'models', 'permissions', 'memory', 'data', 
 const WHAT = '每個按鈕和輸入處都完整，點得到';
 const steps = {
   'least-bench': '工作台', 'least-session': '新會話', 'least-running': '進行中，寫著補充：停止和發送都在，模型的名字很長', 'least-queued': '目標、待辦和排隊',
-  'least-mode': '權限菜單', 'least-model': '模型菜單', 'least-add': '添加菜單', 'least-draft-mention': '草稿很長時，引用文件的菜單', 'least-draft-model': '草稿很長時，模型菜單', 'least-draft-mode': '草稿很長時，權限菜單', 'least-menu': '全局菜單', 'least-ask': '批准卡', 'least-question': '提問卡', 'least-english': '批准卡，英文',
+  'least-mode': '權限菜單', 'least-model': '模型菜單', 'least-add': '添加菜單', 'least-draft-mention': '草稿很長時，引用文件的菜單', 'least-draft-model': '草稿很長時，模型菜單', 'least-draft-mode': '草稿很長時，權限菜單', 'least-low': '400 × 644，草稿很長', 'least-menu': '全局菜單', 'least-ask': '批准卡', 'least-question': '提問卡', 'least-english': '批准卡，英文',
   ...Object.fromEntries(['changes', 'turns', 'members', 'browser', 'terminal', 'files'].map((tool) => [`least-window-${tool}`, `小窗：${tool}`])),
   ...Object.fromEntries(SECTIONS.map((section) => [`least-settings-${section}`, `設置：${section}`])),
 };
 
 export const walk: AreaWalk = {
-  titles: { ...Object.fromEntries(Object.entries(steps).map(([name, what]) => [name, `最小的窗口（380 × 520）：${what}`])), 'least-whole': WHAT, 'least-named': '模型的名字縮短，結尾完整', 'least-names': '每一項的名字沒有被擠成一列', 'least-under': '整個在標籤欄下面，第一行看得到' },
+  titles: { ...Object.fromEntries(Object.entries(steps).map(([name, what]) => [name, `最小的窗口（380 × 520）：${what}`])), 'least-whole': WHAT, 'least-foot': '輸入框和它下面的鍵都在窗口裡', 'least-named': '模型的名字縮短，結尾完整', 'least-names': '每一項的名字沒有被擠成一列', 'least-under': '整個在標籤欄下面，第一行看得到' },
   async run({ step }) {
     const was = [window.innerWidth, window.innerHeight] as const;
     const seen = (name: keyof typeof steps | string, more: readonly (readonly [string, () => boolean])[] = []): Promise<void> => step(name, [['least-whole', () => whole()], ...more]);
@@ -66,6 +66,11 @@ export const walk: AreaWalk = {
       click(pick);
       await until(() => !present(shown), 3000);
     }
+    // A little higher the input stands in the middle; with such a draft what is under it is in the window still.
+    await sizeTo(400, 644);
+    await pause(250);
+    await step('least-low', [['least-foot', () => document.querySelector('.n-foot')!.getBoundingClientRect().bottom <= window.innerHeight - 8 && document.querySelector('.capsule')!.getBoundingClientRect().top >= document.querySelector('.tabs')!.getBoundingClientRect().bottom]]);
+    await sizeTo(380, 520);
     typeIn('');
 
     await actions.choose('mode', 'ask');

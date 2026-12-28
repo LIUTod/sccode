@@ -4,7 +4,7 @@
  */
 
 /** What reads it in the style sheets; `styles.test.ts` holds the two together. */
-export const MAKES_ROOM: readonly string[] = ['stage', 'chat', 'overview', 'to-latest', 'panel', 'talk-ground', 'capsule'];
+export const MAKES_ROOM: readonly string[] = ['stage', 'chat', 'overview', 'to-latest', 'panel', 'talk-ground', 'capsule', 'composer'];
 
 let rule: CSSStyleRule | undefined;
 let last: number | undefined;
